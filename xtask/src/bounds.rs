@@ -2,7 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Expr, ExprCall, ExprField, ExprPath, Fields, ItemConst, ItemStruct, ItemType, Member, Type, TypePath};
+use syn::{
+    Expr, ExprCall, ExprField, ExprPath, Fields, ItemConst, ItemStruct, ItemType, Member, Type, TypePath,
+    TypeReference, TypeSlice,
+};
 
 use crate::allowed::Allowed;
 use crate::paths::Resolver;
@@ -16,8 +19,9 @@ pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type witho
                                    grows with the input by design";
 pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs or xtask/src/sized.rs and nothing \
                                   there needs it: remove the entry";
+const OWNED_SLICE: &str = "[]";
 const COLLECTIONS: &[&str] =
-    &["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList"];
+    &["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList", OWNED_SLICE];
 const INTEGERS: &[&str] = &["usize", "u64", "u32", "u16", "u8", "u128", "isize", "i64", "i32", "i16", "i8", "i128"];
 const ROOTS: &[&str] = &["Engine", "Collection", "Worker", "Process", "Calls", "Run", "Pass", "Chain"];
 
@@ -123,6 +127,16 @@ impl<'a> Visit<'a> for TypeNames {
     fn visit_type_path(&mut self, path: &'a TypePath) {
         let _inserted = path.path.segments.last().map(|last| self.names.insert(last.ident.to_string()));
         visit::visit_type_path(self, path);
+    }
+
+    fn visit_type_slice(&mut self, slice: &'a TypeSlice) {
+        self.names.insert(OWNED_SLICE.to_owned());
+        visit::visit_type_slice(self, slice);
+    }
+
+    fn visit_type_reference(&mut self, reference: &'a TypeReference) {
+        let behind = reference.elem.as_ref();
+        self.visit_type(if let Type::Slice(borrowed) = behind { &borrowed.elem } else { behind });
     }
 }
 

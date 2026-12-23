@@ -1,7 +1,7 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 30cb80d7738105aaf4aef57a39d559c3 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-94fa000f575a30be1e813e64bcee532e AGENTS.md
+0d8d7efa2504e1e6a0b386a5588eb3a0 AGENTS.md
 c2b5f1584d073f952fd8c3b49edb3a15 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 bebad96bda483c971fe4185229cdc10b deny.toml
@@ -19,7 +19,7 @@ ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 89c94ca062d39b099288b8e723637ddb xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
 eb4d8043ad8213576e4041fe630bf8de xtask/src/bans.rs
-a7d1089645d44cce06cfc400a64d475c xtask/src/bounds.rs
+b14a59f2894af5eaa20dacaf182cf746 xtask/src/bounds.rs
 edffdca48842c211ab7375d09960d160 xtask/src/children.rs
 a55dbf4aa90456fa0086c5b39141d381 xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
@@ -59,7 +59,7 @@ c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 64564eb64125ef7f3856ed2addeecbda xtask/src/ratchet.rs
 51f52fe5566906398703d2605f6adc2f xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
-cf8252ad55383bfd615e21eb89ada98f xtask/src/sized.rs
+b25192a22595266701a54642381bee0c xtask/src/sized.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 59f5a54acc38972ee4e0d1a8c3308605 xtask/src/staged.rs
@@ -70,7 +70,7 @@ e019646f60955cb662fb84022ac1738f xtask/src/syntax.rs
 865506ebdf241aa54c27d1b25db9aac1 xtask/src/tools.rs
 b725ffb857b3ed3bf85a6345eedb4929 xtask/src/trials.rs
 4219a2134ab5bad1295954706f0555f2 xtask/src/turns.rs
-0e565b4b643b11b45b591122bcfdafcc xtask/src/unbounded.rs
+5ac58301e17af418c3d7c34cc8067240 xtask/src/unbounded.rs
 9a9d8b9c23fd05b90591e56392421a45 xtask/src/unrun.rs
 b53a46cb043e1d4a8ed88a53bd716f8b xtask/tests/suite/advisories.rs
 22e2a7d472ca70b3546cf12eb1d6c0c8 xtask/tests/suite/api.rs
@@ -78,7 +78,7 @@ b66de1dd2a3cd5702c479792aa0c5bbf xtask/tests/suite/approved.rs
 69eb7f4964f3671bdbc0fa6be8280fa1 xtask/tests/suite/audits.rs
 14e026b228f3e01504832c5a76c5fd77 xtask/tests/suite/bans.rs
 3abcd7fe2045f6251da93d5e19244be3 xtask/tests/suite/binary.rs
-0a289a0375979a1393f38673dbeeab51 xtask/tests/suite/bounds.rs
+39a446e87b58b035c02652be50c58d6b xtask/tests/suite/bounds.rs
 0505da126c006110c17965150a60974d xtask/tests/suite/children.rs
 8870476aa30a8193c9e58cceea9dfdea xtask/tests/suite/comments.rs
 bfac82de00c003b54a2c7478bca01229 xtask/tests/suite/complexity.rs

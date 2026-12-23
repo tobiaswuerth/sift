@@ -332,4 +332,7 @@ By the owner unless marked otherwise.
   code and their claims (#439). By the reviewer: half stays at the version an imported audit covers; miniz_oxide
   may appear in two versions, since png and flate2 ask for different ones; zune-jpeg stays at 0.5.15, whose
   options sift sets before the headers are read, until macOS is built.
+- 2026-12-23, evening, by the reviewer: a picture that a mail shows inside its text is a document of its own only from
+  200 pixels on each side, so that a pasted screenshot is read and a logo costs the reading model no page; an attached
+  picture always is one (#552).
 - Not checked at the moment: macOS; will be added later to GitHub CI.

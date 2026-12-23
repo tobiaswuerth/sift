@@ -41,3 +41,27 @@ fn a_field_whose_name_holds_a_space_is_filtered_by_its_name_in_quotes() -> Teste
     assert_eq!(refused, Err(said.to_owned()));
     Ok(())
 }
+
+#[test]
+fn a_moment_is_met_by_its_day_however_its_time_is_written() -> Tested {
+    let kit = Kit::new()?;
+    let moments = [
+        "2024-05-20T08:00:00Z",
+        "2024-05-20T00:30+02:00",
+        "2024-05-20T23:30:00+02:00",
+        "2024-05-20T08:00:00.123",
+        "2024-05-20 08:00:00",
+        "2024-05-20 08:00:00 +0200",
+    ];
+    let paths: Vec<String> = (0..moments.len()).map(|number| format!("{number}.md")).collect();
+    for (path, moment) in paths.iter().zip(moments) {
+        kit.tree.put(path, &format!("---\nday: {moment}\n---\nthe gull glides"));
+    }
+    kit.tree.put("other.md", "---\nday: 2025-01-02 08:00:00\n---\nthe gull glides");
+    kit.sync()?;
+    for filter in ["day = 2024-05-20", "day < 2025", "day >= 2024 and day < 2024-05-21", "day != 2025-01-02"] {
+        assert_eq!(passing(&kit, filter)?, paths, "{filter}");
+    }
+    assert_eq!(passing(&kit, "day > 2024-05-20T09:00")?, ["2.md", "other.md"]);
+    Ok(())
+}

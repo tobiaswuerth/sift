@@ -1,7 +1,10 @@
 use std::fmt::Write as _;
 
-use crate::excel::{book, book_with, column, packaged, shared_xml, shown, styles_xml, worksheet};
+use sift_core::text::Kind;
+
+use crate::excel::{at, book, book_with, column, packaged, shared_xml, shown, styles_xml, worksheet};
 use crate::office::{Files, Tested, convert, rooted};
+use crate::open_kit::{boxed, grid, line, spreadsheet};
 
 fn refused(bytes: Vec<u8>) -> Tested<String> {
     let refusal = convert("book.xlsx", bytes).err().ok_or("a refusal")?;
@@ -369,5 +372,29 @@ fn excel_odd_cells_are_skipped_without_loss() -> Tested<()> {
     let absent_blocks = convert("absent.xlsx", absent_bytes)?;
     let Some(absent_block) = absent_blocks.first() else { return Err("a table".into()) };
     assert_eq!(absent_block.text, "| FALSE |\n| --- |");
+    Ok(())
+}
+
+#[test]
+fn a_sheet_name_past_two_hundred_bytes_is_cut_where_it_is_read() -> Tested<()> {
+    let row = "<sheetData><row r=\"1\"><c r=\"A1\"><v>4</v></c></row></sheetData>";
+    let table = |name: &str| vec![at(name, 1..=1, Kind::Table, "| 4 |\n| --- |")];
+    let fits = "n".repeat(200);
+    let cut = format!("{fits}…");
+    let marked = format!("{}ä", "n".repeat(199));
+    let named = [
+        (fits.as_str(), fits.as_str()),
+        (&format!("{fits}n"), &cut),
+        (&fits.repeat(5_000), &cut),
+        (&marked, &format!("{}…", "n".repeat(199))),
+    ];
+    for (written, held) in named {
+        assert_eq!(convert("book.xlsx", book(&[shown(written, row)])?)?, table(held));
+        assert_eq!(spreadsheet("", &grid(written, &line(&boxed("4"))))?, table(held));
+    }
+    let unlinked = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheets>";
+    let unlinked = format!("{unlinked}<sheet name=\"{}\"/></sheets></workbook>", fits.repeat(2));
+    let said = format!("the workbook names the sheet `{cut}` without a reference to its part");
+    assert_eq!(refused(packaged(&unlinked).zipped()?)?, said);
     Ok(())
 }

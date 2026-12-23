@@ -1,6 +1,6 @@
 use std::ops::{Range, RangeInclusive};
 
-use mail_parser::{AddressList, Charset, DateTime, HeaderName, Headers, MessageParser, MessagePart};
+use mail_parser::{AddressList, Charset, DateTime, HeaderName, Headers, Message, MessageParser, MessagePart};
 use sift_core::text::decoded;
 use sift_proto::block::Piece;
 
@@ -10,6 +10,7 @@ use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, extension, leaf, suffixed, tell_apart};
 use crate::mail::notes::{FILE_NAME, MailNotes, PARTY_NAME, SUBJECT_LINE, unread_note};
+use crate::mail::shown::{EnclosureRules, ShownParts, large_or_unread};
 use crate::plain;
 
 const NO_MESSAGE: &str = "is not a message that can be read";
@@ -20,6 +21,12 @@ const SUBTYPES: &[Named] = &[
     Named { subtype: "html", extension: ".html" },
     Named { subtype: "plain", extension: ".txt" },
     Named { subtype: "zip", extension: ".zip" },
+    Named { subtype: "png", extension: ".png" },
+    Named { subtype: "jpeg", extension: ".jpg" },
+    Named { subtype: "gif", extension: ".gif" },
+    Named { subtype: "webp", extension: ".webp" },
+    Named { subtype: "tiff", extension: ".tif" },
+    Named { subtype: "bmp", extension: ".bmp" },
 ];
 
 struct Named {
@@ -63,9 +70,10 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
             .and_then(|date| u64::try_from(date.to_timestamp()).map_or(None, |sent| sent.checked_add(SECONDS_TO_1970))),
         ..Letter::default()
     };
+    let wanted = EnclosureRules { read: wanted, shown: &shown(&message) };
     letter.enclosed = (1_usize..)
         .zip(message.attachments())
-        .map(|(number, part)| enclosure(number, &part, wanted, &mut notes))
+        .map(|(number, part)| enclosure(number, &part, &wanted, &mut notes))
         .collect();
     tell_apart(&mut letter.enclosed);
     let body = said(message.text_body(), |set| Ok(unread_note("text", set)))?;
@@ -203,7 +211,7 @@ fn parties(list: Option<AddressList<'_>>, foreign: Option<&ForeignWords>, notes:
     list.map_or_default(|list| list.mailboxes().map(|mailbox| party(mailbox.name(), mailbox.address())).collect())
 }
 
-fn enclosure(number: usize, part: &MessagePart<'_>, wanted: fn(&str) -> bool, notes: &mut MailNotes) -> Enclosure {
+fn enclosure(number: usize, part: &MessagePart<'_>, wanted: &EnclosureRules<'_>, notes: &mut MailNotes) -> Enclosure {
     let written = part.attachment_name().map_or_default(leaf);
     let names = [HeaderName::ContentDisposition, HeaderName::ContentType];
     let mut coded = names.into_iter().find_map(|name| foreign(part.headers(), name));
@@ -223,8 +231,22 @@ fn enclosure(number: usize, part: &MessagePart<'_>, wanted: fn(&str) -> bool, no
         (true, Some(extension)) => format!("part-{number}.{extension}"),
         (true, None) => unnamed(number, part),
     };
-    let held = if wanted(&name) { Enclosed::Bytes(part.decoded().into_owned()) } else { Enclosed::Unread };
-    Enclosure { name, held }
+    if !(wanted.read)(&name) {
+        return Enclosure { name, held: Enclosed::Unread };
+    }
+    let bytes = part.decoded().into_owned();
+    let shown = part.content_id().is_some_and(|id| wanted.shown.names(id));
+    Enclosure { name, held: if shown { large_or_unread(bytes) } else { Enclosed::Bytes(bytes) } }
+}
+
+fn shown(message: &Message<'_>) -> ShownParts {
+    let mut shown = ShownParts::default();
+    if message.attachments().any(|part| part.content_id().is_some()) {
+        for page in message.html_body() {
+            shown.add(&String::from_utf8_lossy(&page.decoded()));
+        }
+    }
+    shown
 }
 
 fn unnamed(number: usize, part: &MessagePart<'_>) -> String {
