@@ -38,8 +38,9 @@ const WORDS_READ: [(Op, &str); 2] = [(Op::Is, "n"), (Op::AtLeast, "p")];
 const WORDS_SKIPPED: [(Op, &str); 2] = [(Op::Is, "a"), (Op::Is, "z")];
 
 struct Head {
-    held: u32,
     class: u8,
+    gap: u32,
+    span: u32,
     offset: u64,
     length: u64,
     min: String,
@@ -51,8 +52,9 @@ fn heads_of(bytes: &[u8]) -> Result<Vec<Head>, Damaged> {
     let mut found = Vec::new();
     while !reader.is_empty() {
         found.push(Head {
-            held: reader.small()?,
             class: reader.byte()?,
+            gap: reader.small()?,
+            span: reader.small()?,
             offset: reader.number()?,
             length: reader.number()?,
             min: reader.text()?.to_owned(),
@@ -65,8 +67,9 @@ fn heads_of(bytes: &[u8]) -> Result<Vec<Head>, Damaged> {
 fn bytes_of(heads: &[Head]) -> Vec<u8> {
     let mut writer = Writer::default();
     for head in heads {
-        writer.number(u64::from(head.held));
         writer.byte(head.class);
+        writer.number(u64::from(head.gap));
+        writer.number(u64::from(head.span));
         writer.number(head.offset);
         writer.number(head.length);
         writer.text(&head.min);
@@ -222,14 +225,14 @@ fn a_pattern_finds_its_values_in_a_block_whose_range_lies_beside_the_pattern_s_l
 struct Recast<'a> {
     rig: &'a Rig,
     sound: &'a str,
-    blocks: u64,
+    held: u64,
 }
 
 impl Recast<'_> {
     fn asked(&self, name: &str, heads: &[u8]) -> Result<Result<Option<u32>, Failure>, Box<dyn std::error::Error>> {
         let values = wide(section(self.rig, self.sound, "column-values")?.len());
         let headed = damaged_file(self.rig, self.sound, "column-heads", name, heads)?;
-        let directory = crafted(&[(0, 1, self.blocks)], wide(heads.len()), values);
+        let directory = crafted(&[(0, 1, self.held)], wide(heads.len()), values);
         let recast = damaged_file(self.rig, &headed, "columns", name, &directory)?;
         let (rows, _) = self.rig.opened(&recast)?;
         let found = rows.columns().matching(self.rig.io(), "a", Op::Is, &written("5"));
@@ -242,7 +245,7 @@ fn block_heads_that_disagree_with_their_column_are_refused_though_no_block_is_re
     let rig = Rig::new();
     let (_, _, sound) = built_file(&rig, valued(&numbered(10, 20)))?;
     let heads = section(&rig, &sound, "column-heads")?;
-    let recast = Recast { rig: &rig, sound: &sound, blocks: 1 };
+    let recast = Recast { rig: &rig, sound: &sound, held: 11 };
     assert_eq!(recast.asked("sound", &heads)?, Ok(Some(0)));
     let one = |change: &dyn Fn(&mut Head)| -> Result<Vec<u8>, &'static str> {
         let mut parsed = heads_of(&heads).map_err(|Damaged| "sound heads")?;
@@ -255,8 +258,9 @@ fn block_heads_that_disagree_with_their_column_are_refused_though_no_block_is_re
         ("trailing", trailing),
         ("ends-early", one(&|head| head.length -= 1)?),
         ("starts-late", one(&|head| (head.offset, head.length) = (1, head.length - 1))?),
-        ("more-rows", one(&|head| head.held += 1)?),
-        ("fewer-rows", one(&|head| head.held -= 1)?),
+        ("more-rows", one(&|head| head.span += 1)?),
+        ("fewer-rows", one(&|head| head.span -= 1)?),
+        ("later-rows", one(&|head| head.gap += 1)?),
     ];
     for (name, bytes) in cases {
         assert_eq!(recast.asked(name, &bytes)?, Err(Failure::Damaged(name.into())), "{name}");
@@ -271,19 +275,20 @@ fn a_block_that_claims_more_rows_than_a_block_holds_is_refused_though_the_rows_a
     let heads = section(&rig, &sound, "column-heads")?;
     let parsed = heads_of(&heads).map_err(|Damaged| "sound heads")?;
     let [first, second] = parsed.as_slice() else { return Err("two blocks".into()) };
-    assert_eq!((first.held, second.held), (128, 1));
-    let recast = Recast { rig: &rig, sound: &sound, blocks: 2 };
+    assert_eq!((first.span, second.span), (128, 1));
+    let recast = Recast { rig: &rig, sound: &sound, held: 129 };
     assert_eq!(recast.asked("sound", &heads)?, Ok(Some(0)));
     let whole = first.length + second.length;
     let all = Head {
-        held: 129,
         class: first.class,
+        gap: 0,
+        span: 129,
         offset: 0,
         length: whole,
         min: first.min.clone(),
         max: second.max.clone(),
     };
-    let none = Head { held: 0, class: 0, offset: whole, length: 0, min: String::new(), max: String::new() };
+    let none = Head { class: 1, gap: 0, span: 0, offset: whole, length: 0, min: String::new(), max: String::new() };
     assert_eq!(recast.asked("one-of-all", &bytes_of(&[all, none]))?, Err(Failure::Damaged("one-of-all".into())));
     Ok(())
 }

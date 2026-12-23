@@ -96,7 +96,7 @@ fn textless(snapshot: &Snapshot, part: &Part, io: Io<'_>, number: u32) -> Result
 
 fn telling(part: &Part, content: &Content) -> bool {
     let textless = content.lines == 0;
-    let mixed = || part.opened.rows.columns().holds(PAGES_WITHOUT_TEXT) == Some(true);
+    let mixed = || part.opened.rows.columns().holds(PAGES_WITHOUT_TEXT);
     !content.fields.is_empty() && (textless || mixed())
 }
 

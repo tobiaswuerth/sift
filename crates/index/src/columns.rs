@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use sift_core::filter::{Op, Operand, ValueKind, passes, value_kind, value_order};
-use sift_core::num::{at, thin, wide};
+use sift_core::num::{at, wide};
 use sift_core::rows::RowSet;
 use sift_core::wire::{Damaged, Reader};
 use sift_store::container::Container;
@@ -16,7 +16,6 @@ pub const COLUMN_ROWS: u32 = 128;
 const COLUMN_KIND_NUMBER: u8 = 0;
 const COLUMN_KIND_DATE: u8 = 1;
 const COLUMN_KIND_TEXT: u8 = 2;
-const COLUMN_CLASS_EMPTY: u8 = 0;
 const COLUMN_CLASS_MIXED: u8 = 1;
 const COLUMN_CLASS_DECIMAL: u8 = 2;
 const COLUMN_CLASS_FLOAT: u8 = 3;
@@ -65,7 +64,6 @@ impl ColumnKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColumnClass {
-    Empty,
     Mixed,
     Decimal,
     Float,
@@ -76,7 +74,6 @@ pub(crate) enum ColumnClass {
 impl ColumnClass {
     pub(crate) const fn tag(self) -> u8 {
         match self {
-            Self::Empty => COLUMN_CLASS_EMPTY,
             Self::Mixed => COLUMN_CLASS_MIXED,
             Self::Decimal => COLUMN_CLASS_DECIMAL,
             Self::Float => COLUMN_CLASS_FLOAT,
@@ -87,7 +84,6 @@ impl ColumnClass {
 
     const fn of(tag: u8) -> Result<Self, Damaged> {
         match tag {
-            COLUMN_CLASS_EMPTY => Ok(Self::Empty),
             COLUMN_CLASS_MIXED => Ok(Self::Mixed),
             COLUMN_CLASS_DECIMAL => Ok(Self::Decimal),
             COLUMN_CLASS_FLOAT => Ok(Self::Float),
@@ -99,7 +95,8 @@ impl ColumnClass {
 }
 
 struct ColumnBlock {
-    rows: u32,
+    rows: Range<u32>,
+    held: u32,
     class: ColumnClass,
     values: Range<u64>,
     min: String,
@@ -110,10 +107,15 @@ struct ColumnField {
     name: String,
     kind: ColumnKind,
     distinct: u64,
-    blocks: u32,
+    held: u32,
     heads: Range<u64>,
     values: Range<u64>,
     listed: Commonest,
+}
+
+pub(crate) struct ColumnRow {
+    pub(crate) row: u32,
+    pub(crate) values: Vec<String>,
 }
 
 pub struct Summary<'a> {
@@ -136,12 +138,12 @@ fn checked_range(start: u64, length: u64, limit: u64) -> Result<Range<u64>, Dama
     Ok(start..end)
 }
 
-fn read_field(reader: &mut Reader<'_>, blocks: u32, heads: u64, values: u64) -> Result<ColumnField, Damaged> {
+fn read_field(reader: &mut Reader<'_>, rows: u32, heads: u64, values: u64) -> Result<ColumnField, Damaged> {
     let name = reader.text()?.to_owned();
     let kind = ColumnKind::of(reader.byte()?)?;
     let distinct = reader.number()?;
-    let stored = reader.small()?;
-    if stored != blocks || distinct > wide(COUNTED) {
+    let held = reader.small()?;
+    if held == 0 || held > rows || distinct == 0 || distinct > wide(COUNTED) {
         return Err(Damaged);
     }
     let head_start = reader.number()?;
@@ -152,7 +154,7 @@ fn read_field(reader: &mut Reader<'_>, blocks: u32, heads: u64, values: u64) -> 
         name,
         kind,
         distinct,
-        blocks,
+        held,
         heads: checked_range(head_start, head_length, heads)?,
         values: checked_range(value_start, value_length, values)?,
         listed: Commonest::read(reader, distinct)?,
@@ -161,11 +163,10 @@ fn read_field(reader: &mut Reader<'_>, blocks: u32, heads: u64, values: u64) -> 
 
 fn parsed_directory(bytes: &[u8], heads: u64, values: u64, rows: u32) -> Result<Vec<ColumnField>, Damaged> {
     let mut reader = Reader::new(bytes);
-    let blocks = rows.div_ceil(COLUMN_ROWS);
     let count = reader.number()?;
     let mut fields: Vec<ColumnField> = Vec::new();
     for _ in 0..count {
-        let field = read_field(&mut reader, blocks, heads, values)?;
+        let field = read_field(&mut reader, rows, heads, values)?;
         if fields.last().is_some_and(|before| before.name >= field.name) {
             return Err(Damaged);
         }
@@ -192,21 +193,17 @@ impl Columns {
     }
 
     #[must_use]
-    pub fn holds(&self, name: &str) -> Option<bool> {
-        find_field(&self.fields, name).map(|field| field.distinct > 0)
+    pub fn holds(&self, name: &str) -> bool {
+        find_field(&self.fields, name).is_some()
     }
 
     pub fn present(&self, io: Io<'_>, name: &str) -> Result<Option<RowSet>, Failure> {
         let Some(field) = find_field(&self.fields, name) else { return Ok(None) };
         let mut found = RowSet::empty(self.rows);
-        let mut start = 0_u32;
         for block in field_blocks(self, io, field)? {
-            if block.class != ColumnClass::Empty {
-                let values = block_values(self, io, &block)?;
-                let rows = (0..).zip(values).filter(|(_, held)| !held.is_empty());
-                rows.for_each(|(local, _)| found.insert(start.saturating_add(thin(local))));
+            for held in block_rows(self, io, &block)? {
+                found.insert(held.row);
             }
-            start = start.saturating_add(block.rows);
         }
         Ok(Some(found))
     }
@@ -214,13 +211,10 @@ impl Columns {
     pub fn matching(&self, io: Io<'_>, name: &str, op: Op, wanted: &Operand) -> Result<Option<RowSet>, Failure> {
         let Some(field) = find_field(&self.fields, name) else { return Ok(None) };
         let mut found = RowSet::empty(self.rows);
-        let mut start = 0_u32;
-        for block in field_blocks(self, io, field)? {
-            if block_needed(&block, op, wanted) {
-                let values = block_values(self, io, &block)?;
-                mark_passing(&mut found, &values, start, op, wanted);
-            }
-            start = start.saturating_add(block.rows);
+        for block in field_blocks(self, io, field)?.iter().filter(|block| block_needed(block, op, wanted)) {
+            let held = block_rows(self, io, block)?;
+            let passing = held.iter().filter(|one| one.values.iter().any(|value| passes(op, value, wanted)));
+            passing.for_each(|passed| found.insert(passed.row));
         }
         Ok(Some(found))
     }
@@ -238,12 +232,12 @@ impl Columns {
         &self,
         io: Io<'_>,
         name: &str,
-        visit: &mut dyn FnMut(&[String]) -> Result<(), Failure>,
+        visit: &mut dyn FnMut(ColumnRow) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
         let Some(field) = find_field(&self.fields, name) else { return Ok(()) };
         for block in field_blocks(self, io, field)? {
-            for row in block_values(self, io, &block)? {
-                visit(&row)?;
+            for held in block_rows(self, io, &block)? {
+                visit(held)?;
             }
         }
         Ok(())
@@ -263,56 +257,56 @@ fn field_blocks(columns: &Columns, io: Io<'_>, field: &ColumnField) -> Result<Ve
 fn decoded_blocks(bytes: &[u8], rows: u32, field: &ColumnField) -> Result<Vec<ColumnBlock>, Damaged> {
     let mut reader = Reader::new(bytes);
     let mut found: Vec<ColumnBlock> = Vec::new();
-    let (mut start, mut total) = (field.values.start, 0_u32);
-    for _ in 0..field.blocks {
-        let held = reader.small()?;
-        if held > COLUMN_ROWS {
-            return Err(Damaged);
-        }
+    let (mut offset, mut reached, mut left) = (field.values.start, 0_u32, field.held);
+    while left > 0 {
         let class = ColumnClass::of(reader.byte()?)?;
-        let offset = reader.number()?;
-        let length = reader.number()?;
-        let min = reader.text()?.to_owned();
-        let max = reader.text()?.to_owned();
-        let end = offset.checked_add(length).ok_or(Damaged)?;
-        if offset != start {
+        let start = reached.checked_add(reader.small()?).ok_or(Damaged)?;
+        let end = start.checked_add(reader.small()?).ok_or(Damaged)?;
+        let held = left.min(COLUMN_ROWS);
+        if reader.number()? != offset || end > rows || end.saturating_sub(start) < held {
             return Err(Damaged);
         }
-        start = end;
-        total = total.checked_add(held).ok_or(Damaged)?;
-        found.push(ColumnBlock { rows: held, class, values: offset..end, min, max });
+        let values = checked_range(offset, reader.number()?, field.values.end)?;
+        let (min, max) = (reader.text()?.to_owned(), reader.text()?.to_owned());
+        (offset, reached, left) = (values.end, end, left.saturating_sub(held));
+        found.push(ColumnBlock { rows: start..end, held, class, values, min, max });
     }
-    if !reader.is_empty() || total != rows || start != field.values.end {
-        return Err(Damaged);
-    }
-    Ok(found)
+    if reader.is_empty() && offset == field.values.end { Ok(found) } else { Err(Damaged) }
 }
 
-fn block_values(columns: &Columns, io: Io<'_>, block: &ColumnBlock) -> Result<Vec<Vec<String>>, Failure> {
+fn block_rows(columns: &Columns, io: Io<'_>, block: &ColumnBlock) -> Result<Vec<ColumnRow>, Failure> {
     let bytes = columns.container.read(io, "column-values", block.values.clone())?;
-    decoded_rows(&bytes, block.rows).map_err(|Damaged| columns.container.damaged())
+    decoded_rows(&bytes, block).map_err(|Damaged| columns.container.damaged())
 }
 
-fn mark_passing(found: &mut RowSet, values: &[Vec<String>], start: u32, op: Op, wanted: &Operand) {
-    for (local, row) in values.iter().enumerate() {
-        if row.iter().any(|held| passes(op, held, wanted)) {
-            found.insert(start.saturating_add(thin(local)));
-        }
-    }
-}
-
-fn decoded_rows(bytes: &[u8], rows: u32) -> Result<Vec<Vec<String>>, Damaged> {
+fn decoded_rows(bytes: &[u8], block: &ColumnBlock) -> Result<Vec<ColumnRow>, Damaged> {
     let mut reader = Reader::new(bytes);
-    let mut found = Vec::with_capacity(at(rows));
-    for _ in 0..rows {
+    let places = decoded_places(&mut reader, block)?;
+    let mut found = Vec::with_capacity(places.len());
+    for row in places {
         let count = reader.small()?;
         let mut values = Vec::new();
         for _ in 0..count {
             values.push(reader.text()?.to_owned());
         }
-        found.push(values);
+        found.push(ColumnRow { row, values });
     }
     if reader.is_empty() { Ok(found) } else { Err(Damaged) }
+}
+
+fn decoded_places(reader: &mut Reader<'_>, block: &ColumnBlock) -> Result<Vec<u32>, Damaged> {
+    let Range { start, end } = block.rows;
+    if end.saturating_sub(start) == block.held {
+        return Ok(block.rows.clone().collect());
+    }
+    let mut places = Vec::with_capacity(at(block.held));
+    let mut next = start;
+    for _ in 0..block.held {
+        let row = next.checked_add(reader.small()?).ok_or(Damaged)?;
+        next = row.checked_add(1).ok_or(Damaged)?;
+        places.push(row);
+    }
+    if next == end { Ok(places) } else { Err(Damaged) }
 }
 
 fn class_of(value: &str) -> ColumnClass {
@@ -325,15 +319,12 @@ fn class_of(value: &str) -> ColumnClass {
 }
 
 fn block_needed(block: &ColumnBlock, op: Op, wanted: &Operand) -> bool {
-    if block.class == ColumnClass::Empty {
-        return false;
-    }
     match wanted {
         Operand::Quoted(text) => match block.class {
             ColumnClass::Text | ColumnClass::Mixed => {
                 range_allows(op, block.min.as_str().cmp(text), block.max.as_str().cmp(text))
             }
-            ColumnClass::Empty | ColumnClass::Decimal | ColumnClass::Float | ColumnClass::Date => true,
+            ColumnClass::Decimal | ColumnClass::Float | ColumnClass::Date => true,
         },
         Operand::Written(text) => {
             if op == Op::Is && text.contains('*') {

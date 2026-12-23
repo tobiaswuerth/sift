@@ -2,12 +2,12 @@ use std::ops::Range;
 
 use sift_core::fields::date_like;
 use sift_core::filter::{ValueKind, numeric, value_kind, value_sorting};
-use sift_core::num::{at, wide};
+use sift_core::num::{at, thin, wide};
 use sift_core::wire::Writer;
 use sift_store::failure::Failure;
 use sift_store::spool::Spool;
 
-use crate::columns::{COLUMN_ROWS, ColumnClass, ColumnKind};
+use crate::columns::{COLUMN_ROWS, ColumnClass, ColumnKind, ColumnRow};
 use crate::frequent::{Commonest, Frequent};
 
 pub(crate) struct ColumnSections<'a> {
@@ -20,7 +20,7 @@ struct ColumnEntry {
     name: String,
     kind: ColumnKind,
     distinct: u64,
-    blocks: u32,
+    held: u32,
     heads: Range<u64>,
     values: Range<u64>,
     listed: Commonest,
@@ -30,8 +30,9 @@ struct FieldBuild {
     name: String,
     heads_start: u64,
     values_start: u64,
-    lines: Vec<Vec<String>>,
-    blocks: u32,
+    pending: Vec<ColumnRow>,
+    held: u32,
+    reached: u32,
     frequent: Frequent,
     numbers: bool,
     dates: bool,
@@ -66,8 +67,9 @@ impl<'a> ColumnsBuilder<'a> {
             name: name.to_owned(),
             heads_start: self.heads.written(),
             values_start: self.values.written(),
-            lines: Vec::new(),
-            blocks: 0,
+            pending: Vec::new(),
+            held: 0,
+            reached: 0,
             frequent: Frequent::default(),
             numbers: true,
             dates: true,
@@ -75,11 +77,11 @@ impl<'a> ColumnsBuilder<'a> {
         self.current = Some(field);
     }
 
-    pub(crate) fn push(&mut self, values: &[String]) -> Result<(), Failure> {
+    pub(crate) fn push(&mut self, held: ColumnRow) -> Result<(), Failure> {
         let Some(field) = self.current.as_mut() else { return Ok(()) };
-        note_row(field, values);
-        field.lines.push(values.to_vec());
-        if field.lines.len() == at(COLUMN_ROWS) {
+        note_row(field, &held.values);
+        field.pending.push(held);
+        if field.pending.len() == at(COLUMN_ROWS) {
             flush_rows(self)?;
         }
         Ok(())
@@ -87,17 +89,14 @@ impl<'a> ColumnsBuilder<'a> {
 
     pub(crate) fn finish_field(&mut self) -> Result<(), Failure> {
         flush_rows(self)?;
-        let Some(field) = self.current.take() else { return Ok(()) };
-        if field.blocks == 0 {
-            return Ok(());
-        }
+        let Some(field) = self.current.take().filter(|field| field.held > 0) else { return Ok(()) };
         let kind = kind_of(&field);
         let entries = &mut self.entries;
         entries.push(ColumnEntry {
             name: field.name,
             kind,
             distinct: field.frequent.distinct(),
-            blocks: field.blocks,
+            held: field.held,
             heads: field.heads_start..self.heads.written(),
             values: field.values_start..self.values.written(),
             listed: field.frequent.listed(),
@@ -112,7 +111,7 @@ impl<'a> ColumnsBuilder<'a> {
             writer.text(&entry.name);
             writer.byte(entry.kind.tag());
             writer.number(entry.distinct);
-            writer.number(u64::from(entry.blocks));
+            writer.number(u64::from(entry.held));
             writer.number(entry.heads.start);
             writer.number(entry.heads.end.saturating_sub(entry.heads.start));
             writer.number(entry.values.start);
@@ -153,9 +152,7 @@ fn class_of(value: &str) -> ColumnClass {
 fn extreme(values: &[&str], class: ColumnClass, edge: ColumnEdge) -> String {
     let order = |one: &&str, next: &&str| match class {
         ColumnClass::Mixed => one.cmp(next),
-        ColumnClass::Empty | ColumnClass::Decimal | ColumnClass::Float | ColumnClass::Date | ColumnClass::Text => {
-            value_sorting(one, next)
-        }
+        ColumnClass::Decimal | ColumnClass::Float | ColumnClass::Date | ColumnClass::Text => value_sorting(one, next),
     };
     let chosen = match edge {
         ColumnEdge::Low => values.iter().copied().min_by(order),
@@ -164,14 +161,10 @@ fn extreme(values: &[&str], class: ColumnClass, edge: ColumnEdge) -> String {
     chosen.unwrap_or_default().to_owned()
 }
 
-fn summarized(lines: &[Vec<String>]) -> BlockSummary {
-    let values: Vec<&str> = lines.iter().flat_map(|line| line.iter().map(String::as_str)).collect();
-    let Some(first) = values.first().copied() else {
-        return BlockSummary { class: ColumnClass::Empty, min: String::new(), max: String::new() };
-    };
-    let class = class_of(first);
-    let uniform = values.iter().all(|value| class_of(value) == class);
-    let class = if uniform { class } else { ColumnClass::Mixed };
+fn summarized(pending: &[ColumnRow]) -> BlockSummary {
+    let values: Vec<&str> = pending.iter().flat_map(|held| held.values.iter().map(String::as_str)).collect();
+    let alike = |one, next| if one == next { one } else { ColumnClass::Mixed };
+    let class = values.iter().map(|value| class_of(value)).reduce(alike).unwrap_or(ColumnClass::Mixed);
     let min = extreme(&values, class, ColumnEdge::Low);
     let max = extreme(&values, class, ColumnEdge::High);
     BlockSummary { class, min, max }
@@ -180,29 +173,41 @@ fn summarized(lines: &[Vec<String>]) -> BlockSummary {
 fn flush_rows(builder: &mut ColumnsBuilder<'_>) -> Result<(), Failure> {
     let ColumnsBuilder { values, heads, current, .. } = builder;
     let Some(field) = current.as_mut() else { return Ok(()) };
-    if field.lines.is_empty() {
-        return Ok(());
-    }
-    let lines = std::mem::take(&mut field.lines);
-    let summary = summarized(&lines);
-    let mut payload = Writer::default();
-    for line in &lines {
-        payload.number(wide(line.len()));
-        for value in line {
-            payload.text(value);
-        }
-    }
-    let bytes = payload.finish();
+    let pending = std::mem::take(&mut field.pending);
+    let (Some(first), Some(last)) = (pending.first(), pending.last()) else { return Ok(()) };
+    let span = Range { start: first.row, end: last.row.saturating_add(1) };
+    let summary = summarized(&pending);
+    let bytes = payload(&pending, &span);
     let offset = values.written();
     values.append(&bytes)?;
     let mut head = Writer::default();
-    head.number(wide(lines.len()));
     head.byte(summary.class.tag());
+    head.number(u64::from(span.start.saturating_sub(field.reached)));
+    head.number(wide(span.len()));
     head.number(offset);
     head.number(wide(bytes.len()));
     head.text(&summary.min);
     head.text(&summary.max);
     heads.append(&head.finish())?;
-    field.blocks = field.blocks.saturating_add(1);
+    field.held = field.held.saturating_add(thin(pending.len()));
+    field.reached = span.end;
     Ok(())
+}
+
+fn payload(pending: &[ColumnRow], span: &Range<u32>) -> Vec<u8> {
+    let mut writer = Writer::default();
+    if pending.len() < span.len() {
+        let mut next = span.start;
+        for held in pending {
+            writer.number(u64::from(held.row.saturating_sub(next)));
+            next = held.row.saturating_add(1);
+        }
+    }
+    for held in pending {
+        writer.number(wide(held.values.len()));
+        for value in &held.values {
+            writer.text(value);
+        }
+    }
+    writer.finish()
 }
