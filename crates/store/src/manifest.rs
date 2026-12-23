@@ -138,11 +138,6 @@ impl Manifest {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
-        let manifest = Self::parsed(bytes)?;
-        if manifest.format == FORMAT { Ok(manifest) } else { Err(Damaged) }
-    }
-
-    pub(crate) fn parsed(bytes: &[u8]) -> Result<Self, Damaged> {
         let (body, sum) = bytes.split_last_chunk::<8>().ok_or(Damaged)?;
         if checksum(body) != u64::from_le_bytes(*sum) {
             return Err(Damaged);
@@ -169,7 +164,7 @@ impl Manifest {
             catalogs.push(Layered { id: reader.number()?, imprint: imprinted(reader)? });
         }
         let documents = reader.number()?;
-        let lacking = !reader.is_empty() && reader.byte()? != 0;
+        let lacking = reader.byte()? != 0;
         let manifest = Self { encoder, segments, catalogs, documents, lacking, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }

@@ -44,6 +44,19 @@ impl fmt::Display for Stuck {
 
 impl std::error::Error for Stuck {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unended {
+    pub after: Duration,
+}
+
+impl fmt::Display for Unended {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "a step of the work still ran {:?} after it was to end", self.after)
+    }
+}
+
+impl std::error::Error for Unended {}
+
 const LETTING_GO: Duration = Duration::from_millis(1);
 
 pub type Task = Box<dyn FnOnce() + Send>;
@@ -125,15 +138,25 @@ impl Pool {
         chain
     }
 
-    pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) {
+    pub fn dismiss<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) {
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
+        let enrolled = locked(&self.signal.state).dismissed(&bulk);
+        drop(enrolled);
+    }
+
+    pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) -> Result<(), Unended> {
+        let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
+        let after = self.signal.naps().patience;
         let mut state = locked(&self.signal.state);
-        let Some(place) = state.bulk.iter().position(|enrolled| Arc::ptr_eq(&enrolled.chain, &bulk)) else { return };
-        let enrolled = state.bulk.remove(place);
-        let deadline = Deadline::within(self.clock.as_ref(), self.signal.naps().patience);
-        while Arc::strong_count(&enrolled) > 1 && !deadline.passed(self.clock.as_ref()) {
+        let Some(enrolled) = state.dismissed(&bulk) else { return Ok(()) };
+        let deadline = Deadline::within(self.clock.as_ref(), after);
+        while Arc::strong_count(&enrolled) > 1 {
+            if deadline.passed(self.clock.as_ref()) {
+                return Err(Unended { after });
+            }
             state = waited(&self.signal.wake, state, LETTING_GO);
         }
+        Ok(())
     }
 
     #[must_use]
@@ -154,8 +177,8 @@ impl Pool {
         }
         drop(state);
         self.signal.stir();
-        while !deadline.passed(self.clock.as_ref()) {
-            let Some(job) = self.next() else { break };
+        while *locked(&gate.left) > 0 && !deadline.passed(self.clock.as_ref()) {
+            let Some((_, job)) = locked(&self.signal.state).urgent.pop_first() else { break };
             job();
         }
         let mut held = locked(&gate.left);
@@ -172,10 +195,6 @@ impl Pool {
         drop(ending);
         self.signal.stir();
         done
-    }
-
-    fn next(&self) -> Option<Job<()>> {
-        locked(&self.signal.state).urgent.pop_first().map(|(_, job)| job)
     }
 }
 

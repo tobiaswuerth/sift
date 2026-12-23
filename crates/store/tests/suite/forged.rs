@@ -56,9 +56,9 @@ fn counted(count: u64, rows: Tagged<'_>, blocks: Tagged<'_>, paths: &[u8]) -> Ve
 fn a_path_sieve_of_no_whole_word_is_damaged() {
     let blocks = written(|writer| writer.number(0));
     for paths in [&[][..], &[0; 7], &[0; 9]] {
-        assert_eq!(opened(&sieved(&[], &blocks, paths), |_, _| Ok(())), Err(damaged()), "{} bytes", paths.len());
+        assert_eq!(opened(&sieved(&[0; 4], &blocks, paths), |_, _| Ok(())), Err(damaged()), "{} bytes", paths.len());
     }
-    assert_eq!(opened(&sieved(&[], &blocks, &[0; 16]), |_, _| Ok(())), Ok(()));
+    assert_eq!(opened(&sieved(&[0; 4], &blocks, &[0; 16]), |_, _| Ok(())), Ok(()));
 }
 
 fn opened<T>(bytes: &[u8], then: impl FnOnce(&Catalog, Io<'_>) -> Result<T, Failure>) -> Result<T, Failure> {
@@ -118,14 +118,14 @@ fn blocks_that_do_not_ascend_are_damaged() {
             block(writer, ("a", 0, 1, 0));
             block(writer, second);
         });
-        assert_eq!(opened(&forged(&[0, 0], &blocks), |_, _| Ok(())), Err(damaged()), "{second:?}");
+        assert_eq!(opened(&forged(&[0; 4], &blocks), |_, _| Ok(())), Err(damaged()), "{second:?}");
     }
     let ascending = written(|writer| {
         writer.number(2);
         block(writer, ("a", 0, 1, 0));
         block(writer, ("b", 1, 1, 1));
     });
-    assert_eq!(opened(&forged(&[0, 0], &ascending), |_, _| Ok(())), Ok(()));
+    assert_eq!(opened(&forged(&[0; 4], &ascending), |_, _| Ok(())), Ok(()));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
         writer.number(1);
         block(writer, ("a", 0, 9, 0));
     });
-    assert_eq!(opened(&forged(&[0, 0], &past), |_, _| Ok(())), Err(damaged()));
+    assert_eq!(opened(&forged(&[0; 4], &past), |_, _| Ok(())), Err(damaged()));
     let counts = written(|writer| writer.number(0));
     let blocks = written(|writer| writer.number(0));
     let heads = written(|writer| {
@@ -149,6 +149,7 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
         Tagged { tag: "blocks", bytes: &blocks },
         Tagged { tag: "contents", bytes: &[] },
         Tagged { tag: "content-blocks", bytes: &heads },
+        Tagged { tag: "paths", bytes: &[u8::MAX; 8] },
     ];
     assert_eq!(opened(&packed(&sections).bytes, |_, _| Ok(())), Err(damaged()));
 }
@@ -178,7 +179,7 @@ fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
 
 #[test]
 fn rows_cut_off_inside_a_path_or_before_a_state_are_damaged_when_looked_up_or_scanned() {
-    let cut_path = held(&[5], &[]);
+    let cut_path = held(&[5, 0], &[]);
     assert_eq!(opened(&cut_path, |catalog, io| catalog.get(io, "a")), Err(damaged()));
     assert_eq!(opened(&cut_path, |catalog, io| catalog.scan(io, "", &mut |_| true)), Err(damaged()));
     let no_state = held(&written(|writer| writer.text("a")), &[]);
@@ -189,14 +190,14 @@ fn rows_cut_off_inside_a_path_or_before_a_state_are_damaged_when_looked_up_or_sc
 fn contents_cut_off_inside_a_hash_or_before_a_row_number_are_damaged_when_asked_for_holders() {
     let content = ContentHash::of(b"content");
     for contents in [vec![1, 2, 3], vec![0; 32]] {
-        let found = opened(&held(&[0], &contents), |catalog, io| catalog.holders(io, &content, 4));
+        let found = opened(&held(&[0, 0], &contents), |catalog, io| catalog.holders(io, &content, 4));
         assert_eq!(found, Err(damaged()), "{} bytes", contents.len());
     }
 }
 
 #[test]
 fn rows_cut_off_inside_a_path_are_damaged_when_the_layers_are_folded() {
-    let found = opened(&held(&[5], &[]), |catalog, io| catalog.fold(io, 0, &mut |_| Ok(())));
+    let found = opened(&held(&[5, 0], &[]), |catalog, io| catalog.fold(io, 0, &mut |_| Ok(())));
     assert_eq!(found, Err(damaged()));
 }
 
@@ -206,7 +207,7 @@ fn a_first_block_that_does_not_start_at_row_zero_is_damaged() {
         writer.number(1);
         block(writer, ("a", 0, 0, 128));
     });
-    assert_eq!(opened(&forged(&[], &blocks), |_, _| Ok(())), Err(damaged()));
+    assert_eq!(opened(&forged(&[0; 4], &blocks), |_, _| Ok(())), Err(damaged()));
 }
 
 #[test]
@@ -215,7 +216,7 @@ fn a_first_block_that_is_not_the_first_row_or_lies_past_the_rows_is_damaged() {
         writer.number(1);
         block(writer, ("a", 0, 1, 1));
     });
-    assert_eq!(opened(&forged(&[0, 0], &second), |_, _| Ok(())), Err(damaged()));
+    assert_eq!(opened(&forged(&[0; 4], &second), |_, _| Ok(())), Err(damaged()));
     let beyond = written(|writer| {
         writer.number(1);
         block(writer, ("a", 0, 0, 0));
@@ -276,4 +277,16 @@ fn a_content_row_that_names_a_row_the_layer_lacks_is_damaged_when_asked_for_hold
     });
     let found = opened(&held(&rows, &contents), |catalog, io| catalog.holders(io, &content, 4));
     assert_eq!(found, Err(damaged()));
+}
+
+#[test]
+fn a_layer_that_counts_more_rows_than_its_rows_can_hold_is_damaged() {
+    let none = written(|writer| writer.number(0));
+    for (count, whole) in [(2, true), (3, false), (u64::MAX, false)] {
+        let (rows, blocks) = (Tagged { tag: "rows", bytes: &[0; 5] }, Tagged { tag: "blocks", bytes: &none });
+        let found = opened(&counted(count, rows, blocks, &[u8::MAX; 8]), |catalog, _| {
+            Ok(catalog.layers().iter().map(|layer| layer.rows()).sum::<u64>())
+        });
+        assert_eq!(found, if whole { Ok(count) } else { Err(damaged()) }, "{count} rows in five bytes");
+    }
 }

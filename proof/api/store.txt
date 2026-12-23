@@ -8,7 +8,7 @@ crate::cache::Cache::holds fn holds (& self , key : BlockKey) -> bool
 crate::cache::Cache::new fn new (budget : u64) -> Self
 crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] >)
 crate::catalog mod
-crate::catalog use crate :: entries :: { Entry , Stamp , State , encode }
+crate::catalog use crate :: entries :: { Entry , Stamp , State }
 crate::catalog::Catalog struct
 crate::catalog::Catalog::due fn due (& self) -> Option < usize >
 crate::catalog::Catalog::fold fn fold (& self , io : Io < '_ > , from : usize , take : & mut dyn FnMut (Entry) -> Result < () , Failure > ,) -> Result < () , Failure >
@@ -72,7 +72,6 @@ crate::entries::Stamp.size field u64
 crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String }, Gone}
 crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
 crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
-crate::entries::encode fn encode (entries : & [Entry]) -> Packed
 crate::failure mod
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Denied (PathBuf), Barred { path : PathBuf , tries : u32 }, Refused { path : PathBuf , reason : String }}
 crate::failure::Failure::unusable fn unusable (& self) -> Option < & Path >
@@ -172,12 +171,14 @@ crate::patience::held_elsewhere const fn held_elsewhere (_error : & io :: Error)
 crate::patience::held_elsewhere fn held_elsewhere (error : & io :: Error) -> bool
 crate::patience::insisted fn insisted < T > (clock : & dyn Clock , path : & Path , barred : fn (& io :: Error) -> bool , mut act : impl FnMut () -> io :: Result < T > ,) -> Result < io :: Result < T > , Failure >
 crate::publish mod
+crate::publish::Linked struct < 'a >
+crate::publish::Linked::settle fn settle (self) -> Result < () , Failure >
 crate::publish::cleared fn cleared (files : & dyn Files , path : & Path) -> Result < bool , Failure >
 crate::publish::drafted fn drafted (folder : & Path , name : & str) -> PathBuf
 crate::publish::newest fn newest (io : Io < '_ > , folder : & Path) -> Result < Manifest , Failure >
 crate::publish::place fn place (files : & dyn Files , folder : & Path , name : & str , bytes : & [u8]) -> Result < () , Failure >
 crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name : & str) -> Result < () , Failure >
-crate::publish::publish fn publish (files : & dyn Files , folder : & Path , manifest : & Manifest) -> Result < () , Failure >
+crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & 'a Path , manifest : & Manifest) -> Result < Linked < 'a > , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
 crate::section::BLOCK const u64
 crate::section::FINE const u64
@@ -194,9 +195,8 @@ crate::sieve::Probe::hashed fn hashed (hash : & ContentHash) -> Self
 crate::sieve::Probe::of fn of (path : & str) -> Self
 crate::sieve::Probe::short fn short (short : u128) -> Self
 crate::sieve::Sieve struct
-crate::sieve::Sieve::built fn built < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
 crate::sieve::Sieve::maybe fn maybe (& self , probe : & Probe) -> bool
-crate::sieve::Sieve::read fn read (bytes : & [u8]) -> Result < Self , Damaged >
+crate::sieve::Sieve::read fn read (words : Vec < u8 >) -> Result < Self , Damaged >
 crate::sieve::Sifting struct
 crate::sieve::Sifting::add fn add (& mut self , probe : & Probe)
 crate::sieve::Sifting::finish fn finish (self) -> Vec < u8 >

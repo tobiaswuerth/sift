@@ -1,6 +1,7 @@
 use sift_core::hash::ContentHash;
-use sift_store::catalog::{self, Entry, State};
+use sift_store::catalog::{Entry, State};
 use sift_store::manifest::{Layered, catalog_name};
+use sift_testkit::catalogs::encoded;
 
 use crate::rig::Rig;
 
@@ -22,7 +23,7 @@ fn a_revived_content_copy_stays_in_a_segment_of_the_current_rules() -> Tested {
     let entry =
         Entry { path: "keep.txt".to_owned(), state: State::Held { size: 1, changed: 1, content: Some(content) } };
     let layer = rig.collection.fresh();
-    let imprint = rig.collection.files().place(&catalog_name(layer), &catalog::encode(&[entry]))?;
+    let imprint = rig.collection.files().place(&catalog_name(layer), &encoded(&[entry])?)?;
     let turn = rig.collection.turn();
     let mut manifest = turn.snapshot().manifest().clone();
     manifest.catalogs.push(Layered { id: layer, imprint });

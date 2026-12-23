@@ -7,12 +7,13 @@ use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_store::catalog::{self, Entry, State};
+use sift_store::catalog::{Entry, State};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{Layered, catalog_name};
 use sift_sync::sync;
+use sift_testkit::catalogs::encoded;
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::largest_write;
 use sift_testkit::tree::Tree;
@@ -34,7 +35,7 @@ fn layer_more(collection: &Collection, sizes: &[u64]) -> Result<(), Failure> {
     for (layer, size) in (0_u64..).zip(sizes) {
         let entries: Vec<Entry> = (0..*size).map(|number| gone(layer, number)).collect();
         let id = collection.fresh();
-        let imprint = collection.files().place(&catalog_name(id), &catalog::encode(&entries))?;
+        let imprint = collection.files().place(&catalog_name(id), &encoded(&entries)?)?;
         layers.push(Layered { id, imprint });
     }
     let turn = collection.turn();
@@ -161,7 +162,7 @@ fn fold_changes() -> Result<u64, Box<dyn std::error::Error>> {
 #[test]
 fn a_fold_broken_by_a_refused_write_leaves_the_catalog_as_it_was_and_the_next_sync_folds() -> Tested {
     let changes = fold_changes()?;
-    assert_eq!(changes, 12, "the writes of one fold, from its draft to its place in the folder");
+    assert_eq!(changes, 13, "the writes of one fold, from its draft to the removal of the new layer it took in");
     for write in 0..changes {
         let rig = before_a_fold()?;
         let before = rig.collection.snapshot().manifest().clone();

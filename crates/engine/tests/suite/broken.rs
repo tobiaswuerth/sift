@@ -168,7 +168,7 @@ fn a_status_lists_a_hundred_unusable_store_files_and_counts_the_rest() -> Tested
     let store = rig.home.store("notes");
     let segments: Vec<Segment> = (0..130).map(|id| Segment { id, rows: 1, ..Segment::default() }).collect();
     let manifest = Manifest { number: 1, segments, format: FORMAT, lacking: true, ..Manifest::default() };
-    publish(rig.home.files.as_ref(), &store, &manifest)?;
+    publish(rig.home.files.as_ref(), &store, &manifest)?.settle()?;
     let engine = rig.engine()?;
     let seen = status(&engine)?;
     let fault = seen.collections.first().and_then(|each| each.described.fault.clone()).ok_or("a fault")?;
@@ -184,7 +184,7 @@ fn a_store_marked_lacking_without_a_named_file_is_listed_as_lacking() -> Tested 
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
     let manifest = Manifest { number: 1, format: FORMAT, lacking: true, ..Manifest::default() };
-    publish(rig.home.files.as_ref(), &rig.home.store("notes"), &manifest)?;
+    publish(rig.home.files.as_ref(), &rig.home.store("notes"), &manifest)?.settle()?;
     let engine = rig.engine()?;
     let fault = status(&engine)?.collections.first().and_then(|each| each.described.fault.clone());
     assert_eq!(fault, Some(LACKING.to_owned()));

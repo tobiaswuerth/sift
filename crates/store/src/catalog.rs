@@ -11,7 +11,7 @@ use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
 use crate::entries::{BLOCKS, CONTENT_BLOCKS, CONTENTS, COUNTS, PATHS, ROWS, state};
-pub use crate::entries::{Entry, Stamp, State, encode};
+pub use crate::entries::{Entry, Stamp, State};
 use crate::failure::Failure;
 use crate::files::Io;
 use crate::manifest::{Layered, catalog_name, content};
@@ -19,6 +19,7 @@ use crate::sieve::{Probe, Sieve};
 
 const LAYER_FAN: usize = 4;
 const MOST_LAYERS: usize = 32;
+const SHORTEST_ROW: u64 = 2;
 
 struct PathBlock {
     first: Range<u32>,
@@ -59,7 +60,8 @@ impl Layer {
         let damaged = |Damaged| container.damaged();
         let rows = Reader::new(&counts).number().map_err(damaged)?;
         let paths = container.length(PATHS);
-        if paths == 0 || !paths.is_multiple_of(8) {
+        let too_many = rows > container.length(ROWS) / SHORTEST_ROW;
+        if too_many || paths == 0 || !paths.is_multiple_of(8) {
             return Err(damaged(Damaged));
         }
         let listed = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
@@ -103,7 +105,7 @@ impl Layer {
             return Ok(Arc::clone(sieve));
         }
         let bytes = self.container.whole(io, PATHS)?;
-        let sieve = Sieve::held(bytes).map_err(|Damaged| self.container.damaged())?;
+        let sieve = Sieve::read(bytes).map_err(|Damaged| self.container.damaged())?;
         Ok(Arc::clone(held.insert(Arc::new(sieve))))
     }
 

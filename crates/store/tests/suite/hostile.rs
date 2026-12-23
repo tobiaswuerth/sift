@@ -7,12 +7,13 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Catalog, Entry, State};
+use sift_store::catalog::{Catalog, Entry, State};
 use sift_store::container::{Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{FORMAT, Layered, Manifest, catalog_name};
 use sift_store::publish::{newest, publish};
+use sift_testkit::catalogs::encoded;
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
@@ -177,7 +178,7 @@ fn damaged<T: PartialEq>(outcome: &Result<T, Failure>, pristine: &T) -> bool {
 fn catalog_sections() -> Result<Vec<Vec<u8>>, Failure> {
     let (files, cache, deadline) = rig();
     let path = Path::new("catalog");
-    files.write(path, &catalog::encode(&entries()).bytes)?;
+    files.write(path, &encoded(&entries())?.bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let container = Container::open(io, path)?;
     CATALOG_TAGS.iter().map(|tag| container.whole(io, tag)).collect()
@@ -200,7 +201,7 @@ fn manifest(number: u64, random: &mut Seeded) -> Manifest {
 }
 
 fn stored(files: &Memory, folder: &Path, manifest: &Manifest) -> Tested {
-    publish(files, folder, manifest)?;
+    publish(files, folder, manifest)?.settle()?;
     Ok(())
 }
 
@@ -210,7 +211,7 @@ fn hostile_store_files_are_refused_as_damaged() -> Tested {
     let mut violations = Vec::new();
     let pristine = container_bytes();
     let held = contents();
-    let catalog = catalog::encode(&entries()).bytes;
+    let catalog = encoded(&entries())?.bytes;
     let expected = observed(&catalog)?;
     let sections = catalog_sections()?;
     for round in 0..ROUNDS {

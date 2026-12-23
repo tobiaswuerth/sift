@@ -8,7 +8,7 @@ use sift_core::num::at;
 use sift_core::rows::RowSet;
 use sift_index::lex::RULES;
 use sift_index::snapshot::Snapshot;
-use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
+use sift_store::catalog::{Catalog, Entry, Stamp, State};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -136,13 +136,30 @@ impl<'a> Publishing<'a> {
     }
 
     fn catalogue(&self, manifest: &mut Manifest) -> Result<Catalog, Failure> {
-        let collection = &self.run.collection;
         if !self.rows.is_empty() {
-            let id = collection.fresh();
-            let imprint = collection.files().place(&catalog_name(id), &catalog::encode(&self.rows))?;
-            manifest.catalogs.push(Layered { id, imprint });
+            let entered = |writer: &mut LayerWriter<'_>| self.rows.iter().try_for_each(|row| writer.add(row.clone()));
+            manifest.catalogs.extend(self.layered(entered)?);
         }
-        Catalog::open(self.io, collection.folder(), &manifest.catalogs, self.before.catalog())
+        Catalog::open(self.io, self.run.collection.folder(), &manifest.catalogs, self.before.catalog())
+    }
+
+    fn layered(
+        &self,
+        enter: impl FnOnce(&mut LayerWriter<'_>) -> Result<(), Failure>,
+    ) -> Result<Option<Layered>, Failure> {
+        let (id, files) = (self.run.collection.fresh(), self.run.collection.files());
+        let name = catalog_name(id);
+        let spools = files.spools(&name, LAYER_SPOOLS);
+        let mut writer = LayerWriter::begin(files.draft(&name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
+        enter(&mut writer)?;
+        if writer.entered() == 0 {
+            drop(writer);
+            files.scrap(&name)?;
+            return Ok(None);
+        }
+        let imprint = writer.finish()?;
+        files.promote(&name)?;
+        Ok(Some(Layered { id, imprint }))
     }
 
     fn touched(&self) -> Result<BTreeSet<ContentHash>, Failure> {
@@ -205,23 +222,12 @@ impl<'a> Publishing<'a> {
     }
 
     fn fold(&self, mut catalog: Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
-        let (collection, files) = (&self.run.collection, self.run.collection.files());
         while let Some(from) = catalog.due() {
-            let id = collection.fresh();
-            let name = catalog_name(id);
-            let spools = files.spools(&name, LAYER_SPOOLS);
-            let mut writer = LayerWriter::begin(files.draft(&name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
-            catalog.fold(self.io, from, &mut |entry| writer.add(entry))?;
-            manifest.catalogs.truncate(from);
-            if writer.entered() == 0 {
-                drop(writer);
-                files.scrap(&name)?;
-            } else {
-                let imprint = writer.finish()?;
-                files.promote(&name)?;
-                manifest.catalogs.push(Layered { id, imprint });
-            }
-            catalog = Catalog::open(self.io, collection.folder(), &manifest.catalogs, &catalog)?;
+            let folded = self.layered(|writer| catalog.fold(self.io, from, &mut |entry| writer.add(entry)))?;
+            let merged: Vec<String> = manifest.catalogs.drain(from..).map(|layer| catalog_name(layer.id)).collect();
+            manifest.catalogs.extend(folded);
+            catalog = Catalog::open(self.io, self.run.collection.folder(), &manifest.catalogs, &catalog)?;
+            self.run.collection.files().discard(&merged)?;
         }
         Ok(())
     }

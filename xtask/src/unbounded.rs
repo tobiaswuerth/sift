@@ -166,7 +166,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/sorted.rs Sorted",
         kind: "heads",
-        hash: "7f3f1c718178e66c4a654890cdb4e2b9",
+        hash: "a4e5d5d8e77a568b4cc63b12875fcc5b",
         reason: "one head per 128-row range of the sorted section, sized by the rows in the store file: input size",
     },
     Allowed {
@@ -190,19 +190,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
+        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
         reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
+        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
+        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
@@ -232,13 +232,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
         kind: "blocks",
-        hash: "ab9f7762119aea5bbd9ee95af320e6b9",
+        hash: "1ba6292c27efad467559109723ff9c9f",
         reason: "one path block per catalog block in the layer file, bounded by the layer's rows and file size: input size",
     },
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
         kind: "hashed",
-        hash: "ab9f7762119aea5bbd9ee95af320e6b9",
+        hash: "1ba6292c27efad467559109723ff9c9f",
         reason: "one content block per content block in the catalog file, bounded by the file's content count: input size",
     },
     Allowed {
@@ -262,19 +262,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "segments",
-        hash: "532e4a54f12bac808ec827fc1a768c53",
+        hash: "09992bb4dcd11957b8fa471a50fd6d39",
         reason: "one segment per segment recorded in the manifest file: input size",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
-        hash: "532e4a54f12bac808ec827fc1a768c53",
+        hash: "09992bb4dcd11957b8fa471a50fd6d39",
         reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in catalog",
     },
     Allowed {
         place: "crates/store/src/sieve.rs Sieve",
         kind: "words",
-        hash: "443f669d54aa5363bb77b3397a241588",
+        hash: "24b905c497f2030c64bf06a5069ae9dc",
         reason: "the bitset of the catalog's paths section, sized by the catalog file: input size",
     },
     Allowed {
