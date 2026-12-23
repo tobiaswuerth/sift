@@ -5,6 +5,7 @@ use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS};
 use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
+use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
 
@@ -91,7 +92,7 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
 }
 
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(11) {
+    Ok(match seeded.below(14) {
         0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
@@ -102,6 +103,17 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         7 => Message::Convert { call: call(seeded)?, name: text(seeded), sent: Sent::Bytes(seeded.bytes(8)) },
         8 => Message::Readouts { id: seeded.draw(), readouts: Readout::whole(blocks(seeded)) },
         9 => Message::Refused { id: seeded.draw(), reason: text(seeded) },
+        10 => Message::Draw {
+            call: call(seeded)?,
+            name: text(seeded),
+            sent: Sent::Bytes(seeded.bytes(8)),
+            wanted: PagesWanted { within: text(seeded), pages: vec![1, 4, 300], longest: 1540 },
+        },
+        11 => Message::Drawn {
+            id: seeded.draw(),
+            page: DrawnPage { number: 4, width: 2, height: 3, pixels: seeded.bytes(18) },
+        },
+        12 => Message::Undrawn { id: seeded.draw(), number: 300, reason: text(seeded) },
         _ => Message::Bye,
     })
 }
@@ -109,7 +121,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 11 {
+    while found.len() < 14 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);
@@ -189,7 +201,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
 #[test]
 fn an_unknown_kind_or_no_bytes_are_rejected() {
     assert_eq!(Message::decode(&[]), Err(Damaged));
-    for kind in [0_u8, 9, 10, 100, 255] {
+    for kind in [0_u8, 9, 10, 15, 100, 255] {
         assert_eq!(Message::decode(&[kind]), Err(Damaged), "kind {kind}");
     }
 }

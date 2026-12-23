@@ -52,6 +52,11 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/store", test: "hostile_store_files_are_refused_as_damaged", reads: "store files" },
     Surface { package: "crates/index", test: "hostile_segments_are_refused_as_damaged", reads: "segment files" },
     Surface { package: "crates/proto", test: "hostile_frames_are_refused", reads: "frames of the worker protocol" },
+    Surface {
+        package: "crates/proto",
+        test: "hostile_pages_are_read_or_refused",
+        reads: "drawn pages and the list of pages to read",
+    },
     Surface { package: "crates/model", test: "hostile_model_folders_are_refused", reads: "model folders" },
     Surface { package: "crates/model", test: "hostile_recipes_are_refused", reads: "package recipes" },
     Surface { package: "crates/model", test: "hostile_weights_headers_are_refused", reads: "headers of weights files" },
@@ -73,6 +78,16 @@ pub const SURFACES: &[Surface] = &[
         reads: "Outlook messages",
     },
     Surface { package: "crates/convert", test: "hostile_pdf_files_are_read_or_refused", reads: "PDF files" },
+    Surface {
+        package: "crates/convert",
+        test: "hostile_pdf_pages_are_drawn_or_refused",
+        reads: "the pages of a PDF that are drawn",
+    },
+    Surface {
+        package: "crates/convert",
+        test: "hostile_archives_give_the_pages_asked_for_or_are_refused",
+        reads: "archives whose file is taken out again to be drawn",
+    },
     Surface {
         package: "crates/convert",
         test: "hostile_tar_and_gzip_files_are_read_or_refused",

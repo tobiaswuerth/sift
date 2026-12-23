@@ -1,8 +1,9 @@
 use sift_core::fields::FieldValue;
-use sift_core::num::wide;
+use sift_core::num::{at, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::block::{Piece, fits, read_blocks, read_listed, write_blocks};
+use crate::page::{MOST_PAGES, PageToRead, read_to_read, rising, write_to_read};
 
 pub const MOST_READOUTS: u64 = 1 << 12;
 pub const MOST_READ_FIELDS: u64 = 1 << 8;
@@ -25,12 +26,13 @@ pub struct Readout {
     pub name: String,
     pub fields: Vec<FieldValue>,
     pub body: Body,
+    pub to_read: Vec<PageToRead>,
 }
 
 impl Readout {
     #[must_use]
     pub const fn of(blocks: Vec<Piece>) -> Self {
-        Self { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks) }
+        Self { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks), to_read: Vec::new() }
     }
 
     #[must_use]
@@ -50,7 +52,8 @@ pub fn sound(readouts: &[Readout]) -> bool {
             Body::Raw(bytes) => wide(bytes.len()) <= MOST_RAW,
             Body::Refused(reason) => wide(reason.len()) <= MOST_READ_NAME,
         };
-        named && fielded && bodied
+        let paged = readout.to_read.len() <= at(MOST_PAGES) && rising(readout.to_read.iter().map(|page| page.number));
+        named && fielded && bodied && paged
     };
     wide(readouts.len()) <= MOST_READOUTS && readouts.iter().all(within)
 }
@@ -78,6 +81,7 @@ pub fn write_readouts(writer: &mut Writer, readouts: &[Readout]) {
                 writer.text(reason);
             }
         }
+        write_to_read(writer, &readout.to_read);
     }
 }
 
@@ -97,7 +101,7 @@ fn read_readout(reader: &mut Reader<'_>) -> Result<Readout, Damaged> {
         BODY_REFUSED => Body::Refused(reader.text()?.to_owned()),
         _ => return Err(Damaged),
     };
-    Ok(Readout { name, fields, body })
+    Ok(Readout { name, fields, body, to_read: read_to_read(reader)? })
 }
 
 fn read_field(reader: &mut Reader<'_>) -> Result<FieldValue, Damaged> {

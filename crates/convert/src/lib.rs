@@ -24,6 +24,8 @@ mod opendocument;
 mod mail;
 mod outline;
 mod paragraphs;
+mod legibility;
+mod drawing;
 mod pdf;
 mod kind;
 mod nested;
@@ -34,6 +36,7 @@ mod chooser;
 
 pub use crate::chooser::Chooser;
 pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_CAP, Opener};
+pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;
 pub use crate::pdf::PdfLibrary;
