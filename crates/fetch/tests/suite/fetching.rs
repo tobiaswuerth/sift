@@ -99,8 +99,8 @@ fn a_file_with_one_changed_byte_is_refused_and_nothing_is_placed() -> Tried<()> 
     assert_eq!(
         refused.map_err(|error| error.to_string()),
         Err(format!(
-            "`{}` arrived with other bytes than the package names, and nothing was put in place: try again, or copy \
-             the package folder from another machine and give that folder instead of the name",
+            "`{}` did not arrive as it was published, and nothing was put in place: try again, or copy the folder from \
+             the sift home of a machine that has it to the same place here",
             target.name
         ))
     );
@@ -150,7 +150,7 @@ fn files_that_match_their_pins_but_make_another_package_are_refused_as_a_whole()
     let fetching = stock.fetching_over(&stock.depot, &stock.files);
     assert_eq!(
         fetched(&fetching, &entry, &mut Silent),
-        Err(Unfetched::Marred { file: "the package".to_owned(), how: Marred::Mismatched })
+        Err(Unfetched::Marred { file: "tiny".to_owned(), how: Marred::Mismatched })
     );
     assert_eq!(listed_in(&stock, &stock.packages)?, [".staging"]);
     Ok(())
@@ -181,7 +181,7 @@ fn a_second_fetch_of_the_same_package_is_busy_until_the_first_lets_go() -> Tried
     let lock = stock.staging.join(format!("{}.lock", stock.entry().hash));
     let server = Meddled::over(&stock.depot, |_| None);
     let held = Lock::file(&lock)?;
-    assert_eq!(stock.fetch(&server), Err(Unfetched::Busy { package: "tiny".to_owned() }));
+    assert_eq!(stock.fetch(&server), Err(Unfetched::Busy { label: "tiny".to_owned() }));
     assert_eq!(server.heard(), Vec::<String>::new());
     drop(held);
     assert_eq!(stock.fetch(&server), Ok(stock.place()));

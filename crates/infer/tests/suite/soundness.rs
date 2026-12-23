@@ -1,4 +1,4 @@
-use sift_infer::session::{Choice, Course};
+use sift_model::libraries::ModelRoute;
 
 use crate::Tested;
 use crate::graph;
@@ -27,18 +27,18 @@ fn an_rtx_context_that_is_refused_is_cleared_for_a_new_one() -> Tested {
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("context.onnx"), graph::pooled()?)?;
     std::fs::write(folder.join("context.bin"), b"what the context was built from")?;
-    let said = refusal(runtime()?.session(&fixture.package, Choice::Gpu))?;
-    assert!(said.contains("rtx: the runtime failed: "), "{said}");
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Rtx))?;
+    assert!(said.starts_with("the runtime failed: "), "{said}");
     assert!(!folder.exists());
-    let again = refusal(runtime()?.session(&fixture.package, Choice::Gpu))?;
-    assert!(again.contains("rtx: the runtime failed: "), "{again}");
+    let again = refusal(runtime()?.session(&fixture.package, ModelRoute::Rtx))?;
+    assert!(again.starts_with("the runtime failed: "), "{again}");
     Ok(())
 }
 
 #[test]
 fn a_token_the_model_does_not_know_is_refused_before_the_run() -> Tested {
     let fixture = embedding()?;
-    let mut session = runtime()?.session(&fixture.package, Choice::Cpu)?;
+    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
     let unknown = session.embed(&[vec![1, 2], vec![3, 4096]]).err().ok_or("an unknown token was run")?;
     assert_eq!(unknown.to_string(), "a row holds the token 4096, but the model knows only 4096: use its own tokenizer");
     assert!(unknown.harmless());
@@ -49,13 +49,13 @@ fn a_token_the_model_does_not_know_is_refused_before_the_run() -> Tested {
 #[test]
 fn rows_shorter_than_the_smallest_shape_of_an_engine_reach_the_graph_at_that_shape() -> Tested {
     let fixture = counting(8.0)?;
-    let mut session = runtime()?.session(&fixture.package, Choice::Cpu)?;
+    let mut session = runtime()?.session(&fixture.package, ModelRoute::Cpu)?;
     assert_eq!(session.score(&[vec![1], vec![2, 3]])?, [8.0, 8.0]);
     assert_eq!(session.score(&[vec![1, 2, 3, 4, 5, 6, 7, 0]])?, [8.0]);
-    let unpadded = refusal(runtime()?.session(&counting(5.0)?.package, Choice::Cpu))?;
+    let unpadded = refusal(runtime()?.session(&counting(5.0)?.package, ModelRoute::Cpu))?;
     assert_eq!(
         unpadded,
-        "no route could run the package: cpu: the reference check found a score 3.0000 off, more than the allowed \
+        "the reference check found a score 3.0000 off, more than the allowed \
          0.1000"
     );
     Ok(())
@@ -67,13 +67,13 @@ fn a_long_reference_row_is_run_apart_from_the_short_ones() -> Tested {
     let samples = vec![Sample { row: vec![1, 2, 3], output: vec![8.0] }, Sample { row: long, output: vec![100.0] }];
     let wide = recipe("ranking", 1, "counted", 0.99).replace("\"most_tokens\":8,", "\"most_tokens\":128,");
     let fixture = placed(&graph::counted()?, &wide, &reference(1, samples)?)?;
-    let opened = runtime()?.session(&fixture.package, Choice::Cpu).map(|session| session.course());
-    assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(Course::Cpu));
+    let opened = runtime()?.session(&fixture.package, ModelRoute::Cpu).map(|session| session.route());
+    assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
     let at_the_bound =
         vec![Sample { row: vec![1; 3], output: vec![64.0] }, Sample { row: vec![1; 64], output: vec![64.0] }];
     let together = placed(&graph::counted()?, &wide, &reference(1, at_the_bound)?)?;
-    let shared = runtime()?.session(&together.package, Choice::Cpu).map(|session| session.course());
-    assert_eq!(shared.map_err(|breakdown| breakdown.to_string()), Ok(Course::Cpu));
+    let shared = runtime()?.session(&together.package, ModelRoute::Cpu).map(|session| session.route());
+    assert_eq!(shared.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
     Ok(())
 }
 
@@ -81,8 +81,8 @@ fn a_long_reference_row_is_run_apart_from_the_short_ones() -> Tested {
 fn a_graph_whose_vectors_are_not_of_length_one_is_refused() -> Tested {
     let reference = embedding_reference(&sample_rows())?;
     let fixture = placed(&graph::loose()?, &recipe("embedding", graph::WIDTH, "loose", 0.99), &reference)?;
-    let said = refusal(runtime()?.session(&fixture.package, Choice::Cpu))?;
-    assert_eq!(said, "no route could run the package: cpu: the graph answered a vector that is not of length one");
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
+    assert_eq!(said, "the graph answered a vector that is not of length one");
     Ok(())
 }
 
@@ -91,9 +91,9 @@ fn one_vector_of_another_length_in_the_reference_refuses_a_graph_that_answers_th
     for (rows, unsound) in [(vec![vec![1], vec![2]], false), (vec![vec![1], vec![1, 2]], true)] {
         let recipe = recipe("embedding", graph::WIDTH, "stretched", 0.99);
         let fixture = placed(&graph::stretched()?, &recipe, &embedding_reference(&rows)?)?;
-        let opened = runtime()?.session(&fixture.package, Choice::Cpu).map(|session| session.course());
-        let said = "no route could run the package: cpu: the graph answered a vector that is not of length one";
-        let wanted = if unsound { Err(said.to_owned()) } else { Ok(Course::Cpu) };
+        let opened = runtime()?.session(&fixture.package, ModelRoute::Cpu).map(|session| session.route());
+        let said = "the graph answered a vector that is not of length one";
+        let wanted = if unsound { Err(said.to_owned()) } else { Ok(ModelRoute::Cpu) };
         assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), wanted, "{rows:?}");
     }
     Ok(())
@@ -102,11 +102,14 @@ fn one_vector_of_another_length_in_the_reference_refuses_a_graph_that_answers_th
 #[test]
 fn a_ranking_package_whose_reference_scores_differ_is_refused_with_the_gap_found() -> Tested {
     let near = scored_off(0.05)?;
-    assert_eq!(runtime()?.session(&near.package, Choice::Cpu).map(|session| session.course()).ok(), Some(Course::Cpu));
-    let said = refusal(runtime()?.session(&scored_off(0.5)?.package, Choice::Cpu))?;
+    assert_eq!(
+        runtime()?.session(&near.package, ModelRoute::Cpu).map(|session| session.route()).ok(),
+        Some(ModelRoute::Cpu)
+    );
+    let said = refusal(runtime()?.session(&scored_off(0.5)?.package, ModelRoute::Cpu))?;
     assert_eq!(
         said,
-        "no route could run the package: cpu: the reference check found a score 0.5000 off, more than the allowed \
+        "the reference check found a score 0.5000 off, more than the allowed \
          0.1000"
     );
     Ok(())

@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
-use sift_infer::session::{Choice, Runtime};
+use sift_infer::session::Runtime;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_model::published::Published;
 use sift_store::clock::SystemClock;
@@ -69,7 +70,7 @@ pub(crate) fn load(folder: &Path) -> Result<(Package, Loaded), Box<dyn Error>> {
     let output = folder.join("packed");
     let result = sift_infer::pack::pack(folder, &output, kept_width(&published)?, runtime)?;
     let package = packed_open(&result.path)?;
-    let loaded = Loaded::load(&package, runtime, Choice::Cpu)?;
+    let loaded = Loaded::load(&package, runtime, ModelRoute::Cpu)?;
     Ok((package, loaded))
 }
 
@@ -133,7 +134,7 @@ pub(crate) fn packed(kind: TinyModel) -> Result<Packed, Box<dyn Error>> {
     let output = tempfile::tempdir()?;
     let result = sift_infer::pack::pack(source.path(), output.path(), kept_width(&published)?, runtime)?;
     let package = packed_open(&result.path)?;
-    let loaded = Loaded::load(&package, runtime, Choice::Cpu)?;
+    let loaded = Loaded::load(&package, runtime, ModelRoute::Cpu)?;
     Ok(Packed { _source: source, output, loaded, package, runtime })
 }
 

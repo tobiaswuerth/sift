@@ -18,6 +18,17 @@ pub enum SetupState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct LicenceShown<'a> {
+    pub name: &'a str,
+    pub publisher: &'a str,
+    pub page: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remark: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "step", rename_all = "lowercase")]
 pub enum SetupStep<'a> {
     Collection {
@@ -25,9 +36,20 @@ pub enum SetupStep<'a> {
         source: &'a str,
         state: SetupState,
     },
+    Libraries {
+        route: &'a str,
+        bytes: u64,
+        disk: u64,
+        licences: &'a [LicenceShown<'a>],
+        state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
+    },
     Route {
         route: &'a str,
         state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
     },
     Download {
         package: &'a str,
@@ -66,6 +88,11 @@ pub enum SetupStep<'a> {
         state: SetupState,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
+    },
+    Licence {
+        #[serde(flatten)]
+        licence: LicenceShown<'a>,
+        text: Option<&'a str>,
     },
     Ready {
         ready: bool,

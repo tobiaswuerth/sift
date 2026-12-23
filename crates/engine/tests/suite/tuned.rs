@@ -152,7 +152,7 @@ fn a_loaded_model_is_released_after_the_set_idle_time_and_not_before() -> Tested
     modelled(&engine, |status| matches!(status, ModelStatus::Ready { .. }));
     rig.clock.advance(MODEL_IDLE.saturating_sub(Duration::from_secs(1)));
     engine.rest();
-    assert_eq!(model(&engine)?, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(model(&engine)?, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     rig.clock.advance(Duration::from_secs(1));
     engine.rest();
     assert_eq!(model(&engine)?, ModelStatus::Unloaded);

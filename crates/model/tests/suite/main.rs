@@ -8,6 +8,8 @@ mod weights;
 mod reference;
 mod package;
 mod offered;
+mod gpu;
+mod libraries;
 mod published;
 mod pooling;
 mod turning;

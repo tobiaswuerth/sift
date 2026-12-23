@@ -1,25 +1,23 @@
-use std::collections::BTreeSet;
 use std::iter::once;
 use std::path::{Path, PathBuf};
 
-use sift_encode::worker::WorkerDevice;
 use sift_engine::fault::Fault;
 use sift_model::formula::Purpose;
-use sift_model::offered::Provided;
+use sift_model::gpu::gigabytes;
+use sift_model::libraries::ModelRoute;
+use sift_model::supplied::CPU_SPEED;
 use sift_sync::folder::Folder;
 
-use crate::models::{gigabytes, held};
+use crate::models::held;
 use crate::settle::{local, shown};
 use crate::setup::answers::{Answers, NamedFolder, Pick, WITHOUT, route};
 use crate::setup::console::Console;
+use crate::setup::directions::{Routes, Supplies};
 use crate::setup::plan::Findings;
 
-const ROUTES: &str = "\nWhere should the models run?
-  auto  the fastest route whose libraries lie beside sift-model, else the processor
-  gpu   on a GPU alone, with its libraries beside sift-model
-  cpu   on the processor alone, far slower: about three hundred times on the machine this project measures on
-sift cannot bring the libraries of a GPU yet. Of those you put there, TensorRT's are the fastest, and the RTX
-provider's reach about three quarters of their speed.";
+const MEASURED: &str =
+    "How fast is meant for the model for search by meaning, on the machine this project measures on.";
+const WHOLE_TIMES: u64 = 100;
 const USUAL_NAME: &str = "documents";
 const LONGEST_NAME: usize = 60;
 const MOST_NAMES: u32 = 99;
@@ -84,11 +82,53 @@ fn folders(console: &mut Console<'_>, findings: &Findings<'_>) -> Result<Vec<Nam
     }
 }
 
-fn device(console: &mut Console<'_>, findings: &Findings<'_>) -> Result<WorkerDevice, Fault> {
-    console.say(ROUTES)?;
+fn times(fastest: u64, speed: u64) -> String {
+    let tenths = fastest.saturating_mul(10).checked_div(speed).unwrap_or_default();
+    if tenths >= WHOLE_TIMES { format!("{}", tenths / 10) } else { format!("{}.{}", tenths / 10, tenths % 10) }
+}
+
+fn compared(fastest: &Supplies<'_>, route: ModelRoute, speed: u64) -> String {
+    if fastest.route() == route {
+        return "the fastest here".to_owned();
+    }
+    format!("about {} times slower than {}", times(fastest.libraries.speed, speed), fastest.route().word())
+}
+
+fn offers(routes: &Routes<'_>, fastest: &Supplies<'_>) -> Vec<String> {
+    let machine = routes.gpu.as_ref().map_or_default(|gpu| {
+        format!("This machine has the GPU {} with {}, driver {}.", gpu.name, gigabytes(gpu.memory), gpu.driver)
+    });
+    let mut lines = vec![format!("\nWhere should the models run? {machine}")];
+    for supplies in &routes.offered {
+        let (word, speed) = (supplies.route().word(), supplies.libraries.speed);
+        let [size, disk, memory] = [supplies.bytes(), supplies.disk(), supplies.libraries.memory].map(gigabytes);
+        let compared = compared(fastest, supplies.route(), speed);
+        lines.push(format!(
+            "  {word:<8}  {compared}: {size} to download, {disk} on the disk, {memory} of the GPU's memory"
+        ));
+    }
+    lines.push(format!("  cpu       the processor alone, {}", compared(fastest, ModelRoute::Cpu, CPU_SPEED)));
+    let unoffered = routes.unoffered.iter();
+    lines.extend(unoffered.map(|barred| format!("  {:<8}  is not offered: {}", barred.route.word(), barred.why)));
+    lines.push(MEASURED.to_owned());
+    lines
+}
+
+fn course(console: &mut Console<'_>, findings: &Findings<'_>) -> Result<Option<ModelRoute>, Fault> {
+    let directions = &findings.directions;
+    let routes = directions.routes();
+    let Some(fastest) = routes.offered.first() else {
+        if directions.set.is_none() {
+            console.say(&format!("\nThe models will run on the processor: {}", routes.hindrance()))?;
+        }
+        return Ok(None);
+    };
+    offers(routes, fastest).iter().try_for_each(|line| console.say(line))?;
+    let usual = directions.set.unwrap_or_else(|| fastest.route()).word();
     loop {
-        match route(&console.ask("The route", findings.config.device.unwrap_or_default().written())?) {
-            Ok(device) => return Ok(device),
+        let chosen = route(&console.ask("The route", usual)?);
+        match chosen.and_then(|route| directions.course(Some(route)).map(|_| route)) {
+            Ok(route) => return Ok(Some(route)),
             Err(fault) => console.say(&format!("  {fault}"))?,
         }
     }
@@ -115,40 +155,8 @@ pub(crate) fn ask_all(console: &mut Console<'_>, findings: &Findings<'_>, given:
     let Answers { collections, route, model, ranker } = given;
     Ok(Answers {
         collections: Some(collections.map_or_else(|| folders(console, findings), Ok)?),
-        route: Some(route.map_or_else(|| device(console, findings), Ok)?),
+        route: route.map_or_else(|| course(console, findings), |route| Ok(Some(route)))?,
         model: Some(model.map_or_else(|| package(console, findings, Purpose::Embedding), Ok)?),
         ranker: Some(ranker.map_or_else(|| package(console, findings, Purpose::Ranking), Ok)?),
     })
-}
-
-fn agreed(console: &mut Console<'_>, licence: &str) -> Result<bool, Fault> {
-    loop {
-        match console.ask(&format!("Accept the licence {licence}? yes or no"), "no")?.as_str() {
-            "yes" | "y" => return Ok(true),
-            "no" | "n" => return Ok(false),
-            _ => console.say("  Write yes or no.")?,
-        }
-    }
-}
-
-pub(crate) fn ask_licences(
-    console: &mut Console<'_>,
-    downloads: &[&Provided],
-    accepted: &mut BTreeSet<String>,
-) -> Result<(), Fault> {
-    if !downloads.is_empty() {
-        console.say("\nTo be downloaded:")?;
-    }
-    for entry in downloads {
-        let (size, publisher, page) = (gigabytes(entry.length()), entry.publisher(), entry.page());
-        let Provided { name, licence, .. } = entry;
-        console.say(&format!("  {name}: {size} from {publisher}, licence {licence}, {page}"))?;
-    }
-    let licences: BTreeSet<&str> = downloads.iter().map(|entry| entry.licence).collect();
-    for licence in licences {
-        if !accepted.contains(licence) && agreed(console, licence)? {
-            accepted.insert(licence.to_owned());
-        }
-    }
-    Ok(())
 }

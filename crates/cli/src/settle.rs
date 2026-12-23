@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_encode::worker::{Program, WorkerDevice};
+use sift_encode::worker::Program;
 use sift_engine::access::{Grant, Rights};
 use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
@@ -21,6 +21,7 @@ use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
 use sift_serve::identity::Renewal;
 use sift_serve::wire::printed::Notice;
+use sift_start::SEARCH_PATH;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
@@ -41,7 +42,7 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let exe = std::env::current_exe()?;
     let program = exe.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
     let converter = exe.with_file_name(format!("sift-convert{}", std::env::consts::EXE_SUFFIX));
-    let program = Program { path: program, runtime: None, device: WorkerDevice::Auto };
+    let program = Program { searched: std::env::var_os(SEARCH_PATH), ..Program::new(program) };
     Ok(Options { program, converter, deadline, threads: cores(), starter: threaded(), calendar: machine_calendar() })
 }
 

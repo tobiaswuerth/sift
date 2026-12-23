@@ -1,12 +1,27 @@
+crate use crate :: consulting :: { Consulted , Consulting , consult }
 crate use crate :: fault :: StartFault
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { end , retried }
-crate use crate :: launch :: { spawn , start }
-crate::fault::StartFault enum {Failed (String)}
+crate use crate :: launch :: { spawn , spawn_beside , start }
+crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
+crate::consulting::Consulted struct
+crate::consulting::Consulted.code field Option < i32 >
+crate::consulting::Consulted.output field Vec < u8 >
+crate::consulting::Consulting struct < 'a >
+crate::consulting::Consulting.clock field & 'a dyn Clock
+crate::consulting::Consulting.deadline field Deadline
+crate::consulting::Consulting.most field usize
+crate::consulting::consult fn consult (program : & Path , arguments : & [OsString] , consulting : & Consulting < '_ >) -> Result < Consulted , StartFault >
+crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Unsought { folder : PathBuf , parting : & 'static str }}
 crate::launch::RUNTIME_TELEMETRY const & str
 crate::launch::TURNED_OFF const & str
 crate::launch::end fn end (child : Option < & Child > , code : u8) -> io :: Result < () >
 crate::launch::leave fn leave (code : u8) -> io :: Result < () >
 crate::launch::retried fn retried (first : & io :: Result < () >) -> bool
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >
+crate::launch::spawn_beside fn spawn_beside (program : & Path , arguments : & [OsString] , sought : LibraryPath < '_ >) -> Result < Child , StartFault >
 crate::launch::start fn start (program : & Path , arguments : & [OsString]) -> Result < () , StartFault >
+crate::searched::LibraryPath struct < 'a >
+crate::searched::LibraryPath.folder field & 'a Path
+crate::searched::LibraryPath.inherited field Option < & 'a OsStr >
+crate::searched::SEARCH_PATH const & str

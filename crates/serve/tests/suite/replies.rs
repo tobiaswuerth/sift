@@ -71,6 +71,7 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         losses: 1,
         dropped: 7,
         dropped_fields: vec![Dropped { path: "a.jsonl".to_owned(), field: "gone".to_owned() }],
+        note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
         fault: fault.map(str::to_owned),
         elapsed_ms: 8,
     }
@@ -123,7 +124,10 @@ fn status() -> Status {
     };
     Status {
         home: "home".to_owned(),
-        model: ModelStatus::Ready { device: "cpu".to_owned() },
+        model: ModelStatus::Ready {
+            device: "cpu".to_owned(),
+            note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
+        },
         ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
         door: Some("127.0.0.1:7461".to_owned()),
         certificate: None,

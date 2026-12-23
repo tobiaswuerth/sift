@@ -67,7 +67,7 @@ fn settled(scene: &Scene<'_>, files: &Foldered) -> Vec<String> {
         matches!(outcome, Err(Unfetched::Marred { how: Marred::Mismatched, .. }))
     };
     let mut faults = amiss(scene, files);
-    let mut last = Err(Unfetched::Busy { package: "no run".to_owned() });
+    let mut last = Err(Unfetched::Busy { label: "no run".to_owned() });
     for _ in 0..RUNS_UNTIL_SETTLED {
         last = run(scene, files, &scene.stock.depot);
         faults.extend(amiss(scene, files));

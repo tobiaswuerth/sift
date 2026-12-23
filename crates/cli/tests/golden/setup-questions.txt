@@ -1,17 +1,12 @@
 Which folders should sift search?
 A folder, or Enter to go on:   The name of its collection [harbor-notes]: A folder, or Enter to go on: 
-Where should the models run?
-  auto  the fastest route whose libraries lie beside sift-model, else the processor
-  gpu   on a GPU alone, with its libraries beside sift-model
-  cpu   on the processor alone, far slower: about three hundred times on the machine this project measures on
-sift cannot bring the libraries of a GPU yet. Of those you put there, TensorRT's are the fastest, and the RTX
-provider's reach about three quarters of their speed.
-The route [auto]: 
+The models will run on the processor: no NVIDIA GPU answers here: nvidia-smi lists none
+
 The model for search by meaning: a name, a folder, or none [tiny-offered]: 
 The model that ranks what was found: a name, a folder, or none [none]: 
 To be downloaded:
   tiny-offered: 0.1 GB from example-org, licence MIT, https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567
-Accept the licence MIT? yes or no [no]: 
+Accept the licence MIT? yes, no or show [no]: 
 Reading the words, which may take a while; stopping it loses nothing: harbor-notes
 Starting the models once to see that they run, which may take minutes: tiny-offered
 sift is ready: ask it with `sift search WORDS`, or connect an agent with `sift mcp`

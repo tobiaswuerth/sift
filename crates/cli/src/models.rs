@@ -7,13 +7,12 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::MODEL_LOADING;
 use sift_model::formula::Purpose;
+use sift_model::gpu::gigabytes;
 use sift_model::offered::Provided;
 use sift_model::package::{Package, Trust};
 use sift_serve::wire::printed::Notice;
 
 use crate::named::{Packages, Parcel, Whereabouts};
-
-const TENTH: u64 = 100_000_000;
 
 pub struct Chosen {
     pub kind: Purpose,
@@ -24,11 +23,6 @@ pub struct Chosen {
 pub(crate) struct Fitting {
     folder: PathBuf,
     width: u32,
-}
-
-pub(crate) fn gigabytes(bytes: u64) -> String {
-    let tenths = bytes.div_ceil(TENTH);
-    format!("{}.{} GB", tenths / 10, tenths % 10)
 }
 
 pub(crate) const fn flag(kind: Purpose) -> &'static str {

@@ -35,6 +35,55 @@ crate::formula::Purpose enum {Embedding, Ranking}
 crate::formula::Purpose::word const fn word (self) -> & 'static str
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
+crate::gpu mod
+crate::gpu::Gpu struct
+crate::gpu::Gpu.driver field String
+crate::gpu::Gpu.generation field String
+crate::gpu::Gpu.hosted field bool
+crate::gpu::Gpu.memory field u64
+crate::gpu::Gpu.name field String
+crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
+crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }}
+crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
+crate::libraries mod
+crate::libraries::Libraries struct
+crate::libraries::Libraries.generations field & 'static [& 'static str]
+crate::libraries::Libraries.hosted field bool
+crate::libraries::Libraries.least_driver field & 'static str
+crate::libraries::Libraries.memory field u64
+crate::libraries::Libraries.route field ModelRoute
+crate::libraries::Libraries.speed field u64
+crate::libraries::Libraries.system field System
+crate::libraries::Libraries.waits field Option < & 'static str >
+crate::libraries::Libraries.wheels field & 'static [Wheel]
+crate::libraries::Libraries::fit fn fit (& self , gpu : & Gpu) -> Result < () , Misfit >
+crate::libraries::Libraries::kinds fn kinds (& self) -> Vec < Vec < Needed > >
+crate::libraries::Libraries::needed fn needed (& self , generation : & str) -> Vec < Needed >
+crate::libraries::Library struct
+crate::libraries::Library.digest field & 'static str
+crate::libraries::Library.first field u64
+crate::libraries::Library.generation field Option < & 'static str >
+crate::libraries::Library.length field u64
+crate::libraries::Library.name field & 'static str
+crate::libraries::Library.packed field u64
+crate::libraries::Library.packing field Packing
+crate::libraries::ModelRoute enum {TensorRt, Rtx, # [default] Cpu}
+crate::libraries::ModelRoute::named fn named (word : & str) -> Option < Self >
+crate::libraries::ModelRoute::slower fn slower (self) -> impl Iterator < Item = Self >
+crate::libraries::ModelRoute::word const fn word (self) -> & 'static str
+crate::libraries::Needed struct
+crate::libraries::Needed.address field & 'static str
+crate::libraries::Needed.library field Library
+crate::libraries::Needed.whole field u64
+crate::libraries::Packing enum {Stored, Deflated}
+crate::libraries::System enum {Windows, Linux}
+crate::libraries::Wheel struct
+crate::libraries::Wheel.address field & 'static str
+crate::libraries::Wheel.length field u64
+crate::libraries::Wheel.libraries field & 'static [Library]
+crate::libraries::Wheel.terms field LicenceTerms
+crate::libraries::Wheel::text fn text (& self) -> Option < Library >
+crate::libraries::folder fn folder (route : ModelRoute , needed : & [Needed]) -> String
 crate::offered mod
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str
@@ -172,6 +221,19 @@ crate::reference::Reference::cases fn cases (& self) -> & [Case]
 crate::reference::Reference::new fn new (width : u32 , cases : Vec < Case >) -> Result < Self , Unfit >
 crate::reference::Reference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reference::Reference::width const fn width (& self) -> u32
+crate::supplied mod
+crate::supplied::CPU_SPEED const u64
+crate::supplied::HERE const System
+crate::supplied::LIBRARIES const & [Libraries]
+crate::supplied::folders fn folders (route : ModelRoute) -> Vec < String >
+crate::supplied::supplied fn supplied (route : ModelRoute) -> Option < & 'static Libraries >
+crate::terms mod
+crate::terms::LicenceTerms struct
+crate::terms::LicenceTerms.name field & 'static str
+crate::terms::LicenceTerms.page field & 'static str
+crate::terms::LicenceTerms.publisher field & 'static str
+crate::terms::LicenceTerms.remark field Option < & 'static str >
+crate::terms::LicenceTerms.text field Option < & 'static str >
 crate::tokens mod
 crate::tokens::Tokens struct
 crate::tokens::Tokens::highest fn highest (& self) -> Option < u32 >

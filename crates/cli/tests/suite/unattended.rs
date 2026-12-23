@@ -7,22 +7,21 @@ use sift_cli::arguments::{Caution, SetupArguments};
 use sift_cli::named::Offering;
 use sift_cli::setup::{Console, Surroundings, setup};
 use sift_core::num::{far, wide};
-use sift_encode::worker::WorkerDevice;
 use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{Reply, Synced};
 use sift_fetch::progress::Silent;
-use sift_fetch::transport::Transport as _;
 use sift_model::formula::Purpose;
-use sift_testkit::depot::Depot;
+use sift_model::libraries::ModelRoute;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at, text};
 use crate::scene::{Answering, Scene, accepted, at_step, first_flags, last, states, wished};
+use crate::wheels::{TABLES, gpu};
 
 #[test]
 fn a_sync_that_fails_is_told_and_named_as_what_is_left_to_do() -> Tested {
@@ -50,7 +49,7 @@ fn a_ranking_model_is_brought_and_set_and_needs_no_sync() -> Tested {
     let ranker = SetupArguments { model: None, ranker: Some(PathBuf::from(OFFERED_NAME)), ..accepted("none") };
     let seen = scene.run(&SetupArguments { defaults: true, ..ranker }, None);
     let place = scene.counter.resting_place();
-    let wanted = Config { ranker: ModelChoice::Package(place), device: Some(WorkerDevice::Auto), ..Config::default() };
+    let wanted = Config { ranker: ModelChoice::Package(place), route: Some(ModelRoute::Cpu), ..Config::default() };
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
     assert_eq!(seen.synced, Vec::<Vec<String>>::new());
     assert_eq!(at_step(&seen.told, "ranker")?, json!({"step": "ranker", "package": OFFERED_NAME, "state": "set"}));
@@ -87,7 +86,9 @@ fn a_licence_is_accepted_in_any_case_and_one_that_no_package_has_is_refused_befo
     let scene = Scene::begin()?;
     let flags = first_flags(&scene);
     let unknown = SetupArguments { accept: vec!["MIT".to_owned(), "GPL-3.0".to_owned()], ..flags.clone() };
-    let said = "no package that sift provides has the licence `GPL-3.0`: accept one of MIT".to_owned();
+    let said =
+        "nothing that sift downloads has the licence `GPL-3.0`: give one of Harbour-Engine, Harbour-Provider, MIT"
+            .to_owned();
     assert_eq!(scene.run(&unknown, None).ready, Err(Fault::Refused(said)));
     assert!(!scene.counter.home.folder.try_exists()?);
     let small = SetupArguments { accept: vec!["mit".to_owned()], ..flags };
@@ -159,7 +160,7 @@ fn a_folder_whose_name_holds_no_letter_is_offered_the_name_documents() -> Tested
     let scene = Scene::begin()?;
     let folder = scene.folder.path().join("---");
     fs::create_dir(&folder)?;
-    let answers = format!("{}\n\n\n\nnone\nnone\n", text(&folder));
+    let answers = format!("{}\n\n\nnone\nnone\n", text(&folder));
     let seen = scene.run(&SetupArguments::default(), Some(&answers));
     assert_eq!((seen.ready, seen.synced), (Ok(true), vec![vec!["documents".to_owned()]]));
     Ok(())
@@ -184,11 +185,12 @@ impl Write for Broken {
 }
 
 fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write) -> Result<bool, Fault> {
-    let dial = || Ok(scene.counter.dialled(Depot::ask));
-    let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
+    let dial = || Ok(scene.counter.dialled(scene.serving));
+    let offering = Offering { entries: scene.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
+    let probe = &|| scene.gpu.clone();
     let console = Console { input, said, told: &mut Vec::new(), attended: true, invoked: "sift" };
     let asking = &mut |call: &Call| scene.asked(call);
-    setup(&mut Surroundings { home: &scene.counter.home, offering, console, asking }, &SetupArguments::default())
+    setup(&mut Surroundings { home: &scene.counter.home, offering, probe, console, asking }, &SetupArguments::default())
 }
 
 #[test]
@@ -223,12 +225,12 @@ impl Write for Closing {
 #[test]
 fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Tested {
     let scene = Scene::begin()?;
-    let dial = || Ok(scene.counter.dialled(Depot::ask));
-    let answers = scene.script("NOTES\n\n\n\n\n\nyes\n");
+    let dial = || Ok(scene.counter.dialled(scene.serving));
+    let answers = scene.script("NOTES\n\n\n\n\nyes\n");
     let whole = scene.run(&SetupArguments::default(), Some(&answers));
     let ends = [whole.said.matches('\n').count(), whole.told.matches('\n').count()];
-    assert_eq!(ends, [17, 8]);
-    for [said, told] in (0..17).map(|lines| [lines, 8]).chain((0..8).map(|lines| [17, lines])) {
+    assert_eq!(ends, [12, 8]);
+    for [said, told] in (0..12).map(|lines| [lines, 8]).chain((0..8).map(|lines| [12, lines])) {
         let home = Home { folder: scene.folder.path().join(format!("{said}-{told}")), ..scene.counter.home.clone() };
         let console = Console {
             input: &mut Cursor::new(&answers),
@@ -237,9 +239,11 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
             attended: true,
             invoked: "sift",
         };
-        let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
+        let offering =
+            Offering { entries: scene.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
+        let probe = &|| scene.gpu.clone();
         let asking = &mut |call: &Call| scene.asked(call);
-        let around = &mut Surroundings { home: &home, offering, console, asking };
+        let around = &mut Surroundings { home: &home, offering, probe, console, asking };
         let ended = setup(around, &SetupArguments::default());
         let why = "what setup has to say could not be written";
         assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{said} {told}: {ended:?}");
@@ -249,11 +253,12 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
 
 #[test]
 fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anything() -> Tested {
-    let scene = Scene::begin()?;
+    let mut scene = Scene::begin()?;
+    scene.gpu = Ok(gpu(24, "sm89"));
     let mut seeded = Seeded::new(500);
     let notes = text(&scene.notes());
     let words =
-        ["", "NOTES", &notes, "none", "auto", "gpu", "yes", "no", "..", "a=b", "\u{0}", "\"", OFFERED_NAME, "ß"];
+        ["", "NOTES", &notes, "none", "rtx", "cpu", "yes", "no", "show", "..", "a=b", "\u{0}", "\"", OFFERED_NAME, "ß"];
     let checking = SetupArguments { caution: Caution { check: true, verify: false }, ..SetupArguments::default() };
     for round in 0..200 {
         let lines = seeded.below(16);

@@ -12,7 +12,7 @@ const DEFAULTS: [(&str, &str); 20] = [
     ("ranker.package", "none"),
     ("ranker.worker", "none"),
     ("runtime.library", "none"),
-    ("runtime.device", "auto"),
+    ("runtime.device", "cpu"),
     ("door.listen", "none"),
     ("door.certificate", "none"),
     ("door.key", "none"),

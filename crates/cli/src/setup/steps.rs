@@ -13,35 +13,18 @@ use sift_model::package::Trust;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
 use crate::models::{exchange, fitting, held};
-use crate::named::{Offering, Parcel, fetched};
+use crate::named::{Parcel, fetched};
 use crate::settle::{kept, shown};
 use crate::setup::answers::NamedFolder;
-use crate::setup::conclusion::Conclusion;
-use crate::setup::console::Console;
+use crate::setup::conclusion::{Conclusion, Slowed};
+use crate::setup::directions::Course;
 use crate::setup::plan::{Agenda, Findings, Provision, unsynced};
-use crate::setup::proving::{Asking, Startable, plan, prove};
+use crate::setup::proving::{Proof, Startable, plan, prove};
+use crate::setup::steering::Steering;
+use crate::setup::surroundings::{Gait, Surroundings};
 use crate::vacancy::Vacancy;
 
 const READING: &str = "Reading the words, which may take a while; stopping it loses nothing:";
-
-pub struct Surroundings<'a> {
-    pub home: &'a Home,
-    pub offering: Offering<'a>,
-    pub console: Console<'a>,
-    pub asking: Asking<'a>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Gait {
-    Checking,
-    Changing,
-}
-
-impl Gait {
-    const fn checking(self) -> bool {
-        matches!(self, Self::Checking)
-    }
-}
 
 pub(crate) struct Walk<'a, 'b> {
     around: &'a mut Surroundings<'b>,
@@ -112,15 +95,10 @@ impl<'a, 'b> Walk<'a, 'b> {
         }
     }
 
-    const fn done(&mut self, state: SetupState) -> SetupState {
-        self.conclusion.planned |= self.gait.checking();
-        if self.gait.checking() { SetupState::Wanted } else { state }
-    }
-
     pub(crate) fn walk(mut self, agenda: Agenda<'a>) -> Result<bool, Fault> {
         let added: Vec<String> = agenda.folders.iter().map(|wanted| wanted.name.clone()).collect();
         self.collect(&agenda)?;
-        self.direct(&agenda)?;
+        self.steer(agenda.course)?;
         self.equip(Purpose::Embedding, agenda.model)?;
         self.equip(Purpose::Ranking, agenda.ranker)?;
         self.sync(added)?;
@@ -131,9 +109,18 @@ impl<'a, 'b> Walk<'a, 'b> {
         } else if !self.cut_off {
             let lacking = &self.conclusion.lacking;
             self.startable.retain(|one| lacking.iter().all(|entry| entry.name != one.package));
-            self.conclusion.unstarted = prove(&self.startable, console, &mut *self.around.asking)?;
+            let Proof { unstarted, slowed } = prove(&self.startable, console, &mut *self.around.asking)?;
+            let set = self.around.home.read()?.route.unwrap_or_default().word();
+            self.conclusion.unstarted = unstarted;
+            self.conclusion.slowed = slowed.map(|runs| Slowed { set, runs });
         }
         self.conclusion.conclude(&mut self.around.console)
+    }
+
+    fn steer(&mut self, course: Course<'a>) -> Result<(), Fault> {
+        let set = self.findings.config.route;
+        let Self { around, accepted, gait, conclusion, .. } = self;
+        Steering { around, accepted, set, gait: *gait, conclusion }.steer(course)
     }
 
     fn collect(&mut self, agenda: &Agenda<'_>) -> Result<(), Fault> {
@@ -145,28 +132,13 @@ impl<'a, 'b> Walk<'a, 'b> {
         for wanted in &agenda.folders {
             let source = wanted.folder.to_string_lossy();
             let state = if self.gait.checking() || entered.contains(&wanted.name) {
-                self.done(SetupState::Added)
+                self.conclusion.done(self.gait, SetupState::Added)
             } else {
                 SetupState::Kept
             };
             self.around.console.tell(&SetupStep::Collection { name: &wanted.name, source: &source, state })?;
         }
         Ok(())
-    }
-
-    fn direct(&mut self, agenda: &Agenda<'_>) -> Result<(), Fault> {
-        let Some(route) = agenda.route else {
-            let route = self.findings.config.device.unwrap_or_default().written();
-            return self.around.console.tell(&SetupStep::Route { route, state: SetupState::Kept });
-        };
-        if !self.gait.checking() {
-            changes::change(self.around.home, |config| {
-                config.device = Some(route);
-                Ok(())
-            })?;
-        }
-        let state = self.done(SetupState::Set);
-        self.around.console.tell(&SetupStep::Route { route: route.written(), state })
     }
 
     fn equip(&mut self, kind: Purpose, provision: Provision<'a>) -> Result<(), Fault> {
@@ -204,7 +176,7 @@ impl<'a, 'b> Walk<'a, 'b> {
             exchange(home, kind, fitting)?;
         }
         self.encoding |= kind == Purpose::Embedding && folder.is_some();
-        let state = self.done(SetupState::Set);
+        let state = self.conclusion.done(self.gait, SetupState::Set);
         self.present(kind, folder, state)
     }
 
@@ -218,7 +190,7 @@ impl<'a, 'b> Walk<'a, 'b> {
     fn bring(&mut self, entry: &'a Provided) -> Result<bool, Fault> {
         let mut why = None;
         let state = if self.gait.checking() {
-            self.done(SetupState::Wanted)
+            self.conclusion.done(self.gait, SetupState::Wanted)
         } else if self.accepted.contains(entry.licence) {
             why = fetched(self.around.home, entry, &mut self.around.offering).err().map(|fault| fault.to_string());
             if why.is_none() { SetupState::Brought } else { SetupState::Failed }
@@ -258,7 +230,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         let reports = synced.as_deref().unwrap_or_default();
         let faults = reports.iter().find_map(|report| report.fault.clone());
         let why = synced.as_ref().err().map(ToString::to_string).or(faults);
-        let state = if why.is_some() { SetupState::Failed } else { self.done(SetupState::Done) };
+        let state = if why.is_some() { SetupState::Failed } else { self.conclusion.done(self.gait, SetupState::Done) };
         self.around.console.tell(&SetupStep::Sync {
             collections: &names,
             added: reports.iter().fold(0, |sum, report| report.added.saturating_add(sum)),

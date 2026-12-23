@@ -20,6 +20,8 @@ pub mod starter;
 pub mod model;
 mod jobs;
 mod survey;
+mod routes;
+mod slots;
 mod setup;
 mod handle;
 pub mod engine;

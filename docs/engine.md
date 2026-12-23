@@ -67,6 +67,15 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | A ranking package is packed in 16 bits and the worker scores pairs on each route (#198); a search is ranked by it inside its deadline and keeps the fused order with a note when it cannot (#199) |
 | Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (prefixes, dimensions kept, how many tokens the model knows) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph, pooling included, from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference; published weights that hold a value that is no finite number are refused with the name of the weight. The packer writes the two kinds of model the project's packages are made of and nothing else (decided by the owner on 2026-12-23): a bidirectional model of the family qwen3 for embedding and one of the family modernbert for ranking, each pooled by the mean; a model of another family, another pooling or another step is refused with the reason, and the family of the reading model joins when that model is chosen. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); a package is fetched by its name (#275, #276, #281) |
 
+**The route** is one setting, written by setup, and the worker runs that route or fails: it never picks one. The
+engine picks the next slower one whose libraries lie in the home and says so
+([interface.md](interface.md) 6). A route's libraries lie together in one folder of the home, which the
+engine puts in front of the search path for libraries of the worker it starts; a worker that is started by hand
+with such a folder outside its search path is refused at once with what to set. The libraries are pinned one by one
+in `crates/model/src/supplied.rs`: the publisher's package, the byte range of the file in it, its length, its hash
+and the GPU generations it serves. They come as published, so sift ships none of them and nothing but the
+files a machine needs is fetched.
+
 A model package lies in one of the project's repositories on Hugging Face, one for each package, and is fetched at a
 pinned revision, never a branch. The repository holds the package's files as the packer wrote them; the file the RTX
 route prepares ahead of time is 1.3 KB beside a 702 MB engine that repeats the weights and serves Windows and Linux

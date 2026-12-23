@@ -78,13 +78,33 @@ fn a_number_at_an_end_of_its_range_is_taken() -> Tested {
 }
 
 #[test]
-fn an_empty_text_a_worker_or_a_device_that_is_none_is_refused() -> Tested {
+fn an_empty_text_or_a_worker_that_is_none_is_refused() -> Tested {
     assert_refused(&[
         (b"[model]\npackage = \"\"\n", "`model.package` must not be empty"),
         (b"[ranker]\nworker = \"\"\n", "`ranker.worker` must not be empty"),
         (b"[model]\nworker = \"nowhere\"\n", "`model.worker` `nowhere` names no worker: write it as token@host:port"),
-        (b"[runtime]\ndevice = \"quantum\"\n", "`runtime.device` is `quantum`: give auto, gpu or cpu"),
     ])
+}
+
+#[test]
+fn an_accepted_licence_without_a_mark_is_refused() -> Tested {
+    let reason = "`licences.Harbour` must be the mark in quotes that `sift setup` wrote, or be taken out";
+    assert_refused(&[
+        (b"[licences]\nHarbour = true\n", reason),
+        (b"[licences]\nHarbour = \"\"\n", reason),
+        (b"licences = \"all\"\n", "`licences` stands outside a section: `sift config` lists the settings"),
+    ])
+}
+
+#[test]
+fn a_device_that_names_no_route_is_refused_with_the_way_to_find_the_right_one() -> Tested {
+    let advice = "give tensorrt, rtx or cpu, or take the line out and run `sift setup`, which finds what this machine \
+                  runs";
+    for word in ["auto", "gpu", "quantum", "CPU"] {
+        let written = format!("[runtime]\ndevice = \"{word}\"\n");
+        assert_refused(&[(written.as_bytes(), &format!("`runtime.device` is `{word}`: {advice}"))])?;
+    }
+    Ok(())
 }
 
 #[test]

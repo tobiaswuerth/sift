@@ -1,10 +1,12 @@
+use std::cell::OnceCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use sift_encode::worker::WorkerDevice;
 use sift_engine::config::{Config, ModelChoice, Origin, check_name};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, stored_source};
 use sift_model::formula::Purpose;
+use sift_model::libraries::Libraries;
 use sift_model::offered::Provided;
 use sift_sync::folder::Folder;
 
@@ -12,11 +14,14 @@ use crate::models::{choice, fitting, flag, held};
 use crate::named::{Packages, Parcel, Whereabouts, place};
 use crate::settle::{kept, local};
 use crate::setup::answers::{Answers, NamedFolder, Pick};
+use crate::setup::consents::Downloads;
+use crate::setup::directions::{Course, Directions, GpuProbe};
 
 pub(crate) struct Findings<'a> {
     pub(crate) packages: Packages<'a>,
     pub(crate) config: Config,
     pub(crate) fresh: bool,
+    pub(crate) directions: Directions<'a>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,7 +36,7 @@ pub(crate) enum Provision<'a> {
 
 pub(crate) struct Agenda<'a> {
     pub(crate) folders: Vec<NamedFolder>,
-    pub(crate) route: Option<WorkerDevice>,
+    pub(crate) course: Course<'a>,
     pub(crate) model: Provision<'a>,
     pub(crate) ranker: Provision<'a>,
 }
@@ -48,10 +53,12 @@ fn unfit(folder: PathBuf, kind: Purpose, fault: &Fault) -> Provision<'static> {
 }
 
 impl<'a> Findings<'a> {
-    pub(crate) fn begin(packages: Packages<'a>) -> Result<Self, Fault> {
+    pub(crate) fn begin(packages: Packages<'a>, tables: &'a [Libraries], probe: GpuProbe<'a>) -> Result<Self, Fault> {
         let config = packages.home.read()?;
         let fresh = packages.home.get(CONFIG)?.is_none();
-        Ok(Self { packages, config, fresh })
+        let Packages { home, trust, .. } = packages;
+        let directions = Directions { home, tables, probe, trust, set: config.route, found: OnceCell::new() };
+        Ok(Self { packages, config, fresh, directions })
     }
 
     pub(crate) fn shown(&self, folder: &Path) -> String {
@@ -71,14 +78,14 @@ impl<'a> Findings<'a> {
         self.packages.entries.iter().find(|entry| open && entry.kind == kind)
     }
 
-    pub(crate) fn usual(&self) -> Answers {
+    pub(crate) fn usual(&self, accepted: &BTreeSet<String>) -> Result<Answers, Fault> {
         let owed = |kind| self.owed(kind).map(|entry| Pick::Package(PathBuf::from(entry.name)));
-        Answers {
+        Ok(Answers {
             collections: Some(Vec::new()),
-            route: Some(self.config.device.unwrap_or_default()),
+            route: self.directions.usual(accepted)?,
             model: owed(Purpose::Embedding),
             ranker: owed(Purpose::Ranking),
-        }
+        })
     }
 
     pub(crate) fn provision(&self, pick: Option<Pick>, kind: Purpose) -> Result<Provision<'a>, Fault> {
@@ -125,7 +132,7 @@ impl<'a> Findings<'a> {
         }
         Ok(Agenda {
             folders,
-            route: answers.route.filter(|route| self.config.device != Some(*route)),
+            course: self.directions.course(answers.route)?,
             model: self.provision(answers.model, Purpose::Embedding)?,
             ranker: self.provision(answers.ranker, Purpose::Ranking)?,
         })
@@ -133,8 +140,9 @@ impl<'a> Findings<'a> {
 }
 
 impl<'a> Agenda<'a> {
-    pub(crate) fn downloads(&self) -> impl Iterator<Item = &'a Provided> {
-        [&self.model, &self.ranker].into_iter().filter_map(|provision| match provision {
+    pub(crate) fn downloads(&self) -> Downloads<'a> {
+        let supplies = if let Course::Owed(supplies) = &self.course { Some(supplies.clone()) } else { None };
+        let packages = [&self.model, &self.ranker].into_iter().filter_map(|provision| match provision {
             Provision::Offered(Parcel { entry, here: false, .. }) => Some(*entry),
             Provision::Offered(_)
             | Provision::Kept(_)
@@ -142,6 +150,7 @@ impl<'a> Agenda<'a> {
             | Provision::Cleared
             | Provision::Folder(_)
             | Provision::Unfit { .. } => None,
-        })
+        });
+        Downloads { packages: packages.collect(), supplies }
     }
 }

@@ -12,6 +12,7 @@ mod pack;
 mod rank;
 mod reader;
 mod rotary;
+mod routes;
 mod runtime;
 mod serve;
 mod queue;

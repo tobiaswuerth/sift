@@ -214,8 +214,8 @@ d019750a20a50649feafaf8a323595fe tests/suite/replies.rs::every_kind_of_reply_sur
 b599940ebb0e9854df82e7710d5c0648 tests/suite/replies.rs::lines
 d69cd4bf9371c576773070ddcf0a9639 tests/suite/replies.rs::skipped
 92bb2b5b12d6ad4c7fc915ebdd63b0f4 tests/suite/replies.rs::stages
-9a838e6ad0e51f9b67043f14cfece2e1 tests/suite/replies.rs::status
-098919f4466efced8f276f0682cd405e tests/suite/replies.rs::synced
+f023289d20af305e302b1f4bbc9b3544 tests/suite/replies.rs::status
+71ff56548e67d16eb0887520529507c9 tests/suite/replies.rs::synced
 a1e303f512080e2dcf21934ce777d4de tests/suite/replies.rs::textless
 db25ee9eb0b76c6077600c340757bc6b tests/suite/replies.rs::the_line_of_the_doors_certificate_survives_the_trip_and_is_absent_without_one
 84c8468db205e323a4f41fa2409a4de0 tests/suite/rig.rs::Engines::new
@@ -245,7 +245,7 @@ ab20c77c80e939efbfbc8521a2464bff tests/suite/rig.rs::caller
 7495cfe9216f1d9f0b4c3581a995d765 tests/suite/rig.rs::granted
 ccdd18707aa77cc5f460bdf0ba5100ff tests/suite/rig.rs::json
 81c8e5e98de49b003638f9f8a1f25c9e tests/suite/rig.rs::minted
-e419a7ddc4d248f113b08b60f2ed2ad2 tests/suite/rig.rs::options
+7eb0f0fd12061040dcc978ca470e85c4 tests/suite/rig.rs::options
 bfa3ecbdf948639c22d89a3495bc90b2 tests/suite/rig.rs::synced_words
 5ab22bee34f2bc176e4b482cbd4f1445 tests/suite/secure.rs::Secured::called
 7a2414387f789febafc99aab283241b8 tests/suite/secure.rs::Secured::ungreeted

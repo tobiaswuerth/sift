@@ -51,7 +51,7 @@ fn a_worker_that_fails_one_batch_is_started_anew_and_the_sync_ends_done_with_eve
     assert_eq!(faulty.served.asked().len(), 2);
     let held: Vec<[u64; 2]> = listed(&faulty.engine)?.iter().map(|each| [each.passages, each.encoded]).collect();
     assert_eq!(held, [[3, 3]]);
-    assert_eq!(status(&faulty.engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&faulty.engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     Ok(())
 }
 

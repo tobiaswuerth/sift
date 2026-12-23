@@ -15,12 +15,11 @@ use crate::transport::Transport;
 use crate::unfetched::{Marred, Unfetched};
 
 pub const STAGING: &str = ".staging";
-const LOCK_SUFFIX: &str = ".lock";
-const WHOLE_PACKAGE: &str = "the package";
+pub(crate) const LOCK_SUFFIX: &str = ".lock";
 
 #[derive(Clone, Copy)]
 pub struct Places<'a> {
-    pub packages: &'a Path,
+    pub shelf: &'a Path,
     pub staging: &'a Path,
 }
 
@@ -44,20 +43,57 @@ pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline
     Ok(false)
 }
 
-impl Fetching<'_> {
-    fn present(&self, place: &Path) -> Result<bool, Unfetched> {
-        present(self.files, place, Trust::Contents, Deadline::within(self.clock, self.checking))
+pub trait Load {
+    fn label(&self) -> &str;
+    fn folder(&self) -> &str;
+    fn whole(&self, files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched>;
+    fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched>;
+    fn stage(&self, staging: &Staging<'_>, stage: &Path, telling: &mut Telling<'_>) -> Result<(), Unfetched>;
+}
+
+impl Load for Provided {
+    fn label(&self) -> &str {
+        self.name
     }
 
-    fn roomy(&self, stage: &Path, entry: &Provided) -> Result<(), Unfetched> {
+    fn folder(&self) -> &str {
+        self.hash
+    }
+
+    fn whole(&self, files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched> {
+        present(files, place, Trust::Contents, deadline)
+    }
+
+    fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched> {
         let mut arriving = 0_u64;
         let mut joining = 0_u64;
-        for pin in entry.files {
-            let owed = owed(self.files, &stage.join(pin.name), pin)?;
+        for pin in self.files {
+            let owed = owed(files, &stage.join(pin.name), pin.length)?;
             arriving = arriving.saturating_add(owed.arriving);
             joining = joining.max(owed.joining);
         }
-        let needed = arriving.saturating_add(joining);
+        Ok(arriving.saturating_add(joining))
+    }
+
+    fn stage(&self, staging: &Staging<'_>, stage: &Path, telling: &mut Telling<'_>) -> Result<(), Unfetched> {
+        let base = self.address();
+        for pin in self.files {
+            let address = format!("{base}/{}", pin.name);
+            let wanted =
+                PinnedFile { name: pin.name, address: &address, slice: None, length: pin.length, hash: Some(pin.hash) };
+            staging.stage(&stage.join(pin.name), &wanted, telling)?;
+        }
+        Ok(())
+    }
+}
+
+impl Fetching<'_> {
+    fn whole(&self, load: &dyn Load, place: &Path) -> Result<bool, Unfetched> {
+        load.whole(self.files, place, Deadline::within(self.clock, self.checking))
+    }
+
+    fn roomy(&self, load: &dyn Load, stage: &Path) -> Result<(), Unfetched> {
+        let needed = load.room(self.files, stage)?;
         let free = self.files.free(self.places.staging)?;
         if free >= needed {
             return Ok(());
@@ -65,39 +101,44 @@ impl Fetching<'_> {
         Err(Unfetched::Cramped { folder: self.places.staging.to_owned(), needed, free })
     }
 
-    fn place(&self, stage: &Path, place: &Path) -> Result<(), Unfetched> {
+    fn place(&self, load: &dyn Load, stage: &Path, place: &Path) -> Result<(), Unfetched> {
         self.files.settle(stage)?;
-        if self.present(stage)? {
+        if self.whole(load, stage)? {
             self.files.erase(place)?;
             return Ok(self.files.rename(stage, place)?);
         }
         self.files.erase(stage)?;
-        Err(Unfetched::Marred { file: WHOLE_PACKAGE.to_owned(), how: Marred::Mismatched })
+        Err(Unfetched::Marred { file: load.label().to_owned(), how: Marred::Mismatched })
     }
 }
 
-pub fn fetched(fetching: &Fetching<'_>, entry: &Provided, progress: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
-    let place = fetching.places.packages.join(entry.hash);
-    if fetching.present(&place)? { Ok(place) } else { obtained(fetching, entry, progress) }
+pub fn fetched(fetching: &Fetching<'_>, load: &dyn Load, progress: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
+    let place = fetching.places.shelf.join(load.folder());
+    if fetching.whole(load, &place)? { Ok(place) } else { Ok(obtained(fetching, load, progress)?.place) }
+}
+
+pub(crate) struct Obtained {
+    pub(crate) place: PathBuf,
+    _lock: Lock,
 }
 
 pub(crate) fn obtained(
     fetching: &Fetching<'_>,
-    entry: &Provided,
+    load: &dyn Load,
     progress: &mut dyn Onlooker,
-) -> Result<PathBuf, Unfetched> {
-    let place = fetching.places.packages.join(entry.hash);
-    let stage = fetching.places.staging.join(entry.hash);
-    let lock = fetching.places.staging.join(format!("{}{LOCK_SUFFIX}", entry.hash));
+) -> Result<Obtained, Unfetched> {
+    let place = fetching.places.shelf.join(load.folder());
+    let stage = fetching.places.staging.join(load.folder());
+    let lock = fetching.places.staging.join(format!("{}{LOCK_SUFFIX}", load.folder()));
     let busy = |failure: Failure| {
         let owned = matches!(failure, Failure::Owned(_));
-        if owned { Unfetched::Busy { package: entry.name.to_owned() } } else { Unfetched::Stored(failure) }
+        if owned { Unfetched::Busy { label: load.label().to_owned() } } else { Unfetched::Stored(failure) }
     };
-    let _held = Lock::file(&lock).map_err(busy)?;
-    if fetching.present(&place)? {
-        return Ok(place);
+    let held = Obtained { place, _lock: Lock::file(&lock).map_err(busy)? };
+    if fetching.whole(load, &held.place)? {
+        return Ok(held);
     }
-    fetching.roomy(&stage, entry)?;
+    fetching.roomy(load, &stage)?;
     let staging = Staging {
         files: fetching.files,
         transport: fetching.transport,
@@ -105,11 +146,7 @@ pub(crate) fn obtained(
         patience: fetching.patience,
     };
     let mut telling = Telling { pace: Rate::begin(fetching.clock), progress };
-    let base = entry.address();
-    for pin in entry.files {
-        let address = format!("{base}/{}", pin.name);
-        staging.stage(&stage, &PinnedFile { address: &address, pin }, &mut telling)?;
-    }
-    fetching.place(&stage, &place)?;
-    Ok(place)
+    load.stage(&staging, &stage, &mut telling)?;
+    fetching.place(load, &stage, &held.place)?;
+    Ok(held)
 }

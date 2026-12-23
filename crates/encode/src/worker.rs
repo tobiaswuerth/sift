@@ -6,11 +6,13 @@ use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 use sift_model::formula::Formula;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, detach};
+use sift_start::{LibraryPath, spawn, spawn_beside};
 
 use crate::calls::{self, refused};
 use crate::ends::{Attended, Behind, Ends, LinkStream, Wires};
@@ -20,40 +22,36 @@ use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency, Vec
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WorkerDevice {
-    #[default]
-    Auto,
-    Gpu,
-    Cpu,
-}
-
-impl WorkerDevice {
-    #[must_use]
-    pub fn parse(written: &str) -> Option<Self> {
-        match written {
-            "auto" => Some(Self::Auto),
-            "gpu" => Some(Self::Gpu),
-            "cpu" => Some(Self::Cpu),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub const fn written(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Gpu => "gpu",
-            Self::Cpu => "cpu",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     pub path: PathBuf,
     pub runtime: Option<PathBuf>,
-    pub device: WorkerDevice,
+    pub route: ModelRoute,
+    pub libraries: Option<PathBuf>,
+    pub searched: Option<OsString>,
+}
+
+impl Program {
+    #[must_use]
+    pub const fn new(path: PathBuf) -> Self {
+        Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None }
+    }
+
+    fn arguments(&self, folder: &Path) -> Vec<OsString> {
+        let mut arguments: Vec<OsString> =
+            vec!["--package".into(), folder.as_os_str().to_owned(), "--device".into(), self.route.word().into()];
+        if let Some(runtime) = &self.runtime {
+            arguments.extend([OsString::from("--runtime"), runtime.as_os_str().to_owned()]);
+        }
+        if let Some(libraries) = &self.libraries {
+            arguments.extend([OsString::from("--libraries"), libraries.as_os_str().to_owned()]);
+        }
+        arguments
+    }
+
+    fn beside(&self) -> Option<LibraryPath<'_>> {
+        self.libraries.as_ref().map(|folder| LibraryPath { folder, inherited: self.searched.as_deref() })
+    }
 }
 
 pub struct Worker {
@@ -71,13 +69,12 @@ impl Worker {
         folder: &Path,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let mut arguments: Vec<OsString> =
-            vec!["--package".into(), folder.as_os_str().to_owned(), "--device".into(), program.device.written().into()];
-        if let Some(runtime) = &program.runtime {
-            arguments.extend([OsString::from("--runtime"), runtime.as_os_str().to_owned()]);
-        }
-        let mut child = sift_start::spawn(&program.path, &arguments, None)
-            .map_err(|error| unable(&program.path.display().to_string(), &error))?;
+        let arguments = program.arguments(folder);
+        let started = program.beside().map_or_else(
+            || spawn(&program.path, &arguments, None),
+            |searched| spawn_beside(&program.path, &arguments, searched),
+        );
+        let mut child = started.map_err(|error| unable(&program.path.display().to_string(), &error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
         let ended = WorkerFault::Ended(SILENT.to_owned());
         let (to, from) = pipes.ok_or(ended)?;

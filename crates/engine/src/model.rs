@@ -18,12 +18,29 @@ const STILL_LOADING: &str = "the model is still loading";
 const ANEW: &str = "the model has ended and is started anew by the next call that needs it";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
 
-pub type Start<M> = Arc<dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync>;
+pub struct Stationed<M: ?Sized> {
+    pub model: Arc<M>,
+    pub note: Option<String>,
+}
+
+impl<M: Running + ?Sized> Stationed<M> {
+    fn status(&self) -> ModelStatus {
+        ModelStatus::Ready { device: self.model.model().device.clone(), note: self.note.clone() }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anew {
+    Failed,
+    Stepped,
+}
+
+pub type Start<M> = Arc<dyn Fn() -> Result<Stationed<M>, Fault> + Send + Sync>;
 
 enum ModelStage<M: ?Sized> {
     Idle,
     Loading,
-    Ready(Arc<M>),
+    Ready(Stationed<M>),
     Releasing,
     Failed { fault: Fault, at: Moment },
 }
@@ -32,6 +49,7 @@ struct Slotted<M: ?Sized> {
     stage: ModelStage<M>,
     used: Moment,
     wanted: bool,
+    untold: bool,
 }
 
 pub struct ModelSlot<M: ?Sized> {
@@ -44,17 +62,13 @@ pub struct ModelSlot<M: ?Sized> {
 
 impl<M: Running + ?Sized + 'static> ModelSlot<M> {
     pub fn new(start: Start<M>, clock: Arc<dyn Clock>, starter: Starter) -> Arc<Self> {
-        let kept = Slotted { stage: ModelStage::Idle, used: clock.now(), wanted: false };
+        let kept = Slotted { stage: ModelStage::Idle, used: clock.now(), wanted: false, untold: false };
         Arc::new(Self { kept: Mutex::new(kept), changed: Condvar::new(), start, clock, starter })
-    }
-
-    pub fn loaded(self: &Arc<Self>, patience: Duration) -> Result<Arc<M>, Fault> {
-        self.awaited(patience).unwrap_or_else(|| Err(Fault::Failed(STILL_LOADING.to_owned())))
     }
 
     pub fn awaited(self: &Arc<Self>, patience: Duration) -> Option<Result<Arc<M>, Fault>> {
         let mut kept = locked(&self.kept);
-        if matches!(&kept.stage, ModelStage::Ready(model) if model.broken().is_some()) {
+        if matches!(&kept.stage, ModelStage::Ready(placed) if placed.model.broken().is_some()) {
             self.release(kept);
             kept = locked(&self.kept);
         }
@@ -73,7 +87,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         kept = awaited(&self.changed, kept, patience, pending);
         kept.used = self.clock.now();
         match &kept.stage {
-            ModelStage::Ready(model) => Some(Ok(Arc::clone(model))),
+            ModelStage::Ready(placed) => Some(Ok(Arc::clone(&placed.model))),
             ModelStage::Failed { fault, at } => Some(Err(retried(self.clock.as_ref(), fault, *at))),
             ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => None,
         }
@@ -95,11 +109,12 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         Ok(())
     }
 
-    fn load(&self, start: &(dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync)) {
+    fn load(&self, start: &(dyn Fn() -> Result<Stationed<M>, Fault> + Send + Sync)) {
         let started = start();
         let mut kept = locked(&self.kept);
+        kept.untold = matches!(&started, Ok(Stationed { note: Some(_), .. }));
         kept.stage = match started {
-            Ok(model) => ModelStage::Ready(model),
+            Ok(placed) => ModelStage::Ready(placed),
             Err(fault) => {
                 ModelStage::Failed { fault: Fault::failed(fault).at("the model did not start"), at: self.clock.now() }
             }
@@ -124,18 +139,26 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         self.changed.notify_all();
     }
 
-    pub fn renew(&self) {
+    pub fn renew(self: &Arc<Self>, anew: Anew) {
         let mut kept = locked(&self.kept);
-        if matches!(kept.stage, ModelStage::Failed { .. }) {
-            kept.stage = ModelStage::Idle;
+        let stepped = |placed: &Stationed<M>| placed.note.is_some() && Arc::strong_count(&placed.model) == 1;
+        match &kept.stage {
+            ModelStage::Failed { .. } => kept.stage = ModelStage::Idle,
+            ModelStage::Ready(placed) if anew == Anew::Stepped && stepped(placed) => self.release(kept),
+            ModelStage::Ready(_) | ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => {}
         }
+    }
+
+    pub fn news(&self) -> Option<String> {
+        let untold = std::mem::take(&mut locked(&self.kept).untold);
+        self.status().note().filter(|_| untold).map(str::to_owned)
     }
 
     pub fn rest(self: &Arc<Self>, idle: Duration) {
         let mut kept = locked(&self.kept);
         let now = self.clock.now();
-        let ModelStage::Ready(model) = &kept.stage else { return };
-        if Arc::strong_count(model) > 1 {
+        let ModelStage::Ready(placed) = &kept.stage else { return };
+        if Arc::strong_count(&placed.model) > 1 {
             kept.used = now;
             return;
         }
@@ -148,10 +171,10 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         match &locked(&self.kept).stage {
             ModelStage::Idle | ModelStage::Releasing => ModelStatus::Unloaded,
             ModelStage::Loading => ModelStatus::Loading,
-            ModelStage::Ready(model) => model.broken().map_or_else(
-                || ModelStatus::Ready { device: model.model().device.clone() },
-                |fault| ModelStatus::Failed(format!("{fault}; {ANEW}")),
-            ),
+            ModelStage::Ready(placed) => placed
+                .model
+                .broken()
+                .map_or_else(|| placed.status(), |fault| ModelStatus::Failed(format!("{fault}; {ANEW}"))),
             ModelStage::Failed { fault, at } => {
                 ModelStatus::Failed(retried(self.clock.as_ref(), fault, *at).to_string())
             }
@@ -165,7 +188,11 @@ pub(crate) fn proven<M: Running + ?Sized + 'static>(
 ) -> ModelStatus {
     let Some(slot) = slot else { return ModelStatus::Unset };
     match slot.awaited(patience) {
-        Some(Ok(model)) => ModelStatus::Ready { device: model.model().device.clone() },
+        Some(Ok(model)) => {
+            let status = slot.status();
+            drop(model);
+            status
+        }
         Some(Err(fault)) => ModelStatus::Failed(fault.to_string()),
         None => ModelStatus::Loading,
     }

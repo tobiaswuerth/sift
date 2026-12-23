@@ -11,6 +11,12 @@ crate::arguments::SetupArguments.defaults field bool
 crate::arguments::SetupArguments.model field Option < PathBuf >
 crate::arguments::SetupArguments.ranker field Option < PathBuf >
 crate::arguments::SetupArguments.route field Option < String >
+crate::arguments::SetupArguments.show_licence field Option < String >
+crate::graphics mod
+crate::graphics::Prober struct
+crate::graphics::Prober.hosted field bool
+crate::graphics::Prober.program field PathBuf
+crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
 crate::models mod
 crate::models::Chosen struct
 crate::models::Chosen.kind field Purpose
@@ -21,6 +27,7 @@ crate::named mod
 crate::named::Offering struct < 'a >
 crate::named::Offering.dial field Dial < 'a >
 crate::named::Offering.entries field & 'a [Provided]
+crate::named::Offering.libraries field & 'a [Libraries]
 crate::named::Offering.onlooker field & 'a mut dyn Onlooker
 crate::named::Packages struct < 'a >
 crate::named::Packages.entries field & 'a [Provided]
@@ -42,21 +49,23 @@ crate::settle::remove fn remove (home : & Home , name : & str , kept : & str) ->
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::setup mod
 crate::setup use crate :: setup :: console :: Console
-crate::setup use crate :: setup :: proving :: Asking
-crate::setup use crate :: setup :: steps :: Surroundings
+crate::setup use crate :: setup :: directions :: GpuProbe
+crate::setup use crate :: setup :: surroundings :: { Asking , Surroundings }
 crate::setup::console::Console struct < 'a >
 crate::setup::console::Console.attended field bool
 crate::setup::console::Console.input field & 'a mut dyn BufRead
 crate::setup::console::Console.invoked field & 'a str
 crate::setup::console::Console.said field & 'a mut dyn Write
 crate::setup::console::Console.told field & 'a mut dyn Write
-crate::setup::proving::Asking type < 'a > = & 'a mut dyn FnMut (& Call) -> Result < Reply , Fault >
+crate::setup::directions::GpuProbe type < 'a > = & 'a dyn Fn () -> Result < Gpu , Fault >
 crate::setup::setup fn setup (around : & mut Surroundings < '_ > , flags : & SetupArguments) -> Result < bool , Fault >
-crate::setup::steps::Surroundings struct < 'a >
-crate::setup::steps::Surroundings.asking field Asking < 'a >
-crate::setup::steps::Surroundings.console field Console < 'a >
-crate::setup::steps::Surroundings.home field & 'a Home
-crate::setup::steps::Surroundings.offering field Offering < 'a >
+crate::setup::surroundings::Asking type < 'a > = & 'a mut dyn FnMut (& Call) -> Result < Reply , Fault >
+crate::setup::surroundings::Surroundings struct < 'a >
+crate::setup::surroundings::Surroundings.asking field Asking < 'a >
+crate::setup::surroundings::Surroundings.console field Console < 'a >
+crate::setup::surroundings::Surroundings.home field & 'a Home
+crate::setup::surroundings::Surroundings.offering field Offering < 'a >
+crate::setup::surroundings::Surroundings.probe field GpuProbe < 'a >
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
 crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart

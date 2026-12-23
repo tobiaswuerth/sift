@@ -57,6 +57,7 @@ pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
         dropped: synced.dropped,
         dropped_fields: dropped.collect(),
         fault: synced.fault.clone(),
+        note: synced.note.clone(),
         elapsed_ms: synced.elapsed_ms,
     }
 }
@@ -88,6 +89,7 @@ pub(crate) fn synced(body: SyncReportBody) -> Synced {
             .map(|each| Dropped { path: each.path, field: each.field })
             .collect(),
         fault: body.fault,
+        note: body.note,
         elapsed_ms: body.elapsed_ms,
     }
 }

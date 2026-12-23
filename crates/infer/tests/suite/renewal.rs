@@ -36,7 +36,7 @@ fn a_run_that_fails_is_answered_as_failed_and_the_next_call_loads_the_model_anew
     assert_eq!(failure(again.get(1)).map(|(id, _)| id), Some(5));
     let (unloaded_id, unloaded) = failure(again.get(2)).ok_or("the spent model answered once more")?;
     assert_eq!(unloaded_id, 6);
-    assert!(unloaded.starts_with("no route could run the package: cpu: the runtime failed: "), "{unloaded}");
+    assert!(unloaded.starts_with("the runtime failed: "), "{unloaded}");
     Ok(())
 }
 

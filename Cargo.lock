@@ -1709,6 +1709,8 @@ dependencies = [
 name = "sift-fetch"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
+ "flate2",
  "sift-core",
  "sift-model",
  "sift-reach",
@@ -1831,7 +1833,9 @@ dependencies = [
 name = "sift-start"
 version = "0.0.0"
 dependencies = [
+ "sift-core",
  "sift-sched",
+ "sift-store",
  "windows-sys 0.101.0",
 ]
 

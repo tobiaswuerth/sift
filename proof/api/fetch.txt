@@ -6,11 +6,17 @@ crate::fetch::Fetching.files field & 'a dyn Files
 crate::fetch::Fetching.patience field Duration
 crate::fetch::Fetching.places field Places < 'a >
 crate::fetch::Fetching.transport field & 'a dyn Transport
+crate::fetch::Load trait
+crate::fetch::Load::folder fn folder (& self) -> & str
+crate::fetch::Load::label fn label (& self) -> & str
+crate::fetch::Load::room fn room (& self , files : & dyn Files , stage : & Path) -> Result < u64 , Unfetched >
+crate::fetch::Load::stage fn stage (& self , staging : & Staging < '_ > , stage : & Path , telling : & mut Telling < '_ >) -> Result < () , Unfetched >
+crate::fetch::Load::whole fn whole (& self , files : & dyn Files , place : & Path , deadline : Deadline) -> Result < bool , Unfetched >
 crate::fetch::Places struct < 'a >
-crate::fetch::Places.packages field & 'a Path
+crate::fetch::Places.shelf field & 'a Path
 crate::fetch::Places.staging field & 'a Path
 crate::fetch::STAGING const & str
-crate::fetch::fetched fn fetched (fetching : & Fetching < '_ > , entry : & Provided , progress : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
+crate::fetch::fetched fn fetched (fetching : & Fetching < '_ > , load : & dyn Load , progress : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
 crate::fetch::present fn present (files : & dyn Files , place : & Path , trust : Trust , deadline : Deadline) -> Result < bool , Unfetched >
 crate::https mod
 crate::https::CLIENT const & str
@@ -18,14 +24,19 @@ crate::https::Https struct
 crate::https::Https::new fn new (trusted : Trusted , client : & str) -> Self
 crate::https::Https::platform fn platform (client : & str) -> Result < Self , Unfetched >
 crate::https::secure fn secure () -> Result < Box < dyn Transport > , Unfetched >
+crate::libraries mod
+crate::libraries::RouteLibraries struct < 'a >
+crate::libraries::RouteLibraries::lies fn lies (& self , files : & dyn Files , runtimes : & Path , trust : Trust , deadline : Deadline ,) -> Result < bool , Unfetched >
+crate::libraries::RouteLibraries::new fn new (route : ModelRoute , needed : & 'a [Needed]) -> Self
+crate::libraries::sweep fn sweep (files : & dyn Files , shelf : & Path , kept : & [String]) -> Result < () , Unfetched >
 crate::named mod
 crate::named::Bringing struct < 'a >
 crate::named::Bringing.checking field Duration
 crate::named::Bringing.clock field & 'a dyn Clock
 crate::named::Bringing.dial field Dial < 'a >
 crate::named::Bringing.files field & 'a dyn Files
-crate::named::Bringing.packages field & 'a Path
 crate::named::Bringing.patience field Duration
+crate::named::Bringing.shelf field & 'a Path
 crate::named::CHECK_PATIENCE const Duration
 crate::named::Dial type < 'a > = & 'a dyn Fn () -> Result < Box < dyn Transport > , Unfetched >
 crate::named::STALL_PATIENCE const Duration
@@ -35,6 +46,8 @@ crate::named::Wish.kind field Option < Purpose >
 crate::named::Wish.name field & 'a str
 crate::named::announce fn announce (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker , out : & mut dyn Write ,) -> Result < () , Unfetched >
 crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
+crate::named::licence fn licence (bringing : & Bringing < '_ > , route : ModelRoute , text : Needed , onlooker : & mut dyn Onlooker ,) -> Result < String , Unfetched >
+crate::named::shelved fn shelved (bringing : & Bringing < '_ > , load : & dyn Load , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
 crate::progress mod
 crate::progress::Arrived struct < 'a >
 crate::progress::Arrived.file field & 'a str
@@ -51,6 +64,8 @@ crate::progress::Silent struct
 crate::progress::TOLD_EVERY const Duration
 crate::staged mod
 crate::staged::MOST_PARTS const usize
+crate::staged::Staging struct < 'a >
+crate::staged::Telling struct < 'a >
 crate::transport mod
 crate::transport::Arrival struct
 crate::transport::Arrival.answered field Served
@@ -60,9 +75,13 @@ crate::transport::Download.address field & 'a str
 crate::transport::Download.from field u64
 crate::transport::Download.length field u64
 crate::transport::Download.patience field Duration
+crate::transport::Download.slice field Option < Slice >
 crate::transport::Hurdle enum {Network, Greeting}
 crate::transport::SECURE const & str
-crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16), Missized { said : u64 }, Encoded (String)}
+crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16), Missized { length : u64 , said : u64 }, Encoded (String)}
+crate::transport::Slice struct
+crate::transport::Slice.first field u64
+crate::transport::Slice.whole field u64
 crate::transport::Transport trait : Send + Sync
 crate::transport::Transport::ask fn ask (& self , asked : & Download < '_ >) -> Result < Arrival , Unreached >
 crate::transport::Unreached struct
@@ -70,5 +89,5 @@ crate::transport::Unreached.cause field String
 crate::transport::Unreached.host field String
 crate::transport::Unreached.hurdle field Hurdle
 crate::unfetched mod
-crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }}
-crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Ungreeted { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { package : String }, Rootless (String)}
+crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }, Unparted, Garbled { cause : String }}
+crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Ungreeted { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}

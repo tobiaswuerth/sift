@@ -155,6 +155,8 @@ pub(crate) struct SyncReportBody {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) dropped_fields: Vec<DroppedBody>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
     pub(crate) elapsed_ms: u64,
 }
@@ -215,8 +217,12 @@ pub(crate) struct StatusBody {
     pub(crate) home: String,
     #[serde(default)]
     pub(crate) model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) model_note: Option<String>,
     #[serde(default)]
     pub(crate) ranker: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ranker_note: Option<String>,
     #[serde(default)]
     pub(crate) door: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -248,7 +254,11 @@ pub(crate) struct CertificateBody {
 #[serde(default)]
 pub(crate) struct LoadedBody {
     pub(crate) model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) model_note: Option<String>,
     pub(crate) ranker: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ranker_note: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

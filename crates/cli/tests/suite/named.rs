@@ -72,7 +72,7 @@ impl Counter {
 
     pub(crate) fn fetch(&self) -> Result<PathBuf, Unfetched> {
         let dial = || Ok(self.dialled(Depot::ask));
-        let mut offering = Offering { entries: self.entries(), dial: &dial, onlooker: &mut Silent };
+        let mut offering = Offering { entries: self.entries(), libraries: &[], dial: &dial, onlooker: &mut Silent };
         fetched(&self.home, self.depot.entry(), &mut offering)
     }
 
@@ -173,9 +173,9 @@ fn a_name_offered_for_the_other_kind_fails_with_the_wrong_kind_sentence() -> Tes
 fn a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave() -> Tested {
     let counter = Counter::stocked()?;
     let dial = || Err(Unfetched::Rootless("no trusted root is known here".to_owned()));
-    let mut offering = Offering { entries: counter.entries(), dial: &dial, onlooker: &mut Silent };
-    let said = "no trusted root is known here: give this machine trusted certificates, or copy the package folder \
-                from another machine and give that folder instead of the name";
+    let mut offering = Offering { entries: counter.entries(), libraries: &[], dial: &dial, onlooker: &mut Silent };
+    let said = "no trusted root is known here: give this machine trusted certificates, or copy the folder from the \
+                sift home of a machine that has it to the same place here";
     let fault = fetched(&counter.home, counter.depot.entry(), &mut offering);
     assert_eq!(fault.map_err(|fault| fault.to_string()), Err(said.to_owned()));
     Ok(())
@@ -191,8 +191,8 @@ fn a_host_that_serves_a_changed_byte_is_refused_and_nothing_is_put_in_place() ->
     }
     fs::write(counter.built.join(name), bytes)?;
     let said = format!(
-        "`{name}` arrived with other bytes than the package names, and nothing was put in place: try again, or copy \
-         the package folder from another machine and give that folder instead of the name"
+        "`{name}` did not arrive as it was published, and nothing was put in place: try again, or copy the folder from the \
+         sift home of a machine that has it to the same place here"
     );
     assert_eq!(counter.fetch().map_err(|fault| fault.to_string()), Err(said));
     assert!(!counter.resting_place().try_exists()?);

@@ -117,7 +117,7 @@ impl Stocked {
             files,
             transport,
             clock: self.clock.as_ref(),
-            places: Places { packages: &self.packages, staging: &self.staging },
+            places: Places { shelf: &self.packages, staging: &self.staging },
             patience: PATIENCE,
             checking: CHECKING,
         }

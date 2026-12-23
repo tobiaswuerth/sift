@@ -1,32 +1,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_convert::{Chooser, Converter, Converters};
 use sift_core::help::Helpers;
-use sift_core::time::{Deadline, Moment};
-use sift_encode::worker::{Program, RemoteWorker, Worker};
-use sift_encode::{Encoder, Ranker, Running, WorkerPatience};
+use sift_core::time::Moment;
+use sift_encode::worker::Program;
 use sift_index::collection::Collection;
-use sift_model::package::{Package, Trust};
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
 use crate::access::Granted;
-use crate::config::{Config, NO_COLLECTION, Origin, WorkerAt, unknown};
+use crate::config::{Config, NO_COLLECTION, Origin, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
 use crate::jobs::{Lending, REMOVED, UNSET};
-use crate::model::{MODEL_LOADING, ModelSlot, Start};
 use crate::reply::{Described, Textless};
+use crate::slots::{Earlier, ModelSlots};
 use crate::starter::Starter;
 use crate::survey::{Looking, PageSurvey};
 use crate::tuning::Tuning;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
-const WORKER_ANSWER: Duration = Duration::from_mins(10);
 
 pub(crate) struct Local {
     pub(crate) collection: Arc<Collection>,
@@ -73,33 +69,9 @@ pub(crate) struct Setup {
     pub(crate) config: Config,
     pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
-    pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
-    pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
+    pub(crate) models: ModelSlots,
     pub(crate) converters: Arc<Converters>,
     pub(crate) tried: Moment,
-}
-
-struct Starting {
-    home: Home,
-    program: Program,
-    folder: PathBuf,
-    worker: Option<WorkerAt>,
-}
-
-impl Starting {
-    fn remote(&self) -> Option<RemoteWorker> {
-        self.worker.as_ref().map(|at| RemoteWorker::new(&at.address, at.token.as_str()))
-    }
-
-    fn start(&self, remote: Option<&RemoteWorker>) -> Result<Worker, Fault> {
-        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
-        let patience = WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER };
-        Ok(match remote {
-            Some(remote) => remote.joined(&package, &patience)?,
-            None => Worker::start(&self.program, &package, &self.folder, &patience)?,
-        })
-    }
 }
 
 fn paced(home: &Home, program: &Path, tuning: &Tuning, before: Option<&Setup>) -> Arc<Converters> {
@@ -123,46 +95,10 @@ impl Setup {
             let held = kept.map_or_else(|| open(home, &home.store(name), helpers).map(Arc::new), Clone::clone);
             local.insert(name.clone(), held);
         }
-        let configured = Program {
-            path: program.path.clone(),
-            runtime: config.runtime.clone(),
-            device: config.device.unwrap_or_default(),
-        };
-        let starting = |folder: Option<&PathBuf>, worker: Option<&WorkerAt>| {
-            let (home, worker_program, worker) = (home.clone(), configured.clone(), worker.cloned());
-            folder.cloned().map(|folder| Starting { home, program: worker_program, folder, worker })
-        };
-        let same = before.filter(|earlier| {
-            earlier.config.model == config.model
-                && earlier.config.worker == config.worker
-                && earlier.config.runtime == config.runtime
-                && earlier.config.device == config.device
-        });
-        let encoders = match same {
-            Some(earlier) => earlier.encoders.clone(),
-            None => {
-                slot::<dyn Encoder>(home, starter, starting(config.model.package(), config.worker.as_ref()), |worker| {
-                    Arc::new(worker)
-                })
-            }
-        };
-        let unchanged = |earlier: &&Self| {
-            earlier.config.ranker == config.ranker
-                && earlier.config.ranker_worker == config.ranker_worker
-                && earlier.config.runtime == config.runtime
-                && earlier.config.device == config.device
-        };
-        let rankers = match before.filter(unchanged) {
-            Some(earlier) => earlier.rankers.clone(),
-            None => slot::<dyn Ranker>(
-                home,
-                starter,
-                starting(config.ranker.package(), config.ranker_worker.as_ref()),
-                |worker| Arc::new(worker),
-            ),
-        };
+        let earlier = before.map(|before| Earlier { config: &before.config, models: &before.models });
+        let models = ModelSlots::build(home, program, starter, &config, earlier);
         let converters = paced(home, converter, &config.tuning, before);
-        Self { config, fault, local, encoders, rankers, converters, tried: home.clock.now() }
+        Self { config, fault, local, models, converters, tried: home.clock.now() }
     }
 
     pub(crate) fn converter(&self) -> Arc<dyn Converter> {
@@ -175,7 +111,7 @@ impl Setup {
         if !self.config.collections.contains_key(name) {
             return Lending::Gone(REMOVED);
         }
-        self.encoders.clone().map_or(Lending::Gone(UNSET), Lending::Slot)
+        self.models.encoders.clone().map_or(Lending::Gone(UNSET), Lending::Slot)
     }
 
     pub(crate) fn sound(&self) -> Result<(), Fault> {
@@ -194,12 +130,12 @@ impl Setup {
 
     pub(crate) fn learned(&self, scopes: &[Scope], reach: &Granted) -> Learned {
         let encoded = |scope: &Scope| scope.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty());
-        let meaning = match &self.encoders {
+        let meaning = match &self.models.encoders {
             None => Offer::Off,
             Some(slot) if scopes.iter().any(encoded) => slot.offer(reach),
             Some(_) => Offer::Unready(UNENCODED.to_owned()),
         };
-        Learned { meaning, ranking: self.rankers.as_ref().map_or(Offer::Off, |slot| slot.offer(reach)) }
+        Learned { meaning, ranking: self.models.rankers.as_ref().map_or(Offer::Off, |slot| slot.offer(reach)) }
     }
 
     pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {
@@ -243,20 +179,6 @@ impl Setup {
             ..Described::default()
         }
     }
-}
-
-fn slot<M: Running + ?Sized + 'static>(
-    home: &Home,
-    starter: &Starter,
-    starting: Option<Starting>,
-    shared: fn(Worker) -> Arc<M>,
-) -> Option<Arc<ModelSlot<M>>> {
-    let slot = |ready: Starting| {
-        let remote = ready.remote();
-        let start: Start<M> = Arc::new(move || ready.start(remote.as_ref()).map(shared));
-        ModelSlot::new(start, Arc::clone(&home.clock), Arc::clone(starter))
-    };
-    starting.map(slot)
 }
 
 fn open(home: &Home, store: &Path, helpers: &Arc<dyn Helpers>) -> Result<Local, Fault> {

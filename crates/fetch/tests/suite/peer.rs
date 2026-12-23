@@ -21,11 +21,11 @@ const LOCAL: &str = "127.0.0.1";
 const NO_TLS_1_2: [u8; 7] = [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x46];
 const HELD: Duration = Duration::from_secs(8);
 const SHORT_PATIENCE: Duration = Duration::from_millis(500);
-const BY_HAND: &str = "copy the package folder from another machine";
+const BY_HAND: &str = "copy the folder from the sift home of a machine that has it";
 const NETWORK_ADVICE: &str = "connect this machine to the network";
 const LONGEST_SENTENCE: usize = 4 << 10;
 const LONG_LOCATION: usize = 40_000;
-const WIRE_CASES: u64 = 120;
+const WIRE_CASES: u64 = 60;
 const HEADERS: [&str; 5] = ["Content-Length", "Content-Range", "Content-Encoding", "Location", "Transfer-Encoding"];
 
 struct Doubted {
@@ -210,29 +210,33 @@ fn twisted(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
     reply
 }
 
-fn answer(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
+fn headed(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
+    if random.below(5) == 0 { honest(bytes, from) } else { twisted(random, bytes, from) }
+}
+
+fn damaged(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
     let mut reply = honest(bytes, from);
-    match random.below(5) {
+    match random.below(3) {
         0 => {}
         1 => reply.truncate(usize::try_from(random.below(400)).unwrap_or(0)),
-        2 => {
+        _ => {
             let at = usize::try_from(random.below(90)).unwrap_or(0);
             let stray = random.bytes(1);
             reply.iter_mut().skip(at).zip(stray).for_each(|(byte, other)| *byte = other);
         }
-        _ => reply = twisted(random, bytes, from),
     }
     reply
 }
 
-#[test]
-fn hostile_answers_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
+type Answering = fn(&mut Seeded, &[u8], usize) -> Vec<u8>;
+
+fn assert_withstood(seed: u64, answering: Answering) -> Tried<()> {
     let stock = stocked()?;
     let target = stock.largest()?;
     let bytes = stock.depot.bytes(target.name)?;
     let papers = papers_for(LOCAL, 1);
-    let random = Mutex::new(Seeded::new(0x7769_7265));
-    let server = secure_host(&papers, move |head| answer(&mut locked(&random), &bytes, resumed_from(head)))?;
+    let random = Mutex::new(Seeded::new(seed));
+    let server = secure_host(&papers, move |head| answering(&mut locked(&random), &bytes, resumed_from(head)))?;
     let client = client(&papers)?;
     let address = format!("https://{}/a", server.address);
     let base = stock.entry().address();
@@ -245,10 +249,20 @@ fn hostile_answers_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
     let mut succeeded = 0_u64;
     for case in 0..WIRE_CASES {
         let judged = judged(&stock, &wired);
-        succeeded += u64::from(judged.succeeded);
+        succeeded = succeeded.saturating_add(u64::from(judged.succeeded));
         faults.extend(judged.faults.into_iter().map(|fault| format!("case {case}: {fault}")));
     }
     assert_eq!(faults, Vec::<String>::new());
     assert!(succeeded > 0 && succeeded < WIRE_CASES, "{succeeded} of {WIRE_CASES} cases succeeded");
     Ok(())
+}
+
+#[test]
+fn hostile_answers_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
+    assert_withstood(0x7769_7265, headed)
+}
+
+#[test]
+fn answers_cut_short_or_changed_in_one_byte_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
+    assert_withstood(0x7769_7266, damaged)
 }

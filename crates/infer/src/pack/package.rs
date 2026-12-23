@@ -3,6 +3,7 @@ use std::path::Path;
 use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_model::formula::{Formula, Names, Pair, Purpose};
+use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_model::published::{Family, Published};
 use sift_model::reference::{Case, Reference};
@@ -13,7 +14,7 @@ use crate::pack::graph::{Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
 use crate::pack::precision::Precision;
 use crate::pack::weights::WeightWriter;
 use crate::pack::{PackFault, PackedPackage, decoder, encoder, reference};
-use crate::session::{Choice, Runtime, bare};
+use crate::session::{Runtime, bare};
 
 const PACK_STAGE: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const PACK_TOKENIZER: &str = "tokenizer.json";
@@ -76,7 +77,7 @@ pub(crate) fn assemble(
     files.erase(&target)?;
     files.rename(&stage, &target)?;
     let stored = Package::open(files, &target, Trust::Contents, deadline)?;
-    request.runtime.session(&stored, Choice::Cpu)?;
+    request.runtime.session(&stored, ModelRoute::Cpu)?;
     Ok(PackedPackage { path: target, verdict: String::from("passed") })
 }
 

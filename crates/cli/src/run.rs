@@ -11,6 +11,7 @@ use sift_engine::reply::Reply;
 use sift_fetch::https::secure;
 use sift_fetch::progress::{ProgressLines, Screen};
 use sift_model::provided::PROVIDED;
+use sift_model::supplied::LIBRARIES;
 use sift_serve::client::Caller;
 use sift_serve::mcp;
 use sift_serve::wire::printed::shown;
@@ -19,6 +20,7 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
+use crate::graphics::{probed, probers};
 use crate::home::{PLAIN, home_folder, home_ready, invoked};
 use crate::named::Offering;
 use crate::outcome::{Outcome, finish};
@@ -61,9 +63,10 @@ fn establish(home: &Home, invoked: &str, flags: &SetupArguments) -> Result<Outco
     let console =
         Console { input: &mut stdin.lock(), said: &mut stderr.lock(), told: &mut std::io::stdout(), attended, invoked };
     let mut lines = ProgressLines::new(std::io::stderr(), screen);
-    let offering = Offering { entries: PROVIDED, dial: &secure, onlooker: &mut lines };
+    let offering = Offering { entries: PROVIDED, libraries: LIBRARIES, dial: &secure, onlooker: &mut lines };
+    let probe = &|| probed(&probers(), home.clock.as_ref());
     let asking = &mut |call: &Call| caller.call(call);
-    let whole = setup(&mut Surroundings { home, offering, console, asking }, flags)?;
+    let whole = setup(&mut Surroundings { home, offering, probe, console, asking }, flags)?;
     Ok(Outcome { whole, ..Outcome::whole(String::new()) })
 }
 

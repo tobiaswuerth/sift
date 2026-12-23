@@ -61,7 +61,7 @@ pub struct SetupArguments {
         help = "A folder to search and the name of its collection; repeat it for more, or give none"
     )]
     pub collections: Vec<String>,
-    #[arg(long, value_name = "ROUTE", help = "Where the models run: auto, gpu or cpu")]
+    #[arg(long, value_name = "ROUTE", help = "The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu")]
     pub route: Option<String>,
     #[arg(
         long,
@@ -81,6 +81,13 @@ pub struct SetupArguments {
         help = "Accept the licence of that name for what is downloaded, as Apache-2.0; repeat it for more"
     )]
     pub accept: Vec<String>,
+    #[arg(
+        long,
+        value_name = "LICENCE",
+        conflicts_with_all = ["collections", "route", "model", "ranker", "accept", "defaults", "check", "verify"],
+        help = "Show the licence of that name, fetched from its package where that holds the text, and set nothing up"
+    )]
+    pub show_licence: Option<String>,
     #[arg(long, help = "Ask nothing and take the default of every answer not given; no licence is accepted by it")]
     pub defaults: bool,
     #[command(flatten)]

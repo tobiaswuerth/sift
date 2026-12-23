@@ -4,21 +4,21 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::{Caution, SetupArguments};
-use sift_encode::worker::WorkerDevice;
 use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
-use sift_fetch::transport::{Arrival, Served, Transport as _};
-use sift_testkit::depot::Depot;
+use sift_fetch::transport::{Arrival, Served};
 use sift_testkit::golden::assert_golden;
 
 use crate::named::{OFFERED_NAME, Serving};
 use crate::rig::{Tested, at, text};
 use crate::scene::{LICENCE, Scene, accepted, last, states};
+use crate::wheels;
+use crate::wheels::gpu;
 
 #[test]
 fn a_person_who_takes_every_default_gets_a_folder_a_model_and_a_sift_that_is_ready() -> Tested {
     let scene = Scene::begin()?;
-    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\n\nyes\n"));
+    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nyes\n"));
     assert_eq!(seen.ready, Ok(true));
     assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-questions.txt", &seen.said);
     assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-lines.txt", &seen.told);
@@ -29,7 +29,8 @@ fn a_person_who_takes_every_default_gets_a_folder_a_model_and_a_sift_that_is_rea
 
 #[test]
 fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
-    let scene = Scene::begin()?;
+    let mut scene = Scene::begin()?;
+    scene.gpu = Ok(gpu(24, "sm89"));
     let answers = "no-such-folder\nNOTES\nHarbor\nharbor-notes\nNOTES\nharbor-notes\n\nfast\ncpu\nno-such-package\n\
                    none\nno-such-package\nnone\n";
     let seen = scene.run(&SetupArguments::default(), Some(answers));
@@ -37,7 +38,7 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     for reason in [
         "no-such-folder is missing",
         "`Harbor` cannot name a collection",
-        "`fast` is no route: give auto, gpu or cpu",
+        "`fast` is no route: give tensorrt, rtx or cpu",
         "sift provides no embedding package named `no-such-package`",
         "sift provides no ranking package named `no-such-package`",
     ] {
@@ -45,12 +46,7 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     }
     assert_eq!(
         scene.counter.home.read()?,
-        Config {
-            model: ModelChoice::Without,
-            ranker: ModelChoice::Without,
-            device: Some(WorkerDevice::Cpu),
-            ..scene.kept()
-        }
+        Config { model: ModelChoice::Without, ranker: ModelChoice::Without, ..scene.kept() }
     );
     Ok(())
 }
@@ -58,8 +54,8 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
 #[test]
 fn an_answer_to_a_licence_that_is_neither_yes_nor_no_is_asked_again_and_enter_declines() -> Tested {
     let scene = Scene::begin()?;
-    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\n\nmaybe\n\n"));
-    assert!(seen.said.contains("Write yes or no."), "{}", seen.said);
+    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nmaybe\n\n"));
+    assert!(seen.said.contains("Write yes, no or show."), "{}", seen.said);
     let undecided = Config { ranker: ModelChoice::Without, ..scene.kept() };
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), undecided));
     let wanted = [
@@ -82,7 +78,7 @@ fn an_answer_to_a_licence_that_is_neither_yes_nor_no_is_asked_again_and_enter_de
 #[test]
 fn an_input_that_ends_before_the_last_answer_changes_nothing() -> Tested {
     let scene = Scene::begin()?;
-    let answers = ["NOTES\n", "\n", "\n", "\n", "\n", "\n"];
+    let answers = ["NOTES\n", "\n", "\n", "\n", "\n"];
     for given in 0..=answers.len() {
         let heard: String = answers.iter().take(given).copied().collect();
         let seen = scene.run(&SetupArguments::default(), Some(&heard));
@@ -100,10 +96,10 @@ fn an_input_that_ends_before_the_last_answer_changes_nothing() -> Tested {
 fn only_what_no_flag_answers_is_asked() -> Tested {
     let scene = Scene::begin()?;
     let flags = SetupArguments { ranker: Some(PathBuf::from("none")), ..accepted(OFFERED_NAME) };
-    let seen = scene.run(&flags, Some("NOTES\n\n\n\n"));
+    let seen = scene.run(&flags, Some("NOTES\n\n\n"));
     let wanted = Config { ranker: ModelChoice::Without, ..scene.whole() };
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
-    for silent in ["The model", "Accept the licence"] {
+    for silent in ["The model for search", "Accept the licence"] {
         assert!(!seen.said.contains(silent), "{silent}: {}", seen.said);
     }
     Ok(())
@@ -112,9 +108,9 @@ fn only_what_no_flag_answers_is_asked() -> Tested {
 #[test]
 fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Tested {
     let scene = Scene::begin()?;
-    scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\n\nyes\n"));
+    scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nyes\n"));
     let (asked, before) = (scene.counter.depot.asked(), scene.counter.home.read()?);
-    let seen = scene.run(&SetupArguments::default(), Some("\n\n\n\n"));
+    let seen = scene.run(&SetupArguments::default(), Some("\n\n\n"));
     assert!(seen.said.contains("harbor-notes: NOTES (kept)"), "{}", seen.said);
     let wanted = [
         json!(["collection", "kept"]),
@@ -209,7 +205,7 @@ fn a_download_that_fails_is_told_with_its_reason_and_the_next_call_brings_it() -
         assert_eq!(at(&last(&seen.told)?, "/missing"), json!([OFFERED_NAME]), "{reason}");
         assert!(!scene.counter.resting_place().try_exists()?, "{reason}");
     }
-    scene.serving = Depot::ask;
+    scene.serving = wheels::served;
     let seen = scene.run(&accepted(OFFERED_NAME), None);
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
     Ok(())

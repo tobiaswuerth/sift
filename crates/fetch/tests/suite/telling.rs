@@ -69,7 +69,7 @@ fn the_onlooker_hears_at_most_once_a_second_and_once_when_a_file_is_whole() -> T
     let fetching = stock.fetching_over(&trickle, &stock.files);
     let mut noted = Noted::default();
     let outcome = fetched(&fetching, depot.entry(), &mut noted);
-    assert_eq!(outcome, Err(Unfetched::Marred { file: "the package".to_owned(), how: Marred::Mismatched }));
+    assert_eq!(outcome, Err(Unfetched::Marred { file: "tiny".to_owned(), how: Marred::Mismatched }));
     assert_eq!(
         noted.steps,
         [

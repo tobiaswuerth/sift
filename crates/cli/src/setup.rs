@@ -1,9 +1,13 @@
 mod console;
+mod directions;
+mod surroundings;
+mod consents;
 mod conclusion;
 mod answers;
 mod plan;
 mod proving;
 mod questions;
+mod steering;
 mod steps;
 
 use std::collections::BTreeSet;
@@ -15,81 +19,97 @@ use sift_model::package::Trust;
 
 use crate::arguments::SetupArguments;
 use crate::named::Packages;
-use crate::setup::answers::Answers;
+use crate::setup::answers::{Answers, ROUTE_OWED};
+use crate::setup::consents::{Downloads, accepted, show};
 pub use crate::setup::console::Console;
+pub use crate::setup::directions::GpuProbe;
 use crate::setup::plan::{Agenda, Findings};
-pub use crate::setup::proving::Asking;
-use crate::setup::questions::{ask_all, ask_licences};
-pub use crate::setup::steps::Surroundings;
-use crate::setup::steps::{Gait, Walk};
+use crate::setup::questions::ask_all;
+use crate::setup::steps::Walk;
+use crate::setup::surroundings::Gait;
+pub use crate::setup::surroundings::{Asking, Surroundings};
 
 const UNATTENDED: &str = "nobody is here to ask, and nothing was changed";
 
-fn answered(around: &mut Surroundings<'_>, flags: &SetupArguments, findings: &Findings<'_>) -> Result<Answers, Fault> {
+fn unasked(owed: &[&str]) -> Fault {
+    let without = match owed {
+        [ROUTE_OWED] => "",
+        _ if owed.contains(&ROUTE_OWED) => " (each may be `none` but the route)",
+        _ => " (each may be `none`)",
+    };
+    Fault::Refused(format!("{UNATTENDED}: give {}{without}, or --defaults", owed.join(", ")))
+}
+
+fn answered(
+    around: &mut Surroundings<'_>,
+    flags: &SetupArguments,
+    findings: &Findings<'_>,
+    accepted: &BTreeSet<String>,
+) -> Result<Answers, Fault> {
     let given = Answers::given(flags)?;
     let changing = !findings.fresh && given != Answers::default();
     if flags.defaults || changing {
-        let usual = if flags.defaults { findings.usual() } else { Answers::default() };
+        let usual = if flags.defaults { findings.usual(accepted)? } else { Answers::default() };
         return Ok(given.or(usual));
     }
     if around.console.attended {
         return ask_all(&mut around.console, findings, given);
     }
-    let missing = given.missing();
-    if !findings.fresh || missing.is_empty() {
+    if !findings.fresh {
         return Ok(given);
     }
-    let missing = missing.join(", ");
-    Err(Fault::Refused(format!("{UNATTENDED}: give {missing} (each may be `none` but the route), or --defaults")))
+    let missing = given.missing(&findings.directions.routes().offered);
+    if missing.is_empty() {
+        return Ok(given);
+    }
+    Err(unasked(&missing))
 }
 
-fn accepted(entries: &[Provided], written: &[String]) -> Result<BTreeSet<String>, Fault> {
-    let known: BTreeSet<&str> = entries.iter().map(|entry| entry.licence).collect();
-    let unknown = |name: &String| {
-        let known = known.iter().copied().collect::<Vec<_>>().join(", ");
-        Fault::Refused(format!("no package that sift provides has the licence `{name}`: accept one of {known}"))
-    };
-    let found = |name: &String| {
-        let licence = known.iter().find(|licence| licence.eq_ignore_ascii_case(name));
-        licence.map(|licence| (*licence).to_owned()).ok_or_else(|| unknown(name))
-    };
-    written.iter().map(found).collect()
-}
-
-fn licensed(
+fn settle_licences(
     around: &mut Surroundings<'_>,
     flags: &SetupArguments,
     plan: &Agenda<'_>,
-) -> Result<BTreeSet<String>, Fault> {
-    let mut accepted = accepted(around.offering.entries, &flags.accept)?;
-    let downloads: Vec<_> = plan.downloads().collect();
+    accepted: &mut BTreeSet<String>,
+) -> Result<(), Fault> {
+    let downloads = plan.downloads();
     if flags.defaults || flags.caution.check {
-        return Ok(accepted);
+        return Ok(());
     }
     if around.console.attended {
-        ask_licences(&mut around.console, &downloads, &mut accepted)?;
-        return Ok(accepted);
+        return downloads.ask(around, accepted);
     }
+    let Downloads { packages, supplies } = downloads;
     let asked = |entry: &Provided| match entry.kind {
         Purpose::Embedding => flags.model.is_some(),
         Purpose::Ranking => flags.ranker.is_some(),
     };
-    let owed: Vec<_> =
-        downloads.into_iter().filter(|entry| asked(entry) && !accepted.contains(entry.licence)).collect();
-    if owed.is_empty() {
-        return Ok(accepted);
+    let packages = packages.into_iter().filter(|entry| asked(entry) && !accepted.contains(entry.licence));
+    let packages: Vec<&Provided> = packages.collect();
+    let supplies = supplies.filter(|_| flags.route.is_some());
+    let wheels = supplies.iter().flat_map(|supplies| supplies.libraries.wheels);
+    let owed: BTreeSet<&str> = wheels.map(|wheel| wheel.terms.name).filter(|name| !accepted.contains(*name)).collect();
+    let route = supplies.iter().filter(|_| !owed.is_empty());
+    let route = route.map(|owing| format!("the libraries of `{}`", owing.route().word()));
+    let names: Vec<String> = route.chain(packages.iter().map(|entry| format!("`{}`", entry.name))).collect();
+    if names.is_empty() {
+        return Ok(());
     }
-    let names: Vec<String> = owed.iter().map(|entry| format!("`{}`", entry.name)).collect();
-    let licences: BTreeSet<String> = owed.iter().map(|entry| format!("--accept {}", entry.licence)).collect();
-    let (names, licences) = (names.join(", "), licences.into_iter().collect::<Vec<_>>().join(" "));
+    let licences: BTreeSet<&str> = packages.iter().map(|entry| entry.licence).chain(owed).collect();
+    let licences: Vec<String> = licences.into_iter().map(|licence| format!("--accept {licence}")).collect();
+    let (names, licences) = (names.join(", "), licences.join(" "));
     Err(Fault::Refused(format!("{UNATTENDED}: to download {names} the licence must be accepted: give {licences}")))
 }
 
 pub fn setup(around: &mut Surroundings<'_>, flags: &SetupArguments) -> Result<bool, Fault> {
+    if let Some(name) = &flags.show_licence {
+        return show(around, name).map(|()| true);
+    }
     let trust = if flags.caution.verify { Trust::Contents } else { Trust::Name };
-    let findings = Findings::begin(Packages { home: around.home, entries: around.offering.entries, trust })?;
-    let plan = findings.plan(answered(around, flags, &findings)?)?;
-    let accepted = licensed(around, flags, &plan)?;
+    let packages = Packages { home: around.home, entries: around.offering.entries, trust };
+    let findings = Findings::begin(packages, around.offering.libraries, around.probe)?;
+    let mut accepted = accepted(&around.offering, &flags.accept, &findings.config.licences)?;
+    let plan = findings.plan(answered(around, flags, &findings, &accepted)?)?;
+    settle_licences(around, flags, &plan, &mut accepted)?;
     let gait = if flags.caution.check { Gait::Checking } else { Gait::Changing };
     Walk::begin(around, &findings, accepted, gait).walk(plan)
 }

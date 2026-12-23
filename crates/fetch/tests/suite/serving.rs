@@ -221,7 +221,7 @@ fn an_unreachable_host_is_told_in_one_sentence_that_names_the_way_by_hand() -> T
     assert_eq!(
         outcome.map_err(|error| error.to_string()),
         Err("models.example.org could not be reached (no route): connect this machine to the network, or copy the \
-             package folder from another machine and give that folder instead of the name"
+             folder from the sift home of a machine that has it to the same place here"
             .to_owned())
     );
     Ok(())
@@ -317,7 +317,11 @@ fn a_slow_server_that_brings_enough_in_every_span_is_waited_for() -> Tried<()> {
 fn an_answer_of_another_size_or_a_packed_one_is_refused_and_the_bytes_held_stay() -> Tried<()> {
     let Held { stock, target, bytes } = half_held()?;
     let answers = [
-        (Served::Missized { said: 9 }, Marred::Missized { length: target.length, said: 9 }, "offered 9 bytes"),
+        (
+            Served::Missized { length: 7, said: 9 },
+            Marred::Missized { length: 7, said: 9 },
+            "9 bytes where 7 were expected",
+        ),
         (Served::Encoded("gzip".to_owned()), Marred::Encoded { coding: "gzip".to_owned() }, "packed as `gzip`"),
     ];
     for (answer, how, words) in answers {

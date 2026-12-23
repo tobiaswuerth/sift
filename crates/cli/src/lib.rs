@@ -8,5 +8,6 @@ pub mod named;
 pub mod models;
 mod vacancy;
 pub mod settle;
+pub mod graphics;
 pub mod setup;
 pub mod run;

@@ -1,23 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
-use crate::session::{Breakdown, Course, EngineRefusal, Rejection, Session};
-
-impl fmt::Display for Course {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        shown.write_str(match self {
-            Self::Context => "context",
-            Self::Rtx => "rtx",
-            Self::Cpu => "cpu",
-        })
-    }
-}
-
-impl fmt::Display for Rejection {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(shown, "{}: {}", self.course, self.failure)
-    }
-}
+use crate::session::{Breakdown, EngineRefusal};
 
 impl fmt::Display for EngineRefusal {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -50,8 +34,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Score { .. }
         | Breakdown::Number
         | Breakdown::Length
-        | Breakdown::Engines { .. }
-        | Breakdown::Unavailable(_) => Ok(()),
+        | Breakdown::Engines { .. } => Ok(()),
     }
 }
 
@@ -72,7 +55,6 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Engines { .. }
-        | Breakdown::Unavailable(_)
         | Breakdown::Unranked => Ok(()),
     }
 }
@@ -83,7 +65,6 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
             write!(shown, "the runtime library {} cannot be loaded: {cause}", path.display())
         }
         Breakdown::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
-        Breakdown::Unavailable(rejected) => write!(shown, "no route could run the package: {}", joined(rejected)),
         Breakdown::Runtime(_)
         | Breakdown::Empty
         | Breakdown::Shape(_)
@@ -94,12 +75,6 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Unranked => Ok(()),
-    }
-}
-
-impl fmt::Display for Session {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(shown, "{}", self.course())
     }
 }
 

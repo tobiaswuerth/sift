@@ -80,7 +80,7 @@ fn the_same_sync_encodes_once_its_worker_is_ready_without_a_second_round() -> Te
         (last.phase, last.fault.as_deref(), last.added, last.passages, last.encoded),
         (SyncPhase::Done, None, 3, 3, 3)
     );
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     Ok(())
 }
 

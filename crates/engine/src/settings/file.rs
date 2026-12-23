@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use sift_encode::worker::WorkerDevice;
+use sift_model::libraries::ModelRoute;
 use toml::{Table, Value};
 
 use crate::config::{Config, ModelChoice, NONE, Origin, Remote, Secret, WorkerAt, check_name};
@@ -9,10 +9,13 @@ use crate::fault::Fault;
 use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
 pub(crate) const COLLECTIONS: &str = "collections";
+pub(crate) const LICENCES: &str = "licences";
 pub(crate) const ORIGIN_KEYS: [&str; 5] = ["folder", "remote", "token", "collection", "certificate"];
 pub(crate) const DIMENSIONS: &str = "dimensions";
 const MOST_KEPT: u32 = 65_535;
 const ADVICE: &str = "`sift config` lists the settings";
+const ROUTES: &str = "give tensorrt, rtx or cpu, or take the line out and run `sift setup`, which finds what this \
+                      machine runs";
 
 fn line(text: &str, error: &toml::de::Error) -> usize {
     let start = error.span().map_or(0, |span| span.start);
@@ -52,9 +55,9 @@ fn spell(config: &mut Config, worded: &TextSlot, text: String) -> Result<(), Mis
             *slot(config) = Some(WorkerAt::parse(&text).map_err(|fault| mistaken(fault.to_string()))?);
         }
         TextSlot::Address => config.listen = Some(text),
-        TextSlot::Device => {
-            let device = WorkerDevice::parse(&text);
-            config.device = Some(device.ok_or_else(|| mistaken(format!("is `{text}`: give auto, gpu or cpu")))?);
+        TextSlot::Route => {
+            let unknown = || mistaken(format!("is `{text}`: {ROUTES}"));
+            config.route = Some(ModelRoute::named(&text).ok_or_else(unknown)?);
         }
     }
     Ok(())
@@ -184,6 +187,19 @@ fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
     }
 }
 
+fn licences(config: &mut Config, table: Table) -> Result<(), Fault> {
+    for (name, value) in table {
+        let mark = value.as_str().filter(|mark| !mark.is_empty()).ok_or_else(|| {
+            refused(
+                &format!("{LICENCES}.{name}"),
+                "must be the mark in quotes that `sift setup` wrote, or be taken out",
+            )
+        })?;
+        config.licences.insert(name, mark.to_owned());
+    }
+    Ok(())
+}
+
 fn check_door(config: &Config) -> Result<(), Fault> {
     let alone = |held: &str, lacking: &str| {
         let reason =
@@ -208,6 +224,8 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
         };
         if name == COLLECTIONS {
             collections(&mut config, table)?;
+        } else if name == LICENCES {
+            licences(&mut config, table)?;
         } else {
             section(&mut config, &name, table)?;
         }

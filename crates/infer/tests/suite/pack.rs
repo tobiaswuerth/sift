@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use sift_infer::session::Choice;
+use sift_model::libraries::ModelRoute;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{TinyModel, write};
 
@@ -295,7 +295,7 @@ fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested 
 #[test]
 fn a_session_answers_the_golden_vectors_of_the_packed_models() -> Tested {
     let cache = packed(TinyModel::Qwen3)?;
-    let mut session = cache.runtime.session(&cache.package, Choice::Cpu)?;
+    let mut session = cache.runtime.session(&cache.package, ModelRoute::Cpu)?;
     let found = session.embed(&[golden::ROW.to_vec()])?;
     let flattened: Vec<f32> = found.into_iter().flatten().collect();
     let wanted = golden::expected(TinyModel::Qwen3)?;

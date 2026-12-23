@@ -62,6 +62,7 @@ pub struct Synced {
     pub losses: u64,
     pub dropped: u64,
     pub dropped_fields: Vec<Dropped>,
+    pub note: Option<String>,
     pub fault: Option<String>,
     pub elapsed_ms: u64,
 }
@@ -136,8 +137,16 @@ pub enum ModelStatus {
     Loading,
     Ready {
         device: String,
+        note: Option<String>,
     },
     Failed(String),
+}
+
+impl ModelStatus {
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        if let Self::Ready { note, .. } = self { note.as_deref() } else { None }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -11,7 +11,7 @@ use crate::staging::{Seeded, seeded};
 use crate::support::{Meddled, NAME, Tried, address_of, replied, stocked};
 
 const CALLS_UNTIL_FREED: usize = 3;
-const BY_HAND: &str = "copy the package folder from another machine";
+const BY_HAND: &str = "copy the folder from the sift home of a machine that has it";
 
 #[test]
 fn a_file_held_in_as_many_parts_as_allowed_goes_on_from_the_bytes_held() -> Tried<()> {
@@ -68,7 +68,7 @@ fn a_package_that_is_there_is_returned_on_a_machine_without_trusted_roots() -> T
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        packages: &stock.packages,
+        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,

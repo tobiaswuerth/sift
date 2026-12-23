@@ -62,13 +62,14 @@ crate::config mod
 crate::config::Config struct
 crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
-crate::config::Config.device field Option < WorkerDevice >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
 crate::config::Config.key field Option < PathBuf >
+crate::config::Config.licences field BTreeMap < String , String >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field ModelChoice
 crate::config::Config.ranker field ModelChoice
 crate::config::Config.ranker_worker field Option < WorkerAt >
+crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.tuning field Tuning
 crate::config::Config.worker field Option < WorkerAt >
@@ -149,6 +150,7 @@ crate::home::Home::store fn store (& self , name : & str) -> PathBuf
 crate::home::Home::stores fn stores (& self) -> Result < Vec < String > , Fault >
 crate::home::Home::write fn write (& self , config : & Config) -> Result < () , Fault >
 crate::home::PACKAGES const & str
+crate::home::RUNTIMES const & str
 crate::home::Standing struct
 crate::home::Standing.config field Config
 crate::home::Standing.fault field Option < String >
@@ -157,16 +159,20 @@ crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
 crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod
 crate::model mod
+crate::model::Anew enum {Failed, Stepped}
 crate::model::MODEL_LOADING const Duration
 crate::model::ModelSlot struct < M : ? Sized >
 crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : Duration) -> Option < Result < Arc < M > , Fault > >
-crate::model::ModelSlot::loaded fn loaded (self : & Arc < Self > , patience : Duration) -> Result < Arc < M > , Fault >
 crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
+crate::model::ModelSlot::news fn news (& self) -> Option < String >
 crate::model::ModelSlot::offer fn offer (self : & Arc < Self > , reach : & Granted) -> Offer < M >
-crate::model::ModelSlot::renew fn renew (& self)
+crate::model::ModelSlot::renew fn renew (self : & Arc < Self > , anew : Anew)
 crate::model::ModelSlot::rest fn rest (self : & Arc < Self > , idle : Duration)
 crate::model::ModelSlot::status fn status (& self) -> ModelStatus
-crate::model::Start type < M > = Arc < dyn Fn () -> Result < Arc < M > , Fault > + Send + Sync >
+crate::model::Start type < M > = Arc < dyn Fn () -> Result < Stationed < M > , Fault > + Send + Sync >
+crate::model::Stationed struct < M : ? Sized >
+crate::model::Stationed.model field Arc < M >
+crate::model::Stationed.note field Option < String >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
 crate::reply::CertificateState enum {Sound, Early, Ending, Ended, Unfit (String)}
@@ -201,7 +207,8 @@ crate::reply::MOST_TEXTLESS_NAMED const usize
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
-crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , }, Failed (String)}
+crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Failed (String)}
+crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
 crate::reply::Models struct
 crate::reply::Models.model field ModelStatus
 crate::reply::Models.ranker field ModelStatus
@@ -233,6 +240,7 @@ crate::reply::Synced.fault field Option < String >
 crate::reply::Synced.losses field u64
 crate::reply::Synced.lost field Vec < Loss >
 crate::reply::Synced.name field String
+crate::reply::Synced.note field Option < String >
 crate::reply::Synced.numberless field u64
 crate::reply::Synced.numberless_files field Vec < Skipped >
 crate::reply::Synced.passages field u64
@@ -272,7 +280,7 @@ crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (R
 crate::settings::table::Read type = fn (& Config) -> Option < Stated >
 crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
-crate::settings::table::TextSlot enum {Folder (fn (& mut Config) -> & mut Option < PathBuf >), Package (fn (& mut Config) -> & mut ModelChoice), Worker (fn (& mut Config) -> & mut Option < WorkerAt >), Device, Address}
+crate::settings::table::TextSlot enum {Folder (fn (& mut Config) -> & mut Option < PathBuf >), Package (fn (& mut Config) -> & mut ModelChoice), Worker (fn (& mut Config) -> & mut Option < WorkerAt >), Route, Address}
 crate::settings::table::Tunable struct
 crate::settings::table::Tunable.about field & 'static str
 crate::settings::table::Tunable.key field & 'static str

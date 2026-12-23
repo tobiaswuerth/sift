@@ -8,7 +8,7 @@ use sift_store::failure::Failure;
 
 use crate::transport::{Hurdle, Unreached};
 
-const BY_HAND: &str = "or copy the package folder from another machine and give that folder instead of the name";
+const BY_HAND: &str = "or copy the folder from the sift home of a machine that has it to the same place here";
 const MOST_TOLD: usize = 256;
 const CUT_SHORT: &str = "...";
 
@@ -21,6 +21,8 @@ pub enum Marred {
     Slow { patience: Duration, least: u64 },
     Missized { length: u64, said: u64 },
     Encoded { coding: String },
+    Unparted,
+    Garbled { cause: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +35,7 @@ pub enum Unfetched {
     Astray { file: String, to: String },
     Marred { file: String, how: Marred },
     Cramped { folder: PathBuf, needed: u64, free: u64 },
-    Busy { package: String },
+    Busy { label: String },
     Rootless(String),
 }
 
@@ -55,8 +57,7 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
     match how {
         Marred::Mismatched => write!(
             shown,
-            "`{file}` arrived with other bytes than the package names, and nothing was put in place: try again, \
-             {BY_HAND}"
+            "`{file}` did not arrive as it was published, and nothing was put in place: try again, {BY_HAND}"
         ),
         Marred::Overlong { length } => write!(
             shown,
@@ -75,13 +76,22 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         ),
         Marred::Missized { length, said } => write!(
             shown,
-            "the server offered {said} bytes as `{file}`, which has {length}, and nothing of it was taken: try again \
-             later, {BY_HAND}"
+            "the server offered {said} bytes where {length} were expected for `{file}`, and nothing of it was taken: \
+             try again later, {BY_HAND}"
         ),
         Marred::Encoded { coding } => write!(
             shown,
             "the server sent `{file}` packed as `{coding}`, which was not asked for, and nothing of it was taken: try \
              again later, {BY_HAND}"
+        ),
+        Marred::Garbled { cause } => write!(
+            shown,
+            "`{file}` cannot be unpacked ({}), and nothing was put in place: try again, {BY_HAND}",
+            told(cause)
+        ),
+        Marred::Unparted => write!(
+            shown,
+            "the server sends no part of an archive alone, and nothing of `{file}` was taken: try again later, {BY_HAND}"
         ),
         Marred::Slow { patience, least } => write!(
             shown,
@@ -121,13 +131,12 @@ impl fmt::Display for Unfetched {
             ),
             Self::Cramped { folder, needed, free } => write!(
                 shown,
-                "the package needs {needed} bytes more and {} has {free} free: make room, then run the command again",
+                "the download needs {needed} bytes more and {} has {free} free: make room, then run the command again",
                 folder.display()
             ),
-            Self::Busy { package } => write!(
-                shown,
-                "another sift is fetching the package {package} right now: wait for it, then run the command again"
-            ),
+            Self::Busy { label } => {
+                write!(shown, "another sift is fetching `{label}` right now: wait for it, then run the command again")
+            }
             Self::Rootless(why) => write!(shown, "{why}: give this machine trusted certificates, {BY_HAND}"),
             Self::Marred { file, how } => explain(file, how, shown),
         }

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::SECONDS_IN_MINUTE;
+use sift_model::libraries::ModelRoute;
 
 use crate::config::{Config, ModelChoice, NONE, Origin, WorkerAt};
 use crate::tuning::Readable;
@@ -13,7 +14,6 @@ const MOST_IDLE_MINUTES: u64 = 24 * 60;
 const MOST_FILE_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;
 const MOST_MEMORY_MIB: u64 = 64 << 10;
-const AUTO: &str = "auto";
 const MASK: &str = "redacted";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +37,7 @@ pub enum TextSlot {
     Folder(fn(&mut Config) -> &mut Option<PathBuf>),
     Package(fn(&mut Config) -> &mut ModelChoice),
     Worker(fn(&mut Config) -> &mut Option<WorkerAt>),
-    Device,
+    Route,
     Address,
 }
 
@@ -78,7 +78,7 @@ impl Put {
     }
 
     const fn absent(&self) -> &'static str {
-        if matches!(self, Self::Text(TextSlot::Device)) { AUTO } else { NONE }
+        if matches!(self, Self::Text(TextSlot::Route)) { ModelRoute::Cpu.word() } else { NONE }
     }
 }
 
@@ -155,16 +155,16 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "runtime",
         key: "library",
-        about: "ONNX Runtime's library file, where it does not lie beside sift-model",
+        about: "The folder that holds ONNX Runtime, where it does not lie beside sift-model",
         stated: |config| config.runtime.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.runtime)),
     },
     Tunable {
         table: "runtime",
         key: "device",
-        about: "Where the models run: auto, gpu or cpu",
-        stated: |config| config.device.map(|device| Stated::Text(device.written().to_owned())),
-        put: Put::Text(TextSlot::Device),
+        about: "The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it",
+        stated: |config| config.route.map(|route| Stated::Text(route.word().to_owned())),
+        put: Put::Text(TextSlot::Route),
     },
     Tunable {
         table: "door",

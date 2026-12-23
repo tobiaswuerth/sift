@@ -25,7 +25,7 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
-use crate::model::{ModelSlot, proven};
+use crate::model::{Anew, ModelSlot, proven};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
 use crate::survey::{Looking, SURVEY_SPAN};
@@ -95,7 +95,8 @@ impl Handling<'_> {
             .iter()
             .filter(|scope| scope.collection.snapshot().manifest().number == 0)
             .map(|scope| format!("{} holds nothing yet: sync fills it", scope.name));
-        let notes: Vec<String> = broken_notes.chain(empty_notes).chain(merged.partial.take()).collect();
+        let news = self.setup.models.news(reach);
+        let notes: Vec<String> = broken_notes.chain(empty_notes).chain(news).chain(merged.partial.take()).collect();
         merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
         merged.steps = steps;
         Ok(merged)
@@ -159,7 +160,7 @@ impl Handling<'_> {
         }
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
         let converter = self.setup.converter();
-        renew(&self.setup);
+        self.setup.models.renew(Anew::Failed);
         let lender = |name: &str| {
             let (live, name) = (Arc::clone(self.live), name.to_owned());
             let lender: Lender = Arc::new(move || locked(&live).lending(&name));
@@ -171,7 +172,7 @@ impl Handling<'_> {
             folder: self.setup.folder(&scope.name),
             dimensions: self.setup.config.dimensions.get(&scope.name).copied(),
             pool: Arc::clone(self.pool),
-            encoders: self.setup.encoders.as_ref().map(|_| lender(&scope.name)),
+            encoders: self.setup.models.encoders.as_ref().map(|_| lender(&scope.name)),
             converter: Arc::clone(&converter),
         };
         let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
@@ -193,11 +194,11 @@ impl Handling<'_> {
 
     pub(crate) fn load(&self, patience: Duration) -> Result<Models, Fault> {
         self.setup.sound()?;
-        renew(&self.setup);
+        self.setup.models.renew(Anew::Stepped);
         let mut left = patience;
-        let rankers = self.setup.rankers.as_ref();
+        let rankers = self.setup.models.rankers.as_ref();
         let begun = proven(rankers, Duration::ZERO);
-        let model = self.started(self.setup.encoders.as_ref(), &mut left)?;
+        let model = self.started(self.setup.models.encoders.as_ref(), &mut left)?;
         let ranker = if begun == ModelStatus::Loading { self.started(rankers, &mut left)? } else { begun };
         Ok(Models { model, ranker })
     }
@@ -245,8 +246,8 @@ impl Handling<'_> {
         }
         Ok(Status {
             home: self.home.folder.to_string_lossy().into_owned(),
-            model: self.setup.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
-            ranker: self.setup.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
+            model: self.setup.models.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
+            ranker: self.setup.models.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             door: door::found(self.home).map(|door| door.address),
             certificate: door_certificate(self.home, &self.setup.config, (self.calendar)()),
             config: self.setup.fault.clone(),
@@ -275,15 +276,6 @@ impl Handling<'_> {
             syncing: self.jobs.phase(&scope.name),
             fault: lacking(&snapshot),
         }
-    }
-}
-
-fn renew(setup: &Setup) {
-    if let Some(slot) = &setup.encoders {
-        slot.renew();
-    }
-    if let Some(slot) = &setup.rankers {
-        slot.renew();
     }
 }
 

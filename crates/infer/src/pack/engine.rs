@@ -1,15 +1,12 @@
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::context::ContextModel;
 use sift_model::formula::Formula;
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
-use sift_sched::pool::{Alongside, Lost, alongside};
-use sift_start::StartFault;
+use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
@@ -22,9 +19,7 @@ const BUILDING_FOLDER: &str = ".building";
 const MARKER_FILE: &str = ".marker";
 const ENGINE_FILE: &str = "engine.plan";
 const ENGINE_CONTEXT_FILE: &str = "context.onnx";
-const POLL_NAP: Duration = Duration::from_millis(20);
-const BUILDER_STOP_NAP: Duration = Duration::from_millis(10);
-const BUILDER_STOP_TRIES: usize = 500;
+const MOST_REPORTED: usize = 16 << 20;
 const BUILDER_LEVEL: &str = "3";
 const BANNER: &str = "[TensorRT v";
 const DEVICE_PREFIX: &str = "Selected Device: ";
@@ -90,7 +85,7 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let temporary_engine = building.temporary.join(ENGINE_FILE);
     let arguments = arguments(&graph, &temporary_engine, package.formula());
     let program = building.builder.display().to_string();
-    let output = run_builder(building.builder, &arguments, building.clock, building.deadline)?;
+    let output = run_builder(building, &arguments)?;
     let report = reported(&output, &program)?;
     require_engine(building.files, &temporary_engine)?;
     let engines = building.temporary.parent().unwrap_or(building.temporary);
@@ -127,68 +122,15 @@ fn arguments(graph: &Path, engine: &Path, formula: &Formula) -> Vec<OsString> {
     listed.into_iter().map(OsString::from).collect()
 }
 
-fn run_builder(
-    program: &Path,
-    arguments: &[OsString],
-    clock: &dyn Clock,
-    deadline: Deadline,
-) -> Result<String, PackFault> {
-    let named = program.display().to_string();
-    let mut child = rejected(sift_start::spawn(program, arguments, None), &named)?;
-    let stdout = child.stdout.take().ok_or_else(|| unstarted(&named, String::from("no output pipe")))?;
-    let waiting = named.clone();
-    let Alongside { jobs, main: outcome } =
-        alongside(vec![move || read_output(stdout)], move || -> Result<Option<i32>, PackFault> {
-            loop {
-                let waited = child.try_wait().map_err(|error| unstarted(&waiting, error.to_string()))?;
-                if let Some(status) = waited {
-                    return Ok(status.code());
-                }
-                if deadline.passed(clock) {
-                    child.kill().unwrap_or_default();
-                    stop_wait(|| child.try_wait().is_ok_and(|done| done.is_some()), clock);
-                    return Err(PackFault::BuilderLate(waiting));
-                }
-                clock.rest(POLL_NAP);
-            }
-        });
-    let status = outcome?;
-    let bytes = gathered_output(jobs, &named)?;
-    require_success(status, named)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn gathered_output(jobs: Vec<Result<std::io::Result<Vec<u8>>, Lost>>, program: &str) -> Result<Vec<u8>, PackFault> {
-    let read = jobs.into_iter().next().ok_or_else(|| unstarted(program, String::from("no reader")))?;
-    let bytes = read.map_err(|lost| unstarted(program, lost.to_string()))?;
-    bytes.map_err(|error| unstarted(program, error.to_string()))
-}
-
-fn require_success(status: Option<i32>, program: String) -> Result<(), PackFault> {
-    if status == Some(0) { Ok(()) } else { Err(PackFault::BuilderFailed { program, code: status }) }
-}
-
-fn rejected<T>(result: Result<T, StartFault>, program: &str) -> Result<T, PackFault> {
-    result.map_err(|error| unstarted(program, error.to_string()))
-}
-
-fn unstarted(program: &str, cause: String) -> PackFault {
-    PackFault::BuilderUnstarted { program: program.to_owned(), cause }
-}
-
-fn stop_wait(mut ended: impl FnMut() -> bool, clock: &dyn Clock) {
-    for _ in 0..BUILDER_STOP_TRIES {
-        if ended() {
-            return;
-        }
-        clock.rest(BUILDER_STOP_NAP);
+fn run_builder(building: &Building<'_>, arguments: &[OsString]) -> Result<String, PackFault> {
+    let program = building.builder.display().to_string();
+    let consulting = Consulting { clock: building.clock, deadline: building.deadline, most: MOST_REPORTED };
+    match consult(building.builder, arguments, &consulting) {
+        Ok(Consulted { code: Some(0), output }) => Ok(String::from_utf8_lossy(&output).into_owned()),
+        Ok(Consulted { code, .. }) => Err(PackFault::BuilderFailed { program, code }),
+        Err(StartFault::Late) => Err(PackFault::BuilderLate(program)),
+        Err(fault) => Err(PackFault::BuilderUnstarted { program, cause: fault.to_string() }),
     }
-}
-
-fn read_output(mut from: impl Read) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    from.read_to_end(&mut bytes)?;
-    Ok(bytes)
 }
 
 fn reported(output: &str, program: &str) -> Result<DeviceReport, PackFault> {

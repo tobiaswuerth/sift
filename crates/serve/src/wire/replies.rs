@@ -206,19 +206,19 @@ fn loaded(status: &ModelStatus) -> String {
         ModelStatus::Unset => SAID_UNSET.to_owned(),
         ModelStatus::Unloaded => SAID_UNLOADED.to_owned(),
         ModelStatus::Loading => SAID_LOADING.to_owned(),
-        ModelStatus::Ready { device } => format!("{SAID_READY_ON}{device}"),
+        ModelStatus::Ready { device, .. } => format!("{SAID_READY_ON}{device}"),
         ModelStatus::Failed(reason) => reason.clone(),
     }
 }
 
-fn model(said: &str) -> ModelStatus {
+fn model(said: &str, note: Option<String>) -> ModelStatus {
     match said {
         SAID_UNSET | "" => ModelStatus::Unset,
         SAID_UNLOADED => ModelStatus::Unloaded,
         SAID_LOADING => ModelStatus::Loading,
         said => said.strip_prefix(SAID_READY_ON).map_or_else(
             || ModelStatus::Failed(said.to_owned()),
-            |device| ModelStatus::Ready { device: device.to_owned() },
+            |device| ModelStatus::Ready { device: device.to_owned(), note },
         ),
     }
 }
@@ -254,7 +254,9 @@ fn stated(status: &Status) -> StatusBody {
     StatusBody {
         home: status.home.clone(),
         model: loaded(&status.model),
+        model_note: status.model.note().map(str::to_owned),
         ranker: loaded(&status.ranker),
+        ranker_note: status.ranker.note().map(str::to_owned),
         door: status.door.clone(),
         certificate: status.certificate.as_ref().map(vouching),
         config: status.config.clone(),
@@ -268,8 +270,8 @@ fn stated(status: &Status) -> StatusBody {
 
 fn status(body: StatusBody) -> Status {
     Status {
-        model: model(&body.model),
-        ranker: model(&body.ranker),
+        model: model(&body.model, body.model_note),
+        ranker: model(&body.ranker, body.ranker_note),
         home: body.home,
         door: body.door,
         certificate: body.certificate.map(vouched),
@@ -288,7 +290,12 @@ fn bodied(reply: &Reply) -> Value {
         Reply::Documents(documents) => json!(read(documents)),
         Reply::Collections(listed) => json!(CollectionsBody { collections: listed.iter().map(described).collect() }),
         Reply::Synced(listed) => json!(SyncedBody { synced: listed.iter().map(reported).collect() }),
-        Reply::Loaded(models) => json!(LoadedBody { model: loaded(&models.model), ranker: loaded(&models.ranker) }),
+        Reply::Loaded(Models { model, ranker }) => json!(LoadedBody {
+            model: loaded(model),
+            model_note: model.note().map(str::to_owned),
+            ranker: loaded(ranker),
+            ranker_note: ranker.note().map(str::to_owned),
+        }),
         Reply::Status(status) => json!(stated(status)),
         Reply::Stopping => json!(StoppingBody { stopping: true }),
     }
@@ -353,7 +360,10 @@ pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Faul
         Call::Sync(_) => Reply::Synced(parsed::<SyncedBody>(body)?.synced.into_iter().map(synced).collect()),
         Call::Load(_) => {
             let body = parsed::<LoadedBody>(body)?;
-            Reply::Loaded(Models { model: model(&body.model), ranker: model(&body.ranker) })
+            Reply::Loaded(Models {
+                model: model(&body.model, body.model_note),
+                ranker: model(&body.ranker, body.ranker_note),
+            })
         }
         Call::Status => Reply::Status(Box::new(status(parsed(body)?))),
         Call::Stop => Reply::Stopping,

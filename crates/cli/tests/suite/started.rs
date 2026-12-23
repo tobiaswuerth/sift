@@ -104,7 +104,7 @@ fn a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not() ->
     let mut scene = Scene::begin()?;
     scene.loading =
         |_| Ok(Reply::Loaded(Models { model: ModelStatus::Failed(LIBRARY.to_owned()), ..Models::default() }));
-    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\n\nyes\n"));
+    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nyes\n"));
     assert_eq!(seen.ready, Ok(false));
     let said = "Starting the models once to see that they run, which may take minutes: tiny-offered\nsift is not \
                 whole yet: a model it is set to use does not run, as its line above says. Words are found without it; \

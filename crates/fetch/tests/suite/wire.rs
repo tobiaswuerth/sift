@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_fetch::https::{CLIENT, Https, secure};
-use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Transport, Unreached};
+use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Slice, Transport, Unreached};
 use sift_testkit::latch::Latch;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
@@ -53,7 +53,13 @@ fn host(named: &str, reply: &'static str) -> Tried<Host> {
 }
 
 pub(crate) fn asked(client: &Https, address: &str, from: u64, patience: Duration) -> Result<Arrival, Unreached> {
-    client.ask(&Download { address, from, length: SIZE, patience })
+    client.ask(&Download { address, slice: None, from, length: SIZE, patience })
+}
+
+const SLICE: Slice = Slice { first: 100, whole: 900 };
+
+fn spanned(client: &Https, address: &str, from: u64) -> Result<Arrival, Unreached> {
+    client.ask(&Download { address, slice: Some(SLICE), from, length: SIZE, patience: PATIENT })
 }
 
 struct Got {
@@ -63,9 +69,13 @@ struct Got {
 }
 
 fn got(reply: &'static str, path: &str, from: u64) -> Tried<Got> {
+    got_by(reply, path, &|client, address| asked(client, address, from, PATIENT))
+}
+
+fn got_by(reply: &'static str, path: &str, asking: &dyn Fn(&Https, &str) -> Result<Arrival, Unreached>) -> Tried<Got> {
     let host = host("127.0.0.1", reply)?;
     let address = format!("https://{}{path}", host.server.address);
-    let mut arrival = asked(&host.client, &address, from, PATIENT).map_err(|unreached| unreached.cause)?;
+    let mut arrival = asking(&host.client, &address).map_err(|unreached| unreached.cause)?;
     let mut body = Vec::new();
     arrival.body.read_to_end(&mut body)?;
     let head = locked(&host.heard).clone();
@@ -91,6 +101,43 @@ fn a_request_from_a_byte_asks_for_the_range_and_reads_the_part() -> Tried<()> {
     let head = "GET /a HTTP/1.1\r\nhost: HOST\r\nuser-agent: sift/test\r\naccept-encoding: identity\r\n\
                 range: bytes=3-\r\n\r\n";
     assert_eq!(found.head, [head]);
+    Ok(())
+}
+
+#[test]
+fn a_file_inside_an_archive_is_asked_for_by_its_own_bytes_alone() -> Tried<()> {
+    let reply = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 103-104/900\r\nContent-Length: 2\r\n\r\nlo";
+    let found = got_by(reply, "/a", &|client, address| spanned(client, address, 3))?;
+    assert_eq!((found.answered, found.body), (Served::Part { from: 3 }, b"lo".to_vec()));
+    let head = "GET /a HTTP/1.1\r\nhost: HOST\r\nuser-agent: sift/test\r\naccept-encoding: identity\r\n\
+                range: bytes=103-104\r\n\r\n";
+    assert_eq!(found.head, [head]);
+    Ok(())
+}
+
+#[test]
+fn an_answer_for_a_file_inside_an_archive_that_does_not_fit_what_was_asked_for_is_told() -> Tried<()> {
+    let answers = [
+        ("HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n", Served::Whole),
+        ("HTTP/1.1 200 OK\r\nContent-Length: 800\r\n\r\n", Served::Missized { length: 900, said: 800 }),
+        (
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-104/901\r\n\r\n",
+            Served::Missized { length: 900, said: 901 },
+        ),
+        (
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 100-105/900\r\n\r\n",
+            Served::Missized { length: 5, said: 6 },
+        ),
+        ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-4/900\r\n\r\n", Served::Refused(206)),
+        ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 101-104/900\r\n\r\n", Served::Part { from: 1 }),
+        ("HTTP/1.1 206 Partial Content\r\n\r\n", Served::Refused(206)),
+    ];
+    for (reply, answered) in answers {
+        let host = host("127.0.0.1", reply)?;
+        let address = format!("https://{}/a", host.server.address);
+        let arrival = spanned(&host.client, &address, 0).map_err(|unreached| unreached.cause)?;
+        assert_eq!(arrival.answered, answered, "{reply}");
+    }
     Ok(())
 }
 
@@ -128,7 +175,7 @@ fn statuses_and_their_headers_are_told_apart() -> Tried<()> {
         Served::Refused(206),
         Served::Refused(206),
         Served::Refused(206),
-        Served::Missized { said: 3 },
+        Served::Missized { length: 5, said: 3 },
         Served::Moved("https://mirror.example.org/x".to_owned()),
         Served::Refused(302),
         Served::Refused(201),
@@ -261,14 +308,14 @@ fn the_platform_transport_is_built_from_this_machines_store() {
 #[test]
 fn an_answer_whose_stated_size_is_not_the_file_is_told_as_missized() -> Tried<()> {
     let page = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nnot found";
-    assert_eq!(answered(page)?, Served::Missized { said: 9 });
+    assert_eq!(answered(page)?, Served::Missized { length: 5, said: 9 });
     let parts = [
         ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-4/7\r\nContent-Length: 2\r\n\r\nlo", 7),
         ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-5/*\r\nContent-Length: 2\r\n\r\nlo", 6),
         ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-4/5\r\nContent-Length: 1\r\n\r\nl", 4),
     ];
     for (reply, said) in parts {
-        assert_eq!(got(reply, "/a", 3)?.answered, Served::Missized { said }, "{reply}");
+        assert_eq!(got(reply, "/a", 3)?.answered, Served::Missized { length: 5, said }, "{reply}");
     }
     let open = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-/*\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nlo\r\n0\r\n\r\n";
     assert_eq!(got(open, "/a", 3)?.answered, Served::Part { from: 3 });

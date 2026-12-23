@@ -3,12 +3,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Clock;
-use sift_encode::worker::WorkerDevice;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::door::{DOOR, announce, found};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home};
 use sift_engine::tuning::{Readable, Tuning};
+use sift_model::libraries::ModelRoute;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -150,11 +150,11 @@ fn origin(seeded: &mut Seeded) -> Origin {
     })
 }
 
-fn device(seeded: &mut Seeded) -> WorkerDevice {
+fn route(seeded: &mut Seeded) -> ModelRoute {
     match seeded.below(3) {
-        0 => WorkerDevice::Auto,
-        1 => WorkerDevice::Gpu,
-        _ => WorkerDevice::Cpu,
+        0 => ModelRoute::TensorRt,
+        1 => ModelRoute::Rtx,
+        _ => ModelRoute::Cpu,
     }
 }
 
@@ -183,13 +183,17 @@ fn generated(seeded: &mut Seeded) -> Config {
         ranker_worker: worker(seeded),
         listen: chosen(seeded, |seeded| picked(seeded, TEXTS)),
         runtime: folder(seeded),
-        device: chosen(seeded, device),
+        route: chosen(seeded, route),
         tuning: tuning(seeded),
         ..Config::default()
     };
     for _ in 0..seeded.below(4) {
         let name = picked(seeded, NAMES);
         config.collections.insert(name, origin(seeded));
+    }
+    for _ in 0..seeded.below(3) {
+        let mark = format!("mark {}", seeded.below(9));
+        config.licences.insert(picked(seeded, TEXTS), mark);
     }
     config
 }

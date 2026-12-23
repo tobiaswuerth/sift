@@ -102,7 +102,7 @@ fn with_a_worker_a_sync_encodes_every_passage_and_a_search_answers_by_words_and_
         (one.phase, one.fault.as_deref(), one.added, one.passages, one.encoded),
         (SyncPhase::Done, None, 3, 3, 3)
     );
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     settled(&engine);
     assert_eq!(listed(&engine)?.first().map(|each| each.encoded), Some(3));
     let found = answered(&engine, &searching(&["amber cedar"], &[], 4_000))?;
@@ -123,7 +123,7 @@ fn a_sync_with_the_real_worker_program_encodes_every_passage() -> Tested {
     let runtime = runtime_folder()?;
     kit.rig.configure(|config| {
         config.runtime = Some(runtime);
-        config.device = Some(sift_encode::worker::WorkerDevice::Cpu);
+        config.route = Some(sift_model::libraries::ModelRoute::Cpu);
     })?;
     let mut chosen = crate::rig::options();
     chosen.program = worker_program()?;
@@ -134,7 +134,7 @@ fn a_sync_with_the_real_worker_program_encodes_every_passage() -> Tested {
         (one.phase, one.fault.as_deref(), one.added, one.passages, one.encoded),
         (SyncPhase::Done, None, 3, 3, 3)
     );
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     let found = answered(&engine, &searching(&["amber cedar"], &[], 4_000))?;
     assert_eq!(places(&found).first().copied(), Some("notes/a.md:1-1"));
     abandoned(engine);
@@ -149,7 +149,7 @@ fn a_model_not_used_for_five_minutes_leaves_and_comes_back_with_the_next_search(
     settled(&engine);
     kit.rig.clock.advance(Duration::from_secs(299));
     engine.rest();
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     until(|| {
         kit.rig.clock.advance(Duration::from_secs(300));
         resting(&engine);
@@ -177,7 +177,7 @@ fn a_model_used_within_the_last_five_minutes_stays_loaded_however_often_the_engi
         engine.rest();
         rests.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 200
     });
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     abandoned(engine);
     Ok(())
 }
@@ -338,12 +338,12 @@ fn a_model_in_use_stays_loaded_past_the_idle_span_and_leaves_at_the_rest_after_i
     until(|| !served.asked().is_empty());
     kit.rig.clock.advance(Duration::from_secs(301));
     engine.rest();
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     served.resume();
     settled(&engine);
     kit.rig.clock.advance(Duration::from_secs(299));
     engine.rest();
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     until(|| {
         kit.rig.clock.advance(Duration::from_secs(300));
         resting(&engine);
