@@ -161,7 +161,8 @@ fn a_stray_token_is_refused_naming_it() -> Outcome {
 #[test]
 fn a_token_that_cannot_start_a_test_is_refused() -> Outcome {
     assert_eq!(refused("= 3")?, "`=` cannot start a test: name a field");
-    assert_eq!(refused("\"x\"")?, "\"x\" cannot start a test: name a field");
+    assert_eq!(refused("\"\" = 3")?, "\"\" cannot start a test: name a field");
+    assert_eq!(refused("' ' = 3")?, "\" \" cannot start a test: name a field");
     assert_eq!(refused(")")?, "`)` cannot start a test: name a field");
     Ok(())
 }
@@ -251,5 +252,26 @@ fn a_quoted_value_is_kept_as_written_and_a_mark_written_twice_is_the_mark() -> O
     assert_eq!(filter("title = 'it''s' and year > 2000")?, both);
     assert_eq!(filter("title >= '2024'")?, quoted("title", Op::AtLeast, "2024"));
     assert_eq!(refused("title = 'it''s")?, "a quote is not closed");
+    Ok(())
+}
+
+#[test]
+fn a_field_name_in_quotes_may_hold_what_would_end_a_word_and_is_no_keyword() -> Outcome {
+    assert_eq!(filter("\"date created\" > 2024")?, test("date created", Op::Above, "2024"));
+    assert_eq!(filter("'size (kb) >= \"x\"' = 3")?, test("size (kb) >= \"x\"", Op::Is, "3"));
+    assert_eq!(filter("\"Author's note\"")?, Filter::Has("Author's note".to_owned()));
+    let named = ["and", "or", "not", "marked"].map(|word| filter(&format!("\"{word}\"")));
+    assert_eq!(named, ["and", "or", "not", "marked"].map(|word| Ok(Filter::Has(word.to_owned()))));
+    let last = Filter::Not(Box::new(test("c d", Op::Below, "1")));
+    assert_eq!(filter("(\"a b\" and not \"c d\" < 1)")?, Filter::All(vec![Filter::Has("a b".to_owned()), last]));
+    Ok(())
+}
+
+#[test]
+fn tests_of_names_in_quotes_count_as_tests() -> Outcome {
+    let many = |count: usize| vec!["\"a b\" = 1"; count].join(" or ");
+    assert_eq!(refused(&many(33))?, "it holds more than 32 tests");
+    assert_eq!(refused(&vec!["marked"; 33].join(" or "))?, "it holds more than 32 tests");
+    assert_eq!(filter(&many(32))?, Filter::Any(vec![test("a b", Op::Is, "1"); 32]));
     Ok(())
 }

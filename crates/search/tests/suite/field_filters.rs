@@ -56,7 +56,7 @@ fn names(answer: &Answer) -> Vec<String> {
     found
 }
 
-fn passing(kit: &Kit, filter: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+pub(crate) fn passing(kit: &Kit, filter: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(names(&asked(&kit.scopes(), kit, Some(filter), None)?))
 }
 

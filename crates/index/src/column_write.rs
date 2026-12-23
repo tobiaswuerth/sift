@@ -1,8 +1,7 @@
-use std::cmp::Ordering;
 use std::ops::Range;
 
-use sift_core::fields::{date_like, number_like};
-use sift_core::filter::{ValueKind, value_kind, value_order};
+use sift_core::fields::date_like;
+use sift_core::filter::{ValueKind, numeric, value_kind, value_sorting};
 use sift_core::num::{at, wide};
 use sift_core::wire::Writer;
 use sift_store::failure::Failure;
@@ -127,7 +126,7 @@ impl<'a> ColumnsBuilder<'a> {
 fn note_row(field: &mut FieldBuild, values: &[String]) {
     for value in values {
         field.frequent.add(value);
-        field.numbers = field.numbers && number_like(value);
+        field.numbers = field.numbers && numeric(value);
         field.dates = field.dates && date_like(value);
     }
 }
@@ -152,21 +151,16 @@ fn class_of(value: &str) -> ColumnClass {
 }
 
 fn extreme(values: &[&str], class: ColumnClass, edge: ColumnEdge) -> String {
-    if class == ColumnClass::Mixed {
-        let chosen = match edge {
-            ColumnEdge::Low => values.iter().copied().min(),
-            ColumnEdge::High => values.iter().copied().max(),
-        };
-        return chosen.unwrap_or_default().to_owned();
-    }
-    let chosen = values.iter().copied().reduce(|held, next| {
-        let order = value_order(next, held);
-        let better = match edge {
-            ColumnEdge::Low => order == Some(Ordering::Less),
-            ColumnEdge::High => order == Some(Ordering::Greater),
-        };
-        if better { next } else { held }
-    });
+    let order = |one: &&str, next: &&str| match class {
+        ColumnClass::Mixed => one.cmp(next),
+        ColumnClass::Empty | ColumnClass::Decimal | ColumnClass::Float | ColumnClass::Date | ColumnClass::Text => {
+            value_sorting(one, next)
+        }
+    };
+    let chosen = match edge {
+        ColumnEdge::Low => values.iter().copied().min_by(order),
+        ColumnEdge::High => values.iter().copied().max_by(order),
+    };
     chosen.unwrap_or_default().to_owned()
 }
 

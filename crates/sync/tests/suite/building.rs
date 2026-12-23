@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use sift_core::held::locked;
 use sift_core::help::Alone;
+use sift_core::num::far;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
@@ -24,31 +24,28 @@ const DOCUMENTS: usize = 160;
 const BATCH: usize = 8;
 const THREADS: usize = 4;
 const INDEX: usize = 4;
-const LOOKS: usize = 2_000;
-
-#[derive(Default)]
-struct Builds {
-    open: BTreeSet<PathBuf>,
-    most: usize,
-}
+const LOOKS: usize = 20_000;
+const MOST_UNDER_WAY: usize = (THREADS + 2) * BATCH;
 
 struct Overseen {
     inner: Arc<Memory>,
-    builds: Mutex<Builds>,
+    tree: Arc<Tree>,
+    looks: usize,
+    begun: AtomicBool,
+    read: AtomicUsize,
 }
 
 impl Overseen {
-    fn most(&self) -> usize {
-        locked(&self.builds).most
+    fn reads(&self) -> usize {
+        far(self.tree.reads())
     }
 }
 
-fn kind(path: &Path) -> Option<&str> {
-    path.extension()?.to_str()
-}
-
-fn segment(path: &Path) -> PathBuf {
-    PathBuf::from(path.file_stem().unwrap_or_default())
+fn hold_the_first_build(sync: &Overseen) {
+    if !sync.begun.swap(true, Ordering::SeqCst) {
+        (0..sync.looks).take_while(|_| sync.reads() < DOCUMENTS).for_each(|_| std::thread::yield_now());
+        sync.read.store(sync.reads(), Ordering::SeqCst);
+    }
 }
 
 impl Space for Overseen {
@@ -59,22 +56,14 @@ impl Space for Overseen {
 
 impl Files for Overseen {
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        if kind(path) == Some("text") {
-            let mut builds = locked(&self.builds);
-            builds.open.insert(segment(path));
-            builds.most = builds.most.max(builds.open.len());
-            drop(builds);
-            (0..LOOKS).take_while(|_| self.most() < 2).for_each(|_| std::thread::yield_now());
+        if path.extension().is_some_and(|kind| kind == "text") {
+            hold_the_first_build(self);
         }
         self.inner.create(path)
     }
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.inner.rename(from, to)?;
-        if kind(from) == Some("lex") {
-            locked(&self.builds).open.remove(&segment(from));
-        }
-        Ok(())
+        self.inner.rename(from, to)
     }
 
     fn length(&self, path: &Path) -> Result<u64, Failure> {
@@ -102,25 +91,33 @@ impl Files for Overseen {
     }
 }
 
-fn most_builds_at_once(room: u64) -> Result<usize, Box<dyn std::error::Error>> {
+fn read_while_the_first_build_ran(room: u64, looks: usize) -> Result<usize, Box<dyn std::error::Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Arc::new(Memory::from(Arc::clone(&clock)));
-    let overseen = Arc::new(Overseen { inner: Arc::clone(&files), builds: Mutex::default() });
+    let tree = Arc::new(Tree::default());
+    let overseen = Arc::new(Overseen {
+        inner: Arc::clone(&files),
+        tree: Arc::clone(&tree),
+        looks,
+        begun: AtomicBool::default(),
+        read: AtomicUsize::default(),
+    });
     let storage: Arc<dyn Files> = Arc::<Overseen>::clone(&overseen);
     let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), Path::new("store"), Arc::new(Alone))?);
     let pool = Pool::start(THREADS, Arc::clone(&clock))?;
-    let kit = Kit { files, tree: Arc::new(Tree::default()), clock, pool, collection, converter: None };
+    let kit = Kit { files, tree, clock, pool, collection, converter: None };
     put(&kit, 0, DOCUMENTS);
     let mut rooms = ROOMS;
     rooms[INDEX] = room;
     let report = run(&kit, Plan { rooms, ..plan(BATCH, Duration::from_secs(60)) })?;
-    assert_eq!((report.added, segments(&kit)), (160, DOCUMENTS / BATCH));
-    Ok(overseen.most())
+    assert_eq!((report.added, segments(&kit), overseen.reads()), (160, DOCUMENTS / BATCH, DOCUMENTS));
+    Ok(overseen.read.load(Ordering::SeqCst))
 }
 
 #[test]
-fn a_segment_being_built_fills_its_room_until_it_is_written() -> Tested {
-    assert_eq!(most_builds_at_once(1)?, 1);
-    assert!(most_builds_at_once(u64::MAX)? > 1);
+fn a_segment_being_built_fills_its_room_so_that_the_sync_reads_no_further_until_it_is_written() -> Tested {
+    let read = read_while_the_first_build_ran(1, LOOKS)?;
+    assert!((BATCH..=MOST_UNDER_WAY).contains(&read), "{read}");
+    assert_eq!(read_while_the_first_build_ran(u64::MAX, usize::MAX)?, DOCUMENTS);
     Ok(())
 }
