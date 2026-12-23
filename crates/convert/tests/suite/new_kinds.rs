@@ -4,10 +4,10 @@ use crate::html_text::prose;
 use crate::office::{Files, Tested, convert};
 
 const EXTENSIONS: &[Expected] = &[
-    Expected { extension: "rtf", name: "rich-text", version: 4 },
+    Expected { extension: "rtf", name: "rich-text", version: 5 },
     Expected { extension: "ipynb", name: "notebook", version: 3 },
-    Expected { extension: "mhtml", name: "saved-page", version: 4 },
-    Expected { extension: "mht", name: "saved-page", version: 4 },
+    Expected { extension: "mhtml", name: "saved-page", version: 5 },
+    Expected { extension: "mht", name: "saved-page", version: 5 },
     Expected { extension: "odt", name: "open-text", version: 3 },
     Expected { extension: "ott", name: "open-text", version: 3 },
     Expected { extension: "ods", name: "open-sheet", version: 3 },

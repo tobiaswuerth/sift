@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use mail_parser::{AddressList, Charset, DateTime, HeaderName, Headers, MessageParser, MessagePart};
 use sift_core::text::decoded;
@@ -27,7 +27,9 @@ struct Named {
 }
 
 const UNPARSED: &[Charset] = &[Charset::Replacement, Charset::XUserDefined];
-const WORD_MARKS: usize = 3;
+const WORD_OPENS: &str = "=?";
+const WORD_CLOSES: &str = "?=";
+const WORD_MARKS: usize = 2;
 const MOST_LOOKALIKES: usize = 64;
 const ESCAPED: char = '\u{1b}';
 const WRITER_DEFINED: RangeInclusive<char> = '\u{f780}'..='\u{f7ff}';
@@ -100,6 +102,8 @@ fn written(part: &MessagePart<'_>) -> Result<String, UnreadSet> {
     let named = own.or_else(|| part.is_content_type("text", "html").then(|| declared(&bytes)).flatten());
     let Some(label) = named else { return Ok(Charset::Utf8.decode_owned(bytes)) };
     let read = match script(&label) {
+        Script::Parsed(Charset::Utf8) => Some(codepage::utf8(&bytes)),
+        Script::Parsed(Charset::Iso2022Jp) => codepage::decoded(codepage::MAIL_JAPANESE, &bytes),
         Script::Parsed(charset) => Some(charset.decode_owned(bytes)),
         Script::Paged(page) => codepage::decoded(page, &bytes),
         Script::Strange => decoded(&bytes).filter(|text| !text.contains(ESCAPED)),
@@ -135,23 +139,50 @@ fn foreign(headers: Headers<'_>, name: HeaderName<'static>) -> Option<ForeignWor
 
 fn lookalikes(raw: &str) -> Vec<String> {
     let paged = |word: &&str| labels(word).any(|label| matches!(script(label), Script::Paged(_)));
-    let words = raw.match_indices("=?").filter_map(|(start, _)| raw.get(start..)).filter_map(coded_word);
-    let taken = words.filter(paged).filter_map(taken_alone).filter(|text| !text.is_ascii());
-    taken.take(MOST_LOOKALIKES).collect()
+    let runs = coded_runs(raw);
+    let runs = runs.iter().filter_map(|run| raw.get(run.clone())).filter(paged);
+    runs.filter_map(taken_alone).filter(|text| !text.is_ascii()).take(MOST_LOOKALIKES).collect()
 }
 
-fn coded_word(from: &str) -> Option<&str> {
-    let (last, _) = from.match_indices('?').nth(WORD_MARKS)?;
-    from.get(..last)
+fn coded_runs(raw: &str) -> Vec<Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    for (start, _) in raw.match_indices(WORD_OPENS) {
+        if runs.last().is_some_and(|run| start < run.end) {
+            continue;
+        }
+        let Some(end) = coded_end(raw, start) else { break };
+        match runs.last_mut() {
+            Some(run) if raw.get(run.end..start).is_some_and(|gap| gap.trim().is_empty()) => run.end = end,
+            _ => runs.push(start..end),
+        }
+    }
+    runs
 }
 
-fn taken_alone(word: &str) -> Option<String> {
-    let line = format!("Subject: {word}?=\r\n\r\n");
+fn coded_end(raw: &str, start: usize) -> Option<usize> {
+    let (last, mark) = raw.get(start..)?.match_indices('?').nth(WORD_MARKS)?;
+    let text = start.checked_add(last)?.checked_add(mark.len())?;
+    let length = raw.get(text..)?.find(WORD_CLOSES)?;
+    text.checked_add(length)?.checked_add(WORD_CLOSES.len())
+}
+
+fn whole(text: &str, words: &str) -> bool {
+    let apart = |letter: Option<char>| letter.is_none_or(|letter| !letter.is_alphanumeric());
+    text.match_indices(words).any(|(at, _)| {
+        let around = text.split_at_checked(at).map(|(ahead, from)| (ahead, from.strip_prefix(words)));
+        around.is_some_and(|(ahead, behind)| {
+            apart(ahead.chars().next_back()) && apart(behind.and_then(|behind| behind.chars().next()))
+        })
+    })
+}
+
+fn taken_alone(run: &str) -> Option<String> {
+    let line = format!("Subject: {run}\r\n\r\n");
     MessageParser::default().parse(line.as_bytes())?.subject().map(|text| text.trim().to_owned())
 }
 
 fn labels(raw: &str) -> impl Iterator<Item = &str> {
-    let words = raw.split("=?").skip(1).filter_map(|word| word.split_once('?'));
+    let words = raw.split(WORD_OPENS).skip(1).filter_map(|word| word.split_once('?'));
     let words = words.map(|(label, _)| label.split_once('*').map_or(label, |(label, _)| label));
     let values = raw.split("*=").skip(1).filter_map(|value| value.split_once('\'')).map(|(label, _)| label);
     let fits = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.' | ':');
@@ -160,7 +191,7 @@ fn labels(raw: &str) -> impl Iterator<Item = &str> {
 
 fn legible(text: &str, foreign: Option<&ForeignWords>) -> Result<String, UnreadSet> {
     let strange = |letter: char| matches!(letter, codepage::UNKNOWN | ESCAPED) || WRITER_DEFINED.contains(&letter);
-    let taken = |words: &ForeignWords| words.lookalikes.iter().any(|lookalike| text.contains(lookalike));
+    let taken = |words: &ForeignWords| words.lookalikes.iter().any(|lookalike| whole(text, lookalike));
     let spoiled = foreign.filter(|words| text.contains(strange) || taken(words));
     spoiled.map_or_else(|| Ok(text.to_owned()), |words| Err(UnreadSet::Label(words.label.clone())))
 }

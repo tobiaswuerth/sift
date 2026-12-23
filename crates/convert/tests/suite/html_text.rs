@@ -19,7 +19,7 @@ pub(crate) fn prose(text: &str) -> Piece {
 #[test]
 fn a_name_ending_in_html_or_htm_is_read_as_a_web_page_in_any_case() {
     let kinds = ["page.html", "PAGE.HTM", "guide.Html", "old.htm"].map(sift_convert::kind);
-    let html = Some(ConverterKind { name: "html".to_owned(), version: 4, nests: false });
+    let html = Some(ConverterKind { name: "html".to_owned(), version: 5, nests: false });
     assert_eq!(kinds, [html.clone(), html.clone(), html.clone(), html]);
 }
 

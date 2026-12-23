@@ -13,7 +13,7 @@ const MOST_PIECES: usize = 1 << 18;
 const READERS: &[&str] =
     &["a.log", "a.html", "a.mht", "a.ipynb", "a.rtf", "a.docx", "a.pptx", "a.xlsx", "a.odt", "a.ods", "a.odp", "a.pdf"];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
-const HOLDERS_THEMSELVES: u64 = 13;
+const HOLDERS_THEMSELVES: u64 = 15;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";
 const NOTE: &[u8] = b"Tide table\n";
 

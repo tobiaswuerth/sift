@@ -7,12 +7,17 @@ pub(crate) const WESTERN: u32 = 1252;
 pub(crate) const UTF_8: u32 = 65001;
 pub(crate) const UTF_16: u32 = 1200;
 pub(crate) const UTF_16_TURNED: u32 = 1201;
+pub(crate) const WIDE_PAGES: &[u32] = &[UTF_16, UTF_16_TURNED];
+pub(crate) const MAIL_JAPANESE: u32 = 50220;
 const ASCII: u32 = 20127;
 const ASCII_BELOW: &[u32] =
     &[720, 737, 775, 852, 855, 857, 858, 860, 861, 862, 863, 865, 869, 1361, 10006, 10029, 51950];
 const ESCAPE: u8 = 0x1B;
 const SHIFT_OUT: u8 = 0x0E;
 const SHIFTED: &[Shifted] = &[
+    Shifted { page: MAIL_JAPANESE, shifts: &[SHIFT_OUT] },
+    Shifted { page: 50221, shifts: &[SHIFT_OUT] },
+    Shifted { page: 50222, shifts: &[SHIFT_OUT] },
     Shifted { page: 50225, shifts: &[ESCAPE, SHIFT_OUT] },
     Shifted { page: 50227, shifts: &[ESCAPE, SHIFT_OUT] },
     Shifted { page: 52936, shifts: b"~" },
@@ -93,7 +98,7 @@ const LETTERINGS: &[Lettering] = &[
     Lettering { page: 28605, label: "iso-8859-15" },
     Lettering { page: 28606, label: "iso-8859-16" },
     Lettering { page: 38598, label: "iso-8859-8-i" },
-    Lettering { page: 50220, label: "iso-2022-jp" },
+    Lettering { page: MAIL_JAPANESE, label: "iso-2022-jp" },
     Lettering { page: 50221, label: "iso-2022-jp" },
     Lettering { page: 50222, label: "iso-2022-jp" },
     Lettering { page: 51932, label: "euc-jp" },
@@ -141,9 +146,12 @@ pub(crate) fn read(page: u32, bytes: &[u8]) -> Result<String, UnreadSet> {
 }
 
 pub(crate) fn decoded(page: u32, bytes: &[u8]) -> Option<String> {
+    if shifted(page).is_some_and(|set| bytes.iter().any(|byte| set.shifts.contains(byte))) {
+        return None;
+    }
     match page {
         UTF_16 => Some(unmarked(&wide(bytes))),
-        UTF_8 => Some(unmarked(&String::from_utf8_lossy(bytes))),
+        UTF_8 => Some(utf8(bytes)),
         ASCII => Some(bytes.iter().map(|byte| if byte.is_ascii() { char::from(*byte) } else { UNKNOWN }).collect()),
         _ => {
             let encoding = LETTERINGS.iter().find(|lettering| lettering.page == page).and_then(encoding);
@@ -154,6 +162,16 @@ pub(crate) fn decoded(page: u32, bytes: &[u8]) -> Option<String> {
                 .or_else(|| plain(page, bytes).then(|| western(bytes)))
         }
     }
+}
+
+pub(crate) fn utf8(bytes: &[u8]) -> String {
+    let mut letters = 0_usize;
+    let mut broken = 0_usize;
+    for chunk in bytes.utf8_chunks() {
+        letters = letters.saturating_add(chunk.valid().chars().filter(|letter| !letter.is_ascii()).count());
+        broken = broken.saturating_add(usize::from(!chunk.invalid().is_empty()));
+    }
+    if broken > letters { western(bytes) } else { unmarked(&String::from_utf8_lossy(bytes)) }
 }
 
 fn encoding(lettering: &Lettering) -> Option<&'static Encoding> {
@@ -185,10 +203,12 @@ fn numbered(figures: &str) -> Option<u32> {
         .try_fold(0_u32, |value, figure| value.checked_mul(PAGE_RADIX)?.checked_add(figure.to_digit(PAGE_RADIX)?))
 }
 
+fn shifted(page: u32) -> Option<&'static Shifted> {
+    SHIFTED.iter().find(|shifted| shifted.page == page)
+}
+
 fn plain(page: u32, bytes: &[u8]) -> bool {
-    let shifted = SHIFTED.iter().find(|shifted| shifted.page == page);
-    let unshifted = shifted.is_some_and(|shifted| !bytes.iter().any(|byte| shifted.shifts.contains(byte)));
-    bytes.is_ascii() && (unshifted || ASCII_BELOW.contains(&page))
+    bytes.is_ascii() && (shifted(page).is_some() || ASCII_BELOW.contains(&page))
 }
 
 pub(crate) fn paired(bytes: &[u8]) -> bool {

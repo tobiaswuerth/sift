@@ -78,12 +78,18 @@ whose pages cannot be loaded is read without them: a note names the pages and th
 
 Text is read in the set the file states. The sets of the web standard are read (UTF-8 and UTF-16, the ISO 8859,
 Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean), and the DOS pages 437 and 850. Not
-read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW;
-English text in one of them is. A web page that is valid UTF-8 is read as such whatever it states, and one that
-states no known set as Western. Bytes a code page leaves undefined are shown as the replacement character.
+read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW,
+and a Japanese text that shifts half-width letters in (ISO-2022-JP, pages 50220 to 50222); English text in one of
+them is. A web page that is valid UTF-8 is read as such whatever it states, and one that states no known set as
+Western. A text that states UTF-8 but holds more broken sequences than sound letters of it is read as Western.
+Bytes a code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web
+standard and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters
+of the Windows page that goes with them, as browsers do.
 
 A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the
-page's lines, and at an indented line after a finished sentence. The words and their order stay as the file has them.
+page's lines and than the distances beside it, and at an indented line after a finished sentence; never after a line
+that ends in a hyphen. The words and their order stay as the file has them. A page of more than 64 KiB of text is
+kept in one piece.
 
 A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
 is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.

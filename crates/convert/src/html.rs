@@ -14,7 +14,6 @@ use crate::html::page::Webpage;
 const RAW: &[&str] = &["script", "style"];
 const MOST_BEFORE_CHARSET: usize = 4 << 10;
 const CHARSET: &str = "charset=";
-const WIDE_PAGES: &[u32] = &[codepage::UTF_16, codepage::UTF_16_TURNED];
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
     read(&text(bytes, None).map_err(|set| unsaved(&set))?)
@@ -28,7 +27,7 @@ pub(crate) fn text(bytes: &[u8], usual: Option<u32>) -> Result<String, UnreadSet
     let marked = decoded(bytes).filter(|_| !bytes.is_ascii());
     let stated = || {
         let label = charset(bytes)?;
-        let page = codepage::of_label(&label).filter(|page| !WIDE_PAGES.contains(page))?;
+        let page = codepage::of_label(&label).filter(|page| !codepage::WIDE_PAGES.contains(page))?;
         Some(codepage::decoded(page, bytes).ok_or(UnreadSet::Label(label)))
     };
     let assumed = || usual.map_or_else(|| Ok(codepage::western(bytes)), |page| codepage::read(page, bytes));

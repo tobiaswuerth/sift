@@ -28,6 +28,12 @@ const STATED: &[Stated] = &[
     Stated { declaration: "<meta charset=utf-16>", bytes: b"Caf\xE9", text: "Café" },
     Stated { declaration: "<meta charset=windows-1251>", bytes: "Café".as_bytes(), text: "Café" },
     Stated { declaration: "", bytes: b"Caf\xE9", text: "Café" },
+    Stated { declaration: "<meta charset=utf-8>", bytes: b"Caf\xE9 \xE0 la mer", text: "Café à la mer" },
+    Stated {
+        declaration: "<meta charset=utf-8>",
+        bytes: b"Caf\xC3\xA9 \xC3\xA0 la m\xE8re",
+        text: "Café à la m\u{fffd}re",
+    },
 ];
 
 fn page(stated: &Stated) -> Vec<u8> {
@@ -61,7 +67,7 @@ fn a_web_page_in_an_unread_set_is_refused_with_the_set_named_and_its_english_is_
 
 #[test]
 fn an_outlook_web_body_without_a_page_is_read_in_the_set_it_names_and_else_in_the_page_of_the_strings() -> Tested<()> {
-    for stated in STATED.iter().filter(|stated| stated.text != "Café") {
+    for stated in STATED.iter().filter(|stated| !stated.text.starts_with("Caf")) {
         assert_eq!(webbed(1252, &page(stated))?, [letter("", Vec::new(), vec![paragraph(stated.text)])]);
     }
     assert_eq!(webbed(1251, b"<p>\xCF\xF0\xE8</p>")?, [letter("", Vec::new(), vec![paragraph("При")])]);

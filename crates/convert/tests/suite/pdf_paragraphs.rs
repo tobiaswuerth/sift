@@ -7,8 +7,11 @@ use crate::office::{Tested, joined};
 use crate::pdf_kit::{read_pdf, stream, with_content};
 
 const ROUNDS: usize = 24;
-const WORDS: [&str; 6] = ["harbor", "Tide.", "pier,", "lantern", "Moor", "gulls:"];
+const WORDS: [&str; 7] = ["harbor", "Tide.", "pier,", "lantern", "Moor", "gulls:", "low-"];
+const SMALL: u16 = 1;
+const USUAL: u16 = 12;
 
+#[derive(Clone)]
 struct Set {
     left: u16,
     height: u16,
@@ -19,13 +22,17 @@ fn set(left: u16, height: u16, text: &str) -> Set {
     Set { left, height, text: text.to_owned() }
 }
 
-fn printed(lines: &[Set]) -> Vec<u8> {
+fn printed(size: u16, lines: &[Set]) -> Vec<u8> {
     let shown = joined(lines, |Set { left, height, text }| format!("1 0 0 1 {left} {height} Tm ({text}) Tj "));
-    with_content(stream("", format!("BT /F1 12 Tf {shown}ET").as_bytes()))
+    with_content(stream("", format!("BT /F1 {size} Tf {shown}ET").as_bytes()))
 }
 
 fn paragraphs(lines: &[Set]) -> Tested<Vec<String>> {
-    let read = read_pdf("plan.pdf", Sent::Bytes(printed(lines)))?.into_iter().next().ok_or("a document")?;
+    paragraphs_at(USUAL, lines)
+}
+
+fn paragraphs_at(size: u16, lines: &[Set]) -> Tested<Vec<String>> {
+    let read = read_pdf("plan.pdf", Sent::Bytes(printed(size, lines)))?.into_iter().next().ok_or("a document")?;
     let Body::Blocks(pieces) = read.body else { return Err("a body of blocks".into()) };
     assert!(pieces.iter().all(|piece| piece.kind == Kind::Paragraph));
     Ok(pieces.into_iter().map(|piece| piece.text).collect())
@@ -117,20 +124,71 @@ fn scattered(random: &mut Seeded) -> Vec<Set> {
     (0..count)
         .map(|_| {
             height = height.saturating_sub(draw(20).saturating_add(13));
-            let words: Vec<&str> = (0..=draw(4)).filter_map(|_| WORDS.get(usize::from(draw(6))).copied()).collect();
+            let words: Vec<&str> = (0..=draw(4)).filter_map(|_| WORDS.get(usize::from(draw(7))).copied()).collect();
             set(draw(200).saturating_add(40), height, &words.join(" "))
         })
         .collect()
 }
 
 #[test]
-fn wherever_lines_stand_every_word_is_kept_in_its_order() -> Tested<()> {
+fn wherever_lines_stand_each_is_kept_whole_and_in_its_order_and_none_is_parted_from_its_hyphen() -> Tested<()> {
     let mut random = Seeded::new(0x51f7);
     for round in 0..ROUNDS {
         let lines = scattered(&mut random);
-        let written = joined(&lines, |line| line.text.split_whitespace().collect::<String>());
-        let read = joined(&paragraphs(&lines)?, |text| text.split_whitespace().collect::<String>());
-        assert_eq!(read, written, "{round}");
+        let written: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        let read = paragraphs(&lines)?;
+        assert_eq!(read.iter().flat_map(|text| text.lines()).collect::<Vec<_>>(), written, "{round}");
+        let parted = read.iter().rev().skip(1).filter(|text| text.ends_with('-')).count();
+        assert_eq!(parted, 0, "{round}");
     }
+    Ok(())
+}
+
+fn rows(top: u16, pitch: u16, count: u16, text: &str) -> Vec<Set> {
+    (0..count).map(|row| set(72, top.saturating_sub(row.saturating_mul(pitch)), text)).collect()
+}
+
+fn block(text: &str, rows: usize) -> String {
+    vec![text; rows].join("\n")
+}
+
+#[test]
+fn text_above_closer_set_notes_stays_whole_and_the_notes_too() -> Tested<()> {
+    for gap in [12_u16, 24] {
+        let notes = rows(640_u16.saturating_sub(gap), 9, 12, "A note");
+        let lines = [rows(760, 12, 11, "A row of text"), notes].concat();
+        assert_eq!(paragraphs(&lines)?, [block("A row of text", 11), block("A note", 12)], "{gap}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_word_parted_by_a_hyphen_is_not_parted_by_a_wider_gap() -> Tested<()> {
+    let lines = [
+        set(72, 700, "The harbor opens at the har-"),
+        set(72, 672, "bor bell."),
+        set(72, 658, "Boats leave with"),
+        set(72, 644, "the tide."),
+    ];
+    assert_eq!(paragraphs(&lines)?, ["The harbor opens at the har-\nbor bell.\nBoats leave with\nthe tide."]);
+    Ok(())
+}
+
+#[test]
+fn a_single_line_set_apart_is_a_paragraph_and_a_low_sign_beside_a_line_begins_none() -> Tested<()> {
+    let apart = [rows(700, 14, 3, "Text"), rows(644, 28, 1, "Alone"), rows(616, 14, 3, "Text")].concat();
+    assert_eq!(paragraphs(&apart)?, [block("Text", 3), "Alone".into(), block("Text", 3)]);
+    let low = [rows(700, 14, 4, "Text"), vec![set(200, 654, "n")], rows(644, 14, 4, "Text")].concat();
+    assert_eq!(paragraphs(&low)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_page_of_more_than_64_kib_is_kept_in_one_piece() -> Tested<()> {
+    let row = "i".repeat(2_000);
+    let page = |count: u16| [rows(780, 10, count, &row), rows(400, 10, count, &row)].concat();
+    let small = paragraphs_at(SMALL, &page(16))?;
+    let large = paragraphs_at(SMALL, &page(17))?;
+    assert_eq!([small, large], [vec![block(&row, 16); 2], vec![block(&row, 34)]]);
     Ok(())
 }

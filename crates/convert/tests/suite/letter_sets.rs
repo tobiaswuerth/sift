@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use sift_core::text::Kind;
+use sift_testkit::golden::assert_golden;
 
 use crate::html_text::prose;
-use crate::mail_build::{eml, field, letter, paragraph, piece, read_mail, read_outlook};
+use crate::mail_build::{eml, field, letter, noted_page, paragraph, piece, read_mail, read_outlook};
 use crate::mail_msg::bare;
 use crate::msg_build::{BODY_HTML, BODY_RICH, BODY_TEXT, Msg, SUBJECT, number, stored};
 use crate::office::{Tested, convert, joined};
@@ -9,6 +12,11 @@ use crate::zipped::raw;
 
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const WEB_PAGE: u16 = 0x3FDE;
+
+const ONE_BYTE_PAGES: [u32; 32] = [
+    437, 850, 866, 874, 1250, 1251, 1252, 1253, 1254, 1255, 1256, 1257, 1258, 10000, 10007, 20866, 21866, 28591, 28592,
+    28593, 28594, 28595, 28596, 28597, 28598, 28599, 28600, 28603, 28604, 28605, 28606, 38598,
+];
 
 struct Script {
     label: &'static str,
@@ -108,5 +116,67 @@ fn a_letter_whose_second_byte_is_written_as_a_plain_sign_is_read() -> Tested<()>
 fn half_a_letter_at_the_end_becomes_the_replacement_mark_and_loses_nothing_before_it() -> Tested<()> {
     let read = read_outlook(subjected(932, b"\x93\xFA\x96").build()?)?;
     assert_eq!(read, [letter("", vec![field("subject", "日\u{fffd}")], vec![piece(Kind::Heading(1), "日\u{fffd}")])]);
+    Ok(())
+}
+
+#[test]
+fn western_letters_under_the_utf8_page_are_kept_and_one_bad_byte_among_utf8_letters_is_marked() -> Tested<()> {
+    let western = b"Caf\xE9 \xE0 la mer";
+    let spoiled = b"Caf\xC3\xA9 \xC3\xA0 la m\xE8re";
+    let even = b"\xC3\xA9t\xE9";
+    let cases = [(&western[..], "Café à la mer"), (&spoiled[..], "Café à la m\u{fffd}re"), (&even[..], "ét\u{fffd}")];
+    for (bytes, text) in cases {
+        let expected = [letter("", vec![field("subject", text)], vec![piece(Kind::Heading(1), text)])];
+        assert_eq!(read_outlook(subjected(65001, bytes).build()?)?, expected);
+        let kind = [("Content-Type", "text/plain; charset=utf-8"), ("Content-Transfer-Encoding", "8bit")];
+        let read = read_mail([eml(&kind, ""), bytes.to_vec()].concat())?;
+        assert_eq!(read, [letter("", Vec::new(), vec![paragraph(text)])]);
+        let letters = joined(bytes, |byte| format!("\\'{byte:02x}"));
+        assert_eq!(convert("note.rtf", format!("{{\\rtf1\\ansicpg65001 {letters}}}").into_bytes())?, [prose(text)]);
+    }
+    Ok(())
+}
+
+#[test]
+fn half_width_letters_shifted_into_a_japanese_text_are_noted_and_the_rest_is_read() -> Tested<()> {
+    for page in [50220, 50221, 50222] {
+        let shifted = read_outlook(subjected(page, b"\x0E6E\x0F").build()?)?;
+        assert_eq!(shifted, [letter("", Vec::new(), vec![noted_page("subject", page)])]);
+        let escaped = read_outlook(subjected(page, b"\x1B(I6E\x1B(B").build()?)?;
+        assert_eq!(escaped, [letter("", vec![field("subject", "ｶﾅ")], vec![piece(Kind::Heading(1), "ｶﾅ")])]);
+    }
+    let kind = [("Content-Type", "text/plain; charset=iso-2022-jp"), ("Content-Transfer-Encoding", "7bit")];
+    let read = read_mail([eml(&kind, ""), b"\x0E6E\x0F".to_vec()].concat())?;
+    let note = "The text of this message is written in the character set iso-2022-jp, which is not read: open the \
+                message in a mail program to read it";
+    assert_eq!(read, [letter("", Vec::new(), vec![paragraph(note)])]);
+    Ok(())
+}
+
+#[test]
+fn a_malformed_pair_in_the_middle_is_marked_and_the_letters_around_it_are_read() -> Tested<()> {
+    let cases: [(u32, &[u8], &str); 4] = [
+        (932, b"\x93\xFA\x96\x20\x93\xFA", "日\u{fffd} 日"),
+        (936, b"\xD6\xD0\xFF\xD6\xD0", "中\u{fffd}中"),
+        (949, b"\xC7\xD1\xC7\x20\xB1\xDB", "한\u{fffd} 글"),
+        (950, b"\xA4\xA4\xA4\x20\xA4\xE5", "中\u{fffd} 文"),
+    ];
+    for (page, bytes, text) in cases {
+        let read = read_outlook(subjected(page, bytes).build()?)?;
+        assert_eq!(read, [letter("", vec![field("subject", text)], vec![piece(Kind::Heading(1), text)])], "{page}");
+    }
+    Ok(())
+}
+
+#[test]
+fn every_page_of_one_byte_shows_the_letters_of_its_table() -> Tested<()> {
+    let bytes = joined(0x80..=0xFF_u8, |byte| format!("\\'{byte:02x}"));
+    let mut tables = Vec::new();
+    for page in ONE_BYTE_PAGES {
+        let read = convert("note.rtf", format!("{{\\rtf1\\ansicpg{page} {bytes}|}}").into_bytes())?;
+        let letters = &read.first().ok_or("a paragraph")?.text;
+        tables.push(format!("{page} {}\n", letters.escape_debug()));
+    }
+    assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "one-byte-pages.txt", &tables.concat());
     Ok(())
 }
