@@ -89,7 +89,11 @@ pub(crate) struct CollectionBody {
     pub(crate) documents: u64,
     pub(crate) passages: u64,
     pub(crate) encoded: u64,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) numberless: u64,
     pub(crate) fields: Vec<FieldBody>,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) more_fields: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) syncing: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -230,6 +234,10 @@ pub(crate) struct DetailBody {
     pub(crate) last_sync: Option<SyncReportBody>,
     pub(crate) pages_without_text: PageCountBody<TextlessDocumentBody>,
     pub(crate) pages_unread: PageCountBody<UnreadDocumentBody>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) numberless_files: Vec<SkippedBody>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) numberless_fault: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

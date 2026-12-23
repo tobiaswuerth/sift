@@ -9,6 +9,7 @@ pub mod lex;
 pub mod words;
 pub mod best;
 pub mod frames;
+pub mod blanks;
 pub mod vectors;
 pub mod residue;
 pub mod cluster;

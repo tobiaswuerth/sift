@@ -5,6 +5,7 @@ mod filters;
 mod phrases;
 mod gather;
 mod expand;
+pub mod nearest;
 pub mod fields;
 mod fuse;
 mod probing;

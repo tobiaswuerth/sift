@@ -6,6 +6,7 @@ use sift_core::held::locked;
 use sift_core::num::{at, wide};
 use sift_core::time::Moment;
 use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding, unwhole};
+use sift_index::blanks::blank;
 use sift_index::snapshot::Snapshot;
 use sift_index::vectors::Vectors;
 use sift_proto::message::Timing;
@@ -14,7 +15,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::control::{accompanied, vouched};
-use crate::deposit::{JudgedRows, deposit, leave_out};
+use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
 use crate::pass::{Pass, Stopped, Stored, count_restart, finished, heed_recall};
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
@@ -105,6 +106,9 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let end = work.first.saturating_add(work.count);
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
         if let Some(held) = kept(&Donated { donors: &run.donors, io }, &keyed.key)? {
+            if blank(&held.codes) {
+                take_over(run, &work.segment, row)?;
+            }
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
             rows.push(row);

@@ -1,13 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use sift_core::num::wide;
 use sift_store::manifest::{Attached, Segment, vector_name};
 
 use crate::report::Skipped;
 
 pub const MOST_NUMBERLESS: usize = 100;
 pub const PIECES_A_SEGMENT: u32 = 256;
-const REASON: &str = "the model gave no vector for a passage: words still find it, meaning does not";
+pub const NO_VECTOR: &str = "the model gave no vector for a passage: words still find it, meaning does not";
 
 pub struct PieceRange {
     pub first: u32,
@@ -40,12 +39,18 @@ impl Numberless {
         if self.rows.get(&segment).is_some_and(|rows| rows.contains(&row)) {
             return true;
         }
-        if self.count >= wide(MOST_NUMBERLESS) {
+        if self.rows.values().map(BTreeSet::len).sum::<usize>() >= MOST_NUMBERLESS {
             return false;
         }
-        self.count = self.count.saturating_add(1);
-        self.files.extend(holder.map(|path| Skipped { path, reason: REASON.to_owned() }));
+        self.name(holder);
         self.rows.entry(segment).or_default().insert(row)
+    }
+
+    pub(crate) fn name(&mut self, holder: String) {
+        self.count = self.count.saturating_add(1);
+        if self.files.len() < MOST_NUMBERLESS {
+            self.files.insert(Skipped { path: holder, reason: NO_VECTOR.to_owned() });
+        }
     }
 
     pub(crate) fn first(&self, segment: u64) -> Option<u32> {
@@ -100,5 +105,5 @@ fn files(segment: u64, pieces: Vec<Attached>) -> Vec<String> {
 pub(crate) struct Vectorless {
     pub(crate) segment: u64,
     pub(crate) row: u32,
-    pub(crate) holder: Option<String>,
+    pub(crate) holder: String,
 }

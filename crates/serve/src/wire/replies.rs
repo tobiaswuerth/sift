@@ -7,7 +7,7 @@ use sift_engine::certificate::WARNED_DAYS;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
     CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, PageCount,
-    Reply, Status, TextlessDocument, UnreadDocument,
+    Reply, Status, TextlessDocument, UnreadDocument, WithoutVector,
 };
 use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
@@ -17,7 +17,7 @@ use crate::wire::bodies::{
     TextlessDocumentBody, UnreadBody, UnreadDocumentBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
-use crate::wire::reports::{reported, stage, staged, synced, tenths};
+use crate::wire::reports::{reported, skipped_bodies, skipped_entries, stage, staged, synced, tenths};
 
 const MOST_REASON: usize = 1_000;
 const MOST_PAGE: usize = 200;
@@ -129,7 +129,9 @@ fn described(described: &Described) -> CollectionBody {
         documents: described.documents,
         passages: described.passages,
         encoded: described.encoded,
+        numberless: described.numberless,
         fields: described.fields.iter().map(field).collect(),
+        more_fields: described.more_fields,
         syncing: described.syncing.and_then(said).map(str::to_owned),
         fault: described.fault.clone(),
     }
@@ -144,7 +146,9 @@ fn collection(body: CollectionBody) -> Described {
         documents: body.documents,
         passages: body.passages,
         encoded: body.encoded,
+        numberless: body.numberless,
         fields: body.fields.into_iter().map(field).collect(),
+        more_fields: body.more_fields,
         syncing: body.syncing.as_deref().and_then(phase),
         fault: body.fault,
     }
@@ -161,6 +165,8 @@ fn detailed(detail: &Detail) -> DetailBody {
         last_sync: detail.last.as_ref().map(reported),
         pages_without_text: page_count_body(&detail.textless, textless_body),
         pages_unread: page_count_body(&detail.unread, unread_body),
+        numberless_files: skipped_bodies(&detail.without_vector.named),
+        numberless_fault: detail.without_vector.fault.clone(),
     }
 }
 
@@ -212,6 +218,7 @@ fn detail(body: DetailBody) -> Detail {
         last: body.last_sync.map(synced),
         textless: page_count(body.pages_without_text, textless),
         unread: page_count(body.pages_unread, unread),
+        without_vector: WithoutVector { named: skipped_entries(body.numberless_files), fault: body.numberless_fault },
     }
 }
 

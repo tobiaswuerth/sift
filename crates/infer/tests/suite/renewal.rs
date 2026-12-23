@@ -1,10 +1,14 @@
+use sift_infer::loaded::Loaded;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Device as PackageDevice;
 use sift_proto::message::Message;
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
+use crate::graph;
 use crate::rig::{MUTED, apart, model, muted};
 use crate::serve::{call, encoded, failure, hello, refusal, replies, vectors};
+use crate::session::{embedding_reference, placed, recipe, runtime};
 
 #[test]
 fn a_call_the_model_refuses_leaves_the_loaded_model_in_place() -> Tested {
@@ -24,19 +28,37 @@ fn a_call_the_model_refuses_leaves_the_loaded_model_in_place() -> Tested {
 }
 
 #[test]
-fn a_run_that_fails_is_answered_as_failed_and_the_next_call_loads_the_model_anew() -> Tested {
-    let (_folder, package, loaded) = muted()?;
-    let silent = Message::Encode { call: call(5), rows: vec![vec![MUTED]] };
-    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
-    let answered = replies(&loaded, &package, &encoded(&[hello(), silent.clone(), fine.clone()])?)?;
+fn a_run_without_a_vector_even_for_a_row_of_the_reference_has_failed_and_the_next_call_loads_the_model_anew() -> Tested
+{
+    let pair = [vec![1_u32], vec![2]];
+    let recipe = recipe("embedding", graph::WIDTH, "lonely", 0.99);
+    let fixture = placed(&graph::lonely()?, &recipe, &embedding_reference(&pair)?)?;
+    let loaded = Loaded::load(&fixture.package, runtime()?, ModelRoute::Cpu)?;
+    let alone = Message::Encode { call: call(5), rows: vec![vec![1, 5, 2]] };
+    let fine = Message::Encode { call: call(6), rows: pair.to_vec() };
+    let answered = replies(&loaded, &fixture.package, &encoded(&[hello(), alone.clone(), fine.clone()])?)?;
     assert_eq!(failure(answered.get(1)), Some((5, "the graph answered a value that is not a number")));
     assert_eq!(vectors(answered.get(2)).map(|(id, _, _)| id), Some(6));
-    std::fs::remove_file(package.files(PackageDevice::Cpu).graph)?;
-    let again = replies(&loaded, &package, &encoded(&[hello(), silent, fine])?)?;
+    std::fs::remove_file(fixture.package.files(PackageDevice::Cpu).graph)?;
+    let again = replies(&loaded, &fixture.package, &encoded(&[hello(), alone, fine])?)?;
     assert_eq!(failure(again.get(1)).map(|(id, _)| id), Some(5));
     let (unloaded_id, unloaded) = failure(again.get(2)).ok_or("the spent model answered once more")?;
     assert_eq!(unloaded_id, 6);
     assert!(unloaded.starts_with("the runtime failed: "), "{unloaded}");
+    Ok(())
+}
+
+#[test]
+fn a_run_of_nothing_but_rows_without_a_vector_is_answered_as_it_is_and_the_model_stays_loaded() -> Tested {
+    let (_folder, package, loaded) = muted()?;
+    std::fs::remove_file(package.files(PackageDevice::Cpu).graph)?;
+    let silent = Message::Encode { call: call(5), rows: vec![vec![MUTED], vec![MUTED, MUTED]] };
+    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
+    let answered = replies(&loaded, &package, &encoded(&[hello(), silent, fine])?)?;
+    let (id, width, values) = vectors(answered.get(1)).ok_or("vectors")?;
+    assert_eq!((id, values.len()), (5, usize::try_from(width)?.saturating_mul(2)));
+    assert!(values.iter().all(|value| value.is_nan()), "{values:?}");
+    assert_eq!(vectors(answered.get(2)).map(|after| after.0), Some(6));
     Ok(())
 }
 

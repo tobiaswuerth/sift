@@ -186,7 +186,9 @@ crate::reply::Described.documents field u64
 crate::reply::Described.encoded field u64
 crate::reply::Described.fault field Option < String >
 crate::reply::Described.fields field Vec < Field >
+crate::reply::Described.more_fields field u64
 crate::reply::Described.name field String
+crate::reply::Described.numberless field u64
 crate::reply::Described.passages field u64
 crate::reply::Described.source field String
 crate::reply::Described.syncing field Option < SyncPhase >
@@ -200,11 +202,14 @@ crate::reply::Detail.segments field u64
 crate::reply::Detail.stages field Vec < StageReport >
 crate::reply::Detail.textless field Textless
 crate::reply::Detail.unread field UnreadPages
+crate::reply::Detail.without_vector field WithoutVector
 crate::reply::Documents struct
 crate::reply::Documents.failed field Vec < Missed >
 crate::reply::Documents.left_out field Vec < String >
 crate::reply::Documents.read field Vec < Lines >
 crate::reply::MOST_DOCUMENTS_NAMED const usize
+crate::reply::MOST_FIELDS_LISTED const usize
+crate::reply::MOST_WITHOUT_VECTOR_NAMED const usize
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
@@ -272,6 +277,9 @@ crate::reply::UnreadDocument.pages field u64
 crate::reply::UnreadDocument.path field String
 crate::reply::UnreadDocument.unread field u64
 crate::reply::UnreadPages type = PageCount < UnreadDocument >
+crate::reply::WithoutVector struct
+crate::reply::WithoutVector.fault field Option < String >
+crate::reply::WithoutVector.named field Vec < Skipped >
 crate::secret mod
 crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >

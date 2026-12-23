@@ -74,6 +74,7 @@ crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () 
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
 crate::numberless mod
 crate::numberless::MOST_NUMBERLESS const usize
+crate::numberless::NO_VECTOR const & str
 crate::numberless::Numberless struct
 crate::numberless::Numberless::released fn released (& mut self , segment : u64) -> Vec < Attached >
 crate::numberless::Numberless::wanted fn wanted (& self , segment : & Segment , from : u32) -> PieceRange

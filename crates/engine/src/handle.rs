@@ -3,10 +3,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::num::wide;
 use sift_core::time::Deadline;
 use sift_encode::Running;
 use sift_index::scan::covered;
-use sift_index::snapshot::{Part, Snapshot};
+use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_search::answer::{Answer, Form, LACKING, Lines, Request, Scope};
 use sift_search::fields::fields;
@@ -26,9 +27,9 @@ use crate::halt::Halt;
 use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
 use crate::model::{Anew, ModelSlot, proven};
-use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Models, Status, Synced};
+use crate::reply::{Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
-use crate::survey::{Looking, PagesFound, SURVEY_SPAN};
+use crate::survey::{Looking, PagesFound, SURVEY_SPAN, without_vector};
 use crate::tokens;
 use crate::veil::said;
 
@@ -244,6 +245,7 @@ impl Handling<'_> {
                 last: progress.last,
                 textless,
                 unread,
+                without_vector: without_vector(&snapshot, scope.collection.io(looking.reading)),
             });
         }
         Ok(Status {
@@ -268,13 +270,16 @@ impl Handling<'_> {
     fn described(&self, scope: &Scope) -> Described {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
+        let listing = fields(&snapshot, MOST_FIELDS_LISTED);
         Described {
             name: scope.name.clone(),
             source: self.setup.source(&scope.name),
             documents: snapshot.manifest().documents,
             passages: parts.iter().map(|part| u64::from(part.dead.rows().saturating_sub(part.dead.count()))).sum(),
             encoded: parts.iter().map(|part| u64::from(alive(part))).sum(),
-            fields: fields(&snapshot),
+            numberless: parts.iter().map(|part| wide(vectorless(part).count())).sum(),
+            fields: listing.fields,
+            more_fields: listing.more,
             syncing: self.jobs.phase(&scope.name),
             fault: lacking(&snapshot),
         }

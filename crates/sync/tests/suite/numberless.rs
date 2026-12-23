@@ -24,19 +24,19 @@ const TOO_MANY: &str = "the model gave no vector for more than 100 passages, so 
 const UNWHOLE: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length \
                        one: check the model folder, then sync again";
 
-struct Synced {
-    report: Report,
-    fake: Arc<Fake>,
+pub(crate) struct Synced {
+    pub(crate) report: Report,
+    pub(crate) fake: Arc<Fake>,
 }
 
-fn synced(kit: &Kit, manner: Manner, dimensions: Option<u32>) -> Result<Synced, Box<dyn std::error::Error>> {
+pub(crate) fn synced(kit: &Kit, manner: Manner, dimensions: Option<u32>) -> Result<Synced, Box<dyn std::error::Error>> {
     let fake = Arc::new(Fake::with("m", manner));
     let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
     let report = run(kit, Plan { encoder: Some(at_hand(encoder)), dimensions, ..plan(1_000, EVERY) })?;
     Ok(Synced { report, fake })
 }
 
-fn numberless() -> Manner {
+pub(crate) fn numberless() -> Manner {
     Manner { numberless: Some("void".to_owned()), ..Manner::default() }
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn put_void(kit: &Kit, count: usize) {
     }
 }
 
-fn named(paths: &[&str]) -> Vec<Skipped> {
+pub(crate) fn named(paths: &[&str]) -> Vec<Skipped> {
     paths.iter().map(|path| Skipped { path: (*path).to_owned(), reason: REASON.to_owned() }).collect()
 }
 
@@ -182,18 +182,18 @@ fn a_model_that_gives_no_vector_for_the_control_either_stops_the_encoding_and_ma
     Ok(())
 }
 
-fn exacting(count: usize) -> Arc<Line> {
-    Line::of((0..count).map(|_| Ok(fake(Manner { exacting: true, ..numberless() }))).collect())
+fn once_started() -> Arc<Line> {
+    Line::of(vec![Ok(fake(numberless()))])
 }
 
 #[test]
 fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync() -> Tested {
     let kit = Kit::new()?;
     put_void(&kit, 1);
-    let report = renewed(&kit, &exacting(2))?;
-    assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 1));
+    let report = renewed(&kit, &once_started())?;
+    assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 0));
     assert_eq!((report.numberless_files, vectors(&kit)), (named(&["void/v000.txt"]), 1));
-    let again = renewed(&kit, &exacting(1))?;
+    let again = renewed(&kit, &once_started())?;
     assert_eq!((again.meaning, again.encoded, again.restarts), (None, 0, 0));
     Ok(())
 }
@@ -202,9 +202,9 @@ fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync(
 fn a_batch_as_large_as_the_model_takes_without_one_sound_row_does_not_stop_the_sync() -> Tested {
     let kit = Kit::new()?;
     put_void(&kit, MOST_NUMBERLESS);
-    let line: Arc<dyn Promised> = exacting(MOST_NUMBERLESS);
+    let line: Arc<dyn Promised> = once_started();
     let report = run(&kit, Plan { encoder: Some(line), ..plan(1_000, Duration::from_secs(60)) })?;
-    assert_eq!((report.meaning, report.numberless, vectors(&kit)), (None, 100, 100));
+    assert_eq!((report.meaning, report.numberless, report.restarts, vectors(&kit)), (None, 100, 0, 100));
     Ok(())
 }
 

@@ -1,6 +1,7 @@
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_encode::Encoder;
+use sift_index::snapshot::Opened;
 use sift_sched::chain::Unit;
 use sift_store::failure::Failure;
 
@@ -33,18 +34,25 @@ fn keep(run: &Pass, chunk: &Chunk, kept: Stored) {
 }
 
 pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk) -> Result<(), Stopped> {
-    let holder = holder(run, chunk).map_err(Stopped::Store)?;
-    let passage = Vectorless { segment: chunk.segment.id, row: chunk.first, holder };
-    if !locked(&run.numberless).admitted(passage) {
-        return Err(Stopped::Numberless);
+    if let Some(holder) = holder(run, &chunk.segment, chunk.first).map_err(Stopped::Store)? {
+        let passage = Vectorless { segment: chunk.segment.id, row: chunk.first, holder };
+        if !locked(&run.numberless).admitted(passage) {
+            return Err(Stopped::Numberless);
+        }
     }
     keep(run, chunk, stored(&vec![0.0; at(run.width(encoder))]));
     Ok(())
 }
 
-fn holder(run: &Pass, chunk: &Chunk) -> Result<Option<String>, Failure> {
+pub(crate) fn take_over(run: &Pass, segment: &Opened, row: u32) -> Result<(), Failure> {
+    if let Some(holder) = holder(run, segment, row)? {
+        locked(&run.numberless).name(holder);
+    }
+    Ok(())
+}
+
+fn holder(run: &Pass, segment: &Opened, row: u32) -> Result<Option<String>, Failure> {
     let io = run.collection.bulk();
-    let Some(span) = chunk.segment.rows.span(io, chunk.first)? else { return Ok(None) };
-    let Some(content) = chunk.segment.texts.content(io, span.content)? else { return Ok(None) };
-    Ok(run.collection.snapshot().catalog().holders(io, &content.hash, 1)?.pop())
+    let Some(document) = segment.document(io, row)? else { return Ok(None) };
+    Ok(run.collection.snapshot().catalog().holders(io, &document, 1)?.pop())
 }

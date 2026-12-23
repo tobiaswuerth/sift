@@ -6,11 +6,12 @@ use sift_core::num::at;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::blanks::blank;
 use crate::cluster::dot;
 use crate::clustered::{centred, members, signs};
 use crate::residue::Aim;
 use crate::scan::{Neighbour, Sought, crowd};
-use crate::vectors::{Centred, MEMBER_BYTES, Vectors, blank, code, stride};
+use crate::vectors::{Centred, MEMBER_BYTES, Vectors, code, stride};
 
 pub const ENTRIES: u64 = 600_000;
 pub const PASSING: u64 = 16_000;

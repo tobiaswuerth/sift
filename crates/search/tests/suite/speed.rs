@@ -19,7 +19,7 @@ fn the_fields_of_a_store_read_no_file_whatever_its_size() -> Tested {
         kit.sync()?;
         let snapshot = kit.collection.snapshot();
         let before = kit.files.faults.reads();
-        let held = fields(&snapshot);
+        let held = fields(&snapshot, usize::MAX).fields;
         assert_eq!((kit.files.faults.reads(), held.len()), (before, 1), "{passages} passages");
     }
     Ok(())

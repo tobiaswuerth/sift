@@ -5,7 +5,7 @@ use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
 use sift_engine::reply::{
     CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
-    Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages,
+    Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages, WithoutVector,
 };
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
@@ -86,7 +86,9 @@ fn described(syncing: Option<SyncPhase>, fault: Option<&str>) -> Described {
         documents: 9,
         passages: 10,
         encoded: 11,
+        numberless: 3,
         fields: vec![year],
+        more_fields: 12,
         syncing,
         fault: fault.map(str::to_owned),
     }
@@ -132,6 +134,7 @@ fn status() -> Status {
         last: Some(synced(SyncPhase::Done, None)),
         textless: textless(),
         unread: unread(),
+        without_vector: WithoutVector { named: vec![skipped("d.md")], fault: Some("the store is damaged".to_owned()) },
     };
     Status {
         home: "home".to_owned(),

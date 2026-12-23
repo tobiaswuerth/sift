@@ -65,8 +65,11 @@ crate::fields::Field.common field Vec < String >
 crate::fields::Field.kind field String
 crate::fields::Field.name field String
 crate::fields::Field.values field u64
+crate::fields::FieldList struct
+crate::fields::FieldList.fields field Vec < Field >
+crate::fields::FieldList.more field u64
 crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String]) -> Vec < FieldValue >
-crate::fields::fields fn fields (snapshot : & Snapshot) -> Vec < Field >
+crate::fields::fields fn fields (snapshot : & Snapshot , most : usize) -> FieldList
 crate::fields::holds fn holds (snapshot : & Snapshot , key : & str) -> bool
 crate::fields::named fn named (filter : & Filter) -> Vec < String >
 crate::lack mod
@@ -76,6 +79,8 @@ crate::lookup::Counted.answer field Answer
 crate::lookup::Counted.counts field Surveyed
 crate::lookup::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >
 crate::lookup::search_counted fn search_counted (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Counted , Refusal >
+crate::nearest mod
+crate::nearest::distance fn distance (one : & str , other : & str) -> usize
 crate::read mod
 crate::read::Excerpt struct < 'a >
 crate::read::Excerpt.fields field & 'a [String]

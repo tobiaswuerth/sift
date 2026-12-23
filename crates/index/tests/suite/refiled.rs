@@ -5,7 +5,7 @@ use sift_core::num::at;
 use sift_core::rows::RowSet;
 use sift_index::collection::Collection;
 use sift_index::merge::{Merged, Target, join, merged};
-use sift_index::snapshot::Part;
+use sift_index::snapshot::{Part, vectorless};
 use sift_index::stream::Allowance;
 use sift_index::vectors::{Clustering, Extent, Vectors, coded};
 use sift_store::container::Imprint;
@@ -20,24 +20,24 @@ use crate::rig::{FOLDER, Rig, Tested, segment};
 const SHEET_ROWS: usize = 128;
 
 #[derive(Clone, Copy)]
-enum Arrangement {
+pub(crate) enum Arrangement {
     Plain,
     Clustered,
 }
 
 #[derive(Clone, Copy)]
-struct Stocking<'a> {
-    sizes: &'a [u32],
-    cuts: &'a [u32],
-    width: u32,
-    arrangement: Arrangement,
+pub(crate) struct Stocking<'a> {
+    pub(crate) sizes: &'a [u32],
+    pub(crate) cuts: &'a [u32],
+    pub(crate) width: u32,
+    pub(crate) arrangement: Arrangement,
 }
 
-struct Stock {
-    rig: Rig,
-    collection: Collection,
-    parts: Vec<Part>,
-    codes: Vec<Vec<u8>>,
+pub(crate) struct Stock {
+    pub(crate) rig: Rig,
+    pub(crate) collection: Collection,
+    pub(crate) parts: Vec<Part>,
+    pub(crate) codes: Vec<Vec<u8>>,
 }
 
 fn sheets(part: usize, rows: u32) -> Vec<String> {
@@ -65,7 +65,7 @@ fn stocked(stocking: Stocking<'_>) -> Result<Stock, Box<dyn std::error::Error>> 
     stocked_with(stocking, codes)
 }
 
-fn stocked_with(stocking: Stocking<'_>, codes: Vec<Vec<u8>>) -> Result<Stock, Box<dyn std::error::Error>> {
+pub(crate) fn stocked_with(stocking: Stocking<'_>, codes: Vec<Vec<u8>>) -> Result<Stock, Box<dyn std::error::Error>> {
     let Stocking { sizes, cuts, width, arrangement } = stocking;
     let rig = Rig::new();
     let collection = rig.collection()?;
@@ -89,7 +89,7 @@ fn stocked_with(stocking: Stocking<'_>, codes: Vec<Vec<u8>>) -> Result<Stock, Bo
     Ok(Stock { rig, collection, parts, codes })
 }
 
-fn thinned(part: &Part, dead: impl Fn(u32) -> bool) -> Part {
+pub(crate) fn thinned(part: &Part, dead: impl Fn(u32) -> bool) -> Part {
     let mut gone = RowSet::empty(part.opened.rows.count());
     for row in (0..part.opened.rows.count()).filter(|row| dead(*row)) {
         gone.insert(row);
@@ -211,10 +211,18 @@ fn a_file_over_part_of_a_segment_is_joined_plain_however_many_rows_it_holds() ->
     Ok(())
 }
 
-fn blanked(seeded: &mut Seeded, rows: usize) -> Vec<u8> {
+pub(crate) fn blanked(seeded: &mut Seeded, rows: usize) -> Vec<u8> {
     let mut codes = seeded.bytes(rows.saturating_mul(8));
     codes.chunks_mut(8).skip(2).step_by(5).for_each(|code| code.fill(0));
     codes
+}
+
+pub(crate) fn zeros(codes: &[u8]) -> Vec<u32> {
+    (0_u32..).zip(codes.chunks(8)).filter(|(_, code)| **code == [0; 8]).map(|(row, _)| row).collect()
+}
+
+fn blanks(stock: &Stock, opened: Vectors) -> Option<Vec<u32>> {
+    Some(vectorless(&stock.parts.first()?.holding(vec![Arc::new(opened)])).collect())
 }
 
 fn assert_zeros_carried(sizes: [u32; 2], arrangement: Arrangement, merged: &Sizing) -> Tested {
@@ -226,6 +234,7 @@ fn assert_zeros_carried(sizes: [u32; 2], arrangement: Arrangement, merged: &Sizi
     assert_eq!(sizing(&merging.opened), *merged);
     assert_eq!(merging.opened.codes(stock.rig.io(), 0..rows)?, stock.codes.concat());
     assert_eq!(merging.opened.bits(stock.rig.io(), 0..rows)?, positive(&stock.codes.concat()));
+    assert_eq!(blanks(&stock, merging.opened), Some(zeros(&stock.codes.concat())));
     Ok(())
 }
 
@@ -248,5 +257,6 @@ fn rows_of_zeros_are_carried_unchanged_by_a_join_of_two_halves() -> Tested {
     let stock = stocked_with(halves, codes)?;
     let opened = joined(&stock, &Selection { skip: 0, take: 2 }, Extent { first: 0, rows: 8_192, width: 8 })?;
     assert_eq!(opened.codes(stock.rig.io(), 0..8_192)?, stock.codes.concat());
+    assert_eq!(blanks(&stock, opened), Some(zeros(&stock.codes.concat())));
     Ok(())
 }
