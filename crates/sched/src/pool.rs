@@ -10,7 +10,7 @@ use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
-use crate::signal::{Alive, Bulk, Enrolled, Signal, said};
+use crate::signal::{Alive, Bulk, Enrolled, Lull, Signal, said};
 pub use crate::signal::{Job, Naps};
 use crate::spare::Spare;
 
@@ -56,8 +56,6 @@ impl fmt::Display for Unended {
 }
 
 impl std::error::Error for Unended {}
-
-const LETTING_GO: Duration = Duration::from_millis(1);
 
 pub type Task = Box<dyn FnOnce() + Send>;
 pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
@@ -146,15 +144,15 @@ impl Pool {
 
     pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) -> Result<(), Unended> {
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
-        let after = self.signal.naps().patience;
+        let naps = self.signal.naps();
         let mut state = locked(&self.signal.state);
         let Some(enrolled) = state.dismissed(&bulk) else { return Ok(()) };
-        let deadline = Deadline::within(self.clock.as_ref(), after);
+        let mut lull = Lull::of(naps, self.clock.as_ref());
         while Arc::strong_count(&enrolled) > 1 {
-            if deadline.passed(self.clock.as_ref()) {
-                return Err(Unended { after });
+            if lull.spent() {
+                return Err(Unended { after: naps.patience });
             }
-            state = waited(&self.signal.wake, state, LETTING_GO);
+            state = lull.nap(&self.signal.wake, state);
         }
         Ok(())
     }

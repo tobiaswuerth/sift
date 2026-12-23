@@ -4,10 +4,11 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked, waited};
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::{Clock, Deadline, Moment};
 
 const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_PATIENCE: Duration = Duration::from_secs(5);
+const FIRST_NAP: Duration = Duration::from_millis(1);
 pub const MOST_SPARE: usize = 1 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +90,35 @@ impl PoolState {
     }
 }
 
+pub(crate) struct Lull<'a> {
+    clock: &'a dyn Clock,
+    looked: Moment,
+    left: Duration,
+    nap: Duration,
+    longest: Duration,
+}
+
+impl<'a> Lull<'a> {
+    pub(crate) fn of(naps: Naps, clock: &'a dyn Clock) -> Self {
+        let longest = naps.idle.max(FIRST_NAP);
+        Self { clock, looked: clock.now(), left: naps.patience, nap: FIRST_NAP, longest }
+    }
+
+    pub(crate) const fn spent(&self) -> bool {
+        self.left.is_zero()
+    }
+
+    pub(crate) fn nap<'s>(&mut self, signal: &Condvar, held: MutexGuard<'s, PoolState>) -> MutexGuard<'s, PoolState> {
+        let nap = self.nap.min(self.left);
+        let state = waited(signal, held, nap);
+        let now = self.clock.now();
+        self.left = self.left.saturating_sub(now.since(self.looked).min(nap));
+        self.looked = now;
+        self.nap = self.nap.saturating_mul(2).min(self.longest);
+        state
+    }
+}
+
 pub(crate) struct Signal {
     naps: Naps,
     pub(crate) state: Mutex<PoolState>,
@@ -127,9 +157,9 @@ impl Signal {
 
     pub(crate) fn left(&self, clock: &dyn Clock) -> Vec<String> {
         let mut state = locked(&self.state);
-        let deadline = Deadline::within(clock, self.naps.patience);
-        while !state.alive.is_empty() && !deadline.passed(clock) {
-            state = waited(&self.exited, state, self.naps.idle);
+        let mut lull = Lull::of(self.naps, clock);
+        while !state.alive.is_empty() && !lull.spent() {
+            state = lull.nap(&self.exited, state);
         }
         state.alive.iter().cloned().collect()
     }
