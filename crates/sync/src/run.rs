@@ -342,3 +342,7 @@ fn kept_whole(kept: &HashSet<String>, entry: &Entry) -> bool {
     let prefixes = bounds.filter_map(|(place, _)| entry.path.get(..=place));
     std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix))
 }
+
+pub(crate) fn encoding_stopped(run: &Run) -> bool {
+    run.encoding.as_ref().is_some_and(|pass| pass.stopped())
+}

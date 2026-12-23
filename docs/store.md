@@ -73,6 +73,14 @@ nor recomputes vectors. Segments derived by different rules are never merged. A 
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
 over as dead.
 
+The vector files of a segment are joined while its passages are still with the model, within the same two places and
+after any merge that is due: as soon as the newest files of one size tier or below hold rows enough for the next tier
+together, they become one file. So a row is written at most once for each tier, and a segment holds a dozen or two
+files rather than one for each round of the encoding. A segment has one join at a time, and none beside a merge of
+it; a file withheld for a passage without a vector takes no part before a manifest names it. Once every row has its
+vector, all files of the segment become one, and that one alone is clustered. A join holds back neither the model nor
+the report that the words can be searched.
+
 A change of the rules (`RULES` in `sift_index::lex`) keeps the store in service: while any segment holds rows of
 older rules, a sync reads every file again, derives its contents into new segments and marks the older copy dead
 in the same manifest; a passage whose key is found in an older segment takes that row's sign bits and code and is

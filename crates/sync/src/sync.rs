@@ -14,15 +14,15 @@ use sift_store::failure::Failure;
 use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
-use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
+use crate::folding::{Flying, begin_folds, flying};
+use crate::merge::{Fold, joins};
 use crate::pass::{Pass, Stopped, ending, held, numberless, recalled, release, restarts};
-use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
+use crate::plan::Plan;
 use crate::publish::{Changes, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
-use crate::run::{Ended, Failed, Run, ask_work, quiet, viewed};
-use crate::seal::crowd;
+use crate::run::{Ended, Failed, Run, ask_work, encoding_stopped, quiet, viewed};
 use crate::source::Source;
-use crate::stages::{INDEX, MERGE, stages};
+use crate::stages::{INDEX, stages};
 use crate::work::{Enlisted, Word, Work, settled};
 
 const PROOF: Duration = Duration::from_secs(60);
@@ -121,7 +121,7 @@ struct Draining<'a> {
     hear: &'a (dyn Fn(Heard) + Sync),
     tally: Changes,
     step: Phased,
-    folding: bool,
+    flying: Flying,
     word_report: Option<Report>,
 }
 
@@ -145,7 +145,7 @@ fn drained(
         hear,
         tally: Changes::default(),
         step: Phased::Waiting,
-        folding: false,
+        flying: Flying::Nothing,
         word_report: None,
     };
     draining.carry()?;
@@ -165,9 +165,9 @@ impl Draining<'_> {
                 continue;
             }
             if !encoding_stopped(self.run) {
-                folds(self.chain, self.run)?;
+                begin_folds(self.chain, self.run)?;
             }
-            self.folding = !locked(&self.run.folding).is_empty();
+            self.flying = flying(self.run);
             if self.finish() {
                 break;
             }
@@ -217,7 +217,7 @@ impl Draining<'_> {
     fn words(&mut self) -> Result<bool, Failure> {
         if !quiet(self.run) {
             self.publish(Round::Midway)?;
-            folds(self.chain, self.run)?;
+            begin_folds(self.chain, self.run)?;
             return Ok(true);
         }
         if feed_rest(self.chain, self.run) {
@@ -237,11 +237,11 @@ impl Draining<'_> {
     }
 
     fn finish(&mut self) -> bool {
-        if self.step == Phased::Settled && quiet(self.run) && !self.folding {
+        if self.step == Phased::Settled && quiet(self.run) && self.flying != Flying::Merges {
             self.report_words();
         }
         let dry = self.chain.wait_dry(Duration::ZERO);
-        if !dry || self.step != Phased::Reported || self.folding {
+        if !dry || self.step != Phased::Reported || self.flying != Flying::Nothing {
             return false;
         }
         let armed = self.arm(self.run.plan.every);
@@ -303,15 +303,11 @@ fn unlisted(failed: &Failed) -> Option<&Skipped> {
     failed.kept.iter().find(|skipped| skipped.path.is_empty())
 }
 
-fn encoding_stopped(run: &Run) -> bool {
-    run.encoding.as_ref().is_some_and(|pass| pass.stopped())
-}
-
 fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
     let Some(pass) = &run.encoding else { return };
     let Some(encoder) = pass.loan.encoder().filter(|_| !pass.stopped()) else { return };
     let folding = locked(&run.folding);
-    let taken = |id: u64| folding.iter().any(|fold| fold.segments().contains(&id));
+    let taken = |id: u64| folding.iter().any(|fold| matches!(fold, Fold::Merge(ids) if ids.contains(&id)));
     let reach = wide(run.plan.segment_rows).saturating_mul(AHEAD);
     feed_due(pass, chain, &Due { snapshot: &run.collection.snapshot(), encoder: &encoder, taken: &taken, reach });
 }
@@ -345,31 +341,4 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
     let path = PathBuf::from(&run.plan.source);
     run.stop(Failure::Refused { path, reason: format!("the sync stopped on an internal error: {reason}") });
     true
-}
-
-fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<(), Failure> {
-    let snapshot = run.collection.snapshot();
-    let tight = crowd(run) > MOST_LIVE;
-    let mut folding = locked(&run.folding);
-    while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
-        let mut busy = locked(&run.fixed).clone();
-        if let Some(pass) = &run.encoding {
-            busy.extend(held(pass));
-        }
-        busy.extend(folding.iter().flat_map(Fold::segments));
-        let taken = |id: u64| busy.contains(&id);
-        let fold = match due(&snapshot, &taken, Limits::default()) {
-            None if tight => due(&snapshot, &taken, Limits { fan: PRESSURE_FAN, ..Limits::default() }),
-            found => found,
-        };
-        let Some(fold) = fold else { break };
-        if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {
-            locked(&run.waited).get_or_insert(waiting);
-            break;
-        }
-        folding.push(fold.clone());
-        ask_work(run);
-        chain.feed(MERGE, Work::Word(Word::Fold(fold)), 1);
-    }
-    Ok(())
 }

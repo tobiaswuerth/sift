@@ -6,7 +6,7 @@ use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::markup::titled;
 use sift_core::num::wide;
-use sift_sched::chain::{By, Emit, Spec};
+use sift_sched::chain::{By, Emit, Spec, Step};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
@@ -14,9 +14,10 @@ use crate::addresses::Owner;
 use crate::convert::{Format, drafted, format};
 use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging};
 use crate::encode;
+use crate::folding::{MERGE, finish_fold};
 use crate::records::record;
 use crate::run::{RECORD, Run, Sort, done_work, note_fields, owner, resend, send, skip, unchanged_documents};
-use crate::seal::{finish_fold, gather, index};
+use crate::seal::{gather, index};
 use crate::source::Listed;
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
@@ -27,29 +28,35 @@ const RECORDS_READ: u64 = 1 << 20;
 const MOST_NESTED: usize = 256;
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
-pub(crate) const MERGE: usize = 5;
 
 pub const WORD_STAGES: [&str; 6] = ["list", "diff", "read", "convert", "index", "merge"];
 
 pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
     let stage = |(place, (name, room)): (usize, (&'static str, u64))| {
-        let run = Arc::clone(run);
         let by = if place == INDEX { By::PoolHolding } else { By::Pool };
-        Spec {
-            name,
-            room,
-            by: by(Box::new(move |work: Work, emit: &mut Emit<Work>| {
-                let Work::Word(word) = work else { return };
-                step(&run, word, emit);
-                done_work(&run);
-            })),
-        }
+        let run = Arc::clone(run);
+        Spec { name, room, by: by(if place == MERGE { folds(run) } else { words(run) }) }
     };
     let mut specs: Vec<Spec<Work>> = WORD_STAGES.into_iter().zip(run.plan.rooms).enumerate().map(stage).collect();
     if let Some(pass) = &run.encoding {
         specs.extend(encode::specs(pass));
     }
     specs
+}
+
+fn words(run: Arc<Run>) -> Step<Work> {
+    Box::new(move |work, emit| {
+        let Work::Word(word) = work else { return };
+        step(&run, word, emit);
+        done_work(&run);
+    })
+}
+
+fn folds(run: Arc<Run>) -> Step<Work> {
+    Box::new(move |work, emit| {
+        let Work::Fold(fold) = work else { return };
+        finish_fold(&run, &fold, emit);
+    })
 }
 
 fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
@@ -66,7 +73,6 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
             gather(run, lines.filter_map(|(number, text)| recorded(run, &file, number, text)).collect(), emit);
         }
         Word::Build(batch) => index(run, batch),
-        Word::Fold(fold) => finish_fold(run, &fold),
     }
 }
 

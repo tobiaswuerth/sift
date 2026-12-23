@@ -65,14 +65,12 @@ pub fn merges(collection: &Arc<Collection>) -> Result<u64, Failure> {
 
 pub fn joins(collection: &Arc<Collection>) -> Result<(), Failure> {
     let mut left: HashSet<u64> = HashSet::new();
-    loop {
-        let snapshot = collection.snapshot();
-        let mut free = snapshot.parts().iter().filter(|part| !left.contains(&part.opened.id));
-        let Some(fold) = free.find_map(|part| scattered(part, Limits::default())) else { return Ok(()) };
+    while let Some(fold) = due_join(&collection.snapshot(), &|id| left.contains(&id)) {
         if !folded(collection, &fold, &|_| false)? {
             left.extend(fold.segments());
         }
     }
+    Ok(())
 }
 
 #[derive(PartialEq, Eq)]
@@ -100,12 +98,7 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> O
         return Some(Fold::Merge(vec![part.opened.id]));
     }
     let class = |part: &Part| {
-        Some(Class {
-            tier: live(part).bit_width() / TIER_BITS,
-            encoded: kind(part)?,
-            rules: part.rules,
-            converts: part.converts.clone(),
-        })
+        Some(Class { tier: tier(live(part)), encoded: kind(part)?, rules: part.rules, converts: part.converts.clone() })
     };
     let open: Vec<Open> = free
         .iter()
@@ -120,10 +113,15 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> O
     let weight = |group: &Vec<&Open>| group.iter().fold(0_u64, |rows, part| rows.saturating_add(u64::from(part.rows)));
     let cheapest = open.iter().filter_map(smallest).min_by_key(weight);
     let merge = cheapest.map(|group| Fold::Merge(group.into_iter().map(|part| part.id).collect()));
-    merge.or_else(|| free.into_iter().find_map(|part| scattered(part, limits)))
+    merge.or_else(|| due_join(snapshot, busy))
 }
 
-fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
+#[must_use]
+pub fn due_join(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
+    snapshot.parts().iter().filter(|part| !busy(part.opened.id)).find_map(scattered)
+}
+
+fn scattered(part: &Part) -> Option<Fold> {
     let mut files: Vec<&Arc<Vectors>> = part.vectors.iter().collect();
     files.sort_by_key(|vectors| vectors.first());
     let join = |chosen: &[&Arc<Vectors>]| {
@@ -133,10 +131,18 @@ fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
         let plain = files.iter().any(|vectors| vectors.clustering().clusters == 0 && clusterable(vectors.rows()));
         return if files.len() > 1 || plain { join(&files) } else { None };
     }
-    let newest = files.get(files.len().checked_sub(limits.fan)?..)?;
-    let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / TIER_BITS;
-    let alike = newest.windows(2).all(|pair| matches!(pair, [one, next] if tier(one) == tier(next)));
-    if alike { join(newest) } else { None }
+    (0..tier(u32::MAX)).find_map(|most| lifted(&files, most)).and_then(join)
+}
+
+fn lifted<'a>(files: &'a [&'a Arc<Vectors>], most: u32) -> Option<&'a [&'a Arc<Vectors>]> {
+    let larger = files.iter().rposition(|vectors| tier(vectors.rows()) > most);
+    let newest = files.get(larger.map_or(0, |last| last.saturating_add(1))..)?;
+    let rows = newest.iter().fold(0_u32, |rows, vectors| rows.saturating_add(vectors.rows()));
+    (tier(rows) > most).then_some(newest)
+}
+
+const fn tier(rows: u32) -> u32 {
+    rows.bit_width() / TIER_BITS
 }
 
 fn kind(part: &Part) -> Option<bool> {

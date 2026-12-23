@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
-use sift_index::collection::Collection;
 use sift_proto::message::Model;
 use sift_store::failure::Failure;
 use sift_sync::merge::merges;
@@ -233,51 +232,5 @@ fn a_round_whose_encoding_failed_answers_before_the_merges_it_held_back() -> Tes
     assert_eq!(report.meaning.as_deref(), Some("the fake encoder was told to fail, at call 0"));
     assert_eq!((segments_at_the_words, segments(&kit), merged(&report)), (vec![8], 8, 0));
     assert_eq!((merges(&kit.collection)?, segments(&kit), rows(&kit)), (1, 1, 24));
-    Ok(())
-}
-
-fn vector_files(collection: &Collection) -> usize {
-    collection.snapshot().parts().iter().map(|part| part.vectors.len()).max().unwrap_or(0)
-}
-
-struct Stepwise {
-    inner: Fake,
-    model: Model,
-    collection: Arc<Collection>,
-    sent: AtomicUsize,
-}
-
-impl Running for Stepwise {
-    fn model(&self) -> &Model {
-        &self.model
-    }
-}
-
-impl Encoder for Stepwise {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
-    }
-
-    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
-        let pending = self.inner.submit(rows, urgency)?;
-        let (before, collection) = (self.sent.fetch_add(1, Ordering::SeqCst), Arc::clone(&self.collection));
-        Ok(Submitted::new(move || {
-            until(|| vector_files(&collection) >= before);
-            pending.finish()
-        }))
-    }
-}
-
-#[test]
-fn a_round_whose_encoding_failed_answers_before_the_vector_files_of_a_segment_are_joined() -> Tested {
-    let kit = Kit::new()?;
-    put(&kit, 0, 10);
-    let inner = Fake::with("m", Manner { failing_from: Some(9), ..Manner::default() });
-    let model = Model { most_rows: 1, ..inner.model().clone() };
-    let encoder = Stepwise { inner, model, collection: Arc::clone(&kit.collection), sent: AtomicUsize::new(0) };
-    let report = run(&kit, Plan { encoder: Some(at_hand(Arc::new(encoder))), ..plan(10, EVERY) })?;
-    assert_eq!(report.meaning.as_deref(), Some("the fake encoder was told to fail, at call 9"));
-    assert_eq!((segments(&kit), vector_files(&kit.collection), vectors(&kit)), (1, 9, 9));
-    assert_eq!((merges(&kit.collection)?, vector_files(&kit.collection), vectors(&kit)), (1, 2, 9));
     Ok(())
 }

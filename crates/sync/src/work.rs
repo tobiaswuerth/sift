@@ -68,6 +68,7 @@ pub(crate) struct Chunk {
 
 pub(crate) enum Work {
     Word(Word),
+    Fold(Fold),
     Chunk(Chunk),
 }
 
@@ -79,7 +80,6 @@ pub(crate) enum Word {
     File { fetch: Fetch, content: ContentHash, file: PathBuf },
     Records { path: String, line: u64, bytes: Vec<u8> },
     Build(Vec<Ready>),
-    Fold(Fold),
 }
 
 pub(crate) struct Enlisted<'a> {
