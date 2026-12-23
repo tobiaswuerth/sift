@@ -10,3 +10,4 @@ pub mod reference;
 pub mod tokens;
 pub mod package;
 pub mod offered;
+pub mod provided;

@@ -14,5 +14,4 @@ Provided {
         FilePin { name: "graphs.cpu/model.onnx", length: 9, hash: "ad3f3b3733a5b53f2074e5b12a259ebb618e5d55572f08ce162f96cc41ab5e70" },
         FilePin { name: "graphs.cpu/weights.safetensors", length: 70, hash: "928675177eb361f6527b09b721461c045c8640d9d9810398cd27b458350bb36d" },
     ],
-    engines: &[],
 }

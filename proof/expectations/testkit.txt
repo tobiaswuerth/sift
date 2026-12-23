@@ -32,7 +32,7 @@ d468c79e25850d6b76b6fa8b88d3c7ff src/depot.rs::Depot::asked
 c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
 355baaa565bd75464b5a1eff3bc58f51 src/depot.rs::Depot::entry
 020e0fcd611ed3c5eb2f3a2b9674b257 src/depot.rs::Depot::file
-6bcfd444701fc96a896412b86452914e src/depot.rs::Depot::stocked
+2b61e74d0a1ae8cc952480ec9fc8a28c src/depot.rs::Depot::stocked
 f3e090a47a9b3170364373a910d232c3 src/depot.rs::gather
 32da43e0a446d73a64344f6a17a06641 src/depot.rs::kept
 606ab30079b9a0e73570f0a227510acc src/encoder.rs::Fake::broken

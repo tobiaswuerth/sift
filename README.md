@@ -5,7 +5,8 @@ answers searches by exact words and by meaning together, citing lines, for agent
 
 ```sh
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
-sift model ~/models/PACKAGE               # optional: a model package for search by meaning
+sift model voyage-4-nano                  # optional: fetch the model for search by meaning, 2.1 GB
+sift ranker multilingual-reranker-base    # optional: fetch the model that ranks what a search found, 1.9 GB
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
