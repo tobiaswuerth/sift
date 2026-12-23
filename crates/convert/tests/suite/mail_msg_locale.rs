@@ -26,14 +26,6 @@ fn subject_only(subject: &str) -> Vec<Readout> {
     vec![letter("", vec![field("subject", subject)], vec![piece(Kind::Heading(1), subject)])]
 }
 
-fn unread(page: u32) -> String {
-    format!("is written in the code page {page}, which is not read")
-}
-
-fn refusal(msg: Msg) -> Tested<String> {
-    Ok(read_outlook(msg.build()?).err().ok_or("a refusal")?.to_string())
-}
-
 #[test]
 fn a_message_without_a_code_page_is_read_by_the_page_of_its_locale() -> Tested<()> {
     let cases: [(u64, &[u8], &str); 8] = [
@@ -53,10 +45,15 @@ fn a_message_without_a_code_page_is_read_by_the_page_of_its_locale() -> Tested<(
 }
 
 #[test]
-fn a_locale_whose_page_is_not_read_refuses_only_high_bytes() -> Tested<()> {
-    for (locale, page) in [(1028_u64, 950_u32), (2052, 936)] {
-        let said = refusal(located(locale).narrow("", SUBJECT, b"\x93\xFA"))?;
-        assert_eq!(said, unread(page), "{locale}");
+fn an_east_asian_locale_reads_the_letters_of_its_page() -> Tested<()> {
+    let cases: [(u64, &[u8], &str); 4] = [
+        (1028, b"\xA4\xA4\xA4\xE5", "中文"),
+        (2052, b"\xD6\xD0\xCE\xC4", "中文"),
+        (1041, b"\x93\xFA\x96\x7B", "日本"),
+        (1042, b"\xC7\xD1\xB1\xDB", "한글"),
+    ];
+    for (locale, bytes, subject) in cases {
+        assert_eq!(subject_of(located(locale), bytes)?, subject_only(subject), "{locale}");
     }
     Ok(())
 }

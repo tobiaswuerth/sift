@@ -53,17 +53,17 @@ impl Active {
     }
 }
 
-pub(crate) struct LaidAreas {
+struct LaidAreas {
     active: Active,
     writer: &'static str,
 }
 
 impl LaidAreas {
-    pub(crate) fn written_by(writer: &'static str) -> Self {
+    fn written_by(writer: &'static str) -> Self {
         Self { active: Active::default(), writer }
     }
 
-    pub(crate) fn lay(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
+    fn lay(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
         self.active.retire(area.first.row);
         if let Some(held) = self.active.overlapping(&area) {
             return Err(ConvertFault::Refused(format!(
@@ -73,11 +73,6 @@ impl LaidAreas {
         }
         self.active.admit(area);
         Ok(())
-    }
-
-    pub(crate) fn under(&mut self, spot: Spot) -> Option<Area> {
-        self.active.retire(spot.row);
-        self.active.covering(spot.column).copied()
     }
 }
 
@@ -111,6 +106,31 @@ impl Merges {
 
     pub(crate) fn cover(&self) -> Cover<'_> {
         Cover { areas: &self.areas, next: 0, active: Active::default() }
+    }
+}
+
+pub(crate) struct LaidMerges {
+    laid: LaidAreas,
+    merges: Merges,
+}
+
+impl LaidMerges {
+    pub(crate) fn written_by(writer: &'static str) -> Self {
+        Self { laid: LaidAreas::written_by(writer), merges: Merges::default() }
+    }
+
+    pub(crate) fn lay(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
+        self.laid.lay(area, sheet)?;
+        self.merges.hold(area, sheet)
+    }
+
+    pub(crate) fn covered(&mut self, spot: Spot) -> bool {
+        self.laid.active.retire(spot.row);
+        self.laid.active.covering(spot.column).is_some()
+    }
+
+    pub(crate) const fn held(&self) -> &Merges {
+        &self.merges
     }
 }
 

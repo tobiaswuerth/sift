@@ -178,7 +178,7 @@ fn read_mark<R: Read>(
         return events.skip();
     }
     if child.is(Namespace::Word, "t") {
-        paragraph.write(&events.text()?);
+        paragraph.write(&events.passage()?);
     } else if child.is(Namespace::Word, "txbxContent") {
         paragraph.attach(Attachment::TextBox(collected(events, rules.aside())?));
     } else if child.is(Namespace::WordDrawing, "docPr") {

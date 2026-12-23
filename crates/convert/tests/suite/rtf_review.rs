@@ -8,7 +8,7 @@ const MOST_COLUMNS: usize = 1 << 14;
 const MOST_GROUPS: usize = 256;
 const CELLS_NEVER_ENDED: usize = 20_000;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";
-const UNREAD: &str = "holds text in the code page 932, which is not read";
+const UNREAD: &str = "holds text in the code page 1361, which is not read";
 
 fn cells(count: usize) -> String {
     joined(0..count, |_| r"\cell ".to_owned())
@@ -42,35 +42,35 @@ fn a_second_document_after_the_first_is_not_read() -> Tested<()> {
 
 #[test]
 fn an_escaped_byte_in_a_style_name_of_an_unread_code_page_refuses_nothing() -> Tested<()> {
-    let read = rich(r"\ansicpg932{\stylesheet{\s15 \'95\'57;}}Plain English\par")?;
+    let read = rich(r"\ansicpg1361{\stylesheet{\s15 \'d0\'65;}}Plain English\par")?;
     assert_eq!(read, vec![prose("Plain English")]);
     Ok(())
 }
 
 #[test]
 fn a_raw_byte_in_a_style_name_of_an_unread_code_page_refuses_nothing() -> Tested<()> {
-    let bytes = b"{\\rtf1\\ansicpg932{\\stylesheet{\\s15 \x95W;}}Plain English\\par}".to_vec();
+    let bytes = b"{\\rtf1\\ansicpg1361{\\stylesheet{\\s15 \xD0e;}}Plain English\\par}".to_vec();
     assert_eq!(convert("note.rtf", bytes)?, vec![prose("Plain English")]);
     Ok(())
 }
 
 #[test]
 fn a_heading_style_is_known_beside_a_style_name_that_cannot_be_read() -> Tested<()> {
-    let read = rich(r"\ansicpg932{\stylesheet{\s15 \'95\'57;}{\s1 heading 1;}}\pard\s1 Harbour\par")?;
+    let read = rich(r"\ansicpg1361{\stylesheet{\s15 \'d0\'65;}{\s1 heading 1;}}\pard\s1 Harbour\par")?;
     assert_eq!(read, vec![block(Kind::Heading(1), "Harbour")]);
     Ok(())
 }
 
 #[test]
 fn an_escaped_byte_that_a_wrapped_page_leaves_out_refuses_nothing() -> Tested<()> {
-    let read = rich(r"\ansicpg932\fromhtml1{\*\htmltag64 <p>}Plain English\htmlrtf \'95\'57\par\htmlrtf0 ")?;
+    let read = rich(r"\ansicpg1361\fromhtml1{\*\htmltag64 <p>}Plain English\htmlrtf \'d0\'65\par\htmlrtf0 ")?;
     assert_eq!(read, vec![prose("Plain English")]);
     Ok(())
 }
 
 #[test]
 fn a_raw_byte_that_a_wrapped_page_leaves_out_refuses_nothing() -> Tested<()> {
-    let bytes = b"{\\rtf1\\ansicpg932\\fromhtml1{\\*\\htmltag64 <p>}Plain English\\htmlrtf \x95W\\htmlrtf0 }".to_vec();
+    let bytes = b"{\\rtf1\\ansicpg1361\\fromhtml1{\\*\\htmltag64 <p>}Plain English\\htmlrtf \xD0e\\htmlrtf0 }".to_vec();
     assert_eq!(convert("note.rtf", bytes)?, vec![prose("Plain English")]);
     Ok(())
 }
@@ -79,7 +79,7 @@ fn a_raw_byte_that_a_wrapped_page_leaves_out_refuses_nothing() -> Tested<()> {
 fn bytes_of_an_unread_code_page_in_tables_and_notes_about_the_file_refuse_nothing() -> Tested<()> {
     let destinations: [&[u8]; 3] = [b"\\fonttbl{\\f0 ", b"\\info{\\title ", b"\\*\\generator{"];
     for destination in destinations {
-        let parts: [&[u8]; 3] = [b"{\\rtf1\\ansicpg932{", destination, b"\\'95\\'57\x95W;}}Plain English\\par}"];
+        let parts: [&[u8]; 3] = [b"{\\rtf1\\ansicpg1361{", destination, b"\\'d0\\'65\xD0e;}}Plain English\\par}"];
         assert_eq!(convert("note.rtf", parts.concat())?, vec![prose("Plain English")]);
     }
     Ok(())
@@ -119,14 +119,14 @@ fn a_row_with_too_many_cells_is_refused_whether_or_not_it_ends() -> Tested<()> {
 
 #[test]
 fn a_byte_of_an_unread_code_page_in_a_note_refuses_the_file() -> Tested<()> {
-    assert_eq!(refused(br"{\rtf1\ansicpg932 Body{\footnote \'95\'57}}".to_vec())?, UNREAD);
+    assert_eq!(refused(br"{\rtf1\ansicpg1361 Body{\footnote \'d0\'65}}".to_vec())?, UNREAD);
     Ok(())
 }
 
 #[test]
 fn a_byte_of_an_unread_code_page_in_the_markup_of_a_wrapped_page_refuses_it_and_outside_one_refuses_nothing()
 -> Tested<()> {
-    assert_eq!(refused(br"{\rtf1\ansicpg932\fromhtml1{\*\htmltag64 <p>\'95\'57}Plain}".to_vec())?, UNREAD);
-    assert_eq!(rich(r"\ansicpg932{\*\htmltag64 <p>\'95\'57}Plain English\par")?, vec![prose("Plain English")]);
+    assert_eq!(refused(br"{\rtf1\ansicpg1361\fromhtml1{\*\htmltag64 <p>\'d0\'65}Plain}".to_vec())?, UNREAD);
+    assert_eq!(rich(r"\ansicpg1361{\*\htmltag64 <p>\'d0\'65}Plain English\par")?, vec![prose("Plain English")]);
     Ok(())
 }

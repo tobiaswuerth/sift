@@ -7,8 +7,8 @@ use sift_proto::readout::Readout;
 
 use crate::office::{Tested, read_sent};
 use crate::pdf_kit::{
-    Pdf, asked, assembled, fields, installed, library_name, library_path, paragraph_blocks, read_pdf, read_via,
-    readout, real_library, refusal_via, served, stream, with_content,
+    Pdf, asked, fields, installed, library_name, library_path, paragraph_blocks, read_pdf, read_via, readout,
+    real_library, refusal_via, served, stream, with_content,
 };
 use crate::zipped::{archive, listing, raw, refused};
 
@@ -58,7 +58,7 @@ fn mail(attachment: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_pdf_in_any_case_is_the_kind_pdf_that_does_not_nest() {
-    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 4, nests: false });
+    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 5, nests: false });
     for name in ["plan.pdf", "plan.PDF", "plan.Pdf"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }
@@ -263,15 +263,6 @@ fn text_that_lies_outside_its_page_is_read_letter_by_letter() -> Tested<()> {
     let outside = with_content(stream("", b"BT /F1 12 Tf -300 -300 Td (Ledger of the quay) Tj ET"));
     let read = read_pdf("outside.pdf", Sent::Bytes(outside))?;
     assert_eq!(read, vec![readout("", fields(None, None, 1, 0), paragraph_blocks(&["Ledger of the quay"]))]);
-    Ok(())
-}
-
-#[test]
-fn a_page_that_cannot_be_loaded_is_counted_among_the_pages_without_text() -> Tested<()> {
-    let catalog = b"<< /Type /Catalog /Pages 2 0 R >>".to_vec();
-    let lost = assembled(&[catalog, b"<< /Type /Pages /Kids [2 0 R] /Count 1 >>".to_vec()], "");
-    let read = read_pdf("lost.pdf", Sent::Bytes(lost))?;
-    assert_eq!(read, vec![readout("", fields(None, None, 1, 1), Vec::new())]);
     Ok(())
 }
 

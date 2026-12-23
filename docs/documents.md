@@ -64,14 +64,29 @@ could not be read; one that cannot be read does not fail the others. The sync gi
 the documents that left it.
 
 A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
-by a password (PDF, OpenDocument), with the advice to save it without one; an Outlook message or a saved page with
-a text in a character set sift has no table for (the double-byte sets of Chinese, Japanese and Korean), with the
-set named; a sheet whose merged ranges overlap. A mail file is read past such a text: the text, or a subject or
-name in such a set, is left out and a note names the set, while its fields, its other texts and its attachments
-are read. A packed rich text body whose size or checksum does not hold is passed over with a note when the message
-also carries its web page, which is then read instead. A file that holds others is read anew when the reader of
-anything it may hold changes. A value under a merged cell is left out, in Excel and OpenDocument alike, as the
-spreadsheet program does not show it. Bytes a code page leaves undefined are shown as the replacement character.
+by a password (PDF, OpenDocument), with the advice to save it without one; a web page, a saved page or a rich text
+in a character set sift does not read, with the set named; a PDF none of whose pages can be loaded; a sheet whose
+merged ranges overlap; a file whose text is larger than the worker returns (one block 1 MiB, one file 64 MiB),
+which is refused while it is read, before the text is held.
+
+A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subject, a name or an address in a set
+that is not read is left out and a note names the set, while the other fields, texts and attachments are read. A
+message that carries its text in several forms shows the first one that can be read. A packed rich text body whose
+size or checksum does not hold is passed over with a note when the message also carries its web page. A PDF some of
+whose pages cannot be loaded is read without them: a note names the pages and the cause, and the field
+`pages_unread` counts them.
+
+Text is read in the set the file states. The sets of the web standard are read (UTF-8 and UTF-16, the ISO 8859,
+Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean), and the DOS pages 437 and 850. Not
+read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW;
+English text in one of them is. A web page that is valid UTF-8 is read as such whatever it states, and one that
+states no known set as Western. Bytes a code page leaves undefined are shown as the replacement character.
+
+A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the
+page's lines, and at an indented line after a finished sentence. The words and their order stay as the file has them.
+
+A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
+is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: an archive
 becomes one document for each file inside. The PDF library

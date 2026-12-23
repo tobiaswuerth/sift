@@ -1,7 +1,7 @@
 use crate::office::{Files, RELATION_KINDS, Tested, convert, document, relationships, rooted};
 
 const MOST_ENTRIES: usize = 4097;
-const PART_BYTES: usize = 105 << 20;
+const PART_BLANKS: usize = 105;
 
 #[test]
 fn an_archive_with_too_many_entries_is_refused() -> Tested<()> {
@@ -70,7 +70,7 @@ fn an_archive_read_beyond_the_shared_limit_is_refused() -> Tested<()> {
     let bytes = Files::new()
         .with("_rels/.rels", &rooted("word/document.xml"))
         .with("word/_rels/document.xml.rels", &relationships(&links))
-        .stored("word/document.xml", &document(&" ".repeat(PART_BYTES)))
+        .stored("word/document.xml", &document(&format!("{}<w:x/>", " ".repeat(1 << 20)).repeat(PART_BLANKS)))
         .zipped()?;
     let refusal = convert("huge.docx", bytes).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("beyond the size limit"), "{refusal}");

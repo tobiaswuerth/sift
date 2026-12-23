@@ -7,7 +7,7 @@ const FONTS: &str = concat!(
     r"{\fonttbl{\f0\fcharset0 Plain;}{\f1\fcharset238 Central;}{\f2\fcharset204 Cyrillic;}",
     r"{\f3\fcharset161 Greek;}{\f4\fcharset77 Mac;}{\f5\cpg866 Dos;}}",
 );
-const UNREAD_932: &str = "holds text in the code page 932, which is not read";
+const UNREAD_JOHAB: &str = "holds text in the code page 1361, which is not read";
 
 fn assert_read(body: &str, expected: &str) -> Tested<()> {
     assert_eq!(rich(body)?, vec![prose(expected)], "{body}");
@@ -127,11 +127,11 @@ fn ascii_text_in_a_code_page_that_is_not_read_is_read() -> Tested<()> {
 fn other_text_in_a_code_page_that_is_not_read_refuses_the_file_naming_the_page() -> Tested<()> {
     let endings = ["}", r"\par}", "{a}}", r"\~}", r"\u233 ?}", ""];
     for ending in endings {
-        let body = format!(r"{{\rtf1\ansicpg932 \'82\'a0{ending}");
-        assert_eq!(refused(body.into_bytes())?, UNREAD_932, "{ending}");
+        let body = format!(r"{{\rtf1\ansicpg1361 \'d0\'65{ending}");
+        assert_eq!(refused(body.into_bytes())?, UNREAD_JOHAB, "{ending}");
     }
-    let font = br"{\rtf1{\fonttbl{\f0\fcharset128 Mincho;}}\f0\'82\'a0}".to_vec();
-    assert_eq!(refused(font)?, UNREAD_932);
+    let font = br"{\rtf1{\fonttbl{\f0\fcharset130 Johab;}}\f0\'d0\'65}".to_vec();
+    assert_eq!(refused(font)?, UNREAD_JOHAB);
     Ok(())
 }
 

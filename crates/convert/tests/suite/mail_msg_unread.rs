@@ -1,7 +1,7 @@
 use sift_core::text::Kind;
 use sift_proto::readout::Readout;
 
-use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_build::{field, letter, noted_page, paragraph, piece, read_outlook};
 use crate::mail_msg::bare;
 use crate::msg_build::{BODY_HTML, BODY_RICH, Msg, SUBJECT, number, stored};
 use crate::office::Tested;
@@ -11,7 +11,8 @@ const WEB_PAGE: u16 = 0x3FDE;
 const RICH: &[u8] = b"{\\rtf1 Tide}";
 const PICTURE_ONLY: &[u8] = b"<p><img src=\"pier.png\"></p>";
 const ASCII_BELOW_PAGES: [u32; 9] = [50220, 50221, 50222, 50225, 10006, 10007, 10029, 720, 28600];
-const SHIFTING_PAGES: [u32; 4] = [50220, 50221, 50222, 50225];
+const SHIFTING_PAGES: [u32; 2] = [50225, 50227];
+const LARGER_THAN_A_BLOCK: usize = (1 << 20) + 1;
 
 fn answer(msg: Msg) -> Tested<Result<Vec<Readout>, String>> {
     Ok(read_outlook(msg.build()?).map_err(|refusal| refusal.to_string()))
@@ -66,12 +67,12 @@ fn an_english_web_body_in_a_page_that_holds_ascii_is_read() -> Tested<()> {
 }
 
 #[test]
-fn letters_shifted_in_by_an_escape_are_refused_with_the_page_named() -> Tested<()> {
+fn letters_shifted_in_by_an_escape_are_noted_with_the_page_named() -> Tested<()> {
     let mut answers = Vec::new();
     for page in SHIFTING_PAGES {
-        answers.push(answer(web_paged(page, b"<p>\x1B$BF|K\\\x1B(B</p>"))?);
+        answers.push(answer(web_paged(page, b"<p>\x1B$)C\x0EGQ\x0F</p>"))?);
     }
-    let expected = SHIFTING_PAGES.map(|page| Err(format!("is written in the code page {page}, which is not read")));
+    let expected = SHIFTING_PAGES.map(|page| Ok(vec![letter("", Vec::new(), vec![noted_page("text", page)])]));
     assert_eq!(answers, expected);
     Ok(())
 }
@@ -93,7 +94,7 @@ fn a_web_body_of_a_single_zero_leaves_the_rich_body_to_be_read() -> Tested<()> {
 
 #[test]
 fn a_web_body_that_cannot_be_read_leaves_the_rich_body_to_be_read() -> Tested<()> {
-    let msg = web_paged(932, b"<p>\x93\xFA</p>").binary("", BODY_RICH, &stored(RICH)?);
+    let msg = web_paged(1361, b"<p>\xD0\x65</p>").binary("", BODY_RICH, &stored(RICH)?);
     assert_eq!(answer(msg)?, Ok(body_only("Tide")));
     Ok(())
 }
@@ -103,5 +104,16 @@ fn a_damaged_rich_body_beside_a_web_body_without_words_is_not_passed_over_in_sil
     let web = || bare(&[]).wide("", SUBJECT, "Harbor plan").binary("", BODY_HTML, PICTURE_ONLY);
     let damaged = answer(web().binary("", BODY_RICH, b"short"))?;
     assert_ne!(damaged, answer(web())?);
+    Ok(())
+}
+
+#[test]
+fn a_web_body_too_large_for_a_block_is_refused_alone_and_passed_over_beside_a_rich_one() -> Tested<()> {
+    let web = format!("<p>{}</p>", "a".repeat(LARGER_THAN_A_BLOCK));
+    let alone = bare(&[]).binary("", BODY_HTML, web.as_bytes());
+    let beside = bare(&[]).binary("", BODY_HTML, web.as_bytes()).binary("", BODY_RICH, &stored(RICH)?);
+    let refused = "the converter produced blocks beyond the size limit: split the file";
+    assert_eq!(answer(alone)?, Err(refused.to_owned()));
+    assert_eq!(answer(beside)?, Ok(body_only("Tide")));
     Ok(())
 }

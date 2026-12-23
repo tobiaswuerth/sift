@@ -1,10 +1,7 @@
-use std::path::Path;
+use sift_convert::ConvertFault;
 
-use sift_convert::{ConvertFault, Converter, MEMORY_CAP, Process};
-
-use crate::PATIENCE;
 use crate::office::{Files, Tested};
-use crate::open_kit::{body_of, content, grid, line, refusal_of, text_document, words};
+use crate::open_kit::{answered_by_the_worker, body_of, content, grid, line, refusal_of, text_document, words};
 
 const ANSWERED: &str = "answered";
 const LONG_CELL: usize = 64 << 10;
@@ -24,11 +21,7 @@ const SHARED_TEXT: usize = 900 << 10;
 const TOO_MUCH: &str = "the file holds more text than the converter returns";
 
 fn settled(bytes: Vec<u8>) -> Tested<String> {
-    let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let worker = Process::start(program, PATIENCE, Some(MEMORY_CAP)).map_err(|fault| fault.to_string())?;
-    let answer = worker.convert("held.odt", bytes);
-    drop(worker);
-    Ok(match answer {
+    Ok(match answered_by_the_worker("held.odt", bytes)? {
         Ok(_) | Err(ConvertFault::Refused(_)) => ANSWERED.to_owned(),
         Err(fault) => fault.to_string(),
     })

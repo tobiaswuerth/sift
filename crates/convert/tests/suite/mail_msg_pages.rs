@@ -1,7 +1,7 @@
 use sift_core::text::Kind;
 use sift_proto::readout::Readout;
 
-use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_build::{field, letter, noted_page, paragraph, piece, read_outlook};
 use crate::mail_msg::bare;
 use crate::mail_parts::item;
 use crate::msg_build::{
@@ -10,11 +10,14 @@ use crate::msg_build::{
     number, recipient_at, time,
 };
 use crate::office::Tested;
-use crate::zipped::{raw, refused};
+use crate::zipped::raw;
 
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const WEB_PAGE: u16 = 0x3FDE;
 const TIME_KIND: u16 = 0x0040;
+const UNREAD: u64 = 1361;
+const UNREAD_PAGE: u32 = 1361;
+const HIGH: &[u8] = b"\xD0\x65";
 
 fn paged(page: u64) -> Msg {
     bare(&[number(MESSAGE_PAGE, page)])
@@ -24,20 +27,12 @@ fn web_paged(page: u64, body: &[u8]) -> Msg {
     bare(&[number(WEB_PAGE, page)]).binary("", BODY_HTML, body)
 }
 
-fn unread(page: u32) -> String {
-    format!("is written in the code page {page}, which is not read")
-}
-
 fn subject_only(subject: &str) -> Vec<Readout> {
     vec![letter("", vec![field("subject", subject)], vec![piece(Kind::Heading(1), subject)])]
 }
 
 fn body_only(text: &str) -> Vec<Readout> {
     vec![letter("", Vec::new(), vec![paragraph(text)])]
-}
-
-fn refusal(msg: Msg) -> Tested<String> {
-    Ok(read_outlook(msg.build()?).err().ok_or("a refusal")?.to_string())
 }
 
 #[test]
@@ -96,33 +91,54 @@ fn a_code_page_property_of_another_type_is_not_taken() -> Tested<()> {
 }
 
 #[test]
-fn a_code_page_that_is_not_read_refuses_the_message_only_where_a_byte_is_high() -> Tested<()> {
-    let high = refusal(paged(932).narrow("", SUBJECT, b"\x93\xFA"))?;
-    assert_eq!(high, unread(932));
-    let low = paged(932).narrow("", SUBJECT, b"Harbor plan").build()?;
+fn a_code_page_that_is_not_read_is_noted_only_where_a_byte_is_high() -> Tested<()> {
+    let high = paged(UNREAD).narrow("", SUBJECT, HIGH).build()?;
+    assert_eq!(read_outlook(high)?, vec![letter("", Vec::new(), vec![noted_page("subject", UNREAD_PAGE)])]);
+    let low = paged(UNREAD).narrow("", SUBJECT, b"Harbor plan").build()?;
     assert_eq!(read_outlook(low)?, subject_only("Harbor plan"));
     Ok(())
 }
 
 #[test]
-fn every_narrow_property_in_a_page_that_is_not_read_refuses_the_message() -> Tested<()> {
+fn every_kind_of_narrow_property_in_a_page_that_is_not_read_is_noted_once_beside_what_is_read() -> Tested<()> {
     let who = recipient_at("", 0);
+    let other = recipient_at("", 1);
     let file = attachment_at("", 0);
-    let high: &[u8] = b"\x93\xFA";
-    let cases = [
-        paged(932).narrow("", SENDER_NAME, high),
-        paged(932).narrow("", SENDER_SMTP, high),
-        paged(932).narrow("", BODY_TEXT, high),
-        paged(932).narrow("", BODY_HTML, high),
-        paged(932).narrow(&who, SHOWN_NAME, high),
-        paged(932).narrow(&who, ADDRESS_SMTP, high),
-        paged(932).narrow(&file, ATTACHED_LONG, high),
+    let bytes = paged(UNREAD)
+        .narrow("", SUBJECT, HIGH)
+        .narrow("", SENDER_NAME, HIGH)
+        .narrow("", SENDER_SMTP, b"mara@example.org")
+        .narrow("", BODY_TEXT, HIGH)
+        .narrow(&who, SHOWN_NAME, HIGH)
+        .narrow(&who, ADDRESS_SMTP, b"\xD0\x65@example.org")
+        .narrow(&other, SHOWN_NAME, HIGH)
+        .narrow(&other, ADDRESS_SMTP, b"tomas@example.com")
+        .narrow(&file, ATTACHED_LONG, b"\xD0\x65.txt")
+        .binary(&file, ATTACHED_DATA, b"One\n")
+        .build()?;
+    let fields = vec![field("from", "mara@example.org"), field("to", "tomas@example.com")];
+    let pieces = vec![
+        paragraph("From: mara@example.org\nTo: tomas@example.com"),
+        noted_page("subject", UNREAD_PAGE),
+        noted_page("name of a sender or recipient", UNREAD_PAGE),
+        noted_page("address of a sender or recipient", UNREAD_PAGE),
+        noted_page("name of an attachment", UNREAD_PAGE),
+        noted_page("text", UNREAD_PAGE),
+        item("part-1.txt"),
     ];
-    let mut reasons = Vec::new();
-    for case in cases {
-        reasons.push(refusal(case)?);
-    }
-    assert_eq!(reasons, vec![unread(932); 7]);
+    assert_eq!(read_outlook(bytes)?, vec![letter("", fields, pieces), raw("part-1.txt", b"One\n")]);
+    Ok(())
+}
+
+#[test]
+fn an_attachment_whose_long_name_is_not_read_takes_the_first_of_its_names_that_is() -> Tested<()> {
+    let file = attachment_at("", 0);
+    let bytes = paged(UNREAD)
+        .narrow(&file, ATTACHED_LONG, b"\xD0\x65.txt")
+        .wide(&file, SHOWN_NAME, "tides.txt")
+        .binary(&file, ATTACHED_DATA, b"One\n")
+        .build()?;
+    assert_eq!(read_outlook(bytes)?, vec![letter("", Vec::new(), vec![item("tides.txt")]), raw("tides.txt", b"One\n")]);
     Ok(())
 }
 
@@ -140,8 +156,8 @@ fn an_embedded_message_is_read_by_its_own_code_page() -> Tested<()> {
         .narrow(&first, SUBJECT, b"\xCF\xF0\xE8")
         .fixed(&second, EMBEDDED_HEADER, &[])
         .narrow(&second, SUBJECT, b"Caf\xE9")
-        .fixed(&third, EMBEDDED_HEADER, &[number(MESSAGE_PAGE, 932)])
-        .narrow(&third, SUBJECT, b"\x93\xFA")
+        .fixed(&third, EMBEDDED_HEADER, &[number(MESSAGE_PAGE, UNREAD)])
+        .narrow(&third, SUBJECT, HIGH)
         .build()?;
     let pieces = vec![piece(Kind::Heading(1), "šip"), item("a.msg"), item("b.msg"), item("c.msg")];
     let inner = |name: &str, subject: &str| {
@@ -151,7 +167,7 @@ fn an_embedded_message_is_read_by_its_own_code_page() -> Tested<()> {
         letter("", vec![field("subject", "šip")], pieces),
         inner("a.msg", "При"),
         inner("b.msg", "Café"),
-        refused("c.msg", &unread(932)),
+        letter("c.msg", Vec::new(), vec![noted_page("subject", UNREAD_PAGE)]),
     ];
     assert_eq!(read_outlook(bytes)?, expected);
     Ok(())
@@ -174,8 +190,9 @@ fn an_html_body_is_read_by_the_code_page_of_the_web_page() -> Tested<()> {
 }
 
 #[test]
-fn an_html_body_in_a_code_page_that_is_not_read_refuses_the_message() -> Tested<()> {
-    assert_eq!(refusal(web_paged(932, b"<p>\x93\xFA</p>"))?, unread(932));
+fn an_html_body_in_a_code_page_that_is_not_read_is_noted() -> Tested<()> {
+    let read = read_outlook(web_paged(UNREAD, b"<p>\xD0\x65</p>").build()?)?;
+    assert_eq!(read, vec![letter("", Vec::new(), vec![noted_page("text", UNREAD_PAGE)])]);
     Ok(())
 }
 

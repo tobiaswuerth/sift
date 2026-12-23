@@ -60,8 +60,8 @@ impl Grid {
 
     pub(super) fn finish(mut self, blocks: &mut Blocks) -> Result<(), ConvertFault> {
         self.end_row(blocks)?;
-        if let Some(last) = self.table.and_then(Table::finish) {
-            return blocks.add(Kind::Table, &last).map(drop);
+        if let Some(table) = self.table {
+            return table.finish()?.map_or(Ok(()), |last| blocks.add(Kind::Table, &last).map(drop));
         }
         self.undecided.iter().flatten().try_for_each(|cell| blocks.add(Kind::Paragraph, &cell.text).map(drop))
     }

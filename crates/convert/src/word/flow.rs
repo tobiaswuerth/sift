@@ -61,7 +61,7 @@ impl<'n> Flow<'n> {
                 begun = Some(self.page);
             }
         }
-        if let Some(chunk) = rows.finish() {
+        if let Some(chunk) = rows.finish()? {
             self.add(Kind::Table, &chunk, begun.unwrap_or(self.page))?;
         }
         table.rows.iter().try_for_each(|row| self.attach(&row.attachments))

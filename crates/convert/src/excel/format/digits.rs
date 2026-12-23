@@ -1,4 +1,4 @@
-use crate::grid::reference::RADIX;
+use crate::excel::reference::RADIX;
 
 const KEPT_FIGURES: usize = 15;
 const HALF: u8 = 5;

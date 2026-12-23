@@ -7,6 +7,7 @@ use sift_proto::readout::{Readout, sound};
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::broke;
 
+use crate::blocks::OVERSIZE;
 use crate::fault::ConvertFault;
 use crate::input::Input;
 use crate::nested;
@@ -14,7 +15,6 @@ use crate::pdf::PdfLibrary;
 
 const UNREAD: &str = "only convert is answered";
 const BROKE: &str = "the reader broke on this file and left it out";
-const OVERSIZE: &str = "the converter produced blocks beyond the size limit: split the file";
 
 pub trait Readers {
     fn read(&mut self, name: &str, sent: &Sent) -> Result<Vec<Readout>, ConvertFault>;

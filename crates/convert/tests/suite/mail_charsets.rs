@@ -26,16 +26,16 @@ fn both_doors(charset: &str, text: &[u8]) -> [&'static str; 2] {
 }
 
 #[test]
-fn a_gb2312_text_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
-    assert_eq!(both_doors("gb2312", b"\xD6\xD0\xCE\xC4"), ["noted", "refused"]);
+fn a_euc_tw_text_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
+    assert_eq!(both_doors("euc-tw", b"\xC4\xE3\xC5\xC6"), ["noted", "refused"]);
 }
 
 #[test]
-fn a_shift_jis_text_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
-    assert_eq!(both_doors("shift_jis", b"\x93\xFA\x96\x7B"), ["noted", "refused"]);
+fn a_korean_text_with_shifted_letters_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
+    assert_eq!(both_doors("iso-2022-kr", b"\x1B$)C\x0EGQ\x0F"), ["noted", "refused"]);
 }
 
 #[test]
-fn a_euc_kr_text_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
-    assert_eq!(both_doors("euc-kr", b"\xC7\xD1\xB1\xDB"), ["noted", "refused"]);
+fn a_johab_text_is_noted_by_the_mail_and_refused_by_the_saved_page_door() {
+    assert_eq!(both_doors("cp1361", b"\xD0\x65\x8B\x69"), ["noted", "refused"]);
 }

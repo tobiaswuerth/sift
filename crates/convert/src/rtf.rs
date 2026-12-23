@@ -12,7 +12,7 @@ use self::draft::{RtfDraft, RtfEnding, RtfShape};
 use self::fonts::RtfFonts;
 use self::tokens::{RtfControl, RtfToken, RtfTokens};
 use self::words::{RtfAct, RtfChange, RtfDeclared, RtfDestination, RtfMark, RtfNumbered, act};
-use crate::codepage;
+use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
 
@@ -200,9 +200,20 @@ struct RtfReader<'a> {
     voice: RtfVoice,
     starred: bool,
     ended: bool,
+    unread: Option<UnreadSet>,
+}
+
+pub(crate) struct RichText {
+    pub(crate) pieces: Vec<Piece>,
+    pub(crate) unread: Option<UnreadSet>,
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
+    let RichText { pieces, unread } = read(bytes)?;
+    unread.map_or(Ok(pieces), |set| Err(ConvertFault::Refused(format!("holds text in {set}"))))
+}
+
+pub(crate) fn read(bytes: &[u8]) -> Result<RichText, ConvertFault> {
     if !bytes.trim_ascii_start().starts_with(RTF_SIGNATURE) {
         return Err(ConvertFault::Refused(NOT_RICH.to_owned()));
     }
@@ -217,17 +228,19 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
         voice: RtfVoice::default(),
         starred: false,
         ended: false,
+        unread: None,
     };
     while let Some(token) = reader.tokens.next().filter(|_| !reader.ended) {
         if let Some(token) = reader.pending.passed(token, &mut reader.tokens) {
             reader.step(token)?;
         }
     }
-    reader.settle()?;
-    match reader.voice.web {
-        Some(web) => html::read(&web),
-        None => reader.voice.draft.finish(),
-    }
+    reader.settle();
+    let pieces = match reader.voice.web {
+        Some(web) => html::read(&web)?,
+        None => reader.voice.draft.finish()?,
+    };
+    Ok(RichText { pieces, unread: reader.unread })
 }
 
 impl RtfReader<'_> {
@@ -237,7 +250,7 @@ impl RtfReader<'_> {
             RtfToken::Byte(byte) if !self.group.silent() => self.pending.bytes.push(byte),
             RtfToken::Text(_) | RtfToken::Byte(_) => {}
             RtfToken::Open => {
-                self.settle()?;
+                self.settle();
                 if self.stack.len() >= MOST_RTF_DEPTH {
                     return Err(ConvertFault::Refused(format!(
                         "{NOT_RICH}: it nests deeper than {MOST_RTF_DEPTH} groups"
@@ -247,7 +260,7 @@ impl RtfReader<'_> {
                 self.group.style = None;
             }
             RtfToken::Close => {
-                self.settle()?;
+                self.settle();
                 let outer = self.stack.pop().unwrap_or(self.group);
                 self.voice.shut(&self.group, &outer);
                 self.group = outer;
@@ -259,19 +272,18 @@ impl RtfReader<'_> {
         Ok(())
     }
 
-    fn settle(&mut self) -> Result<(), ConvertFault> {
+    fn settle(&mut self) {
         let page = self.fonts.page(self.group.font);
         let run = self.pending.drained(page);
         if !run.unread.is_empty() && self.voice.heeds(&self.group) {
-            return Err(ConvertFault::Refused(format!("holds text in the code page {page}, which is not read")));
+            self.unread.get_or_insert(UnreadSet::Page(page));
         }
         self.voice.say(&self.group, &run.plain());
         self.starred = false;
-        Ok(())
     }
 
     fn sign(&mut self, symbol: u8) -> Result<(), ConvertFault> {
-        self.settle()?;
+        self.settle();
         match symbol {
             b'*' => self.starred = true,
             b'~' => self.voice.say(&self.group, "\u{a0}"),
@@ -286,10 +298,11 @@ impl RtfReader<'_> {
     fn word(&mut self, control: RtfControl<'_>) -> Result<(), ConvertFault> {
         let found = act(control.name);
         if found == Some(RtfAct::Spell) {
-            return self.spell(control.number);
+            self.spell(control.number);
+            return Ok(());
         }
         let starred = self.starred;
-        self.settle()?;
+        self.settle();
         match found {
             Some(RtfAct::End(ending)) => self.voice.end(&self.group, ending)?,
             Some(RtfAct::Change(change)) => self.change(change, control.number),
@@ -318,9 +331,9 @@ impl RtfReader<'_> {
         }
     }
 
-    fn spell(&mut self, number: Option<i32>) -> Result<(), ConvertFault> {
+    fn spell(&mut self, number: Option<i32>) {
         if !self.pending.bytes.is_empty() {
-            self.settle()?;
+            self.settle();
         }
         let unit = number.and_then(|number| number.checked_rem_euclid(UTF16_UNITS));
         let unit = unit.map(|unit| u16::try_from(unit).unwrap_or(u16::MAX));
@@ -328,7 +341,6 @@ impl RtfReader<'_> {
             self.pending.units.push(unit);
         }
         self.pending.skip = self.group.skips;
-        Ok(())
     }
 
     fn mark(&mut self, mark: RtfMark, number: Option<i32>) {

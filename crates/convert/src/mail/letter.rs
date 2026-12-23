@@ -7,6 +7,7 @@ use sift_proto::block::Piece;
 use crate::calendar::{FROM_1970, civil};
 
 const MOST_PARTIES: usize = 32;
+const MOST_EXTENSION: usize = 8;
 const DAY: u64 = 86_400;
 const HOUR: u64 = 3_600;
 const MINUTE: u64 = 60;
@@ -98,6 +99,12 @@ pub(crate) fn leaf(name: &str) -> &str {
     name.rsplit(['/', '\\']).next().unwrap_or(name).trim()
 }
 
+pub(crate) fn extension(name: &str) -> Option<&str> {
+    let (_, extension) = name.rsplit_once('.')?;
+    let fits = !extension.is_empty() && extension.len() <= MOST_EXTENSION;
+    (fits && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())).then_some(extension)
+}
+
 pub(crate) fn suffixed(name: &str, suffix: &str) -> String {
     let ends = name.len().checked_sub(suffix.len()).and_then(|from| name.get(from..));
     if ends.is_some_and(|end| end.eq_ignore_ascii_case(suffix)) { name.to_owned() } else { format!("{name}{suffix}") }
@@ -111,10 +118,6 @@ fn field(name: &str, value: &str) -> Option<FieldValue> {
 fn listed(label: &str, parties: &[Party]) -> Option<String> {
     let shown: Vec<String> = parties.iter().map(Party::shown).filter(|shown| !shown.is_empty()).collect();
     (!shown.is_empty()).then(|| format!("{label}: {}", shown.join(", ")))
-}
-
-pub(crate) fn noted(text: &str) -> Piece {
-    Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }
 }
 
 fn said(kind: Kind, text: &str) -> Option<Piece> {

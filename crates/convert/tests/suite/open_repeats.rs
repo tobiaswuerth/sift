@@ -1,10 +1,7 @@
-use std::path::Path;
+use sift_convert::ConvertFault;
 
-use sift_convert::{ConvertFault, Converter, MEMORY_CAP, Process};
-
-use crate::PATIENCE;
 use crate::office::Tested;
-use crate::open_kit::{body_of, grid, line, refusal_of};
+use crate::open_kit::{body_of, grid, line, refusal_of, refused_by_the_worker};
 
 const MOST_REPEATS: usize = 16_384;
 const LONG_CELL: usize = 64 << 10;
@@ -27,19 +24,6 @@ fn rows(times: usize, cells: &str) -> String {
 
 fn across(times: usize) -> String {
     format!("table:number-columns-repeated=\"{times}\"")
-}
-
-fn refused_by_the_worker(name: &str, bytes: Vec<u8>) -> Tested<Option<ConvertFault>> {
-    let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let worker = Process::start(program, PATIENCE, Some(MEMORY_CAP)).map_err(|fault| fault.to_string())?;
-    let refusal = worker.convert(name, bytes.clone()).err();
-    drop(worker);
-    let Some(ConvertFault::Refused(said)) = &refusal else { return Ok(refusal) };
-    let here = refusal_of(name, bytes)?;
-    if here != *said {
-        return Err(format!("the worker said `{said}` and the reader `{here}`").into());
-    }
-    Ok(refusal)
 }
 
 fn too_much() -> ConvertFault {

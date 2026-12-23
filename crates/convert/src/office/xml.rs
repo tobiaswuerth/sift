@@ -1,10 +1,12 @@
-use std::io::{BufReader, Read};
+use std::io::{BufReader, ErrorKind, Read};
 
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event as Raw};
 use quick_xml::name::{NamespaceResolver, ResolveResult};
 use quick_xml::reader::NsReader;
 
+use super::metered::Metered;
+use crate::blocks::{grown, too_much_text};
 use crate::fault::ConvertFault;
 
 const MOST_XML_DEPTH: usize = 256;
@@ -137,18 +139,19 @@ impl TypeLine {
 }
 
 pub(crate) struct Events<R> {
-    reader: NsReader<BufReader<R>>,
+    reader: NsReader<BufReader<Metered<R>>>,
     buffer: Vec<u8>,
     depth: usize,
+    kept: usize,
     closing: bool,
     type_line: TypeLine,
 }
 
 impl<R: Read> Events<R> {
     pub(crate) fn new(input: R) -> Self {
-        let mut reader = NsReader::from_reader(BufReader::new(input));
+        let mut reader = NsReader::from_reader(BufReader::new(Metered::new(input)));
         reader.config_mut().check_end_names = true;
-        Self { reader, buffer: Vec::new(), depth: 0, closing: false, type_line: TypeLine::Refused }
+        Self { reader, buffer: Vec::new(), depth: 0, kept: 0, closing: false, type_line: TypeLine::Refused }
     }
 
     pub(crate) fn of_any_type(input: R) -> Self {
@@ -197,9 +200,18 @@ impl<R: Read> Events<R> {
             match self.next()? {
                 Event::Start(_) => self.skip()?,
                 Event::End => return Ok(text),
-                Event::Text(part) => text.push_str(&part),
+                Event::Text(part) => {
+                    grown(text.len(), part.len())?;
+                    text.push_str(&part);
+                }
             }
         }
+    }
+
+    pub(crate) fn passage(&mut self) -> Result<String, ConvertFault> {
+        let text = self.text()?;
+        self.kept = grown(self.kept, text.len())?;
+        Ok(text)
     }
 
     fn read(&mut self) -> Result<Option<Event>, ConvertFault> {
@@ -209,7 +221,8 @@ impl<R: Read> Events<R> {
         }
         loop {
             self.buffer.clear();
-            let (resolved, raw) = self.reader.read_resolved_event_into(&mut self.buffer).map_err(unreadable)?;
+            self.reader.get_mut().get_mut().renew();
+            let (resolved, raw) = self.reader.read_resolved_event_into(&mut self.buffer).map_err(broken_off)?;
             let space = space_of(&resolved);
             match raw {
                 Raw::Start(start) => {
@@ -273,6 +286,11 @@ fn reference_value(reference: &BytesRef<'_>) -> Result<String, ConvertFault> {
             Err(ConvertFault::Refused(format!("the XML names an entity `{other}` that office files do not define")))
         }
     }
+}
+
+fn broken_off(error: quick_xml::Error) -> ConvertFault {
+    let overlong = matches!(&error, quick_xml::Error::Io(cause) if cause.kind() == ErrorKind::FileTooLarge);
+    if overlong { too_much_text() } else { unreadable(error) }
 }
 
 fn unreadable(error: impl std::fmt::Display) -> ConvertFault {

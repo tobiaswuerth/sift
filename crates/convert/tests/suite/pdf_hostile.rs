@@ -14,6 +14,8 @@ use crate::pdf_kit::{
 };
 
 const UNREADABLE: &str = "is not a PDF that can be read";
+const NO_PAGE_LOADED: &str =
+    "is not a PDF that can be read: none of its 1 pages can be loaded (PdfiumLibraryInternalError(Unknown))";
 const TOO_MANY: &str = "holds more than 20,000 pages: split it";
 const LOCKED: &str = "is protected by a password: save it without one";
 const MOST_PAGES: usize = 20_000;
@@ -126,9 +128,9 @@ fn more_than_twenty_thousand_pages_are_refused_and_exactly_that_many_are_read() 
 }
 
 #[test]
-fn a_file_with_more_text_than_the_converter_returns_is_refused() -> Tested<()> {
-    let said = refusal_via(&mut real_library(), crowded(12, &"A".repeat(100), 40, 512))?;
-    assert_eq!(said, "the file holds more text than the converter returns");
+fn a_file_with_more_text_on_a_page_than_the_converter_returns_is_refused_at_that_page() -> Tested<()> {
+    let said = refusal_via(&mut real_library(), crowded(200, &"A".repeat(100), 8, 512))?;
+    assert_eq!(said, "the converter produced blocks beyond the size limit: split the file");
     Ok(())
 }
 
@@ -167,7 +169,7 @@ fn a_page_tree_that_loops_ends_the_file_and_the_next_file_is_read() -> Tested<()
     let mut worker = started(&program)?;
     for bytes in looping() {
         let outcome = worker.convert("loop.pdf", bytes);
-        assert_eq!(outcome, Ok(vec![readout("", fields(None, None, 1, 1), Vec::new())]));
+        assert_eq!(outcome, Err(ConvertFault::Refused(NO_PAGE_LOADED.to_owned())));
         worker = recovered(&program, worker)?;
         let next = worker.convert("next.pdf", sound_pdf().bytes()).map_err(|fault| fault.to_string())?;
         assert_eq!(next, vec![sound_readout()]);
