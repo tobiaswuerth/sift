@@ -1,7 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use sift_core::held::{locked, waited};
+use sift_core::held::{awaited, locked, waited};
 use sift_core::time::{Clock, Moment};
 
 use crate::signal::Signal;
@@ -11,6 +12,7 @@ use crate::tally::Tally;
 pub(crate) struct Lanes<T> {
     stages: Mutex<Stages<T>>,
     dry: Condvar,
+    roused: AtomicBool,
     ready: Condvar,
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
@@ -19,7 +21,7 @@ pub(crate) struct Lanes<T> {
 impl<T> Lanes<T> {
     pub(crate) fn new(rooms: impl Iterator<Item = Room>, signal: Arc<Signal>, clock: Arc<dyn Clock>) -> Self {
         let stages = Mutex::new(Stages::new(rooms, clock.now()));
-        Self { stages, dry: Condvar::new(), ready: Condvar::new(), signal, clock }
+        Self { stages, dry: Condvar::new(), roused: AtomicBool::new(false), ready: Condvar::new(), signal, clock }
     }
 
     pub(crate) fn stages(&self) -> MutexGuard<'_, Stages<T>> {
@@ -40,7 +42,7 @@ impl<T> Lanes<T> {
 
     pub(crate) fn notify(&self, mut stages: MutexGuard<'_, Stages<T>>) {
         stages.settle(self.clock.now());
-        if stages.idle() {
+        if stages.idle() || self.roused.load(Ordering::SeqCst) {
             self.dry.notify_all();
         }
         drop(stages);
@@ -49,11 +51,14 @@ impl<T> Lanes<T> {
     }
 
     pub(crate) fn wait_dry(&self, most: Duration) -> bool {
-        let stages = self.stages();
-        if stages.idle() {
-            return true;
-        }
-        waited(&self.dry, stages, most).idle()
+        let pending = |stages: &mut Stages<T>| !stages.idle() && !self.roused.load(Ordering::SeqCst);
+        let stages = awaited(&self.dry, self.stages(), most, pending);
+        self.roused.store(false, Ordering::SeqCst);
+        stages.idle()
+    }
+
+    pub(crate) fn rouse(&self) {
+        self.roused.store(true, Ordering::SeqCst);
     }
 
     pub(crate) fn tallies(&self) -> Vec<Tally> {

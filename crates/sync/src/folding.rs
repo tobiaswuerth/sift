@@ -27,7 +27,11 @@ pub(crate) fn flying(run: &Run) -> Flying {
     if folding.is_empty() {
         return Flying::Nothing;
     }
-    if folding.iter().any(|fold| matches!(fold, Fold::Merge(_))) { Flying::Merges } else { Flying::Joins }
+    if merging(&folding) { Flying::Merges } else { Flying::Joins }
+}
+
+fn merging(folding: &[Fold]) -> bool {
+    folding.iter().any(|fold| matches!(fold, Fold::Merge(_)))
 }
 
 pub(crate) fn begin_folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<(), Failure> {
@@ -54,6 +58,9 @@ pub(crate) fn finish_fold(run: &Run, fold: &Fold, emit: &mut Emit<Work>) {
         Ok(Some(further)) => emit.again(Work::Fold(further), 1),
         Ok(None) => {}
         Err(failure) => run.stop(failure),
+    }
+    if matches!(fold, Fold::Merge(_)) && !merging(&folding) {
+        emit.rouse();
     }
 }
 

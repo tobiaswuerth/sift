@@ -7,7 +7,7 @@ use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::{Deadline, Moment};
 use sift_index::collection::{Collection, retried};
-use sift_sched::chain::Chain;
+use sift_sched::chain::{Chain, dry};
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
@@ -16,7 +16,7 @@ use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::folding::{Flying, begin_folds, flying};
 use crate::merge::{Fold, joins};
-use crate::pass::{Pass, Stopped, ending, held, numberless, recalled, release, restarts};
+use crate::pass::{Pass, ending, held, numberless, release, restarts};
 use crate::plan::Plan;
 use crate::publish::{Changes, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
@@ -189,10 +189,7 @@ impl Draining<'_> {
         if self.run.stopped() {
             pass.abandon();
         }
-        if let Some(why) = recalled(pass) {
-            pass.fail(Stopped::Unready(why));
-        }
-        let landed = self.chain.wait_dry(Duration::ZERO);
+        let landed = dry(self.chain);
         let complete = attach(pass)?;
         release(pass, &if landed && !pass.stopped() { held(pass) } else { complete });
         if pass.stopped() {
@@ -240,8 +237,7 @@ impl Draining<'_> {
         if self.step == Phased::Settled && quiet(self.run) && self.flying != Flying::Merges {
             self.report_words();
         }
-        let dry = self.chain.wait_dry(Duration::ZERO);
-        if !dry || self.step != Phased::Reported || self.flying != Flying::Nothing {
+        if !dry(self.chain) || self.step != Phased::Reported || self.flying != Flying::Nothing {
             return false;
         }
         let armed = self.arm(self.run.plan.every);

@@ -13,6 +13,7 @@ crate::chain::Emit struct < T >
 crate::chain::Emit::again fn again (& mut self , item : T , weight : u64)
 crate::chain::Emit::crowded const fn crowded (& self) -> bool
 crate::chain::Emit::on fn on (& mut self , item : T , weight : u64)
+crate::chain::Emit::rouse const fn rouse (& mut self)
 crate::chain::Lease struct < T : Send >
 crate::chain::Lease::finish fn finish (mut self , next : Vec < Unit < T > >)
 crate::chain::Lease::units fn units (& self) -> & [Unit < T >]
@@ -24,6 +25,7 @@ crate::chain::StageReport struct
 crate::chain::StageReport.name field & 'static str
 crate::chain::StageReport.tally field Tally
 crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Sync >
+crate::chain::dry fn dry < T > (chain : & Chain < T >) -> bool
 crate::pool mod
 crate::pool use crate :: signal :: { Job , Naps }
 crate::pool::Alongside struct < T , R >
