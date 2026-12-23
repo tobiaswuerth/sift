@@ -311,7 +311,10 @@ By the owner unless marked otherwise.
   and without counting as a crash to the system; no job object of Windows for it (#404). The vector step of a
   search at 28 ms is accepted for the time being (#489).
 - 2026-12-23, afternoon: the two packages are public on Hugging Face, and the account's name may stand in the
-  table of provided models (#276, #281). The picture decoders are approved for the convert worker: png,
+  table of provided models: the file that holds nothing but that table is the second one the check of private
+  words leaves out, beside the licence (#276, #281). The owner's user name is no private word: that check is for
+  real data that must never be committed, and whether a public name may stand is the reviewer's judgment when it
+  reads the diff. The picture decoders are approved for the convert worker: png,
   zune-jpeg, tiff, gif and image-webp with the crates they bring, each verified by the reviewer first, and a
   reader of sift's own for BMP (#439).
 - 2026-12-23, by the reviewer: a text that names no character set is read as UTF-8 if most of its letters are

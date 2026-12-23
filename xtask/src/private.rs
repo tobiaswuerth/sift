@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::files::{present, private_list};
 
-pub const PUBLIC: &[&str] = &["LICENSE"];
+pub const PUBLIC: &[&str] = &["LICENSE", "crates/model/src/provided.rs"];
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
                            addresses, folders of this machine); it is never tracked";
 pub const LISTED: &str = "of the git folder's info/private: remove it";
