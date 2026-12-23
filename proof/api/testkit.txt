@@ -1,6 +1,7 @@
 crate::catalogs mod
 crate::catalogs::encoded fn encoded (entries : & [Entry]) -> Result < Packed , Failure >
 crate::catalogs::sifted fn sifted < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
+crate::catalogs::trial fn trial (seeded : & mut Seeded) -> Option < Trial >
 crate::clock mod
 crate::clock::Counting struct
 crate::clock::Counting::reads fn reads (& self) -> u64
@@ -19,7 +20,6 @@ crate::converter use sift_proto :: readout :: { Body , Readout }
 crate::converter::ConverterFake struct
 crate::converter::ConverterFake::behaving fn behaving (& self , trouble : Trouble)
 crate::converter::ConverterFake::calls fn calls (& self) -> Vec < String >
-crate::converter::ConverterFake::changing fn changing (& self , extension : & str , version : u64)
 crate::converter::ConverterFake::entered fn entered (& self) -> bool
 crate::converter::ConverterFake::hold fn hold (& self)
 crate::converter::ConverterFake::new fn new () -> Self
@@ -32,7 +32,9 @@ crate::converter::FileCall.size field u64
 crate::converter::FilingConverter struct
 crate::converter::FilingConverter::located fn located (& self) -> Vec < FileCall >
 crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake >) -> Self
-crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
+crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Missing, Garbage, Gigabyte, EndsOnce}
+crate::converter::allot fn allot (fake : & ConverterFake , allotment : Allotment)
+crate::converter::change fn change (fake : & ConverterFake , extension : & str , version : u64)
 crate::converter::nest fn nest (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
 crate::depot mod

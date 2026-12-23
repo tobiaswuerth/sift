@@ -11,7 +11,7 @@ use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
 use crate::entries::{BLOCKS, CONTENT_BLOCKS, CONTENTS, COUNTS, PATHS, ROWS, state};
-pub use crate::entries::{Entry, Stamp, State};
+pub use crate::entries::{Entry, Exhausted, Stamp, State, Trial};
 use crate::failure::Failure;
 use crate::files::Io;
 use crate::manifest::{Layered, catalog_name, content};

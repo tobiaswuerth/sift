@@ -1,5 +1,6 @@
 mod catalog;
 mod catalog_lookups;
+mod trials;
 mod container;
 mod disk;
 mod folds;

@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::manifest::content;
+use crate::manifest::{Conversion, content};
 
 pub(crate) const PATHS_BLOCK: usize = 128;
 pub(crate) const HASHED: usize = 256;
@@ -12,6 +12,10 @@ pub(crate) const BLOCKS: &str = "blocks";
 pub(crate) const CONTENTS: &str = "contents";
 pub(crate) const CONTENT_BLOCKS: &str = "content-blocks";
 pub(crate) const PATHS: &str = "paths";
+const UNTRIED: u8 = 0;
+const TRIED: u8 = 1;
+const OUT_OF_MEMORY: u8 = 2;
+const OUT_OF_PATIENCE: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -19,10 +23,22 @@ pub struct Stamp {
     pub changed: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exhausted {
+    Memory { bytes: u64 },
+    Patience { millis: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trial {
+    pub converter: Conversion,
+    pub exhausted: Option<Exhausted>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Held { size: u64, changed: u64, content: Option<ContentHash> },
-    Failed { size: u64, changed: u64, reason: String },
+    Failed { size: u64, changed: u64, reason: String, trial: Option<Trial> },
     Gone,
 }
 
@@ -107,13 +123,43 @@ fn row(writer: &mut Writer, entry: &Entry) {
             writer.number(*changed);
             writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
         }
-        State::Failed { size, changed, reason } => {
+        State::Failed { size, changed, reason, trial } => {
             writer.byte(3);
             writer.number(*size);
             writer.number(*changed);
             writer.text(reason);
+            write_trial(writer, trial.as_ref());
         }
     }
+}
+
+fn write_trial(writer: &mut Writer, trial: Option<&Trial>) {
+    let Some(Trial { converter, exhausted }) = trial else { return writer.byte(UNTRIED) };
+    writer.byte(match exhausted {
+        None => TRIED,
+        Some(Exhausted::Memory { .. }) => OUT_OF_MEMORY,
+        Some(Exhausted::Patience { .. }) => OUT_OF_PATIENCE,
+    });
+    writer.text(&converter.name);
+    writer.number(converter.version);
+    if let Some(Exhausted::Memory { bytes: limit } | Exhausted::Patience { millis: limit }) = exhausted {
+        writer.number(*limit);
+    }
+}
+
+fn read_trial(reader: &mut Reader<'_>) -> Result<Option<Trial>, Damaged> {
+    let ended = reader.byte()?;
+    if ended == UNTRIED {
+        return Ok(None);
+    }
+    let converter = Conversion { name: reader.text()?.to_owned(), version: reader.number()? };
+    let exhausted = match ended {
+        TRIED => None,
+        OUT_OF_MEMORY => Some(Exhausted::Memory { bytes: reader.number()? }),
+        OUT_OF_PATIENCE => Some(Exhausted::Patience { millis: reader.number()? }),
+        _ => return Err(Damaged),
+    };
+    Ok(Some(Trial { converter, exhausted }))
 }
 
 pub(crate) fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
@@ -125,7 +171,7 @@ pub(crate) fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
     match kind {
         1 => Ok(State::Held { size, changed, content: Some(content(reader.raw(32)?)?) }),
         2 => Ok(State::Held { size, changed, content: None }),
-        3 => Ok(State::Failed { size, changed, reason: reader.text()?.to_owned() }),
+        3 => Ok(State::Failed { size, changed, reason: reader.text()?.to_owned(), trial: read_trial(reader)? }),
         _ => Err(Damaged),
     }
 }

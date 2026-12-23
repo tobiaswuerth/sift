@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::{ANSWER_QUEUE, ConvertFault, Converter, ConverterKind, Process};
+use sift_convert::{ANSWER_QUEUE, Allotment, ConvertFault, Converter, ConverterKind, Process};
 use sift_core::text::Kind;
 use sift_core::wire::Writer;
 use sift_proto::block::{MOST_BLOCKS, Piece};
@@ -268,6 +268,16 @@ fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested
         }])
     );
     drop(worker);
+    Ok(())
+}
+
+#[test]
+fn a_worker_is_allotted_the_cap_it_was_started_with_and_without_one_all_there_is() -> Tested {
+    let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
+    for (cap, memory) in [(Some(64 << 20), 64 << 20), (None, u64::MAX)] {
+        let worker = Process::start(program, PATIENCE, cap).map_err(|fault| fault.to_string())?;
+        assert_eq!(worker.allotment(), Allotment { memory, patience: PATIENCE });
+    }
     Ok(())
 }
 

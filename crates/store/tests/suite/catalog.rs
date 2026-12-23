@@ -11,7 +11,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::place;
-use sift_testkit::catalogs::encoded;
+use sift_testkit::catalogs::{encoded, trial};
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
@@ -23,14 +23,14 @@ const FOLDER: &str = "store";
 const PATHS: u64 = 400;
 const CONTENTS: u64 = 40;
 
-struct Rig {
+pub(crate) struct Rig {
     files: Memory,
     cache: Cache,
     deadline: Deadline,
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
         Self { files: Memory::from(clock), cache: Cache::new(1 << 24), deadline }
@@ -40,16 +40,16 @@ impl Rig {
         Io { files: &self.files, cache: &self.cache, deadline: self.deadline }
     }
 
-    fn put(&self, id: u64, entries: &[Entry]) -> Result<(), Failure> {
+    pub(crate) fn put(&self, id: u64, entries: &[Entry]) -> Result<(), Failure> {
         place(&self.files, Path::new(FOLDER), &catalog_name(id), &encoded(entries)?.bytes)
     }
 
-    fn open(&self, ids: &[u64]) -> Result<Catalog, Failure> {
+    pub(crate) fn open(&self, ids: &[u64]) -> Result<Catalog, Failure> {
         let named = layers(self.io(), Path::new(FOLDER), ids)?;
         Catalog::open(self.io(), Path::new(FOLDER), &named, &Catalog::default())
     }
 
-    fn scanned(&self, catalog: &Catalog, from: &str, most: usize) -> Result<Vec<Entry>, Failure> {
+    pub(crate) fn scanned(&self, catalog: &Catalog, from: &str, most: usize) -> Result<Vec<Entry>, Failure> {
         let mut rows = Vec::new();
         catalog.scan(self.io(), from, &mut |entry| {
             rows.push(entry);
@@ -85,7 +85,7 @@ fn paths(entries: &[Entry]) -> Vec<&str> {
 }
 
 fn entries() -> Vec<Entry> {
-    let failed = State::Failed { size: 5, changed: 7, reason: "too large".to_owned() };
+    let failed = State::Failed { size: 5, changed: 7, reason: "too large".to_owned(), trial: None };
     vec![
         held("a.md", 1),
         Entry { path: "b.jsonl".to_owned(), state: State::Held { size: 4, changed: 8, content: None } },
@@ -232,7 +232,7 @@ fn path_of(number: u64) -> String {
 fn random_state(seeded: &mut Seeded) -> State {
     match seeded.below(10) {
         0..=2 => State::Gone,
-        3 => State::Failed { size: seeded.below(99), changed: 5, reason: "damaged".to_owned() },
+        3 => State::Failed { size: seeded.below(99), changed: 5, reason: "damaged".to_owned(), trial: trial(seeded) },
         4 => State::Held { size: 1, changed: 2, content: None },
         _ => State::Held { size: 1, changed: 2, content: Some(content(seeded.below(CONTENTS))) },
     }

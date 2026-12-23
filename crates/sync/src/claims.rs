@@ -3,19 +3,26 @@ use std::sync::Mutex;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
+use sift_store::catalog::Trial;
 use sift_store::failure::Failure;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mishap {
+    pub reason: String,
+    pub trial: Option<Trial>,
+}
 
 enum Claim {
     Open,
     Sealed(u64),
-    Failed(String),
+    Failed(Mishap),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Claimed {
     Never,
     Pending,
-    Failed(String),
+    Failed(Mishap),
 }
 
 #[derive(Default)]
@@ -40,8 +47,8 @@ impl Claims {
         }
     }
 
-    pub fn fail(&self, content: &ContentHash, reason: &str) {
-        locked(&self.held).insert(*content, Claim::Failed(reason.to_owned()));
+    pub fn fail(&self, content: &ContentHash, mishap: Mishap) {
+        locked(&self.held).insert(*content, Claim::Failed(mishap));
     }
 
     pub fn release(&self, segments: &[u64]) -> HashSet<ContentHash> {
@@ -58,7 +65,7 @@ impl Claims {
         match locked(&self.held).get(content) {
             None => Claimed::Never,
             Some(Claim::Open | Claim::Sealed(_)) => Claimed::Pending,
-            Some(Claim::Failed(reason)) => Claimed::Failed(reason.clone()),
+            Some(Claim::Failed(mishap)) => Claimed::Failed(mishap.clone()),
         }
     }
 

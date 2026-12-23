@@ -7,7 +7,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
-use sift_store::catalog::{Catalog, Entry, State};
+use sift_store::catalog::{Catalog, Entry, Exhausted, State, Trial};
 use sift_store::container::{BLOCK, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
@@ -15,7 +15,7 @@ use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::{drafted, place, promote};
 use sift_store::spool::Spool;
-use sift_testkit::catalogs::{encoded, sifted};
+use sift_testkit::catalogs::{encoded, sifted, trial};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::{Memory, bytes_read, largest_write};
 use sift_testkit::seeded::Seeded;
@@ -117,7 +117,10 @@ pub(crate) fn sorted(mut entries: Vec<Entry>) -> Vec<Entry> {
 fn random_state(seeded: &mut Seeded) -> State {
     match seeded.below(10) {
         0..=1 => State::Gone,
-        2 => State::Failed { size: seeded.below(99), changed: 5, reason: "zu groß: teile die Datei".to_owned() },
+        2 => {
+            let reason = "zu groß: teile die Datei".to_owned();
+            State::Failed { size: seeded.below(99), changed: 5, reason, trial: trial(seeded) }
+        }
         3 => State::Held { size: seeded.draw(), changed: 2, content: None },
         _ => State::Held { size: 1, changed: seeded.draw(), content: Some(content(seeded.below(CONTENTS))) },
     }
@@ -126,6 +129,21 @@ fn random_state(seeded: &mut Seeded) -> State {
 pub(crate) fn random_layer(seeded: &mut Seeded, paths: u64, share: u64) -> Vec<Entry> {
     let chosen = (0..paths).filter(|_| seeded.below(100) < share).collect::<Vec<u64>>();
     sorted(chosen.into_iter().map(|number| Entry { path: path_of(number), state: random_state(seeded) }).collect())
+}
+
+fn tried(writer: &mut Writer, trial: Option<&Trial>) {
+    let Some(Trial { converter, exhausted }) = trial else { return writer.byte(0) };
+    let (kind, limit) = match exhausted {
+        None => (1, None),
+        Some(Exhausted::Memory { bytes }) => (2, Some(*bytes)),
+        Some(Exhausted::Patience { millis }) => (3, Some(*millis)),
+    };
+    writer.byte(kind);
+    writer.text(&converter.name);
+    writer.number(converter.version);
+    if let Some(limit) = limit {
+        writer.number(limit);
+    }
 }
 
 fn row(writer: &mut Writer, entry: &Entry) {
@@ -138,11 +156,12 @@ fn row(writer: &mut Writer, entry: &Entry) {
             writer.number(*changed);
             writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
         }
-        State::Failed { size, changed, reason } => {
+        State::Failed { size, changed, reason, trial } => {
             writer.byte(3);
             writer.number(*size);
             writer.number(*changed);
             writer.text(reason);
+            tried(writer, trial.as_ref());
         }
     }
 }

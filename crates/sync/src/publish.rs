@@ -15,7 +15,7 @@ use sift_store::files::Io;
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
-use crate::claims::Claimed;
+use crate::claims::{Claimed, Mishap};
 use crate::run::Run;
 use crate::standing::{Settled, settled};
 
@@ -84,9 +84,9 @@ fn entered(run: &Run, entry: Entry, fresh: &HashSet<ContentHash>) -> Entered {
     };
     match (run.claims.of(content), entry.state.stamp()) {
         (Claimed::Pending, _) => Entered::Later(entry),
-        (Claimed::Failed(reason), Some(Stamp { size, changed })) => {
+        (Claimed::Failed(Mishap { reason, trial }), Some(Stamp { size, changed })) => {
             run.fail(entry.path.clone(), reason.clone());
-            Entered::Now(Entry { path: entry.path, state: State::Failed { size, changed, reason } })
+            Entered::Now(Entry { path: entry.path, state: State::Failed { size, changed, reason, trial } })
         }
         (Claimed::Never | Claimed::Failed(_), _) => Entered::Now(entry),
     }

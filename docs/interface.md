@@ -157,7 +157,8 @@ that no model is wanted, which `sift setup` then respects; a model that was neve
 | `reading` | `memory_mib` | 512 | Mebibytes of memory the convert worker may use |
 
 A family of files that is switched off under `reading` is not read: its files give no documents, also inside an
-archive or a message, and documents read earlier leave the collection at the next sync.
+archive or a message, and documents read earlier leave the collection at the next sync. Once `seconds_a_file` or
+`memory_mib` is raised, the next sync reads again the files that failed at the lower limit.
 
 ## 7. Setup
 

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
+use sift_convert::{Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::{Message, Sent};
@@ -11,7 +11,7 @@ use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_testkit::clock::Still;
 
-use crate::{PATIENCE, Tested, answer, drain, finished, server};
+use crate::{ALLOTTED, PATIENCE, Tested, answer, drain, finished, server};
 
 fn paragraph(text: &str) -> Piece {
     Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }
@@ -24,6 +24,10 @@ struct Echo {
 impl Converter for Echo {
     fn kind(&self, _name: &str) -> Option<ConverterKind> {
         None
+    }
+
+    fn allotment(&self) -> Allotment {
+        ALLOTTED
     }
 
     fn convert(&self, _name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
@@ -92,7 +96,7 @@ fn a_file_named_to_the_converters_is_passed_on_and_a_worker_it_ends_is_started_a
         let held: Arc<dyn Converter> = Arc::new(Echo { ends: opening.fetch_add(1, Ordering::SeqCst) == 0 });
         Ok(held)
     });
-    let converters = Converters::new(open, Arc::new(Still::default()), CONVERT_IDLE);
+    let converters = Converters::new(open, Arc::new(Still::default()), CONVERT_IDLE, ALLOTTED);
     let first = converters.convert_file("note.log", &path, 7).err().map(|fault| fault.to_string());
     assert_eq!(first, Some("ended".to_owned()));
     assert_eq!(starts.load(Ordering::SeqCst), 1);

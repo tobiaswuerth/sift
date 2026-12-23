@@ -8,13 +8,14 @@ pub use sift_convert::Converter;
 pub use sift_proto::block::Piece;
 pub use sift_proto::readout::{Body, Readout};
 
-use sift_convert::{ConvertFault, ConverterKind};
+use sift_convert::{Allotment, ConvertFault, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::Kind;
 
 use crate::latch::Latch;
 
 const HANG: Duration = Duration::from_secs(30);
+const MEMORY: u64 = 512 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trouble {
@@ -22,6 +23,7 @@ pub enum Trouble {
     Fails(String),
     Hangs,
     Dies,
+    Missing,
     Garbage,
     Gigabyte,
     EndsOnce,
@@ -56,6 +58,10 @@ impl Converter for FilingConverter {
         self.fake.kind(name)
     }
 
+    fn allotment(&self) -> Allotment {
+        self.fake.allotment()
+    }
+
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         self.fake.convert(name, bytes)
     }
@@ -68,6 +74,7 @@ impl Converter for FilingConverter {
 
 struct FakeState {
     kinds: BTreeMap<String, ConverterKind>,
+    allotment: Allotment,
     trouble: Trouble,
     calls: Vec<String>,
     gate: Option<std::sync::Arc<Latch>>,
@@ -83,6 +90,16 @@ pub struct ConverterFake {
 impl Default for ConverterFake {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+pub fn allot(fake: &ConverterFake, allotment: Allotment) {
+    locked(&fake.kept).allotment = allotment;
+}
+
+pub fn change(fake: &ConverterFake, extension: &str, version: u64) {
+    if let Some(kind) = locked(&fake.kept).kinds.get_mut(extension) {
+        kind.version = version;
     }
 }
 
@@ -109,6 +126,7 @@ impl ConverterFake {
     pub fn new() -> Self {
         let kept = FakeState {
             kinds: BTreeMap::new(),
+            allotment: Allotment { memory: MEMORY, patience: HANG },
             trouble: Trouble::None,
             calls: Vec::new(),
             gate: None,
@@ -120,13 +138,6 @@ impl ConverterFake {
     pub fn supporting(&self, extension: &str, name: &str, version: u64) {
         let mut kept = locked(&self.kept);
         kept.kinds.insert(extension.to_owned(), ConverterKind { name: name.to_owned(), version, nests: false });
-    }
-
-    pub fn changing(&self, extension: &str, version: u64) {
-        let mut kept = locked(&self.kept);
-        if let Some(kind) = kept.kinds.get_mut(extension) {
-            kind.version = version;
-        }
     }
 
     pub fn behaving(&self, trouble: Trouble) {
@@ -161,6 +172,10 @@ impl Converter for ConverterFake {
         locked(&self.kept).kinds.get(&extension).cloned()
     }
 
+    fn allotment(&self) -> Allotment {
+        locked(&self.kept).allotment
+    }
+
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         let (trouble, gate) = {
             let mut kept = locked(&self.kept);
@@ -177,9 +192,8 @@ impl Converter for ConverterFake {
                 Ok(scripted.unwrap_or_else(|| spoken(&bytes)))
             }
             Trouble::Fails(reason) => Err(ConvertFault::Refused(reason)),
-            Trouble::Hangs => {
-                Err(ConvertFault::Ended("the convert worker did not answer within 30 s: it is ended".to_owned()))
-            }
+            Trouble::Hangs => Err(ConvertFault::Late(self.allotment().patience)),
+            Trouble::Missing => Err(ConvertFault::Unreachable("the convert worker could not be reached".to_owned())),
             Trouble::Dies => Err(ConvertFault::Ended(
                 "the convert worker ended without an answer: run it by hand to see why".to_owned(),
             )),

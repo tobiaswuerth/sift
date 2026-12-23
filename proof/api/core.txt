@@ -187,6 +187,7 @@ crate::time::Moment::at const fn at (nanos : u64) -> Self
 crate::time::Moment::nanos const fn nanos (self) -> u64
 crate::time::Moment::since const fn since (self , earlier : Self) -> Duration
 crate::time::SECONDS_IN_MINUTE const u64
+crate::time::millis fn millis (span : Duration) -> u64
 crate::time::spanned fn spanned (span : Duration) -> String
 crate::wire mod
 crate::wire::Damaged struct

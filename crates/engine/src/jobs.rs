@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_convert::Converter;
 use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
-use sift_core::time::{Clock, Moment};
+use sift_core::time::{Clock, Moment, millis};
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::chain::StageReport;
@@ -126,10 +126,6 @@ impl SyncJob {
                     Wait::Meaning => self.synced.phase < SyncPhase::Merging,
                 })
     }
-}
-
-fn millis(span: Duration) -> u64 {
-    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[derive(Clone)]

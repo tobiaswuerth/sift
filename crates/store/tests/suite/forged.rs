@@ -91,6 +91,28 @@ fn rows_of_an_unknown_kind_are_damaged_when_read() {
 }
 
 #[test]
+fn a_failed_row_with_a_limit_of_an_unknown_kind_is_damaged_when_read() {
+    let read = |limit: u8| {
+        let rows = written(|writer| {
+            writer.text("a");
+            writer.byte(3);
+            writer.number(1);
+            writer.number(1);
+            writer.text("too large");
+            writer.byte(limit);
+            writer.text("word");
+            writer.number(7);
+        });
+        let blocks = written(|writer| {
+            writer.number(1);
+            block(writer, ("a", 0, u64::try_from(rows.len()).unwrap_or(0), 0));
+        });
+        opened(&forged(&rows, &blocks), |catalog, io| catalog.get(io, "a")).map(|entry| entry.is_some())
+    };
+    assert_eq!((read(1), read(4)), (Ok(true), Err(damaged())));
+}
+
+#[test]
 fn blocks_whose_ranges_overlap_are_damaged() {
     let rows = written(|writer| {
         writer.text("a");
