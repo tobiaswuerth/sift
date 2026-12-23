@@ -2,6 +2,14 @@ crate use crate :: plan :: { Plan , ROOMS }
 crate use crate :: report :: { Heard , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
+crate::addresses mod
+crate::addresses::AddressHash type = [u8 ; 16]
+crate::addresses::Addresses struct
+crate::addresses::Addresses::held_by fn held_by (& self , address : u128) -> Option < Owner >
+crate::addresses::Addresses::hold fn hold (& self , address : u128 , owner : Owner)
+crate::addresses::Addresses::owner fn owner (& self , file : & str) -> Owner
+crate::addresses::Owner struct
+crate::addresses::Owner::FILE const Self
 crate::claims mod
 crate::claims::Claimed enum {Never, Pending, Failed (String)}
 crate::claims::Claims struct

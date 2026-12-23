@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +14,7 @@ use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
+use crate::addresses::{Addresses, Owner};
 use crate::claims::Claims;
 use crate::marks::Marks;
 use crate::merge::Fold;
@@ -99,8 +100,7 @@ pub(crate) struct Run {
     pub(crate) folding: Mutex<Vec<Fold>>,
     pub(crate) fixed: Mutex<HashSet<u64>>,
     pub(crate) folders: Mutex<HashSet<u128>>,
-    pub(crate) records: Mutex<HashMap<u128, String>>,
-    addresses: Mutex<HashSet<u128>>,
+    pub(crate) addresses: Addresses,
     marks: Mutex<Marks>,
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
@@ -137,8 +137,7 @@ impl Run {
             folding: Mutex::default(),
             fixed: Mutex::default(),
             folders: Mutex::default(),
-            records: Mutex::default(),
-            addresses: Mutex::default(),
+            addresses: Addresses::default(),
             marks: Mutex::new(Marks::new(&rows)),
             kept: Mutex::default(),
             claims: Claims::default(),
@@ -328,14 +327,14 @@ fn records_under(run: &Run, path: &str) -> u64 {
 
 fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
     let hash = ContentHash::of(path.as_bytes()).short();
-    if path.contains('#') && taken(run, hash) {
+    if path.contains('#') && run.addresses.held_by(hash).is_some() {
         return Sighting::Again;
     }
     match run.before.catalog().locate(run.collection.working(), path) {
         Ok(Some(footing)) => found(run, footing),
         Ok(None) => {
             if matches!(role, Sort::File) && path.contains('#') {
-                locked(&run.addresses).insert(hash);
+                run.addresses.hold(hash, Owner::FILE);
             }
             Sighting::Missing
         }
@@ -344,10 +343,6 @@ fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
             Sighting::Missing
         }
     }
-}
-
-fn taken(run: &Run, hash: u128) -> bool {
-    locked(&run.records).contains_key(&hash) || locked(&run.addresses).contains(&hash)
 }
 
 fn found(run: &Run, footing: Position) -> Sighting {

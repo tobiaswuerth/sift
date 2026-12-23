@@ -36,3 +36,4 @@ mod attack;
 mod gathering;
 mod hyphenated;
 mod blanks;
+mod rescued;

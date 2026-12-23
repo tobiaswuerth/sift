@@ -37,9 +37,14 @@ const SIZE: usize = 100_000;
 const TWINS: [[&str; 2]; 3] = [["automobile", "a2x7"], ["vessel", "a16x64"], ["feline", "a30x99"]];
 
 fn a_cluster_for_each_row(plain: &Plain<'_>) -> Result<Imprint, Failure> {
+    clustered_by_row(plain, &plain.codes)
+}
+
+pub(crate) fn clustered_by_row(plain: &Plain<'_>, estimated: &[u8]) -> Result<Imprint, Failure> {
     let Plain { collection, name, span, codes } = plain;
     let widths = Widths { width: at(span.width), short: at(short(*span)) };
-    let rows: Vec<Clusters> = rowed(codes, widths.width).into_iter().map(|row| grouped(vec![row], widths)).collect();
+    let rows: Vec<Clusters> =
+        rowed(estimated, widths.width).into_iter().map(|row| grouped(vec![row], widths)).collect();
     let joined = |bytes: fn(&Clusters) -> &[u8]| rows.iter().flat_map(bytes).copied().collect();
     let sections: [(&str, Vec<u8>, Grain); 5] = [
         ("head", head(*span, Clustering { clusters: span.rows, short: short(*span) }), Grain::Coarse),

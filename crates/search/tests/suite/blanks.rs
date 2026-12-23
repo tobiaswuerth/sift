@@ -14,7 +14,7 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::seeded::Seeded;
 
-use crate::clustering::{Plain, refiled};
+use crate::clustering::{Plain, merge_but, refiled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -24,9 +24,9 @@ const GARAGE: &str = "the car stands in the garage";
 const UNMEANT: &str = "kit/garage.md:1-1";
 const MEANT: &str = "kit/lot.md:1-1";
 
-fn row_of(kit: &Kit, text: &str) -> Result<usize, Box<dyn std::error::Error>> {
+pub(crate) fn row_of(kit: &Kit, text: &str) -> Result<usize, Box<dyn std::error::Error>> {
     let (io, snapshot) = (kit.collection.bulk(), kit.collection.snapshot());
-    let part = snapshot.parts().first().ok_or("a segment")?;
+    let [part] = snapshot.parts() else { return Err("one segment alone".into()) };
     let content = part.opened.texts.hashes().find(io, ContentHash::of(text.as_bytes()).bytes())?;
     let mut rows = 0..part.opened.rows.count();
     let own = rows.find(|row| part.opened.rows.span(io, *row).ok().flatten().map(|span| span.content) == content);
@@ -82,6 +82,7 @@ fn a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_m
         kit.tree.put("garage.md", GARAGE);
         kit.tree.put("lot.md", "car car");
         kit.sync()?;
+        merge_but(&kit, &[])?;
         encode(&kit, &encoder, EVERY)?;
         assert!(places(&meant(&kit, "automobile", SIZE, Some(&encoder))?).contains(&UNMEANT));
         blanked(&kit, write)?;

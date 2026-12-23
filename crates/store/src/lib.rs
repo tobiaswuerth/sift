@@ -1,4 +1,4 @@
-mod shards;
+pub mod shards;
 pub mod cache;
 pub mod failure;
 pub mod files;

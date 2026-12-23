@@ -5,7 +5,6 @@ use sift_convert::{ConvertFault, ConverterKind};
 use sift_core::fields::{FieldValue, keep};
 use sift_core::front_matter;
 use sift_core::hash::ContentHash;
-use sift_core::held::locked;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
 use sift_proto::readout::{Body, Readout, write_readouts};
@@ -13,6 +12,7 @@ use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::manifest::Conversion;
 
+use crate::addresses::Owner;
 use crate::convert::{Format, drafted_as, format, native_text, retried};
 use crate::run::{Run, Sighting, Sort, skip};
 use crate::seal::gather;
@@ -39,20 +39,20 @@ pub(crate) fn escaped(id: &str) -> String {
     id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
 }
 
-pub(crate) fn lodging(run: &Run, file: &str, address: &str) -> Lodging {
+pub(crate) fn lodging(run: &Run, file: Owner, address: &str) -> Lodging {
     let hash = ContentHash::of(address.as_bytes()).short();
     let known = match run.see(address, Sort::Record) {
         Sighting::Found(entry) => Some(entry),
         Sighting::Missing => None,
         Sighting::Again => {
-            let own = locked(&run.records).get(&hash).is_some_and(|source| source == file);
+            let own = run.addresses.held_by(hash) == Some(file);
             return if own { Lodging::Twice } else { Lodging::Taken };
         }
     };
     if known.as_ref().is_some_and(|known| known.state.stamp() != Some(RECORD)) {
         return Lodging::Taken;
     }
-    locked(&run.records).insert(hash, file.to_owned());
+    run.addresses.hold(hash, file);
     Lodging::Free(known)
 }
 
@@ -144,7 +144,7 @@ fn unfold(
 
 fn inside(run: &Run, fetch: &Fetch, mut readout: Readout) -> Option<Ready> {
     let address = format!("{}#{}", fetch.path, escaped(&readout.name));
-    let known = match lodging(run, &fetch.path, &address) {
+    let known = match lodging(run, run.addresses.owner(&fetch.path), &address) {
         Lodging::Free(known) => known,
         Lodging::Twice => return refuse_inside(run, address, INSIDE_TWICE),
         Lodging::Taken => return refuse_inside(run, address, TAKEN),
