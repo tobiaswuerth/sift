@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use sift_core::num::far;
 use sift_core::time::spanned;
-use sift_proto::message::SkippedFile;
 use sift_proto::readout::MOST_READ_NAME;
 use sift_sched::pool::broke;
 
@@ -24,12 +23,6 @@ impl ConvertFault {
     #[must_use]
     pub const fn ends_worker(&self) -> bool {
         matches!(self, Self::Ended(_) | Self::Late(_) | Self::Untaken(_) | Self::Inside { .. })
-    }
-
-    #[must_use]
-    pub fn skipping(&self) -> Option<SkippedFile> {
-        let Self::Inside { path, fault, .. } = self else { return None };
-        Some(SkippedFile { path: path.clone(), reason: brief(&fault.to_string()) })
     }
 
     #[must_use]

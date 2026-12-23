@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "7c431cb22fda126c607ec67fde05df0e",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
         reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
     },
     Allowed {
@@ -196,19 +196,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "27605f20a4e9f1cde250b2122298ade2",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "27605f20a4e9f1cde250b2122298ade2",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "27605f20a4e9f1cde250b2122298ade2",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
 ];

@@ -1,6 +1,7 @@
 mod blocks;
 mod convert_path;
 mod hostile;
+mod inside;
 mod message;
 mod page;
 mod readout;

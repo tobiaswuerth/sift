@@ -7,6 +7,7 @@ use sift_core::held::locked;
 pub(crate) enum Cause {
     Content,
     Address,
+    Worker,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -19,24 +20,24 @@ pub(crate) struct Gap {
 pub(crate) struct Lacking {
     first: Gap,
     count: u64,
-    contested: bool,
+    passing: bool,
 }
 
 impl Lacking {
     fn of(gap: Gap) -> Self {
-        Self { contested: gap.cause == Cause::Address, count: 1, first: gap }
+        Self { passing: gap.cause != Cause::Content, count: 1, first: gap }
     }
 
     fn with(self, other: Self) -> Self {
         Self {
             first: self.first.min(other.first),
             count: self.count.saturating_add(other.count),
-            contested: self.contested || other.contested,
+            passing: self.passing || other.passing,
         }
     }
 
-    pub(crate) const fn contested(&self) -> bool {
-        self.contested
+    pub(crate) const fn passing(&self) -> bool {
+        self.passing
     }
 
     pub(crate) fn told(self) -> String {

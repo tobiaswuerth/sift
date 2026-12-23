@@ -6,12 +6,13 @@ use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::floats::{read_floats, write_floats};
+use crate::inside::{InnerPlace, ReadTerms, read_place, read_terms, write_place, write_terms};
 use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
-use crate::readout::{Readout, hash, read_readouts, short, write_readouts};
-pub use crate::sent::{MOST_SKIPPED, Sent, SkippedFile};
-use crate::sent::{read_skips, read_source, write_skips, write_source};
+use crate::readout::{Readout, hash, read_part, read_readouts, short, write_part, write_readouts};
+pub use crate::sent::Sent;
+use crate::sent::{read_source, write_source};
 
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -28,6 +29,7 @@ const KIND_DRAW: u8 = 12;
 const KIND_DRAWN: u8 = 13;
 const KIND_UNDRAWN: u8 = 14;
 const KIND_READING: u8 = 15;
+const KIND_PART: u8 = 16;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
@@ -129,8 +131,9 @@ pub enum Message {
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
     Refused { id: u64, reason: String },
-    Convert { call: Ticket, name: String, sent: Sent, skipped: Vec<SkippedFile> },
-    Reading { id: u64, path: String },
+    Convert { call: Ticket, name: String, sent: Sent, terms: ReadTerms },
+    Reading { id: u64, path: String, place: InnerPlace },
+    Part { id: u64, place: InnerPlace, readout: Readout },
     Readouts { id: u64, readouts: Vec<Readout> },
     Draw { call: Ticket, name: String, sent: Sent, wanted: PagesWanted },
     Drawn { id: u64, page: DrawnPage },
@@ -176,6 +179,7 @@ impl Message {
             }
             Self::Convert { .. }
             | Self::Reading { .. }
+            | Self::Part { .. }
             | Self::Readouts { .. }
             | Self::Draw { .. }
             | Self::Drawn { .. }
@@ -197,13 +201,19 @@ impl Message {
 }
 
 fn write_converting(writer: &mut Writer, message: &Message) {
-    if let Message::Convert { call, name, sent, skipped } = message {
+    if let Message::Convert { call, name, sent, terms } = message {
         write_file(writer, KIND_CONVERT, *call, name, sent);
-        write_skips(writer, skipped);
-    } else if let Message::Reading { id, path } = message {
+        write_terms(writer, terms);
+    } else if let Message::Reading { id, path, place } = message {
         writer.byte(KIND_READING);
         writer.number(*id);
         writer.text(path);
+        write_place(writer, place);
+    } else if let Message::Part { id, place, readout } = message {
+        writer.byte(KIND_PART);
+        writer.number(*id);
+        write_place(writer, place);
+        write_part(writer, readout);
     } else if let Message::Readouts { id, readouts } = message {
         writer.byte(KIND_READOUTS);
         writer.number(*id);
@@ -260,7 +270,10 @@ fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         KIND_REFUSED => Ok(Message::Refused { id: reader.number()?, reason: reader.text()?.to_owned() }),
         kind @ KIND_DRAW..=KIND_UNDRAWN => read_drawing(reader, kind),
         KIND_BYE => Ok(Message::Bye),
-        KIND_READING => Ok(Message::Reading { id: reader.number()?, path: short(reader)? }),
+        KIND_READING => Ok(Message::Reading { id: reader.number()?, path: short(reader)?, place: read_place(reader)? }),
+        KIND_PART => {
+            Ok(Message::Part { id: reader.number()?, place: read_place(reader)?, readout: read_part(reader)? })
+        }
         _ => Err(Damaged),
     }
 }
@@ -283,7 +296,7 @@ fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged>
     match kind {
         KIND_CONVERT => {
             let CalledFile { call, name, sent } = read_file(reader)?;
-            Ok(Message::Convert { call, name, sent, skipped: read_skips(reader)? })
+            Ok(Message::Convert { call, name, sent, terms: read_terms(reader)? })
         }
         _ => Ok(Message::Readouts { id: reader.number()?, readouts: read_readouts(reader)? }),
     }

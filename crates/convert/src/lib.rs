@@ -1,5 +1,6 @@
 mod fault;
 mod input;
+mod unfolding;
 mod role;
 mod layout;
 mod plain;
@@ -31,6 +32,7 @@ mod pdf;
 mod picture;
 mod mail;
 mod kind;
+mod tour;
 mod nested;
 mod serve;
 mod worker;
@@ -42,8 +44,9 @@ pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_C
 pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;
-pub use crate::nested::Tour;
 pub use crate::pdf::PdfLibrary;
-pub use crate::role::{Allotment, Converter, ConverterKind};
-pub use crate::worker::{ANSWER_QUEUE, Process};
+pub use crate::role::{Allotment, Converter, ConverterKind, TurnEnd};
+pub use crate::tour::Tour;
+pub use crate::unfolding::{MOST_LEFT_OUT, Unfolding, finish};
+pub use crate::worker::{ANSWER_QUEUE, Process, TURN_PATIENCES};
 pub use crate::{kind::kind, serve::Readers, serve::serve, serve::serve_by, serve::serve_with};

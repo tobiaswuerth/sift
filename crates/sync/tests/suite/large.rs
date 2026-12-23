@@ -5,10 +5,10 @@ use std::time::Duration;
 use sift_convert::Converter;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
-use sift_sync::report::Skipped;
+use sift_sync::report::{LongFile, Skipped};
 use sift_sync::source::{Listed, Listing, Source};
 use sift_sync::{Report, sync};
-use sift_testkit::converter::{ConverterFake, FileCall, FilingConverter, nest};
+use sift_testkit::converter::{ConverterFake, FileCall, FilingConverter, Readout, nest, turn_after};
 use sift_testkit::kit::Kit;
 
 use crate::nested::{inner, outer};
@@ -89,6 +89,22 @@ fn synced(kit: &Kit, fake: &Arc<FilingConverter>, files: Vec<Lying>, reach: Reac
     let mut plan = plan(3, Duration::from_secs(60));
     plan.converter = Some(converter);
     sync(&kit.pool, &kit.collection, Arc::new(Large { files, local: matches!(reach, Reach::Local) }), plan)
+}
+
+#[test]
+fn an_archive_over_64_mib_is_read_by_its_path_in_every_turn() -> Tested {
+    let kit = Kit::new()?;
+    let inner = Arc::new(ConverterFake::new());
+    inner.supporting("aa", "alpha", 1);
+    let held = ["", "a.md", "b.md", "c.md"].map(|name| Readout { name: name.to_owned(), ..Readout::of(Vec::new()) });
+    nest(&inner, "big.aa", held.to_vec());
+    turn_after(&inner, 1);
+    let fake = Arc::new(FilingConverter::new(inner));
+    let report = synced(&kit, &fake, vec![lying("big.aa", 70 * MIB, 70 * MIB, b'z')], Reach::Local)?;
+    assert_eq!((report.added, report.failures), (4, 0));
+    assert_eq!(report.long_files, [LongFile { path: "big.aa".to_owned(), turns: 3 }]);
+    assert_eq!(fake.located(), [located("big.aa", 70 * MIB), located("big.aa", 70 * MIB), located("big.aa", 70 * MIB)]);
+    Ok(())
 }
 
 fn located(name: &str, size: u64) -> FileCall {

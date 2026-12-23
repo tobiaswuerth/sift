@@ -25,7 +25,7 @@ db348693d3336fecec4ea2c483cc55ab tests/suite/hangup.rs::cycle
 6fb8b9fe7b1f912adb1c775120e05b2c tests/suite/hangup.rs::rounds
 881fc7c17c302736a79beccc92a805d2 tests/suite/link.rs::Nameless::connect
 41eed0700296c443cae23ce5754b3327 tests/suite/link.rs::Nameless::places
-f02d3ab6d4de938e0e782d9e114f76e1 tests/suite/link.rs::a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker
+573f98ff3e1b5ec159c50f986a338edd tests/suite/link.rs::a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker
 d8d846354dece0ad70eb0e1513e8d81f tests/suite/link.rs::a_call_not_answered_within_the_patience_ends_the_worker_and_says_so
 50d1cc3979a33d175bdbc9f6f7957197 tests/suite/link.rs::a_clean_pair_drop_tells_the_worker_bye
 f1a2a9a199053fa537c65baf7c494fac tests/suite/link.rs::a_damaged_answer_breaks_the_link_and_says_what_was_wrong
@@ -122,4 +122,4 @@ d572fc916da03ecf28a75cb15ac01d15 tests/suite/written.rs::Written::flushed
 cd96ab739b1b6bb6e2d92126b88ca6a9 tests/suite/written.rs::Written::held
 68fcb4f7174ecb92c04d6ea680db9373 tests/suite/written.rs::Written::holding
 99e88303f30bd27aa3e7e2a415b3aaac tests/suite/written.rs::Written::release
-ff89d1e81abe7b6023ccb7d6e02b688e tests/suite/written.rs::called
+1e46e03cb5cc495109af1bf8a51c0afa tests/suite/written.rs::called

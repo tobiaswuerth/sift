@@ -8,10 +8,11 @@ pub use sift_convert::Converter;
 pub use sift_proto::block::Piece;
 pub use sift_proto::readout::{Body, Readout};
 
-use sift_convert::{Allotment, ConvertFault, ConverterKind};
+use sift_convert::{Allotment, ConvertFault, ConverterKind, TurnEnd, Unfolding, finish};
 use sift_core::held::locked;
 use sift_core::text::Kind;
-use sift_proto::message::SkippedFile;
+use sift_proto::inside::InnerPlace;
+use sift_proto::message::Sent;
 
 use crate::latch::Latch;
 
@@ -64,19 +65,10 @@ impl Converter for FilingConverter {
         self.fake.allotment()
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
-        self.fake.convert(name, bytes, skipped)
-    }
-
-    fn convert_file(
-        &self,
-        name: &str,
-        file: &Path,
-        size: u64,
-        skipped: &[SkippedFile],
-    ) -> Result<Vec<Readout>, ConvertFault> {
-        locked(&self.located).push(FileCall { name: name.to_owned(), path: file.to_path_buf(), size });
-        self.fake.convert(name, Vec::new(), skipped)
+    fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+        let Sent::Path { path, size } = sent else { return self.fake.convert(name, sent, unfolding) };
+        locked(&self.located).push(FileCall { name: name.to_owned(), path: PathBuf::from(path), size: *size });
+        self.fake.convert(name, &Sent::Bytes(Vec::new()), unfolding)
     }
 }
 
@@ -88,6 +80,7 @@ struct FakeState {
     gate: Option<std::sync::Arc<Latch>>,
     scripted: BTreeMap<String, Vec<Readout>>,
     stops: BTreeMap<String, ConvertFault>,
+    turn: Option<usize>,
 }
 
 pub struct ConverterFake {
@@ -133,24 +126,76 @@ pub fn pass(fake: &ConverterFake, path: &str) {
     locked(&fake.kept).stops.remove(path);
 }
 
-fn gone_through(kept: &FakeState, name: &str, skipped: &[SkippedFile]) -> Option<Result<Vec<Readout>, ConvertFault>> {
-    let read = |readout: &Readout| {
-        if let Some(file) = skipped.iter().find(|file| file.path == readout.name) {
-            return Ok(Readout { fields: Vec::new(), body: Body::Refused(file.reason.clone()), ..readout.clone() });
-        }
-        kept.stops.get(&readout.name).map_or_else(
-            || Ok(readout.clone()),
-            |fault| {
-                let (path, fault) = (readout.name.clone(), Box::new(fault.clone()));
-                Err(ConvertFault::Inside { path, others: skipped.len(), fault })
-            },
-        )
-    };
-    kept.scripted.get(name).map(|readouts| readouts.iter().map(read).collect())
+pub fn read_whole(converter: &dyn Converter, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+    let mut unfolding = Unfolding::default();
+    converter.convert(name, &Sent::Bytes(bytes), &mut unfolding)?;
+    Ok(readouts_of(unfolding))
 }
 
-fn spoken(bytes: &[u8]) -> Vec<Readout> {
-    let text = String::from_utf8_lossy(bytes).into_owned();
+pub fn read_file(converter: &dyn Converter, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
+    let mut unfolding = Unfolding::default();
+    let sent = Sent::Path { path: file.to_string_lossy().into_owned(), size };
+    converter.convert(name, &sent, &mut unfolding)?;
+    Ok(readouts_of(unfolding))
+}
+
+#[must_use]
+pub fn readouts_of(mut unfolding: Unfolding) -> Vec<Readout> {
+    let inner = unfolding.inner();
+    unfolding.own().into_iter().chain(inner).collect()
+}
+
+pub fn turn_after(fake: &ConverterFake, files: usize) {
+    locked(&fake.kept).turn = Some(files);
+}
+
+fn gone_through(kept: &FakeState, name: &str, unfolding: &mut Unfolding) -> Option<Result<TurnEnd, ConvertFault>> {
+    let mut readouts = kept.scripted.get(name)?.iter();
+    let whole = InnerPlace::default();
+    let own = readouts.next().filter(|_| !whole.encloses(&unfolding.terms().after)).cloned();
+    Some(own.map_or(Ok(()), |own| unfolding.hold(whole, own)).and_then(|()| read_inside(kept, readouts, unfolding)))
+}
+
+fn read_inside<'a>(
+    kept: &FakeState,
+    readouts: impl Iterator<Item = &'a Readout>,
+    unfolding: &mut Unfolding,
+) -> Result<TurnEnd, ConvertFault> {
+    let mut left = kept.turn.unwrap_or(usize::MAX);
+    for (step, readout) in (1..).zip(readouts) {
+        let place = InnerPlace::default().inner(step);
+        if place.done_by(&unfolding.terms().after) || is_off(kept, &readout.name, &unfolding.terms().unread) {
+            continue;
+        }
+        unfolding.enters(readout.name.clone(), place.clone());
+        if left == 0 && unfolding.pauses() {
+            return Ok(TurnEnd::Paused);
+        }
+        if let Some(fault) = kept.stops.get(&readout.name) {
+            return Err(unfolding.stopped(fault.clone()));
+        }
+        unfolding.hold(place, readout.clone())?;
+        unfolding.enters(String::new(), InnerPlace::default());
+        left = left.saturating_sub(1);
+    }
+    finish(unfolding, Vec::new()).map(|()| TurnEnd::Read)
+}
+
+fn is_off(kept: &FakeState, name: &str, unread: &[String]) -> bool {
+    let holders = name.match_indices('/').filter_map(|(at, _)| name.get(..at));
+    holders.chain([name]).filter_map(|path| kind_of(kept, path)).any(|kind| unread.contains(&kind.name))
+}
+
+fn kind_of(kept: &FakeState, name: &str) -> Option<ConverterKind> {
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
+    kept.kinds.get(&extension).cloned()
+}
+
+fn spoken(sent: &Sent) -> Vec<Readout> {
+    let text = match sent {
+        Sent::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+        Sent::Path { path, .. } => path.clone(),
+    };
     Readout::whole(vec![Piece { kind: Kind::Paragraph, text, place: None, marked: false }])
 }
 
@@ -165,6 +210,7 @@ impl ConverterFake {
             gate: None,
             scripted: BTreeMap::new(),
             stops: BTreeMap::new(),
+            turn: None,
         };
         Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
     }
@@ -217,15 +263,14 @@ fn fault_of(trouble: Trouble, patience: Duration) -> ConvertFault {
 
 impl Converter for ConverterFake {
     fn kind(&self, name: &str) -> Option<ConverterKind> {
-        let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
-        locked(&self.kept).kinds.get(&extension).cloned()
+        kind_of(&locked(&self.kept), name)
     }
 
     fn allotment(&self) -> Allotment {
         locked(&self.kept).allotment
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
         let (trouble, gate, calls) = {
             let mut kept = locked(&self.kept);
             kept.calls.push(name.to_owned());
@@ -235,24 +280,21 @@ impl Converter for ConverterFake {
             self.entered.release();
             gate.closed_after(HANG);
         }
-        let spoken = || Ok(spoken(&bytes));
-        let healed = match &trouble {
+        let sound = match &trouble {
+            Trouble::None => true,
             Trouble::Overtaken(most) => calls > *most,
             Trouble::EndsOnce => self.once.swap(true, Ordering::SeqCst),
-            Trouble::None
-            | Trouble::Fails(_)
+            Trouble::Fails(_)
             | Trouble::Hangs
             | Trouble::Dies
             | Trouble::Missing
             | Trouble::Garbage
             | Trouble::Gigabyte => false,
         };
-        if healed {
-            return spoken();
+        if !sound {
+            return Err(fault_of(trouble, self.allotment().patience));
         }
-        if trouble == Trouble::None {
-            return gone_through(&locked(&self.kept), name, skipped).unwrap_or_else(spoken);
-        }
-        Err(fault_of(trouble, self.allotment().patience))
+        let read = gone_through(&locked(&self.kept), name, unfolding);
+        read.unwrap_or_else(|| finish(unfolding, spoken(sent)).map(|()| TurnEnd::Read))
     }
 }

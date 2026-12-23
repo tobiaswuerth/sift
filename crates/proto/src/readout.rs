@@ -107,10 +107,19 @@ fn sendable(readouts: &[Readout]) -> bool {
 pub fn write_readouts(writer: &mut Writer, readouts: &[Readout]) {
     writer.number(wide(readouts.len()));
     for readout in readouts {
-        writer.text(&readout.name);
-        write_content(writer, readout);
-        write_to_read(writer, &readout.to_read);
+        write_part(writer, readout);
     }
+}
+
+pub(crate) fn write_part(writer: &mut Writer, readout: &Readout) {
+    writer.text(&readout.name);
+    write_content(writer, readout);
+    write_to_read(writer, &readout.to_read);
+}
+
+pub(crate) fn read_part(reader: &mut Reader<'_>) -> Result<Readout, Damaged> {
+    let readout = read_readout(reader)?;
+    if Totals::default().takes(&readout) { Ok(readout) } else { Err(Damaged) }
 }
 
 pub fn write_content(writer: &mut Writer, readout: &Readout) {

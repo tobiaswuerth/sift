@@ -272,6 +272,7 @@ impl Draining<'_> {
             losses: u64::try_from(damaged.len()).unwrap_or(u64::MAX),
             dropped: ended.dropped,
             dropped_fields: ended.dropped_fields.clone(),
+            long_files: ended.long_files.clone(),
             stages: self.chain.report(),
             waiting: locked(&self.run.waited).clone(),
             elapsed: self.run.collection.clock().now().since(self.started),

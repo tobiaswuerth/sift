@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
-use sift_proto::message::SkippedFile;
-use sift_proto::readout::Readout;
+use sift_proto::message::Sent;
 
 use crate::fault::ConvertFault;
 use crate::kind;
-use crate::role::{Allotment, Converter, ConverterKind};
+use crate::role::{Allotment, Converter, ConverterKind, TurnEnd};
+use crate::unfolding::Unfolding;
 use crate::worker::Process;
 
 pub const MEMORY_CAP: u64 = 512 << 20;
@@ -65,13 +65,6 @@ impl Converters {
 
     fn active(&self) -> Result<Arc<dyn Converter>, ConvertFault> {
         let mut slot = locked(&self.kept);
-        let broken = slot.worker.as_ref().is_some_and(|worker| worker.broken().is_some());
-        if broken {
-            let old = slot.worker.take();
-            drop(slot);
-            drop(old);
-            slot = locked(&self.kept);
-        }
         if let Some(worker) = &slot.worker {
             let held = Arc::clone(worker);
             slot.used = self.clock.now();
@@ -92,11 +85,11 @@ impl Converters {
 
     fn passed(
         &self,
-        ask: impl FnOnce(&dyn Converter) -> Result<Vec<Readout>, ConvertFault>,
-    ) -> Result<Vec<Readout>, ConvertFault> {
+        ask: impl FnOnce(&dyn Converter) -> Result<TurnEnd, ConvertFault>,
+    ) -> Result<TurnEnd, ConvertFault> {
         let worker = self.active()?;
         let outcome = ask(worker.as_ref());
-        if outcome.as_ref().is_err_and(ConvertFault::ends_worker) {
+        if outcome.as_ref().is_err_and(ConvertFault::ends_worker) || worker.broken().is_some() {
             self.retire(&worker);
         }
         outcome
@@ -112,17 +105,7 @@ impl Converter for Converters {
         self.allotment
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
-        self.passed(|worker| worker.convert(name, bytes, skipped))
-    }
-
-    fn convert_file(
-        &self,
-        name: &str,
-        file: &Path,
-        size: u64,
-        skipped: &[SkippedFile],
-    ) -> Result<Vec<Readout>, ConvertFault> {
-        self.passed(|worker| worker.convert_file(name, file, size, skipped))
+    fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+        self.passed(|worker| worker.convert(name, sent, unfolding))
     }
 }

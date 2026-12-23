@@ -237,6 +237,7 @@ crate::reply::Synced.encoded field u64
 crate::reply::Synced.failed field Vec < Skipped >
 crate::reply::Synced.failures field u64
 crate::reply::Synced.fault field Option < String >
+crate::reply::Synced.long_files field Vec < LongFile >
 crate::reply::Synced.losses field u64
 crate::reply::Synced.lost field Vec < Loss >
 crate::reply::Synced.name field String

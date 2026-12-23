@@ -4,9 +4,9 @@ use sift_engine::reply::{SyncPhase, Synced};
 use sift_sched::chain::{StageReport, Tally};
 use sift_sync::WORD_STAGES;
 use sift_sync::encode::MEANING_STAGES;
-use sift_sync::report::{Dropped, Loss, Skipped};
+use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
-use crate::wire::bodies::{DroppedBody, LostBody, SkippedBody, StageBody, SyncReportBody};
+use crate::wire::bodies::{DroppedBody, LongFileBody, LostBody, SkippedBody, StageBody, SyncReportBody};
 use crate::wire::phases::{phase, said};
 
 const SAID_FAILED: &str = "failed";
@@ -36,6 +36,7 @@ pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
     let lost = synced.lost.iter().map(|each| LostBody { path: each.path.clone(), reason: each.reason.clone() });
     let dropped =
         synced.dropped_fields.iter().map(|each| DroppedBody { path: each.path.clone(), field: each.field.clone() });
+    let long = synced.long_files.iter().map(|each| LongFileBody { path: each.path.clone(), turns: each.turns });
     SyncReportBody {
         name: synced.name.clone(),
         state: state_of(synced).to_owned(),
@@ -56,6 +57,7 @@ pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
         losses: synced.losses,
         dropped: synced.dropped,
         dropped_fields: dropped.collect(),
+        long_files: long.collect(),
         fault: synced.fault.clone(),
         note: synced.note.clone(),
         elapsed_ms: synced.elapsed_ms,
@@ -88,6 +90,7 @@ pub(crate) fn synced(body: SyncReportBody) -> Synced {
             .into_iter()
             .map(|each| Dropped { path: each.path, field: each.field })
             .collect(),
+        long_files: body.long_files.into_iter().map(|each| LongFile { path: each.path, turns: each.turns }).collect(),
         fault: body.fault,
         note: body.note,
         elapsed_ms: body.elapsed_ms,

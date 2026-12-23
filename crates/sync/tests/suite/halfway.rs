@@ -1,12 +1,11 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use sift_convert::{Allotment, ConvertFault, Converter, ConverterKind};
+use sift_convert::{Allotment, ConvertFault, Converter, ConverterKind, TurnEnd, Unfolding};
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
-use sift_proto::message::SkippedFile;
+use sift_proto::message::Sent;
 use sift_proto::readout::Readout;
 use sift_sched::pool::Pool;
 use sift_store::catalog::Entry;
@@ -32,11 +31,11 @@ const LIMIT: Duration = Duration::from_secs(4);
 const ROUNDS: u64 = 5;
 
 pub(crate) struct Halting {
-    fake: Arc<ConverterFake>,
-    halt: Box<dyn Fn(&str) + Send + Sync>,
+    pub(crate) fake: Arc<ConverterFake>,
+    pub(crate) halt: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-fn holds(collection: &Collection, path: &str) -> bool {
+pub(crate) fn holds(collection: &Collection, path: &str) -> bool {
     collection.snapshot().catalog().get(collection.working(), path).is_ok_and(|entry| entry.is_some())
 }
 
@@ -46,7 +45,7 @@ fn until_in_time(met: impl Fn() -> bool) {
     until(|| met() || deadline.passed(&clock));
 }
 
-fn listed_in_time(collection: &Collection, file: &str) {
+pub(crate) fn listed_in_time(collection: &Collection, file: &str) {
     until_in_time(|| holds(collection, file));
 }
 
@@ -59,19 +58,9 @@ impl Converter for Halting {
         self.fake.kind(name)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
         (self.halt)(name);
-        self.fake.convert(name, bytes, skipped)
-    }
-
-    fn convert_file(
-        &self,
-        name: &str,
-        _file: &Path,
-        _size: u64,
-        skipped: &[SkippedFile],
-    ) -> Result<Vec<Readout>, ConvertFault> {
-        self.fake.convert(name, Vec::new(), skipped)
+        self.fake.convert(name, sent, unfolding)
     }
 }
 
@@ -171,7 +160,7 @@ fn the_documents_of_a_file_that_is_refused_now_are_gone_though_the_sync_was_brok
     assert_gone(vec![refused("", "the archive is damaged")])
 }
 
-fn documents(kit: &Kit) -> Result<Vec<Entry>, Failure> {
+pub(crate) fn documents(kit: &Kit) -> Result<Vec<Entry>, Failure> {
     let mut held = Vec::new();
     kit.collection.snapshot().catalog().scan(kit.collection.working(), "", &mut |entry| {
         held.push(entry);

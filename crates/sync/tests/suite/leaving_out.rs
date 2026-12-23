@@ -5,6 +5,7 @@ use sift_convert::{Allotment, ConvertFault};
 use sift_proto::readout::Readout;
 use sift_store::catalog::{State, Trial};
 use sift_store::manifest::Conversion;
+use sift_sync::report::Skipped;
 use sift_testkit::converter::{ConverterFake, Trouble, allot, pass, stop_on};
 use sift_testkit::kit::Kit;
 
@@ -75,15 +76,25 @@ fn eight_files_that_stop_the_worker_are_left_out_and_the_rest_is_found() -> Test
 }
 
 #[test]
-fn a_ninth_file_that_stops_the_worker_costs_the_whole_file_until_a_limit_is_raised() -> Tested {
+fn a_ninth_file_that_stops_the_worker_ends_the_reading_there_until_a_limit_is_raised() -> Tested {
     let names = stopping(MOST_LEFT_OUT + 1);
-    let (fake, kit) = packed(many(MOST_LEFT_OUT + 1), &all_ended(&names))?;
+    let mut held = many(MOST_LEFT_OUT + 1);
+    held.insert(1, inner("first", "basalt first"));
+    let (fake, kit) = packed(held, &all_ended(&names))?;
     let reason = format!(
         "holds `8`, which stops the convert worker as 8 other files in it did, and no more are left out ({ENDED}): \
          unpack it"
     );
-    assert_eq!(kit.sync()?.failed, [skipped("pack.aa", &reason)]);
+    let left_out = names.iter().take(MOST_LEFT_OUT).map(|name| skipped(&format!("pack.aa#{name}"), ENDED));
+    let expected: Vec<Skipped> = std::iter::once(skipped("pack.aa", &reason)).chain(left_out).collect();
+    assert_eq!(kit.sync()?.failed, expected);
     assert_eq!((fake.calls().len(), kit.found("marble")?.len()), (9, 0));
+    assert_eq!((kit.found("granite")?.len(), kit.found("basalt")?.len()), (1, 1));
+    let again = kit.sync()?;
+    assert_eq!(
+        (again.failed, fake.calls().len()),
+        (vec![skipped("pack.aa", &format!("{reason}; 9 refusals in this file"))], 9)
+    );
     allot(&fake, Allotment { memory: USUAL.memory * 2, ..USUAL });
     for name in &names {
         pass(&fake, name);

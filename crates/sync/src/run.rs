@@ -22,7 +22,7 @@ use crate::merge::Fold;
 use crate::pass::{Footing, Pass};
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD, WORD_COUNT};
 use crate::promise::Promised;
-use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
+use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped};
 use crate::resting::Resting;
 use crate::source::Source;
 use crate::work::{Ready, Word, Work};
@@ -74,6 +74,7 @@ pub(crate) struct Ended {
     pub(crate) fault: Option<Failure>,
     pub(crate) dropped: u64,
     pub(crate) dropped_fields: Vec<Dropped>,
+    pub(crate) long_files: Vec<LongFile>,
 }
 
 pub(crate) struct Run {
@@ -102,6 +103,7 @@ pub(crate) struct Run {
     failed: Mutex<Failed>,
     skipped: Mutex<BTreeSet<Skipped>>,
     dropped_fields: Mutex<DroppedFields>,
+    long_files: Mutex<BTreeMap<String, u64>>,
     fault: Mutex<Option<Failure>>,
     pub(crate) waited: Mutex<Option<Shortfall>>,
     _writing: Writing,
@@ -144,6 +146,7 @@ impl Run {
             failed: Mutex::default(),
             skipped: Mutex::default(),
             dropped_fields: Mutex::default(),
+            long_files: Mutex::default(),
             fault: Mutex::default(),
             waited: Mutex::default(),
             _writing: writing,
@@ -215,6 +218,7 @@ impl Run {
             fault: locked(&self.fault).take(),
             dropped: count,
             dropped_fields: listed(&firsts),
+            long_files: long_files(self),
         }
     }
 }
@@ -229,11 +233,24 @@ pub(crate) fn viewed(run: &Run) -> Ended {
         fault: locked(&run.fault).clone(),
         dropped: count,
         dropped_fields: listed(&firsts),
+        long_files: long_files(run),
     }
 }
 
 fn listed(firsts: &BTreeMap<String, FirstDropped>) -> Vec<Dropped> {
     firsts.iter().map(|(path, held)| Dropped { path: path.clone(), field: held.field.clone() }).collect()
+}
+
+fn long_files(run: &Run) -> Vec<LongFile> {
+    locked(&run.long_files).iter().map(|(path, turns)| LongFile { path: path.clone(), turns: *turns }).collect()
+}
+
+pub(crate) fn note_turns(run: &Run, path: &str, turns: u64) {
+    let mut long = locked(&run.long_files);
+    long.insert(path.to_owned(), turns);
+    if long.len() > MOST_NAMED {
+        long.pop_last();
+    }
 }
 
 pub(crate) fn ask_work(run: &Run) {

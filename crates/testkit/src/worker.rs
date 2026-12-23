@@ -136,6 +136,7 @@ impl Responder<'_> {
             | Message::Refused { .. }
             | Message::Convert { .. }
             | Message::Reading { .. }
+            | Message::Part { .. }
             | Message::Readouts { .. }
             | Message::Draw { .. }
             | Message::Drawn { .. }

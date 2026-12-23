@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
 use sift_sync::merge::merges;
-use sift_testkit::converter::{ConverterFake, nest};
+use sift_testkit::converter::{ConverterFake, nest, turn_after};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -130,12 +130,14 @@ fn after_any_changes_and_kills_a_store_holds_what_a_fresh_sync_of_the_folder_hol
         let (fake, mut kit) = rig()?;
         let seeded = Seeded::new(seed);
         let mut world = World { seeded, fake, now: BTreeMap::new(), before: BTreeMap::new() };
-        for round in 0..ROUNDS {
+        for (round, files_a_turn) in (0..ROUNDS).zip((1..=3).cycle()) {
+            turn_after(&world.fake, files_a_turn);
             world.change(&kit);
             kit = broken_off(&mut world, kit)?;
             kit.synced(Duration::ZERO)?;
             merges(&kit.collection)?;
             let fresh = reopened(&kit, &Arc::new(Memory::from(Arc::clone(&kit.clock))))?;
+            turn_after(&world.fake, PATHS.len());
             fresh.sync()?;
             assert_eq!(standing(&kit)?, standing(&fresh)?, "seed {seed}, round {round}");
         }

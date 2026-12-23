@@ -6,13 +6,15 @@ use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::markup::titled;
 use sift_core::num::wide;
+use sift_proto::message::Sent;
 use sift_sched::chain::{By, Emit, Spec, Step};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
 use crate::addresses::Owner;
+use crate::attempts::LongRead;
 use crate::convert::{Format, drafted, format};
-use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging, refuse};
+use crate::converting::{Lodging, TAKEN, convert, escaped, lodging, read_text, refuse};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
 use crate::gaps::{Cause, Gap};
@@ -22,7 +24,7 @@ use crate::seal::{gather, index};
 use crate::source::Listed;
 use crate::standing::{Sort, Unchanged, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
-use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
+use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
 const HASH_STEP: u64 = 16 << 20;
@@ -68,8 +70,8 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
         Word::Listed { folder, files } => compare(run, &folder, files, emit),
         Word::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
         Word::Read(fetch) => read_whole(run, fetch, emit),
-        Word::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
-        Word::File { fetch, content, file } => convert_file(run, &fetch, content, &file, emit),
+        Word::Text { fetch, content, bytes } => read_text(run, fetch, content, bytes, emit),
+        Word::Turn(converting) => convert(run, *converting, emit),
         Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
             let file = RecordFile { path: &path, owner: owner(run, &path) };
@@ -212,7 +214,9 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {
-        send(run, emit, Word::File { fetch, content, file }, 1);
+        let sent = Sent::Path { path: file.to_string_lossy().into_owned(), size: fetch.stamp.size };
+        let converting = Converting { fetch, content, sent, read: LongRead::default() };
+        send(run, emit, Word::Turn(Box::new(converting)), 1);
     } else {
         run.note(held(fetch.path, fetch.stamp, content));
     }

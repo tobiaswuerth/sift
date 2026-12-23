@@ -1,6 +1,7 @@
 use std::net::{TcpListener, TcpStream};
 
 use sift_core::hash::ContentHash;
+use sift_proto::inside::ReadTerms;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
@@ -49,7 +50,12 @@ fn a_fake_worker_refuses_convert_and_blocks_messages() -> Tested {
     let call = Ticket { id: 5, urgent: false, budget_ms: 1000 };
     let converted = asked(
         &mut stream,
-        &Message::Convert { call, name: "a.log".to_owned(), sent: Sent::Bytes(Vec::new()), skipped: Vec::new() },
+        &Message::Convert {
+            call,
+            name: "a.log".to_owned(),
+            sent: Sent::Bytes(Vec::new()),
+            terms: ReadTerms::default(),
+        },
     )?;
     assert!(
         matches!(converted, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),

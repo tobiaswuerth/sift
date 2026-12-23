@@ -1,10 +1,12 @@
 use std::io::{self, Read, Write};
 use std::ops::ControlFlow;
 use std::path::Path;
+use std::slice::from_ref;
 
-use sift_proto::message::{Message, Sent, SkippedFile};
+use sift_proto::inside::ReadTerms;
+use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
-use sift_proto::readout::{Readout, sound};
+use sift_proto::readout::{Body, Readout, sound};
 use sift_proto::stream::{receive, send};
 
 use crate::blocks::OVERSIZE;
@@ -12,9 +14,10 @@ use crate::drawing::GivePage;
 use crate::fault::{ConvertFault, brief, guarded};
 use crate::input::Input;
 use crate::kind::Drawable;
-use crate::nested::{self, Paged, Tour};
+use crate::nested::{self, Paged};
 use crate::pdf::PdfLibrary;
 use crate::picture;
+use crate::tour::{Tour, bare};
 
 const UNREAD: &str = "only convert and draw are answered";
 
@@ -33,7 +36,7 @@ struct ReadCall {
     id: u64,
     name: String,
     sent: Sent,
-    skipped: Vec<SkippedFile>,
+    terms: ReadTerms,
 }
 
 struct DrawCall {
@@ -88,8 +91,8 @@ pub fn serve_with(from: &mut dyn Read, to: &mut dyn Write, pdf: &mut PdfLibrary)
 pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Readers) -> io::Result<()> {
     while let Some(message) = receive(from)? {
         match message {
-            Message::Convert { call, name, sent, skipped } => {
-                read(to, readers, &ReadCall { id: call.id, name, sent, skipped })?;
+            Message::Convert { call, name, sent, terms } => {
+                read(to, readers, &ReadCall { id: call.id, name, sent, terms })?;
             }
             Message::Draw { call, name, sent, wanted } => {
                 draw(to, readers, &DrawCall { id: call.id, name, sent, wanted })?;
@@ -104,6 +107,7 @@ pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Reade
             | Message::Failed { .. }
             | Message::Refused { .. }
             | Message::Reading { .. }
+            | Message::Part { .. }
             | Message::Readouts { .. }
             | Message::Drawn { .. }
             | Message::Undrawn { .. } => {
@@ -115,14 +119,14 @@ pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Reade
 }
 
 fn read(to: &mut dyn Write, readers: &mut dyn Readers, asked: &ReadCall) -> io::Result<()> {
-    let ReadCall { id, name, sent, skipped } = asked;
+    let ReadCall { id, name, sent, terms } = asked;
     let mut told = Ok(());
-    let mut tell = |path: &str| {
+    let mut tell = |message: Message| {
         if told.is_ok() {
-            told = send(to, &Message::Reading { id: *id, path: path.to_owned() });
+            told = send(to, &bounded(message));
         }
     };
-    let read = guarded(|| readers.read(name, sent, Tour { skipped, tell: &mut tell }));
+    let read = guarded(|| readers.read(name, sent, Tour { id: *id, terms, tell: &mut tell }));
     told?;
     send(to, &answered(*id, read))
 }
@@ -144,6 +148,16 @@ fn draw(to: &mut dyn Write, readers: &mut dyn Readers, asked: &DrawCall) -> io::
         Ok(()) => Ok(()),
         Err(fault) => send(to, &Message::Failed { id: *id, reason: fault.to_string() }),
     }
+}
+
+fn bounded(message: Message) -> Message {
+    if let Message::Part { id, place, readout } = &message
+        && !sound(from_ref(readout))
+    {
+        let refused = bare(&readout.name, Body::Refused(OVERSIZE.to_owned()));
+        return Message::Part { id: *id, place: place.clone(), readout: refused };
+    }
+    message
 }
 
 fn answered(id: u64, read: Result<Vec<Readout>, ConvertFault>) -> Message {

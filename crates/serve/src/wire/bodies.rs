@@ -154,11 +154,20 @@ pub(crate) struct SyncReportBody {
     pub(crate) dropped: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) dropped_fields: Vec<DroppedBody>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) long_files: Vec<LongFileBody>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
     pub(crate) elapsed_ms: u64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct LongFileBody {
+    pub(crate) path: String,
+    pub(crate) turns: u64,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

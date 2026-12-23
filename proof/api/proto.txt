@@ -10,10 +10,19 @@ crate::block::Piece.text field String
 crate::block::fits fn fits (blocks : & [Piece]) -> bool
 crate::block::read_blocks fn read_blocks (reader : & mut Reader < '_ >) -> Result < Vec < Piece > , Damaged >
 crate::block::write_blocks fn write_blocks (writer : & mut Writer , blocks : & [Piece])
+crate::inside mod
+crate::inside::InnerPlace struct
+crate::inside::InnerPlace::depth const fn depth (& self) -> usize
+crate::inside::InnerPlace::done_by fn done_by (& self , after : & Self) -> bool
+crate::inside::InnerPlace::encloses fn encloses (& self , other : & Self) -> bool
+crate::inside::InnerPlace::inner fn inner (& self , step : u32) -> Self
+crate::inside::ReadTerms struct
+crate::inside::ReadTerms.after field InnerPlace
+crate::inside::ReadTerms.unread field Vec < String >
 crate::message mod
-crate::message use crate :: sent :: { MOST_SKIPPED , Sent , SkippedFile }
+crate::message use crate :: sent :: Sent
 crate::message::MOST_TIMING_SHAPES const usize
-crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent , skipped : Vec < SkippedFile > }, Reading { id : u64 , path : String }, Readouts { id : u64 , readouts : Vec < Readout > }, Draw { call : Ticket , name : String , sent : Sent , wanted : PagesWanted }, Drawn { id : u64 , page : DrawnPage }, Undrawn { id : u64 , number : u32 , reason : String }, Bye}
+crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent , terms : ReadTerms }, Reading { id : u64 , path : String , place : InnerPlace }, Part { id : u64 , place : InnerPlace , readout : Readout }, Readouts { id : u64 , readouts : Vec < Readout > }, Draw { call : Ticket , name : String , sent : Sent , wanted : PagesWanted }, Drawn { id : u64 , page : DrawnPage }, Undrawn { id : u64 , number : u32 , reason : String }, Bye}
 crate::message::Message::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::message::Message::encode fn encode (& self) -> Vec < u8 >
 crate::message::Model struct
@@ -79,11 +88,7 @@ crate::readout::read_readouts fn read_readouts (reader : & mut Reader < '_ >) ->
 crate::readout::sound fn sound (readouts : & [Readout]) -> bool
 crate::readout::write_content fn write_content (writer : & mut Writer , readout : & Readout)
 crate::readout::write_readouts fn write_readouts (writer : & mut Writer , readouts : & [Readout])
-crate::sent::MOST_SKIPPED const u64
 crate::sent::Sent enum {Bytes (Vec < u8 >), Path { path : String , size : u64 }}
-crate::sent::SkippedFile struct
-crate::sent::SkippedFile.path field String
-crate::sent::SkippedFile.reason field String
 crate::stream mod
 crate::stream use crate :: block :: MOST_MESSAGE
 crate::stream::frame fn frame (to : & mut dyn Write , message : & Message) -> io :: Result < () >

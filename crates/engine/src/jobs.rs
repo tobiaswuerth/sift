@@ -349,4 +349,5 @@ fn count(synced: &mut Synced, report: &Report) {
     synced.losses = report.losses;
     synced.dropped = report.dropped;
     synced.dropped_fields.clone_from(&report.dropped_fields);
+    synced.long_files.clone_from(&report.long_files);
 }
