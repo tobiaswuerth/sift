@@ -75,7 +75,7 @@ fn a_content_whose_conversion_failed_is_not_claimed_again_and_keeps_its_reason()
     assert!(claims.take(&content, || Ok(false))?);
     let converter = Conversion { name: "alpha".to_owned(), version: 1 };
     let trial = Some(Trial { converter, memory: Some(9), millis: None });
-    let mishap = Mishap { reason: "this file was refused".to_owned(), trial };
+    let mishap = Mishap { reason: "this file was refused".to_owned(), trial, passing: false };
     claims.fail(&content, mishap.clone());
     assert_eq!(claims.of(&content), Claimed::Failed(mishap));
     assert!(!claims.take(&content, || Ok(false))?);

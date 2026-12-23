@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_encode::Encoder;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
@@ -24,10 +23,11 @@ const GARAGE: &str = "the car stands in the garage";
 const UNMEANT: &str = "kit/garage.md:1-1";
 const MEANT: &str = "kit/lot.md:1-1";
 
-pub(crate) fn row_of(kit: &Kit, text: &str) -> Result<usize, Box<dyn std::error::Error>> {
+pub(crate) fn row_of(kit: &Kit, path: &str) -> Result<usize, Box<dyn std::error::Error>> {
     let (io, snapshot) = (kit.collection.bulk(), kit.collection.snapshot());
     let [part] = snapshot.parts() else { return Err("one segment alone".into()) };
-    let content = part.opened.texts.hashes().find(io, ContentHash::of(text.as_bytes()).bytes())?;
+    let entry = snapshot.catalog().get(io, path)?.ok_or("its entry")?;
+    let content = part.opened.texts.hashes().find(io, entry.state.content().ok_or("its content")?.bytes())?;
     let mut rows = 0..part.opened.rows.count();
     let own = rows.find(|row| part.opened.rows.span(io, *row).ok().flatten().map(|span| span.content) == content);
     Ok(at(own.ok_or("its row")?))
@@ -53,7 +53,7 @@ fn by_cluster(filed: &Plain<'_>, codes: &[u8]) -> Result<Imprint, Failure> {
 }
 
 fn blanked(kit: &Kit, write: fn(&Plain<'_>, &[u8]) -> Result<Imprint, Failure>) -> Tested {
-    let row = row_of(kit, GARAGE)?;
+    let row = row_of(kit, "garage.md")?;
     refiled(kit, |filed| {
         let mut codes = filed.codes.clone();
         codes.chunks_mut(at(filed.span.width)).skip(row).take(1).for_each(|code| code.fill(0));

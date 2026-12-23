@@ -8,16 +8,16 @@ use sift_core::num::at;
 use sift_core::rows::RowSet;
 use sift_index::lex::RULES;
 use sift_index::snapshot::Snapshot;
-use sift_store::catalog::{Catalog, Entry, Stamp, State};
+use sift_store::catalog::{Catalog, Entry, State};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
-use crate::claims::{Claimed, Mishap};
+use crate::claims::Claimed;
 use crate::run::{Run, file_of, of_record};
-use crate::standing::{Settled, UNSETTLED, settled, unsettled};
+use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
@@ -78,17 +78,14 @@ enum Entered {
     Later(Entry),
 }
 
-fn entered(run: &Run, entry: Entry, fresh: &HashSet<ContentHash>) -> Entered {
+fn entered(run: &Run, entry: Entry, fresh: &HashSet<ContentHash>) -> Option<Entered> {
     let Some(content) = entry.state.content().filter(|content| !fresh.contains(*content)) else {
-        return Entered::Now(entry);
+        return Some(Entered::Now(entry));
     };
     match (run.claims.of(content), entry.state.stamp()) {
-        (Claimed::Pending, _) => Entered::Later(entry),
-        (Claimed::Failed(Mishap { reason, trial }), Some(Stamp { size, changed })) => {
-            run.fail(entry.path.clone(), reason.clone());
-            Entered::Now(Entry { path: entry.path, state: State::Failed { size, changed, reason, trial } })
-        }
-        (Claimed::Never | Claimed::Failed(_), _) => Entered::Now(entry),
+        (Claimed::Pending, _) => Some(Entered::Later(entry)),
+        (Claimed::Failed(mishap), Some(stamp)) => failed(run, entry.path, stamp, mishap).map(Entered::Now),
+        (Claimed::Never | Claimed::Failed(_), _) => Some(Entered::Now(entry)),
     }
 }
 
@@ -112,9 +109,11 @@ impl<'a> Publishing<'a> {
                 entries.push(file);
                 entries.extend(refused);
             }
-            entries.extend(run.unseen()?);
         }
-        let entered: Vec<Entered> = entries.into_iter().map(|entry| entered(run, entry, &fresh)).collect();
+        let mut entered: Vec<Entered> = entries.into_iter().filter_map(|entry| entered(run, entry, &fresh)).collect();
+        if round == Round::Final {
+            entered.extend(run.unseen()?.into_iter().map(Entered::Now));
+        }
         let waiting: HashSet<String> = entered.iter().filter_map(awaited).collect();
         let mut rows = Vec::new();
         for item in entered {

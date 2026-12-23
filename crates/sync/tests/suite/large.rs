@@ -121,6 +121,19 @@ fn a_converted_file_over_64_mib_is_converted_by_its_path_with_the_listed_size() 
 }
 
 #[test]
+fn two_large_files_with_the_same_bytes_are_each_read_by_their_own_converter() -> Tested {
+    let kit = Kit::new()?;
+    let inner = Arc::new(ConverterFake::new());
+    inner.supporting("aa", "alpha", 1);
+    inner.supporting("bb", "beta", 1);
+    let fake = Arc::new(FilingConverter::new(inner));
+    let same = vec![lying("one.aa", 70 * MIB, 70 * MIB, b'z'), lying("one.bb", 70 * MIB, 70 * MIB, b'z')];
+    assert_eq!(synced(&kit, &fake, same, Reach::Local)?.added, 2);
+    assert_eq!(fake.located().len(), 2);
+    Ok(())
+}
+
+#[test]
 fn two_large_files_with_the_same_bytes_are_converted_once() -> Tested {
     let same = vec![lying("one.aa", 70 * MIB, 70 * MIB, b'z'), lying("two.aa", 70 * MIB, 70 * MIB, b'z')];
     let (report, fake, _kit) = run(same, Reach::Local)?;

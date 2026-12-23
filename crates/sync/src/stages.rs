@@ -13,7 +13,7 @@ use sift_store::failure::Failure;
 
 use crate::addresses::Owner;
 use crate::attempts::LongRead;
-use crate::convert::{Format, drafted, format};
+use crate::convert::{Format, drafted, format, native_content};
 use crate::converting::{Lodging, TAKEN, convert, escaped, lodging, read_text, refuse};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
@@ -194,9 +194,8 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     if wide(bytes.len()) > MOST_FILE {
         return read_large(run, fetch, &bytes, emit);
     }
-    let content = ContentHash::of(&bytes);
-    let kind = fetch.target.kind().cloned();
-    if kind.as_ref().is_some_and(|kind| kind.nests) || run.claim(&content, kind.as_ref()) {
+    let content = fetch.target.content(ContentHash::of(&bytes));
+    if fetch.target.nests() || run.claim(&content, fetch.target.kind()) {
         let weight = wide(bytes.len());
         send(run, emit, Word::Text { fetch, content, bytes }, weight);
     } else {
@@ -209,11 +208,11 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
         return refuse(run, &fetch, &[ConvertFault::Refused(TOO_LARGE_TEXT.to_owned())]);
     };
     let content = match hashed(run, &fetch, first) {
-        Ok(Some(content)) => content,
+        Ok(Some(bytes)) => fetch.target.content(bytes),
         Ok(None) => return refuse(run, &fetch, &[ConvertFault::Refused(FILE_CHANGED.to_owned())]),
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
-    if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {
+    if fetch.target.nests() || run.claim(&content, fetch.target.kind()) {
         let sent = Sent::Path { path: file.to_string_lossy().into_owned(), size: fetch.stamp.size };
         let converting = Converting { fetch, content, sent, read: LongRead::default() };
         send(run, emit, Word::Turn(Box::new(converting)), 1);
@@ -291,7 +290,7 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
             return refuse_line(run, path, Gap { place: number, reason, cause: Cause::Content });
         }
     };
-    let content = ContentHash::of(line);
+    let content = native_content(Format::Records, ContentHash::of(line));
     let entry = held(format!("{path}#{}", escaped(&record.id)), RECORD, content);
     let known = match lodging(run, file.owner, &entry.path) {
         Lodging::Free(known) => known,

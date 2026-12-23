@@ -13,7 +13,7 @@ use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
 use crate::attempts::LongRead;
-use crate::convert::Format;
+use crate::convert::{Format, content_as, native_content};
 use crate::merge::Fold;
 use crate::source::Listed;
 
@@ -40,6 +40,17 @@ impl FetchKind {
         match self {
             Self::Native(_) => None,
             Self::Converted { kind, .. } => Some(kind),
+        }
+    }
+
+    pub(crate) fn nests(&self) -> bool {
+        self.kind().is_some_and(|kind| kind.nests)
+    }
+
+    pub(crate) fn content(&self, bytes: ContentHash) -> ContentHash {
+        match self {
+            Self::Native(format) => native_content(*format, bytes),
+            Self::Converted { kind, .. } => content_as(&kind.name, bytes),
         }
     }
 }

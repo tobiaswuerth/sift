@@ -16,11 +16,11 @@ use sift_store::catalog::{Entry, Stamp, State};
 use crate::addresses::Owner;
 use crate::attempts::{LongRead, turned};
 use crate::claims::Mishap;
-use crate::convert::{Format, drafted_as, format, native_text};
+use crate::convert::{Format, drafted_as, format, native_content, native_text};
 use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, note_turns, of_record, owner, resend, skip};
 use crate::seal::gather;
-use crate::standing::{Settled, settled, unsettled, vanished};
+use crate::standing::{Settled, failed, settled, unsettled, vanished};
 use crate::trials::{conversion, passes, trial};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, asked, held, weight_of};
 
@@ -163,7 +163,7 @@ fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, em
     if let Some(fault) = &fault {
         cut_short(run, fetch, fault);
     }
-    let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
+    let fresh = !fetch.target.nests() || run.claim(&content, kind);
     let derived = kind.map(conversion);
     let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     let spent = trial(&fetch.target, &faults).filter(|_| !faults.is_empty());
@@ -264,20 +264,28 @@ fn summed(readout: &Readout) -> ContentHash {
     writer.number(1);
     writer.text("");
     write_content(&mut writer, readout);
-    ContentHash::of(&writer.finish())
+    let content = ContentHash::of(&writer.finish());
+    let Body::Raw(_) = readout.body else { return content };
+    format(&readout.name).map_or(content, |format| native_content(format, content))
 }
 
 fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, faults: &[ConvertFault]) {
-    let reason = faults.last().map_or_default(ToString::to_string);
-    run.claims.fail(content, Mishap { reason, trial: trial(&fetch.target, faults) });
+    if !fetch.target.nests() {
+        run.claims.fail(content, mishap(fetch, faults));
+    }
     refuse(run, fetch, faults);
 }
 
+fn mishap(fetch: &Fetch, faults: &[ConvertFault]) -> Mishap {
+    Mishap {
+        reason: faults.last().map_or_default(ToString::to_string),
+        trial: trial(&fetch.target, faults),
+        passing: faults.last().is_some_and(passes),
+    }
+}
+
 pub(crate) fn refuse(run: &Run, fetch: &Fetch, faults: &[ConvertFault]) {
-    let Stamp { size, changed } = fetch.stamp;
-    let (reason, trial) = (faults.last().map_or_default(ToString::to_string), trial(&fetch.target, faults));
-    run.fail(fetch.path.clone(), reason.clone());
-    let file = Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason, trial } };
+    let Some(file) = failed(run, fetch.path.clone(), fetch.stamp, mishap(fetch, faults)) else { return };
     let entries = vanished(run, &fetch.path).into_iter().chain(std::iter::once(file));
     locked(&run.done).entries.extend(entries);
 }
