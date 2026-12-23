@@ -1,9 +1,8 @@
 use std::cell::RefCell;
 use std::fs;
-use std::io::Read;
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::{Child, ChildStderr, ExitStatus, Stdio};
 use std::time::Duration;
 
 use serde_json::json;
@@ -14,58 +13,70 @@ use sift_testkit::wire::request;
 
 use crate::rig::{Sandbox, Tested, at, command, hits, json, led, quiet, refused, sandbox, sift, text, waited};
 
-pub(crate) struct Serving(RefCell<Child>, PathBuf);
+pub(crate) const ANY_PORT: &str = "127.0.0.1:0";
+
+pub(crate) struct Serving {
+    child: RefCell<Child>,
+    home: PathBuf,
+    pub(crate) network: String,
+    _said: BufReader<ChildStderr>,
+}
+
+struct Served {
+    serving: Serving,
+    token: String,
+    kit: Sandbox,
+}
 
 impl Serving {
     fn ended(&self) -> bool {
-        self.0.borrow_mut().try_wait().ok().flatten().is_some()
+        self.child.borrow_mut().try_wait().ok().flatten().is_some()
     }
 
     fn stopped(&self) -> Result<Option<ExitStatus>, Box<dyn std::error::Error>> {
-        sift(&self.1, &["stop"])?;
+        sift(&self.home, &["stop"])?;
         waited(|| self.ended());
-        Ok(self.0.borrow_mut().try_wait()?)
+        Ok(self.child.borrow_mut().try_wait()?)
     }
 }
 
 impl Drop for Serving {
     fn drop(&mut self) {
         if !matches!(self.stopped(), Ok(Some(_))) {
-            self.0.get_mut().kill().ok();
+            self.child.get_mut().kill().ok();
         }
-        self.0.get_mut().wait().ok();
+        self.child.get_mut().wait().ok();
     }
 }
 
-pub(crate) fn free_address() -> Result<String, std::io::Error> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
+fn network_of(said: &mut impl BufRead) -> Result<String, Box<dyn std::error::Error>> {
+    let mut told = String::new();
+    while said.read_line(&mut told)? > 0 {
+        let named = told.split_once("; network door ").and_then(|(_, rest)| rest.split_once("; stop with "));
+        if let Some((address, _)) = named {
+            return Ok(address.to_owned());
+        }
+    }
+    Err(format!("sift serve did not open its door: {told}").into())
 }
 
 pub(crate) fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
     let mut child =
         command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
-    let mut said = child.stderr.take().ok_or("the error output")?;
-    let serving = Serving(RefCell::new(child), home.to_path_buf());
-    let door = home.join("door.json");
-    waited(|| door.is_file() || serving.ended());
-    if !door.is_file() {
-        let mut why = String::new();
-        said.read_to_string(&mut why)?;
-        return Err(format!("sift serve did not open its door: {why}").into());
-    }
-    Ok(serving)
+    let mut said = BufReader::new(child.stderr.take().ok_or("the error output")?);
+    let network = network_of(&mut said)?;
+    Ok(Serving { child: RefCell::new(child), home: home.to_path_buf(), network, _said: said })
 }
 
-fn served() -> Result<(Sandbox, String, String), Box<dyn std::error::Error>> {
+fn served() -> Result<Served, Box<dyn std::error::Error>> {
     let kit = sandbox()?;
-    let address = free_address()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
     quiet(&kit.home)?;
-    json(&sift(&kit.home, &["door", &address])?)?;
+    json(&sift(&kit.home, &["door", ANY_PORT])?)?;
     let granted = json(&sift(&kit.home, &["token", "add", "reader", "--collection", "notes"])?)?;
     let token = at(&granted, "/token").as_str().ok_or("token")?.to_owned();
-    Ok((kit, address, token))
+    Ok(Served { serving: serve(&kit.home)?, token, kit })
 }
 
 #[test]
@@ -83,11 +94,11 @@ fn a_door_keeps_its_listen_address_on_a_second_call_and_closes_with_off() -> Tes
 
 #[test]
 fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> Tested {
-    let (kit, address, token) = served()?;
-    let _serving = serve(&kit.home)?;
+    let Served { serving, token, kit: _kit } = served()?;
+    let address = &serving.network;
     let other = tempfile::tempdir()?;
     let home = other.path().join("home");
-    let added = sift(&home, &["add", "papers", "--remote", &address, "--token", &token, "--as", "notes"])?;
+    let added = sift(&home, &["add", "papers", "--remote", address, "--token", &token, "--as", "notes"])?;
     assert_eq!(at(&json(&added)?, "/source"), json!(format!("notes at {address}")));
     let found = json(&sift(&home, &["search", "amber", "--in", "papers"])?)?;
     let pointers = hits(&found);
@@ -101,12 +112,12 @@ fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> T
 
 #[test]
 fn a_token_withdrawn_while_serve_runs_is_refused_at_its_next_call() -> Tested {
-    let (kit, address, secret) = served()?;
-    let _serving = serve(&kit.home)?;
-    assert_eq!(request(&address, "/v1/collections", Some(&secret), "{}")?.status, 200);
+    let Served { serving, token: secret, kit } = served()?;
+    let address = &serving.network;
+    assert_eq!(request(address, "/v1/collections", Some(&secret), "{}")?.status, 200);
     let withdrawn = json(&sift(&kit.home, &["token", "withdraw", "reader"])?)?;
     assert_eq!(at(&withdrawn, "/withdrawn"), json!("reader"));
-    let refused_call = request(&address, "/v1/collections", Some(&secret), "{}")?;
+    let refused_call = request(address, "/v1/collections", Some(&secret), "{}")?;
     assert_eq!(refused_call.status, 401);
     assert!(refused_call.text().contains("token is missing or wrong"), "{}", refused_call.text());
     Ok(())
@@ -114,11 +125,11 @@ fn a_token_withdrawn_while_serve_runs_is_refused_at_its_next_call() -> Tested {
 
 #[test]
 fn a_wrong_token_is_refused_by_the_served_door() -> Tested {
-    let (kit, address, _) = served()?;
-    let _serving = serve(&kit.home)?;
+    let Served { serving, kit: _kit, .. } = served()?;
+    let address = &serving.network;
     let other = tempfile::tempdir()?;
     let home = other.path().join("home");
-    sift(&home, &["add", "papers", "--remote", &address, "--token", "wrong", "--as", "notes"])?;
+    sift(&home, &["add", "papers", "--remote", address, "--token", "wrong", "--as", "notes"])?;
     let found = json(&sift(&home, &["search", "amber", "--in", "papers"])?)?;
     assert_eq!(hits(&found), Vec::<String>::new());
     assert!(at(&found, "/partial").as_str().is_some_and(|note| note.contains("token is missing or wrong")), "{found}");
@@ -131,8 +142,7 @@ fn a_wrong_token_is_refused_by_the_served_door() -> Tested {
 
 #[test]
 fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested {
-    let (kit, _, _) = served()?;
-    let _serving = serve(&kit.home)?;
+    let Served { serving: _serving, kit, .. } = served()?;
     let output = sift(&kit.home, &["search", "willow"])?;
     let found = json(&output)?;
     assert!(hits(&found).iter().any(|at| at.contains("valley.md")), "{found}");

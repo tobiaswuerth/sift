@@ -38,8 +38,13 @@ fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dyn std::erro
     for message in input {
         send(&mut wire, message)?;
     }
-    child.stdin.take().ok_or("stdin")?.write_all(&wire)?;
+    let written = child.stdin.take().ok_or("stdin")?.write_all(&wire);
     let output = child.wait_with_output()?;
+    if let Err(fault) = written
+        && fault.kind() != io::ErrorKind::BrokenPipe
+    {
+        return Err(fault.into());
+    }
     let mut from = output.stdout.as_slice();
     let mut messages = Vec::new();
     while let Some(message) = receive(&mut from)? {

@@ -11,6 +11,7 @@ use sift_reach::dial::Dialer;
 
 use crate::http::exchange::{Assurance, Post, Posted};
 use crate::http::post::post;
+use crate::http::secured::GREETING;
 
 const DOOR_REACH: Duration = Duration::from_secs(20);
 const DOOR_POLL: Duration = Duration::from_millis(50);
@@ -123,7 +124,7 @@ impl Caller {
     fn reached(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let token = door.token.as_str();
-            let request = Post { address: &door.address, token, call, trust: Assurance::Signed };
+            let request = Post { address: &door.address, token, call, trust: Assurance::Signed, greeting: GREETING };
             match post(&self.dialer, &request, call.patience().saturating_add(CALL_ANSWER)) {
                 Ok(reply) => return Ok(Some(reply)),
                 Err(Posted::Settled(fault)) => return Err(fault),

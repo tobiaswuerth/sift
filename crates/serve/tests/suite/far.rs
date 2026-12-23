@@ -10,7 +10,7 @@ use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
 use sift_search::answer::Answer;
 use sift_testkit::listen::Acceptor;
-use sift_testkit::wire::{Canned, Fixed, Route, free_address};
+use sift_testkit::wire::{Canned, Fixed, Route};
 
 use crate::rig::{Given, Hosted, Tested, far, granted};
 
@@ -207,8 +207,8 @@ const fn kind(fault: &Fault) -> &'static str {
 
 #[test]
 fn a_remote_nobody_listens_at_is_unreachable_and_one_that_stays_silent_is_given_up_on() -> Tested {
-    let address = free_address()?;
-    let nobody = blamed(&address, &searching(), PATIENCE)?;
+    let address = "127.0.0.1:1";
+    let nobody = blamed(address, &searching(), PATIENCE)?;
     assert_eq!(kind(&nobody), "unreachable");
     assert!(nobody.to_string().starts_with(&format!("{address} could not be reached: ")), "{nobody}");
     let silent = Canned::start(Vec::new(), Duration::from_secs(30))?;
@@ -273,11 +273,8 @@ fn an_answer_that_promises_exactly_64_mib_is_read_rather_than_refused() -> Teste
 
 #[test]
 fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
-    let listen = free_address()?;
-    let wanted = listen.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let listen = hosted.network()?;
     let remote = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: "net-secret" };
     granted(&hosted.rig.home, &remote)?;
     let door =

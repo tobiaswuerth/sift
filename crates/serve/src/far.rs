@@ -14,6 +14,7 @@ use sift_tls::trust::Trusted;
 
 use crate::http::exchange::{Assurance, Post, Roots};
 use crate::http::post::post;
+use crate::http::secured::GREETING;
 
 pub use crate::http::exchange::Nearness;
 
@@ -22,18 +23,19 @@ pub struct HttpFar {
     dialer: Dialer,
     roots: Roots,
     near: Nearness,
+    greeting: Duration,
 }
 
 impl HttpFar {
     #[must_use]
     pub fn new(home: &Home) -> Self {
-        Self::reaching(home, IpAddr::is_loopback)
+        Self::reaching(home, IpAddr::is_loopback, GREETING)
     }
 
     #[must_use]
-    pub fn reaching(home: &Home, near: Nearness) -> Self {
+    pub fn reaching(home: &Home, near: Nearness, greeting: Duration) -> Self {
         let dialer = Dialer::timed(Arc::clone(&home.clock));
-        Self { home: home.clone(), dialer, roots: Roots::default(), near }
+        Self { home: home.clone(), dialer, roots: Roots::default(), near, greeting }
     }
 
     pub fn trusted(&self, remote: &Remote) -> Result<Option<Trusted>, Fault> {
@@ -49,7 +51,8 @@ impl Far for HttpFar {
         let named = self.trusted(remote)?;
         let platform = Assurance::Platform { roots: &self.roots, near: self.near };
         let trust = named.as_ref().map_or(platform, Assurance::Named);
-        let request = Post { address: &remote.address, token: remote.token.as_str(), call, trust };
+        let request =
+            Post { address: &remote.address, token: remote.token.as_str(), call, trust, greeting: self.greeting };
         Ok(post(&self.dialer, &request, patience)?)
     }
 }

@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -101,4 +101,41 @@ impl Clock for Counting {
     }
 
     fn rest(&self, _span: Duration) {}
+}
+
+pub struct Together {
+    still: Still,
+    working: AtomicUsize,
+    rests: AtomicU64,
+}
+
+impl Together {
+    #[must_use]
+    pub fn of(working: usize) -> Self {
+        Self { still: Still::default(), working: AtomicUsize::new(working), rests: AtomicU64::new(0) }
+    }
+
+    pub fn leave(&self) {
+        self.working.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    pub fn rests(&self) -> u64 {
+        self.rests.load(Ordering::SeqCst)
+    }
+}
+
+impl Clock for Together {
+    fn now(&self) -> Moment {
+        self.still.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.rests.fetch_add(1, Ordering::SeqCst);
+        if self.working.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.still.rest(span);
+        } else {
+            std::thread::yield_now();
+        }
+        self.working.fetch_add(1, Ordering::SeqCst);
+    }
 }

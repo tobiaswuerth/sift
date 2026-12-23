@@ -1,41 +1,25 @@
 use std::ffi::OsString;
-use std::path::Path;
+use std::io;
+use std::path::{Path, absolute};
 use std::process::{Child, Command, Stdio};
 
 use crate::fault::StartFault;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Detached,
-    Piped,
-}
-
-struct Invocation<'a> {
-    program: &'a Path,
-    arguments: &'a [OsString],
-    cap: Option<u64>,
-    mode: Mode,
-}
-
-#[must_use]
-pub fn retried(first: &std::io::Result<()>) -> bool {
-    matches!(first, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied)
-}
-
-pub fn start(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<(), StartFault> {
-    let request = Invocation { program, arguments, cap, mode: Mode::Detached };
-    platform(&request).map(drop)
-}
-
-pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
-    let request = Invocation { program, arguments, cap, mode: Mode::Piped };
-    let Some(child) = platform(&request)? else { return Err(StartFault::Failed("no pipes were made".to_owned())) };
-    Ok(child)
+pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
+    Ok(launch(&absolute(program)?, arguments)?)
 }
 
 fn folder(program: &Path) -> &Path {
     program.parent().unwrap_or(program)
 }
+
+#[cfg(not(windows))]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(not(windows))]
+use std::os::unix::process::CommandExt;
+
+#[cfg(not(windows))]
+use sift_sched::pool::detach;
 
 #[cfg(not(windows))]
 pub const RUNTIME_TELEMETRY: &str = "ORT_DISABLE_TELEMETRY";
@@ -47,6 +31,8 @@ const BYTES_PER_KIB: u64 = 1024;
 const SHELL: &str = "/bin/sh";
 #[cfg(not(windows))]
 const ULIMIT: &str = "ulimit -v";
+#[cfg(not(windows))]
+const EXECUTABLE: u32 = 0o111;
 
 #[cfg(not(windows))]
 fn rounded_kibibytes(cap: u64) -> Option<u64> {
@@ -54,48 +40,48 @@ fn rounded_kibibytes(cap: u64) -> Option<u64> {
 }
 
 #[cfg(not(windows))]
-fn command(request: &Invocation<'_>) -> Result<Command, StartFault> {
-    let Some(cap) = request.cap else {
-        let mut command = Command::new(request.program);
-        command.args(request.arguments);
-        return Ok(command);
-    };
+fn runnable(program: &Path) -> io::Result<()> {
+    let about = std::fs::metadata(program)?;
+    let runs = about.is_file() && about.permissions().mode() & EXECUTABLE != 0;
+    if runs { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
+}
+
+#[cfg(not(windows))]
+fn capped(program: &Path, cap: u64) -> Result<Command, StartFault> {
     let Some(kibibytes) = rounded_kibibytes(cap) else {
         return Err(StartFault::Failed("the memory cap is too large".to_owned()));
     };
-    let script = format!("{ULIMIT} {kibibytes} || exit 1; exec \"$@\"");
+    let program = absolute(program)?;
+    runnable(&program)?;
     let mut command = Command::new(SHELL);
-    command.arg("-c").arg(script).arg(SHELL).arg(request.program).args(request.arguments);
+    command.arg("-c").arg(format!("{ULIMIT} {kibibytes} || exit 1; exec \"$@\"")).arg(SHELL).arg(program);
     Ok(command)
 }
 
 #[cfg(not(windows))]
-fn platform(request: &Invocation<'_>) -> Result<Option<Child>, StartFault> {
-    use std::os::unix::process::CommandExt;
-    let mut command = command(request)?;
-    match request.mode {
-        Mode::Detached => {
-            command.current_dir(folder(request.program)).process_group(0);
-            command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-            command.spawn().map(drop)?;
-            Ok(None)
-        }
-        Mode::Piped => {
-            command.env(RUNTIME_TELEMETRY, TURNED_OFF).stdin(Stdio::piped()).stdout(Stdio::piped());
-            command.spawn().map(Some).map_err(StartFault::from)
-        }
-    }
+pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
+    let mut command = cap.map_or_else(|| Ok(Command::new(program)), |cap| capped(program, cap))?;
+    command.args(arguments).env(RUNTIME_TELEMETRY, TURNED_OFF).stdin(Stdio::piped()).stdout(Stdio::piped());
+    Ok(command.spawn()?)
 }
 
 #[cfg(not(windows))]
-pub fn leave(code: u8) -> std::io::Result<()> {
-    use std::os::unix::process::CommandExt;
-    Err(Command::new(SHELL).arg("-c").arg(format!("exit {code}")).exec())
+fn reap(mut ended: Child) {
+    drop(ended.wait());
 }
 
-#[cfg(windows)]
-pub fn end(child: Option<&Child>, code: u8) -> std::io::Result<()> {
-    native(Planned::Culled(Culled { process: child.map(AsRawHandle::as_raw_handle), code }), None, 0).map(drop)
+#[cfg(not(windows))]
+fn launch(program: &Path, arguments: &[OsString]) -> io::Result<()> {
+    let mut command = Command::new(program);
+    command.args(arguments).current_dir(folder(program)).process_group(0);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let child = command.spawn()?;
+    detach("sift-start-reaper".to_owned(), Box::new(move || reap(child)))
+}
+
+#[cfg(not(windows))]
+pub fn leave(code: u8) -> io::Result<()> {
+    Err(Command::new(SHELL).arg("-c").arg(format!("exit {code}")).exec())
 }
 
 #[cfg(windows)]
@@ -133,16 +119,22 @@ struct Launch {
 
 #[cfg(windows)]
 impl Launch {
-    fn new(request: &Invocation<'_>) -> Self {
-        let path = wide(request.program.as_os_str());
+    fn new(program: &Path, arguments: &[OsString]) -> Self {
+        let path = wide(program.as_os_str());
         let mut line = quoted(&path);
-        for argument in request.arguments {
+        for argument in arguments {
             line.push(SPACE);
             line.extend(quoted(&wide(argument)));
         }
-        let directory = ended(wide(folder(request.program).as_os_str()));
+        let directory = ended(wide(folder(program).as_os_str()));
         Self { path: ended(path), line: ended(line), folder: directory }
     }
+}
+
+#[cfg(windows)]
+struct Capped {
+    process: HANDLE,
+    limit: usize,
 }
 
 #[cfg(windows)]
@@ -154,7 +146,7 @@ struct Culled {
 #[cfg(windows)]
 enum Planned {
     Detached(Launch),
-    Piped(Command),
+    Capped(Capped),
     Culled(Culled),
 }
 
@@ -174,14 +166,8 @@ fn job_limits(limit: usize) -> JobLimits {
 }
 
 #[cfg(windows)]
-fn check(result: i32) -> std::io::Result<()> {
-    if result == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
-}
-
-#[cfg(windows)]
-fn confine(assigned: i32, child: &mut Child) -> std::io::Result<()> {
-    let _killed = (assigned == 0).then_some(child).map(Child::kill);
-    check(assigned)
+fn check(result: i32) -> io::Result<()> {
+    if result == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 
 #[cfg(windows)]
@@ -190,53 +176,36 @@ fn capacity(bytes: u64) -> usize {
 }
 
 #[cfg(windows)]
-fn planned(request: &Invocation<'_>) -> Planned {
-    match request.mode {
-        Mode::Detached => Planned::Detached(Launch::new(request)),
-        Mode::Piped => {
-            let mut command = Command::new(request.program);
-            command.args(request.arguments).stdin(Stdio::piped()).stdout(Stdio::piped());
-            Planned::Piped(command)
-        }
+pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
+    let mut child = Command::new(program).args(arguments).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let Some(limit) = cap.map(capacity) else { return Ok(child) };
+    if let Err(error) = native(&Planned::Capped(Capped { process: child.as_raw_handle(), limit })) {
+        child.kill()?;
+        return Err(error.into());
     }
+    Ok(child)
 }
 
 #[cfg(windows)]
-fn platform(request: &Invocation<'_>) -> Result<Option<Child>, StartFault> {
-    let cap = request.cap.map(capacity);
-    let startup = u32::try_from(size_of::<STARTUPINFOW>()).unwrap_or(u32::MAX);
-    native(planned(request), cap, startup).map_err(StartFault::from)
+fn launch(program: &Path, arguments: &[OsString]) -> io::Result<()> {
+    native(&Planned::Detached(Launch::new(program, arguments)))
 }
 
 #[cfg(windows)]
-fn attempts(create: impl Fn(u32) -> std::io::Result<()>) -> std::io::Result<()> {
+pub fn end(child: Option<&Child>, code: u8) -> io::Result<()> {
+    native(&Planned::Culled(Culled { process: child.map(AsRawHandle::as_raw_handle), code }))
+}
+
+#[cfg(windows)]
+#[must_use]
+pub fn retried(first: &io::Result<()>) -> bool {
+    matches!(first, Err(error) if error.kind() == io::ErrorKind::PermissionDenied)
+}
+
+#[cfg(windows)]
+fn attempts(create: impl Fn(u32) -> io::Result<()>) -> io::Result<()> {
     let first = create(APART | CREATE_BREAKAWAY_FROM_JOB);
     if retried(&first) { create(APART) } else { first }
-}
-
-#[cfg(windows)]
-fn finish_process(
-    assigned: i32,
-    made: PROCESS_INFORMATION,
-    terminate: impl Fn(HANDLE) -> i32,
-    close: impl Fn(HANDLE) -> i32,
-) -> std::io::Result<()> {
-    let _stopped = terminate(made.hProcess);
-    close(made.hThread);
-    close(made.hProcess);
-    check(assigned)
-}
-
-#[cfg(windows)]
-fn started(
-    mut command: Command,
-    job: Option<HANDLE>,
-    assign: impl Fn(HANDLE, HANDLE) -> i32,
-) -> std::io::Result<Child> {
-    let mut child = command.spawn()?;
-    let assigned = job.map_or(1, |job| assign(job, child.as_raw_handle()));
-    confine(assigned, &mut child)?;
-    Ok(child)
 }
 
 #[cfg(windows)]
@@ -246,56 +215,45 @@ fn started(
               the closing code of its libraries, and a job limit needs these calls; every pointer is null or points to \
               a value that outlives the call, and each text ends in a zero"
 )]
-fn native(prepared: Planned, cap: Option<usize>, startup: u32) -> std::io::Result<Option<Child>> {
-    let shown = STARTUPINFOW { cb: startup, ..STARTUPINFOW::default() };
+fn native(planned: &Planned) -> io::Result<()> {
+    let startup = u32::try_from(size_of::<STARTUPINFOW>()).unwrap_or(u32::MAX);
     unsafe {
-        let assign = |job: HANDLE, process: HANDLE| AssignProcessToJobObject(job, process);
-        let close = |handle: HANDLE| CloseHandle(handle);
-        let job = cap
-            .map(|limit| -> std::io::Result<_> {
+        match planned {
+            Planned::Detached(launch) => attempts(|flags| {
+                let shown = STARTUPINFOW { cb: startup, ..STARTUPINFOW::default() };
+                let mut made = PROCESS_INFORMATION::default();
+                let mut line = launch.line.clone();
+                check(CreateProcessW(
+                    launch.path.as_ptr(),
+                    line.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    0,
+                    flags,
+                    std::ptr::null(),
+                    launch.folder.as_ptr(),
+                    &raw const shown,
+                    &raw mut made,
+                ))?;
+                CloseHandle(made.hThread);
+                CloseHandle(made.hProcess);
+                Ok(())
+            }),
+            Planned::Capped(Capped { process, limit }) => {
+                let limits = job_limits(*limit);
                 let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
                 check(i32::from(!job.is_null()))?;
-                let limits = job_limits(limit);
                 let pointed = (&raw const limits.values).cast();
-                check(SetInformationJobObject(job, JobObjectExtendedLimitInformation, pointed, limits.size))
-                    .inspect_err(|_error| {
-                        CloseHandle(job);
-                    })?;
-                Ok(job)
-            })
-            .transpose()?;
-        let result = match prepared {
-            Planned::Detached(launch) => {
-                let create = |flags: u32| -> std::io::Result<()> {
-                    let mut made = PROCESS_INFORMATION::default();
-                    let mut line = launch.line.clone();
-                    let created = CreateProcessW(
-                        launch.path.as_ptr(),
-                        line.as_mut_ptr(),
-                        std::ptr::null(),
-                        std::ptr::null(),
-                        0,
-                        flags,
-                        std::ptr::null(),
-                        launch.folder.as_ptr(),
-                        &raw const shown,
-                        &raw mut made,
-                    );
-                    check(created)?;
-                    let assigned = job.map_or(1, |job| assign(job, made.hProcess));
-                    let stop = |process| if assigned == 0 { TerminateProcess(process, 1) } else { 1 };
-                    finish_process(assigned, made, stop, close)
-                };
-                attempts(create).map(|()| None)
+                let set = check(SetInformationJobObject(job, JobObjectExtendedLimitInformation, pointed, limits.size));
+                let assigned = set.and_then(|()| check(AssignProcessToJobObject(job, *process)));
+                CloseHandle(job);
+                assigned
             }
-            Planned::Piped(command) => started(command, job, assign).map(Some),
             Planned::Culled(Culled { process, code }) => {
                 let whom = process.unwrap_or_else(|| GetCurrentProcess());
-                check(TerminateProcess(whom, u32::from(code))).map(|()| None)
+                check(TerminateProcess(whom, u32::from(*code)))
             }
-        };
-        let _closed = job.map(close);
-        result
+        }
     }
 }
 
@@ -312,11 +270,14 @@ fn ended(mut units: Vec<u16>) -> Vec<u16> {
 }
 
 #[cfg(windows)]
+fn escaped(piece: &[u16]) -> Vec<u16> {
+    let trailing = piece.iter().rev().take_while(|unit| **unit == BACKSLASH).count();
+    piece.iter().copied().chain(std::iter::repeat_n(BACKSLASH, trailing)).collect()
+}
+
+#[cfg(windows)]
 fn quoted(argument: &[u16]) -> Vec<u16> {
-    let trailing = argument.iter().rev().take_while(|unit| **unit == BACKSLASH).count();
-    let mut quoted = vec![QUOTE];
-    quoted.extend_from_slice(argument);
-    quoted.extend(std::iter::repeat_n(BACKSLASH, trailing));
-    quoted.push(QUOTE);
-    quoted
+    let pieces: Vec<_> = argument.split(|unit| *unit == QUOTE).map(escaped).collect();
+    let body = pieces.join([BACKSLASH, QUOTE].as_slice());
+    [[QUOTE].as_slice(), body.as_slice(), [QUOTE].as_slice()].concat()
 }

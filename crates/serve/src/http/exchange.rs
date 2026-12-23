@@ -1,5 +1,6 @@
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use hyper::StatusCode;
 use sift_core::held::locked;
@@ -105,6 +106,7 @@ pub(crate) struct Post<'a> {
     pub(crate) token: &'a str,
     pub(crate) call: &'a Call,
     pub(crate) trust: Assurance<'a>,
+    pub(crate) greeting: Duration,
 }
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {

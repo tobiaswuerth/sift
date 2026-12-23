@@ -1831,6 +1831,7 @@ dependencies = [
 name = "sift-start"
 version = "0.0.0"
 dependencies = [
+ "sift-sched",
  "windows-sys 0.101.0",
 ]
 

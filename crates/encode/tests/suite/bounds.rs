@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use sift_encode::{CROWDED, Encoder, MOST_PENDING, MOST_SENT, Running, Urgency};
+use sift_encode::{CROWDED, Encoder, MOST_BATCHES, MOST_PENDING, MOST_SENT, Running, Urgency};
 use sift_proto::message::Message;
 
 use crate::scripted::{answer, shot};
@@ -11,21 +11,21 @@ use crate::{PATIENCE, Tested, finished, greeting_then, joined, opened, ready, sa
 fn calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent() -> Tested {
     let (_folder, package) = opened(None)?;
     let (tell, heard) = mpsc::channel::<()>();
+    let (go, told) = mpsc::channel::<()>();
     let (address, server) = greeting_then(ready(&package), move |mut talk| {
-        while let Some(message) = talk.hear()? {
-            if matches!(message, Message::Encode { .. }) {
-                tell.send(()).map_err(|error| error.to_string())?;
-            }
-            if matches!(message, Message::Bye) {
-                break;
-            }
+        let mut shots = Vec::new();
+        for _ in 0..MOST_SENT {
+            shots.push(shot(&mut talk)?);
+            tell.send(()).map_err(|error| error.to_string())?;
         }
-        Ok(talk.seen)
+        told.recv().map_err(|error| error.to_string())?;
+        shots.iter().try_for_each(|asked| answer(&mut talk, asked))?;
+        talk.drain()
     })?;
     let worker = joined(&address, &package)?;
     let mut pending = Vec::new();
     let refused = loop {
-        match worker.submit(vec![vec![1, 2]], Urgency::Bulk) {
+        match worker.submit(vec![vec![1]], Urgency::Bulk) {
             Ok(submitted) => pending.push(submitted),
             Err(fault) => break fault.to_string(),
         }
@@ -33,15 +33,21 @@ fn calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent
     assert_eq!(refused, CROWDED);
     assert_eq!(pending.len(), MOST_PENDING);
     assert_eq!(worker.broken(), None);
-    heard.recv()?;
-    heard.recv()?;
+    (0..MOST_BATCHES).try_for_each(|_| heard.recv())?;
     drop(pending);
-    let late = said(worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::ZERO)));
+    let search = |_| worker.submit(vec![vec![2]], Urgency::Within(PATIENCE));
+    let searches = (MOST_BATCHES..MOST_SENT).map(search).collect::<Result<Vec<_>, _>>()?;
+    searches.iter().try_for_each(|_| heard.recv())?;
+    let late = said(worker.encode(vec![vec![3]], Urgency::Within(Duration::ZERO)));
     assert_eq!(late.as_deref(), Some("the model worker did not answer within 0 ms"));
     assert_eq!(worker.broken(), None);
+    go.send(())?;
+    for submitted in searches {
+        submitted.finish()?;
+    }
     drop(worker);
-    finished(server)?;
-    assert_eq!(heard.try_iter().count(), 0);
+    let rows: Vec<_> = finished(server)?.iter().filter_map(asked_row).collect();
+    assert_eq!(rows, [1, 1, 2, 2, 2, 2, 2, 2]);
     Ok(())
 }
 

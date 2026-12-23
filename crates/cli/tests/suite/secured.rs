@@ -6,7 +6,7 @@ use serde_json::json;
 use sift_testkit::papers::{Papers, Subject, issued};
 
 use crate::rig::{Sandbox, Tested, at, command, hinted, hits, json, quiet, refused, sandbox, sift, text};
-use crate::serving::{free_address, serve};
+use crate::serving::{ANY_PORT, serve};
 
 const HOST: &str = "127.0.0.1";
 const FAR_AHEAD: u64 = 4_102_444_800;
@@ -121,17 +121,17 @@ fn a_remote_collection_added_with_a_certificate_keeps_it_and_one_that_holds_none
 #[test]
 fn a_second_home_searches_through_a_tls_door_whose_certificate_it_names() -> Tested {
     let kit = sandbox()?;
-    let (address, laid) = (free_address()?, laid(&kit, "door", &papers(1))?);
+    let laid = laid(&kit, "door", &papers(1))?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
     quiet(&kit.home)?;
-    json(&opened(&kit.home, &address, &laid)?)?;
+    json(&opened(&kit.home, ANY_PORT, &laid)?)?;
     let granted = json(&sift(&kit.home, &["token", "add", "reader", "--collection", "notes"])?)?;
     let token = at(&granted, "/token").as_str().ok_or("token")?.to_owned();
-    let _serving = serve(&kit.home)?;
+    let serving = serve(&kit.home)?;
     let other = tempfile::tempdir()?;
     let (trusting, plain) = (other.path().join("trusting"), other.path().join("plain"));
-    let far = ["add", "papers", "--remote", &address, "--token", &token, "--as", "notes"];
+    let far = ["add", "papers", "--remote", &serving.network, "--token", &token, "--as", "notes"];
     json(&sift(&trusting, &[far.as_slice(), &["--certificate", &text(&laid.certificate)]].concat())?)?;
     let found = json(&sift(&trusting, &["search", "amber", "--in", "papers"])?)?;
     assert!(hits(&found).iter().any(|at| at.contains("harbor.md")), "{found}");
@@ -174,8 +174,8 @@ fn status_tells_a_door_certificate_that_has_ended_and_one_that_has_not_begun_fro
 #[test]
 fn a_replacement_that_does_not_fit_is_told_once_by_the_serving_engine() -> Tested {
     let kit = sandbox()?;
-    let (address, laid) = (free_address()?, laid(&kit, "door", &papers(1))?);
-    json(&opened(&kit.home, &address, &laid)?)?;
+    let laid = laid(&kit, "door", &papers(1))?;
+    json(&opened(&kit.home, ANY_PORT, &laid)?)?;
     let served = command(Some(&kit.home), &["serve", "--idle", "2"]);
     let serving = { served }.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
     crate::rig::waited(|| kit.home.join("door.json").is_file());
