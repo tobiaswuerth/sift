@@ -325,4 +325,10 @@ By the owner unless marked otherwise.
   for BERT and RoBERTa, the other poolings, the causal path and the quantizing step are gone, and such a model is
   refused with its reason; the reading model's family joins when it is chosen (#513). Every crate is reviewed
   before its mutation run, and mutants start only where nothing major came up.
+- 2026-12-23, late afternoon: the picture decoders and the crates they bring are audited, not exempted and not
+  trusted by publisher (the owner: read them with agents): readers on the small models read every file of png, gif,
+  weezl, tiff, fax, image-webp, byteorder-lite, quick-error, zune-jpeg and zune-core, and the reviewer the unsafe
+  code and their claims (#439). By the reviewer: half stays at the version an imported audit covers; miniz_oxide
+  may appear in two versions, since png and flate2 ask for different ones; zune-jpeg stays at 0.5.15, whose
+  options sift sets before the headers are read, until macOS is built.
 - Not checked at the moment: macOS; will be added later to GitHub CI.
