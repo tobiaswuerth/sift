@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use sift_core::num::thin;
 use sift_proto::message::Model;
+use sift_proto::page::Picture;
+use sift_proto::reading::{PageAtWork, PageTask, PageText, ReadingPlaces};
 
 use crate::fault::WorkerFault;
 
@@ -23,24 +25,22 @@ impl Urgency {
 
 pub(crate) type Queried = bool;
 
-pub(crate) type Vectored = Result<Vec<Vec<f32>>, WorkerFault>;
-
-pub(crate) trait Forthcoming: Send {
+pub(crate) trait Forthcoming<Answer>: Send {
     fn arrived(&self, patience: Duration) -> bool;
 
-    fn finish(self: Box<Self>) -> Vectored;
+    fn finish(self: Box<Self>) -> Result<Answer, WorkerFault>;
 }
 
 struct Immediate<F> {
     answer: F,
 }
 
-impl<F: FnOnce() -> Vectored + Send> Forthcoming for Immediate<F> {
+impl<Answer, F: FnOnce() -> Result<Answer, WorkerFault> + Send> Forthcoming<Answer> for Immediate<F> {
     fn arrived(&self, _patience: Duration) -> bool {
         true
     }
 
-    fn finish(self: Box<Self>) -> Vectored {
+    fn finish(self: Box<Self>) -> Result<Answer, WorkerFault> {
         (self.answer)()
     }
 }
@@ -63,16 +63,16 @@ pub trait Encoder: Running {
     }
 }
 
-pub struct Submitted {
-    answer: Box<dyn Forthcoming>,
+pub struct Submitted<Answer = Vec<Vec<f32>>> {
+    answer: Box<dyn Forthcoming<Answer>>,
 }
 
-impl Submitted {
-    pub fn new(answer: impl FnOnce() -> Vectored + Send + 'static) -> Self {
+impl<Answer> Submitted<Answer> {
+    pub fn new(answer: impl FnOnce() -> Result<Answer, WorkerFault> + Send + 'static) -> Self {
         Self { answer: Box::new(Immediate { answer }) }
     }
 
-    pub(crate) fn forthcoming(answer: impl Forthcoming + 'static) -> Self {
+    pub(crate) fn forthcoming(answer: impl Forthcoming<Answer> + 'static) -> Self {
         Self { answer: Box::new(answer) }
     }
 
@@ -81,7 +81,7 @@ impl Submitted {
         self.answer.arrived(patience)
     }
 
-    pub fn finish(self) -> Vectored {
+    pub fn finish(self) -> Result<Answer, WorkerFault> {
         self.answer.finish()
     }
 }
@@ -90,4 +90,12 @@ pub trait Ranker: Running {
     fn pair(&self, query: &str, passage: &str) -> Result<Vec<u32>, WorkerFault>;
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault>;
+}
+
+pub trait PageReader: Running {
+    fn places(&self) -> ReadingPlaces;
+
+    fn look(&self, task: PageTask, picture: Picture) -> Result<Submitted<PageText>, WorkerFault>;
+
+    fn at_work(&self) -> Vec<PageAtWork>;
 }

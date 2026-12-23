@@ -1,9 +1,14 @@
+crate use crate :: calls :: Greeting
 crate use crate :: checked :: { Encoding , encoding , scores , unwhole , vectors }
 crate use crate :: ends :: { Attended , Wires }
 crate use crate :: fault :: WorkerFault
 crate use crate :: link :: { CROWDED , MOST_PENDING , WorkerPatience }
-crate use crate :: role :: { Encoder , Ranker , Running , Submitted , Urgency }
+crate use crate :: role :: { Encoder , PageReader , Ranker , Running , Submitted , Urgency }
 crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
+crate::calls::Greeting struct < 'a >
+crate::calls::Greeting.allowance field Option < u64 >
+crate::calls::Greeting.model field ContentHash
+crate::calls::Greeting.token field & 'a str
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
 crate::checked::Encoding::finish fn finish (self) -> Result < Vec < Vec < f32 > > , WorkerFault >
@@ -24,20 +29,27 @@ crate::link::MOST_PENDING const usize
 crate::link::WorkerPatience struct
 crate::link::WorkerPatience.clock field Arc < dyn Clock >
 crate::link::WorkerPatience.most field Duration
+crate::reader mod
+crate::reader::PageWorker struct
+crate::reader::PageWorker::attended fn attended (wires : Wires , greeting : & Greeting < '_ > , patience : & WorkerPatience) -> Result < Self , WorkerFault >
 crate::role::Encoder trait : Running
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
 crate::role::Encoder::tokens fn tokens (& self , text : & str , query : Queried) -> Result < Vec < u32 > , WorkerFault >
+crate::role::PageReader trait : Running
+crate::role::PageReader::at_work fn at_work (& self) -> Vec < PageAtWork >
+crate::role::PageReader::look fn look (& self , task : PageTask , picture : Picture) -> Result < Submitted < PageText > , WorkerFault >
+crate::role::PageReader::places fn places (& self) -> ReadingPlaces
 crate::role::Ranker trait : Running
 crate::role::Ranker::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
 crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
 crate::role::Running trait : Send + Sync
 crate::role::Running::broken fn broken (& self) -> Option < WorkerFault >
 crate::role::Running::model fn model (& self) -> & Model
-crate::role::Submitted struct
+crate::role::Submitted struct < Answer = Vec < Vec < f32 > > >
 crate::role::Submitted::arrived fn arrived (& self , patience : Duration) -> bool
-crate::role::Submitted::finish fn finish (self) -> Vectored
-crate::role::Submitted::new fn new (answer : impl FnOnce () -> Vectored + Send + 'static) -> Self
+crate::role::Submitted::finish fn finish (self) -> Result < Answer , WorkerFault >
+crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer , WorkerFault > + Send + 'static) -> Self
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::role::Urgency::shared fn shared (self , parts : usize) -> Self
 crate::underway::MOST_BATCHES const usize

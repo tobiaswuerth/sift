@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::{Message, Model, Ticket, Timing};
+use sift_proto::message::{Message, Model, ModelWork, Ticket, Timing};
 use sift_proto::stream::{receive, send};
 
 use crate::encoder::Fake;
@@ -67,7 +67,7 @@ impl Serving {
             width: 0,
             most_tokens: 4096,
             most_rows: RANKED_ROWS,
-            ranks: true,
+            work: ModelWork::Ranks,
             device: "cpu".to_owned(),
             timing: Timing::default(),
         };
@@ -140,7 +140,8 @@ impl Responder<'_> {
             | Message::Readouts { .. }
             | Message::Draw { .. }
             | Message::Drawn { .. }
-            | Message::Undrawn { .. } => Some(refusal("this worker only encodes")),
+            | Message::Undrawn { .. }
+            | Message::Page(_) => Some(refusal("this worker only encodes")),
         }
     }
 

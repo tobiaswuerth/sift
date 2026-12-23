@@ -40,6 +40,36 @@ pub struct DrawnPage {
     pub pixels: Vec<u8>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl Picture {
+    pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self, Damaged> {
+        let size = width.checked_mul(height).filter(|size| (1..=MOST_PIXELS).contains(size)).ok_or(Damaged)?;
+        let whole = wide(pixels.len()) == u64::from(size).saturating_mul(u64::from(PIXEL_BYTES));
+        if whole { Ok(Self { width, height, pixels }) } else { Err(Damaged) }
+    }
+
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    #[must_use]
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
 impl ReadingCause {
     const fn tag(self) -> u8 {
         match self {
@@ -100,19 +130,29 @@ pub fn read_request(reader: &mut Reader<'_>) -> Result<PagesWanted, Damaged> {
     if rising(pages.iter().copied()) { Ok(PagesWanted { within, pages, longest }) } else { Err(Damaged) }
 }
 
+pub(crate) fn write_picture(writer: &mut Writer, picture: &Picture) {
+    write_sides(writer, picture.width, picture.height);
+    writer.bytes(&picture.pixels);
+}
+
+pub(crate) fn read_picture(reader: &mut Reader<'_>) -> Result<Picture, Damaged> {
+    let (width, height) = (reader.small()?, reader.small()?);
+    Picture::new(width, height, reader.bytes()?.to_vec())
+}
+
 pub fn write_page(writer: &mut Writer, page: &DrawnPage) {
     writer.number(u64::from(page.number));
-    writer.number(u64::from(page.width));
-    writer.number(u64::from(page.height));
+    write_sides(writer, page.width, page.height);
     writer.bytes(&page.pixels);
 }
 
+fn write_sides(writer: &mut Writer, width: u32, height: u32) {
+    writer.number(u64::from(width));
+    writer.number(u64::from(height));
+}
+
 pub fn read_page(reader: &mut Reader<'_>) -> Result<DrawnPage, Damaged> {
-    let (number, width, height) = (reader.small()?, reader.small()?, reader.small()?);
-    let size = width.checked_mul(height).filter(|size| (1..=MOST_PIXELS).contains(size)).ok_or(Damaged)?;
-    let pixels = reader.bytes()?;
-    if wide(pixels.len()) != u64::from(size).saturating_mul(u64::from(PIXEL_BYTES)) {
-        return Err(Damaged);
-    }
-    Ok(DrawnPage { number, width, height, pixels: pixels.to_vec() })
+    let number = reader.small()?;
+    let Picture { width, height, pixels } = read_picture(reader)?;
+    Ok(DrawnPage { number, width, height, pixels })
 }

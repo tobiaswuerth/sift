@@ -11,6 +11,8 @@ mod closed;
 mod silent;
 mod stubborn;
 mod routed;
+mod pages;
+mod paired_pages;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
@@ -22,9 +24,9 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_encode::worker::{Program, RemoteWorker, Worker};
-use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
+use sift_encode::{Encoder, Running, Urgency, WorkerPatience};
 use sift_model::package::{Package, Trust};
-use sift_proto::message::{Message, Model, Timing, VERSION};
+use sift_proto::message::{Message, Model, ModelWork, Timing, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
@@ -110,7 +112,7 @@ pub(crate) fn ready(package: &Package) -> Model {
         width: 3,
         most_tokens: package.formula().most_tokens,
         most_rows: package.formula().most_rows(),
-        ranks: false,
+        work: ModelWork::Embeds,
         device: "cpu".to_owned(),
         timing: Timing::default(),
     }
@@ -170,7 +172,7 @@ pub(crate) fn marked(id: u64, rows: &[Vec<u32>]) -> Result<Vec<f32>, String> {
     Ok(values)
 }
 
-pub(crate) fn said<T>(result: Result<T, WorkerFault>) -> Option<String> {
+pub(crate) fn said<T, E: ToString>(result: Result<T, E>) -> Option<String> {
     result.err().map(|fault| fault.to_string())
 }
 
@@ -202,7 +204,7 @@ fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_s
     assert_eq!(worker.encode(Vec::new(), Urgency::Bulk)?, Vec::<Vec<f32>>::new());
     drop(worker);
     let seen = finished(server)?;
-    let Some(Message::Hello { version, token }) = seen.first() else { return Err("a hello".into()) };
+    let Some(Message::Hello { version, token, .. }) = seen.first() else { return Err("a hello".into()) };
     assert_eq!((*version, token.as_str()), (VERSION, TOKEN));
     let asked: Vec<u64> = seen
         .iter()

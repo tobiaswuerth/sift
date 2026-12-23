@@ -54,6 +54,11 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/proto", test: "hostile_frames_are_refused", reads: "frames of the worker protocol" },
     Surface {
         package: "crates/proto",
+        test: "hostile_messages_about_pages_are_read_or_refused",
+        reads: "pages for the reading model, their texts and signs of life",
+    },
+    Surface {
+        package: "crates/proto",
         test: "hostile_pages_are_read_or_refused",
         reads: "drawn pages and the list of pages to read",
     },
@@ -109,7 +114,7 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/convert", test: "hostile_pictures_are_read_or_refused", reads: "pictures" },
     Surface {
         package: "crates/fetch",
-        test: "hostile_servers_are_cut_off_or_refused",
+        test: "hostile_answers_on_the_wire_are_cut_off_or_refused",
         reads: "what a server sends for a package",
     },
     Surface {

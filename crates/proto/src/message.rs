@@ -1,18 +1,18 @@
-use std::cmp::Reverse;
-use std::time::Duration;
-
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_core::wire::{Damaged, Reader, Writer};
+use sift_core::wire::{Damaged, Reader, Writer, flag};
 
 use crate::floats::{read_floats, write_floats};
 use crate::inside::{InnerPlace, ReadTerms, read_place, read_terms, write_place, write_terms};
 use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
+use crate::reading::{PageMessage, ReadingPlaces, read_places, read_reading, write_places, write_reading};
 use crate::readout::{Readout, hash, read_part, read_readouts, short, write_part, write_readouts};
 pub use crate::sent::Sent;
 use crate::sent::{read_source, write_source};
+pub use crate::timing::{MOST_TIMING_SHAPES, Timing, TimingShape};
+use crate::timing::{read_timing, write_timing};
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -30,76 +30,18 @@ const KIND_DRAWN: u8 = 13;
 const KIND_UNDRAWN: u8 = 14;
 const KIND_READING: u8 = 15;
 const KIND_PART: u8 = 16;
+const KIND_PAGE: u8 = 17;
 
-const FLAG_CLEAR: u8 = 0;
-const FLAG_SET: u8 = 1;
+const WORK_EMBEDS: u8 = 0;
+const WORK_RANKS: u8 = 1;
+const WORK_READS: u8 = 2;
 const MOST_ROWS: u64 = 1 << 20;
-pub const MOST_TIMING_SHAPES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TimingShape {
-    pub rows: u32,
-    pub tokens: u32,
-    pub micros: u32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Timing {
-    pub shapes: Vec<TimingShape>,
-}
-
-#[derive(Clone, Copy)]
-struct TimingPoint {
-    area: u64,
-    micros: u32,
-}
-
-impl Timing {
-    #[must_use]
-    pub fn estimate(&self, rows: u32, tokens: u32) -> Option<Duration> {
-        if rows == 0 || tokens == 0 {
-            return None;
-        }
-        let area = u64::from(rows).checked_mul(u64::from(tokens))?;
-        let lower = self.lower(area);
-        let upper = self.upper(area);
-        let micros: u128 = match (lower, upper) {
-            (Some(low), Some(high)) if low.area == high.area => u128::from(low.micros.max(high.micros)),
-            (Some(low), Some(high)) => {
-                let base = u128::from(low.micros);
-                let peak = u128::from(high.micros.max(low.micros));
-                let rise = peak.checked_sub(base)?;
-                let span = u128::from(high.area.checked_sub(low.area)?);
-                let offset = u128::from(area.checked_sub(low.area)?);
-                base.checked_add(rise.checked_mul(offset)?.checked_div(span)?)?
-            }
-            (Some(low), None) => {
-                let total = u128::from(low.micros).checked_mul(u128::from(area))?;
-                total.checked_div(u128::from(low.area))?
-            }
-            (None, Some(high)) => u128::from(high.micros),
-            (None, None) => return None,
-        };
-        u64::try_from(micros).map_or(None, |found| Some(Duration::from_micros(found)))
-    }
-
-    fn lower(&self, area: u64) -> Option<TimingPoint> {
-        self.points().filter(|point| point.area <= area).max_by_key(|point| (point.area, point.micros))
-    }
-
-    fn upper(&self, area: u64) -> Option<TimingPoint> {
-        self.points().filter(|point| point.area >= area).min_by_key(|point| (point.area, Reverse(point.micros)))
-    }
-
-    fn points(&self) -> impl Iterator<Item = TimingPoint> + '_ {
-        self.shapes.iter().take(MOST_TIMING_SHAPES).filter_map(|shape| {
-            if shape.rows == 0 || shape.tokens == 0 || shape.micros == 0 {
-                return None;
-            }
-            let area = u64::from(shape.rows).checked_mul(u64::from(shape.tokens))?;
-            Some(TimingPoint { area, micros: shape.micros })
-        })
-    }
+pub enum ModelWork {
+    Embeds,
+    Ranks,
+    Reads(ReadingPlaces),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,7 +51,7 @@ pub struct Model {
     pub width: u32,
     pub most_tokens: u32,
     pub most_rows: u32,
-    pub ranks: bool,
+    pub work: ModelWork,
     pub device: String,
     pub timing: Timing,
 }
@@ -123,7 +65,7 @@ pub struct Ticket {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
-    Hello { version: u32, token: String },
+    Hello { version: u32, token: String, allowance: Option<u64> },
     Ready(Model),
     Encode { call: Ticket, rows: Vec<Vec<u32>> },
     Vectors { id: u64, width: u32, values: Vec<f32> },
@@ -138,6 +80,7 @@ pub enum Message {
     Draw { call: Ticket, name: String, sent: Sent, wanted: PagesWanted },
     Drawn { id: u64, page: DrawnPage },
     Undrawn { id: u64, number: u32, reason: String },
+    Page(PageMessage),
     Bye,
 }
 
@@ -153,10 +96,11 @@ impl Message {
         let mut writer = Writer::default();
         write_converting(&mut writer, self);
         match self {
-            Self::Hello { version, token } => {
+            Self::Hello { version, token, allowance } => {
                 writer.byte(KIND_HELLO);
                 writer.number(u64::from(*version));
                 writer.text(token);
+                write_allowance(&mut writer, *allowance);
             }
             Self::Ready(model) => write_ready(&mut writer, model),
             Self::Encode { call, rows } => write_call(&mut writer, KIND_ENCODE, *call, rows),
@@ -184,6 +128,10 @@ impl Message {
             | Self::Draw { .. }
             | Self::Drawn { .. }
             | Self::Undrawn { .. } => {}
+            Self::Page(message) => {
+                writer.byte(KIND_PAGE);
+                write_reading(&mut writer, message);
+            }
             Self::Bye => writer.byte(KIND_BYE),
         }
         writer.finish()
@@ -233,6 +181,13 @@ fn write_converting(writer: &mut Writer, message: &Message) {
     }
 }
 
+fn write_allowance(writer: &mut Writer, allowance: Option<u64>) {
+    writer.byte(u8::from(allowance.is_some()));
+    if let Some(bytes) = allowance {
+        writer.number(bytes);
+    }
+}
+
 fn write_ready(writer: &mut Writer, model: &Model) {
     writer.byte(KIND_READY);
     writer.raw(model.front.bytes());
@@ -240,14 +195,18 @@ fn write_ready(writer: &mut Writer, model: &Model) {
     writer.number(u64::from(model.width));
     writer.number(u64::from(model.most_tokens));
     writer.number(u64::from(model.most_rows));
-    writer.byte(if model.ranks { FLAG_SET } else { FLAG_CLEAR });
+    write_work(writer, model.work);
     writer.text(&model.device);
-    if !model.timing.shapes.is_empty() {
-        writer.number(wide(model.timing.shapes.len()));
-        for shape in &model.timing.shapes {
-            writer.number(u64::from(shape.rows));
-            writer.number(u64::from(shape.tokens));
-            writer.number(u64::from(shape.micros));
+    write_timing(writer, &model.timing);
+}
+
+fn write_work(writer: &mut Writer, work: ModelWork) {
+    match work {
+        ModelWork::Embeds => writer.byte(WORK_EMBEDS),
+        ModelWork::Ranks => writer.byte(WORK_RANKS),
+        ModelWork::Reads(places) => {
+            writer.byte(WORK_READS);
+            write_places(writer, places);
         }
     }
 }
@@ -274,13 +233,14 @@ fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         KIND_PART => {
             Ok(Message::Part { id: reader.number()?, place: read_place(reader)?, readout: read_part(reader)? })
         }
+        KIND_PAGE => Ok(Message::Page(read_reading(reader)?)),
         _ => Err(Damaged),
     }
 }
 
 fn read_model(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
     match kind {
-        KIND_HELLO => Ok(Message::Hello { version: reader.small()?, token: reader.text()?.to_owned() }),
+        KIND_HELLO => read_hello(reader),
         KIND_READY => read_ready(reader),
         KIND_ENCODE => Ok(Message::Encode { call: call(reader)?, rows: rows(reader)? }),
         KIND_VECTORS => {
@@ -313,6 +273,21 @@ fn read_drawing(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
     }
 }
 
+fn read_hello(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
+    let (version, token) = (reader.small()?, reader.text()?.to_owned());
+    let allowance = if flag(reader)? { Some(reader.number()?) } else { None };
+    Ok(Message::Hello { version, token, allowance })
+}
+
+fn read_work(reader: &mut Reader<'_>) -> Result<ModelWork, Damaged> {
+    match reader.byte()? {
+        WORK_EMBEDS => Ok(ModelWork::Embeds),
+        WORK_RANKS => Ok(ModelWork::Ranks),
+        WORK_READS => Ok(ModelWork::Reads(read_places(reader)?)),
+        _ => Err(Damaged),
+    }
+}
+
 fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
     let model = Model {
         front: hash(reader)?,
@@ -320,38 +295,16 @@ fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         width: reader.small()?,
         most_tokens: reader.small()?,
         most_rows: reader.small()?,
-        ranks: flag(reader)?,
+        work: read_work(reader)?,
         device: reader.text()?.to_owned(),
-        timing: timing(reader)?,
+        timing: read_timing(reader)?,
     };
     Ok(Message::Ready(model))
 }
 
-fn timing(reader: &mut Reader<'_>) -> Result<Timing, Damaged> {
-    if reader.is_empty() {
-        return Ok(Timing::default());
-    }
-    let count = reader.number()?;
-    if count > wide(MOST_TIMING_SHAPES) {
-        return Err(Damaged);
-    }
-    let shapes = (0..count).map(|_| timing_shape(reader)).collect::<Result<Vec<TimingShape>, Damaged>>()?;
-    Ok(Timing { shapes })
-}
-
-fn timing_shape(reader: &mut Reader<'_>) -> Result<TimingShape, Damaged> {
-    let rows = reader.small()?;
-    let tokens = reader.small()?;
-    let micros = reader.small()?;
-    if rows == 0 || tokens == 0 || micros == 0 {
-        return Err(Damaged);
-    }
-    Ok(TimingShape { rows, tokens, micros })
-}
-
 fn write_ticket(writer: &mut Writer, call: Ticket) {
     writer.number(call.id);
-    writer.byte(if call.urgent { FLAG_SET } else { FLAG_CLEAR });
+    writer.byte(u8::from(call.urgent));
     writer.number(u64::from(call.budget_ms));
 }
 
@@ -364,14 +317,6 @@ fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
         for token in row {
             writer.number(u64::from(*token));
         }
-    }
-}
-
-fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
-    match reader.byte()? {
-        FLAG_CLEAR => Ok(false),
-        FLAG_SET => Ok(true),
-        _ => Err(Damaged),
     }
 }
 

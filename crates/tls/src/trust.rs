@@ -49,7 +49,7 @@ impl Trusted {
     }
 }
 
-pub fn named(address: &str) -> Result<ServerName<'static>, Mistrust> {
+pub fn server_name(address: &str) -> Result<ServerName<'static>, Mistrust> {
     let host = address.rsplit_once(':').map_or(address, |(host, _port)| host);
     let host = host.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')).unwrap_or(host);
     ServerName::try_from(host.to_owned()).map_err(|_unnamed| Mistrust::Unnamed(address.to_owned()))

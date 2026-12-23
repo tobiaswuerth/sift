@@ -55,7 +55,7 @@ fn valid(seeded: &mut Seeded) -> Message {
     match seeded.below(3) {
         0 => Message::Bye,
         1 => Message::Failed { id: seeded.draw(), reason: words },
-        _ => Message::Hello { version: 1, token: words },
+        _ => Message::Hello { version: 1, token: words, allowance: None },
     }
 }
 
@@ -136,7 +136,7 @@ fn hostile_frames_are_refused() {
 fn hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably() {
     let mut seeded = Seeded::new(31);
     for round in 0..ROUNDS {
-        let tag = u8::try_from(seeded.below(17)).unwrap_or(0);
+        let tag = u8::try_from(seeded.below(18)).unwrap_or(0);
         let body = [vec![tag], noise(&mut seeded)].concat();
         let first = Message::decode(&body);
         let again = first.clone().and_then(|message| Message::decode(&message.encode()));
@@ -151,7 +151,12 @@ fn ready_body(seeded: &mut Seeded, shapes: Option<u64>) -> Vec<u8> {
     writer.raw(&seeded.bytes(32));
     writer.number(seeded.below(u64::from(u32::MAX)));
     writer.number(seeded.below(u64::from(u32::MAX)));
-    writer.byte(u8::from(seeded.below(2) == 1));
+    let work = u8::try_from(seeded.below(3)).unwrap_or(0);
+    writer.byte(work);
+    if work == 2 {
+        writer.number(seeded.below(70));
+        writer.number(seeded.below(3000));
+    }
     let device_count = seeded.below(4);
     let device = seeded.words(device_count);
     writer.text(&device);

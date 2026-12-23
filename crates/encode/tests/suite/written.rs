@@ -4,6 +4,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use sift_core::held::{awaited, locked};
 use sift_proto::message::{Message, VERSION};
+use sift_proto::reading::PageMessage;
 use sift_proto::stream::{receive, send};
 
 use crate::{PATIENCE, TOKEN};
@@ -59,6 +60,7 @@ const fn called(message: &Message) -> Option<u64> {
         | Message::Rank { call, .. }
         | Message::Convert { call, .. }
         | Message::Draw { call, .. } => Some(call.id),
+        Message::Page(PageMessage::Look { id, .. }) => Some(*id),
         Message::Ready(_)
         | Message::Vectors { .. }
         | Message::Scores { .. }
@@ -69,6 +71,7 @@ const fn called(message: &Message) -> Option<u64> {
         | Message::Readouts { .. }
         | Message::Drawn { .. }
         | Message::Undrawn { .. }
+        | Message::Page(_)
         | Message::Bye => None,
     }
 }
@@ -113,7 +116,7 @@ pub(crate) struct Cut {
 impl Cut {
     pub(crate) fn after_greeting(inner: TcpStream, kind: io::ErrorKind, said: &'static str) -> io::Result<Self> {
         let mut greeting = Vec::new();
-        send(&mut greeting, &Message::Hello { version: VERSION, token: TOKEN.to_owned() })?;
+        send(&mut greeting, &Message::Hello { version: VERSION, token: TOKEN.to_owned(), allowance: None })?;
         Ok(Self { inner, left: greeting.len(), kind, said })
     }
 }

@@ -101,6 +101,7 @@ crate::offered::Provided::address fn address (& self) -> String
 crate::offered::Provided::length fn length (& self) -> u64
 crate::offered::Provided::page fn page (& self) -> String
 crate::offered::Provided::publisher fn publisher (& self) -> & 'static str
+crate::offered::SCHEME const & str
 crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
 crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >

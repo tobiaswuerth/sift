@@ -21,8 +21,8 @@ crate::inside::ReadTerms.after field InnerPlace
 crate::inside::ReadTerms.unread field Vec < String >
 crate::message mod
 crate::message use crate :: sent :: Sent
-crate::message::MOST_TIMING_SHAPES const usize
-crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent , terms : ReadTerms }, Reading { id : u64 , path : String , place : InnerPlace }, Part { id : u64 , place : InnerPlace , readout : Readout }, Readouts { id : u64 , readouts : Vec < Readout > }, Draw { call : Ticket , name : String , sent : Sent , wanted : PagesWanted }, Drawn { id : u64 , page : DrawnPage }, Undrawn { id : u64 , number : u32 , reason : String }, Bye}
+crate::message use crate :: timing :: { MOST_TIMING_SHAPES , Timing , TimingShape }
+crate::message::Message enum {Hello { version : u32 , token : String , allowance : Option < u64 > }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent , terms : ReadTerms }, Reading { id : u64 , path : String , place : InnerPlace }, Part { id : u64 , place : InnerPlace , readout : Readout }, Readouts { id : u64 , readouts : Vec < Readout > }, Draw { call : Ticket , name : String , sent : Sent , wanted : PagesWanted }, Drawn { id : u64 , page : DrawnPage }, Undrawn { id : u64 , number : u32 , reason : String }, Page (PageMessage), Bye}
 crate::message::Message::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::message::Message::encode fn encode (& self) -> Vec < u8 >
 crate::message::Model struct
@@ -30,21 +30,15 @@ crate::message::Model.device field String
 crate::message::Model.front field ContentHash
 crate::message::Model.most_rows field u32
 crate::message::Model.most_tokens field u32
-crate::message::Model.ranks field bool
 crate::message::Model.timing field Timing
 crate::message::Model.weights field ContentHash
 crate::message::Model.width field u32
+crate::message::Model.work field ModelWork
+crate::message::ModelWork enum {Embeds, Ranks, Reads (ReadingPlaces)}
 crate::message::Ticket struct
 crate::message::Ticket.budget_ms field u32
 crate::message::Ticket.id field u64
 crate::message::Ticket.urgent field bool
-crate::message::Timing struct
-crate::message::Timing.shapes field Vec < TimingShape >
-crate::message::Timing::estimate fn estimate (& self , rows : u32 , tokens : u32) -> Option < Duration >
-crate::message::TimingShape struct
-crate::message::TimingShape.micros field u32
-crate::message::TimingShape.rows field u32
-crate::message::TimingShape.tokens field u32
 crate::message::VERSION const u32
 crate::page mod
 crate::page::DrawnPage struct
@@ -62,6 +56,11 @@ crate::page::PagesWanted struct
 crate::page::PagesWanted.longest field u16
 crate::page::PagesWanted.pages field Vec < u32 >
 crate::page::PagesWanted.within field String
+crate::page::Picture struct
+crate::page::Picture::height const fn height (& self) -> u32
+crate::page::Picture::new fn new (width : u32 , height : u32 , pixels : Vec < u8 >) -> Result < Self , Damaged >
+crate::page::Picture::pixels fn pixels (& self) -> & [u8]
+crate::page::Picture::width const fn width (& self) -> u32
 crate::page::ReadingCause enum {Wordless, Unseen, Garbled}
 crate::page::read_page fn read_page (reader : & mut Reader < '_ >) -> Result < DrawnPage , Damaged >
 crate::page::read_request fn read_request (reader : & mut Reader < '_ >) -> Result < PagesWanted , Damaged >
@@ -70,6 +69,21 @@ crate::page::rising fn rising (mut numbers : impl Iterator < Item = u32 >) -> bo
 crate::page::write_page fn write_page (writer : & mut Writer , page : & DrawnPage)
 crate::page::write_request fn write_request (writer : & mut Writer , wanted : & PagesWanted)
 crate::page::write_to_read fn write_to_read (writer : & mut Writer , pages : & [PageToRead])
+crate::reading mod
+crate::reading::MOST_PAGE_TEXT const u64
+crate::reading::MOST_PLACES const u32
+crate::reading::PageAtWork struct
+crate::reading::PageAtWork.id field u64
+crate::reading::PageAtWork.tokens field u32
+crate::reading::PageEnd enum {Whole, AtBound, InLoop}
+crate::reading::PageMessage enum {Look { id : u64 , task : PageTask , picture : Picture }, Seen { id : u64 , seen : PageText }, Alive { pages : Vec < PageAtWork > }, TakeBack { id : u64 }}
+crate::reading::PageTask enum {Page}
+crate::reading::PageText struct
+crate::reading::PageText.end field PageEnd
+crate::reading::PageText.text field String
+crate::reading::ReadingPlaces struct
+crate::reading::ReadingPlaces.count field u32
+crate::reading::ReadingPlaces.longest field u16
 crate::readout mod
 crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String)}
 crate::readout::MOST_RAW const u64
@@ -95,3 +109,11 @@ crate::stream::frame fn frame (to : & mut dyn Write , message : & Message) -> io
 crate::stream::receive fn receive (from : & mut dyn Read) -> io :: Result < Option < Message > >
 crate::stream::receive_within fn receive_within (from : & mut dyn Read , most : u64) -> io :: Result < Option < Message > >
 crate::stream::send fn send (to : & mut dyn Write , message : & Message) -> io :: Result < () >
+crate::timing::MOST_TIMING_SHAPES const usize
+crate::timing::Timing struct
+crate::timing::Timing.shapes field Vec < TimingShape >
+crate::timing::Timing::estimate fn estimate (& self , rows : u32 , tokens : u32) -> Option < Duration >
+crate::timing::TimingShape struct
+crate::timing::TimingShape.micros field u32
+crate::timing::TimingShape.rows field u32
+crate::timing::TimingShape.tokens field u32

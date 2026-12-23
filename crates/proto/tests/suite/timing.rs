@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::wire::{Damaged, Writer};
-use sift_proto::message::{MOST_TIMING_SHAPES, Message, Model, Timing, TimingShape};
+use sift_proto::message::{MOST_TIMING_SHAPES, Message, Model, ModelWork, Timing, TimingShape};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -15,36 +15,35 @@ fn describe() -> Model {
         width: 3,
         most_tokens: 512,
         most_rows: 64,
-        ranks: false,
+        work: ModelWork::Embeds,
         device: "cpu".to_owned(),
         timing: Timing::default(),
     }
 }
 
-fn write_old_ready(writer: &mut Writer, model: &Model) {
+fn write_untimed(writer: &mut Writer, model: &Model) {
     writer.byte(2);
     writer.raw(model.front.bytes());
     writer.raw(model.weights.bytes());
     writer.number(u64::from(model.width));
     writer.number(u64::from(model.most_tokens));
     writer.number(u64::from(model.most_rows));
-    writer.byte(u8::from(model.ranks));
+    writer.byte(0);
     writer.text(&model.device);
 }
 
 #[test]
-fn a_ready_with_or_without_a_timing_table_decodes() -> Tested {
+fn a_ready_always_says_how_many_shapes_were_timed_and_one_that_does_not_is_refused() -> Tested {
     let base = describe();
     let mut writer = Writer::default();
-    write_old_ready(&mut writer, &base);
-    let old = writer.finish();
-    assert_eq!(Message::decode(&old)?, Message::Ready(base.clone()));
+    write_untimed(&mut writer, &base);
+    let untold = writer.finish();
+    assert_eq!(Message::decode(&untold), Err(Damaged));
+    assert_eq!(Message::decode(&[untold, vec![0]].concat())?, Message::Ready(base.clone()));
     let shapes =
         vec![TimingShape { rows: 1, tokens: 4, micros: 1_000 }, TimingShape { rows: 4, tokens: 4, micros: 5_000 }];
     let timed = Message::Ready(Model { timing: Timing { shapes }, ..base });
-    let wire = timed.encode();
-    assert!(wire.len() > old.len());
-    assert_eq!(Message::decode(&wire)?, timed);
+    assert_eq!(Message::decode(&timed.encode())?, timed);
     Ok(())
 }
 
@@ -93,12 +92,12 @@ fn a_timing_table_beyond_its_bound_or_with_a_zero_shape_is_refused() {
     let model = describe();
     assert_eq!(MOST_TIMING_SHAPES, 64);
     let mut too_many = Writer::default();
-    write_old_ready(&mut too_many, &model);
+    write_untimed(&mut too_many, &model);
     too_many.number(MOST_TIMING_SHAPES_BY_TEST + 1);
     assert_eq!(Message::decode(&too_many.finish()), Err(Damaged));
     for shape in [(0_u32, 1_u32, 1_u32), (1, 0, 1), (1, 1, 0)] {
         let mut writer = Writer::default();
-        write_old_ready(&mut writer, &model);
+        write_untimed(&mut writer, &model);
         writer.number(1);
         writer.number(u64::from(shape.0));
         writer.number(u64::from(shape.1));

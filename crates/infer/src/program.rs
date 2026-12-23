@@ -18,7 +18,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::offered;
 use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
-use sift_proto::message::{Message, Model};
+use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
 use sift_sched::pool::{cores, spawned};
 use sift_start::SEARCH_PATH;
@@ -236,7 +236,10 @@ impl Preparing<'_> {
             width: formula.width,
             most_tokens: formula.most_tokens,
             most_rows: model.most_rows(),
-            ranks: formula.kind == Purpose::Ranking,
+            work: match formula.kind {
+                Purpose::Embedding => ModelWork::Embeds,
+                Purpose::Ranking => ModelWork::Ranks,
+            },
             device: model.device().to_owned(),
             timing,
         };

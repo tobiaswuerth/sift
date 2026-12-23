@@ -124,6 +124,24 @@ fn a_worker_that_owes_no_answer_is_not_ended_however_long_nobody_asks() -> Teste
 }
 
 #[test]
+fn a_call_after_a_long_rest_has_the_whole_patience_before_it() -> Tested {
+    let hushed = Hushed::begin(|hearing| {
+        let heard = hearing.shot()?;
+        answer(&mut hearing.talk, &heard)?;
+        hearing.shot()?;
+        hearing.shot().map(drop)
+    })?;
+    hushed.answered()?;
+    hushed.clock.advance(PATIENCE * 100);
+    hushed.given_up()?;
+    hushed.clock.advance(PATIENCE.saturating_sub(LEAST));
+    hushed.given_up()?;
+    assert_eq!(hushed.worker.broken(), None);
+    hushed.clock.advance(LEAST);
+    hushed.assert_ended()
+}
+
+#[test]
 fn a_batch_waited_for_alone_ends_a_worker_that_stays_silent_past_its_patience() -> Tested {
     let hushed = Hushed::begin(|hearing| hearing.shot().map(drop))?;
     let batch = hushed.worker.submit(vec![vec![7]], Urgency::Bulk)?;

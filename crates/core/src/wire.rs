@@ -25,6 +25,9 @@ impl From<std::str::Utf8Error> for Damaged {
     }
 }
 
+const FLAG_CLEAR: u8 = 0;
+const FLAG_SET: u8 = 1;
+
 #[derive(Debug, Default)]
 pub struct Writer {
     bytes: Vec<u8>,
@@ -74,6 +77,14 @@ impl Writer {
 const fn low(value: u64) -> u8 {
     let [low, ..] = value.to_le_bytes();
     low
+}
+
+pub fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
+    match reader.byte()? {
+        FLAG_CLEAR => Ok(false),
+        FLAG_SET => Ok(true),
+        _ => Err(Damaged),
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

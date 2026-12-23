@@ -7,7 +7,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
-use sift_proto::message::{Model, Timing};
+use sift_proto::message::{Model, ModelWork, Timing};
 
 use crate::latch::Latch;
 use crate::tiny;
@@ -80,7 +80,7 @@ impl Fake {
             width: WIDTH,
             most_tokens: 4096,
             most_rows: manner.most_rows.unwrap_or(ENCODED_ROWS),
-            ranks: false,
+            work: ModelWork::Embeds,
             device: "none".to_owned(),
             timing: Timing::default(),
         };

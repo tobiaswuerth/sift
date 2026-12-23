@@ -214,6 +214,7 @@ crate::wire::Writer::number fn number (& mut self , mut value : u64)
 crate::wire::Writer::raw fn raw (& mut self , bytes : & [u8])
 crate::wire::Writer::text fn text (& mut self , text : & str)
 crate::wire::Writer::written fn written (& self) -> u64
+crate::wire::flag fn flag (reader : & mut Reader < '_ >) -> Result < bool , Damaged >
 crate::words mod
 crate::words::Sentence struct < 'a >
 crate::words::Sentence.offset field usize

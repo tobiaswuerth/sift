@@ -4,5 +4,7 @@ pub mod readout;
 mod sent;
 pub mod inside;
 mod floats;
+pub mod reading;
+mod timing;
 pub mod message;
 pub mod stream;

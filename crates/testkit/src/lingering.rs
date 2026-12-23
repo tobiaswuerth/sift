@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_encode::Running;
-use sift_proto::message::{Model, Timing};
+use sift_proto::message::{Model, ModelWork, Timing};
 
 use crate::latch::Latch;
 
@@ -47,7 +47,7 @@ impl Lingering {
             width: 1,
             most_tokens: 1,
             most_rows: 1,
-            ranks: false,
+            work: ModelWork::Embeds,
             device: "none".to_owned(),
             timing: Timing::default(),
         };

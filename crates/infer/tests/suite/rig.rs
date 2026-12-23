@@ -6,9 +6,11 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
 use sift_infer::session::Runtime;
+use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_model::published::Published;
+use sift_proto::message::ModelWork;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
@@ -25,6 +27,13 @@ pub(crate) const OPEN_WAIT: Duration = Duration::from_secs(60);
 pub(crate) const GOLDEN_NEAR: f32 = 1e-4;
 pub(crate) const EMBEDDERS: [TinyModel; 4] =
     [TinyModel::Qwen3, TinyModel::Qwen3Mha, TinyModel::Qwen3Wide, TinyModel::ModernBert];
+
+pub(crate) const fn work_of(kind: Purpose) -> ModelWork {
+    match kind {
+        Purpose::Embedding => ModelWork::Embeds,
+        Purpose::Ranking => ModelWork::Ranks,
+    }
+}
 
 pub(crate) struct Case {
     pub(crate) kind: TinyModel,
