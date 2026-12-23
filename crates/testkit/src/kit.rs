@@ -128,6 +128,13 @@ pub fn synced_from(kit: &Kit, source: Arc<dyn Source>, every: Duration) -> Resul
     sync(&kit.pool, &kit.collection, source, plan_of(kit, every, None))
 }
 
+pub fn synced_in_order(kit: &Kit, source: Arc<dyn Source>) -> Result<Report, Box<dyn Error>> {
+    let pool = Pool::start(1, Arc::clone(&kit.clock))?;
+    let report = sync(&pool, &kit.collection, source, plan_of(kit, Duration::from_secs(60), None))?;
+    pool.close()?;
+    Ok(report)
+}
+
 fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Plan {
     let rooms = [2, 1, 1, 1, 1, 1];
     Plan {

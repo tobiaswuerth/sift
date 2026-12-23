@@ -85,6 +85,7 @@ e742f86e6060653efda9754c66502512 src/kit.rs::encoded_sync
 7017b30e1ed89ed9beb58d30d53f5c3e src/kit.rs::filled
 c8a3f45938a1567ec8b2e22d147448db src/kit.rs::plan_of
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
+a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
 92a253c8d58199bea9972e70f2a10412 src/latch.rs::Latch::closed_after
 58933e36eb17d981faa1fbbbbc92accf src/latch.rs::Latch::release
 709871875e0094349329b4b8f1b4df04 src/lingering.rs::Leaving::allow
@@ -285,6 +286,9 @@ d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behav
 21e82d087fe49541ef0d3c7fdc2d35dd tests/suite/fakes.rs::the_files_in_memory_tell_the_largest_single_write_since_they_started
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
+8ba827714f76106e5c4848bb7fd913e4 tests/suite/kit.rs::FirstReadLast::list
+f5c4b6d41a803bb2318f3ef992a9ede4 tests/suite/kit.rs::FirstReadLast::read
+a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_lie_in_the_order_of_their_paths_though_the_first_is_the_slowest_to_read
 2f2a4eeb1f3184aae7d401dc332b4953 tests/suite/papers.rs::a_certificate_for_a_name_that_ends_after_2050_is_accepted
 fc69d701ed850b99dd63f7c9f53d06c7 tests/suite/papers.rs::a_certificate_for_an_address_that_ends_before_2050_is_accepted
 e0e695f0e933c24e5fead93f2e490228 tests/suite/papers.rs::a_certificate_that_has_ended_is_refused

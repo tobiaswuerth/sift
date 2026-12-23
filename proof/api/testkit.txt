@@ -110,6 +110,7 @@ crate::kit::VPN const & str
 crate::kit::encoded_sync fn encoded_sync (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Report , Failure >
 crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
 crate::kit::synced_from fn synced_from (kit : & Kit , source : Arc < dyn Source > , every : Duration) -> Result < Report , Failure >
+crate::kit::synced_in_order fn synced_in_order (kit : & Kit , source : Arc < dyn Source >) -> Result < Report , Box < dyn Error > >
 crate::latch mod
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
