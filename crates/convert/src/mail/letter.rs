@@ -4,13 +4,10 @@ use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::calendar::{FROM_1970, civil};
+use crate::calendar::{DAY, FROM_1970, HOUR, MINUTE, civil};
 
 const MOST_PARTIES: usize = 32;
 const MOST_EXTENSION: usize = 8;
-const DAY: u64 = 86_400;
-const HOUR: u64 = 3_600;
-const MINUTE: u64 = 60;
 const LAST_YEAR: u64 = 9_999;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +27,12 @@ pub(crate) struct Enclosure {
     pub(crate) held: Enclosed,
 }
 
+pub(crate) struct LetterDetail {
+    pub(crate) field: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) value: String,
+}
+
 #[derive(Default)]
 pub(crate) struct Letter {
     pub(crate) subject: String,
@@ -37,6 +40,7 @@ pub(crate) struct Letter {
     pub(crate) to: Vec<Party>,
     pub(crate) cc: Vec<Party>,
     pub(crate) sent: Option<u64>,
+    pub(crate) details: Vec<LetterDetail>,
     pub(crate) body: Vec<Piece>,
     pub(crate) enclosed: Vec<Enclosure>,
 }
@@ -49,7 +53,8 @@ impl Letter {
         });
         let date = self.sent.and_then(dated);
         let single = [field("subject", &self.subject), date.as_deref().and_then(|date| field("date", date))];
-        single.into_iter().flatten().chain(parties).collect()
+        let details = self.details.iter().filter_map(|detail| field(detail.field, &detail.value));
+        single.into_iter().flatten().chain(parties).chain(details).collect()
     }
 
     pub(crate) fn blocks(&self) -> Vec<Piece> {
@@ -59,7 +64,8 @@ impl Letter {
             listed("Cc", &self.cc),
             self.sent.and_then(dated).map(|date| format!("Date: {date}")),
         ];
-        let heading: Vec<String> = lines.into_iter().flatten().collect();
+        let details = self.details.iter().map(|detail| format!("{}: {}", detail.label, detail.value));
+        let heading: Vec<String> = lines.into_iter().flatten().chain(details).collect();
         let mut blocks: Vec<Piece> = said(Kind::Heading(1), &self.subject).into_iter().collect();
         blocks.extend(said(Kind::Paragraph, &heading.join("\n")));
         blocks.extend(self.body.iter().cloned());
@@ -125,7 +131,7 @@ fn said(kind: Kind, text: &str) -> Option<Piece> {
     (!text.is_empty()).then(|| Piece { kind, text: text.to_owned(), place: None, marked: false })
 }
 
-fn dated(seconds: u64) -> Option<String> {
+pub(crate) fn dated(seconds: u64) -> Option<String> {
     let of_day = seconds.checked_rem(DAY)?;
     let day = civil(seconds.checked_div(DAY)?.checked_add(FROM_1970)?).filter(|day| day.year <= LAST_YEAR)?;
     let (hour, minute, second) =

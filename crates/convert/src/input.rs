@@ -3,6 +3,8 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
+use sift_core::num::wide;
+
 use crate::fault::{ConvertFault, FILE_CHANGED};
 
 const MOST_WHOLE: u64 = 64 << 20;
@@ -31,6 +33,13 @@ impl<'a> Input<'a> {
         let found = read(Input::Opened(BufReader::new(file)))?;
         let after = readable(fs::metadata(path))?;
         if same(&before, &after) { Ok(found) } else { Err(ConvertFault::Refused(FILE_CHANGED.to_owned())) }
+    }
+
+    pub(crate) fn begins_with(&mut self, signature: &[u8]) -> Result<bool, ConvertFault> {
+        let mut first = Vec::new();
+        let read = self.by_ref().take(wide(signature.len())).read_to_end(&mut first);
+        readable(read.and_then(|_| self.rewind()))?;
+        Ok(first == signature)
     }
 
     pub(crate) fn whole(self) -> Result<Cow<'a, [u8]>, ConvertFault> {

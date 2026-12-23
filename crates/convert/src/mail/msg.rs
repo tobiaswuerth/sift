@@ -8,12 +8,18 @@ use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::bodies::{BodyForm, BodySearch};
-use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, extension, leaf, suffixed, tell_apart};
-use crate::mail::notes::{FILE_NAME, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE};
+use crate::mail::items::{self, ItemDetail, ItemSource};
+use crate::mail::letter::{
+    Enclosed, Enclosure, Letter, LetterDetail, Party, dated, extension, leaf, suffixed, tell_apart,
+};
+use crate::mail::named::{NamedIds, NamedProperty};
+use crate::mail::notes::{FILE_NAME, ITEM_DETAIL, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE};
 use crate::mail::packed::unpacked;
+use crate::mail::zone::ItemZone;
 use crate::plain;
 use crate::rtf::{self, RichText};
 
+const MESSAGE_CLASS: u16 = 0x001A;
 const SUBJECT: u16 = 0x0037;
 const SUBMITTED: u16 = 0x0039;
 const RECIPIENT_KIND: u16 = 0x0C15;
@@ -46,6 +52,9 @@ const TOP_HEADER: usize = 32;
 const EMBEDDED_HEADER: usize = 24;
 const PART_HEADER: usize = 8;
 const ENTRY: usize = 16;
+const NAMED_STORAGE: &str = "/__nameid_version1.0";
+const NAMED_SETS: &str = "__substg1.0_00020102";
+const NAMED_ENTRIES: &str = "__substg1.0_00030102";
 const TICKS_PER_SECOND: u64 = 10_000_000;
 const SECONDS_TO_1970: u64 = 11_644_473_600;
 const TO: u64 = 1;
@@ -94,6 +103,13 @@ struct Outlook<'a> {
     notes: MailNotes,
 }
 
+struct OutlookItem<'r, 'a> {
+    outlook: &'r mut Outlook<'a>,
+    names: NamedIds,
+    within: &'r str,
+    fixed: &'r [u8],
+}
+
 pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Result<Letter, ConvertFault> {
     let mut held = OutlookFile { file: readable(CompoundFile::open(Cursor::new(bytes)))? };
     let header = if within.is_empty() { TOP_HEADER } else { EMBEDDED_HEADER };
@@ -111,7 +127,7 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     let mut letter = Letter {
         subject: outlook.notes.legible(SUBJECT_LINE, subject),
         from: outlook.sender(within)?,
-        sent: sent.and_then(|ticks| ticks.checked_div(TICKS_PER_SECOND)?.checked_sub(SECONDS_TO_1970)),
+        sent: sent.and_then(from_1970),
         ..Letter::default()
     };
     for storage in outlook.held.storages(within, RECIPIENT)? {
@@ -127,12 +143,60 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
         letter.enclosed.push(outlook.enclosure(number, &storage, wanted)?);
     }
     tell_apart(&mut letter.enclosed);
+    let names = outlook.held.names()?;
+    let entries = properties.get(header..).unwrap_or_default();
+    letter.details = OutlookItem { outlook: &mut outlook, names, within, fixed: entries }.read()?;
     let body = outlook.body(within)?;
     letter.body = outlook.notes.finish().into_iter().chain(body).collect();
     Ok(letter)
 }
 
+impl OutlookItem<'_, '_> {
+    fn read(&mut self) -> Result<Vec<LetterDetail>, ConvertFault> {
+        let class = self.outlook.text(self.within, MESSAGE_CLASS)?;
+        let mut details = Vec::new();
+        for ItemDetail { field, label, source } in class.map_or(&[][..], |class| items::details(&class)) {
+            let value = self.value(*source)?;
+            if !value.is_empty() {
+                details.push(LetterDetail { field, label, value });
+            }
+        }
+        Ok(details)
+    }
+
+    fn value(&mut self, source: ItemSource) -> Result<String, ConvertFault> {
+        let worded: fn(&str) -> bool = |text| !text.is_empty();
+        let read = match source {
+            ItemSource::Moment { time, zone } => return self.moment(time, zone),
+            ItemSource::Own(id) => self.outlook.first(self.within, &[id], worded)?,
+            ItemSource::Named(property) => self.outlook.first(self.within, &self.names.ids(&[property]), worded)?,
+            ItemSource::Mailbox { address, shown } => {
+                self.outlook.first(self.within, &self.names.ids(&[address, shown]), |text| text.contains('@'))?
+            }
+        };
+        let text = self.outlook.notes.legible(ITEM_DETAIL, read);
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+        Ok(lines.join(", "))
+    }
+
+    fn moment(&mut self, time: NamedProperty, zone: NamedProperty) -> Result<String, ConvertFault> {
+        let ticks = self.names.ids(&[time]).into_iter().find_map(|id| fixed(self.fixed, 0, id, TIME));
+        let Some(seconds) = ticks.and_then(from_1970) else { return Ok(String::new()) };
+        let mut local = seconds;
+        for id in self.names.ids(&[zone]) {
+            let definition = self.outlook.held.property(self.within, id, BINARY)?.unwrap_or_default();
+            local = ItemZone::read(&definition).and_then(|rules| rules.local(seconds)).unwrap_or(seconds);
+        }
+        Ok(dated(local).unwrap_or_default())
+    }
+}
+
 impl OutlookFile<'_> {
+    fn names(&mut self) -> Result<NamedIds, ConvertFault> {
+        let sets = self.stream(NAMED_STORAGE, NAMED_SETS)?.unwrap_or_default();
+        Ok(NamedIds { sets, entries: self.stream(NAMED_STORAGE, NAMED_ENTRIES)?.unwrap_or_default() })
+    }
+
     fn stream(&mut self, storage: &str, name: &str) -> Result<Option<Vec<u8>>, ConvertFault> {
         let path = format!("{storage}/{name}");
         if !self.file.is_stream(&path) {
@@ -268,6 +332,10 @@ impl Outlook<'_> {
 
 fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
     read.map_err(|error| ConvertFault::Refused(format!("{NO_OUTLOOK_MESSAGE}: {error}")))
+}
+
+fn from_1970(ticks: u64) -> Option<u64> {
+    ticks.checked_div(TICKS_PER_SECOND)?.checked_sub(SECONDS_TO_1970)
 }
 
 fn fixed(properties: &[u8], header: usize, id: u16, kind: u16) -> Option<u64> {

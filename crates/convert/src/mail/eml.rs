@@ -100,7 +100,7 @@ fn written(part: &MessagePart<'_>) -> Result<String, UnreadSet> {
     let stated = part.content_type().and_then(|kind| kind.attribute("charset")).map(|label| label.trim().to_owned());
     let own = stated.filter(|label| !label.is_empty());
     let named = own.or_else(|| part.is_content_type("text", "html").then(|| declared(&bytes)).flatten());
-    let Some(label) = named else { return Ok(Charset::Utf8.decode_owned(bytes)) };
+    let Some(label) = named else { return Ok(codepage::guessed(&bytes)) };
     let read = match script(&label) {
         Script::Parsed(Charset::Utf8) => Some(codepage::utf8(&bytes)),
         Script::Parsed(Charset::Iso2022Jp) => codepage::decoded(codepage::MAIL_JAPANESE, &bytes),

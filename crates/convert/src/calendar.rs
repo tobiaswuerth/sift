@@ -13,6 +13,9 @@ const MARCH: u64 = 3;
 const LAST_MONTH: u64 = 12;
 pub(crate) const FEBRUARY: u64 = 2;
 pub(crate) const FROM_1970: u64 = 719_468;
+pub(crate) const DAY: u64 = 86_400;
+pub(crate) const HOUR: u64 = 3_600;
+pub(crate) const MINUTE: u64 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Civil {

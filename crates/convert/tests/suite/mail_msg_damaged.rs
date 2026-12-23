@@ -4,6 +4,7 @@ use sift_proto::readout::Readout;
 
 use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
 use crate::mail_msg::bare;
+use crate::mail_msg_rich::{NOT_RICH, UNPACKABLE};
 use crate::mail_parts::item;
 use crate::msg_build::{
     BODY_HTML, BODY_RICH, BODY_TEXT, Msg, PACKED, Recipient, SENDER_NAME, SENDER_SMTP, STORED, SUBJECT, TO, Token,
@@ -17,9 +18,9 @@ const LETTER_AT: usize = 24;
 const SPECIFIED_SUM: u32 = 0xA7C7_C5F1;
 const SPECIFIED_BODY: &[u8] = b"\x03\x00\x0a\x00rcpg125B2\x0a\xf3 hel\x09\x00 bw\x05\xb0ld}\x0a\x80\x0f\xa0";
 
-fn outcome(property: &[u8]) -> Tested<&'static str> {
+fn refusal(property: &[u8]) -> Tested<String> {
     let read = read_outlook(bare(&[]).binary("", BODY_RICH, property).build()?);
-    Ok(if read.is_ok() { "read" } else { "refused" })
+    Ok(read.err().ok_or("a refusal")?.to_string())
 }
 
 fn altered(property: &[u8], at: usize) -> Tested<Vec<u8>> {
@@ -79,7 +80,7 @@ fn a_packed_body_whose_checksum_does_not_match_is_refused() -> Tested<()> {
     let sound = packed(TEXT)?;
     let wrong_sum = altered(&sound, CHECKSUM_AT)?;
     let wrong_letter = altered(&sound, LETTER_AT)?;
-    assert_eq!([outcome(&wrong_sum)?, outcome(&wrong_letter)?], ["refused", "refused"]);
+    assert_eq!([refusal(&wrong_sum)?, refusal(&wrong_letter)?], [UNPACKABLE; 2]);
     Ok(())
 }
 
@@ -87,7 +88,7 @@ fn a_packed_body_whose_checksum_does_not_match_is_refused() -> Tested<()> {
 fn a_packed_body_with_fewer_bytes_than_its_header_says_is_refused() -> Tested<()> {
     let compressed = overstated(PACKED, &ended()?)?;
     let plain = overstated(STORED, TEXT)?;
-    assert_eq!([outcome(&compressed)?, outcome(&plain)?], ["refused", "refused"]);
+    assert_eq!([refusal(&compressed)?, refusal(&plain)?], [UNPACKABLE; 2]);
     Ok(())
 }
 
@@ -96,15 +97,15 @@ fn a_packed_body_that_unpacks_to_fewer_bytes_than_its_raw_size_is_refused() -> T
     let raw = u32::try_from(TEXT.len().saturating_add(1))?;
     let compressed = framed(PACKED, raw, &ended()?)?;
     let plain = framed(STORED, raw, TEXT)?;
-    assert_eq!([outcome(&compressed)?, outcome(&plain)?], ["refused", "refused"]);
+    assert_eq!([refusal(&compressed)?, refusal(&plain)?], [UNPACKABLE; 2]);
     Ok(())
 }
 
 #[test]
 fn a_packed_body_that_ends_inside_a_reference_is_refused() -> Tested<()> {
-    let mut body = flagged(&[spoken(b"{\\rtf1 a"), vec![Token::Reference(0x0D60)]].concat());
+    let mut body = flagged(&[spoken(TEXT), vec![Token::Reference(0x0D60)]].concat());
     body.pop();
-    assert_eq!(outcome(&framed(PACKED, 10, &body)?)?, "refused");
+    assert_eq!(refusal(&framed(PACKED, u32::try_from(TEXT.len())?, &body)?)?, UNPACKABLE);
     Ok(())
 }
 
@@ -140,6 +141,6 @@ fn a_damaged_rich_body_beside_a_web_body_without_words_is_noted_and_does_not_ref
 #[test]
 fn a_damaged_rich_body_that_is_the_only_body_refuses_the_message() -> Tested<()> {
     let unreadable = stored(b"plain words")?;
-    assert_eq!([outcome(b"short")?, outcome(&unreadable)?], ["refused", "refused"]);
+    assert_eq!([refusal(b"short")?, refusal(&unreadable)?], [UNPACKABLE, NOT_RICH]);
     Ok(())
 }
