@@ -20,9 +20,9 @@ fn key(text: &str) -> String {
 pub(crate) fn sectioned(text: &str, titles: &[Titled]) -> Vec<Tract> {
     let lines: Vec<&str> = text.lines().collect();
     let keys = LazyCell::new(|| lines.iter().map(|line| key(line)).collect::<Vec<String>>());
-    let between = |from: usize, until: usize| Tract {
-        kind: Kind::Paragraph,
-        text: lines.get(from..until).unwrap_or_default().join("\n"),
+    let between = |from: usize, until: usize| {
+        let lines = lines.get(from..until).unwrap_or_default();
+        lines.split(|line| line.trim().is_empty()).map(|part| Tract { kind: Kind::Paragraph, text: part.join("\n") })
     };
     let mut tracts = Vec::new();
     let mut from = 0;
@@ -31,13 +31,13 @@ pub(crate) fn sectioned(text: &str, titles: &[Titled]) -> Vec<Tract> {
         let found = keys.iter().enumerate().skip(from).find(|(_, held)| !wanted.is_empty() && **held == wanted);
         let kind = Kind::Heading(titled.level);
         if let Some((at, _)) = found {
-            tracts.push(between(from, at));
+            tracts.extend(between(from, at));
             tracts.push(Tract { kind, text: lines.get(at).copied().unwrap_or_default().to_owned() });
             from = at.saturating_add(1);
         } else {
             tracts.push(Tract { kind, text: titled.title.clone() });
         }
     }
-    tracts.push(between(from, lines.len()));
+    tracts.extend(between(from, lines.len()));
     tracts
 }

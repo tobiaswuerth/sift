@@ -6,12 +6,12 @@ use std::slice;
 use sift_core::num::far;
 use sift_core::text::Kind;
 
-use super::held::HeldText;
+use super::held::{HeldText, repeated_bytes};
 use super::inline::{Inline, paragraph, passed_over, repeated};
 use super::styles::OpenStyles;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
-use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, inline, span, weight};
+use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, cost, inline, span, weight};
 
 const DEEPEST_OUTLINE: u8 = 6;
 const MOST_REPEATS: u32 = 1 << 14;
@@ -50,7 +50,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             let mut table = Table::default();
             self.read_rows(events, &mut table)?;
             self.held.release(table.weight());
-            return table.finish().map_or(Ok(()), |text| (self.found)(Kind::Table, &text));
+            return table.finish()?.map_or(Ok(()), |text| (self.found)(Kind::Table, &text));
         }
         let listed = self.listed || child.is(Namespace::OpenText, "list");
         let outer = mem::replace(&mut self.listed, listed);
@@ -77,6 +77,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             if child.is(Namespace::OpenTable, "table-row") {
                 let times = times(&child, "number-rows-repeated")?;
                 let cells = self.read_cells(events)?;
+                repeated_bytes(cost(&cells), times)?;
                 (0..times).try_for_each(|_| self.add_row(table, &cells))?;
                 self.held.release(weight(&cells));
             } else if child.space() == Namespace::OpenTable && ROW_HOLDERS.contains(&child.name()) {
@@ -104,12 +105,12 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             }
             let spanned = |name: &str| span(child.attribute(Namespace::OpenTable, name));
             let (wide, tall) = (spanned("number-columns-spanned")?, spanned("number-rows-spanned")?);
-            let times = far(u64::from(times(&child, "number-columns-repeated")?));
+            let times = times(&child, "number-columns-repeated")?;
             let cell = Cell { text: shown(events, self.styles, self.held)?, wide, tall };
-            if cells.len().saturating_add(times) > MOST_COLUMNS {
+            if cells.len().saturating_add(far(u64::from(times))) > MOST_COLUMNS {
                 return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
             }
-            self.held.take(weight(slice::from_ref(&cell)).saturating_mul(times))?;
+            self.held.take(repeated_bytes(weight(slice::from_ref(&cell)), times)?)?;
             cells.extend((0..times).map(|_| copied(&cell)));
         }
         Ok(cells)

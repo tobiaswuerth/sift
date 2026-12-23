@@ -115,7 +115,7 @@ impl RtfDraft {
             self.end_row()?;
         }
         let Some(table) = self.table.take() else { return Ok(()) };
-        if let Some(text) = table.finish() {
+        if let Some(text) = table.finish()? {
             self.blocks.add(Kind::Table, &text)?;
         }
         self.release()

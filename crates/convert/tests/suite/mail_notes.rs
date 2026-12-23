@@ -9,8 +9,8 @@ use crate::mail_parts::item;
 use crate::office::{Tested, read_sent};
 use crate::zipped::raw;
 
-const HARBOUR_IN_CHINESE: &str = "=?GB2312?B?1tDOxA==?=";
-const LETTER_ALSO_VALID_AS_UTF8: &str = "=?GB2312?B?xKM=?=";
+const NAME_IN_TAIWANESE: &str = "=?EUC-TW?B?1tDOxA==?=";
+const LETTER_ALSO_VALID_AS_UTF8: &str = "=?EUC-TW?B?xKM=?=";
 const BEYOND_THE_DECLARATION: usize = 4 << 10;
 
 fn noted(what: &str, set: &str) -> Piece {
@@ -36,7 +36,7 @@ fn body(kind: &str, text: &[u8]) -> Tested<Vec<Piece>> {
 
 #[test]
 fn a_text_in_an_unread_set_is_replaced_by_a_note_that_names_the_set() -> Tested<()> {
-    assert_eq!(body("text/plain; charset=gb2312", b"It\xA1\xAFs dawn.")?, [noted("text", "gb2312")]);
+    assert_eq!(body("text/plain; charset=euc-tw", b"It\xA1\xAFs dawn.")?, [noted("text", "euc-tw")]);
     assert_eq!(body("text/plain; charset=x-harbour", b"D\xE4mmerung")?, [noted("text", "x-harbour")]);
     Ok(())
 }
@@ -60,7 +60,7 @@ fn english_under_any_name_of_an_unread_set_is_read() -> Tested<()> {
 #[test]
 fn letters_shifted_in_are_noted_under_each_set_that_shifts() -> Tested<()> {
     let cases: [(&str, &[u8]); 4] = [
-        ("iso-2022-jp", b"\x1B$BF|K\\\x1B(B"),
+        ("iso-2022-cn", b"\x1B$)A\x0EVP\x0F"),
         ("iso-2022-kr", b"\x1B$)C\x0EGQ\x0F"),
         ("hz-gb-2312", b"~{VPND~}"),
         ("x-harbour", b"\x1B$BF|K\\\x1B(B"),
@@ -122,8 +122,8 @@ fn a_web_body_of_utf8_is_read_as_such_whatever_it_names() -> Tested<()> {
 
 #[test]
 fn a_web_body_that_names_a_set_with_shifted_letters_is_noted() -> Tested<()> {
-    let page = b"<meta charset=iso-2022-jp><p>\x1B$BF|K\\\x1B(B</p>";
-    assert_eq!(body("text/html", page)?, [noted("text", "iso-2022-jp")]);
+    let page = b"<meta charset=iso-2022-kr><p>\x1B$)C\x0EGQ\x0F</p>";
+    assert_eq!(body("text/html", page)?, [noted("text", "iso-2022-kr")]);
     Ok(())
 }
 
@@ -136,14 +136,14 @@ fn a_set_named_late_in_a_web_body_is_not_looked_for() -> Tested<()> {
 
 #[test]
 fn a_subject_and_names_in_an_unread_set_are_left_out_and_noted() -> Tested<()> {
-    for coded in [HARBOUR_IN_CHINESE, LETTER_ALSO_VALID_AS_UTF8] {
+    for coded in [NAME_IN_TAIWANESE, LETTER_ALSO_VALID_AS_UTF8] {
         let party = format!("{coded} <mara@example.org>");
         let message = eml(&[("Subject", coded), ("From", &party), ("To", "Tomas Reed <tomas@example.com>")], "Words.");
         let fields = vec![field("from", "mara@example.org"), field("to", "tomas@example.com")];
         let pieces = vec![
             paragraph("From: mara@example.org\nTo: Tomas Reed <tomas@example.com>"),
-            noted("subject", "GB2312"),
-            noted("name of a sender or recipient", "GB2312"),
+            noted("subject", "EUC-TW"),
+            noted("name of a sender or recipient", "EUC-TW"),
             paragraph("Words."),
         ];
         assert_eq!(read_mail(message)?, [letter("", fields, pieces)]);
@@ -153,7 +153,7 @@ fn a_subject_and_names_in_an_unread_set_are_left_out_and_noted() -> Tested<()> {
 
 #[test]
 fn an_english_subject_in_an_unread_set_and_a_foreign_one_in_a_read_set_are_kept() -> Tested<()> {
-    let cases = [("=?GB2312?B?SGFyYm9yIHBsYW4=?=", "Harbor plan"), ("=?ISO-8859-1?Q?Caf=E9?=", "Café")];
+    let cases = [("=?EUC-TW?B?SGFyYm9yIHBsYW4=?=", "Harbor plan"), ("=?ISO-8859-1?Q?Caf=E9?=", "Café")];
     for (coded, subject) in cases {
         let read = read_mail(eml(&[("Subject", coded)], "Words."))?;
         assert_eq!(read.first().map(|own| own.fields.clone()), Some(vec![field("subject", subject)]));
@@ -163,11 +163,11 @@ fn an_english_subject_in_an_unread_set_and_a_foreign_one_in_a_read_set_are_kept(
 
 #[test]
 fn an_attachment_whose_name_is_in_an_unread_set_is_read_under_its_number() -> Tested<()> {
-    let coded = format!("filename=\"{HARBOUR_IN_CHINESE}.txt\"");
-    for name in [coded.as_str(), "filename*=gb2312''%D6%D0.txt"] {
+    let coded = format!("filename=\"{NAME_IN_TAIWANESE}.txt\"");
+    for name in [coded.as_str(), "filename*=euc-tw''%D6%D0.txt"] {
         let part = format!("Content-Type: application/x\r\nContent-Disposition: attachment; {name}\r\n\r\nTide\r\n");
         let read = read_mail(mixed("outer", &headed(&[]), "Words.", &[part]))?;
-        let set = if name == coded { "GB2312" } else { "gb2312" };
+        let set = if name == coded { "EUC-TW" } else { "euc-tw" };
         let rest = vec![noted("name of an attachment", set), paragraph("Words."), item("part-1.txt")];
         assert_eq!(read, [standard("", rest), raw("part-1.txt", b"Tide")], "{name}");
     }
@@ -176,28 +176,29 @@ fn an_attachment_whose_name_is_in_an_unread_set_is_read_under_its_number() -> Te
 
 #[test]
 fn the_fields_beside_an_unread_text_are_those_of_the_message() -> Tested<()> {
-    let read = read_mail(written("text/plain; charset=big5", b"\xA4\xA4"))?;
-    assert_eq!(read, [letter("", standard_fields(), [standard_head(), vec![noted("text", "big5")]].concat())]);
+    let read = read_mail(written("text/plain; charset=euc-tw", b"\xA4\xA4"))?;
+    assert_eq!(read, [letter("", standard_fields(), [standard_head(), vec![noted("text", "euc-tw")]].concat())]);
     Ok(())
 }
 
 #[test]
 fn a_saved_page_in_an_unread_set_is_refused_with_the_set_named() -> Tested<()> {
-    let page = Sent::Bytes(written("text/html; charset=gb2312", b"<p>\xD6\xD0</p>"));
+    let page = Sent::Bytes(written("text/html; charset=euc-tw", b"<p>\xD6\xD0</p>"));
     let said = read_sent("page.mht", page).err().ok_or("a refusal")?.to_string();
-    assert_eq!(said, "is written in the character set gb2312, which is not read: save it in UTF-8");
+    assert_eq!(said, "is written in the character set euc-tw, which is not read: save it in UTF-8");
     Ok(())
 }
 
 #[test]
 fn two_names_in_unread_sets_are_noted_once_and_a_plain_one_beside_them_is_kept() -> Tested<()> {
-    let to =
-        format!("{HARBOUR_IN_CHINESE} <a@example.org>, =?big5?B?pKQ=?= <b@example.org>, Tomas Reed <c@example.org>");
+    let to = format!(
+        "{NAME_IN_TAIWANESE} <a@example.org>, =?iso-2022-cn?B?GyQpQQ5WUA8=?= <b@example.org>, Tomas Reed <c@example.org>"
+    );
     let read = read_mail(eml(&[("To", &to)], "Words."))?;
     let fields = vec![field("to", "a@example.org"), field("to", "b@example.org"), field("to", "c@example.org")];
     let pieces = vec![
         paragraph("To: a@example.org, b@example.org, Tomas Reed <c@example.org>"),
-        noted("name of a sender or recipient", "GB2312"),
+        noted("name of a sender or recipient", "EUC-TW"),
         paragraph("Words."),
     ];
     assert_eq!(read, [letter("", fields, pieces)]);
@@ -205,8 +206,43 @@ fn two_names_in_unread_sets_are_noted_once_and_a_plain_one_beside_them_is_kept()
 }
 
 #[test]
+fn a_name_in_a_read_set_beside_one_in_an_unread_set_is_kept() -> Tested<()> {
+    for foreign in [NAME_IN_TAIWANESE, LETTER_ALSO_VALID_AS_UTF8] {
+        let to = format!("=?UTF-8?Q?J=C3=BCrg?= <a@example.org>, {foreign} <b@example.org>, Žofie <c@example.org>");
+        let read = read_mail(eml(&[("To", &to)], "Words."))?;
+        let fields = vec![field("to", "a@example.org"), field("to", "b@example.org"), field("to", "c@example.org")];
+        let pieces = vec![
+            paragraph("To: Jürg <a@example.org>, b@example.org, Žofie <c@example.org>"),
+            noted("name of a sender or recipient", "EUC-TW"),
+            paragraph("Words."),
+        ];
+        assert_eq!(read, [letter("", fields, pieces)]);
+    }
+    Ok(())
+}
+
+#[test]
+fn an_attachment_name_that_an_unread_set_makes_look_like_utf8_is_noted() -> Tested<()> {
+    for name in [format!("filename=\"{LETTER_ALSO_VALID_AS_UTF8}.txt\""), "filename*=EUC-TW''%C4%A3.txt".to_owned()] {
+        let part = format!("Content-Type: application/x\r\nContent-Disposition: attachment; {name}\r\n\r\nTide\r\n");
+        let read = read_mail(mixed("outer", &headed(&[]), "Words.", &[part]))?;
+        let rest = vec![noted("name of an attachment", "EUC-TW"), paragraph("Words."), item("part-1.txt")];
+        assert_eq!(read, [standard("", rest), raw("part-1.txt", b"Tide")], "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_text_in_an_unknown_set_that_is_no_utf8_is_noted_and_a_web_body_too() -> Tested<()> {
+    for kind in ["text/plain; charset=x-harbour", "text/html; charset=x-harbour"] {
+        assert_eq!(body(kind, b"Caf\xE9 am Hafen")?, [noted("text", "x-harbour")], "{kind}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_subject_in_a_set_that_only_a_text_is_read_in_or_with_shifted_letters_is_noted() -> Tested<()> {
-    for (coded, set) in [("=?cp866?B?j+Co?=", "cp866"), ("=?iso-2022-jp?B?GyRCRnxLXBsoQg==?=", "iso-2022-jp")] {
+    for (coded, set) in [("=?cp437?Q?Caf=82?=", "cp437"), ("=?iso-2022-kr?B?GyQpQw5HUQ8=?=", "iso-2022-kr")] {
         let read = read_mail(eml(&[("Subject", coded)], "Words."))?;
         assert_eq!(read, [letter("", Vec::new(), vec![noted("subject", set), paragraph("Words.")])]);
     }
@@ -233,10 +269,10 @@ fn an_ending_that_is_no_plain_extension_gives_way_to_the_kind_of_the_part() -> T
     for (ending, name) in
         [(".12345678", "part-1.12345678"), (".123456789", "part-1.txt"), (".", "part-1.txt"), (".t~t", "part-1.txt")]
     {
-        let named = format!("Content-Disposition: attachment; filename=\"{HARBOUR_IN_CHINESE}{ending}\"");
+        let named = format!("Content-Disposition: attachment; filename=\"{NAME_IN_TAIWANESE}{ending}\"");
         let part = format!("Content-Type: text/plain\r\n{named}\r\n\r\nTide\r\n");
         let read = read_mail(mixed("outer", &headed(&[]), "Words.", &[part]))?;
-        let rest = vec![noted("name of an attachment", "GB2312"), paragraph("Words."), item(name)];
+        let rest = vec![noted("name of an attachment", "EUC-TW"), paragraph("Words."), item(name)];
         assert_eq!(read.first(), Some(&standard("", rest)), "{ending}");
     }
     Ok(())

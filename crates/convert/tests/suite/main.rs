@@ -78,6 +78,7 @@ mod open_sheet_merges;
 mod open_deck;
 mod open_hostile;
 mod open_repeats;
+mod worker_memory;
 mod mail_msg_locale;
 mod mail_msg_web;
 mod open_extras;
@@ -91,6 +92,10 @@ mod mail_msg_unread;
 mod rtf_wrapped;
 mod mail_notes;
 mod mail_msg_forms;
+mod letter_sets;
+mod html_sets;
+mod pdf_paragraphs;
+mod pdf_pages;
 
 use std::error::Error;
 use std::io::{self, Read, Write};

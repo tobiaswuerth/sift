@@ -1,3 +1,4 @@
+mod reference;
 mod rich;
 mod calendar;
 mod format;

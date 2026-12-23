@@ -62,6 +62,14 @@ fn a_cell_that_spans_columns_makes_the_table_html() -> Tested<()> {
 }
 
 #[test]
+fn the_signs_of_markup_in_a_table_with_a_span_are_escaped() -> Tested<()> {
+    let html = "<table><tr><td colspan=2>&amp; &lt; &gt; \" '</td></tr><tr><td>a|b</td><td>c</td></tr></table>";
+    let expected = "<table>\n<tr><td colspan=\"2\">&amp; &lt; &gt; &quot; &#39;</td></tr>\n<tr><td>a|b</td><td>c</td></tr>\n</table>";
+    assert_eq!(page(html)?, [table(expected)]);
+    Ok(())
+}
+
+#[test]
 fn a_cell_that_spans_rows_makes_the_table_html() -> Tested<()> {
     let html = "<table><tr><td rowspan=2>Mira</td><td>North</td></tr><tr><td>South</td></tr></table>";
     let expected = "<table>\n<tr><td rowspan=\"2\">Mira</td><td>North</td></tr>\n<tr><td>South</td></tr>\n</table>";

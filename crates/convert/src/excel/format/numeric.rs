@@ -4,7 +4,7 @@ use super::digits::Digits;
 use super::fraction::{fixed, largest, nearest};
 use super::spread::{Grouping, aligned_left, aligned_right};
 use super::symbol::{Placeholder, Symbol};
-use crate::grid::reference::RADIX;
+use crate::excel::reference::RADIX;
 
 const PERCENT_PLACES: i32 = 2;
 const THOUSAND_PLACES: i32 = 3;

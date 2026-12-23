@@ -62,6 +62,13 @@ pub(crate) fn headed<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)
     kept.chain(extra.iter()).copied().collect()
 }
 
+pub(crate) fn noted_page(what: &str, page: u32) -> Piece {
+    paragraph(&format!(
+        "The {what} of this message is written in the code page {page}, which is not read: open the message in a mail \
+         program to read it"
+    ))
+}
+
 pub(crate) fn eml(headers: &[(&str, &str)], body: &str) -> Vec<u8> {
     let head = joined(headers, |(name, value)| format!("{name}: {value}\r\n"));
     format!("{head}\r\n{body}").into_bytes()

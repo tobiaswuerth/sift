@@ -1,7 +1,7 @@
 use sift_core::text::Kind;
 use sift_proto::readout::Readout;
 
-use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_build::{field, letter, noted_page, paragraph, piece, read_outlook};
 use crate::mail_msg::bare;
 use crate::msg_build::{BODY_HTML, Msg, SUBJECT, number};
 use crate::office::Tested;
@@ -9,7 +9,7 @@ use crate::office::Tested;
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const MESSAGE_LOCALE: u16 = 0x3FF1;
 const WEB_PAGE: u16 = 0x3FDE;
-const ASCII_BELOW_PAGES: [u32; 6] = [852, 857, 28593, 28596, 28598, 38598];
+const ASCII_BELOW_PAGES: [u32; 6] = [720, 852, 857, 1361, 10029, 51950];
 
 fn subject_only(subject: &str) -> Vec<Readout> {
     vec![letter("", vec![field("subject", subject)], vec![piece(Kind::Heading(1), subject)])]
@@ -61,12 +61,12 @@ fn an_english_web_body_in_the_hebrew_iso_page_is_read() -> Tested<()> {
 }
 
 #[test]
-fn a_high_byte_under_such_a_page_is_refused_with_the_page_named() -> Tested<()> {
+fn a_high_byte_under_such_a_page_is_noted_with_the_page_named() -> Tested<()> {
     let mut answers = Vec::new();
     for page in ASCII_BELOW_PAGES {
         answers.push(answer(subjected(page, b"Caf\x80"))?);
     }
-    let expected = ASCII_BELOW_PAGES.map(|page| Err(format!("is written in the code page {page}, which is not read")));
+    let expected = ASCII_BELOW_PAGES.map(|page| Ok(vec![letter("", Vec::new(), vec![noted_page("subject", page)])]));
     assert_eq!(answers, expected);
     Ok(())
 }

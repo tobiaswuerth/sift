@@ -4,7 +4,7 @@ use crate::rtf_text::rich;
 
 #[test]
 fn a_note_that_a_wrapped_page_leaves_out_refuses_nothing() -> Tested<()> {
-    assert_eq!(rich(r"\ansicpg932\fromhtml1 Plain{\footnote \'95\'57}")?, [prose("Plain")]);
+    assert_eq!(rich(r"\ansicpg1361\fromhtml1 Plain{\footnote \'d0\'65}")?, [prose("Plain")]);
     Ok(())
 }
 

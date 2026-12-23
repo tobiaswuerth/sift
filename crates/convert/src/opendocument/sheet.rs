@@ -7,14 +7,14 @@ use sift_core::text::Kind;
 use sift_proto::block::MOST_BLOCK_BYTES;
 
 use super::flow::shown;
-use super::held::HeldText;
+use super::held::{HeldText, repeated_bytes};
 use super::inline::repeated;
 use super::styles::{OpenStyles, StyleFamily};
-use crate::blocks::{Blocks, MOST_TEXT, TOO_MUCH_TEXT};
+use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
 use crate::grid::hidden::Hidden;
-use crate::grid::merges::{Area, LaidAreas, Merges};
+use crate::grid::merges::{Area, LaidMerges};
 use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
 use crate::office::xml::{Events, Namespace, Tag};
 
@@ -28,8 +28,7 @@ struct OpenSheet<'s> {
     styles: &'s OpenStyles,
     blocks: &'s mut Blocks,
     hidden: Hidden,
-    merges: Merges,
-    laid: LaidAreas,
+    merges: LaidMerges,
     bundle: Bundle,
     declared: u32,
     row: u32,
@@ -71,14 +70,13 @@ pub(super) fn read<R: Read>(
             styles,
             blocks: &mut *blocks,
             hidden: Hidden::default(),
-            merges: Merges::default(),
-            laid: LaidAreas::written_by(OPEN_WRITER),
+            merges: LaidMerges::written_by(OPEN_WRITER),
             bundle: Bundle::default(),
             declared: 0,
             row: 0,
         };
         sheet.read(events)?;
-        let tables = mem::take(&mut sheet.bundle).finish(&sheet.merges)?;
+        let tables = mem::take(&mut sheet.bundle).finish(sheet.merges.held())?;
         sheet.publish(&tables)?;
     }
     Ok(())
@@ -123,15 +121,13 @@ impl OpenSheet<'_> {
             return Err(self.refused(&format!("holds more than {LAST_ROW} rows")));
         }
         let bytes = cells.iter().fold(0_usize, |total, cell| total.saturating_add(cell.weight()));
-        if bytes.saturating_mul(far(u64::from(times))) > MOST_TEXT {
-            return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
-        }
+        repeated_bytes(bytes, times)?;
         for row in first..=self.row {
             let values = self.lay(&cells, row)?;
             if values.is_empty() {
                 continue;
             }
-            let tables = self.bundle.add(Shown { row, values }, &self.merges)?;
+            let tables = self.bundle.add(Shown { row, values }, self.merges.held())?;
             self.publish(&tables)?;
         }
         Ok(())
@@ -181,9 +177,8 @@ impl OpenSheet<'_> {
             return Ok(None);
         }
         if let Some(area) = cell.merged(spot) {
-            self.laid.lay(area, &self.name)?;
-            self.merges.hold(area, &self.name)?;
-        } else if self.laid.under(spot).is_some() {
+            self.merges.lay(area, &self.name)?;
+        } else if self.merges.covered(spot) {
             return Ok(None);
         }
         Ok(Some(Datum { column: spot.column, text: cell.text.clone() }))

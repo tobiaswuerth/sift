@@ -1,5 +1,10 @@
-use sift_proto::block::Piece;
+use std::path::Path;
 
+use sift_convert::{ConvertFault, Converter, MEMORY_CAP, Process};
+use sift_proto::block::Piece;
+use sift_proto::readout::Readout;
+
+use crate::PATIENCE;
 use crate::office::{Files, Tested, convert};
 
 const OPEN_ROOT: &str = concat!(
@@ -62,4 +67,20 @@ pub(crate) fn grid(name: &str, inner: &str) -> String {
 
 pub(crate) fn refusal_of(name: &str, bytes: Vec<u8>) -> Tested<String> {
     Ok(convert(name, bytes).err().ok_or("a refusal")?.to_string())
+}
+
+pub(crate) fn answered_by_the_worker(name: &str, bytes: Vec<u8>) -> Tested<Result<Vec<Readout>, ConvertFault>> {
+    let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
+    let worker = Process::start(program, PATIENCE, Some(MEMORY_CAP)).map_err(|fault| fault.to_string())?;
+    Ok(worker.convert(name, bytes))
+}
+
+pub(crate) fn refused_by_the_worker(name: &str, bytes: Vec<u8>) -> Tested<Option<ConvertFault>> {
+    let refusal = answered_by_the_worker(name, bytes.clone())?.err();
+    let Some(ConvertFault::Refused(said)) = &refusal else { return Ok(refusal) };
+    let here = refusal_of(name, bytes)?;
+    if here != *said {
+        return Err(format!("the worker said `{said}` and the reader `{here}`").into());
+    }
+    Ok(refusal)
 }

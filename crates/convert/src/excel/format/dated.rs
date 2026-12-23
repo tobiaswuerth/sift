@@ -3,7 +3,7 @@ use sift_core::num::far;
 use super::digits::Digits;
 use super::symbol::{Halves, Placeholder, Symbol};
 use crate::excel::calendar::{Day, Epoch, day};
-use crate::grid::reference::RADIX;
+use crate::excel::reference::RADIX;
 
 const SECONDS_PER_DAY: u128 = 86_400;
 const SECONDS_PER_HOUR: u128 = 3_600;

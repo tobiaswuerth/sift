@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::io::Read;
 
 use super::format::Code;
+use super::reference::number;
 use crate::fault::ConvertFault;
-use crate::grid::reference::number;
 use crate::office::package::OfficeFile;
 use crate::office::xml::{Events, Namespace, Tag};
 

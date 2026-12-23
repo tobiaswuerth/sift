@@ -6,7 +6,7 @@ mod page;
 use sift_core::text::decoded;
 use sift_proto::block::Piece;
 
-use crate::codepage::western;
+use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html::markup::{Bit, Markup};
 use crate::html::page::Webpage;
@@ -14,17 +14,29 @@ use crate::html::page::Webpage;
 const RAW: &[&str] = &["script", "style"];
 const MOST_BEFORE_CHARSET: usize = 4 << 10;
 const CHARSET: &str = "charset=";
+const WIDE_PAGES: &[u32] = &[codepage::UTF_16, codepage::UTF_16_TURNED];
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-    read(&text(bytes))
+    read(&text(bytes, None).map_err(|set| unsaved(&set))?)
 }
 
-pub(crate) fn text(bytes: &[u8]) -> String {
-    decoded(bytes).unwrap_or_else(|| western(bytes))
+pub(crate) fn unsaved(set: &UnreadSet) -> ConvertFault {
+    ConvertFault::Refused(format!("is written in {set}: save it in UTF-8"))
+}
+
+pub(crate) fn text(bytes: &[u8], usual: Option<u32>) -> Result<String, UnreadSet> {
+    let marked = decoded(bytes).filter(|_| !bytes.is_ascii());
+    let stated = || {
+        let label = charset(bytes)?;
+        let page = codepage::of_label(&label).filter(|page| !WIDE_PAGES.contains(page))?;
+        Some(codepage::decoded(page, bytes).ok_or(UnreadSet::Label(label)))
+    };
+    let assumed = || usual.map_or_else(|| Ok(codepage::western(bytes)), |page| codepage::read(page, bytes));
+    marked.map(Ok).or_else(stated).unwrap_or_else(assumed)
 }
 
 pub(crate) fn charset(bytes: &[u8]) -> Option<String> {
-    let start = western(bytes.get(..MOST_BEFORE_CHARSET).unwrap_or(bytes));
+    let start = codepage::western(bytes.get(..MOST_BEFORE_CHARSET).unwrap_or(bytes));
     Markup::new(&start).find_map(|bit| match bit {
         Bit::Opened(element) if element.name.eq_ignore_ascii_case("meta") => {
             let own = element.attribute("charset").map(|named| named.trim_end_matches('/').trim().to_owned());

@@ -1,14 +1,14 @@
 use sift_core::text::Kind;
 use sift_proto::readout::Readout;
 
-use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_build::{field, letter, noted_page, paragraph, piece, read_outlook};
 use crate::mail_msg::bare;
-use crate::msg_build::{BODY_HTML, BODY_RICH, Msg, SUBJECT, number, stored};
+use crate::msg_build::{BODY_HTML, BODY_RICH, BODY_TEXT, Msg, SUBJECT, number, stored};
 use crate::office::Tested;
 
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const WEB_PAGE: u16 = 0x3FDE;
-const JAPANESE: &[u8] = b"<p>\x93\xFA</p>";
+const KOREAN: &[u8] = b"<p>\xD0\x65</p>";
 
 fn answer(msg: Msg) -> Tested<Result<Vec<Readout>, String>> {
     Ok(read_outlook(msg.build()?).map_err(|refusal| refusal.to_string()))
@@ -22,8 +22,8 @@ fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_le_bytes).collect()
 }
 
-fn japanese() -> Msg {
-    bare(&[number(WEB_PAGE, 932)]).binary("", BODY_HTML, JAPANESE)
+fn johab() -> Msg {
+    bare(&[number(WEB_PAGE, 1361)]).binary("", BODY_HTML, KOREAN)
 }
 
 fn subject(bytes: &[u8]) -> Tested<Result<Vec<Readout>, String>> {
@@ -61,11 +61,28 @@ fn a_utf16_web_body_is_read_in_pairs_under_no_page_and_by_its_mark_under_the_utf
 }
 
 #[test]
-fn an_unreadable_web_body_beside_no_readable_words_refuses_the_message_with_its_page_named() -> Tested<()> {
-    let refused = Err("is written in the code page 932, which is not read".to_owned());
+fn an_unreadable_web_body_beside_no_readable_words_is_noted_with_its_page_named() -> Tested<()> {
+    let noted = Ok(vec![letter("", Vec::new(), vec![noted_page("text", 1361)])]);
     let wordless = stored(b"{\\rtf1 }")?;
     for rich in [&b""[..], b"short", &wordless] {
-        assert_eq!(answer(japanese().binary("", BODY_RICH, rich))?, refused);
+        assert_eq!(answer(johab().binary("", BODY_RICH, rich))?, noted);
     }
+    Ok(())
+}
+
+#[test]
+fn a_text_that_cannot_be_read_leaves_the_web_body_and_then_the_rich_body_to_be_read() -> Tested<()> {
+    let message = || bare(&[number(MESSAGE_PAGE, 1361)]).narrow("", BODY_TEXT, b"\xD0\x65");
+    let web = answer(message().wide("", BODY_HTML, "<p>Tide</p>").binary("", BODY_RICH, b"short"))?;
+    let rich = answer(message().binary("", BODY_RICH, &stored(b"{\\rtf1 Tide}")?))?;
+    assert_eq!([web, rich], [Ok(body_only("Tide")), Ok(body_only("Tide"))]);
+    Ok(())
+}
+
+#[test]
+fn a_rich_body_in_an_unread_page_is_noted() -> Tested<()> {
+    let rich = stored(b"{\\rtf1\\ansicpg1361 \\'d0\\'65}")?;
+    let noted = Ok(vec![letter("", Vec::new(), vec![noted_page("text", 1361)])]);
+    assert_eq!(answer(bare(&[]).binary("", BODY_RICH, &rich))?, noted);
     Ok(())
 }

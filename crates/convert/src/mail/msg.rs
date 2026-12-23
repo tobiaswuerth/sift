@@ -4,13 +4,15 @@ use cfb::CompoundFile;
 
 use sift_proto::block::Piece;
 
-use crate::codepage;
+use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
-use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, leaf, noted, suffixed, tell_apart};
+use crate::mail::bodies::{BodyForm, BodySearch};
+use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, extension, leaf, suffixed, tell_apart};
+use crate::mail::notes::{FILE_NAME, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE};
 use crate::mail::packed::unpacked;
 use crate::plain;
-use crate::rtf;
+use crate::rtf::{self, RichText};
 
 const SUBJECT: u16 = 0x0037;
 const SUBMITTED: u16 = 0x0039;
@@ -50,8 +52,6 @@ const TO: u64 = 1;
 const CC: u64 = 2;
 const LOW_HALF: u64 = 0xFFFF_FFFF;
 const MSG_SUFFIX: &str = ".msg";
-const RICH_UNREAD: &str =
-    "This message holds a rich text body that cannot be read: open it in a mail program to read it";
 const NO_OUTLOOK_MESSAGE: &str = "is not an Outlook message that can be read";
 
 #[derive(Clone, Copy, Default)]
@@ -61,69 +61,71 @@ struct MessagePages {
 }
 
 impl MessagePages {
-    fn narrow(self, bytes: &[u8]) -> Result<String, ConvertFault> {
+    fn narrow(self, bytes: &[u8]) -> Result<String, UnreadSet> {
         let page = self.strings.filter(|page| *page != codepage::UTF_16 || codepage::paired(bytes));
-        page.map_or_else(|| Ok(codepage::guessed(bytes)), |page| paged(page, bytes))
+        page.map_or_else(|| Ok(codepage::guessed(bytes)), |page| codepage::read(page, bytes))
     }
 
-    fn page(self, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-        html::read(self.markup(bytes)?.trim_end_matches('\0'))
-    }
-
-    fn markup(self, bytes: &[u8]) -> Result<String, ConvertFault> {
+    fn markup(self, bytes: &[u8]) -> Result<String, UnreadSet> {
         if let Some(page) = self.web.filter(|page| *page != codepage::UTF_16) {
-            return paged(page, bytes);
+            return codepage::read(page, bytes);
         }
         if codepage::paired(bytes) {
-            return paged(codepage::UTF_16, bytes);
+            return codepage::read(codepage::UTF_16, bytes);
         }
-        let named = self.strings.filter(|page| *page != codepage::UTF_16 && std::str::from_utf8(bytes).is_err());
-        named.map_or_else(|| Ok(html::text(bytes)), |page| paged(page, bytes))
+        html::text(bytes, self.strings.filter(|page| *page != codepage::UTF_16))
     }
+}
+
+struct OutlookFile<'a> {
+    file: CompoundFile<Cursor<&'a [u8]>>,
 }
 
 struct Outlook<'a> {
-    file: CompoundFile<Cursor<&'a [u8]>>,
+    held: OutlookFile<'a>,
     pages: MessagePages,
+    notes: MailNotes,
 }
 
 pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Result<Letter, ConvertFault> {
-    let mut outlook =
-        Outlook { file: readable(CompoundFile::open(Cursor::new(bytes)))?, pages: MessagePages::default() };
+    let mut held = OutlookFile { file: readable(CompoundFile::open(Cursor::new(bytes)))? };
     let header = if within.is_empty() { TOP_HEADER } else { EMBEDDED_HEADER };
     let absent = || ConvertFault::Refused(NO_OUTLOOK_MESSAGE.to_owned());
-    let properties = outlook.stream(within, PROPERTIES)?.ok_or_else(absent)?;
+    let properties = held.stream(within, PROPERTIES)?.ok_or_else(absent)?;
     let stated = |id: u16| {
         let page = fixed(&properties, header, id, WHOLE_NUMBER).map(|page| page & LOW_HALF);
         page.filter(|page| *page != 0).map(|page| u32::try_from(page).unwrap_or(u32::MAX))
     };
     let strings = stated(MESSAGE_PAGE).or_else(|| stated(MESSAGE_LOCALE).map(codepage::of_locale));
-    outlook.pages = MessagePages { strings, web: stated(WEB_PAGE) };
+    let pages = MessagePages { strings, web: stated(WEB_PAGE) };
     let sent = [SUBMITTED, DELIVERED].into_iter().find_map(|id| fixed(&properties, header, id, TIME));
+    let mut outlook = Outlook { held, pages, notes: MailNotes::default() };
+    let subject = outlook.text(within, SUBJECT)?;
     let mut letter = Letter {
-        subject: outlook.text(within, SUBJECT)?,
+        subject: outlook.notes.legible(SUBJECT_LINE, subject),
         from: outlook.sender(within)?,
         sent: sent.and_then(|ticks| ticks.checked_div(TICKS_PER_SECOND)?.checked_sub(SECONDS_TO_1970)),
-        body: outlook.body(within)?,
         ..Letter::default()
     };
-    for storage in outlook.storages(within, RECIPIENT)? {
-        let held = outlook.stream(&storage, PROPERTIES)?.unwrap_or_default();
+    for storage in outlook.held.storages(within, RECIPIENT)? {
+        let recipient = outlook.held.stream(&storage, PROPERTIES)?.unwrap_or_default();
         let party = outlook.party(&storage, SHOWN_NAME, &[ADDRESS_SMTP, ADDRESS])?;
-        match fixed(&held, PART_HEADER, RECIPIENT_KIND, WHOLE_NUMBER).map(|kind| kind & LOW_HALF) {
+        match fixed(&recipient, PART_HEADER, RECIPIENT_KIND, WHOLE_NUMBER).map(|kind| kind & LOW_HALF) {
             Some(CC) => letter.cc.push(party),
             Some(TO) | None => letter.to.push(party),
             Some(_) => {}
         }
     }
-    for storage in outlook.storages(within, ATTACHMENT)? {
-        letter.enclosed.push(outlook.enclosure(&storage, wanted)?);
+    for (number, storage) in (1_usize..).zip(outlook.held.storages(within, ATTACHMENT)?) {
+        letter.enclosed.push(outlook.enclosure(number, &storage, wanted)?);
     }
     tell_apart(&mut letter.enclosed);
+    let body = outlook.body(within)?;
+    letter.body = outlook.notes.finish().into_iter().chain(body).collect();
     Ok(letter)
 }
 
-impl Outlook<'_> {
+impl OutlookFile<'_> {
     fn stream(&mut self, storage: &str, name: &str) -> Result<Option<Vec<u8>>, ConvertFault> {
         let path = format!("{storage}/{name}");
         if !self.file.is_stream(&path) {
@@ -138,63 +140,6 @@ impl Outlook<'_> {
         self.stream(storage, &format!("__substg1.0_{id:04X}{kind:04X}"))
     }
 
-    fn text(&mut self, storage: &str, id: u16) -> Result<String, ConvertFault> {
-        let wide = self.property(storage, id, WIDE_TEXT)?.map(|bytes| codepage::wide(&bytes));
-        let read = match (wide, self.property(storage, id, NARROW_TEXT)?) {
-            (Some(text), _) => text,
-            (None, Some(bytes)) => self.pages.narrow(&bytes)?,
-            (None, None) => String::new(),
-        };
-        Ok(read.trim_end_matches('\0').trim().to_owned())
-    }
-
-    fn first(&mut self, storage: &str, ids: &[u16], fits: fn(&str) -> bool) -> Result<String, ConvertFault> {
-        for id in ids {
-            let text = self.text(storage, *id)?;
-            if fits(&text) {
-                return Ok(text);
-            }
-        }
-        Ok(String::new())
-    }
-
-    fn party(&mut self, storage: &str, name: u16, addresses: &[u16]) -> Result<Party, ConvertFault> {
-        let address = self.first(storage, addresses, |text| text.contains('@'))?;
-        Ok(Party { name: self.text(storage, name)?, address })
-    }
-
-    fn sender(&mut self, storage: &str) -> Result<Vec<Party>, ConvertFault> {
-        let party = self.party(storage, SENDER_NAME, &[SENDER_SMTP, SENDER_ADDRESS])?;
-        Ok(if party.name.is_empty() && party.address.is_empty() { Vec::new() } else { vec![party] })
-    }
-
-    fn body(&mut self, storage: &str) -> Result<Vec<Piece>, ConvertFault> {
-        let text = self.text(storage, BODY_TEXT)?;
-        if !text.is_empty() {
-            return Ok(plain::parse(text.as_bytes()));
-        }
-        let web = self.web(storage);
-        if web.as_ref().is_ok_and(|web| web.as_ref().is_some_and(|pieces| !pieces.is_empty())) {
-            return web.map(Option::unwrap_or_default);
-        }
-        let rich = self.property(storage, BODY_RICH, BINARY)?.filter(|packed| !packed.is_empty());
-        let Some(packed) = rich else { return web.map(Option::unwrap_or_default) };
-        match unpacked(&packed).and_then(|raw| rtf::parse(&raw)) {
-            Ok(pieces) if pieces.is_empty() => web.map(Option::unwrap_or_default),
-            Ok(pieces) => Ok(pieces),
-            Err(fault) => web?.map(|_wordless| vec![noted(RICH_UNREAD)]).ok_or(fault),
-        }
-    }
-
-    fn web(&mut self, storage: &str) -> Result<Option<Vec<Piece>>, ConvertFault> {
-        if let Some(wide) = self.property(storage, BODY_HTML, WIDE_TEXT)? {
-            return html::read(codepage::wide(&wide).trim_end_matches('\0')).map(Some);
-        }
-        let binary = self.property(storage, BODY_HTML, BINARY)?;
-        let narrow = self.property(storage, BODY_HTML, NARROW_TEXT)?;
-        binary.or(narrow).map(|bytes| self.pages.page(&bytes)).transpose()
-    }
-
     fn storages(&self, within: &str, prefix: &str) -> Result<Vec<String>, ConvertFault> {
         let root = if within.is_empty() { "/" } else { within };
         let entries = readable(self.file.read_storage(root))?;
@@ -206,24 +151,116 @@ impl Outlook<'_> {
         Ok(found)
     }
 
-    fn enclosure(&mut self, storage: &str, wanted: fn(&str) -> bool) -> Result<Enclosure, ConvertFault> {
+    fn ending(&mut self, storage: &str) -> Result<String, ConvertFault> {
+        let written = self.property(storage, ATTACHED_LONG, NARROW_TEXT)?.unwrap_or_default();
+        Ok(extension(&codepage::western(&written)).map_or_default(|extension| format!(".{extension}")))
+    }
+}
+
+impl Outlook<'_> {
+    fn text(&mut self, storage: &str, id: u16) -> Result<Result<String, UnreadSet>, ConvertFault> {
+        let wide = self.held.property(storage, id, WIDE_TEXT)?.map(|bytes| codepage::wide(&bytes));
+        let read = match (wide, self.held.property(storage, id, NARROW_TEXT)?) {
+            (Some(text), _) => Ok(text),
+            (None, Some(bytes)) => self.pages.narrow(&bytes),
+            (None, None) => Ok(String::new()),
+        };
+        Ok(read.map(|text| text.trim_end_matches('\0').trim().to_owned()))
+    }
+
+    fn first(
+        &mut self,
+        storage: &str,
+        ids: &[u16],
+        fits: fn(&str) -> bool,
+    ) -> Result<Result<String, UnreadSet>, ConvertFault> {
+        let mut unread = None;
+        for id in ids {
+            match self.text(storage, *id)? {
+                Ok(text) if fits(&text) => return Ok(Ok(text)),
+                Ok(_) => {}
+                Err(set) => unread = unread.or(Some(set)),
+            }
+        }
+        Ok(unread.map_or_else(|| Ok(String::new()), Err))
+    }
+
+    fn party(&mut self, storage: &str, name: u16, addresses: &[u16]) -> Result<Party, ConvertFault> {
+        let address = self.first(storage, addresses, |text| text.contains('@'))?;
+        let name = self.text(storage, name)?;
+        Ok(Party { name: self.notes.legible(PARTY_NAME, name), address: self.notes.legible(PARTY_ADDRESS, address) })
+    }
+
+    fn sender(&mut self, storage: &str) -> Result<Vec<Party>, ConvertFault> {
+        let party = self.party(storage, SENDER_NAME, &[SENDER_SMTP, SENDER_ADDRESS])?;
+        Ok(if party.name.is_empty() && party.address.is_empty() { Vec::new() } else { vec![party] })
+    }
+
+    fn body(&mut self, storage: &str) -> Result<Vec<Piece>, ConvertFault> {
+        let mut search = BodySearch::default();
+        for form in [Self::plain, Self::web, Self::rich] {
+            let found = form(self, storage)?;
+            if let Some(pieces) = search.take(found) {
+                return Ok(pieces);
+            }
+        }
+        search.finish()
+    }
+
+    fn plain(&mut self, storage: &str) -> Result<BodyForm, ConvertFault> {
+        Ok(match self.text(storage, BODY_TEXT)? {
+            Ok(text) if text.is_empty() => BodyForm::Absent,
+            Ok(text) => BodyForm::Words(plain::parse(text.as_bytes())),
+            Err(set) => BodyForm::Unread(set),
+        })
+    }
+
+    fn web(&mut self, storage: &str) -> Result<BodyForm, ConvertFault> {
+        let wide = self.held.property(storage, BODY_HTML, WIDE_TEXT)?.map(|bytes| Ok(codepage::wide(&bytes)));
+        let binary = self.held.property(storage, BODY_HTML, BINARY)?;
+        let narrow = self.held.property(storage, BODY_HTML, NARROW_TEXT)?;
+        let markup = wide.or_else(|| binary.or(narrow).map(|bytes| self.pages.markup(&bytes)));
+        Ok(match markup {
+            None => BodyForm::Absent,
+            Some(Err(set)) => BodyForm::Unread(set),
+            Some(Ok(markup)) => match html::read(markup.trim_end_matches('\0')) {
+                Ok(pieces) if pieces.is_empty() => BodyForm::Wordless,
+                Ok(pieces) => BodyForm::Words(pieces),
+                Err(fault) => BodyForm::Broken(fault),
+            },
+        })
+    }
+
+    fn rich(&mut self, storage: &str) -> Result<BodyForm, ConvertFault> {
+        let packed = self.held.property(storage, BODY_RICH, BINARY)?.unwrap_or_default();
+        if packed.is_empty() {
+            return Ok(BodyForm::Absent);
+        }
+        Ok(match unpacked(&packed).and_then(|raw| rtf::read(&raw)) {
+            Ok(RichText { unread: Some(set), .. }) => BodyForm::Unread(set),
+            Ok(RichText { pieces, .. }) if pieces.is_empty() => BodyForm::Absent,
+            Ok(RichText { pieces, .. }) => BodyForm::Words(pieces),
+            Err(fault) => BodyForm::Broken(fault),
+        })
+    }
+
+    fn enclosure(&mut self, number: usize, storage: &str, wanted: fn(&str) -> bool) -> Result<Enclosure, ConvertFault> {
         let named = self.first(storage, &[ATTACHED_LONG, ATTACHED_SHORT, SHOWN_NAME], |text| !leaf(text).is_empty())?;
-        let name = leaf(&named).to_owned();
         let embedded = format!("{storage}/__substg1.0_{ATTACHED_DATA:04X}{OBJECT:04X}");
-        if self.file.is_storage(&embedded) {
+        let unread = named.is_err();
+        let given = leaf(&self.notes.legible(FILE_NAME, named)).to_owned();
+        if self.held.file.is_storage(&embedded) {
+            let name = if unread { format!("message-{number}") } else { given };
             return Ok(Enclosure { name: suffixed(&name, MSG_SUFFIX), held: Enclosed::Message(embedded) });
         }
-        let bytes = if wanted(&name) { self.property(storage, ATTACHED_DATA, BINARY)? } else { None };
+        let name = if unread { format!("part-{number}{}", self.held.ending(storage)?) } else { given };
+        let bytes = if wanted(&name) { self.held.property(storage, ATTACHED_DATA, BINARY)? } else { None };
         Ok(Enclosure { name, held: bytes.map_or(Enclosed::Unread, Enclosed::Bytes) })
     }
 }
 
 fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
     read.map_err(|error| ConvertFault::Refused(format!("{NO_OUTLOOK_MESSAGE}: {error}")))
-}
-
-fn paged(page: u32, bytes: &[u8]) -> Result<String, ConvertFault> {
-    codepage::decoded(page, bytes).ok_or_else(|| ConvertFault::Refused(codepage::unread(page)))
 }
 
 fn fixed(properties: &[u8], header: usize, id: u16, kind: u16) -> Option<u64> {

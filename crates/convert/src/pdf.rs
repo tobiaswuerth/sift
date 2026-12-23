@@ -4,15 +4,18 @@ use std::io;
 use std::path::PathBuf;
 
 use pdfium_render::prelude::{
-    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, Pdfium, PdfiumError, PdfiumInternalError,
+    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, PdfPageText, PdfPageTextChar, PdfRect, Pdfium,
+    PdfiumError, PdfiumInternalError,
 };
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
+use sift_proto::block::Piece;
 use sift_proto::readout::{Body, Readout};
 
-use crate::blocks::Blocks;
+use crate::blocks::{Blocks, noted};
 use crate::fault::{ConvertFault, LOCKED};
 use crate::outline::{Titled, sectioned};
+use crate::paragraphs::{LinePlace, parted};
 
 const MOST_PAGES: u32 = 20_000;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
@@ -21,6 +24,20 @@ const LINE_END_HYPHEN: char = '\u{2}';
 const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
+const UNREADABLE: &str = "is not a PDF that can be read";
+const NAMED_PAGES: usize = 10;
+const MOST_SET_TEXT: usize = 1 << 16;
+const FARTHEST_LETTER: usize = 64;
+
+struct LostPage {
+    number: u32,
+    cause: PdfiumError,
+}
+
+struct PrintedLetter {
+    sign: char,
+    place: LinePlace,
+}
 
 pub struct PdfLibrary {
     path: Option<PathBuf>,
@@ -44,8 +61,11 @@ impl PdfLibrary {
             return Ok(self.opened.insert(opened));
         }
         let path = self.path.as_deref().ok_or_else(|| ConvertFault::Refused(NO_LIBRARY.to_owned()))?;
-        let bound = Pdfium::bind_to_library(path);
-        let opened = Pdfium::new(bound.map_err(|error| ConvertFault::Refused(format!("{NO_LIBRARY} ({error})")))?);
+        let opened = match Pdfium::bind_to_library(path) {
+            Ok(bound) => Pdfium::new(bound),
+            Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Pdfium::default(),
+            Err(error) => return Err(ConvertFault::Refused(format!("{NO_LIBRARY} ({error})"))),
+        };
         Ok(self.opened.insert(opened))
     }
 
@@ -56,22 +76,39 @@ impl PdfLibrary {
         if count > MOST_PAGES {
             return Err(ConvertFault::Refused(TOO_MANY_PAGES.to_owned()));
         }
-        let (mut blocks, mut bare, mut outline) = (Blocks::default(), 0_u32, outline(&document));
+        let (mut blocks, mut bare, mut lost) = (Blocks::default(), 0_u32, Vec::new());
+        let mut outline = outline(&document);
         for (number, index) in (1..=count).zip(0_i32..) {
-            let text = pages.get(index).and_then(|page| written(&page)).map_or_default(|text| shown(&text));
+            let text = match pages.get(index).and_then(|page| written(&page)) {
+                Ok(text) => text,
+                Err(cause) => {
+                    lost.push(LostPage { number, cause });
+                    String::new()
+                }
+            };
             for tract in sectioned(&text, &outline.remove(&number).unwrap_or_default()) {
                 blocks.push(tract.kind, &tract.text, Place::Page(number))?;
             }
             bare = bare.saturating_add(u32::from(text.trim().is_empty()));
         }
+        let gaps = gaps(&lost, count)?;
         let said = |tag| document.metadata().get(tag).map(|held| held.value().trim().to_owned());
         let named =
             [("title", said(PdfDocumentMetadataTagType::Title)), ("author", said(PdfDocumentMetadataTagType::Author))];
-        let counted = [("pages", Some(count.to_string())), ("pages_without_text", Some(bare.to_string()))];
+        let unread = (!lost.is_empty()).then(|| lost.len().to_string());
+        let counted = [
+            ("pages", Some(count.to_string())),
+            ("pages_without_text", Some(bare.to_string())),
+            ("pages_unread", unread),
+        ];
         let held = named.into_iter().chain(counted).filter_map(|(name, value)| {
             value.filter(|value| !value.is_empty()).map(|value| FieldValue { name: name.to_owned(), value })
         });
-        Ok(Readout { name: String::new(), fields: held.collect(), body: Body::Blocks(blocks.finish()) })
+        Ok(Readout {
+            name: String::new(),
+            fields: held.collect(),
+            body: Body::Blocks(gaps.into_iter().chain(blocks.finish()).collect()),
+        })
     }
 }
 
@@ -94,22 +131,76 @@ fn page_of(bookmark: &PdfBookmark<'_>) -> Option<u32> {
     u32::try_from(index).map_or(None, |index| index.checked_add(1))
 }
 
+fn gaps(lost: &[LostPage], count: u32) -> Result<Option<Piece>, ConvertFault> {
+    let Some(first) = lost.first() else { return Ok(None) };
+    let cause = &first.cause;
+    if u32::try_from(lost.len()).is_ok_and(|lost| lost == count) {
+        return Err(ConvertFault::Refused(format!(
+            "{UNREADABLE}: none of its {count} pages can be loaded ({cause:?})"
+        )));
+    }
+    let named: Vec<String> = lost.iter().take(NAMED_PAGES).map(|page| page.number.to_string()).collect();
+    let more = if lost.len() > NAMED_PAGES { ", …" } else { "" };
+    Ok(Some(noted(&format!(
+        "{} of the {count} pages of this file cannot be loaded (page {}{more}: {cause:?}): open the file in a PDF \
+         viewer to read it whole",
+        lost.len(),
+        named.join(", ")
+    ))))
+}
+
 fn shown(text: &str) -> String {
     text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
 }
 
 fn written(page: &PdfPage<'_>) -> Result<String, PdfiumError> {
     let text = page.text()?;
-    let seen = text.inside_rect(page.boundaries().bounding()?.bounds);
+    let bounds = page.boundaries().bounding()?.bounds;
+    let seen = shown(&text.inside_rect(bounds));
     if !seen.is_empty() || text.is_empty() {
-        return Ok(seen);
+        return Ok(if seen.len() > MOST_SET_TEXT {
+            seen
+        } else {
+            parted(&seen, &places(&seen, &letters(&text, &bounds)))
+        });
     }
-    Ok(text.chars().iter().filter_map(|letter| letter.unicode_char()).collect())
+    Ok(shown(&text.chars().iter().filter_map(|letter| letter.unicode_char()).collect::<String>()))
+}
+
+fn letters(text: &PdfPageText<'_>, bounds: &PdfRect) -> Vec<PrintedLetter> {
+    let printed = |letter: &PdfPageTextChar<'_>| {
+        let sign = letter.unicode_char().filter(|sign| !sign.is_whitespace())?;
+        let sign = if sign == LINE_END_HYPHEN { '-' } else { sign };
+        letter.origin().map_or(None, |(left, baseline)| {
+            let place = LinePlace { left: left.value, baseline: baseline.value };
+            bounds.contains(left, baseline).then_some(PrintedLetter { sign, place })
+        })
+    };
+    text.chars().iter().filter_map(|letter| printed(&letter)).collect()
+}
+
+fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePlace>> {
+    let mut rest = letters;
+    let mut place = |sign: char| {
+        let at = rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
+        let (_, from) = rest.split_at_checked(at)?;
+        let (found, after) = from.split_first()?;
+        rest = after;
+        Some(found.place)
+    };
+    text.lines()
+        .map(|line| {
+            let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(&mut place);
+            let first = found.next().flatten();
+            found.for_each(drop);
+            first
+        })
+        .collect()
 }
 
 fn unread(error: &PdfiumError) -> ConvertFault {
     if matches!(error, PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError)) {
         return ConvertFault::Refused(LOCKED.to_owned());
     }
-    ConvertFault::Refused(format!("is not a PDF that can be read: {error:?}"))
+    ConvertFault::Refused(format!("{UNREADABLE}: {error:?}"))
 }

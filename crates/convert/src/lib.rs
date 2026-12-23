@@ -22,6 +22,7 @@ mod excel;
 mod opendocument;
 mod mail;
 mod outline;
+mod paragraphs;
 mod pdf;
 mod kind;
 mod nested;

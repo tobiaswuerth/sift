@@ -56,7 +56,7 @@ fn a_text_under_another_name_of_an_unread_character_set_is_never_read_as_garbage
 
 #[test]
 fn a_web_body_that_alone_names_its_unread_character_set_is_never_read_as_garbage() {
-    let page = b"<html><head><meta charset=shift_jis></head><body><p>\x93\xFA\x96\x7B</p></body></html>";
+    let page = b"<html><head><meta charset=euc-tw></head><body><p>\xC4\xE3\xC5\xC6</p></body></html>";
     assert!(!garbled(written("text/html", page)), "the bytes of the page stand in the text as replacement characters");
 }
 
@@ -78,7 +78,7 @@ fn a_header_in_an_unread_character_set_is_never_read_as_garbage() {
 #[test]
 fn one_letter_in_an_unread_character_set_leaves_the_fields_and_the_attachments_to_be_read() -> Tested<()> {
     let head = headed(&[("Content-Type", "multipart/mixed; boundary=\"outer\"")]);
-    let opening = b"--outer\r\nContent-Type: text/plain; charset=gb2312\r\nContent-Transfer-Encoding: 8bit\r\n\r\n";
+    let opening = b"--outer\r\nContent-Type: text/plain; charset=euc-tw\r\nContent-Transfer-Encoding: 8bit\r\n\r\n";
     let rest = format!("\r\n--outer\r\n{}--outer--\r\n", attached("tides.txt", "text/plain", NOTE));
     let message = [&eml(&head, "")[..], opening, b"It\xA1\xAFs high tide at dawn.", rest.as_bytes()].concat();
     let readouts = read_mail(message)?;

@@ -1,8 +1,9 @@
 use std::io::Read;
 
+use super::reference::spot;
 use crate::fault::ConvertFault;
 use crate::grid::merges::{Area, Merges};
-use crate::grid::reference::{Spot, spot};
+use crate::grid::reference::Spot;
 use crate::office::xml::{Events, Namespace, Tag};
 
 pub(super) fn read<R: Read>(merges: &mut Merges, events: &mut Events<R>, sheet: &str) -> Result<(), ConvertFault> {

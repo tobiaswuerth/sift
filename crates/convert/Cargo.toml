@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 cfb = { workspace = true }
+encoding_rs = { workspace = true }
 flate2 = { workspace = true }
 mail-parser = { workspace = true }
 pdfium-render = { workspace = true }

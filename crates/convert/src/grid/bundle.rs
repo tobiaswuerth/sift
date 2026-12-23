@@ -81,7 +81,7 @@ fn tables(header: &Shown, rows: Vec<Shown>, merges: &Merges) -> Result<Vec<Strin
     for cells in laid(header, rows, merges) {
         found.extend(table.push(cells)?);
     }
-    found.extend(table.finish());
+    found.extend(table.finish()?);
     Ok(found)
 }
 

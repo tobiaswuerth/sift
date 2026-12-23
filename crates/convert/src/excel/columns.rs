@@ -1,8 +1,8 @@
 use std::io::Read;
 
+use super::reference::column;
 use crate::fault::ConvertFault;
 use crate::grid::hidden::Hidden;
-use crate::grid::reference::column;
 use crate::office::xml::{Events, Namespace, Tag};
 
 pub(super) fn read<R: Read>(hidden: &mut Hidden, events: &mut Events<R>) -> Result<(), ConvertFault> {

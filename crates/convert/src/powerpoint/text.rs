@@ -19,7 +19,7 @@ pub(super) fn tables<R: Read>(events: &mut Events<R>) -> Result<Vec<String>, Con
             events.skip()?;
         }
     }
-    tables.extend(rows.finish());
+    tables.extend(rows.finish()?);
     Ok(tables)
 }
 
@@ -100,7 +100,7 @@ fn read_bullet<R: Read>(events: &mut Events<R>, line: &mut SlideLine) -> Result<
 fn read_run<R: Read>(events: &mut Events<R>, text: &mut String) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
         if child.is(Namespace::Drawing, "t") {
-            text.push_str(&events.text()?);
+            text.push_str(&events.passage()?);
         } else {
             events.skip()?;
         }
