@@ -6,7 +6,6 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{answering, listen};
-use sift_model::formula::Purpose;
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
@@ -14,7 +13,7 @@ use sift_testkit::clock::until;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
 
-use crate::rig::{WIDTH, apart, model, row};
+use crate::rig::{WIDTH, apart, model, row, work_of};
 
 use crate::Tested;
 
@@ -48,7 +47,7 @@ fn described(package: &Package) -> Model {
         width: formula.width,
         most_tokens: formula.most_tokens,
         most_rows: formula.most_rows(),
-        ranks: formula.kind == Purpose::Ranking,
+        work: work_of(formula.kind),
         device: "cpu".to_owned(),
         timing: Timing::default(),
     }
@@ -62,7 +61,7 @@ fn connect(address: &str) -> Result<TcpStream, io::Error> {
 
 fn converse(address: &str, token: &str, rows: &[Vec<u32>]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut stream = connect(address)?;
-    send(&mut stream, &Message::Hello { version: VERSION, token: token.to_owned() })?;
+    send(&mut stream, &Message::Hello { version: VERSION, token: token.to_owned(), allowance: None })?;
     let call = Ticket { id: 3, urgent: false, budget_ms: 0 };
     send(&mut stream, &Message::Encode { call, rows: rows.to_vec() })?;
     send(&mut stream, &Message::Bye)?;
@@ -75,7 +74,7 @@ fn converse(address: &str, token: &str, rows: &[Vec<u32>]) -> Result<Vec<Message
 
 fn rejected(address: &str) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut stream = connect(address)?;
-    send(&mut stream, &Message::Hello { version: VERSION, token: "wrong".to_owned() })?;
+    send(&mut stream, &Message::Hello { version: VERSION, token: "wrong".to_owned(), allowance: None })?;
     let mut found = Vec::new();
     while let Some(message) = receive(&mut stream)? {
         found.push(message);
@@ -117,7 +116,7 @@ fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logge
     let address = listener.local_addr()?.to_string();
     let log = Shared::default();
     let mut writing = log.clone();
-    let hello = frame(&Message::Hello { version: VERSION, token: TOKEN.to_owned() })?;
+    let hello = frame(&Message::Hello { version: VERSION, token: TOKEN.to_owned(), allowance: None })?;
     let mut damaged = hello.clone();
     if let Some(last) = damaged.last_mut() {
         *last ^= 0x01;

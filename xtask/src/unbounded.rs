@@ -16,13 +16,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "urgent",
-        hash: "888a1dfe853f7f4c3231712f3b3c17a7",
+        hash: "c4960487e32aa4ab1f705625b4d8ef7c",
         reason: "holds only calls that `admit` took and that were not sent yet, at most MOST_PENDING of them, and the one farewell of `close`",
     },
     Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "bulk",
-        hash: "888a1dfe853f7f4c3231712f3b3c17a7",
+        hash: "c4960487e32aa4ab1f705625b4d8ef7c",
         reason: "holds only batches that `admit` took and that were not sent yet, at most MOST_PENDING of them",
     },
     Allowed {

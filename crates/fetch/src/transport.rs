@@ -1,8 +1,6 @@
 use std::io::Read;
 use std::time::Duration;
 
-pub const SECURE: &str = "https://";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slice {
     pub first: u64,

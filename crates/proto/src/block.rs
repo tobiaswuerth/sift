@@ -1,15 +1,12 @@
 use sift_core::num::wide;
 use sift_core::place::{Place, read as read_place, write as write_place};
 use sift_core::text::Kind;
-use sift_core::wire::{Damaged, Reader, Writer};
+use sift_core::wire::{Damaged, Reader, Writer, flag};
 
 pub const MOST_MESSAGE: u64 = 256 << 20;
 pub const MOST_BLOCKS: u64 = 1 << 20;
 pub const MOST_BLOCK_BYTES: u64 = 1 << 20;
 const PIECE_FRAME: u64 = 64;
-
-const MARK_CLEAR: u8 = 0;
-const MARK_SET: u8 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
@@ -49,7 +46,7 @@ pub fn write_blocks(writer: &mut Writer, blocks: &[Piece]) {
         writer.byte(piece.kind.tag());
         writer.text(&piece.text);
         write_place(writer, piece.place.as_ref());
-        writer.byte(if piece.marked { MARK_SET } else { MARK_CLEAR });
+        writer.byte(u8::from(piece.marked));
     }
 }
 
@@ -84,12 +81,4 @@ fn read_piece(reader: &mut Reader<'_>) -> Result<Piece, Damaged> {
     }
     let marked = flag(reader)?;
     Ok(Piece { kind, text: std::str::from_utf8(text)?.to_owned(), place, marked })
-}
-
-fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
-    match reader.byte()? {
-        MARK_CLEAR => Ok(false),
-        MARK_SET => Ok(true),
-        _ => Err(Damaged),
-    }
 }

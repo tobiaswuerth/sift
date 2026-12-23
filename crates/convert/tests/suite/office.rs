@@ -326,6 +326,7 @@ pub(crate) fn hear(unfolding: &mut Unfolding, answer: Message) -> Result<(), Str
         | Message::Draw { .. }
         | Message::Drawn { .. }
         | Message::Undrawn { .. }
+        | Message::Page(_)
         | Message::Bye) => return Err(format!("an unexpected answer: {other:?}")),
     };
     heard.map_err(|fault| fault.to_string())

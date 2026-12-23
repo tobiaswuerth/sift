@@ -119,8 +119,9 @@ pub fn serve(
 
 fn welcome(described: &Model, token: &str, from: &mut impl Read, to: &mut dyn Write) -> io::Result<bool> {
     let greeted = receive_within(from, MOST_GREETING)?;
-    let welcome =
-        matches!(&greeted, Some(Message::Hello { version, token: given }) if *version == VERSION && same(given, token));
+    let welcome = greeted.is_some_and(|hello| {
+        matches!(hello, Message::Hello { version, token: given, .. } if version == VERSION && same(&given, token))
+    });
     if welcome {
         send(to, &Message::Ready(described.clone()))?;
         return Ok(true);

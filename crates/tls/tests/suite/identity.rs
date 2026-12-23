@@ -6,7 +6,7 @@ use rustls::{ClientConnection, ConnectionCommon, ServerConnection, SideData};
 use sift_testkit::papers::{Papers, Subject, authority, issued};
 use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::{Blemish, Mistrust, NO_CERTIFICATE, NO_KEY, OTHER_KEY, UNUSABLE_KEY};
-use sift_tls::trust::{Trusted, mistrusted, named};
+use sift_tls::trust::{Trusted, mistrusted, server_name};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -55,7 +55,7 @@ fn carried<From: SideData, To: SideData>(
 }
 
 fn shown(trusted: &Trusted, presented: &Presented, host: &str) -> Result<Vec<u8>, Mistrust> {
-    let mut caller = ClientConnection::new(trusted.config(), named(host)?).map_err(|error| mistrusted(&error))?;
+    let mut caller = ClientConnection::new(trusted.config(), server_name(host)?).map_err(|error| mistrusted(&error))?;
     let mut door = ServerConnection::new(presented.config()).map_err(|error| mistrusted(&error))?;
     while caller.is_handshaking() || door.is_handshaking() {
         carried(&mut caller, &mut door).map_err(|error| mistrusted(&error))?;

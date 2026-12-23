@@ -20,12 +20,12 @@ fn a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do()
     let front = ContentHash::of(b"front");
     let served = Serving::start(front, "right", "m")?;
     let mut stream = TcpStream::connect(&served.address)?;
-    let wrong = asked(&mut stream, &Message::Hello { version: 1, token: "wrong".to_owned() })?;
+    let wrong = asked(&mut stream, &Message::Hello { version: 1, token: "wrong".to_owned(), allowance: None })?;
     assert!(
         matches!(wrong, Some(Message::Failed { id: 0, ref reason }) if reason.contains("token is wrong")),
         "{wrong:?}"
     );
-    let right = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    let right = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     let Some(Message::Ready(model)) = right else { return Err(format!("{right:?}").into()) };
     assert_eq!((model.front, model.device.as_str()), (front, "cpu"));
     let call = Ticket { id: 7, urgent: false, budget_ms: 1000 };
@@ -46,7 +46,7 @@ fn a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do()
 fn a_fake_worker_refuses_convert_and_blocks_messages() -> Tested {
     let served = Serving::start(ContentHash::of(b"front"), "right", "m")?;
     let mut stream = TcpStream::connect(&served.address)?;
-    asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     let call = Ticket { id: 5, urgent: false, budget_ms: 1000 };
     let converted = asked(
         &mut stream,
@@ -74,7 +74,7 @@ fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested 
     let front = ContentHash::of(b"front");
     let served = Serving::with(front, "right", Fake::with("m", Manner { failing_from: Some(0), ..Manner::default() }))?;
     let mut stream = TcpStream::connect(&served.address)?;
-    asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     let call = Ticket { id: 3, urgent: false, budget_ms: 1000 };
     let failed = asked(&mut stream, &Message::Encode { call, rows: vec![vec![1]] })?;
     assert!(
@@ -91,7 +91,7 @@ fn a_worker_can_answer_on_a_listener_the_caller_already_bound() -> Tested {
     let served = Serving::on(listener, ContentHash::of(b"front"), "right", Fake::new("m"))?;
     assert_eq!(served.address, address);
     let mut stream = TcpStream::connect(&served.address)?;
-    let greeted = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    let greeted = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     let Some(Message::Ready(model)) = greeted else { return Err(format!("{greeted:?}").into()) };
     assert_eq!(model.device, "cpu");
     Ok(())
@@ -103,11 +103,11 @@ fn a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_
     let call = Ticket { id: 1, urgent: false, budget_ms: 1000 };
     let encode = Message::Encode { call, rows: vec![vec![1]] };
     let mut first = TcpStream::connect(&served.address)?;
-    asked(&mut first, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    asked(&mut first, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     assert!(matches!(asked(&mut first, &encode)?, Some(Message::Vectors { id: 1, .. })));
     assert_eq!(asked(&mut first, &encode)?, None);
     let mut later = TcpStream::connect(&served.address)?;
-    asked(&mut later, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    asked(&mut later, &Message::Hello { version: 1, token: "right".to_owned(), allowance: None })?;
     for _ in 0..2 {
         assert!(matches!(asked(&mut later, &encode)?, Some(Message::Vectors { id: 1, .. })));
     }

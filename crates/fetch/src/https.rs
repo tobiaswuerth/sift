@@ -2,13 +2,14 @@ use std::fmt;
 use std::ops::Range;
 use std::time::Duration;
 
+use sift_model::offered::SCHEME;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_reach::unanswered::Unanswered;
 use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 
-use crate::transport::{Arrival, Download, Hurdle, SECURE, Served, Slice, Transport, Unreached};
+use crate::transport::{Arrival, Download, Hurdle, Served, Slice, Transport, Unreached};
 use crate::unfetched::Unfetched;
 
 pub const CLIENT: &str = concat!("sift/", env!("CARGO_PKG_VERSION"));
@@ -57,8 +58,8 @@ impl Hosted<'_> {
     }
 }
 
-fn place(address: &str) -> Option<Hosted<'_>> {
-    let rest = address.strip_prefix(SECURE)?;
+fn hosted(address: &str) -> Option<Hosted<'_>> {
+    let rest = address.strip_prefix(SCHEME)?;
     let (host, path) = rest.find('/').map_or((rest, "/"), |at| rest.split_at(at));
     let ported = host.rsplit_once(':').is_some_and(|(_name, port)| port.bytes().all(|digit| digit.is_ascii_digit()));
     let reach = if ported { host.to_owned() } else { format!("{host}:{HTTPS_PORT}") };
@@ -155,7 +156,7 @@ impl Https {
 
 impl Transport for Https {
     fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached> {
-        let Some(found) = place(asked.address) else {
+        let Some(found) = hosted(asked.address) else {
             let host = asked.address.to_owned();
             return Err(Unreached { hurdle: Hurdle::Network, host, cause: NO_HTTPS.to_owned() });
         };

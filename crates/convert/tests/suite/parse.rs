@@ -118,7 +118,7 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     assert_eq!(to.len(), 0);
-    let mut second_from = Cursor::new(told(&Message::Hello { version: 1, token: "x".to_owned() })?);
+    let mut second_from = Cursor::new(told(&Message::Hello { version: 1, token: "x".to_owned(), allowance: None })?);
     let mut second_to = Vec::new();
     serve(&mut second_from, &mut second_to)?;
     let mut answers = Cursor::new(second_to);
@@ -284,6 +284,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             | Message::Draw { .. }
             | Message::Drawn { .. }
             | Message::Undrawn { .. }
+            | Message::Page(_)
             | Message::Bye => (0, "another message".to_owned()),
         });
     }

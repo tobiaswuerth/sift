@@ -1,0 +1,77 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use sift_proto::message::{Message, Model, ModelWork};
+use sift_proto::page::Picture;
+use sift_proto::reading::{PageAtWork, PageMessage, PageTask, PageText, ReadingPlaces};
+use sift_sched::pool::detach;
+
+use crate::calls::{self, Greeting, refused};
+use crate::ends::{Behind, Ends, Wires};
+use crate::fault::WorkerFault;
+use crate::link::{Receipt, WorkerPatience};
+use crate::role::{Forthcoming, PageReader, Running, Submitted, Urgency};
+
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
+const AT_ONCE: Urgency = Urgency::Within(Duration::ZERO);
+const NO_READER: &str = "the worker's model reads no pages: start it with the package of a reading model";
+
+pub struct PageWorker {
+    ends: Arc<Ends>,
+    model: Model,
+    places: ReadingPlaces,
+    calls: AtomicU64,
+}
+
+impl PageWorker {
+    pub fn attended(wires: Wires, greeting: &Greeting<'_>, patience: &WorkerPatience) -> Result<Self, WorkerFault> {
+        let ends = Ends::open(wires, Behind::default(), patience.clone(), &detach)?;
+        let model = calls::greet(&ends, greeting)?;
+        let ModelWork::Reads(places) = model.work else { return Err(refused(NO_READER)) };
+        Ok(Self { ends: Arc::new(ends), model, places, calls: AtomicU64::new(1) })
+    }
+}
+
+impl Running for PageWorker {
+    fn model(&self) -> &Model {
+        &self.model
+    }
+
+    fn broken(&self) -> Option<WorkerFault> {
+        self.ends.link.broken()
+    }
+}
+
+impl PageReader for PageWorker {
+    fn places(&self) -> ReadingPlaces {
+        self.places
+    }
+
+    fn look(&self, task: PageTask, picture: Picture) -> Result<Submitted<PageText>, WorkerFault> {
+        let id = self.calls.fetch_add(1, Ordering::Relaxed);
+        let look = Message::Page(PageMessage::Look { id, task, picture });
+        let receipt = calls::send_request(&self.ends, id, look)?;
+        Ok(Submitted::forthcoming(PageOut { ends: Arc::clone(&self.ends), receipt }))
+    }
+
+    fn at_work(&self) -> Vec<PageAtWork> {
+        self.ends.link.at_work()
+    }
+}
+
+struct PageOut {
+    ends: Arc<Ends>,
+    receipt: Receipt,
+}
+
+impl Forthcoming<PageText> for PageOut {
+    fn arrived(&self, patience: Duration) -> bool {
+        self.receipt.arrived(patience)
+    }
+
+    fn finish(self: Box<Self>) -> Result<PageText, WorkerFault> {
+        while !self.receipt.arrived(LOOK_AGAIN) {}
+        calls::seen(calls::receive_answer(&self.ends, self.receipt, AT_ONCE)?)
+    }
+}

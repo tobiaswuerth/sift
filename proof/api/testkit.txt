@@ -209,6 +209,20 @@ crate::ranker::Taste.expiring field Option < Expiry >
 crate::ranker::Taste.liked field Option < String >
 crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
+crate::reader mod
+crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
+crate::reader::ReaderFake struct
+crate::reader::ReaderFake::asked fn asked (& self , count : usize) -> Vec < String >
+crate::reader::ReaderFake::let_go fn let_go (& self , file : & str , number : u32)
+crate::reader::ReaderFake::most_side_by_side fn most_side_by_side (& self) -> usize
+crate::reader::ReaderFake::page fn page (& self , file : & str , number : u32 , lot : PageLot) -> Result < Picture , Damaged >
+crate::reader::ReaderFake::sign fn sign (& self , tokens : u32)
+crate::reader::ReaderFake::with fn with (places : ReadingPlaces) -> Self
+crate::reader::ReaderFake::worker fn worker (& self , patience : & WorkerPatience) -> Result < PageWorker , Box < dyn Error > >
+crate::reader::page_name fn page_name (file : & str , number : u32) -> String
+crate::reader::pictured fn pictured (file : & str , number : u32) -> Result < Picture , Damaged >
+crate::reader::reading_model fn reading_model () -> ContentHash
+crate::reader::whole fn whole (text : & str) -> PageText
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
 crate::runtime mod

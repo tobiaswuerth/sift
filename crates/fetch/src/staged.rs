@@ -5,12 +5,13 @@ use std::time::Duration;
 use sift_core::hash::Hashing;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
+use sift_model::offered::SCHEME;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::inflow::{BodyEnd, Inflow, least_in};
 use crate::progress::{Arrived, Onlooker, Rate};
-use crate::transport::{Arrival, Download, SECURE, Served, Slice, Transport};
+use crate::transport::{Arrival, Download, Served, Slice, Transport};
 use crate::unfetched::{Marred, Unfetched};
 
 const PART: &str = ".part";
@@ -351,13 +352,13 @@ fn refused(wanted: &PinnedFile<'_>, status: u16) -> Unfetched {
 }
 
 fn moved(from: &str, to: &str, wanted: &PinnedFile<'_>) -> Result<String, Unfetched> {
-    if to.starts_with(SECURE) {
+    if to.starts_with(SCHEME) {
         return Ok(to.to_owned());
     }
-    let rest = from.strip_prefix(SECURE).unwrap_or(from);
+    let rest = from.strip_prefix(SCHEME).unwrap_or(from);
     let host = rest.split('/').next().unwrap_or(rest);
     if to.starts_with('/') && !to.starts_with("//") {
-        return Ok(format!("{SECURE}{host}{to}"));
+        return Ok(format!("{SCHEME}{host}{to}"));
     }
     Err(Unfetched::Astray { file: wanted.name.to_owned(), to: to.to_owned() })
 }

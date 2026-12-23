@@ -77,7 +77,6 @@ crate::transport::Download.length field u64
 crate::transport::Download.patience field Duration
 crate::transport::Download.slice field Option < Slice >
 crate::transport::Hurdle enum {Network, Greeting}
-crate::transport::SECURE const & str
 crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16), Missized { length : u64 , said : u64 }, Encoded (String)}
 crate::transport::Slice struct
 crate::transport::Slice.first field u64

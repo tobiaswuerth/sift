@@ -8,7 +8,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::tether::STUCK_EXIT;
 use sift_model::formula::Purpose;
-use sift_proto::message::{Message, Ticket, VERSION};
+use sift_proto::message::{Message, ModelWork, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
@@ -54,7 +54,7 @@ pub(crate) fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dy
 }
 
 pub(crate) fn hello(token: &str) -> Message {
-    Message::Hello { version: VERSION, token: token.to_owned() }
+    Message::Hello { version: VERSION, token: token.to_owned(), allowance: None }
 }
 
 const fn call(id: u64) -> Ticket {
@@ -72,8 +72,8 @@ fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
     let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
     let formula = package.formula();
     assert_eq!(
-        (ready.front, ready.weights, ready.width, ready.most_tokens, ready.ranks, ready.device.as_str()),
-        (package.name(), package.name(), formula.width, formula.most_tokens, false, "cpu")
+        (ready.front, ready.weights, ready.width, ready.most_tokens, ready.work, ready.device.as_str()),
+        (package.name(), package.name(), formula.width, formula.most_tokens, ModelWork::Embeds, "cpu")
     );
     assert_eq!(ready.timing.shapes.len(), 6);
     let Some(Message::Vectors { id, width, values }) = ran.messages.get(1) else { return Err("vectors".into()) };
@@ -107,7 +107,7 @@ fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
     let ran = run(&model_folder(&folder, &package), &[], &[hello(""), ask, empty, empty_rank, Message::Bye])?;
     assert_eq!(ran.code, Some(0));
     let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
-    assert_eq!((ready.ranks, ready.width, package.formula().kind), (true, 1, Purpose::Ranking));
+    assert_eq!((ready.work, ready.width, package.formula().kind), (ModelWork::Ranks, 1, Purpose::Ranking));
     let Some(Message::Scores { id, values }) = ran.messages.get(1) else { return Err("scores".into()) };
     assert_eq!(*id, 2);
     assert!(apart(values, &loaded.score(&pairs)?) < 1e-5);

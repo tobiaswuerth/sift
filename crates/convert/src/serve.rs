@@ -110,7 +110,8 @@ pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Reade
             | Message::Part { .. }
             | Message::Readouts { .. }
             | Message::Drawn { .. }
-            | Message::Undrawn { .. } => {
+            | Message::Undrawn { .. }
+            | Message::Page(_) => {
                 send(to, &Message::Failed { id: 0, reason: UNREAD.to_owned() })?;
             }
         }

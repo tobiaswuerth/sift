@@ -5,8 +5,9 @@ use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
+use sift_proto::message::{Message, Model, ModelWork, Sent, Ticket, Timing, TimingShape};
 use sift_proto::page::{DrawnPage, PagesWanted};
+use sift_proto::reading::PageMessage;
 use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
 
@@ -57,7 +58,7 @@ fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
         width: u32::try_from(seeded.below(5000))?,
         most_tokens: u32::try_from(seeded.below(9000))?,
         most_rows: u32::try_from(seeded.below(1 << 32))?,
-        ranks: seeded.below(2) == 1,
+        work: if seeded.below(2) == 1 { ModelWork::Ranks } else { ModelWork::Embeds },
         device: text(seeded),
         timing: timing(seeded)?,
     })
@@ -93,8 +94,12 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
 }
 
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(16) {
-        0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
+    Ok(match seeded.below(17) {
+        0 => Message::Hello {
+            version: u32::try_from(seeded.below(1 << 32))?,
+            token: text(seeded),
+            allowance: Some(seeded.draw()),
+        },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
         3 => Message::Vectors { id: seeded.draw(), width: 3, values: floats(seeded, 12)? },
@@ -126,6 +131,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
             place: InnerPlace::default().inner(1).inner(0),
             readout: Readout::of(blocks(seeded)),
         },
+        15 => Message::Page(PageMessage::TakeBack { id: seeded.draw() }),
         _ => Message::Bye,
     })
 }
@@ -133,7 +139,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 16 {
+    while found.len() < 17 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);
@@ -174,7 +180,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         Message::Vectors { id: 1, width: 4, values: floats(&mut seeded, 100_000)? },
         Message::Scores { id: u64::MAX, values: vec![f32::MIN, f32::MAX, 0.0, -0.0, f32::INFINITY] },
         Message::Failed { id: 0, reason: String::new() },
-        Message::Hello { version: 0, token: String::new() },
+        Message::Hello { version: 0, token: String::new(), allowance: None },
         Message::Ready(Model {
             timing: Timing { shapes: vec![TimingShape { rows: 4, tokens: 8, micros: 2_000 }; 64] },
             ..model(&mut seeded)?
@@ -335,8 +341,8 @@ fn rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_ref
 fn a_block_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
     let described = model(&mut Seeded::new(9))?;
     let asked = |urgent| Message::Encode { call: Ticket { id: 7, urgent, budget_ms: 0 }, rows: vec![vec![1, 2]] };
-    let ready = |ranks| Message::Ready(Model { ranks, ..described.clone() });
-    for (clear, set) in [(asked(false), asked(true)), (ready(false), ready(true))] {
+    let ready = |work| Message::Ready(Model { work, ..described.clone() });
+    for (clear, set) in [(asked(false), asked(true)), (ready(ModelWork::Embeds), ready(ModelWork::Ranks))] {
         let (clear_bytes, set_bytes) = (clear.encode(), set.encode());
         let place = clear_bytes
             .iter()
@@ -344,10 +350,10 @@ fn a_block_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
             .position(|(one, other)| one != other)
             .ok_or("the flag changes no byte")?;
         let mut odd = clear_bytes.clone();
-        *odd.get_mut(place).ok_or("the flag's byte is missing")? = 2;
+        *odd.get_mut(place).ok_or("the flag's byte is missing")? = 3;
         assert_eq!(Message::decode(&clear_bytes), Ok(clear));
         assert_eq!(Message::decode(&set_bytes), Ok(set));
-        assert_eq!(Message::decode(&odd), Err(Damaged), "a flag byte of 2 at {place}");
+        assert_eq!(Message::decode(&odd), Err(Damaged), "a flag byte of 3 at {place}");
     }
     let mut writer = crate::blocks::readouts_up_to_blocks();
     writer.number(1);

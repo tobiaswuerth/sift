@@ -9,16 +9,16 @@ use sift_model::formula::Formula;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
-use sift_proto::message::{Message, Model, VERSION};
+use sift_proto::message::{Message, Model};
 use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, detach};
 use sift_start::{LibraryPath, spawn, spawn_beside};
 
-use crate::calls::{self, refused};
+use crate::calls::{self, Greeting, refused};
 use crate::ends::{Attended, Behind, Ends, LinkStream, Wires};
 use crate::fault::WorkerFault;
-use crate::link::{Limit, Receipt, SILENT, WorkerPatience};
-use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency, Vectored};
+use crate::link::{Receipt, SILENT, WorkerPatience};
+use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency};
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
 
@@ -146,15 +146,7 @@ impl RemoteWorker {
 fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {
     let formula = package.formula().clone();
     let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
-    let hello = Message::Hello { version: VERSION, token: token.to_owned() };
-    let answer = ends.link.ask(0, hello)?.answer(Limit { most: ends.link.patience(), giving_up: false })?;
-    let Message::Ready(model) = answer else {
-        let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
-        return Err(WorkerFault::Ended(reason));
-    };
-    if model.front != package.name() {
-        return Err(refused("the worker runs another model than this one: give both the same model folder"));
-    }
+    let model = calls::greet(&ends, &Greeting { model: package.name(), token, allowance: None })?;
     Ok(Worker { ends: Arc::new(ends), tokens, formula, model, calls: AtomicU64::new(1) })
 }
 
@@ -189,12 +181,12 @@ struct Outstanding {
     count: usize,
 }
 
-impl Forthcoming for Outstanding {
+impl Forthcoming<Vec<Vec<f32>>> for Outstanding {
     fn arrived(&self, patience: Duration) -> bool {
         self.receipt.arrived(patience)
     }
 
-    fn finish(self: Box<Self>) -> Vectored {
+    fn finish(self: Box<Self>) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let answer = calls::receive_answer(&self.ends, self.receipt, self.urgency)?;
         calls::decoded(&answer, self.count)
     }

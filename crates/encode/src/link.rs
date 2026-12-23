@@ -4,18 +4,22 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
+use sift_core::num::at;
 use sift_core::text::told;
 use sift_core::time::{Clock, Moment};
-use sift_proto::message::Message;
+use sift_proto::message::{Message, Model, ModelWork};
+use sift_proto::reading::{PageAtWork, PageMessage};
 use sift_proto::stream::{frame, receive};
 
 use crate::WorkerFault;
-use crate::underway::Underway;
+use crate::underway::{Lane, Rooms, Underway};
 
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 const LAST_WORDS: Duration = Duration::from_secs(1);
 const LINK_IDLE: Duration = Duration::from_secs(60);
+const LANES: [Lane; 2] = [Lane::Urgent, Lane::Bulk];
+const ROUNDS_HELD: usize = 2;
 pub const MOST_PENDING: usize = 64;
 pub const CROWDED: &str = "the model worker has too many calls waiting: try again when it has answered some";
 
@@ -43,6 +47,7 @@ struct Waiting {
     asked: HashMap<u64, Option<Message>>,
     batches: HashSet<u64>,
     underway: Underway,
+    rooms: Rooms,
     broken: Option<String>,
     leaving: bool,
 }
@@ -60,15 +65,19 @@ enum Flushing {
 
 impl Waiting {
     fn enqueue(&mut self, message: Message, id: Option<u64>) {
-        let queue = if bulk(&message) { &mut self.bulk } else { &mut self.urgent };
+        let queue = if lane(&message) == Lane::Bulk { &mut self.bulk } else { &mut self.urgent };
         queue.push_back(Queued { message, id });
     }
 
     fn admit(&mut self, id: u64, message: Message) -> bool {
-        let batch = bulk(&message);
+        let batch = lane(&message) == Lane::Bulk;
         let batches = self.batches.len();
         let held = if batch { batches } else { self.asked.len().saturating_sub(batches) };
-        if held >= MOST_PENDING {
+        let most = match self.rooms {
+            Rooms::Calls => MOST_PENDING,
+            Rooms::Pages { places } => places.saturating_mul(ROUNDS_HELD).min(MOST_PENDING),
+        };
+        if held >= most {
             return false;
         }
         self.asked.insert(id, None);
@@ -79,9 +88,9 @@ impl Waiting {
         true
     }
 
-    fn forget(&mut self, id: u64) -> bool {
+    fn forget(&mut self, id: u64) {
         self.batches.remove(&id);
-        self.asked.remove(&id).is_some()
+        self.asked.remove(&id);
     }
 
     fn outlasted(&mut self, patience: &WorkerPatience) -> bool {
@@ -91,37 +100,45 @@ impl Waiting {
         self.broken.is_some()
     }
 
-    fn urgent_due(&self) -> bool {
-        !self.urgent.is_empty() && self.underway.roomy()
-    }
-
-    fn bulk_due(&self) -> bool {
-        !self.bulk.is_empty() && self.underway.roomy_for_a_batch()
+    fn due_in(&self, lane: Lane) -> bool {
+        let queue = if lane == Lane::Urgent { &self.urgent } else { &self.bulk };
+        !queue.is_empty() && self.underway.roomy(self.rooms, lane)
     }
 
     fn due(&self) -> bool {
-        self.urgent_due() || self.bulk_due()
+        self.underway.unwanted().is_some() || LANES.into_iter().any(|lane| self.due_in(lane))
     }
 
     fn pop(&mut self, now: Moment) -> Option<Message> {
-        if self.urgent_due() {
-            let queued = self.urgent.pop_front()?;
-            queued.id.iter().for_each(|id| self.underway.send(*id, now));
-            return Some(queued.message);
+        if let Some(id) = self.underway.next_unwanted() {
+            return Some(Message::Page(PageMessage::TakeBack { id }));
         }
-        if self.bulk_due() {
-            let batch = self.bulk.pop_front()?;
-            batch.id.iter().for_each(|id| self.underway.send_batch(*id, now));
-            return Some(batch.message);
+        let lane = LANES.into_iter().find(|lane| self.due_in(*lane))?;
+        let queue = if lane == Lane::Urgent { &mut self.urgent } else { &mut self.bulk };
+        let Queued { message, id } = queue.pop_front()?;
+        if let Some(id) = id {
+            self.underway.send(id, lane, now);
         }
-        None
+        Some(message)
     }
 
-    fn withdraw(&mut self, id: u64) -> bool {
-        withdrawn(&mut self.urgent, id) || withdrawn(&mut self.bulk, id)
+    fn withdraw(&mut self, id: u64) {
+        self.urgent.retain(|queued| queued.id != Some(id));
+        self.bulk.retain(|queued| queued.id != Some(id));
+    }
+
+    fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> Option<String> {
+        let known = self.rooms != Rooms::Calls && self.underway.sign(pages, now);
+        (!known).then(|| UNASKED.to_owned())
     }
 
     fn file(&mut self, answer: Message, now: Moment) -> Option<String> {
+        if let Message::Page(PageMessage::Alive { pages }) = &answer {
+            return self.sign(pages, now);
+        }
+        if let Message::Ready(Model { work: ModelWork::Reads(places), .. }) = &answer {
+            self.rooms = Rooms::Pages { places: at(places.count) };
+        }
         let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
         match called(&answer) {
             Some(id) if self.asked.contains_key(&id) => {
@@ -139,12 +156,9 @@ impl Waiting {
     }
 }
 
-const fn bulk(message: &Message) -> bool {
-    matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if !call.urgent)
-}
-
-fn withdrawn(queue: &mut VecDeque<Queued>, id: u64) -> bool {
-    queue.iter().position(|queued| queued.id == Some(id)).and_then(|place| queue.remove(place)).is_some()
+const fn lane(message: &Message) -> Lane {
+    let batch = matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if !call.urgent);
+    if batch || matches!(message, Message::Page(_)) { Lane::Bulk } else { Lane::Urgent }
 }
 
 #[derive(Clone, Copy)]
@@ -202,9 +216,12 @@ fn unanswered(id: u64) -> impl Fn(&mut Waiting) -> bool {
 impl Drop for Receipt {
     fn drop(&mut self) {
         let mut waiting = locked(&self.link.held);
-        let unanswered = !answered(&waiting, self.id);
-        if waiting.forget(self.id) && unanswered {
-            waiting.withdraw(self.id);
+        waiting.forget(self.id);
+        waiting.withdraw(self.id);
+        if waiting.rooms != Rooms::Calls {
+            waiting.underway.take_back(self.id);
+            drop(waiting);
+            self.link.changed.notify_all();
         }
     }
 }
@@ -216,6 +233,10 @@ impl Link {
 
     pub(crate) const fn patience(&self) -> Duration {
         self.patience.most
+    }
+
+    pub(crate) fn at_work(&self) -> Vec<PageAtWork> {
+        locked(&self.held).underway.at_work()
     }
 
     pub(crate) fn ask(self: &Arc<Self>, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
@@ -261,38 +282,20 @@ impl Link {
     }
 
     pub(crate) fn write(&self, to: &mut dyn Write) {
-        let mut flushing = Flushing::Clean;
-        while let Some(next) = self.next(flushing) {
+        let mut dispatch = Dispatch { link: self, flushing: Flushing::Clean };
+        while let Some(next) = dispatch.next() {
             let outcome = match next {
                 Next::Send(message) => frame(to, &message).map(|()| Flushing::Owed),
                 Next::Flush => to.flush().map(|()| Flushing::Clean),
             };
             match outcome {
-                Ok(now) => flushing = now,
+                Ok(now) => dispatch.flushing = now,
                 Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
                     self.await_end(LAST_WORDS);
                     return self.end(SILENT.to_owned());
                 }
                 Err(error) => return self.end(untold(error)),
             }
-        }
-    }
-
-    fn next(&self, flushing: Flushing) -> Option<Next> {
-        let mut waiting = locked(&self.held);
-        loop {
-            if flushing == Flushing::Owed && (waiting.broken.is_some() || !waiting.due()) {
-                return Some(Next::Flush);
-            }
-            if waiting.broken.is_some() || (waiting.leaving && !waiting.due()) {
-                return None;
-            }
-            if let Some(message) = waiting.pop(self.patience.clock.now()) {
-                drop(waiting);
-                self.changed.notify_all();
-                return Some(Next::Send(message));
-            }
-            waiting = awaited(&self.changed, waiting, LINK_IDLE, |held| !held.due() && held.broken.is_none());
         }
     }
 
@@ -318,6 +321,32 @@ impl Link {
     }
 }
 
+struct Dispatch<'a> {
+    link: &'a Link,
+    flushing: Flushing,
+}
+
+impl Dispatch<'_> {
+    fn next(&self) -> Option<Next> {
+        let Link { held, changed, patience } = self.link;
+        let mut waiting = locked(held);
+        loop {
+            if self.flushing == Flushing::Owed && (waiting.broken.is_some() || !waiting.due()) {
+                return Some(Next::Flush);
+            }
+            if waiting.broken.is_some() || (waiting.leaving && !waiting.due()) {
+                return None;
+            }
+            if let Some(message) = waiting.pop(patience.clock.now()) {
+                drop(waiting);
+                changed.notify_all();
+                return Some(Next::Send(message));
+            }
+            waiting = awaited(changed, waiting, LINK_IDLE, |state| !state.due() && state.broken.is_none());
+        }
+    }
+}
+
 const fn called(answer: &Message) -> Option<u64> {
     match answer {
         Message::Ready(_) => Some(0),
@@ -329,12 +358,14 @@ const fn called(answer: &Message) -> Option<u64> {
         | Message::Part { id, .. }
         | Message::Readouts { id, .. }
         | Message::Drawn { id, .. }
-        | Message::Undrawn { id, .. } => Some(*id),
+        | Message::Undrawn { id, .. }
+        | Message::Page(PageMessage::Seen { id, .. }) => Some(*id),
         Message::Hello { .. }
         | Message::Encode { .. }
         | Message::Rank { .. }
         | Message::Convert { .. }
         | Message::Draw { .. }
+        | Message::Page(PageMessage::Look { .. } | PageMessage::Alive { .. } | PageMessage::TakeBack { .. })
         | Message::Bye => None,
     }
 }

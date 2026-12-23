@@ -21,6 +21,7 @@ pub mod programs;
 pub mod stuck;
 pub mod wire;
 pub mod worker;
+pub mod reader;
 pub mod golden;
 pub mod homes;
 pub mod papers;

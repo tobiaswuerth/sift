@@ -7,7 +7,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Ranker, Running, Urgency, WorkerFault};
-use sift_proto::message::{Model, Timing};
+use sift_proto::message::{Model, ModelWork, Timing};
 
 use crate::clock::Still;
 use crate::encoder::{id, spoken};
@@ -58,7 +58,7 @@ impl FakeRanker {
             width: 0,
             most_tokens: 4096,
             most_rows: RANKED_ROWS,
-            ranks: true,
+            work: ModelWork::Ranks,
             device: "none".to_owned(),
             timing: Timing::default(),
         };

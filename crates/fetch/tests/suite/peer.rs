@@ -26,6 +26,18 @@ const NETWORK_ADVICE: &str = "connect this machine to the network";
 const LONGEST_SENTENCE: usize = 4 << 10;
 const LONG_LOCATION: usize = 40_000;
 const WIRE_CASES: u64 = 60;
+const HOSTS: [&str; 2] = ["https://huggingface.co", "https://mirror.example.org"];
+const LOCATIONS: [&str; 8] = [
+    "/elsewhere",
+    "https://mirror.example.org/x",
+    "https://mirror.example.org",
+    "https://mirror.example.org/a b",
+    "https://mirror.example.org:99999/x",
+    "https://",
+    "https:///x",
+    "//mirror.example.org/x",
+];
+const RANGES: [&str; 5] = ["bytes */9", "bytes 5", "5-9/10", "bytes x-9/10", "bytes -5/9"];
 const HEADERS: [&str; 5] = ["Content-Length", "Content-Range", "Content-Encoding", "Location", "Transfer-Encoding"];
 
 struct Doubted {
@@ -173,6 +185,11 @@ fn figure(random: &mut Seeded, near: &[usize]) -> String {
     }
 }
 
+fn picked(random: &mut Seeded, forms: &[&str]) -> Vec<u8> {
+    let place = usize::try_from(random.draw()).unwrap_or(0).checked_rem(forms.len()).unwrap_or(0);
+    forms.get(place).copied().unwrap_or_default().into()
+}
+
 fn value(random: &mut Seeded, name: &str, near: &[usize]) -> Vec<u8> {
     if random.below(12) == 0 {
         return random.bytes(12);
@@ -180,12 +197,13 @@ fn value(random: &mut Seeded, name: &str, near: &[usize]) -> Vec<u8> {
     let odd = random.below(2) == 0;
     match name {
         "Content-Length" => figure(random, near).into_bytes(),
+        "Content-Range" if random.below(4) == 0 => picked(random, &RANGES),
         "Content-Range" => {
             let [first, last, total] = [near; 3].map(|near| figure(random, near));
             format!("bytes {first}-{last}/{total}").into_bytes()
         }
         "Content-Encoding" => (if odd { "identity" } else { "gzip" }).into(),
-        "Location" => (if odd { "/elsewhere" } else { "https://mirror.example.org/x" }).into(),
+        "Location" => picked(random, &LOCATIONS),
         _ => b"chunked".to_vec(),
     }
 }
@@ -193,11 +211,13 @@ fn value(random: &mut Seeded, name: &str, near: &[usize]) -> Vec<u8> {
 fn twisted(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
     let status = [200, 200, 206, 206, 206, 302, 302, 416];
     let drawn = usize::try_from(random.below(8)).unwrap_or(0);
-    let mut reply = format!("HTTP/1.1 {} X\r\n", status.get(drawn).copied().unwrap_or(200)).into_bytes();
+    let status = status.get(drawn).copied().unwrap_or(200);
+    let mut reply = format!("HTTP/1.1 {status} X\r\n").into_bytes();
     let total = bytes.len();
     let near = [from, total.saturating_sub(from), total];
     for name in HEADERS {
-        if random.below(3) == 0 {
+        let fitting = matches!((status, name), (206, "Content-Range") | (302, "Location"));
+        if random.below(3) == 0 || (fitting && random.below(4) > 0) {
             reply.extend_from_slice(format!("{name}: ").as_bytes());
             reply.extend(value(random, name, &near));
             reply.extend_from_slice(b"\r\n");
@@ -228,22 +248,28 @@ fn damaged(random: &mut Seeded, bytes: &[u8], from: usize) -> Vec<u8> {
     reply
 }
 
+fn at_home(address: &str, home: &str) -> String {
+    let within = |path: &&str| path.is_empty() || path.starts_with('/');
+    let path = HOSTS.into_iter().find_map(|host| address.strip_prefix(host).filter(within));
+    path.map_or_else(|| address.to_owned(), |path| format!("{home}{path}"))
+}
+
 type Answering = fn(&mut Seeded, &[u8], usize) -> Vec<u8>;
 
-fn assert_withstood(seed: u64, answering: Answering) -> Tried<()> {
+fn assert_withstood(drawn: Seeded, answering: Answering) -> Tried<()> {
     let stock = stocked()?;
     let target = stock.largest()?;
     let bytes = stock.depot.bytes(target.name)?;
     let papers = papers_for(LOCAL, 1);
-    let random = Mutex::new(Seeded::new(seed));
+    let random = Mutex::new(drawn);
     let server = secure_host(&papers, move |head| answering(&mut locked(&random), &bytes, resumed_from(head)))?;
     let client = client(&papers)?;
-    let address = format!("https://{}/a", server.address);
+    let home = format!("https://{}", server.address);
     let base = stock.entry().address();
     let wanted = address_of(&stock, &target);
     let wired = Meddled::over(&stock.depot, move |asked| {
         let meant = asked.address == wanted || !asked.address.starts_with(&base);
-        meant.then(|| client.ask(&Download { address: &address, ..*asked }))
+        meant.then(|| client.ask(&Download { address: &at_home(asked.address, &home), ..*asked }))
     });
     let mut faults = Vec::new();
     let mut succeeded = 0_u64;
@@ -259,10 +285,10 @@ fn assert_withstood(seed: u64, answering: Answering) -> Tried<()> {
 
 #[test]
 fn hostile_answers_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
-    assert_withstood(0x7769_7265, headed)
+    assert_withstood(Seeded::new(0x7769_7271), headed)
 }
 
 #[test]
 fn answers_cut_short_or_changed_in_one_byte_on_the_wire_are_cut_off_or_refused() -> Tried<()> {
-    assert_withstood(0x7769_7266, damaged)
+    assert_withstood(Seeded::new(0x7769_7266), damaged)
 }

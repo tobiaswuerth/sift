@@ -3,7 +3,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_encode::worker::RemoteWorker;
 use sift_encode::{Encoder, Ranker, Running, Submitted, Urgency, WorkerFault, scores, vectors};
-use sift_proto::message::{Message, Model, Timing};
+use sift_proto::message::{Message, Model, ModelWork, Timing};
 use sift_testkit::encoder::Fake;
 use sift_testkit::ranker::FakeRanker;
 use sift_testkit::tiny::id;
@@ -18,7 +18,7 @@ fn model(width: u32) -> Model {
         width,
         most_tokens: 4096,
         most_rows: 64,
-        ranks: false,
+        work: ModelWork::Embeds,
         device: "none".to_owned(),
         timing: Timing::default(),
     }
@@ -190,7 +190,7 @@ fn first_of(pair: &[u32]) -> f32 {
 #[test]
 fn a_rank_call_over_the_stated_limit_reaches_the_worker_in_parts_and_comes_back_in_order() -> Tested {
     let (_folder, package) = opened(None)?;
-    let ranking = Model { width: 0, ranks: true, most_rows: 100, ..ready(&package) };
+    let ranking = Model { width: 0, work: ModelWork::Ranks, most_rows: 100, ..ready(&package) };
     let (address, server) = greeting_then(ranking, |mut talk| {
         while let Some(message) = talk.hear()? {
             let Message::Rank { call, pairs } = message else { return Err("a rank".to_owned()) };
@@ -219,7 +219,7 @@ fn a_rank_call_over_the_stated_limit_reaches_the_worker_in_parts_and_comes_back_
 #[test]
 fn an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts() -> Tested {
     let (_folder, package) = opened(None)?;
-    let ranking = Model { width: 0, ranks: true, most_rows: 100, ..ready(&package) };
+    let ranking = Model { width: 0, work: ModelWork::Ranks, most_rows: 100, ..ready(&package) };
     let (address, server) = greeting_then(ranking, |mut talk| {
         while let Some(message) = talk.hear()? {
             let Message::Rank { call, pairs } = message else { return Err("a rank".to_owned()) };

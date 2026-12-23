@@ -12,7 +12,7 @@ use crate::reading::hashed;
 use crate::unfit::Unfit;
 
 const HOST: &str = "huggingface.co";
-const SCHEME: &str = "https://";
+pub const SCHEME: &str = "https://";
 const RESOLVE: &str = "/resolve/";
 const TREE: &str = "/tree/";
 const HASH_DIGITS: usize = 64;

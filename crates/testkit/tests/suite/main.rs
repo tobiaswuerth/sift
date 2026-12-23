@@ -6,6 +6,7 @@ mod golden;
 mod kit;
 mod programs;
 mod ranker;
+mod reader;
 mod runtime;
 mod tiny;
 mod papers;

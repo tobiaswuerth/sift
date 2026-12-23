@@ -2,7 +2,6 @@ use std::io::{self, Read, Write};
 
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
-use sift_model::formula::Purpose;
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
@@ -10,7 +9,7 @@ use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
 
-use crate::rig::{WIDTH, apart, model, row};
+use crate::rig::{WIDTH, apart, model, row, work_of};
 
 use crate::Tested;
 
@@ -29,14 +28,14 @@ pub(crate) fn described(package: &Package) -> Model {
         width: formula.width,
         most_tokens: formula.most_tokens,
         most_rows: formula.most_rows(),
-        ranks: formula.kind == Purpose::Ranking,
+        work: work_of(formula.kind),
         device: "cpu".to_owned(),
         timing: Timing::default(),
     }
 }
 
 pub(crate) fn hello() -> Message {
-    Message::Hello { version: VERSION, token: TOKEN.to_owned() }
+    Message::Hello { version: VERSION, token: TOKEN.to_owned(), allowance: None }
 }
 
 pub(crate) const fn call(id: u64) -> Ticket {
@@ -102,9 +101,9 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let later = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let wrong = [
-        Message::Hello { version: VERSION + 1, token: TOKEN.to_owned() },
-        Message::Hello { version: VERSION, token: "other".to_owned() },
-        Message::Hello { version: VERSION, token: String::new() },
+        Message::Hello { version: VERSION + 1, token: TOKEN.to_owned(), allowance: None },
+        Message::Hello { version: VERSION, token: "other".to_owned(), allowance: None },
+        Message::Hello { version: VERSION, token: String::new(), allowance: None },
         Message::Bye,
     ];
     for greeting in wrong {
@@ -115,7 +114,7 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
         assert!(reason.contains("wrong token"), "{reason}");
     }
     for token in ["s3cre", "s3crett", "s3cret!", "S3cret"] {
-        let greeting = Message::Hello { version: VERSION, token: token.to_owned() };
+        let greeting = Message::Hello { version: VERSION, token: token.to_owned(), allowance: None };
         let answered = replies(&loaded, &package, &encoded(&[greeting.clone(), later.clone()])?)?;
         assert_eq!(answered.len(), 1, "{greeting:?}");
         let (id, reason) = failure(answered.first()).ok_or("a failure")?;
@@ -134,7 +133,7 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
 #[test]
 fn a_greeting_longer_than_4_kib_is_refused_before_its_body_is_read() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let wire = encoded(&[Message::Hello { version: VERSION, token: "t".repeat(5000) }])?;
+    let wire = encoded(&[Message::Hello { version: VERSION, token: "t".repeat(5000), allowance: None }])?;
     let mut from = io::Cursor::new(wire.as_slice());
     let mut output = Vec::new();
     let refused = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("it was greeted")?;
