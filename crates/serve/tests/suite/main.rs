@@ -2,6 +2,7 @@ mod accept;
 mod attack;
 mod calls;
 mod client;
+mod crowd;
 mod door;
 mod ending;
 mod far;

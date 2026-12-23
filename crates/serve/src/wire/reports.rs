@@ -92,7 +92,7 @@ pub(crate) fn synced(body: SyncReportBody) -> Synced {
     }
 }
 
-fn millis(span: Duration) -> f64 {
+pub(crate) fn tenths(span: Duration) -> f64 {
     (span.as_secs_f64() * TENTHS_OF_MILLIS_PER_SECOND).round() / 10.0
 }
 
@@ -104,11 +104,11 @@ pub(crate) fn staged(stage: &StageReport) -> StageBody {
     StageBody {
         stage: stage.name.to_owned(),
         units: stage.tally.units,
-        work_ms: millis(stage.tally.work),
-        busy_ms: millis(stage.tally.busy),
-        ready_ms: millis(stage.tally.ready),
-        starved_ms: millis(stage.tally.starved),
-        blocked_ms: millis(stage.tally.blocked),
+        work_ms: tenths(stage.tally.work),
+        busy_ms: tenths(stage.tally.busy),
+        ready_ms: tenths(stage.tally.ready),
+        starved_ms: tenths(stage.tally.starved),
+        blocked_ms: tenths(stage.tally.blocked),
     }
 }
 

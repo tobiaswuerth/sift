@@ -4,14 +4,13 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
-use sift_engine::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, DEFAULT_SIZE, MOST_DEADLINE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
 
 use crate::wire::texts::{listed, texts};
 
-const MOST_DEADLINE_MS: u64 = 60_000;
-const SYNC_PATIENCE: Duration = Duration::from_secs(50);
+pub(crate) const SYNC_PATIENCE: Duration = Duration::from_secs(50);
 const CALLS: &str = "search, read, collections, sync, load, status and stop";
 const EMPTY: &[u8] = b"{}";
 
@@ -85,7 +84,7 @@ impl TryFrom<SearchBody> for Call {
     type Error = Fault;
 
     fn try_from(body: SearchBody) -> Result<Self, Fault> {
-        let deadline = bounded(body.deadline_ms, "deadline_ms", MOST_DEADLINE_MS)?.map(Duration::from_millis);
+        let deadline = bounded(body.deadline_ms, "deadline_ms", millis(MOST_DEADLINE))?.map(Duration::from_millis);
         Ok(Self::Search(Searched {
             queries: body.query,
             filter: body.filter.filter(|filter| !filter.trim().is_empty()),

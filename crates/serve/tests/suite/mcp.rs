@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_serve::client::Caller;
-use sift_serve::mcp::serve;
+use sift_serve::mcp::{MCP_DRAIN, serve};
 use sift_testkit::wire::{Fixed, Route, Shared};
 
 use crate::rig::{Engines, Rig, Tested, at, caller, json as parsed};
@@ -28,7 +28,7 @@ pub(crate) fn held() -> Result<Held, Box<dyn std::error::Error>> {
 pub(crate) fn run(caller: &Arc<Caller>, lines: &[String]) -> Result<(String, Vec<Value>), Box<dyn std::error::Error>> {
     let out = Shared::default();
     let mut input = Cursor::new(lines.join("\n").into_bytes());
-    serve(caller, &mut input, Box::new(out.clone()))?;
+    serve(caller, &mut input, Box::new(out.clone()), MCP_DRAIN)?;
     let raw = out.text();
     assert!(raw.is_empty() || raw.ends_with('\n'), "every message ends with a newline");
     let messages = raw.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<Value>, _>>()?;

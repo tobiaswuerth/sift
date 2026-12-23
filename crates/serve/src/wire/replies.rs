@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
+use sift_engine::certificate::WARNED_DAYS;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
     CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
@@ -16,8 +17,10 @@ use crate::wire::bodies::{
     TextlessDocumentBody, UnreadBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
-use crate::wire::reports::{reported, stage, staged, synced};
+use crate::wire::reports::{reported, stage, staged, synced, tenths};
 
+const MOST_REASON: usize = 1_000;
+const MOST_PAGE: usize = 200;
 const MOST_STEP_MS: f64 = 86_400_000.0;
 const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
@@ -26,8 +29,8 @@ const SAID_READY_ON: &str = "ready on ";
 const SAID_SOUND: &str = "sound";
 const SAID_EARLY: &str = "is not valid yet, so callers refuse the door until it begins: check the clock of this \
                           machine, or put a certificate that is valid now and its key in the place of these files";
-const SAID_ENDING: &str = "ends within 7 days: put a new certificate and its key in the place of these files, and the \
-                           door shows it without a restart";
+const RENEWED: &str = "put a new certificate and its key in the place of these files, and the door shows it without a \
+                       restart";
 const SAID_ENDED: &str = "has ended, so callers refuse the door: put a new certificate and its key in the place of \
                           these files, and the door shows it without a restart";
 
@@ -55,10 +58,6 @@ fn answered(answer: &Answer) -> AnswerBody {
         omitted: listed.then_some(omitted),
         took_ms: took.collect(),
     }
-}
-
-fn tenths(took: Duration) -> f64 {
-    (took.as_secs_f64() * 10_000.0).round() / 10.0
 }
 
 fn timed(took: &Map<String, Value>) -> Vec<Timed> {
@@ -224,24 +223,28 @@ fn model(said: &str) -> ModelStatus {
     }
 }
 
+fn said_ending() -> String {
+    format!("ends within {WARNED_DAYS} days: {RENEWED}")
+}
+
 fn vouching(certificate: &CertificateStatus) -> CertificateBody {
     let state = match &certificate.state {
-        CertificateState::Sound => SAID_SOUND,
-        CertificateState::Early => SAID_EARLY,
-        CertificateState::Ending => SAID_ENDING,
-        CertificateState::Ended => SAID_ENDED,
-        CertificateState::Unfit(reason) => reason,
+        CertificateState::Sound => SAID_SOUND.to_owned(),
+        CertificateState::Early => SAID_EARLY.to_owned(),
+        CertificateState::Ending => said_ending(),
+        CertificateState::Ended => SAID_ENDED.to_owned(),
+        CertificateState::Unfit(reason) => reason.clone(),
     };
     let CertificateStatus { file, begins, ends, .. } = certificate.clone();
-    CertificateBody { file, begins, ends, state: state.to_owned() }
+    CertificateBody { file, begins, ends, state }
 }
 
 fn vouched(body: CertificateBody) -> CertificateStatus {
     let state = match body.state.as_str() {
         SAID_SOUND => CertificateState::Sound,
         SAID_EARLY => CertificateState::Early,
-        SAID_ENDING => CertificateState::Ending,
         SAID_ENDED => CertificateState::Ended,
+        said if said == said_ending() => CertificateState::Ending,
         reason => CertificateState::Unfit(reason.to_owned()),
     };
     CertificateStatus { file: body.file, begins: body.begins, ends: body.ends, state }
@@ -311,22 +314,26 @@ fn parsed<T: DeserializeOwned>(body: &[u8]) -> Result<T, Fault> {
     serde_json::from_slice(body).map_err(|error| Fault::Failed(format!("the answer is not the JSON expected: {error}")))
 }
 
-fn fault(code: u16, body: &[u8]) -> Fault {
-    let reason = if let Ok(said) = parsed::<ErrorBody>(body) {
-        if said.error.is_empty() { wordless(code) } else { said.error }
-    } else {
-        worded(code, body)
-    };
-    match code {
-        400..=499 => Fault::Misasked(reason),
-        502..=504 => Fault::Unreachable(reason),
-        _ => Fault::Failed(reason),
-    }
+fn brief(text: &str, most: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(most) else { return text.to_owned() };
+    format!("{}…", text.get(..end).unwrap_or_default())
 }
 
 fn worded(code: u16, body: &[u8]) -> String {
     let raw = String::from_utf8_lossy(body);
-    if raw.trim().is_empty() { wordless(code) } else { raw.into_owned() }
+    if matches!(raw.trim(), "" | "{}") { wordless(code) } else { brief(&raw, MOST_PAGE) }
+}
+
+fn fault(code: u16, body: &[u8]) -> Fault {
+    let said = parsed::<ErrorBody>(body).map_or_default(|said| said.error);
+    let explained = !said.is_empty();
+    let reason = if explained { brief(&said, MOST_REASON) } else { worded(code, body) };
+    match code {
+        400 if explained => Fault::Misasked(reason),
+        400..=499 => Fault::Refused(reason),
+        502..=504 => Fault::Unreachable(reason),
+        _ => Fault::Failed(reason),
+    }
 }
 
 fn wordless(code: u16) -> String {

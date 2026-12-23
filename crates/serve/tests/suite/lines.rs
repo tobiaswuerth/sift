@@ -1,12 +1,17 @@
 use std::io::{self, Cursor, Write};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
-use sift_serve::mcp::serve;
+use sift_engine::door::DOOR;
+use sift_serve::mcp::{MCP_DRAIN, serve};
+use sift_testkit::wire::{Canned, Shared};
 
 use crate::mcp::{called, held, message, reply, session};
-use crate::rig::{Tested, at};
+use crate::rig::{Engines, Rig, Tested, at, caller};
 
 const MOST_LINE: usize = 8 << 20;
+const HELD_OPEN: Duration = Duration::from_secs(30);
 
 fn ping_padded_to(length: usize) -> String {
     let bare = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\",\"pad\":\"\"}".len();
@@ -56,6 +61,48 @@ fn a_last_line_over_eight_mib_that_never_ends_is_answered_once() -> Tested {
     Ok(())
 }
 
+#[test]
+fn a_line_that_is_not_utf8_is_answered_with_a_parse_error_and_not_run() -> Tested {
+    let (held, out) = (held()?, Shared::default());
+    let mut line = called(1, "search", &json!({ "query": "wireguard" })).into_bytes();
+    let place = line.windows(4).position(|window| window == b"wire").ok_or("the word")?;
+    *line.get_mut(place).ok_or("a byte")? = 0xFC;
+    serve(&held.caller, &mut Cursor::new(line), Box::new(out.clone()), MCP_DRAIN)?;
+    let answered: Value = serde_json::from_str(&out.text())?;
+    let said = format!("Parse error: the line is not UTF-8: invalid utf-8 sequence of 1 bytes from index {place}");
+    assert_eq!(at(&answered, "/error/message"), said);
+    assert_eq!((parse_errors(std::slice::from_ref(&answered)), answered.get("id")), (1, Some(&Value::Null)));
+    Ok(())
+}
+
+#[test]
+fn params_that_are_a_list_are_an_invalid_request_and_run_nothing() -> Tested {
+    let search = json!([null, "search", { "query": "wireguard" }]);
+    let listed = json!({ "name": "collections", "_meta": ["2025-06-18"] });
+    let lines = [search, json!([]), listed].map(|params| message(1, "tools/call", &params));
+    let messages = session(&lines)?;
+    let codes: Vec<_> = messages.iter().map(|one| one.pointer("/error/code").cloned()).collect();
+    assert_eq!(codes, vec![Some(json!(-32_600)); 3], "{messages:?}");
+    Ok(())
+}
+
+#[test]
+fn a_session_whose_calls_get_no_answer_after_its_input_ended_says_how_many() -> Tested {
+    let silent = Canned::start(Vec::new(), HELD_OPEN)?;
+    let rig = Rig::seeded()?;
+    let door = json!({ "address": silent.address, "token": "t" }).to_string();
+    rig.home.put(DOOR, door.as_bytes())?;
+    let calling = Arc::new(caller(&rig.home, &Engines::new()));
+    let out = Shared::default();
+    let lines = [called(1, "collections", &json!({})), called(2, "collections", &json!({}))].join("\n");
+    let short = Duration::from_millis(50);
+    let ended = serve(&calling, &mut Cursor::new(lines), Box::new(out.clone()), short);
+    let said = "the input ended, and 50 ms later 2 of its calls had no answer".to_owned();
+    assert_eq!(ended.map_err(|error| (error.kind(), error.to_string())), Err((io::ErrorKind::TimedOut, said)));
+    assert_eq!(out.text(), "");
+    Ok(())
+}
+
 struct Refusing;
 
 impl Write for Refusing {
@@ -73,7 +120,7 @@ fn an_answer_that_cannot_be_written_ends_the_session_with_that_error() -> Tested
     let held = held()?;
     for lines in [vec![message(1, "ping", &Value::Null)], vec![called(1, "collections", &json!({}))]] {
         let mut input = Cursor::new(lines.join("\n").into_bytes());
-        let ended = serve(&held.caller, &mut input, Box::new(Refusing));
+        let ended = serve(&held.caller, &mut input, Box::new(Refusing), MCP_DRAIN);
         assert_eq!(
             ended.map_err(|error| (error.kind(), error.to_string())),
             Err((io::ErrorKind::BrokenPipe, "the client is gone".to_owned()))

@@ -16,7 +16,7 @@ crate::far::HttpFar::new fn new (home : & Home) -> Self
 crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness) -> Self
 crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
 crate::host mod
-crate::host use crate :: http :: door :: DoorWaits
+crate::host use crate :: http :: connection :: DoorWaits
 crate::host::Doors enum {Open, Paused}
 crate::host::Given struct
 crate::host::Given.opening field Opening
@@ -31,16 +31,19 @@ crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given :
 crate::host::Host::renewal const fn renewal (& mut self) -> Option < Renewal >
 crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
 crate::host::check fn check (home : & Home , config : & Config) -> Result < () , Fault >
-crate::http::door::DoorWaits struct
-crate::http::door::DoorWaits.asking field Duration
-crate::http::door::DoorWaits.drain field Duration
-crate::http::door::DoorWaits.pause field Duration
+crate::http::connection::DoorWaits struct
+crate::http::connection::DoorWaits.asking field Duration
+crate::http::connection::DoorWaits.drain field Duration
+crate::http::connection::DoorWaits.greeting field Duration
+crate::http::connection::DoorWaits.pause field Duration
+crate::http::connection::DoorWaits.taking field Duration
 crate::http::exchange::Nearness type = fn (& IpAddr) -> bool
 crate::identity mod
 crate::identity::Renewal struct
 crate::identity::Renewal::renew fn renew (& self) -> Result < () , Fault >
 crate::mcp mod
-crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send >) -> io :: Result < () >
+crate::mcp::MCP_DRAIN const Duration
+crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send > , drain : Duration ,) -> io :: Result < () >
 crate::wire mod
 crate::wire::printed mod
 crate::wire::printed::Notice struct

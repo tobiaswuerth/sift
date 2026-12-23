@@ -12,6 +12,7 @@ use sift_fetch::https::secure;
 use sift_fetch::progress::{ProgressLines, Screen};
 use sift_model::provided::PROVIDED;
 use sift_serve::client::Caller;
+use sift_serve::mcp;
 use sift_serve::wire::printed::shown;
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::files::Files;
@@ -79,7 +80,7 @@ fn provide(home: Home, invoked: &str, service: &Service) -> Result<Outcome, Box<
         Service::Stop => stop(&home),
         Service::Mcp => {
             let caller = Arc::new(Caller::new(home, starter()?));
-            sift_serve::mcp::serve(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;
+            mcp::serve(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()), mcp::MCP_DRAIN)?;
             Ok(Outcome::whole(String::new()))
         }
     }

@@ -1,6 +1,7 @@
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_core::secret::same;
 use sift_engine::access::Granted;
@@ -12,16 +13,19 @@ use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_engine::secret::fresh;
 use sift_engine::tokens;
+use sift_reach::dial::Dialer;
 
 use crate::arrivals::Opening;
-pub use crate::http::door::DoorWaits;
-use crate::http::door::{Listening, Reception, tcp_opening};
+pub use crate::http::connection::DoorWaits;
+use crate::http::connection::Reception;
+use crate::http::door::{Listening, tcp_opening};
 use crate::http::exchange::{
-    Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, UNCHECKED_TOKEN, Verifier, refused,
+    Answered, CALL_PATH, Handler, HttpStatus, Inbound, MISSING_TOKEN, UNCHECKED_TOKEN, Verifier, refused,
 };
 use crate::identity::Renewal;
 use crate::wire::{replies, requests};
 
+const LISTEN_LOOKUP: Duration = Duration::from_secs(5);
 const LOOPBACK: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
 pub struct Host {
@@ -51,6 +55,7 @@ fn bound(address: &str, places: &[SocketAddr]) -> io::Result<Bound> {
 
 struct NetworkDoor {
     address: String,
+    dialer: Dialer,
     renewal: Option<Renewal>,
 }
 
@@ -62,7 +67,8 @@ struct Outward {
 
 fn network_door(home: &Home, config: &Config) -> Result<Option<NetworkDoor>, Fault> {
     let Some(address) = &config.listen else { return Ok(None) };
-    Ok(Some(NetworkDoor { address: address.clone(), renewal: Renewal::begin(home, config)? }))
+    let dialer = Dialer::timed(Arc::clone(&home.clock));
+    Ok(Some(NetworkDoor { address: address.clone(), dialer, renewal: Renewal::begin(home, config)? }))
 }
 
 fn plain(address: &str) -> Fault {
@@ -106,8 +112,7 @@ impl Given {
 
 impl NetworkDoor {
     fn places(&self) -> io::Result<Vec<SocketAddr>> {
-        let reached = self.address.to_socket_addrs().map(Iterator::collect);
-        reached.map_err(|error| unopened(&self.address, &error))
+        self.dialer.places(&self.address, LISTEN_LOOKUP).map_err(|error| unopened(&self.address, &error))
     }
 
     fn secured_at(&self, places: &[SocketAddr]) -> Result<(), Fault> {
@@ -198,7 +203,7 @@ impl Drop for Host {
 fn handler(engine: &Arc<Engine>, door: Door) -> Handler {
     let engine = Arc::clone(engine);
     Arc::new(move |asked: &Inbound| -> Answered {
-        let Some(name) = asked.path.strip_prefix("/v1/") else {
+        let Some(name) = asked.path.strip_prefix(CALL_PATH) else {
             return refused(
                 HttpStatus::NotFound,
                 "the calls live under /v1/: search, read, collections, sync, load, status, stop",

@@ -1,0 +1,197 @@
+use std::io::{self, ErrorKind, Read};
+use std::net::{IpAddr, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::thread;
+use std::time::Duration;
+
+use sift_core::held::locked;
+use sift_core::time::Clock;
+use sift_engine::access::Rights;
+use sift_engine::call::{Call, Reading, View};
+use sift_engine::config::{Origin, Remote};
+use sift_engine::engine::Engine;
+use sift_engine::far::Far;
+use sift_engine::fault::Fault;
+use sift_engine::home::Home;
+use sift_engine::reply::Reply;
+use sift_reach::dial::Dialer;
+use sift_reach::exchange::{Header, Outgoing, Patience, responded};
+use sift_serve::client::Caller;
+use sift_serve::host::{DoorWaits, Given as Opened, Host};
+use sift_testkit::clock::{Still, until};
+use sift_testkit::latch::Latch;
+use sift_testkit::wire::{Fixed, free_address, request};
+use sift_tls::trust::Trusted;
+
+use crate::accept::{PATIENCE, far_rig};
+use crate::far::{remote, route};
+use crate::raw::{answer, drained, head, sent};
+use crate::rig::{Given, Hosted, Rig, Tested, at, door_of, granted, json, options};
+use crate::secure::{HOST, laid, papers};
+
+const MOST_CALLS: usize = 64;
+const MOST_CONNECTIONS: usize = 256;
+const LONG: Duration = Duration::from_secs(60);
+const SHORT: Duration = Duration::from_millis(100);
+const SECRET: &str = "net-secret";
+const SHOUT: usize = 32 << 20;
+
+fn silent(address: &str, count: usize) -> io::Result<Vec<TcpStream>> {
+    (0..count).map(|_| TcpStream::connect(address)).collect()
+}
+
+#[test]
+fn silent_peers_on_the_network_shut_out_neither_the_local_caller_nor_one_with_a_token() -> Tested {
+    let listen = free_address()?;
+    let wanted = listen.clone();
+    let hosted = Hosted::over(|config| config.listen = Some(wanted))?;
+    let named = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: SECRET };
+    granted(&hosted.rig.home, &named)?;
+    let _silent = silent(&listen, MOST_CALLS)?;
+    assert_eq!(request(&listen, "/v1/collections", Some(SECRET), "{}")?.status, 200);
+    assert_eq!(hosted.post("/v1/collections", "{}")?.status, 200);
+    Ok(())
+}
+
+#[test]
+fn a_connection_past_two_hundred_and_fifty_six_is_closed_at_once_and_unanswered() -> Tested {
+    let rig = Rig::seeded()?;
+    let engine = rig.engine()?;
+    let waits = DoorWaits { asking: LONG, drain: SHORT, ..DoorWaits::default() };
+    let _host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+    let (address, _) = door_of(&rig.home)?;
+    let mut held = silent(&address, MOST_CONNECTIONS)?;
+    assert_eq!(drained(&TcpStream::connect(&address)?)?, Vec::<u8>::new());
+    let last = held.last_mut().ok_or("a connection")?;
+    last.set_nonblocking(true)?;
+    assert_eq!(last.read(&mut [0_u8; 1]).map_err(|error| error.kind()), Err(ErrorKind::WouldBlock));
+    Ok(())
+}
+
+#[derive(Default)]
+struct Gathering {
+    reads: AtomicUsize,
+    released: Latch,
+}
+
+impl Far for Gathering {
+    fn call(&self, _: &Remote, call: &Call, _: Duration) -> Result<Reply, Fault> {
+        if matches!(call, Call::Read(_)) {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            assert!(!self.released.closed_after(LONG), "the reads were never released");
+        }
+        Err(Fault::Unreachable("nobody is there".to_owned()))
+    }
+}
+
+#[test]
+fn sixty_four_calls_at_once_are_served_and_the_next_is_told_to_try_again() -> Tested {
+    let (rig, gathering) = (far_rig()?, Arc::new(Gathering::default()));
+    let engine = rig.engine_with(Arc::<Gathering>::clone(&gathering))?;
+    let _host = Host::open(&engine)?;
+    let (address, token) = door_of(&rig.home)?;
+    let body = "{\"pointers\": [\"far/a.md\"]}";
+    let ask =
+        format!("{}{body}", head("POST /v1/read HTTP/1.1", &token, &format!("Content-Length: {}\r\n", body.len())));
+    let calls: Vec<TcpStream> = (0..MOST_CALLS).map(|_| sent(&address, ask.as_bytes())).collect::<Result<_, _>>()?;
+    until(|| gathering.reads.load(Ordering::SeqCst) == MOST_CALLS);
+    let refused = request(&address, "/v1/status", Some(&token), "{}")?;
+    let said = at(&json(&refused.body)?, "/error");
+    assert_eq!((refused.status, said.as_str()), (503, "too many calls at once: try again"));
+    gathering.released.release();
+    for call in calls {
+        assert_eq!(answer(&drained(&call)?).status, 200);
+    }
+    until(|| request(&address, "/v1/status", Some(&token), "{}").is_ok_and(|answered| answered.status == 200));
+    Ok(())
+}
+
+struct Shouting;
+
+impl Far for Shouting {
+    fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
+        Err(Fault::Misasked("a".repeat(SHOUT)))
+    }
+}
+
+#[test]
+fn a_caller_that_takes_nothing_of_its_answer_is_cut_off() -> Tested {
+    let rig = Rig::new()?;
+    let shown = papers(1, HOST);
+    let listen = free_address()?;
+    let mut config = rig.notes()?;
+    config.listen = Some(listen.clone());
+    config.certificate = Some(laid(&rig, "door.pem", &shown.certificate)?);
+    config.key = Some(laid(&rig, "door.key", &shown.key)?);
+    config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
+    rig.home.write(&config)?;
+    let engine = rig.engine_with(Arc::new(Shouting))?;
+    let waits = DoorWaits { taking: SHORT, drain: LONG, ..DoorWaits::default() };
+    let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+    granted(&rig.home, &Given { name: "remote", collections: &["far"], rights: Rights::default(), secret: SECRET })?;
+    let trusted = Trusted::read(shown.certificate.as_bytes(), "door.pem".as_ref())?;
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let bearer = format!("Bearer {SECRET}");
+    let headers = [Header { name: "authorization", value: &bearer }];
+    let body = b"{\"query\": \"wireguard\"}";
+    let asked = Outgoing { address: &listen, host: &listen, path: "/v1/search", headers: &headers, posted: Some(body) };
+    let patience = Patience { reach: PATIENCE, greeting: PATIENCE, answer: LONG };
+    let vouching = |_: IpAddr| Ok(Some(trusted.clone()));
+    let answered = responded(&Dialer::timed(clock), &asked, patience, &vouching).map_err(|_unanswered| "no answer")?;
+    assert_eq!(answered.status(), 200);
+    host.close()?;
+    assert_eq!(answered.whole(SHOUT * 2).map(|read| read.len()).ok(), None);
+    Ok(())
+}
+
+#[test]
+fn a_call_that_comes_while_another_starts_the_engine_waits_for_the_door_and_not_for_the_others_answer() -> Tested {
+    let rig = far_rig()?;
+    let gathering = Arc::new(Gathering::default());
+    let (told, heard) = channel();
+    let shared: Arc<OnceLock<Weak<Caller>>> = Arc::default();
+    let (known, files) = (Arc::clone(&shared), Arc::clone(&rig.files));
+    let (far, engines): (Arc<dyn Far>, _) = (Arc::<Gathering>::clone(&gathering), Mutex::new(Vec::new()));
+    let start = move |home: &Home| {
+        let other = known.get().and_then(Weak::upgrade).ok_or_else(|| Fault::failed("no caller"))?;
+        let (told, before) = (told.clone(), files.faults.reads());
+        thread::spawn(move || told.send(other.call(&Call::Status).is_ok()));
+        until(|| files.faults.reads() > before);
+        let engine = Arc::new(Engine::open(home.clone(), options(), Arc::clone(&far))?);
+        let host = Host::open(&engine)?;
+        locked(&engines).push((engine, host));
+        Ok(())
+    };
+    let first = Arc::new(Caller::new(rig.home, Arc::new(start)));
+    shared.set(Arc::downgrade(&first)).map_err(|_set| "a second caller")?;
+    let long = Call::Read(Reading {
+        pointers: vec!["far/a.md".to_owned()],
+        size: 100,
+        shape: View::Lines,
+        fields: Vec::new(),
+    });
+    let waiting = thread::spawn(move || first.call(&long).is_ok());
+    assert_eq!(heard.recv_timeout(PATIENCE), Ok(true));
+    assert!(!waiting.is_finished());
+    gathering.released.release();
+    assert_eq!(waiting.join().ok(), Some(true));
+    Ok(())
+}
+
+#[test]
+fn a_page_that_a_remote_answers_is_cut_short_and_pushes_no_hit_out_of_the_answer() -> Tested {
+    let page = format!("<html>{}</html>", "a".repeat(1 << 20));
+    let server = Fixed::start(vec![route("/v1/search", 502, &page)])?;
+    let address = server.address;
+    let hosted = Hosted::over(|config| {
+        config.collections.insert("far".to_owned(), Origin::Remote(remote(&address, "t")));
+    })?;
+    let (status, found) = hosted.value("/v1/search", "{\"query\": \"wireguard\"}")?;
+    let hits = found.pointer("/hits").and_then(serde_json::Value::as_array).map(Vec::len);
+    assert_eq!((status, hits), (200, Some(2)));
+    let said = format!("far was left out: <html>{}…", "a".repeat(194));
+    assert_eq!(at(&found, "/partial"), said);
+    Ok(())
+}

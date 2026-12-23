@@ -2,6 +2,7 @@ crate::dial mod
 crate::dial::Dialer struct
 crate::dial::Dialer::connected fn connected (& self , address : & str , most : Duration) -> io :: Result < TcpStream >
 crate::dial::Dialer::new fn new (network : Arc < dyn Network > , clock : Arc < dyn Clock >) -> Self
+crate::dial::Dialer::places fn places (& self , address : & str , most : Duration) -> io :: Result < Vec < SocketAddr > >
 crate::dial::Dialer::timed fn timed (clock : Arc < dyn Clock >) -> Self
 crate::exchange mod
 crate::exchange::Header struct < 'a >

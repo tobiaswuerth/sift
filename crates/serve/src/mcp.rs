@@ -3,6 +3,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
+use sift_core::time::spanned;
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_sched::pool::spawned;
@@ -12,7 +13,7 @@ use crate::wire::rpc::{Id, Incoming, answer, incoming, tool_answer};
 
 const MOST_LINE: u64 = 8 << 20;
 const MOST_FLIGHT: usize = 16;
-const MCP_DRAIN: Duration = Duration::from_secs(60);
+pub const MCP_DRAIN: Duration = Duration::from_secs(60);
 const TOO_MANY_CALLS: &str = "too many calls at once: wait for an answer first";
 const OVERLONG: &str = "the line is longer than 8 MiB";
 
@@ -40,7 +41,12 @@ impl Flight {
     }
 }
 
-pub fn serve(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Write + Send>) -> io::Result<()> {
+pub fn serve(
+    caller: &Arc<Caller>,
+    input: &mut dyn BufRead,
+    output: Box<dyn Write + Send>,
+    drain: Duration,
+) -> io::Result<()> {
     let output: Output = Arc::new(Mutex::new(output));
     let flight = Arc::new(Flight::default());
     while let Some(line) = next(input)? {
@@ -51,14 +57,22 @@ pub fn serve(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Writ
             write(&output, &reply)?;
         }
     }
-    drop(awaited(&flight.landed, locked(&flight.count), MCP_DRAIN, |count| *count > 0));
-    flight.broke().map_or(Ok(()), Err)
+    let open = *awaited(&flight.landed, locked(&flight.count), drain, |count| *count > 0);
+    if let Some(error) = flight.broke() {
+        return Err(error);
+    }
+    if open > 0 {
+        let waited = spanned(drain);
+        let said = format!("the input ended, and {waited} later {open} of its calls had no answer");
+        return Err(io::Error::new(io::ErrorKind::TimedOut, said));
+    }
+    Ok(())
 }
 
 fn taken(line: Line) -> Incoming {
     match line {
         Line::Text(text) => incoming(&text),
-        Line::TooLong => Incoming::Garbled(OVERLONG.to_owned()),
+        Line::Unfit(reason) => Incoming::Garbled(reason),
     }
 }
 
@@ -84,7 +98,7 @@ fn take_call(
 
 enum Line {
     Text(String),
-    TooLong,
+    Unfit(String),
 }
 
 fn next(input: &mut dyn BufRead) -> io::Result<Option<Line>> {
@@ -95,10 +109,13 @@ fn next(input: &mut dyn BufRead) -> io::Result<Option<Line>> {
         }
         if !line.ends_with(b"\n") && u64::try_from(line.len()).is_ok_and(|length| length >= MOST_LINE) {
             skip(input)?;
-            return Ok(Some(Line::TooLong));
+            return Ok(Some(Line::Unfit(OVERLONG.to_owned())));
         }
-        let text = String::from_utf8_lossy(&line).trim().to_owned();
-        if !text.is_empty() {
+        let text = match String::from_utf8(line) {
+            Ok(text) => text,
+            Err(error) => return Ok(Some(Line::Unfit(format!("the line is not UTF-8: {error}")))),
+        };
+        if !text.trim().is_empty() {
             return Ok(Some(Line::Text(text)));
         }
     }

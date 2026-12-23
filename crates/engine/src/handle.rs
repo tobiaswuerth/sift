@@ -17,7 +17,7 @@ use sift_sync::report::MOST_NAMED;
 
 use crate::access::Granted;
 use crate::calendar::Calendar;
-use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
+use crate::call::{Call, MOST_DEADLINE, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
 use crate::door;
 use crate::far::{self, Distant, Far, merged};
@@ -72,7 +72,7 @@ impl Handling<'_> {
             .map(|distant| {
                 let call = Call::Search(Searched {
                     collections: vec![distant.remote.collection.clone()],
-                    deadline: Some(span.mul_f64(REMOTE_SHARE)),
+                    deadline: Some(span.mul_f64(REMOTE_SHARE).min(MOST_DEADLINE)),
                     timed: false,
                     ..searched.clone()
                 });
