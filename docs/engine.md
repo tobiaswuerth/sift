@@ -41,8 +41,9 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
   whether anything changed.
 - Text is found by its words after the first publish and by meaning as its encodings attach, part by part.
 - Sync keeps no memory of jobs: stopping, killing or doubling it changes nothing about what is missing. A kill
-  costs time only: record files whose sync did not finish are read again, though not derived again, and a segment with
-  a passage the model has no vector for is encoded again from that passage on.
+  costs time only: a file whose records or inner documents were published before it was read to its end is marked in
+  the same step and read again, also when an older version of it comes back with its old time, though what is stored
+  is not derived again, and a segment with a passage the model has no vector for is encoded again from that passage on.
 - Markdown, text and JSON Lines are read inside the engine; anything else is converted before (O7).
 - Text is read as UTF-8 or UTF-16 by its byte-order mark; bytes that are no text fail the file, never indexed.
 - A record's nested objects become dotted fields and nested lists one value each; a value that still cannot be a

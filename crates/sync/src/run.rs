@@ -23,6 +23,7 @@ use crate::pass::{Footing, Pass};
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD, WORD_COUNT};
 use crate::promise::Promised;
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
+use crate::resting::Resting;
 use crate::source::Source;
 use crate::work::{Ready, Word, Work};
 
@@ -91,6 +92,7 @@ pub(crate) struct Run {
     pub(crate) counts: Tallies,
     pub(crate) folding: Mutex<Vec<Fold>>,
     pub(crate) fixed: Mutex<HashSet<u64>>,
+    pub(crate) resting: Mutex<Resting>,
     pub(crate) folders: Mutex<HashSet<u128>>,
     pub(crate) addresses: Addresses,
     marks: Mutex<Marks>,
@@ -132,6 +134,7 @@ impl Run {
             counts: Tallies::default(),
             folding: Mutex::default(),
             fixed: Mutex::default(),
+            resting: Mutex::default(),
             folders: Mutex::default(),
             addresses: Addresses::default(),
             marks: Mutex::new(Marks::new(&rows)),
@@ -169,14 +172,15 @@ impl Run {
 
     pub(crate) fn claim(&self, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
         let claimed = self.claims.take(content, || {
+            let mut resting = locked(&self.resting);
             let (snapshot, io) = (self.collection.snapshot(), self.collection.working());
             let places = snapshot.places(io, content)?.into_iter().rev();
             let held = places.filter_map(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
-            if part.opened.rows.rows_of(io, number)?.any(|row| part.dead.contains(row)) {
-                locked(&self.fixed).insert(part.opened.id);
+            if let Some(row) = part.opened.rows.rows_of(io, number)?.next() {
+                resting.rest(part, row);
             }
             Ok(true)
         });

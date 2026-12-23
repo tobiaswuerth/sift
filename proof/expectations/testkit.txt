@@ -231,6 +231,7 @@ e889f1b88de79c2a0100d5c5ca6aa5d8 src/tiny.rs::seed
 0535a1ec74560ea1f1def3474afd1bb0 src/tiny.rs::vocabulary
 4df9cdbe511072b8efeaea34f413a0da src/tiny.rs::write
 f01cae7ac009c101f73ed468ed711647 src/tree.rs::Tree::breaks
+c381ab6a7fe8a553955c03ddb070744e src/tree.rs::Tree::exchange
 28f4f1a50393ca85d9d5c20f5a9ec037 src/tree.rs::Tree::list
 609f2becb481ffcacf7e3486f397f147 src/tree.rs::Tree::put
 dd564efb5b5cd7d2b4ffc3b63a2affc6 src/tree.rs::Tree::read

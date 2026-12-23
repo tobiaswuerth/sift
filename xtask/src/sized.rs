@@ -188,21 +188,27 @@ pub const SIZED: &[Allowed] = &[
         reason: "one summary for each file that holds others and lacks some of them, taken when that file is settled, bounded by the source tree's files: input size",
     },
     Allowed {
+        place: "crates/sync/src/resting.rs Resting",
+        kind: "rows",
+        hash: "e6302560bc56887acafa833ecfa832e1",
+        reason: "one bit for each row of the segments that hold a text a claim of one sync rests on: input size",
+    },
+    Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "47abd1c161f62e3f9e8dd339ed0df593",
+        hash: "27605f20a4e9f1cde250b2122298ade2",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "47abd1c161f62e3f9e8dd339ed0df593",
+        hash: "27605f20a4e9f1cde250b2122298ade2",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "47abd1c161f62e3f9e8dd339ed0df593",
+        hash: "27605f20a4e9f1cde250b2122298ade2",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
 ];

@@ -238,17 +238,13 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     let (mut bytes, end, last) = loop {
         let bytes = match run.source.read(&fetch.path, fetch.from, span) {
             Ok(bytes) => bytes,
-            Err(failure) => {
-                run.keep_under(&format!("{}#", fetch.path));
-                return fail_unread(run, fetch.path, &failure.to_string());
-            }
+            Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
         };
         let last = wide(bytes.len()) < span;
         let cut = bytes.iter().rposition(|byte| *byte == b'\n').map(|place| place.saturating_add(1));
         match if last { Some(bytes.len()) } else { cut } {
             Some(end) => break (bytes, end, last),
             None if span >= MOST_FILE => {
-                run.keep_under(&format!("{}#", fetch.path));
                 return fail_unread(run, fetch.path, "holds a line longer than 64 MiB: split it");
             }
             None => span = span.saturating_mul(2),

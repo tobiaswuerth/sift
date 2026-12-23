@@ -4,7 +4,7 @@ use crate::run::{RECORD, Run, checked, file_of, located};
 use crate::trials::raised;
 use crate::work::FetchKind;
 
-const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
+pub(crate) const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
 const STAYS: &str = "; what an earlier sync read of it is still found";
 
 #[derive(Clone, Copy)]
@@ -80,12 +80,15 @@ pub(crate) fn settled(run: &Run, file: Entry, trial: Option<Trial>) -> Settled {
     if let Some(known) = located(run, &path) {
         run.mark(&known);
     }
-    let state = if lacking.contested() { file.state.stamped(UNSETTLED) } else { file.state };
     let Stamp { size, changed } = RECORD;
     Settled {
-        file: Entry { state, ..file },
+        file: if lacking.contested() { unsettled(file) } else { file },
         refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told(), trial } }),
     }
+}
+
+pub(crate) fn unsettled(file: Entry) -> Entry {
+    Entry { state: file.state.stamped(UNSETTLED), ..file }
 }
 
 pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
@@ -97,6 +100,7 @@ pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
 }
 
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {
+    run.keep_under(&inside(&path));
     let stays = if standing(run, &path) { STAYS } else { "" };
     run.fail(path, format!("{reason}{stays}"));
 }

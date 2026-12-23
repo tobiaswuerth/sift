@@ -8,7 +8,8 @@ use sift_core::num::{far, wide};
 use sift_store::failure::Failure;
 use sift_sync::source::{Listed, Listing, Source};
 
-struct Leaf {
+#[derive(Clone)]
+pub struct Leaf {
     bytes: Vec<u8>,
     changed: u64,
 }
@@ -47,6 +48,14 @@ impl Tree {
 
     pub fn remove(&self, path: &str) {
         locked(&self.state).files.remove(path);
+    }
+
+    pub fn exchange(&self, path: &str, other: Option<Leaf>) -> Option<Leaf> {
+        let mut state = locked(&self.state);
+        match other {
+            Some(leaf) => state.files.insert(path.to_owned(), leaf),
+            None => state.files.remove(path),
+        }
     }
 
     pub fn refuse(&self, paths: &[&str]) {

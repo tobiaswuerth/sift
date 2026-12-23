@@ -17,7 +17,7 @@ use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dea
 
 use crate::claims::{Claimed, Mishap};
 use crate::run::{Run, file_of, of_record};
-use crate::standing::{Settled, settled};
+use crate::standing::{Settled, UNSETTLED, settled, unsettled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
@@ -119,15 +119,42 @@ impl<'a> Publishing<'a> {
         let mut rows = Vec::new();
         for item in entered {
             match item {
-                Entered::Now(entry) if !waiting.contains(&entry.path) => rows.push(entry),
-                Entered::Now(entry) | Entered::Later(entry) => done.entries.push(entry),
+                Entered::Now(entry) if waiting.contains(&entry.path) => {
+                    let known = before.catalog().get(run.collection.working(), &entry.path)?;
+                    rows.extend(Some(unsettled(entry.clone())).filter(|row| known.as_ref() != Some(row)));
+                    done.entries.push(entry);
+                }
+                Entered::Now(entry) => rows.push(entry),
+                Entered::Later(entry) => done.entries.push(entry),
             }
         }
         drop(done);
         rows.reverse();
         rows.sort_by(|one, other| one.path.cmp(&other.path));
         rows.dedup_by(|later, earlier| later.path == earlier.path);
-        Ok(Self { run, io: run.collection.working(), before, sealed, fresh, rows })
+        let mut publishing = Self { run, io: run.collection.working(), before, sealed, fresh, rows };
+        let begun = publishing.begun()?;
+        publishing.rows.extend(begun);
+        publishing.rows.sort_by(|one, other| one.path.cmp(&other.path));
+        Ok(publishing)
+    }
+
+    fn begun(&self) -> Result<Vec<Entry>, Failure> {
+        let catalog = self.before.catalog();
+        let mut files = BTreeSet::new();
+        for entry in &self.rows {
+            let gone = if entry.state == State::Gone { catalog.get(self.io, &entry.path)? } else { None };
+            let file = file_of(gone.as_ref().unwrap_or(entry));
+            if !files.contains(file) && self.rows.binary_search_by(|row| row.path.as_str().cmp(file)).is_err() {
+                files.insert(file.to_owned());
+            }
+        }
+        let mut rows = Vec::new();
+        for file in files {
+            let settled = catalog.get(self.io, &file)?.filter(|known| known.state.stamp() != Some(UNSETTLED));
+            rows.extend(settled.map(unsettled));
+        }
+        Ok(rows)
     }
 
     fn count(&self, manifest: &mut Manifest) -> Result<Changes, Failure> {

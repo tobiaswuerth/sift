@@ -74,11 +74,14 @@ without them; a segment of 2^24 live rows or more is final. A merge reads and wr
 not grow with the segments; only segments whose rows are all encoded, or none, take part, each with its like, so a merge neither loses
 nor recomputes vectors. Segments derived by different rules are never merged. A merge is
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
-over as dead.
+over as dead. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
+row is dead, because the file that held the text has changed and the one that holds it now is not published yet, no
+merge of its segment begins or is published, for it would drop the text; the publish that enters the new file makes
+the row live again and frees the segment.
 
-Two merges run at once. Beyond 32 live segments there is one place more for every eight, up to six and never more than
-a quarter of the threads, so that merges keep up with a sync that brings segments faster than two can join them; as
-they share the threads with it, the words slow down meanwhile.
+Two merges run at once. Beyond 32 live segments there is one place more for every eight, up to six and to a quarter
+of the threads where that is more than two, so that merges keep up with a sync that brings segments faster than two
+can join them; as they share the threads with it, the words slow down meanwhile.
 
 The vector files of a segment are joined while its passages are still with the model, within the first two places and
 after any merge that is due: as soon as the newest files of one size tier or below hold rows enough for the next tier
