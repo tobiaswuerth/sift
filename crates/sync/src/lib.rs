@@ -25,7 +25,7 @@ mod converting;
 mod stages;
 mod sync;
 
-pub use crate::plan::{Plan, ROOMS};
+pub use crate::plan::{Plan, ROOMS, SEGMENT_BYTES};
 pub use crate::report::{Heard, Report, Shortfall};
 pub use crate::stages::WORD_STAGES;
 pub use crate::sync::{sync, watched};

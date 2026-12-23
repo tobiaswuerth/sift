@@ -128,21 +128,15 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one offset per cluster of a clustered vector file, read with its centres and bounded by the segment's rows: input size",
     },
     Allowed {
-        place: "crates/index/src/wording.rs Wording",
-        kind: "packed",
-        hash: "d9ab4c01f2f59e931b679a417b1674d1",
-        reason: "the terms of one passage cut from a document, each once, bounded by the 64 MiB document and dropped when the segment is built: call life",
-    },
-    Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "fields",
-        hash: "3e78513bcce6a0633234eed0d9f00860",
+        hash: "e9d8b9004a7dde936879de617958f3d0",
         reason: "fields of one document being derived, bounded by the 64 MiB document and its front matter: call life",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "cuts",
-        hash: "3e78513bcce6a0633234eed0d9f00860",
+        hash: "e9d8b9004a7dde936879de617958f3d0",
         reason: "one cut per passage of one document, bounded by the 64 MiB document: call life",
     },
     Allowed {
