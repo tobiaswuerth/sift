@@ -316,11 +316,16 @@ pub(crate) fn of_record(entry: &Entry) -> bool {
     entry.state.stamp() == Some(RECORD)
 }
 
+pub(crate) fn file_of(entry: &Entry) -> &str {
+    let within = entry.path.rsplit_once('#').filter(|_| of_record(entry));
+    within.map_or(entry.path.as_str(), |(file, _)| file)
+}
+
 fn kept_whole(kept: &HashSet<String>, entry: &Entry) -> bool {
-    let record = of_record(entry);
-    let bounds = entry.path.char_indices().filter(|(_, letter)| *letter == '/' || record && *letter == '#');
-    let prefixes = bounds.filter_map(|(place, _)| entry.path.get(..=place));
-    std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix))
+    let file = file_of(entry);
+    let folders = file.match_indices('/').filter_map(|(place, _)| file.get(..=place));
+    let own = entry.path.get(..=file.len());
+    std::iter::once("").chain(folders).chain(own).any(|prefix| kept.contains(prefix))
 }
 
 pub(crate) fn encoding_stopped(run: &Run) -> bool {

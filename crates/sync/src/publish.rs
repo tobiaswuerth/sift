@@ -16,7 +16,7 @@ use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
 use crate::claims::{Claimed, Mishap};
-use crate::run::Run;
+use crate::run::{Run, file_of};
 use crate::standing::{Settled, settled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +92,13 @@ fn entered(run: &Run, entry: Entry, fresh: &HashSet<ContentHash>) -> Entered {
     }
 }
 
+fn awaited(entered: &Entered) -> Option<String> {
+    match entered {
+        Entered::Later(entry) => Some(file_of(entry).to_owned()),
+        Entered::Now(_) => None,
+    }
+}
+
 impl<'a> Publishing<'a> {
     fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round) -> Result<Self, Failure> {
         let mut done = locked(&run.done);
@@ -107,11 +114,13 @@ impl<'a> Publishing<'a> {
             }
             entries.extend(run.unseen()?);
         }
+        let entered: Vec<Entered> = entries.into_iter().map(|entry| entered(run, entry, &fresh)).collect();
+        let waiting: HashSet<String> = entered.iter().filter_map(awaited).collect();
         let mut rows = Vec::new();
-        for entry in entries {
-            match entered(run, entry, &fresh) {
-                Entered::Now(entry) => rows.push(entry),
-                Entered::Later(entry) => done.entries.push(entry),
+        for item in entered {
+            match item {
+                Entered::Now(entry) if !waiting.contains(&entry.path) => rows.push(entry),
+                Entered::Now(entry) | Entered::Later(entry) => done.entries.push(entry),
             }
         }
         drop(done);
