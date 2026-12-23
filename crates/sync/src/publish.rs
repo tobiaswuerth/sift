@@ -17,6 +17,7 @@ use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dea
 
 use crate::claims::Claimed;
 use crate::run::Run;
+use crate::standing::{Settled, settled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
@@ -99,7 +100,11 @@ impl<'a> Publishing<'a> {
         let fresh = run.claims.release(&ids);
         let mut entries = std::mem::take(&mut done.entries);
         if round == Round::Final {
-            entries.append(&mut done.finals);
+            for file in std::mem::take(&mut done.finals) {
+                let Settled { file, refused } = settled(run, file);
+                entries.push(file);
+                entries.extend(refused);
+            }
             entries.extend(run.unseen()?);
         }
         let mut rows = Vec::new();
