@@ -16,7 +16,7 @@ use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
 use sift_sync::promise::{Lent, Promised};
-use sift_sync::{Heard, Plan, ROOMS, Report, watched};
+use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
@@ -24,7 +24,6 @@ use crate::model::ModelSlot;
 use crate::reply::{SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
-const SEGMENT_BYTES: u64 = 256 << 20;
 const EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]

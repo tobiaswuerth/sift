@@ -36,9 +36,18 @@ pub struct Derived {
 impl Derived {
     #[must_use]
     pub fn held(&self) -> u64 {
-        let words = self.cuts.iter().fold(0_u64, |bytes, cut| bytes.saturating_add(cut.terms.held()));
-        let cuts = wide(self.cuts.len()).saturating_mul(wide(size_of::<Cut>()));
-        wide(self.converted.text().len()).saturating_add(words).saturating_add(cuts)
+        let text = &self.converted;
+        let listed = [
+            size_of::<Self>(),
+            text.text().len(),
+            at(text.lines()).saturating_mul(size_of::<u32>()),
+            size_of_val(text.blocks()),
+            size_of_val(self.cuts.as_slice()),
+            size_of_val(self.fields.as_slice()),
+        ];
+        let fields = self.fields.iter().map(|field| field.name.len().saturating_add(field.value.len()));
+        let words = self.cuts.iter().map(|cut| cut.terms.held());
+        listed.into_iter().chain(fields).map(wide).chain(words).fold(0, u64::saturating_add)
     }
 }
 

@@ -18,7 +18,7 @@ pub struct Rated<'a> {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wording {
-    packed: Vec<u8>,
+    packed: Box<[u8]>,
 }
 
 impl Wording {
@@ -38,7 +38,7 @@ impl Wording {
             put(&mut writer, held.text, held.impact);
         }
         added.for_each(|new| put(&mut writer, &new.text, new.impact));
-        Self { packed: writer.finish() }
+        Self { packed: writer.finish().into_boxed_slice() }
     }
 
     #[must_use]

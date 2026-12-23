@@ -1,4 +1,4 @@
-crate use crate :: plan :: { Plan , ROOMS }
+crate use crate :: plan :: { Plan , ROOMS , SEGMENT_BYTES }
 crate use crate :: report :: { Heard , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
@@ -82,6 +82,7 @@ crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
+crate::plan::SEGMENT_BYTES const u64
 crate::promise mod
 crate::promise::Lent enum {Ready (Arc < dyn Encoder >), Loading, Failed (String)}
 crate::promise::Promised trait : Send + Sync
