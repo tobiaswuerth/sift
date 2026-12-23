@@ -1,3 +1,4 @@
+#[derive(Clone, Copy)]
 pub struct Allowed {
     pub place: &'static str,
     pub kind: &'static str,

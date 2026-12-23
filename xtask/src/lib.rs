@@ -13,6 +13,7 @@ pub mod paths;
 pub mod hatches;
 pub mod allowed;
 pub mod unbounded;
+pub mod sized;
 pub mod audits;
 pub mod bounds;
 pub mod hazards;

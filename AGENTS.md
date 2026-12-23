@@ -94,7 +94,8 @@ Each fault names its fix. In short:
   `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
   A listed place that no longer needs its leave is a fault, and so is one whose code changed since its hash was
-  recorded: an entry of `xtask/src/allowed.rs` or `xtask/src/unbounded.rs` carries the hash of the function it
+  recorded: an entry of `xtask/src/allowed.rs`, `xtask/src/unbounded.rs` or `xtask/src/sized.rs` (a field that
+  grows with the input by design, apart from one bounded elsewhere in the code) carries the hash of the function it
   names, or of the type with its methods, as the ledger hashes a function. To renew an entry, read its reason
   against the code as it is now, put the hash the fault prints into the entry and run `cargo xtask seal`; where the
   reason no longer holds, mend the code or the reason first. A lookup turned into a loop

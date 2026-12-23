@@ -1,5 +1,6 @@
 use xtask::allowed::Allowed;
 use xtask::bounds::{self, UNBOUNDED_CHANNEL, UNBOUNDED_FIELD, UNNEEDED_BOUND};
+use xtask::sized::SIZED;
 use xtask::unbounded::BOUNDS;
 
 use crate::{parsed_faults, source};
@@ -151,5 +152,12 @@ fn a_reachable_field_without_a_test_asserting_its_constant_is_named() {
 
 #[test]
 fn every_bound_exception_names_its_reason() {
-    assert_eq!(BOUNDS.iter().filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+    assert_eq!(BOUNDS.iter().chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+}
+
+#[test]
+fn a_field_that_grows_with_the_input_is_listed_apart_from_one_bounded_elsewhere() {
+    let grows = |reason: &str| reason.contains("input size");
+    assert_eq!(SIZED.iter().filter(|entry| !grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
+    assert_eq!(BOUNDS.iter().filter(|entry| grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
 }

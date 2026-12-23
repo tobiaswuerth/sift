@@ -5,14 +5,14 @@ use crate::syntax::Parsed;
 use crate::{
     allowed, api, approved, audits, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
     expectations, folders, globals, hatches, hazards, lapses, layers, ledger, levels, lookups, manifests, methods,
-    names, paths, shapes, sizes, sources, surfaces, syntax, trials, unbounded,
+    names, paths, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
 };
 
 fn excepted(parsed: &[Parsed<'_>]) -> Vec<String> {
     let mut faults = hazards::faults(parsed, allowed::ALLOWED);
     faults.extend(globals::faults(parsed, allowed::GLOBALS));
-    faults.extend(bounds::faults(parsed, unbounded::BOUNDS));
-    faults.extend(lapses::faults(parsed, &[allowed::ALLOWED, allowed::GLOBALS, unbounded::BOUNDS]));
+    faults.extend(bounds::faults(parsed, &[unbounded::BOUNDS, sized::SIZED].concat()));
+    faults.extend(lapses::faults(parsed, &[allowed::ALLOWED, allowed::GLOBALS, unbounded::BOUNDS, sized::SIZED]));
     faults
 }
 
