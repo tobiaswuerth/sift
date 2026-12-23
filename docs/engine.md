@@ -146,7 +146,7 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - What starts a program also takes its end, which Unix keeps in its table of processes until it is asked for. The
   engine asks for the end of each worker it stops, a bounded number of times. A caller that starts an engine leaves
   that to one thread for each start, which does nothing else.
-- A worker ends with its engine: once its input is closed, a call that has not returned within three seconds no longer
+- A worker ends with its engine: once its input is closed, a call that has not returned within one second no longer
   keeps the process, and a load that outlasts the ten minutes the engine waits for one does not either. The process is
   then cut off on the spot, without closing a runtime that a stuck call is still inside of: it ends itself with the
   exit code 70, which the system takes for an end and not for a crash, so that no dump of its memory is written and no

@@ -10,7 +10,7 @@ pub const SILENCED: &str = "a secret scan is met, not silenced: remove the marke
 pub const GLOBAL_THREADS: &str = "a global test-threads is refused: give heavy tests a test-group with max-threads";
 pub const OTHER_FLAGS: &str = "the one compiler flag is `--cfg mail_parser_checked_str`, by which the mail library checks \
                                every text it hands out; any other changes how a check runs: keep exactly that one";
-const RUNNER: &str = ".config/nextest.toml";
+pub(crate) const RUNNER: &str = ".config/nextest.toml";
 const COMPILER: &str = ".cargo/config.toml";
 const OWN_FLAGS: &str = "build.rustflags";
 const GATED: &[&str] = &[
