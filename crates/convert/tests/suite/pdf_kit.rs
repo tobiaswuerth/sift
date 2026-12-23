@@ -7,12 +7,13 @@ use sift_convert::{PdfLibrary, serve_with};
 use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
+use sift_proto::inside::ReadTerms;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
 
-use crate::office::{Tested, placed};
+use crate::office::{Tested, gathered, placed};
 
 pub(crate) type Answer = Result<Vec<Readout>, String>;
 
@@ -215,7 +216,7 @@ pub(crate) fn asked(id: u64, name: &str, sent: Sent) -> Message {
         call: Ticket { id, urgent: false, budget_ms: 0 },
         name: name.to_owned(),
         sent,
-        skipped: Vec::new(),
+        terms: ReadTerms::default(),
     }
 }
 
@@ -236,26 +237,15 @@ pub(crate) fn told_back(library: &mut PdfLibrary, calls: &[Message]) -> Tested<V
 
 pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<Answer>> {
     let mut found = Vec::new();
+    let mut told = Vec::new();
     for message in told_back(library, calls)? {
-        match message {
-            Message::Readouts { readouts, .. } => found.push(Ok(readouts)),
-            Message::Failed { reason, .. } => found.push(Err(reason)),
-            Message::Reading { .. } => {}
-            other @ (Message::Hello { .. }
-            | Message::Ready(_)
-            | Message::Encode { .. }
-            | Message::Vectors { .. }
-            | Message::Rank { .. }
-            | Message::Scores { .. }
-            | Message::Refused { .. }
-            | Message::Convert { .. }
-            | Message::Draw { .. }
-            | Message::Drawn { .. }
-            | Message::Undrawn { .. }
-            | Message::Bye) => return Err(format!("an unexpected answer: {other:?}").into()),
+        let ends = matches!(message, Message::Readouts { .. } | Message::Failed { .. });
+        told.push(message);
+        if ends {
+            found.push(gathered(std::mem::take(&mut told)));
         }
     }
-    Ok(found)
+    if told.is_empty() { Ok(found) } else { Err(format!("answers without an end: {told:?}").into()) }
 }
 
 pub(crate) fn read_via(library: &mut PdfLibrary, name: &str, sent: Sent) -> Tested<Vec<Readout>> {

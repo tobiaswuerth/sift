@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use sift_convert::{ConvertFault, Converter, MEMORY_CAP, Process};
+use sift_convert::{ConvertFault, MEMORY_CAP, Process};
 use sift_proto::block::Piece;
 use sift_proto::readout::Readout;
+use sift_testkit::converter::read_whole;
 
 use crate::office::{Files, Tested, convert};
 use crate::{PATIENCE, clock};
@@ -72,7 +73,7 @@ pub(crate) fn refusal_of(name: &str, bytes: Vec<u8>) -> Tested<String> {
 pub(crate) fn answered_by_the_worker(name: &str, bytes: Vec<u8>) -> Tested<Result<Vec<Readout>, ConvertFault>> {
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
     let worker = Process::start(program, PATIENCE, Some(MEMORY_CAP), clock()).map_err(|fault| fault.to_string())?;
-    Ok(worker.convert(name, bytes, &[]))
+    Ok(read_whole(&worker, name, bytes))
 }
 
 pub(crate) fn refused_by_the_worker(name: &str, bytes: Vec<u8>) -> Tested<Option<ConvertFault>> {

@@ -58,6 +58,7 @@ fn synced(report: Synced) -> Synced {
         losses: report.losses,
         dropped: report.dropped,
         dropped_fields: Vec::new(),
+        long_files: Vec::new(),
         note: None,
         fault: report.fault.map(|_| UNTOLD.to_owned()),
         elapsed_ms: report.elapsed_ms,

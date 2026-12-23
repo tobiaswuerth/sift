@@ -145,12 +145,20 @@ fn damaged(inner: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn a_damaged_tar_inside_is_refused_alone_and_nothing_of_it_stays() -> Tested<()> {
+fn a_damaged_tar_inside_is_refused_alone_and_what_was_read_of_it_stays() -> Tested<()> {
     let bad = damaged(b"Last\n");
     for name in ["bad.tar", "bad.tgz"] {
         let held = if name == "bad.tar" { bad.clone() } else { gzip(&bad) };
         let bytes = archive(&[(name, &held), ("kept.txt", b"Kept\n")])?;
-        let expected = vec![listing("", &[name, "kept.txt"]), refused(name, &torn(NO_SUM)), raw("kept.txt", b"Kept\n")];
+        let within = |inner: &str| format!("{name}/{inner}");
+        let expected = vec![
+            listing("", &[name, "kept.txt"]),
+            refused(name, &torn(NO_SUM)),
+            raw(&within("a.txt"), b"Alpha\n"),
+            listing(&within("inner.tar"), &["deep.md"]),
+            raw(&within("inner.tar/deep.md"), b"# Deep\n"),
+            raw("kept.txt", b"Kept\n"),
+        ];
         assert_eq!(read_as("pack.zip", bytes)?, expected, "{name}");
         let tarred = plain(&[(name, &held), ("kept.txt", b"Kept\n")]);
         assert_eq!(read_as("pack.tar", tarred)?, expected, "{name} in a tar");
@@ -204,10 +212,11 @@ fn a_stated_name_outside_the_folder_refuses_the_archive() -> Tested<()> {
 }
 
 #[test]
-fn a_tar_inside_with_an_entry_outside_its_folder_is_refused_alone() -> Tested<()> {
+fn a_tar_inside_with_an_entry_outside_its_folder_is_refused_alone_and_read_up_to_there() -> Tested<()> {
     let bad = plain(&[("a.txt", b"A\n"), ("../x.txt", b"Out\n")]);
     let bytes = archive(&[("bad.tar", &bad)])?;
-    let expected = vec![listing("", &["bad.tar"]), refused("bad.tar", &outside("../x.txt"))];
+    let expected =
+        vec![listing("", &["bad.tar"]), refused("bad.tar", &outside("../x.txt")), raw("bad.tar/a.txt", b"A\n")];
     assert_eq!(read_as("pack.zip", bytes)?, expected);
     Ok(())
 }

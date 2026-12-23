@@ -5,6 +5,7 @@ use sift_convert::{ConvertFault, Converter, PdfLibrary, Process};
 use sift_core::num::far;
 use sift_proto::message::Sent;
 use sift_proto::readout::{Readout, sound};
+use sift_testkit::converter::read_whole;
 use sift_testkit::seeded::Seeded;
 
 use crate::clock;
@@ -155,10 +156,10 @@ fn a_content_stream_that_unpacks_to_gigabytes_ends_the_file_and_the_next_file_is
     let program = installed(folder.path())?;
     let bomb = with_content(stream("/Filter /FlateDecode", &flate_spaces()));
     let worker = started(&program)?;
-    let outcome = worker.convert("bomb.pdf", bomb, &[]);
+    let outcome = read_whole(&worker, "bomb.pdf", bomb);
     assert!(matches!(outcome, Err(ConvertFault::Ended(_) | ConvertFault::Refused(_))), "{outcome:?}");
     let worker = recovered(&program, worker)?;
-    let next = worker.convert("next.pdf", sound_pdf().bytes(), &[]).map_err(|fault| fault.to_string())?;
+    let next = read_whole(&worker, "next.pdf", sound_pdf().bytes()).map_err(|fault| fault.to_string())?;
     assert_eq!(next, vec![sound_readout()]);
     Ok(())
 }
@@ -169,10 +170,10 @@ fn a_page_tree_that_loops_ends_the_file_and_the_next_file_is_read() -> Tested<()
     let program = installed(folder.path())?;
     let mut worker = started(&program)?;
     for bytes in looping() {
-        let outcome = worker.convert("loop.pdf", bytes, &[]);
+        let outcome = read_whole(&worker, "loop.pdf", bytes);
         assert_eq!(outcome, Err(ConvertFault::Refused(NO_PAGE_LOADED.to_owned())));
         worker = recovered(&program, worker)?;
-        let next = worker.convert("next.pdf", sound_pdf().bytes(), &[]).map_err(|fault| fault.to_string())?;
+        let next = read_whole(&worker, "next.pdf", sound_pdf().bytes()).map_err(|fault| fault.to_string())?;
         assert_eq!(next, vec![sound_readout()]);
     }
     Ok(())
@@ -228,7 +229,7 @@ fn hostile_pdf_files_are_read_or_refused() -> Tested<()> {
     let mut violations = Vec::new();
     for round in 0..ROUNDS {
         let bytes = mutated(&mut random, &base, round);
-        let sound_answer = match worker.convert("mutant.pdf", bytes, &[]) {
+        let sound_answer = match read_whole(&worker, "mutant.pdf", bytes) {
             Ok(readouts) => sound(&readouts),
             Err(fault) => !matches!(fault, ConvertFault::Unreachable(_)) && !fault.to_string().is_empty(),
         };
@@ -238,7 +239,7 @@ fn hostile_pdf_files_are_read_or_refused() -> Tested<()> {
         worker = recovered(&program, worker)?;
     }
     assert_eq!(violations, Vec::<usize>::new());
-    let last = worker.convert("next.pdf", base, &[]).map_err(|fault| fault.to_string())?;
+    let last = read_whole(&worker, "next.pdf", base).map_err(|fault| fault.to_string())?;
     assert_eq!(last, vec![sound_readout()]);
     Ok(())
 }

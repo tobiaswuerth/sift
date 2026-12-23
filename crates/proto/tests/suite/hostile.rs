@@ -136,7 +136,7 @@ fn hostile_frames_are_refused() {
 fn hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably() {
     let mut seeded = Seeded::new(31);
     for round in 0..ROUNDS {
-        let tag = u8::try_from(seeded.below(15)).unwrap_or(0);
+        let tag = u8::try_from(seeded.below(17)).unwrap_or(0);
         let body = [vec![tag], noise(&mut seeded)].concat();
         let first = Message::decode(&body);
         let again = first.clone().and_then(|message| Message::decode(&message.encode()));

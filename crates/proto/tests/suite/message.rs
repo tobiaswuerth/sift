@@ -4,7 +4,8 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS};
-use sift_proto::message::{Message, Model, Sent, SkippedFile, Ticket, Timing, TimingShape};
+use sift_proto::inside::{InnerPlace, ReadTerms};
+use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
@@ -92,7 +93,7 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
 }
 
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(15) {
+    Ok(match seeded.below(16) {
         0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
@@ -104,7 +105,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
             call: call(seeded)?,
             name: text(seeded),
             sent: Sent::Bytes(seeded.bytes(8)),
-            skipped: vec![SkippedFile { path: text(seeded), reason: text(seeded) }],
+            terms: ReadTerms { after: InnerPlace::default().inner(3), unread: vec![text(seeded)] },
         },
         8 => Message::Readouts { id: seeded.draw(), readouts: Readout::whole(blocks(seeded)) },
         9 => Message::Refused { id: seeded.draw(), reason: text(seeded) },
@@ -119,7 +120,12 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
             page: DrawnPage { number: 4, width: 2, height: 3, pixels: seeded.bytes(18) },
         },
         12 => Message::Undrawn { id: seeded.draw(), number: 300, reason: text(seeded) },
-        13 => Message::Reading { id: seeded.draw(), path: text(seeded) },
+        13 => Message::Reading { id: seeded.draw(), path: text(seeded), place: InnerPlace::default().inner(2) },
+        14 => Message::Part {
+            id: seeded.draw(),
+            place: InnerPlace::default().inner(1).inner(0),
+            readout: Readout::of(blocks(seeded)),
+        },
         _ => Message::Bye,
     })
 }
@@ -127,7 +133,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 15 {
+    while found.len() < 16 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);
@@ -159,7 +165,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
     let call = Ticket { id: u64::MAX, urgent: true, budget_ms: u32::MAX };
     let mut seeded = Seeded::new(3);
     let large = rows(&mut seeded, 40, 5000)?;
-    let asked = |name: &str, sent| Message::Convert { call, name: name.to_owned(), sent, skipped: Vec::new() };
+    let asked = |name: &str, sent| Message::Convert { call, name: name.to_owned(), sent, terms: ReadTerms::default() };
     let cases = [
         Message::Encode { call, rows: Vec::new() },
         Message::Encode { call, rows: vec![Vec::new(), vec![u32::MAX, 0], Vec::new()] },
@@ -176,7 +182,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         asked("note.log", Sent::Bytes(vec![0, 1, 2, 255])),
         asked("deck.pptx", Sent::Path { path: "files/deck.pptx".to_owned(), size: u64::MAX }),
         asked("", Sent::Path { path: String::new(), size: 0 }),
-        Message::Reading { id: u64::MAX, path: String::new() },
+        Message::Reading { id: u64::MAX, path: String::new(), place: InnerPlace::default() },
         Message::Readouts {
             id: u64::MAX,
             readouts: Readout::whole(vec![

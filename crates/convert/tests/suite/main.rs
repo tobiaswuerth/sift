@@ -116,7 +116,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, Process};
 use sift_core::hash::checksum;
 use sift_core::time::Clock;
-use sift_proto::message::Message;
+use sift_proto::message::{Message, Sent};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::Still;
 
@@ -133,6 +133,14 @@ pub(crate) fn server(
     script: impl FnOnce(&mut dyn Read, &mut dyn Write) -> Tested + Send + 'static,
     patience: Duration,
 ) -> Result<(Process, JoinHandle<Tested>), Box<dyn Error + Send + Sync>> {
+    served_at(script, patience, clock())
+}
+
+pub(crate) fn served_at(
+    script: impl FnOnce(&mut dyn Read, &mut dyn Write) -> Tested + Send + 'static,
+    patience: Duration,
+    clock: Arc<dyn Clock>,
+) -> Result<(Process, JoinHandle<Tested>), Box<dyn Error + Send + Sync>> {
     let (from_client_read, from_client_write) = io::pipe()?;
     let (to_client_read, to_client_write) = io::pipe()?;
     let running = std::thread::spawn(move || {
@@ -140,7 +148,7 @@ pub(crate) fn server(
         let mut to = to_client_write;
         script(&mut from, &mut to)
     });
-    let worker = Process::paired(Box::new(from_client_write), Box::new(to_client_read), patience, clock())?;
+    let worker = Process::paired(Box::new(from_client_write), Box::new(to_client_read), patience, clock)?;
     Ok((worker, running))
 }
 
@@ -152,6 +160,10 @@ pub(crate) fn framed(body: &[u8]) -> Vec<u8> {
     let length = u64::try_from(body.len()).unwrap_or(u64::MAX);
     let header = [length.to_le_bytes(), checksum(body).to_le_bytes()].concat();
     [header, body.to_vec()].concat()
+}
+
+pub(crate) const fn nothing() -> Sent {
+    Sent::Bytes(Vec::new())
 }
 
 pub(crate) fn drain(from: &mut dyn Read) -> Tested {
@@ -173,6 +185,7 @@ mod pictures_weighed;
 mod pictures_bounded;
 mod leaving_out;
 mod stopping;
+mod turns;
 mod pictures_limits;
 mod pictures_hostile;
 mod pictures_breaking;

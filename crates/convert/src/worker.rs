@@ -9,19 +9,20 @@ use std::time::Duration;
 
 use crate::fault::ConvertFault;
 use crate::kind;
-use crate::role::{Allotment, Converter, ConverterKind};
+use crate::role::{Allotment, Converter, ConverterKind, TurnEnd};
+use crate::unfolding::{CONVERT_ODD, Unfolding, finish};
 use sift_core::held::{locked, nap};
 use sift_core::text::told;
-use sift_core::time::{Clock, Deadline};
-use sift_proto::message::{Message, Sent, SkippedFile, Ticket};
+use sift_core::time::Clock;
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::{Spawn, detach};
 
 const CONVERT_SILENT: &str = "the convert worker ended without an answer: run it by hand to see why";
 const CONVERT_UNASKED: &str = "the convert worker answered a call it was not asked: run the same sift on both ends";
-const CONVERT_ODD: &str = "the convert worker answered something else than blocks";
-const MOST_PATIENCES: u32 = 10;
+const TURN_OVER: &str = "the convert worker is ended: the turn of the file it read is over";
+pub const TURN_PATIENCES: u32 = 10;
 const STOP_NAP: Duration = Duration::from_millis(10);
 const STOP_TRIES: usize = 500;
 pub const ANSWER_QUEUE: usize = 16;
@@ -116,7 +117,7 @@ impl Process {
     }
 }
 
-fn asked(process: &Process, name: &str, sent: Sent, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+fn asked(process: &Process, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
     let mut session = locked(&process.session);
     if let Some(reason) = &session.broken {
         return Err(ConvertFault::Untaken(reason.clone()));
@@ -124,36 +125,54 @@ fn asked(process: &Process, name: &str, sent: Sent, skipped: &[SkippedFile]) -> 
     let id = process.calls.fetch_add(1, Ordering::Relaxed);
     let budget_ms = u32::try_from(process.terms.allotment.patience.as_millis()).unwrap_or(u32::MAX);
     let call = Ticket { id, urgent: false, budget_ms };
-    let message = Message::Convert { call, name: name.to_owned(), sent, skipped: skipped.to_vec() };
+    let message =
+        Message::Convert { call, name: name.to_owned(), sent: sent.clone(), terms: unfolding.terms().clone() };
     if let Err(error) = send(&mut *session.to, &message) {
         let reason = format!("the convert worker could not be told: {}", told(error));
         return Err(failed(&mut session, reason));
     }
-    awaited(&process.terms, &mut session, id, skipped.len())
+    awaited(&process.terms, &mut session, id, unfolding)
 }
 
 fn awaited(
     terms: &WorkTerms,
     session: &mut Conversation,
     id: u64,
-    others: usize,
-) -> Result<Vec<Readout>, ConvertFault> {
+    unfolding: &mut Unfolding,
+) -> Result<TurnEnd, ConvertFault> {
     let (clock, patience) = (terms.clock.as_ref(), terms.allotment.patience);
-    let most = patience.saturating_mul(MOST_PATIENCES);
-    let whole = Deadline::within(clock, most);
-    let mut at = String::new();
-    while !whole.passed(clock) {
-        let left = whole.left(clock);
-        match session.answers.recv_timeout(patience.min(left)) {
-            Ok(Intake::Message(Message::Reading { id: got, path })) if got == id => at = path,
-            Ok(reply) => return settled(session, id, reply).map_err(|fault| fault.inside(at, others)),
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) if left < patience => break,
+    let turn = patience.saturating_mul(TURN_PATIENCES);
+    let ends = unfolding.begin(clock, turn);
+    loop {
+        let reply = match session.answers.recv_timeout(patience) {
+            Ok(reply) => reply,
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-                return Err(late(session, patience).inside(at, others));
+                return Err(unfolding.stopped(late(session, patience)));
+            }
+        };
+        match reply {
+            Intake::Message(Message::Part { id: got, place, readout }) if got == id => {
+                unfolding.hold(place, readout).inspect_err(|fault| session.broken = Some(fault.to_string()))?;
+            }
+            Intake::Message(Message::Reading { id: got, path, place }) if got == id => {
+                if unfolding.enters(path, place) && ends.passed(clock) {
+                    return over(session, unfolding, turn);
+                }
+            }
+            reply @ (Intake::Message(_) | Intake::Closed(_)) => {
+                finish(unfolding, settled(session, id, reply).map_err(|fault| unfolding.stopped(fault))?)?;
+                return Ok(TurnEnd::Read);
             }
         }
     }
-    Err(late(session, most))
+}
+
+fn over(session: &mut Conversation, unfolding: &mut Unfolding, turn: Duration) -> Result<TurnEnd, ConvertFault> {
+    if !unfolding.pauses() {
+        return Err(unfolding.stopped(late(session, turn)));
+    }
+    session.broken = Some(TURN_OVER.to_owned());
+    Ok(TurnEnd::Paused)
 }
 
 impl Converter for Process {
@@ -169,18 +188,8 @@ impl Converter for Process {
         locked(&self.session).broken.clone().map(ConvertFault::Ended)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
-        asked(self, name, Sent::Bytes(bytes), skipped)
-    }
-
-    fn convert_file(
-        &self,
-        name: &str,
-        file: &Path,
-        size: u64,
-        skipped: &[SkippedFile],
-    ) -> Result<Vec<Readout>, ConvertFault> {
-        asked(self, name, Sent::Path { path: file.to_string_lossy().into_owned(), size }, skipped)
+    fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+        asked(self, name, sent, unfolding)
     }
 }
 
@@ -200,9 +209,9 @@ fn settled(session: &mut Conversation, id: u64, reply: Intake) -> Result<Vec<Rea
         Intake::Message(Message::Readouts { id: got, readouts }) if got == id => Ok(readouts),
         Intake::Message(Message::Failed { id: got, reason }) if got == id => Err(ConvertFault::Refused(reason)),
         Intake::Message(Message::Failed { id: 0, reason }) | Intake::Closed(reason) => Err(failed(session, reason)),
-        Intake::Message(Message::Readouts { .. } | Message::Failed { .. } | Message::Reading { .. }) => {
-            Err(failed(session, CONVERT_UNASKED.to_owned()))
-        }
+        Intake::Message(
+            Message::Readouts { .. } | Message::Failed { .. } | Message::Reading { .. } | Message::Part { .. },
+        ) => Err(failed(session, CONVERT_UNASKED.to_owned())),
         Intake::Message(_) => Err(failed(session, CONVERT_ODD.to_owned())),
     }
 }

@@ -1,13 +1,15 @@
 use std::error::Error;
 use std::io::{Cursor, Write};
 
-use sift_convert::serve;
+use sift_convert::{Unfolding, finish, serve};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Sent, SkippedFile, Ticket};
+use sift_proto::inside::ReadTerms;
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
+use sift_testkit::converter::readouts_of;
 
 pub(crate) type Tested<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -288,9 +290,9 @@ pub(crate) fn convert_sent(name: &str, sent: Sent) -> Tested<Vec<Piece>> {
     }
 }
 
-pub(crate) fn answers_to(name: &str, sent: Sent, skipped: Vec<SkippedFile>) -> Tested<Vec<Message>> {
+pub(crate) fn answers_to(name: &str, sent: Sent, terms: ReadTerms) -> Tested<Vec<Message>> {
     let call = Ticket { id: 1, urgent: false, budget_ms: 0 };
-    let request = Message::Convert { call, name: name.to_owned(), sent, skipped };
+    let request = Message::Convert { call, name: name.to_owned(), sent, terms };
     let mut wire = Vec::new();
     send(&mut wire, &request)?;
     let mut from = Cursor::new(wire);
@@ -304,10 +306,37 @@ pub(crate) fn answers_to(name: &str, sent: Sent, skipped: Vec<SkippedFile>) -> T
     Ok(found)
 }
 
+pub(crate) fn hear(unfolding: &mut Unfolding, answer: Message) -> Result<(), String> {
+    let heard = match answer {
+        Message::Reading { path, place, .. } => {
+            unfolding.enters(path, place);
+            Ok(())
+        }
+        Message::Part { place, readout, .. } => unfolding.hold(place, readout),
+        Message::Readouts { readouts, .. } => finish(unfolding, readouts),
+        Message::Failed { reason, .. } => return Err(reason),
+        other @ (Message::Hello { .. }
+        | Message::Ready(_)
+        | Message::Encode { .. }
+        | Message::Vectors { .. }
+        | Message::Rank { .. }
+        | Message::Scores { .. }
+        | Message::Refused { .. }
+        | Message::Convert { .. }
+        | Message::Draw { .. }
+        | Message::Drawn { .. }
+        | Message::Undrawn { .. }
+        | Message::Bye) => return Err(format!("an unexpected answer: {other:?}")),
+    };
+    heard.map_err(|fault| fault.to_string())
+}
+
+pub(crate) fn gathered(answers: Vec<Message>) -> Result<Vec<Readout>, String> {
+    let mut unfolding = Unfolding::default();
+    answers.into_iter().try_for_each(|answer| hear(&mut unfolding, answer))?;
+    Ok(readouts_of(unfolding))
+}
+
 pub(crate) fn read_sent(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
-    match answers_to(name, sent, Vec::new())?.pop() {
-        Some(Message::Readouts { readouts, .. }) => Ok(readouts),
-        Some(Message::Failed { reason, .. }) => Err(reason.into()),
-        other => Err(format!("an unexpected answer: {other:?}").into()),
-    }
+    Ok(gathered(answers_to(name, sent, ReadTerms::default())?)?)
 }

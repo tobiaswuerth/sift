@@ -65,6 +65,7 @@ const fn called(message: &Message) -> Option<u64> {
         | Message::Failed { .. }
         | Message::Refused { .. }
         | Message::Reading { .. }
+        | Message::Part { .. }
         | Message::Readouts { .. }
         | Message::Drawn { .. }
         | Message::Undrawn { .. }

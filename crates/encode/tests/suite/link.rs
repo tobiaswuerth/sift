@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use sift_encode::worker::{RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
+use sift_proto::inside::ReadTerms;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_reach::dial::Dialer;
@@ -321,7 +322,7 @@ fn a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker() -
             call,
             name: "note.log".to_owned(),
             sent: Sent::Bytes(Vec::new()),
-            skipped: Vec::new(),
+            terms: ReadTerms::default(),
         })?;
         talk.drain()
     })?;

@@ -1,24 +1,21 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 use std::sync::Arc;
 
-use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, kind};
-use sift_proto::message::SkippedFile;
+use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, TurnEnd, Unfolding, finish, kind};
+use sift_proto::message::Sent;
 use sift_proto::readout::Readout;
+use sift_testkit::converter::read_whole;
 
 use crate::{ALLOTTED, Tested};
-
-const NAMES: [&str; 7] = ["", "a.pdf", "b.txt", "in.zip", "in.zip/c.txt", "in.zip/deep/d.txt", "e.pdf.txt"];
 
 struct Stub {
     broken: Option<ConvertFault>,
 }
 
-fn readouts() -> Vec<Readout> {
-    NAMES
-        .iter()
-        .map(|name| Readout { name: (*name).to_owned(), fields: Vec::new(), ..Readout::of(Vec::new()) })
-        .collect()
+fn told_off(unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+    let families =
+        unfolding.terms().unread.iter().map(|name| Readout { name: name.clone(), ..Readout::of(Vec::new()) });
+    finish(unfolding, families.collect()).map(|()| TurnEnd::Read)
 }
 
 impl Converter for Stub {
@@ -30,18 +27,8 @@ impl Converter for Stub {
         ALLOTTED
     }
 
-    fn convert(&self, _name: &str, _bytes: Vec<u8>, _skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
-        Ok(readouts())
-    }
-
-    fn convert_file(
-        &self,
-        _name: &str,
-        _file: &Path,
-        _size: u64,
-        _skipped: &[SkippedFile],
-    ) -> Result<Vec<Readout>, ConvertFault> {
-        Ok(readouts())
+    fn convert(&self, _name: &str, _sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+        told_off(unfolding)
     }
 
     fn broken(&self) -> Option<ConvertFault> {
@@ -84,13 +71,10 @@ fn a_chooser_is_allotted_what_its_converter_is() {
 }
 
 #[test]
-fn an_answer_loses_what_is_switched_off_and_what_lies_below_it_and_keeps_the_first() -> Tested {
+fn what_is_switched_off_is_told_to_the_converter_with_every_file() -> Tested {
     let chooser = leaving(&["pdf", "zip"]);
-    let wanted = ["", "b.txt", "e.pdf.txt"];
-    assert_eq!(names(chooser.convert("note.eml", Vec::new(), &[])?), wanted);
-    assert_eq!(names(chooser.convert_file("note.eml", Path::new("note.eml"), 0, &[])?), wanted);
-    let every = leaving(&[]);
-    assert_eq!(names(every.convert("note.eml", Vec::new(), &[])?), NAMES);
+    assert_eq!(names(read_whole(&chooser, "note.eml", Vec::new())?), ["pdf", "zip"]);
+    assert_eq!(read_whole(&leaving(&[]), "note.eml", Vec::new())?, []);
     Ok(())
 }
 

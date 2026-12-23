@@ -102,17 +102,15 @@ fn damaged_after_a_large_file() -> Tested<Vec<u8>> {
 }
 
 #[test]
-fn what_is_undone_of_a_damaged_archive_no_longer_counts_as_text() -> Tested<()> {
+fn what_was_read_of_a_damaged_archive_stays_and_counts_as_text() -> Tested<()> {
     let bad = damaged_after_a_large_file()?;
     let entries: [(&str, &[u8]); 3] = [("a.tgz", &bad), ("b.tgz", &bad), ("c.tgz", &bad)];
+    let two = read_as("pack.zip", crate::zipped::archive(entries.get(..2).ok_or("two")?)?)?;
+    let names: Vec<&str> = two.iter().map(|readout| readout.name.as_str()).collect();
+    assert_eq!(names, ["", "a.tgz", "a.tgz/a.txt", "b.tgz", "b.tgz/a.txt"]);
     let reason = format!("{NO_ARCHIVE}: a header does not add up");
-    let expected = vec![
-        listing("", &["a.tgz", "b.tgz", "c.tgz"]),
-        refused("a.tgz", &reason),
-        refused("b.tgz", &reason),
-        refused("c.tgz", &reason),
-    ];
-    assert_eq!(read_as("pack.zip", crate::zipped::archive(&entries)?)?, expected);
+    assert_eq!(two.get(1), Some(&refused("a.tgz", &reason)));
+    assert_eq!(refusal_of("pack.zip", crate::zipped::archive(&entries)?)?, TOO_MUCH);
     Ok(())
 }
 

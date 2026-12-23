@@ -64,25 +64,31 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "7c431cb22fda126c607ec67fde05df0e",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "7c431cb22fda126c607ec67fde05df0e",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
         reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "7c431cb22fda126c607ec67fde05df0e",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "7c431cb22fda126c607ec67fde05df0e",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
+        reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
+    },
+    Allowed {
+        place: "crates/engine/src/reply.rs Synced",
+        kind: "long_files",
+        hash: "41556cdc24ca70fae84676f4b9e41f36",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
@@ -239,13 +245,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "27605f20a4e9f1cde250b2122298ade2",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "27605f20a4e9f1cde250b2122298ade2",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
+    },
+    Allowed {
+        place: "crates/sync/src/run.rs Run",
+        kind: "long_files",
+        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

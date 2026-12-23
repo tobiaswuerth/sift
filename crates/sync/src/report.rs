@@ -34,6 +34,12 @@ pub struct Dropped {
     pub field: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LongFile {
+    pub path: String,
+    pub turns: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub added: u64,
@@ -53,6 +59,7 @@ pub struct Report {
     pub losses: u64,
     pub dropped: u64,
     pub dropped_fields: Vec<Dropped>,
+    pub long_files: Vec<LongFile>,
     pub meaning: Option<String>,
     pub stages: Vec<StageReport>,
     pub waiting: Option<Shortfall>,

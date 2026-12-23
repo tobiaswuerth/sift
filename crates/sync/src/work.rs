@@ -1,17 +1,18 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use sift_convert::ConverterKind;
+use sift_convert::{ConvertFault, ConverterKind, TurnEnd, Unfolding};
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
+use sift_proto::message::Sent;
 use sift_sched::chain::{Chain, Spec};
 use sift_sched::pool::{Pool, Unended};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
+use crate::attempts::LongRead;
 use crate::convert::Format;
 use crate::merge::Fold;
 use crate::source::Listed;
@@ -56,6 +57,25 @@ pub(crate) struct Fetch {
     pub(crate) line: u64,
 }
 
+pub(crate) fn weight_of(sent: &Sent) -> u64 {
+    match sent {
+        Sent::Bytes(bytes) => wide(bytes.len()),
+        Sent::Path { .. } => 1,
+    }
+}
+
+pub(crate) fn asked(fetch: &Fetch, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+    let FetchKind::Converted { name, converter, .. } = &fetch.target else { return Ok(TurnEnd::Read) };
+    converter.convert(name, sent, unfolding)
+}
+
+pub(crate) struct Converting {
+    pub(crate) fetch: Fetch,
+    pub(crate) content: ContentHash,
+    pub(crate) sent: Sent,
+    pub(crate) read: LongRead,
+}
+
 pub(crate) struct Chunk {
     pub(crate) segment: Arc<Opened>,
     pub(crate) first: u32,
@@ -77,7 +97,7 @@ pub(crate) enum Word {
     Listed { folder: String, files: Vec<Listed> },
     Read(Fetch),
     Text { fetch: Fetch, content: ContentHash, bytes: Vec<u8> },
-    File { fetch: Fetch, content: ContentHash, file: PathBuf },
+    Turn(Box<Converting>),
     Records { path: String, line: u64, bytes: Vec<u8> },
     Build(Vec<Ready>),
 }

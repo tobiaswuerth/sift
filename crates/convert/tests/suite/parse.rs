@@ -2,14 +2,18 @@ use std::io::Cursor;
 use std::time::Duration;
 
 use sift_convert::{ConvertFault, GivePage, Readers, Tour, kind, serve, serve_by};
+use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
+use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::page::PagesWanted;
-use sift_proto::readout::Readout;
+use sift_proto::readout::{Body, MOST_READ_FIELDS, Readout};
 use sift_proto::stream::{receive, send};
 
 use crate::Tested;
+
+const OVERSIZE: &str = "the converter produced blocks beyond the size limit: split the file";
 
 fn told(message: &Message) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
     let mut wire = Vec::new();
@@ -48,7 +52,7 @@ fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
         call: Ticket { id: 4, urgent: false, budget_ms: 100 },
         name: "notes.LOG".to_owned(),
         sent: Sent::Bytes(b"first line\nsecond line\n\nanother paragraph\n".to_vec()),
-        skipped: Vec::new(),
+        terms: ReadTerms::default(),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -70,7 +74,7 @@ fn a_kind_the_converter_does_not_read_answers_with_its_reason() -> Tested {
         call: Ticket { id: 2, urgent: false, budget_ms: 0 },
         name: "note.txt".to_owned(),
         sent: Sent::Bytes(b"not for the converter".to_vec()),
-        skipped: Vec::new(),
+        terms: ReadTerms::default(),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -89,7 +93,7 @@ fn blocks_beyond_the_size_limit_are_refused_by_the_parser() -> Tested {
         call: Ticket { id: 3, urgent: false, budget_ms: 0 },
         name: "long.log".to_owned(),
         sent: Sent::Bytes(too_long.into_bytes()),
-        skipped: Vec::new(),
+        terms: ReadTerms::default(),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -108,7 +112,7 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
         call: Ticket { id: 9, urgent: false, budget_ms: 0 },
         name: "never.log".to_owned(),
         sent: Sent::Bytes(b"ignored".to_vec()),
-        skipped: Vec::new(),
+        terms: ReadTerms::default(),
     })?);
     let mut from = Cursor::new(wire);
     let mut to = Vec::new();
@@ -153,14 +157,51 @@ fn converted_blocks_keep_the_mark_of_a_model_read() {
     assert_eq!(marks, [true, false]);
 }
 
+fn whole() -> InnerPlace {
+    InnerPlace::default()
+}
+
+fn crowded(fields: u64) -> Readout {
+    let fields = (0..fields).map(|number| FieldValue { name: number.to_string(), value: String::new() }).collect();
+    Readout { name: "crowded.docx".to_owned(), fields, ..Readout::of(Vec::new()) }
+}
+
+#[test]
+fn a_document_too_large_for_a_message_is_told_as_refused_and_the_rest_is_told() -> Tested {
+    let asked = Message::Convert {
+        call: Ticket { id: 4, urgent: false, budget_ms: 100 },
+        name: "crowded.zip".to_owned(),
+        sent: Sent::Bytes(Vec::new()),
+        terms: ReadTerms::default(),
+    };
+    let mut to = Vec::new();
+    serve_by(&mut Cursor::new(told(&asked)?), &mut to, &mut Brittle::default())?;
+    let mut answers = Cursor::new(to);
+    let refused = Readout { body: Body::Refused(OVERSIZE.to_owned()), ..crowded(0) };
+    for expected in [
+        Message::Part { id: 4, place: whole().inner(1), readout: crowded(MOST_READ_FIELDS) },
+        Message::Part { id: 4, place: whole().inner(2), readout: refused },
+        Message::Readouts { id: 4, readouts: Vec::new() },
+    ] {
+        assert_eq!(receive(&mut answers)?, Some(expected));
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct Brittle {
     broken_off: Vec<u32>,
 }
 
 impl Readers for Brittle {
-    fn read(&mut self, name: &str, _sent: &Sent, _tour: Tour<'_>) -> Result<Vec<Readout>, ConvertFault> {
+    fn read(&mut self, name: &str, _sent: &Sent, tour: Tour<'_>) -> Result<Vec<Readout>, ConvertFault> {
         match name {
+            "crowded.zip" => {
+                for (step, fields) in [(1, MOST_READ_FIELDS), (2, MOST_READ_FIELDS + 1)] {
+                    (tour.tell)(Message::Part { id: tour.id, place: whole().inner(step), readout: crowded(fields) });
+                }
+                Ok(Vec::new())
+            }
             "text.pdf" => std::panic::resume_unwind(Box::new("page 3 is no page")),
             "owned.pdf" => std::panic::resume_unwind(Box::new(String::from("two answers"))),
             "mute.pdf" => std::panic::resume_unwind(Box::new(7_u32)),
@@ -219,7 +260,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             call,
             name: name.to_owned(),
             sent: Sent::Bytes(Vec::new()),
-            skipped: Vec::new(),
+            terms: ReadTerms::default(),
         })?);
     }
     let (mut from, mut to) = (Cursor::new(wire), Vec::new());
@@ -236,6 +277,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             | Message::Vectors { .. }
             | Message::Rank { .. }
             | Message::Reading { .. }
+            | Message::Part { .. }
             | Message::Scores { .. }
             | Message::Refused { .. }
             | Message::Convert { .. }

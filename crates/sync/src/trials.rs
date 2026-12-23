@@ -9,9 +9,13 @@ pub(crate) fn conversion(kind: &ConverterKind) -> Conversion {
     Conversion { name: kind.name.clone(), version: kind.version }
 }
 
+pub(crate) const fn passes(fault: &ConvertFault) -> bool {
+    matches!(fault, ConvertFault::Unreachable(_) | ConvertFault::Untaken(_))
+}
+
 pub(crate) fn trial(target: &FetchKind, faults: &[ConvertFault]) -> Option<Trial> {
     let FetchKind::Converted { kind, converter, .. } = target else { return None };
-    if faults.iter().any(|fault| matches!(fault, ConvertFault::Unreachable(_) | ConvertFault::Untaken(_))) {
+    if faults.iter().any(passes) {
         return None;
     }
     let Allotment { memory, patience } = converter.allotment();

@@ -65,12 +65,27 @@ could not be read; one that cannot be read does not fail the others, and reading
 the documents that left it. A document inside is known by its fields, its text and the hash of its own bytes: two
 pictures without text in one archive are two contents, the same picture under two names is one.
 
-That holds also where a file inside ends the convert worker or outlasts it. The worker says which file inside it
-begins and when it is back in the one that holds it. Each file inside has the seconds one file may take
-(`seconds_a_file`), and the file as a whole ten times as many. If the worker stops inside, the whole file is read
-again at once with the file it was at left out and told with its reason, so that everything beside it is found. At
-most 8 files are left out of one file this way; if a ninth stops the worker, the whole file is refused with that
-reason. When the limit that stopped one of them is raised, the next sync reads the file again.
+That holds also where a file inside ends the convert worker or outlasts it. The worker tells each file inside as soon
+as it has read it, with its place in the file that holds it, and says which one it begins and when it is back. Each
+has the seconds one file may take (`seconds_a_file`). If the worker stops inside, a new one goes on behind the file
+it was at: that file alone is left out, by its place and not by its name, and told with its reason, and nothing is
+read twice. At most 8 files are left out of one file this way.
+
+A file that holds others is read in turns of ten times those seconds. When a turn is over the worker begins no
+further file: what was read is indexed, the files that wait for the worker are read, and the archive goes on behind
+its place in the same sync, for as many turns as it needs. So the load of the machine decides how long an archive
+takes, never what the store holds of it. The sync report names each file that took more than one turn, with their
+number, as `long_files`. A turn in which nothing was read leaves out the file the worker stood at.
+
+An archive ends early where it is damaged in the middle, where a ninth file stops the worker, where it holds more
+than 4,096 documents or 128 MiB of their text, and where its own directory or its unpacking outlasts the seconds of
+one file. What was read of it stays, the file is told with the reason, and what an earlier sync read of the rest
+leaves the collection. If the worker could only not be reached, that stays too, and the next sync reads the file
+again. A file is refused whole only where nothing of it was read. The file's own row is written last: if the sync is
+killed between two turns, what is published of the turns before is found, and the next sync reads the archive anew.
+When the limit that stopped a file inside is raised, the next sync reads the whole file again.
+
+A family of files that is switched off is named to the worker, which passes its files over without opening them.
 
 Every sync tells what could not be read, not only the first one, until the file changes or goes. A failure that lies
 in the file (a format, a line or a document inside that cannot be read, a name held twice) is a row of the catalog, so

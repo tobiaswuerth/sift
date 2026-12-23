@@ -120,6 +120,9 @@ crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
 crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >)}
+crate::report::LongFile struct
+crate::report::LongFile.path field String
+crate::report::LongFile.turns field u64
 crate::report::Loss struct
 crate::report::Loss.path field String
 crate::report::Loss.reason field String
@@ -133,6 +136,7 @@ crate::report::Report.elapsed field Duration
 crate::report::Report.encoded field u64
 crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64
+crate::report::Report.long_files field Vec < LongFile >
 crate::report::Report.losses field u64
 crate::report::Report.lost field Vec < Loss >
 crate::report::Report.meaning field Option < String >

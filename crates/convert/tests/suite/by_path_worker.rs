@@ -3,13 +3,16 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sift_convert::{Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
+use sift_convert::{
+    Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener, TurnEnd, Unfolding, finish,
+};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Sent, SkippedFile};
+use sift_proto::message::{Message, Sent};
 use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_testkit::clock::Still;
+use sift_testkit::converter::read_file;
 
 use crate::{ALLOTTED, PATIENCE, Tested, answer, drain, finished, server};
 
@@ -30,11 +33,11 @@ impl Converter for Echo {
         ALLOTTED
     }
 
-    fn convert(&self, _name: &str, bytes: Vec<u8>, _skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, _name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
         if self.ends {
             return Err(ConvertFault::Ended("ended".to_owned()));
         }
-        Ok(Readout::whole(vec![paragraph(&String::from_utf8_lossy(&bytes))]))
+        finish(unfolding, Readout::whole(vec![paragraph(&unmatched(sent))])).map(|()| TurnEnd::Read)
     }
 }
 
@@ -58,31 +61,10 @@ fn a_file_is_named_to_the_worker_by_its_path_and_size() -> Tested {
         },
         PATIENCE,
     )?;
-    let blocks = worker
-        .convert_file("deck.pptx", Path::new("somewhere/deck.pptx"), 70 << 20, &[])
-        .map_err(|fault| fault.to_string())?;
+    let blocks = read_file(&worker, "deck.pptx", Path::new("somewhere/deck.pptx"), 70 << 20)?;
     assert_eq!(blocks, Readout::whole(vec![paragraph("by path")]));
     drop(worker);
     finished(running)
-}
-
-#[test]
-fn the_default_way_of_converting_a_file_reads_it_and_converts_the_bytes() -> Tested {
-    let folder = tempfile::tempdir()?;
-    let path = folder.path().join("note.log");
-    fs::write(&path, b"one two")?;
-    let echo = Echo { ends: false };
-    assert_eq!(
-        echo.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?,
-        Readout::whole(vec![paragraph("one two")])
-    );
-    for told in [6, 8] {
-        let refusal = echo.convert_file("note.log", &path, told, &[]).err().map(|fault| fault.to_string());
-        assert_eq!(refusal, Some("changed while it was read: sync again".to_owned()), "told {told}");
-    }
-    let absent = echo.convert_file("note.log", &folder.path().join("absent.log"), 0, &[]).err();
-    assert!(absent.is_some_and(|fault| fault.to_string().starts_with("cannot be read")));
-    Ok(())
 }
 
 #[test]
@@ -97,14 +79,15 @@ fn a_file_named_to_the_converters_is_passed_on_and_a_worker_it_ends_is_started_a
         Ok(held)
     });
     let converters = Converters::new(open, Arc::new(Still::default()), CONVERT_IDLE, ALLOTTED);
-    let first = converters.convert_file("note.log", &path, 7, &[]).err().map(|fault| fault.to_string());
+    let first = read_file(converters.as_ref(), "note.log", &path, 7).err().map(|fault| fault.to_string());
     assert_eq!(first, Some("ended".to_owned()));
     assert_eq!(starts.load(Ordering::SeqCst), 1);
-    let second = converters.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?;
-    assert_eq!(second, Readout::whole(vec![paragraph("one two")]));
+    let told = unmatched(&Sent::Path { path: path.to_string_lossy().into_owned(), size: 7 });
+    let second = read_file(converters.as_ref(), "note.log", &path, 7).map_err(|fault| fault.to_string())?;
+    assert_eq!(second, Readout::whole(vec![paragraph(&told)]));
     assert_eq!(starts.load(Ordering::SeqCst), 2);
-    let third = converters.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?;
-    assert_eq!(third, Readout::whole(vec![paragraph("one two")]));
+    let third = read_file(converters.as_ref(), "note.log", &path, 7).map_err(|fault| fault.to_string())?;
+    assert_eq!(third, second);
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     Ok(())
 }

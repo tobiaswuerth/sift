@@ -15,7 +15,7 @@ const READERS: &[&str] = &[
     "a.png",
 ];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
-const HOLDERS_THEMSELVES: u64 = 23;
+const HOLDERS_THEMSELVES: u64 = 28;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";
 const NOTE: &[u8] = b"Tide table\n";
 

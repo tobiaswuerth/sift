@@ -10,7 +10,7 @@ use sift_engine::reply::{
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_serve::wire::printed::shown;
-use sift_sync::report::{Dropped, Loss, Skipped};
+use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
 use crate::rig::{Hosted, Tested};
@@ -71,6 +71,7 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         losses: 1,
         dropped: 7,
         dropped_fields: vec![Dropped { path: "a.jsonl".to_owned(), field: "gone".to_owned() }],
+        long_files: vec![LongFile { path: "large.zip".to_owned(), turns: 3 }],
         note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
         fault: fault.map(str::to_owned),
         elapsed_ms: 8,
@@ -281,6 +282,16 @@ fn a_sync_report_counts_the_new_starts_of_the_model_and_omits_a_count_of_none() 
     let calm = Synced { restarts: 0, ..synced(SyncPhase::Done, None) };
     let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![calm])))?;
     assert_eq!(quiet.pointer("/synced/0/restarts"), None);
+    Ok(())
+}
+
+#[test]
+fn a_sync_report_names_the_files_that_took_more_than_one_turn_and_omits_them_where_there_is_none() -> Tested {
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![synced(SyncPhase::Done, None)])))?;
+    assert_eq!(printed.pointer("/synced/0/long_files"), Some(&json!([{ "path": "large.zip", "turns": 3 }])));
+    let short = Synced { long_files: Vec::new(), ..synced(SyncPhase::Done, None) };
+    let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![short])))?;
+    assert_eq!(quiet.pointer("/synced/0/long_files"), None);
     Ok(())
 }
 
