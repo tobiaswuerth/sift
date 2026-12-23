@@ -52,7 +52,7 @@ c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 47ebf55c5d43729379ea9906fce9cfc8 xtask/src/notices.rs
 44295367d6a73d7633ce4adf4b96a494 xtask/src/package.rs
 39225d30c8802607f2fea65102b0ed0f xtask/src/paths.rs
-35bdd015b07dc7275ca52ecbd11a5117 xtask/src/private.rs
+3289cd623b7a5b31443cbeb2cac5deec xtask/src/private.rs
 87569ebf71077d1fee3dda5b74f92de9 xtask/src/processes.rs
 178fd7212d6938a6110ec90872330e60 xtask/src/programs.rs
 0c806dfae4886433ad1b841139578959 xtask/src/proof.rs
@@ -61,7 +61,7 @@ c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
-706bb58458590ae57dbcd35845155993 xtask/src/staged.rs
+59f5a54acc38972ee4e0d1a8c3308605 xtask/src/staged.rs
 ab77365f431d86c5252da23900c9a4aa xtask/src/steps.rs
 d30b095dcc7ddfd2722cf3b24121a952 xtask/src/structure.rs
 959ae7384c29a3b83f838a39358d8130 xtask/src/surfaces.rs
@@ -120,7 +120,7 @@ bcf0b85663a0b8c1be4f03dde1db38c5 xtask/tests/suite/paths.rs
 edb3d3b03bf83539acbfec6e0148e2c6 xtask/tests/suite/shapes.rs
 50a7a03f752828aa13bbe43ffc315546 xtask/tests/suite/sizes.rs
 da5a20ff8bee4885bee1f9b3385efb1a xtask/tests/suite/sources.rs
-53e9418d77eb7b86dc0eb0c0fad5a950 xtask/tests/suite/staged.rs
+b099761b1fd464c111aaf1b952694082 xtask/tests/suite/staged.rs
 f1afc2e7ec70dddbc5d3bacf28d4e197 xtask/tests/suite/steps.rs
 0f06d59633f0a685aea31d32634e4454 xtask/tests/suite/structure.rs
 0002fabed606c688691327b2590ed213 xtask/tests/suite/surfaces.rs
