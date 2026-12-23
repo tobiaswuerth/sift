@@ -35,3 +35,4 @@ mod dead_rows;
 mod attack;
 mod gathering;
 mod hyphenated;
+mod blanks;

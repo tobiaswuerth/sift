@@ -27,6 +27,10 @@ pub fn code(vector: &[f32]) -> Vec<i8> {
     vector.iter().map(|value| rounded((value * scale).clamp(-127.0, 127.0))).collect()
 }
 
+pub(crate) fn blank(bytes: &[u8]) -> bool {
+    bytes.iter().all(|byte| *byte == 0)
+}
+
 #[must_use]
 pub fn shortened(vector: &[f32], width: u32) -> Vec<f32> {
     let kept = vector.get(..at(width)).unwrap_or(vector);

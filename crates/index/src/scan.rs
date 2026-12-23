@@ -1,11 +1,12 @@
 use std::collections::BinaryHeap;
+use std::ops::Range;
 
-use sift_core::num::{at, thin};
+use sift_core::num::at;
 use sift_core::rows::{RowSet, absent};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::vectors::{Vectors, alike, bits, stride};
+use crate::vectors::{Vectors, alike, bits, blank, stride};
 
 const SCAN_STEP: u32 = 1 << 13;
 const WIDEN: usize = 8;
@@ -33,6 +34,39 @@ pub fn probes(keep: usize) -> usize {
     keep.saturating_mul(WIDEN).max(LEAST_PROBES)
 }
 
+struct Skim<'a> {
+    io: Io<'a>,
+    vectors: &'a Vectors,
+    barred: &'a RowSet,
+    signs: Vec<u8>,
+    probes: usize,
+}
+
+impl Skim<'_> {
+    fn take(&self, closest: &mut BinaryHeap<Neighbour>, locals: Range<u32>) -> Result<(), Failure> {
+        let vectors = self.vectors;
+        let block = vectors.bits(self.io, locals.clone())?;
+        let mut unsigned = Vec::new();
+        for (local, row) in locals.zip(block.chunks(stride(vectors.width()))) {
+            if self.barred.contains(vectors.first().saturating_add(local)) {
+                continue;
+            }
+            if blank(row) {
+                unsigned.push(local);
+            } else {
+                crowd(closest, self.probes, Neighbour { distance: apart(row, &self.signs), local });
+            }
+        }
+        let distance = self.signs.iter().map(|byte| byte.count_ones()).sum();
+        let codes = vectors.codes_of(self.io, &unsigned)?;
+        let paired = unsigned.into_iter().zip(codes.chunks_exact(at(vectors.width()).max(1)));
+        for (local, _) in paired.filter(|(_, code)| !blank(code)) {
+            crowd(closest, self.probes, Neighbour { distance, local });
+        }
+        Ok(())
+    }
+}
+
 pub fn scanned(
     io: Io<'_>,
     vectors: &Vectors,
@@ -40,8 +74,7 @@ pub fn scanned(
     late: &mut dyn FnMut() -> bool,
 ) -> Result<Nearest, Failure> {
     let Sought { query, barred, .. } = *sought;
-    let signs = bits(query);
-    let probes = probes(sought.keep);
+    let skim = Skim { io, vectors, barred, signs: bits(query), probes: probes(sought.keep) };
     let mut closest: BinaryHeap<Neighbour> = BinaryHeap::new();
     let mut whole = true;
     let mut from = 0;
@@ -51,13 +84,7 @@ pub fn scanned(
             break;
         }
         let until = vectors.rows().min(from.saturating_add(SCAN_STEP));
-        let block = vectors.bits(io, from..until)?;
-        for (place, row) in block.chunks(stride(vectors.width())).enumerate() {
-            let local = from.saturating_add(thin(place));
-            if !barred.contains(vectors.first().saturating_add(local)) {
-                crowd(&mut closest, probes, Neighbour { distance: apart(row, &signs), local });
-            }
-        }
+        skim.take(&mut closest, from..until)?;
         from = until;
     }
     let locals: Vec<u32> = closest.into_iter().map(|near| near.local).collect();
@@ -71,7 +98,7 @@ pub fn rescored(io: Io<'_>, vectors: &Vectors, query: &[f32], locals: &[u32]) ->
     order.sort_unstable();
     let codes = vectors.codes_of(io, &order)?;
     let scored = order.iter().zip(codes.chunks_exact(at(vectors.width()).max(1)));
-    let near = scored.map(|(local, code)| {
+    let near = scored.filter(|(_, code)| !blank(code)).map(|(local, code)| {
         let code: Vec<i8> = code.iter().copied().map(u8::cast_signed).collect();
         Near { row: vectors.first().saturating_add(*local), score: alike(query, &code) }
     });
