@@ -267,6 +267,10 @@ fn finite(values: &[f32]) -> bool {
     values.iter().all(|value| value.is_finite())
 }
 
+pub(crate) fn meaningless(vectors: &[Vec<f32>]) -> bool {
+    !vectors.is_empty() && !vectors.iter().any(|vector| unit(vector))
+}
+
 pub(crate) fn unsound(vectors: &[Vec<f32>]) -> Breakdown {
     if vectors.iter().all(|vector| finite(vector)) { Breakdown::Length } else { Breakdown::Number }
 }
@@ -283,12 +287,16 @@ impl Session {
     }
 
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
+        let vectors = self.answers(rows)?;
+        if meaningless(&vectors) { Err(unsound(&vectors)) } else { Ok(vectors) }
+    }
+
+    pub(crate) fn answers(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
         let Produced { width, values } = self.run(rows)?;
-        let vectors: Vec<Vec<f32>> = values.chunks_exact(width).map(<[f32]>::to_vec).collect();
-        if vectors.iter().any(|vector| unit(vector)) { Ok(vectors) } else { Err(unsound(&vectors)) }
+        Ok(values.chunks_exact(width).map(<[f32]>::to_vec).collect())
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {

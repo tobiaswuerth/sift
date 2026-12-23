@@ -119,6 +119,7 @@ pub(crate) struct ColumnRow {
 }
 
 pub struct Summary<'a> {
+    pub held: u32,
     pub kind: ColumnKind,
     pub distinct: u64,
     pub listed: &'a [Tallied],
@@ -222,6 +223,7 @@ impl Columns {
     #[must_use]
     pub fn summary(&self, name: &str) -> Option<Summary<'_>> {
         find_field(&self.fields, name).map(|field| Summary {
+            held: field.held,
             kind: field.kind,
             distinct: field.distinct,
             listed: field.listed.values(),

@@ -27,6 +27,8 @@ pub enum SyncPhase {
     Done,
 }
 
+pub const MOST_FIELDS_LISTED: usize = 50;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Described {
     pub name: String,
@@ -34,7 +36,9 @@ pub struct Described {
     pub documents: u64,
     pub passages: u64,
     pub encoded: u64,
+    pub numberless: u64,
     pub fields: Vec<Field>,
+    pub more_fields: u64,
     pub syncing: Option<SyncPhase>,
     pub fault: Option<String>,
 }
@@ -118,6 +122,14 @@ impl Textless {
     }
 }
 
+pub const MOST_WITHOUT_VECTOR_NAMED: usize = 20;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WithoutVector {
+    pub named: Vec<Skipped>,
+    pub fault: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
     pub described: Described,
@@ -128,6 +140,7 @@ pub struct Detail {
     pub stages: Vec<StageReport>,
     pub last: Option<Synced>,
     pub textless: Textless,
+    pub without_vector: WithoutVector,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

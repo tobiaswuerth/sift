@@ -207,7 +207,7 @@ f6e4d8fac3ebef867879511ede1be0aa tests/suite/replies.rs::a_sync_report_names_the
 350ab638fb542bdc7705a7943c6d864a tests/suite/replies.rs::an_answer_omits_the_default_halves_of_its_omitted_block
 b199fa7030062f4c52856861357c5e48 tests/suite/replies.rs::answer
 b3b8a2f07b748201380fd9c8109f1177 tests/suite/replies.rs::assert_round
-24d1ea5a27c986602521a3ef6adbdf4e tests/suite/replies.rs::described
+db288484e75f76ed4629a080d8e34710 tests/suite/replies.rs::described
 5a9dd7460779c6b3b3ef424b2efb3f1c tests/suite/replies.rs::documents
 d019750a20a50649feafaf8a323595fe tests/suite/replies.rs::every_kind_of_reply_survives_the_trip_through_its_json
 64e95a71de4a31ac13fb1e6dc0ba3f66 tests/suite/replies.rs::field
@@ -215,7 +215,7 @@ d019750a20a50649feafaf8a323595fe tests/suite/replies.rs::every_kind_of_reply_sur
 b599940ebb0e9854df82e7710d5c0648 tests/suite/replies.rs::lines
 d69cd4bf9371c576773070ddcf0a9639 tests/suite/replies.rs::skipped
 92bb2b5b12d6ad4c7fc915ebdd63b0f4 tests/suite/replies.rs::stages
-f023289d20af305e302b1f4bbc9b3544 tests/suite/replies.rs::status
+8b1dbbc2a1c5b7302885646e09f09ab9 tests/suite/replies.rs::status
 215c0023c164977bf60b6fc36c2710da tests/suite/replies.rs::synced
 a1e303f512080e2dcf21934ce777d4de tests/suite/replies.rs::textless
 db25ee9eb0b76c6077600c340757bc6b tests/suite/replies.rs::the_line_of_the_doors_certificate_survives_the_trip_and_is_absent_without_one

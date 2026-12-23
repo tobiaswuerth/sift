@@ -3,10 +3,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use sift_core::num::{at, rounded, wide};
+use sift_core::rows::RowSet;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::container::{Container, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+
+use crate::blanks::{BLANKS, listed, note};
 
 const SPREAD: f32 = 4.0;
 
@@ -25,10 +28,6 @@ pub fn code(vector: &[f32]) -> Vec<i8> {
     let wide = f32::from(u16::try_from(vector.len()).unwrap_or(u16::MAX)).sqrt() * 127.0;
     let scale = if size > 0.0 { wide / (SPREAD * size) } else { 0.0 };
     vector.iter().map(|value| rounded((value * scale).clamp(-127.0, 127.0))).collect()
-}
-
-pub(crate) fn blank(bytes: &[u8]) -> bool {
-    bytes.iter().all(|byte| *byte == 0)
 }
 
 #[must_use]
@@ -68,11 +67,18 @@ pub struct Centred {
 
 #[must_use]
 pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Packed {
-    packed(&[
-        Tagged { tag: "head", bytes: &head(span, Clustering::default()) },
+    let (head, mut blanks) = (head(span, Clustering::default()), RowSet::empty(span.rows));
+    (0..).zip(codes.chunks(at(span.width).max(1))).for_each(|(row, code)| note(&mut blanks, row, code));
+    let blanks = if blanks.count() == 0 { Vec::new() } else { blanks.encode() };
+    let mut sections = vec![
+        Tagged { tag: "head", bytes: &head },
         Tagged { tag: "bits", bytes: signs },
         Tagged { tag: "codes", bytes: codes },
-    ])
+    ];
+    if !blanks.is_empty() {
+        sections.push(Tagged { tag: BLANKS, bytes: &blanks });
+    }
+    packed(&sections)
 }
 
 #[must_use]
@@ -97,6 +103,7 @@ fn signs(code: &[u8]) -> u8 {
 pub struct Vectors {
     pub(crate) container: Container,
     pub(crate) centred: Mutex<Option<Arc<Centred>>>,
+    pub(crate) blanks: RowSet,
     id: u64,
     first: u32,
     rows: u32,
@@ -157,7 +164,8 @@ impl Vectors {
         let preface = headed(&head).map_err(|Damaged| container.damaged())?;
         let Preface { span: Extent { first, rows, width }, clustering } = preface;
         let end = first.checked_add(rows).filter(|_| whole(&container, &preface)).ok_or_else(|| container.damaged())?;
-        Ok(Self { container, centred: Mutex::default(), id, first, rows, width, end, clustering })
+        let blanks = listed(&container, io, rows)?;
+        Ok(Self { container, centred: Mutex::default(), blanks, id, first, rows, width, end, clustering })
     }
 
     pub(crate) const fn end(&self) -> u32 {

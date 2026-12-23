@@ -2,10 +2,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use sift_core::num::{at, wide};
+use sift_core::rows::RowSet;
 use sift_store::container::{Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::blanks::{note, pour};
 use crate::clustered::clusterable;
 use crate::collection::Collection;
 use crate::stream::{self, Allowance, Pouring, Sink};
@@ -66,11 +68,18 @@ impl Haul<'_> {
     fn plain(&self, name: &str, span: Extent) -> Result<Imprint, Failure> {
         let mut packer = Packer::begin(self.collection.files().draft(name)?, "head")?;
         packer.write(&head(span, Clustering::default()))?;
-        for column in [Column::Bits, Column::Codes] {
-            packer.section(column.tag())?;
-            self.pour(column, &mut |row| packer.write(row))?;
-            self.ensure(name, span, column, packer.written())?;
-        }
+        packer.section(Column::Bits.tag())?;
+        self.pour(Column::Bits, &mut |row| packer.write(row))?;
+        self.ensure(name, span, Column::Bits, packer.written())?;
+        packer.section(Column::Codes.tag())?;
+        let (mut row, mut blanks) = (0_u32, RowSet::empty(span.rows));
+        self.pour(Column::Codes, &mut |code| {
+            note(&mut blanks, row, code);
+            row = row.saturating_add(1);
+            packer.write(code)
+        })?;
+        self.ensure(name, span, Column::Codes, packer.written())?;
+        pour(&mut packer, &blanks)?;
         packer.finish()
     }
 

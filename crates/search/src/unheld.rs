@@ -12,8 +12,8 @@ pub(crate) fn unheld(scopes: &[Scope], filter: &Filter) -> Result<Vec<String>, R
             .map(|scope| scope.name.as_str())
             .collect();
         if lacking.len() == scopes.len() {
-            let shown = known(scopes);
-            let said = format!("no searched collection holds the field `{key}` the filter names; they hold: {shown}");
+            let known = known(scopes, &key);
+            let said = format!("no searched collection holds the field `{key}` the filter names; {known}");
             return Err(Refusal::Request(said));
         }
         notes.extend(lacking.into_iter().map(|name| format!("{name} holds no field `{key}`")));

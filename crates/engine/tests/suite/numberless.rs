@@ -1,15 +1,21 @@
+use std::fs;
 use std::sync::Arc;
+use std::time::Duration;
 
+use sift_core::time::Clock;
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Syncing, Wait};
-use sift_engine::engine::call_with;
-use sift_engine::reply::{Reply, Synced};
+use sift_engine::engine::{Engine, Options, call_with};
+use sift_engine::home::Home;
+use sift_engine::reply::{Detail, MOST_WITHOUT_VECTOR_NAMED, Reply, Synced, WithoutVector};
+use sift_store::disk::Disk;
 use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::report::Skipped;
+use sift_testkit::clock::Ticking;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::worker::Serving;
 
-use crate::rig::{PATIENCE, Rig, Tested, answered, searching, status};
+use crate::rig::{PATIENCE, Rig, Tested, Unplugged, answered, listed, options, searching, settled, status};
 use crate::tokens::granted;
 
 const NOTES: [(&str, &str); 2] = [("a.md", "amber cedar delta"), ("b.md", "fjord garnet harbor")];
@@ -21,8 +27,7 @@ fn a_network_caller_gets_the_count_of_passages_without_a_vector_and_the_local_ca
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
     let reach = granted(&rig, "wide", &["notes"], Rights { sync: true })?;
-    let model = Fake::with("m", Manner { numberless: Some("fjord".to_owned()), ..Manner::default() });
-    let served = Serving::with(rig.model()?, "tok", model)?;
+    let served = Serving::with(rig.model()?, "tok", failing())?;
     rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(rig.engine()?);
     let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
@@ -45,7 +50,105 @@ fn synced_with(rig: &Rig, model: Fake) -> Result<Synced, Box<dyn std::error::Err
     let engine = Arc::new(rig.engine()?);
     let call = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: PATIENCE });
     let Reply::Synced(told) = engine.call(&call)? else { return Err("a sync".into()) };
+    settled(&engine);
     Ok(told.into_iter().next().ok_or("a report")?)
+}
+
+fn failing() -> Fake {
+    Fake::with("m", Manner { numberless: Some("fjord".to_owned()), ..Manner::default() })
+}
+
+fn skipped(paths: &[&str]) -> Vec<Skipped> {
+    paths.iter().map(|path| Skipped { path: (*path).to_owned(), reason: REASON.to_owned() }).collect()
+}
+
+fn shown(engine: &Engine) -> Result<Detail, Box<dyn std::error::Error>> {
+    Ok(status(engine)?.collections.into_iter().next().ok_or("the collection is shown")?)
+}
+
+#[test]
+fn an_engine_started_anew_counts_the_passages_without_a_vector_and_names_every_file_that_holds_one() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[NOTES[0], NOTES[1], ("copy/c.md", NOTES[1].1)])?;
+    rig.add("notes", &folder)?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 1);
+    let named = WithoutVector { named: skipped(&["b.md", "copy/c.md"]), fault: None };
+    let first = shown(&rig.engine()?)?;
+    assert_eq!((first.last, first.described.numberless, first.without_vector), (None, 1, named.clone()));
+    fs::write(folder.join("d.md"), "island juniper")?;
+    let later = synced_with(&rig, failing())?;
+    assert_eq!((later.encoded, later.numberless), (1, 0));
+    let second = shown(&rig.engine()?)?;
+    assert_eq!((second.described.numberless, second.without_vector), (1, named));
+    fs::remove_file(folder.join("b.md"))?;
+    fs::remove_file(folder.join("copy/c.md"))?;
+    synced_with(&rig, failing())?;
+    let last = shown(&rig.engine()?)?;
+    assert_eq!((last.described.numberless, last.without_vector), (0, WithoutVector::default()));
+    Ok(())
+}
+
+#[test]
+fn a_network_caller_reads_the_count_in_the_listing_of_collections_and_no_file() -> Tested {
+    let rig = Rig::new()?;
+    rig.add("notes", &rig.folder("notes", &NOTES)?)?;
+    let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 1);
+    let engine = rig.engine()?;
+    let Reply::Collections(told) = call_with(&engine, &Call::Collections, &reach)? else { return Err("a list".into()) };
+    assert_eq!(told.first().map(|one| one.numberless), Some(1));
+    assert!(!format!("{told:?}").contains("b.md"), "{told:?}");
+    assert_eq!(listed(&engine)?.first().map(|one| one.numberless), Some(1));
+    Ok(())
+}
+
+#[test]
+fn twenty_of_the_files_with_a_passage_without_a_vector_are_named_and_all_passages_are_counted() -> Tested {
+    let rig = Rig::new()?;
+    let notes: Vec<[String; 2]> =
+        (0..24).map(|number| [format!("n{number:02}.md"), format!("fjord number{}", number / 3)]).collect();
+    let notes: Vec<(&str, &str)> = notes.iter().map(|[name, text]| (name.as_str(), text.as_str())).collect();
+    rig.add("notes", &rig.folder("notes", &notes)?)?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 8);
+    let seen = shown(&rig.engine()?)?;
+    let mut named: Vec<&str> = seen.without_vector.named.iter().map(|each| each.path.as_str()).collect();
+    named.sort_unstable();
+    named.dedup();
+    assert_eq!((seen.described.numberless, named.len()), (8, MOST_WITHOUT_VECTOR_NAMED));
+    assert_eq!((MOST_WITHOUT_VECTOR_NAMED, seen.without_vector.fault), (20, None));
+    Ok(())
+}
+
+#[test]
+fn a_file_with_two_passages_without_a_vector_is_named_once_and_both_are_counted() -> Tested {
+    let rig = Rig::new()?;
+    let text = ["# Quay", "fjord amber", "# Pier", "fjord cedar"].join("\n\n");
+    rig.add("notes", &rig.folder("notes", &[("long.md", text.as_str())])?)?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 2);
+    let seen = shown(&rig.engine()?)?;
+    let named = WithoutVector { named: skipped(&["long.md"]), fault: None };
+    assert_eq!((seen.described.numberless, seen.without_vector), (2, named));
+    Ok(())
+}
+
+#[test]
+fn files_that_cannot_be_named_in_time_leave_the_count_and_the_reason() -> Tested {
+    let rig = Rig::new()?;
+    rig.add("notes", &rig.folder("notes", &NOTES)?)?;
+    assert_eq!(synced_with(&rig, failing())?.numberless, 1);
+    let ticking = Arc::new(Ticking::default());
+    let clock: Arc<dyn Clock> = Arc::<Ticking>::clone(&ticking);
+    let home = Home::new(&rig.dir.path().join("home"), Arc::new(Disk::from(Arc::clone(&clock))), clock);
+    let engine =
+        Engine::open(home, Options { deadline: Duration::from_millis(150), ..options() }, Arc::new(Unplugged))?;
+    listed(&engine)?;
+    ticking.tick(Duration::from_millis(100));
+    let seen = shown(&engine)?;
+    ticking.tick(Duration::ZERO);
+    assert_eq!((seen.described.numberless, seen.without_vector.named), (1, Vec::new()));
+    let reason = seen.without_vector.fault.ok_or("a reason")?;
+    assert!(reason.starts_with("reading ") && reason.ends_with(" passed its deadline"), "{reason}");
+    Ok(())
 }
 
 #[test]
@@ -55,8 +158,7 @@ fn a_model_that_fails_too_many_passages_leaves_none_out_and_a_mended_one_encodes
         (0..=MOST_NUMBERLESS).map(|number| [format!("n{number}.md"), format!("fjord number{number}")]).collect();
     let notes: Vec<(&str, &str)> = notes.iter().map(|[name, text]| (name.as_str(), text.as_str())).collect();
     rig.add("notes", &rig.folder("notes", &notes)?)?;
-    let failing = Fake::with("m", Manner { numberless: Some("fjord".to_owned()), ..Manner::default() });
-    let stopped = synced_with(&rig, failing)?;
+    let stopped = synced_with(&rig, failing())?;
     let why = stopped.fault.ok_or("a fault")?;
     assert!(
         why.starts_with("meaning: the model gave no vector for more than 100 passages, so none of them is left out"),

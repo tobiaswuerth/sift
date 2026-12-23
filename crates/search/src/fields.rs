@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, HashMap};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use sift_core::fields::FieldValue;
 use sift_core::filter::Filter;
@@ -8,8 +10,10 @@ use sift_index::columns::{ColumnKind, Summary};
 use sift_index::snapshot::Snapshot;
 
 use crate::answer::Scope;
+use crate::nearest::nearest;
 
 const COMMON: usize = 5;
+const MOST_NAMES_SAID: usize = 20;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Field {
@@ -17,6 +21,12 @@ pub struct Field {
     pub kind: String,
     pub common: Vec<String>,
     pub values: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FieldList {
+    pub fields: Vec<Field>,
+    pub more: u64,
 }
 
 fn summed(summaries: &[Summary<'_>]) -> HashMap<String, u64> {
@@ -40,8 +50,12 @@ fn described(name: String, summaries: &[Summary<'_>]) -> Field {
     Field { name, kind: kind.to_owned(), common, values }
 }
 
+fn passages(summaries: &[Summary<'_>]) -> u64 {
+    summaries.iter().map(|summary| u64::from(summary.held)).sum()
+}
+
 #[must_use]
-pub fn fields(snapshot: &Snapshot) -> Vec<Field> {
+pub fn fields(snapshot: &Snapshot, most: usize) -> FieldList {
     let mut found: BTreeMap<String, Vec<Summary<'_>>> = BTreeMap::new();
     for part in snapshot.parts() {
         let columns = part.opened.rows.columns();
@@ -50,7 +64,13 @@ pub fn fields(snapshot: &Snapshot) -> Vec<Field> {
             found.entry(name).or_default().push(summary);
         }
     }
-    found.into_iter().map(|(name, summaries)| described(name, &summaries)).collect()
+    let more = wide(found.len().saturating_sub(most));
+    let mut listed: Vec<(String, Vec<Summary<'_>>)> = found.into_iter().collect();
+    if more > 0 {
+        listed.sort_by_cached_key(|(_, summaries)| Reverse(passages(summaries)));
+        listed.truncate(most);
+    }
+    FieldList { fields: listed.into_iter().map(|(name, summaries)| described(name, &summaries)).collect(), more }
 }
 
 #[must_use]
@@ -70,9 +90,8 @@ pub(crate) fn unknown(scopes: &[Scope], names: &[String]) -> Option<String> {
         return None;
     }
     let known = known_names(scopes);
-    let held: Vec<String> = known.iter().map(|name| folded(name.trim())).collect();
     let mut missing: Vec<String> =
-        names.iter().map(|name| folded(name.trim())).filter(|name| !held.contains(name)).collect();
+        names.iter().map(|name| folded(name.trim())).filter(|name| !known.contains(name)).collect();
     missing.sort_unstable();
     missing.dedup();
     if missing.is_empty() {
@@ -82,23 +101,28 @@ pub(crate) fn unknown(scopes: &[Scope], names: &[String]) -> Option<String> {
         [one] => format!("the field `{one}`"),
         many => format!("the fields {}", quoted(many)),
     };
-    Some(format!("no searched collection holds {what} the fields name; they hold: {}", shown(&known)))
+    Some(format!("no searched collection holds {what} the fields name; {}", shown(&known, &missing)))
 }
 
-pub(crate) fn known(scopes: &[Scope]) -> String {
-    shown(&known_names(scopes))
+pub(crate) fn known(scopes: &[Scope], wanted: &str) -> String {
+    shown(&known_names(scopes), &[wanted.to_owned()])
 }
 
-fn shown(known: &[String]) -> String {
-    if known.is_empty() { "none".to_owned() } else { known.join(", ") }
+fn shown(known: &BTreeSet<String>, wanted: &[String]) -> String {
+    if known.is_empty() {
+        return "they hold: none".to_owned();
+    }
+    if known.len() <= MOST_NAMES_SAID {
+        return format!("they hold: {}", known.iter().map(String::as_str).collect::<Vec<&str>>().join(", "));
+    }
+    let near = nearest(known, wanted, MOST_NAMES_SAID).join(", ");
+    format!("they hold {} fields, the nearest by name: {near}", known.len())
 }
 
-fn known_names(scopes: &[Scope]) -> Vec<String> {
-    let mut known: Vec<String> =
-        scopes.iter().flat_map(|scope| fields(&scope.collection.snapshot())).map(|field| field.name).collect();
-    known.sort_unstable();
-    known.dedup();
-    known
+fn known_names(scopes: &[Scope]) -> BTreeSet<String> {
+    let snapshots: Vec<Arc<Snapshot>> = scopes.iter().map(|scope| scope.collection.snapshot()).collect();
+    let parts = snapshots.iter().flat_map(|snapshot| snapshot.parts());
+    parts.flat_map(|part| part.opened.rows.columns().names()).collect()
 }
 
 fn quoted(names: &[String]) -> String {

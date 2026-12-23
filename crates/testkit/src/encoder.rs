@@ -38,7 +38,6 @@ pub struct Manner {
     pub numberless: Option<String>,
     pub passing: Option<String>,
     pub hollow: Option<String>,
-    pub exacting: bool,
     pub most_rows: Option<u32>,
 }
 
@@ -164,9 +163,6 @@ impl Faking {
         self.widest.fetch_max(wide(rows.len()), Ordering::SeqCst);
         self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
         let given: Vec<Vec<f32>> = rows.iter().map(|ids| self.given(ids)).collect();
-        if self.manner.exacting && given.iter().flatten().all(|value| value.is_nan()) {
-            return Err(self.end(format!("the fake encoder found no number at call {call}")));
-        }
         let mut texts = locked(&self.texts);
         for ids in rows {
             let times = texts.entry(ids.clone()).or_default();
