@@ -109,18 +109,25 @@ mod mail_details;
 
 use std::error::Error;
 use std::io::{self, Read, Write};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_convert::{Allotment, Process};
 use sift_core::hash::checksum;
+use sift_core::time::Clock;
 use sift_proto::message::Message;
 use sift_proto::stream::{receive, send};
+use sift_testkit::clock::Still;
 
 pub(crate) type Tested = Result<(), Box<dyn Error + Send + Sync>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 pub(crate) const ALLOTTED: Allotment = Allotment { memory: 96 << 20, patience: PATIENCE };
+
+pub(crate) fn clock() -> Arc<dyn Clock> {
+    Arc::new(Still::default())
+}
 
 pub(crate) fn server(
     script: impl FnOnce(&mut dyn Read, &mut dyn Write) -> Tested + Send + 'static,
@@ -133,7 +140,7 @@ pub(crate) fn server(
         let mut to = to_client_write;
         script(&mut from, &mut to)
     });
-    let worker = Process::paired(Box::new(from_client_write), Box::new(to_client_read), patience)?;
+    let worker = Process::paired(Box::new(from_client_write), Box::new(to_client_read), patience, clock())?;
     Ok((worker, running))
 }
 
@@ -162,6 +169,10 @@ mod pictures;
 mod pictures_drawn;
 mod pictures_bitmap;
 mod pictures_tiff;
+mod pictures_weighed;
+mod pictures_bounded;
+mod leaving_out;
+mod stopping;
 mod pictures_limits;
 mod pictures_hostile;
 mod pictures_breaking;

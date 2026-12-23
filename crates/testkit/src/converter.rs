@@ -11,6 +11,7 @@ pub use sift_proto::readout::{Body, Readout};
 use sift_convert::{Allotment, ConvertFault, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::Kind;
+use sift_proto::message::SkippedFile;
 
 use crate::latch::Latch;
 
@@ -27,6 +28,7 @@ pub enum Trouble {
     Garbage,
     Gigabyte,
     EndsOnce,
+    Overtaken(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,13 +64,19 @@ impl Converter for FilingConverter {
         self.fake.allotment()
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
-        self.fake.convert(name, bytes)
+    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+        self.fake.convert(name, bytes, skipped)
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert_file(
+        &self,
+        name: &str,
+        file: &Path,
+        size: u64,
+        skipped: &[SkippedFile],
+    ) -> Result<Vec<Readout>, ConvertFault> {
         locked(&self.located).push(FileCall { name: name.to_owned(), path: file.to_path_buf(), size });
-        self.fake.convert(name, Vec::new())
+        self.fake.convert(name, Vec::new(), skipped)
     }
 }
 
@@ -79,6 +87,7 @@ struct FakeState {
     calls: Vec<String>,
     gate: Option<std::sync::Arc<Latch>>,
     scripted: BTreeMap<String, Vec<Readout>>,
+    stops: BTreeMap<String, ConvertFault>,
 }
 
 pub struct ConverterFake {
@@ -116,6 +125,30 @@ pub fn nest(fake: &ConverterFake, name: &str, readouts: Vec<Readout>) {
     kept.scripted.insert(name.to_owned(), readouts);
 }
 
+pub fn stop_on(fake: &ConverterFake, path: &str, fault: ConvertFault) {
+    locked(&fake.kept).stops.insert(path.to_owned(), fault);
+}
+
+pub fn pass(fake: &ConverterFake, path: &str) {
+    locked(&fake.kept).stops.remove(path);
+}
+
+fn gone_through(kept: &FakeState, name: &str, skipped: &[SkippedFile]) -> Option<Result<Vec<Readout>, ConvertFault>> {
+    let read = |readout: &Readout| {
+        if let Some(file) = skipped.iter().find(|file| file.path == readout.name) {
+            return Ok(Readout { fields: Vec::new(), body: Body::Refused(file.reason.clone()), ..readout.clone() });
+        }
+        kept.stops.get(&readout.name).map_or_else(
+            || Ok(readout.clone()),
+            |fault| {
+                let (path, fault) = (readout.name.clone(), Box::new(fault.clone()));
+                Err(ConvertFault::Inside { path, others: skipped.len(), fault })
+            },
+        )
+    };
+    kept.scripted.get(name).map(|readouts| readouts.iter().map(read).collect())
+}
+
 fn spoken(bytes: &[u8]) -> Vec<Readout> {
     let text = String::from_utf8_lossy(bytes).into_owned();
     Readout::whole(vec![Piece { kind: Kind::Paragraph, text, place: None, marked: false }])
@@ -131,6 +164,7 @@ impl ConverterFake {
             calls: Vec::new(),
             gate: None,
             scripted: BTreeMap::new(),
+            stops: BTreeMap::new(),
         };
         Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
     }
@@ -166,6 +200,21 @@ impl ConverterFake {
     }
 }
 
+fn fault_of(trouble: Trouble, patience: Duration) -> ConvertFault {
+    let told = match trouble {
+        Trouble::Overtaken(_) => return ConvertFault::Untaken("the convert worker ended on another file".to_owned()),
+        Trouble::Fails(reason) => return ConvertFault::Refused(reason),
+        Trouble::Missing => return ConvertFault::Unreachable("the convert worker could not be reached".to_owned()),
+        Trouble::Hangs => return ConvertFault::Late(patience),
+        Trouble::Garbage => "a message arrived damaged: the bytes end early or hold a value out of range",
+        Trouble::Gigabyte => "a message larger than 256 MiB was announced",
+        Trouble::None | Trouble::Dies | Trouble::EndsOnce => {
+            "the convert worker ended without an answer: run it by hand to see why"
+        }
+    };
+    ConvertFault::Ended(told.to_owned())
+}
+
 impl Converter for ConverterFake {
     fn kind(&self, name: &str) -> Option<ConverterKind> {
         let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
@@ -176,40 +225,34 @@ impl Converter for ConverterFake {
         locked(&self.kept).allotment
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
-        let (trouble, gate) = {
+    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+        let (trouble, gate, calls) = {
             let mut kept = locked(&self.kept);
             kept.calls.push(name.to_owned());
-            (kept.trouble.clone(), kept.gate.clone())
+            (kept.trouble.clone(), kept.gate.clone(), kept.calls.len())
         };
         if let Some(gate) = gate {
             self.entered.release();
             gate.closed_after(HANG);
         }
-        match trouble {
-            Trouble::None => {
-                let scripted = locked(&self.kept).scripted.get(name).cloned();
-                Ok(scripted.unwrap_or_else(|| spoken(&bytes)))
-            }
-            Trouble::Fails(reason) => Err(ConvertFault::Refused(reason)),
-            Trouble::Hangs => Err(ConvertFault::Late(self.allotment().patience)),
-            Trouble::Missing => Err(ConvertFault::Unreachable("the convert worker could not be reached".to_owned())),
-            Trouble::Dies => Err(ConvertFault::Ended(
-                "the convert worker ended without an answer: run it by hand to see why".to_owned(),
-            )),
-            Trouble::Garbage => Err(ConvertFault::Ended(
-                "a message arrived damaged: the bytes end early or hold a value out of range".to_owned(),
-            )),
-            Trouble::Gigabyte => Err(ConvertFault::Ended("a message larger than 256 MiB was announced".to_owned())),
-            Trouble::EndsOnce => {
-                if self.once.swap(true, Ordering::SeqCst) {
-                    Ok(spoken(&bytes))
-                } else {
-                    Err(ConvertFault::Ended(
-                        "the convert worker ended without an answer: run it by hand to see why".to_owned(),
-                    ))
-                }
-            }
+        let spoken = || Ok(spoken(&bytes));
+        let healed = match &trouble {
+            Trouble::Overtaken(most) => calls > *most,
+            Trouble::EndsOnce => self.once.swap(true, Ordering::SeqCst),
+            Trouble::None
+            | Trouble::Fails(_)
+            | Trouble::Hangs
+            | Trouble::Dies
+            | Trouble::Missing
+            | Trouble::Garbage
+            | Trouble::Gigabyte => false,
+        };
+        if healed {
+            return spoken();
         }
+        if trouble == Trouble::None {
+            return gone_through(&locked(&self.kept), name, skipped).unwrap_or_else(spoken);
+        }
+        Err(fault_of(trouble, self.allotment().patience))
     }
 }

@@ -235,7 +235,8 @@ fn enclosure(number: usize, part: &MessagePart<'_>, wanted: &EnclosureRules<'_>,
         return Enclosure { name, held: Enclosed::Unread };
     }
     let bytes = part.decoded().into_owned();
-    let shown = part.content_id().is_some_and(|id| wanted.shown.names(id));
+    let attached = part.content_disposition().is_some_and(|disposition| disposition.is_attachment());
+    let shown = !attached && part.content_id().is_some_and(|id| wanted.shown.names(id));
     Enclosure { name, held: if shown { large_or_unread(bytes) } else { Enclosed::Bytes(bytes) } }
 }
 

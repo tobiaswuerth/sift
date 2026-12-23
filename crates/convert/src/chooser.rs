@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::hash::checksum;
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::Readout;
 
 use crate::fault::ConvertFault;
@@ -50,12 +51,18 @@ impl Converter for Chooser {
         self.inner.allotment()
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
-        self.inner.convert(name, bytes).map(|readouts| self.chosen(readouts))
+    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+        self.inner.convert(name, bytes, skipped).map(|readouts| self.chosen(readouts))
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
-        self.inner.convert_file(name, file, size).map(|readouts| self.chosen(readouts))
+    fn convert_file(
+        &self,
+        name: &str,
+        file: &Path,
+        size: u64,
+        skipped: &[SkippedFile],
+    ) -> Result<Vec<Readout>, ConvertFault> {
+        self.inner.convert_file(name, file, size, skipped).map(|readouts| self.chosen(readouts))
     }
 
     fn broken(&self) -> Option<ConvertFault> {

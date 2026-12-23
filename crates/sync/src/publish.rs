@@ -16,7 +16,7 @@ use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
 use crate::claims::{Claimed, Mishap};
-use crate::run::{Run, file_of};
+use crate::run::{Run, file_of, of_record};
 use crate::standing::{Settled, settled};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,7 +108,7 @@ impl<'a> Publishing<'a> {
         let mut entries = std::mem::take(&mut done.entries);
         if round == Round::Final {
             for file in std::mem::take(&mut done.finals) {
-                let Settled { file, refused } = settled(run, file);
+                let Settled { file, refused } = settled(run, file, None);
                 entries.push(file);
                 entries.extend(refused);
             }
@@ -141,7 +141,9 @@ impl<'a> Publishing<'a> {
             match (was, entry.state.content()) {
                 (None, Some(_)) => changes.added = changes.added.saturating_add(1),
                 (Some(was), Some(content)) if was != content => changes.changed = changes.changed.saturating_add(1),
-                (Some(_), None) if entry.state == State::Gone => changes.removed = changes.removed.saturating_add(1),
+                (Some(_), None) if entry.state == State::Gone || of_record(entry) => {
+                    changes.removed = changes.removed.saturating_add(1);
+                }
                 _ => {}
             }
         }

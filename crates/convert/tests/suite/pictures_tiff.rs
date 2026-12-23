@@ -177,11 +177,15 @@ fn a_tiff_whose_pages_run_in_a_ring_or_out_of_the_file_ends_there() -> Tested<()
 
 #[test]
 fn a_tiff_is_read_up_to_the_pages_a_file_may_have() -> Tested<()> {
-    let pages = |count: usize| -> Tested<Vec<u8>> {
-        let pages: Tested<Vec<TiffPage>> = (0..count).map(|_| gray_page(1, 1, Vec::new())).collect();
-        tiff_of(&pages?)
+    let file = |pages: usize, copies: usize| -> Tested<Vec<u8>> {
+        let shown = (0..pages).map(|_| gray_page(1, 1, Vec::new()));
+        let small = (0..copies).map(|_| gray_page(1, 1, vec![tag(254, REDUCED)]));
+        tiff_of(&shown.chain(small).collect::<Tested<Vec<TiffPage>>>()?)
     };
-    assert_eq!(seen("a.tif", pages(20_000)?)?, vec![without_text("", 20_000)]);
-    assert_eq!(told(pages(20_001)?).as_deref(), Some("holds more than 20,000 pages: split it"));
+    let refusal = Some("holds more than 20,000 pages: split it");
+    assert_eq!(seen("a.tif", file(20_000, 0)?)?, vec![without_text("", 20_000)]);
+    assert_eq!(told(file(20_001, 0)?).as_deref(), refusal);
+    assert_eq!(seen("a.tif", file(1, 19_999)?)?, vec![without_text("", 1)]);
+    assert_eq!(told(file(1, 20_000)?).as_deref(), refusal);
     Ok(())
 }

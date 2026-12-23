@@ -60,14 +60,21 @@ proved and builds it anew in the model worker on TensorRT.
 
 A file that holds others (an archive, a message with attachments) is answered by the worker as a list of
 documents: the file itself first, then each one inside with its name, its fields and its text, or the reason it
-could not be read; one that cannot be read does not fail the others. The sync gives each the address
+could not be read; one that cannot be read does not fail the others, and reading its address gives its reason. The sync gives each the address
 `collection/path#name`, as it does for the records of a JSON Lines file, converts a changed file once and removes
 the documents that left it.
+
+That holds also where a file inside ends the convert worker or outlasts it. The worker says which file inside it
+begins and when it is back in the one that holds it. Each file inside has the seconds one file may take
+(`seconds_a_file`), and the file as a whole ten times as many. If the worker stops inside, the whole file is read
+again at once with the file it was at left out and told with its reason, so that everything beside it is found. At
+most 8 files are left out of one file this way; if a ninth stops the worker, the whole file is refused with that
+reason. When the limit that stopped one of them is raised, the next sync reads the file again.
 
 Every sync tells what could not be read, not only the first one, until the file changes or goes. A failure that lies
 in the file (a format, a line or a document inside that cannot be read, a name held twice) is a row of the catalog, so
 telling it again reads nothing: the file's own row, or for what a file holds one row at the address `path#`, which
-names the first refusal and counts them. A refusal because another document has the address can heal while the file
+names the first refusal and counts them, beside a row with its own reason for each document inside. A refusal because another document has the address can heal while the file
 stays the same, so the next sync reads the file again. What sift finds is what a file held when it was last read: a
 file that was read and refused, alone or inside another, loses its earlier text; one that could not be opened or read
 to its end keeps it, and its failure says so.
@@ -87,8 +94,10 @@ whose pages cannot be loaded is read without them: a note names the pages and th
 
 A picture that a mail shows inside its text is a document of its own from 200 pixels on each side, as its header
 says; a smaller one, mostly a logo, a line or a dot that counts readers, stays a name in the mail's list of
-attachments and costs the reading model no page. Shown is what the mail's web page names by its content id, and what
-Outlook marks as drawn in the body or as hidden from the list. An attached picture is a document whatever its size.
+attachments and costs the reading model no page. Shown is what the mail's web page names by its content id and the
+mail does not call an attachment; a picture it calls one, by its disposition or, in Outlook, by saying that it is not
+hidden from the list, is a document whatever its size and whatever the page names. Outlook's marks for a picture that
+is hidden from the list or drawn in the body say that it is shown. A content id is compared with its host in any case.
 
 Text is read in the set the file states. The sets of the web standard are read (UTF-8 and UTF-16, the ISO 8859,
 Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean), and the DOS pages 437 and 850. Not
@@ -164,9 +173,13 @@ than 384 MiB:
 What is not read is refused by its name, with the advice to save the picture as PNG: a TIFF with a palette, of the
 Group 3 fax, with a JPEG stored in the old way, with its colours apart or in fractions; a JPEG of 12 bits, without
 loss, in layers or packed by arithmetic. Pictures of the HEIC family are not read. A page of a TIFF that cannot be read
-is named beside those that can. The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module,
-are given these bounds before they start, and may use the wide instructions a processor says it has; bitmaps are read
-by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
+is named beside those that can. A TIFF is refused before its pages are read when it has more than 20,000 of them,
+copies and masks counted, or describes them with more than 67,108,864 numbers. What a header does not say is bounded
+before it is unpacked too: the tiles of a TIFF count with what reaches beyond the picture, its strips or tiles may hold
+no more packed data than 384 MiB together, and one of them no JPEG larger than itself, the tables they share counted
+with it; a WebP frame lies within its canvas, a JPEG has one frame, and the colour profile of a PNG is not unpacked.
+The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module, are given these bounds before
+they start, and may use the wide instructions a processor says it has; bitmaps are read by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
 its 512. A decoder that breaks on a file ends the reading of that file or page alone: the files beside it in an archive
 and the pages beside it in a TIFF are read.
 

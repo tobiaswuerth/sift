@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use sift_convert::ConvertFault;
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
@@ -15,8 +14,6 @@ use sift_index::wording::{Weighted, Wording};
 use sift_store::manifest::Conversion;
 
 pub use sift_core::formats::{Format, format};
-
-const MOST_TRIES: usize = 2;
 
 #[must_use]
 pub fn drafted(hash: ContentHash, converted: Converted, fields: &[FieldValue], policy: Policy) -> Derived {
@@ -41,18 +38,6 @@ pub fn drafted_as(
 
 pub(crate) fn native_text(format: Format, text: &str) -> Converted {
     if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
-}
-
-pub(crate) fn retried<T>(ask: impl Fn() -> Result<T, ConvertFault>) -> Result<T, ConvertFault> {
-    let mut last = ConvertFault::Ended(String::new());
-    for _ in 1..=MOST_TRIES {
-        match ask() {
-            Ok(read) => return Ok(read),
-            Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
-            Err(fault) => last = fault,
-        }
-    }
-    Err(last)
 }
 
 fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Policy) -> Cut {

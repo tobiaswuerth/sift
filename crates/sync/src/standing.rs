@@ -1,6 +1,8 @@
-use sift_store::catalog::{Entry, Position, Stamp, State};
+use sift_store::catalog::{Entry, Position, Stamp, State, Trial};
 
 use crate::run::{RECORD, Run, checked, file_of, located};
+use crate::trials::raised;
+use crate::work::FetchKind;
 
 const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
 const STAYS: &str = "; what an earlier sync read of it is still found";
@@ -49,7 +51,7 @@ fn within(run: &Run, path: &str) -> Unchanged {
     walk_inside(run, path, &mut |seen| {
         found.documents = found.documents.saturating_add(u64::from(seen.entry.state.content().is_some()));
         if let State::Failed { reason, .. } = seen.entry.state {
-            found.refused = Some(reason);
+            found.refused.get_or_insert(reason);
         }
         true
     });
@@ -72,7 +74,7 @@ pub(crate) struct Settled {
     pub(crate) refused: Option<Entry>,
 }
 
-pub(crate) fn settled(run: &Run, file: Entry) -> Settled {
+pub(crate) fn settled(run: &Run, file: Entry, trial: Option<Trial>) -> Settled {
     let Some(lacking) = run.gaps.take(&file.path) else { return Settled { file, refused: None } };
     let path = inside(&file.path);
     if let Some(known) = located(run, &path) {
@@ -82,7 +84,7 @@ pub(crate) fn settled(run: &Run, file: Entry) -> Settled {
     let Stamp { size, changed } = RECORD;
     Settled {
         file,
-        refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told(), trial: None } }),
+        refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told(), trial } }),
     }
 }
 
@@ -90,6 +92,14 @@ fn unsettled(file: Entry) -> Entry {
     let Stamp { size, changed } = UNSETTLED;
     let content = file.state.content().copied();
     Entry { state: State::Held { size, changed, content }, ..file }
+}
+
+pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
+    if target.kind().is_none_or(|kind| !kind.nests) {
+        return true;
+    }
+    let refused = located(run, &inside(path)).map(|known| known.entry.state);
+    !matches!(refused, Some(State::Failed { trial: Some(trial), .. }) if raised(&trial, target))
 }
 
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {

@@ -47,8 +47,10 @@ fn a_fake_worker_refuses_convert_and_blocks_messages() -> Tested {
     let mut stream = TcpStream::connect(&served.address)?;
     asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
     let call = Ticket { id: 5, urgent: false, budget_ms: 1000 };
-    let converted =
-        asked(&mut stream, &Message::Convert { call, name: "a.log".to_owned(), sent: Sent::Bytes(Vec::new()) })?;
+    let converted = asked(
+        &mut stream,
+        &Message::Convert { call, name: "a.log".to_owned(), sent: Sent::Bytes(Vec::new()), skipped: Vec::new() },
+    )?;
     assert!(
         matches!(converted, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),
         "{converted:?}"

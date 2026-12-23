@@ -2,7 +2,7 @@ use std::iter::once;
 
 use sift_proto::readout::Readout;
 
-use crate::mail_build::{attached, eml, headed, paragraph, read_mail, read_outlook, standard, unnamed};
+use crate::mail_build::{attached, eml, headed, inlined, paragraph, read_mail, read_outlook, standard, unnamed};
 use crate::mail_parts::item;
 use crate::msg_build::{BODY_HTML, Fixed, Msg, PART_HEADER, TOP_HEADER, attachment_at, number, standard_msg, texts};
 use crate::office::{Tested, joined};
@@ -42,16 +42,47 @@ fn showing(named: &str) -> String {
 }
 
 fn shown(named: &str, bytes: &[u8]) -> Tested<Vec<Readout>> {
-    read_mail(paged(&showing(named), &[identified(LOGO, &attached("logo.png", "image/png", bytes))]))
+    read_mail(paged(&showing(named), &[identified(LOGO, &inlined("logo.png", "image/png", bytes))]))
 }
 
 #[test]
 fn a_small_picture_in_the_text_of_a_mail_is_a_line_of_its_list_and_an_attached_one_a_document() -> Tested<()> {
     let small = unhexed(PNG)?;
-    let logo = identified(LOGO, &attached("logo.png", "image/png", &small));
+    let logo = identified(LOGO, &inlined("logo.png", "image/png", &small));
     let quay = identified("quay@harbor.example", &attached("quay.png", "image/png", &small));
     let read = read_mail(paged(&showing("cid:logo@harbor.example"), &[logo, quay]))?;
     assert_eq!(read, told(&["logo.png", "quay.png"], &["quay.png"]));
+    Ok(())
+}
+
+#[test]
+fn a_picture_its_mail_calls_an_attachment_is_a_document_whatever_the_page_names() -> Tested<()> {
+    let small = unhexed(PNG)?;
+    let page = showing("cid:logo@harbor.example");
+    let read = |part: String| read_mail(paged(&page, &[identified(LOGO, &part)]));
+    let (shown, whole) = (told(&["logo.png"], &[]), told(&["logo.png"], &["logo.png"]));
+    let called = |disposition: &str| inlined("logo.png", "image/png", &small).replace("inline", disposition);
+    assert_eq!(read(attached("logo.png", "image/png", &small))?, whole);
+    assert_eq!(read(called("ATTACHMENT"))?, whole);
+    assert_eq!(read(called("inline"))?, shown);
+    let line = "Content-Disposition: inline; filename=\"logo.png\"\r\n";
+    assert_eq!(read(called("inline").replace(line, ""))?, shown);
+    Ok(())
+}
+
+#[test]
+fn the_host_of_a_content_id_is_compared_without_its_case_and_what_stands_before_it_with_it() -> Tested<()> {
+    let part = inlined("logo.png", "image/png", &picture(1, 1)?);
+    let count = |header: &str, page: &str| -> Tested<usize> {
+        Ok(read_mail(paged(&showing(&format!("cid:{page}")), &[identified(header, &part)]))?.len())
+    };
+    assert_eq!(count("Case@x.example", "Case@X.example")?, 1);
+    assert_eq!(count("Case@X.EXAMPLE", "Case@x.example")?, 1);
+    assert_eq!(count("a@B@X.example", "a@B@x.example")?, 1);
+    assert_eq!(count("a@B@x.example", "a@b@x.example")?, 2);
+    assert_eq!(count("case@x.example", "Case@x.example")?, 2);
+    assert_eq!(count("Image001", "Image001")?, 1);
+    assert_eq!(count("Image001", "image001")?, 2);
     Ok(())
 }
 
@@ -82,7 +113,7 @@ fn of_a_page_that_names_pictures_without_end_the_first_16384_names_are_heard() -
     for (before, documents) in [(16_383, &[][..]), (16_384, &["logo.png"])] {
         let others = joined(0..before, |number| format!("<img src=\"cid:{number}\">"));
         let page = format!("<p>Ferries leave at dawn.</p>{others}<img src=\"cid:{LOGO}\">");
-        let read = read_mail(paged(&page, &[identified(LOGO, &attached("logo.png", "image/png", &small))]))?;
+        let read = read_mail(paged(&page, &[identified(LOGO, &inlined("logo.png", "image/png", &small))]))?;
         assert_eq!(read, told(&["logo.png"], documents), "{before}");
     }
     Ok(())
@@ -92,19 +123,32 @@ fn of_a_page_that_names_pictures_without_end_the_first_16384_names_are_heard() -
 fn a_page_names_a_picture_in_every_form_an_address_may_take() -> Tested<()> {
     let small = picture(1, 1)?;
     let named = |page: &str| -> Tested<bool> {
-        let read = read_mail(paged(page, &[identified(LOGO, &attached("logo.png", "image/png", &small))]))?;
+        let read = read_mail(paged(page, &[identified(LOGO, &inlined("logo.png", "image/png", &small))]))?;
         Ok(read.len() == 1)
     };
-    for address in ["cid:logo@harbor.example", "cid:logo%40harbor.example", "CID:logo%40harbor%2Eexample"] {
+    for address in [
+        "cid:logo@harbor.example",
+        "cid:logo%40harbor.example",
+        "CID:logo%40harbor%2Eexample",
+        "cid:logo@Harbor.Example",
+        "cid:logo%40HARBOR.example",
+    ] {
         assert!(named(&format!("<img src=\"{address}\">"))?, "{address}");
         assert!(named(&format!("<img src='{address}'>"))?, "{address}");
         assert!(named(&format!("<img src={address}>"))?, "{address}");
         assert!(named(&format!("<img src={address} width=1>"))?, "{address}");
         assert!(named(&format!("<p style=\"background: url({address})\">a</p>"))?, "{address}");
     }
-    for other in
-        ["cid:logo@harbor.example.org", "cid:logo", "logo@harbor.example", "acid:", "cid:", "cid:%4", "cid:%zz"]
-    {
+    for other in [
+        "cid:logo@harbor.example.org",
+        "cid:Logo@harbor.example",
+        "cid:logo",
+        "logo@harbor.example",
+        "acid:",
+        "cid:",
+        "cid:%4",
+        "cid:%zz",
+    ] {
         assert!(!named(&format!("<img src=\"{other}\">"))?, "{other}");
     }
     Ok(())
@@ -150,6 +194,9 @@ fn an_outlook_message_tells_by_its_page_or_by_a_mark_which_pictures_it_shows() -
     assert_eq!(of("", &[hidden(1)], &small)?, listed);
     assert_eq!(of(other, &[number(FLAGS, 3), hidden(0)], &small)?, read);
     assert_eq!(of("", &[], &small)?, read);
+    assert_eq!(of(LOGO, &[hidden(0)], &small)?, read);
+    assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(0)], &small)?, read);
+    assert_eq!(of("logo@HARBOR.example", &[], &small)?, listed);
     assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(1)], &large)?, read);
     Ok(())
 }

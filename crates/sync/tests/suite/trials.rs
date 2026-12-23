@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::Allotment;
-use sift_store::catalog::{Exhausted, State, Trial};
+use sift_store::catalog::{State, Trial};
 use sift_store::manifest::Conversion;
 use sift_testkit::converter::{ConverterFake, Trouble, allot, change, nest};
 use sift_testkit::kit::Kit;
@@ -139,15 +139,15 @@ fn what_a_file_holds_is_read_once_the_cap_it_failed_at_is_raised() -> Tested {
 fn a_failed_row_says_which_converter_and_which_limit_it_failed_under() -> Tested {
     let converter = Conversion { name: "alpha".to_owned(), version: 1 };
     let cases = [
-        (Trouble::Dies, Some(Exhausted::Memory { bytes: MEMORY })),
-        (Trouble::Hangs, Some(Exhausted::Patience { millis: 30_000 })),
-        (Trouble::Fails("this file was refused".to_owned()), None),
+        (Trouble::Dies, Some(MEMORY), None),
+        (Trouble::Hangs, None, Some(30_000)),
+        (Trouble::Fails("this file was refused".to_owned()), None, None),
     ];
-    for (trouble, exhausted) in cases {
+    for (trouble, memory, millis) in cases {
         let (_, kit) = failing(trouble.clone())?;
         let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), "bad.aa")?.ok_or("a row")?;
         let State::Failed { trial, .. } = entry.state else { return Err("a failed row".into()) };
-        assert_eq!(trial, Some(Trial { converter: converter.clone(), exhausted }), "{trouble:?}");
+        assert_eq!(trial, Some(Trial { converter: converter.clone(), memory, millis }), "{trouble:?}");
     }
     Ok(())
 }

@@ -164,7 +164,7 @@ fn raw(reader: &mut Reader<'_>) -> Result<Vec<u8>, Damaged> {
     Ok(bytes.to_vec())
 }
 
-fn short(reader: &mut Reader<'_>) -> Result<String, Damaged> {
+pub(crate) fn short(reader: &mut Reader<'_>) -> Result<String, Damaged> {
     let text = reader.text()?;
     if wide(text.len()) > MOST_READ_NAME {
         return Err(Damaged);

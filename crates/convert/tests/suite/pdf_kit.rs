@@ -211,7 +211,12 @@ pub(crate) fn readout(name: &str, fields: Vec<FieldValue>, blocks: Vec<Piece>) -
 }
 
 pub(crate) fn asked(id: u64, name: &str, sent: Sent) -> Message {
-    Message::Convert { call: Ticket { id, urgent: false, budget_ms: 0 }, name: name.to_owned(), sent }
+    Message::Convert {
+        call: Ticket { id, urgent: false, budget_ms: 0 },
+        name: name.to_owned(),
+        sent,
+        skipped: Vec::new(),
+    }
 }
 
 pub(crate) fn told_back(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<Message>> {
@@ -235,6 +240,7 @@ pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<
         match message {
             Message::Readouts { readouts, .. } => found.push(Ok(readouts)),
             Message::Failed { reason, .. } => found.push(Err(reason)),
+            Message::Reading { .. } => {}
             other @ (Message::Hello { .. }
             | Message::Ready(_)
             | Message::Encode { .. }

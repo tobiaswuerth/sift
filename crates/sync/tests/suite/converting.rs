@@ -102,9 +102,12 @@ fn a_converter_that_hangs_dies_answers_garbage_or_a_gigabyte_ends_the_worker_twi
             Trouble::Hangs => "the convert worker did not answer within 30 s: it is ended",
             Trouble::Dies => "the convert worker ended without an answer: run it by hand to see why",
             Trouble::Garbage => "a message arrived damaged: the bytes end early or hold a value out of range",
-            Trouble::Gigabyte | Trouble::None | Trouble::Missing | Trouble::Fails(_) | Trouble::EndsOnce => {
-                "a message larger than 256 MiB was announced"
-            }
+            Trouble::Gigabyte
+            | Trouble::None
+            | Trouble::Missing
+            | Trouble::Fails(_)
+            | Trouble::EndsOnce
+            | Trouble::Overtaken(_) => "a message larger than 256 MiB was announced",
         };
         assert_eq!(failed.reason, wanted, "{trouble:?}");
         assert_eq!(fake.calls(), ["bad.aa", "bad.aa"], "{trouble:?}");

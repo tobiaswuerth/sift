@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::Readout;
 
 use crate::fault::ConvertFault;
@@ -33,9 +34,9 @@ pub struct Converters {
 impl Converters {
     #[must_use]
     pub fn spawned(program: &Path, clock: Arc<dyn Clock>, patience: Duration, memory: u64) -> Arc<Self> {
-        let path = program.to_path_buf();
+        let (path, timer) = (program.to_path_buf(), Arc::clone(&clock));
         let open = move || {
-            let worker = Process::start(&path, patience, Some(memory))?;
+            let worker = Process::start(&path, patience, Some(memory), Arc::clone(&timer))?;
             let held: Arc<dyn Converter> = Arc::new(worker);
             Ok(held)
         };
@@ -111,11 +112,17 @@ impl Converter for Converters {
         self.allotment
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
-        self.passed(|worker| worker.convert(name, bytes))
+    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
+        self.passed(|worker| worker.convert(name, bytes, skipped))
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
-        self.passed(|worker| worker.convert_file(name, file, size))
+    fn convert_file(
+        &self,
+        name: &str,
+        file: &Path,
+        size: u64,
+        skipped: &[SkippedFile],
+    ) -> Result<Vec<Readout>, ConvertFault> {
+        self.passed(|worker| worker.convert_file(name, file, size, skipped))
     }
 }

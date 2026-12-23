@@ -42,6 +42,7 @@ pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_C
 pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;
+pub use crate::nested::Tour;
 pub use crate::pdf::PdfLibrary;
 pub use crate::role::{Allotment, Converter, ConverterKind};
 pub use crate::worker::{ANSWER_QUEUE, Process};

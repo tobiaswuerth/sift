@@ -13,6 +13,9 @@ use crate::rig::{
 };
 
 const COMMENT_BYTES: usize = 60_000_000;
+const ATTACHED_COMMENT_BYTES: usize = 26 << 20;
+const HEAD: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"cut\"\r\n\r\n";
 const LETTER: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
 Content-Type: multipart/mixed; boundary=\"cut\"\r\n\r\n--cut\r\nContent-Type: text/plain\r\n\r\n\
 the letter mentions granite\r\n--cut\r\nContent-Type: text/html\r\n\
@@ -95,6 +98,39 @@ fn a_memory_cap_changed_while_the_engine_runs_is_taken_up_by_the_next_call() -> 
     rig.configure(|config| config.tuning.convert_memory = 512 << 20)?;
     fs::write(folder.join("again.html"), commented("cedar"))?;
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (2, 0, 0));
+    Ok(())
+}
+
+#[test]
+fn an_attachment_that_breaks_the_memory_cap_is_left_out_alone_until_the_cap_is_raised() -> Tested {
+    let rig = Rig::new()?;
+    let part = |name: &str, kind: &str, body: &str| {
+        let disposition = format!("Content-Disposition: attachment; filename=\"{name}\"");
+        format!("--cut\r\nContent-Type: {kind}\r\n{disposition}\r\n\r\n{body}\r\n")
+    };
+    let large = format!("<p>marble</p><!-- {} -->", "x".repeat(ATTACHED_COMMENT_BYTES));
+    let parts = [
+        part("first.txt", "text/plain", "basalt"),
+        part("large.html", "text/html", &large),
+        part("last.txt", "text/plain", "quartz"),
+    ];
+    let letter = format!("{HEAD}--cut\r\nContent-Type: text/plain\r\n\r\ngranite\r\n{}--cut--\r\n", parts.concat());
+    let folder = rig.folder("notes", &[("letter.eml", letter.as_str())])?;
+    rig.add("notes", &folder)?;
+    rig.configure(|config| config.tuning.convert_memory = 64 << 20)?;
+    let engine = converting(&rig)?;
+    let first = sync(&engine, &[], Wait::Words)?;
+    assert_eq!(counted(&first)?, (3, 0, 1), "{first:?}");
+    let found = |word: &str| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let answer = answered(&engine, &searching(&[word], &[], 1_000))?;
+        Ok(places(&answer).into_iter().map(str::to_owned).collect())
+    };
+    assert_eq!(found("quartz")?, ["notes/letter.eml#last.txt:1-1"]);
+    assert_eq!(found("marble")?, Vec::<String>::new());
+    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (0, 0, 1));
+    rig.configure(|config| config.tuning.convert_memory = 512 << 20)?;
+    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
+    assert_eq!(found("marble")?, ["notes/letter.eml#large.html:1-1"]);
     Ok(())
 }
 
