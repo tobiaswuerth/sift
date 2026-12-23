@@ -31,7 +31,7 @@ at commit c29e26e.
 
 | Change | Before | Design, as built | Done when |
 |---|---|---|---|
-| Merges during a sync, and streaming | Segments were born with 32,768 rows and merged only after the whole sync: about 4,100 segments at 135 million passages. A merge built its files in memory, so a segment of a million rows was final | Merges are a stage of the sync, two at once at most, and run again after it; a merge reads and writes in steps of 8,192 rows and term by term; a segment is final at 2^24 live rows [P]. While a sync encodes, the encoding takes segments up to sixteen segments' worth of rows at a time, and the rest merge while they wait (#436) | A merge's memory does not grow with the segment; a search never meets more than 64 segments [P] |
+| Merges during a sync, and streaming | Segments were born with 32,768 rows and merged only after the whole sync: about 4,100 segments at 135 million passages. A merge built its files in memory, so a segment of a million rows was final | Merges are a stage of the sync and run again after it: two at once, and beyond 32 live segments one more for every eight, up to six or a quarter of the threads; a merge reads and writes in steps of 8,192 rows and term by term; a segment is final at 2^24 live rows [P]. While a sync encodes, the encoding takes segments up to sixteen segments' worth of rows at a time, and the rest merge while they wait (#436) | A merge's memory does not grow with the segment; a search never meets more than 64 segments [P] |
 | The catalog read by pages | Feared from the first design; the code already read by pages | Catalog files are sorted in blocks with a filter per file; a snapshot keeps the block index only and takes over the files a publish did not change. What still grows with the documents: 16 bytes per path a sync has listed | Opening and publishing cost the same at 10^5 and 10^8 documents |
 | Row tables and dictionaries read by range | Opening a segment loaded its whole row table (20 bytes a row) and dictionary (113-427 bytes a passage [M 8]) into memory: tens of GB at 10^8 passages | A sparse index in memory (the content of every 128th row, the first term of each block of about 4 KiB), the rest read by range, as search engines hold their term dictionaries | Memory per 10^8 passages under 4 GB [P] besides the cache |
 | No change empties a store (R9) | A store derived under other rules is opened empty; a store of another model is refused | Each segment names the rules of its rows; while older ones remain, a sync derives every content into new segments and marks the older copy dead in the same manifest; a passage's key is stored beside its row, so that an equal passage takes its sign bits and code from the older segment. Not built and not planned (the owner, 2026-12-22): another model beside the serving one. A store of another model is refused, and the collection is added anew; a collection's dimensions are set when it is added (#213) | A change of rules on a sample encodes under 10% of the passages again; searches answer throughout |
@@ -60,7 +60,8 @@ model is trained to allow [2205.13147].
 A damaged file costs its segment only, the answer says so in `partial`, and the next sync derives the segment
 again ([store.md](store.md)). A merge checks free space before it writes, since it writes before it deletes: it
 starts only when the free bytes exceed the segment files it rewrites plus a tenth, and otherwise waits with both
-numbers in the report.
+numbers in the report. Merges that run at once need the space of all of them: one that lacks only that waits until
+another has ended, and is not reported.
 
 ## 3. Sizes
 

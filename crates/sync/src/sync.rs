@@ -8,7 +8,7 @@ use sift_core::num::wide;
 use sift_core::time::{Deadline, Moment};
 use sift_index::collection::{Collection, retried};
 use sift_sched::chain::{Chain, dry};
-use sift_sched::pool::{Alongside, Pool, alongside};
+use sift_sched::pool::{Alongside, Pool, alongside, threads};
 use sift_store::failure::Failure;
 
 use crate::attach::{attach, forget_withheld, name_withheld};
@@ -55,7 +55,8 @@ pub fn watched(
 fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let (pool, collection) = (errand.pool, errand.collection);
     let started = collection.clock().now();
-    let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
+    let (source, collected) = (Arc::clone(&errand.source), Arc::clone(collection));
+    let run = Arc::new(Run::new(source, collected, errand.plan.clone(), threads(pool)));
     let enlisted = Enlisted::with(pool, stages(&run));
     let chain = Arc::clone(&enlisted.chain);
     if run.encoding.as_ref().is_some_and(|pass| pass.arm(Duration::ZERO).is_some()) {

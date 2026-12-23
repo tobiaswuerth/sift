@@ -54,6 +54,7 @@ crate::pool::broke fn broke (payload : & (dyn std :: any :: Any + Send)) -> Lost
 crate::pool::cores fn cores () -> usize
 crate::pool::detach fn detach (name : String , work : Task) -> std :: io :: Result < () >
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
+crate::pool::threads const fn threads (pool : & Pool) -> usize
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
 crate::signal::MOST_SPARE const usize
 crate::signal::Naps struct

@@ -19,7 +19,7 @@ use sift_sync::promise::at_hand;
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::kit::Kit;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, Spaced};
 use sift_testkit::tree::Tree;
 
 use crate::support::plan;
@@ -36,6 +36,7 @@ pub(crate) struct Named {
 
 pub(crate) struct Published {
     inner: Arc<Memory>,
+    files: &'static str,
     collection: OnceLock<Weak<Collection>>,
     pub(crate) named: Mutex<Named>,
     syncing: ThreadId,
@@ -95,13 +96,13 @@ fn note(named: &mut Named, held: &[Segment], manifest: &Manifest) {
 
 impl Space for Published {
     fn free(&self, folder: &Path) -> Result<u64, Failure> {
-        self.inner.free(folder)
+        Spaced { inner: Arc::clone(&self.inner) }.free(folder)
     }
 }
 
 impl Files for Published {
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        let joining = path.to_string_lossy().contains(".vec-") && std::thread::current().id() != self.syncing;
+        let joining = path.to_string_lossy().contains(self.files) && std::thread::current().id() != self.syncing;
         if joining {
             self.begun.fetch_add(1, Ordering::SeqCst);
             wait(self, || !self.stalled.load(Ordering::SeqCst));
@@ -150,10 +151,15 @@ pub(crate) struct Observed {
 
 impl Observed {
     pub(crate) fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::watching(".vec-")
+    }
+
+    pub(crate) fn watching(stalling: &'static str) -> Result<Self, Box<dyn std::error::Error>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files = Arc::new(Memory::from(Arc::clone(&clock)));
         let published = Arc::new(Published {
             inner: Arc::clone(&files),
+            files: stalling,
             collection: OnceLock::new(),
             named: Mutex::default(),
             syncing: std::thread::current().id(),

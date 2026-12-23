@@ -172,4 +172,4 @@ impl Drop for Rig {
     }
 }
 
-const WIDTH: u32 = 8;
+pub(crate) const WIDTH: u32 = 8;

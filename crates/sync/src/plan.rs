@@ -19,11 +19,14 @@ pub struct Plan {
     pub dimensions: Option<u32>,
 }
 
-pub(crate) const MOST_FOLDS: u64 = 2;
+const QUEUED_FOLDS: u64 = 2;
+pub(crate) const STEADY_FOLDS: usize = 2;
+pub(crate) const MOST_FOLDS: usize = 6;
+pub(crate) const THREADS_A_FOLD: usize = 4;
 pub(crate) const MOST_LIVE: usize = 64;
 pub(crate) const SWELL_FROM: usize = MOST_LIVE / 2;
 pub(crate) const SWELL_MORE_FROM: usize = MOST_LIVE / 4 * 3;
 pub(crate) const WORD_COUNT: usize = 6;
 
 pub const SEGMENT_BYTES: u64 = 128 << 20;
-pub const ROOMS: [u64; WORD_COUNT] = [1 << 12, 1 << 8, 1 << 16, 256 << 20, 512 << 20, MOST_FOLDS];
+pub const ROOMS: [u64; WORD_COUNT] = [1 << 12, 1 << 8, 1 << 16, 256 << 20, 512 << 20, QUEUED_FOLDS];
