@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_core::help::Alone;
@@ -9,15 +10,20 @@ use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_store::clock::SystemClock;
 use sift_store::files::Files;
-use sift_sync::Plan;
 use sift_sync::merge::merges;
+use sift_sync::{Heard, Plan, watched};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::{Memory, Spaced};
 use sift_testkit::tree::Tree;
 
-use crate::support::{plan, put, rows, run, segments};
+use crate::observed::{EVERY, Observed};
+use crate::rig::craft;
+use crate::support::{plan, put, rows, run, segments, tag};
 
 type Tested = Result<(), Box<dyn Error>>;
+
+const TEXTS: &str = ".text";
+const ROUNDS: u64 = 12;
 
 pub(crate) fn spaced() -> Result<Kit, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
@@ -100,5 +106,39 @@ fn a_sync_that_cannot_merge_publishes_over_64_segments_and_says_what_waits() -> 
     assert_eq!((report.added, report.passages, segments(&kit)), (400, 400, 400));
     assert_eq!(report.waiting.map(|waiting| waiting.free), Some(0));
     assert_eq!(kit.collection.snapshot().manifest().documents, 400);
+    Ok(())
+}
+
+#[test]
+fn merges_at_once_need_the_space_of_all_and_one_that_only_waits_its_turn_is_not_reported() -> Tested {
+    let observed = Observed::watching(TEXTS)?;
+    let Observed { kit, published } = &observed;
+    (0..16).try_for_each(|number| craft(&kit.collection, &[tag(number)]).map(drop))?;
+    space(kit, 0);
+    let alone = run(kit, plan(16, EVERY))?.waiting.ok_or("a merge waits")?.needed;
+    space(kit, alone.saturating_add(alone / 2));
+    published.stalled.store(true, Ordering::SeqCst);
+    let (rounds, at_once) = (AtomicU64::default(), AtomicU64::default());
+    let hear = |heard: Heard| {
+        let Heard::Stages(_) = heard else { return };
+        if rounds.fetch_add(1, Ordering::SeqCst) == ROUNDS {
+            at_once.store(published.begun.load(Ordering::SeqCst), Ordering::SeqCst);
+            published.stalled.store(false, Ordering::SeqCst);
+        }
+    };
+    let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan(16, EVERY), &hear)?;
+    assert_eq!((at_once.into_inner(), report.waiting, segments(kit)), (1, None, 2));
+    Ok(())
+}
+
+#[test]
+fn a_merge_needs_what_it_rewrites_and_a_tenth_of_it() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    put(&kit, 0, 24);
+    let needed = kit.sync()?.waiting.ok_or("the merge waits")?.needed;
+    let snapshot = kit.collection.snapshot();
+    let rewritten: u64 = snapshot.manifest().segments.iter().map(|held| held.text.length + held.lex.length).sum();
+    assert_eq!(needed, rewritten + rewritten / 10);
     Ok(())
 }

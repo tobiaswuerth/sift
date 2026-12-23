@@ -68,7 +68,7 @@ manifest stands once it is linked into place, whatever fails after that: the col
 as whoever opens the store next will, and removes no file of the state before it until the folder is settled. A
 draft that a refused publish left in `tmp/` is replaced by the next one.
 
-Segments are merged while a sync runs and after it, at most two merges at once: eight of one size tier (by live
+Segments are merged while a sync runs and after it: eight of one size tier (by live
 rows, tiers a factor of eight apart) become one; a segment whose dead rows pass a fifth of it is written again
 without them; a segment of 2^24 live rows or more is final. A merge reads and writes in steps, so its memory does
 not grow with the segments; only segments whose rows are all encoded, or none, take part, each with its like, so a merge neither loses
@@ -76,7 +76,11 @@ nor recomputes vectors. Segments derived by different rules are never merged. A 
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
 over as dead.
 
-The vector files of a segment are joined while its passages are still with the model, within the same two places and
+Two merges run at once. Beyond 32 live segments there is one place more for every eight, up to six and never more than
+a quarter of the threads, so that merges keep up with a sync that brings segments faster than two can join them; as
+they share the threads with it, the words slow down meanwhile.
+
+The vector files of a segment are joined while its passages are still with the model, within the first two places and
 after any merge that is due: as soon as the newest files of one size tier or below hold rows enough for the next tier
 together, they become one file. So a row is written at most once for each tier, and a segment holds a dozen or two
 files rather than one for each round of the encoding. A segment has one join at a time, and none beside a merge of

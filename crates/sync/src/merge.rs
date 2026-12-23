@@ -14,7 +14,7 @@ use sift_store::manifest::{Attached, Buried, Conversion, Segment, dead_name, lex
 
 use crate::report::Shortfall;
 
-const MERGE_FAN: usize = 8;
+pub(crate) const MERGE_FAN: usize = 8;
 pub(crate) const PRESSURE_FAN: usize = 2;
 const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
@@ -89,6 +89,10 @@ struct Open {
 
 #[must_use]
 pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> Option<Fold> {
+    due_merge(snapshot, busy, limits).or_else(|| due_join(snapshot, busy))
+}
+
+pub(crate) fn due_merge(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> Option<Fold> {
     let free: Vec<&Part> = snapshot.parts().iter().filter(|part| !busy(part.opened.id)).collect();
     let live = |part: &Part| part.opened.rows.count().saturating_sub(part.dead.count());
     let wasteful = free
@@ -112,8 +116,7 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> O
     };
     let weight = |group: &Vec<&Open>| group.iter().fold(0_u64, |rows, part| rows.saturating_add(u64::from(part.rows)));
     let cheapest = open.iter().filter_map(smallest).min_by_key(weight);
-    let merge = cheapest.map(|group| Fold::Merge(group.into_iter().map(|part| part.id).collect()));
-    merge.or_else(|| due_join(snapshot, busy))
+    cheapest.map(|group| Fold::Merge(group.into_iter().map(|part| part.id).collect()))
 }
 
 #[must_use]
@@ -152,11 +155,15 @@ fn kind(part: &Part) -> Option<bool> {
     (covered(&part.vectors) == part.opened.rows.count()).then_some(true)
 }
 
-pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, fold: &Fold) -> Result<Option<Shortfall>, Failure> {
-    let Rewritten { files, vectors } = rewritten(snapshot, fold);
-    let needed = files.saturating_add(vectors).saturating_add(files / MARGIN_DIVISOR);
+pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, folds: &[Fold]) -> Result<Option<Shortfall>, Failure> {
+    let needed = folds.iter().map(|fold| needed(snapshot, fold)).fold(0, u64::saturating_add);
     let free = collection.working().files.free(collection.folder())?;
     Ok((free <= needed).then_some(Shortfall { free, needed }))
+}
+
+fn needed(snapshot: &Snapshot, fold: &Fold) -> u64 {
+    let Rewritten { files, vectors } = rewritten(snapshot, fold);
+    files.saturating_add(vectors).saturating_add(files / MARGIN_DIVISOR)
 }
 
 #[derive(Default)]
@@ -191,7 +198,7 @@ fn rewritten(snapshot: &Snapshot, fold: &Fold) -> Rewritten {
 pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
     let writing = collection.files().writing();
     let snapshot = collection.snapshot();
-    if room(collection, &snapshot, fold)?.is_some() {
+    if room(collection, &snapshot, std::slice::from_ref(fold))?.is_some() {
         return Ok(false);
     }
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);

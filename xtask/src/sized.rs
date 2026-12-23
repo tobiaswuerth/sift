@@ -190,19 +190,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "842a2254a5d771bbbcee1bcfb35767e9",
+        hash: "47abd1c161f62e3f9e8dd339ed0df593",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "842a2254a5d771bbbcee1bcfb35767e9",
+        hash: "47abd1c161f62e3f9e8dd339ed0df593",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "842a2254a5d771bbbcee1bcfb35767e9",
+        hash: "47abd1c161f62e3f9e8dd339ed0df593",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
 ];

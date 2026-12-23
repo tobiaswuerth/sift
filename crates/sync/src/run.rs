@@ -20,7 +20,7 @@ use crate::gaps::Gaps;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::pass::{Footing, Pass};
-use crate::plan::{Plan, WORD_COUNT};
+use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD, WORD_COUNT};
 use crate::promise::Promised;
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
@@ -82,6 +82,7 @@ pub(crate) struct Run {
     pub(crate) rederiving: bool,
     pub(crate) losses: u64,
     pub(crate) plan: Plan,
+    pub(crate) folds: usize,
     pub(crate) encoding: Option<Arc<Pass>>,
     pub(crate) worded: AtomicUsize,
     pub(crate) unpublished: AtomicUsize,
@@ -105,7 +106,7 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
+    pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan, threads: usize) -> Self {
         let writing = collection.files().writing();
         let turn = collection.turn();
         let (before, losses) = (turn.snapshot(), turn.losses());
@@ -122,6 +123,7 @@ impl Run {
             rederiving,
             losses,
             plan,
+            folds: (threads / THREADS_A_FOLD).clamp(STEADY_FOLDS, MOST_FOLDS),
             encoding,
             worded: AtomicUsize::new(0),
             unpublished: AtomicUsize::new(0),

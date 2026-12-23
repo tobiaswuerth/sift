@@ -76,6 +76,12 @@ pub struct Pool {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
     closed: OnceLock<Result<(), Stuck>>,
+    threads: usize,
+}
+
+#[must_use]
+pub const fn threads(pool: &Pool) -> usize {
+    pool.threads
 }
 
 #[must_use]
@@ -93,7 +99,7 @@ impl Pool {
     }
 
     pub fn paced(threads: usize, clock: Arc<dyn Clock>, naps: Naps, spawn: Spawn<'_>) -> std::io::Result<Self> {
-        let pool = Self { signal: Arc::new(Signal::new(naps)), clock, closed: OnceLock::new() };
+        let pool = Self { signal: Arc::new(Signal::new(naps)), clock, closed: OnceLock::new(), threads };
         for number in 0..threads {
             let name = format!("sift-pool-{number}");
             let alive = Alive::enter(&pool.signal, name.clone());
