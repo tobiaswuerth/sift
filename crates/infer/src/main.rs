@@ -8,7 +8,7 @@ use sift_infer::tether::{STUCK_EXIT, WayOut};
 
 mod program;
 
-use crate::program::{WorkerArguments, run, runtime_library};
+use crate::program::{WorkerArguments, run, runtime_library, tell};
 
 fn main() -> ExitCode {
     let arguments = WorkerArguments::parse();
@@ -35,7 +35,8 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             let written = writeln!(io::stderr(), "sift-model: {error}");
-            drop(written);
+            let told = tell(&arguments, error.as_ref(), &mut io::stdout().lock());
+            drop((written, told));
             ExitCode::FAILURE
         }
     }

@@ -40,7 +40,7 @@ impl Caller {
         }
         standing(&self.home)?;
         let starting = locked(&self.starting);
-        if let Some(reply) = self.succeeded(call, &mut stale)? {
+        if let Some(reply) = self.released(call, &mut stale)? {
             return Ok(reply);
         }
         (self.start)(&self.home)?;
@@ -66,14 +66,16 @@ impl Caller {
     }
 
     pub fn reach(&self, call: &Call) -> Result<Option<Reply>, Fault> {
-        self.succeeded(call, &mut None)
+        let mut stale = None;
+        let reply = self.reached(call, &mut stale)?;
+        if reply.is_some() || stale.is_none() { Ok(reply) } else { self.released(call, &mut stale) }
     }
 
-    fn succeeded(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
+    fn released(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
         let begun = self.home.clock.now();
         loop {
             let reply = self.reached(call, stale)?;
-            if reply.is_some() || stale.is_none() || !door::withheld(&self.home)? {
+            if reply.is_some() || !door::withheld(&self.home)? {
                 return Ok(reply);
             }
             if self.home.clock.now().since(begun) >= DOOR_REACH {

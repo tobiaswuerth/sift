@@ -1,6 +1,12 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Moment};
 use sift_engine::config::Secret;
-use sift_engine::door::{DOOR, Door, announce, found, withdraw, withheld};
+use sift_engine::door::{DOOR, Door, announce, found, vacated, withdraw, withheld};
 use sift_engine::home::Home;
+use sift_store::failure::Failure;
+use sift_testkit::clock::Eventful;
 
 use crate::rig::{Rig, Tested};
 
@@ -50,5 +56,34 @@ fn a_home_is_withheld_while_an_engine_lives_and_free_once_it_is_gone() -> Tested
     std::fs::write(&file, b"x")?;
     let told = withheld(&Home { folder: file, ..rig.home }).err().ok_or("a fault")?.to_string();
     assert!(told.contains("a-file"), "{told}");
+    Ok(())
+}
+
+#[test]
+fn a_home_whose_engine_took_its_door_back_is_held_as_soon_as_that_engine_is_gone() -> Tested {
+    let rig = Rig::new()?;
+    let ending = rig.engine()?;
+    let clock = Arc::new(Eventful::at_first_rest(Box::new(move || drop(ending))));
+    let shared: Arc<dyn Clock> = Arc::<Eventful>::clone(&clock);
+    let home = Home { clock: shared, ..rig.home };
+    let lock = vacated(&home)?;
+    assert_eq!(clock.now().since(Moment::default()), Duration::from_millis(50));
+    assert_eq!(withheld(&home), Ok(true));
+    drop(lock);
+    Ok(())
+}
+
+#[test]
+fn a_home_that_is_not_let_go_is_given_up_on_after_fifteen_seconds_and_at_once_if_a_door_is_announced() -> Tested {
+    let rig = Rig::new()?;
+    let _serving = rig.engine()?;
+    let owned = Some(Failure::Owned(rig.home.folder.clone()));
+    let begun = rig.home.clock.now();
+    assert_eq!(vacated(&rig.home).err(), owned);
+    assert_eq!(rig.home.clock.now().since(begun), Duration::from_secs(15));
+    announce(&rig.home, &door("one"))?;
+    let again = rig.home.clock.now();
+    assert_eq!(vacated(&rig.home).err(), owned);
+    assert_eq!(rig.home.clock.now(), again);
     Ok(())
 }

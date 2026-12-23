@@ -14,6 +14,7 @@ mod meaning;
 mod numberless;
 mod opening;
 mod ranking;
+mod proving;
 mod readings;
 mod releasing;
 mod remote;

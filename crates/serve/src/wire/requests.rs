@@ -12,7 +12,7 @@ use crate::wire::texts::{listed, texts};
 
 const MOST_DEADLINE_MS: u64 = 60_000;
 const SYNC_PATIENCE: Duration = Duration::from_secs(50);
-const CALLS: &str = "search, read, collections, sync, status and stop";
+const CALLS: &str = "search, read, collections, sync, load, status and stop";
 const EMPTY: &[u8] = b"{}";
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -51,6 +51,12 @@ enum WaitWord {
     Words,
     Meaning,
     Nothing,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct LoadBody {
+    patience_s: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -116,10 +122,13 @@ impl TryFrom<SyncBody> for Call {
             Some(WaitWord::Meaning) => Wait::Meaning,
             Some(WaitWord::Nothing) => Wait::Nothing,
         };
-        let patience = bounded(body.patience_s, "patience_s", MOST_PATIENCE.as_secs())?;
-        let patience = patience.map_or(SYNC_PATIENCE, Duration::from_secs);
-        Ok(Self::Sync(Syncing { collections: body.collections, wait, patience }))
+        Ok(Self::Sync(Syncing { collections: body.collections, wait, patience: patient(body.patience_s)? }))
     }
+}
+
+fn patient(seconds: Option<u64>) -> Result<Duration, Fault> {
+    let bound = bounded(seconds, "patience_s", MOST_PATIENCE.as_secs())?;
+    Ok(bound.map_or(SYNC_PATIENCE, Duration::from_secs))
 }
 
 fn object(name: &str, value: Value) -> Result<Map<String, Value>, Fault> {
@@ -149,6 +158,7 @@ pub(crate) fn called(name: &str, value: Value) -> Result<Call, Fault> {
         "search" => body::<SearchBody>(name, value)?.try_into(),
         "read" => body::<ReadBody>(name, value)?.try_into(),
         "sync" => body::<SyncBody>(name, value)?.try_into(),
+        "load" => patient(body::<LoadBody>(name, value)?.patience_s).map(Call::Load),
         "collections" => keyless(name, value).map(|()| Call::Collections),
         "status" => keyless(name, value).map(|()| Call::Status),
         "stop" => keyless(name, value).map(|()| Call::Stop),
@@ -202,6 +212,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             wait: Some(waited(syncing.wait)),
             patience_s: Some(syncing.patience.as_secs()),
         }),
+        Call::Load(patience) => json!(LoadBody { patience_s: Some(patience.as_secs()) }),
         Call::Collections | Call::Status | Call::Stop => return EMPTY.to_vec(),
     };
     value.to_string().into_bytes()

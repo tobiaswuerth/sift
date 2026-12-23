@@ -13,4 +13,5 @@ To be downloaded:
   tiny-offered: 0.1 GB from example-org, licence MIT, https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567
 Accept the licence MIT? yes or no [no]: 
 Reading the words, which may take a while; stopping it loses nothing: harbor-notes
+Starting the models once to see that they run, which may take minutes: tiny-offered
 sift is ready: ask it with `sift search WORDS`, or connect an agent with `sift mcp`

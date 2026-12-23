@@ -136,6 +136,14 @@ pub(crate) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+pub(crate) fn led(home: &Path) -> String {
+    format!("sift --home \"{}\"", home.display())
+}
+
+pub(crate) fn hinted(said: &str, home: &Path) -> String {
+    format!("{said}\nsift: a call for this home begins with `{}`", led(home))
+}
+
 pub(crate) fn json(output: &Output) -> Result<Value, Box<dyn Error>> {
     if output.status.code() != Some(0) {
         return Err(format!("exit {:?}: {}", output.status.code(), String::from_utf8_lossy(&output.stderr)).into());

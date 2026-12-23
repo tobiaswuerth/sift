@@ -37,6 +37,11 @@ pub struct Options {
     pub calendar: Calendar,
 }
 
+struct Usage {
+    underway: usize,
+    last: Moment,
+}
+
 pub struct Engine {
     home: Home,
     halt: Halt,
@@ -45,7 +50,7 @@ pub struct Engine {
     jobs: Arc<Jobs>,
     far: Arc<dyn Far>,
     setup: Arc<Mutex<Arc<Setup>>>,
-    used: Mutex<Moment>,
+    usage: Mutex<Usage>,
     _lock: Lock,
 }
 
@@ -59,8 +64,8 @@ impl Engine {
         let helpers = pool.spare();
         let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
-        let used = Mutex::new(home.clock.now());
-        Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
+        let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
+        Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, usage, _lock: lock })
     }
 
     #[must_use]
@@ -104,10 +109,11 @@ impl Engine {
 
     #[must_use]
     pub fn idle(&self) -> Duration {
-        if self.jobs.running() {
+        let usage = locked(&self.usage);
+        if usage.underway > 0 || self.jobs.running() {
             return Duration::ZERO;
         }
-        self.home.clock.now().since(*locked(&self.used))
+        self.home.clock.now().since(usage.last)
     }
 
     fn handling(&self) -> Result<Handling<'_>, Fault> {
@@ -146,9 +152,28 @@ impl Drop for Engine {
     }
 }
 
+struct Using<'a> {
+    engine: &'a Engine,
+}
+
+impl<'a> Using<'a> {
+    fn begin(engine: &'a Engine) -> Self {
+        let mut usage = locked(&engine.usage);
+        usage.underway = usage.underway.saturating_add(1);
+        Self { engine }
+    }
+}
+
+impl Drop for Using<'_> {
+    fn drop(&mut self) {
+        let mut usage = locked(&self.engine.usage);
+        *usage = Usage { underway: usage.underway.saturating_sub(1), last: self.engine.home.clock.now() };
+    }
+}
+
 pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
-    *locked(&engine.used) = engine.home.clock.now();
-    if !matches!(reach, Granted::Everything) && matches!(call, Call::Status | Call::Stop) {
+    let _using = Using::begin(engine);
+    if !matches!(reach, Granted::Everything) && matches!(call, Call::Load(_) | Call::Status | Call::Stop) {
         return Err(Fault::Refused(format!("{ONLY_AGENT}{}", call.name())));
     }
     told(reach, answered(engine, call, reach))
@@ -160,6 +185,7 @@ fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Faul
         Call::Read(reading) => engine.handling()?.read(reading, reach).map(Reply::Documents),
         Call::Collections => engine.handling()?.collections(reach).map(Reply::Collections),
         Call::Sync(syncing) => engine.handling()?.sync(syncing, reach).map(Reply::Synced),
+        Call::Load(patience) => engine.handling()?.load(*patience).map(Reply::Loaded),
         Call::Status => engine.handling()?.status().map(|status| Reply::Status(Box::new(status))),
         Call::Stop => {
             engine.jobs.stop();

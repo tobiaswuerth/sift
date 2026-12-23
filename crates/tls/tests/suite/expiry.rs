@@ -1,13 +1,14 @@
 use std::path::Path;
+use std::time::Duration;
 
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 use sift_core::num::far;
 use sift_testkit::papers::{Subject, issued};
 use sift_testkit::seeded::Seeded;
-use sift_tls::expiry::{ends, expiry};
+use sift_tls::expiry::{CertificateMoment, expiry, validity};
 use sift_tls::identity::Sourced;
-use sift_tls::mistrust::{Mistrust, NO_CERTIFICATE, NO_END};
+use sift_tls::mistrust::{Mistrust, NO_CERTIFICATE, UNDATED};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
@@ -21,6 +22,10 @@ const CASES: u64 = 4_000;
 fn shown(ends: u64) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let papers = issued(&Subject { seed: 1, host: "sift.example", begins: 0, ends });
     Ok(CertificateDer::from_pem_slice(papers.certificate.as_bytes())?.to_vec())
+}
+
+fn ends(certificate: &[u8]) -> Option<CertificateMoment> {
+    validity(certificate).map(|held| held.ends)
 }
 
 fn field(tag: u8, content: &[u8]) -> Vec<u8> {
@@ -40,7 +45,7 @@ fn told(tag: u8, written: &str) -> Option<(u64, String)> {
 #[test]
 fn the_end_of_a_certificate_is_read_in_both_forms_of_a_date() -> Tried {
     let papers = issued(&Subject { seed: 1, host: "sift.example", begins: 0, ends: 1_900_000_000 });
-    let read = expiry(&Sourced { file: Path::new("door.pem"), bytes: papers.certificate.as_bytes() })?;
+    let read = expiry(&Sourced { file: Path::new("door.pem"), bytes: papers.certificate.as_bytes() })?.ends;
     assert_eq!((read.since_1970.as_secs(), read.written.as_str()), (1_900_000_000, "2030-03-17 17:46:40 UTC"));
     let long = ends(&shown(4_102_444_800)?).ok_or("an end")?;
     assert_eq!((long.since_1970.as_secs(), long.written.as_str()), (4_102_444_800, "2100-01-01 00:00:00 UTC"));
@@ -121,7 +126,7 @@ fn a_file_without_a_certificate_and_one_whose_end_cannot_be_read_are_told_apart(
     let lacking = |text: &str| expiry(&Sourced { file, bytes: text.as_bytes() }).err();
     let unfit = |lack: &str| Some(Mistrust::Unfit { file: file.to_owned(), lack: lack.to_owned() });
     assert_eq!(lacking("no certificate"), unfit(NO_CERTIFICATE));
-    assert_eq!(lacking("-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n"), unfit(NO_END));
+    assert_eq!(lacking("-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n"), unfit(UNDATED));
 }
 
 #[test]
@@ -130,13 +135,36 @@ fn a_chain_ends_when_the_first_of_its_certificates_ends_wherever_that_one_stands
     let lasting = issued(&Subject { seed: 1, host: "sift.example", begins: 0, ends: 1_900_000_000 }).certificate;
     let brief = issued(&Subject { seed: 2, host: "authority.example", begins: 0, ends: 1_800_000_000 }).certificate;
     let hollow = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
-    let read = |text: String| expiry(&Sourced { file, bytes: text.as_bytes() }).map(|end| end.written);
+    let read = |text: String| expiry(&Sourced { file, bytes: text.as_bytes() }).map(|held| held.ends.written);
     let sooner = Ok(String::from("2027-01-15 08:00:00 UTC"));
     assert_eq!(read(format!("{lasting}{brief}")), sooner);
     assert_eq!(read(format!("{brief}{lasting}")), sooner);
     assert_eq!(read(format!("{lasting}{lasting}")), Ok(String::from("2030-03-17 17:46:40 UTC")));
-    let unfit = Mistrust::Unfit { file: file.to_owned(), lack: NO_END.to_owned() };
+    let unfit = Mistrust::Unfit { file: file.to_owned(), lack: UNDATED.to_owned() };
     assert_eq!(read(format!("{lasting}{hollow}")), Err(unfit));
+}
+
+#[test]
+fn a_chain_begins_when_the_last_of_its_certificates_begins_wherever_that_one_stands() {
+    let dated = |seed, begins| issued(&Subject { seed, host: "sift.example", begins, ends: 1_900_000_000 }).certificate;
+    let (early, late) = (dated(1, 1_700_000_000), dated(2, 1_800_000_000));
+    let read = |text: String| {
+        let read = expiry(&Sourced { file: Path::new("door.pem"), bytes: text.as_bytes() });
+        read.map(|held| (held.begins.since_1970.as_secs(), held.begins.written))
+    };
+    let later = Ok((1_800_000_000, "2027-01-15 08:00:00 UTC".to_owned()));
+    assert_eq!(read(format!("{early}{late}")), later);
+    assert_eq!(read(format!("{late}{early}")), later);
+    assert_eq!(read(early), Ok((1_700_000_000, "2023-11-14 22:13:20 UTC".to_owned())));
+}
+
+#[test]
+fn a_certificate_whose_beginning_is_no_date_is_not_read() {
+    let mut honest = dated(SHORT_YEAR, "300101000000Z");
+    let begins = honest.windows(6).position(|bytes| bytes == b"700101").unwrap_or_default();
+    assert_eq!(validity(&honest).map(|held| held.begins.since_1970), Some(Duration::ZERO));
+    honest.splice(begins..begins + 6, *b"701301");
+    assert_eq!(validity(&honest), None);
 }
 
 #[test]

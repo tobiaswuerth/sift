@@ -239,8 +239,16 @@ pub(crate) struct StatusBody {
 #[serde(default)]
 pub(crate) struct CertificateBody {
     pub(crate) file: String,
+    pub(crate) begins: Option<String>,
     pub(crate) ends: Option<String>,
     pub(crate) state: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct LoadedBody {
+    pub(crate) model: String,
+    pub(crate) ranker: String,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

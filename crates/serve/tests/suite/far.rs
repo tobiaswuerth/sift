@@ -70,6 +70,7 @@ pub(crate) const fn path_of(call: &Call) -> &'static str {
         Call::Read(_) => "/v1/read",
         Call::Collections => "/v1/collections",
         Call::Sync(_) => "/v1/sync",
+        Call::Load(_) => "/v1/load",
         Call::Status => "/v1/status",
         Call::Stop => "/v1/stop",
     }
@@ -118,6 +119,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         route("/v1/read", 200, r#"{"documents": []}"#),
         route("/v1/sync", 200, r#"{"synced": []}"#),
         route("/v1/collections", 200, r#"{"collections": []}"#),
+        route("/v1/load", 200, "{}"),
         route("/v1/search", 200, r#"{"hits": []}"#),
     ])?;
     let door = remote(&server.address, "tok");
@@ -129,6 +131,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         syncing(Wait::Meaning),
         syncing(Wait::Nothing),
         Call::Collections,
+        Call::Load(Duration::from_secs(5)),
         timed,
     ];
     for call in calls {
@@ -144,6 +147,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
             r#"{"collections":[],"wait":"meaning","patience_s":5}"#,
             r#"{"collections":[],"wait":"nothing","patience_s":5}"#,
             "{}",
+            r#"{"patience_s":5}"#,
             r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[],"deadline_ms":1500}"#,
         ]
     );

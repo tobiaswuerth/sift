@@ -1,4 +1,5 @@
 mod words;
+mod home;
 pub mod start;
 pub mod outcome;
 mod stop;

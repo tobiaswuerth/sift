@@ -16,7 +16,7 @@ use crate::raw::{answer, drained, head, sent};
 use crate::rig::{Hosted, Tested, at, door_of, json};
 
 const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
-const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collections, sync, status, stop";
+const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collections, sync, load, status, stop";
 const ONLY_POST: &str = "every call is a POST of JSON";
 const MOST_BODY: usize = 1 << 20;
 const MOST_OPEN: usize = 64;
@@ -97,7 +97,7 @@ fn an_unknown_call_is_400_naming_the_calls() -> Tested {
         let (status, body) = hosted.value(path, "{}")?;
         let said = at(&body, "/error");
         assert_eq!(status, 400, "{path}");
-        assert!(said.ends_with("the calls are search, read, collections, sync, status and stop"), "{said}");
+        assert!(said.ends_with("the calls are search, read, collections, sync, load, status and stop"), "{said}");
     }
     Ok(())
 }

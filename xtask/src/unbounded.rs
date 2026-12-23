@@ -82,7 +82,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "e4bfc137ca7f65b2a92bdbca446005ff",
+        hash: "feb0b37e33fa32e39a53d0050d6815f7",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

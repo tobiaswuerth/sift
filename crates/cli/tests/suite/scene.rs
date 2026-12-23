@@ -1,16 +1,17 @@
-use std::cell::RefCell;
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::SetupArguments;
 use sift_cli::named::Offering;
 use sift_cli::setup::{Console, Surroundings, setup};
 use sift_encode::worker::WorkerDevice;
+use sift_engine::call::Call;
 use sift_engine::config::{Config, Origin};
 use sift_engine::fault::Fault;
-use sift_engine::reply::{Reply, Synced};
+use sift_engine::reply::{ModelStatus, Models, Reply, Synced};
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::Transport as _;
 use sift_model::formula::Purpose;
@@ -24,12 +25,14 @@ use crate::rig::{at, text};
 pub(crate) const LICENCE: &str = "MIT";
 
 pub(crate) type Answering = fn(Vec<String>) -> Result<Reply, Fault>;
+pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
 
 pub(crate) struct Scene {
     pub(crate) counter: Counter,
     pub(crate) folder: TempDir,
     pub(crate) serving: Serving,
     pub(crate) answering: Answering,
+    pub(crate) loading: Loading,
 }
 
 pub(crate) struct Seen {
@@ -37,11 +40,16 @@ pub(crate) struct Seen {
     pub(crate) said: String,
     pub(crate) told: String,
     pub(crate) synced: Vec<Vec<String>>,
+    pub(crate) loads: Vec<Duration>,
 }
 
 fn well(names: Vec<String>) -> Reply {
     let reports = names.into_iter().map(|name| Synced { name, added: 1, ..Synced::default() });
     Reply::Synced(reports.collect())
+}
+
+fn running() -> ModelStatus {
+    ModelStatus::Ready { device: "cpu".to_owned() }
 }
 
 impl Scene {
@@ -57,6 +65,7 @@ impl Scene {
             folder,
             serving: Depot::ask,
             answering: |names| Ok(well(names)),
+            loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
         })
     }
 
@@ -71,11 +80,15 @@ impl Scene {
     pub(crate) fn run(&self, flags: &SetupArguments, answers: Option<&str>) -> Seen {
         let mut input = Cursor::new(self.script(answers.unwrap_or_default()));
         let (mut said, mut told) = (Vec::new(), Vec::new());
-        let synced = RefCell::new(Vec::new());
+        let (mut synced, mut loads) = (Vec::new(), Vec::new());
         let dial = || Ok(self.counter.dialled(self.serving));
-        let syncing = &mut |names: Vec<String>| {
-            synced.borrow_mut().push(names.clone());
-            (self.answering)(names)
+        let asking = &mut |call: &Call| {
+            if let Call::Sync(syncing) = call {
+                synced.push(syncing.collections.clone());
+            } else if let Call::Load(patience) = call {
+                loads.push(*patience);
+            }
+            self.asked(call)
         };
         let ready = setup(
             &mut Surroundings {
@@ -83,12 +96,22 @@ impl Scene {
                 invoked: "sift",
                 offering: Offering { entries: self.counter.entries(), dial: &dial, onlooker: &mut Silent },
                 console: Console { input: &mut input, said: &mut said, told: &mut told, attended: answers.is_some() },
-                syncing,
+                asking,
             },
             flags,
         );
         let (said, told) = (self.shown(&said), self.shown(&told));
-        Seen { ready, said, told, synced: synced.into_inner() }
+        Seen { ready, said, told, synced, loads }
+    }
+
+    pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {
+        if let Call::Load(patience) = call {
+            (self.loading)(*patience)
+        } else if let Call::Sync(syncing) = call {
+            (self.answering)(syncing.collections.clone())
+        } else {
+            Err(Fault::Failed(format!("setup asked for {}", call.name())))
+        }
     }
 
     fn shown(&self, bytes: &[u8]) -> String {

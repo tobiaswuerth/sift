@@ -157,11 +157,29 @@ fn a_wrong_token_gets_failed_and_a_clean_exit() -> Tested {
     Ok(())
 }
 
+fn reason(ran: &Ran) -> Message {
+    let reason = ran.errors.trim_end().trim_start_matches("sift-model: ").to_owned();
+    Message::Failed { id: 0, reason }
+}
+
+#[test]
+fn a_worker_without_its_runtime_library_tells_its_engine_which_file_is_missing() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let bare = tempfile::tempdir()?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+    command.arg("--runtime").arg(bare.path()).arg("--package").arg(model_folder(&folder, &package));
+    let ran = ran(command, &[hello("")])?;
+    let library = format!("sift-model: the runtime library {}", bare.path().display());
+    assert!(ran.errors.starts_with(&library) && ran.errors.contains("cannot be loaded"), "{}", ran.errors);
+    assert_eq!((ran.code, ran.messages.as_slice()), (Some(1), [reason(&ran)].as_slice()));
+    Ok(())
+}
+
 #[test]
 fn a_package_that_does_not_open_exits_with_one_and_says_what_to_do() -> Tested {
     let empty = tempfile::tempdir()?;
     let ran = run(empty.path(), &[], &[])?;
-    assert_eq!(ran.code, Some(1));
+    assert_eq!((ran.code, ran.messages.as_slice()), (Some(1), [reason(&ran)].as_slice()));
     assert!(
         ran.errors.starts_with("sift-model: ")
             && ran.errors.contains("name it by the 64 hex digits that the packer reports"),
