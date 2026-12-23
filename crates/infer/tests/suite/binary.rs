@@ -293,7 +293,7 @@ fn the_entry_command_prints_the_pinned_entry_of_a_tiny_package() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let files = Disk::from(clock);
-    let expected = sift_model::offered::entry(sift_model::offered::PROVIDED, &files, &package, name, deadline)?;
+    let expected = sift_model::offered::entry(sift_model::provided::PROVIDED, &files, &package, name, deadline)?;
     assert_eq!(String::from_utf8(output.stdout)?, expected);
     Ok(())
 }

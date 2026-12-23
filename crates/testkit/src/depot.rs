@@ -58,7 +58,6 @@ impl Depot {
             revision: REVISION,
             licence: LICENCE,
             files: pins.leak(),
-            engines: &[],
         };
         Ok(Self { folder: package.to_owned(), entry, asked: Mutex::default() })
     }

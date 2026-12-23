@@ -182,9 +182,11 @@ fn a_host_that_serves_a_changed_byte_is_refused_and_nothing_is_put_in_place() ->
 #[test]
 fn the_command_refuses_a_name_that_sift_does_not_provide_and_keeps_no_model() -> Tested {
     let kit = sandbox()?;
-    for (command, kind) in [("model", "embedding"), ("ranker", "ranking")] {
+    for (command, kind, provided) in
+        [("model", "embedding", "voyage-4-nano"), ("ranker", "ranking", "multilingual-reranker-base")]
+    {
         let said = format!(
-            "sift: sift provides no {kind} package named `no-such-package`: no {kind} package is provided yet, and no \
+            "sift: sift provides no {kind} package named `no-such-package`: the {kind} package is `{provided}`, and no \
              folder of that name is here"
         );
         assert_eq!(refused(&sift(&kit.home, &[command, "no-such-package"])?), (Some(1), said));

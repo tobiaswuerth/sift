@@ -18,8 +18,8 @@ fn a_name_that_sift_does_not_provide_is_refused_and_nothing_is_written() -> Test
         (output.status.code(), String::from_utf8_lossy(&output.stderr).trim(), output.stdout.as_slice()),
         (
             Some(1),
-            "sift-model: sift provides no embedding package named `no-such-package`: no embedding package is provided \
-             yet",
+            "sift-model: sift provides no embedding package named `no-such-package`: the embedding package is \
+             `voyage-4-nano`",
             b"".as_slice()
         )
     );

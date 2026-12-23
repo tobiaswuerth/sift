@@ -29,14 +29,6 @@ pub struct FilePin {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnginePin {
-    pub tied: &'static str,
-    pub file: &'static str,
-    pub length: u64,
-    pub hash: &'static str,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Provided {
     pub name: &'static str,
     pub kind: Purpose,
@@ -45,10 +37,7 @@ pub struct Provided {
     pub revision: &'static str,
     pub licence: &'static str,
     pub files: &'static [FilePin],
-    pub engines: &'static [EnginePin],
 }
-
-pub const PROVIDED: &[Provided] = &[];
 
 impl Provided {
     #[must_use]
@@ -92,7 +81,7 @@ pub fn entry(
     free(entries, name, package.formula().kind, package.name())?;
     let pins = pinned(files, folder, &package, deadline)?;
     let head = header(name, &package, package.name());
-    Ok(format!("{head}{pins}    ],\n    engines: &[],\n}}\n"))
+    Ok(format!("{head}{pins}    ],\n}}\n"))
 }
 
 fn free(entries: &[Provided], name: &str, kind: Purpose, hash: ContentHash) -> Result<(), Unfit> {
@@ -115,8 +104,7 @@ fn check_entry(entry: &Provided) -> Result<(), Unfit> {
     check_repository(name, entry.repository)?;
     check_revision(name, entry.revision)?;
     check_label(name, "its licence", entry.licence)?;
-    check_files(name, entry.files)?;
-    check_engines(name, entry.engines)
+    check_files(name, entry.files)
 }
 
 fn check_name(name: &str) -> Result<(), Unfit> {
@@ -127,7 +115,12 @@ fn check_label(name: &str, what: &str, text: &str) -> Result<(), Unfit> {
     if plain(text) {
         return Ok(());
     }
-    Err(fault(name, &format!("{what} is not 1 to {MOST_LABEL} letters, digits, dots, dashes or underscores")))
+    Err(fault(
+        name,
+        &format!(
+            "{what} is not 1 to {MOST_LABEL} letters, digits, dots, dashes or underscores, one of them a letter or a digit"
+        ),
+    ))
 }
 
 fn check_hash(name: &str, what: &str, hash: &str) -> Result<(), Unfit> {
@@ -168,18 +161,6 @@ fn check_files(name: &str, files: &[FilePin]) -> Result<(), Unfit> {
     Ok(())
 }
 
-fn check_engines(name: &str, engines: &[EnginePin]) -> Result<(), Unfit> {
-    let mut seen = BTreeSet::new();
-    for engine in engines {
-        check_label(name, "what an engine is tied to", engine.tied)?;
-        check_pin(name, engine.file, engine.length, engine.hash)?;
-        if !seen.insert(engine.file) {
-            return Err(fault(name, &format!("it lists the engine file `{}` twice", engine.file)));
-        }
-    }
-    Ok(())
-}
-
 fn check_pin(name: &str, file: &str, length: u64, hash: &str) -> Result<(), Unfit> {
     if !relative(file) {
         return Err(fault(name, &format!("its file `{file}` is not a relative path inside the package")));
@@ -190,9 +171,11 @@ fn check_pin(name: &str, file: &str, length: u64, hash: &str) -> Result<(), Unfi
     check_hash(name, &format!("the file `{file}`"), hash)
 }
 
-fn plain(text: &str) -> bool {
+#[must_use]
+pub fn plain(text: &str) -> bool {
     (1..=MOST_LABEL).contains(&text.len())
         && text.chars().all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.'))
+        && text.chars().any(|letter| letter.is_ascii_alphanumeric())
 }
 
 fn fault(name: &str, what: &str) -> Unfit {
