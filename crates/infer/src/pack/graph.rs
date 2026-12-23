@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use sift_model::onnx::{
-    Attribute, Contents, Dimension, Element, External, Graph, NetworkModel, Node, Opset, Tensor, ValueInfo,
+    Attribute, Contents, Dimension, Element, External, Graph, NetworkModel, Node, Opset, Setting, Tensor, ValueInfo,
 };
 use sift_model::weights::Layout;
 
@@ -20,6 +20,7 @@ pub(crate) struct Built {
     pub(crate) graph: Vec<u8>,
     pub(crate) layout: Layout,
     pub(crate) weights: PlannedWeights,
+    pub(crate) vocabulary: u64,
 }
 
 struct Floats {
@@ -35,12 +36,22 @@ pub(crate) struct Builder {
     nodes: Vec<Node>,
     tensors: Vec<Tensor>,
     counter: usize,
+    vocabulary: u64,
 }
 
 impl Builder {
     pub(crate) fn new(layout: Layout, precision: Precision) -> Self {
         let prefix = prefix_of(&layout);
-        Self { layout, precision, prefix, needed: BTreeSet::new(), nodes: Vec::new(), tensors: Vec::new(), counter: 0 }
+        Self {
+            layout,
+            precision,
+            prefix,
+            needed: BTreeSet::new(),
+            nodes: Vec::new(),
+            tensors: Vec::new(),
+            counter: 0,
+            vocabulary: 0,
+        }
     }
 
     pub(crate) const fn precision(&self) -> Precision {
@@ -120,8 +131,19 @@ impl Builder {
             graph,
         };
         let bytes = model.encoded()?;
-        Ok(Built { graph: bytes, layout: self.layout, weights: planned })
+        Ok(Built { graph: bytes, layout: self.layout, weights: planned, vocabulary: self.vocabulary })
     }
+}
+
+pub(crate) fn integer(name: &str, value: i64) -> Attribute {
+    Attribute { name: name.to_owned(), setting: Setting::Int(value) }
+}
+
+pub(crate) fn token_states(builder: &mut Builder, table: &str) -> Result<String, PackFault> {
+    let table = builder.weight_body(table)?;
+    let rows = builder.weight_shape(&table).and_then(|shape| shape.first().copied());
+    builder.vocabulary = rows.ok_or_else(|| PackFault::MissingWeight(table.clone()))?;
+    Ok(builder.operator("Gather", &[&table, PACK_TOKENS_INPUT], vec![integer("axis", 0)]))
 }
 
 fn resolved(layout: &Layout, needed: &mut BTreeSet<String>, name: String) -> Result<String, PackFault> {

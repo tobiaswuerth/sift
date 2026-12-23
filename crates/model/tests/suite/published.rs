@@ -12,7 +12,7 @@ use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const QWEN: &str = "\"model_type\": \"qwen3\", \"num_hidden_layers\": 2, \"hidden_size\": 16, \
+pub(crate) const QWEN: &str = "\"model_type\": \"qwen3\", \"num_hidden_layers\": 2, \"hidden_size\": 16, \
     \"num_attention_heads\": 4, \"num_key_value_heads\": 2, \"head_dim\": 4, \"rms_norm_eps\": 1e-6, \
     \"rope_theta\": 1000000.0, \"max_position_embeddings\": 2048, \"pad_token_id\": 7";
 const BASE: &str = "\"model_type\": \"modernbert\", \"num_hidden_layers\": 3, \"hidden_size\": 32, \
@@ -31,7 +31,7 @@ fn config(body: &str) -> String {
     format!("{{{body}}}")
 }
 
-fn with(body: &str, extra: &[(&str, &str)]) -> Result<Published, Unfit> {
+pub(crate) fn with(body: &str, extra: &[(&str, &str)]) -> Result<Published, Unfit> {
     let text = config(body);
     let mut files = vec![("config.json", text.as_str())];
     files.extend_from_slice(extra);

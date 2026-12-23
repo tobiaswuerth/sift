@@ -216,7 +216,7 @@ fn an_encoder_that_answers_with_fewer_vectors_than_rows_fails_the_run() -> Teste
     assert_eq!(
         why(&run).as_deref(),
         Some(
-            "the model answered with vectors that are missing, of another width or not numbers: check the model folder, then sync again"
+            "the model answered with vectors that are missing, of another width, not numbers or not of length one: check the model folder, then sync again"
         )
     );
     assert_eq!((run.encoded, held(&kit)), (0, (0, total)));

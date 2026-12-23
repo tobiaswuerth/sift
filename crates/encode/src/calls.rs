@@ -10,16 +10,34 @@ use crate::link::{Limit, Receipt};
 use crate::role::Urgency;
 
 const UNVECTORED: &str = "the model worker answered something else than vectors";
+const UNSCORED: &str = "the model worker answered something else than scores";
+
+fn declined(answer: &Message) -> Option<WorkerFault> {
+    if let Message::Failed { reason, .. } | Message::Refused { reason, .. } = answer {
+        return Some(WorkerFault::Refused(reason.clone()));
+    }
+    None
+}
 
 pub(crate) fn decoded(answer: &Message, count: usize) -> Result<Vec<Vec<f32>>, WorkerFault> {
-    if let Message::Failed { reason, .. } = answer {
-        return Err(WorkerFault::Refused(reason.clone()));
+    if let Some(fault) = declined(answer) {
+        return Err(fault);
     }
     let Message::Vectors { width, values, .. } = answer else {
         return Err(refused(UNVECTORED));
     };
     let whole = *width > 0 && count.checked_mul(at(*width)) == Some(values.len());
     whole.then(|| values.chunks(at(*width)).map(<[f32]>::to_vec).collect()).ok_or_else(|| refused(UNVECTORED))
+}
+
+pub(crate) fn scored(answer: Message, count: usize) -> Result<Vec<f32>, WorkerFault> {
+    if let Some(fault) = declined(&answer) {
+        return Err(fault);
+    }
+    let Message::Scores { values, .. } = answer else {
+        return Err(refused(UNSCORED));
+    };
+    if values.len() == count { Ok(values) } else { Err(refused(UNSCORED)) }
 }
 
 pub(crate) fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
@@ -43,12 +61,6 @@ fn end_worker(ends: &Ends) {
     }
 }
 
-fn retire(ends: &Ends, answer: &Message) {
-    if let Message::Failed { reason, .. } = answer {
-        ends.link.end(reason.clone());
-    }
-}
-
 pub(crate) fn send_request(ends: &Ends, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
     let receipt = ends.link.ask(id, message);
     end_worker(ends);
@@ -61,7 +73,7 @@ pub(crate) fn receive_answer(
     patience: Duration,
     urgency: Urgency,
 ) -> Result<Message, WorkerFault> {
-    let answer = receipt.answer(limit(patience, urgency)).inspect(|answer| retire(ends, answer));
+    let answer = receipt.answer(limit(patience, urgency));
     end_worker(ends);
     answer
 }

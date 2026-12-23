@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_encode::worker::Worker;
-use sift_encode::{Encoder, Running, Urgency};
+use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_sched::pool::{Task, spawned};
@@ -161,6 +161,33 @@ fn a_request_from_the_worker_breaks_the_link_as_unasked() -> Tested {
     })?;
     let worker = joined(&address, &package)?;
     assert_eq!(said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).as_deref(), Some(UNASKED));
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_failure_that_comes_after_its_caller_gave_up_ends_the_worker() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (late, answer_late) = std::sync::mpsc::channel::<()>();
+    let (heard, listen) = std::sync::mpsc::channel::<()>();
+    let (address, server) = greeting_then(ready(&package), move |mut talk| {
+        let Some(Message::Encode { call: first, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        heard.send(()).map_err(|error| error.to_string())?;
+        answer_late.recv_timeout(Duration::from_secs(20)).map_err(|error| error.to_string())?;
+        let Some(Message::Encode { .. }) = talk.hear()? else { return Err("a second encode".to_owned()) };
+        talk.say(&Message::Failed { id: first.id, reason: "out of memory".to_owned() })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    let pending = worker.submit(vec![vec![1, 2]], Urgency::Within(Duration::from_millis(100)))?;
+    listen.recv_timeout(crate::PATIENCE)?;
+    assert_eq!(said(pending.finish()).as_deref(), Some("the model worker did not answer within 100 ms"));
+    assert_eq!(worker.broken(), None);
+    let waiting = worker.submit(vec![vec![4]], Urgency::Bulk)?;
+    late.send(())?;
+    assert_eq!(waiting.finish(), Err(WorkerFault::Ended("out of memory".to_owned())));
+    assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
     drop(worker);
     finished(server)?;
     Ok(())

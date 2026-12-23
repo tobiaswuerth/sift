@@ -94,6 +94,23 @@ impl Waiting {
         let held = [queued, self.asked.len(), self.abandoned.len(), self.answered.len()];
         held.into_iter().max().unwrap_or(0) >= MOST_PENDING
     }
+
+    fn file(&mut self, answer: Message) -> Option<String> {
+        let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
+        match called(&answer) {
+            Some(id) if self.asked.contains(&id) => {
+                self.in_flight.remove(&id);
+                self.answered.insert(id, answer);
+                spent
+            }
+            Some(id) if self.abandoned.remove(&id) => {
+                self.in_flight.remove(&id);
+                spent
+            }
+            Some(0) if spent.is_some() => spent,
+            _ => Some(UNASKED.to_owned()),
+        }
+    }
 }
 
 fn withdrawn(queue: &mut VecDeque<Queued>, id: u64) -> bool {
@@ -245,18 +262,7 @@ impl Link {
             let mut waiting = locked(&self.held);
             let fault = match heard {
                 Ok(None | Some(Message::Bye)) => Some(SILENT.to_owned()),
-                Ok(Some(answer)) => match called(&answer) {
-                    Some(id) if waiting.asked.contains(&id) => {
-                        waiting.in_flight.remove(&id);
-                        waiting.answered.insert(id, answer);
-                        None
-                    }
-                    Some(id) if waiting.abandoned.remove(&id) => {
-                        waiting.in_flight.remove(&id);
-                        None
-                    }
-                    _ => Some(if let Message::Failed { id: 0, reason } = answer { reason } else { UNASKED.to_owned() }),
-                },
+                Ok(Some(answer)) => waiting.file(answer),
                 Err(error) => Some(told(error)),
             };
             let ended = fault.is_some();
@@ -278,6 +284,7 @@ const fn called(answer: &Message) -> Option<u64> {
         Message::Vectors { id, .. }
         | Message::Scores { id, .. }
         | Message::Failed { id, .. }
+        | Message::Refused { id, .. }
         | Message::Readouts { id, .. } => Some(*id),
         Message::Hello { .. }
         | Message::Encode { .. }

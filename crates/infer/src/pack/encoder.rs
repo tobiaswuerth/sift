@@ -78,11 +78,10 @@ pub(crate) fn written(
 ) -> Result<Built, PackFault> {
     let mut builder = Builder::new(layout, precision);
     let shape = &published.shape;
-    let table = builder.weight_body("embeddings.tok_embeddings.weight")?;
+    let looked = graph::token_states(&mut builder, "embeddings.tok_embeddings.weight")?;
     let first = builder.weight_body("embeddings.norm.weight")?;
     let last = builder.weight_body("final_norm.weight")?;
     let zero = vector_f32(&mut builder, "zero_bias", &vec![0.0; shape.hidden])?;
-    let looked = ops::gathered(&mut builder, &table, PACK_TOKENS_INPUT, 0);
     let states = layer_norm(&mut builder, &looked, &first, &zero, shape.eps);
     let whole = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
     let reach = shape.window.checked_div(2).unwrap_or(0);

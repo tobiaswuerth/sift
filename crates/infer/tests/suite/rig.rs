@@ -77,6 +77,24 @@ pub(crate) fn load(folder: &Path) -> Result<(Package, Loaded), Box<dyn Error>> {
     Ok((package, loaded))
 }
 
+pub(crate) const MUTED: u32 = 7;
+
+pub(crate) fn muted() -> Result<(TempDir, Package, Loaded), Box<dyn Error>> {
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    let path = folder.path().join("model.safetensors");
+    let mut held = read(&path)?;
+    let table = held.iter_mut().find(|(name, _)| name.ends_with("embed_tokens.weight")).map(|(_, table)| table);
+    let table = table.ok_or("a token table")?;
+    let columns = usize::try_from(*table.sides.get(1).ok_or("two sides")?)?;
+    let start = usize::try_from(MUTED)?.checked_mul(columns).ok_or("a row")?;
+    let end = start.checked_add(columns).ok_or("a row")?;
+    table.values.get_mut(start..end).ok_or("a row")?.fill(0.0);
+    save(&path, &held, None)?;
+    let (package, loaded) = load(folder.path())?;
+    Ok((folder, package, loaded))
+}
+
 pub(crate) fn row(seeded: &mut Seeded, words: u64) -> Result<Vec<u32>, std::num::TryFromIntError> {
     let inner = (0..words).map(|_| u32::try_from(seeded.below(30).saturating_add(3)));
     let inner = inner.collect::<Result<Vec<u32>, _>>()?;
@@ -167,7 +185,7 @@ pub(crate) fn retyped(folder: &Path, from: &[u8], to: &[u8]) -> Result<(), Box<d
 pub(crate) fn with_edge_halves(folder: &Path) -> Result<(), Box<dyn Error>> {
     let path = folder.join("model.safetensors");
     let mut held = read(&path)?;
-    let places = held.get_mut("embeddings.position_embeddings.weight").ok_or("positions")?;
+    let places = held.get_mut("embeddings.word_embeddings.weight").ok_or("words")?;
     let [rows, columns] = places.sides.as_slice() else { return Err("two sides".into()) };
     let (rows, columns) = (usize::try_from(*rows)?, usize::try_from(*columns)?);
     let last_start = rows.checked_sub(1).and_then(|last| last.checked_mul(columns)).ok_or("a last row")?;

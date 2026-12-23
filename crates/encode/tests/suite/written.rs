@@ -60,6 +60,7 @@ const fn called(message: &Message) -> Option<u64> {
         | Message::Vectors { .. }
         | Message::Scores { .. }
         | Message::Failed { .. }
+        | Message::Refused { .. }
         | Message::Readouts { .. }
         | Message::Bye => None,
     }

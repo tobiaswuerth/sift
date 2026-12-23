@@ -1,17 +1,15 @@
 use sift_model::onnx::{Attribute, Element, Setting};
 
 use crate::pack::PackFault;
-use crate::pack::graph::Builder;
+use crate::pack::graph::{Builder, integer};
+use crate::pack::precision::halved;
+use crate::pack::weights::STREAM_DIVISOR;
 
 const CAST_FLOAT: i64 = 1;
 const CAST_HALF: i64 = 10;
-const NORM_SCALE: f32 = 64.0 * 64.0;
+const NORM_SCALE: f32 = STREAM_DIVISOR * STREAM_DIVISOR;
 
-pub(crate) fn integer(name: &str, value: i64) -> Attribute {
-    Attribute { name: name.to_owned(), setting: Setting::Int(value) }
-}
-
-pub(crate) fn integers(name: &str, values: Vec<i64>) -> Attribute {
+fn integers(name: &str, values: Vec<i64>) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Ints(values) }
 }
 
@@ -33,7 +31,7 @@ pub(crate) fn vector_f32(builder: &mut Builder, purpose: &str, values: &[f32]) -
     builder.constant_float(purpose, vec![length], values)
 }
 
-fn scalar_wide(builder: &mut Builder, purpose: &str, value: f32) -> String {
+pub(crate) fn scalar_wide(builder: &mut Builder, purpose: &str, value: f32) -> String {
     builder.constant(purpose, Element::Float, Vec::new(), value.to_le_bytes().to_vec())
 }
 
@@ -147,6 +145,10 @@ pub(crate) fn reduce_mean(builder: &mut Builder, input: &str, axes: &[i64], keep
     builder.operator("ReduceMean", &[input], vec![integers("axes", axes.to_vec()), integer("keepdims", keepdims)])
 }
 
+pub(crate) fn reduce_norm(builder: &mut Builder, input: &str, axes: &[i64], keepdims: i64) -> String {
+    builder.operator("ReduceL2", &[input], vec![integers("axes", axes.to_vec()), integer("keepdims", keepdims)])
+}
+
 pub(crate) fn reduce_sum(builder: &mut Builder, input: &str, axes: &[i64], keepdims: i64) -> String {
     let axes_name = vector_i64(builder, "axes", axes);
     builder.operator("ReduceSum", &[input, &axes_name], vec![integer("keepdims", keepdims)])
@@ -160,6 +162,15 @@ pub(crate) fn linear(builder: &mut Builder, input: &str, weight: &str) -> String
 pub(crate) fn affine(builder: &mut Builder, input: &str, weight: &str, bias: &str) -> String {
     let out = linear(builder, input, weight);
     binary(builder, "Add", &out, bias)
+}
+
+pub(crate) fn stream_eps(builder: &Builder, eps: f32) -> Result<f32, PackFault> {
+    if !builder.precision().is_half() {
+        return Ok(eps);
+    }
+    let scaled = eps / NORM_SCALE;
+    let steepest = scaled.sqrt().recip();
+    halved(steepest).map(|_| scaled).ok_or_else(|| PackFault::HalfOverflow(String::from("the norm's epsilon")))
 }
 
 pub(crate) fn rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
@@ -179,7 +190,7 @@ fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> 
     let wide = cast_float(builder, input);
     let squared = binary(builder, "Mul", &wide, &wide);
     let mean = reduce_mean(builder, &squared, &[-1], 1);
-    let eps_name = scalar_wide(builder, "eps", eps / NORM_SCALE);
+    let eps_name = scalar_wide(builder, "eps", eps);
     let shifted = binary(builder, "Add", &mean, &eps_name);
     let root = unary(builder, "Sqrt", &shifted);
     let reciprocal = unary(builder, "Reciprocal", &root);

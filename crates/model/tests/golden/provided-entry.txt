@@ -1,12 +1,12 @@
 Provided {
     name: "tiny-package-4",
     kind: Purpose::Embedding,
-    hash: "19f30b569980e63ef2ef8c5221e16618fea1232987a07ee292bd3ba9c79557c3",
+    hash: "7f3786e04df8393bb9f791a2718725f71933a4ef3d2be32fd85c43024be70e39",
     repository: "ORGANISATION/NAME",
     revision: "REVISION",
     licence: "LICENCE",
     files: &[
-        FilePin { name: "package.json", length: 395, hash: "60eedf2861c2cf3a8390ec60fb22f19935a49bcb8c0b14877580ad3a5f94ff19" },
+        FilePin { name: "package.json", length: 413, hash: "512eb72c7945072c4a150ffd1ff2c00fc13c80094f9a0a7468d1a66aa7f6fdc0" },
         FilePin { name: "tokenizer.json", length: 1220, hash: "ecacb45087cb44ae4db5e157b61a1790395bc0e5e6d7542f2957863bfe9749d0" },
         FilePin { name: "reference.bin", length: 48, hash: "92ea2bed9f78d2e306c23da88be6785f341400f3c96f1737be43b20b824999f7" },
         FilePin { name: "graphs.gpu/model.onnx", length: 9, hash: "4ae409cce650e01f1faebb2822e4d1d1f100e0459191706f62e38659cd2ca3de" },

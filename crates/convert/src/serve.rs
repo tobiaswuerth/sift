@@ -60,6 +60,7 @@ pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Reade
             | Message::Rank { .. }
             | Message::Scores { .. }
             | Message::Failed { .. }
+            | Message::Refused { .. }
             | Message::Readouts { .. } => {
                 send(to, &Message::Failed { id: 0, reason: UNREAD.to_owned() })?;
             }

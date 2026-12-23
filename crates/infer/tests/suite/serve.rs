@@ -38,21 +38,25 @@ fn described(package: &Package) -> Model {
     }
 }
 
-fn hello() -> Message {
+pub(crate) fn hello() -> Message {
     Message::Hello { version: VERSION, token: TOKEN.to_owned() }
 }
 
-const fn call(id: u64) -> Ticket {
+pub(crate) const fn call(id: u64) -> Ticket {
     Ticket { id, urgent: false, budget_ms: 0 }
 }
 
-fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
+pub(crate) fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
     let mut wire = Vec::new();
     messages.iter().try_for_each(|message| send(&mut wire, message))?;
     Ok(wire)
 }
 
-fn replies(loaded: &Loaded, package: &Package, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
+pub(crate) fn replies(
+    loaded: &Loaded,
+    package: &Package,
+    input: &[u8],
+) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
     serve(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
     let mut from = output.as_slice();
@@ -63,14 +67,21 @@ fn replies(loaded: &Loaded, package: &Package, input: &[u8]) -> Result<Vec<Messa
     Ok(found)
 }
 
-const fn failure(message: Option<&Message>) -> Option<(u64, &str)> {
+pub(crate) const fn failure(message: Option<&Message>) -> Option<(u64, &str)> {
     match message {
         Some(Message::Failed { id, reason }) => Some((*id, reason.as_str())),
         _ => None,
     }
 }
 
-const fn vectors(message: Option<&Message>) -> Option<(u64, u32, &[f32])> {
+pub(crate) const fn refusal(message: Option<&Message>) -> Option<(u64, &str)> {
+    match message {
+        Some(Message::Refused { id, reason }) => Some((*id, reason.as_str())),
+        _ => None,
+    }
+}
+
+pub(crate) const fn vectors(message: Option<&Message>) -> Option<(u64, u32, &[f32])> {
     match message {
         Some(Message::Vectors { id, width, values }) => Some((*id, *width, values.as_slice())),
         _ => None,
@@ -197,7 +208,7 @@ fn encode_gets_vectors_of_the_stated_width_with_the_calls_id() -> Tested {
 }
 
 #[test]
-fn rank_gets_scores_from_a_ranker_and_failed_from_an_embedder() -> Tested {
+fn rank_gets_scores_from_a_ranker_and_a_refusal_from_an_embedder() -> Tested {
     let mut seeded = Seeded::new(10);
     let pairs = vec![row(&mut seeded, 4)?, row(&mut seeded, 4)?, row(&mut seeded, 4)?];
     let ask = Message::Rank { call: call(7), pairs: pairs.clone() };
@@ -208,7 +219,7 @@ fn rank_gets_scores_from_a_ranker_and_failed_from_an_embedder() -> Tested {
     assert!(apart(values, &ranker.score(&pairs)?) < 1e-6);
     let (_other, other_package, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
     let refused = replies(&embedder, &other_package, &encoded(&[hello(), ask])?)?;
-    let (refused_id, reason) = failure(refused.get(1)).ok_or("a failure")?;
+    let (refused_id, reason) = refusal(refused.get(1)).ok_or("a refusal")?;
     assert_eq!(refused_id, 7);
     assert!(reason.contains("does not rank"), "{reason}");
     Ok(())
@@ -226,15 +237,15 @@ fn a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_a
     let over = Message::Rank { call: call(3), pairs: rows(&mut seeded, 101)? };
     let limit = Message::Rank { call: call(4), pairs: rows(&mut seeded, 100)? };
     let answered = replies(&ranker, &package, &encoded(&[hello(), over, limit])?)?;
-    let refusal = "a call of 101 rows is more than the 100 this worker takes at once: split it into smaller calls";
-    assert_eq!(failure(answered.get(1)), Some((3, refusal)));
+    let over_limit = "a call of 101 rows is more than the 100 this worker takes at once: split it into smaller calls";
+    assert_eq!(refusal(answered.get(1)), Some((3, over_limit)));
     let Some(Message::Scores { id, values }) = answered.get(2) else { return Err("scores".into()) };
     assert_eq!((*id, values.len()), (4, 100));
     let (_other, embedding, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
     let many = Message::Encode { call: call(5), rows: rows(&mut seeded, 65)? };
     let refused = replies(&embedder, &embedding, &encoded(&[hello(), many])?)?;
     let more = "a call of 65 rows is more than the 64 this worker takes at once: split it into smaller calls";
-    assert_eq!(failure(refused.get(1)), Some((5, more)));
+    assert_eq!(refusal(refused.get(1)), Some((5, more)));
     Ok(())
 }
 
@@ -265,18 +276,6 @@ fn bye_ends_the_session_before_later_calls() -> Tested {
     let ask = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let answered = replies(&loaded, &package, &encoded(&[hello(), Message::Bye, ask])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
-    Ok(())
-}
-
-#[test]
-fn a_call_the_model_cannot_run_gets_failed_and_the_next_call_is_answered() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
-    let outside = Message::Encode { call: call(5), rows: vec![vec![1, 100_000, 2]] };
-    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
-    let answered = replies(&loaded, &package, &encoded(&[hello(), outside, fine])?)?;
-    assert_eq!(answered.len(), 3);
-    assert_eq!(failure(answered.get(1)).map(|(id, _)| id), Some(5));
-    assert_eq!(vectors(answered.get(2)).map(|(id, _, _)| id), Some(6));
     Ok(())
 }
 

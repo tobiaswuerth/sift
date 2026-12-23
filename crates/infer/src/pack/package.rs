@@ -22,7 +22,7 @@ const PACK_CPU_GRAPH: &str = "graphs.cpu/model.onnx";
 const PACK_CPU_WEIGHTS: &str = "graphs.cpu/weights.safetensors";
 const PACK_GPU_GRAPH: &str = "graphs.gpu/model.onnx";
 const PACK_GPU_WEIGHTS: &str = "graphs.gpu/weights.safetensors";
-const PACK_COSINE: f64 = 0.99;
+const PACK_COSINE: f64 = 0.999;
 const PACK_MAX_WIDTH: u32 = 1024;
 
 pub(crate) struct PackRequest<'a> {
@@ -125,12 +125,12 @@ fn place(context: &PackagePlacement<'_>) -> Result<(), PackFault> {
     let cases = vec![Case { ids: vec![1], output: vec![0.0; at(width)] }];
     let placeholder = Reference::new(width, cases)?;
     files.write(&stage.join(PACK_REFERENCE), &placeholder.bytes())?;
-    let recipe = recipe_text(context.published, context.width);
+    let recipe = recipe_text(context.published, context.width, context.cpu.vocabulary);
     files.write(&stage.join(PACK_RECIPE), recipe.as_bytes())?;
     Ok(())
 }
 
-fn recipe_text(published: &Published, width: u32) -> String {
+fn recipe_text(published: &Published, width: u32, vocabulary: u64) -> String {
     let recipe = &published.recipe;
     let kind = if recipe.ranks { "ranking" } else { "embedding" };
     let kept = if recipe.ranks { 1 } else { width };
@@ -141,8 +141,9 @@ fn recipe_text(published: &Published, width: u32) -> String {
          \"cpu\":{{\"graph\":\"{PACK_CPU_GRAPH}\",\"weights\":\"{PACK_CPU_WEIGHTS}\"}}}}"
     );
     format!(
-        "{{\"kind\":\"{kind}\",\"width\":{kept},\"most_tokens\":{},\"query\":{},\"passage\":{},\
-         \"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"{output}\",\"files\":{files},\"cosine\":{PACK_COSINE:.2}}}",
+        "{{\"kind\":\"{kind}\",\"width\":{kept},\"most_tokens\":{},\"vocabulary\":{vocabulary},\"query\":{},\
+         \"passage\":{},\"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"{output}\",\"files\":{files},\
+         \"cosine\":{PACK_COSINE:.3}}}",
         recipe.most_tokens,
         text::quoted(&recipe.query),
         text::quoted(&recipe.passage),

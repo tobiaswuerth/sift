@@ -12,9 +12,16 @@ use crate::session::{Breakdown, Choice, Course, Runtime, Session};
 const TIMED_ROWS: [u32; 3] = [1, 8, 32];
 const TIMED_TOKENS: [u32; 2] = [8, 64];
 
+struct Makings {
+    package: Package,
+    runtime: Runtime,
+    device: Choice,
+}
+
 #[derive(Clone)]
 pub struct Loaded {
-    session: Arc<Mutex<Session>>,
+    seat: Arc<Mutex<Option<Session>>>,
+    makings: Arc<Makings>,
     device: &'static str,
     ranks: bool,
     most_rows: u32,
@@ -24,15 +31,34 @@ pub struct Loaded {
 impl Loaded {
     pub fn load(package: &Package, runtime: &Runtime, choice: Choice) -> Result<Self, Breakdown> {
         let session = runtime.session(package, choice)?;
-        let device = if session.course() == Course::Cpu { "cpu" } else { "cuda:0" };
+        let on_cpu = session.course() == Course::Cpu;
         let formula = package.formula();
+        let makings = Makings {
+            package: package.clone(),
+            runtime: runtime.clone(),
+            device: if on_cpu { Choice::Cpu } else { Choice::Gpu },
+        };
         Ok(Self {
-            session: Arc::new(Mutex::new(session)),
-            device,
+            seat: Arc::new(Mutex::new(Some(session))),
+            makings: Arc::new(makings),
+            device: if on_cpu { "cpu" } else { "cuda:0" },
             ranks: formula.kind == Purpose::Ranking,
             most_rows: formula.most_rows(),
             most_tokens: formula.most_tokens,
         })
+    }
+
+    fn run<T>(&self, call: impl FnOnce(&mut Session) -> Result<T, Breakdown>) -> Result<T, Breakdown> {
+        let mut seat = locked(&self.seat);
+        let mut session = match seat.take() {
+            Some(session) => session,
+            None => self.makings.runtime.session(&self.makings.package, self.makings.device)?,
+        };
+        let answered = call(&mut session);
+        if answered.as_ref().err().is_none_or(Breakdown::harmless) {
+            *seat = Some(session);
+        }
+        answered
     }
 
     #[must_use]
@@ -46,7 +72,7 @@ impl Loaded {
     }
 
     pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
-        let vectors = locked(&self.session).embed(rows)?;
+        let vectors = self.run(|session| session.embed(rows))?;
         Ok(vectors.into_iter().flatten().collect())
     }
 
@@ -54,7 +80,7 @@ impl Loaded {
         if !self.ranks {
             return Err(Breakdown::Unranked);
         }
-        locked(&self.session).score(rows)
+        self.run(|session| session.score(rows))
     }
 
     pub fn measure(&self, clock: &dyn Clock) -> Result<Timing, Breakdown> {
@@ -76,8 +102,7 @@ impl Loaded {
     }
 
     fn exercise(&self, rows: &[Vec<u32>]) -> Result<(), Breakdown> {
-        let mut session = locked(&self.session);
-        if self.ranks { session.score(rows).map(drop) } else { session.embed(rows).map(drop) }
+        self.run(|session| if self.ranks { session.score(rows).map(drop) } else { session.embed(rows).map(drop) })
     }
 }
 

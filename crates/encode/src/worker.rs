@@ -202,16 +202,7 @@ impl Ranker for Worker {
         let count = pairs.len();
         let receipt = calls::send_request(&self.ends, call.id, Message::Rank { call, pairs })?;
         let answer = calls::receive_answer(&self.ends, receipt, self.patience, urgency)?;
-        if let Message::Failed { reason, .. } = &answer {
-            return Err(WorkerFault::Refused(reason.clone()));
-        }
-        let Message::Scores { values, .. } = answer else {
-            return Err(refused("the model worker answered something else than scores"));
-        };
-        if values.len() == count {
-            return Ok(values);
-        }
-        Err(refused("the model worker answered something else than scores"))
+        calls::scored(answer, count)
     }
 }
 

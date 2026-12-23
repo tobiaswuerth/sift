@@ -16,6 +16,11 @@ impl Tokens {
         Ok(Self { inner })
     }
 
+    #[must_use]
+    pub fn highest(&self) -> Option<u32> {
+        self.inner.get_vocab(true).into_values().max()
+    }
+
     pub fn ids(&self, text: &str) -> Result<Vec<u32>, Unfit> {
         let encoded = self.inner.encode(text, true).map_err(unfit)?;
         Ok(encoded.get_ids().to_vec())

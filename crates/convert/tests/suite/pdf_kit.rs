@@ -207,6 +207,7 @@ pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<
             | Message::Vectors { .. }
             | Message::Rank { .. }
             | Message::Scores { .. }
+            | Message::Refused { .. }
             | Message::Convert { .. }
             | Message::Bye) => return Err(format!("an unexpected answer: {other:?}").into()),
         }

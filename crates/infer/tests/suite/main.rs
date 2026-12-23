@@ -14,7 +14,9 @@ mod reader;
 mod rotary;
 mod runtime;
 mod serve;
+mod renewal;
 mod session;
+mod soundness;
 mod weights;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

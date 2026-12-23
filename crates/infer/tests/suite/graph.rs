@@ -16,6 +16,8 @@ enum Flavour {
     Flat,
     Bent,
     Whole,
+    Loose,
+    Counted,
 }
 
 struct Baked {
@@ -89,6 +91,39 @@ fn embedding_nodes() -> Vec<Node> {
     nodes
 }
 
+fn loose_nodes() -> Vec<Node> {
+    let mut nodes = masked_nodes();
+    nodes.extend([
+        node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
+        node("ReduceSum", &["present", "tokens_axis"], "counted", vec![int("keepdims", 1)]),
+        node("Div", &["summed", "counted"], "loose", Vec::new()),
+    ]);
+    nodes
+}
+
+fn counted_nodes() -> Vec<Node> {
+    let along = Attribute { name: "axes".to_owned(), setting: Setting::Ints(vec![1]) };
+    vec![
+        node("Shape", &["attention_mask"], "shape", Vec::new()),
+        node("Gather", &["shape", "tokens_axis"], "columns", Vec::new()),
+        node("Cast", &["columns"], "columns_real", vec![int("to", 1)]),
+        node("Cast", &["attention_mask"], "present", vec![int("to", 1)]),
+        node("Mul", &["present", "zero"], "nothing", Vec::new()),
+        node("Add", &["nothing", "columns_real"], "spread", Vec::new()),
+        node("ReduceMax", &["spread"], "counted", vec![along, int("keepdims", 1)]),
+    ]
+}
+
+fn loose_baked() -> Result<Baked, Box<dyn std::error::Error>> {
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(u64::try_from(WIDTH)?)];
+    Ok(Baked { nodes: loose_nodes(), name: "loose", element: Element::Float, shape })
+}
+
+fn counted_baked() -> Baked {
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(1)];
+    Baked { nodes: counted_nodes(), name: "counted", element: Element::Float, shape }
+}
+
 fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
     let rows = || Dimension::Named("rows".to_owned());
     let real = Element::Float;
@@ -132,6 +167,8 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
             let shape = vec![rows(), Dimension::Named("tokens".to_owned())];
             Ok(Baked { nodes, name: "whole", element: Element::Int64, shape })
         }
+        Flavour::Loose => loose_baked(),
+        Flavour::Counted => Ok(counted_baked()),
     }
 }
 
@@ -176,6 +213,14 @@ pub(crate) fn bent() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 pub(crate) fn whole() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(model(Flavour::Whole)?.encoded()?)
+}
+
+pub(crate) fn loose() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Loose)?.encoded()?)
+}
+
+pub(crate) fn counted() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Counted)?.encoded()?)
 }
 
 pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {

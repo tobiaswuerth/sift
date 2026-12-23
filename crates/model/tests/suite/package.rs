@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_model::formula::Purpose;
 use sift_model::package::{Device, Package, Trust};
+use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -184,6 +185,18 @@ fn a_reference_longer_than_the_recipes_most_tokens_is_refused() -> Tested {
 fn a_tokenizer_that_cannot_be_used_is_refused() -> Tested {
     let unfit = refusal(&formula(), TOKENIZER, b"{}")?;
     assert!(matches!(unfit, Unfit::Tokens(_)), "{unfit}");
+    Ok(())
+}
+
+#[test]
+fn a_tokenizer_that_knows_a_token_beyond_the_models_table_is_refused() -> Tested {
+    let highest = Tokens::load(sift_testkit::tiny::tokenizer().as_bytes(), 512)?.highest().ok_or("a vocabulary")?;
+    let short = formula().replace("\"vocabulary\":4096", &format!("\"vocabulary\":{highest}"));
+    let unfit = refused_by(&parts(&short)?)?;
+    let lacking = format!("knows the token {highest}, which the model's table of {highest} rows lacks");
+    assert!(matches!(&unfit, Unfit::Part { what, .. } if *what == lacking), "{unfit}");
+    let exact = formula().replace("\"vocabulary\":4096", &format!("\"vocabulary\":{}", highest.saturating_add(1)));
+    assert_eq!(opened_by(&parts(&exact)?)?.formula().vocabulary, highest.saturating_add(1));
     Ok(())
 }
 
