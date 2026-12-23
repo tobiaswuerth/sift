@@ -86,7 +86,7 @@ pub fn cores() -> usize {
 
 impl Pool {
     pub fn start(threads: usize, clock: Arc<dyn Clock>) -> std::io::Result<Self> {
-        Self::staffed(threads, clock, &|name, work| spawned(&name, work).map(|_running| ()))
+        Self::staffed(threads, clock, &detach)
     }
 
     pub fn staffed(threads: usize, clock: Arc<dyn Clock>, spawn: Spawn<'_>) -> std::io::Result<Self> {
@@ -227,10 +227,18 @@ pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl Fn
 pub type Joined = JoinHandle<()>;
 
 pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
+    started(name.to_owned(), run)
+}
+
+pub fn detach(name: String, work: Task) -> std::io::Result<()> {
+    started(name, work).map(|_running| ())
+}
+
+fn started(name: String, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
     if name.contains('\0') {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a thread name cannot hold a null byte"));
     }
-    thread::Builder::new().name(name.to_owned()).spawn(run)
+    thread::Builder::new().name(name).spawn(run)
 }
 
 fn runner<T: Send + 'static>(job: Job<T>, slot: Arc<Mutex<Result<T, Lost>>>, gate: Arc<Gate>) -> Job<()> {

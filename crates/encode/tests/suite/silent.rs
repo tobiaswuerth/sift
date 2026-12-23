@@ -122,3 +122,19 @@ fn a_worker_that_owes_no_answer_is_not_ended_however_long_nobody_asks() -> Teste
     finished(hushed.server)?;
     Ok(())
 }
+
+#[test]
+fn a_batch_waited_for_alone_ends_a_worker_that_stays_silent_past_its_patience() -> Tested {
+    let hushed = Hushed::begin(|hearing| hearing.shot().map(drop))?;
+    let batch = hushed.worker.submit(vec![vec![7]], Urgency::Bulk)?;
+    hushed.heard.recv_timeout(RIG_DEADLINE)?;
+    hushed.clock.advance(PATIENCE.saturating_sub(LEAST));
+    assert!(!batch.arrived(LEAST));
+    assert_eq!(hushed.worker.broken(), None);
+    hushed.clock.advance(LEAST);
+    assert!(batch.arrived(LEAST));
+    assert_eq!(batch.finish(), Err(WorkerFault::Ended(ENDED.to_owned())));
+    assert_eq!(hushed.worker.broken().map(|fault| fault.to_string()).as_deref(), Some(ENDED));
+    finished(hushed.server)?;
+    Ok(())
+}

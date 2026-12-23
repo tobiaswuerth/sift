@@ -45,7 +45,8 @@ pub(crate) fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
         Urgency::Bulk => 0,
         Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
     };
-    Ticket { id: calls.fetch_add(1, Ordering::Relaxed), urgent: budget_ms > 0, budget_ms }
+    let urgent = matches!(urgency, Urgency::Within(_));
+    Ticket { id: calls.fetch_add(1, Ordering::Relaxed), urgent, budget_ms }
 }
 
 fn limit(patience: Duration, urgency: Urgency) -> Limit {

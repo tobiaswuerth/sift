@@ -2,12 +2,13 @@ use sift_core::fields::FieldValue;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
-use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
+use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, Piece};
 use sift_proto::message::Message;
-use sift_proto::page::{PageToRead, ReadingCause};
+use sift_proto::page::{MOST_PAGES, PageToRead, ReadingCause};
 use sift_proto::readout::{
     Body, MOST_RAW, MOST_READ_FIELDS, MOST_READ_NAME, MOST_READOUTS, Readout, read_readouts, sound, write_readouts,
 };
+use sift_proto::stream::frame;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -243,5 +244,75 @@ fn sound_refuses_blocks_that_do_not_fit() -> Tested {
     assert!(!sound(&Readout::whole(vec![piece(&long)])));
     assert!(sound(&Readout::whole(vec![piece("short")])));
     assert!(!sound(&[Readout::of(vec![piece("a")]), Readout::of(vec![piece(&long)])]));
+    Ok(())
+}
+
+fn pieces(count: usize) -> Readout {
+    Readout::of(vec![piece(""); count])
+}
+
+fn pages(count: u32) -> Readout {
+    let to_read = (1..=count).map(|number| PageToRead { number, cause: ReadingCause::Unseen }).collect();
+    Readout { to_read, ..Readout::of(Vec::new()) }
+}
+
+#[test]
+fn sound_bounds_the_pieces_and_pages_of_a_whole_message_and_not_of_each_readout_alone() -> Tested {
+    let half = usize::try_from(MOST_BLOCKS)? / 2;
+    assert!(sound(&[pieces(half), pieces(half)]));
+    assert!(!sound(&[pieces(half), pieces(half + 1)]));
+    assert!(sound(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2)]));
+    assert!(!sound(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2 + 1)]));
+    Ok(())
+}
+
+#[test]
+fn sound_refuses_a_message_too_large_to_send_although_each_of_its_parts_fits() -> Tested {
+    let raw = |count: usize| vec![named("big.bin", Body::Raw(vec![0; usize::try_from(MOST_RAW).unwrap_or(0)])); count];
+    let sendable = raw(3);
+    assert!(sound(&sendable));
+    let framed = frame(&mut std::io::sink(), &Message::Readouts { id: 1, readouts: sendable });
+    assert_eq!(framed.map_err(|error| error.to_string()), Ok(()));
+    assert!(!sound(&raw(4)));
+    let name = "n".repeat(usize::try_from(MOST_BLOCK_BYTES)?);
+    let sheet = Piece {
+        kind: Kind::Paragraph,
+        text: String::new(),
+        place: Some(Place::Sheet { name, first: 1, last: 1 }),
+        marked: false,
+    };
+    assert!(sound(&[Readout::of(vec![sheet.clone(); 128])]));
+    assert!(!sound(&[Readout::of(vec![sheet; 260])]));
+    Ok(())
+}
+
+#[test]
+fn a_reader_refuses_what_sound_refuses_in_a_field_a_reason_and_raw_bytes() -> Tested {
+    let most = usize::try_from(MOST_READ_NAME)?;
+    let cases = [
+        |length: usize| blocks_of(with_fields(1, &"x".repeat(length), "v")),
+        |length: usize| blocks_of(with_fields(1, "n", &"x".repeat(length))),
+        |length: usize| vec![named("a", Body::Refused("x".repeat(length)))],
+    ];
+    for case in cases {
+        assert_eq!(read(&written(&case(most + 1))), Err(Damaged));
+        assert_eq!(read(&written(&case(most))), Ok(case(most)));
+    }
+    let mut raw = named("big.bin", Body::Raw(vec![0; usize::try_from(MOST_RAW)? + 1]));
+    assert_eq!(read(&written(std::slice::from_ref(&raw))), Err(Damaged));
+    if let Body::Raw(bytes) = &mut raw.body {
+        bytes.pop();
+    }
+    assert_eq!(read(&written(std::slice::from_ref(&raw))).map(|found| found.len()), Ok(1));
+    Ok(())
+}
+
+#[test]
+fn a_reader_refuses_more_pieces_or_pages_in_one_message_than_sound_allows() -> Tested {
+    let half = usize::try_from(MOST_BLOCKS)? / 2;
+    assert_eq!(read(&written(&[pieces(half), pieces(half)])).map(|found| found.len()), Ok(2));
+    assert_eq!(read(&written(&[pieces(half), pieces(half + 1)])), Err(Damaged));
+    assert_eq!(read(&written(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2)])).map(|found| found.len()), Ok(2));
+    assert_eq!(read(&written(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2 + 1)])), Err(Damaged));
     Ok(())
 }

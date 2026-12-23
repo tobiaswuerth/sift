@@ -2,7 +2,7 @@ use sift_core::fields::FieldValue;
 use sift_core::num::{at, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::block::{Piece, fits, read_blocks, read_listed, write_blocks};
+use crate::block::{MOST_BLOCKS, MOST_MESSAGE, Piece, fits, read_blocks, read_listed, weight, write_blocks};
 use crate::page::{MOST_PAGES, PageToRead, read_to_read, rising, write_to_read};
 
 pub const MOST_READOUTS: u64 = 1 << 12;
@@ -10,6 +10,10 @@ pub const MOST_READ_FIELDS: u64 = 1 << 8;
 pub const MOST_READ_NAME: u64 = 1 << 10;
 pub const MOST_RAW: u64 = 64 << 20;
 
+const HEAD_ROOM: u64 = 32;
+const READOUT_ROOM: u64 = 64;
+const FIELD_ROOM: u64 = 24;
+const PAGE_ROOM: u64 = 16;
 const BODY_BLOCKS: u8 = 0;
 const BODY_RAW: u8 = 1;
 const BODY_REFUSED: u8 = 2;
@@ -55,7 +59,44 @@ pub fn sound(readouts: &[Readout]) -> bool {
         let paged = readout.to_read.len() <= at(MOST_PAGES) && rising(readout.to_read.iter().map(|page| page.number));
         named && fielded && bodied && paged
     };
-    wide(readouts.len()) <= MOST_READOUTS && readouts.iter().all(within)
+    wide(readouts.len()) <= MOST_READOUTS && readouts.iter().all(within) && sendable(readouts)
+}
+
+#[derive(Default)]
+struct Totals {
+    pieces: u64,
+    pages: u64,
+}
+
+impl Totals {
+    fn takes(&mut self, readout: &Readout) -> bool {
+        let pieces = match &readout.body {
+            Body::Blocks(blocks) => wide(blocks.len()),
+            Body::Raw(_) | Body::Refused(_) => 0,
+        };
+        self.pieces = self.pieces.saturating_add(pieces);
+        self.pages = self.pages.saturating_add(wide(readout.to_read.len()));
+        self.pieces <= MOST_BLOCKS && self.pages <= u64::from(MOST_PAGES)
+    }
+}
+
+fn sendable(readouts: &[Readout]) -> bool {
+    let mut tally = Totals::default();
+    let weighed = |readout: &Readout| {
+        let fields = readout.fields.iter().map(|field| wide(field.name.len().saturating_add(field.value.len())));
+        let body = match &readout.body {
+            Body::Blocks(blocks) => weight(blocks),
+            Body::Raw(bytes) => wide(bytes.len()),
+            Body::Refused(reason) => wide(reason.len()),
+        };
+        let rooms = FIELD_ROOM
+            .saturating_mul(wide(readout.fields.len()))
+            .saturating_add(PAGE_ROOM.saturating_mul(wide(readout.to_read.len())))
+            .saturating_add(READOUT_ROOM);
+        fields.fold(rooms, u64::saturating_add).saturating_add(wide(readout.name.len())).saturating_add(body)
+    };
+    readouts.iter().all(|readout| tally.takes(readout))
+        && readouts.iter().map(weighed).fold(HEAD_ROOM, u64::saturating_add) <= MOST_MESSAGE
 }
 
 pub fn write_readouts(writer: &mut Writer, readouts: &[Readout]) {
@@ -90,24 +131,43 @@ pub fn write_content(writer: &mut Writer, readout: &Readout) {
 }
 
 pub fn read_readouts(reader: &mut Reader<'_>) -> Result<Vec<Readout>, Damaged> {
-    read_listed(reader, MOST_READOUTS, read_readout)
+    let count = reader.number()?;
+    if count > MOST_READOUTS {
+        return Err(Damaged);
+    }
+    let mut tally = Totals::default();
+    let mut counted = |readout: Readout| if tally.takes(&readout) { Ok(readout) } else { Err(Damaged) };
+    (0..count).map(|_| read_readout(reader).and_then(&mut counted)).collect()
 }
 
 fn read_readout(reader: &mut Reader<'_>) -> Result<Readout, Damaged> {
-    let name = reader.text()?.to_owned();
-    if wide(name.len()) > MOST_READ_NAME {
-        return Err(Damaged);
-    }
+    let name = short(reader)?;
     let fields = read_listed(reader, MOST_READ_FIELDS, read_field)?;
     let body = match reader.byte()? {
         BODY_BLOCKS => Body::Blocks(read_blocks(reader)?),
-        BODY_RAW => Body::Raw(reader.bytes()?.to_vec()),
-        BODY_REFUSED => Body::Refused(reader.text()?.to_owned()),
+        BODY_RAW => Body::Raw(raw(reader)?),
+        BODY_REFUSED => Body::Refused(short(reader)?),
         _ => return Err(Damaged),
     };
     Ok(Readout { name, fields, body, to_read: read_to_read(reader)? })
 }
 
 fn read_field(reader: &mut Reader<'_>) -> Result<FieldValue, Damaged> {
-    Ok(FieldValue { name: reader.text()?.to_owned(), value: reader.text()?.to_owned() })
+    Ok(FieldValue { name: short(reader)?, value: short(reader)? })
+}
+
+fn raw(reader: &mut Reader<'_>) -> Result<Vec<u8>, Damaged> {
+    let bytes = reader.bytes()?;
+    if wide(bytes.len()) > MOST_RAW {
+        return Err(Damaged);
+    }
+    Ok(bytes.to_vec())
+}
+
+fn short(reader: &mut Reader<'_>) -> Result<String, Damaged> {
+    let text = reader.text()?;
+    if wide(text.len()) > MOST_READ_NAME {
+        return Err(Damaged);
+    }
+    Ok(text.to_owned())
 }

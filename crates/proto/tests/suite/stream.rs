@@ -2,7 +2,7 @@ use std::io::{self, ErrorKind, Write};
 
 use sift_core::hash::checksum;
 use sift_proto::message::{Message, Ticket};
-use sift_proto::stream::{MOST_MESSAGE, receive, send};
+use sift_proto::stream::{MOST_MESSAGE, receive, receive_within, send};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -232,5 +232,20 @@ fn a_read_that_fails_for_a_reason_other_than_an_interruption_is_not_retried() ->
     let mut from = FailsOnce { failed: false, rest: &wire };
     let error = receive(&mut from).err().ok_or("the failure was swallowed")?;
     assert_eq!(error.kind(), ErrorKind::ConnectionReset);
+    Ok(())
+}
+
+#[test]
+fn a_frame_longer_than_the_callers_own_limit_is_refused_before_its_body_is_read() -> Tested {
+    let wire = sent(&sample())?;
+    let body = u64::try_from(wire.len())? - 16;
+    assert_eq!(receive_within(&mut wire.as_slice(), body)?, Some(sample()));
+    let mut from = wire.as_slice();
+    let refused = receive_within(&mut from, body - 1).err().ok_or("the frame was accepted")?;
+    assert_eq!(refused.kind(), ErrorKind::InvalidData);
+    assert_eq!(from.len(), wire.len() - 16);
+    let announced = [5000_u64.to_le_bytes(), [0; 8]].concat();
+    let small = receive_within(&mut announced.as_slice(), 4 << 10).err().ok_or("the frame was accepted")?;
+    assert_eq!(small.to_string(), "a message larger than 4 KiB was announced");
     Ok(())
 }

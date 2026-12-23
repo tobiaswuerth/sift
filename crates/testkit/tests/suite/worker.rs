@@ -105,3 +105,8 @@ fn a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_
     }
     Ok(())
 }
+
+#[test]
+fn the_engine_sends_no_more_calls_ahead_than_the_model_worker_holds() {
+    assert_eq!(sift_encode::MOST_SENT, sift_infer::serve::QUEUED);
+}

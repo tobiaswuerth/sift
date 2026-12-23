@@ -9,18 +9,19 @@ use sift_core::held::{awaited, locked};
 use sift_core::num::at;
 use sift_core::secret::same;
 use sift_proto::message::{Message, Model, VERSION};
-use sift_proto::stream::{receive, send};
+use sift_proto::stream::{receive, receive_within, send};
 use sift_sched::pool::{alongside, spawned};
 
 use crate::loaded::Loaded;
 use crate::session::Breakdown;
 
+const MOST_GREETING: u64 = 4 << 10;
+pub const QUEUED: usize = 8;
 const CALLER_IDLE: Duration = Duration::from_mins(15);
 const GREETING_WAIT: Duration = Duration::from_secs(5);
 const REPORT_WAIT: Duration = Duration::from_secs(5);
 pub const REPORT_QUEUE: usize = 16;
 const REFUSED: &str = "the greeting names another protocol version or a wrong token: use the same sift on both ends";
-pub const QUEUED: usize = 8;
 const OVERRUN: &str = "ahead of their answers: use the same sift on both ends";
 
 #[derive(Default)]
@@ -117,7 +118,7 @@ pub fn serve(
 }
 
 fn welcome(described: &Model, token: &str, from: &mut impl Read, to: &mut dyn Write) -> io::Result<bool> {
-    let greeted = receive(from)?;
+    let greeted = receive_within(from, MOST_GREETING)?;
     let welcome =
         matches!(&greeted, Some(Message::Hello { version, token: given }) if *version == VERSION && same(given, token));
     if welcome {

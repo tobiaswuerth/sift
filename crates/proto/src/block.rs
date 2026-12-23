@@ -3,8 +3,10 @@ use sift_core::place::{Place, read as read_place, write as write_place};
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 
+pub const MOST_MESSAGE: u64 = 256 << 20;
 pub const MOST_BLOCKS: u64 = 1 << 20;
 pub const MOST_BLOCK_BYTES: u64 = 1 << 20;
+const PIECE_FRAME: u64 = 64;
 
 const MARK_CLEAR: u8 = 0;
 const MARK_SET: u8 = 1;
@@ -27,6 +29,18 @@ pub fn fits(blocks: &[Piece]) -> bool {
             })
     };
     wide(blocks.len()) <= MOST_BLOCKS && blocks.iter().all(within)
+}
+
+#[must_use]
+pub(crate) fn weight(blocks: &[Piece]) -> u64 {
+    let held = |piece: &Piece| {
+        let named = match &piece.place {
+            Some(Place::Sheet { name, .. }) => wide(name.len()),
+            Some(Place::Page(_) | Place::Slide(_)) | None => 0,
+        };
+        PIECE_FRAME.saturating_add(wide(piece.text.len())).saturating_add(named)
+    };
+    blocks.iter().map(held).fold(0, u64::saturating_add)
 }
 
 pub fn write_blocks(writer: &mut Writer, blocks: &[Piece]) {
