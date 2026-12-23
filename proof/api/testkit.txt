@@ -266,6 +266,7 @@ crate::tree::Tree::stall fn stall (& self , each : Duration)
 crate::tree::Tree::touch fn touch (& self , path : & str)
 crate::wire mod
 crate::wire::Canned struct
+crate::wire::Canned::marked fn marked (mark : & str , reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >
 crate::wire::Canned::start fn start (reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >
 crate::wire::Fixed struct
 crate::wire::Fixed.address field String

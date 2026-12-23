@@ -71,7 +71,7 @@ fn settled(scene: &Scene<'_>, files: &Foldered) -> Vec<String> {
     for _ in 0..RUNS_UNTIL_SETTLED {
         last = run(scene, files, &scene.stock.depot);
         faults.extend(amiss(scene, files));
-        if !mismatched(&last) {
+        if !scene.placed || !mismatched(&last) {
             break;
         }
     }

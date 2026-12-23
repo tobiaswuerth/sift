@@ -10,6 +10,8 @@ pub(crate) const FILE: &str = "door.json";
 pub(crate) struct DoorFile {
     pub(crate) address: String,
     pub(crate) token: String,
+    #[serde(default)]
+    pub(crate) mark: Option<String>,
 }
 
 pub(crate) fn door_parsed(bytes: &[u8]) -> Result<DoorFile, Fault> {

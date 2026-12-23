@@ -11,7 +11,7 @@ use sift_testkit::clock::Eventful;
 use crate::rig::{Rig, Tested};
 
 fn door(token: &str) -> Door {
-    Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(token) }
+    Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(token), mark: Some("m".to_owned()) }
 }
 
 #[test]

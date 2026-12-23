@@ -29,10 +29,14 @@ struct Succeeded {
 
 impl Succeeded {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::leaving("")
+    }
+
+    fn leaving(mark: &str) -> Result<Self, Box<dyn std::error::Error>> {
         let rig = Rig::seeded()?;
         let engine = rig.engine()?;
         let left = Canned::start(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}".to_vec(), Duration::ZERO)?;
-        rig.home.put(DOOR, format!("{{\"address\":\"{}\",\"token\":\"t\"}}", left.address).as_bytes())?;
+        rig.home.put(DOOR, format!("{{\"address\":\"{}\",\"token\":\"t\"{mark}}}", left.address).as_bytes())?;
         Ok(Self { rig, engine, _left: left })
     }
 
@@ -49,21 +53,23 @@ const fn counted(reply: &Reply) -> usize {
 
 #[test]
 fn while_an_engine_whose_door_does_not_answer_holds_the_home_no_other_is_started_and_the_caller_told() -> Tested {
-    let Succeeded { rig, engine, _left } = Succeeded::new()?;
-    let engines = Engines::new();
-    let calling = caller(&rig.home, &engines);
-    let said = format!(
-        "an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that still \
-         runs: end its process",
-        rig.home.folder.display()
-    );
-    let begun = rig.home.clock.now();
-    assert_eq!(calling.call(&Call::Status), Err(Fault::Refused(said.clone())));
-    assert_eq!(rig.home.clock.now().since(begun), REACH);
-    assert_eq!(calling.reach(&Call::Stop), Err(Fault::Refused(said)));
-    assert_eq!(engines.started(), 0);
-    drop(engine);
-    assert_eq!(calling.reach(&Call::Stop), Ok(None));
+    for mark in ["", ",\"mark\":\"m\""] {
+        let Succeeded { rig, engine, _left } = Succeeded::leaving(mark)?;
+        let engines = Engines::new();
+        let calling = caller(&rig.home, &engines);
+        let said = format!(
+            "an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that still \
+             runs: end its process",
+            rig.home.folder.display()
+        );
+        let begun = rig.home.clock.now();
+        assert_eq!(calling.call(&Call::Status), Err(Fault::Refused(said.clone())));
+        assert_eq!(rig.home.clock.now().since(begun), REACH);
+        assert_eq!(calling.reach(&Call::Stop), Err(Fault::Refused(said)));
+        assert_eq!(engines.started(), 0);
+        drop(engine);
+        assert_eq!(calling.reach(&Call::Stop), Ok(None));
+    }
     Ok(())
 }
 

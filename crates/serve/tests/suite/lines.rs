@@ -8,7 +8,7 @@ use sift_serve::mcp::{MCP_DRAIN, serve};
 use sift_testkit::wire::{Canned, Shared};
 
 use crate::mcp::{called, held, message, reply, session};
-use crate::rig::{Engines, Rig, Tested, at, caller};
+use crate::rig::{Engines, MARK, Rig, Tested, at, caller, door_text};
 
 const MOST_LINE: usize = 8 << 20;
 const HELD_OPEN: Duration = Duration::from_secs(30);
@@ -88,10 +88,9 @@ fn params_that_are_a_list_are_an_invalid_request_and_run_nothing() -> Tested {
 
 #[test]
 fn a_session_whose_calls_get_no_answer_after_its_input_ended_says_how_many() -> Tested {
-    let silent = Canned::start(Vec::new(), HELD_OPEN)?;
+    let silent = Canned::marked(MARK, Vec::new(), HELD_OPEN)?;
     let rig = Rig::seeded()?;
-    let door = json!({ "address": silent.address, "token": "t" }).to_string();
-    rig.home.put(DOOR, door.as_bytes())?;
+    rig.home.put(DOOR, door_text(&silent.address, "t").as_bytes())?;
     let calling = Arc::new(caller(&rig.home, &Engines::new()));
     let out = Shared::default();
     let lines = [called(1, "collections", &json!({})), called(2, "collections", &json!({}))].join("\n");
