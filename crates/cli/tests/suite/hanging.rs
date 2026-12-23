@@ -3,8 +3,10 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Stdio};
 
-use serde_json::json;
+use serde_json::{Value, json};
+use sift_sched::pool::alongside;
 use sift_testkit::stuck::stuck_on;
+use sift_testkit::wire::request;
 
 use crate::meaning::modelled;
 use crate::rig::{Tested, at, command, json, sift, text, waited};
@@ -36,12 +38,11 @@ fn a_model_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed
     let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/fault"), json!(null), "{synced}");
     assert_eq!(at(&synced, "/synced/0/encoded"), at(&synced, "/synced/0/passages"));
-    let mut searching = Vec::new();
-    for _ in 0..SEARCHES {
-        searching.push(command(Some(&kit.home), &["search", "quartz"]).stdout(Stdio::piped()).spawn()?);
-    }
-    for search in searching {
-        let answer = json(&search.wait_with_output()?)?;
+    let door: Value = serde_json::from_slice(&fs::read(kit.home.join("door.json"))?)?;
+    let (address, token) = (at(&door, "/address"), at(&door, "/token"));
+    let search = || request(address.as_str()?, "/v1/search", token.as_str(), "{\"query\": \"quartz\"}").ok();
+    for searched in alongside(vec![search; SEARCHES], || ()).jobs {
+        let answer: Value = serde_json::from_slice(&searched?.ok_or("an answer")?.body)?;
         assert!(at(&answer, "/partial").as_str().is_some_and(|lacks| lacks.contains("meaning")), "{answer}");
     }
     drop(engine);

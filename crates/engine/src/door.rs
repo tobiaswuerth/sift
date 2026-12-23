@@ -16,12 +16,13 @@ const VACATING_POLL: Duration = Duration::from_millis(50);
 pub struct Door {
     pub address: String,
     pub token: Secret,
+    pub mark: Option<String>,
 }
 
 fn heard(home: &Home) -> Result<Option<Door>, Fault> {
     let Some(bytes) = home.get(DOOR)? else { return Ok(None) };
     let file = door_parsed(&bytes)?;
-    Ok(Some(Door { address: file.address, token: Secret::new(file.token) }))
+    Ok(Some(Door { address: file.address, token: Secret::new(file.token), mark: file.mark }))
 }
 
 #[must_use]
@@ -50,7 +51,8 @@ pub fn vacated(home: &Home) -> Result<Lock, Failure> {
 }
 
 pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {
-    let file = DoorFile { address: door.address.clone(), token: door.token.as_str().to_owned() };
+    let Door { address, token, mark } = door.clone();
+    let file = DoorFile { address, token: token.as_str().to_owned(), mark };
     home.put(DOOR, &door_printed(&file))
 }
 

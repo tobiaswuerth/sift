@@ -1,13 +1,13 @@
 use std::convert::Infallible;
 use std::future::poll_fn;
 use std::io;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::{Body, Bytes, Incoming};
+use hyper::body::{Body as _, Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue, SERVER};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -19,10 +19,12 @@ use sift_tls::identity::Presented;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::time::{Sleep, sleep};
 
 use crate::http::exchange::{Answered, DOOR_SIGN, Handler, HttpStatus, Inbound, JSON, MOST_BODY, Verifier, refused};
 use crate::http::secured::{GREETING, Welcomed, welcomed};
 use crate::http::taking::Taking;
+use crate::wire::marks::{MARK_PATH, marked};
 
 const MOST_HEAD: usize = 16 << 10;
 const ASKING: Duration = Duration::from_secs(5);
@@ -58,12 +60,14 @@ pub(crate) struct Reception {
     pub(crate) handler: Handler,
     pub(crate) guard: Verifier,
     pub(crate) presented: Option<Presented>,
+    pub(crate) mark: Option<String>,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) enum Admittance {
     Open,
     Plain,
+    Crowded,
 }
 
 #[derive(Clone)]
@@ -92,18 +96,20 @@ fn allowed(request: &Request<Incoming>, guard: &Verifier) -> Result<Granted, Ans
     guard(&String::from_utf8_lossy(bearer))
 }
 
-async fn inbound(request: Request<Incoming>, reach: Granted, asking: Duration) -> Result<Inbound, Answered> {
-    let path = request.uri().path().to_owned();
-    if request.body().size_hint().lower() > wide(MOST_BODY) {
+async fn read(body: &mut Incoming, asking: Pin<&mut Sleep>) -> Result<Vec<u8>, Answered> {
+    if body.size_hint().lower() > wide(MOST_BODY) {
         return Err(refused(HttpStatus::BadRequest, UNREAD_BODY));
     }
-    let body = Limited::new(request.into_body(), MOST_BODY).collect();
-    let body = match tokio::time::timeout(asking, body).await {
-        Ok(Ok(body)) => body.to_bytes().to_vec(),
-        Ok(Err(error)) => return Err(refused(HttpStatus::BadRequest, &format!("{UNREAD_BODY}: {error}"))),
-        Err(elapsed) => return Err(refused(HttpStatus::BadRequest, &format!("{SLOW_BODY}: {elapsed}"))),
-    };
-    Ok(Inbound { path, body, reach })
+    match unless(Limited::new(body, MOST_BODY).collect(), asking).await {
+        Some(Ok(read)) => Ok(read.to_bytes().to_vec()),
+        Some(Err(error)) => Err(refused(HttpStatus::BadRequest, &format!("{UNREAD_BODY}: {error}"))),
+        None => Err(refused(HttpStatus::BadRequest, SLOW_BODY)),
+    }
+}
+
+async fn discard(body: &mut Incoming, asking: Pin<&mut Sleep>) {
+    let discarding = async { while let Some(Ok(_piece)) = body.frame().await {} };
+    unless(discarding, asking).await;
 }
 
 async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Option<Work::Output> {
@@ -116,11 +122,34 @@ async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Opt
 }
 
 impl Connection {
-    async fn answer(&self, request: Request<Incoming>) -> Result<Answered, Answered> {
-        let reach = allowed(&request, &self.reception.guard)?;
+    fn shown(&self, request: &Request<Incoming>) -> Option<Answered> {
+        let asked = request.method() == Method::GET && request.uri().path() == MARK_PATH;
+        let mark = self.reception.mark.as_ref().filter(|_| asked)?;
+        Some(Answered { status: HttpStatus::Ok, body: marked(mark) })
+    }
+
+    async fn answer(&self, mut request: Request<Incoming>) -> Answered {
+        if let Some(mark) = self.shown(&request) {
+            return mark;
+        }
+        let mut asking = pin!(sleep(self.waits.asking));
+        let answered = match self.admittance {
+            Admittance::Open => self.called(&mut request, asking.as_mut()).await,
+            Admittance::Plain => Err(refused(HttpStatus::BadRequest, TLS_ONLY)),
+            Admittance::Crowded => Err(refused(HttpStatus::Unavailable, BUSY)),
+        };
+        if answered.is_err() {
+            discard(request.body_mut(), asking).await;
+        }
+        answered.unwrap_or_else(|refusal| refusal)
+    }
+
+    async fn called(&self, request: &mut Request<Incoming>, asking: Pin<&mut Sleep>) -> Result<Answered, Answered> {
+        let reach = allowed(request, &self.reception.guard)?;
         let place = Arc::clone(&self.calls).try_acquire_owned();
         let place = place.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?;
-        let asked = inbound(request, reach, self.waits.asking).await?;
+        let body = read(request.body_mut(), asking).await?;
+        let asked = Inbound { path: request.uri().path().to_owned(), body, reach };
         let handler = Arc::clone(&self.reception.handler);
         let mut leaving = self.leaving.clone();
         let working = tokio::task::spawn_blocking(move || {
@@ -142,13 +171,7 @@ impl Connection {
         let DoorWaits { asking, taking, .. } = self.waits;
         let service = service_fn(move |request: Request<Incoming>| {
             let connection = self.clone();
-            async move {
-                let answered = match connection.admittance {
-                    Admittance::Open => connection.answer(request).await.unwrap_or_else(|refusal| refusal),
-                    Admittance::Plain => refused(HttpStatus::BadRequest, TLS_ONLY),
-                };
-                Ok::<_, Infallible>(responded(answered))
-            }
+            async move { Ok::<_, Infallible>(responded(connection.answer(request).await)) }
         });
         let mut builder = http1::Builder::new();
         builder

@@ -27,8 +27,8 @@ use sift_tls::trust::Trusted;
 
 use crate::accept::{PATIENCE, far_rig};
 use crate::far::{remote, route};
-use crate::raw::{answer, drained, head, sent};
-use crate::rig::{ANY_PORT, Given, Hosted, Rig, Tested, at, door_of, granted, json, options};
+use crate::raw::{answer, drained, head, sent, talked};
+use crate::rig::{ANY_PORT, Engines, Given, Hosted, Rig, Tested, at, caller, door_of, granted, json, options};
 use crate::secure::{HOST, laid, papers};
 
 const MOST_CALLS: usize = 64;
@@ -55,13 +55,30 @@ fn silent_peers_on_the_network_shut_out_neither_the_local_caller_nor_one_with_a_
 }
 
 #[test]
-fn a_connection_past_two_hundred_and_fifty_six_is_closed_at_once_and_unanswered() -> Tested {
+fn a_caller_past_two_hundred_and_fifty_six_connections_is_told_to_try_again_by_a_door_that_shows_its_mark() -> Tested {
+    let rig = Rig::seeded()?;
+    let engine = rig.engine()?;
+    let waits = DoorWaits { asking: LONG, drain: SHORT, ..DoorWaits::default() };
+    let _host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+    let (address, token) = door_of(&rig.home)?;
+    let _held = silent(&address, MOST_CONNECTIONS)?;
+    assert_turned_away(&address, &token)?;
+    let (engines, begun) = (Engines::new(), rig.home.clock.now());
+    let busy = Fault::Unreachable("too many calls at once: try again".to_owned());
+    assert_eq!(caller(&rig.home, &engines).call(&Call::Status), Err(busy.clone()));
+    assert_eq!(caller(&rig.home, &engines).reach(&Call::Stop), Err(busy));
+    assert_eq!((engines.started(), rig.home.clock.now()), (0, begun));
+    Ok(())
+}
+
+#[test]
+fn a_connection_past_twice_two_hundred_and_fifty_six_is_closed_at_once_and_unanswered() -> Tested {
     let rig = Rig::seeded()?;
     let engine = rig.engine()?;
     let waits = DoorWaits { asking: LONG, drain: SHORT, ..DoorWaits::default() };
     let _host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
     let (address, _) = door_of(&rig.home)?;
-    let mut held = silent(&address, MOST_CONNECTIONS)?;
+    let mut held = silent(&address, MOST_CONNECTIONS * 2)?;
     assert_eq!(drained(&TcpStream::connect(&address)?)?, Vec::<u8>::new());
     let last = held.last_mut().ok_or("a connection")?;
     last.set_nonblocking(true)?;
@@ -111,6 +128,8 @@ fn a_call_whose_caller_hung_up_keeps_its_place_until_it_has_ended() -> Tested {
     for _ in 0..MOST_CALLS {
         assert_turned_away(&address, &token)?;
     }
+    let shown = answer(&talked(&address, b"GET /v1/mark HTTP/1.1\r\nHost: x\r\n\r\n")?);
+    assert_eq!((shown.status, at(&json(&shown.body)?, "/mark").len()), (200, 48));
     gathering.released.release();
     until(|| request(&address, "/v1/status", Some(&token), "{}").is_ok_and(|answered| answered.status == 200));
     Ok(())

@@ -202,6 +202,31 @@ fn stop_takes_neither_a_held_home_without_a_door_nor_a_door_file_left_behind_for
 }
 
 #[test]
+fn a_door_file_whose_port_another_homes_engine_has_by_now_leads_to_an_engine_of_this_home() -> Tested {
+    let (kit, other) = (sandbox()?, sandbox()?);
+    for (Sandbox { home, notes, .. }, name) in [(&kit, "notes"), (&other, "papers")] {
+        sift(home, &["add", name, &text(notes)])?;
+        json(&sift(home, &["sync", "--wait", "words"])?)?;
+    }
+    quiet(&kit.home)?;
+    let killed = serve(&kit.home)?;
+    killed.child.borrow_mut().kill()?;
+    waited(|| killed.ended());
+    let doors = [&kit, &other].map(|each| each.home.join("door.json"));
+    let kept =
+        |door: &Path| Ok::<serde_json::Value, Box<dyn std::error::Error>>(serde_json::from_slice(&fs::read(door)?)?);
+    let (left, theirs) = (kept(&doors[0])?, kept(&doors[1])?);
+    let pointed = json!({
+        "address": at(&theirs, "/address"), "token": at(&left, "/token"), "mark": at(&left, "/mark")
+    });
+    fs::write(&doors[0], pointed.to_string())?;
+    let found = |home: &Path| Ok::<_, Box<dyn std::error::Error>>(hits(&json(&sift(home, &["search", "amber"])?)?));
+    assert_eq!(found(&kit.home)?, ["notes/harbor.md:1-3"]);
+    assert_eq!(found(&other.home)?, ["papers/harbor.md:1-3"]);
+    Ok(())
+}
+
+#[test]
 fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;

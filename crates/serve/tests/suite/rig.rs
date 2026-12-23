@@ -122,6 +122,12 @@ pub(crate) fn at(value: &Value, pointer: &str) -> String {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
+pub(crate) const MARK: &str = "mine";
+
+pub(crate) fn door_text(address: &str, token: &str) -> String {
+    format!("{{\"address\":\"{address}\",\"token\":\"{token}\",\"mark\":\"{MARK}\"}}")
+}
+
 pub(crate) fn door_of(home: &Home) -> Result<(String, String), Box<dyn Error>> {
     let bytes = home.get(DOOR)?.ok_or("the door file is missing")?;
     let door = json(&bytes)?;
