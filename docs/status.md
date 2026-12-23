@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-23: 42 issues open, 138 closed; 45,277 lines in eighteen crates, 3,481 tests. Decisions:
+The branch v4 on 2026-12-23: 42 issues open, 138 closed; 45,277 lines in eighteen crates, 3,495 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -59,14 +59,14 @@ owner · 🖥 needs the GPU
 | [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked |
 | [#197](../../../issues/197) | 🚧 | The whole gate passes | owed by every function changed since its proof |
 | [#273](../../../issues/273) | 📏👤 | Decided: sift provides its models as packages on Hugging Face; each model's licence is read before it is published | both packages public; closes with #276 and #281 |
-| [#276](../../../issues/276) | 📏👤🖥 | The embedding package is published and fetched by its name | public on Hugging Face; table entry and fetch proof in work |
+| [#276](../../../issues/276) | 📏👤🖥 | The embedding package is published and fetched by its name | public on Hugging Face; the entry in the table of models is owed |
 | [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there |  |
 | [#278](../../../issues/278) | 🔧🖥 | The first load on a GPU says what it does, and what was prepared for it comes with the package |  |
 | [#279](../../../issues/279) | 📏👤🖥 | Experiment and decision: the GPU libraries reach a user's machine without a build |  |
 | [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | link is plain TCP |
 | [#404](../../../issues/404) | 🐞 | A model worker ends when its engine is gone | a stuck worker ends by itself; check with a real GPU runtime owed |
 | [#464](../../../issues/464) | 🐞 | The package fetch: what its review found | 8 of 18 findings fixed |
-| [#475](../../../issues/475) | 🐞 | The model graph's numbers: what the audit found | rows without a vector and bad weights handled; the sync's report in work |
+| [#475](../../../issues/475) | 🐞 | The model graph's numbers: what the audit found | a passage without a vector is left out of meaning and reported, bad weights refuse a model; the rest is open |
 | [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a hung run is ended; the rest is open |
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#500](../../../issues/500) | 🔧 | sift setup: the one place that downloads, a wizard for a person and flags for an agent |  |
@@ -76,7 +76,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#281](../../../issues/281) | 📏👤🖥 | The ranking package is published and fetched by its name | public on Hugging Face; table entry and fetch proof in work |
+| [#281](../../../issues/281) | 📏👤🖥 | The ranking package is published and fetched by its name | public on Hugging Face; the entry in the table of models is owed |
 | [#347](../../../issues/347) |  | Measured: peak build memory passes 4 GB besides the cache | 5.35 GiB peak, the bar is 4.5; two of four changes in, measurement owed |
 
 ### 5 A search that scales

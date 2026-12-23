@@ -310,10 +310,10 @@ By the owner unless marked otherwise.
 - 2026-12-23, afternoon: a model worker whose engine is gone ends by itself on every platform, without teardown
   and without counting as a crash to the system; no job object of Windows for it (#404). The vector step of a
   search at 28 ms is accepted for the time being (#489).
-- 2026-12-23, afternoon: the two packages are public on Hugging Face. The account's name may stand in the table
-  of provided models: that file alone is left out of the check of private words, as the licence is (#276, #281).
-  The picture decoders are approved for the convert worker: png, zune-jpeg, tiff, gif and image-webp with the
-  crates they bring, each verified by the reviewer first, and a reader of sift's own for BMP (#439).
+- 2026-12-23, afternoon: the two packages are public on Hugging Face, and the account's name may stand in the
+  table of provided models (#276, #281). The picture decoders are approved for the convert worker: png,
+  zune-jpeg, tiff, gif and image-webp with the crates they bring, each verified by the reviewer first, and a
+  reader of sift's own for BMP (#439).
 - 2026-12-23, by the reviewer: a text that names no character set is read as UTF-8 if most of its letters are
   sound and as Western otherwise, in every reader (#442, #467). No function is left out of coverage: code that
   ends its own process is shaped so that a test runs every line of it on a child.
