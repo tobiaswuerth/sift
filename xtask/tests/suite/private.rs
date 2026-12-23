@@ -52,7 +52,7 @@ fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> 
     let mut faults = private::faults(root);
     faults.sort();
     assert_eq!(faults, expected);
-    assert_eq!(PUBLIC, ["LICENSE"]);
+    assert_eq!(PUBLIC, ["LICENSE", "crates/model/src/provided.rs"]);
     let file = root.join("docs/page.md");
     let lock = crate::unreadable(&file)?;
     let why = crate::failure(std::fs::read(&file));
