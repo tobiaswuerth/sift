@@ -12,7 +12,7 @@ use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_store::manifest::{FORMAT, Manifest, name};
-use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
+use sift_store::publish::{cleared, drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
 use crate::snapshot::{Snapshot, recorded};
@@ -148,7 +148,7 @@ impl<'a> Filing<'a> {
         let collection = self.collection;
         let mut pending = locked(&collection.pending);
         for name in names.iter().filter(|name| pending.remove(*name)) {
-            collection.files.remove(&collection.folder.join(name))?;
+            cleared(collection.files.as_ref(), &collection.folder.join(name))?;
         }
         Ok(())
     }

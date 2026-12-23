@@ -101,6 +101,26 @@ fn a_handle_that_failed_to_open_or_to_read_is_not_kept() {
 }
 
 #[test]
+fn when_a_kept_handle_fails_the_file_is_opened_anew_and_its_other_kept_handles_are_closed() -> Tested {
+    let handles = Handles::new(MOST_IDLE);
+    let (path, age, tried) = (Path::new("seg/one.lex"), Cell::new(1), Cell::new(0));
+    let open = || Ok(age.get());
+    let read = |handle: &mut u32| {
+        tried.set(tried.get() + 1);
+        if *handle == age.get() { Ok(*handle) } else { Err(io::Error::from(io::ErrorKind::NotConnected)) }
+    };
+    handles.lent(path, open, |_| handles.lent(path, open, read))?;
+    age.set(2);
+    tried.set(0);
+    assert_eq!((handles.lent(path, open, read)?, tried.get()), (2, 2));
+    handles.lent(path, open, |_| handles.lent(path, open, read))?;
+    assert_eq!(tried.get(), 3);
+    let gone = handles.lent(path, open, |_| Err::<u32, _>(io::Error::from(io::ErrorKind::NotConnected)));
+    assert_eq!(gone.map_err(|error| error.kind()), Err(io::ErrorKind::NotConnected));
+    Ok(())
+}
+
+#[test]
 fn the_handles_of_a_path_and_of_what_lies_below_it_are_closed_before_it_is_changed() -> Tested {
     let (handles, opener) = (Handles::new(MOST_IDLE), Opener::new());
     let paths = ["stage/one", "stage/deep/two", "stage-two/three", "four"];

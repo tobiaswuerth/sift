@@ -7,7 +7,7 @@ use sift_core::rows::RowSet;
 use sift_index::probe::{
     ESTIMATED_LOT, Guess, Nearby, RANKED_LOT, RESCORED, RESCORED_LOT, chosen, even, guessed, leading, ranked,
 };
-use sift_index::scan::Sought;
+use sift_index::scan::{Near, Sought, rescored};
 use sift_index::vectors::Vectors;
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
@@ -101,6 +101,21 @@ fn a_question_cut_into_lots_finds_what_one_job_finds() -> Tested {
             assert!(one.concat().len() > 1_000, "seed {seed}: the rows estimated are many");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn rows_ranked_by_their_codes_in_lots_are_the_rows_and_scores_of_one_job() -> Tested {
+    let scene = Scene::set(101)?;
+    let rows: Vec<u32> = (0..u32::try_from(ROWS)?).collect();
+    let ranking = |lot: &[u32]| rescored(scene.io(), &scene.opened, &scene.query, lot);
+    let whole = ranking(&rows)?;
+    for most in [RESCORED_LOT, 1_000] {
+        let mut cut: Vec<Near> = rows.chunks(most).map(ranking).collect::<Result<Vec<_>, _>>()?.concat();
+        cut.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
+        assert!(cut == whole, "in lots of {most}");
+    }
+    assert_eq!(whole.len(), ROWS);
     Ok(())
 }
 

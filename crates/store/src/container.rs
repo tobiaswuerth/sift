@@ -12,6 +12,7 @@ use crate::section::{Held, SectionReader};
 
 const MAGIC: &[u8; 8] = b"SIFT4\0\0\x03";
 const TAIL: u64 = 24;
+pub const MOST_FILE_SECTIONS: u64 = 64;
 
 struct Section {
     tag: String,
@@ -152,7 +153,7 @@ impl Packer {
 pub struct Container {
     path: PathBuf,
     imprint: Imprint,
-    sections: Box<[Held]>,
+    sections: Vec<Held>,
     footer: Vec<u8>,
 }
 
@@ -171,7 +172,7 @@ impl Container {
             let held = Self {
                 path: path.to_owned(),
                 imprint: Imprint { length, identity: tail.identity },
-                sections: parsed.sections.into_boxed_slice(),
+                sections: parsed.sections,
                 footer,
             };
             Ok(held)
@@ -246,18 +247,21 @@ struct ContainerFooter {
 
 fn sections(footer: &[u8]) -> Result<ContainerFooter, Damaged> {
     let mut reader = Reader::new(footer);
-    let mut sections = Vec::new();
-    let mut offset = wide(MAGIC.len());
-    for _ in 0..reader.number()? {
+    let count = reader.number()?;
+    if count > MOST_FILE_SECTIONS {
+        return Err(Damaged);
+    }
+    let mut parsed = ContainerFooter { sections: Vec::new(), end: wide(MAGIC.len()) };
+    for _ in 0..count {
         let tag = reader.text()?.to_owned();
         let length = reader.number()?;
         let grain = Grain::of(reader.number()?).ok_or(Damaged)?;
         let start = footer.len().saturating_sub(reader.rest().len());
-        let count = grain.holding(length).checked_mul(8).ok_or(Damaged)?;
-        reader.raw(far(count))?;
+        let sums = grain.holding(length).checked_mul(8).ok_or(Damaged)?;
+        reader.raw(far(sums))?;
         let end = footer.len().saturating_sub(reader.rest().len());
-        sections.push(Held { tag, offset, length, grain, sums: start..end });
-        offset = offset.checked_add(length).ok_or(Damaged)?;
+        parsed.sections.push(Held { tag, offset: parsed.end, length, grain, sums: start..end });
+        parsed.end = parsed.end.checked_add(length).ok_or(Damaged)?;
     }
-    if reader.is_empty() { Ok(ContainerFooter { sections, end: offset }) } else { Err(Damaged) }
+    if reader.is_empty() { Ok(parsed) } else { Err(Damaged) }
 }

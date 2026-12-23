@@ -49,12 +49,15 @@ frames as a search needs them, through the collection's block cache (512 MiB; a 
 The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each
 to one reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a
 folder, before it renames or removes it, and keeps none that was open meanwhile; the rest close with the `Disk`.
+A read that fails on a kept handle, as after a drive went away and came back, opens the file anew before it fails.
 A rename or removal that Windows denies, as it does while another program holds the file, is tried again for up to
 two seconds and then fails with the advice to close that program.
 
 The sweep runs when a store is opened, after each publish and after a sync's merges. It removes only files under `seg/`, `catalog/` and
 `tmp/` (the latter only when the store is opened) and files named `MANIFEST-*`; it spares what a manifest still
-held by a reader names and what was placed but not yet published.
+held by a reader names and what was placed but not yet published. A file that another program holds open is left to
+the next sweep, without waiting for it; while that file is a manifest, so are the files it may name. A merge that is
+not published discards its files in the same way.
 
 A publish settles each folder it writes into through `Files::settle`: a folder the file system cannot settle fails
 the publish with the reason, which the sync report names once, and nothing is written to standard error.

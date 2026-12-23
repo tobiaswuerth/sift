@@ -71,14 +71,23 @@ impl<T> Handles<T> {
         &self,
         path: &Path,
         open: impl FnOnce() -> io::Result<T>,
-        read: impl FnOnce(&mut T) -> io::Result<R>,
+        mut read: impl FnMut(&mut T) -> io::Result<R>,
     ) -> io::Result<R> {
         let mut rack = self.racks.of(path);
         let (idle, closings) = (rack.take(path), rack.closings);
         drop(rack);
-        let mut handle = idle.map_or_else(open, Ok)?;
+        if let Some(mut handle) = idle {
+            let value = read(&mut handle);
+            if value.is_ok() {
+                self.keep(path, handle, closings);
+                return value;
+            }
+            self.close(&[path]);
+        }
+        let before = self.racks.of(path).closings;
+        let mut handle = open()?;
         let value = read(&mut handle)?;
-        self.keep(path, handle, closings);
+        self.keep(path, handle, before);
         Ok(value)
     }
 
