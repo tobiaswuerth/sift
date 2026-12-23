@@ -4,4 +4,5 @@
 {"step":"model","package":"tiny-offered","state":"set"}
 {"step":"ranker","package":null,"state":"kept"}
 {"step":"sync","collections":["harbor-notes"],"added":1,"failures":0,"state":"done"}
+{"step":"start","package":"tiny-offered","device":"cpu","state":"done"}
 {"step":"ready","ready":true,"missing":[],"next":null}

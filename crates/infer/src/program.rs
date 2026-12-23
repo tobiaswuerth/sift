@@ -17,7 +17,8 @@ use sift_model::formula::Purpose;
 use sift_model::offered;
 use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
-use sift_proto::message::Model;
+use sift_proto::message::{Message, Model};
+use sift_proto::stream::send;
 use sift_sched::pool::{cores, spawned};
 use sift_store::disk::{Disk, SystemClock};
 
@@ -215,6 +216,11 @@ impl Preparing<'_> {
         };
         Ok(Runnable { model, described })
     }
+}
+
+pub(crate) fn tell(arguments: &WorkerArguments, error: &dyn Error, to: &mut dyn Write) -> io::Result<()> {
+    let WorkerArguments { command: None, package: Some(_), listen: None, .. } = arguments else { return Ok(()) };
+    send(to, &Message::Failed { id: 0, reason: error.to_string() })
 }
 
 fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {

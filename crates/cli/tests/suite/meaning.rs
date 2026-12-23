@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::json;
 use sift_testkit::tiny::{TinyModel, packaged};
 
-use crate::rig::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
+use crate::rig::{Sandbox, Tested, at, configure_runtime, hinted, hits, json, refused, sandbox, sift, text, worker};
 
 pub(crate) fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;
@@ -105,10 +105,10 @@ fn a_model_of_the_other_kind_is_refused_with_the_command_that_takes_it() -> Test
     let folder = ranking(&kit)?;
     let (code, said) = refused(&sift(&kit.home, &["model", &folder])?);
     assert_eq!(code, Some(1));
-    assert_eq!(said, "sift: this model ranks and does not encode: set it with `sift ranker FOLDER`");
+    assert_eq!(said, hinted("sift: this model ranks and does not encode: set it with `sift ranker FOLDER`", &kit.home));
     let (again, told) = refused(&sift(&kit.home, &["ranker", &model])?);
     assert_eq!(again, Some(1));
-    assert_eq!(told, "sift: this model encodes and does not rank: set it with `sift model FOLDER`");
+    assert_eq!(told, hinted("sift: this model encodes and does not rank: set it with `sift model FOLDER`", &kit.home));
     Ok(())
 }
 

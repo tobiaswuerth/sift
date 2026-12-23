@@ -47,6 +47,7 @@ pub enum Call {
     Read(Reading),
     Collections,
     Sync(Syncing),
+    Load(Duration),
     Status,
     Stop,
 }
@@ -59,6 +60,7 @@ impl Call {
             Self::Read(_) => "read",
             Self::Collections => "collections",
             Self::Sync(_) => "sync",
+            Self::Load(_) => "load",
             Self::Status => "status",
             Self::Stop => "stop",
         }
@@ -68,6 +70,7 @@ impl Call {
     pub fn patience(&self) -> Duration {
         match self {
             Self::Sync(syncing) => syncing.patience,
+            Self::Load(patience) => *patience,
             Self::Search(searched) => searched.deadline.unwrap_or_default(),
             Self::Read(_) | Self::Collections | Self::Status | Self::Stop => Duration::ZERO,
         }

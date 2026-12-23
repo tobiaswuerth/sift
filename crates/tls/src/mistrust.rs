@@ -5,7 +5,8 @@ pub const NO_AUTHORITY: &str = "holds no certificate in PEM: give the certificat
 pub const NO_CERTIFICATE: &str = "holds no certificate in PEM: give the certificate file, with its chain if it has one";
 pub const NO_KEY: &str = "holds no private key in PEM: give the key that belongs to the certificate";
 pub const OTHER_KEY: &str = "holds a key that does not belong to the certificate: give the two that were made together";
-pub const NO_END: &str = "holds a certificate that does not say when it ends: give the door a new one";
+pub const UNDATED: &str =
+    "holds a certificate that does not say from when until when it is valid: give the door a new one";
 pub const UNUSABLE_KEY: &str = "holds a key of a kind TLS cannot sign with: give an RSA, ECDSA or Ed25519 key";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

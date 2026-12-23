@@ -23,7 +23,8 @@ use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
-use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
+use crate::model::proven;
+use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
 use crate::survey::{Looking, SURVEY_SPAN};
 use crate::tokens;
@@ -50,7 +51,7 @@ impl Handling<'_> {
         self.setup.sound()?;
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&searched.collections, reach)?.filled()?;
         let span = searched.deadline.unwrap_or(self.deadline);
-        let learned = self.setup.learned(&scopes);
+        let learned = self.setup.learned(&scopes, reach);
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
         let request = Request {
             queries: searched.queries.clone(),
@@ -152,12 +153,7 @@ impl Handling<'_> {
         }
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
         let converter = self.setup.converter();
-        if let Some(slot) = &self.setup.encoders {
-            slot.renew();
-        }
-        if let Some(slot) = &self.setup.rankers {
-            slot.renew();
-        }
+        renew(&self.setup);
         let lender = |name: &str| {
             let (live, name) = (Arc::clone(self.live), name.to_owned());
             let lender: Lender = Arc::new(move || locked(&live).lending(&name));
@@ -187,6 +183,18 @@ impl Handling<'_> {
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
         synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called)));
         Ok(synced)
+    }
+
+    pub(crate) fn load(&self, patience: Duration) -> Result<Models, Fault> {
+        self.setup.sound()?;
+        renew(&self.setup);
+        let clock = self.home.clock.as_ref();
+        let until = Deadline::within(clock, patience);
+        let (encoders, rankers) = (self.setup.encoders.as_ref(), self.setup.rankers.as_ref());
+        let begun = proven(rankers, Duration::ZERO);
+        let model = proven(encoders, until.left(clock));
+        let ranker = if begun == ModelStatus::Loading { proven(rankers, until.left(clock)) } else { begun };
+        Ok(Models { model, ranker })
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {
@@ -245,6 +253,15 @@ impl Handling<'_> {
             syncing: self.jobs.phase(&scope.name),
             fault: lacking(&snapshot),
         }
+    }
+}
+
+fn renew(setup: &Setup) {
+    if let Some(slot) = &setup.encoders {
+        slot.renew();
+    }
+    if let Some(slot) = &setup.rankers {
+        slot.renew();
     }
 }
 

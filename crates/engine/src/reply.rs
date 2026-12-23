@@ -133,9 +133,16 @@ pub enum ModelStatus {
     Failed(String),
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Models {
+    pub model: ModelStatus,
+    pub ranker: ModelStatus,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CertificateState {
     Sound,
+    Early,
     Ending,
     Ended,
     Unfit(String),
@@ -144,6 +151,7 @@ pub enum CertificateState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CertificateStatus {
     pub file: String,
+    pub begins: Option<String>,
     pub ends: Option<String>,
     pub state: CertificateState,
 }
@@ -169,6 +177,7 @@ pub enum Reply {
     Documents(Documents),
     Collections(Vec<Described>),
     Synced(Vec<Synced>),
+    Loaded(Models),
     Status(Box<Status>),
     Stopping,
 }
@@ -179,7 +188,7 @@ impl Reply {
         match self {
             Self::Documents(documents) => !documents.failed.is_empty(),
             Self::Synced(synced) => synced.iter().any(Synced::faulted),
-            Self::Answer(_) | Self::Collections(_) | Self::Status(_) | Self::Stopping => false,
+            Self::Answer(_) | Self::Collections(_) | Self::Loaded(_) | Self::Status(_) | Self::Stopping => false,
         }
     }
 }

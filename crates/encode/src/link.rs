@@ -14,6 +14,7 @@ use crate::underway::Underway;
 
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
+const LAST_WORDS: Duration = Duration::from_secs(1);
 const LINK_IDLE: Duration = Duration::from_secs(60);
 pub const MOST_PENDING: usize = 64;
 pub const CROWDED: &str = "the model worker has too many calls waiting: try again when it has answered some";
@@ -246,10 +247,11 @@ impl Link {
             };
             match outcome {
                 Ok(now) => flushing = now,
-                Err(error) => {
-                    self.end(untold(error));
-                    return;
+                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
+                    self.await_end(LAST_WORDS);
+                    return self.end(SILENT.to_owned());
                 }
+                Err(error) => return self.end(untold(error)),
             }
         }
     }
@@ -318,9 +320,5 @@ fn overdue(most: Duration) -> String {
 }
 
 fn untold(error: io::Error) -> String {
-    if error.kind() == io::ErrorKind::BrokenPipe {
-        SILENT.to_owned()
-    } else {
-        format!("the model worker could not be told: {}", told(error))
-    }
+    format!("the model worker could not be told: {}", told(error))
 }

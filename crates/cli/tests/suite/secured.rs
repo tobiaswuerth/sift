@@ -5,7 +5,7 @@ use std::process::Stdio;
 use serde_json::json;
 use sift_testkit::papers::{Papers, Subject, issued};
 
-use crate::rig::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Sandbox, Tested, at, command, hinted, hits, json, quiet, refused, sandbox, sift, text};
 use crate::serving::{free_address, serve};
 
 const HOST: &str = "127.0.0.1";
@@ -67,7 +67,7 @@ fn a_door_other_machines_reach_is_refused_without_a_certificate_and_nothing_is_w
     let said = "sift: `door.listen` is `0.0.0.0:7461`, an address other machines reach, and a door on a network \
                 speaks TLS: give it a certificate and its key with `sift door 0.0.0.0:7461 --certificate FILE --key \
                 FILE`, or listen on 127.0.0.1";
-    assert_eq!(refused(&sift(&kit.home, &["door", "0.0.0.0:7461"])?), (Some(1), said.to_owned()));
+    assert_eq!(refused(&sift(&kit.home, &["door", "0.0.0.0:7461"])?), (Some(1), hinted(said, &kit.home)));
     assert!(!kit.home.join("sift.toml").exists());
     Ok(())
 }
@@ -148,19 +148,26 @@ fn a_second_home_searches_through_a_tls_door_whose_certificate_it_names() -> Tes
 }
 
 #[test]
-fn status_tells_a_door_certificate_that_has_ended_from_one_that_is_sound() -> Tested {
+fn status_tells_a_door_certificate_that_has_ended_and_one_that_has_not_begun_from_one_that_is_sound() -> Tested {
     let kit = sandbox()?;
     let past = issued(&Subject { seed: 1, host: HOST, begins: 0, ends: 1_000_000_000 });
+    let ahead = issued(&Subject { seed: 1, host: HOST, begins: 4_000_000_000, ends: 4_102_444_800 });
     let mut told = Vec::new();
-    for (name, papers) in [("past", past), ("sound", papers(1))] {
+    for (name, papers) in [("past", past), ("ahead", ahead), ("sound", papers(1))] {
         json(&opened(&kit.home, "127.0.0.1:0", &laid(&kit, name, &papers)?)?)?;
         let status = json(&sift(&kit.home, &["status"])?)?;
         let state = at(&status, "/certificate/state").as_str().unwrap_or_default().to_owned();
         let state = state.split_once(',').map(|(first, _)| first.to_owned()).unwrap_or(state);
-        told.push(format!("{}: {state}", at(&status, "/certificate/ends").as_str().unwrap_or_default()));
+        let written = |place| at(&status, place).as_str().unwrap_or_default().to_owned();
+        told.push(format!("{} to {}: {state}", written("/certificate/begins"), written("/certificate/ends")));
         quiet(&kit.home)?;
     }
-    assert_eq!(told, ["2001-09-09 01:46:40 UTC: has ended", "2100-01-01 00:00:00 UTC: sound"]);
+    let wanted = [
+        "1970-01-01 00:00:00 UTC to 2001-09-09 01:46:40 UTC: has ended",
+        "2096-10-02 07:06:40 UTC to 2100-01-01 00:00:00 UTC: is not valid yet",
+        "1970-01-01 00:00:00 UTC to 2100-01-01 00:00:00 UTC: sound",
+    ];
+    assert_eq!(told, wanted);
     Ok(())
 }
 

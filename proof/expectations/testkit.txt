@@ -3,6 +3,9 @@
 9e51a3c6a3be7006089ef67016a7424f src/clock.rs::Counting::now
 3fcc5dccd74fcddb18d12c983b4ed6c6 src/clock.rs::Counting::reads
 e5a47820c16e74d348f8b8d2d549c2b8 src/clock.rs::Counting::rest
+bbc7a46a13896d4bcfb0f6f576d89067 src/clock.rs::Eventful::at_first_rest
+f2cfcf0cbe86bff8f398d31a71560558 src/clock.rs::Eventful::now
+d6b49ce2445d52e60269ee0b33f6dfcf src/clock.rs::Eventful::rest
 346aabf82644e79f1b105982b61290ca src/clock.rs::Still::advance
 9f3a793c08cad768d0bfdc90fa7c7335 src/clock.rs::Still::now
 a4c7fcfd0df462a447a65475847c4c03 src/clock.rs::Still::rest

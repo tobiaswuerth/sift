@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::{Value, json};
 use sift_engine::settings::table::TUNABLES;
 
-use crate::rig::{Tested, at, json, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, hinted, json, refused, sandbox, sift, text};
 
 const DEFAULTS: [(&str, &str); 20] = [
     ("model.package", "none"),
@@ -105,7 +105,7 @@ fn a_home_with_an_earlier_configuration_is_refused_by_config_and_by_a_change() -
     );
     let notes = text(&kit.notes);
     for arguments in [vec!["config"], vec!["add", "notes", notes.as_str()], vec!["door", "127.0.0.1:7461"]] {
-        assert_eq!(refused(&sift(&kit.home, &arguments)?), (Some(1), advice.clone()), "{arguments:?}");
+        assert_eq!(refused(&sift(&kit.home, &arguments)?), (Some(1), hinted(&advice, &kit.home)), "{arguments:?}");
     }
     assert!(!kit.home.join("sift.toml").exists() && !kit.home.join("stores").exists());
     assert_eq!(fs::read_to_string(kit.home.join("sift.json"))?, "{}");

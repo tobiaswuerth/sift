@@ -22,7 +22,7 @@ const NOTES: [(&str, &str); 3] = [
     ("long.md", "amber cedar delta ember fjord garnet harbor island juniper kelp lantern"),
 ];
 
-fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), Box<dyn std::error::Error>> {
+pub(crate) fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), Box<dyn std::error::Error>> {
     let folder = packaged(rig.dir.path(), TinyModel::Ranker)?;
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
@@ -30,7 +30,7 @@ fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), B
     Ok((folder, name))
 }
 
-fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
     let worker = WorkerAt { token: Secret::new("tok"), address: served.address.clone() };
     rig.configure(|config| {
         config.ranker = Some(folder.to_path_buf());

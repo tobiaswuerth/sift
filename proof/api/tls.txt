@@ -1,9 +1,12 @@
 crate::expiry mod
-crate::expiry::CertificateEnd struct
-crate::expiry::CertificateEnd.since_1970 field Duration
-crate::expiry::CertificateEnd.written field String
-crate::expiry::ends fn ends (certificate : & [u8]) -> Option < CertificateEnd >
-crate::expiry::expiry fn expiry (certificate : & Sourced < '_ >) -> Result < CertificateEnd , Mistrust >
+crate::expiry::CertificateMoment struct
+crate::expiry::CertificateMoment.since_1970 field Duration
+crate::expiry::CertificateMoment.written field String
+crate::expiry::Validity struct
+crate::expiry::Validity.begins field CertificateMoment
+crate::expiry::Validity.ends field CertificateMoment
+crate::expiry::expiry fn expiry (certificate : & Sourced < '_ >) -> Result < Validity , Mistrust >
+crate::expiry::validity fn validity (certificate : & [u8]) -> Option < Validity >
 crate::identity mod
 crate::identity::Presented struct
 crate::identity::Presented::config fn config (& self) -> Arc < ServerConfig >
@@ -17,9 +20,9 @@ crate::mistrust::Blemish enum {Expired, Misnamed, Authority}
 crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Plain, Closed, Outdated, Broken (String)}
 crate::mistrust::NO_AUTHORITY const & str
 crate::mistrust::NO_CERTIFICATE const & str
-crate::mistrust::NO_END const & str
 crate::mistrust::NO_KEY const & str
 crate::mistrust::OTHER_KEY const & str
+crate::mistrust::UNDATED const & str
 crate::mistrust::UNUSABLE_KEY const & str
 crate::trust mod
 crate::trust::Trusted struct

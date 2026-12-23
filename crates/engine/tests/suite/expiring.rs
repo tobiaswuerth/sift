@@ -40,7 +40,8 @@ impl Doorway {
 
     fn line(&self, ends: Option<&str>, state: CertificateState) -> CertificateStatus {
         let file = self.certificate.to_string_lossy().into_owned();
-        CertificateStatus { file, ends: ends.map(str::to_owned), state }
+        let begins = ends.map(|_| "1970-01-01 00:00:00 UTC".to_owned());
+        CertificateStatus { file, begins, ends: ends.map(str::to_owned), state }
     }
 }
 
@@ -58,6 +59,30 @@ fn status_warns_from_a_week_before_the_doors_certificate_ends() -> Tested {
         let doorway = Doorway::showing(&papers(1, moment))?;
         assert_eq!(doorway.told()?, Some(doorway.line(Some(written), state)), "{written}");
     }
+    Ok(())
+}
+
+#[test]
+fn status_tells_a_certificate_that_is_not_valid_yet_and_from_when_it_is() -> Tested {
+    const HOUR: Duration = Duration::from_hours(1);
+    let dated = |seed, begins: Duration, ends: Duration| {
+        issued(&Subject { seed, host: "sift.example", begins: begins.as_secs(), ends: ends.as_secs() })
+    };
+    let lasting = NOW + 80 * DAY;
+    let cases = [
+        (NOW + HOUR, lasting, "2033-05-18 04:33:20 UTC", CertificateState::Early),
+        (NOW + SECOND, NOW + DAY, "2033-05-18 03:33:21 UTC", CertificateState::Early),
+        (NOW, lasting, "2033-05-18 03:33:20 UTC", CertificateState::Sound),
+        (NOW + HOUR, NOW, "2033-05-18 04:33:20 UTC", CertificateState::Ended),
+    ];
+    for (begins, ends, written, state) in cases {
+        let told = Doorway::showing(&dated(1, begins, ends))?.told()?.ok_or("a line")?;
+        assert_eq!((told.begins.as_deref(), told.state), (Some(written), state));
+    }
+    let (own, later) = (dated(1, NOW, lasting), dated(2, NOW + HOUR, lasting));
+    let chained = Papers { certificate: format!("{}{}", own.certificate, later.certificate), key: own.key };
+    let told = Doorway::showing(&chained)?.told()?.ok_or("a line")?;
+    assert_eq!((told.begins.as_deref(), told.state), (Some("2033-05-18 04:33:20 UTC"), CertificateState::Early));
     Ok(())
 }
 

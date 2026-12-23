@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_tls::expiry::expiry;
+use sift_tls::expiry::{Validity, expiry};
 use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::Mistrust;
 
@@ -85,11 +85,12 @@ impl PemPair {
 
     fn examined(&self, home: &Home, now: Duration) -> Result<CertificateStatus, Fault> {
         let drawn = self.read(home)?;
-        let expiry = expiry(&self.certificate(&drawn)).map_err(|mistrust| self.unshown(&mistrust))?;
+        let validity = expiry(&self.certificate(&drawn)).map_err(|mistrust| self.unshown(&mistrust))?;
         let state = self
             .presented(&drawn)
-            .map_or_else(|fault| CertificateState::Unfit(fault.to_string()), |_shown| timely(expiry.since_1970, now));
-        Ok(CertificateStatus { file: self.told(), ends: Some(expiry.written), state })
+            .map_or_else(|fault| CertificateState::Unfit(fault.to_string()), |_shown| timely(&validity, now));
+        let Validity { begins, ends } = validity;
+        Ok(CertificateStatus { file: self.told(), begins: Some(begins.written), ends: Some(ends.written), state })
     }
 
     fn told(&self) -> String {
@@ -97,9 +98,12 @@ impl PemPair {
     }
 }
 
-fn timely(ends: Duration, now: Duration) -> CertificateState {
+fn timely(validity: &Validity, now: Duration) -> CertificateState {
+    let ends = validity.ends.since_1970;
     if ends <= now {
         CertificateState::Ended
+    } else if validity.begins.since_1970 > now {
+        CertificateState::Early
     } else if ends.saturating_sub(now) <= WARNED_AHEAD {
         CertificateState::Ending
     } else {
@@ -111,6 +115,7 @@ pub(crate) fn door_certificate(home: &Home, config: &Config, now: Duration) -> O
     let files = PemPair::named(config).filter(|_| config.listen.is_some())?;
     Some(files.examined(home, now).unwrap_or_else(|fault| CertificateStatus {
         file: files.told(),
+        begins: None,
         ends: None,
         state: CertificateState::Unfit(fault.to_string()),
     }))

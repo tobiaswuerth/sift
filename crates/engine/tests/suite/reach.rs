@@ -43,16 +43,11 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
         call_with(&engine, &scoped, &syncing),
         Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned()))
     );
-    let status = call_with(&engine, &Call::Status, &reach);
-    assert_eq!(
-        status,
-        Err(Fault::Refused("this token reaches search, read, collections and sync only, not status".to_owned()))
-    );
-    for scope in [&reach, &syncing] {
-        assert_eq!(
-            call_with(&engine, &Call::Stop, scope),
-            Err(Fault::Refused("this token reaches search, read, collections and sync only, not stop".to_owned()))
-        );
+    for call in [Call::Load(Duration::ZERO), Call::Status, Call::Stop] {
+        let said = format!("this token reaches search, read, collections and sync only, not {}", call.name());
+        for scope in [&reach, &syncing] {
+            assert_eq!(call_with(&engine, &call, scope), Err(Fault::Refused(said.clone())));
+        }
     }
     assert!(!engine.halt().asked(Duration::ZERO));
     assert_eq!(call_with(&engine, &Call::Stop, &Granted::Everything), Ok(Reply::Stopping));

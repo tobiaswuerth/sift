@@ -17,7 +17,7 @@ crate::calendar::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::calendar::machine_calendar fn machine_calendar () -> Calendar
 crate::call mod
 crate::call use sift_search :: read :: View
-crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Status, Stop}
+crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Load (Duration), Status, Stop}
 crate::call::Call::name const fn name (& self) -> & 'static str
 crate::call::Call::patience fn patience (& self) -> Duration
 crate::call::DEFAULT_SIZE const usize
@@ -97,6 +97,7 @@ crate::door::Door.address field String
 crate::door::Door.token field Secret
 crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::found fn found (home : & Home) -> Option < Door >
+crate::door::vacated fn vacated (home : & Home) -> Result < Lock , Failure >
 crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::withheld fn withheld (home : & Home) -> Result < bool , Fault >
 crate::engine mod
@@ -157,15 +158,16 @@ crate::model::ModelSlot struct < M : ? Sized >
 crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : Duration) -> Option < Result < Arc < M > , Fault > >
 crate::model::ModelSlot::loaded fn loaded (self : & Arc < Self > , patience : Duration) -> Result < Arc < M > , Fault >
 crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
-crate::model::ModelSlot::offer fn offer (self : & Arc < Self >) -> Offer < M >
+crate::model::ModelSlot::offer fn offer (self : & Arc < Self > , reach : & Granted) -> Offer < M >
 crate::model::ModelSlot::renew fn renew (& self)
 crate::model::ModelSlot::rest fn rest (self : & Arc < Self > , idle : Duration)
 crate::model::ModelSlot::status fn status (& self) -> ModelStatus
 crate::model::Start type < M > = Arc < dyn Fn () -> Result < Arc < M > , Fault > + Send + Sync >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
-crate::reply::CertificateState enum {Sound, Ending, Ended, Unfit (String)}
+crate::reply::CertificateState enum {Sound, Early, Ending, Ended, Unfit (String)}
 crate::reply::CertificateStatus struct
+crate::reply::CertificateStatus.begins field Option < String >
 crate::reply::CertificateStatus.ends field Option < String >
 crate::reply::CertificateStatus.file field String
 crate::reply::CertificateStatus.state field CertificateState
@@ -196,7 +198,10 @@ crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
 crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , }, Failed (String)}
-crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Status (Box < Status >), Stopping}
+crate::reply::Models struct
+crate::reply::Models.model field ModelStatus
+crate::reply::Models.ranker field ModelStatus
+crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status struct
 crate::reply::Status.broken field Vec < Described >

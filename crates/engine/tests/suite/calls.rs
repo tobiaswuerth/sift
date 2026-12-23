@@ -11,6 +11,7 @@ fn every_call_names_itself() {
         (reading(&["a/b:1-2"], 10), "read"),
         (Call::Collections, "collections"),
         (syncing(&[], Wait::Words), "sync"),
+        (Call::Load(Duration::ZERO), "load"),
         (Call::Status, "status"),
         (Call::Stop, "stop"),
     ];
@@ -20,7 +21,7 @@ fn every_call_names_itself() {
 }
 
 #[test]
-fn a_sync_waits_for_its_patience_and_a_search_for_its_deadline_others_for_nothing() {
+fn a_sync_and_a_load_wait_for_their_patience_and_a_search_for_its_deadline_others_for_nothing() {
     let search = |deadline| {
         Call::Search(Searched {
             queries: vec!["x".to_owned()],
@@ -36,6 +37,7 @@ fn a_sync_waits_for_its_patience_and_a_search_for_its_deadline_others_for_nothin
     let sync = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Nothing, patience: Duration::from_secs(7) });
     let read = Call::Read(Reading { pointers: Vec::new(), size: 1, shape: View::Lines, fields: Vec::new() });
     assert_eq!(sync.patience(), Duration::from_secs(7));
+    assert_eq!(Call::Load(Duration::from_secs(9)).patience(), Duration::from_secs(9));
     assert_eq!(search(Some(Duration::from_secs(3))).patience(), Duration::from_secs(3));
     assert_eq!(search(None).patience(), Duration::ZERO);
     let others = [read.patience(), Call::Collections.patience(), Call::Status.patience(), Call::Stop.patience()];

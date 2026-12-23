@@ -200,7 +200,7 @@ fn handler(engine: &Arc<Engine>) -> Handler {
         let Some(name) = asked.path.strip_prefix("/v1/") else {
             return refused(
                 HttpStatus::NotFound,
-                "the calls live under /v1/: search, read, collections, sync, status, stop",
+                "the calls live under /v1/: search, read, collections, sync, load, status, stop",
             );
         };
         let answered =
