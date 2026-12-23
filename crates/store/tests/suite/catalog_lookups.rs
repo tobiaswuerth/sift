@@ -5,10 +5,11 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Catalog, Entry, State};
+use sift_store::catalog::{Catalog, Entry, State};
 use sift_store::files::Io;
 use sift_store::manifest::catalog_name;
 use sift_store::publish::place;
+use sift_testkit::catalogs::{encoded, sifted};
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
@@ -28,10 +29,10 @@ fn held(path: String, number: u64) -> Entry {
 fn layered(files: &Memory, deadline: Deadline, cache: &Cache) -> Result<Catalog, Box<dyn std::error::Error>> {
     let folder = Path::new(FOLDER);
     let old: Vec<Entry> = (0..OLD).map(|number| held(format!("old/{number:04}"), number)).collect();
-    place(files, folder, &catalog_name(1), &catalog::encode(&old).bytes)?;
+    place(files, folder, &catalog_name(1), &encoded(&old)?.bytes)?;
     for layer in 0..NEWER {
         let newer: Vec<Entry> = (0..50).map(|number| held(format!("new{layer}/{number:02}"), number)).collect();
-        place(files, folder, &catalog_name(layer.saturating_add(2)), &catalog::encode(&newer).bytes)?;
+        place(files, folder, &catalog_name(layer.saturating_add(2)), &encoded(&newer)?.bytes)?;
     }
     let ids: Vec<u64> = (1..=NEWER.saturating_add(1)).collect();
     let io = Io { files, cache, deadline };
@@ -75,11 +76,11 @@ fn a_lookup_of_a_path_no_layer_holds_reads_almost_nothing() -> Tested {
 fn a_sieve_says_maybe_for_every_path_it_holds_and_no_for_most_others() -> Tested {
     use sift_store::sieve::{Probe, Sieve};
     let held: Vec<String> = (0..1_000).map(|number| format!("notes/{number}.md")).collect();
-    let sieve = Sieve::read(&Sieve::built(held.iter().map(String::as_str)))?;
+    let sieve = Sieve::read(sifted(held.iter().map(String::as_str)))?;
     assert!(held.iter().all(|path| sieve.maybe(&Probe::of(path))));
     let wrong = (0..1_000).filter(|number| sieve.maybe(&Probe::of(&format!("other/{number}.md")))).count();
     assert!(wrong < 30, "{wrong} of 1000 other paths passed");
-    let empty = Sieve::read(&Sieve::built(std::iter::empty()))?;
+    let empty = Sieve::read(sifted(std::iter::empty()))?;
     assert!(!empty.maybe(&Probe::of("anything")));
     Ok(())
 }
@@ -89,7 +90,7 @@ fn sieve_bytes_that_are_none_or_no_whole_words_are_damaged() {
     use sift_core::wire::Damaged;
     use sift_store::sieve::Sieve;
     for bytes in [&[][..], &[0; 7], &[0; 9]] {
-        assert_eq!(Sieve::read(bytes).err(), Some(Damaged), "{} bytes", bytes.len());
+        assert_eq!(Sieve::read(bytes.to_vec()).err(), Some(Damaged), "{} bytes", bytes.len());
     }
 }
 
@@ -100,7 +101,7 @@ fn the_first_holders_of_a_content_held_by_thousands_cost_a_few_reads() -> Tested
     let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let copies: Vec<Entry> = (0..2_000).map(|number| held(format!("copy/{number:05}"), 7)).collect();
-    place(&files, folder, &catalog_name(1), &catalog::encode(&copies).bytes)?;
+    place(&files, folder, &catalog_name(1), &encoded(&copies)?.bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
     let before = files.faults.reads();
@@ -118,7 +119,7 @@ fn a_content_sorting_first_among_several_hash_blocks_is_still_found() -> Tested 
     let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let rows: Vec<Entry> = (0..400).map(|number| held(format!("row/{number:04}"), number)).collect();
-    place(&files, folder, &catalog_name(1), &catalog::encode(&rows).bytes)?;
+    place(&files, folder, &catalog_name(1), &encoded(&rows)?.bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
     let smallest = (0..400_u64).min_by_key(|number| ContentHash::of(&number.to_le_bytes())).unwrap_or_default();
@@ -134,7 +135,7 @@ fn collecting_the_first_holder_of_a_layer_stops_the_layer_there() -> Tested {
     let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let copies: Vec<Entry> = (0..3).map(|number| held(format!("copy/{number}"), 7)).collect();
-    place(&files, folder, &catalog_name(1), &catalog::encode(&copies).bytes)?;
+    place(&files, folder, &catalog_name(1), &encoded(&copies)?.bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
     let before = files.faults.reads();
@@ -150,7 +151,7 @@ fn a_probe_with_an_odd_high_half_steps_by_exactly_that_half() -> Tested {
     sifting.add(&Probe::halves(0, 3));
     let bytes = sifting.finish();
     assert_eq!(bytes, 299_593_u64.to_le_bytes());
-    assert!(Sieve::read(&bytes)?.maybe(&Probe::halves(0, 3)));
+    assert!(Sieve::read(bytes)?.maybe(&Probe::halves(0, 3)));
     Ok(())
 }
 

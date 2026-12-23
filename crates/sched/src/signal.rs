@@ -61,6 +61,11 @@ impl PoolState {
         Priority { deadline, order: self.order }
     }
 
+    pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Arc<Enrolled>> {
+        let place = self.bulk.iter().position(|enrolled| Arc::ptr_eq(&enrolled.chain, chain))?;
+        Some(self.bulk.remove(place))
+    }
+
     pub(crate) fn spared(&mut self, stint: Job<()>) -> Option<Job<()>> {
         if self.spare.len() >= MOST_SPARE {
             return Some(stint);

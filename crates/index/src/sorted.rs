@@ -155,7 +155,7 @@ impl<const N: usize> Sorted<N> {
             return Ok(Arc::clone(sieve));
         }
         let read =
-            Sieve::read(&self.container.whole(io, self.tags.sieve)?).map_err(|Damaged| self.container.damaged())?;
+            Sieve::read(self.container.whole(io, self.tags.sieve)?).map_err(|Damaged| self.container.damaged())?;
         Ok(Arc::clone(held.insert(Arc::new(read))))
     }
 }

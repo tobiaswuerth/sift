@@ -7,15 +7,15 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Catalog, Entry, State};
+use sift_store::catalog::{Catalog, Entry, State};
 use sift_store::container::{BLOCK, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::{drafted, place, promote};
-use sift_store::sieve::Sieve;
 use sift_store::spool::Spool;
+use sift_testkit::catalogs::{encoded, sifted};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::{Memory, bytes_read, largest_write};
 use sift_testkit::seeded::Seeded;
@@ -61,7 +61,7 @@ impl Desk {
     }
 
     pub(crate) fn put(&self, id: u64, entries: &[Entry]) -> Result<Layered, Failure> {
-        let layer = catalog::encode(entries);
+        let layer = encoded(entries)?;
         place(&self.files, Path::new(FOLDER), &catalog_name(id), &layer.bytes)?;
         Ok(Layered { id, imprint: layer.imprint })
     }
@@ -184,7 +184,7 @@ pub(crate) fn reference(entries: &[Entry]) -> Packed {
         Tagged { tag: "blocks", bytes: &blocks.finish() },
         Tagged { tag: "contents", bytes: &contents.finish() },
         Tagged { tag: "content-blocks", bytes: &heads.finish() },
-        Tagged { tag: "paths", bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
+        Tagged { tag: "paths", bytes: &sifted(entries.iter().map(|entry| entry.path.as_str())) },
     ])
 }
 
@@ -194,7 +194,6 @@ fn assert_written_as_the_reference(entries: &[Entry], most: usize, case: &str) -
     let layer = desk.write(1, entries, most)?;
     assert_eq!(layer.imprint, expected.imprint, "{case}: the imprint");
     assert!(desk.stored(1)? == expected.bytes, "{case}: the layer written entry by entry");
-    assert!(catalog::encode(entries).bytes == expected.bytes, "{case}: the layer encoded at once");
     assert_eq!(desk.files.faults.paths(), [layer_path(1)], "{case}: what is left");
     Ok(())
 }

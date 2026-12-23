@@ -13,7 +13,7 @@ use crate::feed::feed;
 use crate::merge::joins;
 use crate::pass::{Footing, Pass, Stopped, ending};
 use crate::promise::at_hand;
-use crate::work::Enlisted;
+use crate::work::{Enlisted, settled};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Meaning {
@@ -55,12 +55,12 @@ pub fn encoded(
         drop(ending);
         ended
     });
-    drop(enlisted);
+    let left = enlisted.leave();
     if let Some(reason) = chain.broken() {
         run.fail(Stopped::Broken(reason));
     }
     let forgotten = forget_withheld(&run);
-    ended.and(forgotten)?;
+    settled(ended.and(forgotten), left, &collection.folder().to_string_lossy())?;
     joins(collection)?;
     Ok(Meaning {
         encoded: run.count(),

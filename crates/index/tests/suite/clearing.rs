@@ -154,3 +154,18 @@ fn a_manifest_another_program_holds_is_removed_by_the_sweep_after_it_is_let_go()
     assert_eq!((left.contains(&name(first)), left.contains(&name(second))), (false, true));
     Ok(())
 }
+
+#[test]
+fn a_publish_succeeds_while_another_program_holds_its_draft() -> Tested {
+    let files = vacant();
+    let collection = opened(&files)?;
+    let draft = format!("tmp/{}", name(1));
+    hold(&files, Some(&draft));
+    let after = collection.turn().publish(Manifest::default())?;
+    assert_eq!((after.manifest().number, collection.snapshot().manifest().number), (1, 1));
+    assert_eq!(files.list(&Path::new(FOLDER).join("tmp"))?, [name(1)]);
+    hold(&files, None);
+    drop(opened(&files)?);
+    assert_eq!(files.list(&Path::new(FOLDER).join("tmp"))?, Vec::<String>::new());
+    Ok(())
+}

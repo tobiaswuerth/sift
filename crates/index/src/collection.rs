@@ -213,11 +213,12 @@ impl Turn<'_> {
         manifest.format = FORMAT;
         manifest.next = collection.fresh.load(Ordering::SeqCst);
         let next = Arc::new(before.next(collection.working(), &collection.folder, manifest)?);
-        publish(collection.files.as_ref(), &collection.folder, next.manifest())?;
+        let linked = publish(collection.files.as_ref(), &collection.folder, next.manifest())?;
         *locked(&collection.current) = Arc::clone(&next);
         drop(before);
         locked(&collection.issued).push(Arc::downgrade(&next));
         locked(&collection.pending).retain(|name| !next.manifest().names().contains(name));
+        linked.settle()?;
         collection.files().sweep()?;
         Ok(next)
     }

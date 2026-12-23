@@ -73,7 +73,7 @@ fn a_sync_names_the_first_hundred_store_files_left_out_and_counts_all() -> Teste
     let segments: Vec<Segment> = (0..130).map(|id| Segment { id, rows: 1, ..Segment::default() }).collect();
     let manifest = Manifest { number: 1, segments, format: FORMAT, lacking: true, ..Manifest::default() };
     let held: Arc<dyn Files> = Arc::<Memory>::clone(&files);
-    publish(held.as_ref(), Path::new("store"), &manifest)?;
+    publish(held.as_ref(), Path::new("store"), &manifest)?.settle()?;
     let kit = Kit::over(Arc::clone(&files), Arc::new(Tree::default()), Arc::clone(&clock))?;
     let report = kit.sync()?;
     assert_eq!((report.losses, report.lost.len()), (130, 100));

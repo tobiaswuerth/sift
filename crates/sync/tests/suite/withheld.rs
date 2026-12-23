@@ -117,8 +117,11 @@ fn midway(kit: &Kit, lending: &Arc<Lending>, ending: impl Fn()) -> Result<Midway
     put_void(kit, 1);
     let look = || -> Result<Seen, Box<dyn std::error::Error>> {
         let blank = blank_rows(kit)?;
-        let found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
-        let covered = vectors(kit);
+        let (mut found, mut covered) = (0, 0);
+        while covered < vectors(kit) {
+            covered = vectors(kit);
+            found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
+        }
         ending();
         Ok(Seen { blank, found, covered })
     };

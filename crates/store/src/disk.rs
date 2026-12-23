@@ -110,7 +110,9 @@ impl Files for Disk {
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
         with_parent(to)?;
-        checked(fs::hard_link(from, to), to)
+        let linked = fs::hard_link(from, to);
+        let sought = if matches!(&linked, Err(error) if error.kind() == io::ErrorKind::NotFound) { from } else { to };
+        checked(linked, sought)
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
