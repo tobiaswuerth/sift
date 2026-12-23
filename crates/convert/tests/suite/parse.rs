@@ -186,6 +186,23 @@ impl Readers for Brittle {
 }
 
 #[test]
+fn a_long_reason_for_a_page_not_drawn_is_cut_to_1024_bytes() -> Tested {
+    for (length, kept) in [(1024, "r".repeat(1024)), (1025, format!("{}…", "r".repeat(1021)))] {
+        let asked = Message::Draw {
+            call: Ticket { id: 1, urgent: false, budget_ms: 100 },
+            name: "r".repeat(length),
+            sent: Sent::Bytes(Vec::new()),
+            wanted: PagesWanted { within: String::new(), pages: vec![1], longest: 40 },
+        };
+        let mut to = Vec::new();
+        serve_by(&mut Cursor::new(told(&asked)?), &mut to, &mut Brittle::default())?;
+        let answer = receive(&mut Cursor::new(to))?;
+        assert_eq!(answer, Some(Message::Undrawn { id: 1, number: 1, reason: kept }));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tested {
     let mut wire = Vec::new();
     for (id, name) in (1..).zip(["text.pdf", "owned.pdf", "mute.pdf", "good.txt"]) {

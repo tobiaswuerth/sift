@@ -48,6 +48,54 @@ fn a_page_whose_letters_are_drawn_as_shapes_needs_reading() -> Tested<()> {
     Ok(())
 }
 
+fn annotated(annotation: &str, content: &str) -> Vec<u8> {
+    let boxes = format!("{LETTER_PAGE} /Annots [<< /Type /Annot {annotation} >>]");
+    let stamp =
+        stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /X 7 0 R >> >>", b"/X Do");
+    Sheet { boxes: &boxes, resources: "", content, more: vec![stamp, dot()] }.bytes()
+}
+
+#[test]
+fn a_scan_placed_as_an_annotation_needs_reading() -> Tested<()> {
+    let stamp = "/Subtype /Stamp /Rect [0 0 612 792] /AP << /N 6 0 R >>";
+    assert_eq!(to_read(annotated(stamp, ""))?, caused(ReadingCause::Wordless));
+    assert_eq!(to_read(annotated(&format!("{stamp} /F 2"), ""))?, Vec::new());
+    assert_eq!(to_read(annotated("/Subtype /Link /Rect [0 0 612 792]", ""))?, Vec::new());
+    assert_eq!(to_read(annotated(stamp, "BT /F1 12 Tf 72 720 Td (Harbour plan) Tj ET"))?, Vec::new());
+    Ok(())
+}
+
+#[test]
+fn letters_outside_the_visible_part_of_a_page_do_not_count() -> Tested<()> {
+    let page = |outside: &str| {
+        let boxes = "/MediaBox [0 0 612 792] /CropBox [0 0 612 400]";
+        let content =
+            format!("{WHOLE_PAGE_PICTURE} BT /F1 12 Tf 72 720 Td ({outside}) Tj 3 Tr 0 -500 Td (Harbour) Tj ET");
+        Sheet { boxes, resources: PICTURE, content: &content, more: vec![dot()] }.bytes()
+    };
+    assert_eq!(to_read(page("a"))?, caused(ReadingCause::Unseen));
+    assert_eq!(to_read(page("Printed for the harbour office"))?, caused(ReadingCause::Unseen));
+    Ok(())
+}
+
+#[test]
+fn unseen_letters_inside_a_drawing_are_found() -> Tested<()> {
+    let drawing = |content: &str| {
+        let entries = "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >>";
+        sheet(PICTURE, "/I Do", vec![stream(entries, content.as_bytes())])
+    };
+    assert_eq!(to_read(drawing("BT /F1 12 Tf 72 720 Td 3 Tr (Harbour) Tj ET"))?, caused(ReadingCause::Unseen));
+    assert_eq!(to_read(drawing("BT /F1 12 Tf 72 720 Td (Harbour) Tj ET"))?, Vec::new());
+    Ok(())
+}
+
+#[test]
+fn a_mathematical_letter_is_writing() -> Tested<()> {
+    assert_eq!(to_read(mapped_to("D835DC4E", "~~~~"))?, Vec::new());
+    assert_eq!(to_read(mapped_to("D83DDEA2", "ab~~"))?, Vec::new());
+    Ok(())
+}
+
 #[test]
 fn a_blank_page_and_one_of_spaces_need_no_reading() -> Tested<()> {
     assert_eq!(to_read(Pdf::new().blank(1).page(&["   "]).bytes())?, Vec::new());
@@ -79,8 +127,7 @@ fn a_page_needs_reading_once_a_fifth_of_its_letters_are_no_writing() -> Tested<(
     Ok(())
 }
 
-#[test]
-fn a_page_whose_font_names_no_letters_needs_reading() -> Tested<()> {
+fn unnamed(content: &str) -> Vec<u8> {
     let font =
         b"<< /Type /Font /Subtype /Type0 /BaseFont /Placeholder /Encoding /Identity-H /DescendantFonts [7 0 R] >>";
     let descendant = b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Placeholder /CIDSystemInfo \
@@ -88,8 +135,49 @@ fn a_page_whose_font_names_no_letters_needs_reading() -> Tested<()> {
     let descriptor = b"<< /Type /FontDescriptor /FontName /Placeholder /Flags 4 /FontBBox [0 0 1000 1000] \
         /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>";
     let more = vec![font.to_vec(), descendant.to_vec(), descriptor.to_vec()];
-    let bytes = sheet("/Font << /F2 6 0 R >>", "BT /F2 12 Tf 72 720 Td <004100420043> Tj ET", more);
+    let resources = "/Font << /F1 3 0 R /F2 6 0 R >>";
+    let page = format!("<< /Type /Page /Parent 2 0 R {LETTER_PAGE} /Resources << {resources} >> /Contents 5 0 R >>");
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        page.into_bytes(),
+        stream("", content.as_bytes()),
+    ];
+    objects.extend(more);
+    assembled(&objects, "")
+}
+
+#[test]
+fn a_page_whose_font_names_no_letters_needs_reading() -> Tested<()> {
+    let bytes = unnamed("BT /F2 12 Tf 72 720 Td <004100420043> Tj ET");
     assert_eq!(to_read(bytes)?, caused(ReadingCause::Garbled));
+    Ok(())
+}
+
+#[test]
+fn a_run_of_letters_without_a_name_is_found_wherever_it_stands_on_a_long_page() -> Tested<()> {
+    let named = |rows: usize| "0 -7 Td (abcdefghij) Tj ".repeat(rows);
+    let nameless = |rows: usize| "0 -7 Td <0041004200430044004500460047004800490050> Tj ".repeat(rows);
+    for before in [0, 1, 37, 79, 80] {
+        let page = |lost: usize| {
+            let (above, below) = (named(before), named(80_usize.saturating_sub(before)));
+            unnamed(&format!("BT /F1 6 Tf 72 790 Td {above} /F2 6 Tf {} /F1 6 Tf {below} ET", nameless(lost)))
+        };
+        assert_eq!(to_read(page(20))?, caused(ReadingCause::Garbled), "after {before} rows");
+        assert_eq!(to_read(page(19))?, Vec::new(), "after {before} rows");
+    }
+    Ok(())
+}
+
+#[test]
+fn letters_without_a_name_spread_evenly_over_a_long_page_are_found() -> Tested<()> {
+    let page = |named: &str| {
+        let row = format!("0 -3 Td /F1 6 Tf ({named}) Tj /F2 6 Tf <0041> Tj ");
+        unnamed(&format!("BT /F1 6 Tf 72 790 Td {} ET", row.repeat(256)))
+    };
+    assert_eq!(to_read(page("abcd"))?, caused(ReadingCause::Garbled));
+    assert_eq!(to_read(page("abcde"))?, Vec::new());
     Ok(())
 }
 

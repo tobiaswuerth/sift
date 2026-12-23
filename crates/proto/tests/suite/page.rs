@@ -117,6 +117,13 @@ fn a_drawn_page_of_the_most_pixels_is_read_and_a_larger_one_is_refused() -> Resu
     Ok(())
 }
 
+#[test]
+fn the_reason_for_a_page_not_drawn_holds_at_most_1024_bytes() {
+    let undrawn = |length: usize| Message::Undrawn { id: 1, number: 2, reason: "r".repeat(length) };
+    assert_eq!(decoded(&undrawn(1024)), Ok(undrawn(1024)));
+    assert_eq!(decoded(&undrawn(1025)), Err(Damaged));
+}
+
 fn valid(seeded: &mut Seeded) -> Message {
     let count = u32::try_from(seeded.below(4)).unwrap_or(0);
     match seeded.below(4) {
