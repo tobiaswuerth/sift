@@ -15,6 +15,8 @@ crate::fields::HeldFields::into_values fn into_values (self) -> Vec < FieldValue
 crate::fields::HeldFields::leave_out fn leave_out (& mut self , name : & str)
 crate::fields::HeldFields::values fn values (& self) -> & [FieldValue]
 crate::fields::MARK const char
+crate::fields::PAGES_WITHOUT_TEXT const & str
+crate::fields::counted fn counted (fields : & [FieldValue] , name : & str) -> u64
 crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
 crate::fields::normalised fn normalised (value : & str) -> String

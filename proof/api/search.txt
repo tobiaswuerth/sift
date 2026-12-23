@@ -33,6 +33,7 @@ crate::answer::Lines.at field String
 crate::answer::Lines.fields field Vec < FieldValue >
 crate::answer::Lines.rest field Option < String >
 crate::answer::Lines.text field String
+crate::answer::LinesHeld enum {UpTo (u32), Nothing, PagesToRead (u64)}
 crate::answer::MOST_FILTER const usize
 crate::answer::MOST_PHRASINGS const usize
 crate::answer::MOST_QUERY const usize
@@ -41,7 +42,7 @@ crate::answer::Missing struct
 crate::answer::Missing.nearest field Option < String >
 crate::answer::Missing.word field String
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
-crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , last : u32 }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
+crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
 crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request struct
 crate::answer::Request.compact field bool

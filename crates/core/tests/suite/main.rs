@@ -5,6 +5,7 @@ mod filter_passes;
 mod folding;
 mod formats;
 mod front_matter;
+mod counts;
 mod front_matter_limits;
 mod hash;
 mod held;

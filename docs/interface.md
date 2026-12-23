@@ -83,7 +83,7 @@ its file again: the same id in two files is two documents.
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
 | Times on request | `timed` on the HTTP door and `--timed` on the command line add `took_ms`: the milliseconds of each step (`parse`, `words`, `encode`, `vectors`, `rank`, `assemble`), for a caller who may search everything and of this engine's own collections. No agent tool offers it | Built |
 | Pages and readings | A hit from a paged source names its page, and `read` takes pages; a hit whose text a model read or described carries `"mark": true` (absent otherwise), `read` starts such lines with `~ `, and `where: marked` keeps only marked spans (use `not marked` to exclude them) ([documents.md](documents.md)) | Built |
-| `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest | Cited, built |
+| `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest. A document without a line of text says why: its pages wait for the reading model, or it is empty | Cited, built |
 
 Optional, each decided by the agent test (O1 in [scope.md](scope.md)): a sentence, or a mark on hits that hold none
 of the query's words, where an answer is weak; ending the list where scores fall; spans the caller names as seen
