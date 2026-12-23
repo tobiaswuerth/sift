@@ -64,10 +64,14 @@ could not be read; one that cannot be read does not fail the others. The sync gi
 the documents that left it.
 
 A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
-by a password (PDF, OpenDocument), with the advice to save it without one; a mail body in a character set sift has
-no table for (the double-byte sets of Chinese, Japanese and Korean), with the set named; a packed rich text body
-whose size or checksum does not hold, unless the message also carries its web page, which is then read instead; a
-sheet with a value under a merged cell. Bytes a code page leaves undefined are shown as the replacement character.
+by a password (PDF, OpenDocument), with the advice to save it without one; an Outlook message or a saved page with
+a text in a character set sift has no table for (the double-byte sets of Chinese, Japanese and Korean), with the
+set named; a sheet whose merged ranges overlap. A mail file is read past such a text: the text, or a subject or
+name in such a set, is left out and a note names the set, while its fields, its other texts and its attachments
+are read. A packed rich text body whose size or checksum does not hold is passed over with a note when the message
+also carries its web page, which is then read instead. A file that holds others is read anew when the reader of
+anything it may hold changes. A value under a merged cell is left out, in Excel and OpenDocument alike, as the
+spreadsheet program does not show it. Bytes a code page leaves undefined are shown as the replacement character.
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: an archive
 becomes one document for each file inside. The PDF library

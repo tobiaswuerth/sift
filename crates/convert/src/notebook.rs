@@ -280,7 +280,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
 fn read(cell: &NotebookCell) -> Vec<Piece> {
     let source = cell.source.as_ref().map_or("", |source| source.0.text.as_str());
     match cell.cell_type.as_deref().unwrap_or_default() {
-        WRITTEN => pieces(&markdown(source)),
+        WRITTEN => pieces(&markdown(source)).into_iter().flat_map(fitted).collect(),
         TITLE => said(Kind::Heading(cell.level.unwrap_or(1).clamp(1, DEEPEST_TITLE)), source),
         UNFORMATTED => said(Kind::Paragraph, source),
         PROGRAM => {
@@ -289,6 +289,10 @@ fn read(cell: &NotebookCell) -> Vec<Piece> {
         }
         _ => Vec::new(),
     }
+}
+
+fn fitted(piece: Piece) -> Vec<Piece> {
+    if piece.text.len() > PIECE_ROOM { said(piece.kind, &piece.text) } else { vec![piece] }
 }
 
 fn said(kind: Kind, text: &str) -> Vec<Piece> {

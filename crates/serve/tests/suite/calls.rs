@@ -29,7 +29,7 @@ fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused
             refused(
                 "search",
                 "unknown field `nope`, expected one of `query`, `where`, `collections`, `size`, `compact`, `fields`, \
-                 `deadline_ms`",
+                 `deadline_ms`, `timed`",
             ),
         ),
         ("search", "{\"query\": 5}", refused("search", &format!("invalid type: integer `5`, {TEXTS}"))),
@@ -163,6 +163,20 @@ fn a_search_answer_names_the_phrasings_only_when_there_are_several() -> Tested {
         .and_then(Value::as_array)
         .and_then(|hits| hits.iter().find(|hit| at(hit, "/at").starts_with("alpha/vpn.md")));
     assert_eq!(vpn.and_then(|hit| hit.get("for")), Some(&json!([1, 0])));
+    Ok(())
+}
+
+#[test]
+fn a_search_that_asks_for_times_is_told_how_long_each_step_took() -> Tested {
+    let hosted = Hosted::new()?;
+    let (_, plain) = hosted.value("/v1/search", "{\"query\": \"wireguard\"}")?;
+    assert_eq!(plain.get("took_ms"), None);
+    let (_, unasked) = hosted.value("/v1/search", "{\"query\": \"wireguard\", \"timed\": false}")?;
+    assert_eq!(unasked.get("took_ms"), None);
+    let (_, timed) = hosted.value("/v1/search", "{\"query\": \"wireguard\", \"timed\": true}")?;
+    let still = json!({"parse": 0.0, "words": 0.0, "encode": 0.0, "vectors": 0.0, "rank": 0.0, "assemble": 0.0});
+    assert_eq!(timed.get("took_ms"), Some(&still));
+    assert_eq!(timed.pointer("/hits/0/at"), plain.pointer("/hits/0/at"));
     Ok(())
 }
 

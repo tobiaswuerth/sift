@@ -83,6 +83,14 @@ mod mail_msg_web;
 mod open_extras;
 mod open_review;
 mod pdf_boxes;
+mod open_parts;
+mod open_bounds;
+mod holders_review;
+mod mail_unread;
+mod mail_msg_unread;
+mod rtf_wrapped;
+mod mail_notes;
+mod mail_msg_forms;
 
 use std::error::Error;
 use std::io::{self, Read, Write};

@@ -15,12 +15,13 @@ fn lone(name: &str, body: &[u8]) -> Vec<sift_proto::readout::Readout> {
 
 #[test]
 fn tar_and_gzip_files_in_any_case_are_kinds_that_nest() {
-    let kind = |name: &str| Some(sift_convert::ConverterKind { name: name.to_owned(), version: 1, nests: true });
+    let kind = |name: &str| Some((name.to_owned(), true));
+    let found = |name: &str| sift_convert::kind(name).map(|read| (read.name, read.nests));
     for name in ["pack.tar", "pack.TAR", "pack.Tar"] {
-        assert_eq!(sift_convert::kind(name), kind("tar"), "{name}");
+        assert_eq!(found(name), kind("tar"), "{name}");
     }
     for name in ["a.gz", "a.GZ", "a.tar.gz", "a.tgz", "a.TGZ", "a.tGz"] {
-        assert_eq!(sift_convert::kind(name), kind("gzip"), "{name}");
+        assert_eq!(found(name), kind("gzip"), "{name}");
     }
 }
 

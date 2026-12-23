@@ -8,13 +8,13 @@ use sift_store::files::Files;
 
 use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, listed_in, opens_at, stocked};
 
-struct Seeded {
-    stock: Stocked,
-    target: FilePin,
+pub(crate) struct Seeded {
+    pub(crate) stock: Stocked,
+    pub(crate) target: FilePin,
     bytes: Vec<u8>,
 }
 
-fn seeded() -> Tried<Seeded> {
+pub(crate) fn seeded() -> Tried<Seeded> {
     let stock = stocked()?;
     let target = stock.largest()?;
     let bytes = stock.depot.bytes(target.name)?;
@@ -22,12 +22,12 @@ fn seeded() -> Tried<Seeded> {
 }
 
 impl Seeded {
-    fn write_part(&self, number: usize, bytes: &[u8]) -> Tried<()> {
+    pub(crate) fn write_part(&self, number: usize, bytes: &[u8]) -> Tried<()> {
         let name = format!("{}.part{number}", self.target.name);
         Ok(self.stock.files.write(&self.stock.stage().join(name), bytes)?)
     }
 
-    fn target_asks(&self) -> Tried<Vec<String>> {
+    pub(crate) fn target_asks(&self) -> Tried<Vec<String>> {
         let server = Meddled::over(&self.stock.depot, |_| None);
         assert_eq!(self.stock.fetch(&server), Ok(self.stock.place()));
         assert_eq!(listed_in(&self.stock, &self.stock.place())?, self.stock.top());
@@ -36,11 +36,11 @@ impl Seeded {
         Ok(server.heard().into_iter().filter(|asked| asked.starts_with(&format!("{address}@"))).collect())
     }
 
-    fn asked_from(&self, from: usize) -> String {
+    pub(crate) fn asked_from(&self, from: usize) -> String {
         format!("{}@{from}", address_of(&self.stock, &self.target))
     }
 
-    fn write_bytewise(&self, count: usize) -> Tried<()> {
+    pub(crate) fn write_bytewise(&self, count: usize) -> Tried<()> {
         self.bytes.iter().take(count).enumerate().try_for_each(|(number, byte)| self.write_part(number, &[*byte]))
     }
 }
@@ -82,15 +82,6 @@ fn a_part_left_beyond_a_gap_is_never_joined_to_the_bytes_of_a_later_call() -> Tr
     let refused = Unfetched::Marred { file: seeded.target.name.to_owned(), how: cut };
     assert_eq!(seeded.stock.fetch(&cutting), Err(refused));
     assert_eq!(seeded.target_asks()?, [seeded.asked_from(half)]);
-    Ok(())
-}
-
-#[test]
-fn as_many_parts_as_allowed_make_the_file_start_over() -> Tried<()> {
-    assert_eq!(MOST_PARTS, 256);
-    let seeded = seeded()?;
-    seeded.write_bytewise(MOST_PARTS)?;
-    assert_eq!(seeded.target_asks()?, [seeded.asked_from(0)]);
     Ok(())
 }
 

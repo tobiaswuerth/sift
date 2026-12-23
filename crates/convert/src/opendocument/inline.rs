@@ -2,6 +2,7 @@ use std::io::Read;
 
 use sift_core::num::far;
 
+use super::held::HeldText;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
@@ -17,7 +18,19 @@ const OPEN_UNSHOWN: &[&str] = &[
     "page-count",
     "script",
 ];
-const OPEN_BYTES: &str = "binary-data";
+const OPEN_HOLDERS: &[&str] = &[
+    "document",
+    "document-content",
+    "body",
+    "text",
+    "spreadsheet",
+    "presentation",
+    "drawing",
+    "chart",
+    "image",
+    "forms",
+];
+const ASIDE_COST: usize = 48;
 
 #[derive(Default)]
 pub(super) struct Inline {
@@ -26,34 +39,52 @@ pub(super) struct Inline {
 }
 
 impl Inline {
-    pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>, styles: &OpenStyles) -> Result<(), ConvertFault> {
+    pub(super) fn weight(&self) -> usize {
+        let beside = |total: usize, aside: &String| total.saturating_add(aside.len()).saturating_add(ASIDE_COST);
+        self.asides.iter().fold(self.text.len(), beside)
+    }
+
+    pub(super) fn read<R: Read>(
+        &mut self,
+        events: &mut Events<R>,
+        styles: &OpenStyles,
+        held: &HeldText,
+    ) -> Result<(), ConvertFault> {
         loop {
             match events.next()? {
                 Event::End => return Ok(()),
-                Event::Text(text) => self.text.push_str(&text),
-                Event::Start(element) => self.enter(events, styles, &element)?,
+                Event::Text(text) => self.write(&text, held)?,
+                Event::Start(element) => self.enter(events, styles, held, &element)?,
             }
         }
+    }
+
+    fn write(&mut self, text: &str, held: &HeldText) -> Result<(), ConvertFault> {
+        held.take(text.len())?;
+        self.text.push_str(text);
+        Ok(())
     }
 
     fn enter<R: Read>(
         &mut self,
         events: &mut Events<R>,
         styles: &OpenStyles,
+        held: &HeldText,
         element: &Tag,
     ) -> Result<(), ConvertFault> {
         if passed_over(element, styles) {
             return events.skip();
         }
         if let Some(sign) = sign(element) {
-            self.text.push_str(&sign);
+            self.write(&sign, held)?;
             return events.skip();
         }
         if !paragraph(element) {
-            return self.read(events, styles);
+            return self.read(events, styles, held);
         }
+        held.take(ASIDE_COST)?;
         let mut aside = Self::default();
-        aside.read(events, styles)?;
+        aside.read(events, styles, held)?;
         self.asides.push(aside.text);
         self.asides.append(&mut aside.asides);
         Ok(())
@@ -69,7 +100,7 @@ pub(super) fn passed_over(element: &Tag, styles: &OpenStyles) -> bool {
     let veiled = styles.hides(StyleFamily::Span, element) || styles.hides(StyleFamily::Paragraph, element);
     let concealed = element.attribute(Namespace::OpenText, "display") == Some("none");
     let described = element.space() == Namespace::OpenPicture;
-    let wordless = element.is(Namespace::OpenOffice, "annotation") || element.is(Namespace::OpenOffice, OPEN_BYTES);
+    let wordless = element.space() == Namespace::OpenOffice && !OPEN_HOLDERS.contains(&element.name());
     unshown || veiled || concealed || described || wordless
 }
 

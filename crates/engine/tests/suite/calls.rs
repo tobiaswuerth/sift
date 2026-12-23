@@ -30,6 +30,7 @@ fn a_sync_waits_for_its_patience_and_a_search_for_its_deadline_others_for_nothin
             compact: false,
             fields: Vec::new(),
             deadline,
+            timed: false,
         })
     };
     let sync = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Nothing, patience: Duration::from_secs(7) });

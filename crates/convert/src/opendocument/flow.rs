@@ -1,15 +1,17 @@
+use std::borrow::Cow;
 use std::io::Read;
 use std::mem;
+use std::slice;
 
 use sift_core::num::far;
 use sift_core::text::Kind;
 
+use super::held::HeldText;
 use super::inline::{Inline, paragraph, passed_over, repeated};
 use super::styles::OpenStyles;
-use crate::blocks::{MOST_TEXT, TOO_MUCH_TEXT};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
-use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, span};
+use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, inline, span, weight};
 
 const DEEPEST_OUTLINE: u8 = 6;
 const MOST_REPEATS: u32 = 1 << 14;
@@ -20,13 +22,14 @@ pub(super) type OpenFound<'f> = &'f mut dyn FnMut(Kind, &str) -> Result<(), Conv
 
 pub(super) struct OpenFlow<'s, 'f> {
     styles: &'s OpenStyles,
+    held: &'s HeldText,
     found: OpenFound<'f>,
     listed: bool,
 }
 
 impl<'s, 'f> OpenFlow<'s, 'f> {
-    pub(super) fn new(styles: &'s OpenStyles, found: OpenFound<'f>) -> Self {
-        Self { styles, found, listed: false }
+    pub(super) fn new(styles: &'s OpenStyles, held: &'s HeldText, found: OpenFound<'f>) -> Self {
+        Self { styles, held, found, listed: false }
     }
 
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
@@ -46,6 +49,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
         if child.is(Namespace::OpenTable, "table") {
             let mut table = Table::default();
             self.read_rows(events, &mut table)?;
+            self.held.release(table.weight());
             return table.finish().map_or(Ok(()), |text| (self.found)(Kind::Table, &text));
         }
         let listed = self.listed || child.is(Namespace::OpenText, "list");
@@ -62,7 +66,8 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             (_, false) => Kind::Paragraph,
         };
         let mut inline = Inline::default();
-        inline.read(events, self.styles)?;
+        inline.read(events, self.styles, self.held)?;
+        self.held.release(inline.weight());
         (self.found)(kind, &inline.text)?;
         inline.asides.iter().try_for_each(|aside| (self.found)(Kind::Paragraph, aside))
     }
@@ -73,6 +78,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
                 let times = times(&child, "number-rows-repeated")?;
                 let cells = self.read_cells(events)?;
                 (0..times).try_for_each(|_| self.add_row(table, &cells))?;
+                self.held.release(weight(&cells));
             } else if child.space() == Namespace::OpenTable && ROW_HOLDERS.contains(&child.name()) {
                 self.read_rows(events, table)?;
             } else {
@@ -83,13 +89,14 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
     }
 
     fn add_row(&mut self, table: &mut Table, cells: &[Cell]) -> Result<(), ConvertFault> {
+        self.held.release(table.weight());
         let cut = table.push(cells.iter().map(copied).collect())?;
+        self.held.take(table.weight())?;
         cut.map_or(Ok(()), |cut| (self.found)(Kind::Table, &cut))
     }
 
     fn read_cells<R: Read>(&self, events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
         let mut cells = Vec::new();
-        let mut bytes = 0_usize;
         while let Some(child) = events.child()? {
             if !child.is(Namespace::OpenTable, "table-cell") {
                 events.skip()?;
@@ -98,36 +105,37 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             let spanned = |name: &str| span(child.attribute(Namespace::OpenTable, name));
             let (wide, tall) = (spanned("number-columns-spanned")?, spanned("number-rows-spanned")?);
             let times = far(u64::from(times(&child, "number-columns-repeated")?));
-            let cell = Cell { text: shown(events, self.styles)?, wide, tall };
-            bytes = bytes.saturating_add(cell.text.len().saturating_mul(times));
+            let cell = Cell { text: shown(events, self.styles, self.held)?, wide, tall };
             if cells.len().saturating_add(times) > MOST_COLUMNS {
                 return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
             }
-            if bytes > MOST_TEXT {
-                return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
-            }
+            self.held.take(weight(slice::from_ref(&cell)).saturating_mul(times))?;
             cells.extend((0..times).map(|_| copied(&cell)));
         }
         Ok(cells)
     }
 }
 
-pub(super) fn shown<R: Read>(events: &mut Events<R>, styles: &OpenStyles) -> Result<String, ConvertFault> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut held = 0_usize;
-    let mut found = |_: Kind, text: &str| {
-        if text.trim().is_empty() {
+pub(super) fn shown<R: Read>(
+    events: &mut Events<R>,
+    styles: &OpenStyles,
+    held: &HeldText,
+) -> Result<String, ConvertFault> {
+    let mut lines = String::new();
+    let mut found = |kind: Kind, text: &str| {
+        let line = if kind == Kind::Table { Cow::Borrowed(text) } else { Cow::Owned(inline(text)) };
+        if line.is_empty() {
             return Ok(());
         }
-        held = held.saturating_add(text.len());
-        if held > MOST_TEXT {
-            return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
-        }
-        lines.push(text.to_owned());
+        let gap = if lines.is_empty() { "" } else { "\n" };
+        held.take(gap.len().saturating_add(line.len()))?;
+        lines.push_str(gap);
+        lines.push_str(&line);
         Ok(())
     };
-    OpenFlow::new(styles, &mut found).read(events)?;
-    Ok(lines.join("\n"))
+    OpenFlow::new(styles, held, &mut found).read(events)?;
+    held.release(lines.len());
+    Ok(lines)
 }
 
 fn times(element: &Tag, name: &str) -> Result<u32, ConvertFault> {

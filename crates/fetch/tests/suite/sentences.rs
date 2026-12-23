@@ -24,9 +24,16 @@ fn served() -> Vec<Told> {
     let host = "models.example.org".to_owned();
     vec![
         told(
-            Unfetched::Unreached { host, cause: "no route".to_owned() },
+            Unfetched::Unreached { host: host.clone(), cause: "no route".to_owned() },
             format!(
                 "models.example.org could not be reached (no route): connect this machine to the network, {BY_HAND}"
+            ),
+        ),
+        told(
+            Unfetched::Ungreeted { host, cause: "it has no TLS 1.3".to_owned() },
+            format!(
+                "models.example.org was reached, but no secure connection to it was made (it has no TLS 1.3): check \
+                 the clock of this machine and any proxy it goes through, {BY_HAND}"
             ),
         ),
         told(
@@ -76,7 +83,10 @@ fn local() -> Vec<Told> {
             Unfetched::Busy { package: "tiny".to_owned() },
             "another sift is fetching the package tiny right now: wait for it, then run the command again",
         ),
-        told(Unfetched::Rootless("no roots here".to_owned()), "no roots here"),
+        told(
+            Unfetched::Rootless("no roots here".to_owned()),
+            format!("no roots here: give this machine trusted certificates, {BY_HAND}"),
+        ),
     ]
 }
 
@@ -86,4 +96,19 @@ fn every_refusal_is_one_plain_sentence() {
     let shown: Vec<String> = cases.iter().map(|case| case.refusal.to_string()).collect();
     let expected: Vec<String> = cases.iter().map(|case| case.sentence.clone()).collect();
     assert_eq!(shown, expected);
+}
+
+#[test]
+fn text_of_a_peer_is_told_without_unseen_letters_and_cut_after_256() {
+    let to = "\u{1b}a\u{202e}b\u{200b}\u{2028}\u{2066}\u{feff}\u{7f}\u{fc}".to_owned();
+    let dirty = Unfetched::Astray { file: file(), to }.to_string();
+    assert_eq!(dirty.split('`').nth(3), Some("ab\u{fc}"));
+    let shown = |count: usize| {
+        let said = Unfetched::Astray { file: file(), to: "a".repeat(count) }.to_string();
+        said.split('`').nth(3).map(str::to_owned)
+    };
+    assert_eq!([shown(256), shown(257)], [Some("a".repeat(256)), Some(format!("{}...", "a".repeat(256)))]);
+    let cause = "c".repeat(300);
+    let cut = Unfetched::Marred { file: file(), how: Marred::Cut { held: 3, length: 12, cause } }.to_string();
+    assert_eq!(cut.matches(&format!("({}...)", "c".repeat(256))).count(), 1, "{cut}");
 }

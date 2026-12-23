@@ -1,11 +1,13 @@
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
     Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, Textless, TextlessDocument,
 };
-use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
     AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
@@ -15,6 +17,7 @@ use crate::wire::bodies::{
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, stage, staged, synced};
 
+const MOST_STEP_MS: f64 = 86_400_000.0;
 const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
@@ -36,12 +39,25 @@ fn answered(answer: &Answer) -> AnswerBody {
         answer.absent.iter().map(|each| (each.word.clone(), each.nearest.clone().map_or(Value::Null, Value::String)));
     let omitted = OmittedBody { size: answer.left_out.clone(), more: answer.more };
     let listed = !omitted.size.is_empty() || omitted.more > 0;
+    let took = answer.steps.iter().map(|timed| (timed.step.to_owned(), json!(tenths(timed.took))));
     AnswerBody {
         partial: answer.partial.clone(),
         absent: absent.collect(),
         hits: answer.hits.iter().map(hit).collect(),
         omitted: listed.then_some(omitted),
+        took_ms: took.collect(),
     }
+}
+
+fn tenths(took: Duration) -> f64 {
+    (took.as_secs_f64() * 10_000.0).round() / 10.0
+}
+
+fn timed(took: &Map<String, Value>) -> Vec<Timed> {
+    let sound = |told: &f64| told.is_finite() && *told >= 0.0;
+    let told = |step: &str| took.get(step).and_then(Value::as_f64).filter(sound);
+    let lasting = |ms: f64| Duration::from_secs_f64(ms.min(MOST_STEP_MS) / 1_000.0);
+    STEPS.iter().filter_map(|step| Some(Timed { step, took: lasting(told(step)?) })).collect()
 }
 
 fn answer(body: AnswerBody) -> Answer {
@@ -63,7 +79,7 @@ fn answer(body: AnswerBody) -> Answer {
         left_out: omitted.size,
         more: omitted.more,
         partial: body.partial,
-        ..Answer::default()
+        steps: timed(&body.took_ms),
     }
 }
 

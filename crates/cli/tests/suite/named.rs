@@ -150,8 +150,10 @@ fn a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave() -> Tested {
     let dial = || Err(Unfetched::Rootless("no trusted root is known here".to_owned()));
     let entries = std::slice::from_ref(counter.depot.entry());
     let mut offering = Offering { entries, dial: &dial, onlooker: &mut Silent };
+    let said = "no trusted root is known here: give this machine trusted certificates, or copy the package folder \
+                from another machine and give that folder instead of the name";
     let fault = package(&counter.home, PathBuf::from(OFFERED_NAME), Purpose::Embedding, &mut offering);
-    assert_eq!(fault, Err(Fault::Failed("no trusted root is known here".to_owned())));
+    assert_eq!(fault, Err(Fault::Failed(said.to_owned())));
     Ok(())
 }
 

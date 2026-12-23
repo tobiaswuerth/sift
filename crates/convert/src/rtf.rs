@@ -79,6 +79,9 @@ impl RtfPending {
     fn drained(&mut self, page: u32) -> RtfRun {
         let mut text = String::from_utf16_lossy(&mem::take(&mut self.units));
         let bytes = mem::take(&mut self.bytes);
+        if bytes.is_empty() {
+            return RtfRun { text, unread: bytes };
+        }
         let Some(read) = codepage::decoded(page, &bytes) else { return RtfRun { text, unread: bytes } };
         text.push_str(&read);
         RtfRun { text, unread: Vec::new() }
@@ -112,11 +115,18 @@ impl RtfVoice {
         match group.destination {
             RtfDestination::Skipped | RtfDestination::Fonts => {}
             RtfDestination::Styles => self.named.push_str(text),
-            RtfDestination::Note => self.note.push_str(text),
+            RtfDestination::Note => {
+                self.begin(text);
+                self.note.push_str(text);
+            }
             RtfDestination::Markup => self.web.iter_mut().for_each(|web| web.push_str(text)),
             RtfDestination::Shown if group.hidden => {}
             RtfDestination::Shown => self.show(group, text),
         }
+    }
+
+    fn begin(&mut self, text: &str) {
+        self.begun = self.begun || !text.trim().is_empty();
     }
 
     fn show(&mut self, group: &RtfGroup, text: &str) {
@@ -124,15 +134,21 @@ impl RtfVoice {
             Some(web) if !group.quiet => web.push_str(text),
             Some(_) => {}
             None => {
-                self.begun = self.begun || !text.trim().is_empty();
+                self.begin(text);
                 self.draft.write(text);
             }
         }
     }
 
+    fn wrap(&mut self, group: &RtfGroup) {
+        if group.destination == RtfDestination::Shown && !self.begun && self.web.is_none() {
+            self.web = Some(String::new());
+        }
+    }
+
     const fn heeds(&self, group: &RtfGroup) -> bool {
         match group.destination {
-            RtfDestination::Note => true,
+            RtfDestination::Note => self.web.is_none(),
             RtfDestination::Markup => self.web.is_some(),
             RtfDestination::Shown => self.web.is_none() || !group.quiet,
             RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Styles => false,
@@ -323,9 +339,7 @@ impl RtfReader<'_> {
             RtfMark::Reset => (self.group.hidden, self.group.font) = (false, None),
             RtfMark::Skips => self.group.skips = number.map_or(1, |skips| usize::try_from(skips).unwrap_or(0)),
             RtfMark::Page(page) => self.fonts.settle(page),
-            RtfMark::Web if number.is_none_or(|from| from == 1) && !self.voice.begun => {
-                self.voice.web = Some(String::new());
-            }
+            RtfMark::Web if number.is_none_or(|from| from == 1) => self.voice.wrap(&self.group),
             RtfMark::Web => {}
         }
     }
@@ -347,11 +361,12 @@ impl RtfReader<'_> {
 
     fn declare(&mut self, declared: RtfDeclared, number: Option<i32>) {
         let Some(number) = number else { return };
-        let page = u32::try_from(number).unwrap_or(codepage::WESTERN);
+        let page = if number > 0 { u32::try_from(number).unwrap_or(codepage::WESTERN) } else { codepage::WESTERN };
         match declared {
             RtfDeclared::Usual => self.fonts.settle(page),
             RtfDeclared::Chosen => self.fonts.choose(number),
             RtfDeclared::Charset => self.fonts.classify(number),
+            RtfDeclared::Paged if number == 0 => {}
             RtfDeclared::Paged => self.fonts.assign(page),
             RtfDeclared::Binary => self.tokens.pass(usize::try_from(number).unwrap_or(0)),
         }

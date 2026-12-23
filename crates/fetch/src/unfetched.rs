@@ -6,7 +6,11 @@ use sift_core::time::spanned;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 
+use crate::transport::{Hurdle, Unreached};
+
 const BY_HAND: &str = "or copy the package folder from another machine and give that folder instead of the name";
+const MOST_TOLD: usize = 256;
+const CUT_SHORT: &str = "...";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Marred {
@@ -24,12 +28,27 @@ pub enum Unfetched {
     Unfit(Unfit),
     Stored(Failure),
     Unreached { host: String, cause: String },
+    Ungreeted { host: String, cause: String },
     Refused { file: String, status: u16 },
     Astray { file: String, to: String },
     Marred { file: String, how: Marred },
     Cramped { folder: PathBuf, needed: u64, free: u64 },
     Busy { package: String },
     Rootless(String),
+}
+
+const fn unseen(letter: char) -> bool {
+    letter.is_control()
+        || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+fn told(text: &str) -> String {
+    let mut letters = text.chars().filter(|letter| !unseen(*letter));
+    let mut told: String = letters.by_ref().take(MOST_TOLD).collect();
+    if letters.next().is_some() {
+        told.push_str(CUT_SHORT);
+    }
+    told
 }
 
 fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -45,8 +64,9 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         ),
         Marred::Cut { held, length, cause } => write!(
             shown,
-            "the connection ended after {held} of {length} bytes of `{file}` ({cause}): run the command again to go \
-             on from there"
+            "the connection ended after {held} of {length} bytes of `{file}` ({}): run the command again to go \
+             on from there",
+            told(cause)
         ),
         Marred::Stalled { patience } => write!(
             shown,
@@ -77,16 +97,27 @@ impl fmt::Display for Unfetched {
         match self {
             Self::Unfit(unfit) => write!(shown, "{unfit}"),
             Self::Stored(failure) => write!(shown, "{failure}"),
-            Self::Unreached { host, cause } => {
-                write!(shown, "{host} could not be reached ({cause}): connect this machine to the network, {BY_HAND}")
-            }
+            Self::Unreached { host, cause } => write!(
+                shown,
+                "{} could not be reached ({}): connect this machine to the network, {BY_HAND}",
+                told(host),
+                told(cause)
+            ),
+            Self::Ungreeted { host, cause } => write!(
+                shown,
+                "{} was reached, but no secure connection to it was made ({}): check the clock of this machine and any \
+                 proxy it goes through, {BY_HAND}",
+                told(host),
+                told(cause)
+            ),
             Self::Refused { file, status } => {
                 write!(shown, "the server answered {status} for `{file}`: try again later, {BY_HAND}")
             }
             Self::Astray { file, to } => write!(
                 shown,
-                "`{file}` was sent on to `{to}`, which is no HTTPS address or one move too many: try again later, \
-                 {BY_HAND}"
+                "`{file}` was sent on to `{}`, which is no HTTPS address or one move too many: try again later, \
+                 {BY_HAND}",
+                told(to)
             ),
             Self::Cramped { folder, needed, free } => write!(
                 shown,
@@ -97,7 +128,7 @@ impl fmt::Display for Unfetched {
                 shown,
                 "another sift is fetching the package {package} right now: wait for it, then run the command again"
             ),
-            Self::Rootless(why) => write!(shown, "{why}"),
+            Self::Rootless(why) => write!(shown, "{why}: give this machine trusted certificates, {BY_HAND}"),
             Self::Marred { file, how } => explain(file, how, shown),
         }
     }
@@ -108,6 +139,16 @@ impl std::error::Error for Unfetched {}
 impl From<Failure> for Unfetched {
     fn from(failure: Failure) -> Self {
         Self::Stored(failure)
+    }
+}
+
+impl From<Unreached> for Unfetched {
+    fn from(unreached: Unreached) -> Self {
+        let Unreached { hurdle, host, cause } = unreached;
+        match hurdle {
+            Hurdle::Network => Self::Unreached { host, cause },
+            Hurdle::Greeting => Self::Ungreeted { host, cause },
+        }
     }
 }
 

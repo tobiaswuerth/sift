@@ -4,14 +4,14 @@ use std::sync::Arc;
 use sift_core::filter::{Filter, filter};
 use sift_core::num::far;
 use sift_core::query::{Query, parsed};
-use sift_core::time::Deadline;
+use sift_core::time::{Deadline, Moment};
 use sift_index::collection::retried;
 use sift_index::words::Surveyed;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, join, prepared, unquoted};
-use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, Timed, check};
+use crate::answer::{Answer, LATE, Learned, Refusal, Request, STEPS, Scope, Timed, check};
 use crate::assemble::filled;
 use crate::fields::unknown;
 use crate::fuse::{Leg, MEANING, WORDS, fused};
@@ -91,6 +91,7 @@ fn attempted(
     let words = worded(&asked, &queries);
     let quoted = unquoted(&asked, &queries, &words, &missing);
     join(&mut missing, quoted);
+    let worded_at = clock.now();
     let meaning = meant(&asked, &learned.meaning, &queries, &words);
     let gathered_at = clock.now();
     let both = words.found.iter().zip(&meaning.found).map(|(by_words, by_meaning)| by_both(by_words, by_meaning));
@@ -108,15 +109,15 @@ fn attempted(
     answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
     answer.absent = signals.absent;
     answer.fit(request.size);
-    let steps = [
-        Timed { step: "parse", took: parsed_at.since(started) },
-        Timed { step: "gather", took: gathered_at.since(parsed_at) },
-        Timed { step: "rank", took: ranked_at.since(gathered_at) },
-        Timed { step: "assemble", took: clock.now().since(ranked_at) },
-    ];
+    let marks = [started, parsed_at, worded_at, meaning.encoded, gathered_at, ranked_at, clock.now()];
     let survey = asked.survey.surveyed();
-    answer.steps = steps.into_iter().collect();
+    answer.steps = timed(&marks);
     Ok(Attempt { answer, wounds: asked.wounded(), survey })
+}
+
+fn timed(marks: &[Moment]) -> Vec<Timed> {
+    let spans = marks.windows(2).map(|pair| pair.last().zip(pair.first()).map(|(late, early)| late.since(*early)));
+    STEPS.iter().zip(spans).map(|(step, took)| Timed { step, took: took.unwrap_or_default() }).collect()
 }
 
 fn restricted(scopes: &[Scope], restriction: Option<&Filter>) -> Result<Vec<String>, Refusal> {

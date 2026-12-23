@@ -7,7 +7,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
-use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
+use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Transport, Unreached};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
@@ -55,7 +55,7 @@ impl Villain {
     fn lie(&self, random: &mut Seeded, asked: &Download<'_>) -> Result<Arrival, Unreached> {
         let honest = self.honest(asked);
         match random.below(6) {
-            0 => Err(Unreached { host: "example.org".to_owned(), cause: "gone".to_owned() }),
+            0 => Err(Unreached { hurdle: Hurdle::Network, host: "example.org".to_owned(), cause: "gone".to_owned() }),
             1 => Ok(replied(self.status(random, asked), Self::twisted(random, honest))),
             2 => Ok(broken_after(Self::twisted(random, honest), io::ErrorKind::TimedOut, "slow")),
             3 => Ok(broken_after(Self::twisted(random, honest), io::ErrorKind::ConnectionReset, "reset")),
@@ -177,12 +177,12 @@ impl Files for Foldered {
     }
 }
 
-struct Judged {
-    faults: Vec<String>,
-    succeeded: bool,
+pub(crate) struct Judged {
+    pub(crate) faults: Vec<String>,
+    pub(crate) succeeded: bool,
 }
 
-fn judged(stock: &Stocked, server: &dyn Transport) -> Judged {
+pub(crate) fn judged(stock: &Stocked, server: &dyn Transport) -> Judged {
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&stock.clock);
     let memory = unharmed(Memory::from(clock));
     let mut faults = Vec::new();

@@ -99,6 +99,7 @@ fn an_error_of_the_engine_comes_back_as_the_same_fault_for_every_caller() -> Tes
         compact: false,
         fields: Vec::new(),
         deadline: None,
+        timed: false,
     });
     let wanted = Err(Fault::Refused("there is no collection `zeta`: the collections are alpha, beta".to_owned()));
     assert_eq!(caller(&rig.home, &engines).call(&searching), wanted);

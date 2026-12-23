@@ -61,6 +61,36 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
 }
 
 #[test]
+fn the_times_of_a_search_are_told_to_the_whole_reach_that_asks_and_to_no_token() -> Tested {
+    let rig = Rig::new()?;
+    let alpha = rig.folder("alpha", &[("a.md", "wireguard tunnel amber")])?;
+    rig.add("alpha", &alpha)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let asked = |timed: bool| {
+        Call::Search(sift_engine::call::Searched {
+            queries: vec!["wireguard".to_owned()],
+            filter: None,
+            collections: Vec::new(),
+            size: 4_000,
+            compact: false,
+            fields: Vec::new(),
+            deadline: None,
+            timed,
+        })
+    };
+    let steps = |call: &Call, reach: &Granted| match call_with(&engine, call, reach) {
+        Ok(Reply::Answer(answer)) => Ok(answer.steps.iter().map(|timed| timed.step).collect::<Vec<_>>()),
+        other => Err(format!("no answer: {other:?}")),
+    };
+    assert_eq!(steps(&asked(true), &Granted::Everything)?, ["parse", "words", "encode", "vectors", "rank", "assemble"]);
+    assert_eq!(steps(&asked(false), &Granted::Everything)?, Vec::<&str>::new());
+    let reader = granted(&rig, "reader", &["alpha"], Rights::default())?;
+    assert_eq!(steps(&asked(true), &reader)?, Vec::<&str>::new());
+    Ok(())
+}
+
+#[test]
 fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
     let rig = Rig::new()?;
     let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;

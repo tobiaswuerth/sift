@@ -7,7 +7,7 @@ c747f32a7bb7775063c1f64e96da4c97 golden/help-mcp.txt
 2bf68cf075c7a3294ff9bf3d03beb9b1 golden/help-ranker.txt
 ef7708336abd5c8d265e05c2314ea5e3 golden/help-read.txt
 20689bcc76d142c745746a541ec02a65 golden/help-remove.txt
-cd03fd80cf1b44fc431ea025d8642271 golden/help-search.txt
+0c05385599a8b220840d7902267e7b79 golden/help-search.txt
 1c3044af3c76cddc1b248dfc1e0bc929 golden/help-serve.txt
 6b455e85e8c392a903dbff1dd74a3ed1 golden/help-sift.txt
 ae4c01a2e0ff9fa10d32eb7f69e29b4a golden/help-status.txt
@@ -28,6 +28,7 @@ ce569e6c98a81f68cc34298e7b8f516e tests/suite/attack.rs::refused_home
 57a3e00277f0ceba80e8597315215982 tests/suite/fields.rs::collections_lists_the_fields_with_kind_common_values_and_count
 95472b02bf4dbcae97b0f999b1023156 tests/suite/fields.rs::filled
 cf1107cc7a8e2fa56fc9f2087a6a42fb tests/suite/fields.rs::paths
+674bd001c2f31011243d4f7f8efad706 tests/suite/fields.rs::search_with_timed_says_how_long_each_step_took_and_says_nothing_without
 90041b7b97dd4c14c017d122ec2419f5 tests/suite/fields.rs::search_with_where_returns_only_documents_whose_fields_pass
 3fe17b98fee06473748dac5d76e0f919 tests/suite/fields.rs::status_shows_the_documents_of_a_synced_folder_that_hold_pages_without_text
 4428f0966767e3c988119173ba215081 tests/suite/help.rs::a_command_that_does_not_exist_is_refused_with_the_exit_code_two
@@ -80,7 +81,7 @@ d2dbcfe6e078e1495cd8ee0eba8e015e tests/suite/moving.rs::a_moved_folder_derives_o
 00b5fe7f18587458297de995caf43a5e tests/suite/named.rs::Counter::resting_place
 83f7f64baf11ae2b0105dd5bede795a3 tests/suite/named.rs::Counter::stocked
 e18c90f9e04940f07ffe141ce2ce106a tests/suite/named.rs::LentDepot::ask
-60ba58bf504ab20fac36f026177cc72b tests/suite/named.rs::a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave
+4ec23a897f6e4a720e84403713bbcd07 tests/suite/named.rs::a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave
 89ede6b105aa7b11ab6be12604ccfef8 tests/suite/named.rs::a_host_that_serves_a_changed_byte_is_refused_and_nothing_is_put_in_place
 48a15253e840af80d237f03dcd789e2b tests/suite/named.rs::a_name_offered_for_the_other_kind_fails_with_the_wrong_kind_sentence
 99fb512fc46c527951183089fd750d3a tests/suite/named.rs::a_name_that_is_offered_is_fetched_under_its_hash_and_not_asked_for_again

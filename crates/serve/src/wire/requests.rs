@@ -29,6 +29,8 @@ pub(crate) struct SearchBody {
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     fields: Vec<String>,
     deadline_ms: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    timed: bool,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -86,6 +88,7 @@ impl TryFrom<SearchBody> for Call {
             compact: body.compact,
             fields: body.fields,
             deadline,
+            timed: body.timed,
         }))
     }
 }
@@ -185,6 +188,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             compact: searched.compact,
             fields: searched.fields.clone(),
             deadline_ms: searched.deadline.map(millis),
+            timed: searched.timed,
         }),
         Call::Read(reading) => json!(ReadBody {
             pointers: reading.pointers.clone(),

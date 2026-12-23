@@ -120,18 +120,39 @@ pub(crate) enum Event {
     Text(String),
 }
 
+#[derive(Clone, Copy)]
+enum TypeLine {
+    Refused,
+    PassedOver,
+}
+
+impl TypeLine {
+    fn pass(self) -> Result<(), ConvertFault> {
+        let refused = "the XML declares a document type with entities, which office files do not hold";
+        match self {
+            Self::Refused => Err(ConvertFault::Refused(refused.to_owned())),
+            Self::PassedOver => Ok(()),
+        }
+    }
+}
+
 pub(crate) struct Events<R> {
     reader: NsReader<BufReader<R>>,
     buffer: Vec<u8>,
     depth: usize,
     closing: bool,
+    type_line: TypeLine,
 }
 
 impl<R: Read> Events<R> {
     pub(crate) fn new(input: R) -> Self {
         let mut reader = NsReader::from_reader(BufReader::new(input));
         reader.config_mut().check_end_names = true;
-        Self { reader, buffer: Vec::new(), depth: 0, closing: false }
+        Self { reader, buffer: Vec::new(), depth: 0, closing: false, type_line: TypeLine::Refused }
+    }
+
+    pub(crate) fn of_any_type(input: R) -> Self {
+        Self { type_line: TypeLine::PassedOver, ..Self::new(input) }
     }
 
     pub(crate) fn root(&mut self) -> Result<Tag, ConvertFault> {
@@ -207,7 +228,7 @@ impl<R: Read> Events<R> {
                 Raw::Text(text) => return Ok(Some(Event::Text(text.xml10_content().into_owned()))),
                 Raw::CData(data) => return Ok(Some(Event::Text(data.into_inner().into_owned()))),
                 Raw::GeneralRef(reference) => return reference_value(&reference).map(|text| Some(Event::Text(text))),
-                Raw::DocType(_) => return Err(typed()),
+                Raw::DocType(_) => self.type_line.pass()?,
                 Raw::Comment(_) | Raw::Decl(_) | Raw::PI(_) => {}
                 Raw::Eof => return Ok(None),
             }
@@ -252,10 +273,6 @@ fn reference_value(reference: &BytesRef<'_>) -> Result<String, ConvertFault> {
             Err(ConvertFault::Refused(format!("the XML names an entity `{other}` that office files do not define")))
         }
     }
-}
-
-fn typed() -> ConvertFault {
-    ConvertFault::Refused("the XML declares a document type with entities, which office files do not hold".to_owned())
 }
 
 fn unreadable(error: impl std::fmt::Display) -> ConvertFault {

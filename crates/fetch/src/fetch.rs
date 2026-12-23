@@ -35,16 +35,19 @@ pub struct Fetching<'a> {
     pub checking: Duration,
 }
 
+pub(crate) fn present(files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched> {
+    let Err(unfit) = Package::open(files, place, Trust::Contents, deadline) else { return Ok(true) };
+    if let Unfit::Unreadable(failure) = unfit
+        && !matches!(failure, Failure::Missing(_) | Failure::Damaged(_))
+    {
+        return Err(Unfetched::Stored(failure));
+    }
+    Ok(false)
+}
+
 impl Fetching<'_> {
     fn present(&self, place: &Path) -> Result<bool, Unfetched> {
-        let deadline = Deadline::within(self.clock, self.checking);
-        let Err(unfit) = Package::open(self.files, place, Trust::Contents, deadline) else { return Ok(true) };
-        if let Unfit::Unreadable(failure) = unfit
-            && !matches!(failure, Failure::Missing(_) | Failure::Damaged(_))
-        {
-            return Err(Unfetched::Stored(failure));
-        }
-        Ok(false)
+        present(self.files, place, Deadline::within(self.clock, self.checking))
     }
 
     fn roomy(&self, stage: &Path, entry: &Provided) -> Result<(), Unfetched> {
@@ -75,9 +78,15 @@ impl Fetching<'_> {
 
 pub fn fetched(fetching: &Fetching<'_>, entry: &Provided, progress: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
     let place = fetching.places.packages.join(entry.hash);
-    if fetching.present(&place)? {
-        return Ok(place);
-    }
+    if fetching.present(&place)? { Ok(place) } else { obtained(fetching, entry, progress) }
+}
+
+pub(crate) fn obtained(
+    fetching: &Fetching<'_>,
+    entry: &Provided,
+    progress: &mut dyn Onlooker,
+) -> Result<PathBuf, Unfetched> {
+    let place = fetching.places.packages.join(entry.hash);
     let stage = fetching.places.staging.join(entry.hash);
     let lock = fetching.places.staging.join(format!("{}{LOCK_SUFFIX}", entry.hash));
     let busy = |failure: Failure| {

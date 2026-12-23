@@ -63,6 +63,7 @@ impl Handling<'_> {
                 let call = Call::Search(Searched {
                     collections: vec![distant.remote.collection.clone()],
                     deadline: Some(span.mul_f64(REMOTE_SHARE)),
+                    timed: false,
                     ..searched.clone()
                 });
                 move || far.call(&distant.remote, &call, span.saturating_add(TRANSIT))
@@ -74,6 +75,8 @@ impl Handling<'_> {
         if let Some(local) = local {
             answers.push(local?);
         }
+        let told = searched.timed && matches!(reach, Granted::Everything);
+        let steps = answers.first().filter(|_| told).map_or_default(|own| own.steps.clone());
         answers.extend(distant.iter().zip(called).map(|(distant, called)| distant.answered(called, reach)));
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
         let broken_notes =
@@ -84,6 +87,7 @@ impl Handling<'_> {
             .map(|scope| format!("{} holds nothing yet: sync fills it", scope.name));
         let notes: Vec<String> = broken_notes.chain(empty_notes).chain(merged.partial.take()).collect();
         merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
+        merged.steps = steps;
         Ok(merged)
     }
 

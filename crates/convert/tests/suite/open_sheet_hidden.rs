@@ -149,3 +149,13 @@ fn open_sheets_hide_no_more_column_ranges_than_the_converter_reads() -> Tested<(
     assert_eq!(refused(&columns)?, "a sheet hides more than 16384 column ranges");
     Ok(())
 }
+
+#[test]
+fn a_cell_repeated_over_a_hidden_column_shows_in_the_columns_beside_it_alone() -> Tested<()> {
+    let columns = [column_with(""), column_with("table:visibility=\"collapse\""), column_with("")].concat();
+    let head = line(&[boxed("North"), boxed("Secret"), boxed("South")].concat());
+    let tides = line(&cell_with("table:number-columns-repeated=\"3\"", "low"));
+    let read = spreadsheet("", &grid("S", &[columns, head, tides].concat()))?;
+    assert_eq!(read, vec![at("S", 1..=2, Kind::Table, "| North | South |\n| --- | --- |\n| low | low |")]);
+    Ok(())
+}

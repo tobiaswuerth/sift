@@ -393,6 +393,7 @@ crate::words::Surveyed.bytes field u64
 crate::words::Surveyed.pointers field u64
 crate::words::Surveyed.postings field u64
 crate::words::Surveyed.ranges field u64
+crate::words::Surveyed.reads field u64
 crate::words::Surveyed.scored field u64
 crate::words::Terms struct < 'a >
 crate::words::Terms::peek fn peek (& mut self , io : Io < '_ >) -> Result < Option < & Term > , Failure >

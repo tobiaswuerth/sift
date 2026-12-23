@@ -30,6 +30,7 @@ pub(crate) fn searched() -> Searched {
         compact: false,
         fields: Vec::new(),
         deadline: None,
+        timed: false,
     }
 }
 

@@ -48,6 +48,10 @@ impl Table {
         Ok(finished)
     }
 
+    pub(crate) const fn weight(&self) -> usize {
+        self.cells.saturating_mul(size_of::<Cell>()).saturating_add(self.bytes)
+    }
+
     fn hold(&mut self, cells: usize, bytes: usize) -> Result<(), ConvertFault> {
         self.cells = self.cells.saturating_add(cells);
         self.bytes = self.bytes.saturating_add(bytes);
@@ -105,8 +109,19 @@ fn cost(cells: &[Cell]) -> usize {
     cells.iter().fold(0_usize, |total, cell| total.saturating_add(cell.text.len()))
 }
 
-fn inline(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+pub(crate) fn weight(cells: &[Cell]) -> usize {
+    size_of_val(cells).saturating_add(cost(cells))
+}
+
+pub(crate) fn inline(text: &str) -> String {
+    let mut line = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    line
 }
 
 fn html_cell(cell: &Cell) -> String {

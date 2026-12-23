@@ -13,4 +13,5 @@ Options:
       --size <SIZE>       The most characters the answer may hold [default: 4000]
       --compact           Hits by address and heading path only, without their text
       --fields <FIELDS>   Fields of each hit's document to show, as NAME,NAME
+      --timed             Also say how long each step of the search took, in milliseconds
   -h, --help              Print help

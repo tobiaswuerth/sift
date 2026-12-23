@@ -1,5 +1,5 @@
 use crate::office::{Tested, convert, deck, shown, word};
-use crate::powerpoint::table;
+use crate::powerpoint::{cell, table};
 
 #[test]
 fn word_pieces_beyond_the_limit_are_refused() -> Tested<()> {
@@ -50,5 +50,20 @@ fn table_spans_must_be_positive_numbers() -> Tested<()> {
         let refusal = convert("talk.pptx", deck(&[shown(&body)])?).err().ok_or("a refusal")?;
         assert!(refusal.to_string().contains("span"), "{span}: {refusal}");
     }
+    Ok(())
+}
+
+#[test]
+fn rows_that_a_merged_cell_keeps_together_are_refused_once_they_hold_too_much_text() -> Tested<()> {
+    let long = cell(&"a".repeat(1 << 20));
+    let tall = long.replace("<a:tc>", "<a:tc rowSpan=\"100\">");
+    let unreadable = "<a:tr><a:tc gridSpan=\"0\"/></a:tr>";
+    let refusal = |below: usize| {
+        let rows = format!("<a:tr>{tall}</a:tr>{}{unreadable}", format!("<a:tr>{long}</a:tr>").repeat(below));
+        Tested::Ok(convert("talk.pptx", deck(&[shown(&table(&rows))])?).err().ok_or("a refusal")?.to_string())
+    };
+    assert_eq!(refusal(64)?, "the file holds more text than the converter returns");
+    let read_on = "a table names the span `0`, which the converter cannot read: a span runs from 1 to 16384";
+    assert_eq!(refusal(63)?, read_on);
     Ok(())
 }

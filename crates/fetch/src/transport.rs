@@ -26,8 +26,15 @@ pub struct Arrival {
     pub body: Box<dyn Read + Send>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hurdle {
+    Network,
+    Greeting,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unreached {
+    pub hurdle: Hurdle,
     pub host: String,
     pub cause: String,
 }

@@ -113,6 +113,10 @@ fn listed(label: &str, parties: &[Party]) -> Option<String> {
     (!shown.is_empty()).then(|| format!("{label}: {}", shown.join(", ")))
 }
 
+pub(crate) fn noted(text: &str) -> Piece {
+    Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }
+}
+
 fn said(kind: Kind, text: &str) -> Option<Piece> {
     let text = text.trim();
     (!text.is_empty()).then(|| Piece { kind, text: text.to_owned(), place: None, marked: false })
