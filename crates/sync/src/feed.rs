@@ -8,7 +8,7 @@ use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Chain;
 
-use crate::pass::{Encoded, Pass, holding};
+use crate::pass::{Encoded, Pass, feeding};
 use crate::work::{Chunk, Work};
 
 const UNIT_ROWS: u32 = 256;
@@ -22,16 +22,17 @@ pub(crate) struct Due<'a> {
 }
 
 pub(crate) fn feed(pass: &Pass, chain: &Arc<Chain<Work>>, snapshot: &Snapshot, encoder: &Arc<dyn Encoder>) {
-    let mut parts: Vec<&Part> = snapshot.parts().iter().filter(|part| wanting(part)).collect();
+    let mut parts: Vec<&Part> = snapshot.parts().iter().filter(|part| owed(pass, part) > 0).collect();
     parts.sort_by_key(|part| part.opened.rows.count());
     prepare(&pass.done, &parts);
     feeds(&Feeding { chain, place: pass.first, encoder }, parts);
 }
 
 pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
-    let wanting: Vec<&Part> = due.snapshot.parts().iter().filter(|part| wanting(part)).collect();
-    let held = |part: &Part| holding(pass, part.opened.id);
-    let flown = wanting.iter().filter(|part| held(part)).fold(0_u64, |rows, part| rows.saturating_add(owed(part)));
+    let wanting: Vec<&Part> = due.snapshot.parts().iter().filter(|part| owed(pass, part) > 0).collect();
+    let held = |part: &Part| feeding(pass, part.opened.id);
+    let flown =
+        wanting.iter().filter(|part| held(part)).fold(0_u64, |rows, part| rows.saturating_add(owed(pass, part)));
     let mut flying = flown;
     let mut free: Vec<&Part> = wanting.into_iter().filter(|part| !held(part) && !(due.taken)(part.opened.id)).collect();
     free.sort_by_key(|part| Reverse(part.opened.rows.count()));
@@ -40,7 +41,7 @@ pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
         if flying >= due.reach {
             break;
         }
-        flying = flying.saturating_add(owed(part));
+        flying = flying.saturating_add(owed(pass, part));
         chosen.push(part);
     }
     prepare(&pass.done, &chosen);
@@ -48,15 +49,12 @@ pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
 }
 
 pub(crate) fn owing(pass: &Pass, snapshot: &Snapshot) -> bool {
-    !pass.stopped() && snapshot.parts().iter().any(wanting)
+    !pass.stopped() && snapshot.parts().iter().any(|part| owed(pass, part) > 0)
 }
 
-fn owed(part: &Part) -> u64 {
-    u64::from(part.opened.rows.count().saturating_sub(covered(&part.vectors)))
-}
-
-fn wanting(part: &Part) -> bool {
-    covered(&part.vectors) != part.opened.rows.count()
+fn owed(pass: &Pass, part: &Part) -> u64 {
+    let withheld = locked(&pass.numberless).reached(part.opened.id).unwrap_or(0);
+    u64::from(part.opened.rows.count().saturating_sub(covered(&part.vectors).max(withheld)))
 }
 
 fn prepare(done: &Mutex<Encoded>, parts: &[&Part]) {

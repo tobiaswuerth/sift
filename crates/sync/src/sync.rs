@@ -11,10 +11,11 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
+use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
-use crate::pass::{Pass, Stopped, attach, ending, held, numberless, recalled, release, restarts};
+use crate::pass::{Pass, Stopped, ending, held, numberless, recalled, release, restarts};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
@@ -64,7 +65,9 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
     let Alongside { main, .. } = drive(&chain, &run, started, errand.hear);
     drop(enlisted);
+    let forgotten = run.encoding.as_deref().map_or(Ok(()), forget_withheld);
     let Carried { word_report } = main?;
+    forgotten?;
     let ended = run.ended();
     if let Some(fault) = ended.fault {
         return Err(fault);
@@ -194,6 +197,7 @@ impl Draining<'_> {
         let complete = attach(pass)?;
         release(pass, &complete);
         if pass.stopped() {
+            forget_withheld(pass)?;
             self.settle(pass);
         }
         feed_more(self.run, self.chain);
@@ -286,7 +290,11 @@ impl Draining<'_> {
         }
         let complete = attach(pass)?;
         release(pass, &complete);
-        if pass.stopped() { Ok(()) } else { joins(&self.run.collection) }
+        if pass.stopped() {
+            return Ok(());
+        }
+        name_withheld(pass)?;
+        joins(&self.run.collection)
     }
 }
 

@@ -68,6 +68,16 @@ crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () 
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
 crate::numberless mod
 crate::numberless::MOST_NUMBERLESS const usize
+crate::numberless::Numberless struct
+crate::numberless::Numberless::released fn released (& mut self , segment : u64) -> Vec < Attached >
+crate::numberless::Numberless::wanted fn wanted (& self , segment : & Segment , from : u32) -> PieceRange
+crate::numberless::Numberless::withhold fn withhold (& mut self , segment : u64 , piece : Attached)
+crate::numberless::PIECES_A_SEGMENT const u32
+crate::numberless::PieceRange struct
+crate::numberless::PieceRange.end field u32
+crate::numberless::PieceRange.first field u32
+crate::numberless::PieceRange.least field u32
+crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bool
 crate::pass mod
 crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Numberless}
 crate::plan mod
