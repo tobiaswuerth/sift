@@ -1,6 +1,9 @@
 use serde::Serialize;
 use serde_json::json;
 
+pub const ADVISED: &str = "`sift ";
+pub const HOMED: &str = "--home ";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SetupState {
@@ -73,7 +76,21 @@ pub enum SetupStep<'a> {
 
 impl SetupStep<'_> {
     #[must_use]
-    pub fn line(&self) -> String {
-        json!(self).to_string()
+    pub fn line(&self, invoked: &str) -> String {
+        let quoted = json!(invoked).to_string();
+        let bare = quoted.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).unwrap_or(invoked);
+        led(&json!(self).to_string(), bare)
     }
+}
+
+#[must_use]
+pub fn led(told: &str, invoked: &str) -> String {
+    let mut calls = told.split(ADVISED);
+    let opening = calls.next().unwrap_or_default().to_owned();
+    calls.fold(
+        opening,
+        |led, call| {
+            if call.starts_with(HOMED) { led + ADVISED + call } else { format!("{led}`{invoked} {call}") }
+        },
+    )
 }

@@ -161,7 +161,7 @@ fn a_caller_that_speaks_plain_http_is_told_so_in_plain_http_and_the_door_goes_on
 #[test]
 fn a_sift_that_names_no_certificate_for_a_tls_door_on_its_own_machine_is_told_what_to_do() -> Tested {
     let door = secured(&papers(1, HOST))?;
-    assert_eq!(door.called(None), Err(Fault::Refused(TLS_ONLY.to_owned())));
+    assert_eq!(door.called(None), Err(Fault::Misasked(TLS_ONLY.to_owned())));
     Ok(())
 }
 

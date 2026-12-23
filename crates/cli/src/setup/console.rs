@@ -3,7 +3,7 @@ use std::io::{BufRead, Read, Write};
 
 use sift_core::num::wide;
 use sift_engine::fault::Fault;
-use sift_serve::wire::setup::SetupStep;
+use sift_serve::wire::setup::{SetupStep, led};
 
 const MOST_TYPED: u64 = 4 << 10;
 const ENDED: &str = "the input ended before every question was answered, and nothing was changed: run `sift setup` \
@@ -14,6 +14,7 @@ pub struct Console<'a> {
     pub said: &'a mut dyn Write,
     pub told: &'a mut dyn Write,
     pub attended: bool,
+    pub invoked: &'a str,
 }
 
 fn unwritten(error: impl Display) -> Fault {
@@ -26,11 +27,11 @@ fn unread(error: impl Display) -> Fault {
 
 impl Console<'_> {
     pub(crate) fn say(&mut self, text: &str) -> Result<(), Fault> {
-        writeln!(self.said, "{text}").map_err(unwritten)
+        writeln!(self.said, "{}", led(text, self.invoked)).map_err(unwritten)
     }
 
     pub(crate) fn tell(&mut self, step: &SetupStep<'_>) -> Result<(), Fault> {
-        writeln!(self.told, "{}", step.line()).and_then(|()| self.told.flush()).map_err(unwritten)
+        writeln!(self.told, "{}", step.line(self.invoked)).and_then(|()| self.told.flush()).map_err(unwritten)
     }
 
     pub(crate) fn ask(&mut self, question: &str, usual: &str) -> Result<String, Fault> {

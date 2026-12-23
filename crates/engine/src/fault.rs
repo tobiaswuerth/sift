@@ -7,6 +7,7 @@ use sift_store::failure::Failure;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
+    Misasked(String),
     Refused(String),
     Failed(String),
     Unreachable(String),
@@ -24,6 +25,7 @@ impl Fault {
     #[must_use]
     pub fn at(self, place: impl fmt::Display) -> Self {
         match self {
+            Self::Misasked(reason) => Self::Misasked(format!("{place}: {reason}")),
             Self::Refused(reason) => Self::Refused(format!("{place}: {reason}")),
             Self::Failed(reason) => Self::Failed(format!("{place}: {reason}")),
             Self::Unreachable(reason) => Self::Unreachable(format!("{place}: {reason}")),
@@ -33,7 +35,7 @@ impl Fault {
 
 impl fmt::Display for Fault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Refused(reason) | Self::Failed(reason) | Self::Unreachable(reason)) = self;
+        let (Self::Misasked(reason) | Self::Refused(reason) | Self::Failed(reason) | Self::Unreachable(reason)) = self;
         shown.write_str(reason)
     }
 }
@@ -61,7 +63,7 @@ impl From<Refusal> for Fault {
         if let Refusal::Store(failure) = refusal {
             return failure.into();
         }
-        Self::Refused(refusal.to_string())
+        Self::Misasked(refusal.to_string())
     }
 }
 

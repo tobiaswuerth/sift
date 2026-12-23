@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::time::Deadline;
 use sift_engine::changes;
-use sift_engine::config::{Config, WorkerAt};
+use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::MODEL_LOADING;
@@ -83,11 +83,15 @@ pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust)
     Err(Fault::Refused(fitted.to_owned()))
 }
 
-pub(crate) const fn held(config: &Config, kind: Purpose) -> Option<&PathBuf> {
+pub(crate) const fn choice(config: &Config, kind: Purpose) -> &ModelChoice {
     match kind {
-        Purpose::Embedding => config.model.as_ref(),
-        Purpose::Ranking => config.ranker.as_ref(),
+        Purpose::Embedding => &config.model,
+        Purpose::Ranking => &config.ranker,
     }
+}
+
+pub(crate) const fn held(config: &Config, kind: Purpose) -> Option<&PathBuf> {
+    choice(config, kind).package()
 }
 
 pub(crate) fn exchange(home: &Home, kind: Purpose, fitting: Option<Fitting>) -> Result<(), Fault> {
@@ -102,13 +106,13 @@ pub(crate) fn exchange(home: &Home, kind: Purpose, fitting: Option<Fitting>) -> 
 
 fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
     let Some(Fitting { folder, width }) = fitting else {
-        config.model = None;
+        config.model = ModelChoice::Without;
         config.worker = None;
         return Notice::new().with("model", None).shown();
     };
     let (shown, width) = (folder.to_string_lossy().into_owned(), width.to_string());
     let address = worker.as_ref().map(|worker| worker.address.clone());
-    config.model = Some(folder);
+    config.model = ModelChoice::Package(folder);
     config.worker = worker;
     Notice::new().with("model", Some(&shown)).with("width", Some(&width)).with("worker", address.as_deref()).shown()
 }
@@ -117,7 +121,7 @@ fn ranked(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt
     let worker = worker.filter(|_| fitting.is_some());
     let named = fitting.as_ref().map(|fitting| fitting.folder.to_string_lossy().into_owned());
     let address = worker.as_ref().map(|worker| worker.address.clone());
-    config.ranker = fitting.map(|fitting| fitting.folder);
+    config.ranker = fitting.map_or(ModelChoice::Without, |fitting| ModelChoice::Package(fitting.folder));
     config.ranker_worker = worker;
     Notice::new().with("ranker", named.as_deref()).with("worker", address.as_deref()).shown()
 }

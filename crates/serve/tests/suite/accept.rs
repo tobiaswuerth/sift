@@ -8,11 +8,12 @@ use std::time::Duration;
 use sift_engine::call::Call;
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::door::DOOR;
+use sift_engine::engine::Engine;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_serve::arrivals::{Arrivals, Arriving, Opening};
-use sift_serve::host::{Given, Host};
+use sift_serve::host::{DoorWaits, Given, Host};
 use sift_testkit::clock::until;
 use sift_testkit::latch::Latch;
 use sift_testkit::wire::request;
@@ -21,7 +22,7 @@ use crate::raw::{answer, head};
 use crate::rig::{Rig, Tested, at, door_of, json};
 
 const PAUSE: Duration = Duration::from_millis(25);
-const PATIENCE: Duration = Duration::from_secs(5);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 const HOLD: Duration = Duration::from_secs(30);
 
 struct FailsOnce {
@@ -54,7 +55,8 @@ fn a_door_whose_accept_fails_pauses_and_goes_on_serving() -> Tested {
         Box::new(FailsOnce { failed: AtomicBool::new(false), taken: AtomicBool::new(false), listener });
     let opening: Opening = Box::new(move || Ok(arrivals));
     let started = rig.home.clock.now();
-    let host = Host::open_given(&engine, Given { opening, place, pause: PAUSE })?;
+    let host =
+        Host::open_given(&engine, Given { opening, place, waits: DoorWaits { pause: PAUSE, ..DoorWaits::default() } })?;
     let (address, token) = door_of(&rig.home)?;
     assert_eq!(address, place.to_string());
     assert_eq!(request(&address, "/v1/status", Some(&token), "{}")?.status, 200);
@@ -69,7 +71,7 @@ fn a_door_that_cannot_open_its_acceptor_does_not_open_and_leaves_no_door_file() 
     let engine = rig.engine()?;
     let place = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
     let opening: Opening = Box::new(|| Err(io::Error::other("the acceptor could not be opened")));
-    let opened = Host::open_given(&engine, Given { opening, place, pause: Duration::ZERO });
+    let opened = Host::open_given(&engine, Given { opening, place, waits: DoorWaits::default() });
     assert_eq!(opened.err().map(|fault| fault.to_string()), Some("the acceptor could not be opened".to_owned()));
     assert_eq!(rig.home.get(DOOR)?, None);
     Ok(())
@@ -115,22 +117,36 @@ impl Far for Held {
     }
 }
 
+pub(crate) struct Stuck {
+    pub(crate) rig: Rig,
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) entered: Arc<Latch>,
+    pub(crate) released: Arc<Latch>,
+}
+
+impl Stuck {
+    pub(crate) fn begin() -> Result<Self, Box<dyn std::error::Error>> {
+        let rig = Rig::new()?;
+        let mut config = rig.notes()?;
+        let remote = Remote {
+            address: "127.0.0.1:1".to_owned(),
+            token: Secret::new("t"),
+            collection: "docs".to_owned(),
+            certificate: None,
+        };
+        config.collections.insert("far".to_owned(), Origin::Remote(remote));
+        rig.home.write(&config)?;
+        let entered = Arc::new(Latch::default());
+        let released = Arc::new(Latch::default());
+        let far: Arc<dyn Far> = Arc::new(Held { entered: Arc::clone(&entered), released: Arc::clone(&released) });
+        let engine = rig.engine_with(far)?;
+        Ok(Self { rig, engine, entered, released })
+    }
+}
+
 #[test]
 fn a_request_in_flight_when_the_door_closes_is_answered_in_full() -> Tested {
-    let rig = Rig::new()?;
-    let mut config = rig.notes()?;
-    let remote = Remote {
-        address: "127.0.0.1:1".to_owned(),
-        token: Secret::new("t"),
-        collection: "docs".to_owned(),
-        certificate: None,
-    };
-    config.collections.insert("far".to_owned(), Origin::Remote(remote));
-    rig.home.write(&config)?;
-    let entered = Arc::new(Latch::default());
-    let released = Arc::new(Latch::default());
-    let far: Arc<dyn Far> = Arc::new(Held { entered: Arc::clone(&entered), released: Arc::clone(&released) });
-    let engine = rig.engine_with(far)?;
+    let Stuck { rig, engine, entered, released } = Stuck::begin()?;
     let host = Host::open(&engine)?;
     let (address, token) = door_of(&rig.home)?;
     let body = "{\"pointers\":\"far/a.md\"}";

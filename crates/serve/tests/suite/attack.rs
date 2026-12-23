@@ -88,7 +88,7 @@ fn an_error_status_without_a_reason_is_refused_with_a_word() -> Tested {
         assert_eq!(through("/v1/search", 500, body, &searching())?, Err(Fault::Failed(said)), "{body:?}");
     }
     let said = "the remote engine answered status 400 with no reason".to_owned();
-    assert_eq!(through("/v1/search", 400, "", &searching())?, Err(Fault::Refused(said)));
+    assert_eq!(through("/v1/search", 400, "", &searching())?, Err(Fault::Misasked(said)));
     Ok(())
 }
 

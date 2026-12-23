@@ -1,0 +1,152 @@
+use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_engine::access::{Granted, Rights};
+use sift_engine::call::{Call, Wait};
+use sift_engine::config::{ModelChoice, Origin, Remote, Secret};
+use sift_engine::engine::{Engine, call_with};
+use sift_engine::far::Far;
+use sift_engine::fault::Fault;
+use sift_engine::home::CONFIG;
+use sift_engine::reply::Reply;
+use sift_store::manifest::{FORMAT, Manifest};
+use sift_store::publish::publish;
+use sift_testkit::clock::until;
+use sift_testkit::kit::VPN;
+
+use crate::rig::{Rig, Tested, reading, searching, settled, sync, syncing};
+use crate::tokens::granted;
+
+const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+
+struct Barred {
+    said: String,
+}
+
+impl Far for Barred {
+    fn call(&self, _remote: &Remote, _call: &Call, _patience: Duration) -> Result<Reply, Fault> {
+        Err(Fault::Refused(self.said.clone()))
+    }
+}
+
+type Breaking = fn(&Rig) -> Tested;
+
+fn of_another_format(rig: &Rig) -> Tested {
+    let folder = rig.home.store("notes");
+    let older = Manifest { number: 99, source: "notes".to_owned(), format: FORMAT - 4, ..Manifest::default() };
+    Ok(publish(rig.home.files.as_ref(), &folder, &older)?.settle()?)
+}
+
+fn garbled(rig: &Rig) -> Tested {
+    Ok(rig.home.put(CONFIG, b"not toml")?)
+}
+
+fn lost(rig: &Rig) -> Tested {
+    Ok(rig.home.remove(CONFIG)?)
+}
+
+fn lost_beside_an_unknown_file(rig: &Rig) -> Tested {
+    rig.home.put("diary.txt", b"dear diary")?;
+    lost(rig)
+}
+
+fn lost_beside_an_earlier_one(rig: &Rig) -> Tested {
+    rig.home.put("sift.json", b"{}")?;
+    lost(rig)
+}
+
+fn withered(rig: &Rig) -> Tested {
+    let newest = fs::read_dir(rig.home.store("notes"))?.filter_map(Result::ok).map(|entry| entry.path());
+    let mut manifests = newest.filter(|path| path.to_string_lossy().contains("MANIFEST-"));
+    Ok(manifests.try_for_each(|path| fs::write(path, "withered"))?)
+}
+
+struct Told {
+    reach: Granted,
+    engine: Engine,
+}
+
+fn served(rig: &Rig, before: Breaking, after: Breaking) -> Result<Told, Box<dyn std::error::Error>> {
+    let notes = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &notes)?;
+    rig.configure(|config| {
+        let remote = Remote {
+            address: "192.0.2.7:7461".to_owned(),
+            token: Secret::new("far-secret"),
+            collection: "docs".to_owned(),
+            certificate: None,
+        };
+        config.collections.insert("far".to_owned(), Origin::Remote(remote));
+        config.ranker = ModelChoice::Package(rig.dir.path().join("no-ranker"));
+    })?;
+    let first = rig.engine()?;
+    sync(&first, &["notes"], Wait::Words)?;
+    settled(&first);
+    drop(first);
+    before(rig)?;
+    let reach = granted(rig, "wide", &["notes", "far"], Rights { sync: true })?;
+    let said = format!("the certificate named for 192.0.2.7:7461: {} is missing", rig.dir.path().display());
+    let engine = rig.engine_with(Arc::new(Barred { said }))?;
+    after(rig)?;
+    Ok(Told { reach, engine })
+}
+
+fn named(rig: &Rig, told: &str) -> bool {
+    let place = rig.dir.path().to_string_lossy();
+    told.contains(place.as_ref()) || told.contains(&place.escape_debug().to_string())
+}
+
+fn calls() -> [Call; 5] {
+    [
+        searching(&["wireguard"], &[], 4_000),
+        reading(&["notes/vpn.md", "far/a.md"], 1_000),
+        reading(&["notes/ghost.md"], 1_000),
+        Call::Collections,
+        syncing(&[], Wait::Words),
+    ]
+}
+
+#[test]
+fn no_answer_to_a_token_names_a_place_of_the_serving_machine_however_its_home_is_broken() -> Tested {
+    let ways: [(&str, Breaking, Breaking); 7] = [
+        ("whole", |_| Ok(()), |_| Ok(())),
+        ("a store of another format", of_another_format, |_| Ok(())),
+        ("a withered manifest", withered, |_| Ok(())),
+        ("garbled settings", |_| Ok(()), garbled),
+        ("lost settings", |_| Ok(()), lost),
+        ("lost settings beside an unknown file", |_| Ok(()), lost_beside_an_unknown_file),
+        ("lost settings beside earlier ones", |_| Ok(()), lost_beside_an_earlier_one),
+    ];
+    let mut leaks = Vec::new();
+    for (way, before, after) in ways {
+        let rig = Rig::new()?;
+        let Told { reach, engine } = served(&rig, before, after)?;
+        for call in calls() {
+            let told = format!("{:?}", call_with(&engine, &call, &reach));
+            if named(&rig, &told) {
+                leaks.push(format!("{way}, {}: {told}", call.name()));
+            }
+        }
+        until(|| engine.close().is_ok());
+    }
+    assert_eq!(leaks, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_token_is_told_what_was_wrong_with_its_call_and_of_the_rest_only_that_it_did_not_work() -> Tested {
+    let rig = Rig::new()?;
+    let Told { reach, engine } = served(&rig, of_another_format, |_| Ok(()))?;
+    let Reply::Documents(read) = call_with(&engine, &reading(&["notes/vpn.md", "far/a.md"], 1_000), &reach)? else {
+        return Err("no read".into());
+    };
+    assert_eq!(read.failed.iter().map(|missed| missed.reason.as_str()).collect::<Vec<_>>(), [UNTOLD, UNTOLD]);
+    let asked = |call: &Call| call_with(&engine, call, &reach).err().map(|fault| fault.to_string());
+    assert_eq!(asked(&reading(&[], 100)).as_deref(), Some("give between 1 and 20 pointers, not 0"));
+    let unknown = asked(&searching(&["amber"], &["mail"], 4_000));
+    assert_eq!(unknown.as_deref(), Some("there is no collection `mail`: the collections are far, notes"));
+    let own = call_with(&engine, &reading(&["notes/vpn.md"], 1_000), &Granted::Everything)?;
+    assert!(named(&rig, &format!("{own:?}")), "{own:?}");
+    Ok(())
+}

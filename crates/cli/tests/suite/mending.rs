@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use sift_cli::arguments::{Caution, SetupArguments};
-use sift_engine::config::{Config, WorkerAt};
+use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
-use sift_fetch::transport::{Arrival, Served};
+use sift_fetch::transport::{Arrival, Served, Transport as _};
+use sift_testkit::depot::Depot;
 use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
@@ -29,7 +30,7 @@ fn another_model_does_not_run_on_the_worker_that_serves_the_earlier_one() -> Tes
     assert_eq!(scene.counter.home.read()?, served);
     let other = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
     assert_eq!(scene.run(&wished(&text(&other)), None).ready, Ok(true));
-    assert_eq!(scene.counter.home.read()?, Config { model: Some(other), ..scene.kept() });
+    assert_eq!(scene.counter.home.read()?, Config { model: ModelChoice::Package(other), ..scene.kept() });
     Ok(())
 }
 
@@ -97,7 +98,8 @@ fn a_model_folder_that_is_gone_is_told_and_the_rest_is_set_up() -> Tested {
     assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [shown], "next": null}));
     let heard =
         scene.run(&SetupArguments { model: None, ranker: None, ..SetupArguments::default() }, Some("\n\nnone\n\n"));
-    assert_eq!((heard.ready, scene.counter.home.read()?), (Ok(true), scene.kept()), "{}", heard.said);
+    let without = Config { model: ModelChoice::Without, ranker: ModelChoice::Without, ..scene.kept() };
+    assert_eq!((heard.ready, scene.counter.home.read()?), (Ok(true), without), "{}", heard.said);
     Ok(())
 }
 
@@ -116,7 +118,7 @@ fn a_provided_package_that_is_gone_is_told_as_missing_and_only_one_that_is_asked
     Ok(())
 }
 
-fn refusing(_depot: &sift_testkit::depot::Depot, _asked: &sift_fetch::transport::Download<'_>) -> Arrival {
+fn refusing(_depot: &Depot, _asked: &sift_fetch::transport::Download<'_>) -> Arrival {
     Arrival { answered: Served::Refused(503), body: Box::new(io::empty()) }
 }
 
@@ -148,5 +150,38 @@ fn one_folder_written_in_two_ways_is_one_folder() -> Tested {
     let seen = scene.run(&flags, None);
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
     assert_eq!(at(&at_step(&seen.told, "collection")?, "/state"), json!("kept"));
+    Ok(())
+}
+
+#[test]
+fn the_same_call_after_a_download_that_failed_brings_the_model() -> Tested {
+    let mut scene = Scene::begin()?;
+    let flags = SetupArguments { model: None, ..first_flags(&scene) };
+    scene.serving = |depot, asked| Ok(refusing(depot, asked));
+    assert_eq!(scene.run(&flags, None).ready, Ok(false));
+    let looking = scene.run(&SetupArguments::default(), None);
+    let next = format!("sift setup --model {OFFERED_NAME} --accept MIT");
+    let wanted = json!({"step": "ready", "ready": false, "missing": [OFFERED_NAME], "next": next});
+    assert_eq!((looking.ready, last(&looking.told)?), (Ok(false), wanted));
+    scene.serving = Depot::ask;
+    assert_eq!((scene.run(&flags, None).ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_was_forgone_stays_so_under_the_defaults_and_is_not_proposed_again() -> Tested {
+    let scene = Scene::begin()?;
+    let flags = SetupArguments { model: None, ..first_flags(&scene) };
+    let none = Some(PathBuf::from("none"));
+    let without = SetupArguments { model: none.clone(), ranker: none, ..flags.clone() };
+    assert_eq!(scene.run(&without, None).ready, Ok(true));
+    let settings = scene.counter.home.read()?;
+    let asked = SetupArguments::default();
+    for (given, answers) in [(&flags, None), (&asked, Some("\n\n\n\n"))] {
+        let seen = scene.run(given, answers);
+        assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), settings.clone()), "{}", seen.said);
+        assert_eq!(at_step(&seen.told, "model")?, json!({"step": "model", "package": null, "state": "kept"}));
+    }
+    assert_eq!(scene.counter.dials.get(), 0);
     Ok(())
 }

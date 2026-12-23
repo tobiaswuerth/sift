@@ -38,11 +38,11 @@ fn a_worker_fault_is_a_failure_with_its_words() {
 }
 
 #[test]
-fn a_search_refusal_is_refused_except_a_store_failure_which_keeps_its_kind() {
+fn a_search_refusal_is_the_callers_except_a_store_failure_which_keeps_its_kind() {
     let pointer = Fault::from(Refusal::Pointer("x".to_owned()));
     assert_eq!(
         pointer,
-        Fault::Refused(
+        Fault::Misasked(
             "`x` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
                 .to_owned()
         )
@@ -69,13 +69,19 @@ fn an_unfit_model_folder_is_refused() -> Tested {
 
 #[test]
 fn a_fault_shows_its_reason_and_names_the_place_it_happened_at() {
-    let kinds = [Fault::refused("too long"), Fault::failed("disk full"), Fault::Unreachable("no route".to_owned())];
+    let kinds = [
+        Fault::Misasked("no query".to_owned()),
+        Fault::refused("too long"),
+        Fault::failed("disk full"),
+        Fault::Unreachable("no route".to_owned()),
+    ];
     let shown: Vec<String> = kinds.iter().map(ToString::to_string).collect();
-    assert_eq!(shown, ["too long", "disk full", "no route"]);
+    assert_eq!(shown, ["no query", "too long", "disk full", "no route"]);
     let placed: Vec<Fault> = kinds.into_iter().map(|fault| fault.at("home")).collect();
     assert_eq!(
         placed,
         [
+            Fault::Misasked("home: no query".to_owned()),
             Fault::Refused("home: too long".to_owned()),
             Fault::Failed("home: disk full".to_owned()),
             Fault::Unreachable("home: no route".to_owned()),

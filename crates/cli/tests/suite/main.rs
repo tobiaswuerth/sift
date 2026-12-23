@@ -13,6 +13,7 @@ mod wizard;
 mod unattended;
 mod started;
 mod mending;
+mod racing;
 mod chosen;
 mod output;
 mod pdf;

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_encode::worker::WorkerDevice;
-use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt};
+use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::door::{DOOR, announce, found};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home};
@@ -124,6 +124,11 @@ fn chosen<T>(seeded: &mut Seeded, make: impl FnOnce(&mut Seeded) -> T) -> Option
     (seeded.below(2) == 0).then(|| make(seeded))
 }
 
+fn choice(seeded: &mut Seeded) -> ModelChoice {
+    let without = if seeded.below(2) == 0 { ModelChoice::Open } else { ModelChoice::Without };
+    folder(seeded).map_or(without, ModelChoice::Package)
+}
+
 fn folder(seeded: &mut Seeded) -> Option<PathBuf> {
     chosen(seeded, |seeded| PathBuf::from(picked(seeded, TEXTS)))
 }
@@ -172,9 +177,9 @@ fn tuning(seeded: &mut Seeded) -> Tuning {
 
 fn generated(seeded: &mut Seeded) -> Config {
     let mut config = Config {
-        model: folder(seeded),
+        model: choice(seeded),
         worker: worker(seeded),
-        ranker: folder(seeded),
+        ranker: choice(seeded),
         ranker_worker: worker(seeded),
         listen: chosen(seeded, |seeded| picked(seeded, TEXTS)),
         runtime: folder(seeded),
@@ -216,7 +221,7 @@ fn hostile_configuration_is_refused() -> Tested {
                 assert_written(&home, &generated(&mut seeded))?;
                 read += 1;
             }
-            Err(Fault::Failed(reason) | Fault::Refused(reason)) => {
+            Err(Fault::Failed(reason) | Fault::Refused(reason) | Fault::Misasked(reason)) => {
                 assert!(reason.contains("sift.toml"), "{reason}");
                 refused += 1;
             }

@@ -21,7 +21,7 @@ fn a_read_of_no_pointer_or_of_too_many_says_how_many_to_give() -> Tested {
     let many: Vec<&str> = vec!["notes/vpn.md:1-2"; 21];
     for (pointers, given) in [(Vec::new(), 0), (many, 21)] {
         let fault = engine.call(&reading(&pointers, 1_000)).err().ok_or("a fault")?;
-        assert_eq!(fault, Fault::Refused(format!("give between 1 and 20 pointers, not {given}")));
+        assert_eq!(fault, Fault::Misasked(format!("give between 1 and 20 pointers, not {given}")));
     }
     Ok(())
 }

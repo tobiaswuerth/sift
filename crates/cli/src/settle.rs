@@ -1,5 +1,6 @@
+use std::collections::BTreeMap;
 use std::error::Error;
-use std::path::{PathBuf, absolute};
+use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
 use sift_engine::door::vacated;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
-use sift_engine::home::{CONFIG, Home, standing, stored_source};
+use sift_engine::home::{CONFIG, Home, standing};
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
 use sift_model::provided::PROVIDED;
@@ -28,10 +29,12 @@ use sift_sync::source::Source;
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
 use crate::models::{Chosen, choose};
 use crate::outcome::Outcome;
+use crate::vacancy::Vacancy;
 use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const UPKEEP: Duration = Duration::from_secs(5);
+const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store is in use";
 const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 
 fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
@@ -60,7 +63,7 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         }
         Change::Add(adding) => {
             let next = format!("{invoked} sync {}", adding.name);
-            changes::change(home, |config| add(home, config, adding, &next))?
+            add(home, adding, &next)?
         }
         Change::Door { listen, certificate, key, off } => {
             let doorway = Doorway { listen: listen.filter(|_| !off), certificate, key };
@@ -96,50 +99,63 @@ fn added_token(home: &Home, adding: TokenAdding) -> Result<String, Fault> {
     Ok(sift_serve::wire::printed::token_added(&adding.name, &minted))
 }
 
-fn add(home: &Home, config: &mut Config, adding: Adding, next: &str) -> Result<String, Fault> {
-    let name = adding.name;
-    check_name(&name)?;
-    if config.collections.contains_key(&name) {
+fn unheld(config: &Config, name: &str) -> Result<(), Fault> {
+    if config.collections.contains_key(name) {
         return Err(Fault::Refused(format!(
             "a collection `{name}` exists already: remove it first, or pick another name"
         )));
     }
-    let origin = match (adding.folder, adding.remote, adding.token) {
+    Ok(())
+}
+
+fn origin(home: &Home, adding: Adding) -> Result<Origin, Fault> {
+    match (adding.folder, adding.remote, adding.token) {
         (Some(folder), None, None) if adding.collection.is_none() && adding.certificate.is_none() => {
-            Origin::Folder(local(home, folder)?)
+            Ok(Origin::Folder(local(home, folder)?))
         }
         (None, Some(remote), Some(token)) => {
             address(&remote)?;
-            let collection = adding.collection.unwrap_or_else(|| name.clone());
+            let collection = adding.collection.unwrap_or(adding.name);
             check_name(&collection)?;
             let certificate = adding.certificate.map(absolute).transpose().map_err(Fault::refused)?;
             let remote = Remote { address: remote, token: Secret::new(token), collection, certificate };
             HttpFar::new(home).trusted(&remote)?;
-            Origin::Remote(remote)
+            if adding.dimensions.is_some() {
+                return Err(Fault::Refused(NOT_HERE.to_owned()));
+            }
+            Ok(Origin::Remote(remote))
         }
-        _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
-    };
-    vacate(home, &name, &origin)?;
+        _ => Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
+    }
+}
+
+fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
+    let (name, dimensions) = (adding.name.clone(), adding.dimensions);
+    check_name(&name)?;
+    unheld(&home.read()?, &name)?;
+    let origin = origin(home, adding)?;
     let from = shown(&origin);
-    let kept = sized(config, &name, &origin, adding.dimensions)?;
-    config.collections.insert(name.clone(), origin);
+    let vacancy = Vacancy::sought(home, &BTreeMap::from([(name.clone(), origin.clone())]))?;
+    changes::change(home, |config| {
+        unheld(config, &name)?;
+        vacancy.enter(config, &name, origin)?;
+        config.dimensions.extend(dimensions.map(|kept| (name.clone(), kept)));
+        Ok(())
+    })?;
+    let kept = dimensions.map(|kept| kept.to_string());
     let notice = Notice::new().with("added", Some(&name)).with("source", Some(&from));
     Ok(notice.with("dimensions", kept.as_deref()).with("next", Some(next)).shown())
 }
 
-pub(crate) fn enter(home: &Home, config: &mut Config, name: &str, folder: PathBuf) -> Result<(), Fault> {
-    let origin = Origin::Folder(local(home, folder)?);
-    vacate(home, name, &origin)?;
-    config.dimensions.remove(name);
-    config.collections.insert(name.to_owned(), origin);
-    Ok(())
-}
-
-fn vacate(home: &Home, name: &str, origin: &Origin) -> Result<(), Fault> {
-    if home.stores()?.iter().any(|store| store == name) && !reused(home, name, origin)? {
-        clear(home, name)?;
+pub(crate) fn kept(config: &Config, name: &str, folder: &Path) -> Result<bool, Fault> {
+    match config.collections.get(name) {
+        None => Ok(false),
+        Some(Origin::Folder(held)) if Folder::same(held, folder) => Ok(true),
+        Some(_) => Err(Fault::Refused(format!(
+            "the collection `{name}` holds another folder: point it there with `sift move {name} FOLDER`, or pick \
+             another name"
+        ))),
     }
-    Ok(())
 }
 
 pub(crate) fn shown(held: &Origin) -> String {
@@ -149,23 +165,7 @@ pub(crate) fn shown(held: &Origin) -> String {
     }
 }
 
-fn sized(config: &mut Config, name: &str, origin: &Origin, asked: Option<u32>) -> Result<Option<String>, Fault> {
-    config.dimensions.remove(name);
-    let Some(kept) = asked else { return Ok(None) };
-    if matches!(origin, Origin::Remote(_)) {
-        return Err(Fault::Refused(NOT_HERE.to_owned()));
-    }
-    config.dimensions.insert(name.to_owned(), kept);
-    Ok(Some(kept.to_string()))
-}
-
-fn reused(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
-    let Origin::Folder(folder) = origin else { return Ok(false) };
-    let source = folder.to_string_lossy().into_owned();
-    Ok(stored_source(home, name)? == Some(source))
-}
-
-fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
+pub fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
     changes::change(home, |config| {
         let known = config.collections.remove(name);
         config.dimensions.remove(name);
@@ -175,8 +175,13 @@ fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
         Err(Failure::Owned(_)) => kept,
         held => {
             let _lock = held?;
-            home.erase(name)?;
-            "now"
+            changes::change(home, |config| {
+                if config.collections.contains_key(name) {
+                    return Ok(ADDED_ANEW);
+                }
+                home.erase(name)?;
+                Ok("now")
+            })?
         }
     };
     Ok(Notice::new().with("removed", Some(name)).with("store_erased", Some(erased)).shown())
@@ -226,19 +231,6 @@ fn vacant_home(home: &Home, name: &str) -> Result<Lock, Fault> {
              move it"
         ))),
         held => Ok(held?),
-    }
-}
-
-fn clear(home: &Home, name: &str) -> Result<(), Fault> {
-    match vacated(home) {
-        Err(Failure::Owned(_)) => Err(Fault::Refused(format!(
-            "the store of a collection `{name}` removed earlier is still held by the running engine: run `sift stop` \
-             first, or pick another name"
-        ))),
-        held => {
-            let _lock = held?;
-            home.erase(name)
-        }
     }
 }
 

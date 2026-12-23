@@ -87,7 +87,7 @@ fn a_read_naming_a_broken_collection_fails_with_its_fault_while_others_are_read(
     assert_eq!(documents.failed.len(), 1);
     assert_eq!(read(&engine, &["mail/mfa.txt:1-1"], 1_000)?.read.len(), 1);
     let refused = engine.call(&reading(&[], 1)).err();
-    assert!(matches!(refused, Some(Fault::Refused(_))), "{refused:?}");
+    assert!(matches!(refused, Some(Fault::Misasked(_))), "{refused:?}");
     Ok(())
 }
 

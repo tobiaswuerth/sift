@@ -57,11 +57,11 @@ fn establish(home: &Home, invoked: &str, flags: &SetupArguments) -> Result<Outco
     let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
     let caller = Caller::new(home.clone(), starter()?);
     let console =
-        Console { input: &mut stdin.lock(), said: &mut stderr.lock(), told: &mut std::io::stdout(), attended };
+        Console { input: &mut stdin.lock(), said: &mut stderr.lock(), told: &mut std::io::stdout(), attended, invoked };
     let mut lines = ProgressLines::new(std::io::stderr(), screen);
     let offering = Offering { entries: PROVIDED, dial: &secure, onlooker: &mut lines };
     let asking = &mut |call: &Call| caller.call(call);
-    let whole = setup(&mut Surroundings { home, invoked, offering, console, asking }, flags)?;
+    let whole = setup(&mut Surroundings { home, offering, console, asking }, flags)?;
     Ok(Outcome { whole, ..Outcome::whole(String::new()) })
 }
 

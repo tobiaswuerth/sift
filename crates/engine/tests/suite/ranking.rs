@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
-use sift_engine::config::{Secret, WorkerAt};
+use sift_engine::config::{ModelChoice, Secret, WorkerAt};
 use sift_engine::reply::ModelStatus;
 use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
@@ -33,7 +33,7 @@ pub(crate) fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::Cont
 pub(crate) fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
     let worker = WorkerAt { token: Secret::new("tok"), address: served.address.clone() };
     rig.configure(|config| {
-        config.ranker = Some(folder.to_path_buf());
+        config.ranker = ModelChoice::Package(folder.to_path_buf());
         config.ranker_worker = Some(worker);
     })
 }
@@ -43,7 +43,7 @@ fn a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_
     let rig = Rig::new()?;
     let notes = rig.folder("notes", &NOTES)?;
     rig.add("notes", &notes)?;
-    rig.configure(|config| config.ranker = Some(rig.dir.path().join("no-ranker")))?;
+    rig.configure(|config| config.ranker = ModelChoice::Package(rig.dir.path().join("no-ranker")))?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);

@@ -90,7 +90,8 @@ fn a_package_that_is_not_here_is_refused_until_its_licence_is_accepted() -> Test
                 accepted: give --accept Apache-2.0";
     assert_eq!(refused(&sift(&kit.home, &["setup", "--model", "voyage-4-nano"])?), (Some(1), said.to_owned()));
     let other = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--accept", "MIT"])?;
-    assert_eq!(refused(&other), (Some(1), said.to_owned()));
+    let unknown = "sift: no package that sift provides has the licence `MIT`: accept one of Apache-2.0";
+    assert_eq!(refused(&other), (Some(1), unknown.to_owned()));
     let both = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--ranker", "multilingual-reranker-base"])?;
     let names = said.replace("`voyage-4-nano`", "`voyage-4-nano`, `multilingual-reranker-base`");
     assert_eq!(refused(&both), (Some(1), names));
@@ -133,7 +134,7 @@ fn a_check_shows_the_plan_and_changes_nothing() -> Tested {
     let kit = sandbox()?;
     let output = set_up(&kit, &["--check"])?;
     let states: Vec<Value> = lines(&output)?.iter().map(|line| at(line, "/state")).collect();
-    let wanted = [json!("wanted"), json!("wanted"), json!("kept"), json!("kept"), json!("wanted"), json!(null)];
+    let wanted = [json!("wanted"), json!("wanted"), json!("wanted"), json!("wanted"), json!("wanted"), json!(null)];
     assert_eq!((states, output.status.code()), (wanted.to_vec(), Some(1)));
     assert!(!kit.home.exists());
     set_up(&kit, &[])?;

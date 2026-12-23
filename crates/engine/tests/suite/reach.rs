@@ -23,7 +23,7 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
     let Reply::Answer(answer) = only else { return Err("no answer".into()) };
     assert_eq!(places(&answer), ["alpha/a.md:1-1"]);
     let refused = call_with(&engine, &searching(&["wireguard"], &["beta"], 4_000), &reach);
-    assert_eq!(refused, Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned())));
+    assert_eq!(refused, Err(Fault::Misasked("there is no collection `beta`: the collections are alpha".to_owned())));
     let Reply::Collections(found) = call_with(&engine, &Call::Collections, &reach)? else {
         return Err("no collections".into());
     };
@@ -41,12 +41,12 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
     let syncing = granted(&rig, "syncer", &["alpha"], Rights { sync: true })?;
     assert_eq!(
         call_with(&engine, &scoped, &syncing),
-        Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned()))
+        Err(Fault::Misasked("there is no collection `beta`: the collections are alpha".to_owned()))
     );
     for call in [Call::Load(Duration::ZERO), Call::Status, Call::Stop] {
         let said = format!("this token reaches search, read, collections and sync only, not {}", call.name());
         for scope in [&reach, &syncing] {
-            assert_eq!(call_with(&engine, &call, scope), Err(Fault::Refused(said.clone())));
+            assert_eq!(call_with(&engine, &call, scope), Err(Fault::Misasked(said.clone())));
         }
     }
     assert!(!engine.halt().asked(Duration::ZERO));
@@ -122,7 +122,7 @@ fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
     );
     assert_eq!(
         refused,
-        Err(Fault::Refused("this token may search and read its collections but may not sync".to_owned()))
+        Err(Fault::Misasked("this token may search and read its collections but may not sync".to_owned()))
     );
     Ok(())
 }

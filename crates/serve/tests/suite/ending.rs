@@ -4,10 +4,9 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use sift_serve::arrivals::{Arrivals, Arriving, Opening};
-use sift_serve::host::{Doors, Given, Host};
+use sift_serve::host::{DoorWaits, Doors, Given, Host};
 use sift_testkit::clock::until;
 
 use crate::raw::{answer, drained, head, sent};
@@ -48,7 +47,7 @@ fn paused_doors_wait_for_no_caller_and_wait_again_once_they_open() -> Tested {
     let arrivals: Box<dyn Arrivals> = Box::new(Silent(Arc::clone(&waits)));
     let opening: Opening = Box::new(move || Ok(arrivals));
     let place = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-    let mut host = Host::open_given(&engine, Given { opening, place, pause: Duration::ZERO })?;
+    let mut host = Host::open_given(&engine, Given { opening, place, waits: DoorWaits::default() })?;
     let mut seen = Vec::new();
     host.serve_until(&mut |doors| {
         let opened = seen.len() / 4;

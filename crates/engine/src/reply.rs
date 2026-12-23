@@ -39,6 +39,8 @@ pub struct Described {
     pub fault: Option<String>,
 }
 
+pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Synced {
     pub name: String,
@@ -73,6 +75,11 @@ impl Synced {
     #[must_use]
     pub(crate) fn cut(self, reason: &str) -> Self {
         Self { fault: self.fault.or_else(|| Some(reason.to_owned())), ..self }
+    }
+
+    #[must_use]
+    pub fn stopped(&self) -> bool {
+        self.fault.as_deref() == Some(STOPPED_SYNC)
     }
 
     #[must_use]

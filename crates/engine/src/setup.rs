@@ -56,7 +56,7 @@ pub(crate) struct Scoped {
 impl Scoped {
     pub(crate) fn filled(self) -> Result<Self, Fault> {
         if self.scopes.is_empty() && self.distant.is_empty() && self.broken.is_empty() {
-            return Err(Fault::Refused(NO_COLLECTION.to_owned()));
+            return Err(Fault::Misasked(NO_COLLECTION.to_owned()));
         }
         Ok(self)
     }
@@ -141,7 +141,7 @@ impl Setup {
         let encoders = match same {
             Some(earlier) => earlier.encoders.clone(),
             None => {
-                slot::<dyn Encoder>(home, starter, starting(config.model.as_ref(), config.worker.as_ref()), |worker| {
+                slot::<dyn Encoder>(home, starter, starting(config.model.package(), config.worker.as_ref()), |worker| {
                     Arc::new(worker)
                 })
             }
@@ -157,7 +157,7 @@ impl Setup {
             None => slot::<dyn Ranker>(
                 home,
                 starter,
-                starting(config.ranker.as_ref(), config.ranker_worker.as_ref()),
+                starting(config.ranker.package(), config.ranker_worker.as_ref()),
                 |worker| Arc::new(worker),
             ),
         };

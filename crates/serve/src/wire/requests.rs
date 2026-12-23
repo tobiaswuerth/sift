@@ -71,7 +71,7 @@ pub(crate) struct SyncBody {
 fn bounded(found: Option<u64>, key: &str, most: u64) -> Result<Option<u64>, Fault> {
     match found {
         Some(number) if number > most => {
-            Err(Fault::Refused(format!("`{key}` must be a whole number from 0 to {most}")))
+            Err(Fault::Misasked(format!("`{key}` must be a whole number from 0 to {most}")))
         }
         kept => Ok(kept),
     }
@@ -104,7 +104,7 @@ impl TryFrom<ReadBody> for Call {
 
     fn try_from(body: ReadBody) -> Result<Self, Fault> {
         let shape = match (body.outline, body.find) {
-            (true, Some(_)) => return Err(Fault::Refused("give `outline` or `find`, not both".to_owned())),
+            (true, Some(_)) => return Err(Fault::Misasked("give `outline` or `find`, not both".to_owned())),
             (true, None) => View::Outline,
             (false, Some(text)) => View::Find(text),
             (false, None) => View::Lines,
@@ -135,7 +135,7 @@ fn object(name: &str, value: Value) -> Result<Map<String, Value>, Fault> {
     match value {
         Value::Object(map) => Ok(map),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
-            Err(Fault::Refused(format!("the {name} request is not an object")))
+            Err(Fault::Misasked(format!("the {name} request is not an object")))
         }
     }
 }
@@ -143,13 +143,13 @@ fn object(name: &str, value: Value) -> Result<Map<String, Value>, Fault> {
 fn body<T: DeserializeOwned>(name: &str, value: Value) -> Result<T, Fault> {
     let map = object(name, value)?;
     serde_json::from_value(Value::Object(map))
-        .map_err(|error| Fault::Refused(format!("the {name} request is refused: {error}")))
+        .map_err(|error| Fault::Misasked(format!("the {name} request is refused: {error}")))
 }
 
 fn keyless(name: &str, value: Value) -> Result<(), Fault> {
     let map = object(name, value)?;
     let unknown =
-        |key: &String| Fault::Refused(format!("the {name} request holds the unknown key `{key}`: it takes no keys"));
+        |key: &String| Fault::Misasked(format!("the {name} request holds the unknown key `{key}`: it takes no keys"));
     map.keys().next().map_or(Ok(()), |key| Err(unknown(key)))
 }
 
@@ -162,7 +162,7 @@ pub(crate) fn called(name: &str, value: Value) -> Result<Call, Fault> {
         "collections" => keyless(name, value).map(|()| Call::Collections),
         "status" => keyless(name, value).map(|()| Call::Status),
         "stop" => keyless(name, value).map(|()| Call::Stop),
-        other => Err(Fault::Refused(format!("there is no call `{other}`: the calls are {CALLS}"))),
+        other => Err(Fault::Misasked(format!("there is no call `{other}`: the calls are {CALLS}"))),
     }
 }
 
@@ -171,7 +171,7 @@ pub(crate) fn decoded(name: &str, bytes: &[u8]) -> Result<Call, Fault> {
         Value::Object(serde_json::Map::new())
     } else {
         serde_json::from_slice(bytes)
-            .map_err(|error| Fault::Refused(format!("the {name} request is not JSON: {error}")))?
+            .map_err(|error| Fault::Misasked(format!("the {name} request is not JSON: {error}")))?
     };
     called(name, value)
 }

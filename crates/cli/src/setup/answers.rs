@@ -3,8 +3,6 @@ use std::path::{Path, PathBuf};
 use sift_encode::worker::WorkerDevice;
 use sift_engine::config::check_name;
 use sift_engine::fault::Fault;
-use sift_model::formula::Purpose;
-use sift_model::offered::Provided;
 
 use crate::arguments::SetupArguments;
 
@@ -55,11 +53,6 @@ impl Pick {
     pub(crate) fn of(written: &Path) -> Self {
         if written == Path::new(WITHOUT) { Self::Nothing } else { Self::Package(written.to_owned()) }
     }
-
-    fn usual(entries: &[Provided], kind: Purpose) -> Self {
-        let first = entries.iter().find(|entry| entry.kind == kind);
-        first.map_or(Self::Nothing, |entry| Self::Package(PathBuf::from(entry.name)))
-    }
 }
 
 impl Answers {
@@ -70,15 +63,6 @@ impl Answers {
             model: flags.model.as_deref().map(Pick::of),
             ranker: flags.ranker.as_deref().map(Pick::of),
         })
-    }
-
-    pub(crate) fn usual(entries: &[Provided]) -> Self {
-        Self {
-            collections: Some(Vec::new()),
-            route: Some(WorkerDevice::Auto),
-            model: Some(Pick::usual(entries, Purpose::Embedding)),
-            ranker: Some(Pick::usual(entries, Purpose::Ranking)),
-        }
     }
 
     pub(crate) fn or(self, other: Self) -> Self {

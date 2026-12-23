@@ -29,7 +29,7 @@ fn answered(around: &mut Surroundings<'_>, flags: &SetupArguments, findings: &Fi
     let given = Answers::given(flags)?;
     let changing = !findings.fresh && given != Answers::default();
     if flags.defaults || changing {
-        let usual = if findings.fresh { Answers::usual(findings.packages.entries) } else { Answers::default() };
+        let usual = if flags.defaults { findings.usual() } else { Answers::default() };
         return Ok(given.or(usual));
     }
     if around.console.attended {
@@ -43,12 +43,25 @@ fn answered(around: &mut Surroundings<'_>, flags: &SetupArguments, findings: &Fi
     Err(Fault::Refused(format!("{UNATTENDED}: give {missing} (each may be `none` but the route), or --defaults")))
 }
 
+fn accepted(entries: &[Provided], written: &[String]) -> Result<BTreeSet<String>, Fault> {
+    let known: BTreeSet<&str> = entries.iter().map(|entry| entry.licence).collect();
+    let unknown = |name: &String| {
+        let known = known.iter().copied().collect::<Vec<_>>().join(", ");
+        Fault::Refused(format!("no package that sift provides has the licence `{name}`: accept one of {known}"))
+    };
+    let found = |name: &String| {
+        let licence = known.iter().find(|licence| licence.eq_ignore_ascii_case(name));
+        licence.map(|licence| (*licence).to_owned()).ok_or_else(|| unknown(name))
+    };
+    written.iter().map(found).collect()
+}
+
 fn licensed(
     around: &mut Surroundings<'_>,
     flags: &SetupArguments,
     plan: &Agenda<'_>,
 ) -> Result<BTreeSet<String>, Fault> {
-    let mut accepted: BTreeSet<String> = flags.accept.iter().cloned().collect();
+    let mut accepted = accepted(around.offering.entries, &flags.accept)?;
     let downloads: Vec<_> = plan.downloads().collect();
     if flags.defaults || flags.caution.check {
         return Ok(accepted);

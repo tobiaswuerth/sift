@@ -7,7 +7,7 @@ use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::{far, wide};
 use sift_core::wire::Writer;
 use sift_engine::call::Wait;
-use sift_engine::config::WorkerAt;
+use sift_engine::config::{ModelChoice, WorkerAt};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase};
 use sift_testkit::clock::until;
@@ -228,7 +228,7 @@ fn a_failed_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_work
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
-    rig.configure(|config| config.model = Some(rig.dir.path().join("no-model")))?;
+    rig.configure(|config| config.model = ModelChoice::Package(rig.dir.path().join("no-model")))?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Meaning)?;
     let ModelStatus::Failed(reason) = status(&engine)?.model else { return Err("a failure".into()) };
@@ -274,7 +274,7 @@ fn a_worker_with_a_wrong_token_fails_the_meaning_leg_with_why() -> Tested {
 #[test]
 fn a_model_folder_that_is_missing_or_a_program_that_does_not_exist_fails_with_where_it_looked() -> Tested {
     let kit = meant()?;
-    kit.rig.configure(|config| config.model = Some(kit.rig.dir.path().join("no-model")))?;
+    kit.rig.configure(|config| config.model = ModelChoice::Package(kit.rig.dir.path().join("no-model")))?;
     let fault = fault_of(&kit.rig.engine()?)?;
     assert!(fault.starts_with("meaning: the model did not start: "), "{fault}");
     assert!(fault.contains("no-model"), "{fault}");

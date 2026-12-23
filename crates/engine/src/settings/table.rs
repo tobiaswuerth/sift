@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::SECONDS_IN_MINUTE;
 
-use crate::config::{Config, Origin, WorkerAt};
+use crate::config::{Config, ModelChoice, NONE, Origin, WorkerAt};
 use crate::tuning::Readable;
 
 const MIB: u64 = 1 << 20;
@@ -13,7 +13,6 @@ const MOST_IDLE_MINUTES: u64 = 24 * 60;
 const MOST_FILE_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;
 const MOST_MEMORY_MIB: u64 = 64 << 10;
-const NONE: &str = "none";
 const AUTO: &str = "auto";
 const MASK: &str = "redacted";
 
@@ -36,6 +35,7 @@ impl fmt::Display for Stated {
 
 pub enum TextSlot {
     Folder(fn(&mut Config) -> &mut Option<PathBuf>),
+    Package(fn(&mut Config) -> &mut ModelChoice),
     Worker(fn(&mut Config) -> &mut Option<WorkerAt>),
     Device,
     Address,
@@ -120,9 +120,9 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "model",
         key: "package",
-        about: "The embedding model's package folder; without it sift searches by words only",
-        stated: |config| config.model.as_deref().map(folder),
-        put: Put::Text(TextSlot::Folder(|config| &mut config.model)),
+        about: "The embedding model's package folder, or none; without it sift searches by words only",
+        stated: |config| config.model.written().map(folder),
+        put: Put::Text(TextSlot::Package(|config| &mut config.model)),
     },
     Tunable {
         table: "model",
@@ -141,9 +141,9 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "ranker",
         key: "package",
-        about: "The ranking model's package folder; without it no model ranks what was found",
-        stated: |config| config.ranker.as_deref().map(folder),
-        put: Put::Text(TextSlot::Folder(|config| &mut config.ranker)),
+        about: "The ranking model's package folder, or none; without it no model ranks what was found",
+        stated: |config| config.ranker.written().map(folder),
+        put: Put::Text(TextSlot::Package(|config| &mut config.ranker)),
     },
     Tunable {
         table: "ranker",

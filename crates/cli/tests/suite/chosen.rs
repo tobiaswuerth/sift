@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, from_str, json};
 use sift_cli::models::{Chosen, choose};
-use sift_engine::config::{Config, WorkerAt};
+use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_model::formula::Purpose;
 use sift_testkit::tiny::TinyModel;
@@ -30,10 +30,13 @@ fn a_model_that_is_here_is_chosen_by_its_name_and_kept_with_its_worker_until_it_
     assert_eq!(at(&told, "/model"), json!(place.to_string_lossy()));
     assert_eq!(at(&told, "/worker"), json!("models.example.org:7000"));
     let worker = Some(WorkerAt::parse(WORKER)?);
-    assert_eq!(counter.home.read()?, Config { model: Some(place), worker, ..Config::default() });
+    assert_eq!(counter.home.read()?, Config { model: ModelChoice::Package(place), worker, ..Config::default() });
     let cleared = Chosen { kind: Purpose::Embedding, package: None, worker: None };
     let emptied: Value = from_str(&chosen(&counter, cleared)?)?;
-    assert_eq!((emptied, counter.home.read()?), (json!({"model": null}), Config::default()));
+    assert_eq!(
+        (emptied, counter.home.read()?),
+        (json!({"model": null}), Config { model: ModelChoice::Without, ..Config::default() })
+    );
     Ok(())
 }
 
@@ -44,7 +47,7 @@ fn a_ranker_that_is_here_is_chosen_by_its_name_and_kept_beside_the_model() -> Te
     let told: Value = from_str(&chosen(&counter, named(Purpose::Ranking, None))?)?;
     let place = counter.resting_place();
     assert_eq!(told, json!({"ranker": place.to_string_lossy(), "worker": null}));
-    assert_eq!(counter.home.read()?, Config { ranker: Some(place), ..Config::default() });
+    assert_eq!(counter.home.read()?, Config { ranker: ModelChoice::Package(place), ..Config::default() });
     Ok(())
 }
 

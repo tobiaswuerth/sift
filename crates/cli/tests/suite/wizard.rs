@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::{Caution, SetupArguments};
 use sift_encode::worker::WorkerDevice;
-use sift_engine::config::Config;
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
 use sift_fetch::transport::{Arrival, Served, Transport as _};
 use sift_testkit::depot::Depot;
@@ -22,7 +22,7 @@ fn a_person_who_takes_every_default_gets_a_folder_a_model_and_a_sift_that_is_rea
     assert_eq!(seen.ready, Ok(true));
     assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-questions.txt", &seen.said);
     assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-lines.txt", &seen.told);
-    assert_eq!(scene.counter.home.read()?, scene.whole());
+    assert_eq!(scene.counter.home.read()?, Config { ranker: ModelChoice::Without, ..scene.whole() });
     assert_eq!(seen.synced, [["harbor-notes".to_owned()]]);
     Ok(())
 }
@@ -43,7 +43,15 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     ] {
         assert!(seen.said.contains(reason), "{reason}: {}", seen.said);
     }
-    assert_eq!(scene.counter.home.read()?, Config { device: Some(WorkerDevice::Cpu), ..scene.kept() });
+    assert_eq!(
+        scene.counter.home.read()?,
+        Config {
+            model: ModelChoice::Without,
+            ranker: ModelChoice::Without,
+            device: Some(WorkerDevice::Cpu),
+            ..scene.kept()
+        }
+    );
     Ok(())
 }
 
@@ -52,13 +60,14 @@ fn an_answer_to_a_licence_that_is_neither_yes_nor_no_is_asked_again_and_enter_de
     let scene = Scene::begin()?;
     let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\n\nmaybe\n\n"));
     assert!(seen.said.contains("Write yes or no."), "{}", seen.said);
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), scene.kept()));
+    let undecided = Config { ranker: ModelChoice::Without, ..scene.kept() };
+    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), undecided));
     let wanted = [
         json!(["collection", "added"]),
         json!(["route", "set"]),
         json!(["download", "declined"]),
         json!(["model", "kept"]),
-        json!(["ranker", "kept"]),
+        json!(["ranker", "set"]),
         json!(["sync", "done"]),
         json!(["ready", null]),
     ];
@@ -92,7 +101,8 @@ fn only_what_no_flag_answers_is_asked() -> Tested {
     let scene = Scene::begin()?;
     let flags = SetupArguments { ranker: Some(PathBuf::from("none")), ..accepted(OFFERED_NAME) };
     let seen = scene.run(&flags, Some("NOTES\n\n\n\n"));
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
+    let wanted = Config { ranker: ModelChoice::Without, ..scene.whole() };
+    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
     for silent in ["The model", "Accept the licence"] {
         assert!(!seen.said.contains(silent), "{silent}: {}", seen.said);
     }

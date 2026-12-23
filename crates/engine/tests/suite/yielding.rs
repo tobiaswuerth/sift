@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_engine::call::Wait;
+use sift_engine::config::ModelChoice;
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_testkit::clock::until;
@@ -66,7 +67,7 @@ fn a_sync_asked_while_a_round_encodes_ends_that_round_and_indexes_what_changed_f
 #[test]
 fn unsetting_the_model_ends_a_round_that_encodes_and_says_why() -> Tested {
     let Held { rig, engine, served, .. } = held()?;
-    rig.configure(|config| (config.model, config.worker) = (None, None))?;
+    rig.configure(|config| (config.model, config.worker) = (ModelChoice::Open, None))?;
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(UNSET)));
     assert_eq!(status(&engine)?.model, ModelStatus::Unset);

@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Moment};
 use sift_engine::call::Wait;
 use sift_engine::changes::change;
-use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt};
+use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, stored_source};
 use sift_store::lock::Lock;
@@ -16,9 +16,9 @@ use crate::settings::placed;
 
 fn full() -> Result<Config, Fault> {
     let mut config = Config {
-        model: Some(PathBuf::from("models/small")),
+        model: ModelChoice::Package(PathBuf::from("models/small")),
         worker: Some(WorkerAt::parse("tok@127.0.0.1:4000")?),
-        ranker: Some(PathBuf::from("models/ranker")),
+        ranker: ModelChoice::Package(PathBuf::from("models/ranker")),
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
         runtime: Some(PathBuf::from("runtime")),

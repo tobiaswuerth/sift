@@ -4,7 +4,7 @@ use std::net::TcpListener;
 
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
-use sift_engine::config::WorkerAt;
+use sift_engine::config::{ModelChoice, WorkerAt};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
@@ -100,7 +100,7 @@ fn a_named_token_reads_and_searches_past_a_broken_collection_without_its_reason(
 fn a_named_token_is_not_told_why_a_model_did_not_start_but_that_it_is_still_loading() -> Tested {
     let served = served()?;
     let ranker = served.rig.dir.path().join("no-ranker");
-    served.rig.configure(|config| config.ranker = Some(ranker.clone()))?;
+    served.rig.configure(|config| config.ranker = ModelChoice::Package(ranker.clone()))?;
     let Reply::Loaded(models) = served.engine.call(&Call::Load(PATIENCE))? else { return Err("no models".into()) };
     assert!(matches!(models.ranker, ModelStatus::Failed(_)), "{models:?}");
     call_with(&served.engine, &syncing(), &Granted::Everything)?;
@@ -117,7 +117,9 @@ fn a_named_token_is_not_told_why_a_model_did_not_start_but_that_it_is_still_load
     let silent = TcpListener::bind("127.0.0.1:0")?;
     let worker = WorkerAt::parse(&format!("tok@{}", silent.local_addr()?))?;
     let (folder, _front) = ranker_folder(&served.rig)?;
-    served.rig.configure(|config| (config.ranker, config.ranker_worker) = (Some(folder), Some(worker)))?;
+    served
+        .rig
+        .configure(|config| (config.ranker, config.ranker_worker) = (ModelChoice::Package(folder), Some(worker)))?;
     assert_eq!(partial(&served.reach)?, "ranking was left out: the model is still loading");
     drop(silent);
     Ok(())
@@ -135,7 +137,7 @@ fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_lo
     let refused = call_with(&served.engine, &Call::Status, &served.reach);
     assert_eq!(
         refused,
-        Err(Fault::Refused("this token reaches search, read, collections and sync only, not status".to_owned()))
+        Err(Fault::Misasked("this token reaches search, read, collections and sync only, not status".to_owned()))
     );
     Ok(())
 }

@@ -22,7 +22,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "8e2d258c61eedf4db73399a1e324543c",
+        hash: "f1058169e5b4e27a599a3da8b50ffa97",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
@@ -34,7 +34,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "8e2d258c61eedf4db73399a1e324543c",
+        hash: "f1058169e5b4e27a599a3da8b50ffa97",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
@@ -52,37 +52,37 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "f8190648104789ef3750234e56cfcd7d",
+        hash: "d3c27686a0efad486c200bd8035357dd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "f8190648104789ef3750234e56cfcd7d",
+        hash: "d3c27686a0efad486c200bd8035357dd",
         reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "f8190648104789ef3750234e56cfcd7d",
+        hash: "d3c27686a0efad486c200bd8035357dd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "f8190648104789ef3750234e56cfcd7d",
+        hash: "d3c27686a0efad486c200bd8035357dd",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "f8190648104789ef3750234e56cfcd7d",
+        hash: "d3c27686a0efad486c200bd8035357dd",
         reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
     },
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "feb0b37e33fa32e39a53d0050d6815f7",
+        hash: "5e08c1878cf7a27118c3b86097c203f8",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

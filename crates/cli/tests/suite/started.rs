@@ -1,16 +1,17 @@
+use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use sift_cli::arguments::{Caution, SetupArguments};
 use sift_engine::fault::Fault;
-use sift_engine::reply::{ModelStatus, Models, Reply};
+use sift_engine::reply::{ModelStatus, Models, Reply, Synced};
 use sift_model::formula::Purpose;
 use sift_testkit::tiny::TinyModel;
 
 use crate::named::OFFERED_NAME;
-use crate::rig::{Tested, at};
-use crate::scene::{Loading, Scene, accepted, at_step, first_flags, last, states};
+use crate::rig::{Tested, at, text};
+use crate::scene::{Answering, Loading, Scene, accepted, at_step, first_flags, last, states};
 
 const LIBRARY: &str = "the model did not start: the runtime library onnxruntime.dll cannot be loaded";
 
@@ -55,6 +56,46 @@ fn a_model_that_does_not_start_leaves_sift_unready_and_its_step_says_why() -> Te
         let told = json!({"step": "start", "package": OFFERED_NAME, "state": "failed", "why": why});
         assert_eq!((at_step(&seen.told, "start")?, last(&seen.told)?), (told, ended()));
     }
+    Ok(())
+}
+
+#[test]
+fn a_sync_that_a_stop_ended_or_that_got_no_answer_is_followed_by_no_load_that_would_start_another_engine() -> Tested {
+    const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
+    let ended: [(Answering, usize); 4] = [
+        (|names| Ok(Reply::Synced(vec![Synced::failed(&names.concat(), STOPPED)])), 0),
+        (|_| Err(Fault::Failed("the engine was stopped before it answered this call".to_owned())), 0),
+        (|_| Err(Fault::Unreachable("the engine did not open its door".to_owned())), 0),
+        (|names| Ok(Reply::Synced(vec![Synced::failed(&names.concat(), "the disk is full")])), 1),
+    ];
+    for (answering, loads) in ended {
+        let mut scene = Scene::begin()?;
+        scene.answering = answering;
+        let seen = scene.run(&first_flags(&scene), None);
+        assert_eq!((seen.ready, seen.loads.len()), (Ok(false), loads), "{}", seen.told);
+        assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [], "next": "sift sync"}));
+    }
+    Ok(())
+}
+
+#[test]
+fn every_call_that_a_setup_for_a_named_home_advises_names_that_home() -> Tested {
+    let mut scene = Scene::begin()?;
+    scene.invoked = "sift --home \"D:\\second home\"";
+    scene.loading = |_| {
+        let why = "it did not start; sift tries again in 30 s, or at once with `sift sync`".to_owned();
+        Ok(Reply::Loaded(Models { model: ModelStatus::Failed(why), ..Models::default() }))
+    };
+    let seen = scene.run(&first_flags(&scene), None);
+    let why = "it did not start; sift tries again in 30 s, or at once with `sift --home \"D:\\second home\" sync`";
+    assert_eq!(at(&at_step(&seen.told, "start")?, "/why"), json!(why));
+    let other = scene.folder.path().join("other");
+    fs::create_dir(&other)?;
+    let answers = format!("{}\nharbor-notes\nmore\n\n\n\n\n", text(&other));
+    let asked = scene.run(&SetupArguments::default(), Some(&answers));
+    let advice = "point it there with `sift --home \"D:\\second home\" move harbor-notes FOLDER`";
+    assert!(asked.said.contains(advice), "{}", asked.said);
+    assert!(!asked.said.contains("--home \"D:\\second home\" --home"), "{}", asked.said);
     Ok(())
 }
 
