@@ -39,6 +39,21 @@ fn what_is_staged_is_read_for_private_words_names_and_changes_beside_it() -> Tes
 }
 
 #[test]
+fn a_file_the_check_of_private_words_leaves_out_is_left_out_as_staged_too() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "LICENSE", "Copyright Hidden Name")?;
+    put(root, "crates/model/src/provided.rs", "hidden name/sift-model")?;
+    put(root, "crates/model/src/offered.rs", "hidden name/sift-model")?;
+    git(root, &["add", "."])?;
+    assert_eq!(staged::faults(root), [format!("crates/model/src/offered.rs as staged holds private word 1 {LISTED}")]);
+    assert_eq!(xtask::private::faults(root), [format!("crates/model/src/offered.rs holds private word 1 {LISTED}")]);
+    Ok(())
+}
+
+#[test]
 fn a_repository_whose_index_git_cannot_read_is_named_by_both_checks() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
