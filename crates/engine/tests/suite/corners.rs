@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -26,6 +26,7 @@ use crate::rig::{Rig, Tested, answered, listed, options, read, searching, settle
 struct Armed {
     removals: AtomicBool,
     reads: AtomicBool,
+    links: AtomicBool,
 }
 
 struct Failing {
@@ -56,6 +57,9 @@ impl Files for Failing {
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        if self.armed.links.load(Ordering::SeqCst) {
+            return Err(Failure::Refused { path: to.to_path_buf(), reason: "the disk is full".to_owned() });
+        }
         self.inner.link(from, to)
     }
 
@@ -102,6 +106,56 @@ fn a_sync_of_a_folder_that_vanished_reports_the_failure_and_is_done() -> Tested 
     assert_eq!(one.phase, SyncPhase::Done);
     assert!(one.fault.as_deref().is_some_and(|fault| fault.contains("notes")), "{one:?}");
     assert!(Reply::Synced(synced).faulted());
+    Ok(())
+}
+
+fn stored(rig: &Rig) -> Result<Vec<PathBuf>, std::io::Error> {
+    let mut held = Vec::new();
+    for place in ["", "seg", "catalog", "tmp"] {
+        for entry in fs::read_dir(rig.home.store("notes").join(place))? {
+            held.push(entry?.path());
+        }
+    }
+    held.sort_unstable();
+    Ok(held)
+}
+
+#[test]
+fn a_sync_that_fails_leaves_the_files_the_store_held_before_and_no_other() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let (engine, armed) = failing_engine(&rig)?;
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let before = stored(&rig)?;
+    fs::write(folder.join("tides.txt"), "The harbour log lists the tides.")?;
+    armed.links.store(true, Ordering::SeqCst);
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let fault = synced.first().and_then(|one| one.fault.clone()).ok_or("a fault")?;
+    assert!(fault.ends_with("the disk is full"), "{fault}");
+    assert_eq!(stored(&rig)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_clearing_that_fails_after_a_sync_has_failed_is_told_beside_the_syncs_fault() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let (engine, armed) = failing_engine(&rig)?;
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    fs::write(folder.join("tides.txt"), "The harbour log lists the tides.")?;
+    armed.links.store(true, Ordering::SeqCst);
+    armed.removals.store(true, Ordering::SeqCst);
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let detail = status(&engine)?;
+    let last = detail.collections.first().and_then(|each| each.last.as_ref()).ok_or("a last sync")?;
+    let told = last.fault.as_deref().ok_or("a fault")?;
+    assert!(told.contains("the disk is full; clearing: "), "{told}");
     Ok(())
 }
 

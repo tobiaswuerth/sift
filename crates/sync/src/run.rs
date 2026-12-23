@@ -6,7 +6,7 @@ use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
-use sift_index::collection::Collection;
+use sift_index::collection::{Collection, Writing};
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Emit;
@@ -101,10 +101,12 @@ pub(crate) struct Run {
     dropped_fields: Mutex<DroppedFields>,
     fault: Mutex<Option<Failure>>,
     pub(crate) waited: Mutex<Option<Shortfall>>,
+    _writing: Writing,
 }
 
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
+        let writing = collection.files().writing();
         let turn = collection.turn();
         let (before, losses) = (turn.snapshot(), turn.losses());
         drop(turn);
@@ -139,6 +141,7 @@ impl Run {
             dropped_fields: Mutex::default(),
             fault: Mutex::default(),
             waited: Mutex::default(),
+            _writing: writing,
         }
     }
 
