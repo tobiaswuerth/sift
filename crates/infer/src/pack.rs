@@ -12,7 +12,6 @@ use sift_store::files::Files;
 
 use crate::session::{Breakdown, Runtime};
 
-mod text;
 mod precision;
 mod weights;
 mod graph;
@@ -25,7 +24,6 @@ mod output;
 mod reference;
 mod decoder;
 mod encoder;
-mod bert;
 mod package;
 mod engine;
 
@@ -49,7 +47,6 @@ pub enum PackFault {
     MissingWeight(String),
     WeightKind { name: String, kind: String },
     WeightExtent(String),
-    Places { held: u64, needed: u64 },
     Width { asked: u32, available: u32 },
     Graph { graph: String, flaw: Flaw },
     HalfOverflow(String),
@@ -79,9 +76,6 @@ impl PackFault {
                 write!(shown, "the weight `{name}` is stored as {kind}, which a 32-bit package cannot hold")
             }
             Self::WeightExtent(name) => write!(shown, "the weight `{name}` is too large to hold in a package"),
-            Self::Places { held, needed } => {
-                write!(shown, "the position table holds {held} rows, where the longest text needs {needed}")
-            }
             Self::Width { asked, available } => {
                 write!(shown, "a package of this model keeps between 1 and {available} dimensions, not {asked}")
             }
@@ -128,7 +122,6 @@ impl PackFault {
             | Self::MissingWeight(_)
             | Self::WeightKind { .. }
             | Self::WeightExtent(_)
-            | Self::Places { .. }
             | Self::Width { .. }
             | Self::Graph { .. } => Ok(()),
         }

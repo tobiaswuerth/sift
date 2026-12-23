@@ -3,33 +3,32 @@ use std::fmt;
 
 use crate::protobuf::Emitter;
 
-pub(crate) const MODEL_IR_VERSION: u32 = 1;
-pub(crate) const MODEL_GRAPH: u32 = 7;
-pub(crate) const MODEL_OPSET_IMPORT: u32 = 8;
+const MODEL_IR_VERSION: u32 = 1;
+const MODEL_GRAPH: u32 = 7;
+const MODEL_OPSET_IMPORT: u32 = 8;
 
-pub(crate) const OPSET_DOMAIN: u32 = 1;
-pub(crate) const OPSET_VERSION: u32 = 2;
+const OPSET_DOMAIN: u32 = 1;
+const OPSET_VERSION: u32 = 2;
 
-pub(crate) const GRAPH_NODE: u32 = 1;
-pub(crate) const GRAPH_NAME: u32 = 2;
-const GRAPH_INITIALIZER: u32 = 5;
-pub(crate) const GRAPH_INPUT: u32 = 11;
-pub(crate) const GRAPH_OUTPUT: u32 = 12;
+pub const GRAPH_NODE: u32 = 1;
+pub const GRAPH_NAME: u32 = 2;
+pub const GRAPH_INITIALIZER: u32 = 5;
+pub const GRAPH_INPUT: u32 = 11;
+pub const GRAPH_OUTPUT: u32 = 12;
 
-pub(crate) const NODE_INPUT: u32 = 1;
-pub(crate) const NODE_OUTPUT: u32 = 2;
-pub(crate) const NODE_NAME: u32 = 3;
-pub(crate) const NODE_OPERATOR: u32 = 4;
-pub(crate) const NODE_ATTRIBUTE: u32 = 5;
+pub const NODE_INPUT: u32 = 1;
+pub const NODE_OUTPUT: u32 = 2;
+pub const NODE_NAME: u32 = 3;
+pub const NODE_OPERATOR: u32 = 4;
+pub const NODE_ATTRIBUTE: u32 = 5;
+const NODE_DOMAIN: u32 = 7;
 
 const ATTRIBUTE_NAME: u32 = 1;
-const ATTRIBUTE_FLOAT: u32 = 2;
 const ATTRIBUTE_INT: u32 = 3;
 const ATTRIBUTE_STRING: u32 = 4;
 const ATTRIBUTE_INTS: u32 = 8;
 const ATTRIBUTE_KIND: u32 = 20;
 
-const ATTRIBUTE_KIND_FLOAT: u64 = 1;
 const ATTRIBUTE_KIND_INT: u64 = 2;
 const ATTRIBUTE_KIND_STRING: u64 = 3;
 const ATTRIBUTE_KIND_INTS: u64 = 7;
@@ -62,8 +61,6 @@ const DIMENSION_VALUE: u32 = 1;
 const DIMENSION_PARAM: u32 = 2;
 
 const DATA_TYPE_FLOAT: u64 = 1;
-const DATA_TYPE_INT8: u64 = 3;
-const DATA_TYPE_INT32: u64 = 6;
 const DATA_TYPE_INT64: u64 = 7;
 const DATA_TYPE_FLOAT16: u64 = 10;
 
@@ -102,8 +99,6 @@ impl std::error::Error for Flaw {}
 pub enum Element {
     Float,
     Float16,
-    Int8,
-    Int32,
     Int64,
 }
 
@@ -112,8 +107,6 @@ impl Element {
         match self {
             Self::Float => DATA_TYPE_FLOAT,
             Self::Float16 => DATA_TYPE_FLOAT16,
-            Self::Int8 => DATA_TYPE_INT8,
-            Self::Int32 => DATA_TYPE_INT32,
             Self::Int64 => DATA_TYPE_INT64,
         }
     }
@@ -161,29 +154,24 @@ impl ValueInfo {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setting {
     Int(i64),
     Ints(Vec<i64>),
-    Float(f32),
     Text(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attribute {
     pub name: String,
     pub setting: Setting,
 }
 
 impl Attribute {
-    pub(crate) fn encoded(&self) -> Emitter {
+    fn encoded(&self) -> Emitter {
         let mut writer = Emitter::default();
         writer.text(ATTRIBUTE_NAME, &self.name);
         let kind = match &self.setting {
-            Setting::Float(value) => {
-                writer.float(ATTRIBUTE_FLOAT, *value);
-                ATTRIBUTE_KIND_FLOAT
-            }
             Setting::Int(value) => {
                 writer.integer(ATTRIBUTE_INT, *value);
                 ATTRIBUTE_KIND_INT
@@ -204,13 +192,14 @@ impl Attribute {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub name: String,
     pub operator: String,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub attributes: Vec<Attribute>,
+    pub domain: String,
 }
 
 impl Node {
@@ -221,6 +210,9 @@ impl Node {
         writer.text(NODE_NAME, &self.name);
         writer.text(NODE_OPERATOR, &self.operator);
         self.attributes.iter().for_each(|attribute| writer.message(NODE_ATTRIBUTE, &attribute.encoded()));
+        if !self.domain.is_empty() {
+            writer.text(NODE_DOMAIN, &self.domain);
+        }
         writer
     }
 
@@ -288,7 +280,7 @@ impl Tensor {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Graph {
     pub name: String,
     pub nodes: Vec<Node>,
@@ -342,7 +334,7 @@ impl Opset {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetworkModel {
     pub ir_version: u64,
     pub opsets: Vec<Opset>,

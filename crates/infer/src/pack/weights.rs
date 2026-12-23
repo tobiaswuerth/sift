@@ -8,7 +8,6 @@ use sift_store::files::Files;
 
 use crate::pack::PackFault;
 use crate::pack::precision::{Precision, halved};
-use crate::pack::text::quoted;
 
 pub(crate) const WEIGHT_FILE: &str = "weights.safetensors";
 const HALF_PAIR: usize = 2;
@@ -67,7 +66,14 @@ pub(crate) fn planned(
             header.push(',');
         }
         let entry = WeightEntry { name: name.clone(), recorded: recorded.clone(), offset, length };
-        push_entry(&mut header, &entry, precision.spelling());
+        let written = Recorded {
+            name: name.clone(),
+            scalar: precision.scalar(),
+            shape: recorded.shape.clone(),
+            from: offset,
+            to: end,
+        };
+        header.push_str(&written.text());
         entries.push(entry);
         offset = end;
     }
@@ -89,44 +95,8 @@ fn target_length(name: &str, recorded: &Recorded, precision: Precision) -> Resul
     count.checked_mul(precision.bytes()).ok_or(length_too_big)
 }
 
-fn push_entry(header: &mut String, entry: &WeightEntry, spelling: &str) {
-    header.push_str(&quoted(&entry.name));
-    header.push_str(":{\"dtype\":\"");
-    header.push_str(spelling);
-    header.push_str("\",\"shape\":[");
-    let sides: Vec<String> = entry.recorded.shape.iter().map(ToString::to_string).collect();
-    header.push_str(&sides.join(","));
-    header.push_str("],\"data_offsets\":[");
-    header.push_str(&entry.offset.to_string());
-    header.push(',');
-    header.push_str(&(entry.offset.saturating_add(entry.length)).to_string());
-    header.push_str("]}");
-}
-
-struct ScalarName {
-    scalar: Scalar,
-    name: &'static str,
-}
-
-const SCALAR_NAMES: [ScalarName; 13] = [
-    ScalarName { scalar: Scalar::Bool, name: "Bool" },
-    ScalarName { scalar: Scalar::U8, name: "U8" },
-    ScalarName { scalar: Scalar::I8, name: "I8" },
-    ScalarName { scalar: Scalar::U16, name: "U16" },
-    ScalarName { scalar: Scalar::I16, name: "I16" },
-    ScalarName { scalar: Scalar::F16, name: "F16" },
-    ScalarName { scalar: Scalar::Bf16, name: "Bf16" },
-    ScalarName { scalar: Scalar::U32, name: "U32" },
-    ScalarName { scalar: Scalar::I32, name: "I32" },
-    ScalarName { scalar: Scalar::F32, name: "F32" },
-    ScalarName { scalar: Scalar::U64, name: "U64" },
-    ScalarName { scalar: Scalar::I64, name: "I64" },
-    ScalarName { scalar: Scalar::F64, name: "F64" },
-];
-
 fn unsupported(name: &str, scalar: Scalar) -> PackFault {
-    let kind = SCALAR_NAMES.iter().find(|entry| entry.scalar == scalar).map_or("unknown", |entry| entry.name);
-    PackFault::WeightKind { name: name.to_owned(), kind: kind.to_owned() }
+    PackFault::WeightKind { name: name.to_owned(), kind: scalar.spelling().to_owned() }
 }
 
 pub(crate) struct WeightWriter<'a> {

@@ -26,10 +26,26 @@ pub enum Purpose {
     Ranking,
 }
 
+impl Purpose {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Embedding => "embedding",
+            Self::Ranking => "ranking",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pair {
     pub graph: String,
     pub weights: String,
+}
+
+impl Pair {
+    fn text(&self) -> String {
+        format!("{{\"graph\":{},\"weights\":{}}}", quoted(&self.graph), quoted(&self.weights))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,13 +100,47 @@ impl Formula {
             cosine: cosine(map)?,
         };
         formula.files.distinct()?;
+        distinguish(&formula.inputs, &formula.output)?;
         Ok(formula)
     }
+
+    #[must_use]
+    pub fn text(&self) -> String {
+        let inputs: Vec<String> = self.inputs.iter().map(|input| quoted(input)).collect();
+        format!(
+            "{{\"kind\":{},\"width\":{},\"most_tokens\":{},\"vocabulary\":{},\"query\":{},\"passage\":{},\
+             \"inputs\":[{}],\"output\":{},\"files\":{},\"cosine\":{}}}",
+            quoted(self.kind.word()),
+            self.width,
+            self.most_tokens,
+            self.vocabulary,
+            quoted(&self.query),
+            quoted(&self.passage),
+            inputs.join(","),
+            quoted(&self.output),
+            self.files.text(),
+            self.cosine
+        )
+    }
+}
+
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
 }
 
 impl Names {
     fn all(&self) -> [&str; 6] {
         [&self.tokenizer, &self.reference, &self.gpu.graph, &self.gpu.weights, &self.cpu.graph, &self.cpu.weights]
+    }
+
+    fn text(&self) -> String {
+        format!(
+            "{{\"tokenizer\":{},\"reference\":{},\"gpu\":{},\"cpu\":{}}}",
+            quoted(&self.tokenizer),
+            quoted(&self.reference),
+            self.gpu.text(),
+            self.cpu.text()
+        )
     }
 
     fn distinct(&self) -> Result<(), Unfit> {
@@ -128,11 +178,10 @@ fn bounded(map: &Map<String, Value>, key: &str, most: u64) -> Result<u32, Unfit>
 }
 
 fn kind(map: &Map<String, Value>) -> Result<Purpose, Unfit> {
-    match text(map, "kind")?.as_str() {
-        "embedding" => Ok(Purpose::Embedding),
-        "ranking" => Ok(Purpose::Ranking),
-        other => Err(fault(format!("has the kind `{other}`, which must be `embedding` or `ranking`"))),
-    }
+    let named = text(map, "kind")?;
+    let kinds = [Purpose::Embedding, Purpose::Ranking];
+    let known = kinds.into_iter().find(|kind| kind.word() == named);
+    known.ok_or_else(|| fault(format!("has the kind `{named}`, which must be `embedding` or `ranking`")))
 }
 
 fn prefix(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
@@ -153,6 +202,13 @@ fn name(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
         return Ok(found);
     }
     Err(fault(format!("has an `{key}` name that is not 1 to {MOST_LETTERS} printable characters without spaces")))
+}
+
+fn distinguish(inputs: &[String], output: &str) -> Result<(), Unfit> {
+    if inputs.iter().any(|input| input == output) {
+        return Err(fault(format!("names its `output` `{output}` like one of its `inputs`")));
+    }
+    Ok(())
 }
 
 fn inputs(map: &Map<String, Value>) -> Result<Vec<String>, Unfit> {

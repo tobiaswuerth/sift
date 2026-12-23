@@ -1,23 +1,14 @@
 use sift_core::num::at;
 use sift_model::onnx::ValueInfo;
-use sift_model::published::{Published, Recipe};
+use sift_model::published::Published;
 
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at, vectors_output};
-use crate::pack::ops::{
-    binary, gelu_erf_wide, layer_norm_wide, linear, reduce_norm, sliced_last, unary, widened, zeros_wide,
-};
+use crate::pack::ops::{binary, gelu_erf_wide, layer_norm_wide, linear, reduce_norm, sliced_last, widened, zeros_wide};
 
-pub(crate) fn embedding_output(
-    builder: &mut Builder,
-    pooled: &str,
-    width: u32,
-    recipe: &Recipe,
-    projected: Option<&str>,
-) -> String {
+pub(crate) fn embedding_output(builder: &mut Builder, pooled: &str, width: u32, projected: Option<&str>) -> String {
     let spread = projected.map_or_else(|| pooled.to_owned(), |weight| linear(builder, pooled, weight));
-    let squashed = if recipe.squashed { unary(builder, "Tanh", &spread) } else { spread };
-    let cut = sliced_last(builder, &squashed, 0, i64::from(width));
+    let cut = sliced_last(builder, &spread, 0, i64::from(width));
     let wide = widened(builder, &cut);
     let size = reduce_norm(builder, &wide, &[-1], 1);
     let output = binary(builder, "Div", &wide, &size);
@@ -66,6 +57,6 @@ pub(crate) fn output_value(
     } else {
         Some(builder.weight_plain("linear.weight")?)
     };
-    let name = embedding_output(builder, pooled, width, &published.recipe, projected.as_deref());
+    let name = embedding_output(builder, pooled, width, projected.as_deref());
     Ok(vectors_output(&name, u64::from(width)))
 }

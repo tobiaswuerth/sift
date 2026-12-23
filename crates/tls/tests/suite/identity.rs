@@ -104,6 +104,16 @@ fn text_without_a_certificate_is_refused_and_the_certificate_file_named() {
 }
 
 #[test]
+fn a_chain_whose_later_entry_is_no_certificate_is_refused_as_a_whole() {
+    let papers = papers(1);
+    let hollow = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    let chained = format!("{}{hollow}", papers.certificate);
+    assert_eq!(presented(&chained, &papers.key).err(), Some(unfit(CERTIFICATE, NO_CERTIFICATE)));
+    let twice = format!("{0}{0}", papers.certificate);
+    assert_eq!(presented(&twice, &papers.key).err(), None);
+}
+
+#[test]
 fn text_without_a_key_is_refused_and_the_key_file_named() {
     let certificate = papers(1).certificate;
     let found: Vec<Option<Mistrust>> =

@@ -15,7 +15,7 @@ use sift_testkit::clock::Still;
 use sift_testkit::homes;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::stuck::stuck_on;
-use sift_testkit::tiny::{Pooled, TinyModel, WIDE, id, packaged};
+use sift_testkit::tiny::{TinyModel, WIDE, id, packaged};
 
 use crate::Tested;
 use crate::rig::{WIDTH, apart, model, model_folder, row, runtime_folder};
@@ -58,7 +58,7 @@ const fn call(id: u64) -> Ticket {
 
 #[test]
 fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
-    let (folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, loaded) = model(TinyModel::Qwen3)?;
     let rows = vec![row(&mut Seeded::new(12), 5)?, row(&mut Seeded::new(13), 2)?];
     let session = [hello(""), Message::Encode { call: call(8), rows: rows.clone() }, Message::Bye];
     let ran = run(&model_folder(&folder, &package), &[], &session)?;
@@ -80,7 +80,7 @@ fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
 
 #[test]
 fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
-    let (folder, package, loaded) = model(TinyModel::Qwen3Wide, Pooled::Last)?;
+    let (folder, package, loaded) = model(TinyModel::Qwen3Wide)?;
     let rows = vec![row(&mut Seeded::new(14), 4)?];
     let session = [hello(""), Message::Encode { call: call(3), rows: rows.clone() }, Message::Bye];
     let ran = run(&model_folder(&folder, &package), &[], &session)?;
@@ -94,7 +94,7 @@ fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
 
 #[test]
 fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
-    let (folder, package, loaded) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let (folder, package, loaded) = model(TinyModel::Ranker)?;
     let pairs = vec![row(&mut Seeded::new(21), 4)?, row(&mut Seeded::new(22), 6)?];
     let ask = Message::Rank { call: call(2), pairs: pairs.clone() };
     let empty = Message::Encode { call: call(3), rows: Vec::new() };
@@ -116,7 +116,7 @@ fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
 
 #[test]
 fn a_row_longer_than_the_model_allows_is_refused_and_the_worker_goes_on() -> Tested {
-    let (folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, loaded) = model(TinyModel::Qwen3)?;
     let most = usize::try_from(package.formula().most_tokens)?;
     let too_long = most.saturating_add(1);
     let long = Message::Encode { call: call(5), rows: vec![vec![1_u32; too_long]] };
@@ -133,7 +133,7 @@ fn a_row_longer_than_the_model_allows_is_refused_and_the_worker_goes_on() -> Tes
 
 #[test]
 fn the_runtime_leaves_no_identifier_and_no_events_in_the_home_of_the_user() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let user = tempfile::tempdir()?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
     command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(model_folder(&folder, &package));
@@ -148,7 +148,7 @@ fn the_runtime_leaves_no_identifier_and_no_events_in_the_home_of_the_user() -> T
 
 #[test]
 fn a_wrong_token_gets_failed_and_a_clean_exit() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let ran = run(&model_folder(&folder, &package), &["--token", "right"], &[hello("wrong")])?;
     assert_eq!(ran.code, Some(0));
     assert!(matches!(ran.messages.as_slice(), [Message::Failed { id: 0, .. }]));
@@ -182,7 +182,7 @@ fn a_package_that_does_not_open_exits_with_one_and_says_what_to_do() -> Tested {
 
 #[test]
 fn a_caller_that_hangs_up_mid_message_ends_the_worker_with_an_error() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let runtime = runtime_folder()?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
         .arg("--runtime")
@@ -209,7 +209,7 @@ fn a_caller_that_hangs_up_mid_message_ends_the_worker_with_an_error() -> Tested 
 
 #[test]
 fn a_worker_whose_engine_is_gone_in_the_middle_of_its_calls_ends() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
         .arg("--runtime")
         .arg(runtime_folder()?)
@@ -237,7 +237,7 @@ fn a_worker_whose_engine_is_gone_in_the_middle_of_its_calls_ends() -> Tested {
 #[test]
 fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_not_as_a_crash() -> Tested {
     let folder = tempfile::tempdir()?;
-    let stuck = stuck_on(&packaged(folder.path(), TinyModel::Bert, Pooled::Mean)?, "quartz")?;
+    let stuck = stuck_on(&packaged(folder.path(), TinyModel::ModernBert)?, "quartz")?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
         .arg("--runtime")
         .arg(runtime_folder()?)
@@ -261,7 +261,7 @@ fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_
 
 #[test]
 fn listening_on_an_unusable_address_or_without_a_token_exits_with_one() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let path = model_folder(&folder, &package);
     let bad = run(&path, &["--listen", "not an address", "--token", "t"], &[])?;
     assert_eq!(bad.code, Some(1));
@@ -282,7 +282,7 @@ fn a_reading_error_becomes_a_runtime_breakdown() {
 #[test]
 fn the_entry_command_prints_the_pinned_entry_of_a_tiny_package() -> Tested {
     let folder = tempfile::tempdir()?;
-    let package = sift_testkit::tiny::packaged(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    let package = sift_testkit::tiny::packaged(folder.path(), TinyModel::Qwen3)?;
     let name = "tiny-package-4";
     let output = Command::new(env!("CARGO_BIN_EXE_sift-model"))
         .args(["entry", "--package"])
@@ -300,7 +300,7 @@ fn the_entry_command_prints_the_pinned_entry_of_a_tiny_package() -> Tested {
 
 #[test]
 fn the_worker_runs_on_the_device_it_is_given() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let path = model_folder(&folder, &package);
     let cpu = run(&path, &["--device", "cpu"], &[hello(""), Message::Bye])?;
     assert_eq!(cpu.code, Some(0), "{}", cpu.errors);

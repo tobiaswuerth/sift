@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::identity::{Sourced, chain};
-use crate::mistrust::{Mistrust, NO_END};
+use crate::mistrust::{Mistrust, NO_CERTIFICATE, NO_END};
 
 const PARTS_TAG: u8 = 0x30;
 const VERSION_TAG: u8 = 0xa0;
@@ -151,6 +151,8 @@ pub fn ends(certificate: &[u8]) -> Option<CertificateEnd> {
 }
 
 pub fn expiry(certificate: &Sourced<'_>) -> Result<CertificateEnd, Mistrust> {
-    let chain = chain(certificate)?;
-    chain.first().and_then(|first| ends(first)).ok_or_else(|| certificate.unfit(NO_END))
+    let chain = chain(certificate, NO_CERTIFICATE)?;
+    let ends = chain.iter().map(|one| ends(one)).collect::<Option<Vec<CertificateEnd>>>();
+    let soonest = ends.and_then(|ends| ends.into_iter().min_by_key(|end| end.since_1970));
+    soonest.ok_or_else(|| certificate.unfit(NO_END))
 }

@@ -86,11 +86,6 @@ pub(crate) fn unsqueeze(builder: &mut Builder, input: &str, axes: &[i64]) -> Str
     builder.operator("Unsqueeze", &[input, &axes_name], Vec::new())
 }
 
-pub(crate) fn squeeze(builder: &mut Builder, input: &str, axes: &[i64]) -> String {
-    let axes_name = vector_i64(builder, "axes", axes);
-    builder.operator("Squeeze", &[input, &axes_name], Vec::new())
-}
-
 pub(crate) fn reshaped(builder: &mut Builder, input: &str, shape: &str) -> String {
     builder.operator("Reshape", &[input, shape], Vec::new())
 }
@@ -105,10 +100,6 @@ pub(crate) fn turned(builder: &mut Builder, weight: &str) -> String {
 
 pub(crate) fn range_values(builder: &mut Builder, start: &str, limit: &str, step: &str) -> String {
     builder.operator("Range", &[start, limit, step], Vec::new())
-}
-
-pub(crate) fn gathered(builder: &mut Builder, data: &str, indices: &str, axis: i64) -> String {
-    builder.operator("Gather", &[data, indices], vec![integer("axis", axis)])
 }
 
 pub(crate) fn chosen(builder: &mut Builder, condition: &str, when_true: &str, when_false: &str) -> String {
@@ -157,11 +148,6 @@ pub(crate) fn reduce_sum(builder: &mut Builder, input: &str, axes: &[i64], keepd
 pub(crate) fn linear(builder: &mut Builder, input: &str, weight: &str) -> String {
     let held = turned(builder, weight);
     binary(builder, "MatMul", input, &held)
-}
-
-pub(crate) fn affine(builder: &mut Builder, input: &str, weight: &str, bias: &str) -> String {
-    let out = linear(builder, input, weight);
-    binary(builder, "Add", &out, bias)
 }
 
 pub(crate) fn stream_eps(builder: &Builder, eps: f32) -> Result<f32, PackFault> {

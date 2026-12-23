@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use sift_model::package::Device as PackageDevice;
-use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::tiny::{TinyModel, write};
 
 use crate::Tested;
 use crate::reader::{Content, inner, messages, numbered, text, unsigned};
@@ -10,7 +10,6 @@ use crate::rig::packed;
 use crate::weights::{self, read_half};
 
 const QWEN: TinyModel = TinyModel::Qwen3;
-const LAST: Pooled = Pooled::Last;
 const FLOAT: u64 = 1;
 const HALF: u64 = 10;
 const EXTERNAL: u64 = 1;
@@ -200,7 +199,7 @@ fn check_reductions(graph: &Graph, norms: &BTreeSet<String>) -> Tested {
         graph.nodes.iter().filter(|node| node.operator == "Cast").map(cast_target).collect::<Result<_, _>>()?;
     let wide = casts.iter().filter(|to| **to == CAST_WIDE).count();
     let narrow = casts.iter().filter(|to| **to == CAST_HALF).count();
-    assert_eq!((wide, narrow), (norms.len().saturating_add(1), norms.len()));
+    assert_eq!((wide, narrow), (norms.len().saturating_add(3), norms.len().saturating_add(1)));
     Ok(())
 }
 
@@ -216,7 +215,7 @@ fn check_length(graph: &Graph) -> Tested {
 }
 
 fn assert_packed(kind: TinyModel) -> Tested {
-    let cache = packed(kind, LAST)?;
+    let cache = packed(kind)?;
     let singles = weights::read(&cache.package.files(PackageDevice::Cpu).weights)?;
     let halves = read_half(&cache.package.files(PackageDevice::Gpu).weights)?;
     check_weights(&singles, &halves)?;
@@ -232,7 +231,7 @@ fn assert_packed(kind: TinyModel) -> Tested {
 
 #[test]
 fn the_gpu_graph_keeps_norms_wide_scales_weights_and_uses_sixteen_bits() -> Tested {
-    for kind in [TinyModel::Qwen3, TinyModel::Qwen3Mha, TinyModel::Qwen3Both, TinyModel::Qwen3Wide] {
+    for kind in [TinyModel::Qwen3, TinyModel::Qwen3Mha, TinyModel::Qwen3Wide] {
         assert_packed(kind)?;
     }
     Ok(())
@@ -240,7 +239,7 @@ fn the_gpu_graph_keeps_norms_wide_scales_weights_and_uses_sixteen_bits() -> Test
 
 #[test]
 fn a_modernbert_ranker_is_packed_in_sixteen_bits_with_wide_casts() -> Tested {
-    let cache = packed(TinyModel::Ranker, Pooled::Mean)?;
+    let cache = packed(TinyModel::Ranker)?;
     let singles = weights::read(&cache.package.files(PackageDevice::Cpu).weights)?;
     let halves = read_half(&cache.package.files(PackageDevice::Gpu).weights)?;
     assert_eq!(singles.len(), halves.len());
@@ -258,7 +257,7 @@ fn a_modernbert_ranker_is_packed_in_sixteen_bits_with_wide_casts() -> Tested {
 #[test]
 fn a_mean_is_taken_over_the_positions_that_are_there_by_choice_and_not_by_a_product() -> Tested {
     for device in [PackageDevice::Cpu, PackageDevice::Gpu] {
-        let cache = packed(TinyModel::ModernBert, Pooled::Mean)?;
+        let cache = packed(TinyModel::ModernBert)?;
         let graph = Graph::read(&cache.package.files(device).graph)?;
         let mut chosen = 0_usize;
         for node in graph.nodes.iter().filter(|node| node.operator == "Where") {
@@ -307,7 +306,7 @@ fn the_sixteen_bit_conversion_rounds_to_even_and_refuses_overflow() {
 #[test]
 fn a_weight_value_that_overflows_sixteen_bits_is_refused_with_its_name() -> Tested {
     let folder = tempfile::tempdir()?;
-    write(folder.path(), QWEN, LAST)?;
+    write(folder.path(), QWEN)?;
     let path = folder.path().join("model.safetensors");
     let mut held = weights::read(&path)?;
     let weight = held.get_mut("layers.0.input_layernorm.weight").ok_or("the norm weight")?;

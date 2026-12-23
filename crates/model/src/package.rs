@@ -13,6 +13,7 @@ use crate::unfit::Unfit;
 use crate::weights::Layout;
 
 const MOST_RECIPE: u64 = 64 << 10;
+const MOST_TOKENIZER: u64 = 64 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
@@ -52,7 +53,7 @@ impl Package {
                 return Err(Unfit::part(file, "is empty"));
             }
         }
-        let tokenizer = whole(files, &folder.join(&formula.files.tokenizer), deadline)?;
+        let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
         let highest = Tokens::load(&tokenizer, formula.most_tokens)?.highest();
         if let Some(id) = highest.filter(|id| *id >= formula.vocabulary) {
             let unknown = format!("knows the token {id}, which the model's table of {} rows lacks", formula.vocabulary);
@@ -136,13 +137,19 @@ fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formu
     Formula::read(&whole(files, &path, deadline)?)
 }
 
+fn bounded(files: &dyn Files, folder: &Path, file: &str, most: u64, deadline: Deadline) -> Result<Vec<u8>, Unfit> {
+    let path = folder.join(file);
+    if files.length(&path)? > most {
+        return Err(Unfit::part(file, format!("is larger than {} MiB", most >> 20)));
+    }
+    Ok(whole(files, &path, deadline)?)
+}
+
 fn reference(files: &dyn Files, folder: &Path, formula: &Formula, deadline: Deadline) -> Result<Reference, Unfit> {
     let file = formula.files.reference.as_str();
-    let path = folder.join(file);
-    if files.length(&path)? > MOST_REFERENCE_BYTES {
-        return Err(Unfit::part(file, format!("is larger than {} MiB", MOST_REFERENCE_BYTES >> 20)));
-    }
-    let reference = Reference::read(&whole(files, &path, deadline)?)?;
+    let bytes = bounded(files, folder, file, MOST_REFERENCE_BYTES, deadline)?;
+    let named = |unfit: Unfit| if let Unfit::Part { what, .. } = &unfit { Unfit::part(file, what) } else { unfit };
+    let reference = Reference::read(&bytes).map_err(named)?;
     let graph = reference.width();
     if formula.kind == Purpose::Ranking && graph != 1 {
         let what = format!("is of the kind ranking, but the graph answers with {graph} values");

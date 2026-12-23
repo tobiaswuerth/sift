@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use sift_model::unfit::Unfit;
-use sift_model::weights::{Layout, Scalar};
+use sift_model::weights::{Layout, Recorded, Scalar};
 use sift_store::failure::Failure;
 use sift_testkit::seeded::Seeded;
 
@@ -52,6 +52,28 @@ fn a_header_gives_each_tensor_its_element_shape_and_byte_range() -> Tested {
     assert_eq!(found, [("a", Scalar::F16, 0, 8), ("b", Scalar::I64, 8, 32)]);
     assert_eq!(weights.tensor("b").map(|tensor| tensor.shape.clone()), Some(vec![3]));
     assert_eq!(weights.tensor("c"), None);
+    Ok(())
+}
+
+#[test]
+fn a_tensor_written_for_a_header_is_read_back_whatever_its_name_holds() -> Tested {
+    let odd = Recorded {
+        name: String::from("odd \"name\" \\ with\ttab\u{1} caf\u{e9}"),
+        scalar: Scalar::Bf16,
+        shape: vec![2, 3],
+        from: 0,
+        to: 12,
+    };
+    let plain = Recorded { name: String::from("w"), scalar: Scalar::F32, shape: Vec::new(), from: 12, to: 16 };
+    assert_eq!(plain.text(), "\"w\":{\"dtype\":\"F32\",\"shape\":[],\"data_offsets\":[12,16]}");
+    assert_eq!(
+        odd.text(),
+        "\"odd \\\"name\\\" \\\\ with\\ttab\\u0001 caf\u{e9}\":{\"dtype\":\"BF16\",\"shape\":[2,3],\"data_offsets\":[0,12]}"
+    );
+    let header = format!("{{{},{}}}", odd.text(), plain.text());
+    let weights = read(&Rig::new(), &safetensors(&header, &[0; 16]))?;
+    assert_eq!(weights.tensor(&odd.name), Some(&odd));
+    assert_eq!(weights.tensor("w"), Some(&plain));
     Ok(())
 }
 

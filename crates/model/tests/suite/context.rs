@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use sift_model::context::ContextModel;
-use sift_model::onnx::{Dimension, Element, ValueInfo};
+use sift_model::onnx::{Dimension, Element, Flaw, ValueInfo};
 use sift_testkit::golden::assert_golden;
 
 use crate::reader::{Content, Tested, fields, inner, messages, text, unsigned};
@@ -47,15 +47,23 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 #[test]
-fn the_context_model_bytes_equal_the_binding_reference_golden() {
-    let written = reference().encoded();
+fn the_context_model_bytes_equal_the_binding_reference_golden() -> Tested {
+    let written = reference().encoded()?;
     assert_golden(Path::new(CRATE), GOLDEN, &hex(&written));
     assert_eq!(written.len(), 419);
+    Ok(())
+}
+
+#[test]
+fn a_context_model_whose_signals_share_a_name_is_refused_as_a_graph_is() {
+    let mut twice = reference();
+    twice.output.name = String::from("input_ids");
+    assert_eq!(twice.encoded(), Err(Flaw::Repeated(String::from("input_ids"))));
 }
 
 #[test]
 fn a_context_model_holds_its_versions_graph_node_attributes_and_signals() -> Tested {
-    let written = reference().encoded();
+    let written = reference().encoded()?;
     assert_eq!(unsigned(&written, 1)?, IR_VERSION);
     check_opsets(&written)?;
     check_graph(&written)?;

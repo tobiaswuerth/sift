@@ -18,7 +18,7 @@ use sift_model::package::Trust;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 use tempfile::TempDir;
 
 use crate::rig::{Tested, at, json, refused, sandbox, sift};
@@ -53,7 +53,7 @@ impl Counter {
 
     pub(crate) fn holding(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
-        let built = packaged(&folder.path().join("built"), model, Pooled::Last)?;
+        let built = packaged(&folder.path().join("built"), model)?;
         let depot = Arc::new(Depot::stocked(&built, OFFERED_NAME, kind)?);
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let files = Arc::new(Disk::from(Arc::clone(&clock)));

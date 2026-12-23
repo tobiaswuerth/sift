@@ -4,7 +4,6 @@ const PAYLOAD_BITS: u32 = 7;
 const KEY_BITS: u32 = 3;
 const WIRE_VARINT: u64 = 0;
 const WIRE_LENGTH: u64 = 2;
-const WIRE_FIXED32: u64 = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Emitter {
@@ -34,11 +33,6 @@ impl Emitter {
 
     pub fn integer(&mut self, number: u32, value: i64) {
         self.natural(number, u64::from_le_bytes(value.to_le_bytes()));
-    }
-
-    pub fn float(&mut self, number: u32, value: f32) {
-        self.key(number, WIRE_FIXED32);
-        self.written.extend_from_slice(&value.to_le_bytes());
     }
 
     pub fn bytes(&mut self, number: u32, payload: &[u8]) {

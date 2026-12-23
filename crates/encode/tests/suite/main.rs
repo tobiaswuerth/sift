@@ -28,7 +28,7 @@ use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
-use sift_testkit::tiny::{Pooled, TinyModel, id, packaged_with};
+use sift_testkit::tiny::{TinyModel, id, packaged_with};
 use tempfile::TempDir;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -95,7 +95,7 @@ impl Talk {
 pub(crate) fn opened(prompts: Option<(&str, &str)>) -> Result<(TempDir, Package), Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
     let (query, passage) = prompts.unwrap_or(("", ""));
-    let path = packaged_with(folder.path(), TinyModel::Qwen3, Pooled::Last, query, passage)?;
+    let path = packaged_with(folder.path(), TinyModel::Qwen3, query, passage)?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let opened = Package::open(&Disk::from(clock), &path, Trust::Contents, deadline)?;

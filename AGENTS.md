@@ -320,4 +320,9 @@ By the owner unless marked otherwise.
 - 2026-12-23, by the reviewer: a text that names no character set is read as UTF-8 if most of its letters are
   sound and as Western otherwise, in every reader (#442, #467). No function is left out of coverage: code that
   ends its own process is shaped so that a test runs every line of it on a child.
+- 2026-12-23, afternoon: the packer holds only what the project's models use: a bidirectional model of the
+  family qwen3 for embedding and one of the family modernbert for ranking, each pooled by the mean. The writer
+  for BERT and RoBERTa, the other poolings, the causal path and the quantizing step are gone, and such a model is
+  refused with its reason; the reading model's family joins when it is chosen (#513). Every crate is reviewed
+  before its mutation run, and mutants start only where nothing major came up.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

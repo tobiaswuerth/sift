@@ -2,14 +2,13 @@ use std::error::Error;
 use std::path::Path;
 
 use sift_model::package::Device as PackageDevice;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::reader::{Content, inner, messages, numbered, sole, text, unsigned};
 use crate::rig::packed;
 
 const QWEN: TinyModel = TinyModel::Qwen3;
-const LAST: Pooled = Pooled::Last;
 const NEAR: f32 = 1e-6;
 const TURN: f32 = 1.0;
 const SLOW_TURN: f32 = 0.01;
@@ -61,7 +60,7 @@ fn close(left: f32, right: f32) -> bool {
 
 #[test]
 fn the_sin_table_turns_opposite_ways_in_its_two_halves() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let graph = cache.package.files(PackageDevice::Cpu).graph;
     let table = table(&graph, "sin.")?;
     assert_eq!(table.dims.first().copied().map(|most| most >= 2), Some(true));
@@ -78,7 +77,7 @@ fn the_sin_table_turns_opposite_ways_in_its_two_halves() -> Tested {
 
 #[test]
 fn the_cos_table_repeats_the_same_turns_in_its_two_halves() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let graph = cache.package.files(PackageDevice::Cpu).graph;
     let table = table(&graph, "cos.")?;
     let values = row(&table, 1)?;

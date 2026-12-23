@@ -69,9 +69,9 @@ pub fn lookup<'a>(entries: &'a [Provided], name: &str, kind: Purpose) -> Result<
     }
     let other = entries.iter().find(|entry| entry.name == name);
     let Some(wrong) = other else {
-        return Err(Unfit::Unlisted { name: name.to_owned(), kind: kind_name(kind), known: known(entries, kind) });
+        return Err(Unfit::Unlisted { name: name.to_owned(), kind: kind.word(), known: known(entries, kind) });
     };
-    Err(Unfit::WrongKind { name: name.to_owned(), wanted: kind_name(kind), found: kind_name(wrong.kind) })
+    Err(Unfit::WrongKind { name: name.to_owned(), wanted: kind.word(), found: wrong.kind.word() })
 }
 
 pub fn check(entries: &[Provided]) -> Result<(), Unfit> {
@@ -200,7 +200,7 @@ fn fault(name: &str, what: &str) -> Unfit {
 
 fn known(entries: &[Provided], kind: Purpose) -> String {
     let names: Vec<&str> = entries.iter().filter(|entry| entry.kind == kind).map(|entry| entry.name).collect();
-    let word = kind_name(kind);
+    let word = kind.word();
     match names.as_slice() {
         [] => format!("no {word} package is provided yet"),
         [only] => format!("the {word} package is `{only}`"),
@@ -208,13 +208,6 @@ fn known(entries: &[Provided], kind: Purpose) -> String {
             let earlier: Vec<String> = first.iter().map(|name| format!("`{name}`")).collect();
             format!("the {word} packages are {} and `{last}`", earlier.join(", "))
         }
-    }
-}
-
-const fn kind_name(kind: Purpose) -> &'static str {
-    match kind {
-        Purpose::Embedding => "embedding",
-        Purpose::Ranking => "ranking",
     }
 }
 

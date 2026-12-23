@@ -72,13 +72,6 @@ fn an_empty_text_field_is_still_written() {
 }
 
 #[test]
-fn a_float_field_is_four_little_endian_bytes() {
-    let mut writer = Emitter::default();
-    writer.float(1, 1.0);
-    assert_eq!(writer.finish(), [0x0d, 0x00, 0x00, 0x80, 0x3f]);
-}
-
-#[test]
 fn a_bytes_field_longer_than_127_bytes_has_a_two_byte_length() -> Tested {
     let payload = vec![7_u8; 200];
     let mut writer = Emitter::default();

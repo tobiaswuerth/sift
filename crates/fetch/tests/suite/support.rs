@@ -17,7 +17,7 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 
 pub(crate) type Tried<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -85,7 +85,7 @@ pub(crate) struct Stocked {
 
 pub(crate) fn stocked() -> Tried<Stocked> {
     let home = tempfile::tempdir()?;
-    let source = packaged(&home.path().join("made"), TinyModel::Qwen3, Pooled::Last)?;
+    let source = packaged(&home.path().join("made"), TinyModel::Qwen3)?;
     let depot = Depot::stocked(&source, NAME, Purpose::Embedding)?;
     let clock = Arc::new(Still::default());
     let ticking: Arc<dyn Clock> = Arc::<Still>::clone(&clock);

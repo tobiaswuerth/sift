@@ -1,6 +1,6 @@
 use sift_model::package::Device as PackageDevice;
 use sift_proto::message::Message;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::{MUTED, apart, model, muted};
@@ -8,7 +8,7 @@ use crate::serve::{call, encoded, failure, hello, refusal, replies, vectors};
 
 #[test]
 fn a_call_the_model_refuses_leaves_the_loaded_model_in_place() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     std::fs::remove_file(package.files(PackageDevice::Cpu).graph)?;
     let outside = Message::Encode { call: call(5), rows: vec![vec![1, 100_000, 2]] };
     let empty = Message::Encode { call: call(6), rows: vec![Vec::new()] };

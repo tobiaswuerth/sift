@@ -99,7 +99,7 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let engine = folder.join(ENGINE_FILE);
     building.files.rename(&temporary_engine, &engine)?;
     let context = folder.join(ENGINE_CONTEXT_FILE);
-    building.files.write(&context, &context_bytes(package, &report))?;
+    building.files.write(&context, &context_bytes(package, &report)?)?;
     Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
 }
 
@@ -243,7 +243,7 @@ fn folder_name(device: &str, version: &str) -> String {
     format!("{base}-{version}")
 }
 
-fn context_bytes(package: &Package, report: &DeviceReport) -> Vec<u8> {
+fn context_bytes(package: &Package, report: &DeviceReport) -> Result<Vec<u8>, PackFault> {
     let formula = package.formula();
     let inputs = formula
         .inputs
@@ -264,13 +264,13 @@ fn context_bytes(package: &Package, report: &DeviceReport) -> Vec<u8> {
         .graph
         .file_name()
         .map_or_else(|| String::from("model.onnx"), |name| name.to_string_lossy().into_owned());
-    ContextModel {
+    let context = ContextModel {
         name: PACK_GRAPH_NAME.to_owned(),
         inputs,
         output,
         engine: ENGINE_FILE.to_owned(),
         hardware: report.hardware.clone(),
         model,
-    }
-    .encoded()
+    };
+    Ok(context.encoded()?)
 }

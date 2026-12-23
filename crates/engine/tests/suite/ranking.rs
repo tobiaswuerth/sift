@@ -9,7 +9,7 @@ use sift_engine::reply::ModelStatus;
 use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
@@ -23,7 +23,7 @@ const NOTES: [(&str, &str); 3] = [
 ];
 
 fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), Box<dyn std::error::Error>> {
-    let folder = packaged(rig.dir.path(), TinyModel::Ranker, Pooled::Last)?;
+    let folder = packaged(rig.dir.path(), TinyModel::Ranker)?;
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
     let name = Package::open(&Disk::from(clock), &folder, Trust::Contents, deadline)?.name();

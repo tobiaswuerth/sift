@@ -3,13 +3,13 @@ use std::process::Command;
 
 use sift_infer::session::Choice;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::tiny::{TinyModel, write};
 
 use crate::Tested;
 use crate::golden;
 use crate::rig::{
-    EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, model, packed, packed_open,
-    reencoded, retyped, runtime_folder, stripped, width_refusal, with_unused_row,
+    EMBEDDERS, GOLDEN_NEAR, MISSING, apart, embedding_rows, model, packed, packed_open, reencoded, retyped,
+    runtime_folder, stripped, width_refusal, with_unused_row,
 };
 use crate::weights::Half;
 
@@ -18,28 +18,24 @@ const COMPRESSED_NEAR: f32 = 0.05;
 #[test]
 fn the_packed_graph_equals_the_recorded_golden_vectors_for_every_embedding_model() -> Tested {
     for kind in EMBEDDERS {
-        for pooled in POOLINGS {
-            let cache = packed(kind, pooled)?;
-            let found = cache.loaded.embed(&[golden::ROW.to_vec()])?;
-            let wanted = golden::expected(kind, pooled)?;
-            let inside = found.get(..wanted.len()).ok_or("the golden length")?;
-            let gap = apart(inside, &wanted);
-            assert!(gap < GOLDEN_NEAR, "{kind:?} {pooled:?}: differing by {gap}");
-        }
+        let cache = packed(kind)?;
+        let found = cache.loaded.embed(&[golden::ROW.to_vec()])?;
+        let wanted = golden::expected(kind)?;
+        let inside = found.get(..wanted.len()).ok_or("the golden length")?;
+        let gap = apart(inside, &wanted);
+        assert!(gap < GOLDEN_NEAR, "{kind:?}: differing by {gap}");
     }
     Ok(())
 }
 
 #[test]
 fn the_packed_graph_equals_the_recorded_golden_score_for_the_ranking_model() -> Tested {
-    for pooled in RANK_POOLINGS {
-        let cache = packed(TinyModel::Ranker, pooled)?;
-        let found = cache.loaded.score(&[golden::ROW.to_vec()])?;
-        let wanted = golden::expected(TinyModel::Ranker, pooled)?;
-        assert_eq!(found.len(), wanted.len());
-        let gap = apart(&found, &wanted);
-        assert!(gap < GOLDEN_NEAR, "{pooled:?}: differing by {gap}");
-    }
+    let cache = packed(TinyModel::Ranker)?;
+    let found = cache.loaded.score(&[golden::ROW.to_vec()])?;
+    let wanted = golden::expected(TinyModel::Ranker)?;
+    assert_eq!(found.len(), wanted.len());
+    let gap = apart(&found, &wanted);
+    assert!(gap < GOLDEN_NEAR, "differing by {gap}");
     Ok(())
 }
 
@@ -47,7 +43,7 @@ fn the_packed_graph_equals_the_recorded_golden_score_for_the_ranking_model() -> 
 fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested {
     let runtime = sift_testkit::runtime::shared()?;
     for case in MISSING {
-        let folder = stripped(case.kind, case.pooled, case.tensor)?;
+        let folder = stripped(case.kind, case.tensor)?;
         let to = tempfile::tempdir()?;
         let said =
             sift_infer::pack::pack(folder.path(), to.path(), case.width, runtime).err().map(|fault| fault.to_string());
@@ -60,10 +56,10 @@ fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested
 #[test]
 fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> Tested {
     for half in [Half::Bf16, Half::F16] {
-        let source = reencoded(TinyModel::ModernBert, Pooled::Mean, half)?;
+        let source = reencoded(TinyModel::ModernBert, half)?;
         let (published, loaded) = crate::rig::load(source.path())?;
         let found = loaded.embed(&[golden::ROW.to_vec()])?;
-        let wanted = golden::expected(TinyModel::ModernBert, Pooled::Mean)?;
+        let wanted = golden::expected(TinyModel::ModernBert)?;
         let inside = found.get(..wanted.len()).ok_or("the golden length")?;
         let gap = apart(inside, &wanted);
         assert!(gap < COMPRESSED_NEAR, "{half:?}: differing by {gap}, width {}", published.formula().width);
@@ -73,7 +69,7 @@ fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> T
 
 #[test]
 fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
-    let folder = stripped(TinyModel::Ranker, Pooled::Mean, "classifier.bias")?;
+    let folder = stripped(TinyModel::Ranker, "classifier.bias")?;
     let (_published, loaded) = crate::rig::load(folder.path())?;
     let found = loaded.score(&[golden::ROW.to_vec()])?;
     let gap = (found.first().copied().unwrap_or_default() - golden::BIASLESS_RANKER).abs();
@@ -83,7 +79,7 @@ fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
 
 #[test]
 fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
-    let (source, package, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
+    let (source, package, _loaded) = model(TinyModel::ModernBert)?;
     let runtime = sift_testkit::runtime::shared()?;
     let width = package.formula().width;
     let first_output = tempfile::tempdir()?;
@@ -104,20 +100,17 @@ fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
 
 #[test]
 fn a_width_the_model_cannot_keep_is_refused() -> Tested {
+    assert_eq!(width_refusal(TinyModel::Ranker, 2)?, "a package of this model keeps between 1 and 1 dimensions, not 2");
     assert_eq!(
-        width_refusal(TinyModel::Ranker, Pooled::Mean, 2)?,
-        "a package of this model keeps between 1 and 1 dimensions, not 2"
-    );
-    assert_eq!(
-        width_refusal(TinyModel::ModernBert, Pooled::Mean, 17)?,
+        width_refusal(TinyModel::ModernBert, 17)?,
         "a package of this model keeps between 1 and 16 dimensions, not 17"
     );
     assert_eq!(
-        width_refusal(TinyModel::Qwen3Wide, Pooled::Last, 2049)?,
+        width_refusal(TinyModel::Qwen3Wide, 2049)?,
         "a package of this model keeps between 1 and 1024 dimensions, not 2049"
     );
     assert_eq!(
-        width_refusal(TinyModel::Bert, Pooled::First, 0)?,
+        width_refusal(TinyModel::ModernBert, 0)?,
         "a package of this model keeps between 1 and 16 dimensions, not 0"
     );
     Ok(())
@@ -126,7 +119,7 @@ fn a_width_the_model_cannot_keep_is_refused() -> Tested {
 #[test]
 fn a_weight_of_another_kind_is_refused_with_its_name() -> Tested {
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::ModernBert, Pooled::Mean)?;
+    write(folder.path(), TinyModel::ModernBert)?;
     retyped(folder.path(), br#""dtype":"F32""#, br#""dtype":"I32""#)?;
     let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
@@ -139,7 +132,7 @@ fn a_weight_of_another_kind_is_refused_with_its_name() -> Tested {
 #[test]
 fn prompts_with_escapes_are_written_into_the_recipe() -> Tested {
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::ModernBert, Pooled::Mean)?;
+    write(folder.path(), TinyModel::ModernBert)?;
     let written = r#"{"prompts":{"query":"say \"hi\" \\ path\r\nline\ttab\u0001","document":""}}"#;
     std::fs::write(folder.path().join("config_sentence_transformers.json"), written)?;
     let runtime = sift_testkit::runtime::shared()?;
@@ -153,7 +146,7 @@ fn prompts_with_escapes_are_written_into_the_recipe() -> Tested {
 #[test]
 fn half_edge_values_in_an_unused_row_convert() -> Tested {
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
+    write(folder.path(), TinyModel::ModernBert)?;
     with_unused_row(folder.path(), &[1.0e-8, 2.5e-6, 0.0, -0.0], Some(Half::F16))?;
     let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
@@ -169,11 +162,11 @@ fn weights_that_are_no_numbers_refuse_a_model_even_in_an_unused_row() -> Tested 
     for half in [None, Some(Half::F16), Some(Half::Bf16)] {
         for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             let folder = tempfile::tempdir()?;
-            write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
+            write(folder.path(), TinyModel::ModernBert)?;
             with_unused_row(folder.path(), &[1.0, value], half)?;
             let to = tempfile::tempdir()?;
             let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err();
-            let said = "the weight `embeddings.word_embeddings.weight` holds a value that is no finite number: the \
+            let said = "the weight `embeddings.tok_embeddings.weight` holds a value that is no finite number: the \
                         published files are damaged or unfinished, so fetch them again or choose another model";
             assert_eq!(refused.map(|fault| fault.to_string()).as_deref(), Some(said), "{value} as {half:?}");
         }
@@ -182,24 +175,10 @@ fn weights_that_are_no_numbers_refuse_a_model_even_in_an_unused_row() -> Tested 
 }
 
 #[test]
-fn a_position_table_shorter_than_the_longest_text_is_refused() -> Tested {
-    let runtime = sift_testkit::runtime::shared()?;
-    let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
-    let path = folder.path().join("config.json");
-    let text = std::fs::read_to_string(&path)?;
-    std::fs::write(&path, text.replace("\"max_position_embeddings\": 40", "\"max_position_embeddings\": 41"))?;
-    let to = tempfile::tempdir()?;
-    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a short table")?;
-    assert_eq!(refused.to_string(), "the position table holds 40 rows, where the longest text needs 41");
-    Ok(())
-}
-
-#[test]
 fn an_epsilon_too_small_for_sixteen_bits_is_refused() -> Tested {
     let runtime = sift_testkit::runtime::shared()?;
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    write(folder.path(), TinyModel::Qwen3)?;
     let path = folder.path().join("config.json");
     let text = std::fs::read_to_string(&path)?;
     let to = tempfile::tempdir()?;
@@ -219,7 +198,7 @@ fn folders_that_cannot_be_used_are_refused() -> Tested {
     let said = sift_infer::pack::pack(empty.path(), to.path(), 16, runtime).err().map(|fault| fault.to_string());
     let Some(said) = said else { return Err("the empty folder was packed".into()) };
     assert!(said.ends_with("config.json is missing"), "{said}");
-    let (source, published, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
+    let (source, published, _loaded) = model(TinyModel::ModernBert)?;
     let weights = source.path().join("model.safetensors");
     std::fs::remove_file(&weights)?;
     let missing = sift_infer::pack::pack(source.path(), to.path(), published.formula().width, runtime)
@@ -245,7 +224,7 @@ fn no_arguments_names_the_package_option_and_the_pack_command() -> Tested {
 fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Tested {
     let runtime = runtime_folder()?;
     let source = tempfile::tempdir()?;
-    write(source.path(), TinyModel::Bert, Pooled::Mean)?;
+    write(source.path(), TinyModel::ModernBert)?;
     let output = tempfile::tempdir()?;
     let ran = Command::new(env!("CARGO_BIN_EXE_sift-model"))
         .arg("--runtime")
@@ -300,7 +279,7 @@ fn pack_faults_show_their_reason_and_cause() {
 fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested {
     let runtime = sift_testkit::runtime::shared()?;
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    write(folder.path(), TinyModel::Qwen3)?;
     let path = folder.path().join("config.json");
     let text = std::fs::read_to_string(&path)?;
     std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": 1e308"))?;
@@ -315,11 +294,11 @@ fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested 
 
 #[test]
 fn a_session_answers_the_golden_vectors_of_the_packed_models() -> Tested {
-    let cache = packed(TinyModel::Qwen3, Pooled::Last)?;
+    let cache = packed(TinyModel::Qwen3)?;
     let mut session = cache.runtime.session(&cache.package, Choice::Cpu)?;
     let found = session.embed(&[golden::ROW.to_vec()])?;
     let flattened: Vec<f32> = found.into_iter().flatten().collect();
-    let wanted = golden::expected(TinyModel::Qwen3, Pooled::Last)?;
+    let wanted = golden::expected(TinyModel::Qwen3)?;
     assert_eq!(flattened.len(), wanted.len());
     let gap = apart(&flattened, &wanted);
     assert!(gap < GOLDEN_NEAR, "differing by {gap}");
