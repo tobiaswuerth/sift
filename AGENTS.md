@@ -298,4 +298,23 @@ By the owner unless marked otherwise.
   decides and measures; the lanes run no mutation and no attack, which become one pass when the code has settled
   (#195), and several issues may land as one pull request with one run of the bar.
 - 2026-12-23, by the reviewer: a value under a merged cell is left out in OpenDocument as in Excel (#467).
+- 2026-12-23, afternoon: sift and the libraries it loads send no telemetry: the model worker turns the runtime's
+  off before the runtime is loaded, the gate sets the switch for what it starts, and the test kit refuses to open
+  the runtime on Linux without it (#492).
+- 2026-12-23, afternoon: the user chooses the route a model runs on, and sift downloads in one place only: its
+  setup command, a wizard for a person and flags for an agent (#500). Nothing is fetched silently at first use.
+  The default offered is the fastest route the machine has: TensorRT on an NVIDIA GPU once ONNX Runtime's release
+  holds the correction (#277), NVIDIA's RTX provider as the small option beside it, the CPU always; a slower route
+  is named as slower. The libraries a GPU needs come from their publishers (#279). The fast route on a Mac is
+  still to be found (#498).
+- 2026-12-23, afternoon: a model worker whose engine is gone ends by itself on every platform, without teardown
+  and without counting as a crash to the system; no job object of Windows for it (#404). The vector step of a
+  search at 28 ms is accepted for the time being (#489).
+- 2026-12-23, afternoon: the two packages are public on Hugging Face. The account's name may stand in the table
+  of provided models: that file alone is left out of the check of private words, as the licence is (#276, #281).
+  The picture decoders are approved for the convert worker: png, zune-jpeg, tiff, gif and image-webp with the
+  crates they bring, each verified by the reviewer first, and a reader of sift's own for BMP (#439).
+- 2026-12-23, by the reviewer: a text that names no character set is read as UTF-8 if most of its letters are
+  sound and as Western otherwise, in every reader (#442, #467). No function is left out of coverage: code that
+  ends its own process is shaped so that a test runs every line of it on a child.
 - Not checked at the moment: macOS; will be added later to GitHub CI.
