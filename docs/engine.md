@@ -64,16 +64,29 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Telemetry of the runtime | Off: `sift-model` turns it off where it makes the runtime's environment, and on Unix, where the published library sends before that place is reached, it first starts itself anew in the same process with `ORT_DISABLE_TELEMETRY` set, so that no uploader, event or identifier of the machine is made | Built (#492): a worker leaves the home of its user as it was, asserted by a test; that nothing is sent on Windows, where the library only offers events to the system, no test asserts |
 | Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Exercised with a model (#192): GPU memory back at its idle baseline after five minutes and the worker gone; the next call answered words in 9 ms saying meaning was loading and meaning was ready 4.2 s later; a fresh server's first call answered words in 63 ms [M 6] |
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | A ranking package is packed in 16 bits and the worker scores pairs on each route (#198); a search is ranked by it inside its deadline and keeps the fused order with a note when it cannot (#199) |
-| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept, how many tokens the model knows) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference; published weights that hold a value that is no finite number are refused with the name of the weight. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); fetching a package by name is #275 |
+| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (prefixes, dimensions kept, how many tokens the model knows) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph, pooling included, from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference; published weights that hold a value that is no finite number are refused with the name of the weight. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); a package is fetched by its name (#275, #276, #281) |
 
-A model package on Hugging Face lies under one organisation, one model repository per package name, at a pinned
-revision and never a branch. The repository holds the package's files as the packer wrote them; the file the RTX
+A model package lies in one of the project's repositories on Hugging Face, one for each package, and is fetched at a
+pinned revision, never a branch. The repository holds the package's files as the packer wrote them; the file the RTX
 route prepares ahead of time is 1.3 KB beside a 702 MB engine that repeats the weights and serves Windows and Linux
-on compute capability 8.6 and later (not the RTX 20 series by default); what is published beside a package is the
-owner's decision in #277 [M 6]. Its model card says what the package is,
+on compute capability 8.6 and later (not the RTX 20 series by default); no engine is
+published beside a package (decided by the owner on 2026-12-23, #277) [M 6]. Its model card says what the package is,
 names the original model with its licence and notices, says how it was made (sift's version and the source revision),
 and lists the package's hash and every file with its size. The chosen models' licences and notices are in
 [evidence.md](evidence.md) 15.
+
+**A model is published** in these steps:
+
+1. Its licence allows it, and [evidence.md](evidence.md) 15 says so.
+2. `sift-model pack` gives a folder of the same name on Windows and on Linux. If the names differ, the packer has a
+   defect and nothing is published.
+3. The folder goes up with a model card, the licence and the notices. Every file on the host is compared with the
+   folder's, by length and hash, before the repository becomes public.
+4. `sift-model entry --package FOLDER --name NAME` prints the entry for the table of provided models
+   (`crates/model/src/provided.rs`); the repository, its commit and the licence are filled in by hand. A test holds
+   the package's hash against the hashes of the entry's files.
+5. On a fresh home, on Windows and on Linux, `sift model NAME` or `sift ranker NAME` fetches it; a small sync and a
+   search by meaning answer. No test does this, as tests use no network.
 
 **How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with
 the second as its fallback (decided on 2026-12-19, [AGENTS.md](../AGENTS.md)):

@@ -6,23 +6,15 @@ use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, Wish, br
 use sift_fetch::progress::Onlooker;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
-use sift_model::offered::Provided;
+use sift_model::offered::{Provided, plain};
 use sift_model::unfit::Unfit;
 
-const MOST_PACKAGE_NAME: usize = 128;
 const NO_FOLDER: &str = "and no folder of that name is here";
 
 pub struct Offering<'a> {
     pub entries: &'a [Provided],
     pub dial: Dial<'a>,
     pub onlooker: &'a mut dyn Onlooker,
-}
-
-fn plain(text: &str) -> bool {
-    let lettered = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.');
-    (1..=MOST_PACKAGE_NAME).contains(&text.len())
-        && text.chars().all(lettered)
-        && text.chars().any(char::is_alphanumeric)
 }
 
 fn unbrought(fault: Unfetched) -> Fault {

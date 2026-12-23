@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, Hashing};
 use sift_model::formula::Purpose;
-use sift_model::offered::{EnginePin, FilePin, PROVIDED, Provided, check, entry, lookup};
+use sift_model::offered::{FilePin, Provided, check, entry, lookup, plain};
 use sift_model::package::Package;
+use sift_model::provided::PROVIDED;
 use sift_model::unfit::Unfit;
 use sift_testkit::golden::assert_golden;
 
@@ -14,12 +15,11 @@ const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 const GOLDEN: &str = "provided-entry.txt";
 const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const TINY_HASH: &str = "7f3786e04df8393bb9f791a2718725f71933a4ef3d2be32fd85c43024be70e39";
+const LABEL: &str = "is not 1 to 128 letters, digits, dots, dashes or underscores, one of them a letter or a digit";
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
 const FILE: FilePin = FilePin { name: "package.json", length: 10, hash: HASH };
 const FILES: &[FilePin] = &[FILE];
-const ENGINE: EnginePin = EnginePin { tied: "tensorrt-rtx", file: "engines/rank.plan", length: 64, hash: HASH };
-const ENGINES: &[EnginePin] = &[ENGINE];
 
 const ALPHA: Provided = Provided {
     name: "alpha-4",
@@ -29,18 +29,11 @@ const ALPHA: Provided = Provided {
     revision: REVISION,
     licence: "Apache-2.0",
     files: FILES,
-    engines: &[],
 };
 const BETA: Provided = Provided { name: "beta-8", repository: "sift/beta-8", ..ALPHA };
 const GAMMA: Provided = Provided { name: "gamma-2", repository: "sift/gamma-2", ..ALPHA };
-const RANK: Provided = Provided {
-    name: "rank-1",
-    kind: Purpose::Ranking,
-    repository: "sift/rank-1",
-    licence: "MIT",
-    engines: ENGINES,
-    ..ALPHA
-};
+const RANK: Provided =
+    Provided { name: "rank-1", kind: Purpose::Ranking, repository: "sift/rank-1", licence: "MIT", ..ALPHA };
 const TINY: Provided = Provided { name: "tiny-package-4", hash: TINY_HASH, repository: "sift/tiny-package-4", ..ALPHA };
 const TABLE: &[Provided] = &[ALPHA, BETA, GAMMA, RANK];
 
@@ -59,11 +52,6 @@ const WITH_EMPTY: Provided = Provided { files: &[EMPTY_FILE], ..ALPHA };
 const BAD_PIN_HASH: FilePin = FilePin { hash: "zz", ..FILE };
 const WITH_BAD_PIN: Provided = Provided { files: &[BAD_PIN_HASH], ..ALPHA };
 const TWICE: Provided = Provided { files: &[FILE, FILE], ..ALPHA };
-const UNTIED: EnginePin = EnginePin { tied: "", ..ENGINE };
-const WITH_UNTIED: Provided = Provided { engines: &[UNTIED], ..RANK };
-const BAD_ENGINE_PIN: EnginePin = EnginePin { file: "../plan", ..ENGINE };
-const WITH_BAD_ENGINE_PIN: Provided = Provided { engines: &[BAD_ENGINE_PIN], ..RANK };
-const ENGINE_TWICE: Provided = Provided { engines: &[ENGINE, ENGINE], ..RANK };
 
 fn wrong(name: &str, what: &str) -> Unfit {
     Unfit::Entry { name: name.to_owned(), what: what.to_owned() }
@@ -82,15 +70,31 @@ fn unlisted(name: &str, kind: &'static str, known: &str) -> Unfit {
 }
 
 #[test]
-fn the_shipped_table_is_empty_and_well_formed() {
-    assert_eq!(PROVIDED.len(), 0);
+fn the_shipped_table_is_well_formed_and_offers_one_package_of_each_kind() {
     assert_eq!(check(PROVIDED), Ok(()));
-    let refused = lookup(PROVIDED, "tiny-4", Purpose::Embedding).err();
+    let named: Vec<(&str, Purpose)> = PROVIDED.iter().map(|entry| (entry.name, entry.kind)).collect();
+    assert_eq!(named, [("voyage-4-nano", Purpose::Embedding), ("multilingual-reranker-base", Purpose::Ranking)]);
+}
+
+#[test]
+fn every_shipped_entry_bears_the_name_that_its_files_give_the_package() {
+    for entry in PROVIDED {
+        let mut files = Hashing::default();
+        for pin in entry.files {
+            files.add(ContentHash::parsed(pin.hash).unwrap_or_default().bytes());
+        }
+        assert_eq!(files.done().to_string(), entry.hash, "{}", entry.name);
+        assert!(entry.repository.ends_with(&format!("/sift-{}", entry.name)), "{}", entry.name);
+    }
+}
+
+#[test]
+fn a_table_that_offers_nothing_of_a_kind_says_so() {
+    let refused = lookup(&[RANK], "tiny-4", Purpose::Embedding).err();
     let listed = unlisted("tiny-4", "embedding", "no embedding package is provided yet");
     assert_eq!(refused, Some(listed));
-    let shown = refused.as_ref().map(ToString::to_string);
     assert_eq!(
-        shown.as_deref(),
+        refused.as_ref().map(ToString::to_string).as_deref(),
         Some("sift provides no embedding package named `tiny-4`: no embedding package is provided yet")
     );
 }
@@ -104,9 +108,6 @@ fn the_fixture_table_is_well_formed_with_distinct_names_and_pinned_addresses() {
     let files: Vec<&FilePin> = TABLE.iter().flat_map(|entry| entry.files.iter()).collect();
     assert_eq!(files.len(), 4);
     assert!(files.iter().all(|file| hex_well_formed(file.hash)));
-    let engines: Vec<&EnginePin> = TABLE.iter().flat_map(|entry| entry.engines.iter()).collect();
-    assert_eq!(engines.len(), 1);
-    assert!(engines.iter().all(|engine| hex_well_formed(engine.hash)));
     for entry in TABLE {
         let address = entry.address();
         assert_eq!(address, format!("https://huggingface.co/{}/resolve/{}", entry.repository, entry.revision));
@@ -178,7 +179,6 @@ fn the_entry_printed_for_the_tiny_package_equals_its_golden_file() -> Tested {
         assert_eq!(lines.next(), Some(pin_line.as_str()), "{}", part.name);
     }
     assert_eq!(lines.next(), Some("    ],"));
-    assert_eq!(lines.next(), Some("    engines: &[],"));
     assert_eq!(lines.next(), Some("}"));
     assert_eq!(lines.next(), None);
     Ok(())
@@ -202,7 +202,9 @@ fn an_entry_requires_a_plain_name_a_free_name_and_a_folder_named_by_its_contents
     let rig = Rig::new();
     let folder = installed(&rig, &parts(&formula())?)?;
     let refused = entry(TABLE, &rig.memory, &folder, "tiny package", rig.deadline()).err();
-    let expected = "its name is not 1 to 128 letters, digits, dots, dashes or underscores".to_owned();
+    let expected =
+        "its name is not 1 to 128 letters, digits, dots, dashes or underscores, one of them a letter or a digit"
+            .to_owned();
     assert_eq!(refused, Some(Unfit::Entry { name: "tiny package".to_owned(), what: expected }));
     let taken = entry(TABLE, &rig.memory, &folder, "alpha-4", rig.deadline()).err();
     let bytes = "its name is already provided for other bytes".to_owned();
@@ -254,7 +256,10 @@ fn a_package_whose_file_differs_from_its_entry_by_one_byte_is_told_apart() -> Te
 fn a_malformed_identity_field_is_refused() {
     assert_eq!(
         refusal(&BAD_NAME),
-        Some(wrong("bad name", "its name is not 1 to 128 letters, digits, dots, dashes or underscores"))
+        Some(wrong(
+            "bad name",
+            "its name is not 1 to 128 letters, digits, dots, dashes or underscores, one of them a letter or a digit"
+        ))
     );
     assert_eq!(refusal(&BAD_HASH), Some(wrong("alpha-4", "the hash of the package is not 64 hex digits")));
     assert_eq!(refusal(&NO_SLASH), Some(wrong("alpha-4", "its repository is not two plain names around one slash")));
@@ -263,7 +268,10 @@ fn a_malformed_identity_field_is_refused() {
     assert_eq!(refusal(&UPPER_REVISION), Some(wrong("alpha-4", "its revision is not 40 lowercase hex digits")));
     assert_eq!(
         refusal(&BAD_LICENCE),
-        Some(wrong("alpha-4", "its licence is not 1 to 128 letters, digits, dots, dashes or underscores"))
+        Some(wrong(
+            "alpha-4",
+            "its licence is not 1 to 128 letters, digits, dots, dashes or underscores, one of them a letter or a digit"
+        ))
     );
 }
 
@@ -286,15 +294,18 @@ fn a_malformed_file_list_is_refused() {
 }
 
 #[test]
-fn a_malformed_engine_list_or_duplicate_name_is_refused() {
-    assert_eq!(
-        refusal(&WITH_UNTIED),
-        Some(wrong("rank-1", "what an engine is tied to is not 1 to 128 letters, digits, dots, dashes or underscores"))
-    );
-    assert_eq!(
-        refusal(&WITH_BAD_ENGINE_PIN),
-        Some(wrong("rank-1", "its file `../plan` is not a relative path inside the package"))
-    );
-    assert_eq!(refusal(&ENGINE_TWICE), Some(wrong("rank-1", "it lists the engine file `engines/rank.plan` twice")));
+fn a_name_that_appears_twice_is_refused() {
     assert_eq!(check(&[ALPHA, ALPHA]).err(), Some(wrong("alpha-4", "its name appears twice in the table")));
+}
+
+#[test]
+fn a_name_that_a_caller_cannot_tell_from_a_folder_is_no_name_of_a_package() {
+    for name in ["..", ".", "-_-", "", "two words", "no-such/package", "a".repeat(129).as_str()] {
+        assert!(!plain(name), "{name}");
+    }
+    for name in ["a", "4", "..a", "a".repeat(128).as_str()] {
+        assert!(plain(name), "{name}");
+    }
+    let dots = Provided { name: "..", ..ALPHA };
+    assert_eq!(refusal(&dots), Some(wrong("..", &format!("its name {LABEL}"))));
 }

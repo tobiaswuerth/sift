@@ -14,8 +14,9 @@ use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Choice, Runtime};
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_model::formula::Purpose;
-use sift_model::offered::{self, PROVIDED};
+use sift_model::offered;
 use sift_model::package::{Package, Trust};
+use sift_model::provided::PROVIDED;
 use sift_proto::message::Model;
 use sift_sched::pool::{cores, spawned};
 use sift_store::disk::{Disk, SystemClock};
@@ -142,7 +143,7 @@ fn print_entry(entry: &EntryArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
-    let shown = offered::entry(offered::PROVIDED, &files, &entry.package, &entry.name, deadline)?;
+    let shown = offered::entry(PROVIDED, &files, &entry.package, &entry.name, deadline)?;
     let mut written = io::stdout().lock();
     written.write_all(shown.as_bytes())?;
     Ok(())

@@ -34,18 +34,11 @@ crate::formula::Purpose enum {Embedding, Ranking}
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
 crate::offered mod
-crate::offered::EnginePin struct
-crate::offered::EnginePin.file field & 'static str
-crate::offered::EnginePin.hash field & 'static str
-crate::offered::EnginePin.length field u64
-crate::offered::EnginePin.tied field & 'static str
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str
 crate::offered::FilePin.length field u64
 crate::offered::FilePin.name field & 'static str
-crate::offered::PROVIDED const & [Provided]
 crate::offered::Provided struct
-crate::offered::Provided.engines field & 'static [EnginePin]
 crate::offered::Provided.files field & 'static [FilePin]
 crate::offered::Provided.hash field & 'static str
 crate::offered::Provided.kind field Purpose
@@ -57,6 +50,7 @@ crate::offered::Provided::address fn address (& self) -> String
 crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
 crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
+crate::offered::plain fn plain (text : & str) -> bool
 crate::onnx mod
 crate::onnx::Attribute struct
 crate::onnx::Attribute.name field String
@@ -124,6 +118,8 @@ crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner 
 crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
 crate::protobuf::Emitter::text fn text (& mut self , number : u32 , text : & str)
 crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
+crate::provided mod
+crate::provided::PROVIDED const & [Provided]
 crate::published mod
 crate::published::Family enum {Qwen3, ModernBert, Bert}
 crate::published::Pooling enum {Last, Mean, First}
