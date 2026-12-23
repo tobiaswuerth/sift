@@ -97,9 +97,11 @@ mod html_sets;
 mod pdf_paragraphs;
 mod pdf_pages;
 mod open_furniture;
+mod open_flat;
 mod rtf_pictures;
 mod notebook_shown;
 mod mail_items;
+mod mail_details;
 
 use std::error::Error;
 use std::io::{self, Read, Write};
@@ -148,3 +150,4 @@ pub(crate) fn drain(from: &mut dyn Read) -> Tested {
 pub(crate) fn answer(to: &mut dyn Write, message: &Message) -> Tested {
     Ok(send(to, message)?)
 }
+mod unstated_sets;

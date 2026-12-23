@@ -4,6 +4,7 @@ mod role;
 mod layout;
 mod plain;
 mod blocks;
+mod fields;
 mod table;
 mod calendar;
 mod codepage;

@@ -4,11 +4,13 @@ use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::calendar::{DAY, FROM_1970, HOUR, MINUTE, civil};
+use crate::calendar::{DAY, FROM_1601, HOUR, MINUTE, civil};
+use crate::fields::field;
 
 const MOST_PARTIES: usize = 32;
 const MOST_EXTENSION: usize = 8;
 const LAST_YEAR: u64 = 9_999;
+const IN_UTC: &str = " (UTC)";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Party {
@@ -31,6 +33,13 @@ pub(crate) struct LetterDetail {
     pub(crate) field: &'static str,
     pub(crate) label: &'static str,
     pub(crate) value: String,
+    pub(crate) in_utc: bool,
+}
+
+impl LetterDetail {
+    fn shown(&self) -> String {
+        format!("{}: {}{}", self.label, self.value, if self.in_utc { IN_UTC } else { "" })
+    }
 }
 
 #[derive(Default)]
@@ -62,9 +71,9 @@ impl Letter {
             listed("From", &self.from),
             listed("To", &self.to),
             listed("Cc", &self.cc),
-            self.sent.and_then(dated).map(|date| format!("Date: {date}")),
+            self.sent.and_then(dated).map(|date| format!("Date: {date}{IN_UTC}")),
         ];
-        let details = self.details.iter().map(|detail| format!("{}: {}", detail.label, detail.value));
+        let details = self.details.iter().map(LetterDetail::shown);
         let heading: Vec<String> = lines.into_iter().flatten().chain(details).collect();
         let mut blocks: Vec<Piece> = said(Kind::Heading(1), &self.subject).into_iter().collect();
         blocks.extend(said(Kind::Paragraph, &heading.join("\n")));
@@ -116,11 +125,6 @@ pub(crate) fn suffixed(name: &str, suffix: &str) -> String {
     if ends.is_some_and(|end| end.eq_ignore_ascii_case(suffix)) { name.to_owned() } else { format!("{name}{suffix}") }
 }
 
-fn field(name: &str, value: &str) -> Option<FieldValue> {
-    let value = value.trim();
-    (!value.is_empty()).then(|| FieldValue { name: name.to_owned(), value: value.to_owned() })
-}
-
 fn listed(label: &str, parties: &[Party]) -> Option<String> {
     let shown: Vec<String> = parties.iter().map(Party::shown).filter(|shown| !shown.is_empty()).collect();
     (!shown.is_empty()).then(|| format!("{label}: {}", shown.join(", ")))
@@ -133,7 +137,7 @@ fn said(kind: Kind, text: &str) -> Option<Piece> {
 
 pub(crate) fn dated(seconds: u64) -> Option<String> {
     let of_day = seconds.checked_rem(DAY)?;
-    let day = civil(seconds.checked_div(DAY)?.checked_add(FROM_1970)?).filter(|day| day.year <= LAST_YEAR)?;
+    let day = civil(seconds.checked_div(DAY)?.checked_add(FROM_1601)?).filter(|day| day.year <= LAST_YEAR)?;
     let (hour, minute, second) =
         (of_day.checked_div(HOUR)?, of_day.checked_rem(HOUR)?.checked_div(MINUTE)?, of_day.checked_rem(MINUTE)?);
     Some(format!("{:04}-{:02}-{:02}T{hour:02}:{minute:02}:{second:02}", day.year, day.month, day.date))

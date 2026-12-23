@@ -6,7 +6,7 @@ use sift_core::markup::markdown;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use super::texts::{MOST_SHOWN, NotebookObject, NotebookShown, lined, said};
+use super::texts::{MOST_SHOWN, NotebookObject, NotebookShown, lined, meant, said};
 use crate::blocks::noted;
 use crate::html;
 use crate::layout::pieces;
@@ -18,12 +18,18 @@ const OBJECT_CLOSES: char = '>';
 
 #[derive(Deserialize)]
 struct NotebookData {
-    #[serde(default, rename = "text/plain")]
+    #[serde(default, rename = "text/plain", deserialize_with = "meant")]
     plain: Option<NotebookShown>,
-    #[serde(default, rename = "text/html")]
+    #[serde(default, rename = "text/html", deserialize_with = "meant")]
     web: Option<NotebookShown>,
-    #[serde(default, rename = "text/markdown")]
+    #[serde(default, rename = "text/markdown", deserialize_with = "meant")]
     written: Option<NotebookShown>,
+}
+
+#[derive(Default)]
+struct FormedOutput {
+    pieces: Vec<Piece>,
+    cut: bool,
 }
 
 impl NotebookData {
@@ -32,22 +38,21 @@ impl NotebookData {
         !(plain.is_empty() || (plain.starts_with(OBJECT_OPENS) && plain.ends_with(OBJECT_CLOSES)))
     }
 
-    fn formed(&self) -> Vec<Piece> {
+    fn formed(&self) -> FormedOutput {
         let web = self.web.as_ref().filter(|web| !(web.0.cut && self.worded()));
-        let web = web.map_or_else(Vec::new, |web| match html::read(&web.0.text) {
-            Ok(pieces) => pieces,
-            Err(fault) => vec![noted(&format!("[{OUTPUT_UNREAD}: {fault}]"))],
+        let web = web.map_or_else(FormedOutput::default, |web| match html::read(&web.0.text) {
+            Ok(pieces) => FormedOutput { pieces, cut: web.0.cut },
+            Err(fault) => FormedOutput { pieces: vec![noted(&format!("[{OUTPUT_UNREAD}: {fault}]"))], cut: web.0.cut },
         });
-        let tabled = web.iter().any(|piece| piece.kind == Kind::Table);
-        if tabled || (!web.is_empty() && !self.worded()) {
+        let tabled = web.pieces.iter().any(|piece| piece.kind == Kind::Table);
+        if tabled || (!web.pieces.is_empty() && !self.worded()) {
             return web;
         }
         let written = self.written.as_ref().filter(|_| !self.worded());
-        written.map_or_else(Vec::new, |written| pieces(&markdown(&written.0.text)))
-    }
-
-    fn cut(&self) -> bool {
-        [&self.web, &self.written].into_iter().flatten().any(|shown| shown.0.cut)
+        written.map_or_else(FormedOutput::default, |written| FormedOutput {
+            pieces: pieces(&markdown(&written.0.text)),
+            cut: written.0.cut,
+        })
     }
 }
 
@@ -75,14 +80,14 @@ impl NotebookOutputs {
             return;
         }
         let data = output.data.as_ref().map(|data| &data.held).filter(|_| output.text.is_none());
-        let formed = data.map_or_else(Vec::new, NotebookData::formed);
-        if formed.is_empty() {
+        let formed = data.map_or_else(FormedOutput::default, NotebookData::formed);
+        if formed.pieces.is_empty() {
             self.print(output);
-        } else {
-            self.show(formed);
-            if !self.cut && data.is_some_and(NotebookData::cut) {
-                self.stop();
-            }
+            return;
+        }
+        self.show(formed.pieces);
+        if formed.cut && !self.cut {
+            self.stop();
         }
     }
 

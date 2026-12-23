@@ -4,11 +4,12 @@ use cfb::CompoundFile;
 
 use sift_proto::block::Piece;
 
+use crate::calendar::SECONDS_TO_1970;
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::bodies::{BodyForm, BodySearch};
-use crate::mail::items::{self, ItemDetail, ItemSource};
+use crate::mail::items::{self, DetailText, ItemDetail, ItemSource};
 use crate::mail::letter::{
     Enclosed, Enclosure, Letter, LetterDetail, Party, dated, extension, leaf, suffixed, tell_apart,
 };
@@ -56,7 +57,6 @@ const NAMED_STORAGE: &str = "/__nameid_version1.0";
 const NAMED_SETS: &str = "__substg1.0_00020102";
 const NAMED_ENTRIES: &str = "__substg1.0_00030102";
 const TICKS_PER_SECOND: u64 = 10_000_000;
-const SECONDS_TO_1970: u64 = 11_644_473_600;
 const TO: u64 = 1;
 const CC: u64 = 2;
 const LOW_HALF: u64 = 0xFFFF_FFFF;
@@ -72,7 +72,7 @@ struct MessagePages {
 impl MessagePages {
     fn narrow(self, bytes: &[u8]) -> Result<String, UnreadSet> {
         let page = self.strings.filter(|page| !wide(*page) || codepage::paired(bytes));
-        page.map_or_else(|| Ok(codepage::guessed(bytes)), |page| codepage::read(page, bytes))
+        page.map_or_else(|| Ok(codepage::unstated(bytes)), |page| codepage::read(page, bytes))
     }
 
     fn markup(self, bytes: &[u8]) -> Result<String, UnreadSet> {
@@ -127,7 +127,7 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     let mut letter = Letter {
         subject: outlook.notes.legible(SUBJECT_LINE, subject),
         from: outlook.sender(within)?,
-        sent: sent.and_then(from_1970),
+        sent: sent.and_then(from_1601).filter(|sent| *sent >= SECONDS_TO_1970),
         ..Letter::default()
     };
     for storage in outlook.held.storages(within, RECIPIENT)? {
@@ -143,31 +143,39 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
         letter.enclosed.push(outlook.enclosure(number, &storage, wanted)?);
     }
     tell_apart(&mut letter.enclosed);
-    let names = outlook.held.names()?;
     let entries = properties.get(header..).unwrap_or_default();
-    letter.details = OutlookItem { outlook: &mut outlook, names, within, fixed: entries }.read()?;
+    let item = OutlookItem { outlook: &mut outlook, names: NamedIds::default(), within, fixed: entries };
+    letter.details = item.read();
     let body = outlook.body(within)?;
     letter.body = outlook.notes.finish().into_iter().chain(body).collect();
     Ok(letter)
 }
 
 impl OutlookItem<'_, '_> {
-    fn read(&mut self) -> Result<Vec<LetterDetail>, ConvertFault> {
-        let class = self.outlook.text(self.within, MESSAGE_CLASS)?;
+    fn read(mut self) -> Vec<LetterDetail> {
+        let class = self.outlook.text(self.within, MESSAGE_CLASS);
+        let wanted = class.map(|class| class.map_or(&[][..], |class| items::details(&class)));
+        let wanted = self.outlook.notes.kept(wanted);
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let names = self.outlook.held.names();
+        self.names = self.outlook.notes.kept(names);
         let mut details = Vec::new();
-        for ItemDetail { field, label, source } in class.map_or(&[][..], |class| items::details(&class)) {
-            let value = self.value(*source)?;
+        for ItemDetail { field, label, source } in wanted {
+            let read = self.value(*source);
+            let DetailText { text: value, in_utc } = self.outlook.notes.kept(read);
             if !value.is_empty() {
-                details.push(LetterDetail { field, label, value });
+                details.push(LetterDetail { field, label, value, in_utc });
             }
         }
-        Ok(details)
+        details
     }
 
-    fn value(&mut self, source: ItemSource) -> Result<String, ConvertFault> {
+    fn value(&mut self, source: ItemSource) -> Result<DetailText, ConvertFault> {
         let worded: fn(&str) -> bool = |text| !text.is_empty();
         let read = match source {
-            ItemSource::Moment { time, zone } => return self.moment(time, zone),
+            ItemSource::Moment { time, zone } => return Ok(self.moment(time, zone)),
             ItemSource::Own(id) => self.outlook.first(self.within, &[id], worded)?,
             ItemSource::Named(property) => self.outlook.first(self.within, &self.names.ids(&[property]), worded)?,
             ItemSource::Mailbox { address, shown } => {
@@ -176,18 +184,19 @@ impl OutlookItem<'_, '_> {
         };
         let text = self.outlook.notes.legible(ITEM_DETAIL, read);
         let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-        Ok(lines.join(", "))
+        Ok(DetailText { text: lines.join(", "), in_utc: false })
     }
 
-    fn moment(&mut self, time: NamedProperty, zone: NamedProperty) -> Result<String, ConvertFault> {
+    fn moment(&mut self, time: NamedProperty, zone: NamedProperty) -> DetailText {
         let ticks = self.names.ids(&[time]).into_iter().find_map(|id| fixed(self.fixed, 0, id, TIME));
-        let Some(seconds) = ticks.and_then(from_1970) else { return Ok(String::new()) };
-        let mut local = seconds;
+        let Some(seconds) = ticks.and_then(from_1601) else { return DetailText::default() };
+        let mut local = None;
         for id in self.names.ids(&[zone]) {
-            let definition = self.outlook.held.property(self.within, id, BINARY)?.unwrap_or_default();
-            local = ItemZone::read(&definition).and_then(|rules| rules.local(seconds)).unwrap_or(seconds);
+            let definition = self.outlook.held.property(self.within, id, BINARY);
+            let definition = self.outlook.notes.kept(definition).unwrap_or_default();
+            local = ItemZone::read(&definition).and_then(|rules| rules.local(seconds));
         }
-        Ok(dated(local).unwrap_or_default())
+        DetailText { text: dated(local.unwrap_or(seconds)).unwrap_or_default(), in_utc: local.is_none() }
     }
 }
 
@@ -281,7 +290,7 @@ impl Outlook<'_> {
     fn plain(&mut self, storage: &str) -> Result<BodyForm, ConvertFault> {
         Ok(match self.text(storage, BODY_TEXT)? {
             Ok(text) if text.is_empty() => BodyForm::Absent,
-            Ok(text) => BodyForm::Words(plain::parse(text.as_bytes())),
+            Ok(text) => BodyForm::Words(plain::parse(&text)),
             Err(set) => BodyForm::Unread(set),
         })
     }
@@ -334,8 +343,8 @@ fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
     read.map_err(|error| ConvertFault::Refused(format!("{NO_OUTLOOK_MESSAGE}: {error}")))
 }
 
-fn from_1970(ticks: u64) -> Option<u64> {
-    ticks.checked_div(TICKS_PER_SECOND)?.checked_sub(SECONDS_TO_1970)
+fn from_1601(ticks: u64) -> Option<u64> {
+    ticks.checked_div(TICKS_PER_SECOND).filter(|_| ticks > 0)
 }
 
 fn fixed(properties: &[u8], header: usize, id: u16, kind: u16) -> Option<u64> {

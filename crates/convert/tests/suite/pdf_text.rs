@@ -2,6 +2,8 @@ use std::fs;
 use std::io;
 
 use sift_convert::{ConverterKind, PdfLibrary};
+use sift_core::text::Kind;
+use sift_proto::block::Piece;
 use sift_proto::message::Sent;
 use sift_proto::readout::Readout;
 
@@ -12,6 +14,7 @@ use crate::pdf_kit::{
 };
 use crate::zipped::{archive, listing, raw, refused};
 
+const FIELD_ROOM: usize = 1 << 10;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const SHIFTS: [u32; 4] = [18, 12, 6, 0];
@@ -58,7 +61,7 @@ fn mail(attachment: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_pdf_in_any_case_is_the_kind_pdf_that_does_not_nest() {
-    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 6, nests: false });
+    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 7, nests: false });
     for name in ["plan.pdf", "plan.PDF", "plan.Pdf"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }
@@ -99,6 +102,26 @@ fn an_empty_or_blank_title_or_author_is_left_out_and_the_rest_is_trimmed() -> Te
     let no_title = Pdf::new().page(&page).described("", "Ada Example").bytes();
     let expected_author = vec![readout("", fields(None, Some("Ada Example"), 1, 0), blocks())];
     assert_eq!(read_via(&mut library, "plan.pdf", Sent::Bytes(no_title))?, expected_author);
+    Ok(())
+}
+
+#[test]
+fn a_title_or_author_too_long_for_a_field_is_told_before_the_pages() -> Tested<()> {
+    let (fits, long) = ("a".repeat(FIELD_ROOM), "b".repeat(FIELD_ROOM + 1));
+    let page = ["Some words"];
+    let read = read_pdf("plan.pdf", Sent::Bytes(Pdf::new().page(&page).described(&fits, &long).bytes()))?;
+    let told = Piece { kind: Kind::Paragraph, text: format!("Author: {long}"), place: None, marked: false };
+    let blocks = [vec![told], paragraph_blocks(&page)].concat();
+    assert_eq!(read, vec![readout("", fields(Some(&fits), None, 1, 0), blocks)]);
+    Ok(())
+}
+
+#[test]
+fn a_title_holds_no_control_characters() -> Tested<()> {
+    let page = ["Some words"];
+    let bytes = Pdf::new().page(&page).described("Har\\007bor\\tPlan\\007", "\\007").bytes();
+    let expected = vec![readout("", fields(Some("Harbor Plan"), None, 1, 0), paragraph_blocks(&page))];
+    assert_eq!(read_pdf("plan.pdf", Sent::Bytes(bytes))?, expected);
     Ok(())
 }
 

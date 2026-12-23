@@ -10,7 +10,7 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
 use self::outputs::NotebookOutputs;
-use self::texts::{AttachedNames, NotebookObject, NotebookSource, PIECE_ROOM, said};
+use self::texts::{AttachedNames, NotebookObject, NotebookSource, PIECE_ROOM, meant, said};
 use crate::blocks::{MOST_PIECES, MOST_TEXT, TOO_MANY_PIECES, TOO_MUCH_TEXT};
 use crate::fault::ConvertFault;
 use crate::layout::pieces;
@@ -34,7 +34,7 @@ struct NotebookCell {
     outputs: Option<NotebookOutputs>,
     #[serde(default)]
     level: Option<u8>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "meant")]
     attachments: Option<AttachedNames>,
 }
 

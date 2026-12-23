@@ -2,6 +2,7 @@ use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
 use encoding_rs::{Encoding, WINDOWS_1252};
+use sift_core::text::decoded as marked;
 
 pub(crate) const WESTERN: u32 = 1252;
 pub(crate) const UTF_8: u32 = 65001;
@@ -275,8 +276,8 @@ fn unmarked(text: &str) -> String {
     text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text).to_owned()
 }
 
-pub(crate) fn guessed(bytes: &[u8]) -> String {
-    std::str::from_utf8(bytes).map_or_else(|_| western(bytes), str::to_owned)
+pub(crate) fn unstated(bytes: &[u8]) -> String {
+    marked(bytes).unwrap_or_else(|| utf8(bytes))
 }
 
 pub(crate) fn western(bytes: &[u8]) -> String {

@@ -2,11 +2,13 @@ use sift_proto::block::Piece;
 
 use crate::blocks::noted;
 use crate::codepage::UnreadSet;
+use crate::fault::ConvertFault;
 
 pub(super) const SUBJECT_LINE: &str = "subject";
 pub(super) const PARTY_NAME: &str = "name of a sender or recipient";
 pub(super) const PARTY_ADDRESS: &str = "address of a sender or recipient";
 pub(super) const ITEM_DETAIL: &str = "place, name or address";
+const ITEM_WHOLE: &str = "times, place, name or address of this item";
 pub(super) const FILE_NAME: &str = "name of an attachment";
 
 #[derive(Default)]
@@ -27,6 +29,18 @@ impl MailNotes {
         read.unwrap_or_else(|set| {
             self.tell(what, &set);
             String::new()
+        })
+    }
+
+    pub(super) fn kept<T: Default>(&mut self, read: Result<T, ConvertFault>) -> T {
+        read.unwrap_or_else(|fault| {
+            if !self.told.contains(&ITEM_WHOLE) {
+                self.told.push(ITEM_WHOLE);
+                self.pieces.push(noted(&format!(
+                    "The {ITEM_WHOLE} cannot be read ({fault}): open the message in a mail program to read it"
+                )));
+            }
+            T::default()
         })
     }
 

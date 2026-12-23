@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::calendar::{DAY, FROM_1970, HOUR, MINUTE, civil};
+use crate::calendar::{DAY, FROM_1601, HOUR, MINUTE, civil};
 
 const HEADER_START: usize = 4;
 const HEADER_SIZE_AT: usize = 2;
@@ -14,7 +14,7 @@ const TO_DAYLIGHT_AT: usize = 50;
 const HALVES: usize = 2;
 const LAST_WEEK: u64 = 5;
 const DAYS_PER_WEEK: u64 = 7;
-const WEEKDAY_OF_1970: u64 = 4;
+const WEEKDAY_OF_1601: u64 = 1;
 const BIAS_UNIT: i64 = 60;
 
 struct ZoneTurn {
@@ -35,13 +35,13 @@ impl ZoneTurn {
 
     fn passed(&self, local: u64) -> Option<bool> {
         let day = local.checked_div(DAY)?;
-        let today = civil(day.checked_add(FROM_1970)?)?;
+        let today = civil(day.checked_add(FROM_1601)?)?;
         let first = day.checked_sub(today.date.checked_sub(1)?)?;
-        let weekday = first.checked_add(WEEKDAY_OF_1970)?.checked_rem(DAYS_PER_WEEK)?;
+        let weekday = first.checked_add(WEEKDAY_OF_1601)?.checked_rem(DAYS_PER_WEEK)?;
         let until = self.weekday.checked_add(DAYS_PER_WEEK)?.checked_sub(weekday)?.checked_rem(DAYS_PER_WEEK)?;
         let weeks = self.week.min(LAST_WEEK).checked_sub(1)?.checked_mul(DAYS_PER_WEEK)?;
         let counted = first.checked_add(until)?.checked_add(weeks)?;
-        let inside = civil(counted.checked_add(FROM_1970)?)?.month == today.month;
+        let inside = civil(counted.checked_add(FROM_1601)?)?.month == today.month;
         let turning = if inside { counted } else { counted.checked_sub(DAYS_PER_WEEK)? };
         Some(match today.month.cmp(&self.month) {
             Ordering::Less => false,
@@ -99,7 +99,7 @@ impl ItemZone {
     }
 
     pub(super) fn local(&self, seconds: u64) -> Option<u64> {
-        let year = civil(seconds.checked_div(DAY)?.checked_add(FROM_1970)?)?.year;
+        let year = civil(seconds.checked_div(DAY)?.checked_add(FROM_1601)?)?.year;
         let begun = self.rules.iter().filter(|rule| rule.year <= year).max_by_key(|rule| rule.year);
         begun.or_else(|| self.rules.first())?.local(seconds)
     }

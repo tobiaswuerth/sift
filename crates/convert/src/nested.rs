@@ -2,7 +2,7 @@ use std::io::Read;
 
 use sift_core::fields::FieldValue;
 use sift_core::formats::{Format, format};
-use sift_core::num::wide;
+use sift_core::num::{far, wide};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
@@ -22,6 +22,7 @@ const MOST_ENCLOSING: usize = 3;
 const MOST_INSIDE: u64 = 64 << 20;
 const MOST_UNFOLDED: u64 = 128 << 20;
 const TOO_LARGE_INSIDE: &str = "is larger than 64 MiB: unpack it";
+const CUT_REASON: &str = "…";
 const TOO_DEEP: &str = "lies inside more than three archives: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
@@ -195,7 +196,7 @@ impl Nest<'_> {
     }
 
     fn refuse(&mut self, path: &str, reason: &dyn std::fmt::Display) -> Result<(), ConvertFault> {
-        self.hold(path, Vec::new(), Body::Refused(reason.to_string()))
+        self.hold(path, Vec::new(), Body::Refused(begun_with(&reason.to_string())))
     }
 
     fn hold(&mut self, name: &str, fields: Vec<FieldValue>, body: Body) -> Result<(), ConvertFault> {
@@ -232,6 +233,15 @@ fn list(nest: &mut Nest<'_>, begun: &Begun, names: &[String]) -> Result<(), Conv
     let Some(own) = nest.readouts.get_mut(begun.readouts) else { return Ok(()) };
     own.body = Body::Blocks(listing);
     Ok(())
+}
+
+fn begun_with(reason: &str) -> String {
+    let most = far(MOST_READ_NAME);
+    if reason.len() <= most {
+        return reason.to_owned();
+    }
+    let kept = reason.get(..reason.floor_char_boundary(most.saturating_sub(CUT_REASON.len()))).unwrap_or_default();
+    format!("{kept}{CUT_REASON}")
 }
 
 fn below(under: &str, name: &str) -> String {
