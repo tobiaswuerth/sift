@@ -36,6 +36,7 @@ pub struct Manner {
     pub ending_at: Option<u64>,
     pub closed_from: Option<u64>,
     pub numberless: Option<String>,
+    pub passing: Option<String>,
     pub hollow: Option<String>,
     pub exacting: bool,
 }
@@ -182,7 +183,8 @@ impl Faking {
             })
         };
         let mut given = vector(ids);
-        if holds(&self.manner.numberless) {
+        let passing = holds(&self.manner.passing) && !locked(&self.texts).contains_key(ids);
+        if passing || holds(&self.manner.numberless) {
             given.fill(f32::NAN);
         } else if holds(&self.manner.hollow) {
             given.fill(0.0);

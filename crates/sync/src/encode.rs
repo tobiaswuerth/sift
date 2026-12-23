@@ -7,13 +7,14 @@ use sift_core::num::{at, wide};
 use sift_core::time::Moment;
 use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding, unwhole};
 use sift_index::snapshot::Snapshot;
-use sift_index::vectors::{Vectors, bits, code};
+use sift_index::vectors::Vectors;
 use sift_proto::message::Timing;
 use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::control::{accompanied, vouched};
+use crate::deposit::{JudgedRows, deposit, leave_out};
 use crate::pass::{Pass, Stopped, Stored, count_restart, finished};
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
@@ -57,10 +58,6 @@ impl Budget {
         let limit = budget.map_or(MOST_BUDGET, |budget| u64::try_from(budget).unwrap_or(MOST_BUDGET));
         Self { area: limit.clamp(LEAST_BUDGET, MOST_BUDGET) }
     }
-}
-
-fn stored(vector: &[f32]) -> Stored {
-    Stored { signs: bits(vector), codes: code(vector).into_iter().map(i8::cast_unsigned).collect() }
 }
 
 pub(crate) fn specs(run: &Arc<Pass>) -> Vec<Spec<Work>> {
@@ -166,6 +163,21 @@ struct InFlight {
 struct Batch {
     lease: Lease<Work>,
     tries: u32,
+    doubted: Vec<usize>,
+}
+
+impl Batch {
+    const fn accompanied(&self) -> bool {
+        self.tries > 0 || !self.doubted.is_empty()
+    }
+
+    fn places(&self) -> Vec<usize> {
+        if self.doubted.is_empty() { (0..self.lease.units().len()).collect() } else { self.doubted.clone() }
+    }
+
+    fn chunk(&self, place: usize) -> Option<&Chunk> {
+        if let Work::Chunk(chunk) = &self.lease.units().get(place)?.item { Some(chunk) } else { None }
+    }
 }
 
 struct Pace {
@@ -275,19 +287,16 @@ impl Flights<'_> {
             if timing.shapes.is_empty() { budget.admits(rows, longest) } else { within_cap(timing, rows, longest) }
         };
         let lease = self.chain.lease(self.run.first.saturating_add(ENCODE), LEASE_PATIENCE, &fits)?;
-        Some(Batch { lease, tries: 0 })
+        Some(Batch { lease, tries: 0, doubted: Vec::new() })
     }
 
     fn begun(&self, batch: Batch) -> Result<InFlight, Unsent> {
         let started = self.run.collection.clock().now();
-        let units = batch.lease.units();
-        let area = wide(units.len()).saturating_mul(units.iter().map(|unit| unit.weight).max().unwrap_or(1));
         let encoder = self.encoder.as_ref();
-        let rows = units
-            .iter()
-            .filter_map(|unit| if let Work::Chunk(chunk) = &unit.item { Some(chunk.ids.clone()) } else { None });
-        let rows: Vec<Vec<u32>> = rows.collect();
-        let rows = if batch.tries > 0 { accompanied(encoder, &rows) } else { Ok(rows) };
+        let rows: Vec<Vec<u32>> =
+            batch.places().into_iter().filter_map(|place| Some(batch.chunk(place)?.ids.clone())).collect();
+        let area = wide(rows.len()).saturating_mul(rows.iter().map(|ids| wide(ids.len())).max().unwrap_or(1));
+        let rows = if batch.accompanied() { accompanied(encoder, &rows) } else { Ok(rows) };
         match rows.and_then(|rows| encoding(encoder, rows, Urgency::Bulk)) {
             Ok(pending) => Ok(InFlight { batch, sent_to: Arc::clone(&self.encoder), pending, area, started }),
             Err(fault) => Err(Unsent { batch, fault, gone: self.encoder.broken().is_some() }),
@@ -296,29 +305,24 @@ impl Flights<'_> {
 
     fn settle(&mut self, one: InFlight) {
         let InFlight { batch, sent_to, pending, area, started } = one;
-        let rows = match pending.judged() {
-            Ok(rows) => rows,
+        let judged = match pending.judged() {
+            Ok(judged) => judged,
             Err(fault) => return self.retry(Unsent { batch, fault, gone: sent_to.broken().is_some() }),
         };
-        let rows = if batch.tries > 0 {
-            vouched(sent_to.as_ref(), &rows)
-        } else {
-            Some(rows).filter(|rows| rows.iter().any(Option::is_some))
-        };
-        let Some(rows) = rows else { return self.doubt(batch) };
-        if let Err(why) = deposit(self.run, batch.lease.units(), &rows) {
-            return self.run.fail(why);
-        }
-        batch.lease.finish(Vec::new());
+        let judged = if batch.accompanied() { vouched(sent_to.as_ref(), &judged) } else { Some(judged) };
+        let Some(judged) = judged else { return self.run.fail(Stopped::Model(unwhole())) };
+        let places = batch.places();
+        let without =
+            deposit(self.run, sent_to.as_ref(), JudgedRows { units: batch.lease.units(), places: &places, judged });
         let now = self.run.collection.clock().now();
         self.pace = Pace { budget: Budget::tuned(area, now.since(started.max(self.pace.freed))), freed: now };
-    }
-
-    fn doubt(&mut self, batch: Batch) {
-        if batch.tries > 0 {
-            self.run.fail(Stopped::Model(unwhole()));
-        } else {
-            self.again.push_back(Batch { tries: 1, ..batch });
+        if batch.doubted.is_empty() && !without.is_empty() {
+            return self.again.push_back(Batch { doubted: without, ..batch });
+        }
+        let mut left_out = without.iter().filter_map(|place| batch.chunk(*place));
+        match left_out.try_for_each(|chunk| leave_out(self.run, sent_to.as_ref(), chunk)) {
+            Ok(()) => batch.lease.finish(Vec::new()),
+            Err(why) => self.run.fail(why),
         }
     }
 
@@ -330,7 +334,7 @@ impl Flights<'_> {
         } else if tries >= BATCH_TRIES {
             self.run.fail(Stopped::Tried { fault, tries });
         } else {
-            self.again.push_back(Batch { lease: batch.lease, tries });
+            self.again.push_back(Batch { tries, ..batch });
         }
     }
 }
@@ -345,30 +349,4 @@ fn within_cap(timing: &Timing, rows: usize, tokens: u64) -> bool {
     let rows = u32::try_from(rows).unwrap_or(u32::MAX);
     let tokens = u32::try_from(tokens).unwrap_or(u32::MAX);
     timing.estimate(rows, tokens).is_some_and(|spent| spent <= BATCH_CAP)
-}
-
-fn deposit(run: &Pass, units: &[Unit<Work>], rows: &[Option<Vec<f32>>]) -> Result<(), Stopped> {
-    for (unit, row) in units.iter().zip(rows) {
-        let Work::Chunk(chunk) = &unit.item else { continue };
-        let width = at(run.width(chunk.encoder.as_ref()));
-        let kept = row.as_deref().map(|vector| stored(vector.get(..width).unwrap_or(vector)));
-        let kept = match kept.filter(|kept| kept.codes.iter().any(|code| *code != 0)) {
-            Some(kept) => kept,
-            None => leave_out(run, chunk).map(|()| stored(&vec![0.0; width]))?,
-        };
-        locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, kept);
-    }
-    Ok(())
-}
-
-fn leave_out(run: &Pass, chunk: &Chunk) -> Result<(), Stopped> {
-    let holder = holder(run, chunk).map_err(Stopped::Store)?;
-    if locked(&run.numberless).admitted(holder) { Ok(()) } else { Err(Stopped::Numberless) }
-}
-
-fn holder(run: &Pass, chunk: &Chunk) -> Result<Option<String>, Failure> {
-    let io = run.collection.bulk();
-    let Some(span) = chunk.segment.rows.span(io, chunk.first)? else { return Ok(None) };
-    let Some(content) = chunk.segment.texts.content(io, span.content)? else { return Ok(None) };
-    Ok(run.collection.snapshot().catalog().holders(io, &content.hash, 1)?.pop())
 }
