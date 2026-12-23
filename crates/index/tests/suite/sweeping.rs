@@ -82,9 +82,18 @@ fn bounded(words: &Words, rows: u32, io: Io<'_>, terms: &[&str], survey: &Survey
 
 #[test]
 fn the_best_rows_of_many_words_are_those_a_plain_sum_over_every_row_finds() -> Tested {
+    assert_plainly_best(0)
+}
+
+#[test]
+fn the_best_rows_of_many_words_in_six_other_segments_are_those_a_plain_sum_finds() -> Tested {
+    assert_plainly_best(1)
+}
+
+fn assert_plainly_best(first: usize) -> Tested {
     let rig = Rig::new();
     let io = rig.io();
-    for seed in 0..12_u64 {
+    for seed in (0..12_u64).skip(first).step_by(2) {
         let mut seeded = Seeded::new(seed.saturating_add(700));
         let count = 9_000_u32.saturating_add(u32::try_from(seeded.below(4_000))?);
         let lexed = Lexed::drawn(&mut seeded, count, 2_u64.saturating_add(seed % 5));

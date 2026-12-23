@@ -1,6 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -71,17 +71,22 @@ pub struct Chain<T> {
     lanes: Lanes<T>,
     halted: AtomicBool,
     broken: Mutex<Option<String>>,
+    grip: Weak<()>,
+}
+
+pub(crate) fn gripped<T>(chain: &Chain<T>) -> bool {
+    chain.grip.strong_count() > 0
 }
 
 impl<T: Send> Chain<T> {
-    pub(crate) fn new(specs: Vec<Spec<T>>, signal: Arc<Signal>, clock: Arc<dyn Clock>) -> Self {
+    pub(crate) fn new(specs: Vec<Spec<T>>, signal: Arc<Signal>, clock: Arc<dyn Clock>, grip: Weak<()>) -> Self {
         let rooms = specs.iter().map(|spec| Room {
             size: spec.room,
             leased: matches!(spec.by, By::Lease),
             holding: matches!(spec.by, By::PoolHolding(_)),
         });
         let lanes = Lanes::new(rooms, signal, clock);
-        Self { specs, lanes, halted: AtomicBool::new(false), broken: Mutex::new(None) }
+        Self { specs, lanes, halted: AtomicBool::new(false), broken: Mutex::new(None), grip }
     }
 
     pub fn feed(&self, place: usize, item: T, weight: u64) {

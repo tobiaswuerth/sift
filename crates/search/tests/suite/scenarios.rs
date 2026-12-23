@@ -211,13 +211,27 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
 }
 
 #[test]
-fn a_sync_with_an_encoder_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
-    assert_killed_writes(0, 2)
+fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_first_leaves_a_state_the_next_sync_completes() -> Tested
+{
+    assert_killed_writes(0, 4)
 }
 
 #[test]
-fn a_sync_with_an_encoder_killed_at_the_other_writes_leaves_a_state_the_next_sync_completes() -> Tested {
-    assert_killed_writes(1, 2)
+fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_second_leaves_a_state_the_next_sync_completes() -> Tested
+{
+    assert_killed_writes(1, 4)
+}
+
+#[test]
+fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_third_leaves_a_state_the_next_sync_completes() -> Tested
+{
+    assert_killed_writes(2, 4)
+}
+
+#[test]
+fn a_sync_with_an_encoder_killed_at_every_fourth_write_from_the_fourth_leaves_a_state_the_next_sync_completes() -> Tested
+{
+    assert_killed_writes(3, 4)
 }
 
 fn assert_old_or_new(after: &Kit, crash: u64) -> Tested {
