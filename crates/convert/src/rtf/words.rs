@@ -12,6 +12,22 @@ pub(super) enum RtfDestination {
     Styles,
     Note,
     Markup,
+    Picture,
+    Property,
+    PropertyName,
+    PropertyValue,
+}
+
+impl RtfDestination {
+    pub(super) const fn within(self, outer: Self) -> Option<Self> {
+        match (self, outer) {
+            (Self::PropertyName | Self::PropertyValue, Self::Property) | (Self::Property, Self::Picture) => Some(self),
+            (Self::PropertyName | Self::PropertyValue, _) => None,
+            (Self::Skipped, _) | (Self::Picture, Self::PropertyName | Self::PropertyValue) => Some(Self::Skipped),
+            (_, Self::Shown | Self::Note) => Some(self),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,7 +81,6 @@ struct RtfKnown {
 const RTF_SKIPPED: &[&str] = &[
     "colortbl",
     "info",
-    "pict",
     "header",
     "headerl",
     "headerr",
@@ -86,7 +101,6 @@ const RTF_SKIPPED: &[&str] = &[
     "txe",
     "nonshppict",
     "shprslt",
-    "sp",
 ];
 
 const RTF_KNOWN: &[RtfKnown] = &[
@@ -96,6 +110,12 @@ const RTF_KNOWN: &[RtfKnown] = &[
     RtfKnown { name: "shptxt", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Note)) },
     RtfKnown { name: "htmltag", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Markup)) },
     RtfKnown { name: "shpinst", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Shown)) },
+    RtfKnown { name: "shppict", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Shown)) },
+    RtfKnown { name: "pict", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Picture)) },
+    RtfKnown { name: "picprop", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Picture)) },
+    RtfKnown { name: "sp", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Property)) },
+    RtfKnown { name: "sn", act: RtfAct::Change(RtfChange::Enter(RtfDestination::PropertyName)) },
+    RtfKnown { name: "sv", act: RtfAct::Change(RtfChange::Enter(RtfDestination::PropertyValue)) },
     RtfKnown { name: "tab", act: RtfAct::Change(RtfChange::Say("\t")) },
     RtfKnown { name: "nestcell", act: RtfAct::Change(RtfChange::Say("\t")) },
     RtfKnown { name: "nestrow", act: RtfAct::Change(RtfChange::Say("\n")) },

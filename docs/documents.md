@@ -13,12 +13,12 @@ model, so scans, pictures and formulas are not read yet. Marks as in [README.md]
 |---|---|---|
 | PDF with a text layer | Its own text, kept as it is, in reading order | Page |
 | Scanned pages, pictures of text | Text read by a model | Page |
-| Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes | Page where known, slide |
-| Excel, OpenDocument spreadsheets (`.ods`) | A table per sheet, cut by rows with its header | Sheet and rows |
-| Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own | The message; an attachment by its name after the message's address |
+| Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes | Page where known, slide |
+| Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
+| Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
-| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code; of what one cell printed the first 256 KiB, then a line that says the output goes on | Lines |
+| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
 | Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |
 | Formulas | LaTeX | |
@@ -81,15 +81,32 @@ Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean),
 read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW,
 and a Japanese text that shifts half-width letters in (ISO-2022-JP, pages 50220 to 50222); English text in one of
 them is. A web page that is valid UTF-8 is read as such whatever it states, and one that states no known set as
-Western. A text that states UTF-8 but holds more broken sequences than sound letters of it is read as Western.
-Bytes a code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web
-standard and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters
-of the Windows page that goes with them, as browsers do.
+Western. A text of a mail or of an Outlook file that names no set is read as UTF-8 where it is valid, else as
+Western. A text that states UTF-8 but holds more broken sequences than sound letters of it is read as Western. Bytes a
+code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web standard
+and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters of the
+Windows page that goes with them, as browsers do.
 
-A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the
-page's lines and than the distances beside it, and at an indented line after a finished sentence; never after a line
-that ends in a hyphen. The words and their order stay as the file has them. A page of more than 64 KiB of text is
-kept in one piece.
+A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the page's
+lines and than the distances beside it, and at an indented line after a finished sentence; never after a line that
+ends in a hyphen. Three or more single lines in a row that are all set equally far apart come as one paragraph. The
+words and their order stay as the file has them. A page of more than 64 KiB of text is kept in one piece.
+
+A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
+page number; a header that is switched off is left out, and so are the headers of sheets and slides. When the part
+that holds them is damaged, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an
+archive, is read like the packed one. A rich text gives the description of a picture or shape as a paragraph after
+the one it stands in, never its bytes.
+
+An output of a notebook is read in the form that says most: a web form when it holds a table, or when the plain form
+only names an object (`<IPython.core.display.HTML object>`); then Markdown; else the plain form, as code. A heading in
+an output is text, since it is no heading of the notebook. The attachments of a cell are named in a line that says
+they are not read.
+
+The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
+summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed
+they are told in UTC. The fields are `start`, `end` and `place`; those of a contact are `name`, `company`, `email` and
+`address`.
 
 A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
 is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.

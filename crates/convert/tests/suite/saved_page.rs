@@ -175,3 +175,10 @@ fn hostile_saved_pages_are_read_or_refused() {
     ];
     assert_eq!((found, deep.map(answered)), (Vec::new(), [true; 4]));
 }
+
+#[test]
+fn a_saved_page_that_names_no_set_is_read_as_utf_8_or_else_as_western() -> Tested<()> {
+    assert_eq!(saved(alone("text/html", "quoted-printable", "<p>F=E4hre</p>"))?, [prose("F\u{e4}hre")]);
+    assert_eq!(saved(alone("text/html", "quoted-printable", "<p>F=C3=A4hre</p>"))?, [prose("F\u{e4}hre")]);
+    Ok(())
+}

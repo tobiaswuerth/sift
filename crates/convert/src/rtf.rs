@@ -2,15 +2,16 @@ mod tokens;
 mod fonts;
 mod draft;
 mod words;
+mod voice;
 
-use std::collections::BTreeMap;
 use std::mem;
 
 use sift_proto::block::Piece;
 
-use self::draft::{RtfDraft, RtfEnding, RtfShape};
+use self::draft::{RtfEnding, RtfShape};
 use self::fonts::RtfFonts;
 use self::tokens::{RtfControl, RtfToken, RtfTokens};
+use self::voice::{RtfGroup, RtfVoice};
 use self::words::{RtfAct, RtfChange, RtfDeclared, RtfDestination, RtfMark, RtfNumbered, act};
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
@@ -19,26 +20,7 @@ use crate::html;
 const MOST_RTF_DEPTH: usize = 256;
 const RTF_SIGNATURE: &[u8] = b"{\\rtf";
 const NOT_RICH: &str = "is not rich text that can be read";
-const RTF_HEADING: &str = "heading ";
-const RTF_LEVEL_RADIX: u32 = 10;
 const UTF16_UNITS: i32 = 1 << 16;
-
-#[derive(Clone, Copy)]
-struct RtfGroup {
-    destination: RtfDestination,
-    hidden: bool,
-    quiet: bool,
-    font: Option<i32>,
-    skips: usize,
-    style: Option<i32>,
-}
-
-impl RtfGroup {
-    const fn silent(&self) -> bool {
-        matches!(self.destination, RtfDestination::Skipped | RtfDestination::Fonts)
-            || (self.hidden && matches!(self.destination, RtfDestination::Shown))
-    }
-}
 
 #[derive(Default)]
 struct RtfPending {
@@ -97,97 +79,6 @@ impl RtfRun {
     fn plain(mut self) -> String {
         self.text.extend(self.unread.iter().filter(|byte| byte.is_ascii()).map(|byte| char::from(*byte)));
         self.text
-    }
-}
-
-#[derive(Default)]
-struct RtfVoice {
-    draft: RtfDraft,
-    web: Option<String>,
-    note: String,
-    named: String,
-    styles: BTreeMap<i32, u8>,
-    begun: bool,
-}
-
-impl RtfVoice {
-    fn say(&mut self, group: &RtfGroup, text: &str) {
-        match group.destination {
-            RtfDestination::Skipped | RtfDestination::Fonts => {}
-            RtfDestination::Styles => self.named.push_str(text),
-            RtfDestination::Note => {
-                self.begin(text);
-                self.note.push_str(text);
-            }
-            RtfDestination::Markup => self.web.iter_mut().for_each(|web| web.push_str(text)),
-            RtfDestination::Shown if group.hidden => {}
-            RtfDestination::Shown => self.show(group, text),
-        }
-    }
-
-    fn begin(&mut self, text: &str) {
-        self.begun = self.begun || !text.trim().is_empty();
-    }
-
-    fn show(&mut self, group: &RtfGroup, text: &str) {
-        match &mut self.web {
-            Some(web) if !group.quiet => web.push_str(text),
-            Some(_) => {}
-            None => {
-                self.begin(text);
-                self.draft.write(text);
-            }
-        }
-    }
-
-    fn wrap(&mut self, group: &RtfGroup) {
-        if group.destination == RtfDestination::Shown && !self.begun && self.web.is_none() {
-            self.web = Some(String::new());
-        }
-    }
-
-    const fn heeds(&self, group: &RtfGroup) -> bool {
-        match group.destination {
-            RtfDestination::Note => self.web.is_none(),
-            RtfDestination::Markup => self.web.is_some(),
-            RtfDestination::Shown => self.web.is_none() || !group.quiet,
-            RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Styles => false,
-        }
-    }
-
-    fn end(&mut self, group: &RtfGroup, ending: RtfEnding) -> Result<(), ConvertFault> {
-        match (group.destination, self.web.is_some()) {
-            (RtfDestination::Note, _) => self.note.push('\n'),
-            (RtfDestination::Shown | RtfDestination::Markup, true) => self.say(group, "\r\n"),
-            (RtfDestination::Shown, false) => self.draft.end(ending)?,
-            (RtfDestination::Markup, false)
-            | (RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Styles, _) => {}
-        }
-        Ok(())
-    }
-
-    fn shape(&mut self, group: &RtfGroup, shape: RtfShape) {
-        if group.destination == RtfDestination::Shown {
-            self.draft.shape(shape);
-        }
-    }
-
-    fn shut(&mut self, closed: &RtfGroup, outer: &RtfGroup) {
-        if closed.destination == RtfDestination::Note && outer.destination != RtfDestination::Note {
-            self.draft.note(mem::take(&mut self.note));
-        }
-        if closed.destination != RtfDestination::Styles {
-            return;
-        }
-        let name = mem::take(&mut self.named).to_ascii_lowercase();
-        let Some(style) = closed.style else { return };
-        let written = name.trim().strip_prefix(RTF_HEADING).map(|rest| rest.trim_end_matches(';').trim());
-        let figure = written.filter(|written| written.len() == 1).and_then(|written| written.chars().next());
-        let level =
-            figure.and_then(|figure| figure.to_digit(RTF_LEVEL_RADIX)).map(|level| u8::try_from(level).unwrap_or(1));
-        if let Some(level) = level {
-            self.styles.insert(style, level);
-        }
     }
 }
 
@@ -323,11 +214,9 @@ impl RtfReader<'_> {
         }
     }
 
-    fn enter(&mut self, destination: RtfDestination) {
-        let free = matches!(self.group.destination, RtfDestination::Shown | RtfDestination::Note);
-        let nested = destination == RtfDestination::Skipped && self.group.destination != RtfDestination::Skipped;
-        if free || nested {
-            self.group.destination = destination;
+    const fn enter(&mut self, destination: RtfDestination) {
+        if let Some(entered) = destination.within(self.group.destination) {
+            self.group.destination = entered;
         }
     }
 
@@ -363,7 +252,7 @@ impl RtfReader<'_> {
             (RtfNumbered::Font, _) => self.group.font = Some(number),
             (RtfNumbered::Style, RtfDestination::Styles) => self.group.style = Some(number),
             (RtfNumbered::Style, _) => {
-                if let Some(level) = self.voice.styles.get(&number).copied() {
+                if let Some(level) = self.voice.level(number) {
                     self.voice.shape(&self.group, RtfShape::Heading(level));
                 }
             }

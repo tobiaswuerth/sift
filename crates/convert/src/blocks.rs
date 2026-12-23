@@ -43,6 +43,15 @@ impl Blocks {
         Ok(true)
     }
 
+    pub(crate) fn followed_by(mut self, later: Self) -> Result<Self, ConvertFault> {
+        self.bytes = grown(self.bytes, later.bytes)?;
+        self.pieces.extend(later.pieces);
+        if self.pieces.len() > MOST_PIECES {
+            return Err(ConvertFault::Refused(TOO_MANY_PIECES.to_owned()));
+        }
+        Ok(self)
+    }
+
     pub(crate) fn finish(self) -> Vec<Piece> {
         self.pieces
     }

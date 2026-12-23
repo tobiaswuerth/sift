@@ -96,6 +96,10 @@ mod letter_sets;
 mod html_sets;
 mod pdf_paragraphs;
 mod pdf_pages;
+mod open_furniture;
+mod rtf_pictures;
+mod notebook_shown;
+mod mail_items;
 
 use std::error::Error;
 use std::io::{self, Read, Write};

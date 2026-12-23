@@ -19,16 +19,16 @@ const WORD_VERSION: u64 = 1;
 const POWERPOINT_VERSION: u64 = 1;
 const EXCEL_VERSION: u64 = 1;
 const HTML_VERSION: u64 = 5;
-const OPEN_DOCUMENT_VERSION: u64 = 3;
-const SAVED_PAGE_VERSION: u64 = 5;
-const NOTEBOOK_VERSION: u64 = 3;
-const RICH_TEXT_VERSION: u64 = 5;
+const OPEN_DOCUMENT_VERSION: u64 = 4;
+const SAVED_PAGE_VERSION: u64 = 6;
+const NOTEBOOK_VERSION: u64 = 4;
+const RICH_TEXT_VERSION: u64 = 6;
 const PDF_VERSION: u64 = 6;
 const ZIP_VERSION: u64 = 2;
 const TAR_VERSION: u64 = 1;
 const GZIP_VERSION: u64 = 1;
-const EML_VERSION: u64 = 5;
-const MSG_VERSION: u64 = 6;
+const EML_VERSION: u64 = 6;
+const MSG_VERSION: u64 = 7;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
@@ -119,19 +119,19 @@ const SPECS: &[KindSpec] = &[
     },
     KindSpec {
         name: "open-text",
-        extensions: &["odt", "ott"],
+        extensions: &["odt", "ott", "fodt"],
         version: OPEN_DOCUMENT_VERSION,
         reader: ReaderKind::Sole(Sole::OpenDocument),
     },
     KindSpec {
         name: "open-sheet",
-        extensions: &["ods", "ots"],
+        extensions: &["ods", "ots", "fods"],
         version: OPEN_DOCUMENT_VERSION,
         reader: ReaderKind::Sole(Sole::OpenDocument),
     },
     KindSpec {
         name: "open-deck",
-        extensions: &["odp", "otp"],
+        extensions: &["odp", "otp", "fodp"],
         version: OPEN_DOCUMENT_VERSION,
         reader: ReaderKind::Sole(Sole::OpenDocument),
     },

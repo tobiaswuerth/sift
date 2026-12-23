@@ -16,8 +16,8 @@ use crate::zipped::refused;
 
 const MOST_RAW: u32 = 64 << 20;
 const ROOMY: u32 = 1 << 16;
-const UNPACKABLE: &str = "holds a rich text body that cannot be unpacked";
-const NOT_RICH: &str = "is not rich text that can be read";
+pub(crate) const UNPACKABLE: &str = "holds a rich text body that cannot be unpacked";
+pub(crate) const NOT_RICH: &str = "is not rich text that can be read";
 const ROUNDS: usize = 300;
 const SPECIFIED: &[u8] = b"\x2d\x00\x00\x00\x2b\x00\x00\x00\x4c\x5a\x46\x75\xf1\xc5\xc7\xa7\x03\x00\x0a\x00\
 \x72\x63\x70\x67\x31\x32\x35\x42\x32\x0a\xf3\x20\x68\x65\x6c\x09\x00\x20\x62\x77\x05\xb0\x6c\x64\x7d\x0a\x80\
@@ -146,7 +146,7 @@ fn a_header_that_is_short_of_an_unknown_kind_or_states_too_much_is_refused() -> 
 }
 
 #[test]
-fn a_stated_size_of_exactly_64_mib_is_read() -> Tested<()> {
+fn a_stored_body_of_exactly_64_mib_is_read() -> Tested<()> {
     let mut text = b"{\\rtf1 a}".to_vec();
     text.resize(usize::try_from(MOST_RAW)?, 0);
     assert_eq!(body_of(rich(&stored(&text)?))?, said("a"));

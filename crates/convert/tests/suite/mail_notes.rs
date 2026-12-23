@@ -130,7 +130,7 @@ fn a_web_body_that_names_a_set_with_shifted_letters_is_noted() -> Tested<()> {
 #[test]
 fn a_set_named_late_in_a_web_body_is_not_looked_for() -> Tested<()> {
     let page = [" ".repeat(BEYOND_THE_DECLARATION).as_bytes(), b"<meta charset=windows-1251><p>\xCF</p>"].concat();
-    assert_eq!(body("text/html", &page)?, [paragraph("\u{fffd}")]);
+    assert_eq!(body("text/html", &page)?, [paragraph("Ï")]);
     Ok(())
 }
 
@@ -260,7 +260,7 @@ fn a_subject_that_only_looks_coded_is_kept() -> Tested<()> {
 
 #[test]
 fn a_set_that_another_element_names_is_not_the_one_of_the_web_body() -> Tested<()> {
-    assert_eq!(body("text/html", b"<link charset=windows-1251><p>\xCF</p>")?, [paragraph("\u{fffd}")]);
+    assert_eq!(body("text/html", b"<link charset=windows-1251><p>\xCF</p>")?, [paragraph("Ï")]);
     Ok(())
 }
 
@@ -355,5 +355,18 @@ fn a_coded_word_that_is_none_is_shown_as_written_and_the_one_inside_it_is_noted(
     assert_eq!(read, [letter("", vec![field("subject", shown)], pieces)]);
     let within = read_mail(eml(&[("Subject", "=?EUC-TW?Q?a=?EUC-TW?B?xKM=?=")], "Words."))?;
     assert_eq!(within, [letter("", Vec::new(), vec![noted("subject", "EUC-TW"), paragraph("Words.")])]);
+    Ok(())
+}
+
+#[test]
+fn a_text_that_names_no_set_is_read_as_utf_8_or_else_as_western() -> Tested<()> {
+    for kind in ["text/plain", "text/plain; charset=", "text/plain; format=flowed"] {
+        assert_eq!(body(kind, b"Caf\xE9 \x80 5, \x93open\x94")?, [paragraph("Café € 5, “open”")], "{kind}");
+        assert_eq!(body(kind, "Café € 5, “open”".as_bytes())?, [paragraph("Café € 5, “open”")], "{kind}");
+        assert_eq!(body(kind, b"Harbor")?, [paragraph("Harbor")], "{kind}");
+        assert_eq!(body(kind, b"")?, [], "{kind}");
+    }
+    assert_eq!(body("text/html", b"<p>Caf\xE9</p>")?, [paragraph("Café")]);
+    assert_eq!(body("text/html", "<p>Café</p>".as_bytes())?, [paragraph("Café")]);
     Ok(())
 }

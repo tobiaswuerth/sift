@@ -6,6 +6,7 @@ use crate::codepage::UnreadSet;
 pub(super) const SUBJECT_LINE: &str = "subject";
 pub(super) const PARTY_NAME: &str = "name of a sender or recipient";
 pub(super) const PARTY_ADDRESS: &str = "address of a sender or recipient";
+pub(super) const ITEM_DETAIL: &str = "place, name or address";
 pub(super) const FILE_NAME: &str = "name of an attachment";
 
 #[derive(Default)]
