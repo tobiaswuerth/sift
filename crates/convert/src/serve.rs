@@ -1,23 +1,22 @@
 use std::io::{self, Read, Write};
 use std::ops::ControlFlow;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Readout, sound};
 use sift_proto::stream::{receive, send};
-use sift_sched::pool::broke;
 
 use crate::blocks::OVERSIZE;
 use crate::drawing::GivePage;
-use crate::fault::{ConvertFault, brief};
+use crate::fault::{ConvertFault, brief, guarded};
 use crate::input::Input;
-use crate::nested;
+use crate::kind::Drawable;
+use crate::nested::{self, Paged};
 use crate::pdf::PdfLibrary;
+use crate::picture;
 
 const UNREAD: &str = "only convert and draw are answered";
-const BROKE: &str = "the reader broke on this file and left it out";
 
 pub trait Readers {
     fn read(&mut self, name: &str, sent: &Sent) -> Result<Vec<Readout>, ConvertFault>;
@@ -58,13 +57,16 @@ impl Readers for Own<'_> {
         wanted: &PagesWanted,
         give: &mut GivePage<'_>,
     ) -> Result<(), ConvertFault> {
-        let bytes = match sent {
+        let Paged { drawable, bytes } = match sent {
             Sent::Bytes(bytes) => nested::paged(name, &wanted.within, Input::held(bytes), self.pdf),
             Sent::Path { path, size } => {
                 Input::named(Path::new(path), *size, |input| nested::paged(name, &wanted.within, input, self.pdf))
             }
         }?;
-        self.pdf.draw(&bytes, wanted, give)
+        match drawable {
+            Drawable::Pdf => self.pdf.draw(&bytes, wanted, give),
+            Drawable::Picture => picture::draw(&bytes, wanted, give),
+        }
     }
 }
 
@@ -74,11 +76,6 @@ pub fn serve(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
 
 pub fn serve_with(from: &mut dyn Read, to: &mut dyn Write, pdf: &mut PdfLibrary) -> io::Result<()> {
     serve_by(from, to, &mut Own { pdf })
-}
-
-fn guarded<T>(work: impl FnOnce() -> Result<T, ConvertFault>) -> Result<T, ConvertFault> {
-    let done = catch_unwind(AssertUnwindSafe(work));
-    done.unwrap_or_else(|payload| Err(ConvertFault::Refused(format!("{BROKE}: {}", broke(payload.as_ref())))))
 }
 
 pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Readers) -> io::Result<()> {

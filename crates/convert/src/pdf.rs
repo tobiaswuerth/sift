@@ -10,29 +10,28 @@ use pdfium_render::prelude::{
     PdfPathSegments, PdfRect, PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
 };
 use sift_core::fields::FieldValue;
+use sift_core::num::thin;
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::block::Piece;
 use sift_proto::page::{DrawnPage, MOST_PAGES, PageToRead, PagesWanted, ReadingCause};
 use sift_proto::readout::{Body, Readout};
 
-use crate::blocks::{Blocks, noted};
-use crate::drawing::{GivePage, fitting, packed};
+use crate::blocks::Blocks;
+use crate::drawing::{GivePage, fitting, give_each, packed};
 use crate::fault::{ConvertFault, LOCKED};
 use crate::fields::{field, legible};
 use crate::legibility::{Doubt, LetterCount, PageLetter, no_writing, sampled};
 use crate::outline::{Titled, sectioned};
+use crate::pages::{LostPage, TOO_MANY_PAGES, counted, gap};
 use crate::painting::{Contour, Dot, Fit, Patch};
 use crate::paragraphs::{LinePlace, PrintedLetter, parted, places};
 
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
-const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
 const LINE_END_HYPHEN: char = '\u{2}';
 const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
 const UNREADABLE: &str = "is not a PDF that can be read";
-const NAMED_PAGES: usize = 10;
 const MOST_SET_TEXT: usize = 1 << 16;
 const MOST_TIMES_PAINTED: f32 = 1024.0;
 const MOST_CLIPS: usize = 16;
@@ -50,11 +49,6 @@ const PDF_HEADINGS: [PdfHeading; 2] = [
     PdfHeading { tag: PdfDocumentMetadataTagType::Title, name: "title", label: "Title" },
     PdfHeading { tag: PdfDocumentMetadataTagType::Author, name: "author", label: "Author" },
 ];
-
-struct LostPage {
-    number: u32,
-    cause: PdfiumError,
-}
 
 struct Sight {
     placed: PdfMatrix,
@@ -121,7 +115,7 @@ impl PdfLibrary {
             let ReadPage { text, cause } = match pages.get(index).and_then(|page| read_page(&page)) {
                 Ok(page) => page,
                 Err(cause) => {
-                    lost.push(LostPage { number, cause });
+                    lost.push(LostPage { number, cause: format!("{cause:?}") });
                     ReadPage { text: String::new(), cause: None }
                 }
             };
@@ -131,15 +125,14 @@ impl PdfLibrary {
             }
             bare = bare.saturating_add(u32::from(text.trim().is_empty()));
         }
-        let gaps = gaps(&lost, count)?;
-        let unread = if lost.is_empty() { String::new() } else { lost.len().to_string() };
-        let counted =
-            [("pages", count.to_string()), ("pages_without_text", bare.to_string()), ("pages_unread", unread)];
-        let counted = counted.iter().filter_map(|(name, value)| field(name, value));
+        if let Some(first) = lost.first().filter(|_| thin(lost.len()) == count) {
+            let told = format!("{UNREADABLE}: none of its {count} pages can be loaded ({})", first.cause);
+            return Err(ConvertFault::Refused(told));
+        }
         Ok(Readout {
             name: String::new(),
-            fields: named.into_iter().chain(counted).collect(),
-            body: Body::Blocks(gaps.into_iter().chain(blocks.finish()).collect()),
+            fields: named.into_iter().chain(counted(count, bare, &lost)).collect(),
+            body: Body::Blocks(gap(&lost, count, "PDF").into_iter().chain(blocks.finish()).collect()),
             to_read,
         })
     }
@@ -151,11 +144,7 @@ impl PdfLibrary {
         give: &mut GivePage<'_>,
     ) -> Result<(), ConvertFault> {
         let PdfFile { document, .. } = self.document(bytes)?;
-        for number in &wanted.pages {
-            if give(*number, drawn(&document, *number, wanted.longest)).is_break() {
-                break;
-            }
-        }
+        give_each(wanted, give, |number| drawn(&document, number, wanted.longest));
         Ok(())
     }
 }
@@ -190,24 +179,6 @@ fn outline(document: &PdfDocument<'_>) -> BTreeMap<u32, Vec<Titled>> {
 fn page_of(bookmark: &PdfBookmark<'_>) -> Option<u32> {
     let index = bookmark.destination()?.page_index().unwrap_or(NO_PAGE);
     u32::try_from(index).map_or(None, |index| index.checked_add(1))
-}
-
-fn gaps(lost: &[LostPage], count: u32) -> Result<Option<Piece>, ConvertFault> {
-    let Some(first) = lost.first() else { return Ok(None) };
-    let cause = &first.cause;
-    if u32::try_from(lost.len()).is_ok_and(|lost| lost == count) {
-        return Err(ConvertFault::Refused(format!(
-            "{UNREADABLE}: none of its {count} pages can be loaded ({cause:?})"
-        )));
-    }
-    let named: Vec<String> = lost.iter().take(NAMED_PAGES).map(|page| page.number.to_string()).collect();
-    let more = if lost.len() > NAMED_PAGES { ", …" } else { "" };
-    Ok(Some(noted(&format!(
-        "{} of the {count} pages of this file cannot be loaded (page {}{more}: {cause:?}): open the file in a PDF \
-         viewer to read it whole",
-        lost.len(),
-        named.join(", ")
-    ))))
 }
 
 fn shown(text: &str) -> String {

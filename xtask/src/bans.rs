@@ -123,6 +123,36 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
     Ban { pattern: "pdfium_render", within: "crates/", owners: &["crates/convert/src/pdf.rs"], instead: CONTAINED },
     Ban {
+        pattern: "png::",
+        within: "crates/",
+        owners: &["crates/convert/src/picture/png_file.rs"],
+        instead: CONTAINED,
+    },
+    Ban {
+        pattern: "gif::",
+        within: "crates/",
+        owners: &["crates/convert/src/picture/gif_file.rs"],
+        instead: CONTAINED,
+    },
+    Ban {
+        pattern: "tiff::",
+        within: "crates/",
+        owners: &["crates/convert/src/picture/tiff_file.rs"],
+        instead: CONTAINED,
+    },
+    Ban {
+        pattern: "image_webp",
+        within: "crates/",
+        owners: &["crates/convert/src/picture/webp_file.rs"],
+        instead: CONTAINED,
+    },
+    Ban {
+        pattern: "zune_",
+        within: "crates/",
+        owners: &["crates/convert/src/picture/jpeg_file.rs"],
+        instead: CONTAINED,
+    },
+    Ban {
         pattern: "rustls",
         within: "crates/",
         owners: &["crates/tls/src/", "crates/testkit/src/secure.rs"],

@@ -1,0 +1,31 @@
+use sift_core::fields::FieldValue;
+use sift_proto::block::Piece;
+
+use crate::blocks::noted;
+use crate::fields::field;
+
+pub(crate) const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
+const NAMED_PAGES: usize = 10;
+
+pub(crate) struct LostPage {
+    pub(crate) number: u32,
+    pub(crate) cause: String,
+}
+
+pub(crate) fn counted(pages: u32, bare: u32, lost: &[LostPage]) -> Vec<FieldValue> {
+    let unread = if lost.is_empty() { String::new() } else { lost.len().to_string() };
+    let counts = [("pages", pages.to_string()), ("pages_without_text", bare.to_string()), ("pages_unread", unread)];
+    counts.iter().filter_map(|(name, value)| field(name, value)).collect()
+}
+
+pub(crate) fn gap(lost: &[LostPage], pages: u32, viewer: &str) -> Option<Piece> {
+    let cause = &lost.first()?.cause;
+    let named: Vec<String> = lost.iter().take(NAMED_PAGES).map(|page| page.number.to_string()).collect();
+    let more = if lost.len() > NAMED_PAGES { ", …" } else { "" };
+    Some(noted(&format!(
+        "{} of the {pages} pages of this file cannot be loaded (page {}{more}: {cause}): open the file in a {viewer} \
+         viewer to read it whole",
+        lost.len(),
+        named.join(", ")
+    )))
+}

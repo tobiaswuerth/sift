@@ -53,9 +53,9 @@ fn a_word_attachment_gives_the_blocks_it_gives_alone() -> Tested<()> {
 }
 
 #[test]
-fn a_picture_attachment_is_listed_and_not_read() -> Tested<()> {
-    let bytes = with(&[attached("photo.png", "image/png", b"\x89PNG\r\n")]);
-    assert_eq!(read_mail(bytes)?, vec![outer(&["photo.png"])]);
+fn an_attachment_of_a_format_nobody_reads_is_listed_and_not_read() -> Tested<()> {
+    let bytes = with(&[attached("song.mp3", "audio/mpeg", b"ID3")]);
+    assert_eq!(read_mail(bytes)?, vec![outer(&["song.mp3"])]);
     Ok(())
 }
 

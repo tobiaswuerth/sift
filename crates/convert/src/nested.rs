@@ -9,10 +9,10 @@ use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
 
 use crate::archive::{Archive, ListedEntry};
 use crate::blocks::Blocks;
-use crate::fault::{ConvertFault, brief};
+use crate::fault::{ConvertFault, brief, guarded};
 use crate::gzip;
 use crate::input::Input;
-use crate::kind::{Holder, ReaderKind, Sole, single, spec};
+use crate::kind::{Drawable, Holder, ReaderKind, Sole, single, spec};
 use crate::mail::letter::{Enclosed, Letter};
 use crate::mail::{eml, msg};
 use crate::pdf::PdfLibrary;
@@ -27,6 +27,11 @@ const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
 const NO_PAGES: &str = "has no pages that can be drawn";
 const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
+
+pub(crate) struct Paged<'a> {
+    pub(crate) drawable: Drawable,
+    pub(crate) bytes: Cow<'a, [u8]>,
+}
 
 struct Begun {
     readouts: usize,
@@ -68,13 +73,14 @@ pub(crate) fn paged<'a>(
     within: &str,
     input: Input<'a>,
     pdf: &mut PdfLibrary,
-) -> Result<Cow<'a, [u8]>, ConvertFault> {
+) -> Result<Paged<'a>, ConvertFault> {
     let reader = |path: &str| spec(path).map(|found| found.reader);
-    if !matches!(reader(if within.is_empty() { name } else { within }), Some(ReaderKind::Sole(Sole::Pdf))) {
+    let asked = if within.is_empty() { name } else { within };
+    let Some(ReaderKind::Sole(Sole::Paged(drawable))) = reader(asked) else {
         return Err(ConvertFault::Refused(NO_PAGES.to_owned()));
-    }
+    };
     if within.is_empty() {
-        return input.whole();
+        return Ok(Paged { drawable, bytes: input.whole()? });
     }
     let Some(ReaderKind::Holder(holder)) = reader(name) else {
         return Err(ConvertFault::Refused(NOT_HELD.to_owned()));
@@ -83,7 +89,8 @@ pub(crate) fn paged<'a>(
     let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought };
     nest.begin(holder, name, input)?;
     let refused = nest.readouts.iter().find_map(|readout| refusal(readout, within)).unwrap_or(NOT_HELD).to_owned();
-    nest.sought.and_then(|found| found.bytes).map(Cow::Owned).ok_or(ConvertFault::Refused(refused))
+    let bytes = nest.sought.and_then(|found| found.bytes).ok_or(ConvertFault::Refused(refused))?;
+    Ok(Paged { drawable, bytes: Cow::Owned(bytes) })
 }
 
 fn refusal<'a>(readout: &'a Readout, within: &str) -> Option<&'a str> {
@@ -207,7 +214,7 @@ impl Nest<'_> {
             return Ok(());
         }
         match spec(path).map(|found| found.reader) {
-            Some(ReaderKind::Sole(sole)) => match single(sole, Input::held(&bytes), self.pdf) {
+            Some(ReaderKind::Sole(sole)) => match guarded(|| single(sole, Input::held(&bytes), self.pdf)) {
                 Ok(read) => self.hold(Readout { name: path.to_owned(), ..read }),
                 Err(fault) => self.refuse(path, &fault),
             },

@@ -1,9 +1,11 @@
 use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use sift_core::num::far;
 use sift_core::time::spanned;
 use sift_proto::readout::MOST_READ_NAME;
+use sift_sched::pool::broke;
 
 pub const FILE_CHANGED: &str = "changed while it was read: sync again";
 
@@ -34,7 +36,13 @@ impl fmt::Display for ConvertFault {
 impl std::error::Error for ConvertFault {}
 
 const CUT_REASON: &str = "…";
+const BROKE: &str = "the reader broke on this file and left it out";
 pub(crate) const LOCKED: &str = "is protected by a password: save it without one";
+
+pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, ConvertFault>) -> Result<T, ConvertFault> {
+    let done = catch_unwind(AssertUnwindSafe(work));
+    done.unwrap_or_else(|payload| Err(ConvertFault::Refused(format!("{BROKE}: {}", broke(payload.as_ref())))))
+}
 
 pub(crate) fn brief(reason: &str) -> String {
     let most = far(MOST_READ_NAME);
