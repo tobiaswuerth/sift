@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,009 lines in eighteen crates, 5,503 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,064 lines in eighteen crates, 5,503 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -62,7 +62,7 @@ owner · 🖥 needs the GPU
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.2 GB held in a sync, 15.6 before, at the same speed); left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory, the first search's ranking shape |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.2 GB held in a sync, 15.6 before, at the same speed); measured cleanly, speed is flat from 16 rows up (2.4 GB) and a first table's speeds were wrong; left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory, the first search's ranking shape |
 
 ### 3 Ranking and 4 A build that finishes
 
@@ -82,7 +82,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the owner chose three for the speed run on the GPU, which is owed; the choice is the owner's |
+| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the three chosen are timed on the GPU: the fast pipeline's networks need 7.9 ms a page, a reader about 46 ms for a table, 260 ms for a whole page; owed: the processor's share, the pipeline end to end, and the owner's choice |
 | [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); the worker's loop around a reading model is in, tested with a scripted one; the model itself waits for #221 |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements of the cut |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | figures on pages with text and pictures inside office files are found, drawn and read; what needs the model waits for #221 and #222: the smallest figure, a chart's prompt, tables, the run on the GPU |
