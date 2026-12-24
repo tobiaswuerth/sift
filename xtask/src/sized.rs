@@ -46,13 +46,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "parts",
-        hash: "8f82f1ee09ddd247ca7434aa66113d9f",
+        hash: "7e5f6b8057f2eee027ac6ec6b855d77b",
         reason: "one part per segment in the manifest, opened once and never grown while the snapshot is held: input size",
     },
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "damaged",
-        hash: "8f82f1ee09ddd247ca7434aa66113d9f",
+        hash: "7e5f6b8057f2eee027ac6ec6b855d77b",
         reason: "one entry per damaged file left out of the manifest, bounded by the manifest's files: input size",
     },
     Allowed {

@@ -13,7 +13,7 @@ use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, prepared, unquoted};
 use crate::answer::{Answer, Hit, LATE, Learned, Missing, Refusal, Request, STEPS, Scope, Timed, check};
-use crate::asked::{Asked, AskedWithin};
+use crate::asked::{Asked, AskedWithin, halfway};
 use crate::assemble::{Assembling, filled};
 use crate::fuse::{Leg, MEANING, WORDS, fused};
 use crate::gather::{ByWords, Candidate, GATHER, Gathered, gathered};
@@ -252,7 +252,8 @@ struct Arranged<'a> {
 }
 
 fn ordered<'a>(asked: &'a Asked<'_>, lists: &[Vec<Candidate>]) -> Arranged<'a> {
-    let spanned: Vec<Spanned<'a>> = lists.iter().map(|candidates| spans(asked, candidates)).collect();
+    let until = halfway(asked.clock, asked.deadline);
+    let spanned: Vec<Spanned<'a>> = lists.iter().map(|candidates| spans(asked, until, candidates)).collect();
     let whole = spanned.iter().all(|each| each.whole);
     Arranged { turned: interleaved(spanned.into_iter().map(|each| each.matched).collect()), whole }
 }

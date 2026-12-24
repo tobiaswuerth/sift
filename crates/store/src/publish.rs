@@ -5,10 +5,11 @@ use sift_core::wire::Damaged;
 
 use crate::failure::Failure;
 use crate::files::{Files, Io};
-use crate::manifest::{Manifest, name};
+use crate::manifest::{FORMAT, Manifest, name};
 
 const PREFIX: &str = "MANIFEST-";
 const LOOKS: usize = 3;
+const DATA_FOLDERS: [&str; 3] = ["seg", "catalog", "pages"];
 
 fn numbered(names: &[String]) -> Vec<u64> {
     let mut numbers: Vec<u64> = names.iter().filter_map(|listed| number(listed)).collect();
@@ -17,35 +18,83 @@ fn numbered(names: &[String]) -> Vec<u64> {
 }
 
 fn number(listed: &str) -> Option<u64> {
-    let digits = listed.strip_prefix(PREFIX)?;
-    let number = digits.bytes().try_fold(0_u64, |number, byte| {
-        let digit = byte.checked_sub(b'0').filter(|digit| *digit <= 9)?;
-        number.checked_mul(10)?.checked_add(u64::from(digit))
-    })?;
+    let number = counted(listed.strip_prefix(PREFIX)?)?;
     (name(number) == listed).then_some(number)
 }
 
-pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let mut found = standing(io, folder);
-    for _ in 1..LOOKS {
-        if !matches!(found, Err(Failure::Missing(_))) {
-            break;
-        }
-        found = standing(io, folder);
-    }
-    found
+fn counted(digits: &str) -> Option<u64> {
+    digits.bytes().try_fold(0_u64, |number, byte| {
+        let digit = byte.checked_sub(b'0').filter(|digit| *digit <= 9)?;
+        number.checked_mul(10)?.checked_add(u64::from(digit))
+    })
 }
 
-fn standing(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let mut unusable: Vec<PathBuf> = Vec::new();
+#[derive(Default)]
+struct Discovery {
+    whole: Option<Manifest>,
+    unusable: Option<u64>,
+}
+
+fn discovered(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
+    let mut unusable = None;
     for number in numbered(&io.files.list(folder)?) {
-        let path = folder.join(name(number));
-        match manifest_at(io, &path)? {
-            Some(manifest) if manifest.number == number => return Ok(manifest),
-            Some(_) | None => unusable.push(path),
+        match manifest_at(io, &folder.join(name(number)))? {
+            Some(manifest) if manifest.number == number => return Ok(Discovery { whole: Some(manifest), unusable }),
+            Some(_) | None => unusable = unusable.or(Some(number)),
         }
     }
-    unusable.into_iter().next().map_or_else(|| Ok(Manifest::default()), |path| Err(Failure::Damaged(path)))
+    Ok(Discovery { whole: None, unusable })
+}
+
+fn settled(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
+    let unsettled = |looked: &Result<Discovery, Failure>| match looked {
+        Ok(Discovery { whole, unusable }) => whole.is_none() && unusable.is_some(),
+        Err(failure) => matches!(failure, Failure::Missing(_)),
+    };
+    let mut looked = discovered(io, folder);
+    for _ in 1..LOOKS {
+        if !unsettled(&looked) {
+            break;
+        }
+        looked = discovered(io, folder);
+    }
+    looked
+}
+
+pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
+    let Resumed { manifest, lost, .. } = resumed(io, folder)?;
+    lost.map_or(Ok(manifest), Err)
+}
+
+pub struct Resumed {
+    pub manifest: Manifest,
+    pub lost: Option<Failure>,
+    pub anew: bool,
+}
+
+pub fn resumed(io: Io<'_>, folder: &Path) -> Result<Resumed, Failure> {
+    let Discovery { whole, unusable } = settled(io, folder)?;
+    if let Some(manifest) = whole {
+        return Ok(Resumed { manifest, lost: None, anew: false });
+    }
+    let lost = unusable.map(|number| Failure::Damaged(folder.join(name(number))));
+    let used = highest(io.files, folder)?;
+    let anew = lost.is_some() || used.is_some();
+    let (number, next) = (unusable.unwrap_or(0), used.map_or(0, |used| used.saturating_add(1)));
+    let format = if lost.is_some() { FORMAT } else { 0 };
+    let manifest = Manifest { number, next, format, lacking: anew, ..Manifest::default() };
+    Ok(Resumed { manifest, lost, anew })
+}
+
+fn highest(files: &dyn Files, folder: &Path) -> Result<Option<u64>, Failure> {
+    let mut highest = None;
+    for sub in DATA_FOLDERS {
+        for listed in files.list(&folder.join(sub))? {
+            let numbers = listed.split(|sign: char| !sign.is_ascii_digit()).filter(|digits| !digits.is_empty());
+            highest = highest.max(numbers.filter_map(counted).max()).or(Some(0));
+        }
+    }
+    Ok(highest)
 }
 
 fn manifest_at(io: Io<'_>, path: &Path) -> Result<Option<Manifest>, Failure> {

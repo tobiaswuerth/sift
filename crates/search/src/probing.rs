@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sift_core::num::{at, wide};
 use sift_core::rows::RowSet;
+use sift_core::time::Deadline;
 use sift_index::best::Found;
 use sift_index::collection::Collection;
 use sift_index::probe::{
@@ -17,7 +18,7 @@ use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::asked::Asked;
+use crate::asked::{Asked, end_of_leg, halfway};
 use crate::gather::{Candidate, GATHER, Gathered, Site, best_first};
 use crate::phrases::{Checked, Quotes, checked};
 
@@ -74,39 +75,35 @@ struct Shelved<T> {
     held: T,
 }
 
-type Late<'a> = dyn FnMut() -> bool + 'a;
-
 fn work<T: Send + 'static>(
-    asked: &Asked<'_>,
+    until: Deadline,
     shelf: &Shelf,
-    task: impl FnOnce(&Shelf, Io<'_>, &mut Late<'_>) -> Result<T, Failure> + Send + 'static,
+    task: impl FnOnce(&Shelf, Io<'_>) -> Result<T, Failure> + Send + 'static,
 ) -> Chore<T> {
-    let deadline = asked.deadline;
     let shelf = shelf.clone();
-    Box::new(move || {
-        let mut late = || deadline.passed(shelf.collection.clock());
-        task(&shelf, shelf.collection.io(deadline), &mut late)
-    })
+    Box::new(move || task(&shelf, shelf.collection.io(until)))
 }
 
 fn scored(near: &[Near]) -> Vec<Found> {
     near.iter().map(|near| Found { row: near.row, score: f64::from(near.score) }).collect()
 }
 
-fn held(shelf: &Shelf, io: Io<'_>, scored: Checked, late: &mut Late<'_>) -> Result<Checked, Failure> {
+fn held(shelf: &Shelf, io: Io<'_>, scored: Checked) -> Result<Checked, Failure> {
     if shelf.phrases.is_empty() {
         return Ok(scored);
     }
     let quotes = Quotes { io, part: &shelf.part, phrases: &shelf.phrases, most: GATHER };
-    let checked = checked(&quotes, scored.found, late)?;
+    let checked = checked(&quotes, scored.found, &mut || io.deadline.passed(shelf.collection.clock()))?;
     Ok(Checked { whole: checked.whole && scored.whole, ..checked })
 }
 
-fn scan(asked: &Asked<'_>, shelf: &Shelf) -> Chore<Outset> {
-    work(asked, shelf, |shelf, io, late| {
+fn scan(until: Deadline, shelf: &Shelf) -> Chore<Outset> {
+    work(until, shelf, move |shelf, io| {
+        let clock = shelf.collection.clock();
+        let scanning = halfway(clock, until);
         let sought = Sought { query: &shelf.query, keep: GATHER, barred: &shelf.excluded };
-        let near = scanned(io, &shelf.vectors, &sought, late)?;
-        held(shelf, io, Checked { found: scored(&near.found), whole: near.whole }, late).map(Outset::Scanned)
+        let near = scanned(io, &shelf.vectors, &sought, &mut || scanning.passed(clock))?;
+        held(shelf, io, Checked { found: scored(&near.found), whole: near.whole }).map(Outset::Scanned)
     })
 }
 
@@ -115,8 +112,8 @@ fn levelled(score: i32, width: u32) -> i32 {
     i32::try_from(level).unwrap_or(if level < 0 { i32::MIN } else { i32::MAX })
 }
 
-fn rank(asked: &Asked<'_>, shelf: &Shelf, clusters: Range<usize>, reach: u64) -> Chore<Outset> {
-    work(asked, shelf, move |shelf, io, _| {
+fn rank(until: Deadline, shelf: &Shelf, clusters: Range<usize>, reach: u64) -> Chore<Outset> {
+    work(until, shelf, move |shelf, io| {
         let mut near = ranked(io, &shelf.vectors, &shelf.query, &clusters, reach)?;
         for cluster in &mut near {
             cluster.score = levelled(cluster.score, shelf.vectors.width());
@@ -125,20 +122,21 @@ fn rank(asked: &Asked<'_>, shelf: &Shelf, clusters: Range<usize>, reach: u64) ->
     })
 }
 
-fn guess(asked: &Asked<'_>, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed> {
-    work(asked, shelf, move |shelf, io, late| {
+fn guess(until: Deadline, estimating: Deadline, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed> {
+    work(until, shelf, move |shelf, io| {
+        let mut late = || estimating.passed(shelf.collection.clock());
         let query = shortened(&shelf.query, shelf.vectors.clustering().short);
         let sought = Sought { query: &query, keep: RESCORED, barred: &shelf.excluded };
-        guessed(io, &shelf.vectors, &sought, &clusters, late)
+        guessed(io, &shelf.vectors, &sought, &clusters, &mut late)
     })
 }
 
-fn weigh(asked: &Asked<'_>, shelf: &Shelf, mut rows: Vec<u32>) -> Chore<Weighed> {
-    work(asked, shelf, move |shelf, io, late| {
+fn weigh(until: Deadline, shelf: &Shelf, mut rows: Vec<u32>) -> Chore<Weighed> {
+    work(until, shelf, move |shelf, io| {
         let near = rescored(io, &shelf.vectors, &shelf.query, &rows)?;
         let sound: HashSet<u32> = near.iter().map(|near| near.row.saturating_sub(shelf.vectors.first())).collect();
         rows.retain(|row| !sound.contains(row));
-        let checked = held(shelf, io, Checked { found: scored(&near), whole: true }, late)?;
+        let checked = held(shelf, io, Checked { found: scored(&near), whole: true })?;
         Ok(Weighed { checked, blank: rows })
     })
 }
@@ -196,6 +194,7 @@ fn lots<T>(shelf: usize, numbers: &[u32], most: usize, chore: impl Fn(Vec<u32>) 
 
 struct Sweep<'a, 'b> {
     asked: &'a Asked<'b>,
+    until: Deadline,
     shelves: &'a [Shelf],
     reaches: Vec<Option<u64>>,
     found: Vec<Gathered>,
@@ -244,10 +243,10 @@ impl Sweep<'_, '_> {
         let mut queued = Vec::new();
         for (place, shelf) in self.shelves.iter().enumerate() {
             match (shelf.clustered(), self.reach(shelf.site)) {
-                (false, _) => queued.push(Shelved { shelf: place, held: scan(self.asked, shelf) }),
+                (false, _) => queued.push(Shelved { shelf: place, held: scan(self.until, shelf) }),
                 (true, Some(reach)) => {
                     let cut = even(at(shelf.vectors.clustering().clusters), RANKED_LOT).into_iter();
-                    queued.extend(cut.map(|lot| Shelved { shelf: place, held: rank(self.asked, shelf, lot, reach) }));
+                    queued.extend(cut.map(|lot| Shelved { shelf: place, held: rank(self.until, shelf, lot, reach) }));
                 }
                 (true, None) => {}
             }
@@ -268,10 +267,10 @@ impl Sweep<'_, '_> {
         for (phrasing, reach) in self.reaches.iter().enumerate() {
             join(&mut picked, rankings, chosen(&own(shelves, phrasing, rankings), reach.unwrap_or(0)));
         }
-        let mut queued = Vec::new();
+        let (estimating, mut queued) = (halfway(self.asked.clock, self.until), Vec::new());
         for (place, (shelf, clusters)) in shelves.iter().zip(&mut picked).enumerate() {
             clusters.sort_unstable();
-            queued.extend(lots(place, clusters, ESTIMATED_LOT, |lot| guess(self.asked, shelf, lot)));
+            queued.extend(lots(place, clusters, ESTIMATED_LOT, |lot| guess(self.until, estimating, shelf, lot)));
         }
         let mut guesses: Vec<Shelved<Vec<Guess>>> =
             (0..shelves.len()).map(|shelf| Shelved { shelf, held: Vec::new() }).collect();
@@ -310,7 +309,7 @@ impl Sweep<'_, '_> {
             own.sort_unstable();
             own.dedup();
             let most = if shelf.phrases.is_empty() { RESCORED_LOT } else { own.len() };
-            queued.extend(lots(place, &own, most, |lot| weigh(self.asked, shelf, lot)));
+            queued.extend(lots(place, &own, most, |lot| weigh(self.until, shelf, lot)));
         }
         let mut blanks = Vec::new();
         for Shelved { shelf, held: Weighed { checked, blank } } in self.run(queued) {
@@ -324,7 +323,7 @@ impl Sweep<'_, '_> {
 pub(crate) fn swept(asked: &Asked<'_>, shelves: &[Shelf], words: &[Gathered]) -> Vec<Gathered> {
     let found: Vec<Gathered> = words.iter().map(|_| Gathered::EMPTY).collect();
     let reaches = reaches(shelves, found.len());
-    let mut sweep = Sweep { asked, shelves, reaches, found };
+    let mut sweep = Sweep { asked, until: end_of_leg(asked), shelves, reaches, found };
     let rankings = sweep.open();
     let guesses = sweep.estimate(&rankings);
     sweep.close(&guesses, words);

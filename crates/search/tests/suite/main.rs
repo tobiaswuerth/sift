@@ -60,3 +60,4 @@ mod losing;
 mod second_tries;
 mod colons;
 mod written_alike;
+mod cut_short;

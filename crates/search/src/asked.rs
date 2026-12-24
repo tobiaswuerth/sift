@@ -54,8 +54,23 @@ impl Pinned {
     }
 }
 
+const LEG_SHARE: f64 = 0.75;
+const FIRST_STEP_SHARE: f64 = 0.5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Tardy;
+
+fn sooner(clock: &dyn Clock, deadline: Deadline, share: f64) -> Deadline {
+    Deadline::within(clock, deadline.left(clock).mul_f64(share))
+}
+
+pub(crate) fn end_of_leg(asked: &Asked<'_>) -> Deadline {
+    sooner(asked.clock, asked.deadline, LEG_SHARE)
+}
+
+pub(crate) fn halfway(clock: &dyn Clock, deadline: Deadline) -> Deadline {
+    sooner(clock, deadline, FIRST_STEP_SHARE)
+}
 
 pub(crate) struct AskedWithin {
     pub(crate) deadline: Deadline,

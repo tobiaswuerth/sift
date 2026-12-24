@@ -5,7 +5,7 @@ use sift_core::held::locked;
 use sift_core::rows::RowSet;
 use sift_index::clustered::clusterable;
 use sift_index::collection::Collection;
-use sift_index::merge::{Kept, Merged, Target, join, merged, wanted};
+use sift_index::merge::{Merged, Target, carried_after, join, merged, wanted};
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, Vectors};
@@ -285,14 +285,16 @@ impl Replacing<'_> {
         let Some(died) = self.died(&now, held) else { return Ok(Fate::Refused) };
         let ids: Vec<u64> = self.parts.iter().map(|part| part.opened.id).collect();
         let mut manifest = now.manifest().clone();
-        let Some(place) = manifest.segments.iter().position(|segment| ids.contains(&segment.id)) else {
+        let Some(last) = manifest.segments.iter().rposition(|segment| ids.contains(&segment.id)) else {
             return Ok(Fate::Refused);
         };
+        let after = manifest.segments.split_off(last);
         manifest.segments.retain(|segment| !ids.contains(&segment.id));
         let kept_any = self.merged.contents > 0;
         if kept_any {
-            manifest.segments.insert(place.min(manifest.segments.len()), self.segment(collection, &died)?);
+            manifest.segments.push(self.segment(collection, &died)?);
         }
+        manifest.segments.extend(after.into_iter().skip(1));
         turn.publish(manifest)?;
         let Segment { id, rows, .. } = self.merged.segment;
         for (part, kept) in self.parts.iter().zip(&self.merged.kept) {
@@ -306,13 +308,18 @@ impl Replacing<'_> {
     }
 
     fn missed(&self, collection: &Collection, resting: &Resting) -> Result<bool, Failure> {
-        let now = collection.snapshot();
-        for content in self.merged.kept.iter().flat_map(Kept::bare) {
-            if wanted(collection.working(), content, &now, resting.bare())? {
-                return Ok(true);
+        let (now, io) = (collection.snapshot(), collection.working());
+        let mut missed = false;
+        for (part, kept) in self.parts.iter().zip(&self.merged.kept) {
+            for content in kept.bare() {
+                missed |= wanted(io, content, &now, resting.bare())?;
+            }
+            for content in kept.beside() {
+                let carried = carried_after(io, content, &now, part, self.parts)?;
+                missed |= !carried && wanted(io, content, &now, resting.bare())?;
             }
         }
-        Ok(false)
+        Ok(missed)
     }
 
     fn died(&self, now: &Snapshot, held: &dyn Fn(u64) -> bool) -> Option<RowSet> {

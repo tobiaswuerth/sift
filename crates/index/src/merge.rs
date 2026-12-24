@@ -33,18 +33,25 @@ pub struct Kept {
     dropped_before: Ranks,
     contents: u32,
     bare: Vec<ContentHash>,
+    beside: Vec<ContentHash>,
 }
 
 impl Kept {
     fn all(part: &Part) -> Self {
         let (dead, dropped) = (RowSet::empty(part.dead.rows()), RowSet::empty(part.opened.texts.count));
         let (dead_before, dropped_before) = (Ranks::of(&dead), Ranks::of(&dropped));
-        Self { dead: Arc::new(dead), dead_before, rows: 0, dropped, dropped_before, contents: 0, bare: Vec::new() }
+        let (bare, beside) = (Vec::new(), Vec::new());
+        Self { dead: Arc::new(dead), dead_before, rows: 0, dropped, dropped_before, contents: 0, bare, beside }
     }
 
     #[must_use]
     pub fn bare(&self) -> &[ContentHash] {
         &self.bare
+    }
+
+    #[must_use]
+    pub fn beside(&self) -> &[ContentHash] {
+        &self.beside
     }
 
     #[must_use]
@@ -95,7 +102,8 @@ pub fn merged(
     rested: &BTreeSet<ContentHash>,
 ) -> Result<Merged, Failure> {
     let io = collection.bulk();
-    let merge = Merge { collection, io, parts, kept: kept(io, parts, &collection.snapshot(), rested)? };
+    let kept = Winnowing { io, parts, snapshot: &collection.snapshot(), rested }.kept()?;
+    let merge = Merge { collection, io, parts, kept };
     let texts = merge.texts(target.segment)?;
     let words = merge.words(target.segment)?;
     let rows = words.count;
@@ -124,6 +132,7 @@ struct Unneeded<'a> {
     part: &'a Part,
     dropped: RowSet,
     bare: Vec<ContentHash>,
+    beside: Vec<ContentHash>,
 }
 
 impl Unneeded<'_> {
@@ -143,15 +152,14 @@ pub fn wanted(
     Ok(known || !snapshot.catalog().holders(io, content, 1)?.is_empty())
 }
 
-fn unneeded<'a>(
-    io: Io<'_>,
-    part: &'a Part,
-    snapshot: &Snapshot,
-    rested: &BTreeSet<ContentHash>,
-    newer: &[Unneeded<'_>],
-) -> Result<Unneeded<'a>, Failure> {
-    let (table, texts) = (&part.opened.rows, &part.opened.texts);
-    let (mut dropped, mut met) = (RowSet::empty(texts.count), RowSet::empty(texts.count));
+struct Passaged {
+    dropped: RowSet,
+    met: RowSet,
+}
+
+fn passaged(io: Io<'_>, part: &Part) -> Result<Passaged, Failure> {
+    let (table, count) = (&part.opened.rows, part.opened.texts.count);
+    let (mut dropped, mut met) = (RowSet::empty(count), RowSet::empty(count));
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
         for (row, span) in (from..).zip(table.spans(io, from..from.saturating_add(MERGE_STEP))?) {
             if !met.contains(span.content) && part.dead.contains(row) {
@@ -160,39 +168,73 @@ fn unneeded<'a>(
             met.insert(span.content);
         }
     }
-    let mut bare = Vec::new();
-    for number in absent(&met) {
-        let content = texts.content(io, number)?.ok_or_else(|| texts.container.damaged())?;
-        if !wanted(io, &content.hash, snapshot, rested)? {
-            dropped.insert(number);
-            bare.push(content.hash);
-        } else if newer.iter().try_fold(false, |left, one| Ok(left || one.leaves(io, &content.hash)?))? {
-            dropped.insert(number);
-        }
-    }
-    Ok(Unneeded { part, dropped, bare })
+    Ok(Passaged { dropped, met })
 }
 
-fn kept(
+fn carries(io: Io<'_>, part: &Part, content: &ContentHash) -> Result<bool, Failure> {
+    let Some(number) = part.opened.texts.hashes.find(io, content.bytes())? else { return Ok(false) };
+    Ok(part.opened.rows.rows_of(io, number)?.next().is_none_or(|row| !part.dead.contains(row)))
+}
+
+pub fn carried_after(
     io: Io<'_>,
-    parts: &[&Part],
+    content: &ContentHash,
     snapshot: &Snapshot,
-    rested: &BTreeSet<ContentHash>,
-) -> Result<Vec<Kept>, Failure> {
-    let mut newest_first = Vec::new();
-    for part in parts.iter().rev() {
-        newest_first.push(unneeded(io, part, snapshot, rested, &newest_first)?);
+    part: &Part,
+    merged: &[&Part],
+) -> Result<bool, Failure> {
+    let after = snapshot.parts().iter().skip_while(|held| held.opened.id != part.opened.id);
+    for other in after.filter(|held| merged.iter().all(|merged| merged.opened.id != held.opened.id)) {
+        if carries(io, other, content)? {
+            return Ok(true);
+        }
     }
-    let mut all = Vec::new();
-    let (mut rows, mut contents) = (0_u32, 0_u32);
-    for Unneeded { part, dropped, bare } in newest_first.into_iter().rev() {
-        let (dead_before, dropped_before) = (Ranks::of(&part.dead), Ranks::of(&dropped));
-        let live = part.opened.rows.count().saturating_sub(part.dead.count());
-        let held = part.opened.texts.count.saturating_sub(dropped.count());
-        all.push(Kept { dead: Arc::clone(&part.dead), dead_before, rows, dropped, dropped_before, contents, bare });
-        (rows, contents) = (rows.saturating_add(live), contents.saturating_add(held));
+    Ok(false)
+}
+
+struct Winnowing<'a> {
+    io: Io<'a>,
+    parts: &'a [&'a Part],
+    snapshot: &'a Snapshot,
+    rested: &'a BTreeSet<ContentHash>,
+}
+
+impl<'a> Winnowing<'a> {
+    fn unneeded(&self, part: &'a Part, newer: &[Unneeded<'_>]) -> Result<Unneeded<'a>, Failure> {
+        let (io, texts) = (self.io, &part.opened.texts);
+        let Passaged { mut dropped, met } = passaged(io, part)?;
+        let (mut bare, mut beside) = (Vec::new(), Vec::new());
+        for number in absent(&met) {
+            let hash = texts.content(io, number)?.ok_or_else(|| texts.container.damaged())?.hash;
+            if !wanted(io, &hash, self.snapshot, self.rested)? {
+                bare.push(hash);
+            } else if carried_after(io, &hash, self.snapshot, part, self.parts)? {
+                beside.push(hash);
+            } else if !newer.iter().try_fold(false, |left, one| Ok(left || one.leaves(io, &hash)?))? {
+                continue;
+            }
+            dropped.insert(number);
+        }
+        Ok(Unneeded { part, dropped, bare, beside })
     }
-    Ok(all)
+
+    fn kept(&self) -> Result<Vec<Kept>, Failure> {
+        let mut newest_first = Vec::new();
+        for part in self.parts.iter().rev() {
+            newest_first.push(self.unneeded(part, &newest_first)?);
+        }
+        let mut all = Vec::new();
+        let (mut rows, mut contents) = (0_u32, 0_u32);
+        for Unneeded { part, dropped, bare, beside } in newest_first.into_iter().rev() {
+            let (dead_before, dropped_before) = (Ranks::of(&part.dead), Ranks::of(&dropped));
+            let live = part.opened.rows.count().saturating_sub(part.dead.count());
+            let held = part.opened.texts.count.saturating_sub(dropped.count());
+            let dead = Arc::clone(&part.dead);
+            all.push(Kept { dead, dead_before, rows, dropped, dropped_before, contents, bare, beside });
+            (rows, contents) = (rows.saturating_add(live), contents.saturating_add(held));
+        }
+        Ok(all)
+    }
 }
 
 fn copy_rows(io: Io<'_>, writer: &mut LexWriter<'_>, source: &Donor<'_>) -> Result<u32, Failure> {

@@ -15,7 +15,7 @@ use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::asked::Asked;
+use crate::asked::{Asked, end_of_leg, halfway};
 use crate::filters::failing;
 use crate::phrases::{Checked, Quotes, barred_outside, checked};
 
@@ -130,6 +130,7 @@ fn prepare(
     placements: &mut Vec<PartPlace>,
 ) -> Loading {
     let shared: Arc<Vec<Arc<Query>>> = Arc::new(queries.to_vec());
+    let until = halfway(asked.clock, asked.deadline);
     let mut loading: Loading = Vec::new();
     for (scope, held) in asked.held.iter().enumerate() {
         for (number, part) in held.snapshot.parts().iter().enumerate() {
@@ -142,11 +143,11 @@ fn prepare(
             };
             let (collection, opened, shared) =
                 (Arc::clone(&placement.collection), placement.opened.clone(), Arc::clone(&shared));
-            let (filter, survey, deadline) = (filter.cloned(), Arc::clone(&asked.survey), asked.deadline);
+            let (filter, survey) = (filter.cloned(), Arc::clone(&asked.survey));
             loading.push(Box::new(move || {
-                let io = collection.io(deadline);
+                let io = collection.io(until);
                 let failed = filter.as_deref().map(|filter| failing(io, &opened.opened, filter));
-                let mut late = || deadline.passed(collection.clock());
+                let mut late = || until.passed(collection.clock());
                 let mut listing = ListReading { io, part: &opened, failed, survey: survey.as_ref(), late: &mut late };
                 shared.iter().map(|query| lists(&mut listing, query.as_ref())).collect()
             }));
@@ -241,7 +242,7 @@ fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
 }
 
 fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords) {
-    let deadline = asked.deadline;
+    let until = end_of_leg(asked);
     let (mut places, mut scoring) = (Vec::new(), Vec::<Job<Result<Checked, Failure>>>::new());
     for Fetched { portion, mut lists } in loaded {
         if lists.allowed.is_some_and(|allowed| allowed > asked.phrase_checks) {
@@ -249,10 +250,10 @@ fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], wo
             lists.allowed = Some(asked.phrase_checks);
         }
         let rarities = rarities.get(portion.site.phrasing).cloned().unwrap_or_default();
-        scoring.push(scoring_job(&portion, lists, rarities, deadline, Arc::clone(&asked.survey)));
+        scoring.push(scoring_job(&portion, lists, rarities, until, Arc::clone(&asked.survey)));
         places.push(portion.site);
     }
-    for (site, scored) in places.into_iter().zip(asked.pool.urgent(deadline, scoring)) {
+    for (site, scored) in places.into_iter().zip(asked.pool.urgent(asked.deadline, scoring)) {
         absorb(asked, words, site, scored);
     }
 }
@@ -261,7 +262,7 @@ fn scoring_job(
     portion: &Portion,
     lists: Lists,
     rarities: Arc<Vec<f64>>,
-    deadline: Deadline,
+    until: Deadline,
     survey: Arc<Survey>,
 ) -> Job<Result<Checked, Failure>> {
     let (collection, part, phrases) =
@@ -271,14 +272,16 @@ fn scoring_job(
         let wanted: Vec<Wanted> =
             weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect();
         let most = lists.allowed.map_or(GATHER, at);
-        let seeking = Seeking { io: collection.io(deadline), survey: survey.as_ref() };
-        let mut late = || deadline.passed(collection.clock());
+        let clock = collection.clock();
+        let seeking = Seeking { io: collection.io(until), survey: survey.as_ref() };
+        let scoring = if phrases.is_empty() { until } else { halfway(clock, until) };
+        let mut late = || scoring.passed(clock);
         let scored = best_read(&seeking, &wanted, &lists.barred, most, &mut late)?;
         if phrases.is_empty() {
             return Ok(Checked { found: scored.found, whole: scored.whole });
         }
-        let quotes = Quotes { io: collection.io(deadline), part: &part, phrases: &phrases, most: GATHER };
-        let checked = checked(&quotes, scored.found, &mut late)?;
+        let quotes = Quotes { io: collection.io(until), part: &part, phrases: &phrases, most: GATHER };
+        let checked = checked(&quotes, scored.found, &mut || until.passed(clock))?;
         Ok(Checked { whole: checked.whole && scored.whole, ..checked })
     })
 }

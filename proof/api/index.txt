@@ -134,6 +134,7 @@ crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec <
 crate::merge mod
 crate::merge::Kept struct
 crate::merge::Kept::bare fn bare (& self) -> & [ContentHash]
+crate::merge::Kept::beside fn beside (& self) -> & [ContentHash]
 crate::merge::Kept::row fn row (& self , row : u32) -> Option < u32 >
 crate::merge::Merged struct
 crate::merge::Merged.contents field u32
@@ -142,6 +143,7 @@ crate::merge::Merged.segment field Segment
 crate::merge::Target struct
 crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
+crate::merge::carried_after fn carried_after (io : Io < '_ > , content : & ContentHash , snapshot : & Snapshot , part : & Part , merged : & [& Part] ,) -> Result < bool , Failure >
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target , rested : & BTreeSet < ContentHash > ,) -> Result < Merged , Failure >
 crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , snapshot : & Snapshot , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
@@ -260,7 +262,7 @@ crate::snapshot::Snapshot::catalog const fn catalog (& self) -> & Catalog
 crate::snapshot::Snapshot::damaged fn damaged (& self) -> & [Failure]
 crate::snapshot::Snapshot::manifest const fn manifest (& self) -> & Manifest
 crate::snapshot::Snapshot::next fn next (& self , io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
-crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
+crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , resumed : Resumed) -> Result < Self , Failure >
 crate::snapshot::Snapshot::pages const fn pages (& self) -> & Pages
 crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
 crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >

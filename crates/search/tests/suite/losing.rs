@@ -242,7 +242,7 @@ fn the_words_of_a_long_phrase_are_narrowed_down_only_until_the_deadline() -> Tes
     let taken = |query: String| hurried.least(&[query], |counted| !late(counted));
     let short = taken(format!("\"{}\" {}", birds(0..2), birds(2..40)))?;
     let long = taken(format!("\"{}\"", birds(0..40)))?;
-    assert_eq!(long.checked_sub(short), Some(38));
+    assert_eq!(long.checked_sub(short), Some(62));
     Ok(())
 }
 

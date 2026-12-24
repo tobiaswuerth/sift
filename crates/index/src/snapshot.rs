@@ -15,6 +15,7 @@ use sift_store::manifest::{
     pages_name, text_name, vector_name,
 };
 use sift_store::pages::Pages;
+use sift_store::publish::Resumed;
 use sift_store::totals::PageTotals;
 
 use crate::rows::{Rows, Span};
@@ -94,8 +95,9 @@ struct Salvaged {
 }
 
 impl Snapshot {
-    pub fn open(io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
-        let mut damaged = Vec::new();
+    pub fn open(io: Io<'_>, folder: &Path, resumed: Resumed) -> Result<Self, Failure> {
+        let Resumed { manifest, lost: unread, .. } = resumed;
+        let mut damaged: Vec<Failure> = unread.into_iter().collect();
         let mut live = Manifest { segments: Vec::new(), ..manifest.clone() };
         let mut parts = Vec::new();
         for segment in manifest.segments {

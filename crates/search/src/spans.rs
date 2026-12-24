@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use sift_core::num::at;
 use sift_core::place::Place;
+use sift_core::time::Deadline;
 use sift_index::rows::Keyed;
 use sift_index::snapshot::Part;
 
@@ -55,19 +56,19 @@ impl Matched<'_> {
     }
 }
 
-fn entered<'a>(asked: &'a Asked<'_>, candidate: &Candidate) -> Result<Option<ReadRow<'a>>, Tardy> {
+fn entered<'a>(asked: &'a Asked<'_>, until: Deadline, candidate: &Candidate) -> Result<Option<ReadRow<'a>>, Tardy> {
     let spot = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
     let Some((part, owner)) = spot else { return Ok(None) };
-    let entry = part.opened.rows.entry(owner.io(asked.deadline), candidate.row);
+    let entry = part.opened.rows.entry(owner.io(until), candidate.row);
     let keyed = asked.readable(candidate.scope, entry)?.flatten();
     Ok(keyed.map(|keyed| ReadRow { candidate: *candidate, part, keyed }))
 }
 
-pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Spanned<'a> {
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, until: Deadline, candidates: &[Candidate]) -> Spanned<'a> {
     let mut read = Vec::with_capacity(candidates.len());
     let mut whole = true;
     for candidate in candidates {
-        whole = whole && entered(asked, candidate).map(|found| read.extend(found)).is_ok();
+        whole = whole && entered(asked, until, candidate).map(|found| read.extend(found)).is_ok();
     }
     read.sort_by_key(|each| each.candidate.at());
     Spanned { matched: ranked(joined(read)), whole }

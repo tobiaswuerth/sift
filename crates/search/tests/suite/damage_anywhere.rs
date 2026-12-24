@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sift_store::files::Files;
@@ -67,7 +67,7 @@ fn whole_again_after_damage_to(wanted: &str, every: Every) -> Result<Tally, Box<
             let files = Arc::new(kit.files.faults.restarted());
             files.faults.damage(&path, place);
             tally.places = tally.places.saturating_add(1);
-            let Ok(hurt) = kit.again(&files) else { continue };
+            let hurt = kit.again(&files)?;
             hurt.sync()?;
             let first = hurt.search("stripes", 100_000)?;
             tally.healed = tally.healed.saturating_add(usize::from(first.partial.is_some()));
@@ -102,6 +102,32 @@ fn every_file_of_the_store_is_of_a_kind_the_tests_below_damage() -> Tested {
 fn a_manifest_damaged_at_any_byte_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
     let tally = whole_again_after_damage_to(MANIFEST, BYTE)?;
     assert!(tally.places > 0, "no manifest was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_store_whose_only_manifest_is_damaged_or_gone_says_that_it_lacks_a_part_until_the_next_sync() -> Tested {
+    let Store { kit, whole } = store()?;
+    let mut manifests: Vec<PathBuf> = kit.files.faults.paths();
+    manifests.retain(|path| kind(path) == Some(MANIFEST));
+    manifests.sort_unstable();
+    let newest = manifests.pop().ok_or("a manifest")?;
+    manifests.iter().try_for_each(|older| kit.files.remove(older))?;
+    let length = usize::try_from(kit.files.length(&newest)?)?;
+    for place in [Some(0), Some(length / 2), Some(length - 1), None] {
+        let files = Arc::new(kit.files.faults.restarted());
+        match place {
+            Some(place) => files.faults.damage(&newest, place),
+            None => files.remove(&newest)?,
+        }
+        let hurt = kit.again(&files)?;
+        let before = hurt.search("stripes", 100_000)?;
+        assert_eq!((before.hits.len(), before.partial.is_some()), (0, true), "{place:?}");
+        hurt.sync()?;
+        let after = hurt.search("stripes", 100_000)?;
+        let found = sorted(after.hits.into_iter().map(|hit| hit.at).collect());
+        assert_eq!((found, after.partial), (whole.clone(), None), "{place:?}");
+    }
     Ok(())
 }
 

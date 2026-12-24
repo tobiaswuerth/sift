@@ -135,23 +135,48 @@ fn a_store_that_does_not_open_is_listed_with_its_reason_while_others_serve() -> 
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
     drop(engine);
-    fs::write(manifest_of(&rig, "notes")?, b"not a manifest")?;
+    let another = Manifest { number: 99, format: FORMAT + 1, ..Manifest::default() };
+    fs::write(rig.home.store("notes").join("MANIFEST-99"), another.encode())?;
     let reopened = rig.engine()?;
     let seen = status(&reopened)?;
     assert_eq!(seen.collections.iter().map(|each| each.described.name.as_str()).collect::<Vec<_>>(), ["mail"]);
     let broken = seen.broken.first().ok_or("a broken collection")?;
     assert_eq!(broken.name, "notes");
     let fault = broken.fault.as_deref().ok_or("a fault")?;
-    assert!(
-        fault.ends_with("is damaged: the next sync derives what it held anew, as a store holds derived data only"),
-        "{fault}"
-    );
+    assert!(fault.ends_with("the store is of another format: delete it and sync anew"), "{fault}");
     let all = listed(&reopened)?;
     assert_eq!(all.iter().map(|each| each.name.as_str()).collect::<Vec<_>>(), ["mail", "notes"]);
     let found = answered(&reopened, &searching(&["authenticator"], &[], 4_000))?;
     assert_eq!(found.hits.len(), 1);
     assert!(found.hits.first().is_some_and(|hit| hit.at.starts_with("mail/")), "{found:?}");
     assert_eq!(found.partial, Some(format!("notes was left out: {UNOPENED}")));
+    Ok(())
+}
+
+#[test]
+fn a_store_whose_manifest_is_damaged_says_so_and_the_next_sync_derives_it_anew() -> Tested {
+    let rig = Rig::new()?;
+    rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    drop(engine);
+    let manifest = manifest_of(&rig, "notes")?;
+    fs::write(&manifest, b"")?;
+    let reopened = rig.engine()?;
+    let shown = status(&reopened)?;
+    let faults: Vec<Option<String>> = shown.collections.into_iter().map(|one| one.described.fault).collect();
+    assert_eq!((faults, shown.broken.len()), (vec![Some(format!("{LACKING}: {}", manifest.display()))], 0));
+    let before = answered(&reopened, &searching(&["wireguard"], &[], 4_000))?;
+    assert_eq!((before.hits.len(), before.partial), (0, Some(format!("notes {LACKING}"))));
+    let synced = sync(&reopened, &[], Wait::Words)?;
+    let one = synced.first().ok_or("a sync")?;
+    let lost = Loss { path: manifest.display().to_string(), reason: "is damaged".to_owned() };
+    assert_eq!((one.added, one.lost.clone(), one.fault.clone()), (1, vec![lost], None));
+    settled(&reopened);
+    let after = answered(&reopened, &searching(&["wireguard"], &[], 4_000))?;
+    assert_eq!((after.hits.len(), after.partial), (1, None));
+    assert_eq!(status(&reopened)?.collections.into_iter().filter_map(|each| each.described.fault).count(), 0);
     Ok(())
 }
 
