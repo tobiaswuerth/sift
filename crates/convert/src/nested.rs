@@ -276,6 +276,7 @@ impl Nest<'_, '_> {
         let read = match spec(&inner.path).map(|found| found.reader) {
             Some(ReaderKind::Sole(sole)) => guarded(|| single(sole, input, self.pdf))
                 .map(|read| self.tour.give(inner, Readout { source: Some(ContentHash::of(&bytes)), ..read })),
+            Some(ReaderKind::Holder(Holder::Office(_))) if layer > MOST_ENCLOSING => Err(too_deep()),
             Some(ReaderKind::Holder(Holder::Office(office))) => {
                 self.illustrate(office, &inner.holding(layer), input, Some(ContentHash::of(&bytes)))
             }

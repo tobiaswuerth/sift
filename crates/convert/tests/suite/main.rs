@@ -1,3 +1,4 @@
+mod html_drawn;
 mod office;
 mod excel;
 mod excel_languages;
@@ -9,8 +10,10 @@ mod excel_shown;
 mod excel_workbook;
 mod excel_hostile;
 mod raised_figures;
+mod terminal_text;
 mod weaving;
 mod word;
+mod word_nested;
 mod word_styles;
 mod word_text;
 mod word_boxes;

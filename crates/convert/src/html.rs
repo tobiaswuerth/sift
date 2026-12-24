@@ -5,6 +5,8 @@ mod nesting;
 mod shapes;
 mod elements;
 mod lists;
+mod fonts;
+mod line;
 mod page;
 
 use sift_core::text::decoded;

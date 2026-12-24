@@ -284,27 +284,31 @@ box before the text in it. On a slide it is a paragraph of that slide. A picture
 slide or a cell of a sheet says nothing, and neither do the areas of an image map.
 
 An output of a notebook is read in the form that says most: a web form when it holds a table, or when the plain form
-only names an object (`<IPython.core.display.HTML object>`); then Markdown; else the plain form, as code. A heading in
-an output is text, since it is no heading of the notebook. The attachments of a cell are named in a line that says
-they are not read. A value of another type than the format gives it is passed over where the notebook shows an output
-or an attachment; the source of a cell must be a text or its lines.
+only names an object (`<IPython.core.display.HTML object>`); then Markdown, then a formula as it is written (LaTeX);
+else the plain form, as code. A heading in an output is text, since it is no heading of the notebook. The attachments of
+a cell are named in a line that says they are not read. A value of another type than the format gives it is passed over
+where the notebook shows an output or an attachment; the source of a cell must be a text or its lines. The colours and
+other control codes of a terminal are no text in an output or a log; a line that an output wrote over, like a progress
+bar, shows what stood there last.
 
-A web page is read as a browser reads it, also where its tags are not closed: a hidden part ends with the block
-around it, or where the next entry, cell or block begins as a browser has it, a cell spans as many columns and rows as
-it says up to 16,384, a number that is none counts as one, and the root and the body of a page are never taken for
-hidden, since many pages hide them until a script has run. A table that only arranges a page is read cell by cell, as
-headings, lists, paragraphs and tables: one of a single column or row, and one whose cells hold a heading, a list,
-several paragraphs or a table of their own. A table with header cells before the first such cell is one whatever its
-cells hold, and so is one whose first 65 rows, or first 64 KiB, show nothing of the kind; what stands in a cell of it
-is told in one line. Tables inside each other are read so to a depth of 32. A dialog that is not open, and what stands
-for a frame or a list of suggestions, is left out.
+A web page is read as a browser reads it, also where its tags are not closed: a hidden part ends with the block around
+it, or where the next entry, cell or block begins as a browser has it, a cell spans as many columns and rows as it says
+up to 16,384, a number that is none counts as one, and the root and the body of a page are never taken for hidden, since
+many pages hide them until a script has run. A table that only arranges a page is read cell by cell, as headings, lists,
+paragraphs and tables: one of a single column or row, and one whose cells hold a heading, a list, several paragraphs or
+a table of their own. A table with header cells before the first such cell is one whatever its cells hold, and so is one
+whose first 65 rows, or first 64 KiB, show nothing of the kind; what stands in a cell of it is told in one line. Tables
+inside each other are read so to a depth of 32. A dialog that is not open, and what stands for a frame, a film, a sound,
+a drawing or a list of suggestions, is left out. The words of a picture stand apart from the words beside it.
 
 What a Word or OpenDocument file hides by a named style is left out like what a run hides itself, and the nearest word
 counts. A section of a Word file begins a page as its own mark says. A sign set from the fonts Symbol and Wingdings, in
-a Word file or a rich text, is the letter it shows; one that has none, or stands in another font of signs, is the
-replacement character. The small reading above East Asian words (ruby) is left out. A table, a text box or the notes of
-a Word file may hold 524,288 parts at once (rows, cells, paragraphs, pictures and page breaks). Not read are drawings
-made by SmartArt and the headers and footers of a Word file.
+a Word file, a rich text, a web page or a mail, is the letter it shows; one that has none, or stands in another font of
+signs, is the replacement character. The small reading above East Asian words (ruby) is left out. A table, a text box or
+the notes of a Word file may hold 524,288 parts at once (rows, cells, paragraphs, pictures and page breaks). A field
+that only serves the condition of another field is no text. A part that a program put into a Word file whole (a web
+page, a saved page, a rich text) is a document of its own, like a picture, if its name says what it is. Not read are
+drawings made by SmartArt and the headers and footers of a Word file.
 
 The number a program puts before a heading or an entry of a list stands before its words: "7.3 Termination", "a) in
 summer". In a Word file it is counted as Word counts it: lists of one scheme count on, a level begins anew behind each

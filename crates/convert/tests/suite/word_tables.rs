@@ -166,3 +166,23 @@ fn word_unreadable_spans_are_refused() -> Tested<()> {
     );
     Ok(())
 }
+
+#[test]
+fn word_a_row_that_a_merged_title_covers_whole_keeps_its_place() -> Tested<()> {
+    let title = |merge: &str, text: &str| shaped(&format!("<w:gridSpan w:val=\"2\"/><w:vMerge{merge}/>"), text);
+    let rows = |covered: usize| {
+        let mut rows = vec![title(" w:val=\"restart\"", "Tides")];
+        rows.extend((0..covered).map(|_| title("", "")));
+        rows.extend([format!("{}{}", cell("Port"), cell("High")), String::new()]);
+        table(&rows)
+    };
+    for covered in [0, 1, 2] {
+        let tall = if covered == 0 { String::new() } else { format!(" rowspan=\"{}\"", covered + 1) };
+        let expected = format!(
+            "<table>\n<tr><td colspan=\"2\"{tall}>Tides</td></tr>\n{}<tr><td>Port</td><td>High</td></tr>\n</table>",
+            "<tr></tr>\n".repeat(covered)
+        );
+        assert_eq!(convert("plan.docx", word(&rows(covered))?)?, [placed(1, Kind::Table, &expected)], "{covered}");
+    }
+    Ok(())
+}

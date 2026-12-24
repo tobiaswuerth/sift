@@ -15,7 +15,13 @@ pub(crate) struct Illustrations {
 
 impl Illustrations {
     pub(crate) fn show(&mut self, path: &str) {
-        let named = within("", path).filter(|part| is_picture(part) && self.parts.len() < MOST_ILLUSTRATIONS);
+        if is_picture(path) {
+            self.enclose(path);
+        }
+    }
+
+    pub(crate) fn enclose(&mut self, path: &str) {
+        let named = within("", path).filter(|_| self.parts.len() < MOST_ILLUSTRATIONS);
         self.parts.extend(named.map(|part| part.to_ascii_lowercase()));
     }
 

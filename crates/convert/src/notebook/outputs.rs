@@ -11,6 +11,7 @@ use crate::blocks::lined;
 use crate::blocks::noted;
 use crate::html;
 use crate::layout::pieces;
+use crate::terminal::{last_written, uncoloured};
 
 const OUTPUT_CUT: &str = "[the output goes on: sift keeps the first 256 KiB of a cell's outputs]";
 const OUTPUT_UNREAD: &str = "an output of this cell cannot be read";
@@ -25,6 +26,8 @@ struct NotebookData {
     web: Option<NotebookShown>,
     #[serde(default, rename = "text/markdown", deserialize_with = "meant")]
     written: Option<NotebookShown>,
+    #[serde(default, rename = "text/latex", deserialize_with = "meant")]
+    formula: Option<NotebookShown>,
 }
 
 #[derive(Default)]
@@ -49,11 +52,20 @@ impl NotebookData {
         if tabled || (!web.pieces.is_empty() && !self.worded()) {
             return web;
         }
-        let written = self.written.as_ref().filter(|_| !self.worded());
-        written.map_or_else(FormedOutput::default, |written| FormedOutput {
-            pieces: pieces(&markdown(&written.0.text)),
-            cut: written.0.cut,
-        })
+        if self.worded() {
+            return FormedOutput::default();
+        }
+        let written = self
+            .written
+            .as_ref()
+            .map(|written| FormedOutput { pieces: pieces(&markdown(&written.0.text)), cut: written.0.cut });
+        let formula = || {
+            self.formula.as_ref().map(|formula| FormedOutput {
+                pieces: said(Kind::Paragraph, &formula.0.text).into_iter().collect(),
+                cut: formula.0.cut,
+            })
+        };
+        written.or_else(formula).unwrap_or_default()
     }
 }
 
@@ -98,6 +110,7 @@ impl NotebookOutputs {
         let shown = output.data.as_ref().and_then(|data| data.held.plain.as_ref());
         let printed = output.text.as_ref().or(shown);
         let text = printed.map_or_else(|| raised.join(": "), |printed| printed.0.text.clone());
+        let text = last_written(&uncoloured(&text));
         if text.trim().is_empty() {
             return;
         }

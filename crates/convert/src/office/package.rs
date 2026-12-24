@@ -64,7 +64,11 @@ impl Relations {
 
     pub(crate) fn picture(&self, element: &Tag) -> Option<&Rc<str>> {
         let mark = PICTURE_MARKS.iter().find(|mark| element.is(mark.space, mark.element))?;
-        match &self.relation(element.attribute(Namespace::Link, mark.reference)?)?.target {
+        self.held(element, mark.reference)
+    }
+
+    pub(crate) fn held(&self, element: &Tag, reference: &str) -> Option<&Rc<str>> {
+        match &self.relation(element.attribute(Namespace::Link, reference)?)?.target {
             RelationTarget::Inside(part) => Some(part),
             RelationTarget::Outside(_) => None,
         }

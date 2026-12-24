@@ -9,6 +9,48 @@ use crate::symbols::{TICKED, UNTICKED};
 
 const MOST_CHOICES: usize = 1 << 10;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FieldPart {
+    Instruction,
+    Answer,
+}
+
+pub(super) struct FieldTrail {
+    open: Vec<FieldPart>,
+    asking: usize,
+}
+
+impl FieldTrail {
+    pub(super) const fn new() -> Self {
+        Self { open: Vec::new(), asking: 0 }
+    }
+
+    pub(super) fn turn(&mut self, mark: &Tag) {
+        match mark.attribute(Namespace::Word, "fldCharType") {
+            Some("begin") => {
+                self.open.push(FieldPart::Instruction);
+                self.asking = self.asking.saturating_add(1);
+            }
+            Some("separate") => {
+                self.close();
+                self.open.push(FieldPart::Answer);
+            }
+            Some("end") => self.close(),
+            _ => {}
+        }
+    }
+
+    fn close(&mut self) {
+        if self.open.pop() == Some(FieldPart::Instruction) {
+            self.asking = self.asking.saturating_sub(1);
+        }
+    }
+
+    pub(super) fn conceals(&self) -> bool {
+        self.asking > usize::from(self.open.last() == Some(&FieldPart::Instruction))
+    }
+}
+
 pub(super) fn read_field<R: Read>(events: &mut Events<R>, element: &Tag) -> Result<Option<String>, ConvertFault> {
     if element.is(Namespace::Word, "checkBox") {
         return read_tick(events).map(|sign| Some(sign.to_string()));
