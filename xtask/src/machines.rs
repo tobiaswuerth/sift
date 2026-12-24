@@ -1,0 +1,81 @@
+const DRIVE_MARKS: [char; 2] = ['/', '\\'];
+const USERS: &str = "/Users/";
+const HOME: &str = "/home/";
+const MOUNTS: &[&str] = &["/mnt/", "/cygdrive/"];
+pub const TRACED: &str = "names a folder of a machine: write a relative path, a temporary folder or a made-up name \
+                          without a drive or a home, or list the file with its reason in xtask/src/machines.rs";
+pub const UNTRACED: &str = "is listed in xtask/src/machines.rs and names no folder of a machine: remove the entry";
+
+pub struct MadeUp {
+    pub file: &'static str,
+    pub reason: &'static str,
+}
+
+pub const MADE_UP: &[MadeUp] = &[
+    MadeUp { file: "crates/cli/src/graphics.rs", reason: "where Windows itself lies when the system does not say" },
+    MadeUp { file: "crates/serve/src/wire/tools.rs", reason: "the example answer an agent reads shows a whole path" },
+    MadeUp { file: "crates/serve/tests/golden/tools.txt", reason: "the same example, as the door gives it out" },
+    MadeUp { file: "xtask/tests/suite/bans.rs", reason: "made-up sources that a ban of whole paths refuses" },
+    MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
+    MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
+    MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
+    MadeUp { file: "xtask/tests/suite/plan.rs", reason: "a made-up git folder as Windows and Linux spell it" },
+    MadeUp { file: "xtask/tests/suite/steps.rs", reason: "a made-up folder as Windows and Linux spell it" },
+    MadeUp { file: "xtask/tests/suite/tools.rs", reason: "a made-up library that is not there" },
+];
+
+fn named(rest: &str) -> bool {
+    rest.trim_start_matches('.').starts_with(|first: char| first.is_alphanumeric() || first == '_')
+}
+
+fn lone(before: &str) -> bool {
+    !before.ends_with(char::is_alphanumeric)
+}
+
+fn drives(line: &str) -> bool {
+    line.match_indices(':').any(|(at, _)| {
+        let (before, rest) = line.split_at(at);
+        let folder = rest.trim_start_matches(':').trim_start_matches(DRIVE_MARKS);
+        let marked = rest.chars().nth(1).is_some_and(|mark| DRIVE_MARKS.contains(&mark));
+        let letter = before.strip_suffix(|letter: char| letter.is_ascii_alphabetic());
+        marked && named(folder) && letter.is_some_and(lone)
+    })
+}
+
+fn mounted(line: &str) -> bool {
+    MOUNTS.iter().any(|mount| {
+        line.match_indices(mount).any(|(at, _)| {
+            let rest = line.get(at.saturating_add(mount.len())..).unwrap_or_default();
+            let folder = rest.strip_prefix(|letter: char| letter.is_ascii_alphabetic());
+            folder.and_then(|behind| behind.strip_prefix('/')).is_some_and(named)
+        })
+    })
+}
+
+fn homes(line: &str) -> bool {
+    let behind = |mark: &str, at: usize| named(line.get(at.saturating_add(mark.len())..).unwrap_or_default());
+    line.match_indices(USERS).any(|(at, _)| behind(USERS, at))
+        || line.match_indices(HOME).any(|(at, _)| behind(HOME, at) && lone(line.split_at(at).0))
+}
+
+#[must_use]
+pub fn traced(text: &str) -> Vec<usize> {
+    (1_usize..)
+        .zip(text.lines())
+        .filter(|(_, line)| drives(line) || mounted(line) || homes(line))
+        .map(|(number, _)| number)
+        .collect()
+}
+
+fn listed(path: &str) -> bool {
+    MADE_UP.iter().any(|entry| entry.file == path)
+}
+
+#[must_use]
+pub fn traces(path: &str, bytes: &[u8]) -> Vec<String> {
+    let lines = std::str::from_utf8(bytes).map_or_else(|_binary| Vec::new(), traced);
+    if listed(path) {
+        return if lines.is_empty() { vec![format!("{path} {UNTRACED}")] } else { Vec::new() };
+    }
+    lines.into_iter().map(|number| format!("{path}:{number}: {TRACED}")).collect()
+}

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use tempfile::tempdir;
+use xtask::machines::TRACED;
 use xtask::private::{self, LISTED, MISSING, PUBLIC, UNVERSIONED};
 
 use crate::{Tested, put};
@@ -80,5 +81,19 @@ fn a_file_name_or_a_commit_message_that_holds_a_private_word_is_named() -> Teste
         [format!("the commit message holds private word 1 {LISTED}")]
     );
     assert_eq!(xtask::private::message_faults(root, "A plain message"), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_path_of_a_machine_is_named_by_its_line_in_the_tree_and_as_staged() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "docs/page.md", "plain\nD:/work/notes.md")?;
+    git(root, &["add", "docs"])?;
+    let expected = [format!("docs/page.md:2: {TRACED}")];
+    assert_eq!(private::faults(root), expected);
+    assert_eq!(xtask::staged::faults(root), expected);
     Ok(())
 }

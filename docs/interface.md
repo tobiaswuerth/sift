@@ -185,7 +185,7 @@ sift setup --check                    # the plan, with nothing changed and nothi
 ```
 
 ```json
-{"step":"home","folder":"/home/ada/.local/share/sift4","state":"kept"}
+{"step":"home","folder":"/srv/sift4","state":"kept"}
 {"step":"libraries","route":"cpu","bytes":7527448,"disk":22057854,"state":"brought"}
 {"step":"libraries","route":"rtx","bytes":104685415,"disk":264033328,"state":"brought"}
 {"step":"route","route":"rtx","state":"set"}

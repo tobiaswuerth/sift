@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::children::TURN_ABOVE;
+use crate::grounds::Grounds;
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
@@ -177,7 +178,7 @@ pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> 
     if input.read_to_string(&mut call).is_err() {
         call.clear();
     }
-    guard::refusal(root, &call).map_or(SUCCESS, |reason| {
+    guard::refusal(&Grounds::read(root, std::env::temp_dir()), &call).map_or(SUCCESS, |reason| {
         say(&reason);
         guard::BLOCKED
     })

@@ -2,11 +2,12 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::grounds::{Grounds, plain};
 use crate::seal::SEALED;
-use crate::sources::lexical;
+use crate::shell::outside;
 
 pub const GATE_FILE: &str = "a sub-agent does not change the gate's files: report what the gate should do differently, \
-                             and write files elsewhere by their full path";
+                             and keep files of your own in the scratch folder, by their full path";
 pub const RESERVED_COMMAND: &str =
     "a sub-agent does not commit, move branches, undo files or sign off proof: the reviewer does";
 pub const UNREAD: &str = "the guard cannot read this tool call, so it refuses it";
@@ -114,18 +115,6 @@ const BRANCH_READING: &[&str] = &["--list", "--show-current", "-a", "-v", "-vv",
 const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove"];
 const EDITORS: &[&str] = &["sed", "perl"];
 pub const WORKTREES: &str = ".claude/worktrees/";
-
-fn component(part: &str) -> &str {
-    if matches!(part, "." | "..") || (part.len() == 2 && part.ends_with(':')) {
-        return part;
-    }
-    part.split(':').next().unwrap_or(part).trim_end_matches(['.', ' '])
-}
-
-fn plain(path: &Path) -> String {
-    let written = lexical(path).to_string_lossy().replace('\\', "/").to_lowercase();
-    written.split('/').map(component).collect::<Vec<&str>>().join("/")
-}
 
 fn inside(inner: &str) -> Option<&'static str> {
     let worktree = inner.strip_prefix(WORKTREES).and_then(|rest| rest.split_once('/'));
@@ -294,19 +283,25 @@ fn shell_refusal(root: &Path, command: &str) -> Option<String> {
 }
 
 #[must_use]
-pub fn refusal(root: &Path, call: &str) -> Option<String> {
+pub fn refusal(grounds: &Grounds, call: &str) -> Option<String> {
     let Ok(call) = serde_json::from_str::<Value>(call) else { return Some(UNREAD.to_owned()) };
     call.get("agent_id").filter(|agent| !agent.is_null())?;
     let Some(tool) = call.get("tool_name").and_then(Value::as_str) else { return Some(UNREAD.to_owned()) };
     let input = call.get("tool_input")?;
-    if let Some(command) = input.get("command").and_then(Value::as_str)
-        && let Some(refused) = shell_refusal(root, command)
-    {
+    let command = input.get("command").and_then(Value::as_str).unwrap_or_default();
+    if let Some(refused) = grounds.trees.iter().find_map(|tree| shell_refusal(tree, command)) {
         return Some(refused);
+    }
+    let stand = call.get("cwd").and_then(Value::as_str);
+    if let Some(strayed) = outside(grounds, stand, command) {
+        return Some(grounds.told(&strayed));
     }
     if READERS.contains(&tool) {
         return None;
     }
-    let paths = PATHS.iter().filter_map(|key| input.get(key).and_then(Value::as_str));
-    paths.into_iter().find_map(|path| gated(root, path).map(|top| format!("{path}: {top}: {GATE_FILE}")))
+    PATHS.iter().filter_map(|key| input.get(key).and_then(Value::as_str)).find_map(|path| {
+        let held = grounds.trees.iter().find_map(|tree| gated(tree, path));
+        let gate = held.map(|top| format!("{path}: {top}: {GATE_FILE}"));
+        gate.or_else(|| (!grounds.hold(stand, path)).then(|| grounds.told(path)))
+    })
 }
