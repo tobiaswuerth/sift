@@ -97,20 +97,15 @@ impl Ceilings {
 struct Picking<'a> {
     wanted: &'a [Wanted],
     barred: &'a RowSet,
-    most: usize,
     late: &'a mut dyn FnMut() -> bool,
-    seeking: Option<&'a Seeking<'a>>,
+    seeking: &'a Seeking<'a>,
 }
 
 impl Picking<'_> {
-    fn sound(&self, list: &List, head: &RangeHead, shown: Option<u8>) -> Result<(), Failure> {
-        self.seeking.map_or(Ok(()), |_| list.sound(head, shown))
-    }
-
     fn hits<'l>(&self, list: &'l List, head: &RangeHead) -> Result<Cow<'l, [u8]>, Failure> {
         let kept = || Cow::Borrowed(list.bytes.get(head.span.clone()).unwrap_or_default());
-        let read = self.seeking.map(|seeking| list.stretch(seeking.io, &head.span, seeking.survey)).transpose()?;
-        Ok(read.flatten().map_or_else(kept, Cow::Owned))
+        let read = list.stretch(self.seeking.io, &head.span, self.seeking.survey)?;
+        Ok(read.map_or_else(kept, Cow::Owned))
     }
 }
 
@@ -149,9 +144,7 @@ impl Scoring {
             }
             (*sum, *seen) = (0.0, false);
         }
-        if let Some(seeking) = picking.seeking {
-            seeking.survey.note_score(self.counted);
-        }
+        picking.seeking.survey.note_score(self.counted);
         self.counted = 0;
     }
 }
@@ -200,11 +193,6 @@ impl<'a> Followed<'a> {
     }
 }
 
-pub fn best(wanted: &[Wanted], barred: &RowSet, most: usize, late: &mut dyn FnMut() -> bool) -> Best {
-    let mut picking = Picking { wanted, barred, most, late, seeking: None };
-    best_core(&mut picking).unwrap_or(Best { found: Vec::new(), whole: false })
-}
-
 pub fn best_read(
     seeking: &Seeking<'_>,
     wanted: &[Wanted],
@@ -212,18 +200,11 @@ pub fn best_read(
     most: usize,
     late: &mut dyn FnMut() -> bool,
 ) -> Result<Best, Failure> {
-    let mut picking = Picking { wanted, barred, most, late, seeking: Some(seeking) };
-    best_core(&mut picking)
-}
-
-fn best_core(picking: &mut Picking<'_>) -> Result<Best, Failure> {
-    let limit = picking.barred.rows().div_ceil(RANGE);
-    let mut bounds = bounds_of(picking.wanted, limit);
-    if let Some(seeking) = picking.seeking {
-        seeking.survey.add_ranges(bounds.reached);
-    }
-    let mut top = Top { held: BinaryHeap::new(), most: picking.most };
-    let whole = picking.most == 0 || timely(picked(picking, &mut bounds, &mut top))?;
+    let mut picking = Picking { wanted, barred, late, seeking };
+    let mut bounds = bounds_of(wanted, barred.rows().div_ceil(RANGE));
+    seeking.survey.add_ranges(bounds.reached);
+    let mut top = Top { held: BinaryHeap::new(), most };
+    let whole = most == 0 || timely(picked(&mut picking, &mut bounds, &mut top))?;
     let ranked = top.held.into_sorted_vec().into_iter();
     Ok(Best { found: ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect(), whole })
 }
@@ -284,7 +265,7 @@ fn seed(
             let place = term.list.heads.partition_point(|head| head.range < range);
             let Some(head) = term.list.heads.get(place).filter(|head| head.range == range) else { continue };
             let hits = picking.hits(&term.list, head)?;
-            picking.sound(&term.list, head, scoring.add(&hits, term.rarity))?;
+            term.list.sound(head, scoring.add(&hits, term.rarity))?;
         }
         scoring.settle(range, picking, top);
         bounds.scored.insert(range);
@@ -317,13 +298,11 @@ fn follow(
     scoring: &mut Scoring,
 ) -> Result<(), Failure> {
     let Some(head) = term.head(range) else { return Ok(()) };
-    if term.within(&head.span).is_none()
-        && let Some(seeking) = picking.seeking
-    {
+    if term.within(&head.span).is_none() {
         let stretch = term.stretch(wanted);
-        let read = term.list.stretch(seeking.io, &stretch, seeking.survey)?;
+        let read = term.list.stretch(picking.seeking.io, &stretch, picking.seeking.survey)?;
         (term.held, term.from) = (Cow::Owned(read.unwrap_or_default()), stretch.start);
     }
     let shown = scoring.add(term.within(&head.span).unwrap_or_default(), term.rarity);
-    picking.sound(term.list, head, shown)
+    term.list.sound(head, shown)
 }

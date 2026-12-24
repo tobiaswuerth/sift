@@ -573,11 +573,13 @@ b235ed52eca81410f87980aeae92aa07 tests/suite/scopes.rs::places
 23a183d48e2eac1ba218b36e041f5b2e tests/suite/scopes.rs::reading_names_the_collection_and_refuses_what_it_cannot_place
 021a87ea12baa5cc1b681d22f05bdfe9 tests/suite/scopes.rs::scope
 b73d5f0d50feb8f4eca9d11a20bdbd50 tests/suite/scopes.rs::searching_no_collection_is_refused
-7c526aec394b1efe09d965174df1811a tests/suite/second_tries.rs::Between::now
+3049d30f993631307eecb55991e18249 tests/suite/second_tries.rs::Between::meet
+942e9030561b352318c8073701fa9b35 tests/suite/second_tries.rs::Between::new
+c205ed08f23c90c361cff224016fd011 tests/suite/second_tries.rs::Between::now
 b3d1f54e01e1d19913ac42a0ea2454e5 tests/suite/second_tries.rs::Between::rest
 011007e90c1d773da6991522bbd82f81 tests/suite/second_tries.rs::Herd::asked
 7a0500d1c35fb085ef7163e563e2baaa tests/suite/second_tries.rs::Herd::segment
-52019fdf4830b0a7ede56b4720f82736 tests/suite/second_tries.rs::Herd::struck
+7418ceada1cdb77766716b40023915ad tests/suite/second_tries.rs::Herd::struck
 175997bf7b7eb023e72a2811d1dfdbb8 tests/suite/second_tries.rs::Tried::before_the_next
 9538dd1858992cf6a17e548f67ded81c tests/suite/second_tries.rs::Tried::damage
 96e025762e265e3d2026176b56c25754 tests/suite/second_tries.rs::Tried::hurry_the_next
@@ -587,7 +589,7 @@ b3d1f54e01e1d19913ac42a0ea2454e5 tests/suite/second_tries.rs::Between::rest
 129d5e156ee6bdea1f727ab71ed18f8a tests/suite/second_tries.rs::a_second_try_that_met_new_damage_is_not_what_a_hurried_third_is_measured_by
 9155397a48264ee92cc2f4f011a7e016 tests/suite/second_tries.rs::a_text_the_first_try_showed_is_not_lost_to_a_hurried_second_that_never_reached_it
 e2c28553b767d344a40b304a26724fb4 tests/suite/second_tries.rs::herd
-b64c360821e4005e65a82dc18eb7798d tests/suite/second_tries.rs::renewed_between
+d0247977ace27cb3a542225637f392f7 tests/suite/second_tries.rs::renewed_between
 f5cd7e17b0e74b25167e638ebfa41520 tests/suite/second_tries.rs::texts
 aea0b09d58148c2dc74be4625d721993 tests/suite/second_tries.rs::that_more_was_found_than_fits_is_not_lost_to_a_hurried_second_try
 64c02d140fe8c5c2e0c025560e58b06d tests/suite/second_tries.rs::zebras

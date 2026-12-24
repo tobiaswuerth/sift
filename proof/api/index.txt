@@ -11,7 +11,6 @@ crate::best::Seeking.survey field & 'a Survey
 crate::best::Wanted struct
 crate::best::Wanted.list field List
 crate::best::Wanted.rarity field f64
-crate::best::best fn best (wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool) -> Best
 crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool ,) -> Result < Best , Failure >
 crate::blanks mod
 crate::blanks::blank fn blank (bytes : & [u8]) -> bool
@@ -64,13 +63,12 @@ crate::collection::Filing::sweep fn sweep (& self) -> Result < () , Failure >
 crate::collection::Filing::writing fn writing (& self) -> Writing
 crate::collection::MOST_LOSSES const u32
 crate::collection::Turn struct < 'a >
-crate::collection::Turn::forsake fn forsake (& self , failure : & Failure , deadline : Deadline) -> bool
 crate::collection::Turn::losses fn losses (& self) -> u64
 crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> Result < Arc < Snapshot > , Failure >
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Writing struct
+crate::collection::forsaken fn forsaken (collection : & Collection , failure : & Failure , deadline : Deadline) -> bool
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
-crate::collection::turn_within fn turn_within (collection : & Collection , deadline : Deadline) -> Option < Turn < '_ > >
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32
 crate::columns::ColumnKind enum {Number, Date, Text}

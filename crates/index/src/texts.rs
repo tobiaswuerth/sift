@@ -123,7 +123,7 @@ impl Texts {
     }
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
-        let Some(content) = self.content(io, content)? else { return Ok(Vec::new()) };
+        let content = self.content(io, content)?.ok_or_else(|| self.container.damaged())?;
         let (wanted, mut lines) = (first.max(1)..=last.min(content.lines), Vec::new());
         if !wanted.is_empty() {
             self.framed.reader(io, &content).read(wanted, &mut |_, line| {

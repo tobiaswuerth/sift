@@ -72,7 +72,7 @@ pub fn watched(
 }
 
 pub(crate) fn forsaken(collection: &Collection, lost: &Failure) -> bool {
-    collection.turn().forsake(lost, Deadline::within(collection.clock(), PROOF))
+    sift_index::collection::forsaken(collection, lost, Deadline::within(collection.clock(), PROOF))
 }
 
 fn attempted(errand: &Errand<'_>) -> Finish {
@@ -92,8 +92,9 @@ fn attempted(errand: &Errand<'_>) -> Finish {
     gained.told.gather(locked(&pass.naming).told());
     let meaning = failed.as_ref().map(ToString::to_string);
     let unread = if let Some(Stopped::Store(failure)) = failed { Some(failure) } else { None };
+    let mut met = ended.as_ref().err().cloned().into_iter().chain(unread);
     Finish {
-        lost: ended.as_ref().err().cloned().or(unread),
+        lost: met.find(|failure| failure.unusable().is_some()),
         ended: ended.map(|report| Report {
             encoded: gained.encoded,
             restarts: gained.restarts,

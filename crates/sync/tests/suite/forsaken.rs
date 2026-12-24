@@ -3,9 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
+use sift_index::collection::forsaken;
 use sift_index::scan::covered;
 use sift_store::failure::Failure;
-use sift_store::manifest::vector_name;
+use sift_store::files::Files;
+use sift_store::manifest::{text_name, vector_name};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
@@ -37,7 +39,7 @@ fn last_file(kit: &Kit) -> Option<PathBuf> {
 fn lose(kit: &Kit, file: Option<PathBuf>) {
     let lost = file.is_some_and(|file| {
         kit.files.faults.damage(&file, 30);
-        kit.collection.turn().forsake(&Failure::Damaged(file), kit.collection.working().deadline)
+        forsaken(&kit.collection, &Failure::Damaged(file), kit.collection.working().deadline)
     });
     assert!(lost);
 }
@@ -126,6 +128,24 @@ fn a_sync_whose_folder_cannot_be_listed_leaves_no_passage_out() -> Tested {
     kit.tree.refuse(&[]);
     let report = synced(&kit)?;
     assert_eq!((report.meaning, report.numberless, blank_rows(&kit)?), (None, 1, 1));
+    Ok(())
+}
+
+#[test]
+fn a_file_the_encoding_finds_lost_is_given_up_though_the_sync_fails_for_another_reason_too() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 3);
+    kit.sync()?;
+    let segment = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
+    let text = kit.collection.folder().join(text_name(segment));
+    kit.files.remove(&text)?;
+    kit.tree.refuse(&[""]);
+    let refused = synced(&kit).err().map(|failure| failure.to_string());
+    assert!(refused.as_ref().is_some_and(|said| said.contains("could not be listed")), "{refused:?}");
+    assert_eq!(kit.collection.snapshot().damaged(), [Failure::Missing(text)]);
+    kit.tree.refuse(&[]);
+    let report = synced(&kit)?;
+    assert_eq!((report.meaning, vectors(&kit), rows(&kit)), (None, 3, 3));
     Ok(())
 }
 
