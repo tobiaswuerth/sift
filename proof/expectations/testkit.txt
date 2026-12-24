@@ -222,14 +222,15 @@ cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 1df14542ac326f1273aac073eb4d1c2a src/programs.rs::Companion::located
 971e38fba83c6d65d3ac17d129490ca3 src/programs.rs::Unbuilt::fmt
 1429a1fb6c6b38dd2c111160a5d13593 src/ranker.rs::FakeRanker::asked
+80a0acf2b10db8d854310acb19e73a3d src/ranker.rs::FakeRanker::faulty
 c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
 4f2c0a0c41877c788622d9abeb759974 src/ranker.rs::FakeRanker::model
 7ab1c113fbc91dd05da8b9cda14fb646 src/ranker.rs::FakeRanker::new
 22ad04f8620b3a61c5f663224b50141f src/ranker.rs::FakeRanker::pair
-df70e47e6d92c6cbab0df7ef60425db5 src/ranker.rs::FakeRanker::rank
+d91ab51aaa029976caa0acc02027d3f9 src/ranker.rs::FakeRanker::rank
 8fe2530fd90dec459c34a58c858c1c08 src/ranker.rs::FakeRanker::ranked
 c513aab9e220ba56672fd61719e732ff src/ranker.rs::FakeRanker::urged
-7459574dc14f6033ba137927fc7b4c43 src/ranker.rs::FakeRanker::with
+49160881fdb582cb6a3347069c8651b8 src/ranker.rs::FakeRanker::with
 ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
 8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
 eccec684ffdc68325384eab0e488bfad src/reader.rs::Desk::answer

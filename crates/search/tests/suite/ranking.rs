@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
+use sift_encode::WorkerFault;
 use sift_encode::{Encoder, Ranker, Urgency};
 use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
 use sift_search::search;
@@ -117,15 +118,31 @@ fn a_ranker_that_fails_leaves_the_fused_order_and_says_so() -> Tested {
         FakeRanker::with(
             "rank",
             Taste {
-                refused: Some("the ranking model was told to fail".to_owned()),
+                refused: Some("the ranking model\nwas told to fail".to_owned()),
                 liked: Some("gamma".to_owned()),
                 ..Taste::default()
             },
         ),
     )?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(answer.partial.as_deref(), Some(UNRANKED));
+    let refused = "the hits were not ranked by the model, as it refused them (the ranking model was told to fail)";
+    assert_eq!(answer.partial.as_deref(), Some(refused));
     assert_eq!((fake.asked().len(), fake.ranked()), (3, 0));
+    Ok(())
+}
+
+#[test]
+fn a_ranker_that_is_gone_or_has_no_room_is_told_apart() -> Tested {
+    let kit = store(&trio())?;
+    let crowded = "the hits were not ranked by the model, as it is full of other calls: search again";
+    let gone = WorkerFault::Ended("the worker is gone".to_owned());
+    for (fault, told) in [(gone, UNRANKED), (WorkerFault::Crowded, crowded)] {
+        let (_, answer) = with(&kit, FakeRanker::new("rank").faulty(fault))?;
+        assert_eq!(
+            (places(&answer), answer.partial.as_deref()),
+            (["a", "b", "c"].map(str::to_owned).to_vec(), Some(told))
+        );
+    }
     Ok(())
 }
 

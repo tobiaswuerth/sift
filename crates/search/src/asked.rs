@@ -13,7 +13,7 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::Scope;
+use crate::answer::{Reasons, Scope};
 use crate::lack::lack;
 
 const UNSYNCED: &str = "holds nothing yet: sync fills it";
@@ -75,6 +75,7 @@ pub(crate) fn halfway(clock: &dyn Clock, deadline: Deadline) -> Deadline {
 pub(crate) struct AskedWithin {
     pub(crate) deadline: Deadline,
     pub(crate) phrase_checks: u32,
+    pub(crate) reasons: Reasons,
 }
 
 pub(crate) struct Asked<'a> {
@@ -85,6 +86,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) filter: Option<Arc<Filter>>,
     pub(crate) survey: Arc<Survey>,
     pub(crate) phrase_checks: u32,
+    pub(crate) reasons: Reasons,
     pub(crate) lacking: bool,
     wounds: Mutex<Vec<Failure>>,
     unread: Mutex<BTreeSet<u32>>,
@@ -107,6 +109,7 @@ impl<'a> Asked<'a> {
             clock,
             deadline: within.deadline,
             phrase_checks: within.phrase_checks,
+            reasons: within.reasons,
             filter: filter.map(Arc::new),
             survey: Arc::default(),
             wounds: Mutex::default(),
