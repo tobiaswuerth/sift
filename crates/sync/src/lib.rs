@@ -27,6 +27,7 @@ mod noting;
 mod run;
 mod standing;
 mod paging;
+mod healing;
 mod publish;
 mod seal;
 mod folding;

@@ -83,7 +83,7 @@ impl<'a> TextWriter<'a> {
     fn write(&mut self, part: TextPart<'_>) -> Result<(), Failure> {
         let TextPart { hash, lines, text, marks, fields } = part;
         let mut start_frame = self.frames;
-        let mut start_offset = thin(self.open.len());
+        let mut start_offset = thin(self.next_line());
         let held = text.split('\n').take(at(lines));
         for (number, line) in (1..).zip(held) {
             let offset = self.place(number, line)?;
@@ -98,12 +98,15 @@ impl<'a> TextWriter<'a> {
         self.fields.append(fields)
     }
 
+    const fn next_line(&self) -> usize {
+        if self.filled { self.open.len().saturating_add(1) } else { 0 }
+    }
+
     fn place(&mut self, number: u32, line: &str) -> Result<u32, Failure> {
-        let room = if self.filled { line.len().saturating_add(1) } else { line.len() };
-        if self.filled && self.open.len().saturating_add(room) > FRAME_TARGET {
+        if self.filled && self.next_line().saturating_add(line.len()) > FRAME_TARGET {
             self.flush()?;
         }
-        let offset = if self.filled { self.open.len().saturating_add(1) } else { 0 };
+        let offset = self.next_line();
         if self.filled {
             self.open.push(b'\n');
         } else {

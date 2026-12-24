@@ -109,7 +109,7 @@ pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> O
     let Mishap { reason, trial, passing } = mishap;
     if passing && standing(run, &path) {
         run.keep_under(&inside(&path));
-        run.fail(path, format!("{reason}{STAYS}"));
+        run.fail(path, format!("{reason}{}", stays(run)));
         return None;
     }
     run.fail(path.clone(), reason.clone());
@@ -117,9 +117,13 @@ pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> O
     Some(Entry { path, state: State::Failed { size, changed, reason, trial } })
 }
 
+fn stays(run: &Run) -> &'static str {
+    if run.before.manifest().lacking { "" } else { STAYS }
+}
+
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {
     run.keep_under(&inside(&path));
-    let stays = if standing(run, &path) { STAYS } else { "" };
+    let stays = if standing(run, &path) { stays(run) } else { "" };
     run.fail(path, format!("{reason}{stays}"));
 }
 

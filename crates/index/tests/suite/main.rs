@@ -15,6 +15,7 @@ mod hostile;
 mod joining;
 mod lexicon;
 mod lookups;
+mod lineless;
 mod listing;
 mod merging;
 mod opening;
