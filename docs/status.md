@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 67,072 lines in eighteen crates, 5,066 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 67,090 lines in eighteen crates, 5,067 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -92,7 +92,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | the check at half the limit is in and the slow tests of eight crates are shortened; under several worktrees it still refuses sound bars; its fall to a third waits for the owner |
+| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | the slow tests of eight crates are shortened; by the owner's word of 2026-12-24 a slow test is said and fails nothing, and its list is read at a release; a limit against hangs that follows the machine's speed is owed |
 | [#599](../../../issues/599) | 🧪 | Whole crates read before their mutation run: what must be mended first | search read six times and by a panel of five, mended and landed; the panel's findings in infer are being mended; index and sync are with the search lane, six crates with the hardening lane, core in its first read |
 
 ### Without a milestone

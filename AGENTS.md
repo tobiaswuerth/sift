@@ -391,4 +391,21 @@ By the owner unless marked otherwise.
   Readers also follow flows across crates. Every finding is listed and the reviewer judges; what the reads find is
   one issue with a list a crate (#599). Measurements stay as small as decides the question: the ten million are
   not embedded anew for a change of code.
+- 2026-12-24: after a second screen the embedding model and the ranking model stay as chosen. Three reading
+  candidates go on to the speed run on the GPU: a small pipeline for every page, and two readers for tables,
+  charts, figures and hard pages; `docs/evidence.md` names them (#221).
+- 2026-12-24: a test of function has a time limit for safety only. A slow test is said by the bar and fails
+  nothing, and the list of slow tests is read at a release; the limit against hangs is to follow the machine's
+  speed, so that tests pass on other hardware and beside other work (#538).
+- 2026-12-24: where the models run is the first question of the setup: this machine's GPU, its processor, or a
+  worker on another machine. `sift-model` keeps its command `fetch`, so that a person can set sift up anew later
+  (#280, #562).
+- 2026-12-24: the fusion's rule stays as it is: where 200 or more passages match the words with one score, the
+  words give them no edge over a passage that meaning alone found. A table of a web page stays a table where it
+  has header cells; one whose cells hold headings, lists or several paragraphs, or that has one column, gives
+  blocks.
+- 2026-12-24: the local settings of the main checkout run the guard from the sealed copy in the git folder. Two
+  lanes go on beside the lead, which writes more of the code itself.
+- 2026-12-24, by the reviewer: a change of how words are cut or folded raises the index's rules number, so that
+  the next sync derives every part anew, and not the store's format.
 - Not checked at the moment: macOS; will be added later to GitHub CI.
