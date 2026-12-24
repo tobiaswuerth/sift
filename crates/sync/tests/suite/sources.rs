@@ -78,6 +78,53 @@ fn a_utf16_file_is_decoded_by_its_mark_and_other_bytes_fail_as_not_text() -> Tes
     Ok(())
 }
 
+#[test]
+fn records_written_in_utf16_are_read_as_those_in_utf8() -> Tested {
+    let root = tempfile::tempdir()?;
+    let padding = " ".repeat(1 << 20);
+    let rows = |key: &str| {
+        let row = |number: usize| format!("{{\"id\": \"{key}{number}\",{padding}\"text\": \"granite \u{e4} {key}\"}}");
+        format!("{}\r\n{}\r\n", row(1), row(2))
+    };
+    let broken = utf16_le("{\"id\": \"x\", \"text\": \"granite\"}\n");
+    fs::write(root.path().join("le.jsonl"), utf16_le(&rows("le")))?;
+    fs::write(root.path().join("be.ndjson"), utf16_be(&rows("be")))?;
+    fs::write(root.path().join("broken.jsonl"), broken.split_last().ok_or("a byte")?.1)?;
+    let kit = Kit::new()?;
+    let source = Arc::new(Folder::new(root.path().to_owned()));
+    let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
+    let reason = "begins as a text in UTF-16 and is none: save it as UTF-8";
+    assert_eq!(report.failed, [Skipped { path: "broken.jsonl".to_owned(), reason: reason.to_owned() }]);
+    assert_eq!((report.added, report.failures), (4, 1));
+    let mut found = kit.found("granite")?;
+    found.sort();
+    assert_eq!(
+        found,
+        ["kit/be.ndjson#be1:1-1", "kit/be.ndjson#be2:1-1", "kit/le.jsonl#le1:1-1", "kit/le.jsonl#le2:1-1"]
+    );
+    assert_eq!(kit.read("kit/le.jsonl#le2:1-1", 4_000)?.text, "granite \u{e4} le");
+    Ok(())
+}
+
+#[test]
+fn a_broken_line_that_begins_as_utf16_does_costs_no_other_record_of_its_file() -> Tested {
+    let root = tempfile::tempdir()?;
+    let padding = " ".repeat((1 << 20) - 100);
+    let (first, last) = (format!(r#"{{"id": "a",{padding}"text": "granite"}}"#), r#"{"id": "c", "text": "granite"}"#);
+    let broken = [b"\xFF\xFE".as_slice(), "x".repeat(200).as_bytes()].concat();
+    let lines = [first.as_bytes(), &broken, last.as_bytes()];
+    fs::write(root.path().join("rows.jsonl"), lines.join(b"\n".as_slice()))?;
+    let kit = Kit::new()?;
+    let source = Arc::new(Folder::new(root.path().to_owned()));
+    let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
+    let reason = "line 2 is not JSON: expected value at line 1 column 1";
+    assert_eq!(report.failed, [Skipped { path: "rows.jsonl".to_owned(), reason: reason.to_owned() }]);
+    let mut found = kit.found("granite")?;
+    found.sort();
+    assert_eq!(found, ["kit/rows.jsonl#a:1-1", "kit/rows.jsonl#c:1-1"]);
+    Ok(())
+}
+
 fn utf16_le(text: &str) -> Vec<u8> {
     let mut bytes = vec![0xFF, 0xFE];
     bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
