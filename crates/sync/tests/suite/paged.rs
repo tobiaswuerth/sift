@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use sift_core::fields::{FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT};
 use sift_core::hash::ContentHash;
+use sift_core::num::wide;
 use sift_core::page::{PageEnd, PageToRead, ReadingCause};
+use sift_core::wire::Writer;
+use sift_index::frames::squeezed;
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
 use sift_store::files::Files;
@@ -93,6 +96,7 @@ const REPORT: PageTotals = PageTotals {
     read: 0,
     cut: 0,
     refused: 0,
+    to_place: PageSum { documents: 0, pages: 0 },
 };
 
 const fn span(first: u32, last: u32) -> PageSpan {
@@ -101,6 +105,13 @@ const fn span(first: u32, last: u32) -> PageSpan {
 
 pub(crate) fn row(kit: &Kit, path: &str) -> Tested<PagedDocument> {
     Ok(paged(kit)?.remove(path).ok_or("a row of pages")?)
+}
+
+pub(crate) fn packed(text: &str) -> Tested<Vec<u8>> {
+    let mut writer = Writer::default();
+    writer.number(wide(text.len()));
+    writer.raw(&squeezed(text.as_bytes())?);
+    Ok(writer.finish())
 }
 
 pub(crate) fn add_layer(kit: &Kit, rows: &PageRows) -> Tested {
@@ -115,7 +126,7 @@ pub(crate) fn add_layer(kit: &Kit, rows: &PageRows) -> Tested {
 fn read_on(kit: &Kit, path: &str, pages: &[(u32, PageEnd)]) -> Tested {
     let (document, mut rows) = (row(kit, path)?, PageRows::default());
     for (page, end) in pages {
-        rows.keep(page_read(document.content, *page, *end), b"the text that was read");
+        rows.keep(page_read(document.content, *page, *end), &packed("the text that was read")?);
     }
     add_layer(kit, &rows)
 }

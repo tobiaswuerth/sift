@@ -1,14 +1,13 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::Deadline;
-use sift_encode::{Encoder, Running};
+use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
-use sift_sched::pool::{Alongside, Pool, alongside};
+use sift_sched::pool::{Alongside, alongside};
 use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
@@ -26,9 +25,9 @@ use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::home::Home;
-use crate::jobs::{Jobs, Order};
-use crate::lending::Lender;
+use crate::jobs::Jobs;
 use crate::model::{Anew, ModelSlot, proven};
+use crate::orders::Orders;
 use crate::pages::{NAMING_SPAN, Naming, PagesFound, ReaderChosen, pages_by_model, pages_found};
 use crate::reading::Readings;
 use crate::reply::{
@@ -52,14 +51,13 @@ const NO_SYNC: &str = "this token may search and read its collections but may no
 pub(crate) struct Handling<'a> {
     pub(crate) home: &'a Home,
     pub(crate) deadline: Duration,
-    pub(crate) pool: &'a Arc<Pool>,
+    pub(crate) orders: &'a Orders,
     pub(crate) jobs: &'a Arc<Jobs>,
     pub(crate) readings: &'a Arc<Readings>,
     pub(crate) halt: &'a Halt,
     pub(crate) far: &'a dyn Far,
     pub(crate) calendar: &'a Calendar,
     pub(crate) setup: Arc<Setup>,
-    pub(crate) live: &'a Arc<Mutex<Arc<Setup>>>,
 }
 
 impl Handling<'_> {
@@ -91,8 +89,9 @@ impl Handling<'_> {
             })
             .collect();
         let asking = if distant.is_empty() { search } else { search_beside };
-        let Alongside { jobs: called, main: local } =
-            alongside(calls, || (!scopes.is_empty()).then(|| asking(self.pool, &scopes, &request, deadline, &learned)));
+        let Alongside { jobs: called, main: local } = alongside(calls, || {
+            (!scopes.is_empty()).then(|| asking(&self.orders.pool, &scopes, &request, deadline, &learned))
+        });
         let mut answers = Vec::new();
         if let Some(local) = local {
             answers.push(local?);
@@ -172,22 +171,8 @@ impl Handling<'_> {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
-        let converter = self.setup.converter();
         self.setup.models.tend(Tending::Renewing(Anew::Failed));
-        let lender = |name: &str| {
-            let (live, name) = (Arc::clone(self.live), name.to_owned());
-            let lender: Lender<dyn Encoder> = Arc::new(move || locked(&live).lending(&name));
-            lender
-        };
-        let order = |scope: &Scope| Order {
-            name: scope.name.clone(),
-            collection: Arc::clone(&scope.collection),
-            folder: self.setup.folder(&scope.name),
-            dimensions: self.setup.config.dimensions.get(&scope.name).copied(),
-            pool: Arc::clone(self.pool),
-            encoders: self.setup.models.encoders.as_ref().map(|_| lender(&scope.name)),
-            converter: Arc::clone(&converter),
-        };
+        let order = |scope: &Scope| self.orders.order(&self.setup, &scope.name, &scope.collection);
         let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
         let far = self.far;
         let calls: Vec<_> = distant

@@ -4,6 +4,7 @@ use std::path::Path;
 use sift_core::hash::ContentHash;
 use sift_core::page::{PageEnd, PageTask};
 use sift_core::time::Deadline;
+use sift_core::wire::Damaged;
 use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -40,6 +41,10 @@ pub fn page_read(content: ContentHash, page: u32, end: PageEnd) -> PageRecord {
     let by = ReadBy { model: ContentHash::of(b"reader"), longest: 1540, task: PageTask::Page };
     let picture = ContentHash::of(&page.to_le_bytes());
     PageRecord { key: PageKey { content, page, part: 0 }, by, outcome: PageOutcome::Read { picture, end } }
+}
+
+pub fn unopened(packed: &[u8]) -> Result<Vec<u8>, Damaged> {
+    Ok(packed.to_vec())
 }
 
 pub fn page_writer<'a>(

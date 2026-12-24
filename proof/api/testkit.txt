@@ -206,6 +206,7 @@ crate::pages::page_layer fn page_layer (files : & dyn Files , folder : & Path , 
 crate::pages::page_read fn page_read (content : ContentHash , page : u32 , end : PageEnd) -> PageRecord
 crate::pages::page_writer fn page_writer < 'a > (files : & 'a dyn Files , folder : & Path , id : u64 , deadline : Deadline ,) -> Result < PageLayerWriter < 'a > , Failure >
 crate::pages::put_pages fn put_pages (files : & dyn Files , folder : & Path , id : u64 , rows : & PageRows , deadline : Deadline ,) -> Result < Layered , Failure >
+crate::pages::unopened fn unopened (packed : & [u8]) -> Result < Vec < u8 > , Damaged >
 crate::papers mod
 crate::papers::Papers struct
 crate::papers::Papers.certificate field String

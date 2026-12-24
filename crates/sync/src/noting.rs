@@ -17,6 +17,13 @@ pub(crate) struct NotedPages {
     pub(crate) to_read: Vec<PageToRead>,
 }
 
+pub(crate) struct Noting<'a> {
+    pub(crate) fields: &'a [FieldValue],
+    pub(crate) to_read: Vec<PageToRead>,
+    pub(crate) placed: u64,
+    pub(crate) kind: Option<&'a ConverterKind>,
+}
+
 #[derive(Default)]
 pub(crate) struct PageNotes {
     held: Mutex<HashMap<ContentHash, NotedPages>>,
@@ -34,14 +41,10 @@ fn paged(content: ContentHash, fields: &[FieldValue], kind: Option<&ConverterKin
 }
 
 impl PageNotes {
-    pub(crate) fn note(
-        &self,
-        content: ContentHash,
-        fields: &[FieldValue],
-        to_read: Vec<PageToRead>,
-        kind: Option<&ConverterKind>,
-    ) {
+    pub(crate) fn note(&self, content: ContentHash, noting: Noting<'_>) {
+        let Noting { fields, to_read, placed, kind } = noting;
         if let Some(document) = paged(content, fields, kind) {
+            let document = PagedDocument { placed, ..document };
             locked(&self.held).insert(content, NotedPages { document, to_read });
         }
     }

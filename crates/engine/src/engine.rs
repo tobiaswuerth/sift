@@ -20,6 +20,7 @@ use crate::handle::Handling;
 use crate::home::{Home, standing};
 use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
+use crate::orders::Orders;
 use crate::reading::Readings;
 use crate::reply::{Reply, STOPPED_SYNC};
 use crate::setup::Setup;
@@ -51,11 +52,10 @@ pub struct Engine {
     home: Home,
     halt: Halt,
     options: Options,
-    pool: Arc<Pool>,
+    orders: Arc<Orders>,
     jobs: Arc<Jobs>,
     readings: Arc<Readings>,
     far: Arc<dyn Far>,
-    setup: Arc<Mutex<Arc<Setup>>>,
     usage: Mutex<Usage>,
     _lock: Lock,
 }
@@ -71,10 +71,10 @@ impl Engine {
         let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let (clock, starter) = (Arc::clone(&home.clock), Arc::clone(&options.starter));
-        let readings = Arc::new(Readings::new(Arc::clone(&jobs), Arc::clone(&setup), clock, starter));
+        let orders = Arc::new(Orders { live: setup, pool: Arc::new(pool) });
+        let readings = Arc::new(Readings::new(Arc::clone(&jobs), Arc::clone(&orders), clock, starter));
         let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
-        let (halt, pool) = (Halt::default(), Arc::new(pool));
-        Ok(Self { home, halt, options, pool, jobs, readings, far, setup, usage, _lock: lock })
+        Ok(Self { home, halt: Halt::default(), options, orders, jobs, readings, far, usage, _lock: lock })
     }
 
     #[must_use]
@@ -96,7 +96,7 @@ impl Engine {
     }
 
     pub fn rest(&self) {
-        let setup = Arc::clone(&locked(&self.setup));
+        let setup = Arc::clone(&locked(&self.orders.live));
         let idle = setup.config.tuning.model_idle;
         setup.models.tend(Tending::Resting(idle));
         setup.converters.rest();
@@ -105,7 +105,7 @@ impl Engine {
     pub fn close(&self) -> Result<(), Fault> {
         let syncing = !self.jobs.quiet(Duration::ZERO);
         self.readings.stop(READING_END);
-        let closed = self.pool.close();
+        let closed = self.orders.pool.close();
         if syncing {
             return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
         }
@@ -125,24 +125,23 @@ impl Engine {
         Ok(Handling {
             home: &self.home,
             deadline: self.options.deadline,
-            pool: &self.pool,
+            orders: &self.orders,
             jobs: &self.jobs,
             readings: &self.readings,
             halt: &self.halt,
             far: self.far.as_ref(),
             calendar: &self.options.calendar,
             setup: self.setup()?,
-            live: &self.setup,
         })
     }
 
     fn setup(&self) -> Result<Arc<Setup>, Fault> {
         let loaded = standing(&self.home)?;
-        let mut current = locked(&self.setup);
+        let mut current = locked(&self.orders.live);
         let broken = current.local.values().any(Result::is_err);
         let changed = current.config != loaded.config || current.fault != loaded.fault;
         if changed || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
-            let helpers = self.pool.spare();
+            let helpers = self.orders.pool.spare();
             *current = Arc::new(Setup::build(&self.home, &outfit(&self.options, &helpers), loaded, Some(&current)));
         }
         Ok(Arc::clone(&current))
@@ -157,7 +156,7 @@ fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a>
 impl Drop for Engine {
     fn drop(&mut self) {
         self.readings.stop(Duration::ZERO);
-        self.pool.close().ok();
+        self.orders.pool.close().ok();
     }
 }
 

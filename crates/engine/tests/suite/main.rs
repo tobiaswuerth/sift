@@ -47,3 +47,4 @@ mod unread;
 mod scans;
 mod page_turns;
 mod page_ends;
+mod page_places;

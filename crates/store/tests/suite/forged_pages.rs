@@ -16,7 +16,7 @@ use sift_store::pages::{Pages, PictureText, pictured};
 use sift_store::records::{PageOutcome, PageRecord, PagedDocument};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
-use sift_testkit::pages::{PageRows, page_read, put_pages};
+use sift_testkit::pages::{PageRows, page_read, put_pages, unopened};
 use sift_testkit::seeded::Seeded;
 
 use crate::hostile::{damaged, hostile, mutated};
@@ -136,7 +136,7 @@ fn records_of(forged: &Forged) -> Result<Vec<PageRecord>, Failure> {
 
 fn waiting(spans: &[[u64; 3]]) -> Forged {
     Forged::document(|writer| {
-        (0..6).for_each(|_| writer.number(0));
+        (0..7).for_each(|_| writer.number(0));
         writer.text("");
         writer.number(wide(spans.len()));
         for [first, last, cause] in spans {
@@ -260,7 +260,7 @@ fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
 fn row_of(number: u64) -> Vec<u8> {
     written(|writer| {
         writer.raw(content(number).bytes());
-        (0..6).for_each(|_| writer.number(0));
+        (0..7).for_each(|_| writer.number(0));
         writer.text("");
         writer.number(0);
     })
@@ -310,7 +310,7 @@ fn observed(bytes: &[u8]) -> Result<PageRows, Failure> {
             seen.note(document);
         }
         for record in pages.records(tray.io(), &content(number))? {
-            let text = pages.text(tray.io(), &record.key)?.unwrap_or_default();
+            let text = pages.text(tray.io(), &record.key, unopened)?.unwrap_or_default();
             if let PageOutcome::Read { picture, .. } = &record.outcome {
                 pictured(&pages, tray.io(), picture)?;
             }

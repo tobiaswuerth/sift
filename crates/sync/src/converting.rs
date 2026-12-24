@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, ConverterKind, FILE_CHANGED, TurnEnd};
+use sift_convert::{ConvertFault, ConverterKind, FILE_CHANGED, TurnEnd, woven};
 use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
@@ -22,16 +22,20 @@ use crate::attempts::{LongRead, turned};
 use crate::claims::Mishap;
 use crate::convert::{Format, drafted_as, format, native_content, native_text};
 use crate::gaps::{Cause, Gap};
-use crate::run::{RECORD, Run, located, note_fields, note_turns, of_record, owner, resend, skip};
+use crate::noting::Noting;
+use crate::placing::{ReadTexts, read_texts};
+use crate::run::{Run, checked, located, note_fields, note_turns, owner, resend, skip};
 use crate::seal::gather;
 use crate::source::Source;
 use crate::standing::{Settled, failed, settled, unsettled, vanished};
 use crate::trials::{conversion, passes, trial};
+use crate::within::{RECORD, escaped, of_record};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, asked, held, weight_of};
 
 pub(crate) const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
 const INSIDE_TWICE: &str = "is held twice under one name by its file: only the first is read";
+const PAGES_LEFT_OUT: &str = "of the pages a model read, as their text would pass 32 MiB: split the file";
 const INSIDE_UNREAD: &str = "is not a format sift reads inside another file: unpack it";
 
 struct Unfolded {
@@ -44,9 +48,11 @@ struct Laid {
     converted: Converted,
     fields: HeldFields,
     to_read: Vec<PageToRead>,
+    placed: u64,
 }
 
 struct Told {
+    content: ContentHash,
     fields: Vec<FieldValue>,
     to_read: Vec<PageToRead>,
 }
@@ -55,14 +61,6 @@ pub(crate) enum Lodging {
     Free(Option<Entry>),
     Twice,
     Taken,
-}
-
-pub(crate) fn escaped(id: &str) -> String {
-    id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
-}
-
-pub(crate) fn unescaped(id: &str) -> String {
-    id.replace("%23", "#").replace("%3A", ":").replace("%25", "%")
 }
 
 pub(crate) fn lodging(run: &Run, owner: Owner, address: &str) -> Lodging {
@@ -136,14 +134,17 @@ fn native(run: &Run, path: &str, format: Format, bytes: &[u8]) -> Result<Laid, C
         skip(run, path.to_owned(), fault.to_string());
         FrontMatter::default()
     });
-    Ok(told(run, path, Laid { converted: native_text(format, &text), fields: front.fields, to_read: Vec::new() }))
+    Ok(told(
+        run,
+        path,
+        Laid { converted: native_text(format, &text), fields: front.fields, to_read: Vec::new(), placed: 0 },
+    ))
 }
 
-fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault> {
+fn laid(run: &Run, address: &str, content: ContentHash, readout: Readout) -> Result<Laid, ConvertFault> {
+    let told = Told { content, fields: readout.fields, to_read: readout.to_read };
     match readout.body {
-        Body::Blocks(blocks) => {
-            Ok(laid_out(run, address, &blocks, Told { fields: readout.fields, to_read: readout.to_read }))
-        }
+        Body::Blocks(blocks) => Ok(laid_out(run, address, blocks, told)),
         Body::Raw(bytes) => match format(&readout.name) {
             Some(Format::Records) | None => Err(ConvertFault::Refused(INSIDE_UNREAD.to_owned())),
             Some(read) => native(run, address, read, &bytes),
@@ -152,13 +153,24 @@ fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault
     }
 }
 
-fn laid_out(run: &Run, address: &str, blocks: &[Piece], of_file: Told) -> Laid {
-    let Told { fields, to_read } = of_file;
-    told(run, address, Laid { converted: sift_convert::converted(blocks), fields: kept(&fields), to_read })
+fn laid_out(run: &Run, address: &str, blocks: Vec<Piece>, of_file: Told) -> Laid {
+    let Told { content, fields, to_read } = of_file;
+    let ReadTexts { pages, placed, left_out } = placed(run, &content, &to_read);
+    if left_out > 0 {
+        skip(run, address.to_owned(), format!("is left without {left_out} {PAGES_LEFT_OUT}"));
+    }
+    let converted = sift_convert::converted(&woven(blocks, &pages));
+    told(run, address, Laid { converted, fields: kept(&fields), to_read, placed })
+}
+
+fn placed(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> ReadTexts {
+    let read = read_texts(&run.collection.snapshot(), run.collection.working(), content, to_read);
+    checked(run, read, ReadTexts::default())
 }
 
 fn draft(run: &Run, content: ContentHash, kind: Option<&ConverterKind>, laid: Laid) -> Derived {
-    run.notes.note(content, laid.fields.values(), laid.to_read, kind);
+    let noted = Noting { fields: laid.fields.values(), to_read: laid.to_read, placed: laid.placed, kind };
+    run.notes.note(content, noted);
     drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, kind.map(conversion))
 }
 
@@ -192,7 +204,7 @@ fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, em
     let sound = !matches!(fault, Some(ConvertFault::Changed(_)));
     let own = match read.unfolding.own().filter(|_| sound).or_else(empty) {
         Some(Readout { body: Body::Blocks(blocks), fields, to_read, .. }) => {
-            whole(run, fetch, content, laid_out(run, &fetch.path, &blocks, Told { fields, to_read }))
+            whole(run, fetch, content, laid_out(run, &fetch.path, blocks, Told { content, fields, to_read }))
         }
         _ if told => Ready { entry: without_text(run, fetch, fault.as_ref()), draft: None },
         _ => return fail_conversion(run, fetch, &content, &faults),
@@ -275,11 +287,12 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
         }
     };
     let content = summed(&readout);
-    if !run.rederiving && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
+    let settled = !run.rederiving && !run.to_place.content(&content);
+    if settled && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    let laid = match laid(run, &address, readout) {
+    let laid = match laid(run, &address, content, readout) {
         Ok(laid) => laid,
         Err(fault) => {
             let reason = fault.to_string();

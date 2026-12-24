@@ -17,7 +17,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
-        hash: "f15940328543e79c91be7934e86d66df",
+        hash: "1f2d4c6e57023680e9cdfb0918b5aa19",
         reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop \
                  without close still asks the threads to end",
     },

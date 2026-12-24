@@ -182,10 +182,16 @@ impl Pages {
         Ok(records)
     }
 
-    pub fn text(&self, io: Io<'_>, key: &PageKey) -> Result<Option<Vec<u8>>, Failure> {
+    pub fn text<T>(
+        &self,
+        io: Io<'_>,
+        key: &PageKey,
+        unpack: impl FnOnce(&[u8]) -> Result<T, Damaged>,
+    ) -> Result<Option<T>, Failure> {
         for layer in self.holding(io, &key.content)?.iter().rev() {
             if let Some(page) = layer.pages.find(io, &layer.container, key)? {
-                return layer.container.read(io, PAGE_TEXTS, page.text).map(Some);
+                let packed = layer.container.read(io, PAGE_TEXTS, page.text)?;
+                return unpack(&packed).map(Some).map_err(|Damaged| layer.container.damaged());
             }
         }
         Ok(None)

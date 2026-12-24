@@ -8,7 +8,8 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::noting::accounted;
-use crate::run::{Run, file_of, kept_prefixes};
+use crate::run::{Run, kept_prefixes};
+use crate::within::file_of;
 
 pub(crate) struct Healing<'a> {
     pub(crate) run: &'a Run,

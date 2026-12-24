@@ -22,6 +22,8 @@ pub mod control;
 mod deposit;
 pub mod encode;
 mod gaps;
+mod within;
+mod placing;
 mod changes;
 mod noting;
 mod run;

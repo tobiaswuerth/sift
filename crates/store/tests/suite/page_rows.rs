@@ -125,6 +125,7 @@ fn a_document_counts_its_own_pages_and_itself_only_where_it_has_such_pages() {
         read: 1,
         cut: 0,
         refused: 0,
+        to_place: PageSum { documents: 0, pages: 0 },
     };
     assert_eq!(noted.totals(), expected);
     let bare = PagedDocument { content: ContentHash::default(), pages: 7, ..PagedDocument::default() };
@@ -133,9 +134,9 @@ fn a_document_counts_its_own_pages_and_itself_only_where_it_has_such_pages() {
 
 fn drawn(random: &mut Seeded) -> PageTotals {
     let mut sum = || PageSum { documents: random.below(50), pages: random.below(5_000) };
-    let (textless, unread, waiting) = (sum(), sum(), sum());
+    let (textless, unread, waiting, to_place) = (sum(), sum(), sum(), sum());
     let mut count = || random.below(900);
-    PageTotals { textless, unread, waiting, read: count(), cut: count(), refused: count() }
+    PageTotals { textless, unread, waiting, read: count(), cut: count(), refused: count(), to_place }
 }
 
 #[test]
@@ -156,8 +157,58 @@ fn totals_given_and_taken_back_in_any_order_leave_what_was_there() {
 #[test]
 fn totals_never_pass_their_ends() {
     let full = PageSum { documents: u64::MAX, pages: u64::MAX };
-    let most =
-        PageTotals { textless: full, unread: full, waiting: full, read: u64::MAX, cut: u64::MAX, refused: u64::MAX };
+    let most = PageTotals {
+        textless: full,
+        unread: full,
+        waiting: full,
+        read: u64::MAX,
+        cut: u64::MAX,
+        refused: u64::MAX,
+        to_place: full,
+    };
     assert_eq!(most.plus(most, u64::MAX), most);
     assert_eq!(PageTotals::default().minus(most, u64::MAX), PageTotals::default());
+}
+
+fn standing(waiting: u32, read: u64, cut: u64, placed: u64) -> PagedDocument {
+    let asked: Vec<PageToRead> =
+        (1..=waiting).map(|number| PageToRead { number, cause: ReadingCause::Wordless }).collect();
+    PagedDocument { read, cut, placed, ..document().awaiting(&asked, &[]) }
+}
+
+#[test]
+fn a_document_is_due_once_all_its_pages_are_done_and_a_long_one_at_32_and_whenever_the_number_doubled() {
+    let to_place = |waiting, read, cut, placed| standing(waiting, read, cut, placed).to_place();
+    assert_eq!(
+        [to_place(1, 30, 1, 0), to_place(1, 30, 2, 0), to_place(0, 1, 0, 0), to_place(0, 0, 0, 0)],
+        [0, 32, 1, 0]
+    );
+    assert_eq!([to_place(9, 63, 0, 32), to_place(9, 60, 4, 32), to_place(0, 33, 0, 32)], [0, 32, 1]);
+    assert_eq!([to_place(9, 32, 0, 32), to_place(0, 40, 2, 42)], [0, 0]);
+    let totals = standing(0, 5, 2, 3).totals();
+    assert_eq!(totals.to_place, PageSum { documents: 1, pages: 4 });
+}
+
+#[test]
+fn a_document_of_any_length_is_written_with_less_than_three_times_its_pages() {
+    for pages in (1..=140_u32).chain([255, 256, 257, 511, 512, 513, 20_000]) {
+        let (mut placed, mut written) = (0, 0);
+        for read in 1..=u64::from(pages) {
+            let row = standing(u32::from(read < u64::from(pages)), read, 0, placed);
+            if row.to_place() > 0 {
+                (placed, written) = (read, written + read);
+            }
+        }
+        assert_eq!(placed, u64::from(pages));
+        assert!(written < 3 * u64::from(pages), "{pages} pages: {written} written");
+    }
+}
+
+#[test]
+fn what_the_text_has_taken_in_stays_when_further_pages_are_read() {
+    let pages = asked(&[(1, ReadingCause::Unseen), (2, ReadingCause::Unseen)]);
+    let first = PagedDocument { placed: 1, ..document() }.awaiting(&pages, &[read(1, PageEnd::Whole)]);
+    assert_eq!((first.placed, first.to_place()), (1, 0));
+    let second = first.advanced(&[read(1, PageEnd::Whole), read(2, PageEnd::AtBound)]);
+    assert_eq!((second.placed, second.to_place()), (1, 1));
 }

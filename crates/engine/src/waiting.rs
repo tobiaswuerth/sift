@@ -36,6 +36,6 @@ impl SyncWait<'_> {
 
     pub(crate) fn pages(&self, scope: &Scope, patience: Duration) -> PagesWaiting {
         let turn = self.readings.turn(&scope.name, patience);
-        pages_waiting(scope.collection.snapshot().manifest().totals.waiting, turn, self.reader)
+        pages_waiting(&scope.collection.snapshot().manifest().totals, turn, self.reader)
     }
 }

@@ -70,6 +70,8 @@ crate::help::Stint type = Box < dyn FnOnce () + Send >
 crate::help::Unfinished struct
 crate::help::Unfinished.why field String
 crate::help::shared fn shared < T : Send + 'static > (helpers : & dyn Helpers , jobs : Vec < Box < dyn FnOnce () -> T + Send > > ,) -> Result < Vec < T > , Unfinished >
+crate::looping mod
+crate::looping::unlooped fn unlooped (text : & str) -> Option < & str >
 crate::markup mod
 crate::markup::markdown fn markdown (text : & str) -> Converted
 crate::markup::plain fn plain (text : & str) -> Converted

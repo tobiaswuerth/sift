@@ -11,7 +11,7 @@ use sift_index::collection::{Collection, Writing};
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Emit;
-use sift_store::catalog::{Entry, Position, Stamp, State};
+use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
@@ -23,14 +23,14 @@ use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::noting::{PageNotes, accounted};
 use crate::pass::Pass;
+use crate::placing::ToPlace;
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD};
 use crate::promise::Promised;
 use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped};
 use crate::resting::Resting;
 use crate::source::Source;
+use crate::within::file_of;
 use crate::work::{Ready, Word, Work};
-
-pub(crate) const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 
 #[derive(Default)]
 pub(crate) struct Done {
@@ -84,6 +84,7 @@ pub(crate) struct Run {
     pub(crate) collection: Arc<Collection>,
     pub(crate) before: Arc<Snapshot>,
     pub(crate) rederiving: bool,
+    pub(crate) to_place: ToPlace,
     pub(crate) losses: u64,
     pub(crate) plan: Plan,
     pub(crate) folds: usize,
@@ -121,22 +122,24 @@ impl Run {
         plan: Plan,
         threads: usize,
         earlier: Changes,
-    ) -> Self {
+    ) -> Result<Self, Failure> {
         let writing = collection.files().writing();
         let turn = collection.turn();
         let (before, losses) = (turn.snapshot(), turn.losses());
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
+        let to_place = ToPlace::gathered(&before, collection.bulk())?;
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
         let admitted = |promised: &Arc<dyn Promised<dyn Encoder>>| {
             Arc::new(Pass::admit(&collection, promised, &before, plan.dimensions))
         };
         let encoding = plan.encoder.as_ref().map(admitted);
-        Self {
+        Ok(Self {
             source,
             collection,
             before,
             rederiving,
+            to_place,
             losses,
             plan,
             folds: (threads / THREADS_A_FOLD).clamp(STEADY_FOLDS, MOST_FOLDS),
@@ -165,7 +168,7 @@ impl Run {
             fault: Mutex::default(),
             waited: Mutex::default(),
             _writing: writing,
-        }
+        })
     }
 
     pub(crate) fn mark(&self, seen: &Position) -> bool {
@@ -197,6 +200,9 @@ impl Run {
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
+            if self.to_place.lacks(&snapshot, io, content)? {
+                return Ok(false);
+            }
             if self.before.manifest().lacking && !accounted(io, &snapshot, part, number, kind)? {
                 return Ok(false);
             }
@@ -352,15 +358,6 @@ pub(crate) fn owner(run: &Run, file: &str) -> Owner {
 
 pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
     checked(run, run.before.catalog().locate(run.collection.bulk(), path), None)
-}
-
-pub(crate) fn of_record(entry: &Entry) -> bool {
-    entry.state.stamp() == Some(RECORD)
-}
-
-pub(crate) fn file_of(entry: &Entry) -> &str {
-    let within = entry.path.rsplit_once('#').filter(|_| of_record(entry));
-    within.map_or(entry.path.as_str(), |(file, _)| file)
 }
 
 pub(crate) fn kept_prefixes(run: &Run) -> Vec<String> {

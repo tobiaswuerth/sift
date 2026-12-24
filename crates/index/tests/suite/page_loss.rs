@@ -21,6 +21,7 @@ const TOTALS: PageTotals = PageTotals {
     read: 1,
     cut: 0,
     refused: 0,
+    to_place: PageSum { documents: 0, pages: 0 },
 };
 
 fn content(number: u8) -> ContentHash {
