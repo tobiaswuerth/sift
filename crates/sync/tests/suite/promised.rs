@@ -30,8 +30,8 @@ impl Later {
     }
 }
 
-impl Promised for Later {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for Later {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         match &*locked(&self.settled) {
             None => Lent::Loading,
@@ -56,7 +56,7 @@ fn synced(kit: &Kit, with: &Result<Arc<dyn Encoder>, String>) -> Result<Worded, 
             later.settle(with.clone());
         }
     };
-    let promised: Arc<dyn Promised> = Arc::<Later>::clone(&later);
+    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Later>::clone(&later);
     let planned = Plan { encoder: Some(promised), ..plan(3, EVERY) };
     let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     let at_the_words = locked(&seen).clone();

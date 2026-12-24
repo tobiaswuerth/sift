@@ -319,7 +319,7 @@ fn unlisted(failed: &Failed) -> Option<&Skipped> {
 
 fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
     let Some(pass) = &run.encoding else { return };
-    let Some(encoder) = pass.loan.encoder().filter(|_| !pass.stopped()) else { return };
+    let Some(encoder) = pass.loan.held().filter(|_| !pass.stopped()) else { return };
     let folding = locked(&run.folding);
     let taken = |id: u64| folding.iter().any(|fold| matches!(fold, Fold::Merge(ids) if ids.contains(&id)));
     let reach = wide(run.plan.segment_rows).saturating_mul(AHEAD);

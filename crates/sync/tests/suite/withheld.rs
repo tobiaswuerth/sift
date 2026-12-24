@@ -45,8 +45,8 @@ impl Lending {
     }
 }
 
-impl Promised for Lending {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for Lending {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         Lent::Ready(Arc::clone(&self.encoder))
     }
 
@@ -56,7 +56,7 @@ impl Promised for Lending {
 }
 
 pub(crate) fn lent_to(kit: &Kit, lending: &Arc<Lending>, source: Arc<dyn Source>) -> Result<Report, Failure> {
-    let promised: Arc<dyn Promised> = Arc::<Lending>::clone(lending);
+    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Lending>::clone(lending);
     sync(&kit.pool, &kit.collection, source, Plan { encoder: Some(promised), ..plan(3, EVERY) })
 }
 

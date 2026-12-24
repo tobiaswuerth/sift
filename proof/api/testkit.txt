@@ -83,7 +83,7 @@ crate::encoder::Manner.refused field Option < String >
 crate::encoder::Manner.unwinding_from field Option < u64 >
 crate::encoder::Manner.unwound field Option < String >
 crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
-crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised >
+crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised < dyn Encoder > >
 crate::encoder::times fn times (fake : & Fake , text : & str) -> Result < u64 , WorkerFault >
 crate::gated mod
 crate::gated::Gated struct

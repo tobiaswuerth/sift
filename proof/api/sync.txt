@@ -87,7 +87,7 @@ crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
 crate::plan::Plan.dimensions field Option < u32 >
-crate::plan::Plan.encoder field Option < Arc < dyn Promised > >
+crate::plan::Plan.encoder field Option < Arc < dyn Promised < dyn Encoder > > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
 crate::plan::Plan.rooms field [u64 ; WORD_COUNT]
@@ -97,9 +97,9 @@ crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
 crate::plan::SEGMENT_BYTES const u64
 crate::promise mod
-crate::promise::Lent enum {Ready (Arc < dyn Encoder >), Loading, Failed (String)}
-crate::promise::Promised trait : Send + Sync
-crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent
+crate::promise::Lent enum < M : ? Sized > {Ready (Arc < M >), Loading, Failed (String)}
+crate::promise::Promised trait < M : ? Sized > : Send + Sync
+crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent < M >
 crate::promise::Promised::recalled fn recalled (& self) -> Option < String >
 crate::records mod
 crate::records::Record struct

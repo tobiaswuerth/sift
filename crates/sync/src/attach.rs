@@ -65,7 +65,7 @@ struct Attaching {
 }
 
 pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
-    let Some(encoder) = pass.loan.encoder() else { return Ok(Vec::new()) };
+    let Some(encoder) = pass.loan.held() else { return Ok(Vec::new()) };
     let turn = pass.collection.turn();
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;
@@ -92,7 +92,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
 }
 
 pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
-    let Some(encoder) = pass.loan.encoder().filter(|_| !pass.stopped()) else { return Ok(()) };
+    let Some(encoder) = pass.loan.held().filter(|_| !pass.stopped()) else { return Ok(()) };
     let turn = pass.collection.turn();
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;

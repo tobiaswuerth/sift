@@ -53,8 +53,8 @@ struct Awaited {
     lent: Mutex<Option<Arc<ModelSlot<dyn Encoder>>>>,
 }
 
-impl Promised for Awaited {
-    fn lent(&self, patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for Awaited {
+    fn lent(&self, patience: Duration) -> Lent<dyn Encoder> {
         let slot = match (self.lender)() {
             Lending::Slot(slot) => slot,
             Lending::Gone(why) => return Lent::Failed(why.to_owned()),
@@ -267,7 +267,8 @@ impl Rounds<'_> {
         let order = &self.order;
         let promised = order.encoders.clone().map(|lender| {
             let (jobs, name) = (Arc::clone(self.jobs), order.name.clone());
-            let awaited: Arc<dyn Promised> = Arc::new(Awaited { lender, jobs, name, lent: Mutex::default() });
+            let awaited: Arc<dyn Promised<dyn Encoder>> =
+                Arc::new(Awaited { lender, jobs, name, lent: Mutex::default() });
             awaited
         });
         let source = order.folder.to_string_lossy().into_owned();

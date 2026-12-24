@@ -18,7 +18,6 @@ use crate::control::{accompanied, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
 use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall};
 use crate::plan::WORD_COUNT;
-use crate::promise::Lent;
 use crate::work::{Chunk, Work};
 
 const AIM: Duration = Duration::from_millis(200);
@@ -31,10 +30,7 @@ const ENCODE: usize = WORD_COUNT.saturating_add(MEANING_STAGES.len()).saturating
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
-const RENEWAL_LOOK: Duration = Duration::from_millis(20);
 pub const BATCH_TRIES: u32 = 3;
-const UNRENEWED: &str = "the model failed and was not started anew";
-const ANOTHER: &str = "what came in its place is broken too, or another model";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
@@ -215,7 +211,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
 }
 
 fn awaited(run: &Pass) -> Option<Arc<dyn Encoder>> {
-    let mut held = run.loan.encoder();
+    let mut held = run.loan.held();
     while held.is_none() && !run.stopped() {
         held = run.loan.napped();
     }
@@ -248,22 +244,22 @@ impl Flights<'_> {
     }
 
     fn renewed(&mut self) -> bool {
-        let before = self.encoder.model().weights;
-        while !self.run.stopped() {
-            match self.run.loan.asked(RENEWAL_LOOK) {
-                Lent::Loading => {}
-                Lent::Failed(why) => self.run.fail(Stopped::Unready(format!("{UNRENEWED}: {why}"))),
-                Lent::Ready(fresh) if fresh.broken().is_some() || fresh.model().weights != before => {
-                    self.run.fail(Stopped::Unready(format!("{UNRENEWED}: {ANOTHER}")));
-                }
-                Lent::Ready(fresh) => {
-                    count_restart(self.run);
-                    self.encoder = fresh;
-                    return true;
-                }
+        let ended = || {
+            heed_recall(self.run);
+            self.run.stopped()
+        };
+        match self.run.loan.renewed(self.encoder.as_ref(), &ended) {
+            Ok(Some(fresh)) => {
+                count_restart(self.run);
+                self.encoder = fresh;
+                true
+            }
+            Ok(None) => false,
+            Err(why) => {
+                self.run.fail(Stopped::Unready(why.to_string()));
+                false
             }
         }
-        false
     }
 
     fn stock(&mut self) {
