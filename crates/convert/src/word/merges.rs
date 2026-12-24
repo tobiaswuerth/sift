@@ -56,7 +56,9 @@ impl RowDraft {
     fn attach(&mut self, attachment: Attachment, texts: &mut Vec<String>) {
         match attachment {
             Attachment::Picture(described) => texts.push(described),
-            Attachment::Note(_) | Attachment::TextBox(_) | Attachment::Shown(_) => self.attachments.push(attachment),
+            Attachment::Note(_) | Attachment::TextBox(_) | Attachment::Shown(_) | Attachment::Enclosed(_) => {
+                self.attachments.push(attachment);
+            }
         }
     }
 

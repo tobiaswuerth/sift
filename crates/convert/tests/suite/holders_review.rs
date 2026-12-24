@@ -16,7 +16,7 @@ const READERS: &[&str] = &[
 ];
 const OFFICE_FILES: [&str; 5] = ["a.docx", "a.pptx", "a.odt", "a.ods", "a.odp"];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
-const HOLDERS_THEMSELVES: u64 = 39;
+const HOLDERS_THEMSELVES: u64 = 41;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";
 const NOTE: &[u8] = b"Tide table\n";
 

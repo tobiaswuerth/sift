@@ -85,6 +85,7 @@ impl<'n> Flow<'n> {
                 Attachment::TextBox(items) => items.iter().try_for_each(|item| self.place(item))?,
                 Attachment::Picture(described) => self.add(Kind::Paragraph, described, self.page)?,
                 Attachment::Shown(part) => self.pictures.show(part),
+                Attachment::Enclosed(part) => self.pictures.enclose(part),
             }
         }
         Ok(())

@@ -36,6 +36,10 @@ impl Table {
             return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
         }
         if cells.is_empty() {
+            if self.covered > 0 {
+                self.covered = self.covered.saturating_sub(1);
+                self.body.push(cells);
+            }
             return Ok(None);
         }
         let bytes = cost(&cells);

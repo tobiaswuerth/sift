@@ -49,7 +49,7 @@ fn a_convert_call_answers_with_blocks_and_dropping_closes_the_program() -> Teste
             marked: false
         }])
     );
-    assert_eq!(worker.kind("note.log"), Some(ConverterKind { name: "plain".to_owned(), version: 3, nests: false }));
+    assert_eq!(worker.kind("note.log"), Some(ConverterKind { name: "plain".to_owned(), version: 4, nests: false }));
     assert_eq!(worker.broken(), None);
     drop(worker);
     finished(running)
