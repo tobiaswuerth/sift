@@ -86,7 +86,7 @@ fn an_empty_text_or_a_worker_that_is_none_is_refused() -> Tested {
     assert_refused(&[
         (b"[model]\npackage = \"\"\n", "`model.package` must not be empty"),
         (b"[ranker]\nworker = \"\"\n", "`ranker.worker` must not be empty"),
-        (b"[model]\nworker = \"nowhere\"\n", "`model.worker` `nowhere` names no worker: write it as token@host:port"),
+        (b"[model]\nworker = \"nowhere\"\n", "`model.worker` `redacted` names no worker: write it as token@host:port"),
     ])
 }
 

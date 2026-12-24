@@ -49,9 +49,13 @@ pub struct Home {
 pub fn standing(home: &Home) -> Result<Standing, Fault> {
     let Some(text) = home.settings()? else {
         refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
-        let fault = (!home.stores()?.is_empty()).then(|| missing(&home.folder));
+        let fault = (!home.stores()?.is_empty()).then(|| lost(&home.folder, "is missing"));
         return Ok(Standing { config: Config::default(), fault });
     };
+    let blank = text.as_ref().is_ok_and(|text| text.trim().is_empty());
+    if blank && !home.stores()?.is_empty() {
+        return Ok(Standing { config: Config::default(), fault: Some(lost(&home.folder, "is empty")) });
+    }
     Ok(match text.and_then(|text| parsed(&text)) {
         Ok(config) => Standing { config, fault: None },
         Err(fault) => Standing { config: Config::default(), fault: Some(unreadable(&home.folder, fault)) },
@@ -71,8 +75,8 @@ pub fn stored_source(home: &Home, name: &str) -> Result<Option<String>, Fault> {
     }
 }
 
-fn missing(folder: &Path) -> String {
-    format!("{}: is missing: {LOST}", folder.join(CONFIG).display())
+fn lost(folder: &Path, how: &str) -> String {
+    format!("{}: {how}: {LOST}", folder.join(CONFIG).display())
 }
 
 fn outdated(folder: &Path) -> Fault {
@@ -117,11 +121,15 @@ impl Home {
 
     pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, Fault> {
         let path = self.folder.join(name);
-        match self.files.length(&path) {
-            Err(Failure::Missing(_)) => Ok(None),
-            length => {
-                let deadline = Deadline::within(self.clock.as_ref(), LOCK_PATIENCE);
-                Ok(Some(self.files.read(&path, 0, length?, deadline)?))
+        let deadline = Deadline::within(self.clock.as_ref(), LOCK_PATIENCE);
+        loop {
+            let length = match self.files.length(&path) {
+                Err(Failure::Missing(_)) => return Ok(None),
+                length => length?,
+            };
+            let read = self.files.read(&path, 0, length, deadline);
+            if self.files.length(&path) == Ok(length) {
+                return Ok(Some(read?));
             }
         }
     }

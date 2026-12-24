@@ -230,7 +230,7 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
     quiet(&kit.home)?;
     let original = fs::read(kit.home.join("sift.toml"))?;
     let cut = original.get(..original.len().saturating_sub(3)).map(<[u8]>::to_vec);
-    let losses = [(None, true), (Some(Vec::new()), false), (cut, true)];
+    let losses = [(None, true), (Some(Vec::new()), true), (cut, true)];
     for (bytes, faulted) in losses {
         match &bytes {
             Some(bytes) => fs::write(kit.home.join("sift.toml"), bytes)?,

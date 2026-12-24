@@ -88,6 +88,9 @@ fn file(held: &mut dyn TableLike, was: &Config, now: &Config) {
 
 fn opened(before: Option<&str>, document: &DocumentMut) -> String {
     let written = document.to_string();
+    if written.trim().is_empty() {
+        return OPENING.to_owned();
+    }
     match before {
         None => format!("{OPENING}{}", written.trim_start()),
         Some(text) if text.contains(WINDOWS_END) => {
@@ -98,7 +101,11 @@ fn opened(before: Option<&str>, document: &DocumentMut) -> String {
     }
 }
 
+const NOTHING_SET: &str = "# Nothing is set here: `sift add NAME FOLDER` adds a collection";
+
 pub(crate) fn printed(before: Option<&str>, config: &Config) -> Result<String, Fault> {
+    let before = before.filter(|text| text.trim() != NOTHING_SET);
+    let before = before.filter(|text| text.trim() != OPENING.trim());
     let text = before.unwrap_or_default();
     let was = parsed(text)?;
     let mut document = text.parse::<DocumentMut>().map_err(Fault::refused)?;
@@ -120,5 +127,6 @@ pub(crate) fn printed(before: Option<&str>, config: &Config) -> Result<String, F
             put(held.table, tunable.key, (tunable.stated)(config).map(value));
         }
     }
-    Ok(opened(before, &document))
+    let written = opened(before, &document);
+    Ok(if written.trim().is_empty() { format!("{NOTHING_SET}\n") } else { written })
 }

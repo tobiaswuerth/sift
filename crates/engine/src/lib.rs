@@ -20,6 +20,7 @@ pub mod starter;
 pub mod launcher;
 pub mod model;
 mod lending;
+mod local;
 mod jobs;
 mod turns;
 mod pages;

@@ -238,6 +238,23 @@ fn a_collection_that_is_removed_takes_its_tokens_reach_with_it() -> Tested {
 }
 
 #[test]
+fn a_name_that_left_the_settings_by_hand_and_is_added_again_is_reached_by_no_older_token() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    let both = tokens::add(&rig.home, "both", grant(&["alpha", "beta"], Rights::default())?)?;
+    let only = tokens::add(&rig.home, "only", grant(&["beta"], Rights { sync: true })?)?;
+    let mut config = rig.home.read()?;
+    config.collections.remove("beta");
+    rig.home.write(&config)?;
+    rig.add("beta", &rig.folder("private", &[("b.md", "blue stone")])?)?;
+    assert_eq!(tokens::verified(&rig.home, both.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
+    assert_eq!(tokens::verified(&rig.home, only.secret.as_str())?, None);
+    let anew = tokens::add(&rig.home, "anew", grant(&["beta"], Rights::default())?)?;
+    rig.configure(|settings| drop(settings.collections.remove("alpha")))?;
+    assert_eq!(tokens::verified(&rig.home, anew.secret.as_str())?, Some(scoped(&["beta"], Rights::default())));
+    Ok(())
+}
+
+#[test]
 fn removing_a_collection_of_a_home_without_tokens_writes_no_tokens_file() -> Tested {
     let rig = homed(&["alpha"])?;
     change(&rig.home, |config| {
@@ -249,7 +266,7 @@ fn removing_a_collection_of_a_home_without_tokens_writes_no_tokens_file() -> Tes
 }
 
 #[test]
-fn a_change_that_removes_a_collection_no_token_names_keeps_the_tokens_and_needs_their_file_readable() -> Tested {
+fn a_change_of_the_collections_that_no_token_names_keeps_the_tokens_and_needs_their_file_readable() -> Tested {
     let rig = homed(&["alpha", "beta"])?;
     tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?)?;
     let before = stored(&rig)?;
@@ -259,15 +276,20 @@ fn a_change_that_removes_a_collection_no_token_names_keeps_the_tokens_and_needs_
     })?;
     assert_eq!(stored(&rig)?, before);
     rig.home.put(TOKENS, b"not json")?;
-    let gamma = rig.folder("gamma", &[("c.md", "green field")])?;
-    rig.add("gamma", &gamma)?;
-    assert_eq!(rig.home.get(TOKENS)?, Some(b"not json".to_vec()));
-    let refused = change(&rig.home, |config| {
+    let removed = change(&rig.home, |config| {
         config.collections.remove("alpha");
         Ok(())
     });
-    assert!(refused.as_ref().is_err_and(|fault| fault.to_string().contains("tokens.json")), "{refused:?}");
-    assert_eq!(rig.home.read()?.collections.keys().collect::<Vec<_>>(), ["alpha", "gamma"]);
+    let gamma = rig.folder("gamma", &[("c.md", "green field")])?;
+    let added = change(&rig.home, |config| {
+        config.collections.insert("gamma".to_owned(), sift_engine::config::Origin::Folder(gamma));
+        Ok(())
+    });
+    for refused in [removed, added] {
+        assert!(refused.as_ref().is_err_and(|fault| fault.to_string().contains("tokens.json")), "{refused:?}");
+    }
+    assert_eq!(rig.home.get(TOKENS)?, Some(b"not json".to_vec()));
+    assert_eq!(rig.home.read()?.collections.keys().collect::<Vec<_>>(), ["alpha"]);
     Ok(())
 }
 

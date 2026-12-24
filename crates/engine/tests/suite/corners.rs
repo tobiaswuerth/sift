@@ -243,6 +243,8 @@ fn only_a_failed_read_or_a_failed_sync_counts_as_faulted() {
         ..Documents::default()
     };
     assert!(Reply::Documents(missed).faulted());
+    let counted_only = Synced { failures: 3, ..Synced::default() };
+    assert!(Reply::Synced(vec![counted_only]).faulted(), "a sync afar counts its failures and names none");
 }
 
 #[test]
@@ -290,6 +292,7 @@ fn a_store_with_a_damaged_segment_is_listed_with_what_it_lacks_until_a_sync_heal
     sync(&engine, &[], Wait::Words)?;
     let whole = answered(&engine, &searching(&["wireguard"], &[], 4000))?.hits.len();
     assert_eq!(whole, 1);
+    settled(&engine);
     drop(engine);
     let store = rig.home.store("notes");
     let held = fs::read_dir(store.join("seg"))?.filter_map(Result::ok).map(|entry| entry.file_name());

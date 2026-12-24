@@ -202,5 +202,8 @@ pub(crate) fn proven<M: Running + ?Sized + 'static>(
 fn retried(clock: &dyn Clock, fault: &Fault, at: Moment) -> Fault {
     let left = RESTART_AFTER.saturating_sub(clock.now().since(at));
     let whole = Duration::from_secs(left.as_secs().saturating_add(u64::from(left.subsec_nanos() > 0)));
+    if whole.is_zero() {
+        return Fault::Failed(format!("{fault}; sift tries again with the next call that needs the model"));
+    }
     Fault::Failed(format!("{fault}; sift tries again in {}, or at once with `sift sync`", spanned(whole)))
 }
