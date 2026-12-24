@@ -11,10 +11,11 @@ use sift_store::container::{Container, Imprint};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{
-    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, lex_name, text_name, vector_name,
+    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, holds_vectors_of, lex_name, text_name, vector_name,
 };
 
 use crate::rows::{Rows, Span};
+use crate::scan::covered;
 use crate::texts::Texts;
 use crate::vectors::Vectors;
 use crate::words::Words;
@@ -119,7 +120,8 @@ impl Snapshot {
             parts.push(part(io, folder, segment, held)?);
         }
         let catalog = Catalog::open(io, folder, &manifest.catalogs, &self.catalog)?;
-        let damaged = if manifest.lacking { self.damaged.clone() } else { Vec::new() };
+        let missed = |lost: &&Failure| owed(&parts, lost).unwrap_or(manifest.lacking);
+        let damaged = self.damaged.iter().filter(missed).cloned().collect();
         Ok(Self { manifest, parts, catalog, damaged })
     }
 
@@ -188,6 +190,12 @@ impl Snapshot {
         }
         Ok(places)
     }
+}
+
+fn owed(parts: &[Part], lost: &Failure) -> Option<bool> {
+    let path = lost.unusable()?;
+    let part = parts.iter().find(|part| holds_vectors_of(part.opened.id, path))?;
+    Some(covered(&part.vectors) < part.opened.rows.count())
 }
 
 pub(crate) fn recorded(manifest: &Manifest, folder: &Path, path: &Path) -> Option<Imprint> {

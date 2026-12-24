@@ -6,9 +6,10 @@ use sift_core::hash::ContentHash;
 use sift_core::markup::plain;
 use sift_core::passages::Policy;
 use sift_index::segment::built;
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::convert::drafted;
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
 
@@ -27,9 +28,10 @@ impl Source for Exact {
         Ok(Listing { files: vec![Listed { name: "exact.txt".to_owned(), size: 1, changed: 1 }], ..Listing::default() })
     }
 
-    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Extract, Failure> {
         let count = usize::try_from(most).unwrap_or(0).min(MOST_FILE);
-        Ok(self.bytes.get(..count).unwrap_or_default().to_vec())
+        let bytes = self.bytes.get(..count).unwrap_or_default().to_vec();
+        Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 1 } })
     }
 }
 

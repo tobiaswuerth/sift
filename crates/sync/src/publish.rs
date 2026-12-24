@@ -15,25 +15,16 @@ use sift_store::files::Io;
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
+use crate::changes::Changes;
 use crate::claims::Claimed;
 use crate::run::{Run, file_of, of_record};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Changes {
-    pub(crate) added: u64,
-    pub(crate) changed: u64,
-    pub(crate) removed: u64,
-}
-
-impl Changes {
-    pub(crate) const fn plus(self, other: Self) -> Self {
-        Self {
-            added: self.added.saturating_add(other.added),
-            changed: self.changed.saturating_add(other.changed),
-            removed: self.removed.saturating_add(other.removed),
-        }
-    }
+pub(crate) fn changed(run: &Run) -> Changes {
+    let own = *locked(&run.changes);
+    let met = run.counts.unchanged.load(Ordering::Relaxed).saturating_add(own.unchanged);
+    let met_again = run.earlier.added.saturating_add(run.earlier.changed);
+    Changes { unchanged: met.saturating_sub(met_again), ..run.earlier.plus(own) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,20 +40,25 @@ struct Publishing<'a> {
     sealed: Vec<Segment>,
     fresh: HashSet<ContentHash>,
     rows: Vec<Entry>,
+    returning: HashSet<String>,
 }
 
-pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
+pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     let turn = run.collection.turn();
     let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
-    let unbroken = run.losses == turn.losses() && !run.stopped();
+    if run.stopped() {
+        return Ok(());
+    }
+    let unbroken = run.losses == turn.losses();
     let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
     if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
-        return Ok(Changes::default());
+        return Ok(());
     }
     let mut manifest = publishing.before.manifest().clone();
     manifest.lacking = manifest.lacking && !healed;
     manifest.source.clone_from(&run.plan.source);
     let sealed = publishing.sealed.len();
+    let passages = publishing.sealed.iter().map(|segment| u64::from(segment.rows)).fold(0, u64::saturating_add);
     manifest.segments.append(&mut publishing.sealed);
     let changes = publishing.count(&mut manifest)?;
     let after = publishing.catalogue(&mut manifest)?;
@@ -70,7 +66,10 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
     run.unpublished.fetch_sub(sealed, Ordering::SeqCst);
-    Ok(changes)
+    let mut gained = locked(&run.changes);
+    *gained = gained.plus(Changes { passages, ..changes });
+    drop(gained);
+    run.collection.files().sweep()
 }
 
 enum Entered {
@@ -94,6 +93,14 @@ fn awaited(entered: &Entered) -> Option<String> {
         Entered::Later(entry) => Some(file_of(entry).to_owned()),
         Entered::Now(_) => None,
     }
+}
+
+fn unchanged(publishing: &Publishing<'_>, entry: &Entry) -> Result<bool, Failure> {
+    if publishing.returning.contains(&entry.path) {
+        return Ok(false);
+    }
+    let begun_with = publishing.run.before.catalog().get(publishing.io, &entry.path)?;
+    Ok(begun_with.is_some_and(|known| known.state.content() == entry.state.content()))
 }
 
 impl<'a> Publishing<'a> {
@@ -127,12 +134,16 @@ impl<'a> Publishing<'a> {
                 Entered::Later(entry) => done.entries.push(entry),
             }
         }
-        drop(done);
         rows.reverse();
         rows.sort_by(|one, other| one.path.cmp(&other.path));
         rows.dedup_by(|later, earlier| later.path == earlier.path);
-        let mut publishing = Self { run, io: run.collection.working(), before, sealed, fresh, rows };
+        let entering = |entry: &&Entry| rows.binary_search_by(|row| row.path.cmp(&entry.path)).is_ok();
+        let returning = done.entries.iter().chain(&done.finals).filter(entering).map(|entry| entry.path.clone());
+        let returning = returning.collect();
+        drop(done);
+        let mut publishing = Self { run, io: run.collection.working(), before, sealed, fresh, rows, returning };
         let begun = publishing.begun()?;
+        publishing.returning.extend(begun.iter().map(|file| file.path.clone()));
         publishing.rows.extend(begun);
         publishing.rows.sort_by(|one, other| one.path.cmp(&other.path));
         Ok(publishing)
@@ -167,6 +178,9 @@ impl<'a> Publishing<'a> {
             match (was, entry.state.content()) {
                 (None, Some(_)) => changes.added = changes.added.saturating_add(1),
                 (Some(was), Some(content)) if was != content => changes.changed = changes.changed.saturating_add(1),
+                (Some(_), Some(_)) => {
+                    changes.unchanged = changes.unchanged.saturating_add(u64::from(unchanged(self, entry)?));
+                }
                 (Some(_), None) if entry.state == State::Gone || of_record(entry) => {
                     changes.removed = changes.removed.saturating_add(1);
                 }

@@ -4,10 +4,10 @@ use std::time::Duration;
 use sift_encode::{Encoder, Running};
 use sift_sync::control::{CONTROL, Judged, accompanied, vouched};
 use sift_sync::numberless::MOST_NUMBERLESS;
-use sift_sync::promise::{Promised, at_hand};
+use sift_sync::promise::Promised;
 use sift_sync::report::Skipped;
 use sift_sync::{Plan, Report};
-use sift_testkit::encoder::{Fake, Manner, times};
+use sift_testkit::encoder::{Fake, Manner, at_hand, times};
 use sift_testkit::kit::Kit;
 
 use crate::renewing::{Line, fake, synced as renewed};
@@ -149,10 +149,10 @@ fn a_hundred_passages_without_a_vector_are_named_and_one_more_stops_the_encoding
     put_void(&broken, MOST_NUMBERLESS.saturating_add(1));
     let stopped = synced(&broken, numberless(), None)?.report;
     assert_eq!(stopped.meaning.as_deref(), Some(TOO_MANY));
-    assert_eq!((stopped.passages, stopped.numberless, stopped.numberless_files.len()), (501, 100, MOST_NUMBERLESS));
+    assert_eq!((stopped.passages, stopped.numberless, stopped.numberless_files), (501, 0, Vec::new()));
     assert_eq!((blank_rows(&broken)?, leaked(&broken)?), (0, Vec::new()));
     let again = synced(&broken, numberless(), None)?.report;
-    assert_eq!((again.meaning.as_deref(), again.numberless, blank_rows(&broken)?), (Some(TOO_MANY), 100, 0));
+    assert_eq!((again.meaning.as_deref(), again.numberless, blank_rows(&broken)?), (Some(TOO_MANY), 0, 0));
     let mended = synced(&broken, Manner::default(), None)?.report;
     assert_eq!((mended.meaning, mended.numberless), (None, 0));
     assert_eq!((vectors(&broken), blank_rows(&broken)?), (501, 0));

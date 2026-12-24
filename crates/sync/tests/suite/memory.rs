@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::marks::Marks;
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
 
@@ -24,10 +25,11 @@ impl Source for Twice {
         Ok(Listing { files: vec![listed.clone(), listed], ..Listing::default() })
     }
 
-    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let from = usize::try_from(from).unwrap_or(usize::MAX);
         let most = usize::try_from(most).unwrap_or(usize::MAX);
-        Ok(self.bytes.iter().skip(from).take(most).copied().collect())
+        let bytes = self.bytes.iter().skip(from).take(most).copied().collect();
+        Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 8 } })
     }
 }
 

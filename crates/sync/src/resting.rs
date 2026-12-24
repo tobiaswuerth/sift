@@ -1,17 +1,27 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
+use sift_core::hash::ContentHash;
 use sift_core::rows::{RowSet, overlapping};
 use sift_index::snapshot::Part;
 
 #[derive(Default)]
 pub(crate) struct Resting {
     rows: HashMap<u64, RowSet>,
+    bare: BTreeSet<ContentHash>,
 }
 
 impl Resting {
     pub(crate) fn rest(&mut self, part: &Part, row: u32) {
         let empty = || RowSet::empty(part.opened.rows.count());
         self.rows.entry(part.opened.id).or_insert_with(empty).insert(row);
+    }
+
+    pub(crate) fn rest_on(&mut self, bare: ContentHash) {
+        self.bare.insert(bare);
+    }
+
+    pub(crate) const fn bare(&self) -> &BTreeSet<ContentHash> {
+        &self.bare
     }
 
     pub(crate) fn on_dead(&self, part: &Part) -> bool {

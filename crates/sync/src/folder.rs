@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use sift_core::num::far;
+use sift_store::catalog::Stamp;
 use sift_store::disk::checked_read;
 use sift_store::failure::Failure;
 
-use crate::source::{Listed, Listing, Source};
+use crate::source::{Extract, Listed, Listing, Source};
 
 pub struct Folder {
     root: PathBuf,
@@ -64,14 +65,15 @@ impl Source for Folder {
         Ok(listing)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let path = self.root.join(path);
         let mut file = checked_read(File::open(&path), &path)?;
         let left = checked_read(file.metadata(), &path)?.len().saturating_sub(from);
         checked_read(file.seek(SeekFrom::Start(from)), &path)?;
         let mut bytes = Vec::with_capacity(far(most.min(left)));
-        checked_read(file.take(most).read_to_end(&mut bytes), &path)?;
-        Ok(bytes)
+        checked_read(file.by_ref().take(most).read_to_end(&mut bytes), &path)?;
+        let stamp = stamp(&checked_read(file.metadata(), &path)?, &path)?;
+        Ok(Extract { bytes, stamp })
     }
 
     fn local(&self, path: &str) -> Option<PathBuf> {
@@ -91,12 +93,15 @@ fn sort(listing: &mut Listing, entry: &DirEntry, kind: FileType, path: &Path) ->
         listing.folders.push(name);
     } else {
         let found = checked_read(entry.metadata(), path)?;
-        listing.files.push(Listed { name, size: found.len(), changed: changed(&found, path)? });
+        let Stamp { size, changed } = stamp(&found, path)?;
+        listing.files.push(Listed { name, size, changed });
     }
     Ok(())
 }
 
-fn changed(found: &Metadata, path: &Path) -> Result<u64, Failure> {
+fn stamp(found: &Metadata, path: &Path) -> Result<Stamp, Failure> {
     let time = checked_read(found.modified(), path)?;
-    Ok(time.duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)))
+    let changed =
+        time.duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX));
+    Ok(Stamp { size: found.len(), changed })
 }

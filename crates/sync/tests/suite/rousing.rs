@@ -5,10 +5,10 @@ use std::time::Duration;
 use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
-use sift_sync::promise::{Lent, Promised, at_hand};
+use sift_sync::promise::{Lent, Promised};
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 

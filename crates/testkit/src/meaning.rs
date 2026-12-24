@@ -5,14 +5,9 @@ use sift_core::time::Deadline;
 use sift_encode::{Encoder, Ranker};
 use sift_search::answer::{Answer, Learned, Offer, Refusal, Request};
 use sift_search::search;
-use sift_store::failure::Failure;
-use sift_sync::meaning::{Meaning, encoded};
 
 use crate::kit::Kit;
-
-pub fn encode(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> Result<Meaning, Failure> {
-    encoded(&kit.pool, &kit.collection, encoder, every, &|_| {})
-}
+pub use crate::kit::encoded_sync as encode;
 
 pub fn meant(kit: &Kit, query: &str, size: usize, encoder: Option<&Arc<dyn Encoder>>) -> Result<Answer, Refusal> {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));

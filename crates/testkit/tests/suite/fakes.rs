@@ -82,9 +82,9 @@ fn a_tree_lists_and_reads_what_was_put_in() -> Tested {
     tree.put("top.md", "t");
     let listing = tree.list("")?;
     assert_eq!((listing.folders, listing.files.len()), (vec!["a".to_owned()], 1));
-    assert_eq!(tree.read("a/one.md", 2, 5)?, b"23456");
-    assert_eq!(tree.read("a/one.md", 8, 50)?, b"89");
-    assert_eq!(tree.read("a/one.md", 50, 5)?, b"");
+    assert_eq!(tree.read("a/one.md", 2, 5)?.bytes, b"23456");
+    assert_eq!(tree.read("a/one.md", 8, 50)?.bytes, b"89");
+    assert_eq!(tree.read("a/one.md", 50, 5)?.bytes, b"");
     assert_eq!(tree.read("absent.md", 0, 5), Err(Failure::Missing("absent.md".into())));
     assert_eq!(tree.reads(), 4);
     Ok(())

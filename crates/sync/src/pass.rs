@@ -42,8 +42,6 @@ pub(crate) struct Pass {
     life: AtomicU8,
     pub(crate) encoded: AtomicU64,
     restarts: AtomicU64,
-    pub(crate) first: usize,
-    pub(crate) whole: bool,
     pub(crate) dimensions: Option<u32>,
 }
 
@@ -62,12 +60,6 @@ impl Life {
             Self::Finished => 2,
         }
     }
-}
-
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Footing {
-    pub(crate) first: usize,
-    pub(crate) dimensions: Option<u32>,
 }
 
 pub(crate) struct Ending<'a> {
@@ -116,7 +108,7 @@ impl Pass {
         collection: &Arc<Collection>,
         promised: &Arc<dyn Promised>,
         donors: &Arc<Snapshot>,
-        footing: Footing,
+        dimensions: Option<u32>,
     ) -> Self {
         Self {
             collection: Arc::clone(collection),
@@ -128,9 +120,7 @@ impl Pass {
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
             restarts: AtomicU64::new(0),
-            first: footing.first,
-            whole: false,
-            dimensions: footing.dimensions,
+            dimensions,
         }
     }
 

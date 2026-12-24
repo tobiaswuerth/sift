@@ -6,13 +6,12 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::Model;
-use sift_sync::meaning::encoded;
-use sift_sync::promise::at_hand;
 use sift_sync::source::Source;
 use sift_sync::{Plan, watched};
 use sift_testkit::clock::{Still, until};
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, at_hand};
 use sift_testkit::kit::Kit;
+use sift_testkit::meaning::encode;
 
 use crate::support::{plan, put, run};
 
@@ -47,20 +46,21 @@ fn a_sync_whose_listener_unwinds_ends_and_does_not_wait_for_its_encode_job() -> 
 }
 
 #[test]
-fn an_encoding_whose_listener_unwinds_ends_and_does_not_wait_for_its_encode_job() -> Tested {
+fn a_sync_whose_listener_unwinds_amid_the_encoding_ends_and_does_not_wait_for_its_encode_job() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, 20);
     run(&kit, plan(3, Duration::from_secs(60)))?;
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("one"));
+    let asked = Plan { encoder: Some(at_hand(encoder)), ..plan(3, Duration::ZERO) };
+    let source: Arc<dyn Source> = Arc::<sift_testkit::tree::Tree>::clone(&kit.tree);
     let heard = AtomicUsize::new(0);
     let listener = |_| {
         if heard.fetch_add(1, Ordering::SeqCst) > 0 {
             resume_unwind(Box::new(UNWOUND));
         }
     };
-    let ended = catch_unwind(AssertUnwindSafe(|| {
-        encoded(&kit.pool, &kit.collection, &encoder, Duration::ZERO, &listener).is_ok()
-    }));
+    let ended =
+        catch_unwind(AssertUnwindSafe(|| watched(&kit.pool, &kit.collection, source, asked, &listener).is_ok()));
     assert_eq!(said(ended).as_deref(), Some(UNWOUND));
     assert_let_go(&kit);
     Ok(())
@@ -105,8 +105,8 @@ fn batches_that_each_take_the_aimed_time_keep_their_size_though_two_are_in_fligh
     let calls = Arc::new(Mutex::new(Vec::new()));
     let paced = Paced { inner: Arc::new(Fake::new("one")), clock, calls: Arc::clone(&calls) };
     let encoder: Arc<dyn Encoder> = Arc::new(paced);
-    let meaning = encoded(&kit.pool, &kit.collection, &encoder, EVERY, &|_| {})?;
-    assert_eq!((meaning.encoded, meaning.failed), (200, None));
+    let report = encode(&kit, &encoder, EVERY)?;
+    assert_eq!((report.encoded, report.meaning), (200, None));
     assert_eq!(locked(&calls).as_slice(), [54, 54, 54, 38]);
     Ok(())
 }

@@ -20,21 +20,6 @@ pub trait Promised: Send + Sync {
     }
 }
 
-struct AtHand {
-    encoder: Arc<dyn Encoder>,
-}
-
-impl Promised for AtHand {
-    fn lent(&self, _patience: Duration) -> Lent {
-        Lent::Ready(Arc::clone(&self.encoder))
-    }
-}
-
-#[must_use]
-pub fn at_hand(encoder: Arc<dyn Encoder>) -> Arc<dyn Promised> {
-    Arc::new(AtHand { encoder })
-}
-
 pub(crate) struct Loan {
     promised: Arc<dyn Promised>,
     held: Mutex<Option<Arc<dyn Encoder>>>,

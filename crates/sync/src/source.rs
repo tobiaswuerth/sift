@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,9 +17,15 @@ pub struct Listing {
     pub unnamed: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Extract {
+    pub bytes: Vec<u8>,
+    pub stamp: Stamp,
+}
+
 pub trait Source: Send + Sync {
     fn list(&self, folder: &str) -> Result<Listing, Failure>;
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure>;
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure>;
 
     fn local(&self, _path: &str) -> Option<PathBuf> {
         None

@@ -84,6 +84,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
         manifest.encoder = Some(encoder.model().weights);
         turn.publish(manifest)?;
         pass.encoded.fetch_add(added, Ordering::SeqCst);
+        pass.collection.files().sweep()?;
     }
     Ok(complete)
 }

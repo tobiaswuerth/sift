@@ -131,7 +131,7 @@ fn whole(container: &Container, preface: &Preface) -> bool {
     codes
         && starts
         && span.first == 0
-        && clustering.short <= span.width
+        && (1..=span.width).contains(&clustering.short)
         && sized(container, "centres", clustering.clusters, u64::from(span.width))
         && sized(container, "members", span.rows, wide(MEMBER_BYTES))
         && sized(container, "signs", span.rows, wide(stride(clustering.short)))

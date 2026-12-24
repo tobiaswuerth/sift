@@ -9,8 +9,9 @@ use sift_core::help::Alone;
 use sift_core::markup::plain;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
-use sift_index::segment::built;
+use sift_index::segment::{Derived, built};
 use sift_index::vectors::{Extent, coded};
 use sift_sched::pool::Pool;
 use sift_store::clock::SystemClock;
@@ -18,8 +19,14 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_store::manifest::{Attached, vector_name};
 use sift_sync::convert::drafted;
+use sift_sync::{Plan, Report, sync};
+use sift_testkit::encoder::at_hand;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
+
+use crate::support::plan;
+
+const EVERY: Duration = Duration::from_millis(20);
 
 pub(crate) type Hook = Box<dyn FnOnce() -> Result<(), Failure> + Send>;
 
@@ -120,9 +127,13 @@ impl Rig {
         Ok(Arc::new(Self { pool, collection, tree: Arc::new(Tree::default()), files }))
     }
 
-    pub(crate) fn sync(&self, rows: usize) -> Result<sift_sync::Report, Failure> {
-        let plan = crate::support::plan(rows, Duration::from_secs(60));
-        sift_sync::sync(&self.pool, &self.collection, Arc::<Tree>::clone(&self.tree), plan)
+    pub(crate) fn sync(&self, rows: usize) -> Result<Report, Failure> {
+        let asked = plan(rows, Duration::from_secs(60));
+        sync(&self.pool, &self.collection, Arc::<Tree>::clone(&self.tree), asked)
+    }
+
+    pub(crate) fn encoded(&self, encoder: &Arc<dyn Encoder>) -> Result<Report, Failure> {
+        encoded(&self.pool, &self.collection, encoder)
     }
 
     pub(crate) fn craft(&self, texts: &[String]) -> Result<u64, Failure> {
@@ -138,11 +149,24 @@ impl Rig {
     }
 }
 
+pub(crate) fn encoded(
+    pool: &Pool,
+    collection: &Arc<Collection>,
+    encoder: &Arc<dyn Encoder>,
+) -> Result<Report, Failure> {
+    let asked = Plan { encoder: Some(at_hand(Arc::clone(encoder))), ..plan(3, EVERY) };
+    sync(pool, collection, Arc::new(Tree::default()), asked)
+}
+
 pub(crate) fn craft(collection: &Arc<Collection>, texts: &[String]) -> Result<u64, Failure> {
     let drafts = texts
         .iter()
         .map(|text| drafted(ContentHash::of(text.as_bytes()), plain(text), &Vec::<FieldValue>::new(), Policy::STANDARD))
         .collect();
+    sealed(collection, drafts)
+}
+
+pub(crate) fn sealed(collection: &Arc<Collection>, drafts: Vec<Derived>) -> Result<u64, Failure> {
     let segment = built(collection, collection.fresh(), drafts)?;
     let id = segment.id;
     let turn = collection.turn();

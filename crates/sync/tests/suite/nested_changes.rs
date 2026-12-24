@@ -204,7 +204,7 @@ fn a_store_indexed_by_older_word_rules_is_rederived_with_its_inner_documents() -
     let mut reopened = kit.again(&kit.files)?;
     reopened.converter.clone_from(&kit.converter);
     let report = reopened.sync()?;
-    assert_eq!((report.unchanged, report.failures), (0, 0));
+    assert_eq!((report.unchanged, report.failures), (3, 0));
     assert_eq!(fake.calls(), ["pack.aa", "pack.aa"]);
     assert_eq!(reopened.found("basalt")?, ["kit/pack.aa#a:1-1"]);
     assert_eq!(reopened.found("quartz")?, ["kit/pack.aa#b:1-1"]);

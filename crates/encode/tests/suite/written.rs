@@ -27,9 +27,12 @@ impl Written {
         Arc::new(Self { record: Mutex::default(), changed: Condvar::new(), holding: batch })
     }
 
-    fn flushed(&self, batch: Vec<Message>) -> io::Result<()> {
+    fn note(&self, batch: Vec<Message>) {
+        locked(&self.record).batches.push(batch);
+    }
+
+    fn pause(&self) -> io::Result<()> {
         let mut record = locked(&self.record);
-        record.batches.push(batch);
         if record.batches.len() != self.holding {
             return Ok(());
         }
@@ -95,14 +98,15 @@ impl Write for Recorder {
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.inner.write_all(&self.unflushed)?;
         let mut rest = self.unflushed.as_slice();
         let mut batch = Vec::new();
         while let Some(message) = receive(&mut rest)? {
             batch.push(message);
         }
+        self.written.note(batch);
+        self.inner.write_all(&self.unflushed)?;
         self.unflushed.clear();
-        self.written.flushed(batch)
+        self.written.pause()
     }
 }
 

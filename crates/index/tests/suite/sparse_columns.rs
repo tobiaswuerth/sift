@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use sift_core::fields::{FieldValue, term};
@@ -43,7 +44,7 @@ fn joined(collection: &Collection, lots: Vec<Vec<Derived>>) -> Result<u64, Box<d
     let published = collection.turn().publish(Manifest { segments, ..Manifest::default() })?;
     let parts: Vec<&Part> = published.parts().iter().collect();
     let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    Ok(merged(collection, &parts, target)?.segment.id)
+    Ok(merged(collection, &parts, target, &BTreeSet::new())?.segment.id)
 }
 
 #[test]
@@ -170,7 +171,7 @@ fn a_join_has_no_column_for_a_field_that_only_deleted_rows_held() -> Tested {
     let whole = published.parts().first().ok_or("a part")?;
     let thinned = Part { dead: Arc::new(holding(2, &[0])), ..whole.clone() };
     let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    let merged = merged(&collection, &[&thinned], target)?.segment.id;
+    let merged = merged(&collection, &[&thinned], target, &BTreeSet::new())?.segment.id;
     let (rows, _) = rig.opened(&lex_path(merged).to_string_lossy())?;
     assert_eq!(rows.columns().names(), ["kept"]);
     Ok(())

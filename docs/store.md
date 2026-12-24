@@ -69,7 +69,8 @@ two seconds and then fails with the advice to close that program.
 The sweep runs when a store is opened, after each publish and when a sync has ended, failed or not, its merges
 included. It removes only files under `seg/`, `catalog/` and `tmp/` and files named `MANIFEST-*`, and spares what a
 manifest still held by a reader names. After a publish it also spares what was placed but not yet published, and
-`tmp/`. When a sync has ended nothing is about to be published, so what it wrote and no state names goes, drafts
+`tmp/`; it begins once the new state stands, so a sweep that fails ends the sync with its reason and takes back
+nothing that was published. When a sync has ended nothing is about to be published, so what it wrote and no state names goes, drafts
 included; only while a step that outlived its sync still writes does that wait for the end of a later sync, or for the
 next opening, which also removes what a killed sync had placed. A file that another program holds open is left to
 the next sweep, without waiting for it; while that file is a manifest, so are the files it may name. A merge that is
@@ -87,7 +88,9 @@ without them; a segment of 2^24 live rows or more is final. A merge reads and wr
 not grow with the segments; only segments whose rows are all encoded, or none, take part, each with its like, so a merge neither loses
 nor recomputes vectors. Segments derived by different rules are never merged. A merge is
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
-over as dead. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
+over as dead. A text without a passage has no row that could be dead, so a merge asks the catalog for it: it leaves
+the text out if no document holds it and no file of the running sync rests on it, and is not published but made
+again if a document has come to hold the text meanwhile. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
 row is dead, because the file that held the text has changed and the one that holds it now is not published yet, no
 merge of its segment begins or is published, for it would drop the text; the publish that enters the new file makes
 the row live again and frees the segment.
@@ -125,8 +128,9 @@ collections shows it as the collection's fault.
 The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads
 every source again (contents a whole segment still holds are taken from it, the others derived anew), publishes
 without the lost files, which the sweep then deletes, and clears the mark once it has seen every source and no
-further file was lost meanwhile. A sync cut short leaves the mark, so the next one goes on. The report of a sync
-that started over is that of the run that completed, and it and `status` name up to 100 store files left out as
-unusable and derived again, with the count beyond. A state that
+further file was lost meanwhile. A sync cut short leaves the mark, so the next one goes on. A vector file that was
+left out stays named until every passage of its segment has a vector again. The report of a sync that started over
+counts the documents that all its runs together added, changed and removed, and is otherwise that of the run that
+completed; it and `status` name up to 100 store files left out as unusable and derived again, with the count beyond. A state that
 names a damaged file is still refused when it is published, and a read that fails for another reason (a deadline,
 a refusal of the system) costs nothing.

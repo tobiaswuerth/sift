@@ -40,7 +40,7 @@ pub(crate) fn published(collection: &Collection) -> Result<(Segment, Arc<Snapsho
     Ok((first, collection.turn().publish(manifest)?))
 }
 
-fn listed(rig: &Rig, folder: &str) -> Result<Vec<String>, Failure> {
+pub(crate) fn listed(rig: &Rig, folder: &str) -> Result<Vec<String>, Failure> {
     rig.files.list(&Path::new(FOLDER).join(folder))
 }
 
@@ -103,6 +103,7 @@ fn a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest() -> Test
     assert_eq!(listed(&rig, "seg")?.len(), 6);
     drop(old);
     let again = collection.turn().publish(next.manifest().clone())?;
+    collection.files().sweep()?;
     assert!(Arc::ptr_eq(&again.parts().first().ok_or("part")?.dead, &next.parts().first().ok_or("part")?.dead));
     assert_eq!(rig.files.list(Path::new(FOLDER))?, ["MANIFEST-2", "MANIFEST-3", "catalog", "seg"]);
     drop((collection, next, again));
@@ -189,6 +190,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
     assert_eq!(reopened.snapshot().manifest().number, 2);
     assert_eq!(rig.files.list(folder)?, ["MANIFEST-2", "MANIFEST-3"]);
     let next = reopened.turn().publish(Manifest::default())?;
+    reopened.files().sweep()?;
     assert_eq!(next.manifest().number, 4);
     assert_eq!(rig.files.list(folder)?, ["MANIFEST-4"]);
     drop((next, reopened));
@@ -234,24 +236,6 @@ fn a_manifest_at_the_largest_number_leaves_no_later_one() -> Tested {
             folder.join(name(u64::MAX)).display()
         ))
     );
-    Ok(())
-}
-
-#[test]
-fn files_placed_and_not_published_are_discarded_only_when_named() -> Tested {
-    let rig = Rig::new();
-    let collection = rig.collection()?;
-    let (name, other) = (lex_name(40), lex_name(41));
-    collection.files().place(&name, &raw(b"one"))?;
-    collection.files().place(&other, &raw(b"two"))?;
-    collection.files().discard(&[name.clone(), lex_name(99)])?;
-    let left = listed(&rig, "seg")?;
-    assert_eq!(left, [other.trim_start_matches("seg/")]);
-    collection.files().discard(&[name])?;
-    assert_eq!(listed(&rig, "seg")?, left);
-    assert_eq!(collection.turn().snapshot().manifest(), collection.snapshot().manifest());
-    collection.files().sweep()?;
-    assert_eq!(listed(&rig, "seg")?, left);
     Ok(())
 }
 

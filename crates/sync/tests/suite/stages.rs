@@ -2,10 +2,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::report::Skipped;
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::{Report, sync};
 use sift_testkit::kit::Kit;
 
@@ -35,10 +36,11 @@ impl Source for Fixed {
         Ok(Listing { files: self.files.clone(), ..Listing::default() })
     }
 
-    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let from = usize::try_from(from).unwrap_or(usize::MAX);
         let most = usize::try_from(most).unwrap_or(usize::MAX);
-        Ok(self.bytes.iter().skip(from).take(most).copied().collect())
+        let bytes = self.bytes.iter().skip(from).take(most).copied().collect();
+        Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 1 } })
     }
 }
 
@@ -52,8 +54,9 @@ impl Source for Endless {
         })
     }
 
-    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Vec<u8>, Failure> {
-        Ok(vec![b'x'; usize::try_from(most).unwrap_or(0)])
+    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Extract, Failure> {
+        let bytes = vec![b'x'; usize::try_from(most).unwrap_or(0)];
+        Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 1 } })
     }
 }
 
@@ -64,8 +67,9 @@ impl Source for Huge {
         Ok(Listing { files: vec![Listed { name: "huge.txt".to_owned(), size: 1, changed: 1 }], ..Listing::default() })
     }
 
-    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Vec<u8>, Failure> {
-        Ok(vec![b'x'; usize::try_from(most).unwrap_or(0)])
+    fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Extract, Failure> {
+        let bytes = vec![b'x'; usize::try_from(most).unwrap_or(0)];
+        Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 1 } })
     }
 }
 
@@ -95,7 +99,8 @@ fn a_root_that_cannot_be_listed_fails_the_sync_and_changes_nothing() -> Tested {
     kit.sync()?;
     kit.tree.refuse(&[""]);
     let failed = reason(kit.sync());
-    assert!(failed.ends_with("its folder could not be listed, so nothing was changed: : access is denied"), "{failed}");
+    let why = "its folder could not be listed, so nothing was changed among its documents: : access is denied";
+    assert!(failed.ends_with(why), "{failed}");
     assert_eq!(kit.collection.snapshot().manifest().documents, 1);
     Ok(())
 }

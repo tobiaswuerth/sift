@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -12,13 +12,15 @@ use sift_sched::pool::{Alongside, Pool, alongside, threads};
 use sift_store::failure::Failure;
 
 use crate::attach::{attach, forget_withheld, name_withheld};
+use crate::changes::Changes;
 use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::folding::{Flying, begin_folds, flying};
 use crate::merge::{Fold, joins};
-use crate::pass::{Pass, ending, held, numberless, release, restarts};
+use crate::numberless::Numberless;
+use crate::pass::{Pass, Stopped, ending, held, numberless, release, restarts};
 use crate::plan::Plan;
-use crate::publish::{Changes, Round, publish};
+use crate::publish::{Round, changed, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
 use crate::run::{Ended, Failed, Run, ask_work, encoding_stopped, quiet, viewed};
 use crate::source::Source;
@@ -26,6 +28,7 @@ use crate::stages::{INDEX, stages};
 use crate::work::{Enlisted, Word, Work, settled};
 
 const PROOF: Duration = Duration::from_secs(60);
+const UNLISTED: &str = "its folder could not be listed, so nothing was changed among its documents";
 
 struct Errand<'a> {
     pool: &'a Pool,
@@ -33,6 +36,20 @@ struct Errand<'a> {
     source: Arc<dyn Source>,
     plan: Plan,
     hear: &'a (dyn Fn(Heard) + Sync),
+    started: Moment,
+    gained: Mutex<Gained>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Gained {
+    changes: Changes,
+    encoded: u64,
+    restarts: u64,
+}
+
+struct Finish {
+    ended: Result<Report, Failure>,
+    lost: Option<Failure>,
 }
 
 pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, plan: Plan) -> Result<Report, Failure> {
@@ -46,25 +63,49 @@ pub fn watched(
     plan: Plan,
     hear: &(dyn Fn(Heard) + Sync),
 ) -> Result<Report, Failure> {
-    let errand = Errand { pool, collection, source, plan, hear };
+    let started = collection.clock().now();
+    let errand = Errand { pool, collection, source, plan, hear, started, gained: Mutex::default() };
     let proving = || Deadline::within(collection.clock(), PROOF);
-    let forsaken = |failure: &Failure| collection.turn().forsake(failure, proving());
-    retried(|| attempted(&errand), |ended| ended.as_ref().err().is_some_and(forsaken))
+    let forsaken = |lost: &Failure| collection.turn().forsake(lost, proving());
+    retried(|| attempted(&errand), |attempt| attempt.lost.as_ref().is_some_and(forsaken)).ended
 }
 
-fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
-    let (pool, collection) = (errand.pool, errand.collection);
-    let started = collection.clock().now();
-    let (source, collected) = (Arc::clone(&errand.source), Arc::clone(collection));
-    let run = Arc::new(Run::new(source, collected, errand.plan.clone(), threads(pool)));
-    let enlisted = Enlisted::with(pool, stages(&run));
+fn attempted(errand: &Errand<'_>) -> Finish {
+    let (source, collected) = (Arc::clone(&errand.source), Arc::clone(errand.collection));
+    let earlier = locked(&errand.gained).changes;
+    let run = Arc::new(Run::new(source, collected, errand.plan.clone(), threads(errand.pool), earlier));
+    let ended = carried_out(errand, &run);
+    let mut gained = locked(&errand.gained);
+    gained.changes = changed(&run);
+    let Some(pass) = &run.encoding else { return Finish { lost: ended.as_ref().err().cloned(), ended } };
+    gained.encoded = gained.encoded.saturating_add(pass.count());
+    gained.restarts = gained.restarts.saturating_add(restarts(pass));
+    let failed = pass.failed();
+    let left_out = if failed.is_none() { numberless(pass) } else { Numberless::default() };
+    let meaning = failed.as_ref().map(ToString::to_string);
+    let unread = if let Some(Stopped::Store(failure)) = failed { Some(failure) } else { None };
+    Finish {
+        lost: ended.as_ref().err().cloned().or(unread),
+        ended: ended.map(|report| Report {
+            encoded: gained.encoded,
+            restarts: gained.restarts,
+            numberless: left_out.count,
+            numberless_files: left_out.files.into_iter().collect(),
+            meaning,
+            ..report
+        }),
+    }
+}
+
+fn carried_out(errand: &Errand<'_>, run: &Arc<Run>) -> Result<Report, Failure> {
+    let enlisted = Enlisted::with(errand.pool, stages(run));
     let chain = Arc::clone(&enlisted.chain);
     if run.encoding.as_ref().is_some_and(|pass| pass.arm(Duration::ZERO).is_some()) {
-        feed_more(&run, &chain);
+        feed_more(run, &chain);
     }
-    ask_work(&run);
+    ask_work(run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
-    let Alongside { main, .. } = drive(&chain, &run, started, errand.hear);
+    let Alongside { main, .. } = drive(&chain, run, errand);
     let left = enlisted.leave();
     let forgotten = run.encoding.as_deref().map_or(Ok(()), forget_withheld);
     let ended = run.ended();
@@ -72,39 +113,26 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let carried = main.and_then(|carried| faultless.map(|()| carried));
     let Carried { word_report } = settled(carried, left, &run.plan.source)?;
     if let Some(unlisted) = unlisted(&ended.failed) {
-        let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
+        let reason = format!("{UNLISTED}: {}", unlisted.reason);
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
-    let encoded = run.encoding.as_ref().map_or(0, |pass| pass.count());
-    let failed = run.encoding.as_ref().and_then(|pass| pass.failed().map(|failed| failed.to_string()));
-    let left_out = run.encoding.as_deref().map_or_default(numberless);
     Ok(Report {
         stages: chain.report(),
         waiting: locked(&run.waited).clone(),
-        elapsed: collection.clock().now().since(started),
-        encoded,
-        restarts: run.encoding.as_deref().map_or(0, restarts),
-        numberless: left_out.count,
-        numberless_files: left_out.files.into_iter().collect(),
-        meaning: failed,
+        elapsed: errand.collection.clock().now().since(errand.started),
         ..word_report.unwrap_or_default()
     })
 }
 
-fn drive(
-    chain: &Arc<Chain<Work>>,
-    run: &Arc<Run>,
-    started: Moment,
-    hear: &(dyn Fn(Heard) + Sync),
-) -> Alongside<(), Result<Carried, Failure>> {
+fn drive(chain: &Arc<Chain<Work>>, run: &Arc<Run>, errand: &Errand<'_>) -> Alongside<(), Result<Carried, Failure>> {
     let Some(pass) = &run.encoding else {
-        return Alongside { jobs: Vec::new(), main: drained(chain, run, started, hear) };
+        return Alongside { jobs: Vec::new(), main: drained(chain, run, errand) };
     };
     let (driving, lined, finishing) = (Arc::clone(pass), Arc::clone(chain), Arc::clone(pass));
     let job = move || encode(&driving, &lined);
     let main = || {
         let ending = ending(&finishing);
-        let carried = drained(chain, run, started, hear);
+        let carried = drained(chain, run, errand);
         drop(ending);
         carried
     };
@@ -118,9 +146,7 @@ struct Carried {
 struct Draining<'a> {
     chain: &'a Arc<Chain<Work>>,
     run: &'a Arc<Run>,
-    started: Moment,
-    hear: &'a (dyn Fn(Heard) + Sync),
-    tally: Changes,
+    errand: &'a Errand<'a>,
     step: Phased,
     flying: Flying,
     word_report: Option<Report>,
@@ -133,22 +159,9 @@ enum Phased {
     Reported,
 }
 
-fn drained(
-    chain: &Arc<Chain<Work>>,
-    run: &Arc<Run>,
-    started: Moment,
-    hear: &(dyn Fn(Heard) + Sync),
-) -> Result<Carried, Failure> {
-    let mut draining = Draining {
-        chain,
-        run,
-        started,
-        hear,
-        tally: Changes::default(),
-        step: Phased::Waiting,
-        flying: Flying::Nothing,
-        word_report: None,
-    };
+fn drained(chain: &Arc<Chain<Work>>, run: &Arc<Run>, errand: &Errand<'_>) -> Result<Carried, Failure> {
+    let mut draining =
+        Draining { chain, run, errand, step: Phased::Waiting, flying: Flying::Nothing, word_report: None };
     draining.carry()?;
     Ok(Carried { word_report: draining.word_report })
 }
@@ -185,7 +198,7 @@ impl Draining<'_> {
     }
 
     fn tend(&self) -> Result<(), Failure> {
-        (self.hear)(Heard::Stages(self.chain.report()));
+        (self.errand.hear)(Heard::Stages(self.chain.report()));
         let Some(pass) = &self.run.encoding else { return Ok(()) };
         if self.run.stopped() {
             pass.abandon();
@@ -228,8 +241,8 @@ impl Draining<'_> {
         Ok(false)
     }
 
-    fn publish(&mut self, round: Round) -> Result<(), Failure> {
-        self.tally = self.tally.plus(publish(self.run, round)?);
+    fn publish(&self, round: Round) -> Result<(), Failure> {
+        publish(self.run, round)?;
         feed_more(self.run, self.chain);
         Ok(())
     }
@@ -250,7 +263,7 @@ impl Draining<'_> {
         let ended = viewed(self.run);
         let report = self.word_report_of(&ended);
         if ended.fault.is_none() {
-            (self.hear)(Heard::Words(Box::new(report.clone())));
+            (self.errand.hear)(Heard::Words(Box::new(report.clone())));
         }
         self.word_report = Some(report);
         self.step = Phased::Reported;
@@ -258,14 +271,15 @@ impl Draining<'_> {
 
     fn word_report_of(&self, ended: &Ended) -> Report {
         let damaged = self.run.before.damaged();
+        let Changes { added, changed, removed, unchanged, passages } = changed(self.run);
         Report {
-            added: self.tally.added,
-            changed: self.tally.changed,
-            removed: self.tally.removed,
-            unchanged: self.run.counts.unchanged.load(Ordering::Relaxed),
+            added,
+            changed,
+            removed,
+            unchanged,
             skipped: self.run.counts.skipped.load(Ordering::Relaxed),
             skipped_files: ended.skipped.clone(),
-            passages: self.run.counts.passages.load(Ordering::Relaxed),
+            passages,
             failed: ended.failed.kept.iter().cloned().collect(),
             failures: ended.failed.count,
             lost: named_losses(damaged),
@@ -275,7 +289,7 @@ impl Draining<'_> {
             long_files: ended.long_files.clone(),
             stages: self.chain.report(),
             waiting: locked(&self.run.waited).clone(),
-            elapsed: self.run.collection.clock().now().since(self.started),
+            elapsed: self.run.collection.clock().now().since(self.errand.started),
             ..Report::default()
         }
     }

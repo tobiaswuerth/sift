@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -109,7 +110,7 @@ struct Merging {
 
 fn folded(stock: &Stock, parts: &[&Part]) -> Result<Merging, Box<dyn std::error::Error>> {
     let into = Target { segment: stock.collection.fresh(), vectors: stock.collection.fresh() };
-    let done = merged(&stock.collection, parts, into)?;
+    let done = merged(&stock.collection, parts, into, &BTreeSet::new())?;
     let path = Path::new(FOLDER).join(vector_name(into.segment, into.vectors));
     Ok(Merging { opened: Vectors::open(stock.rig.io(), &path, 1)?, done })
 }

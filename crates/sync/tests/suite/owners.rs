@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::addresses::{Addresses, Owner, Owners};
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
 
@@ -65,11 +66,12 @@ impl Source for Watched {
         Ok(Listing { files, ..Listing::default() })
     }
 
-    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, _path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         locked(&self.spans).push(most);
         let from = usize::try_from(from).unwrap_or(usize::MAX);
         let most = usize::try_from(most).unwrap_or(usize::MAX);
-        Ok(self.bytes.iter().skip(from).take(most).copied().collect())
+        let stamp = Stamp { size: u64::try_from(self.bytes.len()).unwrap_or(0), changed: 1 };
+        Ok(Extract { bytes: self.bytes.iter().skip(from).take(most).copied().collect(), stamp })
     }
 }
 

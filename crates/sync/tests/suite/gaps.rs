@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::help::Alone;
 use sift_core::num::at;
@@ -11,14 +10,12 @@ use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{Attached, vector_name};
-use sift_sync::meaning::encoded;
 use sift_testkit::encoder::Fake;
 
-use crate::rig::Rig;
+use crate::rig::{Rig, encoded};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const EVERY: Duration = Duration::from_millis(20);
 const WIDTH: u32 = 128;
 const LOST_AND_OWED: [(usize, u64); 3] = [(0, 3), (1, 2), (2, 1)];
 
@@ -51,8 +48,8 @@ fn whichever_vector_file_is_given_up_its_rows_and_those_after_get_vectors_again(
         let rig = Rig::new()?;
         let path = torn(&rig, lost)?;
         assert!(rig.collection.turn().forsake(&Failure::Damaged(path), rig.collection.working().deadline));
-        let meaning = encoded(&rig.pool, &rig.collection, &encoder, EVERY, &|_| {})?;
-        assert_eq!((meaning.encoded, meaning.failed), (owed, None), "with file {lost} lost");
+        let report = rig.encoded(&encoder)?;
+        assert_eq!((report.encoded, report.meaning), (owed, None), "with file {lost} lost");
         assert_whole(&rig.collection, lost);
     }
     Ok(())
@@ -69,8 +66,8 @@ fn a_store_opened_without_one_of_its_vector_files_gives_its_rows_and_those_after
         files.remove(&path)?;
         let reopened = Arc::new(Collection::open(files, clock, Path::new("store"), Arc::new(Alone))?);
         assert_eq!(reopened.snapshot().damaged(), [Failure::Missing(path)], "with file {lost} lost");
-        let meaning = encoded(&rig.pool, &reopened, &encoder, EVERY, &|_| {})?;
-        assert_eq!((meaning.encoded, meaning.failed), (owed, None), "with file {lost} lost");
+        let report = encoded(&rig.pool, &reopened, &encoder)?;
+        assert_eq!((report.encoded, report.meaning), (owed, None), "with file {lost} lost");
         assert_whole(&reopened, lost);
     }
     Ok(())

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_store::failure::Failure;
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::{Extract, Listing, Source};
 
 use crate::latch::Latch;
 use crate::tree::Tree;
@@ -31,7 +31,7 @@ impl Source for Gated {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         if path == self.held {
             self.opened.closed_after(LONGEST_HOLD);
         }

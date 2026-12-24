@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 
 #[derive(Clone)]
 pub struct Leaf {
@@ -103,7 +104,7 @@ impl Source for Tree {
         Ok(listing)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let mut state = locked(&self.state);
         if state.breaking.contains(path) {
             drop(state);
@@ -114,12 +115,12 @@ impl Source for Tree {
         }
         state.reads = state.reads.saturating_add(1);
         let stall = state.stall;
-        let bytes =
-            state.files.get(path).map(|file| &file.bytes).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
-        let rest = bytes.get(far(from)..).unwrap_or_default();
-        let read = rest.get(..far(most).min(rest.len())).unwrap_or_default().to_vec();
+        let leaf = state.files.get(path).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
+        let stamp = Stamp { size: wide(leaf.bytes.len()), changed: leaf.changed };
+        let rest = leaf.bytes.get(far(from)..).unwrap_or_default();
+        let bytes = rest.get(..far(most).min(rest.len())).unwrap_or_default().to_vec();
         drop(state);
         std::thread::sleep(stall);
-        Ok(read)
+        Ok(Extract { bytes, stamp })
     }
 }

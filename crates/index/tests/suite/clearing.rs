@@ -7,11 +7,12 @@ use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, OpenFiles, Space};
-use sift_store::manifest::{Manifest, lex_name, name, text_name};
+use sift_store::manifest::{Manifest, Segment, lex_name, name, text_name};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 
-use crate::rig::{FOLDER, Tested, raw, segment};
+use crate::opening::listed;
+use crate::rig::{FOLDER, Rig, Tested, raw, segment};
 
 struct Guarded {
     memory: Memory,
@@ -114,11 +115,28 @@ fn a_publish_succeeds_while_another_program_holds_a_file_it_replaces() -> Tested
     let kept = [bare(&lex_name(second.id)), bare(&text_name(second.id))];
     hold(&files, Some(&lex_name(first.id)));
     let after = collection.turn().publish(Manifest { segments: vec![second], ..Manifest::default() })?;
+    collection.files().sweep()?;
     assert_eq!(after.manifest(), collection.snapshot().manifest());
     assert_eq!(segments(&files)?, [&[bare(&lex_name(first.id))], kept.as_slice()].concat());
     hold(&files, None);
     collection.files().sweep()?;
     assert_eq!(segments(&files)?, kept);
+    Ok(())
+}
+
+#[test]
+fn a_publish_leaves_the_files_it_replaces_to_the_sweep_which_cannot_fail_what_is_published() -> Tested {
+    let files = vacant();
+    let collection = opened(&files)?;
+    let first = segment(&collection, &["# One\nalpha"])?;
+    drop(collection.turn().publish(Manifest { segments: vec![first.clone()], ..Manifest::default() })?);
+    let second = segment(&collection, &["# Two\nbeta"])?;
+    let named = |segment: &Segment| [bare(&lex_name(segment.id)), bare(&text_name(segment.id))];
+    let both = [named(&first), named(&second)].concat();
+    let after = collection.turn().publish(Manifest { segments: vec![second.clone()], ..Manifest::default() })?;
+    assert_eq!((after.manifest(), segments(&files)?), (collection.snapshot().manifest(), both));
+    collection.files().sweep()?;
+    assert_eq!(segments(&files)?, named(&second));
     Ok(())
 }
 
@@ -167,5 +185,23 @@ fn a_publish_succeeds_while_another_program_holds_its_draft() -> Tested {
     hold(&files, None);
     drop(opened(&files)?);
     assert_eq!(files.list(&Path::new(FOLDER).join("tmp"))?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn files_placed_and_not_published_are_discarded_only_when_named() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let (name, other) = (lex_name(40), lex_name(41));
+    collection.files().place(&name, &raw(b"one"))?;
+    collection.files().place(&other, &raw(b"two"))?;
+    collection.files().discard(&[name.clone(), lex_name(99)])?;
+    let left = listed(&rig, "seg")?;
+    assert_eq!(left, [other.trim_start_matches("seg/")]);
+    collection.files().discard(&[name])?;
+    assert_eq!(listed(&rig, "seg")?, left);
+    assert_eq!(collection.turn().snapshot().manifest(), collection.snapshot().manifest());
+    collection.files().sweep()?;
+    assert_eq!(listed(&rig, "seg")?, left);
     Ok(())
 }

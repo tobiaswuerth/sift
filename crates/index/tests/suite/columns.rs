@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use sift_core::fields::{FieldValue, term as field_term};
@@ -317,7 +318,7 @@ fn merged_columns_follow_live_rows_and_missing_fields() -> Tested {
     let mut joined: Vec<&Part> = vec![&thinned];
     joined.extend(rest);
     let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    let done = merged(&collection, &joined, target)?;
+    let done = merged(&collection, &joined, target, &BTreeSet::new())?;
     assert_eq!(done.segment.rows, 4);
     assert_eq!(done.segment.rules, RULES);
     let (rows, _words) = rig.opened(&lex_path(done.segment.id).to_string_lossy())?;

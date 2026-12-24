@@ -298,6 +298,9 @@ fn a_clustered_head_whose_short_signs_or_first_row_cannot_be_is_refused() -> Tes
     assert_eq!(refusal(&rig, "kept", &kept)?, None);
     let moved = replaced(&held, "head", &five_numbers([1, 100, 16, clusters, 16]));
     assert_eq!(refusal(&rig, "moved", &moved)?, Some(Failure::Damaged(PathBuf::from("moved"))));
+    let unsigned = replaced(&held, "head", &five_numbers([0, 100, 16, clusters, 0]));
+    let emptied = replaced(&unsigned, "signs", &[]);
+    assert_eq!(refusal(&rig, "emptied", &emptied)?, Some(Failure::Damaged(PathBuf::from("emptied"))));
     let wider = replaced(&held, "head", &five_numbers([0, 100, 16, clusters, 17]));
     let resized = replaced(&wider, "signs", &[0; 300]);
     assert_eq!(refusal(&rig, "wider", &resized)?, Some(Failure::Damaged(PathBuf::from("wider"))));

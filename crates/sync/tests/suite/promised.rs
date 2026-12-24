@@ -5,9 +5,9 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
-use sift_sync::promise::{Lent, Promised, at_hand};
+use sift_sync::promise::{Lent, Promised};
 use sift_sync::{Heard, Plan, Report, watched};
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 

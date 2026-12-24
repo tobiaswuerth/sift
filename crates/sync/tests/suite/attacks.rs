@@ -7,10 +7,11 @@ use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
+use sift_store::catalog::Stamp;
 use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
@@ -32,8 +33,8 @@ impl Source for Cycle {
         Ok(Listing { files: Vec::new(), folders: vec!["a".to_owned()], unnamed: Vec::new() })
     }
 
-    fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Vec<u8>, Failure> {
-        Ok(Vec::new())
+    fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Extract, Failure> {
+        Ok(Extract { bytes: Vec::new(), stamp: Stamp { size: 0, changed: 0 } })
     }
 }
 
@@ -52,9 +53,9 @@ fn a_file_that_changes_while_it_is_read_is_read_again_after_its_stamp_changes() 
             })
         }
 
-        fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Vec<u8>, Failure> {
+        fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Extract, Failure> {
             self.last.store(1, Ordering::SeqCst);
-            Ok(b"after!".to_vec())
+            Ok(Extract { bytes: b"after!".to_vec(), stamp: Stamp { size: 6, changed: 2 } })
         }
     }
     let kit = sift_testkit::kit::Kit::new()?;
@@ -129,7 +130,7 @@ fn a_folder_listed_twice_is_listed_once() -> Tested {
             Ok(listing)
         }
 
-        fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+        fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
             self.tree.read(path, from, most)
         }
     }
@@ -318,7 +319,7 @@ impl Source for Overlap {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let bytes = self.tree.read(path, from, most)?;
         self.gate.wait();
         Ok(bytes)

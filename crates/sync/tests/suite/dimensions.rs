@@ -5,8 +5,7 @@ use std::time::Duration;
 use sift_encode::{Encoder, Urgency, vectors};
 use sift_index::vectors::code;
 use sift_sync::Plan;
-use sift_sync::promise::at_hand;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, at_hand};
 use sift_testkit::kit::Kit;
 
 use crate::support::{plan, put, run, tag};

@@ -3,10 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::Converter;
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::report::{LongFile, Skipped};
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::{Report, sync};
 use sift_testkit::converter::{ConverterFake, FileCall, FilingConverter, Readout, nest, turn_after};
 use sift_testkit::kit::Kit;
@@ -43,8 +44,10 @@ impl Source for Large {
         Ok(Listing { files, ..Listing::default() })
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
-        let Some(file) = self.files.iter().find(|file| file.name == path) else { return Ok(Vec::new()) };
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
+        let Some(file) = self.files.iter().find(|file| file.name == path) else {
+            return Err(Failure::Missing(PathBuf::from(path)));
+        };
         if file.name.starts_with("torn") && from > 0 {
             return Err(Failure::Refused { path: PathBuf::from(path), reason: "tore while it was read".to_owned() });
         }
@@ -56,7 +59,8 @@ impl Source for Large {
         {
             *last = file.tail;
         }
-        Ok(bytes)
+        let moved = file.name.starts_with("moved") && from > 0;
+        Ok(Extract { bytes, stamp: Stamp { size: file.length, changed: if moved { 2 } else { 1 } } })
     }
 
     fn local(&self, path: &str) -> Option<PathBuf> {
@@ -194,6 +198,16 @@ fn a_file_that_yields_other_bytes_than_its_listing_said_is_refused_as_changed() 
 }
 
 #[test]
+fn a_large_file_rewritten_with_as_many_bytes_while_it_is_read_is_refused_and_read_again() -> Tested {
+    let (report, fake, kit) = run(vec![lying("moved.aa", 70 * MIB, 70 * MIB, b'z')], Reach::Local)?;
+    let refused = [Skipped { path: "moved.aa".to_owned(), reason: CHANGED.to_owned() }];
+    assert_eq!((report.failed.as_slice(), fake.located().len()), (refused.as_slice(), 0));
+    let again = synced(&kit, &fake, vec![lying("moved.aa", 9, 9, b'z')], Reach::Local)?;
+    assert_eq!((again.added, again.failures), (1, 0));
+    Ok(())
+}
+
+#[test]
 fn a_file_of_an_exact_multiple_of_the_hash_step_is_hashed_to_its_last_byte() -> Tested {
     let size = FIRST_READ + 16 * MIB;
     let (report, fake, _kit) = run(vec![lying("exact.aa", size, size, b'z')], Reach::Local)?;
@@ -228,8 +242,8 @@ impl Source for Plain {
         Ok(Listing::default())
     }
 
-    fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Vec<u8>, Failure> {
-        Ok(Vec::new())
+    fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Extract, Failure> {
+        Err(Failure::Missing(PathBuf::from("plain")))
     }
 }
 

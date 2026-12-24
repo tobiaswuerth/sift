@@ -3,9 +3,8 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_encode::Encoder;
-use sift_sync::promise::at_hand;
 use sift_sync::{Heard, Plan, watched};
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::{set_free, stalled_write};
 use sift_testkit::seeded::Seeded;

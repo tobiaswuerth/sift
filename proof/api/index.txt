@@ -126,6 +126,7 @@ crate::lex::Row.touched field Touched
 crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec < Row >) -> Result < Imprint , Failure >
 crate::merge mod
 crate::merge::Kept struct
+crate::merge::Kept::bare fn bare (& self) -> & [ContentHash]
 crate::merge::Kept::row fn row (& self , row : u32) -> Option < u32 >
 crate::merge::Merged struct
 crate::merge::Merged.contents field u32
@@ -135,7 +136,8 @@ crate::merge::Target struct
 crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
-crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
+crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target , rested : & BTreeSet < ContentHash > ,) -> Result < Merged , Failure >
+crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , catalog : & Catalog , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
 crate::probe mod
 crate::probe::ENTRIES const u64
 crate::probe::ESTIMATED_LOT const usize
@@ -307,7 +309,7 @@ crate::texts::Frame struct
 crate::texts::Frame.bytes field Range < u64 >
 crate::texts::Frame.checksum field u64
 crate::texts::Frame.raw field u64
-crate::texts::MOST_CACHED_FRAMES const usize
+crate::texts::MOST_CACHED_BYTES const usize
 crate::texts::Mark struct
 crate::texts::Mark.block field Block
 crate::texts::Mark.title field String

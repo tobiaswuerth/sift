@@ -21,8 +21,8 @@ use crate::gaps::{Cause, Gap};
 use crate::records::record;
 use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
-use crate::source::Listed;
-use crate::standing::{Sort, Unchanged, fail_unread, spared, unchanged};
+use crate::source::{Extract, Listed};
+use crate::standing::{Sort, UNSETTLED, Unchanged, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
@@ -52,7 +52,9 @@ pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
 fn words(run: Arc<Run>) -> Step<Work> {
     Box::new(move |work, emit| {
         let Work::Word(word) = work else { return };
-        step(&run, word, emit);
+        if !run.stopped() {
+            step(&run, word, emit);
+        }
         done_work(&run, emit);
     })
 }
@@ -186,8 +188,8 @@ fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
     same && entry.state.content().is_none_or(held) && spared(run, target, &entry.path)
 }
 
-fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
-    let bytes = match run.source.read(&fetch.path, 0, MOST_FILE + 1) {
+fn read_whole(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
+    let bytes = match read_extract(run, &mut fetch, MOST_FILE + 1) {
         Ok(bytes) => bytes,
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
@@ -203,13 +205,24 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     }
 }
 
+fn read_extract(run: &Run, fetch: &mut Fetch, most: u64) -> Result<Vec<u8>, Failure> {
+    let Extract { bytes, stamp } = run.source.read(&fetch.path, fetch.from, most)?;
+    if stamp != fetch.stamp {
+        fetch.stamp = UNSETTLED;
+    }
+    Ok(bytes)
+}
+
 fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     let Some(file) = fetch.target.kind().and_then(|_| run.source.local(&fetch.path)) else {
         return refuse(run, &fetch, &[ConvertFault::Refused(TOO_LARGE_TEXT.to_owned())]);
     };
     let content = match hashed(run, &fetch, first) {
         Ok(Some(bytes)) => fetch.target.content(bytes),
-        Ok(None) => return refuse(run, &fetch, &[ConvertFault::Refused(FILE_CHANGED.to_owned())]),
+        Ok(None) => {
+            let changed = Fetch { stamp: UNSETTLED, ..fetch };
+            return refuse(run, &changed, &[ConvertFault::Refused(FILE_CHANGED.to_owned())]);
+        }
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if fetch.target.nests() || run.claim(&content, fetch.target.kind()) {
@@ -225,21 +238,23 @@ fn hashed(run: &Run, fetch: &Fetch, first: &[u8]) -> Result<Option<ContentHash>,
     let mut hashing = Hashing::default();
     hashing.add(first);
     let mut from = wide(first.len());
-    while from <= fetch.stamp.size {
-        let bytes = run.source.read(&fetch.path, from, HASH_STEP)?;
+    loop {
+        let Extract { bytes, stamp } = run.source.read(&fetch.path, from, HASH_STEP)?;
+        if stamp != fetch.stamp {
+            return Ok(None);
+        }
         hashing.add(&bytes);
         from = from.saturating_add(wide(bytes.len()));
-        if wide(bytes.len()) < HASH_STEP {
+        if wide(bytes.len()) < HASH_STEP || from > fetch.stamp.size {
             return Ok((from == fetch.stamp.size).then(|| hashing.done()));
         }
     }
-    Ok(None)
 }
 
-fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
+fn chunk(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
     let mut span = RECORDS_READ;
     let (mut bytes, end, last) = loop {
-        let bytes = match run.source.read(&fetch.path, fetch.from, span) {
+        let bytes = match read_extract(run, &mut fetch, span) {
             Ok(bytes) => bytes,
             Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
         };

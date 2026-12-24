@@ -82,6 +82,7 @@ crate::encoder::Manner.refused field Option < String >
 crate::encoder::Manner.unwinding_from field Option < u64 >
 crate::encoder::Manner.unwound field Option < String >
 crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
+crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised >
 crate::encoder::times fn times (fake : & Fake , text : & str) -> Result < u64 , WorkerFault >
 crate::gated mod
 crate::gated::Gated struct
@@ -145,7 +146,7 @@ crate::listen::Acceptor::on fn on (listener : TcpListener , handle : impl Fn (Tc
 crate::listen::Acceptor::start fn start (handle : impl Fn (TcpStream) + Send + Sync + 'static) -> io :: Result < Self >
 crate::listen::Guard struct
 crate::meaning mod
-crate::meaning::encode fn encode (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Meaning , Failure >
+crate::meaning use crate :: kit :: encoded_sync as encode
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory mod
@@ -169,6 +170,7 @@ crate::memory::Stall::end fn end (& self)
 crate::memory::Stall::met fn met (& self) -> bool
 crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
 crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
+crate::memory::refuse_a_read fn refuse_a_read (faults : & Faults , name : & str)
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
 crate::papers mod

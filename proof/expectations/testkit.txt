@@ -59,6 +59,7 @@ c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
 2b61e74d0a1ae8cc952480ec9fc8a28c src/depot.rs::Depot::stocked
 f3e090a47a9b3170364373a910d232c3 src/depot.rs::gather
 32da43e0a446d73a64344f6a17a06641 src/depot.rs::kept
+cb24ed0e4e2f0f316251ff89b654eb3a src/encoder.rs::AtHand::lent
 606ab30079b9a0e73570f0a227510acc src/encoder.rs::Fake::broken
 a59027a3ed31a7fb31dd2fea5973e1a7 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
@@ -75,6 +76,7 @@ b0d6d5e0100b94c376e12b82cc9db610 src/encoder.rs::Faking::fail
 f0386fe147585cba608d77959fea0525 src/encoder.rs::Faking::given
 5a664c11620f82071eb03156399939bb src/encoder.rs::Faking::pause
 0f7e09d3e7fd14b78b4ba41665c5f0ec src/encoder.rs::Manner::aliased
+867c484e71dfa20b82353d60f4e1335a src/encoder.rs::at_hand
 bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 8f2a2d1199074b2a37344ae03960fe66 src/encoder.rs::id
 dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken
@@ -83,7 +85,7 @@ dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken
 e4dacd984f5c444b6910afcaf02bb0f2 src/gated.rs::Gated::holding
 8ba827714f76106e5c4848bb7fd913e4 src/gated.rs::Gated::list
 a516e400050723d2e8232848387c4f9e src/gated.rs::Gated::open
-1a7c6da2195aadc7e80fa60a35ffe97f src/gated.rs::Gated::read
+ec73630daedac8ce5f881c6b170a08d6 src/gated.rs::Gated::read
 d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
 1eccf91622c6aa3549aee9eada962e5f src/homes.rs::data
 c508ca10c6bab90a561a6ff49ce2bdd9 src/homes.rs::data#2
@@ -120,7 +122,6 @@ f2cea7805c1776ce9a5c59c4ff06d0ea src/lingering.rs::Leaving::ended
 1495119b09b56ca7ddce1a3dc0c08c1c src/listen.rs::Acceptor::start
 e039dc2e5b1415d84bdac4e4b8e7906c src/listen.rs::Guard::drop
 b1baef943bd08a3079e0d2c1b4c32e5c src/listen.rs::accept
-94bf9211ac7cf864087a717d298d1a2c src/meaning.rs::encode
 b6ed52345c6f852a3ea305b2db6e9114 src/meaning.rs::meant
 50cacf791feaa9c364f2bf5a4bec0eb9 src/meaning.rs::ranked
 0cb7bac282b693576ed16878e125e605 src/memory.rs::Appended::append
@@ -141,7 +142,7 @@ c26416859e0140ddff15b5ad9492d55a src/memory.rs::Memory::erase
 b84b95861a86d4aa6275dd1c9fd330a7 src/memory.rs::Memory::length
 f0861a9efa456b294ae00c9624973bde src/memory.rs::Memory::link
 9bda6f4d5a8ac5b49657d46c7a8d5bbd src/memory.rs::Memory::list
-ebe06818ed1fd35f652f7dc10fe86c50 src/memory.rs::Memory::read
+e0120418b02a94de0a7072ca11f43069 src/memory.rs::Memory::read
 30848277e6166de2186d7a2a9dee87a7 src/memory.rs::Memory::remove
 bb721f6677ccb56224cb9717ccffb654 src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
@@ -165,6 +166,7 @@ f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
 b2c9d231049a72fefd9347c3061042e2 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
+5ed0eaa45705f837cc41e055d966dc69 src/memory.rs::refuse_a_read
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
@@ -260,7 +262,7 @@ f01cae7ac009c101f73ed468ed711647 src/tree.rs::Tree::breaks
 c381ab6a7fe8a553955c03ddb070744e src/tree.rs::Tree::exchange
 28f4f1a50393ca85d9d5c20f5a9ec037 src/tree.rs::Tree::list
 609f2becb481ffcacf7e3486f397f147 src/tree.rs::Tree::put
-dd564efb5b5cd7d2b4ffc3b63a2affc6 src/tree.rs::Tree::read
+bb9aba583fc81673017728713bf9c915 src/tree.rs::Tree::read
 dd27d09f80847187bda123c76252b890 src/tree.rs::Tree::reads
 dc01c275b7249115a292ca52d89bed64 src/tree.rs::Tree::refuse
 5ed318f6a178b4f6f56f4efdfe900e5e src/tree.rs::Tree::remove
@@ -327,7 +329,7 @@ af049e64011daf8816be7bc5cca0d90f tests/suite/fakes.rs::a_fault_set_for_a_change_
 01c6417de678d59d26cd1ebddc76d8da tests/suite/fakes.rs::a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled
 65c5b42cb674f356e760f935079bdb64 tests/suite/fakes.rs::a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes
 81a14e9b17eb98bc50fcb3cb75054b7f tests/suite/fakes.rs::a_settled_removal_is_lost_only_until_its_folder_is_settled
-d08278ac6447d08c042cc59af76986a9 tests/suite/fakes.rs::a_tree_lists_and_reads_what_was_put_in
+c528295eae9da52eef5801a68cc37113 tests/suite/fakes.rs::a_tree_lists_and_reads_what_was_put_in
 5330cbb35a68c3d19384d65a32451d9f tests/suite/fakes.rs::behaves
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
 be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
@@ -336,7 +338,7 @@ d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behav
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
 8ba827714f76106e5c4848bb7fd913e4 tests/suite/kit.rs::FirstReadLast::list
-f5c4b6d41a803bb2318f3ef992a9ede4 tests/suite/kit.rs::FirstReadLast::read
+444611b27246e5cfe6cd374ec50e2bb1 tests/suite/kit.rs::FirstReadLast::read
 a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_lie_in_the_order_of_their_paths_though_the_first_is_the_slowest_to_read
 2f2a4eeb1f3184aae7d401dc332b4953 tests/suite/papers.rs::a_certificate_for_a_name_that_ends_after_2050_is_accepted
 fc69d701ed850b99dd63f7c9f53d06c7 tests/suite/papers.rs::a_certificate_for_an_address_that_ends_before_2050_is_accepted

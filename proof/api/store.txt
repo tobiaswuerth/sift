@@ -167,6 +167,7 @@ crate::manifest::Segment.rules field u64
 crate::manifest::Segment.text field Imprint
 crate::manifest::catalog_name fn catalog_name (id : u64) -> String
 crate::manifest::dead_name fn dead_name (id : u64 , version : u64) -> String
+crate::manifest::holds_vectors_of fn holds_vectors_of (id : u64 , path : & Path) -> bool
 crate::manifest::lex_name fn lex_name (id : u64) -> String
 crate::manifest::name fn name (number : u64) -> String
 crate::manifest::text_name fn text_name (id : u64) -> String

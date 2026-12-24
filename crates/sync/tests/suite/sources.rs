@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::convert::{Format, format};
 use sift_sync::folder::Folder;
@@ -127,9 +128,9 @@ fn a_folder_lists_its_files_and_folders_and_reads_ranges() -> Tested {
     let sub = folder.list("sub")?;
     assert_eq!((sub.folders, sub.files.len()), (vec!["deeper".to_owned()], 1));
     assert_eq!(folder.list("absent").err(), Some(Failure::Missing(root.path().join("absent"))));
-    assert_eq!(folder.read("a.md", 2, 5)?, b"23456");
-    assert_eq!(folder.read("a.md", 8, 50)?, b"89");
-    assert_eq!(folder.read("a.md", 50, 5)?, b"");
+    assert_eq!(folder.read("a.md", 2, 5)?.bytes, b"23456");
+    assert_eq!(folder.read("a.md", 8, 50)?.bytes, b"89");
+    assert_eq!(folder.read("a.md", 50, 5)?.bytes, b"");
     assert_eq!(folder.read("absent.md", 0, 5).err(), Some(Failure::Missing(root.path().join("absent.md"))));
     assert!(matches!(folder.read("sub", 0, 5), Err(Failure::Refused { .. })));
     let entry = Listed { name: "a".to_owned(), size: 1, changed: 2 };
@@ -138,12 +139,36 @@ fn a_folder_lists_its_files_and_folders_and_reads_ranges() -> Tested {
 }
 
 #[test]
+fn a_read_of_a_folder_tells_the_stamp_the_file_has_then_which_its_listing_tells_too() -> Tested {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("a.md");
+    fs::write(&path, b"an old barge")?;
+    let folder = Folder::new(root.path().to_owned());
+    let listed = || -> Result<Vec<Stamp>, Failure> {
+        Ok(folder.list("")?.files.iter().map(|file| Stamp { size: file.size, changed: file.changed }).collect())
+    };
+    let old = folder.read("a.md", 0, 5)?.stamp;
+    assert_eq!((old.size, listed()?), (12, vec![old]));
+    let file = fs::File::options().append(true).open(&path)?;
+    file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000))?;
+    drop(file);
+    let touched = Stamp { size: 12, changed: 1_700_000_000_000_000_000 };
+    assert_eq!((folder.read("a.md", 12, 5)?.stamp, listed()?), (touched, vec![touched]));
+    fs::write(&path, b"a new raft")?;
+    let new = folder.read("a.md", 0, 5)?.stamp;
+    assert_eq!((new.size, listed()?), (10, vec![new]));
+    assert_ne!(new.changed, touched.changed);
+    Ok(())
+}
+
+#[test]
 fn a_read_of_a_folder_holds_no_more_than_the_bytes_it_returns() -> Tested {
     let root = tempfile::tempdir()?;
     fs::write(root.path().join("records.jsonl"), vec![b'x'; 10_000])?;
     let folder = Folder::new(root.path().to_owned());
-    let held =
-        |from: u64, most: u64| folder.read("records.jsonl", from, most).map(|bytes| [bytes.len(), bytes.capacity()]);
+    let held = |from: u64, most: u64| {
+        folder.read("records.jsonl", from, most).map(|read| [read.bytes.len(), read.bytes.capacity()])
+    };
     assert_eq!(held(100, 4_096)?, [4_096, 4_096]);
     assert_eq!(held(9_000, 4_096)?, [1_000, 1_000]);
     assert_eq!(held(0, 64 << 20)?, [10_000, 10_000]);

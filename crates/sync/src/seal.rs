@@ -54,7 +54,6 @@ pub(crate) fn index(run: &Run, batch: Vec<Ready>) {
     let id = run.collection.fresh();
     match built(&run.collection, id, drafts) {
         Ok(segment) => {
-            run.counts.passages.fetch_add(u64::from(segment.rows), Ordering::Relaxed);
             let mut done = locked(&run.done);
             run.claims.seal(segment.id, &contents);
             done.sealed.push(segment);

@@ -147,12 +147,13 @@ dace82a79ce76f3a4927b27b1b8f2926 tests/suite/stubborn.rs::Stubborn::ended
 a6b390524033a0cbb7ad86951b7c52b2 tests/suite/written.rs::Cut::after_greeting
 0f47551ffd8b0637e8922440219e4552 tests/suite/written.rs::Cut::flush
 612ffc177c5cfe1ced74ef789b633b5a tests/suite/written.rs::Cut::write
-92446ff521dc40d94467bccae580b287 tests/suite/written.rs::Recorder::flush
+5eaeb20afdcb4ba3a791f5e2df43f456 tests/suite/written.rs::Recorder::flush
 cb47b78952efed14e70ffb07e6ef9333 tests/suite/written.rs::Recorder::new
 2221c45ec2707c52c54bee95c1149ba2 tests/suite/written.rs::Recorder::write
 737cef2696f28f40c7fdd4ef885b2206 tests/suite/written.rs::Written::calls
-d572fc916da03ecf28a75cb15ac01d15 tests/suite/written.rs::Written::flushed
 cd96ab739b1b6bb6e2d92126b88ca6a9 tests/suite/written.rs::Written::held
 68fcb4f7174ecb92c04d6ea680db9373 tests/suite/written.rs::Written::holding
+52f25d2e221179a3827cfb3ea808da9c tests/suite/written.rs::Written::note
+eb0956e9cdf166d3b81b278fa3cda8dc tests/suite/written.rs::Written::pause
 99e88303f30bd27aa3e7e2a415b3aaac tests/suite/written.rs::Written::release
 715c9c9158b6a372d72bccdba1d8d447 tests/suite/written.rs::called

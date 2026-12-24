@@ -36,18 +36,20 @@ fn encoder() -> Arc<dyn Encoder> {
     Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])))
 }
 
-fn prepared(kit: &Kit, encoder: &Arc<dyn Encoder>) -> Tested {
-    put(kit, 0, DOCUMENTS);
-    sized(kit, ROWS)?;
-    encode(kit, encoder, EVERY)?;
+fn prepared(encoder: &Arc<dyn Encoder>) -> Result<Kit, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    put(&kit, 0, DOCUMENTS);
+    sized(&kit, ROWS)?;
+    encode(&kit, encoder, EVERY)?;
     for number in DEAD {
         kit.tree.remove(&format!("docs/d{number:03}.txt"));
     }
-    sized(kit, ROWS)?;
-    put(kit, DOCUMENTS, ADDED);
-    sized(kit, ROWS)?;
-    encode(kit, encoder, EVERY)?;
-    Ok(())
+    sized(&kit, ROWS)?;
+    put(&kit, DOCUMENTS, ADDED);
+    sized(&kit, ROWS)?;
+    let crowded = without_room(&kit)?;
+    encode(&crowded, encoder, EVERY)?;
+    cold(&kit, &crowded.files)
 }
 
 fn arrived(kit: &Kit) {
@@ -129,9 +131,8 @@ fn base_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, before: &[Seen]
 }
 
 fn assert_merge_killed_at_every_fourth_write(first: u64) -> Tested {
-    let kit = Kit::new()?;
     let encoder = encoder();
-    prepared(&kit, &encoder)?;
+    let kit = prepared(&encoder)?;
     let due = due(&kit.collection.snapshot(), &|_| false, Limits::default());
     assert_eq!(due.map(|fold| fold.segments().len()), Some(8));
     let before = cold(&kit, &kit.files)?;
@@ -213,9 +214,8 @@ fn extended_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, published: 
 }
 
 fn assert_merge_during_a_sync_killed_at_every_fourth_write(first: u64) -> Tested {
-    let kit = Kit::new()?;
     let encoder = encoder();
-    prepared(&kit, &encoder)?;
+    let kit = prepared(&encoder)?;
     let merging = cold(&kit, &kit.files)?;
     run(&merging, plan(ROWS, Duration::ZERO))?;
     assert_eq!(merging.collection.snapshot().parts().len(), 1);
