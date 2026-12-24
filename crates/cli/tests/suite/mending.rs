@@ -51,6 +51,9 @@ fn an_altered_package_stays_until_a_whole_one_takes_its_place() -> Tested {
     assert_eq!((told.ready, at(&at_step(&told.told, "download")?, "/state")), (Ok(false), json!("failed")));
     assert_eq!(fs::read(place.join(pin.name))?, b"altered");
     assert_eq!((told.loads, scene.counter.home.read()?), (Vec::new(), scene.whole()));
+    assert_eq!(at(&last(&told.told)?, "/next"), json!("sift setup --verify"));
+    let watched = scene.run(&verifying(defaults()), Some(""));
+    assert!(watched.said.contains("What came is kept; `sift setup --verify` goes on from there"), "{}", watched.said);
     Ok(())
 }
 

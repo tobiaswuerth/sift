@@ -17,7 +17,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Field, Reply};
 use sift_reach::dial::Dialer;
-use sift_reach::exchange::{Header, Outgoing, Patience, responded};
+use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_serve::client::Caller;
 use sift_serve::host::{DoorWaits, Given as Opened, Host};
 use sift_testkit::clock::{Still, until};
@@ -37,6 +37,9 @@ const LONG: Duration = Duration::from_secs(60);
 const SHORT: Duration = Duration::from_millis(100);
 const SECRET: &str = "net-secret";
 const SHOUT: usize = 32 << 20;
+const TAKING: Duration = Duration::from_secs(1);
+const RESTS: u32 = 13;
+const PART: u64 = 1 << 20;
 
 fn silent(address: &str, count: usize) -> io::Result<Vec<TcpStream>> {
     (0..count).map(|_| TcpStream::connect(address)).collect()
@@ -161,33 +164,64 @@ impl Far for Shouting {
     }
 }
 
+struct Shouted {
+    rig: Rig,
+    host: Host,
+    answered: Responded,
+}
+
+impl Shouted {
+    fn begin(taking: Duration) -> Result<Self, Box<dyn std::error::Error>> {
+        let rig = Rig::new()?;
+        let shown = papers(1, HOST);
+        let mut config = rig.notes()?;
+        config.listen = Some(ANY_PORT.to_owned());
+        config.certificate = Some(laid(&rig, "door.pem", &shown.certificate)?);
+        config.key = Some(laid(&rig, "door.key", &shown.key)?);
+        config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
+        rig.home.write(&config)?;
+        let engine = rig.engine_with(Arc::new(Shouting))?;
+        let waits = DoorWaits { taking, drain: LONG, ..DoorWaits::default() };
+        let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+        let listen = host.network().ok_or("no network door")?.to_string();
+        let named = Given { name: "remote", collections: &["far"], rights: Rights::default(), secret: SECRET };
+        granted(&rig.home, &named)?;
+        let trusted = Trusted::read(shown.certificate.as_bytes(), "door.pem".as_ref())?;
+        let clock: Arc<dyn Clock> = Arc::new(Still::default());
+        let bearer = format!("Bearer {SECRET}");
+        let headers = [Header { name: "authorization", value: &bearer }];
+        let path = "/v1/collections";
+        let asked = Outgoing { address: &listen, host: &listen, path, headers: &headers, posted: Some(b"{}") };
+        let patience = Patience { reach: PATIENCE, greeting: PATIENCE, answer: LONG };
+        let vouching = |_: IpAddr| Ok(Some(trusted.clone()));
+        let answered =
+            responded(&Dialer::timed(clock), &asked, patience, &vouching).map_err(|_unanswered| "no answer")?;
+        assert_eq!(answered.status(), 200);
+        Ok(Self { rig, host, answered })
+    }
+}
+
 #[test]
 fn a_caller_that_takes_nothing_of_its_answer_is_cut_off() -> Tested {
-    let rig = Rig::new()?;
-    let shown = papers(1, HOST);
-    let mut config = rig.notes()?;
-    config.listen = Some(ANY_PORT.to_owned());
-    config.certificate = Some(laid(&rig, "door.pem", &shown.certificate)?);
-    config.key = Some(laid(&rig, "door.key", &shown.key)?);
-    config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
-    rig.home.write(&config)?;
-    let engine = rig.engine_with(Arc::new(Shouting))?;
-    let waits = DoorWaits { taking: SHORT, drain: LONG, ..DoorWaits::default() };
-    let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
-    let listen = host.network().ok_or("no network door")?.to_string();
-    granted(&rig.home, &Given { name: "remote", collections: &["far"], rights: Rights::default(), secret: SECRET })?;
-    let trusted = Trusted::read(shown.certificate.as_bytes(), "door.pem".as_ref())?;
-    let clock: Arc<dyn Clock> = Arc::new(Still::default());
-    let bearer = format!("Bearer {SECRET}");
-    let headers = [Header { name: "authorization", value: &bearer }];
-    let path = "/v1/collections";
-    let asked = Outgoing { address: &listen, host: &listen, path, headers: &headers, posted: Some(b"{}") };
-    let patience = Patience { reach: PATIENCE, greeting: PATIENCE, answer: LONG };
-    let vouching = |_: IpAddr| Ok(Some(trusted.clone()));
-    let answered = responded(&Dialer::timed(clock), &asked, patience, &vouching).map_err(|_unanswered| "no answer")?;
-    assert_eq!(answered.status(), 200);
+    let Shouted { rig: _rig, host, answered } = Shouted::begin(SHORT)?;
     host.close()?;
     assert_eq!(answered.whole(SHOUT * 2).map(|read| read.len()).ok(), None);
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_rests_between_the_parts_of_its_answer_gets_it_whole_however_long_it_takes_in_all() -> Tested {
+    let Shouted { rig: _rig, host, mut answered } = Shouted::begin(TAKING)?;
+    let (promised, resting) = (answered.promised(), Latch::default());
+    let mut taken = 0;
+    for _ in 0..RESTS {
+        assert!(resting.closed_after(SHORT));
+        taken += io::copy(&mut answered.by_ref().take(PART), &mut io::sink())?;
+    }
+    assert_eq!(taken, u64::from(RESTS) * PART);
+    taken += io::copy(&mut answered, &mut io::sink())?;
+    assert_eq!(taken, promised);
+    host.close()?;
     Ok(())
 }
 

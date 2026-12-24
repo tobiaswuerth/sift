@@ -237,6 +237,19 @@ fn a_pooling_prompt_or_modules_file_that_is_not_json_is_refused_by_name() -> Tes
 }
 
 #[test]
+fn a_settings_file_that_was_cut_to_nothing_is_refused_by_name_and_not_taken_for_a_missing_one() -> Tested {
+    for name in ["1_Pooling/config.json", "config_sentence_transformers.json", "modules.json"] {
+        let whole = config(QWEN);
+        let mut files = complete(&whole);
+        files.retain(|(kept, _)| *kept != name);
+        files.push((name, b""));
+        let reason = "EOF while parsing a value at line 1 column 0".to_owned();
+        assert_eq!(refusal(&files)?, Unfit::Extra { name, reason });
+    }
+    Ok(())
+}
+
+#[test]
 fn heads_are_counted_from_one_up_to_1024_whether_they_are_shared_or_not() {
     let counted = |heads: u64, shared: u64| {
         format!("{QWEN}, \"num_attention_heads\": {heads}, \"num_key_value_heads\": {shared}")
@@ -319,5 +332,23 @@ fn a_tokenizer_of_64_mib_is_read_and_a_larger_one_refused_before_it_is() -> Test
     let found = Published::open(&memory, Path::new("m"), Deadline::within(clock.as_ref(), MINUTE)).err();
     let larger = Unfit::Setting { name: "tokenizer.json", what: String::from("is larger than 64 MiB") };
     assert_eq!(found, Some(larger));
+    Ok(())
+}
+
+#[test]
+fn a_settings_file_that_cannot_be_read_is_told_and_not_taken_for_a_missing_one() -> Tested {
+    let whole = config(QWEN);
+    for name in ["1_Pooling/config.json", "config_sentence_transformers.json", "modules.json", "tokenizer_config.json"]
+    {
+        let mut files = complete(&whole);
+        files.retain(|(kept, _)| *kept != name);
+        files.push((name, b"{}"));
+        let (memory, clock) = stored(&files)?;
+        refuse_a_read(&memory.faults, name);
+        let found = Published::open(&memory, Path::new("m"), Deadline::within(clock.as_ref(), MINUTE)).err();
+        let reason = "the fake files refused this read".to_owned();
+        let refused = Failure::Refused { path: Path::new("m").join(name), reason };
+        assert_eq!(found, Some(Unfit::Unreadable(refused)), "{name}");
+    }
     Ok(())
 }

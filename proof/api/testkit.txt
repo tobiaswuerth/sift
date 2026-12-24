@@ -282,6 +282,7 @@ crate::reader::page_name fn page_name (file : & str , number : u32) -> String
 crate::reader::pictured fn pictured (file : & str , number : u32) -> Result < Picture , Damaged >
 crate::reader::reading_model fn reading_model () -> ContentHash
 crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged >
+crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
 crate::reference mod

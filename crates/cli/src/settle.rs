@@ -68,13 +68,18 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
             choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
         Change::Add(adding) => {
-            let next = format!("{invoked} sync {}", adding.name);
+            let next = if adding.remote.is_some() {
+                format!("{invoked} collections")
+            } else {
+                format!("{invoked} sync {}", adding.name)
+            };
             add(home, adding, &next)?
         }
         Change::Door { listen, certificate, key, off: _ } => {
             let doorway = Doorway { listen, certificate, key };
             let next = if doorway.listen.is_some() {
-                Some(format!("restart `{invoked} serve` to open it"))
+                let calls = if withheld(home)? { format!("run `{invoked} stop`, then") } else { "restart".to_owned() };
+                Some(format!("{calls} `{invoked} serve` to open it"))
             } else {
                 let lives = withheld(home)? && home.read()?.listen.is_some();
                 lives.then(|| format!("run `{invoked} stop`: the running engine keeps its door open until it ends"))
@@ -168,11 +173,7 @@ fn shown(held: &Origin) -> String {
 }
 
 pub fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
-    changes::change(home, |config| {
-        let known = config.collections.remove(name);
-        config.dimensions.remove(name);
-        known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
-    })?;
+    changes::remove(home, name)?;
     let erased = match vacated(home) {
         Err(Failure::Owned(_)) if home.stores()?.iter().all(|store| store != name) => NONE_STORED,
         Err(Failure::Owned(_)) => kept,
@@ -257,7 +258,8 @@ pub fn until_idle(span: Option<Duration>, idle: Duration) -> Duration {
     span.map_or(UPKEEP, |span| span.saturating_sub(idle).min(UPKEEP))
 }
 
-fn ended(engine: &Engine, idle: Option<Duration>, doors: Doors) -> bool {
+#[must_use]
+pub fn ended(engine: &Engine, idle: Option<Duration>, doors: Doors) -> bool {
     let wait = match doors {
         Doors::Open => {
             engine.rest();
@@ -299,11 +301,12 @@ pub(crate) fn serve(
     let folder = home.folder.display();
     say(&format!("serving {folder}; network door {network}; stop with `{invoked} stop`"));
     let mut upkeep = Upkeep { renewal: host.renewal(), told: None };
-    host.serve_until(&mut |doors| {
+    let served = host.serve_until(&mut |doors| {
         upkeep.renew();
         ended(&engine, idle, doors)
-    })?;
-    host.close()?;
+    });
+    let shut = host.close();
     engine.close()?;
+    served.and(shut)?;
     Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))
 }

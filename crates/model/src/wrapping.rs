@@ -6,14 +6,23 @@ use crate::unfit::{Unfit, piece};
 pub(crate) const POOLING_FILE: &str = "1_Pooling/config.json";
 pub(crate) const PROMPTS_FILE: &str = "config_sentence_transformers.json";
 pub(crate) const MODULES_FILE: &str = "modules.json";
+pub(crate) const TOKENS_FILE: &str = "tokenizer_config.json";
+pub(crate) const SIMILARITY: &str = "similarity_fn_name";
+pub(crate) const CUT_SIDE: &str = "truncation_side";
 pub(crate) const EMBEDDED_WIDTH: &str = "embedding_dimension";
 pub(crate) const OLDER_WIDTH: &str = "word_embedding_dimension";
 pub(crate) const PROMPT_POOLED: &str = "include_prompt";
 pub(crate) const QUERY_PROMPT: &str = "query";
 pub(crate) const PASSAGE_PROMPT: &str = "document";
 pub(crate) const OTHER_PASSAGE: &str = "passage";
+pub(crate) const DEFAULT_PROMPT: &str = "default_prompt_name";
+const SIDES: [&[&str]; 2] = [&[QUERY_PROMPT], &[PASSAGE_PROMPT, OTHER_PASSAGE]];
 const MEAN: [&str; 2] = ["pooling_mode_mean_tokens", "mean"];
-const KNOWN_STEPS: [&str; 3] = ["Transformer", "Pooling", "Normalize"];
+const NORMALIZING: &str = "Normalize";
+const KNOWN_STEPS: [&str; 3] = ["Transformer", "Pooling", NORMALIZING];
+const COSINE: &str = "cosine";
+const DOT: &str = "dot";
+const RIGHT: &str = "right";
 
 #[derive(Default)]
 pub(crate) struct Prompts {
@@ -66,6 +75,27 @@ pub(crate) fn agreed_passage(document: Option<String>, passage: Option<String>) 
     Ok(document.or(passage).unwrap_or_default())
 }
 
+pub(crate) struct Prompting<'a> {
+    pub(crate) stated: Vec<&'a str>,
+    pub(crate) worded: Vec<&'a str>,
+    pub(crate) chosen: Option<&'a str>,
+}
+
+pub(crate) fn require_sides(named: &Prompting<'_>) -> Result<(), Unfit> {
+    let Prompting { stated, worded, chosen } = named;
+    let silent = |side: &&&[&str]| !side.iter().any(|name| worded.contains(name));
+    let Some(side) = SIDES.iter().find(silent) else { return Ok(()) };
+    let without = format!("gives no words to a prompt `{}`", side.join("` or `"));
+    if let Some(name) = chosen.filter(|name| worded.contains(name) || !stated.contains(name)) {
+        let what = format!("sets `{DEFAULT_PROMPT}` to `{}` and {without}", piece(name));
+        return Err(setting(PROMPTS_FILE, format!("{what}, so that sift would put none where the model does")));
+    }
+    let foreign = |name: &&&str| !SIDES.concat().contains(name);
+    let Some(name) = worded.iter().find(foreign) else { return Ok(()) };
+    let what = format!("{without}, and its prompt `{}` would stand before no text", piece(name));
+    Err(setting(PROMPTS_FILE, what))
+}
+
 pub(crate) fn require_no_prompts(prompts: &Prompts, left_out: Unfit) -> Result<(), Unfit> {
     if prompts.query.is_empty() && prompts.passage.is_empty() { Ok(()) } else { Err(left_out) }
 }
@@ -81,4 +111,21 @@ pub(crate) fn prompts_not_averaged() -> Unfit {
 pub(crate) fn require_step(step: &str) -> Result<(), Unfit> {
     let known = KNOWN_STEPS.contains(&step.rsplit('.').next().unwrap_or_default());
     if known { Ok(()) } else { Err(Unfit::Module(piece(step))) }
+}
+
+pub(crate) fn require_cosine(similarity: Option<&str>, steps: &[&str]) -> Result<(), Unfit> {
+    let Some(named) = similarity.filter(|named| *named != COSINE) else { return Ok(()) };
+    let normalizes = |step: &&str| step.rsplit('.').next() == Some(NORMALIZING);
+    if named == DOT && steps.iter().any(normalizes) {
+        return Ok(());
+    }
+    let what = format!("sets `{SIMILARITY}` to `{}`, where sift compares vectors by their angle alone", piece(named));
+    Err(setting(PROMPTS_FILE, what))
+}
+
+pub(crate) fn require_right_side(side: Option<&str>) -> Result<(), Unfit> {
+    let Some(named) = side.filter(|named| *named != RIGHT) else { return Ok(()) };
+    let what =
+        format!("sets `{CUT_SIDE}` to `{}`, where sift keeps the beginning of a text that is too long", piece(named));
+    Err(setting(TOKENS_FILE, what))
 }

@@ -12,6 +12,7 @@ mod gpu;
 mod libraries;
 mod published;
 mod pooling;
+mod compared;
 mod turning;
 mod refused;
 mod stated;

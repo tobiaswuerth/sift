@@ -78,26 +78,27 @@ fn a_tensor_written_for_a_header_is_read_back_whatever_its_name_holds() -> Teste
 }
 
 #[test]
-fn every_element_name_has_its_size() -> Tested {
+fn every_element_name_has_its_kind_and_its_size() -> Tested {
     let sizes = [
-        ("BOOL", 1_u64),
-        ("U8", 1),
-        ("I8", 1),
-        ("U16", 2),
-        ("I16", 2),
-        ("F16", 2),
-        ("BF16", 2),
-        ("U32", 4),
-        ("I32", 4),
-        ("F32", 4),
-        ("U64", 8),
-        ("I64", 8),
-        ("F64", 8),
+        ("BOOL", Scalar::Bool, 1_u64),
+        ("U8", Scalar::U8, 1),
+        ("I8", Scalar::I8, 1),
+        ("U16", Scalar::U16, 2),
+        ("I16", Scalar::I16, 2),
+        ("F16", Scalar::F16, 2),
+        ("BF16", Scalar::Bf16, 2),
+        ("U32", Scalar::U32, 4),
+        ("I32", Scalar::I32, 4),
+        ("F32", Scalar::F32, 4),
+        ("U64", Scalar::U64, 8),
+        ("I64", Scalar::I64, 8),
+        ("F64", Scalar::F64, 8),
     ];
-    for (name, size) in sizes {
+    for (name, kind, size) in sizes {
         let header = format!("{{\"t\":{{\"dtype\":\"{name}\",\"shape\":[5],\"data_offsets\":[0,{}]}}}}", size * 5);
         let weights = read(&Rig::new(), &safetensors(&header, &vec![0; usize::try_from(size * 5)?]))?;
-        assert_eq!(weights.tensor("t").map(|tensor| tensor.scalar.size()), Some(size), "{name}");
+        let held = weights.tensor("t").map(|tensor| (tensor.scalar, tensor.scalar.size()));
+        assert_eq!(held, Some((kind, size)), "{name}");
     }
     Ok(())
 }
@@ -219,7 +220,7 @@ fn a_range_that_does_not_fit_the_shape_is_refused() -> Tested {
         &["`t`", "4 bytes"],
     )?;
     let huge = "{\"t\":{\"dtype\":\"F64\",\"shape\":[4294967296,4294967296,4294967296],\"data_offsets\":[0,8]}}";
-    assert_refused_for(huge, &[0; 8], &["`t`", "shape"])?;
+    assert_refused_for(huge, &[0; 8], &["`t`", "too large to count"])?;
     Ok(())
 }
 

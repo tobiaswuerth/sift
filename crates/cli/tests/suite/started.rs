@@ -67,7 +67,7 @@ fn every_call_that_a_setup_for_a_named_home_advises_names_that_home() -> Tested 
     let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
     let why = "it did not start; sift tries again in 30 s, or at once with `sift --home \"second home\" sync`";
     assert_eq!(at(&at_step(&seen.told, "start")?, "/why"), json!(why));
-    assert!(seen.said.ends_with("then run `sift --home \"second home\" setup` again\n"), "{}", seen.said);
+    assert!(seen.said.ends_with("then run `sift --home \"second home\" setup --verify` again\n"), "{}", seen.said);
     assert!(!seen.said.contains("--home \"second home\" --home"), "{}", seen.said);
     scene.serving = libraries_alone;
     scene.counter.home.write(&kept())?;
@@ -87,7 +87,7 @@ fn a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not() ->
     let said = format!(
         "\n4 of 5  Starting the models\n  tiny-offered does not run: {LIBRARY}\n\n5 of 5  sift is not whole yet\n  \
          A model it is set to use does not run, as its line above says. Words are found without it; mend that, then run \
-         `sift setup` again\n"
+         `sift setup --verify` again\n"
     );
     assert!(seen.said.ends_with(&said), "{}", seen.said);
     Ok(())

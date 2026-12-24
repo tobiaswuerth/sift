@@ -8,7 +8,7 @@ use sift_proto::message::ModelWork;
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageText, ReadingPlaces};
 use sift_testkit::clock::Still;
-use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, reading_model, whole};
+use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, reading_model, sign_idle, whole};
 
 use crate::{PATIENCE, SILENT, Tested, patient, said};
 
@@ -17,6 +17,7 @@ const ENDED: &str = "the model worker did not answer within 20 s: it is ended";
 const LEAST: Duration = Duration::from_nanos(1);
 const LONGER_THAN_A_LOOK: Duration = Duration::from_millis(300);
 const MOST_LOOKS: usize = 8000;
+const MORE_THAN_A_PIPE_HOLDS: usize = 5000;
 
 type Asked = Result<Submitted<PageText>, Box<dyn std::error::Error>>;
 
@@ -189,6 +190,20 @@ fn a_reader_silent_past_the_patience_is_ended_and_its_pages_with_it() -> Tested 
     slow.clock.advance(LEAST);
     assert_eq!(said(slow.page.finish()).as_deref(), Some(ENDED));
     assert_eq!(slow.worker.broken(), Some(WorkerFault::Ended(ENDED.to_owned())));
+    Ok(())
+}
+
+#[test]
+fn a_reader_whose_signs_name_no_page_or_no_further_token_is_ended_like_a_silent_one() -> Tested {
+    let stuck: [fn(&Slow); 3] = [|slow| sign_idle(&slow.fake), |slow| slow.fake.sign(7), |slow| slow.fake.sign(6)];
+    for (kind, sign) in stuck.into_iter().enumerate() {
+        let slow = slow()?;
+        assert!(tokens_told(&slow, 7));
+        slow.clock.advance(PATIENCE);
+        (0..MORE_THAN_A_PIPE_HOLDS).for_each(|_| sign(&slow));
+        assert!(slow.page.arrived(LEAST), "{kind}");
+        assert_eq!(said(slow.page.finish()).as_deref(), Some(ENDED), "{kind}");
+    }
     Ok(())
 }
 

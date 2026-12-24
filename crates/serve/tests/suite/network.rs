@@ -8,6 +8,8 @@ use sift_testkit::wire::request;
 
 use crate::rig::{Given, Hosted, Rig, Tested, door_of, folders, granted};
 
+pub(crate) const UNOPENED: &str = "until that is mended no engine starts; `sift door --off` closes the network door";
+
 #[test]
 fn a_network_door_answers_with_its_named_tokens_and_the_local_door_with_its_own() -> Tested {
     let hosted = Hosted::doored()?;
@@ -66,6 +68,7 @@ fn a_network_door_on_an_address_in_use_or_no_address_refuses_to_open() -> Tested
             return Err(format!("{listen} opened").into());
         };
         assert!(said.starts_with(&format!("{listen} cannot be opened: ")), "{said}");
+        assert!(said.ends_with(UNOPENED), "{said}");
         assert_eq!(rig.home.get(DOOR)?, None);
     }
     Ok(())

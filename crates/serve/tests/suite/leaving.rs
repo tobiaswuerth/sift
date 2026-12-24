@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ use sift_testkit::latch::Latch;
 
 use crate::accept::{PATIENCE, Stuck};
 use crate::rig::{Engines, Tested, caller};
+
+const CUT_OFF: &str = "the engine was stopped before it answered this call: make the call again if you still need it";
 
 type Asked = JoinHandle<Result<Reply, Fault>>;
 
@@ -59,8 +62,7 @@ fn a_call_still_open_when_the_doors_have_waited_is_told_of_the_stop_and_starts_n
     let told = open.join().map_err(|_panicked| "the caller panicked")?;
     stuck.released.release();
     closing.join().map_err(|_panicked| "the close panicked")??;
-    let said = "the engine was stopped before it answered this call: make the call again if you still need it";
-    assert_eq!((told, engines.started()), (Err(Fault::Failed(said.to_owned())), 0));
+    assert_eq!((told, engines.started()), (Err(Fault::Failed(CUT_OFF.to_owned())), 0));
     assert_eq!(seen, [Doors::Open, Doors::Paused]);
     Ok(())
 }
@@ -93,4 +95,22 @@ fn a_door_waits_as_long_as_the_page_says_unless_told_otherwise() {
     let DoorWaits { pause, greeting, asking, taking, drain } = DoorWaits::default();
     assert_eq!(pause, Duration::from_millis(100));
     assert_eq!([greeting, asking, taking, drain], [5, 5, 20, 5].map(Duration::from_secs));
+}
+
+#[test]
+fn a_door_closes_though_the_work_of_a_call_never_ends() -> Tested {
+    let stuck = Stuck::begin()?;
+    let engines = Engines::new();
+    let waits = DoorWaits { drain: Duration::from_millis(50), ..DoorWaits::default() };
+    let host = Host::open_given(&stuck.engine, Given { waits, ..Given::loopback()? })?;
+    let open = asked(&stuck, &engines)?;
+    let (telling, ended) = channel();
+    let closing = thread::spawn(move || telling.send(host.close()));
+    let closed = ended.recv_timeout(PATIENCE);
+    stuck.released.release();
+    closing.join().map_err(|_panicked| "the close panicked")??;
+    assert_eq!(closed, Ok(Ok(())));
+    let told = open.join().map_err(|_panicked| "the caller panicked")?;
+    assert_eq!(told, Err(Fault::Failed(CUT_OFF.to_owned())));
+    Ok(())
 }

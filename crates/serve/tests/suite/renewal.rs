@@ -3,6 +3,7 @@ use sift_engine::door::DOOR;
 use sift_engine::fault::Fault;
 use sift_serve::host::{Host, check};
 
+use crate::network::UNOPENED;
 use crate::rig::{Rig, Tested, folders};
 use crate::secure::{HOST, laid, papers, secured};
 
@@ -57,6 +58,10 @@ fn a_host_gives_its_renewal_once_and_a_plain_door_has_none() -> Tested {
     Ok(())
 }
 
+fn unmended(said: impl std::fmt::Display) -> Fault {
+    Fault::Refused(format!("{said}; {UNOPENED}"))
+}
+
 fn unopened(
     change: impl FnOnce(&Rig, &mut Config) -> Result<(), Fault>,
 ) -> Result<Option<Fault>, Box<dyn std::error::Error>> {
@@ -78,7 +83,7 @@ fn a_door_other_machines_reach_does_not_open_without_a_certificate() -> Tested {
         config.listen = Some("0.0.0.0:0".to_owned());
         Ok(())
     })?;
-    assert_eq!(refused, Some(plain("0.0.0.0:0")));
+    assert_eq!(refused, Some(unmended(plain("0.0.0.0:0"))));
     Ok(())
 }
 
@@ -92,7 +97,7 @@ fn a_door_whose_certificate_file_is_missing_does_not_open() -> Tested {
         Ok(())
     })?;
     let said = format!("`door.certificate`: {} is missing: {READABLE}", absent.display());
-    assert_eq!(refused, Some(Fault::Refused(said)));
+    assert_eq!(refused, Some(unmended(said)));
     Ok(())
 }
 
@@ -105,7 +110,7 @@ fn a_door_whose_key_belongs_to_another_certificate_does_not_open() -> Tested {
         config.key = Some(key.clone());
         Ok(())
     })?;
-    assert_eq!(refused, Some(Fault::Refused(format!("`door.key`: {} {OTHER_KEY}", key.display()))));
+    assert_eq!(refused, Some(unmended(format!("`door.key`: {} {OTHER_KEY}", key.display()))));
     Ok(())
 }
 
@@ -119,7 +124,7 @@ fn a_door_whose_certificate_file_is_larger_than_a_certificate_does_not_open() ->
         Ok(())
     })?;
     let said = format!("`door.certificate`: {} holds more than 1 MiB: {READABLE}", large.display());
-    assert_eq!(refused, Some(Fault::Refused(said)));
+    assert_eq!(refused, Some(unmended(said)));
     Ok(())
 }
 
@@ -133,7 +138,7 @@ fn a_door_whose_certificate_file_is_as_large_as_allowed_is_read_and_found_to_hol
         Ok(())
     })?;
     let lack = "holds no certificate in PEM: give the certificate file, with its chain if it has one";
-    assert_eq!(refused, Some(Fault::Refused(format!("`door.certificate`: {} {lack}", full.display()))));
+    assert_eq!(refused, Some(unmended(format!("`door.certificate`: {} {lack}", full.display()))));
     Ok(())
 }
 

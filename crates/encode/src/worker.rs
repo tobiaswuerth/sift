@@ -10,7 +10,7 @@ use sift_model::formula::Formula;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
-use sift_proto::message::{Message, Model};
+use sift_proto::message::{Message, Model, ModelWork};
 use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, detach};
 use sift_start::{LibraryPath, spawn, spawn_beside};
@@ -24,6 +24,8 @@ use crate::fault::WorkerFault;
 use crate::link::{Receipt, SILENT, WorkerPatience};
 use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency};
 
+const ONLY_READER: &str =
+    "the model reads pages, and one that embeds or ranks is needed here: name the package of such a model";
 const WORKER_REACH: Duration = Duration::from_secs(5);
 const WORKER_GREETING: Duration = Duration::from_secs(5);
 
@@ -173,6 +175,9 @@ fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerF
     let formula = package.formula().clone();
     let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
     let model = calls::greet(&ends, &Greeting { model: package.name(), token, allowance: None })?;
+    if let ModelWork::Reads(_) = model.work {
+        return Err(refused(ONLY_READER));
+    }
     Ok(Worker { ends: Arc::new(ends), tokens, formula, model, calls: AtomicU64::new(1) })
 }
 

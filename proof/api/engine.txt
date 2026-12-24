@@ -57,6 +57,7 @@ crate::certificate::WARNED_DAYS const u64
 crate::certificate::vouching fn vouching (home : & Home , named : & PemFile < '_ >) -> Result < Trusted , Fault >
 crate::changes mod
 crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
+crate::changes::remove fn remove (home : & Home , name : & str) -> Result < () , Fault >
 crate::config mod
 crate::config::Config struct
 crate::config::Config.certificate field Option < PathBuf >
@@ -131,6 +132,7 @@ crate::far::Far trait : Send + Sync
 crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , patience : Duration) -> Result < Reply , Fault >
 crate::fault mod
 crate::fault::Fault enum {Misasked (String), Refused (String), Failed (String), Unreachable (String)}
+crate::fault::Fault::advised fn advised (self , advice : impl fmt :: Display) -> Self
 crate::fault::Fault::at fn at (self , place : impl fmt :: Display) -> Self
 crate::fault::Fault::failed fn failed (reason : impl fmt :: Display) -> Self
 crate::fault::Fault::refused fn refused (reason : impl fmt :: Display) -> Self

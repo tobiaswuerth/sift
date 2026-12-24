@@ -28,6 +28,7 @@ mod watching;
 mod hanging;
 mod secured;
 mod serving;
+mod resting;
 mod smoke;
 mod calling;
 mod start;

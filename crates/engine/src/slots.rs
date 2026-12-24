@@ -113,7 +113,8 @@ impl Starting {
         let named = self.program.runtime.clone();
         let runtime = named.map_or_else(|| supplied(&self.home, ModelRoute::Cpu), |folder| Ok(Some(folder)))?;
         routed(set, &|route| {
-            let libraries = supplied(&self.home, route)?;
+            let own = route == ModelRoute::Cpu && self.program.runtime.is_some();
+            let libraries = if own { None } else { supplied(&self.home, route)? };
             if route != set && route != ModelRoute::Cpu && libraries.is_none() {
                 return Ok(None);
             }

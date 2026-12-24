@@ -24,11 +24,20 @@ impl Fault {
 
     #[must_use]
     pub fn at(self, place: impl fmt::Display) -> Self {
+        self.retold(|reason| format!("{place}: {reason}"))
+    }
+
+    #[must_use]
+    pub fn advised(self, advice: impl fmt::Display) -> Self {
+        self.retold(|reason| format!("{reason}; {advice}"))
+    }
+
+    fn retold(self, tell: impl FnOnce(String) -> String) -> Self {
         match self {
-            Self::Misasked(reason) => Self::Misasked(format!("{place}: {reason}")),
-            Self::Refused(reason) => Self::Refused(format!("{place}: {reason}")),
-            Self::Failed(reason) => Self::Failed(format!("{place}: {reason}")),
-            Self::Unreachable(reason) => Self::Unreachable(format!("{place}: {reason}")),
+            Self::Misasked(reason) => Self::Misasked(tell(reason)),
+            Self::Refused(reason) => Self::Refused(tell(reason)),
+            Self::Failed(reason) => Self::Failed(tell(reason)),
+            Self::Unreachable(reason) => Self::Unreachable(tell(reason)),
         }
     }
 }

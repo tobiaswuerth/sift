@@ -231,3 +231,14 @@ fn an_embedding_worker_that_signs_like_a_reader_is_ended() -> Tested {
     crate::finished(server)?;
     Ok(())
 }
+
+#[test]
+fn a_worker_that_reads_pages_is_refused_as_one_that_embeds() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let work = ModelWork::Reads(ReadingPlaces { count: 2, longest: 1540 });
+    let (address, server) = greeting_then(Model { work, ..ready(&package) }, crate::Talk::drain)?;
+    let said = "the model reads pages, and one that embeds or ranks is needed here: name the package of such a model";
+    assert_eq!(joined(&address, &package).err().as_deref(), Some(said));
+    crate::finished(server)?;
+    Ok(())
+}

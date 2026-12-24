@@ -361,3 +361,7 @@ const fn seen(id: u64, seen: PageText) -> Message {
 fn refused(id: u64, reason: &str) -> Message {
     Message::Refused { id, reason: reason.to_owned() }
 }
+
+pub fn sign_idle(fake: &ReaderFake) {
+    locked(&fake.room.desk).say(&Message::Page(PageMessage::Alive { pages: Vec::new() }));
+}

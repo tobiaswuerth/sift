@@ -274,6 +274,10 @@ fn a_malformed_identity_field_is_refused() {
     assert_eq!(refusal(&BAD_SEGMENT), Some(wrong("alpha-4", "its repository is not two plain names around one slash")));
     assert_eq!(refusal(&BAD_REVISION), Some(wrong("alpha-4", "its revision is not 40 lowercase hex digits")));
     assert_eq!(refusal(&UPPER_REVISION), Some(wrong("alpha-4", "its revision is not 40 lowercase hex digits")));
+    for revision in ["", "0123456789abcdef0123456789abcdef0123456", "0123456789abcdef0123456789abcdef012345678"] {
+        let cut = Provided { revision, ..ALPHA };
+        assert_eq!(refusal(&cut), Some(wrong("alpha-4", "its revision is not 40 lowercase hex digits")), "{revision}");
+    }
     assert_eq!(
         refusal(&BAD_LICENCE),
         Some(wrong(

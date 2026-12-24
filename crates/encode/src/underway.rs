@@ -69,9 +69,11 @@ impl Underway {
     pub(crate) fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> bool {
         for page in pages {
             let Some(sent) = self.calls.get_mut(&page.id) else { return false };
-            sent.tokens = Some(page.tokens);
+            if sent.tokens < Some(page.tokens) {
+                sent.tokens = Some(page.tokens);
+                self.heard = Some(now);
+            }
         }
-        self.heard = Some(now);
         true
     }
 
