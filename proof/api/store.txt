@@ -64,6 +64,7 @@ crate::disk mod
 crate::disk::Disk struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::disk::checked_read fn checked_read < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
+crate::disk::whole fn whole < T > (read : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::entries::Entry struct
 crate::entries::Entry.path field String
 crate::entries::Entry.state field State
@@ -214,6 +215,7 @@ crate::publish::Resumed.manifest field Manifest
 crate::publish::cleared fn cleared (files : & dyn Files , path : & Path) -> Result < bool , Failure >
 crate::publish::drafted fn drafted (folder : & Path , name : & str) -> PathBuf
 crate::publish::newest fn newest (io : Io < '_ > , folder : & Path) -> Result < Manifest , Failure >
+crate::publish::of_a_store fn of_a_store (listed : & str) -> bool
 crate::publish::place fn place (files : & dyn Files , folder : & Path , name : & str , bytes : & [u8]) -> Result < () , Failure >
 crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name : & str) -> Result < () , Failure >
 crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & 'a Path , manifest : & Manifest) -> Result < Linked < 'a > , Failure >

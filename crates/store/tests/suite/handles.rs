@@ -76,6 +76,25 @@ fn the_handle_that_waited_longest_is_closed_where_more_wait_than_there_is_room_f
 }
 
 #[test]
+fn a_file_whose_handles_are_all_given_up_keeps_no_other_from_being_closed() -> Tested {
+    let (handles, opener) = (Handles::new(2), Opener::new());
+    opener.read(&handles, "one")?;
+    handles.lent(
+        Path::new("one"),
+        || Ok(opener.open()),
+        |_| {
+            handles.closed(&[Path::new("other")], || ());
+            Ok(())
+        },
+    )?;
+    for path in ["two", "three", "four", "five"] {
+        opener.read(&handles, path)?;
+    }
+    assert_eq!((opener.opened.get(), opener.open_now()), (5, 2));
+    Ok(())
+}
+
+#[test]
 fn however_many_files_are_read_no_more_handles_wait_than_there_is_room_for() -> Tested {
     for most in [0, 1, 64, 65, MOST_IDLE] {
         let (handles, opener) = (Handles::new(most), Opener::new());

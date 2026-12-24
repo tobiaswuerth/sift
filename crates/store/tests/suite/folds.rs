@@ -44,6 +44,28 @@ fn assert_agrees_with_the_model(desk: &Desk, catalog: &Catalog, layers: &[Vec<En
     Ok(())
 }
 
+fn assert_each_row_stands_where_it_was_written(desk: &Desk, catalog: &Catalog, layers: &[Vec<Entry>]) -> Tested {
+    let mut written = BTreeMap::new();
+    for (layer, rows) in layers.iter().enumerate() {
+        for (row, entry) in (0_u64..).zip(rows) {
+            written.insert(entry.path.clone(), (entry.state != State::Gone).then_some((layer, row)));
+        }
+    }
+    let live: BTreeMap<String, (usize, u64)> =
+        written.into_iter().filter_map(|(path, place)| Some((path, place?))).collect();
+    let mut walked = BTreeMap::new();
+    catalog.walk(desk.io(), "", &mut |placed| {
+        walked.insert(placed.entry.path, (placed.layer, placed.row));
+        true
+    })?;
+    assert_eq!(walked, live);
+    for (path, place) in &live {
+        let located = catalog.locate(desk.io(), path)?.map(|placed| (placed.layer, placed.row));
+        assert_eq!(located.as_ref(), Some(place), "{path}");
+    }
+    Ok(())
+}
+
 fn random_layers(seeded: &mut Seeded) -> Vec<Vec<Entry>> {
     let mut layers = vec![random_layer(seeded, PATHS, 85)];
     for _ in 0..seeded.below(4).saturating_add(3) {
@@ -62,6 +84,7 @@ fn assert_each_fold_agrees_with_the_model(seeds: Range<u64>) -> Tested {
             named.push(desk.put(id, rows)?);
         }
         let catalog = desk.open(&named)?;
+        assert_each_row_stands_where_it_was_written(&desk, &catalog, &layers)?;
         for (id, from) in (100_u64..).zip(0..layers.len()) {
             let most = usize::try_from(seeded.below(700))?;
             let case = format!("seed {seed}, folded from {from}, {most} held at once");

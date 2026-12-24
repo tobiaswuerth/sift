@@ -15,6 +15,7 @@ use sift_store::manifest::{FORMAT, Manifest, name};
 use sift_store::publish::{Resumed, cleared, drafted, place, promote, publish, resumed, sweep};
 use sift_store::spool::Spool;
 
+use crate::doubts::{note, recalled};
 use crate::order::{TurnOrder, TurnTaken};
 use crate::snapshot::{Snapshot, recorded};
 
@@ -48,6 +49,7 @@ pub struct Collection {
     writers: Arc<()>,
     fresh: AtomicU64,
     losses: AtomicU64,
+    doubted: Mutex<BTreeSet<PathBuf>>,
 }
 
 impl Collection {
@@ -64,12 +66,28 @@ impl Collection {
         sweep(files.as_ref(), folder, &named, &["tmp"])?;
         sweep(files.as_ref(), folder, &named, swept(&resumed.manifest))?;
         let fresh = AtomicU64::new(resumed.manifest.next);
+        let doubted = Mutex::new(recalled(io, folder, &resumed.manifest)?);
         let snapshot = Arc::new(Snapshot::open(io, folder, resumed)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
         let (bulk, folder, turn) = (Cache::reading_ahead(BULK), folder.to_owned(), TurnOrder::default());
-        let (pending, writers, losses) = (Mutex::default(), Arc::default(), AtomicU64::new(0));
-        Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, writers, fresh, losses })
+        let (pending, writers, losses) = <(_, _, _)>::default();
+        Ok(Self {
+            files,
+            clock,
+            helpers,
+            cache,
+            bulk,
+            folder,
+            turn,
+            current,
+            issued,
+            pending,
+            writers,
+            fresh,
+            losses,
+            doubted,
+        })
     }
 
     #[must_use]
@@ -120,26 +138,62 @@ impl Collection {
 
 #[must_use]
 pub fn forsaken(collection: &Collection, failure: &Failure, deadline: Deadline) -> bool {
-    let Some(_taken) = collection.turn.taken_within(collection.clock(), deadline) else { return false };
-    let before = collection.snapshot();
-    let Some(path) = failure.unusable() else { return false };
-    if before.damaged().iter().any(|lost| lost.unusable() == Some(path)) {
-        return true;
+    failure.unusable().is_some_and(|path| judged(collection, path, deadline) == Suspected::LeftOut)
+}
+
+pub fn prove_doubts(collection: &Collection, deadline: Deadline) {
+    let doubted = locked(&collection.doubted).clone();
+    for path in doubted {
+        if judged(collection, &path, deadline) != Suspected::Unproven {
+            locked(&collection.doubted).remove(&path);
+        }
     }
-    let Some(without) = proven(collection, &before, path, deadline) else { return false };
+}
+
+pub fn note_doubts(collection: &Collection) -> Result<(), Failure> {
+    let _writing = collection.files().writing();
+    let snapshot = collection.snapshot();
+    let lost = snapshot.damaged().iter().filter_map(Failure::unusable).map(Path::to_owned);
+    let doubted = lost.chain(locked(&collection.doubted).iter().cloned()).collect();
+    note(collection.files.as_ref(), &collection.folder, &doubted)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Suspected {
+    Whole,
+    Unproven,
+    LeftOut,
+}
+
+fn judged(collection: &Collection, path: &Path, deadline: Deadline) -> Suspected {
+    let taken = collection.turn.taken_within(collection.clock(), deadline);
+    let verdict = if taken.is_some() { proven(collection, path, deadline) } else { Suspected::Unproven };
+    drop(taken);
+    if verdict == Suspected::Unproven {
+        locked(&collection.doubted).insert(path.to_owned());
+    }
+    verdict
+}
+
+fn proven(collection: &Collection, path: &Path, deadline: Deadline) -> Suspected {
+    let before = collection.snapshot();
+    if before.damaged().iter().any(|lost| lost.unusable() == Some(path)) {
+        return Suspected::LeftOut;
+    }
+    let Some(named) = recorded(before.manifest(), &collection.folder, path) else { return Suspected::Whole };
+    let unshared = Cache::new(0);
+    let io = Io { files: collection.files.as_ref(), cache: &unshared, deadline };
+    let found = match Container::sound(io, path, named) {
+        Ok(()) => return Suspected::Whole,
+        Err(found) if found.unusable().is_none() => return Suspected::Unproven,
+        Err(found) => found,
+    };
+    let Some(without) = before.without(&collection.folder, &found) else { return Suspected::Whole };
     let next = Arc::new(without);
     locked(&collection.issued).push(Arc::downgrade(&next));
     *locked(&collection.current) = next;
     collection.losses.fetch_add(1, Ordering::SeqCst);
-    true
-}
-
-fn proven(collection: &Collection, before: &Snapshot, path: &Path, deadline: Deadline) -> Option<Snapshot> {
-    let named = recorded(before.manifest(), &collection.folder, path)?;
-    let unshared = Cache::new(0);
-    let io = Io { files: collection.files.as_ref(), cache: &unshared, deadline };
-    let found = Container::sound(io, path, named).err()?;
-    before.without(&collection.folder, &found)
+    Suspected::LeftOut
 }
 
 pub struct Filing<'a> {
@@ -164,7 +218,7 @@ impl<'a> Filing<'a> {
     }
 
     pub fn scrap(&self, name: &str) -> Result<(), Failure> {
-        self.collection.files.remove(&drafted(&self.collection.folder, name))
+        cleared(self.collection.files.as_ref(), &drafted(&self.collection.folder, name)).map(drop)
     }
 
     pub fn promote(&self, name: &str) -> Result<(), Failure> {

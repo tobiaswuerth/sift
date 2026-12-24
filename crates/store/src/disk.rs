@@ -12,6 +12,9 @@ use crate::handles::{Handles, MOST_IDLE};
 use crate::patience::{held_elsewhere, insisted};
 
 const READ_STEP: usize = 8 << 20;
+const SPOILED: &[i32] = if cfg!(windows) { &[23, 323, 1392] } else { &[74, 117] };
+const SPOILED_OR_GONE: &[i32] = if cfg!(windows) { &[27, 30, 1117] } else { &[5] };
+const BESIDE: &str = "probe";
 
 struct OpenHandles {
     clock: Arc<dyn Clock>,
@@ -68,7 +71,7 @@ fn in_time(clock: &dyn Clock, path: &Path, deadline: Deadline) -> Result<(), Fai
 
 impl Files for Disk {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
-        checked_read(fs::metadata(path), path).map(|found| found.len())
+        whole(fs::metadata(path), path).map(|found| found.len())
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
@@ -127,9 +130,24 @@ fn stretch(file: &mut File, from: u64, length: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn whole(read: io::Result<Vec<u8>>, path: &Path) -> Result<Vec<u8>, Failure> {
+fn spoiled(error: &io::Error, path: &Path) -> bool {
+    let among = |codes: &[i32]| error.raw_os_error().is_some_and(|code| codes.contains(&code));
+    error.kind() == io::ErrorKind::UnexpectedEof
+        || among(SPOILED)
+        || (among(SPOILED_OR_GONE) && kept_beside(path).is_ok())
+}
+
+fn kept_beside(path: &Path) -> io::Result<()> {
+    let probe = path.with_added_extension(BESIDE);
+    let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&probe)?;
+    let kept = file.write_all(BESIDE.as_bytes()).and_then(|()| file.sync_all());
+    drop(file);
+    fs::remove_file(&probe).and(kept)
+}
+
+pub fn whole<T>(read: io::Result<T>, path: &Path) -> Result<T, Failure> {
     match read {
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(Failure::Damaged(path.to_owned())),
+        Err(error) if spoiled(&error, path) => Err(Failure::Damaged(path.to_owned())),
         read => checked_read(read, path),
     }
 }

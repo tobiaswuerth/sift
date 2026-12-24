@@ -37,6 +37,7 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
 | `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the page files, the source, the count of documents, the counts of the pages of all documents (without text, not read, waiting, read, read in part, refused) with the documents the first two lie in, the model's key and the next file id; every file it names stands with its length and its footer's checksum (`Imprint` in `sift_store::container`); a mark that the store lacks what a damaged file held; ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; when the store is opened all but the newest whole one are swept, except a later-numbered damaged manifest, which keeps its number until a later publish sweeps it; where none is whole nothing is swept until then |
+| `DOUBTED` | The names of the files that an engine found damaged, or could not prove whole in time, and that no sync has replaced yet, one a line; a name that the newest manifest does not hold counts for nothing | `sift_index::collection::note_doubts`, as the engine closes, through a draft in `tmp/` | By the next engine that closes with nothing to note |
 | `seg/<id>.text` | The text of each content in independent Zstandard frames of up to 64 KiB that span documents, level 3, each recording its content size and bounded in raw size and window (`frames`); a row of 60 bytes per content (`contents`), giving the frame and offset where its lines start; the frames' packed ranges, sizes, checksums and first lines in 28-byte rows (`frame-index`), by which a line finds its frame without a frame before it; blocks and heading titles (`marks`), each with its place and whether a model read or described it; the document's fields (`fields`); the content hashes sorted, with a sparse index and a filter (`by-hash`, `hash-heads`, `hash-sieve`). A text file in any other layout is damaged | `sift_sync` (index stage) through `sift_index::segment`; `sift_index::merge` when segments are merged | By the sweep once no manifest a reader holds names it |
 | `seg/<id>.lex` | A row of 36 bytes per passage: content, lines and the passage's key (`rows`), the content of every 128th row (`row-heads`); the places a passage touched (`place-list`, `place-rows`), absent when no passage touched one; which rows hold marked text (`marked-rows`), absent when no row is marked; the word index: terms in front-coded blocks of about 4 KiB with a sparse index (`terms`, `term-heads`), and for each term its rows by range with their impacts (`hits`, `heads`); the passage keys sorted, with a sparse index and a filter (`by-key`, `key-heads`, `key-sieve`). A document's field values are typed columns in the segment's row order; a column holds only the rows that hold its field, in blocks of 128 of them, each with its span of rows, the gaps between its rows where it has any, and its least and most value, so the columns take room for the values held, however many names there are; a directory holds each field's kind, its number of rows and its 64 most frequent values with their counts; no field value is a term | as above | as above |
 | `seg/<id>.vec-<part>` | The vectors of a run of the segment's rows: the first row, the count, the width and the layout (`head`), and one 8-bit code per dimension (`codes`). Plain: one sign bit per dimension (`bits`). Clustered, for a complete segment of 8,192 rows or more: a centre per cluster as an 8-bit code (`centres`), where each cluster begins (`starts`), each cluster's rows with two correction terms (`members`) and the sign bits of each row's difference from its centre (`signs`). A row whose codes are all zero is a passage without a vector: it counts as covered, no search by meaning returns it, a file that holds such rows lists them (`blanks`, absent when there is none), and a clustered file holds such rows in clusters of their own, whose centre is all zeros. From the first such passage a sync meets in a segment on, the files of that segment are written but named by no manifest until the encoding has ended well, then all of them by one; at most 256 a segment, for at most 100 segments | `sift_sync` (its module `attach`), which also deletes the files no manifest names yet when the encoding stops, the sync fails or an earlier file of the segment is lost; those whose manifest could not be written go when the store is opened anew; `sift_index::merge` when segments are merged or a segment's vector files are joined into one | as above |
@@ -47,19 +48,19 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 | `tmp/<name>.<section>` | A section of a file being written that passed 16 MiB and does not come first in the file | `sift_store::spool::Spool`, for the writer of that file | By the spool once it is poured into the file, or when the write fails; what a failed write leaves is removed when the sync ends, what a crash leaves when the store is opened |
 | `tmp/<name>.holdings` | The content index of a catalog layer being written: each document's content hash with its place, in sorted runs of 20 MiB, written run by run whatever the layer's size | `sift_store::layer::LayerWriter`, for the publish that writes the layer | By that writer once the runs are merged into the layer, or when the write fails; what a failed write leaves is removed when the sync ends, what a crash leaves when the store is opened |
 | `tmp/<name>.run-<n>` | A run of a clustered vector file being written: its rows' codes, sorted by the cell of the coarse tree they fall in | `sift_index::stream`, for the merge or join that writes the file | By that writer when the file is whole or the write fails; what a failed write leaves is removed when the sync ends, what a crash leaves when the store is opened |
+| `<file>.probe` beside any file | Five bytes that show whether a drive that failed to read the file still keeps what is written | `sift_store::disk::Disk` | At once by the same read; one that a crash leaves is taken over by the next read of that file that fails, and in the folders of a store removed by the sweep |
 | `LOCK` | Nothing; locked while one process owns the store | `sift_store::lock::Lock` | Never |
 
-Every file but the manifest and `LOCK` is one container: sections in blocks of 64 KiB, each with a checksum, and a
-footer that lists them, read with two range reads. A section may lie in blocks of 4 KiB instead, which its entry in
-the footer says, since a search reads one entry of it at a time: `rows`, `terms`, `heads` and `place-rows` of a
-`.lex` file, `contents`, `frame-index`, `marks` and `fields` of a `.text` file, `rows` and `contents` of a catalog
-file, `documents` and `pages` of a page file; and its `texts` and the `members`, `signs` and `codes` of a clustered
-vector file, which alone are read past the block cache. A file is written front to back, 64 KiB at a time, and never
-held whole in memory.
-A published file never changes. The footer's checksum covers every block's checksum, so with the length it tells
-one file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the
-manifest names. A file of another segment or another store under the right name, or an older copy of it, is
-refused as damaged.
+Every file but the manifest, `LOCK` and `DOUBTED` is one container: sections in blocks of 64 KiB, each with a checksum,
+and a footer that lists them, read with three range reads: its first bytes, its last ones and the list. A section may
+lie in blocks of 4 KiB instead, which its entry in the footer says, since a search reads one entry of it at a time:
+`rows`, `terms`, `heads` and `place-rows` of a `.lex` file, `contents`, `frame-index`, `marks` and `fields` of a
+`.text` file, `rows` and `contents` of a catalog file, `documents`, `pages` and `pictures` of a page file; and its
+`texts` and the `members`, `signs` and `codes` of a clustered vector file, which alone are read past the block cache. A
+file is written front to back, 64 KiB at a time, and never held whole in memory. A published file never changes. The
+footer's checksum covers every block's checksum, so with the length it tells one file from any other: the writer hands
+both to the manifest, and a file is opened only if it is the one the manifest names. A file of another segment or
+another store under the right name, or an older copy of it, is refused as damaged.
 
 A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and
 frames as a search needs them, through the collection's block cache (512 MiB). A merge, a fold and a sync's walk over
@@ -68,12 +69,13 @@ block the cache holds some 130 bytes to find it by, which its size does not coun
 also keeps the frames it decoded last, 512 KiB of text; the newest it keeps whatever its size, so that the passages
 of one long line are cut from one decoding.
 
-The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each
-to one reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a
-folder, before it renames or removes it, and keeps none that was open meanwhile; the rest close with the `Disk`.
-A read that fails on a kept handle, as after a drive went away and came back, opens the file anew before it fails.
-A rename or removal that Windows denies, as it does while another program holds the file, is tried again for up to
-two seconds and then fails with the advice to close that program.
+The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each to one
+reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a folder, before it
+renames or removes it, and keeps none that was open meanwhile; the rest close with the `Disk`. A read that fails on a
+kept handle, as after a drive went away and came back, opens the file anew before it fails. A rename or removal that
+Windows denies, as it does while another program holds the file, is tried again for up to two seconds and then fails
+with the advice to close that program; the sweep, and a spool that was poured or closed, try a removal once and leave
+the file to a later sweep.
 
 The sweep runs when a store is opened, after each publish and when a sync has ended, failed or not, its merges
 included. Of a store that lost its manifest it clears `tmp/` alone until a state stands that names a file or lacks
@@ -134,24 +136,30 @@ not encoded again. There is one format (`FORMAT` in `sift_store::manifest`): a m
 read as far as its number, source and next file id, and opening the collection refuses it with one sentence that
 says to delete the store and sync anew; nothing is published over it.
 
-A damaged file costs only what it held. A segment whose text, word or dead-row file is damaged, gone or not the
-one the manifest names is left out. A vector file is left out without its segment, and with it the later vector
-files of that segment: what stays covers the segment's rows from the first on without a gap, so the next encoding
-gives every row after it a vector again, and until then an answer says how much meaning covers. A manifest names
-all the rest. Where no whole one is found it is looked for up to three times; if there is none then, or if it is gone
-while files still lie under `seg/`, `catalog/` or `pages/`, the store opens empty and marked as lacking a part: the next
-sync derives everything anew, and what a model had read of pages is read again. The files stay until a state of that
-sync stands, so that a manifest which can be read again at an opening before it costs nothing. A damaged catalog
-layer leaves the segments under an empty catalog, and a damaged page file costs the rows it held; with either the
-counts of pages start at nothing until the next sync has counted them anew. That happens when a store is opened, and afterwards whenever a
-search, a read or a sync meets such a file: the collection then reads the whole file once more, past every cache,
-and leaves it out only if that proves it unusable, so a read that failed once costs nothing. The search, the read
-or the sync starts over on what is left. The caller of a search gets the answer of that second try. It gets the first
-one only where the second lost a model, for meaning or for ranking, that the first had, or where the second did not
-get through everything in its time and names fewer hits or gives only the address of one that the first showed.
-A search answers and says in `partial` which collection is searched in
-part, and a read of a document the lost segment held says the same; neither names the file. `status`, the report of
-a sync and the listing of collections for the local caller name it.
+A damaged file costs only what it held; one whose bytes the drive cannot give back, as at a bad sector, is damaged like
+one that holds others than its sums say. Where the system's error may also mean that the drive is gone, a file counts
+as damaged only if the drive still keeps what is written beside it: a drive that is unplugged for a moment costs
+nothing. A segment whose text, word or dead-row file is damaged, gone or not the one the manifest names is left out. A
+vector file is left out without its segment, and with it the later vector files of that segment: what stays covers the
+segment's rows from the first on without a gap, so the next encoding gives every row after it a vector again, and until
+then an answer says how much meaning covers. A manifest names all the rest. One that does not read back whole is looked
+for up to three times, also where an older whole one lies beside it, which is the state only then; if there is no whole
+one, or if it is gone while files still lie under `seg/`, `catalog/` or `pages/`, the store opens empty and marked as
+lacking a part: the next sync derives everything anew, and what a model had read of pages is read again. The files stay
+until a state of that sync stands, so that a manifest which can be read again at an opening before it costs nothing. A
+damaged catalog layer leaves the segments under an empty catalog, and a damaged page file costs the rows it held; with
+either the counts of pages start at nothing until the next sync has counted them anew. That happens when a store is
+opened, where a file is opened up to three times before it counts as damaged, and afterwards whenever a search, a read
+or a sync meets such a file: the collection then reads the whole file once more, past every cache, and leaves it out
+only if that proves it unusable, so a read that failed once costs nothing. A search or a read has no more than its own
+time for that: a file it cannot read whole in it stays, is noted, and is proven first by the next sync, which takes up
+to half an hour for all that are noted. An engine that ends writes the names of the files it noted or left out into
+`DOUBTED`, and the first sync of the next one proves them. The search, the read or the sync starts over on what is
+left. The caller of a search gets the answer of that second try. It gets the first one only where the second lost a
+model, for meaning or for ranking, that the first had, or where the second did not get through everything in its time
+and names fewer hits or gives only the address of one that the first showed. A search answers and says in `partial`
+which collection is searched in part, and a read of a document the lost segment held says the same; neither names the
+file. `status`, the report of a sync and the listing of collections for the local caller name it.
 
 The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads every
 source again (contents a whole segment still holds are taken from it, the others derived anew), publishes without the

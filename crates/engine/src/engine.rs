@@ -6,6 +6,7 @@ use sift_core::held::locked;
 use sift_core::help::Helpers;
 use sift_core::time::Moment;
 use sift_encode::worker::Program;
+use sift_index::collection::note_doubts;
 use sift_sched::pool::Pool;
 use sift_store::lock::Lock;
 
@@ -107,10 +108,13 @@ impl Engine {
         let syncing = !self.jobs.quiet(Duration::ZERO);
         self.readings.stop(READING_END);
         let closed = self.orders.pool.close();
+        let setup = Arc::clone(&locked(&self.orders.live));
+        let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
         if syncing {
             return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
         }
-        closed.map_err(Fault::failed)
+        closed.map_err(Fault::failed)?;
+        Ok(noted?)
     }
 
     #[must_use]

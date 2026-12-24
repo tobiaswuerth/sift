@@ -189,14 +189,14 @@ crate::memory::Memory struct
 crate::memory::Memory.faults field Faults
 crate::memory::Spaced struct
 crate::memory::Spaced.inner field Arc < Memory >
-crate::memory::Stall struct
-crate::memory::Stall::end fn end (& self)
-crate::memory::Stall::met fn met (& self) -> bool
 crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
+crate::memory::fail_a_read fn fail_a_read (faults : & Faults , name : & str , why : Failure)
 crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
 crate::memory::refuse_a_read fn refuse_a_read (faults : & Faults , name : & str)
+crate::memory::refuse_a_removal fn refuse_a_removal (faults : & Faults , name : & str , why : Failure)
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::settle_move fn settle_move (faults : & Faults , from : & Path , to : & Path)
+crate::memory::spoil_openings fn spoil_openings (faults : & Faults , name : & str , times : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
 crate::pages mod
 crate::pages::PackedPage struct
@@ -309,6 +309,10 @@ crate::seeded::Seeded::note fn note (& mut self , sections : u64) -> String
 crate::seeded::Seeded::word fn word (& mut self) -> & 'static str
 crate::seeded::Seeded::words fn words (& mut self , count : u64) -> String
 crate::seeded::VOCABULARY const & [& str]
+crate::stall mod
+crate::stall::Stall struct
+crate::stall::Stall::end fn end (& self)
+crate::stall::Stall::met fn met (& self) -> bool
 crate::stuck mod
 crate::stuck::stuck_on fn stuck_on (package : & Path , word : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny mod

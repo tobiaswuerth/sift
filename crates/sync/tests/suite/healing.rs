@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sift_core::time::Deadline;
 use sift_index::collection::{Collection, forsaken};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, text_name};
@@ -111,5 +112,21 @@ fn a_sync_with_nothing_to_change_still_ends_the_lack_it_met() -> Tested {
     let report = kit.sync()?;
     let healed = kit.collection.snapshot();
     assert_eq!((report.added, report.passages, healed.manifest().lacking), (0, 0, false));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_file_that_a_hurried_search_could_not_prove_is_healed_by_the_next_sync() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("old.txt", "an old granite note");
+    kit.sync()?;
+    let file = text_of(&kit, 0)?;
+    kit.files.faults.damage(&file, 30);
+    let hurried = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
+    assert!(!forsaken(&kit.collection, &Failure::Damaged(file), hurried));
+    kit.sync()?;
+    let healed = kit.collection.snapshot();
+    assert_eq!((healed.manifest().lacking, healed.damaged().len(), kit.collection.turn().losses()), (false, 0, 1));
+    assert_eq!(kit.found("granite")?, ["kit/old.txt:1-1"]);
     Ok(())
 }

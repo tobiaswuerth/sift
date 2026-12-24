@@ -347,3 +347,30 @@ fn a_file_damaged_under_a_running_engine_costs_its_segment_until_a_sync_heals_it
     assert_eq!((healed.hits.len(), healed.partial), (1, None));
     Ok(())
 }
+
+#[test]
+fn a_file_found_damaged_by_a_search_is_healed_by_the_first_sync_of_the_next_engine() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let seg = rig.home.store("notes").join("seg");
+    let held = fs::read_dir(&seg)?.filter_map(Result::ok).map(|entry| entry.path());
+    let texts: Vec<_> = held.filter(|path| path.extension() == Some(OsStr::new("text"))).collect();
+    for path in texts {
+        let mut bytes = fs::read(&path)?;
+        *bytes.get_mut(30).ok_or("a byte")? ^= 0xff;
+        fs::write(&path, bytes)?;
+    }
+    let lacking = answered(&engine, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((lacking.hits.len(), lacking.partial), (0, Some(format!("notes {LACKING}"))));
+    settled(&engine);
+    engine.close()?;
+    drop(engine);
+    let next = rig.engine()?;
+    sync(&next, &[], Wait::Words)?;
+    let healed = answered(&next, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((healed.hits.len(), healed.partial), (1, None));
+    Ok(())
+}

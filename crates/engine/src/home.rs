@@ -7,7 +7,7 @@ use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::lock::Lock;
-use sift_store::publish::newest;
+use sift_store::publish::{newest, of_a_store};
 use sift_sync::folder::Folder;
 
 use crate::config::{Config, check_name};
@@ -100,6 +100,12 @@ fn unreadable(folder: &Path, fault: Fault) -> String {
     format!("{}: {LOST}", fault.at(folder.join(CONFIG).display()))
 }
 
+fn spoiled(failure: Failure) -> Fault {
+    let Failure::Damaged(path) = failure else { return failure.into() };
+    let advice = "put a copy of the file back, or delete it and give anew what it held";
+    Fault::Failed(format!("{}: the drive does not give back what the file holds: {advice}", path.display()))
+}
+
 impl Home {
     #[must_use]
     pub fn new(folder: &Path, files: Arc<dyn Files>, clock: Arc<dyn Clock>) -> Self {
@@ -134,11 +140,11 @@ impl Home {
         loop {
             let length = match self.files.length(&path) {
                 Err(Failure::Missing(_)) => return Ok(None),
-                length => length?,
+                length => length.map_err(spoiled)?,
             };
             let read = self.files.read(&path, 0, length, deadline);
             if self.files.length(&path) == Ok(length) {
-                return Ok(Some(read?));
+                return Ok(Some(read.map_err(spoiled)?));
             }
             if deadline.passed(self.clock.as_ref()) {
                 let path = path.display();
@@ -151,7 +157,8 @@ impl Home {
         let (draft, path) = (self.folder.join(format!("{name}{DRAFT}")), self.folder.join(name));
         self.remove(&format!("{name}{DRAFT}"))?;
         self.files.write(&draft, bytes)?;
-        Ok(self.files.rename(&draft, &path)?)
+        self.files.rename(&draft, &path)?;
+        Ok(self.files.settle(&self.folder)?)
     }
 
     pub fn remove(&self, name: &str) -> Result<(), Fault> {
@@ -193,20 +200,30 @@ pub(crate) fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault
 }
 
 fn storeless(home: &Home) -> Result<bool, Fault> {
-    let storeless = home.stores()?.is_empty();
-    if storeless {
-        refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
+    let stores = home.stores()?;
+    let holds = |name: &String, wanted: fn(&[String]) -> bool| {
+        home.files.list(&home.store(name)).is_ok_and(|held| wanted(&held))
+    };
+    if stores.iter().any(|name| holds(name, |held| held.iter().any(|entry| of_a_store(entry)))) {
+        return Ok(false);
     }
-    Ok(storeless)
+    if let Some(name) = stores.iter().find(|name| holds(name, |held| !held.is_empty())) {
+        return Err(foreign(&home.folder, &format!("{STORES}/{name}")));
+    }
+    refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
+    Ok(true)
 }
 
 fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {
     let whole = [HOME_LOCK, STORES, PACKAGES, RUNTIMES];
     let own =
         |name: &str| whole.contains(&name) || [CONFIG, DOOR, TOKENS, NOTE].iter().any(|own| name.starts_with(own));
-    let Some(foreign) = held.iter().find(|name| !own(name)) else { return Ok(()) };
-    Err(Fault::Refused(format!(
-        "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",
+    held.iter().find(|name| !own(name)).map_or(Ok(()), |name| Err(foreign(folder, name)))
+}
+
+fn foreign(folder: &Path, held: &str) -> Fault {
+    Fault::Refused(format!(
+        "{} holds `{held}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",
         folder.display()
-    )))
+    ))
 }
