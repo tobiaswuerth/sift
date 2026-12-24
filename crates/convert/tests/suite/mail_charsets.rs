@@ -8,7 +8,7 @@ fn told(name: &str, bytes: Vec<u8>) -> String {
     let told = match read_sent(name, Sent::Bytes(bytes)) {
         Ok(readouts) => readouts.last().map(|readout| match &readout.body {
             Body::Blocks(pieces) => pieces.last().map_or_else(String::new, |piece| piece.text.clone()),
-            Body::Refused(why) => why.clone(),
+            Body::Refused(why) | Body::Unread(why) => why.clone(),
             Body::Raw(_) => String::new(),
         }),
         Err(refusal) => Some(refusal.to_string()),

@@ -27,6 +27,11 @@ impl ConvertFault {
     }
 
     #[must_use]
+    pub const fn passes(&self) -> bool {
+        matches!(self, Self::Unreachable(_) | Self::Untaken(_) | Self::Changed(_))
+    }
+
+    #[must_use]
     pub fn root(&self) -> &Self {
         if let Self::Inside { fault, .. } = self { fault } else { self }
     }

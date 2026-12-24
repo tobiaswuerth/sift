@@ -75,5 +75,5 @@ pub(crate) fn accounted(
     let Some(document) = snapshot.pages().document(io, &content.hash)? else { return Ok(false) };
     let told = document.read.saturating_add(document.cut).saturating_add(document.refused);
     let records = snapshot.pages().records(io, &content.hash)?;
-    Ok(wide(records.len()) == told)
+    Ok(wide(records.len()) >= told)
 }

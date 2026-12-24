@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::Deadline;
 use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
@@ -236,5 +237,7 @@ fn a_damaged_layer_of_pages_is_set_aside_and_the_store_says_that_it_lacks_someth
     assert_eq!(rig.read()?, PagesReport::default());
     let snapshot = rig.kit.collection.snapshot();
     assert_eq!((snapshot.manifest().lacking, snapshot.manifest().pages.len()), (true, 0));
+    let heard = locked(&rig.heard).len();
+    assert_eq!((rig.read()?, locked(&rig.heard).len()), (PagesReport::default(), heard));
     Ok(())
 }

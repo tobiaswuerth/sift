@@ -78,11 +78,11 @@ impl PdfLibrary {
         if let Some(opened) = self.opened.take() {
             return Ok(self.opened.insert(opened));
         }
-        let path = self.path.as_deref().ok_or_else(|| ConvertFault::Refused(NO_LIBRARY.to_owned()))?;
+        let path = self.path.as_deref().ok_or_else(|| ConvertFault::Unreachable(NO_LIBRARY.to_owned()))?;
         let opened = match Pdfium::bind_to_library(path) {
             Ok(bound) => Pdfium::new(bound),
             Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Pdfium::default(),
-            Err(error) => return Err(ConvertFault::Refused(format!("{NO_LIBRARY} ({error})"))),
+            Err(error) => return Err(ConvertFault::Unreachable(format!("{NO_LIBRARY} ({error})"))),
         };
         Ok(self.opened.insert(opened))
     }

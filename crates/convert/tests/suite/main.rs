@@ -202,3 +202,5 @@ mod own_bytes;
 mod checked_reading;
 mod described_pictures;
 mod page_windows;
+mod controls;
+mod by_path_changed;

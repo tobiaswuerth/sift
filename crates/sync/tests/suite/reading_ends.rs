@@ -286,11 +286,14 @@ fn long_texts_are_published_once_they_pass_a_mebibyte() -> Tested {
 
 #[test]
 fn a_page_whose_document_the_store_gave_up_meanwhile_is_not_kept() -> Tested {
-    let rig = held(1, 1, &[1])?;
+    let rig = held(2, 1, &[1])?;
+    rig.scanned("b.aa", 1)?;
+    rig.lot("b.aa", 1, PageLot::Held(whole("b.aa text 1")))?;
+    rig.kit.sync()?;
     let given_up = row(&rig.kit, "a.aa")?.content;
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
-        assert_eq!(rig.line.fake().asked(1).len(), 1);
+        assert_eq!(rig.line.fake().asked(2).len(), 2);
         rig.kit.tree.remove("a.aa");
         for number in 1..=FOLDED {
             rig.kit.tree.put(&format!("{number}.md"), &format!("---\npages_without_text: {number}\n---\n\nmarl\n"));
@@ -299,10 +302,12 @@ fn a_page_whose_document_the_store_gave_up_meanwhile_is_not_kept() -> Tested {
         let gone = rig.kit.collection.snapshot().pages().document(rig.kit.collection.working(), &given_up);
         assert_eq!(gone, Ok(None));
         rig.line.fake().let_go("a.aa", 1);
+        rig.line.fake().let_go("b.aa", 1);
         ended(reading)
     })?;
     let (snapshot, io) = (rig.kit.collection.snapshot(), rig.kit.collection.working());
     assert_eq!((told.read, snapshot.pages().records(io, &given_up)?), (1, Vec::new()));
+    assert_eq!(rig.texts("b.aa")?, texts_of("b.aa", [1]));
     assert_pages_add_up(&rig.kit, "after the reading")
 }
 

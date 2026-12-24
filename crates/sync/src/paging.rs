@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
@@ -54,7 +54,7 @@ impl PageBook<'_> {
         Ok(())
     }
 
-    pub(crate) fn keep(&self, read: &ReadPages, manifest: &mut Manifest) -> Result<(), Failure> {
+    pub(crate) fn keep(&self, read: &ReadPages, manifest: &mut Manifest) -> Result<HashSet<ContentHash>, Failure> {
         let rows = advanced(self.before.pages(), self.io, read)?;
         let kept = read.values().filter(|page| rows.contains_key(&page.record.key.content));
         manifest.pages.extend(self.layered(|writer| {
@@ -64,7 +64,7 @@ impl PageBook<'_> {
         for (content, row) in &rows {
             manifest.totals = self.moved(manifest.totals, content, Some(row))?;
         }
-        Ok(())
+        Ok(rows.into_keys().collect())
     }
 
     fn noted(&self, fresh: Vec<NotedPages>) -> Result<PagedRows, Failure> {

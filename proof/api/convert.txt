@@ -1,4 +1,5 @@
 crate use crate :: chooser :: Chooser
+crate use crate :: control :: { Control , control }
 crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters , MEMORY_CAP , Opener }
 crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
@@ -12,6 +13,10 @@ crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
 crate use crate :: { kind :: kind , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser::Chooser struct
 crate::chooser::Chooser::new const fn new (inner : Arc < dyn Converter > , unread : BTreeSet < String >) -> Self
+crate::control::Control struct
+crate::control::Control.bytes field & 'static [u8]
+crate::control::Control.name field & 'static str
+crate::control::control fn control (name : & str) -> Control
 crate::converters::CONVERT_DEADLINE const Duration
 crate::converters::CONVERT_IDLE const Duration
 crate::converters::Converters struct
@@ -23,6 +28,7 @@ crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter
 crate::drawing::GivePage type < 'a > = dyn FnMut (& PageView , Result < DrawnPage , ConvertFault >) -> ControlFlow < () > + 'a
 crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration), Untaken (String), Changed (String), Inside { path : String , others : usize , fault : Box < Self > }}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
+crate::fault::ConvertFault::passes const fn passes (& self) -> bool
 crate::fault::ConvertFault::root fn root (& self) -> & Self
 crate::fault::FILE_CHANGED const & str
 crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >

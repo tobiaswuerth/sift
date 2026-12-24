@@ -1,10 +1,8 @@
-use std::fmt::Display;
-
 use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::Message;
 use sift_proto::readout::{Body, Readout};
 
-use crate::fault::brief;
+use crate::fault::{ConvertFault, brief};
 
 pub struct Tour<'a> {
     pub id: u64,
@@ -61,8 +59,10 @@ impl Tour<'_> {
         self.send(&inner.place, Readout { name: inner.path.clone(), ..readout });
     }
 
-    pub(crate) fn refuse(&mut self, inner: &InnerFile, reason: &dyn Display) {
-        self.send(&inner.place, bare(&inner.path, Body::Refused(brief(&reason.to_string()))));
+    pub(crate) fn leave_out(&mut self, inner: &InnerFile, fault: &ConvertFault) {
+        let reason = brief(&fault.to_string());
+        let body = if fault.passes() { Body::Unread(reason) } else { Body::Refused(reason) };
+        self.send(&inner.place, bare(&inner.path, body));
     }
 
     fn stand(&mut self, path: &str, place: &InnerPlace) {

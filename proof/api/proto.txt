@@ -87,7 +87,7 @@ crate::reading::ReadingPlaces struct
 crate::reading::ReadingPlaces.count field u32
 crate::reading::ReadingPlaces.longest field u16
 crate::readout mod
-crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String)}
+crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String), Unread (String)}
 crate::readout::MOST_RAW const u64
 crate::readout::MOST_READOUTS const u64
 crate::readout::MOST_READ_FIELDS const u64

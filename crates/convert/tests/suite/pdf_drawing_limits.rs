@@ -184,7 +184,7 @@ fn assert_hostile_files_answered(random: &mut Seeded, name: &str, within: &str, 
         let wanted = wanted(within, &[1, 2, 3], 99);
         let answers = told_back(&mut library, &[Message::Draw { call, name: name.to_owned(), sent, wanted }])?;
         let numbers: Vec<u32> = answers.iter().filter_map(numbered).collect();
-        if numbers != [1, 2, 3] && !matches!(answers.as_slice(), [Message::Failed { .. }]) {
+        if numbers != [1, 2, 3] && !matches!(answers.as_slice(), [Message::Refused { .. }]) {
             violations.push(round);
         }
     }

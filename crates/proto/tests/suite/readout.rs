@@ -42,6 +42,7 @@ fn every_body() -> Vec<Readout> {
         named("raw.txt", Body::Raw(vec![0, 255, 10, 13])),
         named("empty.bin", Body::Raw(Vec::new())),
         named("gone.docx", Body::Refused("it is damaged".to_owned())),
+        named("late.pdf", Body::Unread("its library is not there yet".to_owned())),
         named("", Body::Blocks(Vec::new())),
     ]
 }
@@ -60,13 +61,14 @@ fn drawn(seeded: &mut Seeded) -> Readout {
     let name = if seeded.below(3) == 0 { String::new() } else { format!("{}.\u{e9}{}", seeded.word(), seeded.word()) };
     let count = seeded.below(4);
     let fields = (0..count).map(|_| field(seeded.word(), &seeded.words(2))).collect();
-    let body = match seeded.below(3) {
+    let body = match seeded.below(4) {
         0 => Body::Blocks((0..seeded.below(3)).map(|_| piece(&seeded.words(3))).collect()),
         1 => {
             let size = usize::try_from(seeded.below(40)).unwrap_or(0);
             Body::Raw(seeded.bytes(size))
         }
-        _ => Body::Refused(seeded.words(3)),
+        2 => Body::Refused(seeded.words(3)),
+        _ => Body::Unread(seeded.words(3)),
     };
     let source = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.bytes(8)));
     Readout { name, fields, body, to_read: Vec::new(), source }
@@ -197,7 +199,7 @@ fn text_that_is_not_utf8_is_refused_in_a_name_a_field_and_a_reason() {
 #[test]
 fn bytes_that_end_early_are_refused_at_every_position() {
     let bytes = written(&every_body());
-    assert_eq!(read(&bytes).map(|readouts| readouts.len()), Ok(5));
+    assert_eq!(read(&bytes).map(|readouts| readouts.len()), Ok(6));
     for cut in 0..bytes.len() {
         assert_eq!(read(bytes.get(..cut).unwrap_or_default()), Err(Damaged), "cut at {cut}");
     }
@@ -243,8 +245,10 @@ fn sound_accepts_exactly_the_name_lengths_and_refuses_one_more() -> Tested {
 #[test]
 fn sound_accepts_exactly_the_reason_length_and_refuses_one_more() -> Tested {
     let most = usize::try_from(MOST_READ_NAME)?;
-    assert!(sound(&[named("a", Body::Refused("r".repeat(most)))]));
-    assert!(!sound(&[named("a", Body::Refused("r".repeat(most + 1)))]));
+    for body in [Body::Refused, Body::Unread] {
+        assert!(sound(&[named("a", body("r".repeat(most)))]));
+        assert!(!sound(&[named("a", body("r".repeat(most + 1)))]));
+    }
     Ok(())
 }
 
@@ -316,6 +320,7 @@ fn a_reader_refuses_what_sound_refuses_in_a_field_a_reason_and_raw_bytes() -> Te
         |length: usize| blocks_of(with_fields(1, &"x".repeat(length), "v")),
         |length: usize| blocks_of(with_fields(1, "n", &"x".repeat(length))),
         |length: usize| vec![named("a", Body::Refused("x".repeat(length)))],
+        |length: usize| vec![named("a", Body::Unread("x".repeat(length)))],
     ];
     for case in cases {
         assert_eq!(read(&written(&case(most + 1))), Err(Damaged));

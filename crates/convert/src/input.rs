@@ -1,7 +1,10 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::fmt::Display;
 use std::fs::{self, File, Metadata};
 use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::rc::Rc;
 
 use sift_core::num::wide;
 
@@ -12,7 +15,12 @@ const TOO_LARGE: &str = "is larger than 64 MiB: split the file";
 
 pub(crate) enum Input<'a> {
     Held(Cursor<&'a [u8]>),
-    Opened(BufReader<File>),
+    Opened(BufReader<WatchedFile>),
+}
+
+pub(crate) struct WatchedFile {
+    file: File,
+    broke: Rc<RefCell<Option<String>>>,
 }
 
 impl<'a> Input<'a> {
@@ -28,11 +36,15 @@ impl<'a> Input<'a> {
         let file = readable(File::open(path))?;
         let before = readable(file.metadata())?;
         if before.len() != size {
-            return Err(ConvertFault::Refused(FILE_CHANGED.to_owned()));
+            return Err(ConvertFault::Changed(FILE_CHANGED.to_owned()));
         }
-        let found = read(Input::Opened(BufReader::new(file)))?;
+        let broke = Rc::new(RefCell::new(None));
+        let found = read(Input::Opened(BufReader::new(WatchedFile { file, broke: Rc::clone(&broke) })));
+        if let Some(error) = broke.take() {
+            return Err(unread(&error));
+        }
         let after = readable(fs::metadata(path))?;
-        if same(&before, &after) { Ok(found) } else { Err(ConvertFault::Refused(FILE_CHANGED.to_owned())) }
+        if same(&before, &after) { found } else { Err(ConvertFault::Changed(FILE_CHANGED.to_owned())) }
     }
 
     pub(crate) fn begins_with(&mut self, signature: &[u8]) -> Result<bool, ConvertFault> {
@@ -56,6 +68,18 @@ impl<'a> Input<'a> {
     }
 }
 
+impl Read for WatchedFile {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.file.read(buf).inspect_err(|error| *self.broke.borrow_mut() = Some(error.to_string()))
+    }
+}
+
+impl Seek for WatchedFile {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.file.seek(pos)
+    }
+}
+
 impl Read for Input<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
@@ -75,7 +99,11 @@ impl Seek for Input<'_> {
 }
 
 fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
-    read.map_err(|error| ConvertFault::Refused(format!("cannot be read: {error}")))
+    read.map_err(|error| unread(&error))
+}
+
+fn unread(error: &dyn Display) -> ConvertFault {
+    ConvertFault::Changed(format!("cannot be read: {error}"))
 }
 
 fn same(before: &Metadata, after: &Metadata) -> bool {

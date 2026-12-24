@@ -1,16 +1,18 @@
 use std::fs;
 
-use sift_proto::message::{Message, Sent};
+use sift_convert::PdfLibrary;
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::{Body, Readout};
 
 use crate::mail_build::{attached, headed, mixed};
 use crate::msg_build::{TOP_HEADER, standard_msg, texts};
 use crate::office::Tested;
-use crate::pdf_kit::{Pdf, Sheet, drawn_of, read_pdf, unanswered, wanted};
+use crate::pdf_kit::{Pdf, Sheet, asked, drawn_of, read_pdf, read_via, told_back, unanswered, wanted};
 use crate::tarred_kit::{BLOCK, gzip, plain};
-use crate::zipped::archive;
+use crate::zipped::{archive, listing, raw, unread};
 
 const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
+const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const NO_PAGES: &str = "has no pages that can be drawn";
 
 fn sized(width: u32) -> Vec<u8> {
@@ -76,7 +78,7 @@ fn an_archive_is_read_no_further_than_the_file_asked_for() -> Tested<()> {
     torn.truncate(plain(&[("quay.pdf", &sized(50))]).len().saturating_sub(BLOCK));
     assert_eq!(width_drawn("pack.tar", torn.clone(), "quay.pdf")?, 50);
     let answers = drawn_of("pack.tar", Sent::Bytes(torn), wanted("plan.txt.pdf", &[1], 100))?;
-    assert!(matches!(answers.as_slice(), [Message::Failed { .. }]), "{answers:?}");
+    assert!(matches!(answers.as_slice(), [Message::Refused { .. }]), "{answers:?}");
     Ok(())
 }
 
@@ -126,7 +128,7 @@ fn a_file_without_pages_is_refused_by_that() -> Tested<()> {
 }
 
 #[test]
-fn a_file_named_by_its_path_is_drawn_and_a_changed_one_is_refused() -> Tested<()> {
+fn a_file_named_by_its_path_is_drawn_and_one_that_changed_or_is_gone_fails_without_being_refused() -> Tested<()> {
     let folder = tempfile::tempdir()?;
     let bytes = Pdf::new().blank(2).bytes();
     let path = folder.path().join("quay.pdf");
@@ -137,6 +139,36 @@ fn a_file_named_by_its_path_is_drawn_and_a_changed_one_is_refused() -> Tested<()
     assert_eq!(by_path, drawn_of("quay.pdf", Sent::Bytes(bytes), wanted("", &[1, 2], 40))?);
     assert_eq!(by_path.len(), 2);
     let changed = drawn_of("quay.pdf", sent(size.saturating_add(1)), wanted("", &[1, 2], 40))?;
-    assert_eq!(changed, unanswered("changed while it was read: sync again"));
+    assert_eq!(changed, [Message::Failed { id: 7, reason: "changed while it was read: sync again".to_owned() }]);
+    fs::remove_file(&path)?;
+    let gone = drawn_of("quay.pdf", sent(size), wanted("", &[1, 2], 40))?;
+    let [Message::Failed { id: 7, reason }] = gone.as_slice() else { return Err(format!("{gone:?}").into()) };
+    assert!(reason.starts_with("cannot be read: "), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn without_the_pdf_library_a_file_fails_without_being_refused() -> Tested<()> {
+    let sent = Sent::Bytes(Pdf::new().blank(1).bytes());
+    let read = asked(1, "quay.pdf", sent.clone());
+    let call = Ticket { id: 2, urgent: false, budget_ms: 0 };
+    let draw = Message::Draw { call, name: "quay.pdf".to_owned(), sent, wanted: wanted("", &[1], 40) };
+    let expected = [1, 2].map(|id| Message::Failed { id, reason: NO_LIBRARY.to_owned() });
+    assert_eq!(told_back(&mut PdfLibrary::at(None), &[read, draw])?, expected);
+    Ok(())
+}
+
+#[test]
+fn without_the_pdf_library_a_file_inside_another_is_told_as_unread_and_the_rest_is_read() -> Tested<()> {
+    let inside = archive(&[("quay.pdf", &sized(50))])?;
+    let pack = archive(&[("quay.pdf", &sized(50)), ("inside.zip", &inside), ("kept.txt", b"Kept\n")])?;
+    let expected = vec![
+        listing("", &["inside.zip", "kept.txt", "quay.pdf"]),
+        listing("inside.zip", &["quay.pdf"]),
+        unread("inside.zip/quay.pdf", NO_LIBRARY),
+        raw("kept.txt", b"Kept\n"),
+        unread("quay.pdf", NO_LIBRARY),
+    ];
+    assert_eq!(read_via(&mut PdfLibrary::at(None), "pack.zip", Sent::Bytes(pack))?, expected);
     Ok(())
 }

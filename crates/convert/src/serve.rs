@@ -149,7 +149,7 @@ fn draw(to: &mut dyn Write, readers: &mut dyn Readers, asked: &DrawCall) -> io::
     told?;
     match drawn {
         Ok(()) => Ok(()),
-        Err(fault) => send(to, &Message::Failed { id: *id, reason: fault.to_string() }),
+        Err(fault) => send(to, &declined(*id, &fault)),
     }
 }
 
@@ -166,7 +166,16 @@ fn bounded(message: Message) -> Message {
 fn answered(id: u64, read: Result<Vec<Readout>, ConvertFault>) -> Message {
     match read {
         Ok(readouts) if sound(&readouts) => Message::Readouts { id, readouts },
-        Ok(_) => Message::Failed { id, reason: OVERSIZE.to_owned() },
-        Err(fault) => Message::Failed { id, reason: fault.to_string() },
+        Ok(_) => Message::Refused { id, reason: OVERSIZE.to_owned() },
+        Err(fault) => declined(id, &fault),
+    }
+}
+
+fn declined(id: u64, fault: &ConvertFault) -> Message {
+    let reason = fault.to_string();
+    if matches!(fault, ConvertFault::Refused(_)) {
+        Message::Refused { id, reason }
+    } else {
+        Message::Failed { id, reason }
     }
 }

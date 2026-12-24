@@ -239,6 +239,9 @@ fn page(
         Ok(reply) => reply,
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Err(late(session, patience)),
     };
+    if let Some(fault) = declined(asked.id, &reply) {
+        return Err(fault);
+    }
     match reply {
         Intake::Message(Message::Drawn { id, page })
             if asked == (PageAsked { id, number: page.number, part: page.part }) =>
@@ -248,12 +251,23 @@ fn page(
         Intake::Message(Message::Undrawn { id, number, part, reason }) if asked == (PageAsked { id, number, part }) => {
             Ok(Err(ConvertFault::Refused(reason)))
         }
-        Intake::Message(Message::Failed { id, reason }) if id == asked.id => Err(ConvertFault::Refused(reason)),
         Intake::Message(Message::Failed { id: 0, reason }) | Intake::Closed(reason) => Err(failed(session, reason)),
-        Intake::Message(Message::Drawn { .. } | Message::Undrawn { .. } | Message::Failed { .. }) => {
-            Err(failed(session, PAGE_UNASKED.to_owned()))
-        }
+        Intake::Message(
+            Message::Drawn { .. } | Message::Undrawn { .. } | Message::Failed { .. } | Message::Refused { .. },
+        ) => Err(failed(session, PAGE_UNASKED.to_owned())),
         Intake::Message(_) => Err(failed(session, PAGE_ODD.to_owned())),
+    }
+}
+
+fn declined(id: u64, reply: &Intake) -> Option<ConvertFault> {
+    match reply {
+        Intake::Message(Message::Refused { id: got, reason }) if *got == id => {
+            Some(ConvertFault::Refused(reason.clone()))
+        }
+        Intake::Message(Message::Failed { id: got, reason }) if *got == id => {
+            Some(ConvertFault::Changed(reason.clone()))
+        }
+        Intake::Message(_) | Intake::Closed(_) => None,
     }
 }
 
@@ -269,12 +283,18 @@ fn late(session: &mut Conversation, waited: Duration) -> ConvertFault {
 }
 
 fn settled(session: &mut Conversation, id: u64, reply: Intake) -> Result<Vec<Readout>, ConvertFault> {
+    if let Some(fault) = declined(id, &reply) {
+        return Err(fault);
+    }
     match reply {
         Intake::Message(Message::Readouts { id: got, readouts }) if got == id => Ok(readouts),
-        Intake::Message(Message::Failed { id: got, reason }) if got == id => Err(ConvertFault::Refused(reason)),
         Intake::Message(Message::Failed { id: 0, reason }) | Intake::Closed(reason) => Err(failed(session, reason)),
         Intake::Message(
-            Message::Readouts { .. } | Message::Failed { .. } | Message::Reading { .. } | Message::Part { .. },
+            Message::Readouts { .. }
+            | Message::Failed { .. }
+            | Message::Refused { .. }
+            | Message::Reading { .. }
+            | Message::Part { .. },
         ) => Err(failed(session, CONVERT_UNASKED.to_owned())),
         Intake::Message(_) => Err(failed(session, CONVERT_ODD.to_owned())),
     }

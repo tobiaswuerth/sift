@@ -92,10 +92,14 @@ impl Picker<'_> {
         let taken = locked(&self.taken);
         let rows = shortest(snapshot.pages(), io, PICKED_AT_ONCE, &|content| taken.contains(content))?;
         let to_plan = rows.into_iter().map(|row| {
-            let waiting = row.waiting.iter().map(|span| span.first..=span.last).collect();
-            ToPlan { content: row.content, waiting, figures: row.figures }
+            let mut waiting: Vec<_> = row.waiting.iter().map(|span| span.first..=span.last).collect();
+            if row.refused > 0 {
+                waiting.extend(self.refused_by_another(snapshot, io, &row.content)?);
+                waiting.sort_unstable_by_key(|span| *span.start());
+            }
+            Ok(ToPlan { content: row.content, waiting, figures: row.figures })
         });
-        Ok(to_plan.collect())
+        to_plan.collect()
     }
 
     fn refused_elsewhere(&self, snapshot: &Snapshot, io: Io<'_>) -> Result<Vec<ToPlan>, Failure> {
@@ -105,14 +109,22 @@ impl Picker<'_> {
             Ok(refused.len() < PICKED_AT_ONCE)
         })?;
         let again = refused.into_iter().map(|content| {
-            let records = snapshot.pages().records(io, &content)?;
-            let elsewhere = records.iter().filter(|record| {
-                let by_a_model = record.by.model != ContentHash::default() && record.by.model != self.by.model;
-                by_a_model && record.key.part == 0 && matches!(record.outcome, PageOutcome::Refused { .. })
-            });
-            let waiting = elsewhere.map(|record| record.key.page..=record.key.page).collect();
-            Ok(ToPlan { content, waiting, figures: Vec::new() })
+            Ok(ToPlan { content, waiting: self.refused_by_another(snapshot, io, &content)?, figures: Vec::new() })
         });
         again.collect()
+    }
+
+    fn refused_by_another(
+        &self,
+        snapshot: &Snapshot,
+        io: Io<'_>,
+        content: &ContentHash,
+    ) -> Result<Vec<RangeInclusive<u32>>, Failure> {
+        let records = snapshot.pages().records(io, content)?;
+        let elsewhere = records.iter().filter(|record| {
+            let by_a_model = record.by.model != ContentHash::default() && record.by.model != self.by.model;
+            by_a_model && record.key.part == 0 && matches!(record.outcome, PageOutcome::Refused { .. })
+        });
+        Ok(elsewhere.map(|record| record.key.page..=record.key.page).collect())
     }
 }

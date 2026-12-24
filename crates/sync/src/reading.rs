@@ -7,6 +7,7 @@ use sift_encode::PageReader;
 use sift_index::collection::{Collection, retried};
 use sift_sched::pool::{Alongside, alongside};
 use sift_store::failure::Failure;
+use sift_store::pages::shortest;
 use sift_store::records::ReadBy;
 
 use crate::plan::ReadingPlan;
@@ -17,13 +18,16 @@ use crate::sync::forsaken;
 
 mod picking;
 mod bench;
+mod halt;
+mod at_hand;
 mod drawing;
 mod keeping;
 mod desk;
 
 use bench::{Closing, PAGE_LOOK, PageBench};
 use desk::ReadingDesk;
-use drawing::{Drawing, ReadingHalt};
+use drawing::Drawing;
+use halt::ReadingHalt;
 use keeping::Keeping;
 use picking::Picker;
 
@@ -44,8 +48,17 @@ impl PagesErrand<'_> {
         Ok(PagesReport { ended, ..told })
     }
 
+    fn waits(&self) -> Result<bool, Failure> {
+        let snapshot = self.collection.snapshot();
+        let manifest = snapshot.manifest();
+        if manifest.totals.waiting.pages > 0 || !manifest.lacking {
+            return Ok(manifest.totals.waiting.pages > 0);
+        }
+        Ok(!shortest(snapshot.pages(), self.collection.working(), 1, &|_| false)?.is_empty())
+    }
+
     fn carried_out(&self, told: &Mutex<PagesReport>) -> Result<Option<String>, Failure> {
-        if self.collection.snapshot().manifest().totals.waiting.pages == 0 {
+        if !self.waits()? {
             return Ok(None);
         }
         let loan = Loan::of(&self.plan.reader);

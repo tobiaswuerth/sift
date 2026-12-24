@@ -36,6 +36,7 @@ mod pdf;
 mod picture;
 mod mail;
 mod kind;
+mod control;
 mod tour;
 mod nested;
 mod serve;
@@ -44,6 +45,7 @@ mod converters;
 mod chooser;
 
 pub use crate::chooser::Chooser;
+pub use crate::control::{Control, control};
 pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_CAP, Opener};
 pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
