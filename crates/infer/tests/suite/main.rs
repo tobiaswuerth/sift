@@ -10,6 +10,7 @@ mod golden;
 mod graph;
 mod half;
 mod ladder;
+mod batches;
 mod shaped;
 mod hostile;
 mod network;

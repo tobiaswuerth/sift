@@ -6,7 +6,7 @@ use crate::Tested;
 const RUNGS: [usize; 14] = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128];
 
 const fn bounds(shapes: Shapes) -> Bounds {
-    Bounds { most: 512, fewest: 8, known: 1_000, rows: 64, shapes }
+    Bounds { most: 512, fewest: 8, known: 1_000, rows: 64, area: usize::MAX, shapes }
 }
 
 fn rows_of(lengths: &[usize]) -> Vec<Vec<u32>> {
@@ -65,7 +65,7 @@ fn the_rungs_are_the_powers_of_two_and_the_numbers_half_way_between_them() {
 
 #[test]
 fn the_ladder_never_passes_the_rows_and_the_tokens_a_model_takes() -> Tested {
-    let tight = Bounds { most: 120, fewest: 8, known: 1_000, rows: 50, shapes: Shapes::Laddered };
+    let tight = Bounds { most: 120, fewest: 8, known: 1_000, rows: 50, area: usize::MAX, shapes: Shapes::Laddered };
     let padding = padded(&rows_of(&vec![100; 50]), tight)?;
     assert_eq!((padding.rows, padding.tokens), (50, 120));
     let beyond = padded(&rows_of(&vec![120; 51]), tight)?;
@@ -111,7 +111,7 @@ fn an_answer_of_another_size_than_the_batch_that_was_sent_keeps_nothing() -> Tes
 
 #[test]
 fn a_long_row_steps_by_a_sixteenth_of_its_power_of_two_so_that_long_rows_make_few_shapes() -> Tested {
-    let roomy = Bounds { most: 8_192, fewest: 8, known: 1_000, rows: 64, shapes: Shapes::Laddered };
+    let roomy = Bounds { most: 8_192, fewest: 8, known: 1_000, rows: 64, area: usize::MAX, shapes: Shapes::Laddered };
     let stepped = [
         [1, 32],
         [32, 32],

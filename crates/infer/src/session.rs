@@ -16,11 +16,13 @@ use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::files::Files;
 
-use crate::profile::{Profile, fewest_tokens};
-use crate::session::padding::{Bounds, Shapes, padded};
+use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
+use crate::session::batches::{Produced, Rejoined, cut};
+use crate::session::padding::{Bounds, Shapes, padded, require_sound};
 use crate::session::plugged::Plugged;
 
 pub mod padding;
+pub mod batches;
 pub mod plugged;
 mod scanning;
 mod bare;
@@ -121,6 +123,7 @@ struct RoutePlan {
     optimisation: GraphOptimizationLevel,
     threads: bool,
     shapes: Shapes,
+    tuned: Compiler,
 }
 
 const TENSORRT_PLAN: RoutePlan = RoutePlan {
@@ -129,6 +132,7 @@ const TENSORRT_PLAN: RoutePlan = RoutePlan {
     optimisation: GraphOptimizationLevel::Disable,
     threads: false,
     shapes: Shapes::Exact,
+    tuned: Compiler::TensorRt,
 };
 
 const RTX_PLAN: RoutePlan = RoutePlan {
@@ -137,6 +141,7 @@ const RTX_PLAN: RoutePlan = RoutePlan {
     optimisation: GraphOptimizationLevel::Level3,
     threads: false,
     shapes: Shapes::Laddered,
+    tuned: Compiler::Rtx,
 };
 
 const CPU_PLAN: RoutePlan = RoutePlan {
@@ -145,6 +150,7 @@ const CPU_PLAN: RoutePlan = RoutePlan {
     optimisation: GraphOptimizationLevel::Level3,
     threads: true,
     shapes: Shapes::Exact,
+    tuned: Compiler::TensorRt,
 };
 
 #[derive(Clone)]
@@ -265,6 +271,7 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
         fewest: at(fewest_tokens(formula)),
         known: formula.vocabulary,
         rows: at(formula.most_rows()),
+        area: usual_area(formula, plan.tuned),
         shapes: plan.shapes,
     };
     Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds })
@@ -293,15 +300,15 @@ pub(crate) fn unsound(vectors: &[Vec<f32>]) -> Breakdown {
     if vectors.iter().all(|vector| finite(vector)) { Breakdown::Length } else { Breakdown::Number }
 }
 
-struct Produced {
-    width: usize,
-    values: Vec<f32>,
-}
-
 impl Session {
     #[must_use]
     pub const fn route(&self) -> ModelRoute {
         self.route
+    }
+
+    #[must_use]
+    pub fn batches(&self, lengths: &[usize]) -> Vec<Vec<usize>> {
+        cut(lengths, self.bounds)
     }
 
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
@@ -335,6 +342,18 @@ impl Session {
     }
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
+        require_sound(rows, self.bounds)?;
+        let lengths: Vec<usize> = rows.iter().map(Vec::len).collect();
+        let mut rejoined = Rejoined::of(rows.len());
+        for batch in cut(&lengths, self.bounds) {
+            let picked: Vec<Vec<u32>> = batch.iter().filter_map(|at| rows.get(*at).cloned()).collect();
+            let Produced { width, values } = self.run_batch(&picked)?;
+            rejoined.place(&batch, width, &values)?;
+        }
+        rejoined.whole()
+    }
+
+    fn run_batch(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
         let padding = padded(rows, self.bounds)?;
         let sent = [padding.rows, padding.tokens];
         let ids = TensorRef::from_array_view((sent, padding.ids.as_slice())).map_err(fault)?;

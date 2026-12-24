@@ -26,6 +26,33 @@ fn finite_unit_rows(vectors: &[f32], width: usize) {
     }
 }
 
+#[test]
+fn a_call_of_more_rows_than_one_batch_takes_is_answered_whole_and_in_the_order_of_the_call() -> Tested {
+    let (_folder, _package, loaded) = model(TinyModel::Qwen3)?;
+    let mut seeded = Seeded::new(9);
+    let rows: Vec<Vec<u32>> = (0..40_u64).map(|place| row(&mut seeded, (place * 7) % 31)).collect::<Result<_, _>>()?;
+    let together = loaded.embed(&rows)?;
+    assert_eq!(together.len(), rows.len().saturating_mul(WIDTH));
+    let (vectors, _) = together.as_chunks::<WIDTH>();
+    for (alone, inside) in rows.iter().zip(vectors) {
+        let gap = apart(&loaded.embed(std::slice::from_ref(alone))?, inside);
+        assert!(gap < 1e-4, "a row of {} tokens differs by {gap}", alone.len());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_call_is_judged_whole_before_any_of_it_runs() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let mut seeded = Seeded::new(4);
+    let unknown = vec![package.formula().vocabulary; 30];
+    let usual: Vec<Vec<u32>> = (0..40).map(|_| row(&mut seeded, 20)).collect::<Result<_, _>>()?;
+    let rows = [vec![unknown], usual, vec![Vec::new()]].concat();
+    let said = loaded.embed(&rows).err().map(|fault| fault.to_string());
+    assert_eq!(said, Some(sift_infer::session::Breakdown::Empty.to_string()));
+    Ok(())
+}
+
 fn assert_batch_matches_alone(loaded: &Loaded, width: usize) -> Tested {
     let mut seeded = Seeded::new(2);
     let rows = [row(&mut seeded, 4)?, row(&mut seeded, 17)?, row(&mut seeded, 1)?, row(&mut seeded, 30)?];

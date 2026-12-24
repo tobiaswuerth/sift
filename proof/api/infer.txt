@@ -120,12 +120,23 @@ crate::session::Runtime::provided fn provided (& self , folder : & Path) -> Self
 crate::session::Runtime::session fn session (& self , package : & Package , route : ModelRoute) -> Result < Session , Breakdown >
 crate::session::Runtime::staffed fn staffed (& self , threads : usize) -> Self
 crate::session::Session struct
+crate::session::Session::batches fn batches (& self , lengths : & [usize]) -> Vec < Vec < usize > >
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
 crate::session::Session::route const fn route (& self) -> ModelRoute
 crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
+crate::session::batches mod
+crate::session::batches::Produced struct
+crate::session::batches::Produced.values field Vec < f32 >
+crate::session::batches::Produced.width field usize
+crate::session::batches::Rejoined struct
+crate::session::batches::Rejoined::of fn of (count : usize) -> Self
+crate::session::batches::Rejoined::place fn place (& mut self , batch : & [usize] , width : usize , values : & [f32]) -> Result < () , Breakdown >
+crate::session::batches::Rejoined::whole fn whole (self) -> Result < Produced , Breakdown >
+crate::session::batches::cut fn cut (lengths : & [usize] , bounds : Bounds) -> Vec < Vec < usize > >
 crate::session::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
 crate::session::padding mod
 crate::session::padding::Bounds struct
+crate::session::padding::Bounds.area field usize
 crate::session::padding::Bounds.fewest field usize
 crate::session::padding::Bounds.known field u32
 crate::session::padding::Bounds.most field usize
@@ -141,6 +152,7 @@ crate::session::padding::Padded::kept fn kept < 'a > (& self , width : usize , v
 crate::session::padding::Shapes enum {Exact, Laddered}
 crate::session::padding::TOKEN_STEP const usize
 crate::session::padding::padded fn padded (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < Padded , Breakdown >
+crate::session::padding::require_sound fn require_sound (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < () , Breakdown >
 crate::session::padding::rung const fn rung (rows : usize) -> usize
 crate::session::plugged mod
 crate::session::plugged::Plugged struct
