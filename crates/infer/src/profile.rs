@@ -1,3 +1,4 @@
+use sift_core::num::at;
 use sift_model::formula::{Formula, Purpose};
 
 const SMALLEST_ROWS: u32 = 1;
@@ -52,4 +53,9 @@ pub(crate) fn profile(formula: &Formula, compiler: Compiler) -> Profile {
         tokens: usual.tokens.min(largest.tokens).max(smallest.tokens),
     };
     Profile { smallest, optimal, largest }
+}
+
+pub(crate) fn usual_area(formula: &Formula, compiler: Compiler) -> usize {
+    let Profile { optimal, .. } = profile(formula, compiler);
+    at(optimal.rows).saturating_mul(at(optimal.tokens))
 }

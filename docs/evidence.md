@@ -274,8 +274,9 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     tuning costs up to a quarter, from 16 rows up at most 4%. A short and a long engine together lose to one
     engine of like memory. A full GPU spills into the system's memory on Windows without an error, and the engine
     then ran four times slower. As sift's own command builds it, the engine of 64 × 4,096 ran a sync of 89,679
-    passages in 61 s and held 8.2 GB, where the engine of 64 × 8,192 took 64 s and held 15.6 GB. Not measured
-    yet: a sync on engines of 16 and 32 rows, and a second kind of GPU.
+    passages in 61 s and held 8.2 GB, where the engine of 64 × 8,192 took 64 s and held 15.6 GB. Since the worker
+    runs a call in batches of the tuned area, the same sync takes 56.3 s where it took 61.5 s (three runs each,
+    in turn, on a quiet machine). Not measured yet: a sync on engines of 16 and 32 rows, and a second kind of GPU.
   - **The shape of the ranking engine** (2026-12-24, measured the same way): it holds 0.62 GB and 12 KB a token:
     0.74 GB at 20 rows of 512 tokens, 1.22 GB at 100 rows. The 20 pairs of one phrasing take 11 ms at 384 tokens
     and 15 to 16 ms at 512, alike from 16 rows up and whatever the tuning. Its best call holds 5,000 to 7,000

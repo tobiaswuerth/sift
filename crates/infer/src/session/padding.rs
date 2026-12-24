@@ -20,6 +20,7 @@ pub struct Bounds {
     pub fewest: usize,
     pub known: u32,
     pub rows: usize,
+    pub area: usize,
     pub shapes: Shapes,
 }
 
@@ -52,7 +53,7 @@ fn stepped(tokens: usize) -> usize {
     tokens.div_ceil(step).saturating_mul(step)
 }
 
-pub fn padded(rows: &[Vec<u32>], bounds: Bounds) -> Result<Padded, Breakdown> {
+pub fn require_sound(rows: &[Vec<u32>], bounds: Bounds) -> Result<(), Breakdown> {
     if rows.iter().any(Vec::is_empty) {
         return Err(Breakdown::Empty);
     }
@@ -62,6 +63,11 @@ pub fn padded(rows: &[Vec<u32>], bounds: Bounds) -> Result<Padded, Breakdown> {
     if let Some(id) = rows.iter().flatten().copied().find(|id| *id >= bounds.known) {
         return Err(Breakdown::Unknown { id, known: bounds.known });
     }
+    Ok(())
+}
+
+pub fn padded(rows: &[Vec<u32>], bounds: Bounds) -> Result<Padded, Breakdown> {
+    require_sound(rows, bounds)?;
     let longest = rows.iter().map(Vec::len).max().unwrap_or_default().max(bounds.fewest);
     let mut padding = match bounds.shapes {
         Shapes::Exact => {
