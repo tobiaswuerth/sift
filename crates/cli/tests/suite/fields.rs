@@ -54,6 +54,21 @@ fn search_with_timed_says_how_long_each_step_took_and_says_nothing_without() -> 
 }
 
 #[test]
+fn search_and_read_show_the_fields_asked_for_and_a_compact_search_no_text() -> Tested {
+    let kit = filled()?;
+    let only = ["search", "gull", "--where", "year = 2024"];
+    let shown = |more: &[&str]| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(at(&json(&sift(&kit.home, &[only.as_slice(), more].concat())?)?, "/hits/0"))
+    };
+    let (full, compact) = (shown(&["--fields", "year,type"])?, shown(&["--compact"])?);
+    assert_eq!(at(&full, "/fields"), json!({"year": "2024", "type": "memo"}));
+    assert_eq!((full.get("text").is_some(), compact.get("text")), (true, None));
+    let read = json(&sift(&kit.home, &["read", "notes/b.md", "--fields", "type"])?)?;
+    assert_eq!(at(&read, "/documents/0/fields"), json!({"type": "memo"}));
+    Ok(())
+}
+
+#[test]
 fn search_with_where_returns_only_documents_whose_fields_pass() -> Tested {
     let kit = filled()?;
     let recent = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;

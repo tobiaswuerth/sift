@@ -157,7 +157,12 @@ impl<'a> Directions<'a> {
         let found = lying.or_else(|| set.and_then(|route| offered(Some(route)).cloned()));
         if let Some(supplies) = found.or_else(|| offered(None).cloned()) {
             let supplies = if supplies.here { supplies } else { self.lying(supplies.route())?.unwrap_or(supplies) };
-            return Ok(Course { route: supplies.route(), supplies: Some(supplies), why: None });
+            let route = supplies.route();
+            let left = set.filter(|set| *set != route).map(|left| {
+                let (left, route) = (left.word(), route.word());
+                format!("{left} was set, and sift does not offer it for this machine: {route} runs instead")
+            });
+            return Ok(Course { route, supplies: Some(supplies), why: left });
         }
         let hindrance = self.routes().hindrance();
         if let Some(route) = set {

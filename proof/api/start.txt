@@ -2,7 +2,7 @@ crate use crate :: consulting :: { Consulted , Consulting , consult }
 crate use crate :: fault :: StartFault
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { attempts , end }
-crate use crate :: launch :: { spawn , spawn_beside , start }
+crate use crate :: launch :: { await_end , spawn , spawn_beside , start }
 crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
 crate::consulting::Consulted struct
 crate::consulting::Consulted.code field Option < i32 >
@@ -16,6 +16,7 @@ crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Un
 crate::launch::RUNTIME_TELEMETRY const & str
 crate::launch::TURNED_OFF const & str
 crate::launch::attempts fn attempts (create : impl Fn (u32) -> io :: Result < () >) -> io :: Result < () >
+crate::launch::await_end fn await_end (clock : & dyn Clock , lives : & mut dyn FnMut () -> bool)
 crate::launch::end fn end (child : Option < & Child > , code : u8) -> io :: Result < () >
 crate::launch::leave fn leave (code : u8) -> io :: Result < () >
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >

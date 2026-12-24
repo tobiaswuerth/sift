@@ -13,6 +13,8 @@ use crate::scene::{Scene, at_step, checking, defaults, last, on};
 use crate::wheels::gpu;
 
 const NOTE: &str = "home.txt";
+const ROOMIER: &str = "make room there, or have sift keep its data on another disk: name a folder there with `--data`, or, \
+                       where `--home` or the environment named this one, with that";
 
 fn placed(place: &Path) -> SetupArguments {
     SetupArguments { data: Some(place.to_owned()), ..defaults() }
@@ -100,10 +102,11 @@ fn a_folder_that_cannot_hold_the_data_is_refused_before_anything_changes() -> Te
     let sized = |step: &Value| ["/bytes", "/disk"].map(|size| step.pointer(size).and_then(Value::as_u64));
     let needed: u64 = steps.iter().flat_map(sized).flatten().sum();
     scene.free = needed.saturating_sub(1);
+    let looked = scene.run(&checking(placed(&place)), None);
+    assert!(looked.said.contains("Setup would stop here: nothing was changed: the disk of PLACE"), "{}", looked.said);
     let full = scene.run(&placed(&place), None);
     let said = format!(
-        "nothing was changed: the disk of {} is 0.1 GB short of the 0.1 GB that are still to come: make room there, or \
-         have sift keep its data elsewhere with `sift setup --data FOLDER`",
+        "nothing was changed: the disk of {} is 0.1 GB short of the 0.1 GB that are still to come: {ROOMIER}",
         place.display()
     );
     assert_eq!((full.ready, full.told), (Err(Fault::Refused(said)), String::new()));
@@ -111,6 +114,29 @@ fn a_folder_that_cannot_hold_the_data_is_refused_before_anything_changes() -> Te
     assert_eq!(scene.counter.dials.get(), 0);
     scene.free = needed;
     assert_eq!(scene.run(&placed(&place), None).ready, Ok(true));
+    Ok(())
+}
+
+#[test]
+fn what_an_earlier_setup_left_half_brought_needs_its_room_only_once() -> Tested {
+    let mut scene = Scene::begin()?;
+    let home = scene.counter.home.folder.clone();
+    scene.named = Some(home.clone());
+    let planned = scene.run(&checking(defaults()), None).told;
+    let entry = scene.counter.depot.entry();
+    let largest = entry.files.iter().max_by_key(|pin| pin.length).ok_or("a package without files")?;
+    let staged = home.join("packages").join(".staging").join(entry.hash).join(largest.name);
+    fs::create_dir_all(staged.parent().ok_or("a folder")?)?;
+    fs::write(&staged, scene.counter.depot.bytes(largest.name)?)?;
+    fs::write(home.join("sift.toml"), "")?;
+    let steps = planned.lines().map(serde_json::from_str).collect::<Result<Vec<Value>, _>>()?;
+    let sized = |step: &Value| ["/bytes", "/disk"].map(|size| step.pointer(size).and_then(Value::as_u64));
+    let needed = steps.iter().flat_map(sized).flatten().sum::<u64>().saturating_sub(largest.length);
+    scene.free = needed.saturating_sub(1);
+    let refused = scene.run(&defaults(), None).ready.err().map_or_default(|fault| fault.to_string());
+    assert!(refused.ends_with(ROOMIER), "{refused}");
+    scene.free = needed;
+    assert_eq!(scene.run(&defaults(), None).ready, Ok(true));
     Ok(())
 }
 

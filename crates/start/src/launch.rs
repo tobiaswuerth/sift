@@ -20,12 +20,16 @@ pub fn spawn_beside(program: &Path, arguments: &[OsString], sought: LibraryPath<
     Ok(piped(Command::new(program), arguments).env(SEARCH_PATH, sought.path()?).spawn()?)
 }
 
-pub(crate) fn cut(child: &mut Child, clock: &dyn Clock) {
-    child.kill().unwrap_or_default();
+pub fn await_end(clock: &dyn Clock, lives: &mut dyn FnMut() -> bool) {
     let deadline = Deadline::within(clock, ENDING_PATIENCE);
-    while child.try_wait().is_ok_and(|ended| ended.is_none()) && !deadline.passed(clock) {
+    while lives() && !deadline.passed(clock) {
         clock.rest(NAP);
     }
+}
+
+pub(crate) fn cut(child: &mut Child, clock: &dyn Clock) {
+    child.kill().unwrap_or_default();
+    await_end(clock, &mut || child.try_wait().is_ok_and(|ended| ended.is_none()));
 }
 
 fn folder(program: &Path) -> &Path {
@@ -73,7 +77,10 @@ fn capped(program: &Path, cap: u64) -> Result<Command, StartFault> {
     let program = absolute(program)?;
     runnable(&program)?;
     let mut command = Command::new(SHELL);
-    let under = format!("{ULIMIT} {kibibytes} || [ \"$({ULIMIT})\" -le {kibibytes} ] || exit 1; exec \"$@\"");
+    let under = format!(
+        "held=$({ULIMIT}); [ \"$held\" != unlimited ] && [ \"$held\" -le {kibibytes} ] || {ULIMIT} {kibibytes} || exit 1; \
+         exec \"$@\""
+    );
     command.arg("-c").arg(under).arg(SHELL).arg(program);
     Ok(command)
 }

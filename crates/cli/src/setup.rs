@@ -59,8 +59,9 @@ pub fn setup(around: &mut Surroundings<'_>, flags: &SetupArguments) -> Result<bo
     let findings = Findings::begin(packages, around.offering.libraries, around.probe)?;
     let agenda = agreed(&mut around.console, flags, &findings)?;
     let gait = if flags.caution.check { Gait::Checking } else { Gait::Changing };
-    if !gait.checking() {
-        agenda.fits(around.home)?;
+    match agenda.fits(around.home) {
+        Err(short) if gait.checking() => around.console.say(&format!("Setup would stop here: {short}"))?,
+        fitting => fitting?,
     }
     Walk::begin(around, &findings, gait).walk(agenda)
 }

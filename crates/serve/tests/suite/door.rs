@@ -290,9 +290,8 @@ fn a_call_that_panics_is_answered_500_and_the_door_goes_on() -> Tested {
         config.collections.insert("far".to_owned(), Origin::Remote(remote));
     })?;
     let (status, said) = hosted.value("/v1/read", "{\"pointers\": \"far/a.md\"}")?;
-    let said = at(&said, "/error");
-    assert_eq!(status, 500);
-    assert!(said.starts_with("the call broke off: task ") && said.contains("the far fell over"), "{said}");
+    let broken = "the call broke off by a fault of sift: make it again, and report it if it stays";
+    assert_eq!((status, at(&said, "/error").as_str()), (500, broken));
     assert_eq!(hosted.value("/v1/status", "{}")?.0, 200);
     Ok(())
 }

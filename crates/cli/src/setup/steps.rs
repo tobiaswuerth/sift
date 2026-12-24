@@ -165,7 +165,11 @@ impl<'a, 'b> Walk<'a, 'b> {
     fn exchange(&mut self, kind: Purpose, folder: &Path) -> Result<(), Fault> {
         if !self.gait.checking() {
             let home = self.around.home;
-            exchange(home, kind, Some(fitting(home, folder.to_path_buf(), kind, Trust::Name)?))?;
+            let fitting = fitting(home, folder.to_path_buf(), kind, Trust::Name)?;
+            if !exchange(home, &self.findings.config, kind, fitting)? {
+                let now = home.read()?;
+                return self.present(kind, held(&now, kind).map(PathBuf::as_path), SetupState::Kept);
+            }
         }
         self.encoding |= kind == Purpose::Embedding;
         let state = self.conclusion.done(self.gait, SetupState::Set);

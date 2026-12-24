@@ -9,7 +9,7 @@ use sift_engine::call::{Call, DEFAULT_SIZE, MOST_DEADLINE, MOST_PATIENCE, Readin
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
 
-use crate::wire::texts::{listed, texts};
+use crate::wire::texts::{listed, switch, texts};
 
 pub(crate) const SYNC_PATIENCE: Duration = Duration::from_secs(50);
 const CALLS: &str = "search, read, collections, sync, load, status and stop";
@@ -25,11 +25,12 @@ pub(crate) struct SearchBody {
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     collections: Vec<String>,
     size: Option<u64>,
+    #[serde(deserialize_with = "switch")]
     compact: bool,
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     fields: Vec<String>,
     deadline_ms: Option<u64>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "switch", skip_serializing_if = "std::ops::Not::not")]
     timed: bool,
 }
 
@@ -39,6 +40,7 @@ pub(crate) struct ReadBody {
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     pointers: Vec<String>,
     size: Option<u64>,
+    #[serde(deserialize_with = "switch")]
     outline: bool,
     find: Option<String>,
     #[serde(deserialize_with = "texts", serialize_with = "listed")]

@@ -55,6 +55,18 @@ fn a_change_of_one_setting_leaves_the_rest_of_the_file_byte_for_byte() -> Tested
 }
 
 #[test]
+fn a_value_that_would_not_read_back_is_refused_and_the_file_stays() -> Tested {
+    let rig = Rig::new()?;
+    placed(&rig, KEPT)?;
+    let halved = rig.configure(|config| config.tuning.model_idle = std::time::Duration::from_secs(90));
+    let said = "nothing was changed: the settings file, as it is written now, cannot take this change: write it into the \
+                file by hand";
+    assert_eq!(halved.err().map(|error| error.to_string()), Some(said.to_owned()));
+    assert_eq!(contents(&rig)?, KEPT);
+    Ok(())
+}
+
+#[test]
 fn a_setting_changed_back_to_its_default_stays_written() -> Tested {
     let rig = Rig::new()?;
     let uncommented = KEPT.replace("# keep it warm\n", "");

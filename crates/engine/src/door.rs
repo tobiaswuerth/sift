@@ -5,7 +5,7 @@ use sift_store::lock::Lock;
 
 use crate::config::Secret;
 use crate::fault::Fault;
-use crate::home::Home;
+use crate::home::{HOME_LOCK, Home};
 use crate::json::door::{DoorFile, FILE, door_parsed, door_printed};
 
 pub const DOOR: &str = FILE;
@@ -31,6 +31,9 @@ pub fn found(home: &Home) -> Option<Door> {
 }
 
 pub fn withheld(home: &Home) -> Result<bool, Fault> {
+    if !home.folder.is_file() && home.folder.join(HOME_LOCK).try_exists().is_ok_and(|there| !there) {
+        return Ok(false);
+    }
     match Lock::hold(&home.folder) {
         Ok(_free) => Ok(false),
         Err(Failure::Owned(_)) => Ok(true),

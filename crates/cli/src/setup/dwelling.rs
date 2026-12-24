@@ -5,7 +5,7 @@ use sift_engine::home::Home;
 use sift_model::gpu::gigabytes;
 
 use crate::arguments::SetupArguments;
-use crate::home::{Abode, home_ready};
+use crate::home::{Abode, check_unicode, home_ready};
 use crate::setup::console::Console;
 
 const NAMED_TWICE: &str = "--data says where sift keeps its data from now on, and --home or SIFT4_HOME names the folder \
@@ -31,9 +31,14 @@ fn habitable(housing: Housing<'_>, written: &Path) -> Result<PathBuf, Fault> {
         return Err(Fault::refused(UNEXPANDED));
     }
     let folder = absolute(written).map_err(Fault::refused)?;
+    check_unicode(&folder)?;
     home_ready(&folder)?;
     housing(&folder).read()?;
     Ok(folder)
+}
+
+fn partial(written: &str) -> Fault {
+    Fault::refused(format!("`{written}` is no whole path: write the folder out from the top of its disk"))
 }
 
 fn asked(console: &mut Console<'_>, housing: Housing<'_>, proposed: &Path) -> Result<PathBuf, Fault> {
@@ -43,8 +48,9 @@ fn asked(console: &mut Console<'_>, housing: Housing<'_>, proposed: &Path) -> Re
     console.say(&format!("  {WHAT_LIES_THERE} {room} are free at the folder proposed."))?;
     loop {
         let written = console.ask("  The folder", &usual)?;
-        let folder = if written == usual { proposed } else { Path::new(&written) };
-        match habitable(housing, folder) {
+        let given = if written == usual { proposed } else { Path::new(&written) };
+        let whole = given.has_root() || given.starts_with("~");
+        match if whole { habitable(housing, given) } else { Err(partial(&written)) } {
             Ok(folder) => return Ok(folder),
             Err(fault) => console.say(&format!("  {fault}"))?,
         }

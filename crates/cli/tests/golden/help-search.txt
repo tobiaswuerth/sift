@@ -3,7 +3,7 @@ Find the spans that match a query
 Usage: sift search [OPTIONS] <QUERY>...
 
 Arguments:
-  <QUERY>...  Words to find; -word leaves out what holds it (write -- before a first -word)
+  <QUERY>...  Words to find; -word leaves out what holds it (write the flags first, then --, then the words)
 
 Options:
       --also <ALSO>       Another phrasing, searched together with the first

@@ -1,0 +1,7 @@
+Show every setting of the home's sift.toml: its value in force and whether that is the default
+
+Usage: sift config [OPTIONS]
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
+  -h, --help         Print help

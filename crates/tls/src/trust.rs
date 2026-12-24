@@ -13,6 +13,7 @@ use crate::mistrust::{Blemish, Lapse, Mistrust, NO_AUTHORITY, UNREAD_CERTIFICATE
 const NO_ROOT: &str = "the store is empty";
 const HUNG_UP: [ErrorKind; 4] =
     [ErrorKind::UnexpectedEof, ErrorKind::ConnectionReset, ErrorKind::ConnectionAborted, ErrorKind::BrokenPipe];
+const MOST_CAUSE: usize = 200;
 const AUTHORITY_SHOWN: &str = "CaUsedAsEndEntity";
 
 #[derive(Clone, Debug)]
@@ -75,7 +76,10 @@ fn unvouched(why: &CertificateError) -> Mistrust {
         return Mistrust::Blemished(Blemish::Misnamed);
     }
     let cause = format!("{why:?}");
-    if cause.contains(AUTHORITY_SHOWN) { Mistrust::Blemished(Blemish::Authority) } else { Mistrust::Unvouched(cause) }
+    if cause.contains(AUTHORITY_SHOWN) {
+        return Mistrust::Blemished(Blemish::Authority);
+    }
+    Mistrust::Unvouched(cause.chars().take(MOST_CAUSE).collect())
 }
 
 #[must_use]

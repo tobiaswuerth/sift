@@ -48,6 +48,7 @@ fn a_door_file_that_is_no_door_is_not_found() -> Tested {
 #[test]
 fn a_home_is_withheld_while_an_engine_lives_and_free_once_it_is_gone() -> Tested {
     let rig = Rig::new()?;
+    assert_eq!((withheld(&rig.home), rig.home.folder.exists()), (Ok(false), false));
     let engine = rig.engine()?;
     assert_eq!(withheld(&rig.home), Ok(true));
     drop(engine);

@@ -125,9 +125,9 @@ pub struct Adding {
     pub folder: Option<PathBuf>,
     #[arg(long, help = "Another sift's network door, as host:port")]
     pub remote: Option<String>,
-    #[arg(long, help = "The token that door asks for")]
+    #[arg(long, requires = "remote", help = "The token that door asks for")]
     pub token: Option<String>,
-    #[arg(long = "as", help = "The collection's name over there (default: the same name)")]
+    #[arg(long = "as", requires = "remote", help = "The collection's name over there (default: the same name)")]
     pub collection: Option<String>,
     #[arg(
         long,
@@ -163,27 +163,31 @@ pub(crate) enum Change {
     Model {
         #[arg(
             value_name = "PACKAGE",
+            required_unless_present = "none",
             help = "The model package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
         #[command(flatten)]
         elsewhere: Elsewhere,
-        #[arg(long, help = "Search by words only")]
+        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Search by words only")]
         none: bool,
     },
     #[command(about = "Set the model that ranks what a search found, or none")]
     Ranker {
         #[arg(
             value_name = "PACKAGE",
-            help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files (none: leave ranking out)"
+            required_unless_present = "none",
+            help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
         #[command(flatten)]
         elsewhere: Elsewhere,
+        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Leave ranking out")]
+        none: bool,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {
-        #[arg(help = "The address to listen on, as host:port")]
+        #[arg(required_unless_present = "off", help = "The address to listen on, as host:port")]
         listen: Option<String>,
         #[arg(
             long,
@@ -194,7 +198,7 @@ pub(crate) enum Change {
         certificate: Option<PathBuf>,
         #[arg(long, value_name = "FILE", requires_all = ["listen", "certificate"], help = "That certificate's private key, in PEM")]
         key: Option<PathBuf>,
-        #[arg(long, help = "Close the network door")]
+        #[arg(long, conflicts_with = "listen", help = "Close the network door")]
         off: bool,
     },
 }
@@ -217,9 +221,12 @@ pub(crate) enum Question {
     },
     #[command(about = "Find the spans that match a query")]
     Search {
-        #[arg(required = true, help = "Words to find; -word leaves out what holds it (write -- before a first -word)")]
+        #[arg(
+            required = true,
+            help = "Words to find; -word leaves out what holds it (write the flags first, then --, then the words)"
+        )]
         query: Vec<String>,
-        #[arg(long, help = "Another phrasing, searched together with the first")]
+        #[arg(long, allow_hyphen_values = true, help = "Another phrasing, searched together with the first")]
         also: Vec<String>,
         #[arg(long = "in", help = "Search only this collection")]
         collections: Vec<String>,
@@ -240,7 +247,7 @@ pub(crate) enum Question {
         pointers: Vec<String>,
         #[arg(long, conflicts_with = "find", help = "The headings instead, each with the lines its section spans")]
         outline: bool,
-        #[arg(long, help = "Only the lines that hold this text, case and accents ignored")]
+        #[arg(long, allow_hyphen_values = true, help = "Only the lines that hold this text, case and accents ignored")]
         find: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most bytes the answer may hold")]
         size: usize,

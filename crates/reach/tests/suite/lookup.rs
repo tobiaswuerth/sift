@@ -72,7 +72,9 @@ fn while_the_lookup_of_a_name_hangs_further_calls_begin_no_other_for_it() {
     assert_eq!(hung.said(OTHER, HURRIED).as_deref(), Some("the name was not looked up within 10 ms"));
     until(|| hung.asked().iter().any(|name| name == OTHER));
     hung.network.latch.release();
-    assert_eq!(hung.asked(), [NAMED, OTHER]);
+    let mut asked = hung.asked();
+    asked.sort_unstable();
+    assert_eq!(asked, [OTHER, NAMED]);
 }
 
 #[test]

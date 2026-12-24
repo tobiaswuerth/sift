@@ -3,8 +3,10 @@ use std::fs;
 
 use serde_json::{Value, json};
 use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_engine::changes::change;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
+use sift_engine::home::Home;
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_testkit::tiny::{TinyModel, packaged};
@@ -135,6 +137,31 @@ fn a_model_on_a_worker_keeps_that_worker() -> Tested {
     let set = Config { worker: Some(WorkerAt::parse(WORKER)?), ..scene.whole() };
     scene.counter.home.write(&set)?;
     assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?), (Ok(true), set));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_was_turned_off_while_setup_ran_stays_off() -> Tested {
+    let off = |home: &Home| {
+        change(home, |config| {
+            config.model = ModelChoice::Without;
+            Ok(())
+        })
+    };
+    let scene = Scene { meanwhile: off, ..Scene::begin()? };
+    let seen = scene.run(&defaults(), None);
+    assert_eq!(scene.counter.home.read()?, Config { model: ModelChoice::Without, ..kept() });
+    assert_eq!(at_step(&seen.told, "model")?, json!({"step": "model", "package": null, "state": "kept"}));
+    Ok(())
+}
+
+#[test]
+fn a_worker_written_by_hand_is_kept_when_the_package_it_runs_is_set() -> Tested {
+    let scene = Scene::begin()?;
+    let written = Config { worker: Some(WorkerAt::parse(WORKER)?), ..kept() };
+    scene.counter.home.write(&written)?;
+    let wanted = Config { worker: written.worker, ..scene.whole() };
+    assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?), (Ok(true), wanted));
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::de::{self, SeqAccess, Visitor};
-use serde::{Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 struct TextList;
 
@@ -31,6 +31,10 @@ impl<'de> Visitor<'de> for TextList {
 
 pub(crate) fn texts<'de, D: Deserializer<'de>>(given: D) -> Result<Vec<String>, D::Error> {
     given.deserialize_any(TextList)
+}
+
+pub(crate) fn switch<'de, D: Deserializer<'de>>(given: D) -> Result<bool, D::Error> {
+    Option::<bool>::deserialize(given).map(Option::unwrap_or_default)
 }
 
 pub(crate) fn listed<S: Serializer>(texts: &[String], taker: S) -> Result<S::Ok, S::Error> {

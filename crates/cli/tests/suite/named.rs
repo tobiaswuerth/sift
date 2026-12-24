@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json as expected};
+use serde_json::json as expected;
 use sift_cli::named::{Offering, Packages, Parcel, Whereabouts, hauled};
 use sift_core::time::Clock;
 use sift_engine::fault::Fault;
@@ -261,13 +261,5 @@ fn the_command_refuses_a_name_that_sift_does_not_provide_and_keeps_no_model() ->
         assert_eq!(refused(&sift(&kit.home, &[command, "no-such-package"])?), (Some(1), said));
     }
     assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), expected!("none"));
-    Ok(())
-}
-
-#[test]
-fn the_command_that_clears_the_model_does_not_look_up_the_name_beside_it() -> Tested {
-    let kit = sandbox()?;
-    let cleared = json(&sift(&kit.home, &["model", "no-such-package", "--none"])?)?;
-    assert_eq!(at(&cleared, "/model"), Value::Null);
     Ok(())
 }

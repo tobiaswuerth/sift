@@ -117,7 +117,9 @@ fn a_length_that_is_left_open_is_not_read() {
         [&[0x30], length, content.as_slice()].concat()
     };
     assert_eq!(ends(&whole(&[0x81, 128])).map(|end| end.written).as_deref(), Some("2030-01-01 00:00:00 UTC"));
-    assert_eq!(ends(&whole(&[0x80])), None);
+    let longest = ends(&whole(&[0x84, 0, 0, 0, 128])).map(|end| end.written);
+    assert_eq!(longest.as_deref(), Some("2030-01-01 00:00:00 UTC"));
+    assert_eq!([&[0x80][..], &[0x85, 0, 0, 0, 0, 128]].map(|length| ends(&whole(length))), [None, None]);
 }
 
 #[test]

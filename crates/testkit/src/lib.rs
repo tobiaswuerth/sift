@@ -9,6 +9,7 @@ pub mod encoder;
 pub mod lingering;
 pub mod ranker;
 pub mod memory;
+pub mod withheld;
 pub mod catalogs;
 pub mod imprints;
 pub mod pages;

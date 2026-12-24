@@ -22,6 +22,7 @@ use sift_testkit::wire::{Canned, Fixed, Route, Seen};
 
 use crate::raw::{answer, talked};
 use crate::rig::{Engines, Hosted, MARK, Rig, Tested, at, caller, door_of, door_text, json, options};
+use crate::successor::still_held;
 
 const HELD_OPEN: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(4);
@@ -176,7 +177,7 @@ fn calls_of_one_process_wait_for_a_held_home_side_by_side_and_not_one_after_anot
     let event = move || *locked(&kept) = beside.asked_beside().recv_timeout(PATIENCE);
     let home = Home { clock: Arc::new(Eventful::at_first_rest(Box::new(event))), ..rig.home };
     let first = shared.of(caller(&home, &Engines::new()))?.call(&Call::Status);
-    let said = format!("the engine of {} is ending and still holds it: try again in a moment", home.folder.display());
+    let said = still_held(&home);
     assert_eq!(*locked(&second), Ok(Some(Err(Fault::Unreachable(said.clone())))));
     assert_eq!(first, Err(Fault::Unreachable(said)));
     Ok(())

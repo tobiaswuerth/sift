@@ -14,7 +14,6 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use sift_core::num::wide;
-use sift_engine::access::Granted;
 use sift_tls::identity::Presented;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -36,6 +35,7 @@ const BUSY: &str = "too many calls at once: try again";
 const POST_ONLY: &str = "every call is a POST of JSON";
 const SLOW_BODY: &str = "the body did not arrive in time";
 const UNREAD_BODY: &str = "the body could not be read (give at most 1 MiB)";
+const BROKEN_CALL: &str = "the call broke off by a fault of sift: make it again, and report it if it stays";
 const STOPPED_CALL: &str =
     "the engine was stopped before it answered this call: make the call again if you still need it";
 const TLS_ONLY: &str = "this door speaks TLS only: call it over https, and trust the certificate it shows";
@@ -87,13 +87,17 @@ fn responded(answered: Answered) -> Response<Full<Bytes>> {
     response
 }
 
-fn allowed(request: &Request<Incoming>, guard: &Verifier) -> Result<Granted, Answered> {
+fn token(request: &Request<Incoming>) -> Result<String, Answered> {
     if request.method() != Method::POST {
         return Err(refused(HttpStatus::MethodNotAllowed, POST_ONLY));
     }
     let given = request.headers().get(AUTHORIZATION).map(HeaderValue::as_bytes);
     let bearer = given.and_then(|bytes| bytes.strip_prefix(BEARER.as_bytes())).unwrap_or_default();
-    guard(&String::from_utf8_lossy(bearer))
+    Ok(String::from_utf8_lossy(bearer).into_owned())
+}
+
+async fn aside<Done: Send + 'static>(work: impl FnOnce() -> Done + Send + 'static) -> Result<Done, Answered> {
+    tokio::task::spawn_blocking(work).await.map_err(|_panicked| refused(HttpStatus::Failed, BROKEN_CALL))
 }
 
 async fn read(body: &mut Incoming, asking: Pin<&mut Sleep>) -> Result<Vec<u8>, Answered> {
@@ -145,23 +149,21 @@ impl Connection {
     }
 
     async fn called(&self, request: &mut Request<Incoming>, asking: Pin<&mut Sleep>) -> Result<Answered, Answered> {
-        let reach = allowed(request, &self.reception.guard)?;
+        let (given, guard) = (token(request)?, Arc::clone(&self.reception.guard));
+        let reach = aside(move || guard(&given)).await??;
         let place = Arc::clone(&self.calls).try_acquire_owned();
         let place = place.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?;
         let body = read(request.body_mut(), asking).await?;
         let asked = Inbound { path: request.uri().path().to_owned(), body, reach };
         let handler = Arc::clone(&self.reception.handler);
         let mut leaving = self.leaving.clone();
-        let working = tokio::task::spawn_blocking(move || {
+        let working = aside(move || {
             let answered = handler(&asked);
             drop(place);
             answered
         });
-        match unless(working, leaving.wait_for(|left| *left)).await {
-            Some(Ok(answered)) => Ok(answered),
-            Some(Err(error)) => Err(refused(HttpStatus::Failed, &format!("the call broke off: {error}"))),
-            None => Err(refused(HttpStatus::Failed, STOPPED_CALL)),
-        }
+        let answered = unless(working, leaving.wait_for(|left| *left)).await;
+        answered.unwrap_or_else(|| Err(refused(HttpStatus::Failed, STOPPED_CALL)))
     }
 
     async fn converse<Stream>(self, stream: Stream) -> io::Result<()>

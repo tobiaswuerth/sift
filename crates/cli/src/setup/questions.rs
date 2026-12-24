@@ -9,14 +9,8 @@ use crate::setup::dwelling::free;
 use crate::setup::plan::Findings;
 
 const WHAT_RUNS: &str = "What runs the models?";
-const WHOLE_TIMES: u64 = 100;
 const ON_GPU: &str = "1";
 const ON_PROCESSOR: &str = "2";
-
-fn times(fastest: u64) -> String {
-    let tenths = fastest.saturating_mul(10).checked_div(CPU_SPEED).unwrap_or_default();
-    if tenths >= WHOLE_TIMES { format!("{}", tenths / 10) } else { format!("{}.{}", tenths / 10, tenths % 10) }
-}
 
 fn offer(console: &mut Console<'_>, findings: &Findings<'_>, routes: &Routes<'_>) -> Result<(), Fault> {
     let described = |gpu: &Gpu| format!("the GPU {} with {}, driver {}", gpu.name, gigabytes(gpu.memory), gpu.driver);
@@ -24,7 +18,7 @@ fn offer(console: &mut Console<'_>, findings: &Findings<'_>, routes: &Routes<'_>
     let (on_gpu, on_processor) = (findings.plan(Hardware::Gpu)?, findings.plan(Hardware::Cpu)?);
     let libraries = on_gpu.course.supplies.as_ref().map(|supplies| supplies.libraries);
     let taken = libraries.map_or_default(|libraries| format!(", {} of its memory", gigabytes(libraries.memory)));
-    let slower = libraries.map_or_default(|libraries| format!("; about {} times slower", times(libraries.speed)));
+    let slower = libraries.map_or_default(|libraries| format!("; about {} times slower", libraries.speed / CPU_SPEED));
     console.say(&format!("  {ON_GPU}  the GPU        {}{taken}", on_gpu.demand()))?;
     console.say(&format!("  {ON_PROCESSOR}  the processor  {}{slower}", on_processor.demand()))
 }

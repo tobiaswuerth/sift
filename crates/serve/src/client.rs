@@ -30,9 +30,23 @@ enum OpenedBy {
 
 enum Tried {
     Answered(Reply),
-    Another,
-    Silent,
+    Another(Door),
+    Silent(Door),
     Doorless,
+}
+
+impl Tried {
+    fn door(self) -> Option<Door> {
+        match self {
+            Self::Another(door) | Self::Silent(door) => Some(door),
+            Self::Answered(_) | Self::Doorless => None,
+        }
+    }
+}
+
+enum Awaited {
+    Answered(Reply),
+    Vacant(Option<Door>),
 }
 
 fn engaged(starting: &Mutex<Option<Fault>>, home: &Home) -> Result<bool, Fault> {
@@ -40,6 +54,10 @@ fn engaged(starting: &Mutex<Option<Fault>>, home: &Home) -> Result<bool, Fault> 
     let held = door::withheld(home);
     drop(under_way);
     held
+}
+
+fn announced(home: &Home, left: Option<&Door>) -> bool {
+    door::found(home).is_some_and(|door| Some(&door) != left)
 }
 
 pub struct Caller {
@@ -71,50 +89,54 @@ impl Caller {
         }
         standing(&self.home)?;
         loop {
-            if let Some(reply) = self.answered(call, tried)? {
-                return Ok(reply);
-            }
-            let opened = self.opened(seen)?;
+            let left = match self.awaited(call, tried)? {
+                Awaited::Answered(reply) => return Ok(reply),
+                Awaited::Vacant(left) => left,
+            };
+            let opened = self.opened(seen, left.as_ref())?;
             seen = self.starts.load(Ordering::SeqCst);
             tried = self.tried(call)?;
             if opened == OpenedBy::This {
-                return self.answered(call, tried)?.ok_or_else(|| self.unanswered("ended before it answered"));
+                return match self.awaited(call, tried)? {
+                    Awaited::Answered(reply) => Ok(reply),
+                    Awaited::Vacant(_) => Err(self.unanswered("ended before it answered")),
+                };
             }
         }
     }
 
     pub fn reach(&self, call: &Call) -> Result<Option<Reply>, Fault> {
-        match self.tried(call)? {
-            Tried::Doorless => Ok(None),
-            tried @ (Tried::Answered(_) | Tried::Another | Tried::Silent) => self.answered(call, tried),
-        }
+        Ok(match self.awaited(call, self.tried(call)?)? {
+            Awaited::Answered(reply) => Some(reply),
+            Awaited::Vacant(_) => None,
+        })
     }
 
     fn tried(&self, call: &Call) -> Result<Tried, Fault> {
         let Some(door) = door::found(&self.home) else { return Ok(Tried::Doorless) };
         match whose(&self.dialer, &door, self.marking) {
             Whose::Own => {}
-            Whose::Another => return Ok(Tried::Another),
-            Whose::Nobody => return Ok(Tried::Silent),
+            Whose::Another => return Ok(Tried::Another(door)),
+            Whose::Nobody => return Ok(Tried::Silent(door)),
         }
         let token = door.token.as_str();
         let request = Post { address: &door.address, token, call, trust: Assurance::Signed, greeting: GREETING };
         match post(&self.dialer, &request, call.patience().saturating_add(CALL_ANSWER)) {
             Ok(reply) => Ok(Tried::Answered(reply)),
             Err(Posted::Settled(fault)) => Err(fault),
-            Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => Ok(Tried::Silent),
+            Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => Ok(Tried::Silent(door)),
         }
     }
 
-    fn answered(&self, call: &Call, mut tried: Tried) -> Result<Option<Reply>, Fault> {
+    fn awaited(&self, call: &Call, mut tried: Tried) -> Result<Awaited, Fault> {
         let begun = self.home.clock.now();
         let mut late = false;
         loop {
             if let Tried::Answered(reply) = tried {
-                return Ok(Some(reply));
+                return Ok(Awaited::Answered(reply));
             }
             if !engaged(&self.starting, &self.home)? {
-                return Ok(None);
+                return Ok(Awaited::Vacant(tried.door()));
             }
             if late {
                 return Err(self.withholding(&tried));
@@ -125,12 +147,15 @@ impl Caller {
         }
     }
 
-    fn opened(&self, seen: u64) -> Result<OpenedBy, Fault> {
+    fn opened(&self, seen: u64, left: Option<&Door>) -> Result<OpenedBy, Fault> {
         let mut failed = locked(&self.starting);
         if self.starts.load(Ordering::SeqCst) != seen {
             return failed.clone().map_or(Ok(OpenedBy::Another), Err);
         }
-        let opened = self.open(door::found(&self.home).as_ref());
+        if announced(&self.home, left) {
+            return Ok(OpenedBy::Another);
+        }
+        let opened = self.open(left);
         *failed = opened.as_ref().err().cloned();
         self.starts.fetch_add(1, Ordering::SeqCst);
         opened.map(|()| OpenedBy::This)
@@ -139,7 +164,7 @@ impl Caller {
     fn open(&self, left: Option<&Door>) -> Result<(), Fault> {
         (self.start)(&self.home)?;
         let started = self.home.clock.now();
-        while door::found(&self.home).as_ref().is_none_or(|door| Some(door) == left) {
+        while !announced(&self.home, left) {
             if self.home.clock.now().since(started) >= DOOR_REACH {
                 return Err(self.unanswered("did not open its door"));
             }
@@ -157,12 +182,13 @@ impl Caller {
         let folder = self.home.folder.display();
         match tried {
             Tried::Doorless => Fault::Unreachable(format!(
-                "the engine of {folder} is ending and still holds it: try again in a moment"
+                "{folder} is still held, by an engine that starts or ends or by another sift command: try again in a \
+                 moment"
             )),
-            Tried::Silent | Tried::Answered(_) => Fault::Unreachable(format!(
+            Tried::Silent(_) | Tried::Answered(_) => Fault::Unreachable(format!(
                 "an engine holds {folder}, and its door did not answer: try again in a moment"
             )),
-            Tried::Another => Fault::Refused(format!(
+            Tried::Another(_) => Fault::Refused(format!(
                 "an engine holds {folder}, but its door does not answer as this sift's does: it may be an older sift \
                  that still runs: end its process"
             )),

@@ -100,7 +100,8 @@ fn text_without_a_certificate_is_refused_and_the_certificate_file_named() {
     assert_eq!([hollow, broken].map(lack), [0; 2].map(|_| Some(unfit(CERTIFICATE, UNREAD_CERTIFICATE))));
     assert_eq!(
         unfit(CERTIFICATE, UNREAD_CERTIFICATE).to_string(),
-        "door.pem holds a certificate that cannot be read: copy the file anew from where it was issued"
+        "door.pem holds a certificate that cannot be read: copy the file anew, or have it issued anew with the server's names \
+         in it"
     );
     assert_eq!(
         unfit(CERTIFICATE, NO_CERTIFICATE).to_string(),

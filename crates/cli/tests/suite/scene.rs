@@ -46,6 +46,7 @@ pub(crate) struct Scene {
     pub(crate) noted: Result<Option<PathBuf>, Fault>,
     pub(crate) named: Option<PathBuf>,
     pub(crate) free: u64,
+    pub(crate) meanwhile: fn(&Home) -> Result<(), Fault>,
 }
 
 pub(crate) struct Seen {
@@ -128,6 +129,7 @@ fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
         noted: Ok(None),
         named: None,
         free: AMPLE,
+        meanwhile: |_home| Ok(()),
     })
 }
 
@@ -188,7 +190,7 @@ impl Scene {
         let dial = || Ok(self.counter.dialled(self.serving));
         let offering =
             Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-        let probe = &|| self.gpu.clone();
+        let probe = &|| (self.meanwhile)(home).and_then(|()| self.gpu.clone());
         setup(&mut Surroundings { home, dwelling, housing, offering, probe, console, asking: &mut *asking }, flags)
     }
 

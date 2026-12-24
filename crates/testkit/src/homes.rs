@@ -40,3 +40,9 @@ pub fn data(command: &mut Command, folder: &Path) -> PathBuf {
     command.env("XDG_DATA_HOME", folder).env("HOME", folder.join("user"));
     folder.join("sift4")
 }
+
+#[cfg(not(windows))]
+pub fn beside_data(command: &mut Command, folder: &Path, named: &str) -> PathBuf {
+    command.env("XDG_DATA_HOME", named).env("HOME", folder);
+    folder.join(".local").join("share").join("sift4")
+}

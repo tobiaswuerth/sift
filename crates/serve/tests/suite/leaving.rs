@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -6,13 +7,14 @@ use sift_engine::door::{DOOR, found, vacated};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_serve::host::{DoorWaits, Doors, Given, Host};
+use sift_testkit::latch::Latch;
 
 use crate::accept::{PATIENCE, Stuck};
 use crate::rig::{Engines, Tested, caller};
 
 type Asked = JoinHandle<Result<Reply, Fault>>;
 
-fn asked(stuck: &Stuck, engines: &std::sync::Arc<Engines>) -> Result<Asked, &'static str> {
+fn asked(stuck: &Stuck, engines: &Arc<Engines>) -> Result<Asked, &'static str> {
     let calling = caller(&stuck.rig.home, engines);
     let pointers = vec!["far/a.md".to_owned()];
     let call = Call::Read(Reading { pointers, size: 100, shape: View::Lines, fields: Vec::new() });
@@ -60,6 +62,29 @@ fn a_call_still_open_when_the_doors_have_waited_is_told_of_the_stop_and_starts_n
     let said = "the engine was stopped before it answered this call: make the call again if you still need it";
     assert_eq!((told, engines.started()), (Err(Fault::Failed(said.to_owned())), 0));
     assert_eq!(seen, [Doors::Open, Doors::Paused]);
+    Ok(())
+}
+
+#[test]
+fn doors_that_pause_ask_whether_to_close_only_once_the_open_call_is_answered() -> Tested {
+    let stuck = Stuck::begin()?;
+    let mut host = Host::open(&stuck.engine)?;
+    let open = asked(&stuck, &Engines::new())?;
+    let mut answered = Vec::new();
+    host.serve_until(&mut |doors| {
+        answered.push((doors, !stuck.released.closed_after(Duration::ZERO)));
+        if doors == Doors::Open {
+            let released = Arc::clone(&stuck.released);
+            thread::spawn(move || {
+                Latch::default().closed_after(Duration::from_millis(100));
+                released.release();
+            });
+        }
+        true
+    })?;
+    assert_eq!(answered, [(Doors::Open, false), (Doors::Paused, true)]);
+    open.join().map_err(|_panicked| "the caller panicked")??;
+    host.close()?;
     Ok(())
 }
 

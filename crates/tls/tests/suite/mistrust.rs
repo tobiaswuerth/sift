@@ -140,3 +140,11 @@ fn every_mistrust_is_one_plain_sentence_and_says_what_to_do() {
         assert_eq!((mistrust.to_string().as_str(), mistrust.advice()), (said, advice));
     }
 }
+
+#[test]
+fn a_certificate_that_would_say_much_is_told_in_two_hundred_letters() {
+    let (signature_algorithm_id, supported_algorithms) = (vec![7; 60_000], Vec::new());
+    let odd = CertificateError::UnsupportedSignatureAlgorithmContext { signature_algorithm_id, supported_algorithms };
+    let told = mistrusted(&rustls::Error::InvalidCertificate(odd.clone()));
+    assert_eq!(told, Mistrust::Unvouched(format!("{odd:?}").chars().take(200).collect()));
+}

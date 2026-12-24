@@ -65,7 +65,7 @@ impl Unpacking {
             let made = far(inflating.total_out().saturating_sub(written));
             rest = rest.get(taken..).unwrap_or_default();
             self.hand(piece.get(..made).unwrap_or_default(), each)?;
-            if taken == 0 && made == 0 {
+            if (taken, made) == (0, 0) {
                 break;
             }
         }

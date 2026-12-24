@@ -14,7 +14,7 @@ use sift_sync::folder::Folder;
 
 use crate::arguments::Hardware;
 use crate::models::{choice, fitting, held, section};
-use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, place};
+use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, place, room};
 use crate::setup::directions::{Course, Directions, GpuProbe, Supplies};
 use crate::setup::dwelling::free;
 
@@ -136,10 +136,12 @@ impl Agenda<'_> {
         libraries.chain(self.packages().map(|entry| entry.name.to_owned())).collect()
     }
 
+    fn libraries(&self) -> Vec<RouteLibraries<'_>> {
+        self.supplies().map(|supplies| RouteLibraries::new(supplies.route(), &supplies.needed)).collect()
+    }
+
     pub(crate) fn hauled(&self, home: &Home, offering: &mut Offering<'_>) -> Deliveries {
-        let libraries = self.supplies().map(|supplies| RouteLibraries::new(supplies.route(), &supplies.needed));
-        let libraries: Vec<RouteLibraries<'_>> = libraries.collect();
-        hauled(home, &libraries, &self.packages().collect::<Vec<_>>(), offering)
+        hauled(home, &self.libraries(), &self.packages().collect::<Vec<_>>(), offering)
     }
 
     pub(crate) fn demand(&self) -> Demand {
@@ -148,17 +150,14 @@ impl Agenda<'_> {
         libraries.chain(packages).fold(Demand::default(), Demand::and)
     }
 
-    fn room(&self) -> u64 {
-        let libraries = self.supplies().map(|supplies| supplies.bytes().saturating_add(supplies.disk()));
-        libraries.chain(self.packages().map(Provided::length)).fold(0, u64::saturating_add)
-    }
-
     pub(crate) fn fits(&self, home: &Home) -> Result<(), Fault> {
-        let needed = self.room();
+        let room = room(home, &self.libraries(), &self.packages().collect::<Vec<_>>());
+        let needed = room.map_err(Fault::failed)?;
         let Some(short) = needed.checked_sub(free(home)?).filter(|short| *short > 0) else { return Ok(()) };
         Err(Fault::Refused(format!(
-            "nothing was changed: the disk of {} is {} short of the {} that are still to come: make room there, or have \
-             sift keep its data elsewhere with `sift setup --data FOLDER`",
+            "nothing was changed: the disk of {} is {} short of the {} that are still to come: make room there, or \
+             have sift keep its data on another disk: name a folder there with `--data`, or, where `--home` or the \
+             environment named this one, with that",
             home.folder.display(),
             gigabytes(short),
             gigabytes(needed)

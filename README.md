@@ -7,7 +7,7 @@ answers searches by exact words and by meaning together, citing lines, for agent
 sift setup                                # once: where sift keeps its data, GPU or processor; downloads what that needs
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
-sift search "tunnel client" vpn* -legacy  # spans that match, within --size bytes; --also adds a phrasing
+sift search "tunnel client vpn* -legacy"  # spans that match, within --size bytes; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
 sift read notes/it/vpn.md:41-67           # exactly those lines; --outline for headings, --find TEXT for lines
 sift collections                          # what each collection holds
@@ -21,13 +21,13 @@ sift stop                                 # end the engine that sift serve runs 
 `SIFT4_HOME`, else the folder given to `sift setup`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on
 Windows, `$XDG_DATA_HOME` or `~/.local/share` elsewhere). A folder that holds other files and no `sift.toml` is refused as a home. One engine owns a
 home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reaches it through the door it opens on
-loopback, or becomes the engine itself when none runs. An engine started this way ends after an hour without a call
+loopback, or becomes the engine itself when none runs. An engine started this way ends after five minutes without a call
 (`SIFT4_IDLE_S` sets other whole seconds) and gives a search that names no deadline 100 ms (`SIFT4_DEADLINE_MS`
 sets other whole milliseconds).
 
 **Query.** One string: bare words rank passages by how many of them and how rare they are; `"quoted words"` must occur
 in that order; `prefix*` finds words that start so; `-word` or `NOT word` leaves out what holds it; `OR` and `AND` are
-read as nothing, as more of the words already rank higher (on the command line, write `--` before a first `-word`;
+read as nothing, as more of the words already rank higher (on the command line, put a query that holds such a word in quotes, and write one that begins with it after the flags and a `--`;
 Windows PowerShell 5.1 drops inner double quotes, so write `'\"quoted words\"'` there). Words are compared case-folded
 (`Straße` is `strasse`), without accents, compatibility forms (fullwidth letters, ligatures) or invisible marks, and
 passages hold at most 4 KiB; a hit shows its passage's whole lines. A phrasing of more than 64 words, as a pasted
