@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::rc::Rc;
 
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
@@ -112,6 +113,9 @@ fn read_inline<R: Read>(
             events.skip()?;
         } else if child.is(Namespace::Word, "rPr") {
             hidden = vanished(events)?;
+        } else if child.is(Namespace::WordDrawing, "docPr") && child.flagged(Namespace::Unbound, "hidden") {
+            hidden = true;
+            events.skip()?;
         } else if child.is(Namespace::Word, "pPr") {
             read_properties(events, rules, paragraph)?;
         } else {
@@ -185,6 +189,9 @@ fn read_mark<R: Read>(
         if let Some(alternative) = described(child) {
             paragraph.attach(Attachment::Picture(alternative.to_owned()));
         }
+        events.skip()?;
+    } else if let Some(part) = rules.relations.picture(child) {
+        paragraph.attach(Attachment::Shown(Rc::clone(part)));
         events.skip()?;
     } else {
         read_inline(events, rules, paragraph)?;

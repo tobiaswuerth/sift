@@ -162,7 +162,7 @@ ab6270d530de2721df60e23fd89def36 src/memory.rs::Spaced::rename
 2137e13fdad22a2474d3f6afb7b1b29e src/memory.rs::Stall::met
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
-8aa1da8911b77bae2d43481d945eff02 src/memory.rs::change
+b2c9d231049a72fefd9347c3061042e2 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
@@ -323,6 +323,7 @@ ded4ff18cb52219960fefd8af10b7909 tests/suite/encoder.rs::cosine
 9ed754c47712d3402687d01c06c52437 tests/suite/encoder.rs::vector
 dcd803f449d227c8987bfedbe2a33022 tests/suite/encoder.rs::words_are_ids_without_case_or_punctuation_and_an_alias_shares_the_id_of_its_word
 831206715a3b5ea51b45fb33b0310d76 tests/suite/fakes.rs::a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was
+af049e64011daf8816be7bc5cca0d90f tests/suite/fakes.rs::a_fault_set_for_a_change_that_is_past_by_then_comes_with_the_next
 01c6417de678d59d26cd1ebddc76d8da tests/suite/fakes.rs::a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled
 65c5b42cb674f356e760f935079bdb64 tests/suite/fakes.rs::a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes
 81a14e9b17eb98bc50fcb3cb75054b7f tests/suite/fakes.rs::a_settled_removal_is_lost_only_until_its_folder_is_settled

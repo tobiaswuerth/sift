@@ -11,6 +11,7 @@ use crate::fault::{ConvertFault, brief};
 
 pub const MOST_LEFT_OUT: usize = 8;
 pub(crate) const CONVERT_ODD: &str = "the convert worker answered something else than blocks";
+const MOST_WAITING: u64 = 1 << 16;
 const MOST_UNFOLDED: u64 = 128 << 20;
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
@@ -35,6 +36,7 @@ pub struct Unfolding {
     own: Option<Readout>,
     parts: BTreeMap<InnerPlace, Readout>,
     told: u64,
+    waiting: u64,
     bytes: u64,
     left_out: usize,
 }
@@ -73,10 +75,12 @@ impl Unfolding {
         if self.bytes > MOST_UNFOLDED {
             return Err(ConvertFault::Refused(TOO_MUCH.to_owned()));
         }
-        if self.told >= MOST_READOUTS {
+        let (count, most) =
+            if waits(&readout) { (&mut self.waiting, MOST_WAITING) } else { (&mut self.told, MOST_READOUTS) };
+        if *count >= most {
             return Err(ConvertFault::Refused(TOO_MANY.to_owned()));
         }
-        self.told = self.told.saturating_add(1);
+        *count = count.saturating_add(1);
         self.turn.parts = self.turn.parts.saturating_add(1);
         if place.depth() == 0 {
             self.own = Some(readout);
@@ -116,7 +120,7 @@ impl Unfolding {
 
     #[must_use]
     pub fn own(self) -> Option<Readout> {
-        let begun = self.told > 0;
+        let begun = self.told.saturating_add(self.waiting) > 0;
         self.own.or_else(|| begun.then(|| Readout::of(Vec::new())))
     }
 }
@@ -129,6 +133,10 @@ pub fn finish(unfolding: &mut Unfolding, readouts: Vec<Readout>) -> Result<(), C
     let whole = InnerPlace::default();
     let places = std::iter::once(whole.clone()).chain((1..).map(|step| whole.inner(step)));
     places.zip(readouts).try_for_each(|(place, readout)| unfolding.hold(place, readout))
+}
+
+const fn waits(readout: &Readout) -> bool {
+    matches!(&readout.body, Body::Blocks(blocks) if blocks.is_empty()) && !readout.to_read.is_empty()
 }
 
 fn weight(readout: &Readout) -> u64 {

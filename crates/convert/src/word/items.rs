@@ -1,4 +1,5 @@
 use std::mem;
+use std::rc::Rc;
 
 use sift_core::text::Kind;
 
@@ -35,6 +36,7 @@ pub(super) enum Attachment {
     Note(NoteMark),
     TextBox(Vec<Item>),
     Picture(String),
+    Shown(Rc<str>),
 }
 
 pub(super) enum Item {

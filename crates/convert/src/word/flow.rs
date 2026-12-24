@@ -1,9 +1,10 @@
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::block::Piece;
 
+use crate::archive::Archive;
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::office::illustrations::{Illustrated, Illustrations};
 use crate::table::{Cell, Table};
 
 use super::items::{Attachment, Item, Paragraph, WordRow, WordTable};
@@ -13,6 +14,7 @@ const FIRST_PAGE: u32 = 1;
 
 pub(super) struct Flow<'n> {
     blocks: Blocks,
+    pictures: Illustrations,
     page: u32,
     fresh: bool,
     notes: &'n Notes,
@@ -20,7 +22,7 @@ pub(super) struct Flow<'n> {
 
 impl<'n> Flow<'n> {
     pub(super) fn new(notes: &'n Notes) -> Self {
-        Self { blocks: Blocks::default(), page: FIRST_PAGE, fresh: true, notes }
+        Self { blocks: Blocks::default(), pictures: Illustrations::default(), page: FIRST_PAGE, fresh: true, notes }
     }
 
     pub(super) fn place(&mut self, item: &Item) -> Result<(), ConvertFault> {
@@ -30,8 +32,8 @@ impl<'n> Flow<'n> {
         }
     }
 
-    pub(super) fn finish(self) -> Vec<Piece> {
-        self.blocks.finish()
+    pub(super) fn finish(self, package: Archive<'_>) -> Illustrated<'_> {
+        Illustrated { blocks: self.blocks.finish(), pictures: self.pictures, package: Some(package) }
     }
 
     fn paragraph(&mut self, paragraph: &Paragraph) -> Result<(), ConvertFault> {
@@ -74,6 +76,7 @@ impl<'n> Flow<'n> {
                 Attachment::Note(mark) => notes.items(mark).iter().try_for_each(|item| self.place(item))?,
                 Attachment::TextBox(items) => items.iter().try_for_each(|item| self.place(item))?,
                 Attachment::Picture(described) => self.add(Kind::Paragraph, described, self.page)?,
+                Attachment::Shown(part) => self.pictures.show(part),
             }
         }
         Ok(())

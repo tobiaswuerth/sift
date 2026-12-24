@@ -10,11 +10,17 @@ use crate::picture::canvas::Canvas;
 use crate::picture::ink::Ink;
 use crate::picture::jpeg_frame::JpegFrame;
 use crate::picture::refusal::undecoded;
-use crate::picture::size::PictureSize;
+use crate::picture::size::{PictureSize, check_passes};
 
 pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
+    weighed(bytes).map(|frame| frame.size)
+}
+
+fn weighed(bytes: &[u8]) -> Result<JpegFrame, ConvertFault> {
     let frame = JpegFrame::of(bytes)?;
-    frame.size.within(frame.bytes_of_a_pixel())
+    frame.size.within(frame.bytes_of_a_pixel())?;
+    check_passes(frame.pixels_passed())?;
+    Ok(frame)
 }
 
 fn bounded(size: PictureSize) -> DecoderOptions {
@@ -26,8 +32,8 @@ pub(crate) fn check_header(bytes: &[u8], size: PictureSize) -> Result<(), Conver
 }
 
 pub(crate) fn drawn(bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
-    let size = sized(bytes)?;
-    let frame = JpegFrame::of(bytes)?;
+    let frame = weighed(bytes)?;
+    let size = frame.size;
     let (ink, colours) = if frame.is_gray() { (Ink::Gray, ColorSpace::Luma) } else { (Ink::Colour, ColorSpace::RGB) };
     let mut canvas = Canvas::new(size, longest, ink)?;
     let options = bounded(size).jpeg_set_out_colorspace(colours);

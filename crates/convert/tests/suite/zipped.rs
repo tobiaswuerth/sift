@@ -84,8 +84,8 @@ fn a_zip_in_any_case_is_the_kind_zip_that_nests() {
 }
 
 #[test]
-fn every_other_kind_does_not_nest() {
-    let names = ["a.docx", "a.xlsx", "a.pptx", "a.html", "a.htm", "a.log"];
+fn a_kind_that_holds_no_file_does_not_nest() {
+    let names = ["a.rtf", "a.xlsx", "a.pdf", "a.html", "a.htm", "a.log"];
     let nesting: Vec<Option<bool>> = names.iter().map(|name| sift_convert::kind(name).map(|kind| kind.nests)).collect();
     assert_eq!(nesting, vec![Some(false); 6]);
     assert_eq!(sift_convert::kind("a.zip.bak"), None);

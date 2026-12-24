@@ -7,6 +7,7 @@ use crate::html;
 use crate::input::Input;
 use crate::mail::eml;
 use crate::notebook;
+use crate::office::illustrations::{Illustrated, PICTURE_EXTENSIONS};
 use crate::opendocument;
 use crate::pdf::PdfLibrary;
 use crate::picture;
@@ -17,16 +18,16 @@ use crate::rtf;
 use crate::word;
 
 const PLAIN_VERSION: u64 = 2;
-const WORD_VERSION: u64 = 3;
-const POWERPOINT_VERSION: u64 = 2;
+const WORD_VERSION: u64 = 4;
+const POWERPOINT_VERSION: u64 = 3;
 const EXCEL_VERSION: u64 = 3;
 const HTML_VERSION: u64 = 6;
-const OPEN_DOCUMENT_VERSION: u64 = 7;
+const OPEN_DOCUMENT_VERSION: u64 = 8;
 const SAVED_PAGE_VERSION: u64 = 7;
 const NOTEBOOK_VERSION: u64 = 6;
 const RICH_TEXT_VERSION: u64 = 7;
-const PDF_VERSION: u64 = 8;
-const PICTURE_VERSION: u64 = 3;
+const PDF_VERSION: u64 = 9;
+const PICTURE_VERSION: u64 = 4;
 const ZIP_VERSION: u64 = 3;
 const TAR_VERSION: u64 = 2;
 const GZIP_VERSION: u64 = 2;
@@ -35,7 +36,6 @@ const MSG_VERSION: u64 = 11;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
-const PICTURE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", "bmp"];
 
 #[derive(Clone, Copy)]
 pub(crate) enum Drawable {
@@ -50,15 +50,20 @@ pub(crate) enum Sole {
     SavedPage,
     Notebook,
     RichText,
-    Word,
-    Powerpoint,
     Excel,
-    OpenDocument,
     Paged(Drawable),
 }
 
 #[derive(Clone, Copy)]
+pub(crate) enum OfficeFamily {
+    Word,
+    Powerpoint,
+    OpenDocument,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) enum Holder {
+    Office(OfficeFamily),
     Zip,
     Tar,
     Gzip,
@@ -81,10 +86,11 @@ pub(crate) struct KindSpec {
 
 impl KindSpec {
     fn answered(&self) -> u64 {
-        if matches!(self.reader, ReaderKind::Holder(_)) {
-            return SPECS.iter().fold(0, |total, held| total.saturating_add(held.version));
+        match self.reader {
+            ReaderKind::Sole(_) => self.version,
+            ReaderKind::Holder(Holder::Office(_)) => self.version.saturating_add(PICTURE_VERSION),
+            ReaderKind::Holder(_) => SPECS.iter().fold(0, |total, held| total.saturating_add(held.version)),
         }
-        self.version
     }
 }
 
@@ -114,12 +120,17 @@ const SPECS: &[KindSpec] = &[
         version: RICH_TEXT_VERSION,
         reader: ReaderKind::Sole(Sole::RichText),
     },
-    KindSpec { name: "word", extensions: WORD_EXTENSIONS, version: WORD_VERSION, reader: ReaderKind::Sole(Sole::Word) },
+    KindSpec {
+        name: "word",
+        extensions: WORD_EXTENSIONS,
+        version: WORD_VERSION,
+        reader: ReaderKind::Holder(Holder::Office(OfficeFamily::Word)),
+    },
     KindSpec {
         name: "powerpoint",
         extensions: POWERPOINT_EXTENSIONS,
         version: POWERPOINT_VERSION,
-        reader: ReaderKind::Sole(Sole::Powerpoint),
+        reader: ReaderKind::Holder(Holder::Office(OfficeFamily::Powerpoint)),
     },
     KindSpec {
         name: "excel",
@@ -131,19 +142,19 @@ const SPECS: &[KindSpec] = &[
         name: "open-text",
         extensions: &["odt", "ott", "fodt"],
         version: OPEN_DOCUMENT_VERSION,
-        reader: ReaderKind::Sole(Sole::OpenDocument),
+        reader: ReaderKind::Holder(Holder::Office(OfficeFamily::OpenDocument)),
     },
     KindSpec {
         name: "open-sheet",
         extensions: &["ods", "ots", "fods"],
         version: OPEN_DOCUMENT_VERSION,
-        reader: ReaderKind::Sole(Sole::OpenDocument),
+        reader: ReaderKind::Holder(Holder::Office(OfficeFamily::OpenDocument)),
     },
     KindSpec {
         name: "open-deck",
         extensions: &["odp", "otp", "fodp"],
         version: OPEN_DOCUMENT_VERSION,
-        reader: ReaderKind::Sole(Sole::OpenDocument),
+        reader: ReaderKind::Holder(Holder::Office(OfficeFamily::OpenDocument)),
     },
     KindSpec {
         name: "pdf",
@@ -183,6 +194,16 @@ pub fn kind(name: &str) -> Option<ConverterKind> {
     })
 }
 
+impl OfficeFamily {
+    pub(crate) fn read(self, input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
+        match self {
+            Self::Word => word::parse(input),
+            Self::Powerpoint => powerpoint::parse(input),
+            Self::OpenDocument => opendocument::parse(input),
+        }
+    }
+}
+
 impl Drawable {
     fn read(self, bytes: &[u8], pdf: &mut PdfLibrary) -> Result<Readout, ConvertFault> {
         match self {
@@ -199,10 +220,7 @@ pub(crate) fn single(sole: Sole, input: Input<'_>, pdf: &mut PdfLibrary) -> Resu
         Sole::SavedPage => eml::page(&input.whole()?)?,
         Sole::Notebook => notebook::parse(&input.whole()?)?,
         Sole::RichText => rtf::parse(&input.whole()?)?,
-        Sole::Word => word::parse(input)?,
-        Sole::Powerpoint => powerpoint::parse(input)?,
         Sole::Excel => excel::parse(input)?,
-        Sole::OpenDocument => opendocument::parse(input)?,
         Sole::Paged(drawable) => return drawable.read(&input.whole()?, pdf),
     };
     Ok(Readout::of(blocks))

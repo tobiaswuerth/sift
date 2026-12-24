@@ -7,10 +7,11 @@ use sift_core::num::far;
 use sift_core::text::Kind;
 
 use super::held::{HeldText, repeated_bytes};
-use super::inline::{Inline, OpenSaid, paragraph, passed_over, repeated};
-use super::label::OpenLabel;
+use super::inline::{Inline, paragraph, passed_over, repeated};
+use super::label::{OpenLabel, OpenSaid};
 use super::styles::OpenStyles;
 use crate::fault::ConvertFault;
+use crate::office::illustrations::Illustrations;
 use crate::office::xml::{Events, Namespace, Tag};
 use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, cost, inline, span, weight};
 
@@ -45,10 +46,11 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             if OpenLabel::named(&child) {
                 label.read(events, &child)?;
             } else {
+                label.notice(&child);
                 self.place(events, &child)?;
             }
         }
-        label.told().map_or(Ok(()), |told| (self.found)(OpenSaid::Picture, &told))
+        label.asides().iter().try_for_each(|aside| (self.found)(aside.said, &aside.text))
     }
 
     fn place<R: Read>(&mut self, events: &mut Events<R>, child: &Tag) -> Result<(), ConvertFault> {
@@ -108,7 +110,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
         cut.map_or(Ok(()), |cut| (self.found)(OpenSaid::Words(Kind::Table), &cut))
     }
 
-    fn read_cells<R: Read>(&self, events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
+    fn read_cells<R: Read>(&mut self, events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
         let mut cells = Vec::new();
         while let Some(child) = events.child()? {
             if !child.is(Namespace::OpenTable, "table-cell") {
@@ -118,7 +120,10 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             let spanned = |name: &str| span(child.attribute(Namespace::OpenTable, name));
             let (wide, tall) = (spanned("number-columns-spanned")?, spanned("number-rows-spanned")?);
             let times = times(&child, "number-columns-repeated")?;
-            let cell = Cell { text: shown(events, self.styles, self.held, OpenPictures::Told)?, wide, tall };
+            let mut pictures = Illustrations::default();
+            let text = shown(events, self.styles, self.held, OpenPictures::Told, &mut pictures)?;
+            pictures.parts().try_for_each(|part| (self.found)(OpenSaid::Shown, part))?;
+            let cell = Cell { text, wide, tall };
             if cells.len().saturating_add(far(u64::from(times))) > MOST_COLUMNS {
                 return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
             }
@@ -133,14 +138,20 @@ pub(super) fn shown<R: Read>(
     events: &mut Events<R>,
     styles: &OpenStyles,
     held: &HeldText,
-    pictures: OpenPictures,
+    described: OpenPictures,
+    pictures: &mut Illustrations,
 ) -> Result<String, ConvertFault> {
     let mut lines = String::new();
     let mut found = |said: OpenSaid, text: &str| {
-        if said == OpenSaid::Picture && pictures == OpenPictures::PassedOver {
-            return Ok(());
-        }
-        let line = if said.kind() == Kind::Table { Cow::Borrowed(text) } else { Cow::Owned(inline(text)) };
+        let line = match said {
+            OpenSaid::Shown => {
+                pictures.show(text);
+                return Ok(());
+            }
+            OpenSaid::Picture if described == OpenPictures::PassedOver => return Ok(()),
+            OpenSaid::Words(Kind::Table) => Cow::Borrowed(text),
+            OpenSaid::Picture | OpenSaid::Words(_) => Cow::Owned(inline(text)),
+        };
         if line.is_empty() {
             return Ok(());
         }

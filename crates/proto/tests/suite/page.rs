@@ -8,7 +8,8 @@ const ROUNDS: u64 = 3000;
 const DRAW: u8 = 12;
 const DRAWN: u8 = 13;
 const UNDRAWN: u8 = 14;
-const CAUSES: [ReadingCause; 3] = [ReadingCause::Wordless, ReadingCause::Unseen, ReadingCause::Garbled];
+const CAUSES: [ReadingCause; 4] =
+    [ReadingCause::Wordless, ReadingCause::Unseen, ReadingCause::Garbled, ReadingCause::Pictured];
 
 fn wordless(numbers: impl IntoIterator<Item = u32>) -> Readout {
     let to_read = numbers.into_iter().map(|number| PageToRead { number, cause: ReadingCause::Wordless }).collect();
@@ -47,7 +48,7 @@ fn the_pages_to_read_of_every_cause_survive() {
 fn an_unknown_cause_is_refused() {
     let mut bytes = told(wordless([1])).encode();
     if let Some(cause) = bytes.last_mut() {
-        *cause = 3;
+        *cause = 4;
     }
     assert_eq!(Message::decode(&bytes), Err(Damaged));
 }

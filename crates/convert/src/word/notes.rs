@@ -23,9 +23,8 @@ impl Notes {
         relations: &Relations,
         styles: &ParagraphStyles,
     ) -> Result<Self, ConvertFault> {
-        let rules = Rules { styles, story: Story::Aside };
-        let footnotes = read_notes(package, relations, rules, NoteKind::Foot)?;
-        Ok(Self { footnotes, endnotes: read_notes(package, relations, rules, NoteKind::End)? })
+        let footnotes = read_notes(package, relations, styles, NoteKind::Foot)?;
+        Ok(Self { footnotes, endnotes: read_notes(package, relations, styles, NoteKind::End)? })
     }
 
     pub(super) fn items(&self, mark: &NoteMark) -> &[Item] {
@@ -40,11 +39,13 @@ impl Notes {
 fn read_notes(
     package: &mut OfficeFile<'_>,
     relations: &Relations,
-    rules: Rules<'_>,
+    styles: &ParagraphStyles,
     kind: NoteKind,
 ) -> Result<BTreeMap<String, Vec<Item>>, ConvertFault> {
     let mut notes = BTreeMap::new();
     let Some(path) = relations.parts(kind.part()).next() else { return Ok(notes) };
+    let own = package.relations(path)?;
+    let rules = Rules { styles, relations: &own, story: Story::Aside };
     let Some(mut events) = package.find(path)? else { return Ok(notes) };
     events.root()?;
     while let Some(child) = events.child()? {

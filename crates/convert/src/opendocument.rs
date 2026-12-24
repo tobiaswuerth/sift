@@ -9,17 +9,18 @@ mod deck;
 
 use std::io::Read;
 
-use sift_proto::block::Piece;
+use sift_core::text::Kind;
 
 use self::flow::OpenFlow;
 use self::furniture::PageFurniture;
 use self::held::HeldText;
-use self::inline::OpenSaid;
+use self::label::OpenSaid;
 use self::styles::OpenStyles;
 use crate::archive::Archive;
 use crate::blocks::Blocks;
 use crate::fault::{ConvertFault, LOCKED};
 use crate::input::Input;
+use crate::office::illustrations::{Illustrated, Illustrations};
 use crate::office::xml::{Events, Namespace};
 
 const OPEN_CONTENT: &str = "content.xml";
@@ -36,10 +37,11 @@ const NO_OPEN_DOCUMENT: &str = "is not an OpenDocument file: it holds no content
 struct OpenReader {
     body: Blocks,
     furniture: PageFurniture,
+    pictures: Illustrations,
     written: bool,
 }
 
-pub(crate) fn parse(mut input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+pub(crate) fn parse(mut input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     for mark in FLAT_MARKS {
         if input.begins_with(mark)? {
             return flat(input);
@@ -48,17 +50,17 @@ pub(crate) fn parse(mut input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
     packed(input)
 }
 
-fn flat(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+fn flat(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     let mut events = Events::new(input);
     if !events.root()?.is(Namespace::OpenOffice, "document") {
         return Err(ConvertFault::Refused(NO_FLAT_DOCUMENT.to_owned()));
     }
     let mut reader = OpenReader::default();
     reader.read(&mut events)?;
-    reader.finish()
+    reader.finish(None)
 }
 
-fn packed(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+fn packed(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     let mut archive = Archive::open(input)?;
     if matches!(locked(&mut archive), Ok(true)) {
         return Err(ConvertFault::Refused(LOCKED.to_owned()));
@@ -72,7 +74,7 @@ fn packed(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
     if reader.written {
         reader.furniture = furnished(&mut archive).or_else(|fault| PageFurniture::unread(&fault))?;
     }
-    reader.finish()
+    reader.finish(Some(archive))
 }
 
 fn furnished(archive: &mut Archive<'_>) -> Result<PageFurniture, ConvertFault> {
@@ -113,12 +115,12 @@ impl OpenReader {
         while let Some(child) = events.child()? {
             if child.is(Namespace::OpenOffice, "text") {
                 self.written = true;
-                let mut found = |said: OpenSaid, text: &str| self.body.add(said.kind(), text).map(drop);
+                let mut found = |said: OpenSaid, text: &str| self.tell(said, text);
                 OpenFlow::new(styles, &HeldText::default(), &mut found).read(events)?;
             } else if child.is(Namespace::OpenOffice, "spreadsheet") {
-                sheet::read(events, styles, &mut self.body)?;
+                sheet::read(events, styles, &mut self.body, &mut self.pictures)?;
             } else if child.is(Namespace::OpenOffice, "presentation") {
-                deck::read(events, styles, &mut self.body)?;
+                deck::read(events, styles, &mut self.body, &mut self.pictures)?;
             } else {
                 events.skip()?;
             }
@@ -126,12 +128,21 @@ impl OpenReader {
         Ok(())
     }
 
-    fn finish(self) -> Result<Vec<Piece>, ConvertFault> {
-        if !self.written {
-            return Ok(self.body.finish());
+    fn tell(&mut self, said: OpenSaid, text: &str) -> Result<(), ConvertFault> {
+        match said {
+            OpenSaid::Words(kind) => self.body.add(kind, text).map(drop),
+            OpenSaid::Picture => self.body.add(Kind::Paragraph, text).map(drop),
+            OpenSaid::Shown => {
+                self.pictures.show(text);
+                Ok(())
+            }
         }
-        let PageFurniture { headers, footers } = self.furniture;
-        Ok(headers.told.followed_by(self.body)?.followed_by(footers.told)?.finish())
+    }
+
+    fn finish(self, package: Option<Archive<'_>>) -> Result<Illustrated<'_>, ConvertFault> {
+        let Self { body, furniture: PageFurniture { headers, footers }, pictures, written } = self;
+        let told = if written { headers.told.followed_by(body)?.followed_by(footers.told)? } else { body };
+        Ok(Illustrated { blocks: told.finish(), pictures, package })
     }
 }
 

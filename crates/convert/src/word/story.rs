@@ -1,5 +1,5 @@
 use crate::fault::ConvertFault;
-use crate::office::package::OfficeFile;
+use crate::office::package::{OfficeFile, Relations};
 use crate::office::xml::{Event, Namespace};
 
 use super::styles::ParagraphStyles;
@@ -21,12 +21,13 @@ pub(super) enum Story {
 #[derive(Clone, Copy)]
 pub(super) struct Rules<'s> {
     pub(super) styles: &'s ParagraphStyles,
+    pub(super) relations: &'s Relations,
     pub(super) story: Story,
 }
 
 impl Rules<'_> {
     pub(super) const fn aside(self) -> Self {
-        Self { styles: self.styles, story: Story::Aside }
+        Self { story: Story::Aside, ..self }
     }
 
     pub(super) fn rendered(self) -> bool {

@@ -7,6 +7,8 @@ use crate::fault::ConvertFault;
 const MOST_SIDE: u32 = 1 << 20;
 const MOST_READ_PIXELS: u64 = 1 << 29;
 pub(crate) const MOST_DECODED: u64 = 384 << 20;
+const MOST_PIXELS_PASSED: u64 = 1 << 31;
+const TOO_OFTEN: &str = "is unpacked in too many passes over its pixels: save it anew";
 const TOO_MANY_READ: &str = "holds more pixels than are read at once: save it smaller";
 const NO_AREA: &str = "is less than one pixel wide or high";
 
@@ -59,6 +61,10 @@ impl PictureSize {
 
 pub(crate) fn check_memory(bytes: u64) -> Result<(), ConvertFault> {
     if bytes > MOST_DECODED { Err(too_large()) } else { Ok(()) }
+}
+
+pub(crate) fn check_passes(pixels: u64) -> Result<(), ConvertFault> {
+    if pixels > MOST_PIXELS_PASSED { Err(ConvertFault::Refused(TOO_OFTEN.to_owned())) } else { Ok(()) }
 }
 
 pub(crate) fn too_large() -> ConvertFault {

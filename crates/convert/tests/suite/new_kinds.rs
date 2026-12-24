@@ -4,19 +4,19 @@ use crate::html_text::prose;
 use crate::office::{Files, Tested, convert};
 
 const EXTENSIONS: &[Expected] = &[
-    Expected { extension: "rtf", name: "rich-text", version: 7 },
-    Expected { extension: "ipynb", name: "notebook", version: 6 },
-    Expected { extension: "mhtml", name: "saved-page", version: 7 },
-    Expected { extension: "mht", name: "saved-page", version: 7 },
-    Expected { extension: "odt", name: "open-text", version: 7 },
-    Expected { extension: "ott", name: "open-text", version: 7 },
-    Expected { extension: "fodt", name: "open-text", version: 7 },
-    Expected { extension: "ods", name: "open-sheet", version: 7 },
-    Expected { extension: "ots", name: "open-sheet", version: 7 },
-    Expected { extension: "fods", name: "open-sheet", version: 7 },
-    Expected { extension: "odp", name: "open-deck", version: 7 },
-    Expected { extension: "otp", name: "open-deck", version: 7 },
-    Expected { extension: "fodp", name: "open-deck", version: 7 },
+    Expected { extension: "rtf", name: "rich-text", version: 7, nests: false },
+    Expected { extension: "ipynb", name: "notebook", version: 6, nests: false },
+    Expected { extension: "mhtml", name: "saved-page", version: 7, nests: false },
+    Expected { extension: "mht", name: "saved-page", version: 7, nests: false },
+    Expected { extension: "odt", name: "open-text", version: 12, nests: true },
+    Expected { extension: "ott", name: "open-text", version: 12, nests: true },
+    Expected { extension: "fodt", name: "open-text", version: 12, nests: true },
+    Expected { extension: "ods", name: "open-sheet", version: 12, nests: true },
+    Expected { extension: "ots", name: "open-sheet", version: 12, nests: true },
+    Expected { extension: "fods", name: "open-sheet", version: 12, nests: true },
+    Expected { extension: "odp", name: "open-deck", version: 12, nests: true },
+    Expected { extension: "otp", name: "open-deck", version: 12, nests: true },
+    Expected { extension: "fodp", name: "open-deck", version: 12, nests: true },
 ];
 const OPEN_TEXT: &str = concat!(
     "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
@@ -29,12 +29,14 @@ struct Expected {
     extension: &'static str,
     name: &'static str,
     version: u64,
+    nests: bool,
 }
 
 #[test]
-fn every_new_extension_names_its_kind_and_version_in_any_case_and_does_not_nest() {
+fn every_new_extension_names_its_kind_its_version_and_whether_it_holds_files_in_any_case() {
     for expected in EXTENSIONS {
-        let kind = Some(ConverterKind { name: expected.name.to_owned(), version: expected.version, nests: false });
+        let kind =
+            Some(ConverterKind { name: expected.name.to_owned(), version: expected.version, nests: expected.nests });
         let mut mixed = expected.extension.to_owned();
         if let Some(first) = mixed.get_mut(..1) {
             first.make_ascii_uppercase();

@@ -72,9 +72,13 @@ impl Files {
         Self { entries: Vec::new() }
     }
 
-    pub(crate) fn with(mut self, name: &str, body: &str) -> Self {
+    pub(crate) fn with(self, name: &str, body: &str) -> Self {
+        self.holding(name, body.as_bytes())
+    }
+
+    pub(crate) fn holding(mut self, name: &str, bytes: &[u8]) -> Self {
         let method = zip::CompressionMethod::Deflated;
-        self.entries.push(Entry { name: name.to_owned(), body: body.as_bytes().to_vec(), method });
+        self.entries.push(Entry { name: name.to_owned(), body: bytes.to_vec(), method });
         self
     }
 
@@ -187,8 +191,12 @@ impl Docx {
         self
     }
 
-    pub(crate) fn with(mut self, name: &str, xml: &str) -> Self {
-        self.files = self.files.with(name, xml);
+    pub(crate) fn with(self, name: &str, xml: &str) -> Self {
+        self.holding(name, xml.as_bytes())
+    }
+
+    pub(crate) fn holding(mut self, name: &str, bytes: &[u8]) -> Self {
+        self.files = self.files.holding(name, bytes);
         self
     }
 

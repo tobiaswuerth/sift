@@ -5,9 +5,9 @@ use crate::office::{Docx, Files, Tested, convert, placed, rooted, styled, word};
 #[test]
 fn office_kinds_read_under_their_extensions() {
     let word = sift_convert::kind("plan.DOCX").map(|kind| (kind.name, kind.version));
-    assert_eq!(word, Some(("word".to_owned(), 3)));
+    assert_eq!(word, Some(("word".to_owned(), 8)));
     let powerpoint = sift_convert::kind("talk.PPTX").map(|kind| (kind.name, kind.version));
-    assert_eq!(powerpoint, Some(("powerpoint".to_owned(), 2)));
+    assert_eq!(powerpoint, Some(("powerpoint".to_owned(), 7)));
     assert_eq!(sift_convert::kind("plan.docx.bak"), None);
 }
 

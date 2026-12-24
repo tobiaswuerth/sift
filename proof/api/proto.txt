@@ -61,7 +61,7 @@ crate::page::Picture::height const fn height (& self) -> u32
 crate::page::Picture::new fn new (width : u32 , height : u32 , pixels : Vec < u8 >) -> Result < Self , Damaged >
 crate::page::Picture::pixels fn pixels (& self) -> & [u8]
 crate::page::Picture::width const fn width (& self) -> u32
-crate::page::ReadingCause enum {Wordless, Unseen, Garbled}
+crate::page::ReadingCause enum {Wordless, Unseen, Garbled, Pictured}
 crate::page::read_page fn read_page (reader : & mut Reader < '_ >) -> Result < DrawnPage , Damaged >
 crate::page::read_request fn read_request (reader : & mut Reader < '_ >) -> Result < PagesWanted , Damaged >
 crate::page::read_to_read fn read_to_read (reader : & mut Reader < '_ >) -> Result < Vec < PageToRead > , Damaged >
