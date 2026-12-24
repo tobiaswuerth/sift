@@ -314,7 +314,7 @@ fn an_encode_answered_with_a_failure_ends_that_worker_with_the_failures_reason()
     let worker = joined(&address, &package)?;
     let rows = vec![vec![1, 2], vec![1, 3]];
     assert_eq!(worker.broken(), None);
-    assert_eq!(worker.encode(rows.clone(), Urgency::Bulk), Err(WorkerFault::Refused("out of memory".to_owned())));
+    assert_eq!(worker.encode(rows.clone(), Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
     assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
     assert_eq!(worker.encode(rows, Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
     drop(worker);
@@ -332,7 +332,7 @@ fn a_rank_answered_with_a_failure_ends_that_worker_with_the_failures_reason() ->
     })?;
     let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &trusted()?, &patient())?;
     let pairs = vec![vec![1], vec![2]];
-    assert_eq!(worker.rank(pairs.clone(), Urgency::Bulk), Err(WorkerFault::Refused("out of memory".to_owned())));
+    assert_eq!(worker.rank(pairs.clone(), Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
     assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
     assert_eq!(worker.rank(pairs, Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
     drop(worker);
