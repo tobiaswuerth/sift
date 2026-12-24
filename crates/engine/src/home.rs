@@ -20,6 +20,7 @@ const JSON_CONFIG: &str = "sift.json";
 pub const TOKENS: &str = "tokens.json";
 pub const PACKAGES: &str = "packages";
 pub const RUNTIMES: &str = "runtimes";
+pub const NOTE: &str = "home.txt";
 const DRAFT: &str = ".new";
 const STORES: &str = "stores";
 const HOME_LOCK: &str = "LOCK";
@@ -172,7 +173,8 @@ pub(crate) fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault
 
 fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {
     let whole = [HOME_LOCK, STORES, PACKAGES, RUNTIMES];
-    let own = |name: &str| whole.contains(&name) || [CONFIG, DOOR, TOKENS].iter().any(|own| name.starts_with(own));
+    let own =
+        |name: &str| whole.contains(&name) || [CONFIG, DOOR, TOKENS, NOTE].iter().any(|own| name.starts_with(own));
     let Some(foreign) = held.iter().find(|name| !own(name)) else { return Ok(()) };
     Err(Fault::Refused(format!(
         "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",

@@ -1,51 +1,30 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use sift_engine::call::{Call, MOST_PATIENCE, Syncing, Wait};
 use sift_engine::changes;
-use sift_engine::config::{Config, Origin};
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
-use sift_engine::reply::{Reply, Synced};
+use sift_engine::home::{Home, NOTE};
 use sift_model::formula::Purpose;
+use sift_model::libraries::ModelRoute;
 use sift_model::offered::Provided;
 use sift_model::package::Trust;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
 use crate::models::{exchange, fitting, held};
-use crate::named::{Parcel, fetched};
-use crate::settle::{kept, shown};
-use crate::setup::answers::NamedFolder;
-use crate::setup::conclusion::{Conclusion, Slowed};
-use crate::setup::directions::Course;
+use crate::named::{Parcel, fetched, supplied, tidy};
+use crate::setup::conclusion::{Conclusion, Onward, Slowed};
+use crate::setup::console::Console;
+use crate::setup::directions::{Course, Supplies};
 use crate::setup::plan::{Agenda, Findings, Provision, unsynced};
 use crate::setup::proving::{Proof, Startable, plan, prove};
-use crate::setup::steering::Steering;
 use crate::setup::surroundings::{Gait, Surroundings};
-use crate::vacancy::Vacancy;
-
-const READING: &str = "Reading the words, which may take a while; stopping it loses nothing:";
 
 pub(crate) struct Walk<'a, 'b> {
     around: &'a mut Surroundings<'b>,
     findings: &'a Findings<'a>,
-    accepted: BTreeSet<String>,
     gait: Gait,
     encoding: bool,
-    cut_off: bool,
     startable: Vec<Startable>,
-    conclusion: Conclusion<'a>,
-}
-
-fn refreshing(names: &[String]) -> Call {
-    Call::Sync(Syncing { collections: names.to_vec(), wait: Wait::Words, patience: MOST_PATIENCE })
-}
-
-fn reported(reply: Reply) -> Result<Vec<Synced>, Fault> {
-    let Reply::Synced(reports) = reply else {
-        return Err(Fault::Failed(format!("the engine answered a sync with {reply:?}")));
-    };
-    Ok(reports)
+    conclusion: Conclusion,
 }
 
 const fn chosen<'s>(kind: Purpose, package: Option<&'s str>, state: SetupState, why: Option<&'s str>) -> SetupStep<'s> {
@@ -55,129 +34,141 @@ const fn chosen<'s>(kind: Purpose, package: Option<&'s str>, state: SetupState, 
     }
 }
 
-fn newcomer(config: &mut Config, vacancy: &Vacancy<'_>, wanted: &NamedFolder) -> Result<Option<String>, Fault> {
-    if kept(config, &wanted.name, &wanted.folder)? {
-        return Ok(None);
-    }
-    vacancy.enter(config, &wanted.name, Origin::Folder(wanted.folder.clone()))?;
-    Ok(Some(wanted.name.clone()))
+fn note(usual: &Home, folder: &Path) -> Result<(), Fault> {
+    if usual.folder == folder { usual.remove(NOTE) } else { usual.put(NOTE, folder.to_string_lossy().as_bytes()) }
 }
 
-fn entered(home: &Home, folders: &[NamedFolder]) -> Result<Vec<String>, Fault> {
-    if folders.is_empty() {
-        return Ok(Vec::new());
+fn announce(console: &mut Console<'_>, agenda: &Agenda<'_>) -> Result<(), Fault> {
+    if !console.attended {
+        return Ok(());
     }
-    let origins = folders.iter().map(|wanted| (wanted.name.clone(), Origin::Folder(wanted.folder.clone())));
-    let origins: BTreeMap<String, Origin> = origins.collect();
-    let vacancy = Vacancy::sought(home, &origins)?;
-    changes::change(home, |config| {
-        let entered = folders.iter().map(|wanted| newcomer(config, &vacancy, wanted));
-        entered.filter_map(Result::transpose).collect()
-    })
+    let awaited = agenda.awaited();
+    let named = if awaited.is_empty() { "all of it is here".to_owned() } else { awaited.join(", ") };
+    console.title(3, "What is still to come")?;
+    console.say(&format!("  {}: {named}", agenda.demand()))
+}
+
+fn turn(console: &mut Console<'_>, route: ModelRoute, state: SetupState, why: Option<&str>) -> Result<(), Fault> {
+    console.tell(&SetupStep::Route { route: route.word(), state, why })
 }
 
 impl<'a, 'b> Walk<'a, 'b> {
-    pub(crate) fn begin(
-        around: &'a mut Surroundings<'b>,
-        findings: &'a Findings<'a>,
-        accepted: BTreeSet<String>,
-        gait: Gait,
-    ) -> Self {
-        Self {
-            around,
-            findings,
-            accepted,
-            gait,
-            encoding: false,
-            cut_off: false,
-            startable: Vec::new(),
-            conclusion: Conclusion::default(),
-        }
+    pub(crate) fn begin(around: &'a mut Surroundings<'b>, findings: &'a Findings<'a>, gait: Gait) -> Self {
+        let (encoding, startable, conclusion) = (false, Vec::new(), Conclusion::default());
+        Self { around, findings, gait, encoding, startable, conclusion }
     }
 
     pub(crate) fn walk(mut self, agenda: Agenda<'a>) -> Result<bool, Fault> {
-        let added: Vec<String> = agenda.folders.iter().map(|wanted| wanted.name.clone()).collect();
-        self.collect(&agenda)?;
-        self.steer(agenda.course)?;
+        self.settle()?;
+        announce(&mut self.around.console, &agenda)?;
+        if let Some(runtime) = &agenda.runtime {
+            self.supply(runtime)?;
+        }
+        self.steer(&agenda.course)?;
         self.equip(Purpose::Embedding, agenda.model)?;
         self.equip(Purpose::Ranking, agenda.ranker)?;
-        self.sync(added)?;
-        let console = &mut self.around.console;
-        if self.gait.checking() {
-            plan(&self.startable, console)?;
-            self.conclusion.planned |= !self.startable.is_empty();
-        } else if !self.cut_off {
-            let lacking = &self.conclusion.lacking;
-            self.startable.retain(|one| lacking.iter().all(|entry| entry.name != one.package));
-            let Proof { unstarted, slowed } = prove(&self.startable, console, &mut *self.around.asking)?;
-            let set = self.around.home.read()?.route.unwrap_or_default().word();
-            self.conclusion.unstarted = unstarted;
-            self.conclusion.slowed = slowed.map(|runs| Slowed { set, runs });
-        }
+        self.start()?;
+        let config = if self.gait.checking() { self.findings.config.clone() } else { self.around.home.read()? };
+        self.conclusion.onward = if config.collections.is_empty() {
+            Onward::Adding
+        } else if self.encoding || unsynced(self.around.home, &config) {
+            Onward::Syncing
+        } else {
+            Onward::Nothing
+        };
         self.conclusion.conclude(&mut self.around.console)
     }
 
-    fn steer(&mut self, course: Course<'a>) -> Result<(), Fault> {
-        let set = self.findings.config.route;
-        let Self { around, accepted, gait, conclusion, .. } = self;
-        Steering { around, accepted, set, gait: *gait, conclusion }.steer(course)
+    fn settle(&mut self) -> Result<(), Fault> {
+        let state = match &self.around.dwelling.noted_in {
+            None => SetupState::Kept,
+            Some(_) if self.gait.checking() => self.conclusion.done(self.gait, SetupState::Wanted),
+            Some(usual) => {
+                changes::change(self.around.home, |_config| Ok(()))?;
+                note(&(self.around.housing)(usual), &self.around.home.folder)?;
+                SetupState::Set
+            }
+        };
+        let folder = self.around.home.folder.to_string_lossy();
+        self.around.console.tell(&SetupStep::Home { folder: &folder, state })
     }
 
-    fn collect(&mut self, agenda: &Agenda<'_>) -> Result<(), Fault> {
-        for (name, origin) in &self.findings.config.collections {
-            let source = shown(origin);
-            self.around.console.tell(&SetupStep::Collection { name, source: &source, state: SetupState::Kept })?;
+    fn supply(&mut self, supplies: &Supplies<'_>) -> Result<bool, Fault> {
+        let mut why = None;
+        let state = if supplies.here {
+            SetupState::Kept
+        } else if self.gait.checking() {
+            self.conclusion.done(self.gait, SetupState::Wanted)
+        } else {
+            match supplied(self.around.home, supplies.route(), &supplies.needed, &mut self.around.offering) {
+                Ok(folder) => {
+                    let left = tidy(self.around.home, supplies.route(), &folder, self.around.offering.libraries).err();
+                    why = left.map(|fault| format!("an older folder of libraries could not be erased: {fault}"));
+                    SetupState::Brought
+                }
+                Err(fault) => {
+                    why = Some(fault.to_string());
+                    SetupState::Failed
+                }
+            }
+        };
+        if matches!(state, SetupState::Failed | SetupState::Wanted) {
+            self.conclusion.lacking.push(supplies.named());
         }
-        let entered = if self.gait.checking() { Vec::new() } else { entered(self.around.home, &agenda.folders)? };
-        for wanted in &agenda.folders {
-            let source = wanted.folder.to_string_lossy();
-            let state = if self.gait.checking() || entered.contains(&wanted.name) {
-                self.conclusion.done(self.gait, SetupState::Added)
-            } else {
-                SetupState::Kept
-            };
-            self.around.console.tell(&SetupStep::Collection { name: &wanted.name, source: &source, state })?;
+        let (route, bytes, disk) = (supplies.route().word(), supplies.bytes(), supplies.disk());
+        self.around.console.tell(&SetupStep::Libraries { route, bytes, disk, state, why: why.as_deref() })?;
+        Ok(state != SetupState::Failed)
+    }
+
+    fn steer(&mut self, course: &Course<'_>) -> Result<(), Fault> {
+        let Course { route, supplies, why } = course;
+        let brought = supplies.as_ref().map_or(Ok(true), |supplies| self.supply(supplies))?;
+        let set = self.findings.config.route;
+        if !brought {
+            self.conclusion.routeless = set.is_none_or(|set| set != *route);
+            return turn(&mut self.around.console, set.unwrap_or_default(), SetupState::Kept, None);
         }
-        Ok(())
+        if set == Some(*route) {
+            return turn(&mut self.around.console, *route, SetupState::Kept, why.as_deref());
+        }
+        if !self.gait.checking() {
+            changes::change(self.around.home, |config| {
+                config.route = Some(*route);
+                Ok(())
+            })?;
+        }
+        let state = self.conclusion.done(self.gait, SetupState::Set);
+        turn(&mut self.around.console, *route, state, why.as_deref())
     }
 
     fn equip(&mut self, kind: Purpose, provision: Provision<'a>) -> Result<(), Fault> {
-        let folder = match provision {
-            Provision::Kept(folder) => return self.present(kind, folder.as_deref(), SetupState::Kept),
-            Provision::Open(entry) => {
-                self.conclusion.lacking.push(entry);
-                return self.present(kind, None, SetupState::Kept);
-            }
-            Provision::Cleared => None,
-            Provision::Folder(folder) => Some(folder),
+        match provision {
+            Provision::Kept(folder) => self.present(kind, folder.as_deref(), SetupState::Kept),
             Provision::Unfit { folder, why } => {
                 let package = folder.to_string_lossy().into_owned();
                 self.around.console.tell(&chosen(kind, Some(&package), SetupState::Failed, Some(&why)))?;
                 self.conclusion.unfit.push(package);
-                return Ok(());
+                Ok(())
             }
-            Provision::Offered(Parcel { place, here: true, .. }) => Some(place),
-            Provision::Offered(Parcel { entry, place, .. }) => {
-                let brought = self.bring(entry)?;
-                let kept = held(&self.findings.config, kind);
+            Provision::Offered(Parcel { entry, place, here }) => {
+                let brought = here || self.bring(entry)?;
                 if !brought || self.findings.set(&place, kind) {
-                    return self.present(kind, kept.map(PathBuf::as_path), SetupState::Kept);
+                    let kept = held(&self.findings.config, kind).map(PathBuf::as_path);
+                    return self.present(kind, kept, SetupState::Kept);
                 }
-                Some(place)
+                self.exchange(kind, &place)
             }
-        };
-        self.exchange(kind, folder.as_deref())
+        }
     }
 
-    fn exchange(&mut self, kind: Purpose, folder: Option<&Path>) -> Result<(), Fault> {
+    fn exchange(&mut self, kind: Purpose, folder: &Path) -> Result<(), Fault> {
         if !self.gait.checking() {
             let home = self.around.home;
-            let fitting = folder.map(|folder| fitting(home, folder.to_path_buf(), kind, Trust::Name)).transpose()?;
-            exchange(home, kind, fitting)?;
+            exchange(home, kind, Some(fitting(home, folder.to_path_buf(), kind, Trust::Name)?))?;
         }
-        self.encoding |= kind == Purpose::Embedding && folder.is_some();
+        self.encoding |= kind == Purpose::Embedding;
         let state = self.conclusion.done(self.gait, SetupState::Set);
-        self.present(kind, folder, state)
+        self.present(kind, Some(folder), state)
     }
 
     fn present(&mut self, kind: Purpose, folder: Option<&Path>, state: SetupState) -> Result<(), Fault> {
@@ -191,55 +182,31 @@ impl<'a, 'b> Walk<'a, 'b> {
         let mut why = None;
         let state = if self.gait.checking() {
             self.conclusion.done(self.gait, SetupState::Wanted)
-        } else if self.accepted.contains(entry.licence) {
+        } else {
             why = fetched(self.around.home, entry, &mut self.around.offering).err().map(|fault| fault.to_string());
             if why.is_none() { SetupState::Brought } else { SetupState::Failed }
-        } else {
-            SetupState::Declined
         };
         if state != SetupState::Brought {
-            self.conclusion.lacking.push(entry);
+            self.conclusion.lacking.push(entry.name.to_owned());
         }
-        let (publisher, page) = (entry.publisher(), entry.page());
-        let Provided { name: package, licence, .. } = *entry;
+        let (package, publisher, page) = (entry.name, entry.publisher(), entry.page());
         let (bytes, why) = (entry.length(), why.as_deref());
-        let step = SetupStep::Download { package, publisher, page: &page, bytes, licence, state, why };
-        self.around.console.tell(&step)?;
-        Ok(matches!(state, SetupState::Brought | SetupState::Wanted))
+        self.around.console.tell(&SetupStep::Download { package, publisher, page: &page, bytes, state, why })?;
+        Ok(state != SetupState::Failed)
     }
 
-    fn sync(&mut self, added: Vec<String>) -> Result<(), Fault> {
-        let config = if self.gait.checking() { self.findings.config.clone() } else { self.around.home.read()? };
-        let mut names: BTreeSet<String> = added.into_iter().chain(unsynced(self.around.home, &config)).collect();
-        if self.encoding {
-            let folders = config.collections.iter().filter(|(_, origin)| matches!(origin, Origin::Folder(_)));
-            names.extend(folders.map(|(name, _)| name.clone()));
+    fn start(&mut self) -> Result<(), Fault> {
+        let console = &mut self.around.console;
+        if self.gait.checking() {
+            self.conclusion.planned |= !self.startable.is_empty();
+            return plan(&self.startable, console);
         }
-        let names: Vec<String> = names.into_iter().collect();
-        if names.is_empty() {
-            return Ok(());
-        }
-        if self.around.console.attended && !self.gait.checking() {
-            self.around.console.say(&format!("\n{READING} {}", names.join(", ")))?;
-        }
-        let synced = if self.gait.checking() {
-            Ok(Vec::new())
-        } else {
-            (self.around.asking)(&refreshing(&names)).and_then(reported)
-        };
-        let reports = synced.as_deref().unwrap_or_default();
-        let faults = reports.iter().find_map(|report| report.fault.clone());
-        let why = synced.as_ref().err().map(ToString::to_string).or(faults);
-        let state = if why.is_some() { SetupState::Failed } else { self.conclusion.done(self.gait, SetupState::Done) };
-        self.around.console.tell(&SetupStep::Sync {
-            collections: &names,
-            added: reports.iter().fold(0, |sum, report| report.added.saturating_add(sum)),
-            failures: reports.iter().fold(0, |sum, report| report.failures.saturating_add(sum)),
-            state,
-            why: why.as_deref(),
-        })?;
-        self.conclusion.unsynced = why.is_some();
-        self.cut_off = synced.is_err() || reports.iter().any(Synced::stopped);
+        let lacking = &self.conclusion.lacking;
+        self.startable.retain(|one| !lacking.contains(&one.package));
+        let Proof { unstarted, slowed } = prove(&self.startable, console, &mut *self.around.asking)?;
+        let set = self.around.home.read()?.route.unwrap_or_default().word();
+        self.conclusion.unstarted = unstarted;
+        self.conclusion.slowed = slowed.map(|runs| Slowed { set, runs });
         Ok(())
     }
 }

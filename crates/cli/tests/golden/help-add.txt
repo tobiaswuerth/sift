@@ -7,7 +7,7 @@ Arguments:
   [FOLDER]  The folder whose documents the collection holds
 
 Options:
-      --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --remote <REMOTE>     Another sift's network door, as host:port
       --token <TOKEN>       The token that door asks for
       --as <COLLECTION>     The collection's name over there (default: the same name)

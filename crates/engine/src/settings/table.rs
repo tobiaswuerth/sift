@@ -155,7 +155,7 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "runtime",
         key: "library",
-        about: "The folder that holds ONNX Runtime, where it does not lie beside sift-model",
+        about: "The folder that holds ONNX Runtime, in place of the one `sift setup` brings",
         stated: |config| config.runtime.as_deref().map(folder),
         put: Put::Text(TextSlot::Folder(|config| &mut config.runtime)),
     },

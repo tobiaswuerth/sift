@@ -13,7 +13,7 @@ pub struct Arguments {
     #[arg(
         long,
         global = true,
-        help = "The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)"
+        help = "The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)"
     )]
     pub(crate) home: Option<PathBuf>,
     #[command(subcommand)]
@@ -37,9 +37,7 @@ impl From<Until> for Wait {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    #[command(
-        about = "Set sift up: the folders to search, where the models run, and the models; the one command that downloads"
-    )]
+    #[command(about = "Set sift up: where it keeps its data and what runs the models; the one command that downloads")]
     Setup(SetupArguments),
     #[command(flatten)]
     Change(Change),
@@ -53,42 +51,19 @@ pub(crate) enum Command {
     Config,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Hardware {
+    Gpu,
+    Cpu,
+}
+
 #[derive(Args, Clone, Debug, Default)]
 pub struct SetupArguments {
-    #[arg(
-        long = "collection",
-        value_name = "NAME=FOLDER",
-        help = "A folder to search and the name of its collection; repeat it for more, or give none"
-    )]
-    pub collections: Vec<String>,
-    #[arg(long, value_name = "ROUTE", help = "The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu")]
-    pub route: Option<String>,
-    #[arg(
-        long,
-        value_name = "PACKAGE",
-        help = "The model for search by meaning: the name of one sift provides, a folder, or none"
-    )]
-    pub model: Option<PathBuf>,
-    #[arg(
-        long,
-        value_name = "PACKAGE",
-        help = "The model that ranks what was found: the name of one sift provides, a folder, or none"
-    )]
-    pub ranker: Option<PathBuf>,
-    #[arg(
-        long,
-        value_name = "LICENCE",
-        help = "Accept the licence of that name for what is downloaded, as Apache-2.0; repeat it for more"
-    )]
-    pub accept: Vec<String>,
-    #[arg(
-        long,
-        value_name = "LICENCE",
-        conflicts_with_all = ["collections", "route", "model", "ranker", "accept", "defaults", "check", "verify"],
-        help = "Show the licence of that name, fetched from its package where that holds the text, and set nothing up"
-    )]
-    pub show_licence: Option<String>,
-    #[arg(long, help = "Ask nothing and take the default of every answer not given; no licence is accepted by it")]
+    #[arg(long, value_name = "FOLDER", help = "Where sift keeps its data from now on: settings, models, stores")]
+    pub data: Option<PathBuf>,
+    #[arg(long, value_enum, help = "What runs the models: an NVIDIA GPU of this machine, or its processor")]
+    pub device: Option<Hardware>,
+    #[arg(long, help = "Ask nothing and take what fits this machine for every answer not given")]
     pub defaults: bool,
     #[command(flatten)]
     pub caution: Caution,
@@ -128,31 +103,31 @@ pub(crate) struct TokenAdding {
     pub(crate) sync: bool,
 }
 
-#[derive(Args)]
-pub(crate) struct Adding {
-    pub(crate) name: String,
+#[derive(Args, Clone, Debug, Default)]
+pub struct Adding {
+    pub name: String,
     #[arg(help = "The folder whose documents the collection holds")]
-    pub(crate) folder: Option<PathBuf>,
+    pub folder: Option<PathBuf>,
     #[arg(long, help = "Another sift's network door, as host:port")]
-    pub(crate) remote: Option<String>,
+    pub remote: Option<String>,
     #[arg(long, help = "The token that door asks for")]
-    pub(crate) token: Option<String>,
+    pub token: Option<String>,
     #[arg(long = "as", help = "The collection's name over there (default: the same name)")]
-    pub(crate) collection: Option<String>,
+    pub collection: Option<String>,
     #[arg(
         long,
         value_name = "FILE",
         requires = "remote",
         help = "The certificate that vouches for that door, in place of this machine's store: its authority's, or its own"
     )]
-    pub(crate) certificate: Option<PathBuf>,
+    pub certificate: Option<PathBuf>,
     #[arg(
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u32).range(1..=65_535),
         help = "How many dimensions of each vector the collection keeps (default: all the model gives)"
     )]
-    pub(crate) dimensions: Option<u32>,
+    pub dimensions: Option<u32>,
 }
 
 #[derive(Subcommand)]

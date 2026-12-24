@@ -64,7 +64,6 @@ crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
 crate::config::Config.key field Option < PathBuf >
-crate::config::Config.licences field BTreeMap < String , String >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field ModelChoice
 crate::config::Config.ranker field ModelChoice
@@ -150,6 +149,7 @@ crate::home::Home::remove fn remove (& self , name : & str) -> Result < () , Fau
 crate::home::Home::store fn store (& self , name : & str) -> PathBuf
 crate::home::Home::stores fn stores (& self) -> Result < Vec < String > , Fault >
 crate::home::Home::write fn write (& self , config : & Config) -> Result < () , Fault >
+crate::home::NOTE const & str
 crate::home::PACKAGES const & str
 crate::home::RUNTIMES const & str
 crate::home::Standing struct

@@ -2,7 +2,7 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 use crate::config::{Config, Origin};
 use crate::fault::Fault;
-use crate::settings::file::{COLLECTIONS, DIMENSIONS, LICENCES, ORIGIN_KEYS, parsed};
+use crate::settings::file::{COLLECTIONS, DIMENSIONS, ORIGIN_KEYS, parsed};
 use crate::settings::table::{Stated, TUNABLES, Tunable};
 
 const WINDOWS_END: &str = "\r\n";
@@ -86,19 +86,6 @@ fn file(held: &mut dyn TableLike, was: &Config, now: &Config) {
     }
 }
 
-fn accept(root: &mut Table, was: &Config, now: &Config) {
-    if was.licences == now.licences {
-        return;
-    }
-    let Some(held) = root.entry(LICENCES).or_insert_with(section).as_table_like_mut() else { return };
-    for name in was.licences.keys().chain(now.licences.keys()) {
-        let mark = now.licences.get(name);
-        if was.licences.get(name) != mark {
-            put(held, name, mark.map(Value::from));
-        }
-    }
-}
-
 fn opened(before: Option<&str>, document: &DocumentMut) -> String {
     let written = document.to_string();
     match before {
@@ -125,7 +112,6 @@ pub(crate) fn printed(before: Option<&str>, config: &Config) -> Result<String, F
     if filed {
         root.entry(COLLECTIONS).or_insert_with(implied);
     }
-    accept(root, &was, config);
     for held in tables(root) {
         if filed && held.name == COLLECTIONS {
             file(held.table, &was, config);

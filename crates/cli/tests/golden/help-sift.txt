@@ -3,7 +3,7 @@ Indexes documents and answers retrieval calls by their words and their meaning
 Usage: sift [OPTIONS] <COMMAND>
 
 Commands:
-  setup        Set sift up: the folders to search, where the models run, and the models; the one command that downloads
+  setup        Set sift up: where it keeps its data and what runs the models; the one command that downloads
   add          Add a collection: a folder of documents, or a collection another sift serves
   remove       Remove a collection and its derived data
   move         Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup
@@ -23,6 +23,6 @@ Commands:
   help         Print this message or the help of the given subcommand(s)
 
 Options:
-      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
   -h, --help         Print help
   -V, --version      Print version

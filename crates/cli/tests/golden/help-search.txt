@@ -7,7 +7,7 @@ Arguments:
 
 Options:
       --also <ALSO>       Another phrasing, searched together with the first
-      --home <HOME>       The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>       The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --in <COLLECTIONS>  Search only this collection
       --where <FILTER>    Only documents whose fields pass, e.g. 'year >= 2024 and tags = ml'
       --size <SIZE>       The most characters the answer may hold [default: 4000]

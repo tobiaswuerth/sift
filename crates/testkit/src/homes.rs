@@ -4,12 +4,15 @@ use std::process::Command;
 const NOTHING: &str = "";
 pub const HOME_VARIABLE: &str = "SIFT4_HOME";
 const TOOLKIT_VARIABLE: &str = "CUDA_PATH";
+const UNTRUSTING: &str = "no-server-is-trusted-in-a-test";
 const QUIETING: &[&str] = &["ORT_DISABLE_TELEMETRY", "ORT_RUNNING_UNIT_TESTS", "CI", "GITHUB_ACTIONS"];
 
 pub fn sealed(command: &mut Command) -> &mut Command {
     command
         .env_remove(HOME_VARIABLE)
         .env_remove(TOOLKIT_VARIABLE)
+        .env_remove("SSL_CERT_DIR")
+        .env("SSL_CERT_FILE", UNTRUSTING)
         .env("LOCALAPPDATA", NOTHING)
         .env("XDG_DATA_HOME", NOTHING)
         .env("HOME", NOTHING)

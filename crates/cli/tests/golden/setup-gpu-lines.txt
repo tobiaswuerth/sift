@@ -1,7 +1,9 @@
-{"step":"collection","name":"harbor-notes","source":"NOTES","state":"added"}
-{"step":"libraries","route":"tensorrt","bytes":51,"disk":51,"licences":[{"name":"Harbour-Engine","publisher":"Harbour Works","page":"https://example.org/engine-licence","package":"https://example.org/wheels/engine.whl","remark":"It lets the software tell its maker what this machine is"}],"state":"brought"}
+{"step":"home","folder":"USUAL","state":"kept"}
+{"step":"libraries","route":"cpu","bytes":11,"disk":11,"state":"brought"}
+{"step":"libraries","route":"tensorrt","bytes":51,"disk":51,"state":"brought"}
 {"step":"route","route":"tensorrt","state":"set"}
-{"step":"model","package":null,"state":"set"}
-{"step":"ranker","package":null,"state":"set"}
-{"step":"sync","collections":["harbor-notes"],"added":1,"failures":0,"state":"done"}
-{"step":"ready","ready":true,"missing":[],"next":null}
+{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"state":"brought"}
+{"step":"model","package":"tiny-offered","state":"set"}
+{"step":"ranker","package":null,"state":"kept"}
+{"step":"start","package":"tiny-offered","device":"cpu","state":"done"}
+{"step":"ready","ready":true,"missing":[],"next":"sift add NAME FOLDER"}

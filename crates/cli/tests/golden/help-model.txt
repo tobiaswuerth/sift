@@ -6,7 +6,7 @@ Arguments:
   [PACKAGE]  The model package: the name of one that sift setup brought, or a folder holding package.json and its files
 
 Options:
-      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --worker <WORKER>  Run it on another machine's sift-model, as token@host:port
       --none             Search by words only
   -h, --help             Print help

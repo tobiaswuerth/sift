@@ -1,9 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::path::Path;
 
 use sift_core::hash::ContentHash;
 use sift_model::libraries::{Libraries, Library, ModelRoute, Packing, System, Wheel, folder};
+use sift_model::provided::PROVIDED;
 use sift_model::supplied::{LIBRARIES, folders, supplied};
-use sift_model::terms::LicenceTerms;
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const ENGINE: Library = Library {
@@ -17,19 +18,8 @@ const ENGINE: Library = Library {
 };
 const BUILDER_89: Library = Library { name: "builder_sm89.bin", generation: Some("sm89"), ..ENGINE };
 const BUILDER_120: Library = Library { name: "builder_sm120.bin", generation: Some("sm120"), ..ENGINE };
-const TERMS: LicenceTerms = LicenceTerms {
-    name: "Harbour-1.0",
-    publisher: "Harbour Works",
-    page: "https://example.org/licence",
-    text: None,
-    remark: None,
-};
-const WHEEL: Wheel = Wheel {
-    address: "https://example.org/libraries.whl",
-    length: 50,
-    terms: TERMS,
-    libraries: &[ENGINE, BUILDER_89, BUILDER_120],
-};
+const WHEEL: Wheel =
+    Wheel { address: "https://example.org/libraries.whl", length: 50, libraries: &[ENGINE, BUILDER_89, BUILDER_120] };
 const MADE: Libraries = Libraries {
     route: ModelRoute::Rtx,
     system: System::Linux,
@@ -72,9 +62,6 @@ fn faults(libraries: &Libraries) -> Vec<String> {
         if !wheel.address.starts_with("https://") {
             faults.push(format!("{} is no HTTPS address", wheel.address));
         }
-        if wheel.terms.text.is_some_and(|text| wheel.libraries.iter().all(|library| library.name != text)) {
-            faults.push(format!("{} holds no text of its licence", wheel.address));
-        }
         for library in wheel.libraries {
             faults.extend(faults_in(wheel, library).iter().map(|fault| format!("{}: {fault}", library.name)));
             if !seen.insert(library.name) {
@@ -101,8 +88,10 @@ fn each_route_is_listed_once_for_each_system_with_the_memory_it_takes() {
     let wanted = [
         "tensorrt Windows 15400000000",
         "rtx Windows 2100000000",
+        "cpu Windows 0",
         "tensorrt Linux 15400000000",
         "rtx Linux 2100000000",
+        "cpu Linux 0",
     ];
     assert_eq!(routes, wanted);
 }
@@ -156,28 +145,46 @@ fn a_file_made_for_one_generation_of_gpus_is_needed_for_that_generation_alone_an
 }
 
 #[test]
-fn the_libraries_of_this_system_are_found_by_their_route_and_the_cpu_needs_none() {
-    let words = [ModelRoute::TensorRt, ModelRoute::Rtx].map(|route| supplied(route).map(|held| held.route));
-    assert_eq!(words, [Some(ModelRoute::TensorRt), Some(ModelRoute::Rtx)]);
-    let systems: BTreeSet<String> = [ModelRoute::TensorRt, ModelRoute::Rtx]
-        .iter()
-        .filter_map(|route| Some(format!("{:?}", supplied(*route)?.system)))
-        .collect();
-    assert_eq!(systems, BTreeSet::from([if cfg!(windows) { "Windows" } else { "Linux" }.to_owned()]));
-    assert_eq!((supplied(ModelRoute::Cpu), folders(ModelRoute::Cpu)), (None, Vec::new()));
-    assert_eq!((folders(ModelRoute::Rtx).len(), folders(ModelRoute::TensorRt).len()), (1, 4));
+fn the_processor_needs_the_runtimes_library_and_its_licence_alone_on_every_machine() {
+    let of = |system: System| {
+        let table = LIBRARIES.iter().find(|table| table.route == ModelRoute::Cpu && table.system == system);
+        table.map(|table| (table.kinds().len(), names(table, "")))
+    };
+    assert_eq!(of(System::Windows), Some((1, vec!["licences/onnxruntime.txt", "onnxruntime.dll"])));
+    assert_eq!(of(System::Linux), Some((1, vec!["licences/onnxruntime.txt", "libonnxruntime.so.1.32.0"])));
 }
 
 #[test]
-fn one_licence_name_stands_for_one_text_on_each_system_since_a_consent_is_kept_by_the_name() {
-    for (system, count) in [(System::Windows, 5), (System::Linux, 6)] {
-        let mut texts = BTreeMap::new();
-        let tables = LIBRARIES.iter().filter(|libraries| libraries.system == system);
-        for wheel in tables.flat_map(|libraries| libraries.wheels) {
-            let mark = wheel.text().map_or(wheel.address, |text| text.digest);
-            assert_eq!(*texts.entry(wheel.terms.name).or_insert(mark), mark, "{}", wheel.terms.name);
-            assert_eq!(wheel.text().map(|text| text.name), wheel.terms.text, "{}", wheel.address);
-        }
-        assert_eq!(texts.len(), count);
-    }
+fn the_libraries_of_this_system_are_found_by_their_route() {
+    let routes = [ModelRoute::TensorRt, ModelRoute::Rtx, ModelRoute::Cpu];
+    assert_eq!(routes.map(|route| supplied(route).map(|held| held.route)), routes.map(Some));
+    let systems: BTreeSet<String> =
+        routes.iter().filter_map(|route| Some(format!("{:?}", supplied(*route)?.system))).collect();
+    assert_eq!(systems, BTreeSet::from([if cfg!(windows) { "Windows" } else { "Linux" }.to_owned()]));
+    assert_eq!(routes.map(|route| folders(route).len()), [4, 1, 1]);
+}
+
+fn unlisted(page: &str, entries: &[String]) -> Vec<String> {
+    entries.iter().filter(|entry| !page.lines().any(|line| line.starts_with(entry.as_str()))).cloned().collect()
+}
+
+#[test]
+fn the_documentation_lists_every_package_that_setup_fetches_with_its_version_and_licence() -> std::io::Result<()> {
+    let page = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/interface.md"))?;
+    let packed = |wheel: &Wheel| {
+        let mut parts = wheel.address.rsplit('/').next().unwrap_or_default().split('-');
+        let (name, version) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        format!("| `{}` | {version} |", name.replace('_', "-"))
+    };
+    let wheels: Vec<String> = LIBRARIES.iter().flat_map(|table| table.wheels).map(packed).collect();
+    assert_eq!(unlisted(&page, &wheels), Vec::<String>::new());
+    let named = |line: &&str| PROVIDED.iter().any(|entry| line.starts_with(&format!("| `{}` | ", entry.name)));
+    let licensed: Vec<bool> = page
+        .lines()
+        .filter(named)
+        .map(|line| PROVIDED.iter().any(|entry| line.contains(&format!("[{}](https://", entry.licence))))
+        .collect();
+    assert_eq!(licensed, vec![true; PROVIDED.len()]);
+    assert_eq!(unlisted(&page, &["| `no-such-package` | 1.0 |".to_owned()]).len(), 1);
+    Ok(())
 }

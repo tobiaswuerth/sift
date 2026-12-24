@@ -6,6 +6,6 @@ Arguments:
   [NAMES]...  The collections to sync (default: all)
 
 Options:
-      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --wait <WAIT>  Return once found by words, or by meaning too [default: meaning] [possible values: words, meaning]
   -h, --help         Print help

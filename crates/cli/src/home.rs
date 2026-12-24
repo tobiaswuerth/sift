@@ -1,18 +1,70 @@
-use std::error::Error;
 use std::path::{Path, PathBuf, absolute};
+use std::sync::Arc;
 
+use sift_core::time::Clock;
 use sift_engine::fault::Fault;
+use sift_engine::home::{Home, NOTE};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 use sift_store::failure::Failure;
+use sift_store::files::Files;
 use sift_sync::folder::Folder;
 
 pub(crate) const PLAIN: &str = "sift";
 const READ_BY_SHELLS: &[char] = if cfg!(windows) { &[] } else { &['"', '\\', '$', '`'] };
 
-pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
+pub enum Abode {
+    Named(PathBuf),
+    Usual { usual: PathBuf, noted: Result<Option<PathBuf>, Fault> },
+}
+
+pub(crate) fn abode(given: Option<PathBuf>) -> Result<Abode, Fault> {
     let set = std::env::var_os("SIFT4_HOME").filter(|value| !value.is_empty()).map(PathBuf::from);
-    let fallback = data_folder().filter(|data| data.is_absolute()).map(|data| data.join("sift4"));
-    let folder = given.or(set).or(fallback).ok_or("no home folder is known: give --home or set SIFT4_HOME")?;
-    Ok(absolute(folder)?)
+    if let Some(folder) = given.or(set) {
+        return Ok(Abode::Named(absolute(folder).map_err(Fault::refused)?));
+    }
+    let data = data_folder().filter(|data| data.is_absolute());
+    let usual = data.ok_or_else(|| Fault::refused("no home folder is known: give --home or set SIFT4_HOME"))?;
+    let usual = usual.join("sift4");
+    let noted = noted(&usual);
+    Ok(Abode::Usual { usual, noted })
+}
+
+pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Fault> {
+    match abode(given)? {
+        Abode::Named(folder) => Ok(folder),
+        Abode::Usual { usual, noted } => Ok(noted?.unwrap_or(usual)),
+    }
+}
+
+pub(crate) fn housed(folder: &Path) -> Home {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
+    Home::new(folder, files, clock)
+}
+
+fn noted(usual: &Path) -> Result<Option<PathBuf>, Fault> {
+    let place = usual.join(NOTE);
+    let place = place.display();
+    let read = housed(usual).get(NOTE);
+    let Some(written) = read.map_err(|fault| Fault::failed(format!("{place} cannot be read: {fault}")))? else {
+        return Ok(None);
+    };
+    let folder = PathBuf::from(String::from_utf8_lossy(&written).trim());
+    if !folder.is_absolute() {
+        return Err(Fault::refused(format!(
+            "{place} should hold the whole path of the folder where sift keeps its data, and does not: name it with \
+             `sift setup --data FOLDER`"
+        )));
+    }
+    if !folder.is_dir() {
+        return Err(Fault::refused(format!(
+            "sift keeps its data in {}, as {place} says, and that folder is not there: connect its drive, or name \
+             another folder with `sift setup --data FOLDER`",
+            folder.display()
+        )));
+    }
+    Ok(Some(folder))
 }
 
 #[cfg(windows)]

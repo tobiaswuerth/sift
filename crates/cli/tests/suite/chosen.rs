@@ -77,14 +77,14 @@ fn a_folder_that_is_no_home_is_refused_before_the_package_is_looked_up() -> Test
 }
 
 #[test]
-fn a_package_that_is_not_here_is_refused_with_the_call_of_setup_that_brings_it() -> Tested {
-    for (model, kind, flag) in
-        [(TinyModel::Qwen3, Purpose::Embedding, "--model"), (TinyModel::Ranker, Purpose::Ranking, "--ranker")]
+fn a_package_that_is_not_here_is_refused_with_how_setup_brings_it() -> Tested {
+    for (model, kind, section) in
+        [(TinyModel::Qwen3, Purpose::Embedding, "model"), (TinyModel::Ranker, Purpose::Ranking, "ranker")]
     {
         let counter = Counter::holding(model, kind)?;
         let said = format!(
-            "`tiny-offered` is not here, and only `sift setup` downloads: `sift setup {flag} tiny-offered --accept \
-             MIT` brings its 0.1 GB and accepts its licence, MIT"
+            "`tiny-offered` is not here, and only `sift setup` downloads: it brings the 0.1 GB where the settings name \
+             no other `package` under `[{section}]`"
         );
         assert_eq!(chosen(&counter, named(kind, None)), Err(Fault::Refused(said)));
         assert_eq!((counter.home.read()?, counter.depot.asked()), (Config::default(), Vec::new()));

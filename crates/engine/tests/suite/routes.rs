@@ -14,7 +14,7 @@ use sift_engine::model::{Anew, ModelSlot, Start, Stationed};
 use sift_engine::reply::{ModelStatus, Models, Reply};
 use sift_engine::starter::threaded;
 use sift_model::libraries::ModelRoute;
-use sift_model::supplied::folders;
+use sift_model::supplied::{folders, supplied as listed};
 use sift_testkit::clock::Still;
 use sift_testkit::lingering::{Leaving, Lingering};
 
@@ -110,6 +110,25 @@ fn a_model_that_runs_on_the_route_it_is_set_to_has_nothing_to_tell() -> Tested {
     let synced = sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(synced.first().map(|one| (one.encoded, one.note.clone())), Some((2, None)));
     assert_eq!(answered(&engine, &searching(&["amber"], &[], 1000))?.partial, None);
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn the_runtime_that_setup_brought_runs_a_model_where_the_settings_name_none() -> Tested {
+    let rig = set(ModelRoute::Cpu)?;
+    rig.configure(|config| config.runtime = None)?;
+    let table = listed(ModelRoute::Cpu).ok_or("a table for the processor")?;
+    let main = table.needed("").iter().map(|needed| needed.library.name).find(|name| !name.contains('/'));
+    let name = folders(ModelRoute::Cpu).into_iter().next().ok_or("a folder for the processor")?;
+    let (folder, main) = (rig.home.folder.join(RUNTIMES).join(name), main.ok_or("the runtime's own library")?);
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join(main), b"no library")?;
+    let engine = started(&rig)?;
+    let ModelStatus::Failed(why) = loaded(&engine)? else { return Err("a failure".into()) };
+    assert!(why.contains(&folder.join(main).display().to_string()), "{why}");
+    fs::copy(sift_testkit::runtime::library().ok_or("a runtime")?, folder.join(main))?;
+    assert_eq!(loaded(&engine)?, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     abandoned(engine);
     Ok(())
 }

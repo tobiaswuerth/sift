@@ -11,7 +11,6 @@ pub mod tokens;
 pub mod package;
 pub mod offered;
 pub mod provided;
-pub mod terms;
 pub mod gpu;
 pub mod libraries;
 mod windows_libraries;

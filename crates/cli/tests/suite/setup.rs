@@ -4,16 +4,21 @@ use std::process::Output;
 
 use serde_json::{Value, json};
 
-use crate::rig::{Sandbox, Tested, at, hits, json as shown, refused, sandbox, sift, text};
+use crate::meaning::modelled;
+use crate::rig::{Sandbox, Tested, at, refused, sandbox, sift, text};
 
 pub(crate) fn lines(output: &Output) -> Result<Vec<Value>, serde_json::Error> {
     String::from_utf8_lossy(&output.stdout).lines().map(serde_json::from_str).collect()
 }
 
-pub(crate) fn set_up(kit: &Sandbox, more: &[&str]) -> Result<Output, std::io::Error> {
-    let notes = format!("notes={}", text(&kit.notes));
-    let words = ["setup", "--collection", &notes, "--route", "cpu", "--model", "none", "--ranker", "none"];
-    sift(&kit.home, &[&words, more].concat())
+pub(crate) fn worded(kit: &Sandbox) -> Result<(), std::io::Error> {
+    fs::create_dir_all(&kit.home)?;
+    let own = kit.root.join("onnxruntime.dll");
+    let settings = format!(
+        "[runtime]\nlibrary = '{}'\n\n[model]\npackage = \"none\"\n\n[ranker]\npackage = \"none\"\n",
+        text(&own)
+    );
+    fs::write(kit.home.join("sift.toml"), settings)
 }
 
 fn settings(home: &Path) -> Result<String, std::io::Error> {
@@ -21,151 +26,105 @@ fn settings(home: &Path) -> Result<String, std::io::Error> {
 }
 
 #[test]
-fn a_new_home_without_a_terminal_is_refused_with_every_flag_that_is_missing_and_nothing_is_made() -> Tested {
+fn a_new_home_without_a_terminal_is_refused_with_the_flags_that_answer_and_nothing_is_made() -> Tested {
     let kit = sandbox()?;
-    let all = "sift: nobody is here to ask, and nothing was changed: give --collection NAME=FOLDER, --model PACKAGE, \
-               --ranker PACKAGE (each may be `none`), or --defaults";
-    assert_eq!(refused(&sift(&kit.home, &["setup", "--route", "cpu"])?), (Some(1), all.to_owned()));
-    let some = "sift: nobody is here to ask, and nothing was changed: give --ranker PACKAGE (each may be `none`), or \
-                --defaults";
-    let given = sift(&kit.home, &["setup", "--route", "cpu", "--collection", "none", "--model", "none"])?;
-    assert_eq!(refused(&given), (Some(1), some.to_owned()));
+    let said = "sift: nobody is here to ask, and nothing was changed: say what runs the models with --device gpu or \
+                --device cpu, or take what fits this machine with --defaults";
+    assert_eq!(refused(&sift(&kit.home, &["setup"])?), (Some(1), said.to_owned()));
     assert!(!kit.home.exists());
     Ok(())
 }
 
 #[test]
-fn a_second_run_says_what_is_there_and_changes_nothing() -> Tested {
+fn a_home_of_words_alone_is_set_up_without_a_download_and_a_second_run_changes_nothing() -> Tested {
     let kit = sandbox()?;
-    set_up(&kit, &[])?;
+    worded(&kit)?;
+    let home = text(&kit.home);
+    let next = format!("sift --home \"{home}\" add NAME FOLDER");
+    let told = |state: &str| {
+        [
+            json!({"step": "home", "folder": home, "state": "kept"}),
+            json!({"step": "route", "route": "cpu", "state": state}),
+            json!({"step": "model", "package": null, "state": "kept"}),
+            json!({"step": "ranker", "package": null, "state": "kept"}),
+            json!({"step": "ready", "ready": true, "missing": [], "next": next}),
+        ]
+    };
+    let first = sift(&kit.home, &["setup", "--device", "cpu"])?;
+    assert_eq!((lines(&first)?, first.status.code()), (told("set").to_vec(), Some(0)));
     let before = settings(&kit.home)?;
-    let source = text(&kit.notes);
-    let told = [
-        json!({"step": "collection", "name": "notes", "source": source, "state": "kept"}),
-        json!({"step": "route", "route": "cpu", "state": "kept"}),
-        json!({"step": "model", "package": null, "state": "kept"}),
-        json!({"step": "ranker", "package": null, "state": "kept"}),
-        json!({"step": "ready", "ready": true, "missing": [], "next": null}),
-    ];
-    for again in [sift(&kit.home, &["setup"])?, set_up(&kit, &[])?, sift(&kit.home, &["setup", "--defaults"])?] {
-        assert_eq!((lines(&again)?, again.status.code()), (told.to_vec(), Some(0)));
+    for words in [["setup"].as_slice(), &["setup", "--device", "cpu"], &["setup", "--defaults"], &["setup", "--check"]]
+    {
+        let again = sift(&kit.home, words)?;
+        assert_eq!((lines(&again)?, again.status.code()), (told("kept").to_vec(), Some(0)), "{words:?}");
     }
     assert_eq!(settings(&kit.home)?, before);
     Ok(())
 }
 
 #[test]
-fn one_changed_answer_changes_only_that() -> Tested {
+fn a_check_of_a_new_home_names_what_every_machine_needs_and_makes_nothing() -> Tested {
     let kit = sandbox()?;
-    set_up(&kit, &[])?;
-    let more = kit.root.join("more");
-    fs::create_dir(&more)?;
-    fs::write(more.join("tide.md"), "obsidian\n")?;
-    let output = sift(&kit.home, &["setup", "--collection", &format!("more={}", text(&more))])?;
-    let states: Vec<Value> =
-        lines(&output)?.iter().map(|line| json!([at(line, "/step"), at(line, "/state")])).collect();
-    let told = [
-        json!(["collection", "kept"]),
-        json!(["collection", "added"]),
-        json!(["route", "kept"]),
-        json!(["model", "kept"]),
-        json!(["ranker", "kept"]),
-        json!(["sync", "done"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!((states, output.status.code()), (told.to_vec(), Some(0)));
-    assert_eq!(hits(&shown(&sift(&kit.home, &["search", "obsidian"])?)?), ["more/tide.md:1-1"]);
-    assert!(settings(&kit.home)?.contains("device = \"cpu\""));
-    Ok(())
-}
-
-#[test]
-fn a_package_that_is_not_here_is_refused_until_its_licence_is_accepted() -> Tested {
-    let kit = sandbox()?;
-    set_up(&kit, &[])?;
-    let before = settings(&kit.home)?;
-    let said = "sift: nobody is here to ask, and nothing was changed: to download `voyage-4-nano` the licence must be \
-                accepted: give --accept Apache-2.0";
-    assert_eq!(refused(&sift(&kit.home, &["setup", "--model", "voyage-4-nano"])?), (Some(1), said.to_owned()));
-    let other = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--accept", "GPL-3.0"])?;
-    let unknown = "sift: nothing that sift downloads has the licence `GPL-3.0`: give one of Apache-2.0, ";
-    let (code, told) = refused(&other);
-    assert!(code == Some(1) && told.starts_with(unknown), "{told}");
-    let both = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--ranker", "multilingual-reranker-base"])?;
-    let names = said.replace("`voyage-4-nano`", "`voyage-4-nano`, `multilingual-reranker-base`");
-    assert_eq!(refused(&both), (Some(1), names));
-    assert_eq!(settings(&kit.home)?, before);
-    Ok(())
-}
-
-#[test]
-fn the_defaults_accept_no_licence_set_up_the_rest_and_name_the_call_that_finishes() -> Tested {
-    let kit = sandbox()?;
-    let notes = format!("notes={}", text(&kit.notes));
-    let output = sift(&kit.home, &["setup", "--defaults", "--route", "cpu", "--collection", &notes])?;
+    let output = sift(&kit.home, &["setup", "--device", "cpu", "--check"])?;
     let told = lines(&output)?;
-    let states: Vec<Value> = told.iter().map(|line| json!([at(line, "/step"), at(line, "/state")])).collect();
-    let wanted = [
-        json!(["collection", "added"]),
-        json!(["route", "set"]),
-        json!(["download", "declined"]),
-        json!(["model", "kept"]),
-        json!(["download", "declined"]),
-        json!(["ranker", "kept"]),
-        json!(["sync", "done"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!((states, output.status.code()), (wanted.to_vec(), Some(1)));
-    let next = format!(
-        "sift --home \"{}\" setup --model voyage-4-nano --ranker multilingual-reranker-base --accept Apache-2.0",
-        text(&kit.home)
-    );
-    let last = json!({
-        "step": "ready", "ready": false, "missing": ["voyage-4-nano", "multilingual-reranker-base"], "next": next
-    });
-    assert_eq!(told.last(), Some(&last));
-    assert_eq!(hits(&shown(&sift(&kit.home, &["search", "basalt"])?)?), ["notes/harbor.md:1-3"]);
-    Ok(())
-}
-
-#[test]
-fn a_check_shows_the_plan_and_changes_nothing() -> Tested {
-    let kit = sandbox()?;
-    let output = set_up(&kit, &["--check"])?;
-    let states: Vec<Value> = lines(&output)?.iter().map(|line| at(line, "/state")).collect();
-    let wanted = [json!("wanted"), json!("wanted"), json!("wanted"), json!("wanted"), json!("wanted"), json!(null)];
-    assert_eq!((states, output.status.code()), (wanted.to_vec(), Some(1)));
+    let missing = json!(["ONNX Runtime", "voyage-4-nano", "multilingual-reranker-base"]);
+    let last = json!({"step": "ready", "ready": false, "missing": missing, "next": null});
+    assert_eq!((told.last(), output.status.code()), (Some(&last), Some(1)));
     assert!(!kit.home.exists());
-    set_up(&kit, &[])?;
-    let after = sift(&kit.home, &["setup", "--check"])?;
-    assert_eq!((at(&json!(lines(&after)?), "/4/ready"), after.status.code()), (json!(true), Some(0)));
     Ok(())
 }
 
 #[test]
-fn an_answer_that_cannot_hold_is_refused_before_anything_changes() -> Tested {
+fn a_check_with_the_defaults_asks_this_machine_for_its_gpu_and_makes_nothing() -> Tested {
     let kit = sandbox()?;
-    set_up(&kit, &[])?;
-    let before = settings(&kit.home)?;
-    let other = kit.root.join("other");
-    fs::create_dir(&other)?;
-    let (twice, gone) = (format!("notes={}", text(&other)), format!("more={}", text(&kit.root.join("gone"))));
-    let refusals = [
-        (
-            vec!["--collection", &twice],
-            "the collection `notes` holds another folder: point it there with `sift move".to_owned(),
-        ),
-        (vec!["--collection", &gone], format!("{} is missing", kit.root.join("gone").display())),
-        (vec!["--collection", "Notes=here"], "`Notes` cannot name a collection".to_owned()),
-        (vec!["--collection", "notes"], "`notes` names no folder: write NAME=FOLDER, or none".to_owned()),
-        (vec!["--route", "fast"], "`fast` is no route: give tensorrt, rtx or cpu".to_owned()),
-        (vec!["--model", "no-such-package"], "sift provides no embedding package named `no-such-package`".to_owned()),
+    let output = sift(&kit.home, &["setup", "--defaults", "--check"])?;
+    let last = lines(&output)?.pop().ok_or("a last line")?;
+    assert_eq!((at(&last, "/missing/0"), output.status.code()), (json!("ONNX Runtime"), Some(1)));
+    assert!(!kit.home.exists());
+    Ok(())
+}
+
+#[test]
+fn a_machine_that_trusts_no_server_is_told_so_for_each_thing_to_fetch_and_no_test_can_download() -> Tested {
+    let kit = sandbox()?;
+    let output = sift(&kit.home, &["setup", "--device", "cpu"])?;
+    let told = lines(&output)?;
+    let failed = told.iter().filter(|line| at(line, "/state") == json!("failed"));
+    let whys: Vec<Value> = failed.map(|line| at(line, "/why")).collect();
+    assert_eq!((whys.len(), output.status.code()), (3, Some(1)), "{told:?}");
+    let advised = |why: &Value| why.as_str().is_some_and(|why| why.contains("give this machine trusted certificates"));
+    assert!(whys.iter().all(advised), "{whys:?}");
+    assert!(!kit.home.join("packages").exists() && !kit.home.join("runtimes").exists());
+    Ok(())
+}
+
+#[test]
+fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
+    let (kit, model) = modelled()?;
+    sift(&kit.home, &["model", &model])?;
+    fs::write(kit.home.join("sift.toml"), format!("{}\n[ranker]\npackage = \"none\"\n", settings(&kit.home)?))?;
+    let output = sift(&kit.home, &["setup", "--device", "cpu"])?;
+    let next = format!("sift --home \"{}\" sync", text(&kit.home));
+    let told = [
+        json!({"step": "home", "folder": text(&kit.home), "state": "kept"}),
+        json!({"step": "route", "route": "cpu", "state": "set"}),
+        json!({"step": "model", "package": model, "state": "kept"}),
+        json!({"step": "ranker", "package": null, "state": "kept"}),
+        json!({"step": "start", "package": model, "device": "cpu", "state": "done"}),
+        json!({"step": "ready", "ready": true, "missing": [], "next": next}),
     ];
-    for (flags, reason) in refusals {
-        let (code, said) = refused(&sift(&kit.home, &[&["setup"], flags.as_slice()].concat())?);
-        assert_eq!(code, Some(1), "{said}");
-        assert!(said.starts_with(&format!("sift: {reason}")), "{said}");
+    assert_eq!((lines(&output)?, output.status.code()), (told.to_vec(), Some(0)));
+    Ok(())
+}
+
+#[test]
+fn a_flag_that_setup_no_longer_has_is_refused() -> Tested {
+    let kit = sandbox()?;
+    for flag in ["--collection", "--route", "--model", "--ranker", "--accept", "--show-licence"] {
+        let (code, said) = refused(&sift(&kit.home, &["setup", flag, "any"])?);
+        assert_eq!(code, Some(2), "{said}");
+        assert!(said.starts_with(&format!("error: unexpected argument '{flag}' found")), "{said}");
     }
-    assert_eq!(settings(&kit.home)?, before);
+    assert!(!kit.home.exists());
     Ok(())
 }

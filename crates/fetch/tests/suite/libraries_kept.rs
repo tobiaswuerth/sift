@@ -1,27 +1,24 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
+use std::sync::atomic::AtomicBool;
 
-use sift_core::time::{Clock, Deadline, Moment};
+use sift_core::time::Deadline;
 use sift_fetch::fetch::STAGING;
 use sift_fetch::libraries::{RouteLibraries, sweep};
-use sift_fetch::named::{Bringing, licence, shelved};
+use sift_fetch::named::{Bringing, shelved};
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Download, Transport, Unreached};
-use sift_fetch::unfetched::{Marred, Unfetched};
-use sift_model::libraries::{ModelRoute, folder};
+use sift_fetch::unfetched::Unfetched;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Trust;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::checking::Veiled;
-use crate::supply::{ENGINE, LICENCE, Manner, Supplied, Wheelhouse, listed_under, supplied};
+use crate::supply::{ENGINE, LICENCE, Supplied, Wheelhouse, listed_under, supplied};
 use crate::support::{CHECKING, PATIENCE, Tried};
-
-const TEXT: &str = "You may use the engine.";
 
 struct Line {
     house: Arc<Wheelhouse>,
@@ -33,38 +30,12 @@ impl Transport for Line {
     }
 }
 
-struct Probing<'a> {
-    inner: &'a dyn Clock,
-    placed: PathBuf,
-    lock: PathBuf,
-    held: AtomicU32,
-    free: AtomicU32,
-}
-
-impl Clock for Probing<'_> {
-    fn now(&self) -> Moment {
-        if self.placed.exists() {
-            let count = if Lock::file(&self.lock).is_ok() { &self.free } else { &self.held };
-            count.fetch_add(1, Ordering::SeqCst);
-        }
-        self.inner.now()
-    }
-
-    fn rest(&self, span: Duration) {
-        self.inner.rest(span);
-    }
-}
-
 fn through<T>(supplied: &Supplied, act: impl FnOnce(&Bringing<'_>) -> T) -> T {
-    through_by(supplied, supplied.clock.as_ref(), act)
-}
-
-fn through_by<T>(supplied: &Supplied, clock: &dyn Clock, act: impl FnOnce(&Bringing<'_>) -> T) -> T {
     let dial =
         || -> Result<Box<dyn Transport>, Unfetched> { Ok(Box::new(Line { house: Arc::clone(&supplied.house) })) };
     act(&Bringing {
         files: &supplied.files,
-        clock,
+        clock: supplied.clock.as_ref(),
         shelf: &supplied.runtimes(),
         dial: &dial,
         patience: PATIENCE,
@@ -96,45 +67,6 @@ fn a_routes_libraries_lie_here_by_their_names_and_lengths_and_on_request_by_thei
     assert_eq!([lies(&supplied, Trust::Name)?, lies(&supplied, Trust::Contents)?], [true, false]);
     fs::write(place.join(ENGINE), b"short")?;
     assert!(!lies(&supplied, Trust::Name)?);
-    Ok(())
-}
-
-#[test]
-fn one_licence_is_read_from_its_archive_alone_and_leaves_nothing_behind() -> Tried<()> {
-    let supplied = supplied()?;
-    let text = *supplied.needed.iter().find(|needed| needed.library.name == LICENCE).ok_or("a licence")?;
-    let read = || through(&supplied, |bringing| licence(bringing, ModelRoute::Rtx, text, &mut Silent));
-    assert_eq!((read()?, supplied.house.asked()), (TEXT.to_owned(), vec![supplied.span(LICENCE, 0)?]));
-    assert_eq!(supplied.placed()?, Vec::<String>::new());
-    supplied.house.turn(Manner::CutAfter(3));
-    assert!(matches!(read(), Err(Unfetched::Marred { how: Marred::Cut { held: 3, .. }, .. })));
-    Ok(())
-}
-
-#[test]
-fn a_licence_that_another_setup_reads_is_neither_read_nor_erased_meanwhile() -> Tried<()> {
-    let supplied = supplied()?;
-    let text = *supplied.needed.iter().find(|needed| needed.library.name == LICENCE).ok_or("a licence")?;
-    let alone = [text];
-    let name = folder(ModelRoute::Rtx, &alone);
-    let lock = supplied.runtimes().join(STAGING).join(format!("{name}.lock"));
-    through(&supplied, |bringing| shelved(bringing, &RouteLibraries::new(ModelRoute::Rtx, &alone), &mut Silent))?;
-    let lies = [format!("{name}/{LICENCE}")];
-    let held = Lock::file(&lock)?;
-    let read = || through(&supplied, |bringing| licence(bringing, ModelRoute::Rtx, text, &mut Silent));
-    assert_eq!((read(), supplied.placed()?), (Err(Unfetched::Busy { label: "rtx".to_owned() }), lies.to_vec()));
-    drop(held);
-    assert_eq!((read()?, supplied.placed()?), (TEXT.to_owned(), Vec::new()));
-    let probing = Probing {
-        inner: supplied.clock.as_ref(),
-        placed: supplied.runtimes().join(&name),
-        lock,
-        held: AtomicU32::new(0),
-        free: AtomicU32::new(0),
-    };
-    let told = through_by(&supplied, &probing, |bringing| licence(bringing, ModelRoute::Rtx, text, &mut Silent))?;
-    assert_eq!((told.as_str(), probing.free.into_inner()), (TEXT, 0));
-    assert_ne!(probing.held.into_inner(), 0);
     Ok(())
 }
 

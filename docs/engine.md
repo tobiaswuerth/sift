@@ -100,7 +100,7 @@ and lists the package's hash and every file with its size. The chosen models' li
 4. `sift-model entry --package FOLDER --name NAME` prints the entry for the table of provided models
    (`crates/model/src/provided.rs`); the repository, its commit and the licence are filled in by hand. A test holds
    the package's hash against the hashes of the entry's files.
-5. On a fresh home, on Windows and on Linux, `sift setup` brings it by its name; a small sync and a
+5. On a fresh home, on Windows and on Linux, `sift setup` brings it; a small sync and a
    search by meaning answer. No test does this, as tests use no network.
 
 **How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with

@@ -1,11 +1,12 @@
 use std::fs;
 use std::path::Path;
+use std::process::Output;
 
 use serde_json::json;
 
 use crate::pdf::pdf;
 use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
-use crate::setup::{lines, set_up};
+use crate::setup::{lines, worded};
 
 pub(crate) const ONE_DOT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\
 \0\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\xff\0\0\0";
@@ -200,19 +201,19 @@ fn a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one() -> 
 }
 
 #[test]
-fn a_new_home_is_set_up_by_flags_alone_and_answers_a_search() -> Tested {
+fn a_home_is_set_up_given_a_first_folder_and_answers_a_search_by_the_calls_that_setup_names() -> Tested {
     let kit = sandbox()?;
-    let output = set_up(&kit, &[])?;
-    let source = text(&kit.notes);
-    let told = [
-        json!({"step": "collection", "name": "notes", "source": source, "state": "added"}),
-        json!({"step": "route", "route": "cpu", "state": "set"}),
-        json!({"step": "model", "package": null, "state": "set"}),
-        json!({"step": "ranker", "package": null, "state": "set"}),
-        json!({"step": "sync", "collections": ["notes"], "added": 2, "failures": 0, "state": "done"}),
-        json!({"step": "ready", "ready": true, "missing": [], "next": null}),
-    ];
-    assert_eq!((lines(&output)?, output.status.code()), (told.to_vec(), Some(0)));
+    worded(&kit)?;
+    let next =
+        |output: &Output| Ok::<_, Box<dyn std::error::Error>>(lines(output)?.pop().map(|last| at(&last, "/next")));
+    let first = sift(&kit.home, &["setup", "--device", "cpu"])?;
+    let begin = led(&kit.home);
+    assert_eq!(next(&first)?, Some(json!(format!("{begin} add NAME FOLDER"))));
+    json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
+    let second = sift(&kit.home, &["setup"])?;
+    assert_eq!((next(&second)?, second.status.code()), (Some(json!(format!("{begin} sync"))), Some(0)));
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(next(&sift(&kit.home, &["setup"])?)?, Some(json!(null)));
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "basalt"])?)?), ["notes/harbor.md:1-3"]);
     Ok(())
 }

@@ -9,7 +9,6 @@ use crate::fault::Fault;
 use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
 pub(crate) const COLLECTIONS: &str = "collections";
-pub(crate) const LICENCES: &str = "licences";
 pub(crate) const ORIGIN_KEYS: [&str; 5] = ["folder", "remote", "token", "collection", "certificate"];
 pub(crate) const DIMENSIONS: &str = "dimensions";
 const MOST_KEPT: u32 = 65_535;
@@ -187,19 +186,6 @@ fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
     }
 }
 
-fn licences(config: &mut Config, table: Table) -> Result<(), Fault> {
-    for (name, value) in table {
-        let mark = value.as_str().filter(|mark| !mark.is_empty()).ok_or_else(|| {
-            refused(
-                &format!("{LICENCES}.{name}"),
-                "must be the mark in quotes that `sift setup` wrote, or be taken out",
-            )
-        })?;
-        config.licences.insert(name, mark.to_owned());
-    }
-    Ok(())
-}
-
 fn check_door(config: &Config) -> Result<(), Fault> {
     let alone = |held: &str, lacking: &str| {
         let reason =
@@ -224,8 +210,6 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
         };
         if name == COLLECTIONS {
             collections(&mut config, table)?;
-        } else if name == LICENCES {
-            licences(&mut config, table)?;
         } else {
             section(&mut config, &name, table)?;
         }

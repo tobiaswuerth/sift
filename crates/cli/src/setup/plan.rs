@@ -1,64 +1,80 @@
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use sift_engine::config::{Config, ModelChoice, Origin, check_name};
+use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::fault::Fault;
-use sift_engine::home::{CONFIG, Home, stored_source};
+use sift_engine::home::{Home, stored_source};
 use sift_model::formula::Purpose;
+use sift_model::gpu::gigabytes;
 use sift_model::libraries::Libraries;
 use sift_model::offered::Provided;
 use sift_sync::folder::Folder;
 
-use crate::models::{choice, fitting, flag, held};
+use crate::arguments::Hardware;
+use crate::models::{choice, fitting, held, section};
 use crate::named::{Packages, Parcel, Whereabouts, place};
-use crate::settle::{kept, local};
-use crate::setup::answers::{Answers, NamedFolder, Pick};
-use crate::setup::consents::Downloads;
-use crate::setup::directions::{Course, Directions, GpuProbe};
+use crate::setup::directions::{Course, Directions, GpuProbe, Supplies};
+use crate::setup::dwelling::free;
 
 pub(crate) struct Findings<'a> {
     pub(crate) packages: Packages<'a>,
     pub(crate) config: Config,
-    pub(crate) fresh: bool,
     pub(crate) directions: Directions<'a>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Provision<'a> {
     Kept(Option<PathBuf>),
-    Open(&'a Provided),
-    Cleared,
-    Folder(PathBuf),
     Unfit { folder: PathBuf, why: String },
     Offered(Parcel<'a>),
 }
 
 pub(crate) struct Agenda<'a> {
-    pub(crate) folders: Vec<NamedFolder>,
+    pub(crate) runtime: Option<Supplies<'a>>,
     pub(crate) course: Course<'a>,
     pub(crate) model: Provision<'a>,
     pub(crate) ranker: Provision<'a>,
 }
 
-pub(crate) fn unsynced(home: &Home, config: &Config) -> Vec<String> {
-    let folders = config.collections.iter().filter(|(_, origin)| matches!(origin, Origin::Folder(_)));
-    let names = folders.map(|(name, _)| name);
-    names.filter(|name| !matches!(stored_source(home, name), Ok(Some(_)))).cloned().collect()
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Demand {
+    pub(crate) bytes: u64,
+    pub(crate) disk: u64,
+}
+
+impl Demand {
+    const fn and(self, other: Self) -> Self {
+        Self { bytes: self.bytes.saturating_add(other.bytes), disk: self.disk.saturating_add(other.disk) }
+    }
+}
+
+impl Display for Demand {
+    fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        if *self == Self::default() {
+            return out.write_str("nothing to download");
+        }
+        write!(out, "{} to download, {} on the disk", gigabytes(self.bytes), gigabytes(self.disk))
+    }
+}
+
+pub(crate) fn unsynced(home: &Home, config: &Config) -> bool {
+    let mut folders = config.collections.iter().filter(|(_, origin)| matches!(origin, Origin::Folder(_)));
+    folders.any(|(name, _)| !matches!(stored_source(home, name), Ok(Some(_))))
 }
 
 fn unfit(folder: PathBuf, kind: Purpose, fault: &Fault) -> Provision<'static> {
-    let flag = flag(kind);
-    Provision::Unfit { folder, why: format!("{fault}: give another with {flag}, or {flag} none") }
+    let section = section(kind);
+    let why = format!("{fault}: set another with `sift {section} FOLDER`, or take `package` out of `[{section}]`");
+    Provision::Unfit { folder, why }
 }
 
 impl<'a> Findings<'a> {
     pub(crate) fn begin(packages: Packages<'a>, tables: &'a [Libraries], probe: GpuProbe<'a>) -> Result<Self, Fault> {
         let config = packages.home.read()?;
-        let fresh = packages.home.get(CONFIG)?.is_none();
         let Packages { home, trust, .. } = packages;
         let directions = Directions { home, tables, probe, trust, set: config.route, found: OnceCell::new() };
-        Ok(Self { packages, config, fresh, directions })
+        Ok(Self { packages, config, directions })
     }
 
     pub(crate) fn shown(&self, folder: &Path) -> String {
@@ -66,91 +82,79 @@ impl<'a> Findings<'a> {
         entry.map_or_else(|| folder.to_string_lossy().into_owned(), |entry| entry.name.to_owned())
     }
 
-    pub(crate) fn lacking(&self, wanted: NamedFolder) -> Result<Option<NamedFolder>, Fault> {
-        let NamedFolder { name, folder } = wanted;
-        check_name(&name)?;
-        let folder = local(self.packages.home, folder)?;
-        Ok(if kept(&self.config, &name, &folder)? { None } else { Some(NamedFolder { name, folder }) })
-    }
-
-    pub(crate) fn owed(&self, kind: Purpose) -> Option<&'a Provided> {
-        let open = *choice(&self.config, kind) == ModelChoice::Open;
-        self.packages.entries.iter().find(|entry| open && entry.kind == kind)
-    }
-
-    pub(crate) fn usual(&self, accepted: &BTreeSet<String>) -> Result<Answers, Fault> {
-        let owed = |kind| self.owed(kind).map(|entry| Pick::Package(PathBuf::from(entry.name)));
-        Ok(Answers {
-            collections: Some(Vec::new()),
-            route: self.directions.usual(accepted)?,
-            model: owed(Purpose::Embedding),
-            ranker: owed(Purpose::Ranking),
-        })
-    }
-
-    pub(crate) fn provision(&self, pick: Option<Pick>, kind: Purpose) -> Result<Provision<'a>, Fault> {
-        match (pick, choice(&self.config, kind)) {
-            (Some(Pick::Package(written)), _) => self.provided(self.packages.whereabouts(&written, kind)?, kind),
-            (Some(Pick::Nothing), ModelChoice::Open | ModelChoice::Package(_)) => Ok(Provision::Cleared),
-            (None, ModelChoice::Package(folder)) => match self.packages.held(folder)? {
-                Whereabouts::Folder(folder) => {
-                    Ok(self.own(folder.clone(), kind).unwrap_or_else(|fault| unfit(folder, kind, &fault)))
-                }
-                offered @ Whereabouts::Offered(_) => self.provided(offered, kind),
+    fn provision(&self, kind: Purpose) -> Result<Provision<'a>, Fault> {
+        let found = match choice(&self.config, kind) {
+            ModelChoice::Without => return Ok(Provision::Kept(None)),
+            ModelChoice::Open => match self.packages.entries.iter().find(|entry| entry.kind == kind) {
+                None => return Ok(Provision::Kept(None)),
+                Some(entry) => self.packages.offered(entry)?,
             },
-            (None, ModelChoice::Open) => Ok(self.owed(kind).map_or(Provision::Kept(None), Provision::Open)),
-            (Some(Pick::Nothing) | None, ModelChoice::Without) => Ok(Provision::Kept(None)),
-        }
-    }
-
-    fn provided(&self, found: Whereabouts<'a>, kind: Purpose) -> Result<Provision<'a>, Fault> {
-        match found {
-            Whereabouts::Folder(folder) => self.own(folder, kind),
-            Whereabouts::Offered(offered) if offered.here && self.set(&offered.place, kind) => {
-                Ok(Provision::Kept(Some(offered.place)))
+            ModelChoice::Package(folder) => self.packages.held(folder)?,
+        };
+        Ok(match found {
+            Whereabouts::Folder(folder) => {
+                let fits = fitting(self.packages.home, folder.clone(), kind, self.packages.trust);
+                fits.map_or_else(|fault| unfit(folder.clone(), kind, &fault), |_| Provision::Kept(Some(folder.clone())))
             }
-            Whereabouts::Offered(offered) => Ok(Provision::Offered(offered)),
-        }
+            Whereabouts::Offered(offered) if offered.here && self.set(&offered.place, kind) => {
+                Provision::Kept(Some(offered.place))
+            }
+            Whereabouts::Offered(offered) => Provision::Offered(offered),
+        })
     }
 
     pub(crate) fn set(&self, folder: &Path, kind: Purpose) -> bool {
         held(&self.config, kind).is_some_and(|held| Folder::same(held, folder))
     }
 
-    fn own(&self, folder: PathBuf, kind: Purpose) -> Result<Provision<'a>, Fault> {
-        drop(fitting(self.packages.home, folder.clone(), kind, self.packages.trust)?);
-        Ok(if self.set(&folder, kind) { Provision::Kept(Some(folder)) } else { Provision::Folder(folder) })
-    }
-
-    pub(crate) fn plan(&self, answers: Answers) -> Result<Agenda<'a>, Fault> {
-        let mut folders: Vec<NamedFolder> = Vec::new();
-        for wanted in answers.collections.into_iter().flatten() {
-            if folders.iter().any(|earlier| earlier.name == wanted.name) {
-                return Err(Fault::Refused(format!("the collection `{}` is given twice: name it once", wanted.name)));
-            }
-            folders.extend(self.lacking(wanted)?);
-        }
+    pub(crate) fn plan(&self, device: Hardware) -> Result<Agenda<'a>, Fault> {
+        let elsewhere = self.config.runtime.is_some();
         Ok(Agenda {
-            folders,
-            course: self.directions.course(answers.route)?,
-            model: self.provision(answers.model, Purpose::Embedding)?,
-            ranker: self.provision(answers.ranker, Purpose::Ranking)?,
+            runtime: if elsewhere { None } else { self.directions.runtime()? },
+            course: self.directions.course(device)?,
+            model: self.provision(Purpose::Embedding)?,
+            ranker: self.provision(Purpose::Ranking)?,
         })
     }
 }
 
-impl<'a> Agenda<'a> {
-    pub(crate) fn downloads(&self) -> Downloads<'a> {
-        let supplies = if let Course::Owed(supplies) = &self.course { Some(supplies.clone()) } else { None };
-        let packages = [&self.model, &self.ranker].into_iter().filter_map(|provision| match provision {
-            Provision::Offered(Parcel { entry, here: false, .. }) => Some(*entry),
-            Provision::Offered(_)
-            | Provision::Kept(_)
-            | Provision::Open(_)
-            | Provision::Cleared
-            | Provision::Folder(_)
-            | Provision::Unfit { .. } => None,
-        });
-        Downloads { packages: packages.collect(), supplies }
+impl Agenda<'_> {
+    fn supplies(&self) -> impl Iterator<Item = &Supplies<'_>> {
+        self.runtime.iter().chain(&self.course.supplies).filter(|supplies| !supplies.here)
+    }
+
+    fn packages(&self) -> impl Iterator<Item = &Provided> {
+        [&self.model, &self.ranker].into_iter().filter_map(|provision| {
+            let Provision::Offered(Parcel { entry, here: false, .. }) = provision else { return None };
+            Some(*entry)
+        })
+    }
+
+    pub(crate) fn awaited(&self) -> Vec<String> {
+        let libraries = self.supplies().map(Supplies::named);
+        libraries.chain(self.packages().map(|entry| entry.name.to_owned())).collect()
+    }
+
+    pub(crate) fn demand(&self) -> Demand {
+        let libraries = self.supplies().map(|supplies| Demand { bytes: supplies.bytes(), disk: supplies.disk() });
+        let packages = self.packages().map(|entry| Demand { bytes: entry.length(), disk: entry.length() });
+        libraries.chain(packages).fold(Demand::default(), Demand::and)
+    }
+
+    fn room(&self) -> u64 {
+        let libraries = self.supplies().map(|supplies| supplies.bytes().saturating_add(supplies.disk()));
+        libraries.chain(self.packages().map(Provided::length)).fold(0, u64::saturating_add)
+    }
+
+    pub(crate) fn fits(&self, home: &Home) -> Result<(), Fault> {
+        let needed = self.room();
+        let Some(short) = needed.checked_sub(free(home)?).filter(|short| *short > 0) else { return Ok(()) };
+        Err(Fault::Refused(format!(
+            "nothing was changed: the disk of {} is {} short of the {} that are still to come: make room there, or have \
+             sift keep its data elsewhere with `sift setup --data FOLDER`",
+            home.folder.display(),
+            gigabytes(short),
+            gigabytes(needed)
+        )))
     }
 }
