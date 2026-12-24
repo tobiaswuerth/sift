@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment, spanned};
-use sift_encode::Running;
+use sift_encode::{LOADING, Running};
 use sift_search::answer::Offer;
 
 use crate::access::Granted;
@@ -12,7 +12,8 @@ use crate::reply::ModelStatus;
 use crate::starter::Starter;
 use crate::veil::said;
 
-pub const MODEL_LOADING: Duration = Duration::from_secs(600);
+const HEARING_OF_ITS_END: Duration = Duration::from_mins(2);
+pub const MODEL_LOADING: Duration = LOADING.saturating_add(HEARING_OF_ITS_END);
 
 const STILL_LOADING: &str = "the model is still loading";
 const ANEW: &str = "the model has ended and is started anew by the next call that needs it";

@@ -20,6 +20,7 @@ const HASH_BYTES: usize = 32;
 const BODY_BLOCKS: u8 = 0;
 const BODY_RAW: u8 = 1;
 const BODY_REFUSED: u8 = 2;
+const BODY_UNREAD: u8 = 3;
 const NO_SOURCE: u8 = 0;
 const OWN_SOURCE: u8 = 1;
 
@@ -28,6 +29,7 @@ pub enum Body {
     Blocks(Vec<Piece>),
     Raw(Vec<u8>),
     Refused(String),
+    Unread(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,7 +62,7 @@ pub fn sound(readouts: &[Readout]) -> bool {
         let bodied = match &readout.body {
             Body::Blocks(blocks) => fits(blocks),
             Body::Raw(bytes) => wide(bytes.len()) <= MOST_RAW,
-            Body::Refused(reason) => wide(reason.len()) <= MOST_READ_NAME,
+            Body::Refused(reason) | Body::Unread(reason) => wide(reason.len()) <= MOST_READ_NAME,
         };
         let paged = wide(readout.to_read.len()) <= MOST_VIEWS && rising(readout.to_read.iter().map(|page| page.view));
         named && fielded && bodied && paged
@@ -78,7 +80,7 @@ impl Totals {
     fn takes(&mut self, readout: &Readout) -> bool {
         let pieces = match &readout.body {
             Body::Blocks(blocks) => wide(blocks.len()),
-            Body::Raw(_) | Body::Refused(_) => 0,
+            Body::Raw(_) | Body::Refused(_) | Body::Unread(_) => 0,
         };
         self.pieces = self.pieces.saturating_add(pieces);
         self.pages = self.pages.saturating_add(wide(readout.to_read.len()));
@@ -93,7 +95,7 @@ fn sendable(readouts: &[Readout]) -> bool {
         let body = match &readout.body {
             Body::Blocks(blocks) => weight(blocks),
             Body::Raw(bytes) => wide(bytes.len()),
-            Body::Refused(reason) => wide(reason.len()),
+            Body::Refused(reason) | Body::Unread(reason) => wide(reason.len()),
         };
         let rooms = FIELD_ROOM
             .saturating_mul(wide(readout.fields.len()))
@@ -142,6 +144,10 @@ pub fn write_content(writer: &mut Writer, readout: &Readout) {
             writer.byte(BODY_REFUSED);
             writer.text(reason);
         }
+        Body::Unread(reason) => {
+            writer.byte(BODY_UNREAD);
+            writer.text(reason);
+        }
     }
     let Some(source) = &readout.source else { return writer.byte(NO_SOURCE) };
     writer.byte(OWN_SOURCE);
@@ -165,6 +171,7 @@ fn read_readout(reader: &mut Reader<'_>) -> Result<Readout, Damaged> {
         BODY_BLOCKS => Body::Blocks(read_blocks(reader)?),
         BODY_RAW => Body::Raw(raw(reader)?),
         BODY_REFUSED => Body::Refused(short(reader)?),
+        BODY_UNREAD => Body::Unread(short(reader)?),
         _ => return Err(Damaged),
     };
     let source = read_own(reader)?;

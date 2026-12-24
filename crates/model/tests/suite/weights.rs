@@ -316,3 +316,34 @@ fn a_tensor_without_its_shape_or_offsets_in_the_right_form_is_refused() -> Teste
     assert_refused_for("{\"t\":[]}", &[0], &["`t`", "not a JSON object"])?;
     Ok(())
 }
+
+#[test]
+fn a_header_that_names_a_tensor_or_a_key_of_it_twice_is_refused() -> Tested {
+    let one = "\"dtype\":\"U8\",\"shape\":[1]";
+    let twice = format!("{{\"t\":{{{one},\"data_offsets\":[0,1]}},\"t\":{{{one},\"data_offsets\":[1,2]}}}}");
+    assert_refused_for(&twice, &[0; 2], &["names the same thing twice"])?;
+    let escaped = twice.replacen("\"t\"", "\"\\u0074\"", 1);
+    assert_refused_for(&escaped, &[0; 2], &["names the same thing twice"])?;
+    let torn = format!("{{\"t\":{{{one},\"shape\":[1],\"data_offsets\":[0,1]}}}}");
+    assert_refused_for(&torn, &[0], &["names the same thing twice"])?;
+    let odd = "{\"a\\\":\\\\\":{\"dtype\":\"U8\",\"shape\":[1],\"data_offsets\":[0,1]}}";
+    assert_eq!(read(&Rig::new(), &safetensors(odd, &[0]))?.tensors().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_refused_header_repeats_no_more_than_a_piece_of_its_names() -> Tested {
+    let long = "w".repeat(100_000);
+    let one = "\"dtype\":\"U8\",\"shape\":[1],\"data_offsets\":[0,1]";
+    let headers = [
+        format!("{{\"{long}\":[]}}"),
+        format!("{{\"t\":{{\"{long}\":1}}}}"),
+        format!("{{\"{long}a\":{{{one}}},\"{long}b\":{{{one}}}}}"),
+        format!("{{\"t\":{{\"dtype\":\"{long}\",\"shape\":[1],\"data_offsets\":[0,1]}}}}"),
+    ];
+    for header in headers {
+        let said = refusal(&header, &[0])?.to_string();
+        assert!(said.len() < 800 && said.contains("wwww"), "{said:.700}");
+    }
+    Ok(())
+}

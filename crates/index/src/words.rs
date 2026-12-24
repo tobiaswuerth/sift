@@ -292,8 +292,9 @@ pub struct Terms<'a> {
 impl Terms<'_> {
     pub fn peek(&mut self, io: Io<'_>) -> Result<Option<&Term>, Failure> {
         while self.queue.is_empty() {
-            let Some(number) = self.blocks.next() else { break };
+            let Some(number) = self.blocks.clone().next() else { break };
             self.queue = block(self.words, io, number)?;
+            self.blocks.next();
         }
         Ok(self.queue.front())
     }

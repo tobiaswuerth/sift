@@ -75,7 +75,11 @@ fn random_terms_and_parts_survive_encoding_and_decoding() -> Tested {
         let unread = (0..seeded.below(4)).map(|_| seeded.words(1)).collect();
         let terms = ReadTerms { after: drawn_place(&mut seeded)?, unread };
         assert_eq!(whole(&asked(terms)), Ok(true));
-        let body = if seeded.below(2) == 0 { Body::Raw(seeded.bytes(9)) } else { Body::Refused(seeded.words(3)) };
+        let body = match seeded.below(3) {
+            0 => Body::Raw(seeded.bytes(9)),
+            1 => Body::Refused(seeded.words(3)),
+            _ => Body::Unread(seeded.words(3)),
+        };
         let readout = Readout { name: seeded.words(2), body, ..Readout::of(Vec::new()) };
         let part = Message::Part { id: seeded.draw(), place: drawn_place(&mut seeded)?, readout };
         assert_eq!(Message::decode(&part.encode()), Ok(part));

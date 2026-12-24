@@ -42,7 +42,7 @@ pub(crate) fn sound(result: Tested<Vec<Readout>>) -> bool {
     match result {
         Ok(readouts) => readouts.iter().all(|readout| match &readout.body {
             Body::Blocks(pieces) => fits(pieces),
-            Body::Raw(_) | Body::Refused(_) => true,
+            Body::Raw(_) | Body::Refused(_) | Body::Unread(_) => true,
         }),
         Err(reason) => !reason.to_string().is_empty(),
     }

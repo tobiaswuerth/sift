@@ -270,10 +270,11 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
     let mut told_back = Vec::new();
     while let Some(message) = receive(&mut answers)? {
         told_back.push(match message {
-            Message::Refused { id, reason } | Message::Failed { id, reason } => (id, reason),
+            Message::Refused { id, reason } => (id, reason),
             Message::Readouts { id, readouts } => (id, format!("{} read", readouts.len())),
             Message::Hello { .. }
             | Message::Ready(_)
+            | Message::Failed { .. }
             | Message::Encode { .. }
             | Message::Vectors { .. }
             | Message::Rank { .. }

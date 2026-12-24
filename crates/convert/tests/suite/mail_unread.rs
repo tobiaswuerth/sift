@@ -33,7 +33,7 @@ fn spoiled(text: &str) -> bool {
 fn spoils(readout: &Readout) -> bool {
     let body = match &readout.body {
         Body::Blocks(pieces) => pieces.iter().any(|piece| spoiled(&piece.text)),
-        Body::Raw(_) | Body::Refused(_) => false,
+        Body::Raw(_) | Body::Refused(_) | Body::Unread(_) => false,
     };
     body || spoiled(&readout.name) || readout.fields.iter().any(|field| spoiled(&field.value))
 }

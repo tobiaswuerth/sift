@@ -59,7 +59,7 @@ machine's store of certificates vouches for. A model is a package that `sift-mod
 model; it runs through ONNX Runtime, on the GPU with TensorRT or on the CPU. `sift add NAME FOLDER --dimensions 512`
 makes a collection keep the first 512 dimensions of each vector, for half the vector storage; a collection keeps
 what it was added with. A search's query is answered by the worker before any queued bulk batch. A worker that does
-not answer within ten minutes, or whose link breaks, is ended and started anew at the next call; one that could not
+not answer within eleven minutes, or whose link breaks, is ended and started anew at the next call; one that could not
 be started is tried again after thirty seconds. A listening worker answers several engines, one call after another.
 
 **Remote collections.** `sift door HOST:PORT` opens a network door for the next `sift serve`, answered with the

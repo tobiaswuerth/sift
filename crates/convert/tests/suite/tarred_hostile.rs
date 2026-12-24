@@ -265,7 +265,7 @@ fn bounded(readout: &Readout) -> bool {
         && match &readout.body {
             Body::Blocks(pieces) => fits(pieces),
             Body::Raw(bytes) => bytes.len() <= 64 << 20,
-            Body::Refused(reason) => !reason.is_empty(),
+            Body::Refused(reason) | Body::Unread(reason) => !reason.is_empty(),
         }
 }
 

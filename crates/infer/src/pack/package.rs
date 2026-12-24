@@ -3,20 +3,24 @@ use std::path::{Path, PathBuf};
 use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::time::Deadline;
-use sift_model::formula::{Formula, Names, Pair, Purpose};
+use sift_model::formula::{Formula, MASK_INPUT, Names, Pair, Purpose, TOKEN_INPUT};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_model::published::{Family, Published};
 use sift_model::reference::{Case, Reference};
+use sift_model::tokens::Tokens;
+use sift_model::unfit::Unfit;
 use sift_model::weights::Layout;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::pack::graph::{Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::pack::graph::Built;
+use crate::pack::output::refuse_unused_projection;
 use crate::pack::place::PackingPlace;
 use crate::pack::precision::Precision;
 use crate::pack::weights::WeightWriter;
 use crate::pack::{PackFault, PackedPackage, decoder, encoder, reference};
-use crate::session::{Runtime, bare, verify};
+use crate::session::{Breakdown, Runtime, bare, verify};
 
 const PACK_STAGING: &str = ".staging";
 const UNNAMED: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -32,11 +36,12 @@ const PACK_FILES: [&str; 7] =
 const PACK_COSINE: f64 = 0.999;
 const PACK_MAX_WIDTH: u32 = 1024;
 
-pub(crate) struct PackRequest<'a> {
-    pub(crate) from: &'a Path,
-    pub(crate) to: &'a Path,
-    pub(crate) width: u32,
-    pub(crate) runtime: &'a Runtime,
+#[derive(Clone, Copy)]
+pub struct PackRequest<'a> {
+    pub from: &'a Path,
+    pub to: &'a Path,
+    pub width: u32,
+    pub runtime: &'a Runtime,
 }
 
 struct Making<'a> {
@@ -59,9 +64,15 @@ pub(crate) fn assemble(
     request: &PackRequest<'_>,
 ) -> Result<PackedPackage, PackFault> {
     let published = Published::open(files, request.from, deadline)?;
+    let layout = Layout::read(files, &published.weights(), deadline)?;
+    refuse_unused_projection(&published, &layout)?;
     checked_width(&published, request.width)?;
-    let cpu = drawn(&published, files, deadline, request.width, Precision::Single)?;
-    let gpu = drawn(&published, files, deadline, request.width, Precision::Half)?;
+    let cpu = drawn(&published, layout.clone(), request.width, Precision::Single)?;
+    let tokens = Tokens::load(&published.tokenizer, published.recipe.most_tokens)?;
+    if let Some(unknown) = tokens.token_beyond(cpu.vocabulary) {
+        return Err(Unfit::Tokens(format!("it {unknown}")).into());
+    }
+    let gpu = drawn(&published, layout, request.width, Precision::Half)?;
     let making = Making { files, deadline, published: &published, cpu: &cpu, gpu: &gpu, width: request.width };
     let place = PackingPlace::begin(files, &request.to.join(PACK_STAGING))?;
     let path = place.run(|stage| {
@@ -83,7 +94,7 @@ impl Making<'_> {
         self.files.rename(&folder, &named)?;
         let package = Package::open(self.files, &named, Trust::Contents, self.deadline)?;
         let halved = bare(runtime, &package, PackageDevice::Gpu).and_then(|mut session| verify(&mut session, &package));
-        halved.map_err(PackFault::Unlike)?;
+        halved.map_err(unlike)?;
         runtime.session(&package, ModelRoute::Cpu)?;
         Ok(MadePackage { folder: named, name })
     }
@@ -120,11 +131,34 @@ impl Making<'_> {
     }
 }
 
-fn install(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &Path) -> Result<(), PackFault> {
-    if files.list(target)?.is_empty() && files.rename(&made.folder, target).is_ok() {
-        return Ok(());
+const fn unlike(breakdown: Breakdown) -> PackFault {
+    let answered = matches!(
+        breakdown,
+        Breakdown::Reference { .. } | Breakdown::Score { .. } | Breakdown::Number | Breakdown::Length
+    );
+    if answered { PackFault::Unlike(breakdown) } else { PackFault::Session(breakdown) }
+}
+
+fn uncompared(unfit: Unfit) -> Option<Failure> {
+    let Unfit::Unreadable(failure) = unfit else { return None };
+    if matches!(failure, Failure::Missing(_)) { None } else { Some(failure) }
+}
+
+fn holds(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &Path) -> Result<bool, PackFault> {
+    match Package::identity(files, target, deadline) {
+        Ok(held) => Ok(held == made.name),
+        Err(unfit) => uncompared(unfit).map_or(Ok(false), |failure| Err(failure.into())),
     }
-    if Package::identity(files, target, deadline).is_ok_and(|held| held == made.name) {
+}
+
+fn install(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &Path) -> Result<(), PackFault> {
+    if files.list(target)?.is_empty() {
+        let Err(refused) = files.rename(&made.folder, target) else { return Ok(()) };
+        if matches!(files.length(target), Err(Failure::Missing(_))) {
+            return Err(refused.into());
+        }
+    }
+    if holds(files, deadline, made, target)? {
         return Ok(());
     }
     for file in PACK_FILES {
@@ -133,14 +167,7 @@ fn install(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &P
     Ok(())
 }
 
-fn drawn(
-    published: &Published,
-    files: &dyn Files,
-    deadline: Deadline,
-    width: u32,
-    precision: Precision,
-) -> Result<Built, PackFault> {
-    let layout = Layout::read(files, &published.weights(), deadline)?;
+fn drawn(published: &Published, layout: Layout, width: u32, precision: Precision) -> Result<Built, PackFault> {
     match published.shape.family {
         Family::Qwen3 => decoder::written(published, layout, width, precision),
         Family::ModernBert => encoder::written(published, layout, width, precision),
@@ -165,7 +192,7 @@ fn recipe(published: &Published, width: u32, vocabulary: u32) -> Formula {
         vocabulary,
         query: made.query.clone(),
         passage: made.passage.clone(),
-        inputs: vec![PACK_TOKENS_INPUT.to_owned(), PACK_MASK_INPUT.to_owned()],
+        inputs: vec![TOKEN_INPUT.to_owned(), MASK_INPUT.to_owned()],
         output: String::from(if made.ranks { "scores" } else { "vectors" }),
         files: Names {
             tokenizer: PACK_TOKENIZER.to_owned(),

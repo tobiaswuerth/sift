@@ -28,7 +28,7 @@ const MOST_STOPS: u32 = 8;
 const MISSHAPEN: &str = "was drawn as something that is no picture";
 const LIKE_OTHERS: &str = "is left out, as 8 pages of its file before it stopped the convert worker";
 const UNSETTLED_FILE: &str =
-    "is read anew by every sync, as something in it could not be read: its pages wait until it is";
+    "is not read to its end, or holds something that could not be read: its pages wait for a sync that does";
 
 pub(super) struct Drawing<'a> {
     pub(super) bench: &'a PageBench,
@@ -101,7 +101,7 @@ impl Drawing<'_> {
                     let all = std::mem::take(&mut sheet.pages);
                     self.refuse(sheet, all, &reason);
                 }
-                Drew::Ended(fault) => self.doubt(at_hand, sheet, &fault)?,
+                Drew::Ended(fault) => self.doubt(at_hand, holder, sheet, &fault)?,
             }
         }
         Ok(None)
@@ -186,6 +186,7 @@ impl Drawing<'_> {
     fn doubt(
         &self,
         at_hand: &mut DrawerAtHand<'_>,
+        holder: &PageHolder,
         sheet: &mut PagesLeft,
         fault: &ConvertFault,
     ) -> Result<(), ReadingHalt> {
@@ -193,7 +194,8 @@ impl Drawing<'_> {
         if std::mem::replace(&mut sheet.doubted, first) != first {
             return Ok(());
         }
-        at_hand.prove(self.by.longest)?;
+        let PageHolder { path, within, .. } = holder;
+        at_hand.prove(if within.is_empty() { path } else { within }, self.by.longest)?;
         let doubted = sheet.pages.pop_front().into_iter().collect();
         self.refuse(sheet, doubted, &fault.to_string());
         if sheet.file.stops.fetch_add(1, Ordering::Relaxed).saturating_add(1) >= MOST_STOPS {

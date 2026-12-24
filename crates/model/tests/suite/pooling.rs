@@ -92,7 +92,7 @@ fn pooled_to(body: &str, stated: &str) -> Result<u32, Unfit> {
 
 #[test]
 fn a_pooling_dimension_of_zero_or_none_falls_back_to_the_hidden_size() -> Tested {
-    for (stated, pooled) in [("0", 48), ("-3", 48), ("\"many\"", 48), ("1", 1), ("768", 768), ("2048", 2048)] {
+    for (stated, pooled) in [("0", 48), ("1", 1), ("768", 768), ("2048", 2048)] {
         assert_eq!(pooled_to(QWEN, &format!("\"word_embedding_dimension\": {stated}, "))?, pooled, "{stated}");
     }
     assert_eq!(pooled_to(QWEN, "")?, 48);

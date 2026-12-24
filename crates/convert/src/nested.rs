@@ -157,7 +157,7 @@ impl Nest<'_, '_> {
             match listed.ok_or_else(|| unheld(part)).and_then(|entry| unpacked(&mut package, &entry)) {
                 Ok(bytes) if picture::is_small(&bytes) => {}
                 Ok(bytes) => self.place(&inner, bytes, under.layer),
-                Err(fault) => self.tour.refuse(&inner, &fault),
+                Err(fault) => self.tour.leave_out(&inner, &fault),
             }
             self.tour.return_to(under);
         }
@@ -175,7 +175,7 @@ impl Nest<'_, '_> {
             }
             match unpacked(&mut archive, &entry) {
                 Ok(bytes) => self.place(&inner, bytes, under.layer),
-                Err(fault) => self.tour.refuse(&inner, &fault),
+                Err(fault) => self.tour.leave_out(&inner, &fault),
             }
             self.tour.return_to(under);
         }
@@ -191,7 +191,7 @@ impl Nest<'_, '_> {
             names.push(entry.name);
             match tar.held(entry.size, most)? {
                 Some(bytes) if most > 0 => self.place(&inner, bytes, under.layer),
-                None if most > 0 => self.tour.refuse(&inner, &TOO_LARGE_INSIDE),
+                None if most > 0 => self.tour.leave_out(&inner, &too_large()),
                 _ => continue,
             }
             self.tour.return_to(under);
@@ -210,7 +210,7 @@ impl Nest<'_, '_> {
         if self.enters(&inner) {
             match gzip::whole(stream, MOST_INSIDE)? {
                 Some(bytes) => self.place(&inner, bytes, under.layer),
-                None => self.tour.refuse(&inner, &TOO_LARGE_INSIDE),
+                None => self.tour.leave_out(&inner, &too_large()),
             }
             self.tour.return_to(under);
         }
@@ -236,11 +236,11 @@ impl Nest<'_, '_> {
 
     fn forward(&mut self, inner: &InnerFile, layer: usize, storage: &str, source: &[u8]) {
         if layer >= MOST_ENCLOSING {
-            return self.tour.refuse(inner, &TOO_DEEP);
+            return self.tour.leave_out(inner, &too_deep());
         }
         match msg::parse(source, storage, wanted) {
             Ok(letter) => self.post(&inner.holding(layer), letter, source),
-            Err(fault) => self.tour.refuse(inner, &fault),
+            Err(fault) => self.tour.leave_out(inner, &fault),
         }
     }
 
@@ -256,7 +256,7 @@ impl Nest<'_, '_> {
             Some(ReaderKind::Holder(Holder::Office(office))) => {
                 self.illustrate(office, &inner.holding(layer), input, Some(ContentHash::of(&bytes)))
             }
-            Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => Err(ConvertFault::Refused(TOO_DEEP.to_owned())),
+            Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => Err(too_deep()),
             Some(ReaderKind::Holder(holder)) => self.unfold(holder, &inner.holding(layer), input),
             None => {
                 self.tour.give(inner, bare(&inner.path, Body::Raw(bytes)));
@@ -264,9 +264,17 @@ impl Nest<'_, '_> {
             }
         };
         if let Err(fault) = read {
-            self.tour.refuse(inner, &fault);
+            self.tour.leave_out(inner, &fault);
         }
     }
+}
+
+fn too_large() -> ConvertFault {
+    ConvertFault::Refused(TOO_LARGE_INSIDE.to_owned())
+}
+
+fn too_deep() -> ConvertFault {
+    ConvertFault::Refused(TOO_DEEP.to_owned())
 }
 
 fn unheld(part: &str) -> ConvertFault {
@@ -293,7 +301,7 @@ fn listed(names: &[String]) -> Result<Vec<Piece>, ConvertFault> {
 fn unpacked(archive: &mut Archive<'_>, listed: &ListedEntry) -> Result<Vec<u8>, ConvertFault> {
     let mut entry = archive.held(listed)?;
     if entry.size() > MOST_INSIDE {
-        return Err(ConvertFault::Refused(TOO_LARGE_INSIDE.to_owned()));
+        return Err(too_large());
     }
     let mut bytes = Vec::new();
     let read = entry.read_to_end(&mut bytes);

@@ -7,11 +7,11 @@ use sift_store::files::Files;
 use sift_store::manifest::pages_name;
 use sift_store::records::{PageOutcome, PageRecord, ReadBy};
 use sift_sync::PagesReport;
-use sift_testkit::converter::{nest, pass, stop_on};
+use sift_testkit::converter::{change, nest, pass, stop_on};
 use sift_testkit::drawer::{DrawLot, late};
 use sift_testkit::pages::{PageRows, page_read};
 
-use crate::nested::{Tested, inner, outer};
+use crate::nested::{Tested, inner, outer, refused};
 use crate::paged::{add_layer, assert_pages_add_up, row, scan};
 use crate::reading_rig::{ReadingRig, pages_of, reading_rig, texts_of};
 use crate::unread_healing::give_up;
@@ -92,7 +92,7 @@ fn a_file_that_every_sync_reads_anew_says_so_and_keeps_its_pages_waiting() -> Te
     rig.kit.tree.put("pack.aa", "the bytes of the pack");
     rig.readable("pack.aa", 1)?;
     assert_eq!(rig.kit.sync()?.failures, 1);
-    let why = "is read anew by every sync, as something in it could not be read: its pages wait until it is";
+    let why = "is not read to its end, or holds something that could not be read: its pages wait for a sync that does";
     assert_eq!(rig.read()?, PagesReport { left: Some(format!("`pack.aa` {why}")), ..PagesReport::default() });
     Ok(())
 }
@@ -119,8 +119,8 @@ fn a_page_that_an_earlier_model_refused_is_asked_again_with_the_ones_that_wait()
 }
 
 #[test]
-fn a_file_read_again_only_for_its_pages_keeps_its_documents_whatever_happens() -> Tested {
-    for fault in [late(), ConvertFault::Refused("the reader broke".to_owned())] {
+fn a_file_read_again_only_for_its_pages_keeps_its_documents_when_the_worker_ends_or_is_late() -> Tested {
+    for fault in [late(), ended()] {
         let rig = rig(&[("a.aa", 2)])?;
         rig.read()?;
         stop_on(&rig.converter, "a.aa", fault);
@@ -130,6 +130,96 @@ fn a_file_read_again_only_for_its_pages_keeps_its_documents_whatever_happens() -
         rig.kit.sync()?;
         assert_eq!((rig.kit.found("text")?.len(), row(&rig.kit, "a.aa")?.placed), (1, 2));
     }
+    Ok(())
+}
+
+#[test]
+fn a_file_read_again_for_its_pages_that_a_newer_reader_refuses_is_refused_once() -> Tested {
+    let rig = rig(&[("a.aa", 2)])?;
+    rig.read()?;
+    change(&rig.converter, "aa", 2);
+    stop_on(&rig.converter, "a.aa", ConvertFault::Refused("is no scan".to_owned()));
+    assert_eq!((rig.kit.sync()?.failures, rig.kit.found("cover")?.len()), (1, 0));
+    let calls = rig.converter.calls().len();
+    assert_eq!((rig.kit.sync()?.failures, rig.converter.calls().len()), (1, calls));
+    Ok(())
+}
+
+#[test]
+fn equal_files_read_again_for_their_pages_all_keep_their_documents() -> Tested {
+    let rig = reading_rig(1)?;
+    for name in ["a.aa", "b.aa"] {
+        rig.scanned(name, 2)?;
+        rig.kit.tree.put(name, "the bytes of both");
+    }
+    rig.converter.supporting("aa", "alpha", 1);
+    rig.kit.sync()?;
+    assert_eq!(rig.read()?.read, 2);
+    for name in ["a.aa", "b.aa"] {
+        stop_on(&rig.converter, name, late());
+    }
+    assert_eq!(rig.kit.sync()?.failures, 2);
+    for name in ["a.aa", "b.aa"] {
+        assert_eq!(row(&rig.kit, name)?.read, 2, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_inside_another_that_is_late_when_its_pages_are_placed_keeps_its_document() -> Tested {
+    let rig = reading_rig(1)?;
+    nest(&rig.converter, "pack.aa", vec![outer("a list"), scan(inner("b.aa", "a cover"), 2, &[1, 2])]);
+    rig.kit.tree.put("pack.aa", "the bytes of the pack");
+    rig.readable("pack.aa#b.aa", 2)?;
+    rig.kit.sync()?;
+    rig.read()?;
+    assert_eq!(row(&rig.kit, "pack.aa#b.aa")?.read, 2);
+    stop_on(&rig.converter, "b.aa", late());
+    for _ in 0..2 {
+        assert_eq!((rig.kit.sync()?.failures, rig.kit.found("cover")?.len()), (1, 1));
+    }
+    pass(&rig.converter, "b.aa");
+    assert_eq!(rig.kit.sync()?.failures, 0);
+    assert_eq!(row(&rig.kit, "pack.aa#b.aa")?.placed, 2);
+    Ok(())
+}
+
+#[test]
+fn a_file_inside_another_that_a_newer_reader_refuses_goes_while_one_that_is_late_stays() -> Tested {
+    let rig = reading_rig(1)?;
+    let late_one = || scan(inner("b.aa", "a cover"), 2, &[1, 2]);
+    nest(&rig.converter, "pack.aa", vec![outer("a list"), late_one(), inner("c.aa", "marble")]);
+    rig.kit.tree.put("pack.aa", "the bytes of the pack");
+    rig.readable("pack.aa#b.aa", 2)?;
+    rig.kit.sync()?;
+    rig.read()?;
+    change(&rig.converter, "aa", 2);
+    nest(&rig.converter, "pack.aa", vec![outer("a list"), late_one(), refused("c.aa", "is no letter")]);
+    stop_on(&rig.converter, "b.aa", late());
+    assert_eq!(rig.kit.sync()?.failures, 2);
+    assert_eq!((rig.kit.found("cover")?.len(), rig.kit.found("marble")?.len()), (1, 0));
+    Ok(())
+}
+
+#[test]
+fn a_pdf_is_proven_by_a_pdf_and_a_picture_by_a_picture() -> Tested {
+    let rig = reading_rig(1)?;
+    for (extension, name) in [("pdf", "papers"), ("png", "pictures")] {
+        rig.converter.supporting(extension, name, 1);
+    }
+    for name in ["a.pdf", "b.png"] {
+        rig.scanned(name, 1)?;
+        rig.drawer.page(name, 1, DrawLot::Stops(ended()));
+    }
+    nest(&rig.converter, "pack.aa", vec![outer("a list"), scan(inner("c.pdf", "a cover"), 1, &[1])]);
+    rig.kit.tree.put("pack.aa", "the bytes of the pack");
+    rig.drawer.page("pack.aa#c.pdf", 1, DrawLot::Stops(ended()));
+    rig.kit.sync()?;
+    assert_eq!(rig.read()?.refused, 3);
+    let mut controls: Vec<String> = rig.drawer.calls().into_iter().map(|call| call.name).collect();
+    controls.retain(|name| name.starts_with("control"));
+    controls.sort_unstable();
+    assert_eq!(controls, ["control.bmp", "control.pdf", "control.pdf"]);
     Ok(())
 }
 

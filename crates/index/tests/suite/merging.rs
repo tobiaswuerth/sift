@@ -1,19 +1,21 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sift_core::num::at;
 use sift_core::rows::RowSet;
+use sift_index::collection::Collection;
 use sift_index::lex::RULES;
-use sift_index::merge::{Target, join, merged};
-use sift_index::snapshot::Part;
+use sift_index::merge::{Merged, Target, join, merged};
+use sift_index::snapshot::{Opened, Part};
 use sift_index::texts::Texts;
 use sift_index::vectors::{Extent, Vectors};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Conversion, Manifest, Segment, lex_name, text_name, vector_name};
 use sift_testkit::imprints::imprint;
 use sift_testkit::kit::{Kit, filled};
 
-use crate::rig::{FOLDER, Rig, Tested};
+use crate::rig::{FOLDER, LEX_TAGS, Rig, Tested, segment};
 use crate::vectors::vectored;
 
 const WIDTH: u32 = 8;
@@ -147,14 +149,108 @@ fn a_part_whose_vectors_do_not_cover_it_is_merged_without_vectors_and_never_join
 }
 
 #[test]
-fn a_merge_keeps_the_conversions_its_parts_were_made_with() -> Tested {
+fn a_merge_keeps_the_rules_and_the_conversions_its_parts_were_made_with() -> Tested {
     let kit = two_syncs()?;
     let snapshot = kit.collection.snapshot();
     let made_with = vec![Conversion { name: "reader".to_owned(), version: 3 }];
+    let rules = RULES.saturating_add(7);
     let parts: Vec<Part> =
-        snapshot.parts().iter().map(|part| Part { converts: made_with.clone(), ..part.clone() }).collect();
+        snapshot.parts().iter().map(|part| Part { rules, converts: made_with.clone(), ..part.clone() }).collect();
     let borrowed: Vec<&Part> = parts.iter().collect();
     let done = merged(&kit.collection, &borrowed, target(&kit), &BTreeSet::new())?;
-    assert_eq!(done.segment.converts, made_with);
+    assert_eq!((done.segment.rules, done.segment.converts), (rules, made_with));
+    Ok(())
+}
+
+struct Pair {
+    rig: Rig,
+    collection: Collection,
+    parts: Vec<Part>,
+}
+
+fn pair() -> Result<Pair, Box<dyn std::error::Error>> {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let segments =
+        vec![segment(&collection, &["alpha", "beta", "gamma", "delta"])?, segment(&collection, &["alpha", "zeta"])?];
+    let parts = collection.turn().publish(Manifest { segments, ..Manifest::default() })?.parts().to_vec();
+    assert_eq!(parts.iter().map(|part| part.opened.rows.count()).collect::<Vec<_>>(), [4, 2]);
+    Ok(Pair { rig, collection, parts })
+}
+
+impl Pair {
+    fn run(&self, part: &Part, first: u32, rows: &[Vec<f32>]) -> Result<Arc<Vectors>, Box<dyn std::error::Error>> {
+        let width = u32::try_from(rows.first().map_or(0, Vec::len))?;
+        let name = vector_name(part.opened.id, self.collection.fresh());
+        self.collection.files().place(&name, &vectored(first, width, rows))?;
+        Ok(Arc::new(Vectors::open(self.rig.io(), &self.path(&name), self.collection.fresh())?))
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.collection.folder().join(name)
+    }
+
+    fn merged(&self, parts: &[&Part]) -> Result<Merged, Failure> {
+        let into = Target { segment: self.collection.fresh(), vectors: self.collection.fresh() };
+        merged(&self.collection, parts, into, &BTreeSet::new())
+    }
+}
+
+fn distinct(first: u32, rows: u32, width: usize) -> Vec<Vec<f32>> {
+    let row = |shift: usize| {
+        let mut row = vec![0.0; width];
+        row.first_mut().into_iter().for_each(|value| *value = 1.0);
+        row.rotate_right(shift);
+        row
+    };
+    (0..width).cycle().skip(at(first)).take(at(rows)).map(row).collect()
+}
+
+#[test]
+fn the_vector_files_of_a_part_are_carried_in_the_order_of_their_rows_however_they_are_listed() -> Tested {
+    let pair = pair()?;
+    let part = pair.parts.first().ok_or("a part")?;
+    let runs = [pair.run(part, 0, &distinct(0, 1, 8))?, pair.run(part, 1, &distinct(1, 3, 8))?];
+    let span = Extent { first: 0, rows: 4, width: WIDTH };
+    let named = |held: Vec<Arc<Vectors>>| {
+        join(&pair.collection, &part.holding(held), &vector_name(part.opened.id, pair.collection.fresh()), span)
+    };
+    let whole = pair.collection.files().place("seg/0.vec-900", &vectored(0, WIDTH, &distinct(0, 4, 8)))?;
+    assert_eq!(named(runs.to_vec())?, whole);
+    assert_eq!(named(runs.iter().rev().map(Arc::clone).collect())?, whole);
+    Ok(())
+}
+
+#[test]
+fn parts_whose_vectors_have_other_widths_are_merged_without_vectors() -> Tested {
+    let pair = pair()?;
+    let [older, newer] = pair.parts.as_slice() else { return Err("two parts".into()) };
+    for (width, files) in [(8, 1), (16, 0)] {
+        let one = older.holding(vec![pair.run(older, 0, &distinct(0, 4, 8))?]);
+        let other = newer.holding(vec![pair.run(newer, 0, &distinct(0, 2, width))?]);
+        let done = pair.merged(&[&one, &other])?;
+        assert_eq!((done.segment.rows, done.segment.parts.len()), (6, files), "width {width}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_hit_past_the_rows_of_a_segment_is_passed_over_when_it_is_merged() -> Tested {
+    let pair = pair()?;
+    let [older, newer] = pair.parts.as_slice() else { return Err("two parts".into()) };
+    let (rig, id) = (&pair.rig, older.opened.id);
+    for (stray, rows_of_alpha) in [(0, vec![0, 4]), (4, vec![4]), (5, vec![4]), (127, vec![4])] {
+        let mut sections = rig.sections(&pair.path(&lex_name(id)).to_string_lossy(), &LEX_TAGS)?;
+        let hits = sections.iter_mut().find(|(tag, _)| tag == "hits").ok_or("the hits")?;
+        *hits.1.first_mut().ok_or("a hit")? = stray;
+        let path = format!("strayed-{stray}.lex");
+        rig.written(&path, &sections)?;
+        let (rows, words) = rig.opened(&path)?;
+        let strayed = Part { opened: Arc::new(Opened { id, texts: rig.texts(id)?, rows, words }), ..older.clone() };
+        let done = pair.merged(&[&strayed, newer])?;
+        let (_, merged_words) = rig.opened(&pair.path(&lex_name(done.segment.id)).to_string_lossy())?;
+        let alpha = merged_words.list(rig.io(), "alpha")?.ok_or("the list of alpha")?;
+        assert_eq!(alpha.postings().map(|posting| posting.row).collect::<Vec<_>>(), rows_of_alpha, "stray {stray}");
+    }
     Ok(())
 }

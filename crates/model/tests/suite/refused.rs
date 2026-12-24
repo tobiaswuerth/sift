@@ -8,7 +8,7 @@ use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, refuse_a_read};
 
 use crate::published::{MODERN, QWEN, config, ranker, with};
 
@@ -99,7 +99,7 @@ fn each_missing_key_is_named() {
         for key in keys {
             let what = format!("lacks `{key}`");
             assert_configured(&body.replace(&format!("\"{key}\""), "\"unread\""), &what);
-            assert_configured(&format!("{body}, \"{key}\": {{}}"), &unusable(key, &what));
+            assert_configured(&format!("{body}, \"{key}\": {{}}"), &unusable(key));
         }
     }
     for kind in ["full_attention", "sliding_attention"] {
@@ -112,12 +112,14 @@ fn each_missing_key_is_named() {
     );
 }
 
-fn unusable(key: &str, lacking: &str) -> String {
-    if key.ends_with("norm_eps") {
-        format!("has a `{key}` that is not a number a model can use")
-    } else {
-        lacking.to_owned()
-    }
+fn unusable(key: &str) -> String {
+    let needed = match key {
+        "rms_norm_eps" | "norm_eps" => return format!("has a `{key}` that is not a number a model can use"),
+        "rope_theta" => "a number without quotes",
+        "layer_types" => "a list",
+        _ => "a whole number without quotes or a point",
+    };
+    format!("has a `{key}` of {{}}, where {needed} is needed")
 }
 
 #[test]
@@ -174,6 +176,7 @@ fn a_qwen3_model_that_reads_in_one_direction_is_refused() {
 
 #[test]
 fn layer_types_name_every_layer_as_full_or_sliding() {
+    let listless = "has a `layer_types` of \"full_attention\", where a list is needed";
     let what = "has `layer_types` that do not name 3 layers of full or sliding attention";
     let odd = [
         "[]",
@@ -185,7 +188,7 @@ fn layer_types_name_every_layer_as_full_or_sliding() {
     for listed in odd {
         assert_configured(&format!("{MODERN}, \"layer_types\": {listed}"), what);
     }
-    assert_configured(&format!("{MODERN}, \"layer_types\": \"full_attention\""), "lacks `layer_types`");
+    assert_configured(&format!("{MODERN}, \"layer_types\": \"full_attention\""), listless);
 }
 
 #[test]
@@ -300,4 +303,21 @@ fn a_model_that_sets_biases_is_refused_where_its_family_would_use_them() {
         }
     }
     assert_eq!(with(&format!("{MODERN}, \"classifier_bias\": true"), &[]).err(), None);
+}
+
+#[test]
+fn a_tokenizer_of_64_mib_is_read_and_a_larger_one_refused_before_it_is() -> Tested {
+    const MOST: usize = 64 << 20;
+    let whole = config(&format!("{QWEN}, \"unread\": 0"));
+    let mean = ("1_Pooling/config.json", b"{\"pooling_mode\": \"mean\"}".as_slice());
+    let mut bytes = vec![b' '; MOST];
+    let held = open(&[("config.json", whole.as_bytes()), ("tokenizer.json", &bytes), mean])?;
+    assert_eq!(held.tokenizer.len(), MOST);
+    bytes.push(b' ');
+    let (memory, clock) = stored(&[("config.json", whole.as_bytes()), ("tokenizer.json", &bytes), mean])?;
+    refuse_a_read(&memory.faults, "tokenizer.json");
+    let found = Published::open(&memory, Path::new("m"), Deadline::within(clock.as_ref(), MINUTE)).err();
+    let larger = Unfit::Setting { name: "tokenizer.json", what: String::from("is larger than 64 MiB") };
+    assert_eq!(found, Some(larger));
+    Ok(())
 }

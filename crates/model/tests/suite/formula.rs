@@ -185,6 +185,8 @@ fn a_file_that_does_not_lie_inside_the_folder_is_refused_with_its_name() -> Test
     }
     let long = "a".repeat(129);
     assert_eq!(refusal(&changed("\"tokenizer.json\"", &serde_name(&long)))?, Unfit::Outside(long));
+    let longest = refusal(&changed("\"tokenizer.json\"", &serde_name(&"a".repeat(50_000))))?;
+    assert_eq!(longest, Unfit::Outside(format!("{}...", "a".repeat(256))));
     let exact = "a".repeat(128);
     let kept = Formula::read(changed("\"tokenizer.json\"", &serde_name(&exact)).as_bytes())?;
     assert_eq!(kept.files.tokenizer, exact);
@@ -258,7 +260,7 @@ fn a_recipe_written_again_reads_as_the_same_recipe_whatever_its_text_holds() -> 
             read += 1;
         }
     }
-    assert_eq!(read, 14);
+    assert_eq!(read, 12);
     Ok(())
 }
 
@@ -303,6 +305,31 @@ fn a_key_that_is_missing_or_of_the_wrong_type_is_named() -> Tested {
     for (from, to, word) in cases {
         let unfit = refusal(&changed(from, to))?;
         assert!(says(&unfit, &[word]), "{word}: {unfit}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_recipe_that_names_other_inputs_than_a_session_fills_is_refused() -> Tested {
+    let named = "[\"input_ids\",\"attention_mask\"]";
+    for other in ["[\"input_ids\"]", "[\"attention_mask\",\"input_ids\"]", "[\"tokens\",\"attention_mask\"]"] {
+        let unfit = refusal(&changed(named, other))?;
+        assert!(says(&unfit, &["`inputs`", "`input_ids` and `attention_mask`"]), "{other}: {unfit}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_refused_recipe_repeats_no_more_than_a_piece_of_itself() -> Tested {
+    let long = "w".repeat(60_000);
+    let recipes = [
+        changed("\"embedding\",\"width\"", &format!("\"{long}\",\"width\"")),
+        changed("\"kind\"", &format!("\"{long}\"")),
+        changed("\"tokenizer.json\"", &format!("\"../{long}\"")),
+    ];
+    for recipe in recipes {
+        let said = refusal(&recipe)?.to_string();
+        assert!(said.len() < 500 && said.contains("wwww"), "{said:.500}");
     }
     Ok(())
 }

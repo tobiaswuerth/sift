@@ -14,6 +14,12 @@ pub(crate) struct LongRead {
     pub(crate) given: u64,
 }
 
+impl LongRead {
+    pub(crate) fn ended_at(&self, name: &str) -> bool {
+        self.left_out.iter().any(|fault| matches!(fault, ConvertFault::Inside { path, .. } if path == name))
+    }
+}
+
 pub(crate) fn turned(
     read: &mut LongRead,
     ask: impl Fn(&mut Unfolding) -> Result<TurnEnd, ConvertFault>,

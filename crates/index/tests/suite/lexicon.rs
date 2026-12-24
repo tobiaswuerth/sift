@@ -1,6 +1,8 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use sift_core::rows::RowSet;
+use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_index::lex::Row;
 use sift_index::rows::{Span, Touched};
@@ -8,9 +10,9 @@ use sift_index::wording::{Weighted, Wording};
 use sift_index::words::InRange;
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, Io};
 
-use crate::rig::{LEX_TAGS, Rig, Tested};
+use crate::rig::{LEX_TAGS, Rig, Tested, lex_path, segment};
 
 pub(crate) fn key(number: u32) -> [u8; 16] {
     let mut key = [0; 16];
@@ -299,5 +301,19 @@ fn terms_that_are_out_of_order_or_do_not_start_their_block_are_damaged() -> Test
         assert_eq!(read, Err(refused.clone()), "{case}");
         assert_eq!(words.starting(rig.io(), lookup, &mut |_| true), Err(refused), "{case}");
     }
+    Ok(())
+}
+
+#[test]
+fn words_whose_block_could_not_be_read_in_time_are_listed_from_there_on_the_next_time() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let made = segment(&collection, &["alpha beta gamma"])?;
+    let (_, words) = rig.opened(&lex_path(made.id).to_string_lossy())?;
+    let mut terms = words.terms();
+    let passed = Deadline::within(rig.clock.as_ref(), Duration::ZERO);
+    let late = terms.peek(Io { deadline: passed, ..rig.io() }).map(|term| term.map(|term| term.text.clone()));
+    assert!(matches!(late, Err(Failure::Late(_))), "{late:?}");
+    assert_eq!(terms.peek(rig.io())?.map(|term| term.text.as_str()), Some("alpha"));
     Ok(())
 }

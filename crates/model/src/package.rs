@@ -6,14 +6,13 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE};
-use crate::reading::{hashed, whole};
+use crate::reading::{hashed, within};
 use crate::reference::{MOST_REFERENCE_BYTES, Reference};
-use crate::tokens::Tokens;
+use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
 use crate::weights::Layout;
 
 const MOST_RECIPE: u64 = 64 << 10;
-const MOST_TOKENIZER: u64 = 64 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
@@ -54,9 +53,7 @@ impl Package {
             }
         }
         let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
-        let highest = Tokens::load(&tokenizer, formula.most_tokens)?.highest();
-        if let Some(id) = highest.filter(|id| *id >= formula.vocabulary) {
-            let unknown = format!("knows the token {id}, which the model's table of {} rows lacks", formula.vocabulary);
+        if let Some(unknown) = Tokens::load(&tokenizer, formula.most_tokens)?.token_beyond(formula.vocabulary) {
             return Err(Unfit::part(&formula.files.tokenizer, unknown));
         }
         let reference = reference(files, folder, &formula, deadline)?;
@@ -131,18 +128,13 @@ fn named(folder: &Path) -> Result<ContentHash, Unfit> {
 
 fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {
     let path = folder.join(RECIPE_FILE);
-    if files.length(&path)? > MOST_RECIPE {
-        return Err(Unfit::part(RECIPE_FILE, format!("is larger than {} KiB", MOST_RECIPE >> 10)));
-    }
-    Formula::read(&whole(files, &path, deadline)?)
+    let larger = || Unfit::part(RECIPE_FILE, format!("is larger than {} KiB", MOST_RECIPE >> 10));
+    Formula::read(&within(files, &path, MOST_RECIPE, deadline)?.ok_or_else(larger)?)
 }
 
 fn bounded(files: &dyn Files, folder: &Path, file: &str, most: u64, deadline: Deadline) -> Result<Vec<u8>, Unfit> {
-    let path = folder.join(file);
-    if files.length(&path)? > most {
-        return Err(Unfit::part(file, format!("is larger than {} MiB", most >> 20)));
-    }
-    Ok(whole(files, &path, deadline)?)
+    let larger = || Unfit::part(file, format!("is larger than {} MiB", most >> 20));
+    within(files, &folder.join(file), most, deadline)?.ok_or_else(larger)
 }
 
 fn reference(files: &dyn Files, folder: &Path, formula: &Formula, deadline: Deadline) -> Result<Reference, Unfit> {
@@ -155,8 +147,8 @@ fn reference(files: &dyn Files, folder: &Path, formula: &Formula, deadline: Dead
         let what = format!("is of the kind ranking, but the graph answers with {graph} values");
         return Err(Unfit::part(RECIPE_FILE, what));
     }
-    if formula.width > graph {
-        let what = format!("asks for a width of {}, but the graph gives only {graph}", formula.width);
+    if formula.width != graph {
+        let what = format!("states a width of {}, but the graph answers with {graph} values", formula.width);
         return Err(Unfit::part(RECIPE_FILE, what));
     }
     let most = at(formula.most_tokens);

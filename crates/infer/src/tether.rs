@@ -1,23 +1,28 @@
 use std::io::{self, Read, Write};
-use std::sync::mpsc::sync_channel;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::mpsc::{Receiver, RecvError, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked};
+use sift_core::held::locked;
 use sift_core::time::{Clock, Moment, spanned};
+pub use sift_proto::ending::{LOADING, STUCK_EXIT, UNLOADED_EXIT};
 use sift_sched::pool::spawned;
 
 const LOOK: Duration = Duration::from_millis(50);
-pub const LOADING: Duration = Duration::from_mins(10);
+pub const PACKING: Duration = Duration::from_mins(35);
+pub const FORSAKEN_LOAD: Duration = Duration::from_secs(10);
 pub const PARTING: Duration = Duration::from_secs(1);
 pub const RUNNING: Duration = Duration::from_mins(10);
 const MOST_A_LOOK: Duration = Duration::from_mins(1);
-pub const STUCK_EXIT: u8 = 70;
 const UNLOADED: &str = "the model was not loaded";
+const PIECES_AHEAD: usize = 4;
+const PIECE_BYTES: usize = 64 << 10;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Attendance {
+    Packing,
     Loading,
+    Forsaken,
     Attended,
     Running,
     Parted,
@@ -27,7 +32,9 @@ enum Attendance {
 impl Attendance {
     const fn most(self) -> Option<Duration> {
         match self {
+            Self::Packing => Some(PACKING),
             Self::Loading => Some(LOADING),
+            Self::Forsaken => Some(FORSAKEN_LOAD),
             Self::Running => Some(RUNNING),
             Self::Parted => Some(PARTING),
             Self::Attended | Self::Finished => None,
@@ -59,47 +66,87 @@ impl Attending {
 
 struct Tether {
     reached: Mutex<Attending>,
-    changed: Condvar,
     clock: Arc<dyn Clock>,
 }
 
 impl Tether {
     fn begin(clock: &Arc<dyn Clock>, attendance: Attendance) -> Arc<Self> {
         let reached = Mutex::new(Attending::begin(attendance, clock.now()));
-        Arc::new(Self { reached, changed: Condvar::new(), clock: Arc::clone(clock) })
+        Arc::new(Self { reached, clock: Arc::clone(clock) })
     }
 
     fn reach(&self, attendance: Attendance) {
-        *locked(&self.reached) = Attending::begin(attendance, self.clock.now());
-        self.changed.notify_all();
+        self.pass(attendance, |now| now != Attendance::Finished);
+    }
+
+    fn forsake(&self) {
+        self.pass(Attendance::Forsaken, |now| now == Attendance::Loading);
+    }
+
+    fn pass(&self, next: Attendance, from: impl FnOnce(Attendance) -> bool) {
+        let mut reached = locked(&self.reached);
+        if from(reached.attendance) {
+            *reached = Attending::begin(next, self.clock.now());
+        }
     }
 
     fn end(&self) -> Attendance {
-        let mut reached = locked(&self.reached);
         loop {
+            let mut reached = locked(&self.reached);
             reached.look(self.clock.now());
-            let attendance = reached.attendance;
             if reached.over() {
-                return attendance;
+                return reached.attendance;
             }
-            reached = awaited(&self.changed, reached, LOOK, |now| now.attendance == attendance);
+            drop(reached);
+            self.clock.rest(LOOK);
         }
     }
 }
 
-pub struct Tethered<Input> {
-    input: Input,
+type InputPieces = Receiver<io::Result<Vec<u8>>>;
+
+pub struct Tethered {
+    pieces: InputPieces,
+    held: io::Cursor<Vec<u8>>,
     tether: Arc<Tether>,
 }
 
-impl<Input: Read> Read for Tethered<Input> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.tether.reach(Attendance::Attended);
-        self.input.read(buf)
+impl Tethered {
+    fn piece(&self) -> io::Result<Vec<u8>> {
+        match self.pieces.recv() {
+            Ok(piece) => piece,
+            Err(RecvError) => Ok(Vec::new()),
+        }
     }
 }
 
-impl<Input> Drop for Tethered<Input> {
+impl Read for Tethered {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.tether.reach(Attendance::Attended);
+        let read = self.held.read(buf)?;
+        if read > 0 {
+            return Ok(read);
+        }
+        self.held = io::Cursor::new(self.piece()?);
+        self.held.read(buf)
+    }
+}
+
+fn hand_on(mut input: impl Read, pieces: &SyncSender<io::Result<Vec<u8>>>) {
+    let mut piece = vec![0; PIECE_BYTES];
+    loop {
+        let read = match input.read(&mut piece) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            read => read.map(|count| piece.get(..count).unwrap_or_default().to_vec()),
+        };
+        let over = read.as_ref().map_or(true, Vec::is_empty);
+        if pieces.send(read).is_err() || over {
+            return;
+        }
+    }
+}
+
+impl Drop for Tethered {
     fn drop(&mut self) {
         self.tether.reach(Attendance::Parted);
     }
@@ -118,7 +165,7 @@ impl Drop for Passing {
 
 #[derive(Clone, Copy)]
 pub struct WayOut {
-    pub leave: fn() -> io::Result<()>,
+    pub leave: fn(u8) -> io::Result<()>,
     pub last: fn() -> !,
 }
 
@@ -133,9 +180,9 @@ impl CutOff<'_> {
         drop(told);
     }
 
-    fn cut(mut self, said: &str, most: Duration) -> ! {
+    fn cut(mut self, code: u8, said: &str, most: Duration) -> ! {
         self.say(&format!("{said} within {}: the program ends without it", spanned(most)));
-        if let Err(error) = (self.ending.leave)() {
+        if let Err(error) = (self.ending.leave)(code) {
             self.say(&format!("it could not end itself and breaks off: {error}"));
         }
         (self.ending.last)()
@@ -147,10 +194,18 @@ pub struct Vigil {
 }
 
 impl Vigil {
+    const fn over(tether: Arc<Tether>) -> Self {
+        Self { finishing: Passing { tether, next: Attendance::Finished } }
+    }
+
     #[must_use]
     pub fn begin(clock: &Arc<dyn Clock>) -> Self {
-        let tether = Tether::begin(clock, Attendance::Loading);
-        Self { finishing: Passing { tether, next: Attendance::Finished } }
+        Self::over(Tether::begin(clock, Attendance::Loading))
+    }
+
+    #[must_use]
+    pub fn packing(clock: &Arc<dyn Clock>) -> Self {
+        Self::over(Tether::begin(clock, Attendance::Packing))
     }
 
     pub(crate) fn attend(&self) {
@@ -176,25 +231,29 @@ pub struct Watch {
 impl Watch {
     pub fn keep(self, cutting: CutOff<'_>) {
         match self.tether.end() {
-            Attendance::Loading => cutting.cut(UNLOADED, LOADING),
-            Attendance::Running => cutting.cut("a run of the model did not come to an end", RUNNING),
-            Attendance::Attended | Attendance::Parted | Attendance::Finished => {}
+            Attendance::Packing => cutting.cut(STUCK_EXIT, "the model was not packed", PACKING),
+            Attendance::Loading => cutting.cut(UNLOADED_EXIT, UNLOADED, LOADING),
+            Attendance::Running => cutting.cut(STUCK_EXIT, "a run of the model did not come to an end", RUNNING),
+            Attendance::Forsaken | Attendance::Attended | Attendance::Parted | Attendance::Finished => {}
         }
     }
 }
 
-pub fn tethered<Input, Outcome>(
-    input: Input,
+pub fn tethered<Outcome: Send + 'static>(
+    input: impl Read + Send + 'static,
     clock: &Arc<dyn Clock>,
     cutting: CutOff<'_>,
-    work: impl FnOnce(Tethered<Input>) -> Outcome + Send + 'static,
-) -> io::Result<Outcome>
-where
-    Input: Send + 'static,
-    Outcome: Send + 'static,
-{
+    work: impl FnOnce(Tethered) -> Outcome + Send + 'static,
+) -> io::Result<Outcome> {
     let tether = Tether::begin(clock, Attendance::Loading);
-    let held = Tethered { input, tether: Arc::clone(&tether) };
+    let (handing, pieces) = sync_channel(PIECES_AHEAD);
+    let forsaking = Arc::clone(&tether);
+    let reading = spawned("sift-model-input", move || {
+        hand_on(input, &handing);
+        forsaking.forsake();
+    })?;
+    drop(reading);
+    let held = Tethered { pieces, held: io::Cursor::default(), tether: Arc::clone(&tether) };
     let finishing = Passing { tether: Arc::clone(&tether), next: Attendance::Finished };
     let (telling, told) = sync_channel(1);
     let running = spawned("sift-model-work", move || {
@@ -204,9 +263,14 @@ where
     })?;
     drop(running);
     match tether.end() {
-        Attendance::Loading => cutting.cut(UNLOADED, LOADING),
-        Attendance::Parted => cutting.cut("the caller is gone and the model did not come to an end", PARTING),
-        Attendance::Attended | Attendance::Running | Attendance::Finished => {
+        Attendance::Loading => cutting.cut(UNLOADED_EXIT, UNLOADED, LOADING),
+        Attendance::Forsaken => {
+            cutting.cut(STUCK_EXIT, "the caller is gone and the model was not loaded", FORSAKEN_LOAD)
+        }
+        Attendance::Parted => {
+            cutting.cut(STUCK_EXIT, "the caller is gone and the model did not come to an end", PARTING)
+        }
+        Attendance::Packing | Attendance::Attended | Attendance::Running | Attendance::Finished => {
             told.try_recv().map_err(|error| io::Error::other(format!("the model's thread broke off: {error}")))
         }
     }

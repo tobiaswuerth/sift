@@ -105,8 +105,29 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "6832fc5ea2ba45999fcf61b49db3ff32",
+        hash: "420182aa10e782ae84cc1476a5ccc35c",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
+    },
+    Allowed {
+        place: "crates/infer/src/pack/place.rs PackingPlace::run",
+        kind: "ok",
+        hash: "682e717da8f3e1850aff630c986c3bf9",
+        reason: "a staging place that cannot be erased after its run does not undo what the run made: the next run \
+                 that takes the place erases it first, or passes it over",
+    },
+    Allowed {
+        place: "crates/infer/src/seats.rs CallerSeats::make_room",
+        kind: "ok",
+        hash: "e149eeb172bba53aa9ace1159818807d",
+        reason: "the caller that waited longest without a greeting is hung up on to make room; a shutdown fails \
+                 only where that connection has gone already",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs Tethered::piece",
+        kind: "recv",
+        hash: "dfc333416c89c79ba2218395ff883787",
+        reason: "a worker waits for what its caller says next for as long as the caller is there: the end of the \
+                 input ends the wait, and the tether ends the program once the caller is gone",
     },
 ];
 

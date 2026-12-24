@@ -10,6 +10,7 @@ use sift_proto::message::Timing;
 use crate::session::{Breakdown, Runtime, Session, meaningless, scoreless};
 use crate::tether::Vigil;
 use crate::timing::{Largest, measured};
+use crate::turns::{CallerLine, Turns};
 
 struct Makings {
     package: Package,
@@ -20,6 +21,7 @@ struct Makings {
 #[derive(Clone)]
 pub struct Loaded {
     seat: Arc<Mutex<Option<Session>>>,
+    turns: Arc<Turns>,
     makings: Arc<Makings>,
     vigil: Option<Arc<Vigil>>,
     ranks: bool,
@@ -34,6 +36,7 @@ impl Loaded {
         let makings = Makings { package: package.clone(), runtime: runtime.clone(), route };
         Ok(Self {
             seat: Arc::new(Mutex::new(Some(session))),
+            turns: Arc::default(),
             makings: Arc::new(makings),
             vigil: None,
             ranks: formula.kind == Purpose::Ranking,
@@ -46,6 +49,11 @@ impl Loaded {
     pub fn watched(self, vigil: Vigil) -> Self {
         vigil.attend();
         Self { vigil: Some(Arc::new(vigil)), ..self }
+    }
+
+    #[must_use]
+    pub fn line(&self) -> CallerLine {
+        CallerLine::of(&self.turns)
     }
 
     fn run<T>(&self, call: impl FnOnce(&mut Session) -> Result<T, Breakdown>) -> Result<T, Breakdown> {

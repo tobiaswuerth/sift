@@ -3,7 +3,7 @@ use std::time::Duration;
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
 use sift_core::time::Deadline;
-use sift_index::best::{Seeking, Wanted, best, best_read};
+use sift_index::best::{Seeking, Wanted, best_read};
 use sift_index::lex::Row;
 use sift_index::words::{InRange, Survey, Surveyed, Words};
 use sift_store::failure::Failure;
@@ -11,6 +11,7 @@ use sift_store::files::Io;
 
 use crate::lexicon::row;
 use crate::rig::{LEX_TAGS, Rig, Tested};
+use crate::searching::best;
 
 fn wanted(words: &Words, rows: u32, io: Io<'_>, terms: &[&str]) -> Result<Vec<Wanted>, Failure> {
     let mut wanted = Vec::new();
@@ -33,10 +34,10 @@ fn ranges_that_hold_none_of_the_words_are_never_looked_at() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let wanted = wanted(&words, 1280, io, &["amber"])?;
     let mut asked = 0;
-    let found = best(&wanted, &RowSet::empty(1280), 500, &mut || {
+    let found = best(io, &wanted, &RowSet::empty(1280), 500, &mut || {
         asked += 1;
         asked > 1
-    });
+    })?;
     assert_eq!((asked, found.whole, found.found.len()), (1, true, 128));
     Ok(())
 }
@@ -59,7 +60,7 @@ fn a_range_that_can_only_tie_the_worst_found_row_is_still_looked_at_for_a_lower_
     rig.lexed("one.lex", rows)?;
     let (_, words) = rig.opened("one.lex")?;
     let wanted = wanted(&words, 256, io, &["alpha", "beta"])?;
-    let found = best(&wanted, &RowSet::empty(256), 1, &mut || false);
+    let found = best(io, &wanted, &RowSet::empty(256), 1, &mut || false)?;
     assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [3]);
     assert!(found.whole);
     Ok(())
@@ -211,8 +212,8 @@ fn a_range_just_past_the_barred_rows_is_not_scored() -> Tested {
     rig.lexed("one.lex", rows)?;
     let (_, words) = rig.opened("one.lex")?;
     let amber = wanted(&words, 256, io, &["amber"])?;
-    assert_eq!(best(&amber, &RowSet::empty(256), 500, &mut || false).found.len(), 128);
-    assert_eq!(best(&amber, &RowSet::empty(128), 500, &mut || false).found.len(), 0);
+    assert_eq!(best(io, &amber, &RowSet::empty(256), 500, &mut || false)?.found.len(), 128);
+    assert_eq!(best(io, &amber, &RowSet::empty(128), 500, &mut || false)?.found.len(), 0);
     Ok(())
 }
 
@@ -224,7 +225,7 @@ fn a_word_that_weighs_nothing_finds_no_row() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let list = words.list(io, "alpha")?.ok_or("the list")?;
     let weightless = [Wanted { list, rarity: 0.0 }];
-    let found = best(&weightless, &RowSet::empty(2), 500, &mut || false);
+    let found = best(io, &weightless, &RowSet::empty(2), 500, &mut || false)?;
     assert_eq!((found.found.len(), found.whole), (0, true));
     Ok(())
 }

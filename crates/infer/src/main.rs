@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::Parser;
-use sift_infer::tether::{STUCK_EXIT, WayOut};
+use sift_infer::tether::WayOut;
 
 mod program;
 
@@ -25,9 +25,9 @@ fn main() -> ExitCode {
     #[cfg(not(unix))]
     let silenced = Ok(());
     #[cfg(unix)]
-    let ending = WayOut { leave: || sift_start::leave(STUCK_EXIT), last: std::process::abort };
+    let ending = WayOut { leave: sift_start::leave, last: std::process::abort };
     #[cfg(windows)]
-    let ending = WayOut { leave: || sift_start::end(None, STUCK_EXIT), last: std::process::abort };
+    let ending = WayOut { leave: |code| sift_start::end(None, code), last: std::process::abort };
     let paths = env::var_os(sift_start::SEARCH_PATH).unwrap_or_default();
     let searched: Vec<_> = env::split_paths(&paths).collect();
     let located = silenced.and_then(|()| located(&arguments, env::current_exe(), &searched));

@@ -100,13 +100,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "84e179617707e9f7b05cab3346e00457",
+        hash: "1f33708d4909fb2ad9aec9bcdd9b2130",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "84e179617707e9f7b05cab3346e00457",
+        hash: "1f33708d4909fb2ad9aec9bcdd9b2130",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -271,5 +271,11 @@ pub const BOUNDS: &[Allowed] = &[
         kind: "long_files",
         hash: "61cfabea8a8a23f404f972f1897bdaab",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
+    },
+    Allowed {
+        place: "crates/infer/src/turns.rs WaitingLine",
+        kind: "waiting",
+        hash: "f038d28eac68725514240d086d67bb07",
+        reason: "one place for each connection that waits for the model's turn: at most the callers a worker seats, 64 in seats.rs, and one over standard input",
     },
 ];

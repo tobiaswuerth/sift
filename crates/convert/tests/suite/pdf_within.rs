@@ -7,11 +7,12 @@ use sift_proto::readout::{Body, Readout};
 use crate::mail_build::{attached, headed, mixed};
 use crate::msg_build::{TOP_HEADER, standard_msg, texts};
 use crate::office::Tested;
-use crate::pdf_kit::{Pdf, Sheet, asked, drawn_of, read_pdf, told_back, unanswered, wanted};
+use crate::pdf_kit::{Pdf, Sheet, asked, drawn_of, read_pdf, read_via, told_back, unanswered, wanted};
 use crate::tarred_kit::{BLOCK, gzip, plain};
-use crate::zipped::archive;
+use crate::zipped::{archive, listing, raw, unread};
 
 const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
+const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const NO_PAGES: &str = "has no pages that can be drawn";
 
 fn sized(width: u32) -> Vec<u8> {
@@ -152,8 +153,22 @@ fn without_the_pdf_library_a_file_fails_without_being_refused() -> Tested<()> {
     let read = asked(1, "quay.pdf", sent.clone());
     let call = Ticket { id: 2, urgent: false, budget_ms: 0 };
     let draw = Message::Draw { call, name: "quay.pdf".to_owned(), sent, wanted: wanted("", &[1], 40) };
-    let reason = "cannot be read without sift's PDF library: put it beside sift-convert".to_owned();
-    let expected = [1, 2].map(|id| Message::Failed { id, reason: reason.clone() });
+    let expected = [1, 2].map(|id| Message::Failed { id, reason: NO_LIBRARY.to_owned() });
     assert_eq!(told_back(&mut PdfLibrary::at(None), &[read, draw])?, expected);
+    Ok(())
+}
+
+#[test]
+fn without_the_pdf_library_a_file_inside_another_is_told_as_unread_and_the_rest_is_read() -> Tested<()> {
+    let inside = archive(&[("quay.pdf", &sized(50))])?;
+    let pack = archive(&[("quay.pdf", &sized(50)), ("inside.zip", &inside), ("kept.txt", b"Kept\n")])?;
+    let expected = vec![
+        listing("", &["inside.zip", "kept.txt", "quay.pdf"]),
+        listing("inside.zip", &["quay.pdf"]),
+        unread("inside.zip/quay.pdf", NO_LIBRARY),
+        raw("kept.txt", b"Kept\n"),
+        unread("quay.pdf", NO_LIBRARY),
+    ];
+    assert_eq!(read_via(&mut PdfLibrary::at(None), "pack.zip", Sent::Bytes(pack))?, expected);
     Ok(())
 }

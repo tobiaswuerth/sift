@@ -42,6 +42,16 @@ fn main() {
             println!("{}ü", "x".repeat(3000));
             std::process::exit(7)
         }
+        "endless" => {
+            let line = "x".repeat(1 << 20);
+            loop { println!("{line}"); }
+        }
+        "nameless" => {
+            println!("&&&& RUNNING TensorRT.trtexec [TensorRT v101601] [b11] # fake");
+            println!("Selected Device: ((---))");
+            println!("Compute Capability: 8.9");
+            write_engine(&args);
+        }
         "empty-engine" => {
             println!("&&&& RUNNING TensorRT.trtexec [TensorRT v101601] [b11] # fake");
             println!("Selected Device: NVIDIA GeForce RTX 4090");
@@ -300,5 +310,19 @@ fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
     let expected = sift_infer::pack::PackFault::Unreadable(Failure::Denied(engine)).to_string();
     assert_eq!(said.as_deref(), Some(expected.as_str()));
     assert!(!folder.join("engines").join(".building").join("0").exists());
+    Ok(())
+}
+
+#[test]
+fn an_engine_for_long_texts_is_tuned_for_the_usual_length_and_not_for_the_longest() -> Tested {
+    for (kind, usual) in [(QWEN, "64x256"), (TinyModel::Ranker, "20x384")] {
+        let package = crate::recorded::made_in(kind, 512)?;
+        let folder = package.output.path().join(package.package.name().to_string());
+        let tools = tempfile::tempdir()?;
+        sift_infer::pack::engine(&folder, &compile(tools.path(), "ok")?)?;
+        let given = std::fs::read_to_string(tools.path().join("args.txt"))?;
+        let wanted = format!("--optShapes=input_ids:{usual},attention_mask:{usual}");
+        assert!(given.lines().any(|line| line == wanted), "{given}");
+    }
     Ok(())
 }

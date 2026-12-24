@@ -9,6 +9,7 @@ mod roles;
 mod scripted;
 mod written;
 mod closed;
+mod parted;
 mod silent;
 mod stubborn;
 mod routed;

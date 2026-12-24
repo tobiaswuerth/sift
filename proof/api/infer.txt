@@ -1,4 +1,13 @@
+crate::inbox::QUEUED const usize
+crate::journal mod
+crate::journal::Journal struct
+crate::journal::Journal::new fn new (log : WorkerLog , clock : Arc < dyn Clock >) -> Self
+crate::journal::LINES_A_SPAN const u32
+crate::journal::LINE_SPAN const Duration
+crate::journal::WorkerLog type = Arc < Mutex < Box < dyn Write + Send > > >
 crate::listening mod
+crate::listening use crate :: journal :: WorkerLog
+crate::listening use crate :: seats :: { MOST_ARRIVALS , MOST_CALLERS , MOST_UNGREETED }
 crate::listening::CALLER_IDLE const Duration
 crate::listening::CallerPatience struct
 crate::listening::CallerPatience.greeting field Duration
@@ -6,7 +15,6 @@ crate::listening::CallerPatience.idle field Duration
 crate::listening::CallerPatience.reply field Duration
 crate::listening::CallerPatience::settle fn settle (& self , link : & TlsLink) -> io :: Result < () >
 crate::listening::GREETING_WAIT const Duration
-crate::listening::MOST_CALLERS const usize
 crate::listening::ModelDoor struct
 crate::listening::ModelDoor.clock field Arc < dyn Clock >
 crate::listening::ModelDoor.ending field WayOut
@@ -17,21 +25,21 @@ crate::listening::ModelDoor.token field String
 crate::listening::ModelDoor::serve fn serve < Fault : From < io :: Error > > (self , load : impl FnOnce () -> Result < Runnable , Fault >) -> Result < () , Fault >
 crate::listening::ModelReception struct
 crate::listening::ModelReception.clock field Arc < dyn Clock >
-crate::listening::ModelReception.described field Model
-crate::listening::ModelReception.model field Loaded
+crate::listening::ModelReception.journal field Journal
 crate::listening::ModelReception.patience field CallerPatience
 crate::listening::ModelReception.presented field Presented
+crate::listening::ModelReception.ready field Arc < OnceLock < Runnable > >
 crate::listening::ModelReception.token field String
-crate::listening::ModelReception::receive fn receive (& self , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > > , log : & WorkerLog)
+crate::listening::ModelReception::receive fn receive (& self , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > >)
 crate::listening::REPLY_WAIT const Duration
 crate::listening::Runnable struct
 crate::listening::Runnable.described field Model
 crate::listening::Runnable.model field Loaded
-crate::listening::WorkerLog type = Arc < Mutex < Box < dyn Write + Send > > >
 crate::loaded mod
 crate::loaded::Loaded struct
 crate::loaded::Loaded::device fn device (& self) -> & 'static str
 crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
+crate::loaded::Loaded::line fn line (& self) -> CallerLine
 crate::loaded::Loaded::load fn load (package : & Package , runtime : & Runtime , route : ModelRoute) -> Result < Self , Breakdown >
 crate::loaded::Loaded::measure fn measure (& self , clock : & dyn Clock) -> Result < Timing , Breakdown >
 crate::loaded::Loaded::most_rows const fn most_rows (& self) -> u32
@@ -39,13 +47,15 @@ crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Resul
 crate::loaded::Loaded::watched fn watched (self , vigil : Vigil) -> Self
 crate::pack mod
 crate::pack use engine :: BuiltEngine
+crate::pack use package :: PackRequest
 crate::pack use precision :: { halved , narrowed }
 crate::pack use unbuilt :: BuilderFault
-crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
+crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String
 crate::pack::build_engine fn build_engine (files : & dyn Files , clock : & dyn Clock , deadline : Deadline , package : & Path , builder : & Path ,) -> Result < BuiltEngine , PackFault >
+crate::pack::build_package fn build_package (files : & dyn Files , deadline : Deadline , request : & PackRequest < '_ > ,) -> Result < PackedPackage , PackFault >
 crate::pack::engine fn engine (package : & Path , builder : & Path) -> Result < BuiltEngine , PackFault >
 crate::pack::engine::BuiltEngine struct
 crate::pack::engine::BuiltEngine.context field PathBuf
@@ -54,12 +64,26 @@ crate::pack::engine::BuiltEngine.engine field PathBuf
 crate::pack::engine::BuiltEngine.folder field PathBuf
 crate::pack::engine::BuiltEngine.version field String
 crate::pack::pack fn pack (from : & Path , to : & Path , width : u32 , runtime : & Runtime) -> Result < PackedPackage , PackFault >
+crate::pack::package::PackRequest struct < 'a >
+crate::pack::package::PackRequest.from field & 'a Path
+crate::pack::package::PackRequest.runtime field & 'a Runtime
+crate::pack::package::PackRequest.to field & 'a Path
+crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
-crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }}
+crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }}
+crate::seats::MOST_ARRIVALS const usize
+crate::seats::MOST_CALLERS const usize
+crate::seats::MOST_UNGREETED const usize
 crate::serve mod
-crate::serve::QUEUED const usize
-crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write ,) -> io :: Result < () >
+crate::serve use crate :: inbox :: QUEUED
+crate::serve::MOST_TOKEN const usize
+crate::serve::ModelServing struct < 'a >
+crate::serve::ModelServing.clock field & 'a Arc < dyn Clock >
+crate::serve::ModelServing.described field & 'a Model
+crate::serve::ModelServing.journal field Option < & 'a Journal >
+crate::serve::ModelServing.model field & 'a Loaded
+crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
 crate::session mod
 crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unranked, Unembedded}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
@@ -98,27 +122,33 @@ crate::session::plugged mod
 crate::session::plugged::Plugged struct
 crate::session::plugged::Plugged::once fn once (& self , plug : impl FnOnce () -> Result < () , Breakdown >) -> Result < () , Breakdown >
 crate::tether mod
+crate::tether use sift_proto :: ending :: { LOADING , STUCK_EXIT , UNLOADED_EXIT }
 crate::tether::CutOff struct < 'a >
 crate::tether::CutOff.ending field WayOut
 crate::tether::CutOff.log field & 'a mut dyn Write
-crate::tether::LOADING const Duration
+crate::tether::FORSAKEN_LOAD const Duration
+crate::tether::PACKING const Duration
 crate::tether::PARTING const Duration
 crate::tether::Passing struct
 crate::tether::RUNNING const Duration
-crate::tether::STUCK_EXIT const u8
-crate::tether::Tethered struct < Input >
+crate::tether::Tethered struct
 crate::tether::Vigil struct
 crate::tether::Vigil::begin fn begin (clock : & Arc < dyn Clock >) -> Self
+crate::tether::Vigil::packing fn packing (clock : & Arc < dyn Clock >) -> Self
 crate::tether::Vigil::running fn running (& self) -> Passing
 crate::tether::Vigil::watch fn watch (& self) -> Watch
 crate::tether::Watch struct
 crate::tether::Watch::keep fn keep (self , cutting : CutOff < '_ >)
 crate::tether::WayOut struct
 crate::tether::WayOut.last field fn () -> !
-crate::tether::WayOut.leave field fn () -> io :: Result < () >
-crate::tether::tethered fn tethered < Input , Outcome > (input : Input , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered < Input >) -> Outcome + Send + 'static ,) -> io :: Result < Outcome > where Input : Send + 'static , Outcome : Send + 'static ,
+crate::tether::WayOut.leave field fn (u8) -> io :: Result < () >
+crate::tether::tethered fn tethered < Outcome : Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered) -> Outcome + Send + 'static ,) -> io :: Result < Outcome >
 crate::timing mod
 crate::timing::Largest struct
 crate::timing::Largest.rows field u32
 crate::timing::Largest.tokens field u32
 crate::timing::measured fn measured (largest : Largest , clock : & dyn Clock , mut run : impl FnMut (& [Vec < u32 >]) -> Result < () , Breakdown > ,) -> Result < Timing , Breakdown >
+crate::turns::CallerLine struct
+crate::turns::CallerLine::join fn join (& self , call : & Ticket , until : Deadline)
+crate::turns::CallerLine::turn fn turn (& self , clock : & dyn Clock) -> Option < RunTurn >
+crate::turns::RunTurn struct

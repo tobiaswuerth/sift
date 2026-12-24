@@ -67,7 +67,7 @@ impl Unfolding {
         if place.depth() == 0 {
             match &readout.body {
                 Body::Blocks(_) => {}
-                Body::Raw(_) => return Err(ConvertFault::Refused(CONVERT_ODD.to_owned())),
+                Body::Raw(_) | Body::Unread(_) => return Err(ConvertFault::Refused(CONVERT_ODD.to_owned())),
                 Body::Refused(reason) => return Err(ConvertFault::Refused(reason.clone())),
             }
         }
@@ -142,6 +142,6 @@ fn weight(readout: &Readout) -> u64 {
     match &readout.body {
         Body::Blocks(blocks) => blocks.iter().map(|piece| wide(piece.text.len())).sum(),
         Body::Raw(bytes) => wide(bytes.len()),
-        Body::Refused(reason) => wide(reason.len()),
+        Body::Refused(reason) | Body::Unread(reason) => wide(reason.len()),
     }
 }

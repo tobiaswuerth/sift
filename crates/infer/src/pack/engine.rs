@@ -3,14 +3,14 @@ use std::path::{Path, PathBuf};
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::context::ContextModel;
-use sift_model::formula::Formula;
+use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::pack::graph::{PACK_GRAPH_NAME, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::pack::graph::PACK_GRAPH_NAME;
 use crate::pack::place::PackingPlace;
 use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
@@ -102,7 +102,7 @@ fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
 
 fn arguments(graph: &Path, engine: &Path, formula: &Formula) -> Vec<OsString> {
     let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt);
-    let shapes = |dimensions: Dimensions| dimensions.written(PACK_TOKENS_INPUT, PACK_MASK_INPUT);
+    let shapes = |dimensions: Dimensions| dimensions.written(TOKEN_INPUT, MASK_INPUT);
     let listed = [
         format!("--onnx={}", graph.display()),
         String::from("--stronglyTyped"),
@@ -125,6 +125,7 @@ fn run_builder(building: &Building<'_>, arguments: &[OsString]) -> Result<String
             let said = last_words(&String::from_utf8_lossy(&output));
             Err(BuilderFault::Failed { program, code, said }.into())
         }
+        Err(StartFault::Wordy { most }) => Err(BuilderFault::Wordy { program, most }.into()),
         Err(StartFault::Late) => Err(BuilderFault::Late(program).into()),
         Err(fault) => Err(BuilderFault::Unstarted { program, cause: fault.to_string() }.into()),
     }

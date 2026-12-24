@@ -22,8 +22,8 @@ The folder that `sift-model pack` is told to write to, and a package that `sift-
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
-| `<hash>/` | A package, put in place in one step once both of its graphs answered its reference | `sift-model pack` | By hand; packing the same model again keeps a whole package, and of a damaged one replaces the files a package lists, and leaves its engines in either case |
-| `.staging/<n>/` | A package as it is written, for one of at most 16 runs at once | The same | By that run when it ends, also when it fails; what a killed run left, by the next run that takes the place |
+| `<hash>/` | A package, put in place in one step once both of its graphs answered its reference | `sift-model pack` | By hand; packing the same model again keeps a whole package, and of a damaged one replaces the files a package lists, and leaves its engines in either case; a package that cannot be read to be compared is left as it is and the run fails |
+| `.staging/<n>/` | A package as it is written, for one of at most 16 runs at once | The same | By that run when it ends, also when it fails; what a killed run left, by the next run that takes the place; one that cannot be erased is passed over |
 | `.staging/<n>.lock` | Nothing; locked while a run writes in that place | `sift_store::lock::Lock` | Never |
 | `<hash>/engines/<gpu>-<version>/` | A TensorRT engine with its context | `sift-model engine`, file by file once both are whole | By hand; a later build for the same GPU and version replaces both files |
 | `<hash>/engines/rtx/` | What NVIDIA's RTX provider compiled from the package's graph for this GPU: its context, its engine, and the kernels it prepared for the batch shapes it has met | A model worker on the RTX route: the context and the engine at its first load, the kernels when it ends | By that worker, the whole folder, when the context no longer opens; it compiles anew in the same start |
@@ -79,9 +79,10 @@ The sweep runs when a store is opened, after each publish and when a sync has en
 included. It removes only files under `seg/`, `catalog/`, `pages/` and `tmp/` and files named `MANIFEST-*`, and spares what a
 manifest still held by a reader names. After a publish it also spares what was placed but not yet published, and
 `tmp/`; it begins once the new state stands, so a sweep that fails ends the sync with its reason and takes back
-nothing that was published. When a sync has ended nothing is about to be published, so what it wrote and no state names goes, drafts
-included; only while a step that outlived its sync still writes does that wait for the end of a later sync, or for the
-next opening, which also removes what a killed sync had placed. A file that another program holds open is left to
+nothing that was published. When a sync has ended, what it wrote and no state names goes, drafts included; only while
+somebody still writes, a step that outlived its sync, a merge or whoever holds the turn to publish (the reading of
+pages does so beside a sync), does that wait for the end of a later sync, or for the next opening, which also removes
+what a killed sync had placed. A file that another program holds open is left to
 the next sweep, without waiting for it; while that file is a manifest, so are the files it may name. A merge that is
 not published discards its files in the same way.
 

@@ -22,6 +22,8 @@ enum Flavour {
     Lonely,
     Hollow,
     Forlorn,
+    Silent,
+    Void,
 }
 
 struct Baked {
@@ -168,6 +170,32 @@ fn lonely_baked() -> Result<Baked, Box<dyn std::error::Error>> {
     Ok(Baked { nodes, name: "lonely", element: Element::Float, shape })
 }
 
+fn silent_baked() -> Result<Baked, Box<dyn std::error::Error>> {
+    let mut nodes = embedding_nodes();
+    nodes.extend([
+        node("ReduceMax", &["input_ids"], "highest", vec![along_tokens(), int("keepdims", 1)]),
+        node("Div", &["highest", "last"], "spoken", Vec::new()),
+        node("Cast", &["spoken"], "spoken_real", vec![int("to", 1)]),
+        node("Min", &["spoken_real", "one"], "heard", Vec::new()),
+        node("Div", &["heard", "heard"], "whole", Vec::new()),
+        node("Mul", &["vectors", "whole"], "silent", Vec::new()),
+    ]);
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(u64::try_from(WIDTH)?)];
+    Ok(Baked { nodes, name: "silent", element: Element::Float, shape })
+}
+
+fn void_baked() -> Baked {
+    let mut nodes = embedding_nodes();
+    nodes.push(node("Sub", &["tokens_axis", "tokens_axis"], "start", Vec::new()));
+    nodes.push(node("Slice", &["vectors", "start", "start", "tokens_axis"], "void", Vec::new()));
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(0)];
+    Baked { nodes, name: "void", element: Element::Float, shape }
+}
+
+fn along_tokens() -> Attribute {
+    Attribute { name: "axes".to_owned(), setting: Setting::Ints(vec![1]) }
+}
+
 fn forlorn_baked() -> Baked {
     let mut nodes = scored_nodes("whole");
     nodes.extend(by_the_others("whole", "forlorn"));
@@ -223,6 +251,8 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
         Flavour::Counted => Ok(counted_baked()),
         Flavour::Hollow => Ok(hollow_baked()),
         Flavour::Forlorn => Ok(forlorn_baked()),
+        Flavour::Silent => silent_baked(),
+        Flavour::Void => Ok(void_baked()),
     }
 }
 
@@ -232,6 +262,7 @@ fn model(flavour: Flavour) -> Result<NetworkModel, Box<dyn std::error::Error>> {
         tensor("table", Element::Float, vec![u64::try_from(WORDS)?, u64::try_from(WIDTH)?], floats),
         tensor("last", Element::Int64, vec![1], 2_i64.to_le_bytes().to_vec()),
         tensor("tokens_axis", Element::Int64, vec![1], 1_i64.to_le_bytes().to_vec()),
+        tensor("one", Element::Float, vec![1], 1.0_f32.to_le_bytes().to_vec()),
         tensor("zero", Element::Float, vec![1], 0.0_f32.to_le_bytes().to_vec()),
     ];
     let Baked { nodes, name, element, shape } = baked(flavour)?;
@@ -291,6 +322,14 @@ pub(crate) fn hollow() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 pub(crate) fn forlorn() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(model(Flavour::Forlorn)?.encoded()?)
+}
+
+pub(crate) fn silent() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Silent)?.encoded()?)
+}
+
+pub(crate) fn void() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Void)?.encoded()?)
 }
 
 pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {

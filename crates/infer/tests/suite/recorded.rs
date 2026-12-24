@@ -5,6 +5,8 @@ use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_testkit::tiny::{TinyModel, tokenizer, write};
 
+use tempfile::TempDir;
+
 use crate::Tested;
 use crate::rig::packed_open;
 
@@ -14,16 +16,27 @@ const LAST: &str = "Der Fluss fließt durch das grüne Tal bis zur Küste.";
 const SENTENCES: usize = 24;
 const CONFIG: &str = "config.json";
 
-fn made(kind: TinyModel, places: u32) -> Result<Package, Box<dyn Error>> {
+pub(crate) struct Recorded {
+    pub(crate) package: Package,
+    pub(crate) output: TempDir,
+}
+
+pub(crate) fn made_in(kind: TinyModel, places: u32) -> Result<Recorded, Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
     write(folder.path(), kind)?;
     placed(folder.path(), places)?;
     let prompts = r#"{"prompts":{"query":"Query: ","document":"Passage: "}}"#;
-    std::fs::write(folder.path().join("config_sentence_transformers.json"), prompts)?;
-    let to = tempfile::tempdir()?;
+    if kind != TinyModel::Ranker {
+        std::fs::write(folder.path().join("config_sentence_transformers.json"), prompts)?;
+    }
+    let output = tempfile::tempdir()?;
     let width = if kind == TinyModel::Ranker { 1 } else { 16 };
-    let packed = sift_infer::pack::pack(folder.path(), to.path(), width, sift_testkit::runtime::shared()?)?;
-    packed_open(&packed.path)
+    let packed = sift_infer::pack::pack(folder.path(), output.path(), width, sift_testkit::runtime::shared()?)?;
+    Ok(Recorded { package: packed_open(&packed.path)?, output })
+}
+
+fn made(kind: TinyModel, places: u32) -> Result<Package, Box<dyn Error>> {
+    Ok(made_in(kind, places)?.package)
 }
 
 fn placed(folder: &Path, places: u32) -> Tested {
@@ -75,6 +88,7 @@ fn a_recipe_says_what_the_published_model_says() -> Tested {
     let formula = package.formula();
     assert_eq!((formula.query.as_str(), formula.passage.as_str()), ("Query: ", "Passage: "));
     let highest = Tokens::load(tokenizer().as_bytes(), 40)?.highest().ok_or("a vocabulary")?;
+    assert_eq!(formula.cosine.to_bits(), 0.999_f64.to_bits());
     assert_eq!((formula.most_tokens, formula.vocabulary), (40, highest.saturating_add(1)));
     Ok(())
 }

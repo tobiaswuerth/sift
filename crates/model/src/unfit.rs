@@ -4,6 +4,15 @@ use sift_store::failure::Failure;
 
 const REBUILD: &str = "build the package again with the packer";
 const WHOLE_MODEL: &str = "name a folder holding a whole model";
+const MOST_PIECE: usize = 256;
+const PIECE_CUT: &str = "...";
+
+pub(crate) fn piece(text: &str) -> String {
+    text.char_indices()
+        .nth(MOST_PIECE)
+        .and_then(|(end, _)| text.get(..end))
+        .map_or_else(|| text.to_owned(), |begun| format!("{begun}{PIECE_CUT}"))
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unfit {
@@ -12,6 +21,7 @@ pub enum Unfit {
     Family(String),
     Tokens(String),
     Extra { name: &'static str, reason: String },
+    Setting { name: &'static str, what: String },
     Module(String),
     Pooled(String),
     Unpooled,
@@ -42,6 +52,25 @@ impl Unfit {
             Self::Extra { name, reason } => {
                 Some(write!(formatter, "the model's {name} is not JSON ({reason}): {WHOLE_MODEL}"))
             }
+            Self::Setting { name, what } => {
+                Some(write!(formatter, "the model's {name} {what}: correct that file or use another model"))
+            }
+            Self::Module(_)
+            | Self::Pooled(_)
+            | Self::Unpooled
+            | Self::Causal
+            | Self::Part { .. }
+            | Self::Outside(_)
+            | Self::Name(_)
+            | Self::Altered { .. }
+            | Self::Unlisted { .. }
+            | Self::WrongKind { .. }
+            | Self::Entry { .. } => None,
+        }
+    }
+
+    fn shaping(&self, formatter: &mut fmt::Formatter<'_>) -> Option<fmt::Result> {
+        match self {
             Self::Module(named) => Some(write!(
                 formatter,
                 "the model's modules.json names the step `{named}`, which cannot be run: use a model of a \
@@ -61,7 +90,13 @@ impl Unfit {
                 "the model reads its tokens in one direction only, which cannot be written: use a qwen3 model that \
                  sets `use_bidirectional_attention`"
             )),
-            Self::Part { .. }
+            Self::Unreadable(_)
+            | Self::Config(_)
+            | Self::Family(_)
+            | Self::Tokens(_)
+            | Self::Extra { .. }
+            | Self::Setting { .. }
+            | Self::Part { .. }
             | Self::Outside(_)
             | Self::Name(_)
             | Self::Altered { .. }
@@ -96,6 +131,7 @@ impl Unfit {
             | Self::Family(_)
             | Self::Tokens(_)
             | Self::Extra { .. }
+            | Self::Setting { .. }
             | Self::Module(_)
             | Self::Pooled(_)
             | Self::Unpooled
@@ -125,6 +161,7 @@ impl Unfit {
             | Self::Family(_)
             | Self::Tokens(_)
             | Self::Extra { .. }
+            | Self::Setting { .. }
             | Self::Module(_)
             | Self::Pooled(_)
             | Self::Unpooled
@@ -140,9 +177,10 @@ impl Unfit {
 impl fmt::Display for Unfit {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let read = self.reading(formatter);
+        let shaped = self.shaping(formatter);
         let packed = self.packaging(formatter);
         let offered = self.offering(formatter);
-        read.or(packed).or(offered).unwrap_or(Ok(()))
+        read.or(shaped).or(packed).or(offered).unwrap_or(Ok(()))
     }
 }
 

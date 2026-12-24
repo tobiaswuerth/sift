@@ -26,7 +26,9 @@ fn only(readouts: Vec<Readout>) -> Tested<Readout> {
 fn pieces(readout: Readout) -> Tested<Vec<Piece>> {
     match readout.body {
         Body::Blocks(found) => Ok(found),
-        other @ (Body::Raw(_) | Body::Refused(_)) => Err(format!("blocks expected: {other:?}").into()),
+        other @ (Body::Raw(_) | Body::Refused(_) | Body::Unread(_)) => {
+            Err(format!("blocks expected: {other:?}").into())
+        }
     }
 }
 

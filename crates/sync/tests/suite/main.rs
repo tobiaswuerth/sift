@@ -88,3 +88,4 @@ mod reading_troubles;
 mod reading_ends;
 mod reading_blame;
 mod reading_files;
+mod passing_parts;

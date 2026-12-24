@@ -9,7 +9,7 @@ use crate::mail_build::{
     attached, eml, forwarded, headed, mixed, paragraph, piece, read_mail, standard, under, unnamed,
 };
 use crate::office::{Tested, convert, paragraph as word_paragraph, read_sent, word};
-use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, read, refused, sourced};
+use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, read, refused, sourced, unread};
 
 const NO_PDF_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 
@@ -95,7 +95,7 @@ fn a_name_with_a_folder_path_keeps_its_last_part() -> Tested<()> {
 #[test]
 fn a_name_that_ends_in_a_slash_is_no_name() -> Tested<()> {
     let bytes = with(&[attached("folder/", "application/pdf", b"%PDF")]);
-    assert_eq!(read_mail(bytes)?, vec![outer(&["part-1.pdf"]), refused("part-1.pdf", NO_PDF_LIBRARY)]);
+    assert_eq!(read_mail(bytes)?, vec![outer(&["part-1.pdf"]), unread("part-1.pdf", NO_PDF_LIBRARY)]);
     Ok(())
 }
 
@@ -114,12 +114,12 @@ fn unnamed_parts_are_named_by_their_number_and_subtype() -> Tested<()> {
     let page = convert("page.html", b"<p>Page words.</p>".to_vec())?;
     let expected = vec![
         outer(&listed),
-        refused("part-1.pdf", NO_PDF_LIBRARY),
+        unread("part-1.pdf", NO_PDF_LIBRARY),
         sourced(blocks("part-2.html", page), b"<p>Page words.</p>"),
         raw("part-3.txt", b"Plain words\n"),
         listing("part-4.zip", &["a.txt"]),
         raw("part-4.zip/a.txt", b"Zip words\n"),
-        refused("part-6.pdf", NO_PDF_LIBRARY),
+        unread("part-6.pdf", NO_PDF_LIBRARY),
     ];
     assert_eq!(read_mail(bytes)?, expected);
     Ok(())

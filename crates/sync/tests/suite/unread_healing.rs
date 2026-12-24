@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use sift_convert::ConvertFault;
 use sift_core::num::wide;
+use sift_index::collection::forsaken;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{pages_name, text_name};
@@ -33,7 +34,7 @@ pub(crate) fn give_up(kit: &Kit, place: usize) -> Tested {
     let segment = kit.collection.snapshot().manifest().segments.get(place).ok_or("a segment")?.id;
     let file = kit.collection.folder().join(text_name(segment));
     kit.files.faults.damage(&file, 30);
-    assert!(kit.collection.turn().forsake(&Failure::Damaged(file), kit.collection.working().deadline));
+    assert!(forsaken(&kit.collection, &Failure::Damaged(file), kit.collection.working().deadline));
     Ok(())
 }
 

@@ -11,6 +11,7 @@ use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+use crate::pack::output::PROJECTION_WEIGHT;
 use crate::pack::place::MOST_AT_ONCE;
 use crate::session::{Breakdown, Runtime};
 
@@ -32,6 +33,7 @@ mod package;
 mod engine;
 
 pub use engine::BuiltEngine;
+pub use package::PackRequest;
 pub use precision::{halved, narrowed};
 pub use unbuilt::BuilderFault;
 
@@ -57,6 +59,8 @@ pub enum PackFault {
     HalfOverflow(String),
     Numberless(String),
     Biased(String),
+    Unprojected(u64),
+    Labelled(u64),
     Unlike(Breakdown),
     Crowded(PathBuf),
     Unbuilt(BuilderFault),
@@ -80,6 +84,8 @@ impl PackFault {
             Self::HalfOverflow(_)
             | Self::Numberless(_)
             | Self::Biased(_)
+            | Self::Unprojected(_)
+            | Self::Labelled(_)
             | Self::Unlike(_)
             | Self::Crowded(_)
             | Self::Unbuilt(_) => Ok(()),
@@ -102,6 +108,16 @@ impl PackFault {
                     "the weights hold the bias `{name}`, which sift does not write: use a model without biases"
                 )
             }
+            Self::Unprojected(given) => write!(
+                shown,
+                "the weights hold a projection to {given} values (`{PROJECTION_WEIGHT}`), which the model's settings \
+                 do not put to use: sift does not pack such a model, so use another one"
+            ),
+            Self::Labelled(scores) => write!(
+                shown,
+                "the ranking model gives {scores} scores for a pair of texts, where sift reads one: use a ranking \
+                 model of one label"
+            ),
             Self::Unlike(breakdown) => write!(
                 shown,
                 "the 16-bit graph does not answer like the 32-bit one, so the model would answer otherwise on a GPU \
@@ -167,8 +183,15 @@ pub fn pack(from: &Path, to: &Path, width: u32, runtime: &Runtime) -> Result<Pac
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), PACK_PATIENCE);
-    let request = package::PackRequest { from, to, width, runtime };
-    package::assemble(&files, deadline, &request)
+    build_package(&files, deadline, &PackRequest { from, to, width, runtime })
+}
+
+pub fn build_package(
+    files: &dyn Files,
+    deadline: Deadline,
+    request: &PackRequest<'_>,
+) -> Result<PackedPackage, PackFault> {
+    package::assemble(files, deadline, request)
 }
 
 pub fn engine(package: &Path, builder: &Path) -> Result<BuiltEngine, PackFault> {

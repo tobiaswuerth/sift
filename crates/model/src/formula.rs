@@ -3,8 +3,10 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 use sift_core::num::{far, thin};
 
-use crate::unfit::Unfit;
+use crate::unfit::{Unfit, piece};
 
+pub const TOKEN_INPUT: &str = "input_ids";
+pub const MASK_INPUT: &str = "attention_mask";
 pub(crate) const MOST_TOKENS: u64 = 8192;
 pub const RANKING_TOKENS: u32 = 512;
 pub const EMBEDDING_ROWS: u32 = 64;
@@ -12,7 +14,7 @@ pub const RANKING_ROWS: u32 = 100;
 pub(crate) const MOST_WIDTH: u64 = 1024;
 const MOST_VOCABULARY: u64 = 1 << 24;
 pub(crate) const RECIPE_FILE: &str = "package.json";
-const MOST_PREFIX: usize = 1024;
+pub(crate) const MOST_PREFIX: usize = 1024;
 const MOST_LETTERS: usize = 128;
 const MOST_INPUTS: usize = 8;
 const FORMULA_KEYS: &[&str] =
@@ -157,7 +159,8 @@ fn fault(what: impl Into<String>) -> Unfit {
 fn object<'a>(value: &'a Value, place: &str, keys: &[&str]) -> Result<&'a Map<String, Value>, Unfit> {
     let map = value.as_object().ok_or_else(|| fault(format!("holds {place} as something other than a JSON object")))?;
     let unknown = map.keys().find(|key| !keys.contains(&key.as_str()));
-    unknown.map_or(Ok(map), |key| Err(fault(format!("has the key `{key}` in {place}, which sift does not know"))))
+    unknown
+        .map_or(Ok(map), |key| Err(fault(format!("has the key `{}` in {place}, which sift does not know", piece(key)))))
 }
 
 fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Unfit> {
@@ -181,7 +184,7 @@ fn kind(map: &Map<String, Value>) -> Result<Purpose, Unfit> {
     let named = text(map, "kind")?;
     let kinds = [Purpose::Embedding, Purpose::Ranking];
     let known = kinds.into_iter().find(|kind| kind.word() == named);
-    known.ok_or_else(|| fault(format!("has the kind `{named}`, which must be `embedding` or `ranking`")))
+    known.ok_or_else(|| fault(format!("has the kind `{}`, which must be `embedding` or `ranking`", piece(&named))))
 }
 
 fn prefix(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
@@ -228,6 +231,9 @@ fn inputs(map: &Map<String, Value>) -> Result<Vec<String>, Unfit> {
         }
         names.push(found.to_owned());
     }
+    if names != [TOKEN_INPUT, MASK_INPUT] {
+        return Err(fault(format!("names other `inputs` than `{TOKEN_INPUT}` and `{MASK_INPUT}`, in this order")));
+    }
     Ok(names)
 }
 
@@ -247,7 +253,7 @@ pub(crate) fn relative(name: &str) -> bool {
 
 fn file(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
     let found = text(map, key)?;
-    if relative(&found) { Ok(found) } else { Err(Unfit::Outside(found)) }
+    if relative(&found) { Ok(found) } else { Err(Unfit::Outside(piece(&found))) }
 }
 
 fn pair(map: &Map<String, Value>, key: &str) -> Result<Pair, Unfit> {

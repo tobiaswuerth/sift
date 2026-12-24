@@ -35,7 +35,7 @@ const KIND_PAGE: u8 = 17;
 const WORK_EMBEDS: u8 = 0;
 const WORK_RANKS: u8 = 1;
 const WORK_READS: u8 = 2;
-const MOST_ROWS: u64 = 1 << 20;
+const MOST_ROWS: u64 = 1 << 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelWork {

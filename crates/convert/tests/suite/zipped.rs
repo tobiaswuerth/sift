@@ -59,6 +59,10 @@ pub(crate) fn refused(name: &str, reason: &str) -> Readout {
     }
 }
 
+pub(crate) fn unread(name: &str, reason: &str) -> Readout {
+    Readout { body: Body::Unread(reason.to_owned()), ..refused(name, "") }
+}
+
 pub(crate) fn blocks(name: &str, pieces: Vec<Piece>) -> Readout {
     Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(pieces), to_read: Vec::new(), source: None }
 }

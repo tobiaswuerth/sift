@@ -8,6 +8,8 @@ mod calls;
 pub mod worker;
 pub mod reader;
 
+pub use sift_proto::ending::LOADING;
+
 pub use crate::calls::Greeting;
 pub use crate::checked::{Encoding, encoding, scores, unwhole, vectors};
 pub use crate::ends::{Attended, Wires};

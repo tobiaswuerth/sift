@@ -49,7 +49,7 @@ impl Kept {
 
     #[must_use]
     pub fn row(&self, row: u32) -> Option<u32> {
-        (!self.dead.contains(row))
+        (row < self.dead.rows() && !self.dead.contains(row))
             .then(|| self.rows.saturating_add(row).saturating_sub(self.dead_before.before(&self.dead, row)))
     }
 

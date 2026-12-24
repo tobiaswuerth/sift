@@ -6,7 +6,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault, vectors};
-use sift_index::collection::Collection;
+use sift_index::collection::{Collection, forsaken};
 use sift_index::scan::covered;
 use sift_index::vectors::{Extent, bits, code};
 use sift_proto::message::Model;
@@ -130,7 +130,7 @@ fn lose_a_file(observed: &Observed, drawn: u64) -> bool {
     };
     let lost = collection.folder().join(name);
     observed.kit.files.faults.damage(&lost, 30);
-    collection.turn().forsake(&Failure::Damaged(lost), collection.working().deadline)
+    forsaken(collection, &Failure::Damaged(lost), collection.working().deadline)
 }
 
 fn change_the_folder(kit: &Kit, random: &mut Seeded, from: usize) -> Result<usize, Box<dyn std::error::Error>> {

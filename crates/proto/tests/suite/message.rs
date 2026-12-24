@@ -14,7 +14,7 @@ use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const MOST_ROWS: u64 = 1 << 20;
+const MOST_ROWS: u64 = 1 << 16;
 
 fn floats(seeded: &mut Seeded, count: u64) -> Result<Vec<f32>, std::num::TryFromIntError> {
     (0..count).map(|_| Ok(f32::from(u16::try_from(seeded.below(60_000))?) / 7.0 - 4000.0)).collect()
