@@ -199,12 +199,17 @@ impl LineReader<'_> {
 
     fn holding(&self, number: u32) -> Result<u32, Failure> {
         let (mut low, mut high) = (self.content.frame, self.content.last_frame);
+        let (mut below, mut above) = (1, self.content.lines.saturating_add(1));
         while low < high {
             let middle = high.saturating_sub(high.saturating_sub(low) / 2);
-            if self.framed.frame(self.io, middle)?.first_line <= number {
-                low = middle;
+            let first_line = self.framed.frame(self.io, middle)?.first_line;
+            if first_line <= below || first_line >= above {
+                return Err(self.framed.container.damaged());
+            }
+            if first_line <= number {
+                (low, below) = (middle, first_line);
             } else {
-                high = middle.saturating_sub(1);
+                (high, above) = (middle.saturating_sub(1), first_line);
             }
         }
         Ok(low)

@@ -176,17 +176,22 @@ pub(crate) fn sealed(collection: &Arc<Collection>, drafts: Vec<Derived>) -> Resu
     Ok(id)
 }
 
-pub(crate) fn attach(collection: &Collection, segment: u64, extent: Extent) -> Result<(), Failure> {
+pub(crate) fn placed(collection: &Collection, segment: u64, extent: Extent) -> Result<Attached, Failure> {
     let Extent { first, rows, width } = extent;
     let id = collection.fresh();
     let count = usize::try_from(rows).unwrap_or(0);
     let codes = vec![0; usize::try_from(width).unwrap_or(0).saturating_mul(count)];
     let file = coded(extent, &codes);
     let imprint = collection.files().place(&vector_name(segment, id), &file)?;
+    Ok(Attached { id, first, rows, imprint })
+}
+
+pub(crate) fn attach(collection: &Collection, segment: u64, extent: Extent) -> Result<(), Failure> {
+    let attached = placed(collection, segment, extent)?;
     let turn = collection.turn();
     let mut manifest = turn.snapshot().manifest().clone();
     for held in manifest.segments.iter_mut().filter(|held| held.id == segment) {
-        held.parts.push(Attached { id, first, rows, imprint });
+        held.parts.push(attached);
     }
     turn.publish(manifest).map(drop)
 }

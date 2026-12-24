@@ -17,6 +17,7 @@ use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dea
 
 use crate::changes::{Changes, Round};
 use crate::claims::Claimed;
+use crate::healing::Healing;
 use crate::paging::{PageBook, layer};
 use crate::run::{Run, file_of};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
@@ -45,18 +46,20 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
         return Ok(());
     }
     let unbroken = run.losses == turn.losses();
-    let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
-    if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
+    let mending = round == Round::Final && publishing.before.manifest().lacking && unbroken;
+    if publishing.rows.is_empty() && publishing.sealed.is_empty() && !mending {
         return Ok(());
     }
     let mut manifest = publishing.before.manifest().clone();
-    manifest.lacking = manifest.lacking && !healed;
     manifest.source.clone_from(&run.plan.source);
     let sealed = publishing.sealed.len();
     let passages = publishing.sealed.iter().map(|segment| u64::from(segment.rows)).fold(0, u64::saturating_add);
     manifest.segments.append(&mut publishing.sealed);
     let changes = publishing.count(&mut manifest)?;
     let after = publishing.catalogue(&mut manifest)?;
+    let healing = Healing { run, io: publishing.io, before: &publishing.before, fresh: &publishing.fresh };
+    let healed = mending && healing.complete(&after)?;
+    manifest.lacking = manifest.lacking && !healed;
     let touched = publishing.touched()?;
     publishing.bury(&touched, &after, &mut manifest)?;
     let paging = PageBook { run, io: publishing.io, before: &publishing.before, after: &after };

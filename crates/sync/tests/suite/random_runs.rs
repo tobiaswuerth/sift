@@ -20,6 +20,7 @@ use crate::lossless::lines;
 use crate::nested::{Tested, inner, outer, rig};
 use crate::paged::{assert_pages_add_up, paged, scan};
 use crate::refused::reopened;
+use crate::unread_healing::give_up;
 
 const SEEDS: u64 = 8;
 const ROUNDS: u64 = 5;
@@ -27,6 +28,7 @@ const WRITES: u64 = 60;
 const LATE: ConvertFault = ConvertFault::Late(Duration::from_secs(30));
 const WORDS: [&str; 7] = ["granite", "basalt", "quartz", "slate", "marl", "tuff", "gneiss"];
 const PATHS: [&str; 7] = ["a.jsonl", "a.jsonl#b.jsonl", "c.txt", "d/e.txt", "p.aa", "q.aa", "p.aa#r.aa"];
+const UNREAD: [&str; 6] = ["a.jsonl", "c.txt", "p.aa", "p.aa#r.aa", "d", ""];
 const INSIDE: [&str; 5] = ["one.md", "two#x.md", "three.md", "in/four.md", CUT];
 const CUT: &str = "cut.md";
 
@@ -170,6 +172,19 @@ fn broken_off(world: &mut World, kit: Kit) -> Result<Kit, Box<dyn std::error::Er
     reopened(&kit, &Arc::new(kit.files.faults.restarted()))
 }
 
+fn hurt(world: &mut World, kit: &Kit) -> Tested {
+    let segments = kit.collection.snapshot().manifest().segments.len();
+    let choice = world.seeded.below(u64::try_from(segments)?.max(1).saturating_mul(2));
+    let Some(place) = usize::try_from(choice).ok().filter(|place| *place < segments) else { return Ok(()) };
+    give_up(kit, place)?;
+    let unread = usize::try_from(world.seeded.below(u64::try_from(UNREAD.len())?))?;
+    kit.tree.refuse(UNREAD.get(unread..=unread).unwrap_or_default());
+    let listed = kit.synced(Duration::ZERO).is_ok();
+    assert_eq!(listed, UNREAD.get(unread) != Some(&""));
+    kit.tree.refuse(&[]);
+    Ok(())
+}
+
 fn read_of(kit: &Kit, packs: &[&'static str]) -> Tested<Vec<Entry>> {
     let mut rows = Vec::new();
     kit.collection.snapshot().catalog().scan(kit.collection.working(), "", &mut |entry| {
@@ -222,6 +237,7 @@ fn after_any_changes_and_kills_a_store_holds_what_a_fresh_sync_of_the_folder_hol
             kit = broken_off(&mut world, kit)?;
             let drawn = format!("seed {seed}, round {round}");
             assert_outage_costs_nothing(&world, &kit, &drawn)?;
+            hurt(&mut world, &kit)?;
             assert_counts_add_up(&kit, &drawn)?;
             merges(&kit.collection)?;
             let fresh = reopened(&kit, &Arc::new(Memory::from(Arc::clone(&kit.clock))))?;

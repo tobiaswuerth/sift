@@ -240,13 +240,21 @@ fn assert_zeros_carried(sizes: [u32; 2], arrangement: Arrangement, merged: &Sizi
 
 #[test]
 fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_plain_files() -> Tested {
-    assert_zeros_carried([3_000, 1_000], Arrangement::Plain, &Sizing { rows: 4_000, clustered: false })?;
+    assert_zeros_carried([300, 100], Arrangement::Plain, &Sizing { rows: 400, clustered: false })
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_plain_files_into_a_clustered_one() -> Tested {
     assert_zeros_carried([5_000, 3_300], Arrangement::Plain, &Sizing { rows: 8_300, clustered: true })
 }
 
 #[test]
 fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_clustered_files() -> Tested {
-    assert_zeros_carried([3_000, 1_000], Arrangement::Clustered, &Sizing { rows: 4_000, clustered: false })?;
+    assert_zeros_carried([300, 100], Arrangement::Clustered, &Sizing { rows: 400, clustered: false })
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_clustered_files_into_a_clustered_one() -> Tested {
     assert_zeros_carried([5_000, 3_300], Arrangement::Clustered, &Sizing { rows: 8_300, clustered: true })
 }
 

@@ -76,5 +76,6 @@ mod halfway;
 mod newer_readers;
 mod turns;
 mod untold;
+mod unread_healing;
 mod rewritten;
 mod paged;

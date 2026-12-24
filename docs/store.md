@@ -140,12 +140,14 @@ or the sync starts over on what is left. A search answers and says in `partial` 
 part and which file is at fault; a read of a document the lost segment held says the same; the listing of
 collections shows it as the collection's fault.
 
-The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads
-every source again (contents a whole segment still holds are taken from it, the others derived anew), publishes
-without the lost files, which the sweep then deletes, and clears the mark once it has seen every source and no
-further file was lost meanwhile. A sync cut short leaves the mark, so the next one goes on. A vector file that was
-left out stays named until every passage of its segment has a vector again. The report of a sync that started over
-counts the documents that all its runs together added, changed and removed, and is otherwise that of the run that
-completed; it and `status` name up to 100 store files left out as unusable and derived again, with the count beyond. A state that
-names a damaged file is still refused when it is published, and a read that fails for another reason (a deadline,
-a refusal of the system) costs nothing.
+The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads every
+source again (contents a whole segment still holds are taken from it, the others derived anew), publishes without the
+lost files, which the sweep then deletes, and clears the mark once it has seen every source and no further file was lost
+meanwhile. What it could not read this time (a file that is locked, a folder that cannot be listed, a convert worker
+that is away) keeps its documents as they stood; if the store no longer holds the content of one of them, the mark
+stays, and the next sync reads every source again. A sync cut short leaves the mark too, so the next one goes on. A
+vector file that was left out stays named until every passage of its segment has a vector again. The report of a sync
+that started over counts the documents that all its runs together added, changed and removed, and is otherwise that of
+the run that completed; it and `status` name up to 100 store files left out as unusable and derived again, with the
+count beyond. A state that names a damaged file is still refused when it is published, and a read that fails for another
+reason (a deadline, a refusal of the system) costs nothing.

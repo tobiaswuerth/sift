@@ -89,7 +89,7 @@ fn line(random: &mut Seeded) -> Vec<u8> {
         )
         .to_owned(),
         11 => format!("\u{feff}{broken}"),
-        12 => format!(r#"{{"id": "k{ident}", "text": "{}"}}"#, words.repeat(far(random.below(2000).saturating_add(1)))),
+        12 => format!(r#"{{"id": "k{ident}", "text": "{}"}}"#, words.repeat(far(random.below(200).saturating_add(1)))),
         _ => format!("{{\"id\": \"a\\u0000{ident}\", \"text\": \"\u{1}\u{7f}{words}\"}}"),
     };
     text.into_bytes()

@@ -363,6 +363,10 @@ pub(crate) fn file_of(entry: &Entry) -> &str {
     within.map_or(entry.path.as_str(), |(file, _)| file)
 }
 
+pub(crate) fn kept_prefixes(run: &Run) -> Vec<String> {
+    locked(&run.kept).iter().cloned().collect()
+}
+
 fn kept_whole(kept: &HashSet<String>, entry: &Entry) -> bool {
     let file = file_of(entry);
     let folders = file.match_indices('/').filter_map(|(place, _)| file.get(..=place));

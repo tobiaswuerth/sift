@@ -231,7 +231,7 @@ fn a_content_point_or_frame_table_that_does_not_fit_is_damaged() -> Tested {
     Ok(())
 }
 
-fn renumbered(rig: &Rig, id: u64, name: &str, lines: [u32; 3]) -> Result<Texts, Box<dyn std::error::Error>> {
+fn renumbered(rig: &Rig, id: u64, name: &str, lines: &[u32]) -> Result<Texts, Box<dyn std::error::Error>> {
     patched(rig, id, name, "frame-index", |bytes| {
         for (row, line) in bytes.chunks_mut(FRAME_ROW).zip(lines) {
             row.iter_mut().skip(24).zip(line.to_le_bytes()).for_each(|(held, byte)| *held = byte);
@@ -249,12 +249,35 @@ fn a_frame_names_its_first_line_and_one_that_names_another_is_damaged() -> Teste
     assert_eq!((first, second, third), (1, 745, 1_489));
     let io = rig.io();
     let line = |texts: &Texts, number: u32| texts.lines(io, 0, number, number).map(|lines| lines.concat());
-    let late = renumbered(&rig, id, "late", [first, second + 1, third])?;
+    let late = renumbered(&rig, id, "late", &[first, second + 1, third])?;
     assert_eq!(line(&late, second - 1)?, format!("{:06} {}", second - 1, "x".repeat(80)));
     assert_eq!(line(&late, second), Err(Failure::Damaged(PathBuf::from("late"))));
     assert_eq!(late.lines(io, 0, 1, second), Err(Failure::Damaged(PathBuf::from("late"))));
-    let far = renumbered(&rig, id, "far", [first, second, second + 1])?;
+    let far = renumbered(&rig, id, "far", &[first, second, second + 1])?;
     assert_eq!(line(&far, 2_000), Err(Failure::Damaged(PathBuf::from("far"))));
+    Ok(())
+}
+
+#[test]
+fn a_frame_that_begins_out_of_turn_is_damaged_when_a_line_is_looked_up_past_it() -> Tested {
+    let rig = Rig::new();
+    let (id, texts) = made(&rig, &even(2_900))?;
+    let io = rig.io();
+    assert_eq!((frame_count(&rig, id)?, frame_at(&rig, id, 3)?.first_line), (4, 2_233));
+    assert_eq!(texts.lines(io, 0, 800, 800)?.concat(), format!("{:06} {}", 800, "x".repeat(80)));
+    let forged = [
+        ("before the frame ahead of it", [1, 745, 1_489, 1_200], 2_000),
+        ("with the frame ahead of it", [1, 745, 1_489, 1_489], 2_000),
+        ("with the text itself", [1, 1, 1_489, 2_233], 10),
+        ("past the frame behind it", [1, 1_500, 1_489, 2_233], 10),
+        ("with the frame behind it", [1, 1_489, 1_489, 2_233], 10),
+        ("past the end of the text", [1, 745, 1_489, 2_901], 2_000),
+    ];
+    for (number, (begins, firsts, line)) in forged.iter().enumerate() {
+        let name = format!("forged-{number}");
+        let held = renumbered(&rig, id, &name, firsts)?;
+        assert_eq!(held.lines(io, 0, *line, *line), Err(Failure::Damaged(PathBuf::from(name))), "{begins}");
+    }
     Ok(())
 }
 

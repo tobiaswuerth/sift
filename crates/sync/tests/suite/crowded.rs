@@ -3,12 +3,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use sift_index::vectors::Extent;
 use sift_sched::pool::Pool;
+use sift_store::failure::Failure;
+use sift_store::manifest::Attached;
 use sift_sync::{Heard, watched};
 use sift_testkit::tree::Tree;
 
 use crate::nested::Tested;
 use crate::observed::{EVERY, Observed, wait};
-use crate::rig::{WIDTH, attach, craft};
+use crate::rig::{WIDTH, craft, placed};
 use crate::support::{plan, tag};
 
 const TEXTS: &str = ".text";
@@ -72,12 +74,15 @@ fn joins_of_vector_files_leave_the_places_of_a_crowd_to_merges() -> Tested {
     let collection = &observed.kit.collection;
     for number in 0..64 {
         let texts: Vec<String> = (0..8).map(|row| tag(number * 8 + row)).collect();
-        let segment = craft(collection, &texts)?;
-        (0..8).try_for_each(|first| attach(collection, segment, Extent { first, rows: 1, width: WIDTH }))?;
+        craft(collection, &texts)?;
     }
     let turn = collection.turn();
     let mut manifest = turn.snapshot().manifest().clone();
-    manifest.segments.iter_mut().zip(1..).for_each(|(segment, rules)| segment.rules = rules);
+    for (segment, rules) in manifest.segments.iter_mut().zip(1..) {
+        let row = |first| placed(collection, segment.id, Extent { first, rows: 1, width: WIDTH });
+        segment.parts = (0..8).map(row).collect::<Result<Vec<Attached>, Failure>>()?;
+        segment.rules = rules;
+    }
     turn.publish(manifest)?;
     assert_at_once(&observed, 24, 2)
 }
