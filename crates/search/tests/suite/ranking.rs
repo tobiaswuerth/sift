@@ -291,6 +291,24 @@ fn two_passages_of_equal_fused_score_are_ordered_by_the_ranker() -> Tested {
 }
 
 #[test]
+fn two_passages_that_the_fusion_and_the_ranker_order_apart_stand_in_the_fused_order_whatever_their_scores() -> Tested {
+    let seconds = ["ferry omega", "ferry omega beside the pier", "ferry omega beside the pier at dusk in rain"];
+    for second in seconds {
+        let kit = Kit::new()?;
+        kit.tree.put("a.txt", "ferry ferry alpha");
+        kit.sync()?;
+        kit.tree.put("b.txt", second);
+        kit.sync()?;
+        assert_eq!(fused(&kit)?, ["a", "b"], "{second}");
+        let (fake, answer) =
+            with(&kit, FakeRanker::with("rank", Taste { liked: Some("omega".to_owned()), ..Taste::default() }))?;
+        assert_eq!((places(&answer), answer.partial), (["a", "b"].map(String::from).to_vec(), None), "{second}");
+        assert_eq!(fake.ranked(), 2);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_ranking_is_asked_for_within_half_of_the_time_that_is_left() -> Tested {
     let clock = Arc::new(Still::default());
     let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &trio())?;

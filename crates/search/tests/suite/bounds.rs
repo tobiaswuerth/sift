@@ -206,7 +206,7 @@ fn two_hundred_passages_are_ranked_after_words_and_meaning_are_joined() -> Teste
     let answer = meant(&kit, "ferry", 1_000_000, Some(&encoder))?;
     let by_meaning = answer.hits.iter().filter(|hit| hit.at.starts_with("kit/m")).count();
     assert_eq!((named(&words), named(&answer), answer.more), (200, 200, 0));
-    assert!((1..200).contains(&by_meaning), "{by_meaning}");
+    assert_eq!(by_meaning, 200);
     Ok(())
 }
 

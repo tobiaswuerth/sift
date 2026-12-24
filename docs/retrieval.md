@@ -56,6 +56,9 @@ Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile
 
 Each leg's scores become z-scores within the leg and are summed with weights words 1, meaning 2; the word leg
 counts a zero for every passage of its 200 that holds none of the words [M 5].
+A leg whose scores are all the same within rounding counts for nothing, and a z-score is kept to nine places, so
+that the last bits of a sum never decide an order: 200 word hits of one score once stood a whole standard
+deviation above or level with the rest, by how many other documents the collection held.
 
 - A weighted sum of scores beats rank fusion in and out of domain and needs few examples to tune [2210.11934]; here
   1:2 was best or near best for all 14 models [M 5].

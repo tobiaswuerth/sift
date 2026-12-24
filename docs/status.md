@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 66,388 lines in eighteen crates, 4,996 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 67,072 lines in eighteen crates, 5,066 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -58,7 +58,7 @@ owner · 🖥 needs the GPU
 | [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there | waits for ONNX Runtime's release with its correction, merged there on 2026-11-17 |
 | [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | TLS on the link, with no plain option; a run over the network address on the GPU and one between two machines are owed; a worker on another machine as the setup's third choice waits for the owner |
 | [#404](../../../issues/404) | 🐞 | A model worker ends when its engine is gone | a stuck worker ends by itself; one run with a real GPU runtime owed |
-| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a hung run is ended and the callers are capped; three findings of the audits and the hang in a real GPU runtime are left |
+| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a hung run is ended and the callers are capped; a review of every number on the way through the GPU found no fault of the graph and left a list: traces for a GPU that fails, bounds on a call, the check of the 16-bit graph; the hang in a real GPU runtime is owed |
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
@@ -82,7 +82,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the speed of the best alone on the GPU is owed; the choice is the owner's |
+| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the owner chose three for the speed run on the GPU, which is owed; the choice is the owner's |
 | [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); holds the worker's loop and the model; waits for #221 |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements of the cut |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | figures on pages with text and pictures inside office files are found, drawn and read; what needs the model waits for #221 and #222: the smallest figure, a chart's prompt, tables, the run on the GPU |

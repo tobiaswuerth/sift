@@ -178,6 +178,9 @@ crate::rows::RowSet::rows const fn rows (& self) -> u32
 crate::rows::absent fn absent (set : & RowSet) -> impl Iterator < Item = u32 > + '_
 crate::rows::overlapping fn overlapping (one : & RowSet , other : & RowSet) -> bool
 crate::score mod
+crate::score::Scale struct
+crate::score::Scale::of fn of (scores : & [f64] , zeros : usize) -> Self
+crate::score::Scale::scaled fn scaled (& self , score : f64) -> f64
 crate::score::impact fn impact (occurrences : u32 , length : u32 , target : u32) -> u8
 crate::score::rarity fn rarity (passages : u64 , holding : u64) -> f64
 crate::score::weighed fn weighed (rarity : f64 , impact : u8) -> f64

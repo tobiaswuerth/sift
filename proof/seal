@@ -29,7 +29,7 @@ c6e0199557cf45db7272dc0e2b40467f xtask/src/configs.rs
 aab20a75f6bf8db76e25a7f835f7c633 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
-823a751c6b505ff947680afb2f1bd20f xtask/src/excused.rs
+cadc1b1adfa8bcb88167d3403439d22c xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 e4d70199bd8f23848a44ec3ef1eb42b5 xtask/src/features.rs
 2c4b946d48ac3c616c47421dc17a2857 xtask/src/files.rs

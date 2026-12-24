@@ -89,3 +89,30 @@ fn several_questions_pin_how_words_and_meaning_weigh_against_each_other() -> Tes
     }
     Ok(())
 }
+
+const ALIKE: usize = 200;
+const SIZES: usize = 10;
+
+fn found_by_meaning_alone(kit: &Kit, encoder: &Arc<dyn Encoder>) -> Result<usize, Box<dyn std::error::Error>> {
+    let answer = meant(kit, "ferry", 1_000_000, Some(encoder))?;
+    Ok(answer.hits.iter().filter(|hit| hit.at.starts_with("kit/m")).count())
+}
+
+#[test]
+fn word_hits_of_one_score_weigh_the_same_whatever_else_the_collection_holds() -> Tested {
+    let kit = Kit::new()?;
+    for number in 0..ALIKE {
+        kit.tree.put(&format!("w{number}.txt"), &format!("ferry sails far along coast w{number}"));
+        kit.tree.put(&format!("m{number}.txt"), &format!("boat rows near under cliff m{number}"));
+    }
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])));
+    let mut found = Vec::new();
+    for other in 0..SIZES {
+        kit.tree.put(&format!("z{other}.txt"), &format!("quiet stone lantern z{other}"));
+        kit.sync()?;
+        encode(&kit, &encoder, EVERY)?;
+        found.push(found_by_meaning_alone(&kit, &encoder)?);
+    }
+    assert_eq!(found, vec![119; SIZES]);
+    Ok(())
+}
