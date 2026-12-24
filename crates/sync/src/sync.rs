@@ -67,9 +67,12 @@ pub fn watched(
 ) -> Result<Report, Failure> {
     let started = collection.clock().now();
     let errand = Errand { pool, collection, source, plan, hear, started, gained: Mutex::default() };
-    let proving = || Deadline::within(collection.clock(), PROOF);
-    let forsaken = |lost: &Failure| collection.turn().forsake(lost, proving());
-    retried(|| attempted(&errand), |attempt| attempt.lost.as_ref().is_some_and(forsaken)).ended
+    let lost = |attempt: &Finish| attempt.lost.as_ref().is_some_and(|lost| forsaken(collection, lost));
+    retried(|| attempted(&errand), lost).ended
+}
+
+pub(crate) fn forsaken(collection: &Collection, lost: &Failure) -> bool {
+    collection.turn().forsake(lost, Deadline::within(collection.clock(), PROOF))
 }
 
 fn attempted(errand: &Errand<'_>) -> Finish {

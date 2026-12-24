@@ -251,19 +251,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

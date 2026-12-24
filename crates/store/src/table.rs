@@ -28,15 +28,20 @@ pub(crate) struct TableWriter<'a> {
     heads: Spool<'a>,
     block: Writer,
     entered: u64,
+    closed: u64,
 }
 
 impl<'a> TableWriter<'a> {
     pub(crate) fn new(rows: Spool<'a>, heads: Spool<'a>) -> Self {
-        Self { rows, heads, block: Writer::default(), entered: 0 }
+        Self { rows, heads, block: Writer::default(), entered: 0, closed: 0 }
     }
 
     pub(crate) const fn entered(&self) -> u64 {
         self.entered
+    }
+
+    pub(crate) const fn block(&self) -> u64 {
+        self.closed
     }
 
     pub(crate) fn add<R: Rowed>(&mut self, row: &R) -> Result<(), Failure> {
@@ -52,6 +57,7 @@ impl<'a> TableWriter<'a> {
     }
 
     fn close_block(&mut self) -> Result<(), Failure> {
+        self.closed = self.closed.saturating_add(1);
         let mut length = Writer::default();
         length.number(self.block.written());
         self.heads.append(&length.finish())?;
@@ -93,7 +99,7 @@ impl<R: Rowed> RowTable<R> {
     pub(crate) fn block(&self, io: Io<'_>, container: &Container, number: usize) -> Result<Option<Vec<R>>, Failure> {
         let Some(block) = self.blocks.get(number) else { return Ok(None) };
         let bytes = container.read(io, R::ROWS, block.range.clone())?;
-        rows(&bytes).map(Some).map_err(|Damaged| container.damaged())
+        rows(&bytes, &block.first).map(Some).map_err(|Damaged| container.damaged())
     }
 
     pub(crate) fn find(&self, io: Io<'_>, container: &Container, key: &R::Key) -> Result<Option<R>, Failure> {
@@ -102,11 +108,14 @@ impl<R: Rowed> RowTable<R> {
     }
 }
 
-fn rows<R: Rowed>(bytes: &[u8]) -> Result<Vec<R>, Damaged> {
+fn rows<R: Rowed>(bytes: &[u8], first: &R::Key) -> Result<Vec<R>, Damaged> {
     let mut reader = Reader::new(bytes);
-    let mut rows = Vec::new();
+    let mut rows: Vec<R> = Vec::new();
     while !reader.is_empty() {
         let key = R::read_key(&mut reader)?;
+        if !rows.last().map_or(key == *first, |before| *before.key() < key) {
+            return Err(Damaged);
+        }
         rows.push(R::read_rest(key, &mut reader)?);
     }
     Ok(rows)

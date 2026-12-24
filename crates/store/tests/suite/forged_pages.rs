@@ -12,8 +12,8 @@ use sift_store::container::{Container, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Layered, pages_name};
-use sift_store::pages::Pages;
-use sift_store::records::{PageRecord, PagedDocument};
+use sift_store::pages::{Pages, PictureText, pictured};
+use sift_store::records::{PageOutcome, PageRecord, PagedDocument};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::pages::{PageRows, page_read, put_pages};
@@ -24,7 +24,17 @@ use crate::layering::{Tested, content};
 
 const FOLDER: &str = "store";
 const ROUNDS: u64 = 600;
-const TAGS: [&str; 7] = ["counts", "documents", "document-blocks", "pages", "page-blocks", "texts", "contents"];
+const TAGS: [&str; 9] = [
+    "counts",
+    "documents",
+    "document-blocks",
+    "pages",
+    "page-blocks",
+    "texts",
+    "contents",
+    "pictures",
+    "picture-blocks",
+];
 const EVERY: [u8; 8] = [u8::MAX; 8];
 
 struct Tray {
@@ -62,6 +72,9 @@ struct Forged {
     document_blocks: Vec<u8>,
     pages: Vec<u8>,
     page_blocks: Vec<u8>,
+    pictures: Vec<u8>,
+    picture_blocks: Vec<u8>,
+    after_counts: Vec<u8>,
 }
 
 fn written(parts: impl FnOnce(&mut Writer)) -> Vec<u8> {
@@ -75,9 +88,12 @@ impl Forged {
         let counts = written(|writer| {
             writer.number(1);
             writer.number(1);
+            writer.raw(&self.after_counts);
         });
-        let Self { documents, document_blocks, pages, page_blocks } = self;
-        let held = [&counts, documents, document_blocks, pages, page_blocks, &b"text".to_vec(), &EVERY.to_vec()];
+        let Self { documents, document_blocks, pages, page_blocks, pictures, picture_blocks, .. } = self;
+        let (text, every, none) = (b"text".to_vec(), EVERY.to_vec(), written(|writer| writer.number(0)));
+        let blocks = if picture_blocks.is_empty() { &none } else { picture_blocks };
+        let held = [&counts, documents, document_blocks, pages, page_blocks, &text, &every, pictures, blocks];
         packed(&TAGS.iter().zip(held).map(|(tag, bytes)| Tagged { tag, bytes }).collect::<Vec<Tagged<'_>>>()).bytes
     }
 
@@ -177,6 +193,35 @@ fn a_page_read_by_an_unknown_task_to_an_unknown_end_or_at_an_impossible_length_i
     Ok(())
 }
 
+fn shown_at(shown: &[u8], block: u64) -> Forged {
+    let pictures = written(|writer| {
+        writer.raw(ContentHash::of(shown).bytes());
+        writer.number(block);
+    });
+    let picture_blocks = written(|writer| {
+        writer.number(1);
+        writer.raw(ContentHash::of(shown).bytes());
+        writer.number(0);
+        writer.number(wide(pictures.len()));
+    });
+    Forged { pictures, picture_blocks, ..page(1540, [0, 0, 1]) }
+}
+
+#[test]
+fn a_picture_said_to_lie_where_no_page_shows_it_is_damaged() {
+    let text_of = |forged: &Forged, shown: &[u8]| {
+        let tray = Tray::new();
+        pictured(&tray.opened(&forged.bytes())?, tray.io(), &ContentHash::of(shown))
+    };
+    let text = PictureText { end: PageEnd::AtBound, packed: b"text".to_vec() };
+    assert_eq!(text_of(&shown_at(b"picture", 0), b"picture"), Ok(Some(text)));
+    assert_eq!(text_of(&shown_at(b"picture", 0), b"another"), Ok(None));
+    assert_eq!(text_of(&shown_at(b"another", 0), b"another"), Err(broken()));
+    for block in [1, u64::MAX] {
+        assert_eq!(text_of(&shown_at(b"picture", block), b"picture"), Err(broken()), "{block}");
+    }
+}
+
 #[test]
 fn blocks_that_do_not_cover_their_rows_in_ascending_order_are_damaged_when_the_layer_is_opened() -> Tested {
     let whole = waiting(&[]);
@@ -200,6 +245,45 @@ fn blocks_that_do_not_cover_their_rows_in_ascending_order_are_damaged_when_the_l
         assert_eq!(opened(documents, blocks), Err(broken()), "{number}");
     }
     assert_eq!(opened(whole.documents.repeat(2), pair(low, high))?, [2]);
+    Ok(())
+}
+
+#[test]
+fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
+    let whole = waiting(&[]);
+    assert_eq!(Tray::new().opened(&whole.bytes())?.rows(), [2]);
+    let longer = Forged { after_counts: vec![0], ..whole };
+    assert_eq!(Tray::new().opened(&longer.bytes()).map(|pages| pages.rows()), Err(broken()));
+    Ok(())
+}
+
+fn row_of(number: u64) -> Vec<u8> {
+    written(|writer| {
+        writer.raw(content(number).bytes());
+        (0..6).for_each(|_| writer.number(0));
+        writer.text("");
+        writer.number(0);
+    })
+}
+
+#[test]
+fn rows_of_a_block_ascend_from_the_key_its_head_names_or_are_damaged() -> Tested {
+    let (low, high) = if content(1) < content(2) { (1, 2) } else { (2, 1) };
+    let walked = |named: u64, held: &[u64]| {
+        let documents: Vec<u8> = held.iter().flat_map(|number| row_of(*number)).collect();
+        let document_blocks = head(named, wide(documents.len()));
+        let (tray, mut seen) = (Tray::new(), Vec::new());
+        let pages = tray.opened(&Forged { documents, document_blocks, ..Forged::default() }.bytes())?;
+        pages.documents(tray.io(), &mut |document| {
+            seen.push(document.content);
+            Ok(true)
+        })?;
+        Ok::<Vec<ContentHash>, Failure>(seen)
+    };
+    assert_eq!(walked(low, &[low, high])?, [content(low), content(high)]);
+    for (named, held) in [(low, &[high][..]), (high, &[high, low]), (low, &[low, low]), (low, &[low, high, high])] {
+        assert_eq!(walked(named, held), Err(broken()), "{named}: {held:?}");
+    }
     Ok(())
 }
 
@@ -227,6 +311,9 @@ fn observed(bytes: &[u8]) -> Result<PageRows, Failure> {
         }
         for record in pages.records(tray.io(), &content(number))? {
             let text = pages.text(tray.io(), &record.key)?.unwrap_or_default();
+            if let PageOutcome::Read { picture, .. } = &record.outcome {
+                pictured(&pages, tray.io(), picture)?;
+            }
             seen.keep(record, &text);
         }
     }

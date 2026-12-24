@@ -4,17 +4,19 @@ use std::path::Path;
 use std::process::Child;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use crate::drawing::GivePage;
 use crate::fault::ConvertFault;
 use crate::kind;
-use crate::role::{Allotment, Converter, ConverterKind, TurnEnd};
+use crate::role::{Allotment, Converter, ConverterKind, PageDrawer, TurnEnd};
 use crate::unfolding::{CONVERT_ODD, Unfolding, finish};
 use sift_core::held::{locked, nap};
 use sift_core::text::told;
 use sift_core::time::Clock;
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::{Spawn, detach};
@@ -22,6 +24,9 @@ use sift_sched::pool::{Spawn, detach};
 const CONVERT_SILENT: &str = "the convert worker ended without an answer: run it by hand to see why";
 const CONVERT_UNASKED: &str = "the convert worker answered a call it was not asked: run the same sift on both ends";
 const TURN_OVER: &str = "the convert worker is ended: the turn of the file it read is over";
+const PAGE_UNASKED: &str = "the convert worker answered a page out of turn: run the same sift on both ends";
+const PAGE_ODD: &str = "the convert worker answered something else than pages: run the same sift on both ends";
+const PAGES_UNWANTED: &str = "the convert worker is ended: the pages it draws are wanted no more";
 pub const TURN_PATIENCES: u32 = 10;
 const STOP_NAP: Duration = Duration::from_millis(10);
 const STOP_TRIES: usize = 500;
@@ -118,20 +123,29 @@ impl Process {
 }
 
 fn asked(process: &Process, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
+    let (name, terms) = (name.to_owned(), unfolding.terms().clone());
+    let CallBegun { mut session, id } =
+        begin(process, |call| Message::Convert { call, name, sent: sent.clone(), terms })?;
+    awaited(&process.terms, &mut session, id, unfolding)
+}
+
+struct CallBegun<'a> {
+    session: MutexGuard<'a, Conversation>,
+    id: u64,
+}
+
+fn begin(process: &Process, message: impl FnOnce(Ticket) -> Message) -> Result<CallBegun<'_>, ConvertFault> {
     let mut session = locked(&process.session);
     if let Some(reason) = &session.broken {
         return Err(ConvertFault::Untaken(reason.clone()));
     }
     let id = process.calls.fetch_add(1, Ordering::Relaxed);
     let budget_ms = u32::try_from(process.terms.allotment.patience.as_millis()).unwrap_or(u32::MAX);
-    let call = Ticket { id, urgent: false, budget_ms };
-    let message =
-        Message::Convert { call, name: name.to_owned(), sent: sent.clone(), terms: unfolding.terms().clone() };
-    if let Err(error) = send(&mut *session.to, &message) {
+    if let Err(error) = send(&mut *session.to, &message(Ticket { id, urgent: false, budget_ms })) {
         let reason = format!("the convert worker could not be told: {}", told(error));
         return Err(failed(&mut session, reason));
     }
-    awaited(&process.terms, &mut session, id, unfolding)
+    Ok(CallBegun { session, id })
 }
 
 fn awaited(
@@ -190,6 +204,52 @@ impl Converter for Process {
 
     fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
         asked(self, name, sent, unfolding)
+    }
+}
+
+impl PageDrawer for Process {
+    fn draw(&self, name: &str, sent: &Sent, wanted: &PagesWanted, give: &mut GivePage<'_>) -> Result<(), ConvertFault> {
+        let (name, asked) = (name.to_owned(), wanted.clone());
+        let CallBegun { mut session, id } =
+            begin(self, |call| Message::Draw { call, name, sent: sent.clone(), wanted: asked })?;
+        for number in &wanted.pages {
+            let page = page(&mut session, self.terms.allotment.patience, PageAsked { id, number: *number })?;
+            if give(*number, page).is_break() && wanted.pages.last() != Some(number) {
+                return Err(failed(&mut session, PAGES_UNWANTED.to_owned()));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PageAsked {
+    id: u64,
+    number: u32,
+}
+
+fn page(
+    session: &mut Conversation,
+    patience: Duration,
+    asked: PageAsked,
+) -> Result<Result<DrawnPage, ConvertFault>, ConvertFault> {
+    let reply = match session.answers.recv_timeout(patience) {
+        Ok(reply) => reply,
+        Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Err(late(session, patience)),
+    };
+    match reply {
+        Intake::Message(Message::Drawn { id, page }) if asked == (PageAsked { id, number: page.number }) => {
+            Ok(Ok(page))
+        }
+        Intake::Message(Message::Undrawn { id, number, reason }) if asked == (PageAsked { id, number }) => {
+            Ok(Err(ConvertFault::Refused(reason)))
+        }
+        Intake::Message(Message::Failed { id, reason }) if id == asked.id => Err(ConvertFault::Refused(reason)),
+        Intake::Message(Message::Failed { id: 0, reason }) | Intake::Closed(reason) => Err(failed(session, reason)),
+        Intake::Message(Message::Drawn { .. } | Message::Undrawn { .. } | Message::Failed { .. }) => {
+            Err(failed(session, PAGE_UNASKED.to_owned()))
+        }
+        Intake::Message(_) => Err(failed(session, PAGE_ODD.to_owned())),
     }
 }
 

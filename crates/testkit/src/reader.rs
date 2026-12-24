@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{PipeReader, PipeWriter, pipe};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -9,16 +10,18 @@ use sift_core::held::{awaited, locked};
 use sift_core::page::PageEnd;
 use sift_core::wire::Damaged;
 use sift_encode::reader::PageWorker;
-use sift_encode::{Greeting, Wires, WorkerPatience};
+use sift_encode::{Greeting, PageReader, Running, Wires, WorkerPatience};
 use sift_proto::message::{Message, Model, ModelWork, Timing};
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_proto::stream::{receive, send};
+use sift_sync::promise::{Lent, Promised};
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const PICTURE_SIDE: u32 = 3;
 const PICTURE_BYTES: usize = 27;
 const UNKNOWN_PAGE: &str = "the fake reader knows no such page";
+pub const STRANGER: &str = "a picture of no page";
 const REFUSED_PAGE: &str = "the fake reader refuses this page";
 const TAKEN_BACK: &str = "the page was taken back";
 
@@ -50,6 +53,7 @@ pub fn pictured(file: &str, number: u32) -> Result<Picture, Damaged> {
 
 #[derive(Default)]
 struct Desk {
+    model: Option<ContentHash>,
     lots: BTreeMap<String, PageLot>,
     asked: Vec<String>,
     waiting: BTreeMap<u64, String>,
@@ -74,7 +78,10 @@ impl Desk {
     }
 
     fn take(&mut self, id: u64, picture: &Picture) {
-        let Some(name) = self.named(picture) else { return self.answer(id, &refused(id, UNKNOWN_PAGE)) };
+        let stranger = || self.lots.contains_key(STRANGER).then(|| STRANGER.to_owned());
+        let Some(name) = self.named(picture).or_else(stranger) else {
+            return self.answer(id, &refused(id, UNKNOWN_PAGE));
+        };
         self.asked.push(name.clone());
         self.waiting.insert(id, name.clone());
         self.most_waiting = self.most_waiting.max(self.waiting.len());
@@ -112,6 +119,14 @@ impl ReaderFake {
         pictured(file, number)
     }
 
+    pub fn become_model(&self, model: ContentHash) {
+        locked(&self.room.desk).model = Some(model);
+    }
+
+    pub fn stranger(&self, lot: PageLot) {
+        locked(&self.room.desk).lots.insert(STRANGER.to_owned(), lot);
+    }
+
     pub fn let_go(&self, file: &str, number: u32) {
         let name = page_name(file, number);
         let mut desk = locked(&self.room.desk);
@@ -120,6 +135,11 @@ impl ReaderFake {
         for id in found {
             desk.answer(id, &seen(id, text.clone()));
         }
+    }
+
+    pub fn end(&self) {
+        locked(&self.room.desk).to = None;
+        self.room.changed.notify_all();
     }
 
     pub fn sign(&self, tokens: u32) {
@@ -148,8 +168,101 @@ impl ReaderFake {
         desk.waiting.clear();
         drop(desk);
         std::thread::spawn(move || attend(&room, heard));
-        let greeting = Greeting { model: reading_model(), token: "", allowance: None };
+        let model = locked(&self.room.desk).model.unwrap_or_else(reading_model);
+        let greeting = Greeting { model, token: "", allowance: None };
         Ok(PageWorker::attended(Wires { to: Box::new(to), from: Box::new(from) }, &greeting, patience)?)
+    }
+}
+
+pub struct ReaderLine {
+    fake: ReaderFake,
+    patience: WorkerPatience,
+    serving: Mutex<Option<Arc<PageWorker>>>,
+    started: AtomicU64,
+    recalled: Mutex<Option<String>>,
+    heeded: AtomicBool,
+    next: Mutex<Option<NextWorker>>,
+    put_off: AtomicU64,
+}
+
+pub enum Following {
+    Fails(String),
+    Loads,
+}
+
+struct NextWorker {
+    from: u64,
+    following: Following,
+}
+
+impl ReaderLine {
+    #[must_use]
+    pub fn of(fake: ReaderFake, patience: WorkerPatience) -> Self {
+        let (serving, recalled, next) = (Mutex::default(), Mutex::default(), Mutex::default());
+        let (started, put_off, heeded) = (AtomicU64::new(0), AtomicU64::new(0), AtomicBool::new(false));
+        Self { fake, patience, serving, started, recalled, heeded, next, put_off }
+    }
+
+    pub const fn fake(&self) -> &ReaderFake {
+        &self.fake
+    }
+
+    pub fn recall(&self, why: &str) {
+        *locked(&self.recalled) = Some(why.to_owned());
+    }
+
+    pub fn leave(&self) {
+        *locked(&self.serving) = None;
+    }
+
+    pub fn plan(&self, from: u64, following: Following) {
+        *locked(&self.next) = Some(NextWorker { from, following });
+    }
+
+    pub fn put_off(&self) -> u64 {
+        self.put_off.load(Ordering::SeqCst)
+    }
+
+    pub fn heeded(&self) -> bool {
+        self.heeded.load(Ordering::SeqCst)
+    }
+
+    pub fn started(&self) -> u64 {
+        self.started.load(Ordering::SeqCst)
+    }
+}
+
+impl Promised<dyn PageReader> for ReaderLine {
+    fn lent(&self, _patience: Duration) -> Lent<dyn PageReader> {
+        let mut serving = locked(&self.serving);
+        if let Some(whole) = serving.as_ref().filter(|worker| worker.broken().is_none()) {
+            let lent: Arc<dyn PageReader> = Arc::<PageWorker>::clone(whole);
+            return Lent::Ready(lent);
+        }
+        let next = locked(&self.next);
+        match next.as_ref().filter(|next| next.from <= self.started()).map(|next| &next.following) {
+            Some(Following::Fails(why)) => return Lent::Failed(why.clone()),
+            Some(Following::Loads) => {
+                self.put_off.fetch_add(1, Ordering::SeqCst);
+                return Lent::Loading;
+            }
+            None => {}
+        }
+        drop(next);
+        let worker = match self.fake.worker(&self.patience) {
+            Ok(worker) => Arc::new(worker),
+            Err(why) => return Lent::Failed(why.to_string()),
+        };
+        self.started.fetch_add(1, Ordering::SeqCst);
+        *serving = Some(Arc::clone(&worker));
+        let lent: Arc<dyn PageReader> = worker;
+        Lent::Ready(lent)
+    }
+
+    fn recalled(&self) -> Option<String> {
+        let recalled = locked(&self.recalled).clone();
+        self.heeded.fetch_or(recalled.is_some(), Ordering::SeqCst);
+        recalled
     }
 }
 
@@ -175,7 +288,10 @@ fn attend(room: &ReadingRoom, mut heard: PipeReader) {
 
 fn served(desk: &mut MutexGuard<'_, Desk>, message: Message, places: ReadingPlaces) -> bool {
     match message {
-        Message::Hello { .. } => desk.say(&Message::Ready(described(places))),
+        Message::Hello { .. } => {
+            let model = desk.model.unwrap_or_else(reading_model);
+            desk.say(&Message::Ready(described(model, places)));
+        }
         Message::Page(PageMessage::Look { id, picture, .. }) => desk.take(id, &picture),
         Message::Page(PageMessage::TakeBack { id }) => {
             if desk.waiting.get(&id).is_some_and(|name| !matches!(desk.lots.get(name), Some(PageLot::Silent))) {
@@ -202,10 +318,10 @@ fn served(desk: &mut MutexGuard<'_, Desk>, message: Message, places: ReadingPlac
     true
 }
 
-fn described(places: ReadingPlaces) -> Model {
+fn described(model: ContentHash, places: ReadingPlaces) -> Model {
     Model {
-        front: reading_model(),
-        weights: reading_model(),
+        front: model,
+        weights: model,
         width: 0,
         most_tokens: 8192,
         most_rows: 1,

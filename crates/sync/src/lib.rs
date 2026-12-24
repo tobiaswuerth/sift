@@ -34,8 +34,10 @@ mod folding;
 mod converting;
 mod stages;
 mod sync;
+mod reading;
 
-pub use crate::plan::{Plan, ROOMS, SEGMENT_BYTES};
-pub use crate::report::{Heard, Report, Shortfall};
+pub use crate::plan::{Drawers, OpenDrawer, Plan, ROOMS, ReadingPlan, SEGMENT_BYTES};
+pub use crate::reading::PagesErrand;
+pub use crate::report::{Heard, PagesHeard, PagesReport, Report, Shortfall};
 pub use crate::stages::WORD_STAGES;
 pub use crate::sync::{sync, watched};

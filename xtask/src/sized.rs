@@ -106,13 +106,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/hashed.rs HashIndex",
         kind: "heads",
-        hash: "afb50f00738521ccf7e624c08df7b82d",
+        hash: "47ec1f8d17d3bbe0055d5d9c5898235d",
         reason: "the first hash of every block of a layer file's rows by content, read whole within that file's length: input size",
     },
     Allowed {
         place: "crates/store/src/table.rs RowTable",
         kind: "blocks",
-        hash: "a854cc2c41513c597e095f9f5500398d",
+        hash: "3876133db5d2733229cbc5d778f8e1d4",
         reason: "the first key and the range of every block of rows of 4 KiB in one page layer, read whole within that file's length: input size",
     },
     Allowed {
@@ -124,7 +124,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "waiting",
-        hash: "63d50d69182ca02733289c0e08571a8e",
+        hash: "40a18bd33aaddb39afc35fab8ec2d3a7",
         reason: "one span for each run of pages of one document that wait for one cause, at most the 20,000 pages the convert worker takes of a file: input size",
     },
     Allowed {
@@ -214,19 +214,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "b52c2416872bcab0bc8485c22a12f018",
+        hash: "25a7ca93fe501ee6827a49ba538a4edd",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {
@@ -238,7 +238,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/noting.rs PageNotes",
         kind: "held",
-        hash: "ca236278daa31537b7a300ab44ae5e3a",
+        hash: "087cd4baa5d6d51695b9f0c5a48eb4e4",
         reason: "one row for each document with pages converted since the last publish, which takes those its catalog names: input size",
     },
 ];

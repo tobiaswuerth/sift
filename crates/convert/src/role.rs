@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use sift_proto::message::Sent;
+use sift_proto::page::PagesWanted;
 
+use crate::drawing::GivePage;
 use crate::fault::ConvertFault;
 use crate::unfolding::Unfolding;
 
@@ -34,4 +36,8 @@ pub trait Converter: Send + Sync {
     fn broken(&self) -> Option<ConvertFault> {
         None
     }
+}
+
+pub trait PageDrawer: Send + Sync {
+    fn draw(&self, name: &str, sent: &Sent, wanted: &PagesWanted, give: &mut GivePage<'_>) -> Result<(), ConvertFault>;
 }

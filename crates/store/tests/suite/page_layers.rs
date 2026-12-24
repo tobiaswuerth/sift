@@ -21,35 +21,35 @@ use sift_testkit::seeded::Seeded;
 use crate::layering::{Tested, content};
 
 const FOLDER: &str = "store";
-const CONTENTS: u64 = 12;
+pub(crate) const CONTENTS: u64 = 12;
 const PAGES: u64 = 40;
 
-struct Shelf {
-    files: Memory,
+pub(crate) struct Shelf {
+    pub(crate) files: Memory,
     cache: Cache,
     deadline: Deadline,
 }
 
 impl Shelf {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
         Self { files: Memory::from(clock), cache: Cache::new(0), deadline }
     }
 
-    fn io(&self) -> Io<'_> {
+    pub(crate) fn io(&self) -> Io<'_> {
         Io { files: &self.files, cache: &self.cache, deadline: self.deadline }
     }
 
-    fn put(&self, id: u64, rows: &PageRows) -> Result<Layered, Failure> {
+    pub(crate) fn put(&self, id: u64, rows: &PageRows) -> Result<Layered, Failure> {
         put_pages(&self.files, Path::new(FOLDER), id, rows, self.deadline)
     }
 
-    fn open(&self, named: &[Layered]) -> Result<Pages, Failure> {
+    pub(crate) fn open(&self, named: &[Layered]) -> Result<Pages, Failure> {
         Pages::open(self.io(), Path::new(FOLDER), named, &Pages::default())
     }
 
-    fn fold(
+    pub(crate) fn fold(
         &self,
         pages: &Pages,
         from: usize,
@@ -61,7 +61,7 @@ impl Shelf {
         page_layer(&self.files, Path::new(FOLDER), id, writer.finish()?)
     }
 
-    fn rows(&self, pages: &Pages) -> Result<PageRows, Failure> {
+    pub(crate) fn rows(&self, pages: &Pages) -> Result<PageRows, Failure> {
         let mut rows = PageRows::default();
         pages.documents(self.io(), &mut |document| {
             rows.note(document);
@@ -109,7 +109,8 @@ fn random_document(seeded: &mut Seeded) -> PagedDocument {
 pub(crate) const fn drawn_totals(seeded: &mut Seeded) -> PageTotals {
     let textless = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let unread = PageSum { documents: seeded.draw(), pages: seeded.draw() };
-    let (waiting, read, cut, refused) = (seeded.draw(), seeded.draw(), seeded.draw(), seeded.draw());
+    let waiting = PageSum { documents: seeded.draw(), pages: seeded.draw() };
+    let (read, cut, refused) = (seeded.draw(), seeded.draw(), seeded.draw());
     PageTotals { textless, unread, waiting, read, cut, refused }
 }
 
@@ -131,7 +132,7 @@ fn random_record(seeded: &mut Seeded) -> PageRecord {
     PageRecord { key, outcome: PageOutcome::Refused { reason: "Bild zu groß".to_owned() }, ..page }
 }
 
-fn random_rows(seeded: &mut Seeded) -> PageRows {
+pub(crate) fn random_rows(seeded: &mut Seeded) -> PageRows {
     let mut rows = PageRows::default();
     for _ in 0..seeded.below(8) {
         rows.note(random_document(seeded));

@@ -26,7 +26,7 @@ use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_unread, spared, 
 use crate::trials::{conversion, stands};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
-const MOST_FILE: u64 = 64 << 20;
+pub(crate) const MOST_FILE: u64 = 64 << 20;
 const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 1 << 20;
@@ -329,7 +329,7 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
     }
     let fresh = run.claim(&content, None);
     if fresh {
-        run.notes.note(content, &record.fields, Vec::new());
+        run.notes.note(content, &record.fields, Vec::new(), None);
     }
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })

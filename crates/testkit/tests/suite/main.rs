@@ -12,5 +12,6 @@ mod tiny;
 mod papers;
 mod secure;
 mod depot;
+mod drawer;
 mod wire;
 mod worker;

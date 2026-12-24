@@ -4,7 +4,7 @@ crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
 crate use crate :: pdf :: PdfLibrary
-crate use crate :: role :: { Allotment , Converter , ConverterKind , TurnEnd }
+crate use crate :: role :: { Allotment , Converter , ConverterKind , PageDrawer , TurnEnd }
 crate use crate :: tour :: Tour
 crate use crate :: unfolding :: { MOST_LEFT_OUT , Unfolding , finish }
 crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
@@ -41,6 +41,8 @@ crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
 crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
+crate::role::PageDrawer trait : Send + Sync
+crate::role::PageDrawer::draw fn draw (& self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ >) -> Result < () , ConvertFault >
 crate::role::TurnEnd enum {Read, Paused}
 crate::serve::Readers trait
 crate::serve::Readers::draw fn draw (& mut self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ > ,) -> Result < () , ConvertFault >

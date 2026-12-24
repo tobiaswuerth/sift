@@ -89,7 +89,7 @@ fn report(fake: &ConverterFake, kit: &Kit) {
 const REPORT: PageTotals = PageTotals {
     textless: PageSum { documents: 2, pages: 4 },
     unread: PageSum { documents: 1, pages: 2 },
-    waiting: 4,
+    waiting: PageSum { documents: 2, pages: 4 },
     read: 0,
     cut: 0,
     refused: 0,
@@ -99,11 +99,11 @@ const fn span(first: u32, last: u32) -> PageSpan {
     PageSpan { first, last, cause: ReadingCause::Wordless }
 }
 
-fn row(kit: &Kit, path: &str) -> Tested<PagedDocument> {
+pub(crate) fn row(kit: &Kit, path: &str) -> Tested<PagedDocument> {
     Ok(paged(kit)?.remove(path).ok_or("a row of pages")?)
 }
 
-fn add_layer(kit: &Kit, rows: &PageRows) -> Tested {
+pub(crate) fn add_layer(kit: &Kit, rows: &PageRows) -> Tested {
     let (io, id) = (kit.collection.working(), kit.collection.fresh());
     let layer = put_pages(kit.files.as_ref(), kit.collection.folder(), id, rows, io.deadline)?;
     let now = kit.collection.snapshot().manifest().clone();
@@ -140,18 +140,60 @@ fn a_sync_notes_the_pages_that_wait_to_be_read_and_the_state_counts_them() -> Te
     assert_pages_add_up(&kit, "")
 }
 
+fn counts(rows: &BTreeMap<String, PagedDocument>) -> Vec<(&str, [u64; 3])> {
+    rows.iter().map(|(path, row)| (path.as_str(), [row.pages, row.without, row.unread])).collect()
+}
+
 #[test]
-fn any_one_of_the_three_counts_gives_a_document_its_row() -> Tested {
-    let (_, kit) = rig()?;
+fn any_one_of_the_three_counts_gives_a_converted_document_its_row() -> Tested {
+    let (fake, kit) = rig()?;
     for name in [PAGES, PAGES_WITHOUT_TEXT, PAGES_UNREAD] {
-        kit.tree.put(&format!("{name}.md"), &format!("---\n{name}: 1\n---\n"));
+        let file = format!("{name}.aa");
+        nest(&fake, &file, vec![Readout { fields: vec![field(name, "1")], ..outer(name) }]);
+        kit.tree.put(&file, name);
     }
-    kit.tree.put("none.md", "---\npages: 0\npages_unread: 0\n---\n");
+    nest(&fake, "none.aa", vec![Readout { fields: vec![field(PAGES, "0")], ..outer("none") }]);
+    kit.tree.put("none.aa", "none");
+    kit.sync()?;
+    let expected = [("pages.aa", [1, 0, 0]), ("pages_unread.aa", [0, 0, 1]), ("pages_without_text.aa", [0, 1, 0])];
+    assert_eq!(counts(&paged(&kit)?), expected);
+    Ok(())
+}
+
+#[test]
+fn a_note_has_a_row_for_the_pages_it_lacks_and_none_for_the_pages_of_the_book_it_tells_of() -> Tested {
+    let (fake, kit) = rig()?;
+    report(&fake, &kit);
+    kit.tree.put("book.md", "---\npages: 320\n---\n\nA book of chalk.\n");
+    kit.tree.put("books.jsonl", "{\"id\": \"slate\", \"text\": \"A book of slate.\", \"pages\": 210}\n");
+    kit.tree.put("lacking.md", "---\npages_without_text: 2\n---\n\nA stamp.\n");
     kit.sync()?;
     let rows = paged(&kit)?;
-    let counts = rows.iter().map(|(path, row)| (path.as_str(), [row.pages, row.without, row.unread]));
-    let expected = [("pages.md", [1, 0, 0]), ("pages_unread.md", [0, 0, 1]), ("pages_without_text.md", [0, 1, 0])];
-    assert_eq!(counts.collect::<Vec<(&str, [u64; 3])>>(), expected);
+    assert_eq!(rows.keys().collect::<Vec<&String>>(), ["lacking.md", "note.md", "report.aa", "report.aa#one.md"]);
+    let layer = kit.collection.snapshot().manifest().pages.first().copied().ok_or("a layer")?;
+    kit.files.remove(&kit.collection.folder().join(pages_name(layer.id)))?;
+    let healed = reopened(&kit, &kit.files)?;
+    assert_eq!(healed.sync()?.passages, 4);
+    assert_eq!(paged(&healed)?, rows);
+    Ok(())
+}
+
+#[test]
+fn a_document_inside_another_takes_up_what_a_newer_converter_says_of_its_waiting_pages_alone() -> Tested {
+    let (fake, kit) = rig()?;
+    let within = |waiting: &[u32]| Readout {
+        to_read: scan(inner("one.md", "basalt"), 4, waiting).to_read,
+        ..scan(inner("one.md", "basalt"), 4, &[1])
+    };
+    nest(&fake, "pack.aa", vec![outer("granite cover"), within(&[1])]);
+    kit.tree.put("pack.aa", "the bytes of the pack");
+    kit.sync()?;
+    assert_eq!(row(&kit, "pack.aa#one.md")?.waiting, [span(1, 1)]);
+    nest(&fake, "pack.aa", vec![outer("granite cover"), within(&[1, 3])]);
+    kit.tree.put("pack.aa", "other bytes of the pack");
+    kit.sync()?;
+    assert_eq!(row(&kit, "pack.aa#one.md")?.waiting, [span(1, 1), span(3, 3)]);
+    assert_eq!(kit.collection.snapshot().manifest().totals.waiting, PageSum { documents: 1, pages: 2 });
     Ok(())
 }
 

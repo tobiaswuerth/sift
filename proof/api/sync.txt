@@ -1,5 +1,6 @@
-crate use crate :: plan :: { Plan , ROOMS , SEGMENT_BYTES }
-crate use crate :: report :: { Heard , Report , Shortfall }
+crate use crate :: plan :: { Drawers , OpenDrawer , Plan , ROOMS , ReadingPlan , SEGMENT_BYTES }
+crate use crate :: reading :: PagesErrand
+crate use crate :: report :: { Heard , PagesHeard , PagesReport , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
 crate::addresses mod
@@ -84,6 +85,10 @@ crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bo
 crate::pass mod
 crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Numberless}
 crate::plan mod
+crate::plan::Drawers struct
+crate::plan::Drawers.count field usize
+crate::plan::Drawers.open field Arc < OpenDrawer >
+crate::plan::OpenDrawer type = dyn Fn () -> Result < Box < dyn PageDrawer > , ConvertFault > + Send + Sync
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
 crate::plan::Plan.dimensions field Option < u32 >
@@ -95,12 +100,21 @@ crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
+crate::plan::ReadingPlan struct
+crate::plan::ReadingPlan.drawers field Drawers
+crate::plan::ReadingPlan.reader field Arc < dyn Promised < dyn PageReader > >
 crate::plan::SEGMENT_BYTES const u64
 crate::promise mod
 crate::promise::Lent enum < M : ? Sized > {Ready (Arc < M >), Loading, Failed (String)}
 crate::promise::Promised trait < M : ? Sized > : Send + Sync
 crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent < M >
 crate::promise::Promised::recalled fn recalled (& self) -> Option < String >
+crate::reading::PagesErrand struct < 'a >
+crate::reading::PagesErrand.collection field & 'a Collection
+crate::reading::PagesErrand.hear field & 'a (dyn Fn (PagesHeard) + Sync)
+crate::reading::PagesErrand.plan field & 'a ReadingPlan
+crate::reading::PagesErrand.source field & 'a dyn Source
+crate::reading::PagesErrand::read fn read (& self) -> Result < PagesReport , Failure >
 crate::records mod
 crate::records::Record struct
 crate::records::Record.dropped field u64
@@ -123,6 +137,16 @@ crate::report::Loss struct
 crate::report::Loss.path field String
 crate::report::Loss.reason field String
 crate::report::MOST_NAMED const usize
+crate::report::PagesHeard struct
+crate::report::PagesHeard.at_work field u64
+crate::report::PagesHeard.read field u64
+crate::report::PagesHeard.tokens field u64
+crate::report::PagesReport struct
+crate::report::PagesReport.cut field u64
+crate::report::PagesReport.ended field Option < String >
+crate::report::PagesReport.left field Option < String >
+crate::report::PagesReport.read field u64
+crate::report::PagesReport.refused field u64
 crate::report::Report struct
 crate::report::Report.added field u64
 crate::report::Report.changed field u64

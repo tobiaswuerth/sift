@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_index::collection::Filing;
+use sift_index::collection::{Collection, Filing};
 use sift_index::snapshot::Snapshot;
 use sift_store::catalog::Catalog;
 use sift_store::container::Imprint;
@@ -11,14 +11,14 @@ use sift_store::files::Io;
 use sift_store::manifest::{Layered, Manifest, pages_name};
 use sift_store::page_layer::{PAGE_SPOOLS, PageLayerWriter};
 use sift_store::pages::Pages;
-use sift_store::records::PagedDocument;
+use sift_store::records::{PageKey, PageRecord, PagedDocument};
 use sift_store::totals::PageTotals;
 
 use crate::changes::Round;
-use crate::run::Run;
+use crate::noting::NotedPages;
 
 pub(crate) struct PageBook<'a> {
-    pub(crate) run: &'a Run,
+    pub(crate) collection: &'a Collection,
     pub(crate) io: Io<'a>,
     pub(crate) before: &'a Snapshot,
     pub(crate) after: &'a Catalog,
@@ -26,10 +26,17 @@ pub(crate) struct PageBook<'a> {
 
 type PagedRows = BTreeMap<ContentHash, PagedDocument>;
 
+pub(crate) struct PageKept {
+    pub(crate) record: PageRecord,
+    pub(crate) packed: Vec<u8>,
+}
+
+pub(crate) type ReadPages = BTreeMap<PageKey, PageKept>;
+
 impl PageBook<'_> {
     pub(crate) fn enter(
         &self,
-        fresh: &HashSet<ContentHash>,
+        fresh: Vec<NotedPages>,
         touched: &BTreeSet<ContentHash>,
         manifest: &mut Manifest,
     ) -> Result<(), Failure> {
@@ -47,9 +54,22 @@ impl PageBook<'_> {
         Ok(())
     }
 
-    fn noted(&self, fresh: &HashSet<ContentHash>) -> Result<PagedRows, Failure> {
+    pub(crate) fn keep(&self, read: &ReadPages, manifest: &mut Manifest) -> Result<(), Failure> {
+        let rows = advanced(self.before.pages(), self.io, read)?;
+        let kept = read.values().filter(|page| rows.contains_key(&page.record.key.content));
+        manifest.pages.extend(self.layered(|writer| {
+            rows.values().try_for_each(|row| writer.note(row))?;
+            kept.into_iter().try_for_each(|page| writer.keep(page.record.clone(), &page.packed))
+        })?);
+        for (content, row) in &rows {
+            manifest.totals = self.moved(manifest.totals, content, Some(row))?;
+        }
+        Ok(())
+    }
+
+    fn noted(&self, fresh: Vec<NotedPages>) -> Result<PagedRows, Failure> {
         let (pages, mut rows) = (self.before.pages(), PagedRows::new());
-        for noted in self.run.notes.take(fresh) {
+        for noted in fresh {
             let content = noted.document.content;
             let row = noted.document.awaiting(&noted.to_read, &pages.records(self.io, &content)?);
             if pages.document(self.io, &content)?.as_ref() != Some(&row) {
@@ -78,7 +98,7 @@ impl PageBook<'_> {
 
     pub(crate) fn recount(&self, manifest: &mut Manifest) -> Result<(), Failure> {
         let mut totals = PageTotals::default();
-        self.open(manifest)?.documents(self.run.collection.bulk(), &mut |document| {
+        self.open(manifest)?.documents(self.collection.bulk(), &mut |document| {
             totals = totals.plus(document.totals(), self.holders(self.after, &document.content)?);
             Ok(true)
         })?;
@@ -90,11 +110,11 @@ impl PageBook<'_> {
         let mut pages = self.open(manifest)?;
         let mut held = |content: &ContentHash| Ok(round == Round::Midway || self.keeps(content)?);
         while let Some(from) = pages.due() {
-            let folded = self.layered(|writer| pages.fold(self.run.collection.bulk(), from, &mut held, writer))?;
+            let folded = self.layered(|writer| pages.fold(self.collection.bulk(), from, &mut held, writer))?;
             let merged: Vec<String> = manifest.pages.drain(from..).map(|layer| pages_name(layer.id)).collect();
             manifest.pages.extend(folded);
             pages = self.open(manifest)?;
-            self.run.collection.files().discard(&merged)?;
+            self.collection.files().discard(&merged)?;
         }
         Ok(())
     }
@@ -105,14 +125,14 @@ impl PageBook<'_> {
     }
 
     fn open(&self, manifest: &Manifest) -> Result<Pages, Failure> {
-        Pages::open(self.io, self.run.collection.folder(), &manifest.pages, self.before.pages())
+        Pages::open(self.io, self.collection.folder(), &manifest.pages, self.before.pages())
     }
 
     fn layered(
         &self,
         enter: impl FnOnce(&mut PageLayerWriter<'_>) -> Result<(), Failure>,
     ) -> Result<Option<Layered>, Failure> {
-        layer(self.run, pages_name, |files, name| {
+        layer(self.collection, pages_name, |files, name| {
             let spools = files.spools(name, PAGE_SPOOLS);
             let mut writer = PageLayerWriter::begin(files.draft(name)?, spools, self.io.deadline)?;
             enter(&mut writer)?;
@@ -121,12 +141,26 @@ impl PageBook<'_> {
     }
 }
 
+fn advanced(pages: &Pages, io: Io<'_>, read: &ReadPages) -> Result<PagedRows, Failure> {
+    let mut rows = PagedRows::new();
+    let contents: BTreeSet<ContentHash> = read.keys().map(|key| key.content).collect();
+    for content in contents {
+        let Some(row) = pages.document(io, &content)? else { continue };
+        let mut records = pages.records(io, &content)?;
+        let first = PageKey { content, page: 0, part: 0 };
+        let last = PageKey { content, page: u32::MAX, part: u32::MAX };
+        records.extend(read.range(first..=last).map(|(_, page)| page.record.clone()));
+        rows.insert(content, row.advanced(&records));
+    }
+    Ok(rows)
+}
+
 pub(crate) fn layer(
-    run: &Run,
+    collection: &Collection,
     named: fn(u64) -> String,
     write: impl FnOnce(&Filing<'_>, &str) -> Result<Option<Imprint>, Failure>,
 ) -> Result<Option<Layered>, Failure> {
-    let (id, files) = (run.collection.fresh(), run.collection.files());
+    let (id, files) = (collection.fresh(), collection.files());
     let name = named(id);
     let Some(imprint) = write(&files, &name)? else { return files.scrap(&name).map(|()| None) };
     files.promote(&name)?;

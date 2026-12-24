@@ -17,7 +17,7 @@ use crate::rig::{FOLDER, Rig, Tested};
 const TOTALS: PageTotals = PageTotals {
     textless: PageSum { documents: 2, pages: 5 },
     unread: PageSum { documents: 1, pages: 1 },
-    waiting: 4,
+    waiting: PageSum { documents: 1, pages: 4 },
     read: 1,
     cut: 0,
     refused: 0,

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use sift_convert::ConvertFault;
+use sift_core::num::wide;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{pages_name, text_name};
@@ -129,17 +130,21 @@ fn a_store_is_healed_though_a_file_cannot_be_read_whose_lost_text_another_file_b
 
 #[test]
 fn a_document_whose_pages_were_lost_and_that_cannot_be_read_leaves_the_mark_for_the_next_sync() -> Tested {
-    let (fake, kit) = rig()?;
-    pack(&fake, &kit, vec![scan(outer("slate cover"), 3, &[1, 2])]);
-    kit.sync()?;
-    let layer = kit.collection.snapshot().manifest().pages.first().copied().ok_or("a layer")?;
-    kit.files.remove(&kit.collection.folder().join(pages_name(layer.id)))?;
-    let again = reopened(&kit, &kit.files)?;
-    again.tree.refuse(&["pack.aa"]);
-    again.sync()?;
-    assert_eq!((lacking(&again), again.found("slate")?.len()), (true, 1));
-    again.tree.refuse(&[]);
-    again.sync()?;
-    assert_eq!((lacking(&again), again.collection.snapshot().manifest().totals.waiting), (false, 2));
-    assert_pages_add_up(&again, "healed")
+    for waiting in [&[1, 2][..], &[]] {
+        let (fake, kit) = rig()?;
+        pack(&fake, &kit, vec![scan(outer("slate cover"), 3, waiting)]);
+        kit.sync()?;
+        let layer = kit.collection.snapshot().manifest().pages.first().copied().ok_or("a layer")?;
+        kit.files.remove(&kit.collection.folder().join(pages_name(layer.id)))?;
+        let again = reopened(&kit, &kit.files)?;
+        again.tree.refuse(&["pack.aa"]);
+        again.sync()?;
+        assert_eq!((lacking(&again), again.found("slate")?.len()), (true, 1), "{waiting:?}");
+        again.tree.refuse(&[]);
+        again.sync()?;
+        let waits = again.collection.snapshot().manifest().totals.waiting.pages;
+        assert_eq!((lacking(&again), waits), (false, wide(waiting.len())));
+        assert_pages_add_up(&again, "healed")?;
+    }
+    Ok(())
 }
