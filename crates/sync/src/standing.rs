@@ -2,7 +2,7 @@ use sift_store::catalog::{Entry, Position, Stamp, State, Trial};
 
 use crate::claims::Mishap;
 use crate::run::{RECORD, Run, checked, file_of, located};
-use crate::trials::raised;
+use crate::trials::{raised, stands};
 use crate::work::FetchKind;
 
 pub(crate) const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
@@ -93,11 +93,16 @@ pub(crate) fn unsettled(file: Entry) -> Entry {
 }
 
 pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
-    if target.kind().is_none_or(|kind| !kind.nests) {
-        return true;
-    }
-    let refused = located(run, &inside(path)).map(|known| known.entry.state);
-    !matches!(refused, Some(State::Failed { trial: Some(trial), .. }) if raised(&trial, target))
+    target.kind().is_none_or(|kind| !kind.nests) || !refusal(run, path).is_some_and(|trial| raised(&trial, target))
+}
+
+pub(crate) fn cut_off(run: &Run, target: &FetchKind, path: &str) -> bool {
+    refusal(run, path).is_some_and(|trial| stands(Some(&trial), target))
+}
+
+fn refusal(run: &Run, path: &str) -> Option<Trial> {
+    let State::Failed { trial, .. } = located(run, &inside(path))?.entry.state else { return None };
+    trial
 }
 
 pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> Option<Entry> {

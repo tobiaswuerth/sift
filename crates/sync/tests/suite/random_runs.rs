@@ -7,7 +7,7 @@ use sift_convert::ConvertFault;
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
 use sift_sync::merge::merges;
-use sift_testkit::converter::{ConverterFake, nest, pass, stop_on, turn_after};
+use sift_testkit::converter::{ConverterFake, nest, pass, stop_on, tell_last, turn_after};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -23,7 +23,8 @@ const WRITES: u64 = 60;
 const LATE: ConvertFault = ConvertFault::Late(Duration::from_secs(30));
 const WORDS: [&str; 7] = ["granite", "basalt", "quartz", "slate", "marl", "tuff", "gneiss"];
 const PATHS: [&str; 7] = ["a.jsonl", "a.jsonl#b.jsonl", "c.txt", "d/e.txt", "p.aa", "q.aa", "p.aa#r.aa"];
-const INSIDE: [&str; 5] = ["one.md", "two#x.md", "three.md", "in/four.md", "five.md"];
+const INSIDE: [&str; 5] = ["one.md", "two#x.md", "three.md", "in/four.md", CUT];
+const CUT: &str = "cut.md";
 
 #[derive(Clone, Default)]
 struct Pack {
@@ -168,13 +169,21 @@ fn read_of(kit: &Kit, packs: &[&'static str]) -> Tested<Vec<Entry>> {
     Ok(rows)
 }
 
+fn assert_counts_add_up(kit: &Kit, drawn: &str) -> Tested {
+    let documents = || kit.collection.snapshot().manifest().documents;
+    let before = documents();
+    let report = kit.synced(Duration::ZERO)?;
+    assert_eq!(before.saturating_add(report.added), documents().saturating_add(report.removed), "{drawn}");
+    Ok(())
+}
+
 fn assert_outage_costs_nothing(world: &World, kit: &Kit, drawn: &str) -> Tested {
     let packs = world.cut_off();
     for path in &packs {
         stop_on(&world.fake, path, ConvertFault::Unreachable("the convert worker could not be reached".to_owned()));
     }
     let before = read_of(kit, &packs)?;
-    kit.synced(Duration::ZERO)?;
+    assert_counts_add_up(kit, drawn)?;
     let after = read_of(kit, &packs)?;
     assert_eq!(before, after, "{drawn}");
     for path in &packs {
@@ -189,17 +198,22 @@ fn after_any_changes_and_kills_a_store_holds_what_a_fresh_sync_of_the_folder_hol
         let (fake, mut kit) = rig()?;
         let seeded = Seeded::new(seed);
         let mut world = World { seeded, fake, now: BTreeMap::new(), before: BTreeMap::new() };
+        stop_on(&world.fake, CUT, ConvertFault::Refused("holds more files than are read at once".to_owned()));
+        if seed % 2 > 0 {
+            tell_last(&world.fake);
+        }
         for (round, files_a_turn) in (0..ROUNDS).zip((1..=3).cycle()) {
             turn_after(&world.fake, files_a_turn);
             world.change(&kit);
             kit = broken_off(&mut world, kit)?;
-            assert_outage_costs_nothing(&world, &kit, &format!("seed {seed}, round {round}"))?;
-            kit.synced(Duration::ZERO)?;
+            let drawn = format!("seed {seed}, round {round}");
+            assert_outage_costs_nothing(&world, &kit, &drawn)?;
+            assert_counts_add_up(&kit, &drawn)?;
             merges(&kit.collection)?;
             let fresh = reopened(&kit, &Arc::new(Memory::from(Arc::clone(&kit.clock))))?;
             turn_after(&world.fake, PATHS.len());
             fresh.sync()?;
-            assert_eq!(standing(&kit)?, standing(&fresh)?, "seed {seed}, round {round}");
+            assert_eq!(standing(&kit)?, standing(&fresh)?, "{drawn}");
         }
     }
     Ok(())

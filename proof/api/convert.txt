@@ -20,7 +20,7 @@ crate::converters::Converters::spawned fn spawned (program : & Path , clock : Ar
 crate::converters::MEMORY_CAP const u64
 crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
 crate::drawing::GivePage type < 'a > = dyn FnMut (u32 , Result < DrawnPage , ConvertFault >) -> ControlFlow < () > + 'a
-crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration), Untaken (String), Inside { path : String , others : usize , fault : Box < Self > }}
+crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration), Untaken (String), Changed (String), Inside { path : String , others : usize , fault : Box < Self > }}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
 crate::fault::ConvertFault::root fn root (& self) -> & Self
 crate::fault::FILE_CHANGED const & str

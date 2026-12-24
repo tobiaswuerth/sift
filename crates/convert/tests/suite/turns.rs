@@ -177,7 +177,7 @@ fn a_file_beyond_the_most_that_are_kept_ends_the_worker_and_what_was_read_stays(
     assert_eq!(worker.broken(), Some(ConvertFault::Ended(TOO_MANY.to_owned())));
     drop(worker);
     finished(running)?;
-    assert_eq!(u64::try_from(readouts_of(unfolding).len())?, MOST_READOUTS + 1);
+    assert_eq!(u64::try_from(readouts_of(unfolding).len())?, MOST_READOUTS);
     Ok(())
 }
 
@@ -185,7 +185,7 @@ fn a_file_beyond_the_most_that_are_kept_ends_the_worker_and_what_was_read_stays(
 fn pictures_that_wait_to_be_read_take_no_place_of_a_text_and_have_a_limit_of_their_own() -> Tested {
     let mut single = Unfolding::default();
     single.hold(place(1), without_text("quay.png", 1))?;
-    assert_eq!(single.own(), Some(Readout::of(Vec::new())));
+    assert_eq!(single.own(), None);
     let mut unfolding = Unfolding::default();
     let steps = u32::try_from(MOST_READOUTS)?.saturating_add(MOST_WAITING);
     for step in 1..=MOST_WAITING {

@@ -17,7 +17,7 @@ use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dea
 
 use crate::changes::Changes;
 use crate::claims::Claimed;
-use crate::run::{Run, file_of, of_record};
+use crate::run::{Run, file_of};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 
 pub(crate) fn changed(run: &Run) -> Changes {
@@ -181,10 +181,8 @@ impl<'a> Publishing<'a> {
                 (Some(_), Some(_)) => {
                     changes.unchanged = changes.unchanged.saturating_add(u64::from(unchanged(self, entry)?));
                 }
-                (Some(_), None) if entry.state == State::Gone || of_record(entry) => {
-                    changes.removed = changes.removed.saturating_add(1);
-                }
-                _ => {}
+                (Some(_), None) => changes.removed = changes.removed.saturating_add(1),
+                (None, None) => {}
             }
         }
         manifest.documents = manifest.documents.saturating_add_signed(documents);

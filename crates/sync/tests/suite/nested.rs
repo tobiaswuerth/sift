@@ -25,8 +25,12 @@ pub(crate) fn rig() -> Result<(Arc<ConverterFake>, Kit), Box<dyn std::error::Err
     Ok((fake, kit))
 }
 
+pub(crate) fn pieces(text: &str) -> Vec<Piece> {
+    vec![Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }]
+}
+
 fn paragraph(text: &str) -> Body {
-    Body::Blocks(vec![Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }])
+    Body::Blocks(pieces(text))
 }
 
 pub(crate) fn outer(text: &str) -> Readout {

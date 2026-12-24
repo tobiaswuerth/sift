@@ -1,10 +1,11 @@
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, TurnEnd};
+use sift_convert::{ConvertFault, FILE_CHANGED, TurnEnd};
 use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
+use sift_core::num::wide;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
 use sift_proto::block::Piece;
@@ -83,6 +84,7 @@ pub(crate) fn read_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: Ve
 pub(crate) fn convert(run: &Run, converting: Converting, emit: &mut Emit<Work>) {
     let Converting { fetch, content, sent, mut read } = converting;
     let end = turned(&mut read, |unfolding| asked(&fetch, &sent, unfolding));
+    let end = rewritten(run, &fetch, &sent).map_or(end, Err);
     let ready = given(run, &fetch, &mut read);
     if end != Ok(TurnEnd::Paused) {
         return unfold(run, &fetch, content, Unfolded { read, ready, fault: end.err() }, emit);
@@ -92,6 +94,17 @@ pub(crate) fn convert(run: &Run, converting: Converting, emit: &mut Emit<Work>) 
     note_turns(run, &fetch.path, read.turns.saturating_add(1));
     let weight = weight_of(&sent);
     resend(run, emit, Word::Turn(Box::new(Converting { fetch, content, sent, read })), weight);
+}
+
+fn rewritten(run: &Run, fetch: &Fetch, sent: &Sent) -> Option<ConvertFault> {
+    if matches!(sent, Sent::Bytes(_)) {
+        return None;
+    }
+    match run.source.read(&fetch.path, 0, 0) {
+        Ok(seen) if seen.stamp == fetch.stamp => None,
+        Ok(_) => Some(ConvertFault::Changed(FILE_CHANGED.to_owned())),
+        Err(failure) => Some(ConvertFault::Changed(failure.to_string())),
+    }
 }
 
 fn given(run: &Run, fetch: &Fetch, read: &mut LongRead) -> Vec<Ready> {
@@ -153,27 +166,44 @@ fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, Conv
 
 fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, emit: &mut Emit<Work>) {
     let Unfolded { read, mut ready, fault } = unfolded;
+    let told = read.given > wide(read.left_out.len());
     let faults: Vec<ConvertFault> = read.left_out.into_iter().chain(fault.clone()).collect();
     let empty = || fault.is_none().then(|| Readout::of(Vec::new()));
-    let Some(Readout { body: Body::Blocks(blocks), fields, .. }) = read.unfolding.own().or_else(empty) else {
-        return fail_conversion(run, fetch, &content, &faults);
+    let sound = !matches!(fault, Some(ConvertFault::Changed(_)));
+    let own = match read.unfolding.own().filter(|_| sound).or_else(empty) {
+        Some(Readout { body: Body::Blocks(blocks), fields, .. }) => {
+            whole(run, fetch, content, laid_out(run, &fetch.path, &blocks, &fields))
+        }
+        _ if told => Ready { entry: without_text(run, fetch, fault.as_ref()), draft: None },
+        _ => return fail_conversion(run, fetch, &content, &faults),
     };
-    let laid = laid_out(run, &fetch.path, &blocks, &fields);
-    let kind = fetch.target.kind();
     if let Some(fault) = &fault {
         cut_short(run, fetch, fault);
     }
+    let spent = trial(&fetch.target, &faults).filter(|_| !faults.is_empty());
+    let Settled { file, refused } = settled(run, own.entry, spent);
+    let entry = if read.turns == 0 { file } else { last(run, file) };
+    ready.push(Ready { entry, ..own });
+    let spoilt = read.refused.into_iter().map(|(name, reason)| spoilt(fetch, &name, reason));
+    let rows = spoilt.chain(refused).chain(unread(run, fetch, fault.as_ref()));
+    ready.extend(rows.map(|row| Ready { entry: row, draft: None }));
+    gather(run, ready, emit);
+}
+
+fn whole(run: &Run, fetch: &Fetch, content: ContentHash, laid: Laid) -> Ready {
+    let kind = fetch.target.kind();
     let fresh = !fetch.target.nests() || run.claim(&content, kind);
     let derived = kind.map(conversion);
     let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
-    let spent = trial(&fetch.target, &faults).filter(|_| !faults.is_empty());
-    let Settled { file, refused } = settled(run, read_entry(fetch, content), spent);
-    let own = if read.turns == 0 { file } else { last(run, file) };
-    ready.push(Ready { entry: own, draft });
-    let spoilt = read.refused.into_iter().map(|(name, reason)| spoilt(fetch, &name, reason));
-    let rows = spoilt.chain(refused).chain(unread(run, fetch, fault.as_ref()));
-    ready.extend(rows.map(|entry| Ready { entry, draft: None }));
-    gather(run, ready, emit);
+    Ready { entry: read_entry(fetch, content), draft }
+}
+
+fn without_text(run: &Run, fetch: &Fetch, fault: Option<&ConvertFault>) -> Entry {
+    let earlier = located(run, &fetch.path).map(|known| known.entry);
+    let Stamp { size, changed } = fetch.stamp;
+    earlier
+        .filter(|_| fault.is_some_and(passes))
+        .unwrap_or_else(|| Entry { path: fetch.path.clone(), state: State::Held { size, changed, content: None } })
 }
 
 fn last(run: &Run, file: Entry) -> Entry {

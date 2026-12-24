@@ -40,9 +40,15 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 - A file whose size and change time are unchanged is not read again; of a file read, only the content hash decides
   whether anything changed. The hash covers the bytes and what they are read as: files of equal bytes share one text
   only when they are read alike, so notes.txt renamed to notes.md is read anew, with its front matter.
-- A file that cannot be read now, since access is denied or no convert worker could be started or take it, keeps what
-  an earlier sync read of it and is read again by the next sync; a file inside an archive goes only once the archive
-  was read without it. An archive that fails says nothing of another archive of equal bytes.
+- A file that cannot be read now, since access is denied, it changes while it is read or no convert worker could be
+  started or take it, keeps what an earlier sync read of it and is read again by the next sync; a file inside an
+  archive goes only once the archive was read without it. An archive that fails says nothing of another archive of
+  equal bytes.
+- A file over 64 MiB is hashed and then read by the convert worker from where it lies: what was converted counts for
+  the hashed bytes only if the file has the size and time it was listed with after the reading too.
+- An archive whose reading ends before its own text is told, as the list of a tar or of a gzip file comes last, holds
+  the files read until then and no text of its own; it is read again once it changes, a limit it met is raised or
+  its converter has a new version.
 - Text is found by its words after the first publish and by meaning as its encodings attach, part by part.
 - Sync keeps no memory of jobs: stopping, killing or doubling it changes nothing about what is missing. A kill
   costs time only: a file whose records or inner documents were published before it was read to its end is marked in
@@ -53,7 +59,8 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 - A record's nested objects become dotted fields and nested lists one value each; a value that still cannot be a
   field is counted, and the report names the first such field of each file.
 - A sync's report counts added, changed, removed and unchanged in documents, not files; a record file's records
-  count one each.
+  count one each. A document is removed when it is found no more, also since its file can no longer be read: the
+  documents before a sync and those added are those after it and those removed.
 - A sync runs one chain of stages over the collection: list, diff, read, convert, index, merge, passages, tokenize and
   encode. Each segment is fed to the meaning stages as it is published, smallest first, so encoding begins with the
   first published segment while the words are still indexed. Merges run during the sync and never take a segment whose

@@ -46,6 +46,7 @@ crate::converter::read_whole fn read_whole (converter : & dyn Converter , name :
 crate::converter::readouts_of fn readouts_of (mut unfolding : Unfolding) -> Vec < Readout >
 crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
 crate::converter::stop_on fn stop_on (fake : & ConverterFake , path : & str , fault : ConvertFault)
+crate::converter::tell_last fn tell_last (fake : & ConverterFake)
 crate::converter::turn_after fn turn_after (fake : & ConverterFake , files : usize)
 crate::depot mod
 crate::depot::Depot struct

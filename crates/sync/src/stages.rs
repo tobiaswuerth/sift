@@ -22,7 +22,7 @@ use crate::records::record;
 use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::{Extract, Listed};
-use crate::standing::{Sort, UNSETTLED, Unchanged, fail_unread, spared, unchanged};
+use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
@@ -182,6 +182,7 @@ fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
         (State::Failed { trial, .. }, _) => return stands(trial.as_ref(), target),
         (_, None) => return true,
         (State::Unfolded { converter, .. }, Some(kind)) => *converter == conversion(kind),
+        (State::Held { content: None, .. }, Some(kind)) if kind.nests => return cut_off(run, target, &entry.path),
         (State::Held { .. } | State::Gone, Some(kind)) => !kind.nests,
     };
     let held = |content| crate::run::holds(run, content, target.kind());
@@ -221,7 +222,7 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
         Ok(Some(bytes)) => fetch.target.content(bytes),
         Ok(None) => {
             let changed = Fetch { stamp: UNSETTLED, ..fetch };
-            return refuse(run, &changed, &[ConvertFault::Refused(FILE_CHANGED.to_owned())]);
+            return refuse(run, &changed, &[ConvertFault::Changed(FILE_CHANGED.to_owned())]);
         }
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };

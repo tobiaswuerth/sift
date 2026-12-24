@@ -152,7 +152,7 @@ fn a_file_whose_own_readout_is_refused_is_failed_and_holds_no_inner_documents() 
     kit.tree.put("pack.aa", "other bytes of the pack");
     let report = kit.sync()?;
     assert_eq!(report.failed, [skipped("pack.aa", "the pack is damaged")]);
-    assert_eq!((report.added, report.failures, report.removed), (0, 1, 2));
+    assert_eq!((report.added, report.failures, report.removed), (0, 1, 3));
     for path in ["pack.aa", "pack.aa#a", "pack.aa#b"] {
         assert!(!held(&kit, path)?, "{path}");
     }
@@ -169,7 +169,7 @@ fn a_converter_that_fails_leaves_the_file_failed_with_no_inner_documents() -> Te
     fake.behaving(Trouble::Fails("the converter refused the pack".to_owned()));
     let report = kit.sync()?;
     assert_eq!(report.failed, [skipped("pack.aa", "the converter refused the pack")]);
-    assert_eq!((report.added, report.failures, report.removed), (0, 1, 2));
+    assert_eq!((report.added, report.failures, report.removed), (0, 1, 3));
     for path in ["pack.aa", "pack.aa#a", "pack.aa#b"] {
         assert!(!held(&kit, path)?, "{path}");
     }
