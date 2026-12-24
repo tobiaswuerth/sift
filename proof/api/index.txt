@@ -91,9 +91,17 @@ crate::contents::Content struct
 crate::contents::Content.fields field Range < u64 >
 crate::contents::Content.frame field u32
 crate::contents::Content.hash field ContentHash
+crate::contents::Content.last_frame field u32
 crate::contents::Content.lines field u32
 crate::contents::Content.marks field Range < u64 >
 crate::contents::Content.offset field u32
+crate::framed mod
+crate::framed::Frame struct
+crate::framed::Frame.bytes field Range < u64 >
+crate::framed::Frame.checksum field u64
+crate::framed::Frame.first_line field u32
+crate::framed::Frame.raw field u64
+crate::framed::MOST_CACHED_BYTES const usize
 crate::frames mod
 crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
@@ -137,7 +145,7 @@ crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target , rested : & BTreeSet < ContentHash > ,) -> Result < Merged , Failure >
-crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , catalog : & Catalog , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
+crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , snapshot : & Snapshot , rested : & BTreeSet < ContentHash > ,) -> Result < bool , Failure >
 crate::probe mod
 crate::probe::ENTRIES const u64
 crate::probe::ESTIMATED_LOT const usize
@@ -306,11 +314,6 @@ crate::text::TextWriter::copy fn copy (& mut self , raw : & Raw) -> Result < () 
 crate::text::TextWriter::count const fn count (& self) -> u32
 crate::text::TextWriter::indexed fn indexed (mut self) -> Result < Ordered , Failure >
 crate::texts mod
-crate::texts::Frame struct
-crate::texts::Frame.bytes field Range < u64 >
-crate::texts::Frame.checksum field u64
-crate::texts::Frame.raw field u64
-crate::texts::MOST_CACHED_BYTES const usize
 crate::texts::Mark struct
 crate::texts::Mark.block field Block
 crate::texts::Mark.title field String
@@ -327,7 +330,7 @@ crate::texts::Texts::hashes const fn hashes (& self) -> & Sorted < 32 >
 crate::texts::Texts::lines fn lines (& self , io : Io < '_ > , content : u32 , first : u32 , last : u32) -> Result < Vec < String > , Failure >
 crate::texts::Texts::marks fn marks (& self , io : Io < '_ > , content : & Content) -> Result < Vec < Mark > , Failure >
 crate::texts::Texts::open fn open (io : Io < '_ > , path : & Path) -> Result < Self , Failure >
-crate::texts::Texts::passage fn passage (& self , io : Io < '_ > , span : Span) -> Result < Vec < String > , Failure >
+crate::texts::Texts::passage fn passage (& self , io : Io < '_ > , span : Span) -> Result < String , Failure >
 crate::texts::Texts::raw fn raw (& self , io : Io < '_ > , number : u32) -> Result < Raw , Failure >
 crate::texts::Texts::under fn under (& self , io : Io < '_ > , content : u32 , line : u32) -> Result < Vec < String > , Failure >
 crate::texts::Texts::unders fn unders (& self , io : Io < '_ > , content : u32 , lines : & [u32]) -> Result < Vec < Vec < String > > , Failure >
@@ -356,7 +359,7 @@ crate::vectors::Vectors::width const fn width (& self) -> u32
 crate::vectors::alike fn alike (query : & [f32] , code : & [i8]) -> f32
 crate::vectors::bits fn bits (vector : & [f32]) -> Vec < u8 >
 crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
-crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Packed
+crate::vectors::coded fn coded (span : Extent , codes : & [u8]) -> Packed
 crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < u8 >
 crate::vectors::shortened fn shortened (vector : & [f32] , width : u32) -> Vec < f32 >
 crate::vectors::stride fn stride (width : u32) -> usize
@@ -370,9 +373,8 @@ crate::wording::Weighted.impact field u8
 crate::wording::Weighted.text field String
 crate::wording::Wording struct
 crate::wording::Wording::held fn held (& self) -> u64
-crate::wording::Wording::of fn of (terms : Vec < Weighted >) -> Self
+crate::wording::Wording::of fn of (mut terms : Vec < Weighted >) -> Self
 crate::wording::Wording::rated fn rated (& self) -> Ratings < '_ >
-crate::wording::Wording::with fn with (& self , mut more : Vec < Weighted >) -> Self
 crate::words mod
 crate::words::HitsAt struct
 crate::words::InRange struct

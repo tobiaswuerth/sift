@@ -50,8 +50,7 @@ fn filed(rig: &Rig, name: &str, held: &Laid<'_>, arrangement: Arrangement) -> Re
     let path = Path::new(FOLDER).join(name);
     match arrangement {
         Arrangement::Plain => {
-            let signs: Vec<u8> = held.codes.chunks(at(held.span.width)).flat_map(positive).collect();
-            let packed = coded(held.span, &signs, held.codes);
+            let packed = coded(held.span, held.codes);
             rig.files.write(&path, &packed.bytes)?;
             Ok(packed.imprint)
         }

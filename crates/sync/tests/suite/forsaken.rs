@@ -12,9 +12,9 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 use sift_testkit::tree::Tree;
 
-use crate::numberless::{blank_rows, put_void};
+use crate::numberless::{blank_rows, named, put_void};
 use crate::support::{put, rows, vectors};
-use crate::withheld::{Lending, amid, leaked, lent_to, synced, unnamed};
+use crate::withheld::{Amid, Lending, amid, leaked, lent_to, synced, unnamed};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -61,6 +61,33 @@ fn a_vector_file_lost_before_the_withheld_ones_of_its_segment_leaves_no_gap() ->
     let report = amid(&kit, &Lending::whole(), reached, losing).ended?;
     assert_eq!((report.meaning, report.numberless), (None, 1));
     assert_no_gap(&kit);
+    assert_eq!((vectors(&kit), blank_rows(&kit)?, leaked(&kit)?), (rows(&kit), 1, Vec::new()));
+    Ok(())
+}
+
+#[test]
+fn a_passage_left_out_is_still_named_when_a_file_lost_after_it_starts_the_sync_anew() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("long.txt", &format!("void{}", "\n\nferry cargo amber cedar granite".repeat(2_000)));
+    let manner = Manner { pausing_bulk_at: Some(5), numberless: Some("void".to_owned()), ..Manner::default() };
+    let fake = Arc::new(Fake::with("m", Manner { most_rows: Some(4), ..manner }));
+    let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
+    let reached = || {
+        let files = unnamed(&kit).len();
+        if files == 1 {
+            fake.resume();
+        }
+        files > 1
+    };
+    let damaging = || {
+        let last = unnamed(&kit).into_iter().max_by_key(|path| (path.as_os_str().len(), path.clone()));
+        last.inspect(|file| kit.files.faults.damage(file, 30)).is_some()
+    };
+    let Amid { ended, seen: damaged } = amid(&kit, &Lending::of(encoder), reached, damaging);
+    let report = ended?;
+    assert_eq!((damaged, kit.collection.turn().losses()), (true, 1));
+    assert_eq!((report.meaning, report.numberless), (None, 1));
+    assert_eq!(report.numberless_files, named(&["long.txt"]));
     assert_eq!((vectors(&kit), blank_rows(&kit)?, leaked(&kit)?), (rows(&kit), 1, Vec::new()));
     Ok(())
 }

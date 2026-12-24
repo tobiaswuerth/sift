@@ -4,13 +4,16 @@ use std::path::PathBuf;
 use sift_core::hash::ContentHash;
 use sift_core::markup::plain;
 use sift_core::passages::Policy;
+use sift_index::framed::Frame;
 use sift_index::segment::built;
-use sift_index::texts::{Frame, Texts};
+use sift_index::texts::Texts;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_testkit::kit::drafted;
 
 use crate::rig::{Rig, SectionList, TEXT_TAGS, Tested, text_path};
+
+const FRAME_ROW: usize = 28;
 
 fn long() -> String {
     let mut long = String::new();
@@ -57,7 +60,7 @@ fn sections(rig: &Rig, id: u64) -> Result<SectionList, Box<dyn std::error::Error
 
 fn frame_count(rig: &Rig, id: u64) -> Result<usize, Box<dyn std::error::Error>> {
     let index = sections(rig, id)?.into_iter().find(|(tag, _)| tag == "frame-index").map(|(_, bytes)| bytes);
-    Ok(index.map_or(0, |bytes| bytes.len() / 24))
+    Ok(index.map_or(0, |bytes| bytes.len() / FRAME_ROW))
 }
 
 fn frame_at(rig: &Rig, id: u64, number: usize) -> Result<Frame, Box<dyn std::error::Error>> {
@@ -66,7 +69,7 @@ fn frame_at(rig: &Rig, id: u64, number: usize) -> Result<Frame, Box<dyn std::err
         .find(|(tag, _)| tag == "frame-index")
         .map(|(_, bytes)| bytes)
         .ok_or("frame index")?;
-    let row = index.get(number.saturating_mul(24)..number.saturating_mul(24).saturating_add(24)).ok_or("row")?;
+    let row = index.chunks(FRAME_ROW).nth(number).ok_or("row")?;
     let start = row.get(..8).and_then(|bytes| bytes.first_chunk::<8>()).map_or(0, |bytes| u64::from_le_bytes(*bytes));
     let packed =
         row.get(8..12).and_then(|bytes| bytes.first_chunk::<4>()).map_or(0, |bytes| u32::from_le_bytes(*bytes));
@@ -76,7 +79,9 @@ fn frame_at(rig: &Rig, id: u64, number: usize) -> Result<Frame, Box<dyn std::err
         .map_or(0, |bytes| u64::from(u32::from_le_bytes(*bytes)));
     let checksum =
         row.get(16..24).and_then(|bytes| bytes.first_chunk::<8>()).map_or(0, |bytes| u64::from_le_bytes(*bytes));
-    Ok(Frame { bytes: start..start.saturating_add(u64::from(packed)), raw, checksum })
+    let first_line =
+        row.get(24..28).and_then(|bytes| bytes.first_chunk::<4>()).map_or(0, |bytes| u32::from_le_bytes(*bytes));
+    Ok(Frame { bytes: start..start.saturating_add(u64::from(packed)), raw, checksum, first_line })
 }
 
 fn patched(
@@ -210,7 +215,7 @@ fn a_content_point_or_frame_table_that_does_not_fit_is_damaged() -> Tested {
     let (long_id, _) = made(&rig, &even(2000))?;
     let count = frame_count(&rig, long_id)?;
     let mut sections = sections(&rig, long_id)?;
-    let start = count.saturating_sub(1).saturating_mul(24).saturating_add(8);
+    let start = count.saturating_sub(1).saturating_mul(FRAME_ROW).saturating_add(8);
     if let Some(held) = sections
         .iter_mut()
         .find(|(tag, _)| tag == "frame-index")
@@ -223,6 +228,33 @@ fn a_content_point_or_frame_table_that_does_not_fit_is_damaged() -> Tested {
     rig.written("short-frames", &sections)?;
     let short = Texts::open(rig.io(), &PathBuf::from("short-frames"))?;
     assert_eq!(short.lines(rig.io(), 0, 1, 2000), Err(Failure::Damaged(PathBuf::from("short-frames"))));
+    Ok(())
+}
+
+fn renumbered(rig: &Rig, id: u64, name: &str, lines: [u32; 3]) -> Result<Texts, Box<dyn std::error::Error>> {
+    patched(rig, id, name, "frame-index", |bytes| {
+        for (row, line) in bytes.chunks_mut(FRAME_ROW).zip(lines) {
+            row.iter_mut().skip(24).zip(line.to_le_bytes()).for_each(|(held, byte)| *held = byte);
+        }
+    })
+}
+
+#[test]
+fn a_frame_names_its_first_line_and_one_that_names_another_is_damaged() -> Tested {
+    let rig = Rig::new();
+    let (id, _) = made(&rig, &even(2_000))?;
+    let firsts = (0..3).map(|number| Ok(frame_at(&rig, id, number)?.first_line));
+    let firsts = firsts.collect::<Result<Vec<u32>, Box<dyn std::error::Error>>>()?;
+    let [first, second, third] = *firsts else { return Err("three frames".into()) };
+    assert_eq!((first, second, third), (1, 745, 1_489));
+    let io = rig.io();
+    let line = |texts: &Texts, number: u32| texts.lines(io, 0, number, number).map(|lines| lines.concat());
+    let late = renumbered(&rig, id, "late", [first, second + 1, third])?;
+    assert_eq!(line(&late, second - 1)?, format!("{:06} {}", second - 1, "x".repeat(80)));
+    assert_eq!(line(&late, second), Err(Failure::Damaged(PathBuf::from("late"))));
+    assert_eq!(late.lines(io, 0, 1, second), Err(Failure::Damaged(PathBuf::from("late"))));
+    let far = renumbered(&rig, id, "far", [first, second, second + 1])?;
+    assert_eq!(line(&far, 2_000), Err(Failure::Damaged(PathBuf::from("far"))));
     Ok(())
 }
 

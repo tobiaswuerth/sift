@@ -6,8 +6,8 @@ use sift_sched::chain::Unit;
 use sift_store::failure::Failure;
 
 use crate::control::Judged;
-use crate::numberless::Vectorless;
-use crate::pass::{Pass, Stopped, Stored, directed, stored};
+use crate::naming::{PassageStart, Vectorless};
+use crate::pass::{Pass, Stopped, directed};
 use crate::work::{Chunk, Work};
 
 pub(crate) struct JudgedRows<'a> {
@@ -22,37 +22,40 @@ pub(crate) fn deposit(run: &Pass, encoder: &dyn Encoder, looked: JudgedRows<'_>)
     for (place, vector) in looked.places.iter().zip(looked.judged) {
         let Some(Work::Chunk(chunk)) = looked.units.get(*place).map(|unit| &unit.item) else { continue };
         match vector.and_then(|vector| directed(&vector, width)) {
-            Some(kept) => keep(run, chunk, kept),
+            Some(codes) => keep(run, chunk, codes),
             None => without.push(*place),
         }
     }
     without
 }
 
-fn keep(run: &Pass, chunk: &Chunk, kept: Stored) {
-    locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, kept);
+fn keep(run: &Pass, chunk: &Chunk, codes: Vec<u8>) {
+    locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, codes);
 }
 
 pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk) -> Result<(), Stopped> {
-    if let Some(holder) = holder(run, &chunk.segment, chunk.first).map_err(Stopped::Store)? {
-        let passage = Vectorless { segment: chunk.segment.id, row: chunk.first, holder };
-        if !locked(&run.numberless).admitted(passage) {
+    if let Some(passage) = vectorless(run, &chunk.segment, chunk.first).map_err(Stopped::Store)? {
+        if !locked(&run.numberless).admitted(passage.segment, passage.row) {
             return Err(Stopped::Numberless);
         }
+        locked(&run.naming).note(passage);
     }
-    keep(run, chunk, stored(&vec![0.0; at(run.width(encoder))]));
+    keep(run, chunk, vec![0; at(run.width(encoder))]);
     Ok(())
 }
 
 pub(crate) fn take_over(run: &Pass, segment: &Opened, row: u32) -> Result<(), Failure> {
-    if let Some(holder) = holder(run, segment, row)? {
-        locked(&run.numberless).name(holder);
+    if let Some(passage) = vectorless(run, segment, row)? {
+        locked(&run.naming).note(passage);
     }
     Ok(())
 }
 
-fn holder(run: &Pass, segment: &Opened, row: u32) -> Result<Option<String>, Failure> {
+fn vectorless(run: &Pass, segment: &Opened, row: u32) -> Result<Option<Vectorless>, Failure> {
     let io = run.collection.bulk();
+    let Some(span) = segment.rows.span(io, row)? else { return Ok(None) };
     let Some(document) = segment.document(io, row)? else { return Ok(None) };
-    Ok(run.collection.snapshot().catalog().holders(io, &document, 1)?.pop())
+    let start = PassageStart { document, line: span.first_line, from: span.from };
+    let holder = run.collection.snapshot().catalog().holders(io, &document, 1)?.pop();
+    Ok(holder.map(|holder| Vectorless { segment: segment.id, row, start, holder }))
 }

@@ -14,7 +14,6 @@ crate::fields::HeldFields::hold fn hold (& mut self , name : & str , value : & s
 crate::fields::HeldFields::into_values fn into_values (self) -> Vec < FieldValue >
 crate::fields::HeldFields::leave_out fn leave_out (& mut self , name : & str)
 crate::fields::HeldFields::values fn values (& self) -> & [FieldValue]
-crate::fields::MARK const char
 crate::fields::PAGES const & str
 crate::fields::PAGES_UNREAD const & str
 crate::fields::PAGES_WITHOUT_TEXT const & str
@@ -23,7 +22,6 @@ crate::fields::counted fn counted (fields : & [FieldValue] , name : & str) -> u6
 crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
 crate::fields::normalised fn normalised (value : & str) -> String
-crate::fields::term fn term (key : & str , value : & str) -> String
 crate::filter mod
 crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Operand }, Marked, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
 crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}

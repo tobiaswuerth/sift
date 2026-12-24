@@ -1,7 +1,7 @@
 use sift_index::snapshot::{Snapshot, vectorless};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_sync::numberless::NO_VECTOR;
+use sift_sync::naming::NO_VECTOR;
 use sift_sync::report::Skipped;
 
 use crate::reply::{MOST_WITHOUT_VECTOR_NAMED, WithoutVector};

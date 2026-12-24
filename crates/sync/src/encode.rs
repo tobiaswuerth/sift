@@ -16,7 +16,7 @@ use sift_store::files::Io;
 
 use crate::control::{accompanied, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
-use crate::pass::{Pass, Stopped, Stored, count_restart, finished, heed_recall};
+use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall};
 use crate::plan::WORD_COUNT;
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
@@ -106,11 +106,11 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let (mut rows, mut places) = (Vec::new(), Vec::new());
     let end = work.first.saturating_add(work.count);
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(held) = kept(&Donated { donors: &run.donors, io }, &keyed.key)? {
-            if blank(&held.codes) {
+        if let Some(codes) = kept(&Donated { donors: &run.donors, io }, &keyed.key)? {
+            if blank(&codes) {
                 take_over(run, &work.segment, row)?;
             }
-            locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
+            locked(&run.done).entry(work.segment.id).or_default().insert(row, codes);
         } else {
             rows.push(row);
             places.push(keyed.span);
@@ -124,7 +124,7 @@ struct Donated<'a> {
     io: Io<'a>,
 }
 
-fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure> {
+fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Vec<u8>>, Failure> {
     let io = donated.io;
     for part in donated.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
         let Some(row) = part.opened.rows.keys().find(io, key)? else { continue };
@@ -133,8 +133,7 @@ fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure
         if let Some(vectors) = part.vectors.iter().find(holding) {
             let local = row.saturating_sub(vectors.first());
             let one = local..local.saturating_add(1);
-            let (signs, codes) = (vectors.bits(io, one.clone())?, vectors.codes(io, one)?);
-            return Ok(Some(Stored { signs, codes }));
+            return vectors.codes(io, one).map(Some);
         }
     }
     Ok(None)

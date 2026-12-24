@@ -67,6 +67,7 @@ struct Folded {
     layers: usize,
     newest: Option<u64>,
     largest: u64,
+    reads: u64,
 }
 
 fn folded(large: u64) -> Result<Folded, Box<dyn std::error::Error>> {
@@ -77,15 +78,17 @@ fn folded(large: u64) -> Result<Folded, Box<dyn std::error::Error>> {
     let files = Arc::new(kit.files.faults.restarted());
     let again = kit.again(&files)?;
     again.tree.put("new.txt", "a note that came today");
+    let before = files.faults.reads();
     again.sync()?;
+    let reads = files.faults.reads().saturating_sub(before);
     let held = rows(&again.collection);
-    Ok(Folded { layers: held.len(), newest: held.last().copied(), largest: largest_write(&files.faults) })
+    Ok(Folded { layers: held.len(), newest: held.last().copied(), largest: largest_write(&files.faults), reads })
 }
 
 #[test]
-fn a_fold_writes_its_layer_in_pieces_of_one_block_however_many_rows_it_folds() -> Tested {
-    assert_eq!(folded(1_500)?, Folded { layers: 30, newest: Some(4_501), largest: BLOCK });
-    assert_eq!(folded(4_000)?, Folded { layers: 30, newest: Some(12_001), largest: BLOCK });
+fn a_fold_reads_and_writes_its_layers_in_pieces_of_one_block_however_many_rows_it_folds() -> Tested {
+    assert_eq!(folded(1_500)?, Folded { layers: 30, newest: Some(4_501), largest: BLOCK, reads: 97 });
+    assert_eq!(folded(4_000)?, Folded { layers: 30, newest: Some(12_001), largest: BLOCK, reads: 103 });
     Ok(())
 }
 

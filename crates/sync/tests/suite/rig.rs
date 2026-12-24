@@ -180,10 +180,8 @@ pub(crate) fn attach(collection: &Collection, segment: u64, extent: Extent) -> R
     let Extent { first, rows, width } = extent;
     let id = collection.fresh();
     let count = usize::try_from(rows).unwrap_or(0);
-    let stride = usize::try_from(width).unwrap_or(0).div_ceil(8);
-    let signs = vec![0; stride.saturating_mul(count)];
     let codes = vec![0; usize::try_from(width).unwrap_or(0).saturating_mul(count)];
-    let file = coded(extent, &signs, &codes);
+    let file = coded(extent, &codes);
     let imprint = collection.files().place(&vector_name(segment, id), &file)?;
     let turn = collection.turn();
     let mut manifest = turn.snapshot().manifest().clone();

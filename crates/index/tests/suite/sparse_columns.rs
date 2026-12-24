@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sift_core::fields::{FieldValue, term};
+use sift_core::fields::FieldValue;
 use sift_core::filter::{Op, Operand};
 use sift_core::hash::ContentHash;
 use sift_core::markup::markdown;
@@ -140,13 +140,12 @@ fn a_filter_on_a_field_that_few_rows_hold_reads_their_block_and_no_other() -> Te
 }
 
 #[test]
-fn a_value_that_a_document_states_twice_counts_once_and_is_shared_with_no_other() -> Tested {
+fn a_value_that_a_document_states_twice_counts_once() -> Tested {
     let rig = Rig::new();
     let twice = draft(0, &[field("tag", "x"), field("tag", "y"), field("tag", "x")]);
-    let (rows, words) = built_rows(&rig, vec![twice, draft(1, &[field("tag", "z")])])?;
+    let (rows, _) = built_rows(&rig, vec![twice, draft(1, &[field("tag", "z")])])?;
     let summary = rows.columns().summary("tag").ok_or("a summary")?;
     assert_eq!(summary.listed, ["x", "y", "z"].map(|value| tallied(value, 1)));
-    assert_eq!(words.held(rig.io(), &term("tag", "x"))?, 0);
     Ok(())
 }
 
@@ -154,10 +153,9 @@ fn a_value_that_a_document_states_twice_counts_once_and_is_shared_with_no_other(
 fn the_fields_of_a_document_without_a_passage_are_given_to_no_passage_of_another() -> Tested {
     let rig = Rig::new();
     let empty = drafted(ContentHash::of(b"empty"), markdown(""), &[field("tag", "x")], Policy::STANDARD);
-    let (rows, words) = built_rows(&rig, vec![empty, draft(0, &[field("tag", "y")]), draft(1, &[field("tag", "x")])])?;
+    let (rows, _) = built_rows(&rig, vec![empty, draft(0, &[field("tag", "y")]), draft(1, &[field("tag", "x")])])?;
     let found = rows.columns().matching(rig.io(), "tag", Op::Is, &Operand::Written("x".to_owned()))?;
     assert_eq!(found, Some(holding(rows.count(), &[1])));
-    assert_eq!(words.held(rig.io(), &term("tag", "x"))?, 0);
     Ok(())
 }
 

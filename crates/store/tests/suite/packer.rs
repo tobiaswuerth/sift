@@ -230,6 +230,13 @@ fn a_spool_whose_spill_failed_refuses_to_be_read_back() {
     assert!(matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.starts_with(GIVEN_UP)), "{refused:?}");
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct Walked {
+    bytes: Vec<u8>,
+    reads: u64,
+    read: u64,
+}
+
 struct Grained {
     files: Memory,
     deadline: Deadline,
@@ -245,7 +252,7 @@ fn grained(path: &Path) -> Result<Grained, Failure> {
     packer.write(&fine)?;
     packer.section("coarse")?;
     packer.write(&coarse)?;
-    packer.section_in("last", Grain::Fine)?;
+    packer.section_in("last", Grain::Scattered)?;
     packer.write(&fine)?;
     packer.finish()?;
     Ok(Grained { files, deadline, coarse, fine })
@@ -265,7 +272,7 @@ fn a_range_of_a_fine_section_reads_blocks_of_4_kibibytes_and_one_of_a_coarse_sec
         assert_eq!(Some(got.as_slice()), held.get(10_000..10_100), "{tag}");
         read.push(bytes_read(&files.faults).saturating_sub(before));
     }
-    assert_eq!((Grain::Fine.block(), Grain::Coarse.block()), (FINE, BLOCK));
+    assert_eq!([Grain::Fine, Grain::Coarse, Grain::Scattered].map(Grain::block), [FINE, BLOCK, FINE]);
     assert_eq!((FINE, BLOCK, read), (4 << 10, 64 << 10, vec![4_096, 65_536, 4_096]));
     Ok(())
 }
@@ -288,5 +295,66 @@ fn sections_of_both_block_sizes_read_back_every_range_and_whole() -> Tested {
     }
     assert_eq!((container.whole(io, "last")?, container.length("first")), (fine, 200_000));
     Container::sound(io, path, container.imprint())?;
+    Ok(())
+}
+
+#[test]
+fn a_small_block_is_kept_by_the_cache_unless_its_section_is_read_scattered() -> Tested {
+    let path = Path::new("grained");
+    let Grained { files, deadline, coarse: _, fine } = grained(path)?;
+    let cache = Cache::new(8 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(io, path)?;
+    let mut read = Vec::new();
+    for tag in ["first", "coarse", "last"] {
+        let before = files.faults.reads();
+        for _ in 0..3 {
+            container.read(io, tag, 10_000..10_100)?;
+        }
+        read.push(files.faults.reads().saturating_sub(before));
+    }
+    assert_eq!(read, [1, 1, 3]);
+    assert_eq!(container.read(io, "first", 10_000..10_100)?, fine.get(10_000..10_100).unwrap_or_default());
+    Ok(())
+}
+
+#[test]
+fn a_cache_that_reads_ahead_walks_small_blocks_in_reads_of_64_kibibytes() -> Tested {
+    let path = Path::new("grained");
+    let Grained { files, deadline, coarse, fine } = grained(path)?;
+    let walked = |cache: &Cache, tag: &str| -> Result<Walked, Failure> {
+        let io = Io { files: &files, cache, deadline };
+        let container = Container::open(io, path)?;
+        let (reads, before) = (files.faults.reads(), bytes_read(&files.faults));
+        let mut bytes = Vec::new();
+        for from in (0..200_000).step_by(1_000) {
+            bytes.extend(container.read(io, tag, from..from.saturating_add(1_000))?);
+        }
+        let read = bytes_read(&files.faults).saturating_sub(before);
+        Ok(Walked { bytes, reads: files.faults.reads().saturating_sub(reads), read })
+    };
+    let (ahead, alone) = (Cache::reading_ahead(8 << 20), Cache::new(8 << 20));
+    assert_eq!(walked(&alone, "first")?, Walked { bytes: fine.clone(), reads: 49, read: 200_000 });
+    assert_eq!(walked(&ahead, "first")?, Walked { bytes: fine.clone(), reads: 4, read: 200_000 });
+    assert_eq!(walked(&ahead, "coarse")?, Walked { bytes: coarse, reads: 4, read: 200_000 });
+    assert_eq!(walked(&ahead, "last")?.bytes, fine);
+    Ok(())
+}
+
+#[test]
+fn reading_ahead_starts_at_the_block_asked_for_and_stops_at_a_kept_one() -> Tested {
+    let path = Path::new("grained");
+    let Grained { files, deadline, coarse: _, fine } = grained(path)?;
+    let cache = Cache::reading_ahead(8 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(io, path)?;
+    let mut read = Vec::new();
+    for range in [40_960..40_970, 0..10, 65_530..65_540, 4_096..40_000] {
+        let before = bytes_read(&files.faults);
+        let place = usize::try_from(range.start)?..usize::try_from(range.end)?;
+        assert_eq!(Some(container.read(io, "first", range)?.as_slice()), fine.get(place));
+        read.push(bytes_read(&files.faults).saturating_sub(before));
+    }
+    assert_eq!(read, [24_576, 40_960, 65_536, 0]);
     Ok(())
 }

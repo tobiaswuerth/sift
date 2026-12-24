@@ -10,7 +10,7 @@ use crate::files::{Draft, Io};
 pub use crate::section::{BLOCK, FINE, Grain};
 use crate::section::{Held, SectionReader};
 
-const MAGIC: &[u8; 8] = b"SIFT4\0\0\x03";
+const MAGIC: &[u8; 8] = b"SIFT4\0\0\x04";
 const TAIL: u64 = 24;
 pub const MOST_FILE_SECTIONS: u64 = 64;
 
@@ -55,7 +55,7 @@ fn footed(sections: &[Section]) -> Packed {
     for section in sections {
         footer.text(&section.tag);
         footer.number(section.length);
-        footer.number(section.grain.block());
+        footer.byte(section.grain.tag());
         section.sums.iter().for_each(|sum| footer.long(*sum));
     }
     let mut end = footer.finish();
@@ -113,7 +113,7 @@ impl Packer {
     }
 
     pub fn write(&mut self, mut bytes: &[u8]) -> Result<(), Failure> {
-        let full = far(self.sections.last().map_or(BLOCK, |section| section.grain.block()));
+        let full = far(BLOCK);
         while !bytes.is_empty() {
             let room = full.saturating_sub(self.block.len());
             let (now, rest) = bytes.split_at(room.min(bytes.len()));
@@ -133,7 +133,7 @@ impl Packer {
 
     fn flush(&mut self) -> Result<(), Failure> {
         if let Some(section) = self.sections.last_mut().filter(|_| !self.block.is_empty()) {
-            section.sums.push(checksum(&self.block));
+            section.sums.extend(self.block.chunks(far(section.grain.block())).map(checksum));
             section.length = section.length.saturating_add(wide(self.block.len()));
             self.draft.append(&self.block)?;
         }
@@ -255,7 +255,7 @@ fn sections(footer: &[u8]) -> Result<ContainerFooter, Damaged> {
     for _ in 0..count {
         let tag = reader.text()?.to_owned();
         let length = reader.number()?;
-        let grain = Grain::of(reader.number()?).ok_or(Damaged)?;
+        let grain = Grain::of(reader.byte()?)?;
         let start = footer.len().saturating_sub(reader.rest().len());
         let sums = grain.holding(length).checked_mul(8).ok_or(Damaged)?;
         reader.raw(far(sums))?;

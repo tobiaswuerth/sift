@@ -10,6 +10,7 @@ pub mod plan;
 pub mod marks;
 pub mod claims;
 pub mod addresses;
+pub mod naming;
 pub mod numberless;
 mod attempts;
 mod work;

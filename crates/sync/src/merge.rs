@@ -117,8 +117,16 @@ pub(crate) fn due_merge(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits:
         (alike.len() >= limits.fan).then(|| alike.into_iter().take(limits.fan).collect::<Vec<&Open>>())
     };
     let weight = |group: &Vec<&Open>| group.iter().fold(0_u64, |rows, part| rows.saturating_add(u64::from(part.rows)));
-    let cheapest = open.iter().filter_map(smallest).min_by_key(weight);
-    cheapest.map(|group| Fold::Merge(group.into_iter().map(|part| part.id).collect()))
+    let cheapest = open.iter().filter_map(smallest).min_by_key(weight)?;
+    let along = open.iter().filter(|part| rides_along(part, &cheapest)).take(limits.fan);
+    Some(Fold::Merge(cheapest.iter().copied().chain(along).map(|part| part.id).collect()))
+}
+
+fn rides_along(part: &Open, group: &[&Open]) -> bool {
+    let joins = |other: &&Open| {
+        other.id != part.id && other.class.rules == part.class.rules && other.class.converts == part.class.converts
+    };
+    part.rows == 0 && group.iter().all(joins)
 }
 
 #[must_use]
@@ -222,7 +230,7 @@ pub(crate) fn fate(
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);
     let (names, fate) = match fold {
         Fold::Merge(ids) => {
-            let parts: Vec<&Part> = ids.iter().filter_map(found).collect();
+            let parts: Vec<&Part> = snapshot.parts().iter().filter(|part| ids.contains(&part.opened.id)).collect();
             if parts.len() != ids.len() {
                 return Ok(Fate::Refused);
             }
@@ -300,7 +308,7 @@ impl Replacing<'_> {
     fn missed(&self, collection: &Collection, resting: &Resting) -> Result<bool, Failure> {
         let now = collection.snapshot();
         for content in self.merged.kept.iter().flat_map(Kept::bare) {
-            if wanted(collection.working(), content, now.catalog(), resting.bare())? {
+            if wanted(collection.working(), content, &now, resting.bare())? {
                 return Ok(true);
             }
         }

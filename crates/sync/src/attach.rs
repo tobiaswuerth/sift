@@ -10,9 +10,9 @@ use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment, vector_name};
 
 use crate::numberless::{PieceRange, end};
-use crate::pass::{Pass, Stored};
+use crate::pass::Pass;
 
-type Unplaced = BTreeMap<u32, Stored>;
+type Unplaced = BTreeMap<u32, Vec<u8>>;
 
 struct Placing<'a> {
     pass: &'a Pass,
@@ -26,11 +26,9 @@ impl Placing<'_> {
         if !range.worth(rows) {
             return Ok(None);
         }
-        let ready: Vec<Stored> = (first..first.saturating_add(rows)).filter_map(|row| waiting.remove(&row)).collect();
+        let ready: Vec<Vec<u8>> = (first..first.saturating_add(rows)).filter_map(|row| waiting.remove(&row)).collect();
         let id = self.pass.collection.fresh();
-        let signs: Vec<u8> = ready.iter().flat_map(|stored| stored.signs.iter().copied()).collect();
-        let codes: Vec<u8> = ready.iter().flat_map(|stored| stored.codes.iter().copied()).collect();
-        let file = coded(Extent { first, rows, width: self.width }, &signs, &codes);
+        let file = coded(Extent { first, rows, width: self.width }, &ready.concat());
         let imprint = self.pass.collection.files().place(&vector_name(segment, id), &file)?;
         Ok(Some(Attached { id, first, rows, imprint }))
     }
@@ -40,13 +38,12 @@ impl Placing<'_> {
         let from = locked(&self.pass.numberless).first(segment.id).unwrap_or(rows);
         let mut reached = covered(&part.vectors);
         let named = self.placed(segment.id, &PieceRange { first: reached, end: from, least: 1 }, waiting)?;
-        let added = named.map_or(0, |named| named.rows);
         reached = named.as_ref().map_or(reached, end);
         segment.parts.extend(named);
         if reached == from && from < rows && !self.pass.stopped() {
             reached = self.withheld(segment, from, waiting)?;
         }
-        Ok(Attaching { added, complete: reached == rows })
+        Ok(Attaching { named, complete: reached == rows })
     }
 
     fn withheld(&self, segment: &Segment, from: u32, waiting: &mut Unplaced) -> Result<u32, Failure> {
@@ -57,8 +54,13 @@ impl Placing<'_> {
     }
 }
 
+struct AttachedPiece {
+    segment: u64,
+    piece: Attached,
+}
+
 struct Attaching {
-    added: u32,
+    named: Option<Attached>,
     complete: bool,
 }
 
@@ -70,20 +72,20 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     let mut manifest = before.manifest().clone();
     let mut done = locked(&pass.done);
     let placing = Placing { pass, width: pass.width(encoder.as_ref()) };
-    let (mut added, mut complete) = (0_u64, Vec::new());
+    let (mut pieces, mut complete) = (Vec::new(), Vec::new());
     for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
         let Some(waiting) = done.get_mut(&segment.id) else { continue };
         let attached = placing.attached(part, segment, waiting)?;
-        added = added.saturating_add(u64::from(attached.added));
+        pieces.extend(attached.named.map(|piece| AttachedPiece { segment: segment.id, piece }));
         if attached.complete {
             complete.push(segment.id);
         }
     }
     drop(done);
-    if added > 0 {
+    if !pieces.is_empty() {
         manifest.encoder = Some(encoder.model().weights);
         turn.publish(manifest)?;
-        pass.encoded.fetch_add(added, Ordering::SeqCst);
+        count_vectors(pass, &pieces);
         pass.collection.files().sweep()?;
     }
     Ok(complete)
@@ -95,20 +97,28 @@ pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;
     let mut manifest = before.manifest().clone();
-    let mut added = 0_u64;
+    let mut named = Vec::new();
     let mut numberless = locked(&pass.numberless);
     for segment in &mut manifest.segments {
         let pieces = numberless.released(segment.id);
-        added = pieces.iter().fold(added, |sum, piece| sum.saturating_add(u64::from(piece.rows)));
+        named.extend(pieces.iter().map(|piece| AttachedPiece { segment: segment.id, piece: *piece }));
         segment.parts.extend(pieces);
     }
     drop(numberless);
-    if added > 0 {
+    if !named.is_empty() {
         manifest.encoder = Some(encoder.model().weights);
         turn.publish(manifest)?;
-        pass.encoded.fetch_add(added, Ordering::SeqCst);
+        count_vectors(pass, &named);
     }
     Ok(())
+}
+
+fn count_vectors(pass: &Pass, pieces: &[AttachedPiece]) {
+    let mut naming = locked(&pass.naming);
+    for AttachedPiece { segment, piece } in pieces {
+        naming.publish(*segment, piece);
+        pass.encoded.fetch_add(u64::from(piece.rows), Ordering::SeqCst);
+    }
 }
 
 fn forget_adrift(pass: &Pass, snapshot: &Snapshot) -> Result<(), Failure> {

@@ -17,6 +17,7 @@ pub mod clustered;
 pub mod scan;
 pub mod probe;
 pub mod contents;
+pub mod framed;
 pub mod texts;
 pub mod text;
 pub mod snapshot;

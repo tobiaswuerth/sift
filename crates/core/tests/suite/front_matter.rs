@@ -1,4 +1,4 @@
-use sift_core::fields::{FieldValue, HeldFields, MARK, term};
+use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{Unreadable, read};
 
 fn values(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
@@ -285,25 +285,12 @@ fn a_list_of_200000_items_keeps_the_first_that_fit() {
 }
 
 #[test]
-fn a_term_holds_the_mark_the_folded_key_and_the_folded_value() {
-    assert_eq!(term("Year", " 2024 "), format!("{MARK}year=2024"));
-    assert_eq!(term(" Café ", "Crème"), format!("{MARK}cafe=creme"));
-}
-
-#[test]
-fn a_term_is_never_a_word() {
-    let words = sift_core::words::terms("tag red tag=red year 2024");
-    assert!(words.iter().all(|word| !word.contains(MARK)));
-}
-
-#[test]
-fn a_key_that_holds_the_mark_between_key_and_value_is_left_out() {
+fn a_key_that_holds_the_sign_between_key_and_value_is_left_out() {
     assert_eq!(front("---\na=b: c\nkind: note\n---\n"), pairs(&[("kind", "note")]));
     let mut fields = HeldFields::default();
     fields.hold("a=b", "c");
     fields.hold("a", "b=c");
     assert_eq!(fields.into_values(), pairs(&[("a", "b=c")]));
-    assert_ne!(term("a", "b=c"), term("ab", "c"));
 }
 
 #[test]

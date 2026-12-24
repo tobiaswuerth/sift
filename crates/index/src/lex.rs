@@ -5,7 +5,7 @@ use sift_core::place::Place;
 use sift_core::rows::RowSet;
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
-use sift_store::container::{Imprint, Packer};
+use sift_store::container::{Grain, Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Draft;
 use sift_store::spool::Spool;
@@ -103,7 +103,6 @@ pub struct LexWriter<'a> {
     block: Writer,
     head: Option<BlockHead>,
     heading: Writer,
-    count: u64,
 }
 
 impl<'a> LexWriter<'a> {
@@ -126,7 +125,7 @@ impl<'a> LexWriter<'a> {
         columns: Option<ColumnSections<'a>>,
         deadline: Deadline,
     ) -> Result<Self, Failure> {
-        let packer = Packer::begin(draft, "rows")?;
+        let packer = Packer::begin_in(draft, "rows", Grain::Fine)?;
         let [heads, terms, place_rows] = spools;
         Ok(Self {
             packer,
@@ -146,7 +145,6 @@ impl<'a> LexWriter<'a> {
             block: Writer::default(),
             head: None,
             heading: Writer::default(),
-            count: 0,
         })
     }
 
@@ -230,7 +228,6 @@ impl<'a> LexWriter<'a> {
         }
         enter(&mut self.block, &self.last, &term);
         self.last = term.text;
-        self.count = self.count.saturating_add(1);
         if self.block.written() >= TERMS_BLOCK { self.close() } else { Ok(()) }
     }
 
@@ -246,9 +243,9 @@ impl<'a> LexWriter<'a> {
         if !self.words {
             self.packer.section("hits")?;
         }
-        self.packer.section("heads")?;
+        self.packer.section_in("heads", Grain::Fine)?;
         self.heads.pour(&mut self.packer, self.deadline)?;
-        self.packer.section("terms")?;
+        self.packer.section_in("terms", Grain::Fine)?;
         self.terms.pour(&mut self.packer, self.deadline)?;
         if let Some(columns) = self.columns.take() {
             self.packer.section("column-values")?;
@@ -270,7 +267,7 @@ impl<'a> LexWriter<'a> {
         if !self.listed.is_empty() {
             self.packer.section(PLACE_LIST)?;
             self.packer.write(&encode_places(&self.listed))?;
-            self.packer.section(PLACE_ROWS)?;
+            self.packer.section_in(PLACE_ROWS, Grain::Fine)?;
             self.place_rows.pour(&mut self.packer, self.deadline)?;
         }
         if !self.marked.is_empty() {
@@ -281,7 +278,6 @@ impl<'a> LexWriter<'a> {
         }
         let mut counts = Writer::default();
         counts.number(u64::from(self.rows));
-        counts.number(self.count);
         Ordered::begin(self.packer, KEYS, self.rows, counts.finish())
     }
 }

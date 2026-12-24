@@ -31,7 +31,7 @@ impl Scene {
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
         let files = Memory::from(clock);
         let held = Seeded::new(41).bytes(length);
-        let mut packer = Packer::begin_in(files.create(Path::new(NAMED))?, "fine", Grain::Fine)?;
+        let mut packer = Packer::begin_in(files.create(Path::new(NAMED))?, "fine", Grain::Scattered)?;
         packer.write(&held)?;
         packer.section("coarse")?;
         packer.write(&held)?;
@@ -145,7 +145,7 @@ fn ranges_that_lie_near_each_other_are_read_at_once() -> Tested {
 }
 
 #[test]
-fn a_section_of_small_blocks_never_enters_the_cache_and_one_of_large_blocks_does() -> Tested {
+fn a_scattered_section_never_enters_the_cache_and_one_of_large_blocks_does() -> Tested {
     let scene = Scene::set(LENGTH)?;
     let container = scene.container()?;
     let ranges = [5..50, 2 * BLOCK..2 * BLOCK + 9];

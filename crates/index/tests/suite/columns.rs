@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sift_core::fields::{FieldValue, term as field_term};
+use sift_core::fields::FieldValue;
 use sift_core::filter::{Op, Operand, passes};
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
+use sift_core::num::thin;
 use sift_core::passages::Policy;
 use sift_core::rows::RowSet;
 use sift_core::words::folded;
@@ -17,7 +18,6 @@ use sift_index::segment::{Derived, built};
 use sift_index::snapshot::Part;
 use sift_index::words::Words;
 use sift_store::failure::Failure;
-use sift_store::files::Io;
 use sift_store::manifest::Manifest;
 use sift_testkit::kit::drafted;
 use sift_testkit::seeded::Seeded;
@@ -75,44 +75,16 @@ pub(crate) fn built_rows(rig: &Rig, drafts: Vec<Derived>) -> Result<(Rows, Words
     Ok((rows, words))
 }
 
-struct TermTest<'a> {
-    name: &'a str,
-    op: Op,
-    wanted: &'a Operand,
+fn holders(drafts: &[Vec<FieldValue>], name: &str, passing: &dyn Fn(&str) -> bool) -> RowSet {
+    let holding =
+        |fields: &Vec<FieldValue>| fields.iter().any(|held| held.name == name && passing(&folded(&held.value)));
+    let mut found = RowSet::empty(thin(drafts.len()));
+    (0_u32..).zip(drafts).filter(|(_, fields)| holding(fields)).for_each(|(row, _)| found.insert(row));
+    found
 }
 
-fn term_rows(io: Io<'_>, words: &Words, test: &TermTest<'_>, rows: u32) -> Result<RowSet, Failure> {
-    let field_prefix = field_term(test.name, "");
-    let mut chosen = Vec::new();
-    words.starting(io, &field_prefix, &mut |term| {
-        if term.text.strip_prefix(&field_prefix).is_some_and(|held| passes(test.op, held, test.wanted)) {
-            chosen.push(term.clone());
-        }
-        true
-    })?;
-    let mut found = RowSet::empty(rows);
-    for term in chosen {
-        if let Some(list) = words.list(io, &term.text)? {
-            list.rows().for_each(|row| found.insert(row));
-        }
-    }
-    Ok(found)
-}
-
-fn term_has(io: Io<'_>, words: &Words, name: &str, rows: u32) -> Result<RowSet, Failure> {
-    let field_prefix = field_term(name, "");
-    let mut chosen = Vec::new();
-    words.starting(io, &field_prefix, &mut |term| {
-        chosen.push(term.clone());
-        true
-    })?;
-    let mut found = RowSet::empty(rows);
-    for term in chosen {
-        if let Some(list) = words.list(io, &term.text)? {
-            list.rows().for_each(|row| found.insert(row));
-        }
-    }
-    Ok(found)
+fn drafts_with(held: &[Vec<FieldValue>]) -> Vec<Derived> {
+    (0..).zip(held).map(|(number, fields)| draft(number, fields)).collect()
 }
 
 fn kind_of(columns: &Columns, name: &str) -> Option<&'static str> {
@@ -129,7 +101,7 @@ fn palette() -> Vec<(&'static str, Vec<&'static str>)> {
     ]
 }
 
-fn property_drafts(rows: usize) -> Vec<Derived> {
+fn property_fields(rows: usize) -> Vec<Vec<FieldValue>> {
     let palette = palette();
     (0..rows)
         .map(|number| {
@@ -146,36 +118,35 @@ fn property_drafts(rows: usize) -> Vec<Derived> {
                     fields.push(field(name, values.get(next).copied().unwrap_or("blue")));
                 }
             }
-            draft(number, &fields)
+            fields
         })
         .collect()
 }
 
 #[test]
-fn every_comparison_gives_the_same_rows_from_columns_as_from_the_terms() -> Tested {
+fn every_comparison_finds_the_rows_whose_documents_hold_a_passing_value() -> Tested {
     let rig = Rig::new();
-    let drafts = property_drafts(160);
-    let (rows, words) = built_rows(&rig, drafts)?;
+    let held = property_fields(160);
+    let drafts = drafts_with(&held);
+    let (rows, _) = built_rows(&rig, drafts)?;
     let io = rig.io();
-    let count = rows.count();
     let columns = rows.columns();
     let mut operands = Vec::new();
     for (_, values) in palette() {
-        for held in values {
-            operands.push(Operand::Written(folded(held)));
-            operands.push(Operand::Quoted(folded(held)));
+        for value in values {
+            operands.push(Operand::Written(folded(value)));
+            operands.push(Operand::Quoted(folded(value)));
         }
     }
     operands.push(Operand::Written("999".to_owned()));
     operands.push(Operand::Written("z*".to_owned()));
     operands.push(Operand::Quoted("2024-05".to_owned()));
     for (name, _) in palette() {
-        assert_eq!(columns.present(io, name)?, Some(term_has(io, &words, name, count)?), "{name}");
+        assert_eq!(columns.present(io, name)?, Some(holders(&held, name, &|_| true)), "{name}");
         for wanted in &operands {
             for op in OPS {
                 let found = columns.matching(io, name, op, wanted)?;
-                let test = TermTest { name, op, wanted };
-                let expected = term_rows(io, &words, &test, count)?;
+                let expected = holders(&held, name, &|value| passes(op, value, wanted));
                 assert_eq!(found, Some(expected), "{name} {op:?} {wanted:?}");
             }
         }
@@ -255,39 +226,35 @@ fn fields_missing_in_some_rows_and_mixed_kinds_keep_their_comparisons() -> Teste
 }
 
 #[test]
-fn unique_values_live_in_the_column_and_shared_values_stay_terms() -> Tested {
-    let rig = Rig::new();
-    let drafts = vec![
-        draft(0, &[field("kind", "note"), field("young", "1")]),
-        draft(1, &[field("kind", "note"), field("young", "2")]),
-        draft(2, &[field("kind", "memo"), field("young", "3")]),
+fn a_value_lies_in_its_column_alone_and_adds_no_word_whether_documents_share_it_or_not() -> Tested {
+    let valued = [
+        [field("kind", "note"), field("young", "1")],
+        [field("kind", "note"), field("young", "2")],
+        [field("kind", "memo"), field("young", "3")],
     ];
-    let (rows, words) = built_rows(&rig, drafts)?;
-    let io = rig.io();
-    let shared = sift_core::fields::term("kind", "note");
-    let unique = sift_core::fields::term("kind", "memo");
-    assert_eq!(words.held(io, &shared)?, 2);
-    assert_eq!(words.held(io, &unique)?, 0);
-    assert_eq!(words.held(io, &sift_core::fields::term("young", "1"))?, 0);
-    let columns = rows.columns();
-    assert_eq!(kind_of(columns, "kind"), Some("text"));
-    assert_eq!(kind_of(columns, "young"), Some("number"));
-    assert!(columns.holds("kind"), "every row has a kind");
-    assert!(columns.holds("young"), "every row has the field");
-    assert!(!columns.holds("absent"), "no row has the field");
-    let memo = columns.matching(io, "kind", Op::Is, &Operand::Quoted("memo".to_owned()))?;
-    assert_eq!(memo.map(|set| set.count()), Some(1));
+    let (rig, plain) = (Rig::new(), Rig::new());
+    let (rows, _, path) = built_file(&rig, (0..).zip(&valued).map(|(number, held)| draft(number, held)).collect())?;
+    let (_, _, bare) = built_file(&plain, (0..3).map(|number| draft(number, &[])).collect())?;
+    let listed = ["terms", "heads", "hits"];
+    assert_eq!(rig.sections(&path, &listed)?, plain.sections(&bare, &listed)?);
+    let (io, columns) = (rig.io(), rows.columns());
+    assert_eq!([kind_of(columns, "kind"), kind_of(columns, "young")], [Some("text"), Some("number")]);
+    assert_eq!(["kind", "young", "absent"].map(|name| columns.holds(name)), [true, true, false]);
+    let counted = |value: &str| -> Result<Option<u32>, Failure> {
+        let found = columns.matching(io, "kind", Op::Is, &Operand::Quoted(value.to_owned()))?;
+        Ok(found.map(|set| set.count()))
+    };
+    assert_eq!([counted("note")?, counted("memo")?], [Some(2), Some(1)]);
     Ok(())
 }
 
 #[test]
-fn a_value_that_every_passage_of_one_content_carries_is_shared_with_no_other_content() -> Tested {
+fn a_value_of_a_long_document_is_held_by_each_of_its_passages() -> Tested {
     let rig = Rig::new();
     let long = "A paragraph of a long note about ferries.\n\n".repeat(400);
     let several = drafted(ContentHash::of(long.as_bytes()), markdown(&long), &[field("tag", "x")], Policy::STANDARD);
-    let (rows, words) = built_rows(&rig, vec![several, draft(1, &[field("tag", "y")])])?;
+    let (rows, _) = built_rows(&rig, vec![several, draft(1, &[field("tag", "y")])])?;
     assert_eq!(rows.count(), 17);
-    assert_eq!(words.held(rig.io(), &sift_core::fields::term("tag", "x"))?, 0);
     let found = rows.columns().matching(rig.io(), "tag", Op::Is, &Operand::Quoted("x".to_owned()))?;
     assert_eq!(found.map(|set| set.count()), Some(16));
     Ok(())
@@ -378,7 +345,7 @@ fn columns_of_generated_records_open_with_all_of_their_blocks() -> Tested {
     let mut random = Seeded::new(17);
     for round in 0..4 {
         let rows = usize::try_from(1 + random.below(300))?;
-        let drafts = property_drafts(rows);
+        let drafts = drafts_with(&property_fields(rows));
         let (table, _) = built_rows(&rig, drafts)?;
         let io = rig.io();
         let columns = table.columns();

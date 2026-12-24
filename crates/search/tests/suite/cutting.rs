@@ -53,10 +53,10 @@ pub(crate) fn clustered_by_row(plain: &Plain<'_>, estimated: &[u8]) -> Result<Im
         ("head", head(*span, Clustering { clusters: span.rows, short: short(*span) }), Grain::Coarse),
         ("starts", (0..=span.rows).flat_map(u32::to_le_bytes).collect(), Grain::Coarse),
         ("centres", joined(|clusters| &clusters.centres), Grain::Coarse),
-        ("members", joined(|clusters| &clusters.members), Grain::Fine),
-        ("signs", joined(|clusters| &clusters.signs), Grain::Fine),
+        ("members", joined(|clusters| &clusters.members), Grain::Scattered),
+        ("signs", joined(|clusters| &clusters.signs), Grain::Scattered),
     ];
-    let mut packer = Packer::begin_in(collection.files().draft(name)?, "codes", Grain::Fine)?;
+    let mut packer = Packer::begin_in(collection.files().draft(name)?, "codes", Grain::Scattered)?;
     packer.write(codes)?;
     for (tag, bytes, grain) in &sections {
         packer.section_in(tag, *grain)?;

@@ -177,7 +177,7 @@ impl Run {
     pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
         let (marks, kept) = (locked(&self.marks), locked(&self.kept));
         let mut gone = Vec::new();
-        self.before.catalog().walk(self.collection.working(), "", &mut |footing| {
+        self.before.catalog().walk(self.collection.bulk(), "", &mut |footing| {
             if !kept_whole(&kept, &footing.entry) && !marks.contains(footing.layer, footing.row) {
                 gone.push(Entry { path: footing.entry.path, state: State::Gone });
             }
@@ -349,7 +349,7 @@ pub(crate) fn owner(run: &Run, file: &str) -> Owner {
 }
 
 pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
-    checked(run, run.before.catalog().locate(run.collection.working(), path), None)
+    checked(run, run.before.catalog().locate(run.collection.bulk(), path), None)
 }
 
 pub(crate) fn of_record(entry: &Entry) -> bool {

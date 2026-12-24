@@ -14,6 +14,7 @@ pub struct Content {
     pub lines: u32,
     pub frame: u32,
     pub offset: u32,
+    pub last_frame: u32,
     pub marks: Range<u64>,
     pub fields: Range<u64>,
 }
@@ -49,8 +50,10 @@ pub(crate) const fn content_of(rows: &ContentRows) -> Result<Content, Damaged> {
     if !ordered {
         return Err(Damaged);
     }
+    let shared = next.offset > 0 || next.frame == own.frame;
+    let last_frame = if shared { next.frame } else { next.frame.saturating_sub(1) };
     let (marks, fields) = (own.marks..next.marks, own.fields..next.fields);
-    Ok(Content { hash: own.hash, lines: own.lines, frame: own.frame, offset: own.offset, marks, fields })
+    Ok(Content { hash: own.hash, lines: own.lines, frame: own.frame, offset: own.offset, last_frame, marks, fields })
 }
 
 fn content_row(row: &[u8; 60]) -> ContentRow {

@@ -4,7 +4,6 @@ use std::sync::Arc;
 use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::rows::{Ranks, RowSet, absent};
-use sift_store::catalog::Catalog;
 use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -18,7 +17,7 @@ use crate::lex::{LexWriter, Marking};
 use crate::rows::Span;
 use crate::scan::covered;
 use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
-use crate::snapshot::Part;
+use crate::snapshot::{Part, Snapshot};
 use crate::sorted::{self, Sorted};
 use crate::text::TextWriter;
 use crate::vectors::{Extent, Vectors};
@@ -96,7 +95,7 @@ pub fn merged(
     rested: &BTreeSet<ContentHash>,
 ) -> Result<Merged, Failure> {
     let io = collection.bulk();
-    let merge = Merge { collection, io, parts, kept: kept(io, parts, collection.snapshot().catalog(), rested)? };
+    let merge = Merge { collection, io, parts, kept: kept(io, parts, &collection.snapshot(), rested)? };
     let texts = merge.texts(target.segment)?;
     let words = merge.words(target.segment)?;
     let rows = words.count;
@@ -121,21 +120,36 @@ pub fn join(collection: &Collection, part: &Part, name: &str, span: Extent) -> R
     Merge { collection, io: collection.bulk(), parts: &[part], kept: vec![Kept::all(part)] }.haul().vectors(name, span)
 }
 
-struct Unneeded {
+struct Unneeded<'a> {
+    part: &'a Part,
     dropped: RowSet,
     bare: Vec<ContentHash>,
+}
+
+impl Unneeded<'_> {
+    fn leaves(&self, io: Io<'_>, content: &ContentHash) -> Result<bool, Failure> {
+        let found = self.part.opened.texts.hashes.find(io, content.bytes())?;
+        Ok(found.is_some_and(|number| !self.dropped.contains(number)))
+    }
 }
 
 pub fn wanted(
     io: Io<'_>,
     content: &ContentHash,
-    catalog: &Catalog,
+    snapshot: &Snapshot,
     rested: &BTreeSet<ContentHash>,
 ) -> Result<bool, Failure> {
-    Ok(rested.contains(content) || !catalog.holders(io, content, 1)?.is_empty())
+    let known = snapshot.manifest().lacking || rested.contains(content);
+    Ok(known || !snapshot.catalog().holders(io, content, 1)?.is_empty())
 }
 
-fn unneeded(io: Io<'_>, part: &Part, catalog: &Catalog, rested: &BTreeSet<ContentHash>) -> Result<Unneeded, Failure> {
+fn unneeded<'a>(
+    io: Io<'_>,
+    part: &'a Part,
+    snapshot: &Snapshot,
+    rested: &BTreeSet<ContentHash>,
+    newer: &[Unneeded<'_>],
+) -> Result<Unneeded<'a>, Failure> {
     let (table, texts) = (&part.opened.rows, &part.opened.texts);
     let (mut dropped, mut met) = (RowSet::empty(texts.count), RowSet::empty(texts.count));
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
@@ -149,19 +163,29 @@ fn unneeded(io: Io<'_>, part: &Part, catalog: &Catalog, rested: &BTreeSet<Conten
     let mut bare = Vec::new();
     for number in absent(&met) {
         let content = texts.content(io, number)?.ok_or_else(|| texts.container.damaged())?;
-        if !wanted(io, &content.hash, catalog, rested)? {
+        if !wanted(io, &content.hash, snapshot, rested)? {
             dropped.insert(number);
             bare.push(content.hash);
+        } else if newer.iter().try_fold(false, |left, one| Ok(left || one.leaves(io, &content.hash)?))? {
+            dropped.insert(number);
         }
     }
-    Ok(Unneeded { dropped, bare })
+    Ok(Unneeded { part, dropped, bare })
 }
 
-fn kept(io: Io<'_>, parts: &[&Part], catalog: &Catalog, rested: &BTreeSet<ContentHash>) -> Result<Vec<Kept>, Failure> {
+fn kept(
+    io: Io<'_>,
+    parts: &[&Part],
+    snapshot: &Snapshot,
+    rested: &BTreeSet<ContentHash>,
+) -> Result<Vec<Kept>, Failure> {
+    let mut newest_first = Vec::new();
+    for part in parts.iter().rev() {
+        newest_first.push(unneeded(io, part, snapshot, rested, &newest_first)?);
+    }
     let mut all = Vec::new();
     let (mut rows, mut contents) = (0_u32, 0_u32);
-    for part in parts {
-        let Unneeded { dropped, bare } = unneeded(io, part, catalog, rested)?;
+    for Unneeded { part, dropped, bare } in newest_first.into_iter().rev() {
         let (dead_before, dropped_before) = (Ranks::of(&part.dead), Ranks::of(&dropped));
         let live = part.opened.rows.count().saturating_sub(part.dead.count());
         let held = part.opened.texts.count.saturating_sub(dropped.count());

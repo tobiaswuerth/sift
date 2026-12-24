@@ -221,7 +221,7 @@ impl Sections<'_> {
         packer.section("centres")?;
         centres.pour(packer, pouring.io.deadline)?;
         for (tag, spool) in [("members", members), ("signs", signs)] {
-            packer.section_in(tag, Grain::Fine)?;
+            packer.section_in(tag, Grain::Scattered)?;
             spool.pour(packer, pouring.io.deadline)?;
         }
         Ok(())
@@ -274,7 +274,7 @@ pub struct Poured {
 }
 
 pub fn write(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Poured, Failure> {
-    let mut packer = Packer::begin_in(pouring.collection.files().draft(pouring.name)?, "codes", Grain::Fine)?;
+    let mut packer = Packer::begin_in(pouring.collection.files().draft(pouring.name)?, "codes", Grain::Scattered)?;
     let record = at(pouring.span.width).saturating_add(ROW_BYTES);
     let mut runs = Runs { pouring, held: Vec::new(), record, names: Vec::new(), spilled: Vec::new() };
     let written = poured(&mut runs, pour, &mut packer);

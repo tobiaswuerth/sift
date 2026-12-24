@@ -118,7 +118,7 @@ fn outliving(io: Io<'_>, parts: &[Part], live: &[ContentHash]) -> Result<Outlivi
     Ok(all)
 }
 
-fn buried(io: Io<'_>, part: &Part, live: &[ContentHash]) -> Result<Part, Box<dyn std::error::Error>> {
+pub(crate) fn buried(io: Io<'_>, part: &Part, live: &[ContentHash]) -> Result<Part, Box<dyn std::error::Error>> {
     let mut dead = RowSet::empty(part.opened.rows.count());
     for number in 0..part.opened.texts.hashes().count() {
         let hash = part.opened.texts.content(io, number)?.ok_or("a content")?.hash;

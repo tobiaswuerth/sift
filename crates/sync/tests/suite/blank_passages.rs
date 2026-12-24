@@ -6,8 +6,10 @@ use sift_encode::Encoder;
 use sift_index::snapshot::vectorless;
 use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
+use sift_sync::naming::MOST_NAMED_FILES;
 use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::{Plan, Report, sync};
+use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::{Kit, synced_in_order};
 use sift_testkit::memory::Memory;
@@ -15,7 +17,7 @@ use sift_testkit::tree::Tree;
 
 use crate::numberless::{Synced, blank_rows, named, numberless, put_void, synced};
 use crate::rig::{Hooked, Rig};
-use crate::support::{plan, put, run, tag, vectors};
+use crate::support::{plan, put, rows, run, tag, vectors};
 
 const STATES_TO_SKIP: usize = 4;
 
@@ -50,6 +52,50 @@ fn a_file_that_takes_over_a_passage_without_a_vector_is_named_by_its_own_sync() 
     Ok(())
 }
 
+fn failing_once(kit: &Kit, segment_rows: usize, call: u64) -> Result<Report, Failure> {
+    let (pausing_bulk_at, failing_from, before) = (Some(call), Some(call), vectors(kit));
+    let fake = Arc::new(Fake::with("m", Manner { pausing_bulk_at, failing_from, most_rows: Some(4), ..numberless() }));
+    let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
+    std::thread::scope(|scope| {
+        let asked = Plan { encoder: Some(at_hand(encoder)), ..plan(segment_rows, Duration::from_millis(5)) };
+        let running = scope.spawn(|| run(kit, asked));
+        until(|| vectors(kit) > before);
+        fake.resume();
+        running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+#[test]
+fn a_passage_taken_over_without_a_vector_is_named_though_the_model_fails_after_it() -> Tested {
+    let kit = Kit::new()?;
+    put_void(&kit, 1);
+    assert_reported(&synced(&kit, numberless(), None)?.report, 1, 1);
+    put_copies(&kit, 1);
+    put(&kit, 0, 1);
+    let report = failing_once(&kit, 1, 0)?;
+    assert_eq!(report.meaning.as_deref(), Some("the fake encoder was told to fail, at call 0"));
+    assert_eq!((report.numberless, report.numberless_files), (1, named(&["copy/c000.txt"])));
+    assert_eq!((rows(&kit), vectors(&kit), blank_rows(&kit)?), (3, 2, 2));
+    Ok(())
+}
+
+#[test]
+fn a_passage_taken_over_without_a_vector_is_not_named_when_only_passages_before_it_were_published() -> Tested {
+    let kit = Kit::new()?;
+    let (ferries, last) = ("ferry cargo amber cedar granite\n\n".repeat(2_000), "# Hold\n\nvoid\n");
+    kit.tree.put("hold.md", last);
+    assert_reported(&synced(&kit, numberless(), None)?.report, 1, 1);
+    kit.tree.put("long.md", &format!("# Quay\n\n{ferries}{last}"));
+    let report = failing_once(&kit, 1_000, 1)?;
+    assert_eq!(report.meaning.as_deref(), Some("the fake encoder was told to fail, at call 1"));
+    assert_eq!((rows(&kit), vectors(&kit), blank_rows(&kit)?), (53, 4, 1));
+    assert_eq!((report.numberless, report.numberless_files), (0, Vec::new()));
+    let again = synced(&kit, numberless(), None)?.report;
+    assert_eq!((again.meaning, again.numberless_files), (None, named(&["long.md"])));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (rows(&kit), 2));
+    Ok(())
+}
+
 #[test]
 fn passages_taken_over_without_a_vector_leave_the_limit_to_the_ones_the_model_judged() -> Tested {
     let kit = Kit::new()?;
@@ -59,7 +105,7 @@ fn passages_taken_over_without_a_vector_leave_the_limit_to_the_ones_the_model_ju
     put_copies(&kit, MOST_NUMBERLESS);
     kit.tree.put("void/new.txt", "void and new");
     let report = synced(&kit, numberless(), None)?.report;
-    assert_reported(&report, 101, 100);
+    assert_reported(&report, 101, MOST_NAMED_FILES);
     assert_eq!((report.encoded, blank_rows(&kit)?), (101, 201));
     Ok(())
 }

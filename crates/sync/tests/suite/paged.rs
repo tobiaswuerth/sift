@@ -280,3 +280,38 @@ fn a_lost_layer_of_read_pages_has_only_the_document_stored_again_whose_pages_it_
     assert_eq!((cover.read, cover.waiting), (0, vec![span(2, 3), span(5, 5)]));
     assert_pages_add_up(&opened, "healed")
 }
+
+fn strangers(layer: u32) -> PageRows {
+    let mut rows = PageRows::default();
+    for number in 0..2_000_u32 {
+        let content = ContentHash::of(&[layer.to_le_bytes(), number.to_le_bytes()].concat());
+        rows.note(PagedDocument { content, pages: 1, ..PagedDocument::default() });
+    }
+    rows
+}
+
+fn reads_beside(layers: u32, marked: fn(Manifest) -> Manifest) -> Tested<(usize, u64)> {
+    let kit = Kit::new()?;
+    kit.tree.put("plain.md", "a note without pages");
+    sized(&kit, 64)?;
+    for layer in 0..layers {
+        add_layer(&kit, &strangers(layer))?;
+    }
+    let now = kit.collection.snapshot().manifest().clone();
+    kit.collection.turn().publish(marked(now))?;
+    let files = Arc::new(kit.files.faults.restarted());
+    let again = kit.again(&files)?;
+    again.tree.put("new.md", "a note that came today");
+    let before = files.faults.reads();
+    sized(&again, 64)?;
+    let left = again.collection.snapshot().manifest().pages.len();
+    Ok((left, files.faults.reads().saturating_sub(before)))
+}
+
+#[test]
+fn a_fold_and_a_new_count_of_page_layers_read_their_rows_64_kibibytes_ahead() -> Tested {
+    let (whole, lacking) = (|now| now, |now| Manifest { lacking: true, ..now });
+    let read = (reads_beside(3, whole)?, reads_beside(4, whole)?, reads_beside(3, lacking)?);
+    assert_eq!(read, ((3, 28), (0, 40), (3, 42)));
+    Ok(())
+}

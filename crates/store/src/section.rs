@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sift_core::hash::checksum;
 use sift_core::num::far;
+use sift_core::wire::Damaged;
 
 use crate::cache::BlockKey;
 use crate::failure::Failure;
@@ -12,47 +13,68 @@ use crate::swaths::{Swath, swaths};
 
 pub const BLOCK: u64 = 64 << 10;
 pub const FINE: u64 = 4 << 10;
+const FINE_PER_BLOCK: u64 = BLOCK / FINE;
 const LONGEST_SWATH: u64 = 8 << 20;
+const COARSE: u8 = 0;
+const FINE_KEPT: u8 = 1;
+const FINE_SCATTERED: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grain {
     Coarse,
     Fine,
+    Scattered,
 }
 
 impl Grain {
+    const fn before(self, offset: u64) -> u64 {
+        match self {
+            Self::Coarse => offset / BLOCK,
+            Self::Fine | Self::Scattered => offset / FINE,
+        }
+    }
+
     #[must_use]
     pub const fn block(self) -> u64 {
         match self {
             Self::Coarse => BLOCK,
-            Self::Fine => FINE,
-        }
-    }
-
-    pub(crate) const fn of(block: u64) -> Option<Self> {
-        match block {
-            BLOCK => Some(Self::Coarse),
-            FINE => Some(Self::Fine),
-            _ => None,
-        }
-    }
-
-    const fn before(self, offset: u64) -> u64 {
-        match self {
-            Self::Coarse => offset / BLOCK,
-            Self::Fine => offset / FINE,
+            Self::Fine | Self::Scattered => FINE,
         }
     }
 
     pub(crate) const fn holding(self, length: u64) -> u64 {
         match self {
             Self::Coarse => length.div_ceil(BLOCK),
-            Self::Fine => length.div_ceil(FINE),
+            Self::Fine | Self::Scattered => length.div_ceil(FINE),
+        }
+    }
+
+    const fn ahead(self, blocks: u64) -> u64 {
+        match self {
+            Self::Coarse => blocks,
+            Self::Fine | Self::Scattered => blocks.div_ceil(FINE_PER_BLOCK).saturating_mul(FINE_PER_BLOCK),
         }
     }
 
     pub(crate) const fn run(self) -> u64 {
         self.before(LONGEST_SWATH)
+    }
+
+    pub(crate) const fn tag(self) -> u8 {
+        match self {
+            Self::Coarse => COARSE,
+            Self::Fine => FINE_KEPT,
+            Self::Scattered => FINE_SCATTERED,
+        }
+    }
+
+    pub(crate) const fn of(tag: u8) -> Result<Self, Damaged> {
+        match tag {
+            COARSE => Ok(Self::Coarse),
+            FINE_KEPT => Ok(Self::Fine),
+            FINE_SCATTERED => Ok(Self::Scattered),
+            _ => Err(Damaged),
+        }
     }
 }
 
@@ -84,8 +106,10 @@ impl SectionReader<'_> {
         let length = ranges.iter().fold(0, |sum, range| range.end.saturating_sub(range.start).saturating_add(sum));
         let mut bytes = Vec::with_capacity(far(length));
         match self.section.grain {
-            Grain::Coarse => ranges.iter().try_for_each(|range| self.add_through_cache(range, &mut bytes))?,
-            Grain::Fine => {
+            Grain::Coarse | Grain::Fine => {
+                ranges.iter().try_for_each(|range| self.add_through_cache(range, &mut bytes))?;
+            }
+            Grain::Scattered => {
                 let swaths = swaths(ranges, FINE, LONGEST_SWATH);
                 swaths.iter().try_for_each(|swath| self.add_past_cache(swath, &mut bytes))?;
             }
@@ -124,7 +148,7 @@ impl SectionReader<'_> {
 
     fn cached(&self, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
         let mut blocks = Vec::with_capacity(far(numbers.end.saturating_sub(numbers.start)));
-        let mut number = numbers.start;
+        let (mut number, fetching) = (numbers.start, self.fetching(numbers.end));
         while number < numbers.end {
             let next = number.checked_add(1).ok_or_else(|| self.damaged())?;
             if let Some(block) = self.io.cache.get(self.key(number)?) {
@@ -132,16 +156,21 @@ impl SectionReader<'_> {
                 number = next;
                 continue;
             }
-            let most = number.saturating_add(self.section.grain.run()).min(numbers.end);
+            let most = number.saturating_add(self.section.grain.run()).min(fetching);
             let held = |at: &u64| self.key(*at).is_ok_and(|key| self.io.cache.holds(key));
             let end = (next..most).find(held).unwrap_or(most);
             for (at, block) in (number..).zip(self.fetched(number..end)?) {
                 self.io.cache.put(self.key(at)?, &block);
-                blocks.push(block);
+                blocks.extend((at < numbers.end).then_some(block));
             }
             number = end;
         }
         Ok(blocks)
+    }
+
+    fn fetching(&self, end: u64) -> u64 {
+        let grain = self.section.grain;
+        if self.io.cache.reads_ahead() { grain.ahead(end).min(grain.holding(self.section.length)) } else { end }
     }
 
     pub(crate) fn fetched(&self, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {

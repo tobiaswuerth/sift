@@ -66,13 +66,14 @@ pub struct Centred {
 }
 
 #[must_use]
-pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Packed {
+pub fn coded(span: Extent, codes: &[u8]) -> Packed {
     let (head, mut blanks) = (head(span, Clustering::default()), RowSet::empty(span.rows));
     (0..).zip(codes.chunks(at(span.width).max(1))).for_each(|(row, code)| note(&mut blanks, row, code));
+    let signs = signed(codes, span.width);
     let blanks = if blanks.count() == 0 { Vec::new() } else { blanks.encode() };
     let mut sections = vec![
         Tagged { tag: "head", bytes: &head },
-        Tagged { tag: "bits", bytes: signs },
+        Tagged { tag: "bits", bytes: &signs },
         Tagged { tag: "codes", bytes: codes },
     ];
     if !blanks.is_empty() {
@@ -98,6 +99,10 @@ pub fn stride(width: u32) -> usize {
 fn signs(code: &[u8]) -> u8 {
     let set = code.iter().enumerate().filter(|(_, value)| value.cast_signed() > 0);
     set.fold(0_u8, |byte, (place, _)| byte | (1 << place))
+}
+
+fn signed(codes: &[u8], width: u32) -> Vec<u8> {
+    codes.chunks(at(width).max(1)).flat_map(|row| row.chunks(8).map(signs)).collect()
 }
 
 pub struct Vectors {
@@ -179,8 +184,7 @@ impl Vectors {
 
     pub fn bits(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         if self.clustering.clusters > 0 {
-            let codes = self.codes(io, rows)?;
-            return Ok(codes.chunks(at(self.width)).flat_map(|row| row.chunks(8).map(signs)).collect());
+            return Ok(signed(&self.codes(io, rows)?, self.width));
         }
         let stride = wide(stride(self.width));
         let start = u64::from(rows.start).saturating_mul(stride);

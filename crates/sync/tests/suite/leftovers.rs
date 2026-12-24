@@ -12,7 +12,7 @@ use sift_store::manifest::{Manifest, name};
 use sift_sync::merge::merges;
 use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::{Plan, sync, watched};
-use sift_testkit::encoder::{Fake, at_hand};
+use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
@@ -26,6 +26,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const STEPS: usize = 7;
 const PASSAGES: usize = 800;
 const ROUNDS: usize = 2;
+const ROWS_A_BATCH: u32 = 20;
 const MOST_LEFT: usize = 4;
 
 fn states(files: &Memory) -> usize {
@@ -130,7 +131,7 @@ fn a_sync_leaves_few_of_the_states_it_replaced_while_it_encodes() -> Tested {
     sized(&kit, PASSAGES)?;
     let rounds = Arc::new(AtomicUsize::new(0));
     let paced = Arc::new(Paced {
-        inner: Fake::new("m"),
+        inner: Fake::with("m", Manner { most_rows: Some(ROWS_A_BATCH), ..Manner::default() }),
         files: Arc::clone(&kit.files),
         rounds: Arc::clone(&rounds),
         most: AtomicUsize::new(0),

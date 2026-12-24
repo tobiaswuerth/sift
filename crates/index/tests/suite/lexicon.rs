@@ -186,11 +186,9 @@ fn many_terms_span_blocks_and_stay_findable() -> Tested {
     Ok(())
 }
 
-fn lex_file(counts: [u64; 2], rows: &[u8], terms: &[u8]) -> Vec<u8> {
+fn lex_file(count: u64, rows: &[u8], terms: &[u8]) -> Vec<u8> {
     let mut counted = Writer::default();
-    for count in counts {
-        counted.number(count);
-    }
+    counted.number(count);
     packed(&[
         Tagged { tag: "counts", bytes: &counted.finish() },
         Tagged { tag: "rows", bytes: rows },
@@ -214,10 +212,11 @@ fn a_word_index_whose_lists_do_not_hold_is_damaged() -> Tested {
     };
     let cases = [
         ("short rows", with("rows", vec![0; 35])),
-        ("stray rows", with("rows", [sound_rows(&sound), vec![0]].concat())),
+        ("stray rows", with("rows", [whole_of(&sound, "rows"), vec![0]].concat())),
         ("stray heads", with("row-heads", vec![0; 3])),
         ("cut term heads", with("term-heads", vec![0x80])),
         ("counts", with("counts", vec![0x80])),
+        ("more than the count of rows", with("counts", [whole_of(&sound, "counts"), vec![0]].concat())),
         ("missing keys", sound.iter().filter(|(tag, _)| tag != "by-key").cloned().collect()),
     ];
     for (case, sections) in cases {
@@ -225,14 +224,14 @@ fn a_word_index_whose_lists_do_not_hold_is_damaged() -> Tested {
         rig.written(&path, &sections)?;
         assert_eq!(rig.opened(&path).err(), Some(Failure::Damaged(PathBuf::from(&path))), "{case}");
     }
-    let bare = lex_file([0, 0], &[], &[]);
+    let bare = lex_file(0, &[], &[]);
     rig.files.write(std::path::Path::new("bare"), &bare)?;
     assert_eq!(rig.opened("bare").err(), Some(Failure::Damaged(PathBuf::from("bare"))));
     Ok(())
 }
 
-fn sound_rows(sound: &[(String, Vec<u8>)]) -> Vec<u8> {
-    sound.iter().find(|(tag, _)| tag == "rows").map_or_else(Vec::new, |(_, held)| held.clone())
+fn whole_of(sound: &[(String, Vec<u8>)], wanted: &str) -> Vec<u8> {
+    sound.iter().find(|(tag, _)| tag == wanted).map_or_else(Vec::new, |(_, held)| held.clone())
 }
 
 #[test]
