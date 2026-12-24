@@ -244,3 +244,13 @@ fn every_family_can_be_switched_off_and_names_the_kinds_it_leaves_out() -> Teste
     assert_eq!(held, [true; 7]);
     Ok(())
 }
+
+#[test]
+fn a_remote_written_with_its_token_before_the_address_is_refused_without_showing_it() -> Tested {
+    let rig = Rig::new()?;
+    placed(&rig, "[collections.team]\nremote = \"s3cret@far:7000\"\ntoken = \"t\"\n")?;
+    let refused = rig.home.read().err().ok_or("a refusal")?.to_string();
+    let advice = "`collections.team` holds `remote` with an `@`: write it as host:port, and the token as `token`";
+    assert!(refused.ends_with(advice) && !refused.contains("s3cret"), "{refused}");
+    Ok(())
+}

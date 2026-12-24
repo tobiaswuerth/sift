@@ -14,13 +14,16 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use sift_core::num::wide;
+use sift_engine::access::Granted;
 use sift_tls::identity::Presented;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::time::{Sleep, sleep};
 
-use crate::http::exchange::{Answered, DOOR_SIGN, Handler, HttpStatus, Inbound, JSON, MOST_BODY, Verifier, refused};
+use crate::http::exchange::{
+    Answered, DOOR_SIGN, Handler, HttpStatus, Inbound, JSON, MOST_BODY, STOP_PATH, Verifier, refused,
+};
 use crate::http::secured::{GREETING, Welcomed, welcomed};
 use crate::http::taking::Taking;
 use crate::wire::marks::{MARK_PATH, marked};
@@ -92,8 +95,9 @@ fn token(request: &Request<Incoming>) -> Result<String, Answered> {
         return Err(refused(HttpStatus::MethodNotAllowed, POST_ONLY));
     }
     let given = request.headers().get(AUTHORIZATION).map(HeaderValue::as_bytes);
-    let bearer = given.and_then(|bytes| bytes.strip_prefix(BEARER.as_bytes())).unwrap_or_default();
-    Ok(String::from_utf8_lossy(bearer).into_owned())
+    let parted = given.and_then(|bytes| bytes.split_at_checked(BEARER.len()));
+    let bearer = parted.filter(|(scheme, _)| scheme.eq_ignore_ascii_case(BEARER.as_bytes()));
+    Ok(bearer.map_or_default(|(_, token)| String::from_utf8_lossy(token).into_owned()))
 }
 
 async fn aside<Done: Send + 'static>(work: impl FnOnce() -> Done + Send + 'static) -> Result<Done, Answered> {
@@ -151,8 +155,13 @@ impl Connection {
     async fn called(&self, request: &mut Request<Incoming>, asking: Pin<&mut Sleep>) -> Result<Answered, Answered> {
         let (given, guard) = (token(request)?, Arc::clone(&self.reception.guard));
         let reach = aside(move || guard(&given)).await??;
-        let place = Arc::clone(&self.calls).try_acquire_owned();
-        let place = place.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?;
+        let stopping = request.uri().path() == STOP_PATH && matches!(reach, Granted::Everything);
+        let place = if stopping {
+            None
+        } else {
+            let taken = Arc::clone(&self.calls).try_acquire_owned();
+            Some(taken.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?)
+        };
         let body = read(request.body_mut(), asking).await?;
         let asked = Inbound { path: request.uri().path().to_owned(), body, reach };
         let handler = Arc::clone(&self.reception.handler);

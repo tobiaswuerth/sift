@@ -105,7 +105,7 @@ fn a_sync_asked_while_another_runs_is_answered_by_a_fresh_round() -> Tested {
     sync(&engine, &[], Wait::Words)?;
     let impatient = Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Meaning, patience: Duration::ZERO });
     let Reply::Synced(early) = engine.call(&impatient)? else { return Err("no sync".into()) };
-    assert_eq!(early.first().map(|one| (one.phase, one.added, one.unchanged)), Some((SyncPhase::Meaning, 3, 0)));
+    assert_eq!(early.first().map(|one| (one.unchanged, one.fault.clone())), Some((0, None)));
     drop(silent);
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.added, last.unchanged), (SyncPhase::Done, 0, 3));

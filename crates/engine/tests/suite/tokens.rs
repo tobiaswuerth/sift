@@ -3,7 +3,7 @@ use std::error::Error;
 use serde_json::Value;
 use sift_engine::access::{Grant, Granted, Rights};
 use sift_engine::call::Wait;
-use sift_engine::changes::change;
+use sift_engine::changes::{self, change};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, TOKENS};
@@ -12,6 +12,8 @@ use sift_engine::tokens;
 use crate::rig::{Rig, Tested, status, syncing};
 
 const UNSCOPED: &str = "a token must name at least one collection";
+
+const MENDING: &str = "fix the file, or remove it and give the tokens out again with `sift token add`";
 
 pub(crate) fn grant(collections: &[&str], rights: Rights) -> Result<Grant, Fault> {
     Grant::new(collections.iter().map(|name| (*name).to_owned()).collect(), rights)
@@ -156,7 +158,7 @@ fn a_tokens_file_that_is_not_understood_is_refused_naming_the_file() -> Tested {
     let unscoped = r#"{"tokens": {"a": {"collections": [], "rights": ["search"], "salt": "s", "hash": "h"}}}"#;
     rig.home.put(TOKENS, unscoped.as_bytes())?;
     let place = rig.home.folder.join(TOKENS);
-    let wanted = format!("{}: the token `a`: {UNSCOPED}", place.display());
+    let wanted = format!("{}: the token `a`: {UNSCOPED}: {MENDING}", place.display());
     assert_eq!(tokens::listed(&rig.home), Err(Fault::Refused(wanted)));
     rig.home.put(TOKENS, b"not json")?;
     let fault = tokens::verified(&rig.home, "secret").err().ok_or("a fault")?;
@@ -168,7 +170,9 @@ fn refusal(rig: &Rig, written: &str) -> Result<String, Box<dyn Error>> {
     rig.home.put(TOKENS, written.as_bytes())?;
     let fault = tokens::listed(&rig.home).err().ok_or("a fault")?;
     let place = format!("{}: ", rig.home.folder.join(TOKENS).display());
-    Ok(fault.to_string().strip_prefix(&place).ok_or("the file at fault")?.to_owned())
+    let told = fault.to_string();
+    let bare = told.strip_prefix(&place).and_then(|told| told.strip_suffix(&format!(": {MENDING}")));
+    Ok(bare.ok_or("the file at fault and the way out")?.to_owned())
 }
 
 #[test]
@@ -213,8 +217,7 @@ fn status_tells_whoever_runs_the_engine_why_the_tokens_cannot_be_read() -> Teste
     let told = status(&engine)?.tokens.ok_or("the fault of the tokens file")?;
     let place = rig.home.folder.join(TOKENS);
     assert!(told.starts_with(&format!("{}: is not a tokens file: ", place.display())), "{told}");
-    let advice = ": fix the file, or remove it and give the tokens out again with `sift token add`";
-    assert!(told.ends_with(advice), "{told}");
+    assert!(told.ends_with(&format!(": {MENDING}")), "{told}");
     Ok(())
 }
 
@@ -349,5 +352,19 @@ fn a_remote_collection_and_one_never_read_are_new_ones_when_they_are_added_again
     assert_eq!(tokens::verified(&rig.home, given.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
     rig.add("alpha", &folder)?;
     assert_eq!(tokens::verified(&rig.home, given.secret.as_str())?, None);
+    Ok(())
+}
+
+#[test]
+fn a_tokens_file_that_cannot_be_read_stops_a_change_with_the_way_out() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    rig.home.put(TOKENS, b"not json")?;
+    let given = tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?).map(drop);
+    let removed = changes::remove(&rig.home, "beta");
+    for refused in [given, tokens::withdraw(&rig.home, "reader"), removed] {
+        let told = refused.err().ok_or("a refusal")?.to_string();
+        assert!(told.ends_with(MENDING), "{told}");
+    }
+    assert_eq!(rig.home.read()?.collections.len(), 2);
     Ok(())
 }

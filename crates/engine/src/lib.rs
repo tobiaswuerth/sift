@@ -21,6 +21,7 @@ pub mod launcher;
 pub mod model;
 mod lending;
 mod local;
+pub mod handover;
 mod jobs;
 mod turns;
 mod pages;

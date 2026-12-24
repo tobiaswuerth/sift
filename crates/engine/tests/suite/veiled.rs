@@ -152,3 +152,23 @@ fn a_token_is_told_what_was_wrong_with_its_call_and_of_the_rest_only_that_it_did
     assert!(named(&rig, &format!("{listed:?}")), "the listing does: {listed:?}");
     Ok(())
 }
+
+#[test]
+fn why_a_file_could_not_be_read_at_its_sync_is_told_here_and_not_to_a_token() -> Tested {
+    let rig = Rig::new()?;
+    let notes = rig.folder("notes", &[("vpn.md", VPN), ("quay.pdf", "no document")])?;
+    rig.add("notes", &notes)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let reach = granted(&rig, "reader", &["notes"], Rights { sync: false })?;
+    let asked = reading(&["notes/quay.pdf"], 1_000);
+    let mut told = Vec::new();
+    for caller in [&reach, &Granted::Everything] {
+        let Reply::Documents(read) = call_with(&engine, &asked, caller)? else { return Err("no read".into()) };
+        told.extend(read.failed.into_iter().map(|missed| missed.reason));
+    }
+    let [veiled, own] = told.as_slice() else { return Err(format!("two reasons: {told:?}").into()) };
+    assert_eq!(veiled, UNTOLD);
+    assert!(own.starts_with("`notes/quay.pdf` could not be read at the last sync: "), "{own}");
+    Ok(())
+}

@@ -11,7 +11,7 @@ use sift_sched::pool::{Alongside, alongside};
 use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, READ_LATE, Request, Scope, shown_pointer};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
-use sift_search::{search, search_beside};
+use sift_search::{search, search_beside, vet};
 use sift_store::failure::Failure;
 use sift_store::totals::PageTotals;
 use sift_sync::report::MOST_NAMED;
@@ -59,6 +59,17 @@ pub(crate) struct Handling<'a> {
     pub(crate) setup: Arc<Setup>,
 }
 
+fn requested(searched: &Searched) -> Request {
+    Request {
+        queries: searched.queries.clone(),
+        size: searched.size,
+        filter: searched.filter.clone(),
+        compact: searched.compact,
+        fields: searched.fields.clone(),
+        phrase_checks: PHRASE_CHECKS,
+    }
+}
+
 impl Handling<'_> {
     pub(crate) fn search(&self, searched: &Searched, reach: &Granted) -> Result<Answer, Fault> {
         self.setup.sound()?;
@@ -66,14 +77,10 @@ impl Handling<'_> {
         let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes, reach);
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
-        let request = Request {
-            queries: searched.queries.clone(),
-            size: searched.size,
-            filter: searched.filter.clone(),
-            compact: searched.compact,
-            fields: searched.fields.clone(),
-            phrase_checks: PHRASE_CHECKS,
-        };
+        let request = requested(searched);
+        if scopes.is_empty() {
+            vet(&request)?;
+        }
         let far = self.far;
         let calls: Vec<_> = distant
             .iter()

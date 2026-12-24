@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use sift_core::filter::filter;
+use sift_core::filter::{Filter, filter};
 use sift_core::num::{far, wide};
 use sift_core::query::{Query, parsed};
 use sift_core::time::{Deadline, Moment};
@@ -153,6 +153,21 @@ fn judged(asked: &Asked<'_>, question: &SearchCall<'_>) -> Result<Verdict, Refus
     Ok(Verdict { notes, whole: whole.get() })
 }
 
+struct Understood {
+    phrasings: Vec<Query>,
+    restriction: Option<Filter>,
+}
+
+fn understood(request: &Request) -> Result<Understood, Refusal> {
+    check(request)?;
+    let phrasings = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
+    Ok(Understood { phrasings, restriction: request.filter.as_deref().map(filter).transpose()? })
+}
+
+pub fn vet(request: &Request) -> Result<(), Refusal> {
+    understood(request).map(drop)
+}
+
 struct Preparation<'a> {
     asked: Asked<'a>,
     phrasings: Vec<Query>,
@@ -161,12 +176,10 @@ struct Preparation<'a> {
 
 fn opened<'a>(question: &SearchCall<'a>) -> Result<Preparation<'a>, Refusal> {
     let SearchCall { pool, scopes, request, deadline, .. } = *question;
-    check(request)?;
+    let Understood { phrasings, restriction } = understood(request)?;
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let phrasings = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
-    let restriction = request.filter.as_deref().map(filter).transpose()?;
     let within = AskedWithin { deadline, phrase_checks: request.phrase_checks };
     Ok(Preparation { asked: Asked::new(pool, scopes, clock, &within, restriction), phrasings, started })
 }

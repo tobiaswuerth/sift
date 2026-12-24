@@ -145,6 +145,9 @@ fn origin(name: &str, mut held: BTreeMap<String, String>) -> Result<Origin, Faul
     };
     let address = wanted("remote")?;
     let token = Secret::new(wanted("token")?);
+    if address.contains('@') {
+        return Err(refused(&at, "holds `remote` with an `@`: write it as host:port, and the token as `token`"));
+    }
     let collection = held.remove("collection").unwrap_or_else(|| name.to_owned());
     let certificate = held.remove("certificate").map(PathBuf::from);
     check_name(&collection)?;

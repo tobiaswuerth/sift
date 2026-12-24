@@ -19,18 +19,13 @@ use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
-use crate::lending::{Borrowed, Borrower, Lender};
+use crate::handover::{RoundEnd, RoundEnds, completed, further};
+use crate::lending::{Borrowed, Borrower, Lender, OVERTAKEN, YIELDED};
 use crate::local::Local;
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
-
-#[derive(Clone)]
-struct Finished {
-    round: u64,
-    synced: Synced,
-}
 
 pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
 pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
@@ -57,29 +52,44 @@ struct SyncJob {
     started: Moment,
     synced: Synced,
     words: bool,
+    passes_on: bool,
+    endings: RoundEnds,
     stages: Vec<StageReport>,
-    last: Option<Finished>,
 }
 
 impl SyncJob {
-    fn fresh(name: &str, round: u64, started: Moment, last: Option<Finished>) -> Self {
-        let synced = Synced { name: name.to_owned(), ..Synced::default() };
-        Self { round, again: None, started, synced, words: false, stages: Vec::new(), last }
+    fn first(name: &str, started: Moment) -> Self {
+        let synced = Synced::queued(name);
+        let (passes_on, endings, stages) = (false, RoundEnds::default(), Vec::new());
+        Self { round: 1, again: None, started, synced, words: false, passes_on, endings, stages }
     }
 
-    fn shown(&self, round: u64, now: Moment) -> Synced {
-        match &self.last {
-            Some(last) if last.round >= round => last.synced.clone(),
-            _ => Synced { elapsed_ms: millis(now.since(self.started)), ..self.synced.clone() },
+    fn next(&self, now: Moment) -> Self {
+        let mut endings = self.endings.clone();
+        if self.passes_on {
+            endings.note(self.round, RoundEnd::PassedOn(self.running(now)));
         }
+        Self { round: self.round.saturating_add(1), endings, ..Self::first(&self.synced.name, now) }
+    }
+
+    fn running(&self, now: Moment) -> Synced {
+        Synced { elapsed_ms: millis(now.since(self.started)), ..self.synced.clone() }
+    }
+
+    fn settle(&mut self, now: Moment) {
+        let synced = Synced { phase: SyncPhase::Done, ..self.running(now) };
+        self.endings.note(self.round, RoundEnd::Settled(synced));
+    }
+
+    fn break_off(&mut self, reason: String, now: Moment) {
+        (self.synced.fault, self.passes_on) = (Some(further(self.synced.fault.take(), reason)), false);
+        self.settle(now);
     }
 
     fn note_failure(&mut self, step: &str, failure: &Failure) {
-        let note = format!("{step}: {failure}");
-        let answered = self.last.iter_mut().map(|last| &mut last.synced);
-        for synced in std::iter::once(&mut self.synced).chain(answered) {
-            synced.fault = Some(further(synced.fault.take(), note.clone()));
-        }
+        let fault = format!("{step}: {failure}");
+        self.endings.blame(self.round, fault.clone());
+        self.synced.fault = Some(further(self.synced.fault.take(), fault));
     }
 
     fn runs(&self) -> bool {
@@ -114,6 +124,39 @@ pub(crate) struct Order {
 pub(crate) struct Started {
     pub(crate) name: String,
     pub(crate) round: u64,
+    begun: bool,
+}
+
+struct Follower<'a> {
+    started: &'a Started,
+    wait: Wait,
+    round: u64,
+    done: Option<Synced>,
+    ended: Option<Synced>,
+}
+
+impl Follower<'_> {
+    fn behind(&mut self, job: &SyncJob) -> bool {
+        while let Some(ending) = job.endings.of(self.round) {
+            match (ending, self.wait) {
+                (RoundEnd::PassedOn(given), Wait::Meaning | Wait::Pages) => {
+                    self.done = Some(completed(self.done.take(), given));
+                    self.round = self.round.saturating_add(1);
+                }
+                (RoundEnd::PassedOn(own) | RoundEnd::Settled(own), _) => {
+                    self.ended = Some(own);
+                    break;
+                }
+            }
+        }
+        job.behind(self.round, self.wait)
+    }
+
+    fn told(self, job: &SyncJob, now: Moment) -> Synced {
+        let queued = job.round < self.round;
+        let standing = || if queued { Synced::queued(&self.started.name) } else { job.running(now) };
+        completed(self.done, self.ended.unwrap_or_else(standing))
+    }
 }
 
 #[derive(Default)]
@@ -145,33 +188,45 @@ impl Jobs {
     pub(crate) fn start(self: &Arc<Self>, order: Order) -> Result<Started, Fault> {
         let mut held = locked(&self.held);
         let name = order.name.clone();
-        let (round, last) = held.get(&name).map_or((1, None), |job| (job.round.saturating_add(1), job.last.clone()));
-        if let Some(job) = held.get_mut(&name).filter(|job| job.runs()) {
-            job.again = Some(order);
-            return Ok(Started { name, round });
+        if self.stopped() {
+            return Ok(Started { name, round: 0, begun: false });
         }
-        let job = SyncJob::fresh(&name, round, self.clock.now(), last);
+        if let Some(running) = held.get_mut(&name).filter(|job| job.runs()) {
+            running.again = Some(order);
+            return Ok(Started { name, round: running.round.saturating_add(1), begun: true });
+        }
+        let now = self.clock.now();
+        let job = held.get(&name).map_or_else(|| SyncJob::first(&name, now), |former| former.next(now));
+        let round = job.round;
         let jobs = Arc::clone(self);
         (self.starter)(format!("sift-sync-{name}"), Box::new(move || Rounds { jobs: &jobs, order }.run()))
             .map_err(|error| Fault::Failed(format!("no thread could be started for the sync: {error}")))?;
         held.insert(name.clone(), job);
-        Ok(Started { name, round })
+        Ok(Started { name, round, begun: true })
     }
 
     pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
-        let behind = |held: &BTreeMap<String, SyncJob>, one: &Started| {
-            held.get(&one.name).is_some_and(|job| job.behind(one.round, wait))
+        let following = |one| Follower { started: one, wait, round: one.round, done: None, ended: None };
+        let mut followed: Vec<Follower<'_>> = started.iter().map(following).collect();
+        let pending = |held: &mut BTreeMap<String, SyncJob>| {
+            let mut behind = false;
+            for one in &mut followed {
+                behind |= held.get(&one.started.name).is_some_and(|job| one.behind(job));
+            }
+            behind && !self.stopped()
         };
-        let pending =
-            |held: &mut BTreeMap<String, SyncJob>| !self.stopped() && started.iter().any(|one| behind(held, one));
         let held = awaited(&self.changed, locked(&self.held), patience, pending);
         let now = self.clock.now();
-        let shown = |one: &Started| {
-            let synced = held.get(&one.name)?.shown(one.round, now);
-            let cut = self.stopped() && behind(&held, one);
+        let told = |mut one: Follower<'_>| {
+            if !one.started.begun {
+                return Some(Synced::failed(&one.started.name, STOPPED_SYNC));
+            }
+            let job = held.get(&one.started.name)?;
+            let cut = one.behind(job) && self.stopped();
+            let synced = one.told(job, now);
             Some(if cut { synced.cut(STOPPED_SYNC) } else { synced })
         };
-        started.iter().filter_map(shown).collect()
+        followed.into_iter().filter_map(told).collect()
     }
 
     pub(crate) fn stopped(&self) -> bool {
@@ -191,7 +246,7 @@ impl Jobs {
         let held = locked(&self.held);
         held.get(name).map_or_else(Progress::default, |job| Progress {
             stages: job.stages.clone(),
-            last: job.last.as_ref().map(|last| last.synced.clone()),
+            last: job.endings.last().cloned(),
         })
     }
 
@@ -218,7 +273,8 @@ impl Rounds<'_> {
     fn run(mut self) {
         loop {
             if let Err(lost) = unbroken(|| self.round()) {
-                self.update(|job| job.synced.fault = Some(lost.to_string()));
+                let now = self.jobs.clock.now();
+                self.update(|job| job.break_off(lost.to_string(), now));
             }
             let Some(next) = self.followed() else { break };
             self.order = next;
@@ -230,8 +286,7 @@ impl Rounds<'_> {
         let job = held.get_mut(&self.order.name)?;
         let next = job.again.take();
         if next.is_some() {
-            let (round, now) = (job.round.saturating_add(1), self.jobs.clock.now());
-            *job = SyncJob::fresh(&self.order.name, round, now, job.last.take());
+            *job = job.next(self.jobs.clock.now());
         } else {
             job.synced.phase = SyncPhase::Done;
         }
@@ -292,18 +347,11 @@ impl Rounds<'_> {
     fn answer(&self) {
         let now = self.jobs.clock.now();
         self.update(|job| {
-            job.synced.phase = SyncPhase::Merging;
-            let elapsed_ms = millis(now.since(job.started));
-            let synced = Synced { elapsed_ms, phase: SyncPhase::Done, ..job.synced.clone() };
-            job.last = Some(Finished { round: job.round, synced });
+            if !job.passes_on {
+                job.synced.phase = SyncPhase::Merging;
+                job.settle(now);
+            }
         });
-    }
-}
-
-fn further(told: Option<String>, more: String) -> String {
-    match told {
-        Some(told) => format!("{told}; {more}"),
-        None => more,
     }
 }
 
@@ -317,8 +365,11 @@ fn apply(job: &mut SyncJob, report: &Report) {
     if let Some(waiting) = &report.waiting {
         job.synced.note = Some(further(job.synced.note.take(), waiting.to_string()));
     }
-    if let Some(why) = &report.meaning {
-        job.synced.fault = Some(format!("meaning: {why}"));
+    if let Some(why) = report.meaning.as_ref().map(ToString::to_string) {
+        job.passes_on = [OVERTAKEN, YIELDED].iter().any(|said| why.ends_with(said));
+        if !job.passes_on {
+            job.synced.fault = Some(format!("meaning: {why}"));
+        }
     }
 }
 

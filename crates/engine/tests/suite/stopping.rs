@@ -96,12 +96,14 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
 }
 
 #[test]
-fn a_caller_that_waits_for_nothing_is_told_no_stop() -> Tested {
+fn a_sync_asked_for_after_the_stop_is_told_as_stopped_also_to_who_waits_for_nothing() -> Tested {
     let rig = Rig::new()?;
     let engine = stalled(&rig)?;
+    let begun = sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(begun.first().map(|synced| (synced.fault.as_deref(), synced.stopped())), Some((None, false)));
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
     let told = sync(&engine, &[], Wait::Nothing)?;
-    let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
-    assert_eq!((faults, told.iter().any(Synced::stopped)), (vec![None], false));
+    let told: Vec<_> = told.iter().map(|one| (one.name.as_str(), one.fault.as_deref(), one.stopped())).collect();
+    assert_eq!(told, [("notes", Some(STOPPED), true)]);
     Ok(())
 }

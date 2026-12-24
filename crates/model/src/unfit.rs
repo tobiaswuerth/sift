@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use sift_store::failure::Failure;
 
@@ -29,6 +30,7 @@ pub enum Unfit {
     Part { file: String, what: String },
     Outside(String),
     Name(String),
+    Unpacked(PathBuf),
     Altered { named: String, found: String },
     Unlisted { name: String, kind: &'static str, known: String },
     WrongKind { name: String, wanted: &'static str, found: &'static str },
@@ -62,6 +64,7 @@ impl Unfit {
             | Self::Part { .. }
             | Self::Outside(_)
             | Self::Name(_)
+            | Self::Unpacked(_)
             | Self::Altered { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
@@ -99,6 +102,7 @@ impl Unfit {
             | Self::Part { .. }
             | Self::Outside(_)
             | Self::Name(_)
+            | Self::Unpacked(_)
             | Self::Altered { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
@@ -120,6 +124,12 @@ impl Unfit {
                 formatter,
                 "the package folder `{named}` is not named by the hash of its contents: name it by the 64 hex \
                  digits that the packer reports"
+            )),
+            Self::Unpacked(folder) => Some(write!(
+                formatter,
+                "`{}` holds no model package, as its package.json is missing: name the folder that `sift-model pack` \
+                 wrote, or a model that sift provides by its name",
+                folder.display()
             )),
             Self::Altered { named, found } => Some(write!(
                 formatter,
@@ -169,6 +179,7 @@ impl Unfit {
             | Self::Part { .. }
             | Self::Outside(_)
             | Self::Name(_)
+            | Self::Unpacked(_)
             | Self::Altered { .. } => None,
         }
     }

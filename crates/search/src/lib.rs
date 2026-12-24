@@ -25,4 +25,4 @@ mod lookup;
 
 pub use crate::absent::fitted;
 pub use crate::answer::LATE;
-pub use crate::lookup::{Counted, search, search_beside, search_counted};
+pub use crate::lookup::{Counted, search, search_beside, search_counted, vet};

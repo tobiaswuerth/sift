@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::door::Door;
 use sift_engine::fault::Fault;
+use sift_engine::settings::table::listed;
 
 use crate::rig::Tested;
 
@@ -31,6 +32,7 @@ fn a_worker_without_a_token_or_an_address_is_refused_with_the_form_to_write() ->
         ("@host:1", "redacted@host:1"),
         ("token@", "redacted@"),
         ("@", "redacted@"),
+        ("pa@ss@", "redacted@"),
     ];
     for (written, shown) in cases {
         let fault = WorkerAt::parse(written).err().ok_or("a fault")?;
@@ -109,5 +111,16 @@ fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
         assert!(!shown.contains(secret), "{shown}");
         assert!(shown.contains("redacted"), "{shown}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_token_that_holds_an_at_sign_is_read_whole_and_never_shown() -> Tested {
+    let worker = WorkerAt::parse("pa@ss@gpu:7000")?;
+    assert_eq!((worker.token.as_str(), worker.address.as_str()), ("pa@ss", "gpu:7000"));
+    assert_eq!(WorkerAt::parse(&worker.written())?, worker);
+    let config = Config { worker: Some(worker), ..Config::default() };
+    let shown: Vec<String> = listed(&config).into_iter().filter(|one| !one.default).map(|one| one.value).collect();
+    assert_eq!(shown, ["redacted@gpu:7000"]);
     Ok(())
 }

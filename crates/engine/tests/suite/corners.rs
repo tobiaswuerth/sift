@@ -2,8 +2,8 @@ use std::ffi::OsStr;
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
@@ -22,13 +22,14 @@ use sift_testkit::kit::{MFA, VPN};
 use sift_testkit::vouched::hang_up_on;
 
 use crate::fakes::Scripted;
-use crate::rig::{Rig, Tested, answered, listed, options, read, searching, settled, status, sync};
+use crate::rig::{Gate, Rig, Tested, answered, listed, options, read, searching, settled, status, sync};
 
 #[derive(Default)]
-struct Armed {
-    removals: AtomicBool,
+pub(crate) struct Armed {
+    pub(crate) removals: AtomicBool,
     reads: AtomicBool,
-    links: AtomicBool,
+    pub(crate) links: AtomicBool,
+    pub(crate) gate: OnceLock<Arc<Gate>>,
 }
 
 struct Failing {
@@ -66,10 +67,12 @@ impl Files for Failing {
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        if self.armed.removals.load(Ordering::SeqCst)
-            && path.to_string_lossy().contains("stores")
-            && path.parent().and_then(Path::file_name) != Some(OsStr::new("tmp"))
-        {
+        let published = path.to_string_lossy().contains("stores")
+            && path.parent().and_then(Path::file_name) != Some(OsStr::new("tmp"));
+        if let Some(gate) = self.armed.gate.get().filter(|_| published) {
+            gate.pass();
+        }
+        if published && self.armed.removals.load(Ordering::SeqCst) {
             return Err(Failure::Refused { path: path.to_path_buf(), reason: "the disk refuses".to_owned() });
         }
         self.inner.remove(path)
@@ -88,7 +91,7 @@ impl Files for Failing {
     }
 }
 
-fn failing_engine(rig: &Rig) -> Result<(Engine, Arc<Armed>), Box<dyn std::error::Error>> {
+pub(crate) fn failing_engine(rig: &Rig) -> Result<(Engine, Arc<Armed>), Box<dyn std::error::Error>> {
     let armed = Arc::new(Armed::default());
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let files = Failing { inner: Disk::from(Arc::clone(&clock)), armed: Arc::clone(&armed) };

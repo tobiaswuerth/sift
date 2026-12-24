@@ -21,12 +21,13 @@ pub struct Minted {
 
 pub fn listed(home: &Home) -> Result<BTreeMap<String, Credential>, Fault> {
     let Some(bytes) = home.get(TOKENS)? else { return Ok(BTreeMap::new()) };
-    parsed(&bytes).map_err(|fault| fault.at(home.folder.join(TOKENS).display()))
+    let mended = |fault: Fault| Fault::Refused(format!("{}: {MENDING}", fault.at(home.folder.join(TOKENS).display())));
+    parsed(&bytes).map_err(mended)
 }
 
 #[must_use]
 pub fn fault(home: &Home) -> Option<String> {
-    listed(home).err().map(|fault| format!("{fault}: {MENDING}"))
+    listed(home).err().map(|fault| fault.to_string())
 }
 
 fn check_collections(home: &Home, grant: &Grant) -> Result<(), Fault> {

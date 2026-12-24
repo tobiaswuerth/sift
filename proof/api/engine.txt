@@ -76,6 +76,7 @@ crate::config::Config.tuning field Tuning
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config.worker_certificate field Option < PathBuf >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
+crate::config::MASKED const & str
 crate::config::ModelChoice enum {# [default] Open, Without, Package (PathBuf)}
 crate::config::ModelChoice::package const fn package (& self) -> Option < & PathBuf >
 crate::config::NO_COLLECTION const & str
@@ -139,6 +140,14 @@ crate::fault::Fault::refused fn refused (reason : impl fmt :: Display) -> Self
 crate::halt mod
 crate::halt::Halt struct
 crate::halt::Halt::asked fn asked (& self , span : Duration) -> bool
+crate::handover mod
+crate::handover::MOST_ROUNDS_KEPT const usize
+crate::handover::RoundEnd enum {Settled (Synced), PassedOn (Synced)}
+crate::handover::RoundEnds struct
+crate::handover::RoundEnds::last fn last (& self) -> Option < & Synced >
+crate::handover::RoundEnds::note fn note (& mut self , round : u64 , ending : RoundEnd)
+crate::handover::RoundEnds::of fn of (& self , round : u64) -> Option < RoundEnd >
+crate::handover::completed fn completed (done : Option < Synced > , later : Synced) -> Synced
 crate::home mod
 crate::home::CONFIG const & str
 crate::home::Home struct

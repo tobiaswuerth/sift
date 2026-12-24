@@ -64,6 +64,8 @@ fn an_address_is_a_host_and_a_port_and_nothing_around_them() -> Tested {
         assert!(said.starts_with(&wanted), "{said}");
         assert_eq!(code, Some(1));
     }
+    let (_, hidden) = refused(&sift(&kit.home, &["add", "far", "--remote", "s3cret@far:7461", "--token", "t"])?);
+    assert!(hidden.starts_with("sift: `redacted@far:7461` is no address: ") && !hidden.contains("s3cret"), "{hidden}");
     let (_, portless) = refused(&sift(&kit.home, &["add", "far", "--remote", "sift.example:0", "--token", "t"])?);
     assert!(portless.starts_with("sift: `sift.example:0` names the port 0, at which nobody answers: "), "{portless}");
     for address in ["sift.example:7461", "[2001:db8::1]:7461"] {

@@ -289,7 +289,7 @@ pub const TUNABLES: &[Tunable] = &[
 
 fn masked(tunable: &Tunable, stated: &Stated) -> String {
     let written = stated.to_string();
-    match written.split_once('@') {
+    match written.rsplit_once('@') {
         Some((_, address)) if tunable.put.secret() => format!("{MASK}@{address}"),
         _ => written,
     }

@@ -7,8 +7,8 @@ use sift_sync::promise::{Lent, Promised};
 
 use crate::model::ModelSlot;
 
-const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
-const YIELDED: &str = "another sync was asked for: it encodes what is left";
+pub(crate) const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
+pub(crate) const YIELDED: &str = "another sync was asked for: it encodes what is left";
 const REPLACED: &str = "another model was set: sync again to encode with it";
 const YIELD_LOOK: Duration = Duration::from_millis(50);
 

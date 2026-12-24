@@ -17,7 +17,7 @@ use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
 use sift_testkit::lingering::{Leaving, Lingering};
 
-use crate::rig::{PATIENCE, Tested, settled, sync};
+use crate::rig::{PATIENCE, Tested, settled, status, sync};
 use crate::scans::{Scans, only};
 
 const FELL: &str = "the disk took its thread along";
@@ -98,6 +98,8 @@ fn a_sync_whose_thread_breaks_off_is_told_as_ended_and_the_next_one_finishes() -
     let why = format!("the work broke off: {FELL}");
     assert_eq!((broken.phase, broken.fault, broken.added), (SyncPhase::Done, Some(why), 0));
     settled(&engine);
+    let last = status(&engine)?.collections.into_iter().next().and_then(|one| one.last).ok_or("a sync that ended")?;
+    assert_eq!((last.phase, last.fault, last.added), (SyncPhase::Done, Some(format!("the work broke off: {FELL}")), 0));
     let whole = sync(&engine, &[], Wait::Words)?.into_iter().map(|one| (one.fault, one.added)).collect::<Vec<_>>();
     assert_eq!(whole, [(None, 1)]);
     Ok(())

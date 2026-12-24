@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::num::at;
 use sift_core::time::Deadline;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE};
@@ -45,7 +46,7 @@ pub struct Package {
 
 impl Package {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
-        let name = named(folder)?;
+        let name = named(folder).map_err(|unnamed| unpacked(files, folder).unwrap_or(unnamed))?;
         let formula = formula(files, folder, deadline)?;
         for file in listed(&formula) {
             if files.length(&folder.join(file))? == 0 {
@@ -124,6 +125,11 @@ pub(crate) fn listed(formula: &Formula) -> [&str; 6] {
 fn named(folder: &Path) -> Result<ContentHash, Unfit> {
     let text = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
     ContentHash::parsed(&text).ok_or(Unfit::Name(text))
+}
+
+fn unpacked(files: &dyn Files, folder: &Path) -> Option<Unfit> {
+    let recipe = files.length(&folder.join(RECIPE_FILE));
+    matches!(recipe, Err(Failure::Missing(_))).then(|| Unfit::Unpacked(folder.to_owned()))
 }
 
 fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {

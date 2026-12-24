@@ -68,6 +68,21 @@ fn each_missing_file_is_refused_naming_its_path() -> Tested {
 }
 
 #[test]
+fn a_folder_that_holds_no_package_is_told_as_that_and_not_as_one_to_rename() -> Tested {
+    let rig = Rig::new();
+    rig.put(Path::new("published/config.json"), b"{}")?;
+    for folder in ["published", "nowhere"] {
+        let told = opened(&rig, Path::new(folder)).err().map(|unfit| unfit.to_string());
+        let wanted = format!(
+            "`{folder}` holds no model package, as its package.json is missing: name the folder that `sift-model pack` \
+             wrote, or a model that sift provides by its name"
+        );
+        assert_eq!(told, Some(wanted));
+    }
+    Ok(())
+}
+
+#[test]
 fn an_empty_graph_weights_tokenizer_or_reference_is_refused_by_its_name() -> Tested {
     for empty in [TOKENIZER, REFERENCE, GPU_GRAPH, GPU_WEIGHTS, CPU_GRAPH, CPU_WEIGHTS] {
         let unfit = refusal(&formula(), empty, &[])?;
