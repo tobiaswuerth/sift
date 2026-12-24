@@ -6,7 +6,7 @@ use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
 use sift_fetch::fetch::present;
 use sift_fetch::libraries::{RouteLibraries, sweep};
-use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, licence, shelved};
+use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, shelved};
 use sift_fetch::progress::Onlooker;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
@@ -69,7 +69,7 @@ impl<'a> Packages<'a> {
         entry.map_or_else(|| Ok(Whereabouts::Folder(folder.to_owned())), |entry| self.offered(entry))
     }
 
-    fn offered(&self, entry: &'a Provided) -> Result<Whereabouts<'a>, Fault> {
+    pub(crate) fn offered(&self, entry: &'a Provided) -> Result<Whereabouts<'a>, Fault> {
         let place = place(self.home, entry);
         let patience = if self.trust == Trust::Contents { CHECK_PATIENCE } else { MODEL_LOADING };
         let deadline = Deadline::within(self.home.clock.as_ref(), patience);
@@ -108,15 +108,6 @@ pub(crate) fn supplied(
 ) -> Result<PathBuf, Unfetched> {
     let libraries = RouteLibraries::new(route, needed);
     through(home, RUNTIMES, offering, |bringing, onlooker| shelved(bringing, &libraries, onlooker))
-}
-
-pub(crate) fn licence_text(
-    home: &Home,
-    route: ModelRoute,
-    text: Needed,
-    offering: &mut Offering<'_>,
-) -> Result<String, Unfetched> {
-    through(home, RUNTIMES, offering, |bringing, onlooker| licence(bringing, route, text, onlooker))
 }
 
 pub(crate) fn tidy(home: &Home, route: ModelRoute, brought: &Path, tables: &[Libraries]) -> Result<(), Unfetched> {

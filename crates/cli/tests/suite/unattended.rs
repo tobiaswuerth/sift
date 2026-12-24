@@ -1,276 +1,203 @@
+use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
-use std::path::PathBuf;
 
-use serde_json::{Value, from_str, json};
-use sift_cli::arguments::{Caution, SetupArguments};
-use sift_cli::named::Offering;
-use sift_cli::setup::{Console, Surroundings, setup};
-use sift_core::num::{far, wide};
-use sift_engine::call::Call;
-use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret};
+use serde_json::{Value, json};
+use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
-use sift_engine::reply::{Reply, Synced};
-use sift_fetch::progress::Silent;
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
-use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at, text};
-use crate::scene::{Answering, Scene, accepted, at_step, first_flags, last, states, wished};
-use crate::wheels::{TABLES, gpu};
+use crate::scene::{Scene, at_step, checking, defaults, kept, last, on, published, states};
+use crate::wheels::{gpu, libraries_alone, served};
+
+const WORKER: &str = "tok@models.example.org:7000";
 
 #[test]
-fn a_sync_that_fails_is_told_and_named_as_what_is_left_to_do() -> Tested {
-    let failing: [(Answering, &str); 3] = [
-        (|_| Err(Fault::Failed("the engine was stopped".to_owned())), "the engine was stopped"),
-        (|names| Ok(Reply::Synced(vec![Synced::failed(&names.concat(), "the disk is full")])), "the disk is full"),
-        (|_| Ok(Reply::Stopping), "the engine answered a sync with Stopping"),
+fn an_agent_is_refused_until_it_says_what_runs_the_models_and_nothing_is_changed() -> Tested {
+    let scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? };
+    let refused = scene.run(&SetupArguments::default(), None);
+    let said = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu or --device \
+                cpu, or take what fits this machine with --defaults";
+    assert_eq!((refused.ready, refused.told), (Err(Fault::Refused(said.to_owned())), String::new()));
+    assert_eq!((scene.counter.dials.get(), scene.counter.home.folder.try_exists()?), (0, false));
+    let seen = scene.run(&on(Hardware::Gpu), None);
+    assert_eq!((seen.ready, scene.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
+    assert_eq!(seen.said, String::new());
+    let again = scene.run(&SetupArguments::default(), None);
+    assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
+    Ok(())
+}
+
+#[test]
+fn the_defaults_take_the_fastest_route_that_fits_and_the_processor_where_none_does() -> Tested {
+    let cases = [
+        (Ok(gpu(24, "sm89")), ModelRoute::TensorRt),
+        (Ok(gpu(8, "sm89")), ModelRoute::Rtx),
+        (Ok(gpu(1, "sm89")), ModelRoute::Cpu),
+        (Err(Fault::Failed("no GPU".to_owned())), ModelRoute::Cpu),
     ];
-    for (answering, why) in failing {
-        let mut scene = Scene::begin()?;
-        scene.answering = answering;
-        let seen = scene.run(&first_flags(&scene), None);
-        assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), scene.whole()), "{why}");
-        let sync = at_step(&seen.told, "sync")?;
-        assert_eq!((at(&sync, "/state"), at(&sync, "/why")), (json!("failed"), json!(why)));
-        let next = json!({"step": "ready", "ready": false, "missing": [], "next": "sift sync"});
-        assert_eq!(last(&seen.told)?, next);
+    for (found, route) in cases {
+        let scene = Scene { gpu: found, ..Scene::begin()? };
+        assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?.route), (Ok(true), Some(route)));
     }
     Ok(())
 }
 
 #[test]
-fn a_ranking_model_is_brought_and_set_and_needs_no_sync() -> Tested {
+fn a_ranking_model_is_brought_and_set_like_the_other() -> Tested {
     let scene = Scene::offering(TinyModel::Ranker, Purpose::Ranking)?;
-    let ranker = SetupArguments { model: None, ranker: Some(PathBuf::from(OFFERED_NAME)), ..accepted("none") };
-    let seen = scene.run(&SetupArguments { defaults: true, ..ranker }, None);
-    let place = scene.counter.resting_place();
-    let wanted = Config { ranker: ModelChoice::Package(place), route: Some(ModelRoute::Cpu), ..Config::default() };
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
-    assert_eq!(seen.synced, Vec::<Vec<String>>::new());
+    let seen = scene.run(&defaults(), None);
+    let ranker = ModelChoice::Package(scene.counter.resting_place());
+    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), Config { ranker, ..kept() }));
     assert_eq!(at_step(&seen.told, "ranker")?, json!({"step": "ranker", "package": OFFERED_NAME, "state": "set"}));
-    Ok(())
-}
-
-#[test]
-fn a_changed_model_syncs_every_folder_of_this_home_and_no_remote_collection() -> Tested {
-    let scene = Scene::begin()?;
-    scene.run(&SetupArguments { model: Some(PathBuf::from("none")), ..first_flags(&scene) }, None);
-    let remote = Remote {
-        address: "search.example.org:7000".to_owned(),
-        token: Secret::new("tok"),
-        collection: "laws".to_owned(),
-        certificate: None,
-    };
-    let mut config = scene.counter.home.read()?;
-    config.collections.insert("laws".to_owned(), Origin::Remote(remote));
-    scene.counter.home.write(&config)?;
-    let seen = scene.run(&accepted(OFFERED_NAME), None);
-    assert_eq!((seen.ready, seen.synced), (Ok(true), vec![vec!["harbor-notes".to_owned()]]));
-    let laws = json!({
-        "step": "collection", "name": "laws", "source": "laws at search.example.org:7000", "state": "kept"
-    });
-    assert!(seen.told.lines().any(|line| from_str::<Value>(line).is_ok_and(|told| told == laws)), "{}", seen.told);
-    let folder = format!("laws={}", text(&scene.notes()));
-    let refused = scene.run(&SetupArguments { collections: vec![folder], ..SetupArguments::default() }, None).ready;
-    assert!(matches!(&refused, Err(Fault::Refused(said)) if said.contains("holds another folder")), "{refused:?}");
-    Ok(())
-}
-
-#[test]
-fn a_licence_is_accepted_in_any_case_and_one_that_no_package_has_is_refused_before_anything_changes() -> Tested {
-    let scene = Scene::begin()?;
-    let flags = first_flags(&scene);
-    let unknown = SetupArguments { accept: vec!["MIT".to_owned(), "GPL-3.0".to_owned()], ..flags.clone() };
-    let said =
-        "nothing that sift downloads has the licence `GPL-3.0`: give one of Harbour-Engine, Harbour-Provider, MIT"
-            .to_owned();
-    assert_eq!(scene.run(&unknown, None).ready, Err(Fault::Refused(said)));
-    assert!(!scene.counter.home.folder.try_exists()?);
-    let small = SetupArguments { accept: vec!["mit".to_owned()], ..flags };
-    assert_eq!((scene.run(&small, None).ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
-    Ok(())
-}
-
-#[test]
-fn a_model_folder_is_set_kept_and_cleared() -> Tested {
-    let scene = Scene::begin()?;
-    let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
-    let shown = text(&folder);
-    let states_of = |flags: &SetupArguments| {
-        let seen = scene.run(flags, None);
-        at_step(&seen.told, "model")
-    };
-    let told = |package: Value, state: &str| json!({"step": "model", "package": package, "state": state});
-    let first = SetupArguments { defaults: true, ..wished(&shown) };
-    assert_eq!(states_of(&first)?, told(json!(shown), "set"));
-    assert_eq!(states_of(&wished(&shown))?, told(json!(shown), "kept"));
-    assert_eq!(states_of(&SetupArguments::default())?, told(json!(shown), "kept"));
-    assert_eq!(states_of(&wished("none"))?, told(Value::Null, "set"));
-    assert_eq!(scene.counter.home.read()?.model, ModelChoice::Without);
     Ok(())
 }
 
 #[test]
 fn a_check_names_what_would_be_downloaded_and_changes_nothing() -> Tested {
     let scene = Scene::begin()?;
-    let checking = Caution { check: true, verify: false };
-    let seen = scene.run(&SetupArguments { caution: checking, ..SetupArguments::default() }, Some("NOTES\n\n\n\n\n\n"));
-    let wanted = [
-        json!(["collection", "wanted"]),
-        json!(["route", "wanted"]),
-        json!(["download", "wanted"]),
-        json!(["model", "wanted"]),
-        json!(["ranker", "wanted"]),
-        json!(["sync", "wanted"]),
-        json!(["start", "wanted"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!((seen.ready, states(&seen.told)?), (Ok(false), wanted.to_vec()));
-    let ended = "Nothing was changed: this is what setup would do without --check\n";
-    assert!(seen.said.ends_with(ended) && !seen.said.contains("Accept"), "{}", seen.said);
-    assert!(!scene.counter.home.folder.try_exists()?);
-    assert_eq!((scene.counter.dials.get(), seen.synced), (0, Vec::new()));
-    Ok(())
-}
-
-#[test]
-fn a_collection_given_twice_and_a_folder_around_the_home_are_refused_before_anything_changes() -> Tested {
-    let scene = Scene::begin()?;
-    let around = scene.counter.home.folder.parent().ok_or("a home without a parent")?;
-    let (notes, around) = (text(&scene.notes()), text(around));
-    let refusals = [
-        (vec![format!("notes={notes}"), format!("notes={notes}")], "the collection `notes` is given twice"),
-        (vec![format!("all={around}")], "overlaps sift's own folder"),
-    ];
-    for (collections, reason) in refusals {
-        let refused = scene.run(&SetupArguments { collections, defaults: true, ..wished("none") }, None).ready;
-        assert!(matches!(&refused, Err(fault) if fault.to_string().contains(reason)), "{reason}: {refused:?}");
-        assert!(!scene.counter.home.folder.try_exists()?, "{reason}");
-    }
-    Ok(())
-}
-
-#[test]
-fn a_folder_whose_name_holds_no_letter_is_offered_the_name_documents() -> Tested {
-    let scene = Scene::begin()?;
-    let folder = scene.folder.path().join("---");
-    fs::create_dir(&folder)?;
-    let answers = format!("{}\n\n\nnone\nnone\n", text(&folder));
-    let seen = scene.run(&SetupArguments::default(), Some(&answers));
-    assert_eq!((seen.ready, seen.synced), (Ok(true), vec![vec!["documents".to_owned()]]));
-    Ok(())
-}
-
-struct Broken;
-
-impl Read for Broken {
-    fn read(&mut self, _into: &mut [u8]) -> io::Result<usize> {
-        Err(io::ErrorKind::PermissionDenied.into())
-    }
-}
-
-impl Write for Broken {
-    fn write(&mut self, _from: &[u8]) -> io::Result<usize> {
-        Err(io::ErrorKind::BrokenPipe.into())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write) -> Result<bool, Fault> {
-    let dial = || Ok(scene.counter.dialled(scene.serving));
-    let offering = Offering { entries: scene.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-    let probe = &|| scene.gpu.clone();
-    let console = Console { input, said, told: &mut Vec::new(), attended: true, invoked: "sift" };
-    let asking = &mut |call: &Call| scene.asked(call);
-    setup(&mut Surroundings { home: &scene.counter.home, offering, probe, console, asking }, &SetupArguments::default())
-}
-
-#[test]
-fn an_answer_that_cannot_be_read_and_a_question_that_cannot_be_written_end_the_setup() -> Tested {
-    let scene = Scene::begin()?;
-    let unread = heard(&scene, &mut BufReader::new(Broken), &mut Vec::new());
-    assert!(matches!(&unread, Err(Fault::Refused(why)) if why.starts_with("the answer could not be read")));
-    let long = heard(&scene, &mut Cursor::new("a".repeat(5000)), &mut Vec::new());
-    let said = "the answer could not be read, and nothing was changed: it is longer than 4096 bytes".to_owned();
-    assert_eq!(long, Err(Fault::Refused(said)));
-    let mute = heard(&scene, &mut Cursor::new("\n"), &mut Broken);
-    assert!(matches!(&mute, Err(Fault::Failed(why)) if why.starts_with("what setup has to say could not be written")));
-    Ok(())
-}
-
-struct Closing {
-    lines: usize,
-}
-
-impl Write for Closing {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let ended = String::from_utf8_lossy(buf).matches('\n').count();
-        self.lines = self.lines.checked_sub(ended).ok_or(io::ErrorKind::BrokenPipe)?;
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-#[test]
-fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Tested {
-    let scene = Scene::begin()?;
-    let dial = || Ok(scene.counter.dialled(scene.serving));
-    let answers = scene.script("NOTES\n\n\n\n\nyes\n");
-    let whole = scene.run(&SetupArguments::default(), Some(&answers));
-    let ends = [whole.said.matches('\n').count(), whole.told.matches('\n').count()];
-    assert_eq!(ends, [12, 8]);
-    for [said, told] in (0..12).map(|lines| [lines, 8]).chain((0..8).map(|lines| [12, lines])) {
-        let home = Home { folder: scene.folder.path().join(format!("{said}-{told}")), ..scene.counter.home.clone() };
-        let console = Console {
-            input: &mut Cursor::new(&answers),
-            said: &mut Closing { lines: said },
-            told: &mut Closing { lines: told },
-            attended: true,
-            invoked: "sift",
-        };
-        let offering =
-            Offering { entries: scene.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-        let probe = &|| scene.gpu.clone();
-        let asking = &mut |call: &Call| scene.asked(call);
-        let around = &mut Surroundings { home: &home, offering, probe, console, asking };
-        let ended = setup(around, &SetupArguments::default());
-        let why = "what setup has to say could not be written";
-        assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{said} {told}: {ended:?}");
-    }
-    Ok(())
-}
-
-#[test]
-fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anything() -> Tested {
-    let mut scene = Scene::begin()?;
-    scene.gpu = Ok(gpu(24, "sm89"));
-    let mut seeded = Seeded::new(500);
-    let notes = text(&scene.notes());
-    let words =
-        ["", "NOTES", &notes, "none", "rtx", "cpu", "yes", "no", "show", "..", "a=b", "\u{0}", "\"", OFFERED_NAME, "ß"];
-    let checking = SetupArguments { caution: Caution { check: true, verify: false }, ..SetupArguments::default() };
-    for round in 0..200 {
-        let lines = seeded.below(16);
-        let mut answers = String::new();
-        for _ in 0..lines {
-            answers.push_str(words.get(far(seeded.below(wide(words.len())))).copied().unwrap_or_default());
-            answers.push('\n');
-        }
-        let ready = scene.run(&checking, Some(&answers)).ready;
-        assert!(matches!(ready, Ok(false) | Err(Fault::Refused(_))), "{round}: {ready:?} to {answers:?}");
-        assert!(!scene.counter.home.folder.try_exists()?, "{round}: {answers:?}");
+    let wanted = ["libraries", "route", "download", "model"].map(|step| json!([step, "wanted"]));
+    let ended = [json!(["ranker", "kept"]), json!(["start", "wanted"]), json!(["ready", null])];
+    let whole = [[json!(["home", "kept"])].as_slice(), &wanted, &ended].concat();
+    for answers in [None, Some("\n")] {
+        let seen = scene.run(&checking(on(Hardware::Cpu)), answers);
+        assert_eq!((seen.ready, states(&seen.told)?), (Ok(false), whole.clone()));
+        let missing = json!(["ONNX Runtime", OFFERED_NAME]);
+        assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": missing, "next": null}));
+        let told = answers.map_or_default(|_| "\nNothing was changed: that is what setup would do.\n");
+        assert!(seen.said.ends_with(told), "{}", seen.said);
+        assert!(!scene.counter.home.folder.try_exists()?);
     }
     assert_eq!(scene.counter.dials.get(), 0);
+    Ok(())
+}
+
+#[test]
+fn the_next_step_is_a_first_folder_then_a_sync_and_none_once_all_is_read() -> Tested {
+    let scene = Scene::begin()?;
+    let next = |seen: &str| last(seen).map(|line| at(&line, "/next"));
+    assert_eq!(next(&scene.run(&defaults(), None).told)?, json!("sift add NAME FOLDER"));
+    let mut config = scene.counter.home.read()?;
+    let (address, token) = ("search.example.org:7000".to_owned(), Secret::new("tok"));
+    let remote = Remote { address, token, collection: "laws".to_owned(), certificate: None };
+    config.collections.insert("laws".to_owned(), Origin::Remote(remote));
+    scene.counter.home.write(&config)?;
+    assert_eq!(next(&scene.run(&defaults(), None).told)?, Value::Null);
+    config.collections.insert("notes".to_owned(), Origin::Folder(scene.place("notes")));
+    scene.counter.home.write(&config)?;
+    assert_eq!(next(&scene.run(&defaults(), None).told)?, json!("sift sync"));
+    Ok(())
+}
+
+#[test]
+fn a_new_model_leaves_a_sync_to_do_also_where_every_folder_was_read() -> Tested {
+    let scene = Scene::begin()?;
+    let (home, folder) = (&scene.counter.home, scene.place("notes"));
+    let collections = BTreeMap::from([("notes".to_owned(), Origin::Folder(folder.clone()))]);
+    home.write(&Config { collections, ..kept() })?;
+    published(home, "notes", &folder)?;
+    let nexts = [(), ()].map(|()| last(&scene.run(&defaults(), None).told).map(|line| at(&line, "/next")));
+    let [first, second] = nexts;
+    assert_eq!((first?, second?), (json!("sift sync"), Value::Null));
+    Ok(())
+}
+
+#[test]
+fn a_model_folder_that_the_settings_name_is_kept_and_so_is_a_model_that_was_forgone() -> Tested {
+    let scene = Scene::begin()?;
+    let folder = packaged(&scene.place("own"), TinyModel::Qwen3Mha)?;
+    let shown = text(&folder).replace(&text(scene.folder.path()), "PLACE");
+    for (model, package) in [(ModelChoice::Package(folder), Value::String(shown)), (ModelChoice::Without, Value::Null)]
+    {
+        let set = Config { model, ..kept() };
+        scene.counter.home.write(&set)?;
+        let seen = scene.run(&defaults(), None);
+        assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), set));
+        let told = at_step(&seen.told, "model")?;
+        assert_eq!((at(&told, "/package"), at(&told, "/state")), (package, json!("kept")));
+    }
+    assert_eq!(scene.counter.dials.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_model_on_a_worker_keeps_that_worker() -> Tested {
+    let scene = Scene::begin()?;
+    scene.run(&defaults(), None);
+    let set = Config { worker: Some(WorkerAt::parse(WORKER)?), ..scene.whole() };
+    scene.counter.home.write(&set)?;
+    assert_eq!((scene.run(&defaults(), None).ready, scene.counter.home.read()?), (Ok(true), set));
+    Ok(())
+}
+
+#[test]
+fn a_package_that_is_here_but_not_set_is_set_without_a_request() -> Tested {
+    let scene = Scene::begin()?;
+    scene.run(&defaults(), None);
+    let dials = scene.counter.dials.get();
+    scene.counter.home.write(&kept())?;
+    let seen = scene.run(&defaults(), None);
+    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
+    assert_eq!(at_step(&seen.told, "model")?, json!({"step": "model", "package": OFFERED_NAME, "state": "set"}));
+    assert_eq!(scene.counter.dials.get(), dials);
+    Ok(())
+}
+
+#[test]
+fn a_model_folder_that_is_gone_is_told_and_the_rest_is_set_up() -> Tested {
+    let scene = Scene::begin()?;
+    let folder = packaged(&scene.place("own"), TinyModel::Qwen3Mha)?;
+    let set = Config { model: ModelChoice::Package(folder.clone()), ..Config::default() };
+    scene.counter.home.write(&set)?;
+    fs::remove_dir_all(&folder)?;
+    let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
+    let steps = [["libraries", "brought"], ["route", "set"], ["model", "failed"], ["ranker", "kept"]];
+    let wanted: Vec<Value> = steps.into_iter().map(|step| json!(step)).collect();
+    assert_eq!((seen.ready, states(&seen.told)?.get(1..5)), (Ok(false), Some(wanted.as_slice())));
+    let model = at_step(&seen.told, "model")?;
+    let advice = ": set another with `sift model FOLDER`, or take `package` out of `[model]`";
+    assert!(at(&model, "/why").as_str().is_some_and(|why| why.ends_with(advice)), "{model}");
+    let ended = "\nsift is not whole yet: a model it is set to use cannot be used, as its line above says. Words are \
+                 found without it.\n";
+    assert!(seen.said.ends_with(ended), "{}", seen.said);
+    let missing = json!([text(&folder)]);
+    let last = last(&seen.told)?;
+    assert_eq!([at(&last, "/ready"), at(&last, "/next")], [json!(false), Value::Null]);
+    assert_eq!(missing.as_array().map(Vec::len), at(&last, "/missing").as_array().map(Vec::len));
+    assert_eq!(scene.counter.home.read()?, Config { route: Some(ModelRoute::Cpu), ..set });
+    Ok(())
+}
+
+#[test]
+fn a_provided_package_that_is_gone_is_brought_again() -> Tested {
+    let scene = Scene::begin()?;
+    scene.run(&defaults(), None);
+    fs::remove_dir_all(scene.counter.resting_place())?;
+    let seen = scene.run(&SetupArguments::default(), None);
+    assert_eq!((seen.ready, at(&at_step(&seen.told, "download")?, "/state")), (Ok(true), json!("brought")));
+    assert_eq!(states(&seen.told)?.get(4), Some(&json!(["model", "kept"])));
+    assert_eq!(scene.counter.home.read()?, scene.whole());
+    Ok(())
+}
+
+#[test]
+fn an_address_that_refuses_leaves_what_came_and_the_same_call_ends_the_setup() -> Tested {
+    let mut scene = Scene { serving: libraries_alone, ..Scene::begin()? };
+    let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
+    let wanted = json!({"step": "ready", "ready": false, "missing": [OFFERED_NAME], "next": "sift setup"});
+    assert_eq!((seen.ready, last(&seen.told)?), (Ok(false), wanted));
+    let ended = "\nsift is not whole yet: tiny-offered could not be brought, as the lines above say why. What came is \
+                 kept; `sift setup` goes on from there\n";
+    assert!(seen.said.ends_with(ended), "{}", seen.said);
+    assert_eq!(scene.counter.home.read()?, kept());
+    scene.serving = served;
+    assert_eq!(
+        (scene.run(&SetupArguments::default(), None).ready, scene.counter.home.read()?),
+        (Ok(true), scene.whole())
+    );
     Ok(())
 }

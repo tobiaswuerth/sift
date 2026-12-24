@@ -1,30 +1,34 @@
 use crate::libraries::{Library, Packing, Wheel};
-use crate::terms::{CUBLAS_TERMS, CUDART_TERMS, CUDNN_TERMS, RTX_TERMS, RUNTIME_TERMS, TENSORRT_TERMS};
+
+const LINUX_RUNTIME_LICENCE: Library = Library {
+    name: "licences/onnxruntime.txt",
+    first: 91,
+    packed: 626,
+    packing: Packing::Deflated,
+    length: 1_073,
+    digest: "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    generation: None,
+};
+const LINUX_RUNTIME: Library = Library {
+    name: "libonnxruntime.so.1.32.0",
+    first: 47_909,
+    packed: 13_144_670,
+    packing: Packing::Deflated,
+    length: 34_849_256,
+    digest: "61fa9201253ff6365ffc7a32e3f2a7ff1b26eefa39c57f0896b39c41b87f9b10",
+    generation: None,
+};
+
+pub(crate) const LINUX_RUNTIME_WHEEL: Wheel = Wheel {
+    address: "https://files.pythonhosted.org/packages/ce/8b/c48e90baf9b9389c4c709dae202938e03a01c7ffc792888bafcf60e9a6b6/onnxruntime_gpu-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+    length: 251_396_935,
+    libraries: &[LINUX_RUNTIME_LICENCE, LINUX_RUNTIME],
+};
 
 pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
+    LINUX_RUNTIME_WHEEL,
     Wheel {
-        address: "https://files.pythonhosted.org/packages/ce/8b/c48e90baf9b9389c4c709dae202938e03a01c7ffc792888bafcf60e9a6b6/onnxruntime_gpu-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
-        length: 251_396_935,
-        terms: RUNTIME_TERMS,
         libraries: &[
-            Library {
-                name: "licences/onnxruntime.txt",
-                first: 91,
-                packed: 626,
-                packing: Packing::Deflated,
-                length: 1_073,
-                digest: "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
-                generation: None,
-            },
-            Library {
-                name: "libonnxruntime.so.1.32.0",
-                first: 47_909,
-                packed: 13_144_670,
-                packing: Packing::Deflated,
-                length: 34_849_256,
-                digest: "61fa9201253ff6365ffc7a32e3f2a7ff1b26eefa39c57f0896b39c41b87f9b10",
-                generation: None,
-            },
             Library {
                 name: "libonnxruntime_providers_cuda.so",
                 first: 13_192_658,
@@ -53,11 +57,11 @@ pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
                 generation: None,
             },
         ],
+        ..LINUX_RUNTIME_WHEEL
     },
     Wheel {
         address: "https://files.pythonhosted.org/packages/e1/97/d483a41da34df5c88727c57319576967f6d7befba5028d70928d2999635e/nvidia_cublas-13.4.1.3-py3-none-manylinux_2_27_x86_64.whl",
         length: 404_870_805,
-        terms: CUBLAS_TERMS,
         libraries: &[
             Library {
                 name: "libcublas.so.13",
@@ -91,7 +95,6 @@ pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
     Wheel {
         address: "https://files.pythonhosted.org/packages/ac/1b/ea72dd62f26ce3e0a7870b85148b75a5987507629b712deebeb87f7cce9a/nvidia_cudnn_cu13-9.26.0.51-py3-none-manylinux_2_27_x86_64.whl",
         length: 519_150_073,
-        terms: CUDNN_TERMS,
         libraries: &[
             Library {
                 name: "libcudnn.so.9",
@@ -125,7 +128,6 @@ pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
     Wheel {
         address: "https://files.pythonhosted.org/packages/88/50/3e587a53bc63b696945a9d40b61c30d4bf96d811883fd84f0b745a3981ce/nvidia_cuda_runtime-13.5.76-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
         length: 2_510_506,
-        terms: CUDART_TERMS,
         libraries: &[
             Library {
                 name: "libcudart.so.13",
@@ -150,7 +152,6 @@ pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
     Wheel {
         address: "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-10.16.1.11-py3-none-manylinux_2_28_x86_64.whl",
         length: 3_728_705_565,
-        terms: TENSORRT_TERMS,
         libraries: &[
             Library {
                 name: "libnvinfer.so.10",
@@ -222,7 +223,6 @@ pub(crate) const TENSORRT_ON_LINUX: &[Wheel] = &[
 pub(crate) const RTX_ON_LINUX: &[Wheel] = &[Wheel {
     address: "https://files.pythonhosted.org/packages/f1/ea/0a3745665c0ee6ffda61120622a146936303a92a22e005216fa3dd02e0b4/onnxruntime_ep_nv_tensorrt_rtx_cu13-0.5.1-py3-none-manylinux_2_28_x86_64.whl",
     length: 151_590_866,
-    terms: RTX_TERMS,
     libraries: &[
         Library {
             name: "libcudart.so.13.5.18",

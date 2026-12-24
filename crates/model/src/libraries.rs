@@ -1,7 +1,6 @@
 use sift_core::hash::Hashing;
 
 use crate::gpu::{Gpu, Misfit};
-use crate::terms::LicenceTerms;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ModelRoute {
@@ -40,7 +39,6 @@ pub struct Library {
 pub struct Wheel {
     pub address: &'static str,
     pub length: u64,
-    pub terms: LicenceTerms,
     pub libraries: &'static [Library],
 }
 
@@ -81,13 +79,6 @@ impl ModelRoute {
 
     pub fn slower(self) -> impl Iterator<Item = Self> {
         FASTEST_FIRST.into_iter().skip_while(move |route| *route != self).skip(1)
-    }
-}
-
-impl Wheel {
-    #[must_use]
-    pub fn text(&self) -> Option<Library> {
-        self.libraries.iter().find(|library| Some(library.name) == self.terms.text).copied()
     }
 }
 

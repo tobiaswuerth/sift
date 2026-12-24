@@ -80,7 +80,7 @@ fn an_error_that_advises_a_call_says_how_calls_for_this_home_begin() -> Tested {
     let unknown = sift(&kit.home, &["remove", "notes"])?;
     assert_eq!(refused(&unknown), (Some(1), "sift: there is no collection `notes`".to_owned()));
     let absent = refused(&sift(&kit.home, &["model", "voyage-4-nano"])?).1;
-    assert!(absent.contains("`sift setup --model voyage-4-nano --accept Apache-2.0`"), "{absent}");
+    assert!(absent.contains("only `sift setup` downloads: it brings the "), "{absent}");
     assert!(absent.ends_with(&hinted("", &kit.home)), "{absent}");
     Ok(())
 }

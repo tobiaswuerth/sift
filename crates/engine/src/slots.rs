@@ -38,12 +38,14 @@ impl Starting {
             return Ok(Routed { worker: remote.joined(&package, &patience)?, note: None });
         }
         let set = self.program.route;
+        let named = self.program.runtime.clone();
+        let runtime = named.map_or_else(|| supplied(&self.home, ModelRoute::Cpu), |folder| Ok(Some(folder)))?;
         routed(set, &|route| {
             let libraries = supplied(&self.home, route)?;
             if route != set && route != ModelRoute::Cpu && libraries.is_none() {
                 return Ok(None);
             }
-            let program = Program { route, libraries, ..self.program.clone() };
+            let program = Program { route, runtime: runtime.clone(), libraries, ..self.program.clone() };
             Ok(Some(Worker::start(&program, &package, &self.folder, &patience)?))
         })
     }

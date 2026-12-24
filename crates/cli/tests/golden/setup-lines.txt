@@ -1,8 +1,8 @@
-{"step":"collection","name":"harbor-notes","source":"NOTES","state":"added"}
+{"step":"home","folder":"USUAL","state":"kept"}
+{"step":"libraries","route":"cpu","bytes":11,"disk":11,"state":"brought"}
 {"step":"route","route":"cpu","state":"set","why":"no NVIDIA GPU answers here: nvidia-smi lists none"}
-{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"licence":"MIT","state":"brought"}
+{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"state":"brought"}
 {"step":"model","package":"tiny-offered","state":"set"}
-{"step":"ranker","package":null,"state":"set"}
-{"step":"sync","collections":["harbor-notes"],"added":1,"failures":0,"state":"done"}
+{"step":"ranker","package":null,"state":"kept"}
 {"step":"start","package":"tiny-offered","device":"cpu","state":"done"}
-{"step":"ready","ready":true,"missing":[],"next":null}
+{"step":"ready","ready":true,"missing":[],"next":"sift add NAME FOLDER"}

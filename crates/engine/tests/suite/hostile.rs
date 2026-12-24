@@ -191,10 +191,6 @@ fn generated(seeded: &mut Seeded) -> Config {
         let name = picked(seeded, NAMES);
         config.collections.insert(name, origin(seeded));
     }
-    for _ in 0..seeded.below(3) {
-        let mark = format!("mark {}", seeded.below(9));
-        config.licences.insert(picked(seeded, TEXTS), mark);
-    }
     config
 }
 

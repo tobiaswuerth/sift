@@ -4,7 +4,7 @@ A retrieval engine for documents that live elsewhere. It indexes folders into st
 answers searches by exact words and by meaning together, citing lines, for agents first and people second.
 
 ```sh
-sift setup                                # asks for folders, route and models, downloads and syncs; flags answer it too
+sift setup                                # once: where sift keeps its data, GPU or processor; downloads what that needs
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
@@ -18,8 +18,8 @@ sift stop                                 # end the engine that sift serve runs 
 ```
 
 **Home.** The settings (`sift.toml`, listed by `sift config`) and one store per collection live in a home folder: `--home`, else
-`SIFT4_HOME`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or
-`~/.local/share` elsewhere). A folder that holds other files and no `sift.toml` is refused as a home. One engine owns a
+`SIFT4_HOME`, else the folder given to `sift setup`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on
+Windows, `$XDG_DATA_HOME` or `~/.local/share` elsewhere). A folder that holds other files and no `sift.toml` is refused as a home. One engine owns a
 home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reaches it through the door it opens on
 loopback, or becomes the engine itself when none runs. An engine started this way ends after an hour without a call
 (`SIFT4_IDLE_S` sets other whole seconds) and gives a search that names no deadline 100 ms (`SIFT4_DEADLINE_MS`
@@ -43,12 +43,13 @@ double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 1
 A document holds up to 64 fields, each name and each value up to 200 bytes; a sync reports what it left out. A null in
 front matter gives no field.
 
-**Setup.** `sift setup` is the one command that downloads, and only what its licence was accepted for: the model for
-search by meaning (`voyage-4-nano`, 2.1 GB) and the one that ranks what a search found
-(`multilingual-reranker-base`, 1.9 GB), and for an NVIDIA GPU the libraries of the route it runs on (`--route rtx`,
-0.2 GB from NVIDIA). It asks a person at a terminal; an agent gives each answer as a flag, as in
-`sift setup --collection notes=FOLDER --route cpu --model voyage-4-nano --ranker none --accept Apache-2.0`.
-Run again it changes only what the answers change ([docs/interface.md](docs/interface.md) 7).
+**Setup.** `sift setup` is the one command that downloads: the model for search by meaning (`voyage-4-nano`, 2.1 GB),
+the one that ranks what a search found (`multilingual-reranker-base`, 1.9 GB), ONNX Runtime, which runs them, and for
+an NVIDIA GPU the libraries of its route (0.2 GB from NVIDIA). It asks a person at a terminal two things, where sift
+keeps its data and whether the GPU or the processor runs the models; an agent answers with
+`sift setup --data FOLDER --device gpu`, or takes what fits the machine with `--defaults`. Run again it changes only
+what the answers change. What it fetches, from whom and under which licence is listed in
+[docs/interface.md](docs/interface.md) 7.
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another

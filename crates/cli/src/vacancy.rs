@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use sift_engine::config::{Config, Origin};
 use sift_engine::door::vacated;
 use sift_engine::fault::Fault;
@@ -32,14 +30,9 @@ fn owned(name: &str, held: Result<Lock, Failure>) -> Result<Lock, Fault> {
 }
 
 impl<'a> Vacancy<'a> {
-    pub(crate) fn sought(home: &'a Home, wanted: &BTreeMap<String, Origin>) -> Result<Self, Fault> {
-        let config = home.read()?;
-        for (name, origin) in wanted.iter().filter(|(name, _)| !config.collections.contains_key(*name)) {
-            if left_over(home, name, origin)? {
-                return Ok(Self { home, held: Some(owned(name, vacated(home))?) });
-            }
-        }
-        Ok(Self { home, held: None })
+    pub(crate) fn sought(home: &'a Home, name: &str, origin: &Origin) -> Result<Self, Fault> {
+        let held = if left_over(home, name, origin)? { Some(owned(name, vacated(home))?) } else { None };
+        Ok(Self { home, held })
     }
 
     pub(crate) fn enter(&self, config: &mut Config, name: &str, origin: Origin) -> Result<(), Fault> {

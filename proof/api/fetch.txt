@@ -46,7 +46,6 @@ crate::named::Wish.kind field Option < Purpose >
 crate::named::Wish.name field & 'a str
 crate::named::announce fn announce (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker , out : & mut dyn Write ,) -> Result < () , Unfetched >
 crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
-crate::named::licence fn licence (bringing : & Bringing < '_ > , route : ModelRoute , text : Needed , onlooker : & mut dyn Onlooker ,) -> Result < String , Unfetched >
 crate::named::shelved fn shelved (bringing : & Bringing < '_ > , load : & dyn Load , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
 crate::progress mod
 crate::progress::Arrived struct < 'a >

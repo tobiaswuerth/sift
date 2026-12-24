@@ -1,22 +1,19 @@
-use std::io::Cursor;
+use std::io::{self, Cursor};
 
 use sift_core::num::far;
 use sift_fetch::transport::{Arrival, Download, Served, Transport as _, Unreached};
 use sift_model::gpu::Gpu;
 use sift_model::libraries::{Libraries, Library, ModelRoute, Packing, Wheel};
-use sift_model::supplied::HERE;
-use sift_model::terms::LicenceTerms;
+use sift_model::supplied::{CPU_SPEED, HERE};
 use sift_testkit::depot::Depot;
 
 const ENGINE_AT: &str = "https://example.org/wheels/engine.whl";
-pub(crate) const PROVIDER_AT: &str = "https://example.org/wheels/provider.whl";
+const PROVIDER_AT: &str = "https://example.org/wheels/provider.whl";
+const RUNTIME_AT: &str = "https://example.org/wheels/runtime.whl";
 const ENGINE_WHEEL: &[u8] =
     b"PK You may use the engine. PK the engine PK a builder for sm89 PK a builder for sm120 PK ";
 const PROVIDER_WHEEL: &[u8] = b"PK the provider PK ";
-pub(crate) const ENGINE_LICENCE: &str = "Harbour-Engine";
-pub(crate) const PROVIDER_LICENCE: &str = "Harbour-Provider";
-pub(crate) const ENGINE_TEXT: &str = "You may use the engine.";
-pub(crate) const ENGINE_MARK: &str = "5e7a131b854b85d082d52f6a7d682c4904b004fed19eae83adea9802f01f4ee8";
+const RUNTIME_WHEEL: &[u8] = b"PK the runtime PK ";
 
 const LICENCE_TEXT: Library = Library {
     name: "licences/engine.txt",
@@ -63,6 +60,15 @@ const PROVIDER: Library = Library {
     generation: None,
     packing: Packing::Stored,
 };
+const RUNTIME: Library = Library {
+    name: "runtime.bin",
+    first: 3,
+    packed: 11,
+    length: 11,
+    digest: "26fcc3f843e7378b323ac8a3cc9a6c67e478b287ed80cd2370eee32a8b1b8f8b",
+    generation: None,
+    packing: Packing::Stored,
+};
 
 pub(crate) const TABLES: &[Libraries] = &[
     Libraries {
@@ -74,18 +80,7 @@ pub(crate) const TABLES: &[Libraries] = &[
         generations: &["sm89", "sm120"],
         hosted: false,
         waits: None,
-        wheels: &[Wheel {
-            address: PROVIDER_AT,
-            length: 19,
-            terms: LicenceTerms {
-                name: PROVIDER_LICENCE,
-                publisher: "Harbour Works",
-                page: "https://example.org/provider-licence",
-                text: None,
-                remark: Some("The package holds no licence text"),
-            },
-            libraries: &[PROVIDER],
-        }],
+        wheels: &[Wheel { address: PROVIDER_AT, length: 19, libraries: &[PROVIDER] }],
     },
     Libraries {
         route: ModelRoute::TensorRt,
@@ -99,15 +94,19 @@ pub(crate) const TABLES: &[Libraries] = &[
         wheels: &[Wheel {
             address: ENGINE_AT,
             length: 89,
-            terms: LicenceTerms {
-                name: ENGINE_LICENCE,
-                publisher: "Harbour Works",
-                page: "https://example.org/engine-licence",
-                text: Some("licences/engine.txt"),
-                remark: Some("It lets the software tell its maker what this machine is"),
-            },
             libraries: &[ENGINE, LICENCE_TEXT, OLD_BUILDER, NEW_BUILDER],
         }],
+    },
+    Libraries {
+        route: ModelRoute::Cpu,
+        system: HERE,
+        speed: CPU_SPEED,
+        memory: 0,
+        least_driver: "",
+        generations: &[""],
+        hosted: true,
+        waits: None,
+        wheels: &[Wheel { address: RUNTIME_AT, length: 18, libraries: &[RUNTIME] }],
     },
 ];
 
@@ -123,8 +122,19 @@ pub(crate) fn gpu(gigabytes: u64, generation: &str) -> Gpu {
 
 pub(crate) fn served(depot: &Depot, asked: &Download<'_>) -> Result<Arrival, Unreached> {
     let Some(slice) = asked.slice else { return depot.ask(asked) };
-    let wheel = if asked.address == ENGINE_AT { ENGINE_WHEEL } else { PROVIDER_WHEEL };
+    let wheel = match asked.address {
+        ENGINE_AT => ENGINE_WHEEL,
+        PROVIDER_AT => PROVIDER_WHEEL,
+        _ => RUNTIME_WHEEL,
+    };
     let first = far(slice.first);
     let part = wheel.iter().copied().skip(first).take(far(asked.length)).skip(far(asked.from));
     Ok(Arrival { answered: Served::Part { from: asked.from }, body: Box::new(Cursor::new(part.collect::<Vec<u8>>())) })
+}
+
+pub(crate) fn libraries_alone(depot: &Depot, asked: &Download<'_>) -> Result<Arrival, Unreached> {
+    if asked.slice.is_some() {
+        return served(depot, asked);
+    }
+    Ok(Arrival { answered: Served::Refused(503), body: Box::new(io::empty()) })
 }

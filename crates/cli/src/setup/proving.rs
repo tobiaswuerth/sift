@@ -9,7 +9,8 @@ use sift_serve::wire::setup::{SetupState, SetupStep};
 use crate::setup::console::Console;
 use crate::setup::surroundings::Asking;
 
-const STARTING: &str = "Starting the models once to see that they run, which may take minutes:";
+const STARTING: &str = "Starting the models";
+const ONCE: &str = "Once, to see that they run, which may take minutes:";
 const UNSTARTED: &str = "the engine did not start it";
 
 #[derive(Default)]
@@ -64,7 +65,8 @@ pub(crate) fn prove(startable: &[Startable], console: &mut Console<'_>, asking: 
     }
     if console.attended {
         let names: Vec<&str> = startable.iter().map(|one| one.package.as_str()).collect();
-        console.say(&format!("{STARTING} {}", names.join(", ")))?;
+        console.title(4, STARTING)?;
+        console.say(&format!("  {ONCE} {}", names.join(", ")))?;
     }
     let models = asking(&Call::Load(MODEL_LOADING)).and_then(answered).unwrap_or_else(|fault| unanswered(&fault));
     for Startable { kind, package } in startable {

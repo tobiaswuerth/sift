@@ -91,7 +91,7 @@ d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
 c508ca10c6bab90a561a6ff49ce2bdd9 src/homes.rs::data#2
 b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
 8db88cfb3fb9be431818aa642a90b7c4 src/homes.rs::of_a_user
-519e3da614a402fc18038651b6f89f6c src/homes.rs::sealed
+6a590152ce69e93530932cc70eb0d860 src/homes.rs::sealed
 0efe6661e7b472d78d72c4e109072905 src/imprints.rs::imprint
 94f306fa0e7911167b561b5d64d8192d src/imprints.rs::layers
 d479c7360aeaecb14d1618f422a9b7d1 src/kit.rs::Kit::again

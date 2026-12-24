@@ -1,35 +1,40 @@
-use std::collections::BTreeSet;
-
 use sift_engine::fault::Fault;
-use sift_model::offered::Provided;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
-use crate::models::flag;
 use crate::setup::console::Console;
-use crate::setup::directions::Supplies;
 use crate::setup::surroundings::Gait;
 
-const PLANNED: &str = "Nothing was changed: this is what setup would do without --check";
-const UNREADY: &str = "sift is not whole yet; this finishes it:";
-const UNFIT: &str = "sift is not whole yet: a model it is set to use cannot be used, as its line above says";
+const PLANNED: &str = "Nothing was changed: that is what setup would do.";
+const UNFIT: &str = "sift is not whole yet: a model it is set to use cannot be used, as its line above says. Words are \
+                     found without it.";
+const NEXT: &str = "Next: `sift add NAME FOLDER` names a folder to search, `sift sync` reads it, `sift search WORDS` \
+                    asks it, and `sift mcp` connects an agent.";
 
 pub(crate) struct Slowed {
     pub(crate) set: &'static str,
     pub(crate) runs: String,
 }
 
-#[derive(Default)]
-pub(crate) struct Conclusion<'a> {
-    pub(crate) lacking: Vec<&'a Provided>,
-    pub(crate) unfit: Vec<String>,
-    pub(crate) unstarted: Vec<String>,
-    pub(crate) route: Option<Supplies<'a>>,
-    pub(crate) slowed: Option<Slowed>,
-    pub(crate) planned: bool,
-    pub(crate) unsynced: bool,
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Onward {
+    #[default]
+    Nothing,
+    Adding,
+    Syncing,
 }
 
-impl Conclusion<'_> {
+#[derive(Default)]
+pub(crate) struct Conclusion {
+    pub(crate) lacking: Vec<String>,
+    pub(crate) unfit: Vec<String>,
+    pub(crate) unstarted: Vec<String>,
+    pub(crate) slowed: Option<Slowed>,
+    pub(crate) routeless: bool,
+    pub(crate) planned: bool,
+    pub(crate) onward: Onward,
+}
+
+impl Conclusion {
     pub(crate) const fn done(&mut self, gait: Gait, state: SetupState) -> SetupState {
         self.planned |= gait.checking();
         if gait.checking() { SetupState::Wanted } else { state }
@@ -37,20 +42,15 @@ impl Conclusion<'_> {
 
     pub(crate) fn conclude(&self, console: &mut Console<'_>) -> Result<bool, Fault> {
         let invoked = console.invoked;
-        let names = self.lacking.iter().map(|entry| entry.name.to_owned());
-        let lost = self.route.iter().map(|supplies| supplies.route().word());
-        let route = lost.chain(self.slowed.iter().map(|slowed| slowed.set)).map(str::to_owned);
+        let slowed = self.slowed.iter().map(|slowed| slowed.set.to_owned());
         let rest = self.unfit.iter().chain(&self.unstarted).cloned();
-        let missing: Vec<String> = names.chain(route).chain(rest).collect();
-        let next = if self.planned { None } else { self.next(invoked) };
-        let ready = missing.is_empty() && next.is_none() && !self.planned;
+        let missing: Vec<String> = self.lacking.iter().cloned().chain(slowed).chain(rest).collect();
+        let ready = missing.is_empty() && !self.planned;
+        let next = self.next(&missing, invoked);
         console.tell(&SetupStep::Ready { ready, missing: &missing, next: next.as_deref() })?;
         if console.attended {
-            console.say(&if ready {
-                format!("sift is ready: ask it with `{invoked} search WORDS`, or connect an agent with `{invoked} mcp`")
-            } else {
-                next.map_or_else(|| self.hindered(invoked), |next| format!("{UNREADY} `{next}`"))
-            })?;
+            let said = if ready { format!("sift is ready.\n{NEXT}") } else { self.hindered(invoked) };
+            console.say(&format!("\n{said}"))?;
         }
         Ok(ready)
     }
@@ -61,7 +61,13 @@ impl Conclusion<'_> {
         } else if let Some(Slowed { set, runs }) = &self.slowed {
             format!(
                 "sift is not whole yet: it is set to {set} and runs on {runs}, as the line above says why. Mend that and \
-                 run `{invoked} setup` again, or stay with what runs: `{invoked} setup --route {runs}`"
+                 run `{invoked} setup` again, or stay with what runs: `{invoked} setup --device cpu`"
+            )
+        } else if !self.lacking.is_empty() {
+            let lacking = self.lacking.join(", ");
+            format!(
+                "sift is not whole yet: {lacking} could not be brought, as the lines above say why. What came is kept; \
+                 `{invoked} setup` goes on from there"
             )
         } else if self.unstarted.is_empty() {
             UNFIT.to_owned()
@@ -73,16 +79,19 @@ impl Conclusion<'_> {
         }
     }
 
-    fn next(&self, invoked: &str) -> Option<String> {
-        if self.lacking.is_empty() && self.route.is_none() {
-            return self.unsynced.then(|| format!("{invoked} sync"));
+    fn next(&self, missing: &[String], invoked: &str) -> Option<String> {
+        if self.planned {
+            return None;
         }
-        let route = self.route.iter().map(|supplies| format!(" --route {}", supplies.route().word()));
-        let wanted = route.chain(self.lacking.iter().map(|entry| format!(" {} {}", flag(entry.kind), entry.name)));
-        let wheels = self.route.iter().flat_map(|supplies| supplies.libraries.wheels);
-        let licences = self.lacking.iter().map(|entry| entry.licence).chain(wheels.map(|wheel| wheel.terms.name));
-        let licences: BTreeSet<&str> = licences.collect();
-        let accepting = licences.into_iter().map(|licence| format!(" --accept {licence}"));
-        Some(wanted.chain(accepting).fold(format!("{invoked} setup"), |call, flag| call + &flag))
+        if !self.lacking.is_empty() {
+            let device = if self.routeless { " --device gpu" } else { "" };
+            return Some(format!("{invoked} setup{device}"));
+        }
+        let call = match self.onward {
+            Onward::Nothing => return None,
+            Onward::Adding => "add NAME FOLDER",
+            Onward::Syncing => "sync",
+        };
+        missing.is_empty().then(|| format!("{invoked} {call}"))
     }
 }

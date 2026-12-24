@@ -1,92 +1,128 @@
 use std::fs;
-use std::io::{self, Cursor, Read};
-use std::path::{Path, PathBuf};
+use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
+use std::path::Path;
 
-use serde_json::{Value, from_str, json};
-use sift_cli::arguments::{Caution, SetupArguments};
-use sift_engine::config::{Config, ModelChoice};
+use serde_json::json;
+use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_cli::setup::Console;
+use sift_core::num::{far, wide};
+use sift_engine::call::Call;
 use sift_engine::fault::Fault;
-use sift_fetch::transport::{Arrival, Served};
+use sift_model::libraries::ModelRoute;
 use sift_testkit::golden::assert_golden;
+use sift_testkit::seeded::Seeded;
 
-use crate::named::{OFFERED_NAME, Serving};
-use crate::rig::{Tested, at, text};
-use crate::scene::{LICENCE, Scene, accepted, last, states};
-use crate::wheels;
+use crate::rig::{Tested, text};
+use crate::scene::{Scene, at_step, checking, on, states};
 use crate::wheels::gpu;
 
+fn equipped() -> Result<Scene, Box<dyn std::error::Error>> {
+    Ok(Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? })
+}
+
+fn asked(scene: &Scene, answers: &str) -> crate::scene::Seen {
+    scene.run(&SetupArguments::default(), Some(answers))
+}
+
+fn golden(name: &str, produced: &str) {
+    assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), name, produced);
+}
+
 #[test]
-fn a_person_who_takes_every_default_gets_a_folder_a_model_and_a_sift_that_is_ready() -> Tested {
+fn a_person_without_a_gpu_answers_one_question_and_gets_a_sift_that_is_ready_on_the_processor() -> Tested {
     let scene = Scene::begin()?;
-    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nyes\n"));
-    assert_eq!(seen.ready, Ok(true));
-    assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-questions.txt", &seen.said);
-    assert_golden(Path::new(env!("CARGO_MANIFEST_DIR")), "setup-lines.txt", &seen.told);
-    assert_eq!(scene.counter.home.read()?, Config { ranker: ModelChoice::Without, ..scene.whole() });
-    assert_eq!(seen.synced, [["harbor-notes".to_owned()]]);
+    let seen = asked(&scene, "\n");
+    assert_eq!(seen.ready, Ok(true), "{}", seen.said);
+    golden("setup-questions.txt", &seen.said);
+    golden("setup-lines.txt", &seen.told);
+    assert_eq!(scene.counter.home.read()?, scene.whole());
+    let [runtime] = scene.brought(ModelRoute::Cpu)?.try_into().map_err(|found| format!("{found:?}"))?;
+    assert_eq!(fs::read_to_string(runtime.join("runtime.bin"))?, "the runtime");
+    let again = at_step(&asked(&scene, "\n").told, "route")?;
+    assert_eq!(again, json!({"step": "route", "route": "cpu", "state": "kept"}));
+    Ok(())
+}
+
+#[test]
+fn a_person_with_a_gpu_chooses_what_runs_the_models_by_its_number_and_sees_what_each_costs() -> Tested {
+    let scene = equipped()?;
+    let seen = asked(&scene, "\n1\n");
+    assert_eq!(seen.ready, Ok(true), "{}", seen.said);
+    golden("setup-gpu-questions.txt", &seen.said);
+    golden("setup-gpu-lines.txt", &seen.told);
+    assert_eq!(scene.counter.home.read()?.route, Some(ModelRoute::TensorRt));
+    let [folder] = scene.brought(ModelRoute::TensorRt)?.try_into().map_err(|found| format!("{found:?}"))?;
+    assert_eq!(fs::read_to_string(folder.join("licences").join("engine.txt"))?, "You may use the engine.");
+    assert_eq!(fs::read_to_string(folder.join("builder_sm89.bin"))?, "a builder for sm89");
+    assert!(!folder.join("builder_sm120.bin").try_exists()?);
     Ok(())
 }
 
 #[test]
 fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
-    let mut scene = Scene::begin()?;
-    scene.gpu = Ok(gpu(24, "sm89"));
-    let answers = "no-such-folder\nNOTES\nHarbor\nharbor-notes\nNOTES\nharbor-notes\n\nfast\ncpu\nno-such-package\n\
-                   none\nno-such-package\nnone\n";
-    let seen = scene.run(&SetupArguments::default(), Some(answers));
+    let scene = equipped()?;
+    let (file, foreign, chosen) = (scene.place("letter.txt"), scene.place("letters"), scene.place("sift data"));
+    fs::write(&file, "a letter")?;
+    fs::create_dir(&foreign)?;
+    fs::write(foreign.join("letter.txt"), "a letter")?;
+    let places = [&file, &foreign, &chosen].map(|place| text(place)).join("\n");
+    let seen = asked(&scene, &format!("~/sift\n{places}\nfast\n3\n2\n"));
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     for reason in [
-        "no-such-folder is missing",
-        "`Harbor` cannot name a collection",
-        "`fast` is no route: give tensorrt, rtx or cpu",
-        "sift provides no embedding package named `no-such-package`",
-        "sift provides no ranking package named `no-such-package`",
+        "  `~` stands for your own folder in a shell alone: write the folder out\n",
+        "  `PLACE",
+        "letter.txt` is a file, not a folder: give a folder for the home\n",
+        "letters holds `letter.txt` but no sift.toml, so it is no sift 4 home: give an empty or new folder\n",
+        "  `fast` is no choice: type 1 or 2\n",
+        "  `3` is no choice: type 1 or 2\n",
     ] {
         assert!(seen.said.contains(reason), "{reason}: {}", seen.said);
     }
-    assert_eq!(
-        scene.counter.home.read()?,
-        Config { model: ModelChoice::Without, ranker: ModelChoice::Without, ..scene.kept() }
-    );
+    let settings = fs::read_to_string(chosen.join("sift.toml"))?;
+    assert!(settings.contains("device = \"cpu\""), "{settings}");
     Ok(())
 }
 
 #[test]
-fn an_answer_to_a_licence_that_is_neither_yes_nor_no_is_asked_again_and_enter_declines() -> Tested {
-    let scene = Scene::begin()?;
-    let seen = scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nmaybe\n\n"));
-    assert!(seen.said.contains("Write yes, no or show."), "{}", seen.said);
-    let undecided = Config { ranker: ModelChoice::Without, ..scene.kept() };
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), undecided));
-    let wanted = [
-        json!(["collection", "added"]),
-        json!(["route", "set"]),
-        json!(["download", "declined"]),
-        json!(["model", "kept"]),
-        json!(["ranker", "set"]),
-        json!(["sync", "done"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!(states(&seen.told)?, wanted);
-    let next = "sift setup --model tiny-offered --accept MIT";
-    assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [OFFERED_NAME], "next": next}));
-    assert!(seen.said.ends_with(&format!("sift is not whole yet; this finishes it: `{next}`\n")), "{}", seen.said);
-    assert_eq!(scene.counter.dials.get(), 0);
+fn a_choice_may_be_written_out_and_the_one_that_is_set_is_proposed_the_next_time() -> Tested {
+    for (written, route, proposed) in [
+        ("gpu", ModelRoute::TensorRt, "[1]"),
+        ("GPU", ModelRoute::TensorRt, "[1]"),
+        ("cpu", ModelRoute::Cpu, "[2]"),
+        ("processor", ModelRoute::Cpu, "[2]"),
+    ] {
+        let scene = equipped()?;
+        assert_eq!(asked(&scene, &format!("\n{written}\n")).ready, Ok(true), "{written}");
+        assert_eq!(scene.counter.home.read()?.route, Some(route), "{written}");
+        let again = asked(&scene, "\n\n");
+        assert!(again.said.contains(&format!("  Your choice {proposed}: ")), "{written}: {}", again.said);
+        assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(route)), "{written}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_person_whose_gpu_no_longer_answers_is_told_that_the_gpu_stays_set() -> Tested {
+    let scene = equipped()?;
+    asked(&scene, "\n1\n");
+    let without = Scene { gpu: Scene::begin()?.gpu, ..scene };
+    let seen = asked(&without, "\n");
+    let said = "2 of 4  What runs the models?\n  The GPU, as it is set: no NVIDIA GPU answers here: nvidia-smi lists none. \
+                `sift setup --device cpu` takes the processor.\n  nothing to download; 500.0 GB are free.\n";
+    assert!(seen.said.contains(said), "{}", seen.said);
+    assert_eq!((seen.ready, without.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
     Ok(())
 }
 
 #[test]
 fn an_input_that_ends_before_the_last_answer_changes_nothing() -> Tested {
-    let scene = Scene::begin()?;
-    let answers = ["NOTES\n", "\n", "\n", "\n", "\n"];
-    for given in 0..=answers.len() {
-        let heard: String = answers.iter().take(given).copied().collect();
-        let seen = scene.run(&SetupArguments::default(), Some(&heard));
+    let scene = equipped()?;
+    for answers in ["", "\n"] {
+        let seen = asked(&scene, answers);
         let said = "the input ended before every question was answered, and nothing was changed: run `sift setup` again, \
                     or give the answers as flags, which `sift setup --help` lists";
-        assert_eq!(seen.ready, Err(Fault::Refused(said.to_owned())), "{given}");
-        assert_eq!((seen.told, seen.synced), (String::new(), Vec::<Vec<String>>::new()), "{given}");
-        assert!(!scene.counter.home.folder.try_exists()?, "{given}");
+        assert_eq!((seen.ready, seen.told), (Err(Fault::Refused(said.to_owned())), String::new()), "{answers:?}");
+        assert!(!scene.counter.home.folder.try_exists()?, "{answers:?}");
     }
     assert_eq!(scene.counter.dials.get(), 0);
     Ok(())
@@ -94,119 +130,126 @@ fn an_input_that_ends_before_the_last_answer_changes_nothing() -> Tested {
 
 #[test]
 fn only_what_no_flag_answers_is_asked() -> Tested {
-    let scene = Scene::begin()?;
-    let flags = SetupArguments { ranker: Some(PathBuf::from("none")), ..accepted(OFFERED_NAME) };
-    let seen = scene.run(&flags, Some("NOTES\n\n\n"));
-    let wanted = Config { ranker: ModelChoice::Without, ..scene.whole() };
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
-    for silent in ["The model for search", "Accept the licence"] {
-        assert!(!seen.said.contains(silent), "{silent}: {}", seen.said);
+    let scene = equipped()?;
+    let place = scene.place("data");
+    let placed = SetupArguments { data: Some(place), ..SetupArguments::default() };
+    for (flags, answers, questions) in [
+        (on(Hardware::Cpu), "\n", [true, false]),
+        (placed.clone(), "\n", [false, true]),
+        (SetupArguments { device: Some(Hardware::Gpu), ..placed }, "", [false, false]),
+        (SetupArguments { defaults: true, ..SetupArguments::default() }, "", [false, false]),
+    ] {
+        let seen = scene.run(&flags, Some(answers));
+        let shown = ["1 of 4", "2 of 4"].map(|title| seen.said.contains(title));
+        assert_eq!((seen.ready, shown), (Ok(true), questions), "{flags:?}: {}", seen.said);
     }
     Ok(())
 }
 
 #[test]
 fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Tested {
-    let scene = Scene::begin()?;
-    scene.run(&SetupArguments::default(), Some("NOTES\n\n\n\n\nyes\n"));
-    let (asked, before) = (scene.counter.depot.asked(), scene.counter.home.read()?);
-    let seen = scene.run(&SetupArguments::default(), Some("\n\n\n"));
-    assert!(seen.said.contains("harbor-notes: NOTES (kept)"), "{}", seen.said);
-    let wanted = [
-        json!(["collection", "kept"]),
-        json!(["route", "kept"]),
-        json!(["model", "kept"]),
-        json!(["ranker", "kept"]),
-        json!(["sync", "done"]),
-        json!(["start", "done"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!((seen.ready, states(&seen.told)?), (Ok(true), wanted.to_vec()));
-    assert_eq!((scene.counter.depot.asked(), scene.counter.home.read()?), (asked, before));
-    assert_eq!(scene.counter.dials.get(), 1);
+    let scene = equipped()?;
+    asked(&scene, "\n\n");
+    let (dials, before) = (scene.counter.dials.get(), scene.counter.home.read()?);
+    let seen = asked(&scene, "\n\n");
+    let kept =
+        ["home", "libraries", "libraries", "route", "model", "ranker"].map(|step| format!("[\"{step}\",\"kept\"]"));
+    let wanted = [kept.as_slice(), &["[\"start\",\"done\"]".to_owned(), "[\"ready\",null]".to_owned()]].concat();
+    let told: Vec<String> = states(&seen.told)?.iter().map(ToString::to_string).collect();
+    assert_eq!((seen.ready, told), (Ok(true), wanted));
+    assert!(seen.said.contains("  nothing to download: all of it is here\n"), "{}", seen.said);
+    assert_eq!((scene.counter.dials.get(), scene.counter.home.read()?), (dials, before));
     Ok(())
 }
 
-#[test]
-fn a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew_on_request() -> Tested {
-    let scene = Scene::begin()?;
-    let flags = accepted(OFFERED_NAME);
-    let first = scene.run(&SetupArguments { defaults: true, ..flags.clone() }, None);
-    assert_eq!((first.ready, scene.counter.dials.get()), (Ok(true), 1));
-    let pin = scene.counter.depot.entry().files.iter().find(|pin| pin.name.contains("onnx")).ok_or("a graph")?;
-    let altered = scene.counter.resting_place().join(pin.name);
-    let whole = fs::read(&altered)?;
-    let mut bytes = whole.clone();
-    *bytes.last_mut().ok_or("an empty file")? ^= 1;
-    fs::write(&altered, &bytes)?;
-    let trusting = scene.run(&flags, None);
-    assert_eq!((trusting.ready, scene.counter.dials.get()), (Ok(true), 1));
-    let checking = SetupArguments { caution: Caution { check: false, verify: true }, ..SetupArguments::default() };
-    let judged = scene.run(&checking, None);
-    assert_eq!((judged.ready, at(&last(&judged.told)?, "/missing")), (Ok(false), json!([OFFERED_NAME])));
-    assert_eq!((scene.counter.dials.get(), fs::read(&altered)?), (1, bytes));
-    let told = scene.run(&SetupArguments { accept: vec![LICENCE.to_owned()], ..checking }, None);
-    assert_eq!((told.ready, scene.counter.dials.get()), (Ok(true), 2));
-    let wanted = [
-        json!(["route", "kept"]),
-        json!(["download", "brought"]),
-        json!(["model", "kept"]),
-        json!(["ranker", "kept"]),
-        json!(["start", "done"]),
-        json!(["ready", null]),
-    ];
-    assert_eq!(states(&told.told)?, wanted);
-    assert_eq!(fs::read(&altered)?, whole);
-    Ok(())
-}
+struct Broken;
 
-struct Silence;
-
-impl Read for Silence {
+impl Read for Broken {
     fn read(&mut self, _into: &mut [u8]) -> io::Result<usize> {
-        Err(io::ErrorKind::TimedOut.into())
+        Err(io::ErrorKind::PermissionDenied.into())
     }
 }
 
-fn served(body: impl Read + Send + 'static) -> Arrival {
-    Arrival { answered: Served::Whole, body: Box::new(body) }
+impl Write for Broken {
+    fn write(&mut self, _from: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
-fn turned(answered: Served) -> Arrival {
-    Arrival { answered, body: Box::new(io::empty()) }
+fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write, told: &mut dyn Write) -> Result<bool, Fault> {
+    let console = Console { input, said, told, attended: true, invoked: "sift" };
+    scene.led(console, &SetupArguments::default(), &mut |call: &Call| scene.asked(call))
 }
 
 #[test]
-fn a_download_that_fails_is_told_with_its_reason_and_the_next_call_brings_it() -> Tested {
-    let mut scene = Scene::begin()?;
-    let failing: [(Serving, &str); 5] = [
-        (|_, _| Ok(served(io::empty())), "the connection ended after 0 of "),
-        (|_, _| Ok(served(Silence)), "the server sent nothing of `"),
-        (
-            |_, asked| {
-                let length = usize::try_from(asked.length).unwrap_or_default();
-                Ok(served(Cursor::new(vec![0; length.saturating_add(1)])))
-            },
-            "the server sent more than the ",
-        ),
-        (|_, _| Ok(turned(Served::Moved("http://mirror.example.org/a".to_owned()))), "was sent on to `http://mirror"),
-        (|_, _| Ok(turned(Served::Refused(404))), "the server answered 404 for `"),
-    ];
-    let folder = format!("harbor-notes={}", text(&scene.notes()));
-    let flags = SetupArguments { collections: vec![folder], defaults: true, ..accepted(OFFERED_NAME) };
-    for (serving, reason) in failing {
-        scene.serving = serving;
-        let seen = scene.run(&flags, None);
-        assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), scene.kept()), "{reason}");
-        let failed = seen.told.lines().find(|line| line.contains("\"download\"")).unwrap_or_default();
-        let failed: Value = from_str(failed)?;
-        assert_eq!(at(&failed, "/state"), json!("failed"));
-        assert!(at(&failed, "/why").as_str().is_some_and(|why| why.contains(reason)), "{reason}: {failed}");
-        assert_eq!(at(&last(&seen.told)?, "/missing"), json!([OFFERED_NAME]), "{reason}");
-        assert!(!scene.counter.resting_place().try_exists()?, "{reason}");
+fn an_answer_that_cannot_be_read_and_a_question_that_cannot_be_written_end_the_setup() -> Tested {
+    let scene = Scene::begin()?;
+    let unread = heard(&scene, &mut BufReader::new(Broken), &mut Vec::new(), &mut Vec::new());
+    assert!(matches!(&unread, Err(Fault::Refused(why)) if why.starts_with("the answer could not be read")));
+    let long = heard(&scene, &mut Cursor::new("a".repeat(5000)), &mut Vec::new(), &mut Vec::new());
+    let said = "the answer could not be read, and nothing was changed: it is longer than 4096 bytes".to_owned();
+    assert_eq!(long, Err(Fault::Refused(said)));
+    let mute = heard(&scene, &mut Cursor::new("\n"), &mut Broken, &mut Vec::new());
+    assert!(matches!(&mute, Err(Fault::Failed(why)) if why.starts_with("what setup has to say could not be written")));
+    Ok(())
+}
+
+struct Closing {
+    lines: usize,
+}
+
+impl Write for Closing {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let ended = String::from_utf8_lossy(buf).matches('\n').count();
+        self.lines = self.lines.checked_sub(ended).ok_or(io::ErrorKind::BrokenPipe)?;
+        Ok(buf.len())
     }
-    scene.serving = wheels::served;
-    let seen = scene.run(&accepted(OFFERED_NAME), None);
-    assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Tested {
+    let scene = equipped()?;
+    assert_eq!(asked(&scene, "\n\n").ready, Ok(true));
+    let whole = asked(&scene, "\n\n");
+    let [said, told] = [whole.said, whole.told].map(|text| text.matches('\n').count());
+    assert_ne!((said, told), (0, 0));
+    for [open, lines] in (0..said).map(|open| [open, told]).chain((0..told).map(|lines| [said, lines])) {
+        let (mut screen, mut output) = (Closing { lines: open }, Closing { lines });
+        let ended = heard(&scene, &mut Cursor::new("\n\n"), &mut screen, &mut output);
+        let why = "what setup has to say could not be written";
+        assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{open} {lines}: {ended:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anything() -> Tested {
+    let scene = equipped()?;
+    let mut seeded = Seeded::new(500);
+    let place = text(&scene.place("data"));
+    let words = ["", &place, "1", "2", "3", "gpu", "cpu", "no", "..", "a=b", "\u{0}", "\"", "~", "ß"];
+    for round in 0..200 {
+        let mut answers = String::new();
+        for _ in 0..seeded.below(6) {
+            answers.push_str(words.get(far(seeded.below(wide(words.len())))).copied().unwrap_or_default());
+            answers.push('\n');
+        }
+        let ready = scene.run(&checking(SetupArguments::default()), Some(&answers)).ready;
+        assert!(matches!(ready, Ok(false) | Err(Fault::Refused(_))), "{round}: {ready:?} to {answers:?}");
+        assert!(!scene.counter.home.folder.try_exists()?, "{round}: {answers:?}");
+        assert!(!scene.place("data").try_exists()?, "{round}: {answers:?}");
+    }
+    assert_eq!(scene.counter.dials.get(), 0);
+    for word in words.into_iter().filter(|word| word.chars().any(char::is_alphanumeric)) {
+        assert!(!Path::new(word).try_exists()?, "{word}");
+    }
     Ok(())
 }

@@ -1,30 +1,34 @@
 use crate::libraries::{Library, Packing, Wheel};
-use crate::terms::{CUBLAS_TERMS, CUDNN_TERMS, RTX_TERMS, RUNTIME_TERMS, TENSORRT_TERMS};
+
+const WINDOWS_RUNTIME_LICENCE: Library = Library {
+    name: "licences/onnxruntime.txt",
+    first: 49,
+    packed: 637,
+    packing: Packing::Deflated,
+    length: 1_094,
+    digest: "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+    generation: None,
+};
+const WINDOWS_RUNTIME: Library = Library {
+    name: "onnxruntime.dll",
+    first: 48_473,
+    packed: 7_526_811,
+    packing: Packing::Deflated,
+    length: 22_056_760,
+    digest: "bf15aef3dbb3bf486596731c59d870f0f0f38fb2ae2a4071f4fd0755ca0b32cf",
+    generation: None,
+};
+
+pub(crate) const WINDOWS_RUNTIME_WHEEL: Wheel = Wheel {
+    address: "https://files.pythonhosted.org/packages/ee/3b/6ce3c2548db5f8f3e639373640fa7f7fcdbcbce7b754971c0b293ab105b5/onnxruntime_gpu-1.32.0-cp312-cp312-win_amd64.whl",
+    length: 157_765_830,
+    libraries: &[WINDOWS_RUNTIME_LICENCE, WINDOWS_RUNTIME],
+};
 
 pub(crate) const TENSORRT_ON_WINDOWS: &[Wheel] = &[
+    WINDOWS_RUNTIME_WHEEL,
     Wheel {
-        address: "https://files.pythonhosted.org/packages/ee/3b/6ce3c2548db5f8f3e639373640fa7f7fcdbcbce7b754971c0b293ab105b5/onnxruntime_gpu-1.32.0-cp312-cp312-win_amd64.whl",
-        length: 157_765_830,
-        terms: RUNTIME_TERMS,
         libraries: &[
-            Library {
-                name: "licences/onnxruntime.txt",
-                first: 49,
-                packed: 637,
-                packing: Packing::Deflated,
-                length: 1_094,
-                digest: "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
-                generation: None,
-            },
-            Library {
-                name: "onnxruntime.dll",
-                first: 48_473,
-                packed: 7_526_811,
-                packing: Packing::Deflated,
-                length: 22_056_760,
-                digest: "bf15aef3dbb3bf486596731c59d870f0f0f38fb2ae2a4071f4fd0755ca0b32cf",
-                generation: None,
-            },
             Library {
                 name: "onnxruntime_providers_cuda.dll",
                 first: 7_596_192,
@@ -53,11 +57,11 @@ pub(crate) const TENSORRT_ON_WINDOWS: &[Wheel] = &[
                 generation: None,
             },
         ],
+        ..WINDOWS_RUNTIME_WHEEL
     },
     Wheel {
         address: "https://files.pythonhosted.org/packages/bc/0f/8982a363ab246d22876f3eb8baccce81f0da6304d39f86d63b67389c5457/nvidia_cublas-13.4.1.3-py3-none-win_amd64.whl",
         length: 388_920_654,
-        terms: CUBLAS_TERMS,
         libraries: &[
             Library {
                 name: "cublas64_13.dll",
@@ -91,7 +95,6 @@ pub(crate) const TENSORRT_ON_WINDOWS: &[Wheel] = &[
     Wheel {
         address: "https://files.pythonhosted.org/packages/d6/1f/9c5d7ed254d7040192b4bb4eef669ba3ed66a3c4576c50f7d2385b255c8e/nvidia_cudnn_cu13-9.26.0.51-py3-none-win_amd64.whl",
         length: 419_603_885,
-        terms: CUDNN_TERMS,
         libraries: &[
             Library {
                 name: "cudnn64_9.dll",
@@ -125,7 +128,6 @@ pub(crate) const TENSORRT_ON_WINDOWS: &[Wheel] = &[
     Wheel {
         address: "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-10.16.1.11-py3-none-win_amd64.whl",
         length: 1_911_173_812,
-        terms: TENSORRT_TERMS,
         libraries: &[
             Library {
                 name: "licences/tensorrt.txt",
@@ -197,7 +199,6 @@ pub(crate) const TENSORRT_ON_WINDOWS: &[Wheel] = &[
 pub(crate) const RTX_ON_WINDOWS: &[Wheel] = &[Wheel {
     address: "https://files.pythonhosted.org/packages/95/f0/9e95f800336a33d74161a2a03c5130928c1150d77a4438e759952bc6c5d1/onnxruntime_ep_nv_tensorrt_rtx_cu13-0.5.1-py3-none-win_amd64.whl",
     length: 104_707_587,
-    terms: RTX_TERMS,
     libraries: &[
         Library {
             name: "cudart64_13.dll",

@@ -1,31 +1,37 @@
 use std::fs;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, from_str, json};
-use sift_cli::arguments::SetupArguments;
+use sift_cli::arguments::{Caution, Hardware, SetupArguments};
 use sift_cli::named::Offering;
-use sift_cli::setup::{Console, Surroundings, setup};
+use sift_cli::setup::{Abode, Asking, Console, Dwelling, Surroundings, setup};
+use sift_core::time::Deadline;
 use sift_engine::call::Call;
-use sift_engine::config::{Config, ModelChoice, Origin};
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
-use sift_engine::reply::{ModelStatus, Models, Reply, Synced};
+use sift_engine::home::{Home, RUNTIMES};
+use sift_engine::reply::{ModelStatus, Models, Reply};
 use sift_fetch::progress::Silent;
 use sift_model::formula::Purpose;
 use sift_model::gpu::Gpu;
 use sift_model::libraries::ModelRoute;
+use sift_store::failure::Failure;
+use sift_store::files::{Draft, Files, OpenFiles, Space};
+use sift_store::manifest::{FORMAT, Manifest};
+use sift_store::publish::publish;
 use sift_testkit::tiny::TinyModel;
 use tempfile::TempDir;
 
-use crate::named::{Counter, OFFERED_NAME, Serving};
-use crate::rig::{at, text};
+use crate::named::{Counter, Serving};
+use crate::rig::{Tested, at, text};
 use crate::wheels::{TABLES, served};
 
-pub(crate) const LICENCE: &str = "MIT";
 pub(crate) const NO_GPU: &str = "no NVIDIA GPU answers here: nvidia-smi lists none";
+const AMPLE: u64 = 500_000_000_000;
 
-pub(crate) type Answering = fn(Vec<String>) -> Result<Reply, Fault>;
 pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
 
 pub(crate) struct Scene {
@@ -33,26 +39,80 @@ pub(crate) struct Scene {
     pub(crate) folder: TempDir,
     pub(crate) serving: Serving,
     pub(crate) gpu: Result<Gpu, Fault>,
-    pub(crate) answering: Answering,
     pub(crate) loading: Loading,
     pub(crate) invoked: &'static str,
+    pub(crate) noted: Result<Option<PathBuf>, Fault>,
+    pub(crate) named: Option<PathBuf>,
+    pub(crate) free: u64,
 }
 
 pub(crate) struct Seen {
     pub(crate) ready: Result<bool, Fault>,
     pub(crate) said: String,
     pub(crate) told: String,
-    pub(crate) synced: Vec<Vec<String>>,
     pub(crate) loads: Vec<Duration>,
 }
 
-fn well(names: Vec<String>) -> Reply {
-    let reports = names.into_iter().map(|name| Synced { name, added: 1, ..Synced::default() });
-    Reply::Synced(reports.collect())
+struct Roomy {
+    inner: Arc<dyn Files>,
+    free: u64,
+}
+
+impl Space for Roomy {
+    fn free(&self, _folder: &Path) -> Result<u64, Failure> {
+        Ok(self.free)
+    }
+
+    fn kept(&self) -> Option<&dyn OpenFiles> {
+        self.inner.kept()
+    }
+}
+
+impl Files for Roomy {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        self.inner.read(path, from, length, deadline)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
 }
 
 fn running() -> ModelStatus {
     ModelStatus::Ready { device: "cpu".to_owned(), note: None }
+}
+
+fn shown(scene: &Scene, bytes: &[u8]) -> String {
+    let places = [(scene.counter.home.folder.as_path(), "USUAL"), (scene.folder.path(), "PLACE")];
+    places.into_iter().fold(String::from_utf8_lossy(bytes).into_owned(), |shown, (folder, name)| {
+        let written = text(folder);
+        let quoted = json!(written).to_string();
+        shown.replace(quoted.trim_matches('"'), name).replace(&written, name)
+    })
 }
 
 impl Scene {
@@ -61,100 +121,114 @@ impl Scene {
     }
 
     pub(crate) fn offering(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
-        fs::create_dir(folder.path().join("Harbor Notes"))?;
         Ok(Self {
             counter: Counter::holding(model, kind)?,
-            folder,
+            folder: tempfile::tempdir()?,
             serving: served,
             gpu: Err(Fault::Failed(NO_GPU.to_owned())),
-            answering: |names| Ok(well(names)),
             loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
             invoked: "sift",
+            noted: Ok(None),
+            named: None,
+            free: AMPLE,
         })
     }
 
-    pub(crate) fn notes(&self) -> PathBuf {
-        self.folder.path().join("Harbor Notes")
+    pub(crate) fn place(&self, name: &str) -> PathBuf {
+        self.folder.path().join(name)
     }
 
-    pub(crate) fn script(&self, answers: &str) -> String {
-        answers.replace("NOTES", &text(&self.notes()))
+    fn housed(&self, folder: &Path) -> Home {
+        let Home { files, clock, .. } = &self.counter.home;
+        Home::new(folder, Arc::new(Roomy { inner: Arc::clone(files), free: self.free }), Arc::clone(clock))
     }
 
     pub(crate) fn run(&self, flags: &SetupArguments, answers: Option<&str>) -> Seen {
-        let mut input = Cursor::new(self.script(answers.unwrap_or_default()));
-        let (mut said, mut told) = (Vec::new(), Vec::new());
-        let (mut synced, mut loads) = (Vec::new(), Vec::new());
-        let dial = || Ok(self.counter.dialled(self.serving));
+        let mut input = Cursor::new(answers.unwrap_or_default());
+        let (mut said, mut told, mut loads) = (Vec::new(), Vec::new(), Vec::new());
+        let console = Console {
+            input: &mut input,
+            said: &mut said,
+            told: &mut told,
+            attended: answers.is_some(),
+            invoked: self.invoked,
+        };
         let asking = &mut |call: &Call| {
-            if let Call::Sync(syncing) = call {
-                synced.push(syncing.collections.clone());
-            } else if let Call::Load(patience) = call {
+            if let Call::Load(patience) = call {
                 loads.push(*patience);
             }
             self.asked(call)
         };
-        let ready = setup(
-            &mut Surroundings {
-                home: &self.counter.home,
-                offering: Offering {
-                    entries: self.counter.entries(),
-                    libraries: TABLES,
-                    dial: &dial,
-                    onlooker: &mut Silent,
-                },
-                probe: &|| self.gpu.clone(),
-                console: Console {
-                    input: &mut input,
-                    said: &mut said,
-                    told: &mut told,
-                    attended: answers.is_some(),
-                    invoked: self.invoked,
-                },
-                asking,
-            },
-            flags,
-        );
-        let (said, told) = (self.shown(&said), self.shown(&told));
-        Seen { ready, said, told, synced, loads }
+        let ready = self.led(console, flags, asking);
+        Seen { ready, said: shown(self, &said), told: shown(self, &told), loads }
+    }
+
+    pub(crate) fn led(&self, held: Console<'_>, flags: &SetupArguments, asking: Asking<'_>) -> Result<bool, Fault> {
+        let Console { input, said, told, attended, invoked } = held;
+        let mut console = Console { input: &mut *input, said: &mut *said, told: &mut *told, attended, invoked };
+        console.open()?;
+        let housing = &|folder: &Path| self.housed(folder);
+        let usual = self.counter.home.folder.clone();
+        let abode = self.named.clone().map_or_else(|| Abode::Usual { usual, noted: self.noted.clone() }, Abode::Named);
+        let dwelling = &Dwelling::sought(&mut console, housing, abode, flags)?;
+        let home = &self.housed(&dwelling.folder);
+        let dial = || Ok(self.counter.dialled(self.serving));
+        let offering =
+            Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
+        let probe = &|| self.gpu.clone();
+        setup(&mut Surroundings { home, dwelling, housing, offering, probe, console, asking: &mut *asking }, flags)
     }
 
     pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {
-        if let Call::Load(patience) = call {
-            (self.loading)(*patience)
-        } else if let Call::Sync(syncing) = call {
-            (self.answering)(syncing.collections.clone())
-        } else {
-            Err(Fault::Failed(format!("setup asked for {}", call.name())))
-        }
-    }
-
-    fn shown(&self, bytes: &[u8]) -> String {
-        let written = text(&self.notes());
-        let quoted = json!(written).to_string();
-        String::from_utf8_lossy(bytes).replace(quoted.trim_matches('"'), "NOTES").replace(&written, "NOTES")
-    }
-
-    pub(crate) fn kept(&self) -> Config {
-        Config {
-            collections: [("harbor-notes".to_owned(), Origin::Folder(self.notes()))].into(),
-            route: Some(ModelRoute::Cpu),
-            ..Config::default()
-        }
+        let Call::Load(patience) = call else {
+            return Err(Fault::Failed(format!("setup asked for {}", call.name())));
+        };
+        (self.loading)(*patience)
     }
 
     pub(crate) fn whole(&self) -> Config {
-        Config { model: ModelChoice::Package(self.counter.resting_place()), ..self.kept() }
+        Config { model: ModelChoice::Package(self.counter.resting_place()), ..kept() }
+    }
+
+    pub(crate) fn brought(&self, route: ModelRoute) -> Result<Vec<PathBuf>, std::io::Error> {
+        let runtimes = self.counter.home.folder.join(RUNTIMES);
+        if !runtimes.is_dir() {
+            return Ok(Vec::new());
+        }
+        let marked = format!("{}-", route.word());
+        let mut folders = Vec::new();
+        for entry in fs::read_dir(runtimes)? {
+            let entry = entry?;
+            folders.extend(entry.file_name().to_string_lossy().starts_with(&marked).then(|| entry.path()));
+        }
+        folders.sort_unstable();
+        Ok(folders)
     }
 }
 
-pub(crate) fn wished(model: &str) -> SetupArguments {
-    SetupArguments { model: Some(PathBuf::from(model)), ..SetupArguments::default() }
+pub(crate) fn kept() -> Config {
+    Config { route: Some(ModelRoute::Cpu), ..Config::default() }
 }
 
-pub(crate) fn accepted(model: &str) -> SetupArguments {
-    SetupArguments { accept: vec![LICENCE.to_owned()], ..wished(model) }
+pub(crate) fn published(home: &Home, name: &str, folder: &Path) -> Tested {
+    let manifest = Manifest { number: 1, source: text(folder), format: FORMAT, ..Manifest::default() };
+    Ok(publish(home.files.as_ref(), &home.store(name), &manifest)?.settle()?)
+}
+
+pub(crate) fn defaults() -> SetupArguments {
+    SetupArguments { defaults: true, ..SetupArguments::default() }
+}
+
+pub(crate) fn on(device: Hardware) -> SetupArguments {
+    SetupArguments { device: Some(device), ..SetupArguments::default() }
+}
+
+pub(crate) fn checking(flags: SetupArguments) -> SetupArguments {
+    SetupArguments { caution: Caution { check: true, verify: false }, ..flags }
+}
+
+pub(crate) fn verifying(flags: SetupArguments) -> SetupArguments {
+    SetupArguments { caution: Caution { check: false, verify: true }, ..flags }
 }
 
 pub(crate) fn states(told: &str) -> Result<Vec<Value>, serde_json::Error> {
@@ -169,9 +243,4 @@ pub(crate) fn last(told: &str) -> Result<Value, serde_json::Error> {
 pub(crate) fn at_step(told: &str, step: &str) -> Result<Value, serde_json::Error> {
     let marked = format!("\"step\":\"{step}\"");
     from_str(told.lines().find(|line| line.contains(&marked)).unwrap_or_default())
-}
-
-pub(crate) fn first_flags(scene: &Scene) -> SetupArguments {
-    let folder = format!("harbor-notes={}", text(&scene.notes()));
-    SetupArguments { collections: vec![folder], defaults: true, ..accepted(OFFERED_NAME) }
 }

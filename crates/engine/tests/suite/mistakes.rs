@@ -87,16 +87,6 @@ fn an_empty_text_or_a_worker_that_is_none_is_refused() -> Tested {
 }
 
 #[test]
-fn an_accepted_licence_without_a_mark_is_refused() -> Tested {
-    let reason = "`licences.Harbour` must be the mark in quotes that `sift setup` wrote, or be taken out";
-    assert_refused(&[
-        (b"[licences]\nHarbour = true\n", reason),
-        (b"[licences]\nHarbour = \"\"\n", reason),
-        (b"licences = \"all\"\n", "`licences` stands outside a section: `sift config` lists the settings"),
-    ])
-}
-
-#[test]
 fn a_device_that_names_no_route_is_refused_with_the_way_to_find_the_right_one() -> Tested {
     let advice = "give tensorrt, rtx or cpu, or take the line out and run `sift setup`, which finds what this machine \
                   runs";

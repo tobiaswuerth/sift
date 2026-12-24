@@ -1,16 +1,12 @@
-Set sift up: the folders to search, where the models run, and the models; the one command that downloads
+Set sift up: where it keeps its data and what runs the models; the one command that downloads
 
 Usage: sift setup [OPTIONS]
 
 Options:
-      --collection <NAME=FOLDER>  A folder to search and the name of its collection; repeat it for more, or give none
-      --home <HOME>               The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
-      --route <ROUTE>             The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu
-      --model <PACKAGE>           The model for search by meaning: the name of one sift provides, a folder, or none
-      --ranker <PACKAGE>          The model that ranks what was found: the name of one sift provides, a folder, or none
-      --accept <LICENCE>          Accept the licence of that name for what is downloaded, as Apache-2.0; repeat it for more
-      --show-licence <LICENCE>    Show the licence of that name, fetched from its package where that holds the text, and set nothing up
-      --defaults                  Ask nothing and take the default of every answer not given; no licence is accepted by it
-      --check                     Show what setup would do and download, and change nothing
-      --verify                    Read the packages that are here whole, and bring one anew whose contents were altered
-  -h, --help                      Print help
+      --data <FOLDER>    Where sift keeps its data from now on: settings, models, stores
+      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
+      --device <DEVICE>  What runs the models: an NVIDIA GPU of this machine, or its processor [possible values: gpu, cpu]
+      --defaults         Ask nothing and take what fits this machine for every answer not given
+      --check            Show what setup would do and download, and change nothing
+      --verify           Read the packages that are here whole, and bring one anew whose contents were altered
+  -h, --help             Print help

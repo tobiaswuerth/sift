@@ -28,7 +28,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "0aa214d35248fc5af7a1cd2256fa6fda",
+        hash: "6333ac5a94aefa2ffb7e78b891cc6554",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
@@ -40,14 +40,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "0aa214d35248fc5af7a1cd2256fa6fda",
+        hash: "6333ac5a94aefa2ffb7e78b891cc6554",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
-    },
-    Allowed {
-        place: "crates/engine/src/config.rs Config",
-        kind: "licences",
-        hash: "0aa214d35248fc5af7a1cd2256fa6fda",
-        reason: "one mark per licence a person accepted in sift.toml, the size of the configuration read at start; setup writes only names of the tables that sift ships",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",

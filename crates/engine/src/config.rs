@@ -127,7 +127,6 @@ pub struct Config {
     pub key: Option<PathBuf>,
     pub runtime: Option<PathBuf>,
     pub route: Option<ModelRoute>,
-    pub licences: BTreeMap<String, String>,
     pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
     pub dimensions: BTreeMap<String, u32>,

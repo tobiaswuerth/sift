@@ -14,6 +14,7 @@ mod wizard;
 mod unattended;
 mod started;
 mod mending;
+mod dwellings;
 mod racing;
 mod chosen;
 mod output;

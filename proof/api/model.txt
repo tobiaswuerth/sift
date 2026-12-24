@@ -81,8 +81,6 @@ crate::libraries::Wheel struct
 crate::libraries::Wheel.address field & 'static str
 crate::libraries::Wheel.length field u64
 crate::libraries::Wheel.libraries field & 'static [Library]
-crate::libraries::Wheel.terms field LicenceTerms
-crate::libraries::Wheel::text fn text (& self) -> Option < Library >
 crate::libraries::folder fn folder (route : ModelRoute , needed : & [Needed]) -> String
 crate::offered mod
 crate::offered::FilePin struct
@@ -228,13 +226,6 @@ crate::supplied::HERE const System
 crate::supplied::LIBRARIES const & [Libraries]
 crate::supplied::folders fn folders (route : ModelRoute) -> Vec < String >
 crate::supplied::supplied fn supplied (route : ModelRoute) -> Option < & 'static Libraries >
-crate::terms mod
-crate::terms::LicenceTerms struct
-crate::terms::LicenceTerms.name field & 'static str
-crate::terms::LicenceTerms.page field & 'static str
-crate::terms::LicenceTerms.publisher field & 'static str
-crate::terms::LicenceTerms.remark field Option < & 'static str >
-crate::terms::LicenceTerms.text field Option < & 'static str >
 crate::tokens mod
 crate::tokens::Tokens struct
 crate::tokens::Tokens::highest fn highest (& self) -> Option < u32 >

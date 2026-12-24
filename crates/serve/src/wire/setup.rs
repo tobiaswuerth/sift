@@ -9,38 +9,23 @@ pub const HOMED: &str = "--home ";
 pub enum SetupState {
     Kept,
     Wanted,
-    Added,
     Set,
     Brought,
-    Declined,
     Failed,
     Done,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct LicenceShown<'a> {
-    pub name: &'a str,
-    pub publisher: &'a str,
-    pub page: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub package: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub remark: Option<&'a str>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "step", rename_all = "lowercase")]
 pub enum SetupStep<'a> {
-    Collection {
-        name: &'a str,
-        source: &'a str,
+    Home {
+        folder: &'a str,
         state: SetupState,
     },
     Libraries {
         route: &'a str,
         bytes: u64,
         disk: u64,
-        licences: &'a [LicenceShown<'a>],
         state: SetupState,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
@@ -56,7 +41,6 @@ pub enum SetupStep<'a> {
         publisher: &'a str,
         page: &'a str,
         bytes: u64,
-        licence: &'a str,
         state: SetupState,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
@@ -73,14 +57,6 @@ pub enum SetupStep<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },
-    Sync {
-        collections: &'a [String],
-        added: u64,
-        failures: u64,
-        state: SetupState,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        why: Option<&'a str>,
-    },
     Start {
         package: &'a str,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,11 +64,6 @@ pub enum SetupStep<'a> {
         state: SetupState,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
-    },
-    Licence {
-        #[serde(flatten)]
-        licence: LicenceShown<'a>,
-        text: Option<&'a str>,
     },
     Ready {
         ready: bool,

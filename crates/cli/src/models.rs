@@ -25,19 +25,18 @@ pub(crate) struct Fitting {
     width: u32,
 }
 
-pub(crate) const fn flag(kind: Purpose) -> &'static str {
+pub(crate) const fn section(kind: Purpose) -> &'static str {
     match kind {
-        Purpose::Embedding => "--model",
-        Purpose::Ranking => "--ranker",
+        Purpose::Embedding => "model",
+        Purpose::Ranking => "ranker",
     }
 }
 
 fn absent(entry: &Provided) -> Fault {
-    let Provided { name, kind, licence, .. } = entry;
-    let (flag, size) = (flag(*kind), gigabytes(entry.length()));
+    let (name, section, size) = (entry.name, section(entry.kind), gigabytes(entry.length()));
     Fault::Refused(format!(
-        "`{name}` is not here, and only `sift setup` downloads: `sift setup {flag} {name} --accept {licence}` brings \
-         its {size} and accepts its licence, {licence}"
+        "`{name}` is not here, and only `sift setup` downloads: it brings the {size} where the settings name no other \
+         `package` under `[{section}]`"
     ))
 }
 

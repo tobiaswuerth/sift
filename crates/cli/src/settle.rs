@@ -1,6 +1,5 @@
-use std::collections::BTreeMap;
 use std::error::Error;
-use std::path::{Path, PathBuf, absolute};
+use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -130,13 +129,13 @@ fn origin(home: &Home, adding: Adding) -> Result<Origin, Fault> {
     }
 }
 
-fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
+pub fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
     let (name, dimensions) = (adding.name.clone(), adding.dimensions);
     check_name(&name)?;
     unheld(&home.read()?, &name)?;
     let origin = origin(home, adding)?;
     let from = shown(&origin);
-    let vacancy = Vacancy::sought(home, &BTreeMap::from([(name.clone(), origin.clone())]))?;
+    let vacancy = Vacancy::sought(home, &name, &origin)?;
     changes::change(home, |config| {
         unheld(config, &name)?;
         vacancy.enter(config, &name, origin)?;
@@ -148,18 +147,7 @@ fn add(home: &Home, adding: Adding, next: &str) -> Result<String, Fault> {
     Ok(notice.with("dimensions", kept.as_deref()).with("next", Some(next)).shown())
 }
 
-pub(crate) fn kept(config: &Config, name: &str, folder: &Path) -> Result<bool, Fault> {
-    match config.collections.get(name) {
-        None => Ok(false),
-        Some(Origin::Folder(held)) if Folder::same(held, folder) => Ok(true),
-        Some(_) => Err(Fault::Refused(format!(
-            "the collection `{name}` holds another folder: point it there with `sift move {name} FOLDER`, or pick \
-             another name"
-        ))),
-    }
-}
-
-pub(crate) fn shown(held: &Origin) -> String {
+fn shown(held: &Origin) -> String {
     match held {
         Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
         Origin::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
@@ -212,7 +200,7 @@ fn ensure_local(home: &Home, name: &str) -> Result<(), Fault> {
     }
 }
 
-pub(crate) fn local(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
+fn local(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
     let folder = absolute(folder).map_err(Fault::refused)?;
     Folder::present(&folder)?;
     Folder::apart(&folder, &home.folder)?;

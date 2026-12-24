@@ -7,5 +7,5 @@ Arguments:
   <FOLDER>  The folder whose documents the collection holds now
 
 Options:
-      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
   -h, --help         Print help

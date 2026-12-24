@@ -6,11 +6,14 @@ use sift_engine::reply::Reply;
 use crate::named::Offering;
 use crate::setup::console::Console;
 use crate::setup::directions::GpuProbe;
+use crate::setup::dwelling::{Dwelling, Housing};
 
 pub type Asking<'a> = &'a mut dyn FnMut(&Call) -> Result<Reply, Fault>;
 
 pub struct Surroundings<'a> {
     pub home: &'a Home,
+    pub dwelling: &'a Dwelling,
+    pub housing: Housing<'a>,
     pub offering: Offering<'a>,
     pub probe: GpuProbe<'a>,
     pub console: Console<'a>,

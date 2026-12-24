@@ -1,6 +1,6 @@
 use crate::libraries::{Libraries, ModelRoute, System, folder};
-use crate::linux_libraries::{RTX_ON_LINUX, TENSORRT_ON_LINUX};
-use crate::windows_libraries::{RTX_ON_WINDOWS, TENSORRT_ON_WINDOWS};
+use crate::linux_libraries::{LINUX_RUNTIME_WHEEL, RTX_ON_LINUX, TENSORRT_ON_LINUX};
+use crate::windows_libraries::{RTX_ON_WINDOWS, TENSORRT_ON_WINDOWS, WINDOWS_RUNTIME_WHEEL};
 
 pub const CPU_SPEED: u64 = 1_119;
 const TENSORRT_SPEED: u64 = 377_695;
@@ -38,11 +38,25 @@ const RTX: Libraries = Libraries {
     wheels: RTX_ON_LINUX,
 };
 
+const PROCESSOR: Libraries = Libraries {
+    route: ModelRoute::Cpu,
+    system: System::Linux,
+    speed: CPU_SPEED,
+    memory: 0,
+    least_driver: "",
+    generations: &[""],
+    hosted: true,
+    waits: None,
+    wheels: &[LINUX_RUNTIME_WHEEL],
+};
+
 pub const LIBRARIES: &[Libraries] = &[
     Libraries { system: System::Windows, wheels: TENSORRT_ON_WINDOWS, ..TENSORRT },
     Libraries { system: System::Windows, least_driver: "580.88", wheels: RTX_ON_WINDOWS, ..RTX },
+    Libraries { system: System::Windows, wheels: &[WINDOWS_RUNTIME_WHEEL], ..PROCESSOR },
     TENSORRT,
     RTX,
+    PROCESSOR,
 ];
 
 pub const HERE: System = if cfg!(windows) { System::Windows } else { System::Linux };

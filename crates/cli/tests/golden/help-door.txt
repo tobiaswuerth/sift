@@ -7,7 +7,7 @@ Arguments:
 
 Options:
       --certificate <FILE>  The door's own certificate with its chain, in PEM, no authority's; a door other machines reach needs one
-      --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --key <FILE>          That certificate's private key, in PEM
       --off                 Close the network door
   -h, --help                Print help

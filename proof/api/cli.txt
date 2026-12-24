@@ -1,22 +1,28 @@
 crate::arguments mod
+crate::arguments::Adding struct
+crate::arguments::Adding.certificate field Option < PathBuf >
+crate::arguments::Adding.collection field Option < String >
+crate::arguments::Adding.dimensions field Option < u32 >
+crate::arguments::Adding.folder field Option < PathBuf >
+crate::arguments::Adding.name field String
+crate::arguments::Adding.remote field Option < String >
+crate::arguments::Adding.token field Option < String >
 crate::arguments::Arguments struct
 crate::arguments::Caution struct
 crate::arguments::Caution.check field bool
 crate::arguments::Caution.verify field bool
+crate::arguments::Hardware enum {Gpu, Cpu}
 crate::arguments::SetupArguments struct
-crate::arguments::SetupArguments.accept field Vec < String >
 crate::arguments::SetupArguments.caution field Caution
-crate::arguments::SetupArguments.collections field Vec < String >
+crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
-crate::arguments::SetupArguments.model field Option < PathBuf >
-crate::arguments::SetupArguments.ranker field Option < PathBuf >
-crate::arguments::SetupArguments.route field Option < String >
-crate::arguments::SetupArguments.show_licence field Option < String >
+crate::arguments::SetupArguments.device field Option < Hardware >
 crate::graphics mod
 crate::graphics::Prober struct
 crate::graphics::Prober.hosted field bool
 crate::graphics::Prober.program field PathBuf
 crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
+crate::home::Abode enum {Named (PathBuf), Usual { usual : PathBuf , noted : Result < Option < PathBuf > , Fault > }}
 crate::models mod
 crate::models::Chosen struct
 crate::models::Chosen.kind field Purpose
@@ -45,11 +51,14 @@ crate::outcome::Outcome struct
 crate::run mod
 crate::run::run fn run (arguments : Arguments) -> bool
 crate::settle mod
+crate::settle::add fn add (home : & Home , adding : Adding , next : & str) -> Result < String , Fault >
 crate::settle::remove fn remove (home : & Home , name : & str , kept : & str) -> Result < String , Fault >
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::setup mod
+crate::setup use crate :: home :: Abode
 crate::setup use crate :: setup :: console :: Console
 crate::setup use crate :: setup :: directions :: GpuProbe
+crate::setup use crate :: setup :: dwelling :: { Dwelling , Housing }
 crate::setup use crate :: setup :: surroundings :: { Asking , Surroundings }
 crate::setup::console::Console struct < 'a >
 crate::setup::console::Console.attended field bool
@@ -57,13 +66,21 @@ crate::setup::console::Console.input field & 'a mut dyn BufRead
 crate::setup::console::Console.invoked field & 'a str
 crate::setup::console::Console.said field & 'a mut dyn Write
 crate::setup::console::Console.told field & 'a mut dyn Write
+crate::setup::console::Console::open fn open (& mut self) -> Result < () , Fault >
 crate::setup::directions::GpuProbe type < 'a > = & 'a dyn Fn () -> Result < Gpu , Fault >
+crate::setup::dwelling::Dwelling struct
+crate::setup::dwelling::Dwelling.folder field PathBuf
+crate::setup::dwelling::Dwelling.noted_in field Option < PathBuf >
+crate::setup::dwelling::Dwelling::sought fn sought (console : & mut Console < '_ > , housing : Housing < '_ > , abode : Abode , flags : & SetupArguments ,) -> Result < Self , Fault >
+crate::setup::dwelling::Housing type < 'a > = & 'a dyn Fn (& Path) -> Home
 crate::setup::setup fn setup (around : & mut Surroundings < '_ > , flags : & SetupArguments) -> Result < bool , Fault >
 crate::setup::surroundings::Asking type < 'a > = & 'a mut dyn FnMut (& Call) -> Result < Reply , Fault >
 crate::setup::surroundings::Surroundings struct < 'a >
 crate::setup::surroundings::Surroundings.asking field Asking < 'a >
 crate::setup::surroundings::Surroundings.console field Console < 'a >
+crate::setup::surroundings::Surroundings.dwelling field & 'a Dwelling
 crate::setup::surroundings::Surroundings.home field & 'a Home
+crate::setup::surroundings::Surroundings.housing field Housing < 'a >
 crate::setup::surroundings::Surroundings.offering field Offering < 'a >
 crate::setup::surroundings::Surroundings.probe field GpuProbe < 'a >
 crate::start mod

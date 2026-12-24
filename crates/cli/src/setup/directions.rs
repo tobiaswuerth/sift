@@ -1,6 +1,5 @@
 use std::cell::OnceCell;
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
 
 use sift_core::time::Deadline;
 use sift_engine::fault::Fault;
@@ -12,33 +11,34 @@ use sift_model::libraries::{Libraries, ModelRoute, Needed};
 use sift_model::package::Trust;
 use sift_model::supplied::HERE;
 
+use crate::arguments::Hardware;
+
 pub type GpuProbe<'a> = &'a dyn Fn() -> Result<Gpu, Fault>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Supplies<'a> {
     pub(crate) libraries: &'a Libraries,
     pub(crate) needed: Vec<Needed>,
+    pub(crate) here: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Course<'a> {
-    Kept { route: ModelRoute, why: Option<String> },
-    Set { route: ModelRoute, why: Option<String> },
-    Supplied(Supplies<'a>),
-    Owed(Supplies<'a>),
-    Open(Supplies<'a>),
+pub(crate) struct Course<'a> {
+    pub(crate) route: ModelRoute,
+    pub(crate) supplies: Option<Supplies<'a>>,
+    pub(crate) why: Option<String>,
 }
 
-pub(crate) struct Unoffered {
-    pub(crate) route: ModelRoute,
-    pub(crate) why: String,
+struct Unoffered {
+    route: ModelRoute,
+    why: String,
 }
 
 #[derive(Default)]
 pub(crate) struct Routes<'a> {
     pub(crate) gpu: Option<Gpu>,
     pub(crate) offered: Vec<Supplies<'a>>,
-    pub(crate) unoffered: Vec<Unoffered>,
+    unoffered: Vec<Unoffered>,
     absent: Option<String>,
 }
 
@@ -56,6 +56,13 @@ impl Supplies<'_> {
         self.libraries.route
     }
 
+    pub(crate) fn named(&self) -> String {
+        if self.route() == ModelRoute::Cpu {
+            return "ONNX Runtime".to_owned();
+        }
+        format!("the libraries of {}", self.route().word())
+    }
+
     pub(crate) fn bytes(&self) -> u64 {
         self.needed.iter().map(|needed| needed.library.packed).fold(0, u64::saturating_add)
     }
@@ -70,7 +77,9 @@ impl<'a> Routes<'a> {
         let (mut offered, mut unoffered) = (Vec::new(), Vec::new());
         for libraries in tables {
             match libraries.fit(&gpu) {
-                Ok(()) => offered.push(Supplies { libraries, needed: libraries.needed(&gpu.generation) }),
+                Ok(()) => {
+                    offered.push(Supplies { libraries, needed: libraries.needed(&gpu.generation), here: false });
+                }
                 Err(misfit) => unoffered.push(Unoffered { route: libraries.route, why: misfit.to_string() }),
             }
         }
@@ -82,37 +91,31 @@ impl<'a> Routes<'a> {
         let unoffered = self.unoffered.iter().map(told);
         self.absent.iter().cloned().chain(unoffered).collect::<Vec<String>>().join("; ")
     }
-
-    fn offer(&self, route: ModelRoute) -> Option<&Supplies<'a>> {
-        self.offered.iter().find(|supplies| supplies.route() == route)
-    }
-
-    fn barred(&self, route: ModelRoute) -> String {
-        let unoffered = self.unoffered.iter().find(|unoffered| unoffered.route == route);
-        unoffered.map(|unoffered| unoffered.why.clone()).or_else(|| self.absent.clone()).unwrap_or_default()
-    }
 }
 
 impl<'a> Directions<'a> {
-    fn tables(&self) -> Vec<&'a Libraries> {
-        let mut tables: Vec<&Libraries> = self.tables.iter().filter(|libraries| libraries.system == HERE).collect();
-        tables.sort_by_key(|libraries| Reverse(libraries.speed));
-        tables
+    fn tables(&self) -> impl Iterator<Item = &'a Libraries> {
+        self.tables.iter().filter(|libraries| libraries.system == HERE)
     }
 
     pub(crate) fn routes(&self) -> &Routes<'a> {
-        self.found.get_or_init(|| match (self.probe)() {
-            Ok(gpu) => Routes::on(gpu, self.tables()),
-            Err(fault) => Routes { absent: Some(fault.to_string()), ..Routes::default() },
+        self.found.get_or_init(|| {
+            let mut tables: Vec<&Libraries> = self.tables().filter(|table| table.route != ModelRoute::Cpu).collect();
+            tables.sort_by_key(|libraries| Reverse(libraries.speed));
+            match (self.probe)() {
+                Ok(gpu) => Routes::on(gpu, tables),
+                Err(fault) => Routes { absent: Some(fault.to_string()), ..Routes::default() },
+            }
         })
     }
 
-    pub(crate) fn lying(&self, route: ModelRoute) -> Result<Option<Supplies<'a>>, Fault> {
+    fn lying(&self, route: ModelRoute) -> Result<Option<Supplies<'a>>, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), CHECK_PATIENCE);
         let runtimes = self.home.folder.join(RUNTIMES);
-        let tables = self.tables().into_iter().filter(|libraries| libraries.route == route);
-        let kinds = |libraries| Libraries::kinds(libraries).into_iter().map(|needed| Supplies { libraries, needed });
-        for supplies in tables.flat_map(kinds) {
+        let kinds = |libraries| {
+            Libraries::kinds(libraries).into_iter().map(|needed| Supplies { libraries, needed, here: true })
+        };
+        for supplies in self.tables().filter(|libraries| libraries.route == route).flat_map(kinds) {
             let wanted = RouteLibraries::new(route, &supplies.needed);
             let lies = wanted.lies(self.home.files.as_ref(), &runtimes, self.trust, deadline);
             if lies.map_err(Fault::failed)? {
@@ -122,48 +125,48 @@ impl<'a> Directions<'a> {
         Ok(None)
     }
 
-    pub(crate) fn usual(&self, accepted: &BTreeSet<String>) -> Result<Option<ModelRoute>, Fault> {
-        if self.set.is_some() {
-            return Ok(None);
-        }
-        let offered = &self.routes().offered;
-        for supplies in offered {
-            let agreed = supplies.libraries.wheels.iter().all(|wheel| accepted.contains(wheel.terms.name));
-            if agreed || self.lying(supplies.route())?.is_some() {
-                return Ok(Some(supplies.route()));
-            }
-        }
-        Ok(offered.first().map(Supplies::route))
-    }
-
-    pub(crate) fn course(&self, answer: Option<ModelRoute>) -> Result<Course<'a>, Fault> {
-        let route = answer.or(self.set);
-        let Some(route) = route.filter(|route| *route != ModelRoute::Cpu) else {
-            return Ok(self.plain(route));
+    pub(crate) fn runtime(&self) -> Result<Option<Supplies<'a>>, Fault> {
+        let lying = self.lying(ModelRoute::Cpu)?;
+        let wanted = || {
+            let libraries = self.tables().find(|libraries| libraries.route == ModelRoute::Cpu)?;
+            let needed = libraries.kinds().into_iter().next()?;
+            Some(Supplies { libraries, needed, here: false })
         };
-        if let Some(supplies) = self.lying(route)? {
-            return Ok(Course::Supplied(supplies));
-        }
-        if let Some(supplies) = self.routes().offer(route) {
-            return Ok(Course::Owed(supplies.clone()));
-        }
-        let (word, why) = (route.word(), self.routes().barred(route));
-        if self.set == Some(route) {
-            let why = format!("its libraries do not lie in this home, and sift has none to bring: {why}");
-            return Ok(Course::Kept { route, why: Some(why) });
-        }
-        Err(Fault::Refused(format!("the route `{word}` is not offered here: {why}: give another route, as cpu")))
+        Ok(lying.or_else(wanted))
     }
 
-    fn plain(&self, route: Option<ModelRoute>) -> Course<'a> {
-        match route {
-            Some(route) if self.set == Some(route) => Course::Kept { route, why: None },
-            Some(route) => Course::Set { route, why: None },
-            None => {
-                let routes = self.routes();
-                let bare = || Course::Set { route: ModelRoute::Cpu, why: Some(routes.hindrance()) };
-                routes.offered.first().map_or_else(bare, |supplies| Course::Open(supplies.clone()))
+    pub(crate) fn usual(&self) -> Hardware {
+        let on_gpu = self.set.map_or_else(|| !self.routes().offered.is_empty(), |route| route != ModelRoute::Cpu);
+        if on_gpu { Hardware::Gpu } else { Hardware::Cpu }
+    }
+
+    pub(crate) fn course(&self, device: Hardware) -> Result<Course<'a>, Fault> {
+        match device {
+            Hardware::Gpu => self.on_gpu(),
+            Hardware::Cpu => {
+                let probed = self.found.get().filter(|routes| self.set.is_none() && routes.offered.is_empty());
+                let why = probed.map(Routes::hindrance);
+                Ok(Course { route: ModelRoute::Cpu, supplies: None, why })
             }
         }
+    }
+
+    fn on_gpu(&self) -> Result<Course<'a>, Fault> {
+        let set = self.set.filter(|route| *route != ModelRoute::Cpu);
+        let lying = set.map(|route| self.lying(route)).transpose()?.flatten();
+        let offered = |route: Option<ModelRoute>| {
+            self.routes().offered.iter().find(move |supplies| route.is_none_or(|route| supplies.route() == route))
+        };
+        let found = lying.or_else(|| set.and_then(|route| offered(Some(route)).cloned()));
+        if let Some(supplies) = found.or_else(|| offered(None).cloned()) {
+            let supplies = if supplies.here { supplies } else { self.lying(supplies.route())?.unwrap_or(supplies) };
+            return Ok(Course { route: supplies.route(), supplies: Some(supplies), why: None });
+        }
+        let hindrance = self.routes().hindrance();
+        if let Some(route) = set {
+            let why = format!("its libraries do not lie in this home, and sift has none to bring: {hindrance}");
+            return Ok(Course { route, supplies: None, why: Some(why) });
+        }
+        Err(Fault::Refused(format!("no GPU of this machine runs the models: {hindrance}: give --device cpu")))
     }
 }
