@@ -72,6 +72,8 @@ impl Converter for FilingConverter {
     }
 }
 
+pub const DRAWN_AT_FIRST: u64 = 1;
+
 struct FakeState {
     kinds: BTreeMap<String, ConverterKind>,
     allotment: Allotment,
@@ -82,6 +84,7 @@ struct FakeState {
     stops: BTreeMap<String, ConvertFault>,
     turn: Option<usize>,
     tells_last: bool,
+    drawing: u64,
 }
 
 pub struct ConverterFake {
@@ -104,6 +107,15 @@ pub fn change(fake: &ConverterFake, extension: &str, version: u64) {
     if let Some(kind) = locked(&fake.kept).kinds.get_mut(extension) {
         kind.version = version;
     }
+}
+
+#[must_use]
+pub fn entered(fake: &ConverterFake) -> bool {
+    !fake.entered.closed_after(Duration::ZERO)
+}
+
+pub fn draw_as(fake: &ConverterFake, version: u64) {
+    locked(&fake.kept).drawing = version;
 }
 
 pub fn script(fake: &ConverterFake, name: &str, blocks: Vec<Piece>) {
@@ -228,6 +240,7 @@ impl ConverterFake {
             stops: BTreeMap::new(),
             turn: None,
             tells_last: false,
+            drawing: DRAWN_AT_FIRST,
         };
         Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
     }
@@ -256,11 +269,6 @@ impl ConverterFake {
     pub fn calls(&self) -> Vec<String> {
         locked(&self.kept).calls.clone()
     }
-
-    #[must_use]
-    pub fn entered(&self) -> bool {
-        !self.entered.closed_after(Duration::ZERO)
-    }
 }
 
 fn fault_of(trouble: Trouble, patience: Duration) -> ConvertFault {
@@ -281,6 +289,10 @@ fn fault_of(trouble: Trouble, patience: Duration) -> ConvertFault {
 impl Converter for ConverterFake {
     fn kind(&self, name: &str) -> Option<ConverterKind> {
         kind_of(&locked(&self.kept), name)
+    }
+
+    fn drawing(&self) -> u64 {
+        locked(&self.kept).drawing
     }
 
     fn allotment(&self) -> Allotment {

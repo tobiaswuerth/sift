@@ -11,7 +11,7 @@ use sift_proto::block::Piece;
 use sift_proto::readout::{Body, Readout};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, Segment, pages_name};
-use sift_store::records::{PageKey, PageOutcome, PageRecord};
+use sift_store::records::{PageDrawing, PageKey, PageOutcome, PageRecord};
 use sift_store::totals::PageSum;
 use sift_testkit::converter::nest;
 use sift_testkit::drawer::DrawLot;
@@ -51,11 +51,12 @@ fn lay(rig: &ReadingRig, path: &str, texts: Vec<Vec<u8>>) -> Tested {
 
 pub(crate) fn lay_parts(rig: &ReadingRig, path: &str, texts: Vec<(PageView, Vec<u8>)>) -> Tested {
     let (document, mut rows, mut records) = (row(&rig.kit, path)?, PageRows::default(), Vec::new());
-    for (PageView { page, part, .. }, packed) in texts {
+    for (PageView { page, part, area }, packed) in texts {
         let read = page_read(document.content, page, PageEnd::Whole);
+        let drawing = PageDrawing { area, ..read.drawing };
         let picture = ContentHash::of(format!("{page} {part}").as_bytes());
         let outcome = PageOutcome::Read { picture, end: PageEnd::Whole };
-        let record = PageRecord { key: PageKey { part, ..read.key }, outcome, ..read };
+        let record = PageRecord { key: PageKey { part, ..read.key }, drawing, outcome, ..read };
         rows.keep(record.clone(), &packed);
         records.push(record);
     }

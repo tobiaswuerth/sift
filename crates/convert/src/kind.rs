@@ -15,24 +15,13 @@ use crate::plain;
 use crate::powerpoint;
 use crate::role::ConverterKind;
 use crate::rtf;
+use crate::versions::{
+    EML_VERSION, EXCEL_VERSION, GZIP_VERSION, HTML_VERSION, MSG_VERSION, NOTEBOOK_VERSION, OPEN_DOCUMENT_VERSION,
+    PDF_VERSION, PICTURE_VERSION, PLAIN_VERSION, POWERPOINT_VERSION, RICH_TEXT_VERSION, SAVED_PAGE_VERSION,
+    TAR_VERSION, WORD_VERSION, ZIP_VERSION,
+};
 use crate::word;
 
-const PLAIN_VERSION: u64 = 3;
-const WORD_VERSION: u64 = 7;
-const POWERPOINT_VERSION: u64 = 6;
-const EXCEL_VERSION: u64 = 5;
-const HTML_VERSION: u64 = 9;
-const OPEN_DOCUMENT_VERSION: u64 = 11;
-const SAVED_PAGE_VERSION: u64 = 10;
-const NOTEBOOK_VERSION: u64 = 9;
-const RICH_TEXT_VERSION: u64 = 10;
-const PDF_VERSION: u64 = 11;
-const PICTURE_VERSION: u64 = 6;
-const ZIP_VERSION: u64 = 4;
-const TAR_VERSION: u64 = 4;
-const GZIP_VERSION: u64 = 4;
-const EML_VERSION: u64 = 12;
-const MSG_VERSION: u64 = 13;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];

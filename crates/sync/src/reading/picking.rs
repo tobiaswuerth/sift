@@ -11,7 +11,7 @@ use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::pages::shortest;
-use sift_store::records::{PageOutcome, ReadBy};
+use sift_store::records::{PageOutcome, PagedDocument, ReadBy};
 
 use crate::placing::{PageHolder, holders};
 
@@ -94,7 +94,7 @@ impl Picker<'_> {
         let to_plan = rows.into_iter().map(|row| {
             let mut waiting: Vec<_> = row.waiting.iter().map(|span| span.first..=span.last).collect();
             if row.refused > 0 {
-                waiting.extend(self.refused_by_another(snapshot, io, &row.content)?);
+                waiting.extend(self.refused_by_another(snapshot, io, &row)?);
                 waiting.sort_unstable_by_key(|span| *span.start());
             }
             Ok(ToPlan { content: row.content, waiting, figures: row.figures })
@@ -105,11 +105,12 @@ impl Picker<'_> {
     fn refused_elsewhere(&self, snapshot: &Snapshot, io: Io<'_>) -> Result<Vec<ToPlan>, Failure> {
         let (taken, mut refused) = (locked(&self.taken), Vec::new());
         snapshot.pages().documents(io, &mut |row| {
-            refused.extend(Some(row.content).filter(|content| row.refused > 0 && !taken.contains(content)));
+            refused.extend(Some(row).filter(|row| row.refused > 0 && !taken.contains(&row.content)));
             Ok(refused.len() < PICKED_AT_ONCE)
         })?;
-        let again = refused.into_iter().map(|content| {
-            Ok(ToPlan { content, waiting: self.refused_by_another(snapshot, io, &content)?, figures: Vec::new() })
+        let again = refused.into_iter().map(|row| {
+            let waiting = self.refused_by_another(snapshot, io, &row)?;
+            Ok(ToPlan { content: row.content, waiting, figures: Vec::new() })
         });
         again.collect()
     }
@@ -118,12 +119,13 @@ impl Picker<'_> {
         &self,
         snapshot: &Snapshot,
         io: Io<'_>,
-        content: &ContentHash,
+        row: &PagedDocument,
     ) -> Result<Vec<RangeInclusive<u32>>, Failure> {
-        let records = snapshot.pages().records(io, content)?;
+        let records = snapshot.pages().records(io, &row.content)?;
         let elsewhere = records.iter().filter(|record| {
             let by_a_model = record.by.model != ContentHash::default() && record.by.model != self.by.model;
-            by_a_model && record.key.part == 0 && matches!(record.outcome, PageOutcome::Refused { .. })
+            let of_a_page = record.key.part == 0 && !record.key.awaited_by(row);
+            by_a_model && of_a_page && matches!(record.outcome, PageOutcome::Refused { .. })
         });
         Ok(elsewhere.map(|record| record.key.page..=record.key.page).collect())
     }

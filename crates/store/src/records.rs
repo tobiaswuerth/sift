@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use sift_core::hash::ContentHash;
@@ -11,8 +11,8 @@ use crate::stack::Sortable;
 use crate::table::Rowed;
 use crate::totals::{PageSum, PageTotals};
 
-const OUTCOME_READ: u8 = 0;
-const OUTCOME_REFUSED: u8 = 1;
+const OUTCOME_READ: u8 = 2;
+const OUTCOME_REFUSED: u8 = 3;
 const PLACED_AT_FIRST: u64 = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,9 +58,16 @@ pub enum PageOutcome {
     Refused { reason: String },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageDrawing {
+    pub version: u64,
+    pub area: PageArea,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageRecord {
     pub key: PageKey,
+    pub drawing: PageDrawing,
     pub by: ReadBy,
     pub outcome: PageOutcome,
 }
@@ -68,6 +75,17 @@ pub struct PageRecord {
 pub(crate) struct KeptPage {
     pub(crate) record: PageRecord,
     pub(crate) text: Range<u64>,
+}
+
+impl PageKey {
+    #[must_use]
+    pub fn awaited_by(&self, document: &PagedDocument) -> bool {
+        if self.part > 0 {
+            return document.figures.binary_search_by_key(&PartAt::named(self), PartAt::of).is_ok();
+        }
+        let next = document.waiting.partition_point(|span| span.last < self.page);
+        document.waiting.get(next).is_some_and(|span| span.first <= self.page)
+    }
 }
 
 impl PageSpan {
@@ -85,14 +103,15 @@ impl PagedDocument {
             await_page(&mut waiting, page);
         }
         let figures = parts.into_iter().map(|page| page.view).collect();
-        let asked: BTreeSet<PartAt> = to_read.iter().map(|page| PartAt::of(&page.view)).collect();
-        let known = outcomes(kept).into_iter().filter(|(at, _)| asked.contains(at)).collect();
-        Self { waiting, figures, ..self }.told(&known)
+        let asked: BTreeMap<PartAt, PageArea> =
+            to_read.iter().map(|page| (PartAt::of(&page.view), page.view.area)).collect();
+        let tells = |record: &&PageRecord| asked.get(&PartAt::named(&record.key)) == Some(&record.drawing.area);
+        Self { waiting, figures, ..self }.told(&outcomes(kept.iter().filter(tells)))
     }
 
     #[must_use]
     pub fn advanced(self, records: &[PageRecord]) -> Self {
-        self.told(&outcomes(records))
+        self.told(&outcomes(records.iter()))
     }
 
     fn told(self, known: &Outcomes<'_>) -> Self {
@@ -147,13 +166,16 @@ impl PartAt {
     const fn of(view: &PageView) -> Self {
         Self { page: view.page, part: view.part }
     }
+
+    const fn named(key: &PageKey) -> Self {
+        Self { page: key.page, part: key.part }
+    }
 }
 
 type Outcomes<'a> = BTreeMap<PartAt, &'a PageOutcome>;
 
-fn outcomes(records: &[PageRecord]) -> Outcomes<'_> {
-    let at = |key: &PageKey| PartAt { page: key.page, part: key.part };
-    records.iter().map(|record| (at(&record.key), &record.outcome)).collect()
+fn outcomes<'a>(records: impl Iterator<Item = &'a PageRecord>) -> Outcomes<'a> {
+    records.map(|record| (PartAt::named(&record.key), &record.outcome)).collect()
 }
 
 fn left_of(span: PageSpan, known: &Outcomes<'_>) -> Vec<PageSpan> {
@@ -218,7 +240,7 @@ impl Rowed for PagedDocument {
         for PageView { page, part, area } in &self.figures {
             writer.number(u64::from(*page));
             writer.number(u64::from(*part));
-            writer.raw(&[area.left(), area.bottom(), area.right(), area.top()]);
+            write_area(writer, *area);
         }
     }
 
@@ -251,9 +273,17 @@ impl Rowed for PagedDocument {
 
 fn read_figure(reader: &mut Reader<'_>) -> Result<PageView, Damaged> {
     let (page, part) = (reader.small()?, reader.small()?);
+    let area = read_area(reader)?;
+    if page > 0 && part > 0 { Ok(PageView { page, part, area }) } else { Err(Damaged) }
+}
+
+fn write_area(writer: &mut Writer, area: PageArea) {
+    writer.raw(&[area.left(), area.bottom(), area.right(), area.top()]);
+}
+
+fn read_area(reader: &mut Reader<'_>) -> Result<PageArea, Damaged> {
     let (left, bottom, right, top) = (reader.byte()?, reader.byte()?, reader.byte()?, reader.byte()?);
-    let area = PageArea::new(left, bottom, right, top).filter(|_| page > 0 && part > 0).ok_or(Damaged)?;
-    Ok(PageView { page, part, area })
+    PageArea::new(left, bottom, right, top).ok_or(Damaged)
 }
 
 impl Sortable for KeptPage {
@@ -279,7 +309,7 @@ impl Rowed for KeptPage {
     }
 
     fn write_rest(&self, writer: &mut Writer) {
-        let PageRecord { by, outcome, .. } = &self.record;
+        let PageRecord { by, drawing, outcome, .. } = &self.record;
         writer.raw(by.model.bytes());
         writer.number(u64::from(by.longest));
         writer.byte(by.task.tag());
@@ -294,6 +324,8 @@ impl Rowed for KeptPage {
                 writer.text(reason);
             }
         }
+        writer.number(drawing.version);
+        write_area(writer, drawing.area);
         writer.number(self.text.start);
         writer.number(self.text.end);
     }
@@ -306,7 +338,8 @@ impl Rowed for KeptPage {
             OUTCOME_REFUSED => PageOutcome::Refused { reason: reader.text()?.to_owned() },
             _ => return Err(Damaged),
         };
+        let drawing = PageDrawing { version: reader.number()?, area: read_area(reader)? };
         let text = reader.number()?..reader.number()?;
-        Ok(Self { record: PageRecord { key, by, outcome }, text })
+        Ok(Self { record: PageRecord { key, drawing, by, outcome }, text })
     }
 }

@@ -80,7 +80,7 @@ impl ReadingRig {
 
     pub(crate) fn read_from(&self, source: &dyn Source) -> Tested<PagesReport> {
         let reader: Arc<dyn Promised<dyn PageReader>> = Arc::<ReaderLine>::clone(&self.line);
-        let plan = ReadingPlan { reader, drawers: drawers(&self.drawer, self.side_by_side) };
+        let plan = ReadingPlan { reader, drawers: drawers(&self.drawer, self.side_by_side, self.converter.drawing()) };
         let hear = |heard| locked(&self.heard).push(heard);
         Ok(PagesErrand { collection: &self.kit.collection, source, plan: &plan, hear: &hear }.read()?)
     }

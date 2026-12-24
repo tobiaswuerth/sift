@@ -35,6 +35,10 @@ impl Converter for Chooser {
         self.inner.allotment()
     }
 
+    fn drawing(&self) -> u64 {
+        self.inner.drawing()
+    }
+
     fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
         leave_unread(unfolding, &self.unread);
         self.inner.convert(name, sent, unfolding)

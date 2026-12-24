@@ -8,8 +8,8 @@ use sift_proto::block::Piece;
 use sift_proto::message::Sent;
 use sift_proto::readout::{Body, Readout};
 use sift_testkit::converter::{
-    ConverterFake, FileCall, FilingConverter, Trouble, allot, change, nest, read_file, read_whole, script, stop_on,
-    turn_after,
+    ConverterFake, FileCall, FilingConverter, Trouble, allot, change, entered, nest, read_file, read_whole, script,
+    stop_on, turn_after,
 };
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -24,7 +24,7 @@ fn the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals() -> Tested
     fake.release();
     fake.hold();
     fake.release();
-    assert!(!fake.entered());
+    assert!(!entered(&fake));
     change(&fake, "aa", 3);
     assert_eq!(fake.kind("x.aa").map(|kind| kind.version), Some(3));
     let blocks = read_whole(&fake, "x.aa", b"hello".to_vec()).map_err(|fault| fault.to_string())?;

@@ -7,7 +7,7 @@ use sift_sync::report::Skipped;
 use sift_sync::source::Source;
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
-use sift_testkit::converter::{ConverterFake, Trouble, change};
+use sift_testkit::converter::{ConverterFake, Trouble, change, entered};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
@@ -145,7 +145,7 @@ fn a_new_converter_version_derives_again_only_the_kind_it_changed_while_searches
     let running = Arc::clone(&kit);
     let synced = std::thread::scope(|scope| {
         let sync = scope.spawn(|| running.sync());
-        until(|| fake.entered());
+        until(|| entered(&fake));
         let answered = kit.search("granite", 4_000)?;
         assert_eq!(answered.hits.len(), 2);
         fake.release();

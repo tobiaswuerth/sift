@@ -7,7 +7,7 @@ use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
 use sift_core::page::PageView;
 use sift_proto::page::Picture;
-use sift_store::records::{PageKey, ReadBy};
+use sift_store::records::{PageDrawing, PageKey, ReadBy};
 
 use super::picking::{PageFile, PlannedFile};
 
@@ -25,6 +25,10 @@ pub(super) struct PageAt {
 impl PageAt {
     pub(super) fn key(&self) -> PageKey {
         PageKey { content: self.file.content, page: self.view.page, part: self.view.part }
+    }
+
+    pub(super) const fn drawn_as(&self, version: u64) -> PageDrawing {
+        PageDrawing { version, area: self.view.area }
     }
 
     pub(super) const fn read_by(&self, by: ReadBy) -> ReadBy {

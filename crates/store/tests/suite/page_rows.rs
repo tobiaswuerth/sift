@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use sift_core::hash::ContentHash;
 use sift_core::page::{PageArea, PageEnd, PageToRead, PageView, ReadingCause};
-use sift_store::records::{PageKey, PageOutcome, PageRecord, PageSpan, PagedDocument};
+use sift_store::records::{PageDrawing, PageKey, PageOutcome, PageRecord, PageSpan, PagedDocument};
 use sift_store::totals::{PageSum, PageTotals};
 use sift_testkit::pages::page_read;
 use sift_testkit::seeded::Seeded;
@@ -132,6 +132,33 @@ fn figures_wait_are_read_and_counted_like_pages_and_a_whole_page_says_nothing_of
     assert_eq!(further.figures, [figure(2, 1).view]);
     let whole = further.advanced(&[first.to_vec(), vec![at(read(2, PageEnd::AtBound), 1)]].concat());
     assert_eq!((whole.figures.len(), whole.to_place(), whole.totals().waiting.pages), (0, 3, 0));
+    Ok(())
+}
+
+#[test]
+fn what_was_read_of_another_place_on_a_page_tells_nothing_of_a_figure() -> Tested {
+    let (low, high) = (PageArea::new(8, 8, 64, 32).ok_or("low")?, PageArea::new(8, 40, 64, 64).ok_or("high")?);
+    let figure =
+        |part, area| PageToRead { view: PageView { page: 2, part, area }, cause: ReadingCause::Figure, above: 0 };
+    let kept = |part, area| {
+        let whole = read(2, PageEnd::Whole);
+        PageRecord { key: PageKey { part, ..whole.key }, drawing: PageDrawing { area, ..whole.drawing }, ..whole }
+    };
+    let noted = document().awaiting(&[figure(1, high), figure(2, low)], &[kept(1, low), kept(2, low)]);
+    assert_eq!((noted.figures.as_slice(), noted.read), ([figure(1, high).view].as_slice(), 1));
+    Ok(())
+}
+
+#[test]
+fn a_document_awaits_the_pages_and_the_figures_that_are_left() -> Tested {
+    let area = PageArea::new(1, 2, 30, 40).ok_or("an area")?;
+    let figures = [(2, 1), (4, 3)].map(|(page, part)| PageView { page, part, area }).to_vec();
+    let waiting = vec![span(2, 4, ReadingCause::Unseen), span(9, 9, ReadingCause::Unseen)];
+    let noted = PagedDocument { waiting, figures, ..document() };
+    let awaited = |part: u32| -> Vec<u32> {
+        (1..=10).filter(|page| PageKey { content: content(1), page: *page, part }.awaited_by(&noted)).collect()
+    };
+    assert_eq!([awaited(0), awaited(1), awaited(2), awaited(3)], [vec![2, 3, 4, 9], vec![2], vec![], vec![4]]);
     Ok(())
 }
 

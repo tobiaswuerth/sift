@@ -90,6 +90,7 @@ crate::plan mod
 crate::plan::Drawers struct
 crate::plan::Drawers.count field usize
 crate::plan::Drawers.open field Arc < OpenDrawer >
+crate::plan::Drawers.version field u64
 crate::plan::OpenDrawer type = dyn Fn () -> Result < Box < dyn PageDrawer > , ConvertFault > + Send + Sync
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >

@@ -19,6 +19,7 @@ use sift_testkit::memory::Memory;
 use sift_testkit::pages::{PageRows, page_read, put_pages, unopened};
 use sift_testkit::seeded::Seeded;
 
+use crate::forged_rows::waiting;
 use crate::hostile::{damaged, hostile, mutated};
 use crate::layering::{Tested, content};
 
@@ -62,12 +63,12 @@ impl Tray {
     }
 }
 
-fn broken() -> Failure {
+pub(crate) fn broken() -> Failure {
     Failure::Damaged(Path::new(FOLDER).join(pages_name(1)))
 }
 
 #[derive(Clone, Default)]
-struct Forged {
+pub(crate) struct Forged {
     documents: Vec<u8>,
     document_blocks: Vec<u8>,
     pages: Vec<u8>,
@@ -97,7 +98,7 @@ impl Forged {
         packed(&TAGS.iter().zip(held).map(|(tag, bytes)| Tagged { tag, bytes }).collect::<Vec<Tagged<'_>>>()).bytes
     }
 
-    fn document(rest: impl FnOnce(&mut Writer)) -> Self {
+    pub(crate) fn document(rest: impl FnOnce(&mut Writer)) -> Self {
         let documents = written(|writer| {
             writer.raw(content(1).bytes());
             rest(writer);
@@ -124,7 +125,7 @@ fn head(number: u64, length: u64) -> Vec<u8> {
     })
 }
 
-fn document_of(forged: &Forged) -> Result<Option<PagedDocument>, Failure> {
+pub(crate) fn document_of(forged: &Forged) -> Result<Option<PagedDocument>, Failure> {
     let tray = Tray::new();
     tray.opened(&forged.bytes())?.document(tray.io(), &content(1))
 }
@@ -134,69 +135,11 @@ fn records_of(forged: &Forged) -> Result<Vec<PageRecord>, Failure> {
     tray.opened(&forged.bytes())?.records(tray.io(), &content(1))
 }
 
-fn waiting(spans: &[[u64; 3]]) -> Forged {
-    noted(spans, &[])
+fn page(longest: u64, tags: [u8; 3]) -> Forged {
+    drawn_page(longest, tags, [0, 0, 64, 64])
 }
 
-fn noted(spans: &[[u64; 3]], figures: &[[u64; 6]]) -> Forged {
-    Forged::document(|writer| {
-        (0..8).for_each(|_| writer.number(0));
-        writer.text("");
-        writer.number(wide(spans.len()));
-        for [first, last, cause] in spans {
-            writer.number(*first);
-            writer.number(*last);
-            writer.byte(u8::try_from(*cause).unwrap_or(u8::MAX));
-        }
-        writer.number(wide(figures.len()));
-        for [page, part, edges @ ..] in figures {
-            writer.number(*page);
-            writer.number(*part);
-            writer.raw(&edges.map(|edge| u8::try_from(edge).unwrap_or(u8::MAX)));
-        }
-    })
-}
-
-#[test]
-fn figures_that_wait_ascend_and_name_a_page_a_part_and_an_area_or_are_damaged() -> Tested {
-    let sound = [[1, 1, 0, 0, 9, 9], [1, 2, 0, 0, 128, 128], [2, 1, 5, 5, 6, 6]];
-    let whole = document_of(&noted(&[[1, 3, 0]], &sound))?.ok_or("a row")?;
-    assert_eq!(whole.figures.iter().map(|view| [view.page, view.part]).collect::<Vec<_>>(), [[1, 1], [1, 2], [2, 1]]);
-    let forged = [
-        &[[0, 1, 0, 0, 9, 9]][..],
-        &[[1, 0, 0, 0, 9, 9]],
-        &[[1, 1, 9, 0, 9, 9]],
-        &[[1, 1, 0, 0, 9, 129]],
-        &[[1, 2, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
-        &[[2, 1, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
-        &[[1, 1, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
-        &[[u64::from(u32::MAX) + 1, 1, 0, 0, 9, 9]],
-    ];
-    for figures in forged {
-        assert_eq!(document_of(&noted(&[], figures)), Err(broken()), "{figures:?}");
-    }
-    Ok(())
-}
-
-#[test]
-fn spans_of_waiting_pages_ascend_name_a_page_and_a_known_cause_or_are_damaged() -> Tested {
-    let whole = document_of(&waiting(&[[1, 3, 0], [4, 4, 1]]))?.ok_or("a row")?;
-    assert_eq!(whole.waiting.iter().map(|span| [span.first, span.last]).collect::<Vec<[u32; 2]>>(), [[1, 3], [4, 4]]);
-    let forged = [
-        &[[0, 3, 0]][..],
-        &[[3, 2, 0]],
-        &[[1, 3, 0], [3, 4, 0]],
-        &[[5, 6, 0], [1, 2, 0]],
-        &[[1, 1, 9]],
-        &[[1, u64::from(u32::MAX) + 1, 0]],
-    ];
-    for spans in forged {
-        assert_eq!(document_of(&waiting(spans)), Err(broken()), "{spans:?}");
-    }
-    Ok(())
-}
-
-fn page(longest: u64, [task, outcome, end]: [u8; 3]) -> Forged {
+fn drawn_page(longest: u64, [task, outcome, end]: [u8; 3], area: [u8; 4]) -> Forged {
     Forged::page(|writer| {
         writer.raw(ContentHash::of(b"model").bytes());
         writer.number(longest);
@@ -204,20 +147,28 @@ fn page(longest: u64, [task, outcome, end]: [u8; 3]) -> Forged {
         writer.byte(outcome);
         writer.raw(ContentHash::of(b"picture").bytes());
         writer.byte(end);
+        writer.number(1);
+        writer.raw(&area);
         writer.number(0);
         writer.number(4);
     })
 }
 
 #[test]
-fn a_page_read_by_an_unknown_task_to_an_unknown_end_or_at_an_impossible_length_is_damaged() -> Tested {
-    let read = records_of(&page(1540, [0, 0, 0]))?;
+fn a_page_read_by_an_unknown_task_to_an_unknown_end_at_an_impossible_length_or_place_is_damaged() -> Tested {
+    let read = records_of(&page(1540, [0, 2, 0]))?;
     assert_eq!(
         read.iter().map(|record| (record.key.page, record.by.longest)).collect::<Vec<(u32, u16)>>(),
         [(1, 1540)]
     );
-    let lies =
-        [page(u64::from(u16::MAX) + 1, [0, 0, 0]), page(1540, [9, 0, 0]), page(1540, [0, 9, 0]), page(1540, [0, 0, 9])];
+    let lies = [
+        page(u64::from(u16::MAX) + 1, [0, 2, 0]),
+        page(1540, [9, 2, 0]),
+        page(1540, [0, 9, 0]),
+        page(1540, [0, 0, 0]),
+        page(1540, [0, 2, 9]),
+        drawn_page(1540, [0, 2, 0], [9, 0, 8, 64]),
+    ];
     for (number, forged) in (0..).zip(&lies) {
         assert_eq!(records_of(forged), Err(broken()), "{number}");
     }
@@ -235,7 +186,7 @@ fn shown_at(shown: &[u8], block: u64) -> Forged {
         writer.number(0);
         writer.number(wide(pictures.len()));
     });
-    Forged { pictures, picture_blocks, ..page(1540, [0, 0, 1]) }
+    Forged { pictures, picture_blocks, ..page(1540, [0, 2, 1]) }
 }
 
 #[test]

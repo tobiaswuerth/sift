@@ -105,7 +105,7 @@ impl DrawerFake {
 }
 
 #[must_use]
-pub fn drawers(fake: &Arc<DrawerFake>, count: usize) -> Drawers {
+pub fn drawers(fake: &Arc<DrawerFake>, count: usize, version: u64) -> Drawers {
     let held = Arc::clone(fake);
     let open: Arc<OpenDrawer> = Arc::new(move || {
         let mut room = locked(&held.room);
@@ -118,7 +118,7 @@ pub fn drawers(fake: &Arc<DrawerFake>, count: usize) -> Drawers {
             Box::new(OneDrawer { fake: Arc::clone(&held), ended: AtomicBool::new(false) });
         Ok(drawer)
     });
-    Drawers { open, count }
+    Drawers { open, count, version }
 }
 
 fn drawn(view: &PageView, side: u32, first: u8) -> DrawnPage {

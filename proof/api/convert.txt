@@ -8,6 +8,7 @@ crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Allotment , Converter , ConverterKind , PageDrawer , TurnEnd }
 crate use crate :: tour :: Tour
 crate use crate :: unfolding :: { MOST_LEFT_OUT , Unfolding , finish }
+crate use crate :: versions :: DRAWING_VERSION
 crate use crate :: weaving :: { FigureRead , FileRead , PageRead , woven }
 crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
 crate use crate :: { kind :: kind , serve :: DrawAsked , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
@@ -43,6 +44,7 @@ crate::role::Converter trait : Send + Sync
 crate::role::Converter::allotment fn allotment (& self) -> Allotment
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
 crate::role::Converter::convert fn convert (& self , name : & str , sent : & Sent , unfolding : & mut Unfolding) -> Result < TurnEnd , ConvertFault >
+crate::role::Converter::drawing fn drawing (& self) -> u64
 crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
 crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
@@ -78,6 +80,7 @@ crate::unfolding::Unfolding::pauses fn pauses (& mut self) -> bool
 crate::unfolding::Unfolding::stopped fn stopped (& self , fault : ConvertFault) -> ConvertFault
 crate::unfolding::Unfolding::terms const fn terms (& self) -> & ReadTerms
 crate::unfolding::finish fn finish (unfolding : & mut Unfolding , readouts : Vec < Readout >) -> Result < () , ConvertFault >
+crate::versions::DRAWING_VERSION const u64
 crate::weaving::FigureRead struct
 crate::weaving::FigureRead.above field u32
 crate::weaving::FigureRead.end field PageEnd

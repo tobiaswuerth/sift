@@ -80,7 +80,7 @@ impl PagesErrand<'_> {
             bench: &bench,
             loan: &loan,
             reader,
-            keeping: Keeping::new(collection, by, told),
+            keeping: Keeping::new(collection, by, self.plan.drawers.version, told),
             hear: self.hear,
             at_reader: Vec::new(),
             heard: collection.clock().now(),

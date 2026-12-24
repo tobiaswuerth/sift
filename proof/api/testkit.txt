@@ -24,11 +24,11 @@ crate::converter use sift_proto :: readout :: { Body , Readout }
 crate::converter::ConverterFake struct
 crate::converter::ConverterFake::behaving fn behaving (& self , trouble : Trouble)
 crate::converter::ConverterFake::calls fn calls (& self) -> Vec < String >
-crate::converter::ConverterFake::entered fn entered (& self) -> bool
 crate::converter::ConverterFake::hold fn hold (& self)
 crate::converter::ConverterFake::new fn new () -> Self
 crate::converter::ConverterFake::release fn release (& self)
 crate::converter::ConverterFake::supporting fn supporting (& self , extension : & str , name : & str , version : u64)
+crate::converter::DRAWN_AT_FIRST const u64
 crate::converter::FileCall struct
 crate::converter::FileCall.name field String
 crate::converter::FileCall.path field PathBuf
@@ -39,6 +39,8 @@ crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake 
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Missing, Garbage, Gigabyte, EndsOnce, Overtaken (usize)}
 crate::converter::allot fn allot (fake : & ConverterFake , allotment : Allotment)
 crate::converter::change fn change (fake : & ConverterFake , extension : & str , version : u64)
+crate::converter::draw_as fn draw_as (fake : & ConverterFake , version : u64)
+crate::converter::entered fn entered (fake : & ConverterFake) -> bool
 crate::converter::nest fn nest (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::pass fn pass (fake : & ConverterFake , path : & str)
 crate::converter::read_file fn read_file (converter : & dyn Converter , name : & str , file : & Path , size : u64) -> Result < Vec < Readout > , ConvertFault >
@@ -73,7 +75,7 @@ crate::drawer::WindowCall.longest field u16
 crate::drawer::WindowCall.name field String
 crate::drawer::WindowCall.pages field Vec < u32 >
 crate::drawer::WindowCall.path field Option < String >
-crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize) -> Drawers
+crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize , version : u64) -> Drawers
 crate::drawer::late const fn late () -> ConvertFault
 crate::encoder mod
 crate::encoder::Fake struct

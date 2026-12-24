@@ -103,15 +103,17 @@ pub(crate) fn read_texts(
     io: Io<'_>,
     content: &ContentHash,
     to_read: &[PageToRead],
+    drawn: u64,
 ) -> Result<ReadTexts, Failure> {
     let (mut texts, mut room) = (ReadTexts::default(), MOST_PLACED);
     let mut shown = BTreeSet::new();
     let mut asked = to_read.iter().peekable();
-    for PageRecord { key, outcome, .. } in snapshot.pages().records(io, content)? {
+    for PageRecord { key, drawing, outcome, .. } in snapshot.pages().records(io, content)? {
         while asked.next_if(|page| (page.view.page, page.view.part) < (key.page, key.part)).is_some() {}
         let page = asked.next_if(|page| (page.view.page, page.view.part) == (key.page, key.part));
+        let page = page.filter(|page| page.view.area == drawing.area);
         let (Some(page), PageOutcome::Read { end, picture }) = (page, outcome) else { continue };
-        texts.placed = texts.placed.saturating_add(1);
+        texts.placed = texts.placed.saturating_add(u64::from(drawing.version == drawn));
         if page.view.part > 0 && !shown.insert(picture) {
             continue;
         }
