@@ -208,7 +208,7 @@ fn a_request_in_flight_when_the_door_closes_is_answered_in_full() -> Tested {
     stream.write_all(sent.as_bytes())?;
     assert!(!entered.closed_after(PATIENCE), "the handler was not reached");
     let closing = std::thread::spawn(move || host.close());
-    until(|| matches!(TcpStream::connect(&address), Err(error) if error.kind() == io::ErrorKind::ConnectionRefused));
+    until(|| TcpListener::bind(&address).is_ok());
     released.release();
     let closed = closing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
     closed?;

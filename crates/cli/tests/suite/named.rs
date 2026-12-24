@@ -3,14 +3,15 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json as expected};
 use sift_cli::named::{Offering, Packages, Parcel, Whereabouts, hauled};
 use sift_core::time::Clock;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_fetch::progress::Silent;
-use sift_fetch::transport::{Arrival, Download, Transport, Unreached};
+use sift_fetch::progress::{Arrived, Headway, Onlooker, Silent};
+use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
 use sift_model::offered::Provided;
@@ -21,6 +22,7 @@ use sift_testkit::depot::Depot;
 use sift_testkit::tiny::{TinyModel, packaged};
 use tempfile::TempDir;
 
+use crate::mending::turned;
 use crate::rig::{Tested, at, json, refused, sandbox, sift};
 
 pub(crate) const OFFERED_NAME: &str = "tiny-offered";
@@ -39,6 +41,7 @@ impl Transport for Counterfeit {
 }
 
 pub(crate) struct Counter {
+    made: Arc<TempDir>,
     folder: TempDir,
     pub(crate) home: Home,
     built: PathBuf,
@@ -52,13 +55,22 @@ impl Counter {
     }
 
     pub(crate) fn holding(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn Error>> {
+        let made = tempfile::tempdir()?;
+        let built = packaged(made.path(), model)?;
+        let depot = Depot::stocked(&built, OFFERED_NAME, kind)?;
+        Self::over(Arc::new(made), built, Arc::new(depot))
+    }
+
+    pub(crate) fn elsewhere(&self) -> Result<Self, Box<dyn Error>> {
+        Self::over(Arc::clone(&self.made), self.built.clone(), Arc::clone(&self.depot))
+    }
+
+    fn over(made: Arc<TempDir>, built: PathBuf, depot: Arc<Depot>) -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
-        let built = packaged(&folder.path().join("built"), model)?;
-        let depot = Arc::new(Depot::stocked(&built, OFFERED_NAME, kind)?);
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let files = Arc::new(Disk::from(Arc::clone(&clock)));
         let home = Home::new(&folder.path().join("home"), files, clock);
-        Ok(Self { folder, home, built, depot, dials: Cell::new(0) })
+        Ok(Self { made, folder, home, built, depot, dials: Cell::new(0) })
     }
 
     pub(crate) fn dialled(&self, serving: Serving) -> Box<dyn Transport> {
@@ -75,7 +87,7 @@ impl Counter {
         let dial = || Ok(self.dialled(Depot::ask));
         let mut offering = Offering { entries: self.entries(), libraries: &[], dial: &dial, onlooker: &mut Silent };
         let mut haul = hauled(&self.home, &[], &[entry], &mut offering);
-        haul.remove(entry.name).unwrap_or_else(|| Ok(PathBuf::new()))
+        haul.remove(entry.name).map_or_else(|| Ok(PathBuf::new()), |delivery| delivery.placed)
     }
 
     fn sought<'a>(&'a self, entries: &'a [Provided], written: &Path, kind: Purpose) -> Result<Whereabouts<'a>, Fault> {
@@ -179,8 +191,42 @@ fn a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave() -> Tested {
     let said = "no trusted root is known here: give this machine trusted certificates, or copy the folder from the \
                 sift home of a machine that has it to the same place here";
     let entry = counter.depot.entry();
-    let fault = hauled(&counter.home, &[], &[entry], &mut offering).remove(entry.name).ok_or("an outcome")?;
-    assert_eq!(fault.map_err(|fault| fault.to_string()), Err(said.to_owned()));
+    let failed = hauled(&counter.home, &[], &[entry], &mut offering).remove(entry.name).ok_or("an outcome")?;
+    assert_eq!((failed.placed.map_err(|fault| fault.to_string()), failed.took), (Err(said.to_owned()), None));
+    Ok(())
+}
+
+struct Dawdling {
+    clock: Arc<Still>,
+    heard: Vec<Headway>,
+}
+
+impl Onlooker for Dawdling {
+    fn tell(&mut self, step: &Arrived<'_>) {
+        self.clock.advance(Duration::from_secs(1));
+        self.heard.push(step.headway);
+    }
+}
+
+#[test]
+fn a_delivery_says_how_long_it_took_whether_it_came_or_failed() -> Tested {
+    let (served, refused): (Serving, Serving) = (Depot::ask, |_, _| Ok(turned(Served::Refused(404))));
+    for (serving, ended) in [(served, Headway::Whole), (refused, Headway::Stopped)] {
+        let (mut counter, clock) = (Counter::stocked()?, Arc::new(Still::default()));
+        counter.home.clock = Arc::<Still>::clone(&clock);
+        let dial = || {
+            clock.advance(Duration::from_secs(3));
+            Ok(counter.dialled(serving))
+        };
+        let mut onlooker = Dawdling { clock: Arc::clone(&clock), heard: Vec::new() };
+        let mut offering =
+            Offering { entries: counter.entries(), libraries: &[], dial: &dial, onlooker: &mut onlooker };
+        let entry = counter.depot.entry();
+        let delivery = hauled(&counter.home, &[], &[entry], &mut offering).remove(entry.name).ok_or("an outcome")?;
+        assert_eq!((delivery.placed.is_ok(), onlooker.heard.pop()), (ended == Headway::Whole, Some(ended)));
+        let arriving = u64::try_from(onlooker.heard.len())?;
+        assert_eq!(delivery.took, Some(Duration::from_secs(arriving.saturating_add(3))));
+    }
     Ok(())
 }
 

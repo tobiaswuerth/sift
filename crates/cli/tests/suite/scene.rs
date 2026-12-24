@@ -32,6 +32,7 @@ use crate::wheels::{TABLES, served};
 
 pub(crate) const NO_GPU: &str = "no NVIDIA GPU answers here: nvidia-smi lists none";
 const AMPLE: u64 = 500_000_000_000;
+pub(crate) const BRIEF: Duration = Duration::from_millis(5);
 
 pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
 
@@ -116,23 +117,31 @@ fn shown(scene: &Scene, bytes: &[u8]) -> String {
     })
 }
 
+fn staged(counter: Counter) -> Result<Scene, Box<dyn std::error::Error>> {
+    Ok(Scene {
+        counter,
+        folder: tempfile::tempdir()?,
+        serving: served,
+        gpu: Err(Fault::Failed(NO_GPU.to_owned())),
+        loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
+        invoked: "sift",
+        noted: Ok(None),
+        named: None,
+        free: AMPLE,
+    })
+}
+
 impl Scene {
     pub(crate) fn begin() -> Result<Self, Box<dyn std::error::Error>> {
         Self::offering(TinyModel::Qwen3, Purpose::Embedding)
     }
 
     pub(crate) fn offering(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {
-            counter: Counter::holding(model, kind)?,
-            folder: tempfile::tempdir()?,
-            serving: served,
-            gpu: Err(Fault::Failed(NO_GPU.to_owned())),
-            loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
-            invoked: "sift",
-            noted: Ok(None),
-            named: None,
-            free: AMPLE,
-        })
+        staged(Counter::holding(model, kind)?)
+    }
+
+    pub(crate) fn elsewhere(&self) -> Result<Self, Box<dyn std::error::Error>> {
+        staged(self.counter.elsewhere()?)
     }
 
     pub(crate) fn place(&self, name: &str) -> PathBuf {
@@ -154,6 +163,7 @@ impl Scene {
             attended: answers.is_some(),
             screen: Screen::Lines,
             invoked: self.invoked,
+            watched_every: BRIEF,
         };
         let asking = &mut |call: &Call| {
             if let Call::Load(patience) = call {
@@ -166,8 +176,9 @@ impl Scene {
     }
 
     pub(crate) fn led(&self, held: Console<'_>, flags: &SetupArguments, asking: Asking<'_>) -> Result<bool, Fault> {
-        let Console { input, said, told, attended, screen, invoked } = held;
-        let mut console = Console { input: &mut *input, said: &mut *said, told: &mut *told, attended, screen, invoked };
+        let Console { input, said, told, attended, screen, invoked, watched_every } = held;
+        let (input, said, told) = (&mut *input, &mut *said, &mut *told);
+        let mut console = Console { input, said, told, attended, screen, invoked, watched_every };
         console.open()?;
         let housing = &|folder: &Path| self.housed(folder);
         let usual = self.counter.home.folder.clone();

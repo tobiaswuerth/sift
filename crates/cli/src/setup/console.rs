@@ -1,5 +1,6 @@
 use std::fmt::Display;
 use std::io::{BufRead, Read, Write};
+use std::time::Duration;
 
 use sift_core::num::wide;
 use sift_engine::fault::Fault;
@@ -23,6 +24,7 @@ pub struct Console<'a> {
     pub attended: bool,
     pub screen: Screen,
     pub invoked: &'a str,
+    pub watched_every: Duration,
 }
 
 pub(crate) fn unwritten(error: impl Display) -> Fault {

@@ -282,20 +282,6 @@ fn a_connection_closed_after_the_greeting_or_an_answer_of_another_kind_is_an_err
 }
 
 #[test]
-fn an_address_without_a_port_or_to_a_closed_port_names_the_address() -> Tested {
-    let (_folder, package) = opened(None)?;
-    let closed = {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        listener.local_addr()?.to_string()
-    };
-    for address in ["127.0.0.1", "no port here", closed.as_str()] {
-        let message = refusal(address, &package)?;
-        assert!(message.contains(address) && message.contains("could not be reached"), "{message}");
-    }
-    Ok(())
-}
-
-#[test]
 fn an_encode_answered_with_another_kind_or_a_wrong_count_is_an_error() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {

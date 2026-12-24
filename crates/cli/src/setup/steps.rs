@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use sift_core::time::millis;
 use sift_engine::changes;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, NOTE};
@@ -107,15 +108,16 @@ impl<'a, 'b> Walk<'a, 'b> {
     }
 
     fn supply(&mut self, supplies: &Supplies<'_>) -> Result<bool, Fault> {
-        let kept = Hauled { state: SetupState::Kept, folder: None, why: None };
-        let Hauled { state, folder, mut why } =
+        let kept = Hauled { state: SetupState::Kept, folder: None, took: None, why: None };
+        let Hauled { state, folder, took, mut why } =
             if supplies.here { kept } else { self.conclusion.hauled(&supplies.named(), &mut self.haul) };
         if let Some(folder) = folder {
             let left = tidy(self.around.home, supplies.route(), &folder, self.around.offering.libraries).err();
             why = left.map(|fault| format!("an older folder of libraries could not be erased: {fault}"));
         }
         let (route, bytes, disk) = (supplies.route().word(), supplies.bytes(), supplies.disk());
-        self.around.console.tell(&SetupStep::Libraries { route, bytes, disk, state, why: why.as_deref() })?;
+        let (elapsed_ms, why) = (took.map(millis), why.as_deref());
+        self.around.console.tell(&SetupStep::Libraries { route, bytes, disk, state, elapsed_ms, why })?;
         Ok(state != SetupState::Failed)
     }
 
@@ -178,10 +180,11 @@ impl<'a, 'b> Walk<'a, 'b> {
     }
 
     fn bring(&mut self, entry: &'a Provided) -> Result<bool, Fault> {
-        let Hauled { state, why, .. } = self.conclusion.hauled(entry.name, &mut self.haul);
+        let Hauled { state, took, why, .. } = self.conclusion.hauled(entry.name, &mut self.haul);
         let (package, publisher, page) = (entry.name, entry.publisher(), entry.page());
-        let (bytes, why) = (entry.length(), why.as_deref());
-        self.around.console.tell(&SetupStep::Download { package, publisher, page: &page, bytes, state, why })?;
+        let (bytes, elapsed_ms, why) = (entry.length(), took.map(millis), why.as_deref());
+        let step = SetupStep::Download { package, publisher, page: &page, bytes, state, elapsed_ms, why };
+        self.around.console.tell(&step)?;
         Ok(state != SetupState::Failed)
     }
 

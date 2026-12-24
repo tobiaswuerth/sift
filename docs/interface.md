@@ -188,21 +188,25 @@ sift setup --check                    # the plan, with nothing changed and nothi
 
 ```json
 {"step":"home","folder":"/srv/sift4","state":"kept"}
-{"step":"libraries","route":"cpu","bytes":7527448,"disk":22057854,"state":"brought"}
-{"step":"libraries","route":"rtx","bytes":104685415,"disk":264033328,"state":"brought"}
+{"step":"libraries","route":"cpu","bytes":7527448,"disk":22057854,"state":"brought","elapsed_ms":2100}
+{"step":"libraries","route":"rtx","bytes":104685415,"disk":264033328,"state":"brought","elapsed_ms":7400}
 {"step":"route","route":"rtx","state":"set"}
-{"step":"download","package":"voyage-4-nano","publisher":"...","page":"https://...","bytes":2098000000,"state":"brought"}
+{"step":"download","package":"voyage-4-nano","publisher":"...","page":"https://...","bytes":2098000000,
+ "state":"brought","elapsed_ms":54000}
 {"step":"model","package":"voyage-4-nano","state":"set"}
 {"step":"download","package":"multilingual-reranker-base","publisher":"...","page":"https://...","bytes":1903000000,
- "state":"failed","why":"the server answered 503 for `package.json`"}
+ "state":"failed","elapsed_ms":61000,"why":"the server answered 503 for `package.json`"}
 {"step":"ranker","package":null,"state":"kept"}
-{"step":"start","package":"voyage-4-nano","device":"rtx","state":"done"}
+{"step":"start","package":"voyage-4-nano","device":"rtx","state":"done","elapsed_ms":19000}
 {"step":"ready","ready":false,"missing":["multilingual-reranker-base"],"next":"sift setup"}
 ```
 
 Setup gets a machine ready and is the one command that downloads. It settles two things, where sift keeps its data
 and what runs the models, then brings what is missing, starts the models once and says what to do next. It names no
 folder to search and starts no sync: `sift add` and `sift sync` do.
+
+`elapsed_ms` is on the line of what was brought or started. The downloads run side by side and share one beginning, so
+the largest of theirs is the time for all of them; the models are loaded by one call, whose time each `start` tells.
 
 | Part | What it does |
 |---|---|

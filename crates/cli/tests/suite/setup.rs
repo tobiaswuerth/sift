@@ -104,6 +104,10 @@ fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
     sift(&kit.home, &["model", &model])?;
     fs::write(kit.home.join("sift.toml"), format!("{}\n[ranker]\npackage = \"none\"\n", settings(&kit.home)?))?;
     let output = sift(&kit.home, &["setup", "--device", "cpu"])?;
+    let mut said = lines(&output)?;
+    let start = said.iter_mut().find(|line| at(line, "/step") == json!("start")).and_then(Value::as_object_mut);
+    let took = start.and_then(|start| start.remove("elapsed_ms")).ok_or("the time of the start")?;
+    assert!(took.is_u64(), "{took}");
     let next = format!("sift --home \"{}\" sync", text(&kit.home));
     let told = [
         json!({"step": "home", "folder": text(&kit.home), "state": "kept"}),
@@ -113,7 +117,7 @@ fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
         json!({"step": "start", "package": model, "device": "cpu", "state": "done"}),
         json!({"step": "ready", "ready": true, "missing": [], "next": next}),
     ];
-    assert_eq!((lines(&output)?, output.status.code()), (told.to_vec(), Some(0)));
+    assert_eq!((said, output.status.code()), (told.to_vec(), Some(0)));
     Ok(())
 }
 

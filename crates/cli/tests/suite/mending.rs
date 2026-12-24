@@ -66,7 +66,7 @@ fn served(body: impl Read + Send + 'static) -> Arrival {
     Arrival { answered: Served::Whole, body: Box::new(body) }
 }
 
-fn turned(answered: Served) -> Arrival {
+pub(crate) fn turned(answered: Served) -> Arrival {
     Arrival { answered, body: Box::new(io::empty()) }
 }
 
@@ -92,6 +92,7 @@ fn a_download_that_fails_is_told_with_its_reason_and_the_next_call_brings_it() -
         let seen = scene.run(&defaults(), None);
         assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), kept()), "{reason}");
         let failed = at_step(&seen.told, "download")?;
+        assert_eq!(at(&failed, "/elapsed_ms"), json!(0), "{reason}");
         assert_eq!(at(&failed, "/state"), json!("failed"));
         assert!(at(&failed, "/why").as_str().is_some_and(|why| why.contains(reason)), "{reason}: {failed}");
         assert_eq!(at(&last(&seen.told)?, "/missing"), json!([OFFERED_NAME]), "{reason}");

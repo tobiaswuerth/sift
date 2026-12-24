@@ -23,8 +23,9 @@ pub(crate) fn seeded() -> Tried<Seeded> {
 
 impl Seeded {
     pub(crate) fn write_part(&self, number: usize, bytes: &[u8]) -> Tried<()> {
-        let name = format!("{}.part{number}", self.target.name);
-        Ok(self.stock.files.write(&self.stock.stage().join(name), bytes)?)
+        let place = self.stock.stage().join(format!("{}.part{number}", self.target.name));
+        std::fs::create_dir_all(place.parent().ok_or("a part without a folder")?)?;
+        Ok(std::fs::write(place, bytes)?)
     }
 
     pub(crate) fn target_asks(&self) -> Tried<Vec<String>> {

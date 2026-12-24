@@ -15,6 +15,7 @@ use sift_testkit::wire::{Canned, Fixed, Route};
 use crate::rig::{Given, Hosted, Tested, far, granted};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
+const BRIEF: Duration = Duration::from_millis(200);
 
 pub(crate) fn remote(address: &str, token: &str) -> Remote {
     Remote { address: address.to_owned(), token: Secret::new(token), collection: "docs".to_owned(), certificate: None }
@@ -208,11 +209,11 @@ const fn kind(fault: &Fault) -> &'static str {
 #[test]
 fn a_remote_nobody_listens_at_is_unreachable_and_one_that_stays_silent_is_given_up_on() -> Tested {
     let address = "127.0.0.1:1";
-    let nobody = blamed(address, &searching(), PATIENCE)?;
+    let nobody = blamed(address, &searching(), BRIEF)?;
     assert_eq!(kind(&nobody), "unreachable");
     assert!(nobody.to_string().starts_with(&format!("{address} could not be reached: ")), "{nobody}");
     let silent = Canned::start(Vec::new(), Duration::from_secs(30))?;
-    let gave_up = blamed(&silent.address, &Call::Status, Duration::from_millis(200))?;
+    let gave_up = blamed(&silent.address, &Call::Status, BRIEF)?;
     assert_eq!(kind(&gave_up), "failed");
     assert!(gave_up.to_string().starts_with(&format!("{} did not answer within 200 ms", silent.address)), "{gave_up}");
     let nowhere = blamed("not an address", &Call::Status, PATIENCE)?;

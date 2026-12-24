@@ -18,6 +18,7 @@ use tokio::net::TcpSocket;
 use crate::rig::{Engines, Hosted, MARK, Rig, Tested, caller, door_of, door_text};
 
 const HELD_OPEN: Duration = Duration::from_secs(30);
+const A_MOMENT: Duration = Duration::from_millis(500);
 
 fn names(reply: Reply) -> Vec<String> {
     let Reply::Collections(listed) = reply else { return Vec::new() };
@@ -47,7 +48,8 @@ fn assert_replaced(address: &str, told: &str) -> Tested {
     let dead = door_text(address, "old");
     rig.home.put(DOOR, dead.as_bytes())?;
     let engines = Engines::new();
-    assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"], "{told}");
+    let calling = Caller::asking(rig.home.clone(), engines.starter(), A_MOMENT);
+    assert_eq!(names(calling.call(&Call::Collections)?), ["alpha", "beta"], "{told}");
     let (fresh, token) = door_of(&rig.home)?;
     assert_ne!((fresh.as_str(), token.as_str()), (address, "old"), "the door file names the new engine: {told}");
     assert_eq!(engines.started(), 1, "{told}");

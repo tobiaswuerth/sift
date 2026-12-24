@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::time::{Clock, Moment};
 use sift_engine::call::Call;
 use sift_engine::door::DOOR;
 use sift_engine::engine::Engine;
@@ -10,12 +11,25 @@ use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
 use sift_serve::host::Host;
-use sift_testkit::clock::Eventful;
+use sift_testkit::clock::{Eventful, Still};
 use sift_testkit::wire::Canned;
 
 use crate::rig::{Engines, Rig, Tested, caller};
 
 const REACH: Duration = Duration::from_secs(20);
+
+#[derive(Default)]
+struct Drowsy(Still);
+
+impl Clock for Drowsy {
+    fn now(&self) -> Moment {
+        self.0.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.0.rest(span.saturating_mul(20));
+    }
+}
 
 fn waited_through(home: &Home, event: impl FnOnce() + Send + 'static) -> Home {
     Home { clock: Arc::new(Eventful::at_first_rest(Box::new(event))), ..home.clone() }
@@ -54,15 +68,16 @@ const fn counted(reply: &Reply) -> usize {
 fn assert_none_started_beside(mark: &str) -> Tested {
     let Succeeded { rig, engine, _left } = Succeeded::leaving(mark)?;
     let engines = Engines::new();
-    let calling = caller(&rig.home, &engines);
+    let home = Home { clock: Arc::new(Drowsy::default()), ..rig.home.clone() };
+    let calling = caller(&home, &engines);
     let said = format!(
         "an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that still \
          runs: end its process",
         rig.home.folder.display()
     );
-    let begun = rig.home.clock.now();
+    let begun = home.clock.now();
     assert_eq!(calling.call(&Call::Status), Err(Fault::Refused(said.clone())));
-    assert_eq!(rig.home.clock.now().since(begun), REACH);
+    assert_eq!(home.clock.now().since(begun), REACH);
     assert_eq!(calling.reach(&Call::Stop), Err(Fault::Refused(said)));
     assert_eq!(engines.started(), 0);
     drop(engine);

@@ -34,14 +34,15 @@ fn without_a_usable_gpu_nothing_is_asked_about_it_and_the_processor_is_set_with_
     let old = Gpu { driver: "472.12".to_owned(), ..gpu(SMALL, "sm89") };
     let amiss = "tensorrt is not offered: the GPU's driver is 472.12, and it needs 580 or a newer one; rtx is not \
                  offered: the GPU's driver is 472.12, and it needs 580.88 or a newer one";
+    let first = Scene::begin()?;
     for (found, why) in [(Err(Fault::Failed(NO_GPU.to_owned())), NO_GPU), (Ok(old), amiss)] {
         let wanted = json!({"step": "route", "route": "cpu", "state": "set", "why": why});
-        let mut scene = Scene { gpu: found.clone(), ..Scene::begin()? };
+        let mut scene = Scene { gpu: found.clone(), ..first.elsewhere()? };
         let asked = scene.run(&SetupArguments::default(), Some("\n"));
         assert!(asked.said.contains(&format!("  The processor: {why}.\n")), "{}", asked.said);
         assert!(!asked.said.contains("Your choice"), "{}", asked.said);
         assert_eq!((asked.ready, at_step(&asked.told, "route")?), (Ok(true), wanted.clone()));
-        let other = Scene { gpu: found, ..Scene::begin()? };
+        let other = Scene { gpu: found, ..first.elsewhere()? };
         assert_eq!(at_step(&other.run(&defaults(), None).told, "route")?, wanted);
         scene.gpu = Ok(gpu(LARGE, "sm89"));
         let kept = json!({"step": "route", "route": "cpu", "state": "kept"});
@@ -191,7 +192,8 @@ fn a_model_that_runs_on_a_slower_route_than_the_one_set_is_told_with_the_reason_
     };
     let seen = scene.run(&on(Hardware::Gpu), Some("\n"));
     let why = "set to rtx, runs on cpu: the library is damaged";
-    let start = json!({"step": "start", "package": "tiny-offered", "device": "cpu", "state": "done", "why": why});
+    let start = json!({"step": "start", "package": "tiny-offered", "device": "cpu", "state": "done",
+        "elapsed_ms": 0, "why": why});
     assert_eq!(at_step(&seen.told, "start")?, start);
     assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": ["rtx"], "next": null}));
     let advice = "  tiny-offered runs on the processor: set to rtx, runs on cpu: the library is damaged\n\n\

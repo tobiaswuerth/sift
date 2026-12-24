@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sift_core::time::{Clock, spanned};
+use sift_core::time::{Clock, millis, spanned};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::model::MODEL_LOADING;
@@ -84,17 +84,19 @@ fn hindrance(status: &ModelStatus) -> Option<String> {
     }
 }
 
-fn told(package: &str, status: &ModelStatus, console: &mut Console<'_>) -> Result<bool, Fault> {
+fn told(package: &str, status: &ModelStatus, took: Duration, console: &mut Console<'_>) -> Result<bool, Fault> {
     let device = if let ModelStatus::Ready { device, .. } = status { Some(device.as_str()) } else { None };
     let hindrance = hindrance(status);
     let state = if hindrance.is_none() { SetupState::Done } else { SetupState::Failed };
-    console.tell(&SetupStep::Start { package, device, state, why: hindrance.as_deref().or_else(|| status.note()) })?;
+    let (elapsed_ms, why) = (Some(millis(took)), hindrance.as_deref().or_else(|| status.note()));
+    console.tell(&SetupStep::Start { package, device, state, elapsed_ms, why })?;
     Ok(hindrance.is_none())
 }
 
 pub(crate) fn plan(startable: &[Startable], console: &mut Console<'_>) -> Result<(), Fault> {
     console.mark(4, STARTING)?;
-    let wanted = |package| SetupStep::Start { package, device: None, state: SetupState::Wanted, why: None };
+    let wanted =
+        |package| SetupStep::Start { package, device: None, state: SetupState::Wanted, elapsed_ms: None, why: None };
     startable.iter().try_for_each(|one| console.tell(&wanted(&one.package)))
 }
 
@@ -104,14 +106,16 @@ pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: A
     if trial.startable.is_empty() {
         return Ok(proof);
     }
+    let began = trial.clock.now();
     let loaded = watched(console, trial.clock, trial.usual(), || asking(&Call::Load(MODEL_LOADING)))?;
+    let took = trial.clock.now().since(began);
     let models = loaded.and_then(answered).unwrap_or_else(|fault| unanswered(&fault));
     for Startable { kind, package } in trial.startable {
         let status = match kind {
             Purpose::Embedding => &models.model,
             Purpose::Ranking => &models.ranker,
         };
-        if !told(package, status, console)? {
+        if !told(package, status, took, console)? {
             proof.unstarted.push(package.clone());
         }
         if let ModelStatus::Ready { device, note: Some(_) } = status {

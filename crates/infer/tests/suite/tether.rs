@@ -1,8 +1,9 @@
 use std::io::{self, Read};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 use sift_infer::tether::{CutOff, LOADING, PARTING, Tethered, WayOut, tethered};
 use sift_testkit::clock::{Still, until};
@@ -16,19 +17,16 @@ pub(crate) const A_NIGHT: Duration = Duration::from_hours(8);
 
 #[derive(Default)]
 pub(crate) struct Watched {
-    pub(crate) still: Still,
+    still: Still,
     looks: AtomicU64,
+    owed: Mutex<Duration>,
 }
 
 impl Watched {
     pub(crate) fn turned(&self, span: Duration) -> bool {
-        let mut left = span;
-        while !left.is_zero() {
-            let step = left.min(A_MINUTE);
-            self.slept(step);
-            left = left.saturating_sub(step);
-        }
-        true
+        *locked(&self.owed) = span;
+        until(|| locked(&self.owed).is_zero());
+        self.slept(Duration::ZERO)
     }
 
     pub(crate) fn slept(&self, span: Duration) -> bool {
@@ -42,6 +40,11 @@ impl Watched {
 impl Clock for Watched {
     fn now(&self) -> Moment {
         self.looks.fetch_add(1, Ordering::SeqCst);
+        let mut owed = locked(&self.owed);
+        let step = (*owed).min(A_MINUTE);
+        self.still.advance(step);
+        *owed = owed.saturating_sub(step);
+        drop(owed);
         self.still.now()
     }
 

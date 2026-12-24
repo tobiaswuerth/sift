@@ -16,7 +16,7 @@ use sift_testkit::golden::assert_golden;
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Tested, text};
-use crate::scene::{Scene, at_step, checking, defaults, kept, last, on, states};
+use crate::scene::{BRIEF, Scene, at_step, checking, defaults, kept, last, on, states};
 use crate::wheels::gpu;
 
 fn equipped() -> Result<Scene, Box<dyn std::error::Error>> {
@@ -87,16 +87,20 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
 }
 
 #[test]
-fn a_choice_may_be_written_out_and_the_one_that_is_set_is_proposed_the_next_time() -> Tested {
-    for (written, route, proposed) in [
-        ("gpu", ModelRoute::TensorRt, "[1]"),
-        ("GPU", ModelRoute::TensorRt, "[1]"),
-        ("cpu", ModelRoute::Cpu, "[2]"),
-        ("processor", ModelRoute::Cpu, "[2]"),
-    ] {
+fn a_choice_may_be_written_in_capitals_or_as_the_other_word() -> Tested {
+    for (written, route) in [("GPU", ModelRoute::TensorRt), ("processor", ModelRoute::Cpu)] {
         let scene = equipped()?;
         assert_eq!(asked(&scene, &format!("\n{written}\n")).ready, Ok(true), "{written}");
         assert_eq!(scene.counter.home.read()?.route, Some(route), "{written}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_choice_that_is_set_is_proposed_the_next_time() -> Tested {
+    for (written, route, proposed) in [("gpu", ModelRoute::TensorRt, "[1]"), ("cpu", ModelRoute::Cpu, "[2]")] {
+        let scene = equipped()?;
+        assert_eq!(asked(&scene, &format!("\n{written}\n")).ready, Ok(true), "{written}");
         let again = asked(&scene, "\n\n");
         assert!(again.said.contains(&format!("  Your choice {proposed}: ")), "{written}: {}", again.said);
         assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(route)), "{written}");
@@ -213,7 +217,8 @@ fn heard(
     said: &mut (dyn Write + Send),
     told: &mut dyn Write,
 ) -> Result<bool, Fault> {
-    let console = Console { input, said, told, attended: true, screen: Screen::Lines, invoked: "sift" };
+    let console =
+        Console { input, said, told, attended: true, screen: Screen::Lines, invoked: "sift", watched_every: BRIEF };
     scene.led(console, &SetupArguments::default(), &mut |call: &Call| scene.asked(call))
 }
 
