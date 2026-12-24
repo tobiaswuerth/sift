@@ -8,6 +8,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::lock::Lock;
 use sift_store::publish::newest;
+use sift_sync::folder::Folder;
 
 use crate::config::{Config, check_name};
 use crate::fault::Fault;
@@ -48,8 +49,7 @@ pub struct Home {
 
 pub fn standing(home: &Home) -> Result<Standing, Fault> {
     let Some(text) = home.settings()? else {
-        refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
-        let fault = (!home.stores()?.is_empty()).then(|| lost(&home.folder, "is missing"));
+        let fault = (!storeless(home)?).then(|| lost(&home.folder, "is missing"));
         return Ok(Standing { config: Config::default(), fault });
     };
     let blank = text.as_ref().is_ok_and(|text| text.trim().is_empty());
@@ -73,6 +73,10 @@ pub fn stored_source(home: &Home, name: &str) -> Result<Option<String>, Fault> {
         Err(Failure::Damaged(_)) => Ok(None),
         Err(failure) => Err(failure.into()),
     }
+}
+
+pub fn holds_folder(home: &Home, name: &str, folder: &Path) -> Result<bool, Fault> {
+    Ok(stored_source(home, name)?.is_some_and(|source| Folder::same(Path::new(&source), folder)))
 }
 
 fn lost(folder: &Path, how: &str) -> String {
@@ -99,7 +103,7 @@ impl Home {
 
     pub fn read(&self) -> Result<Config, Fault> {
         let Some(text) = self.settings()? else {
-            refuse_foreign(&self.folder, &self.files.list(&self.folder)?)?;
+            storeless(self)?;
             return Ok(Config::default());
         };
         let read = text.and_then(|text| parsed(&text));
@@ -130,6 +134,10 @@ impl Home {
             let read = self.files.read(&path, 0, length, deadline);
             if self.files.length(&path) == Ok(length) {
                 return Ok(Some(read?));
+            }
+            if deadline.passed(self.clock.as_ref()) {
+                let path = path.display();
+                return Err(Fault::Failed(format!("{path} changes without a pause: end the program that writes it")));
             }
         }
     }
@@ -177,6 +185,14 @@ pub(crate) fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault
             held => return Ok(held?),
         }
     }
+}
+
+fn storeless(home: &Home) -> Result<bool, Fault> {
+    let storeless = home.stores()?.is_empty();
+    if storeless {
+        refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
+    }
+    Ok(storeless)
 }
 
 fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {

@@ -21,6 +21,7 @@ fn a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry() 
     chain.feed(0, 1, 1);
     let lease = chain.lease(0, MILLI, &|_, _| true).ok_or("a lease")?;
     chain.feed(1, 2, 1);
+    assert!(!dry(&chain));
     assert!(!chain.wait_dry(HOUR));
     let late = move || {
         Latch::default().closed_after(MILLI * 50);

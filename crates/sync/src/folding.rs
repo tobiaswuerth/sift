@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use sift_core::held::locked;
@@ -5,7 +6,8 @@ use sift_index::snapshot::Snapshot;
 use sift_sched::chain::{Chain, Emit};
 use sift_store::failure::Failure;
 
-use crate::merge::{Fate, Fold, Limits, MERGE_FAN, PRESSURE_FAN, due_join, due_merge, fate, room};
+use crate::fold::{Fold, room};
+use crate::merge::{Fate, Limits, MERGE_FAN, PRESSURE_FAN, due_join, due_merge, fate};
 use crate::pass::{held, holding};
 use crate::plan::{MOST_LIVE, STEADY_FOLDS, SWELL_FROM};
 use crate::run::{Run, encoding_stopped};
@@ -68,17 +70,32 @@ fn next(run: &Run, folding: &mut Vec<Fold>) -> Result<Option<Fold>, Failure> {
         return Ok(None);
     }
     let snapshot = run.collection.snapshot();
-    let Some(fold) = chosen(run, &snapshot, folding) else { return Ok(None) };
-    if let Some(waiting) = room(&run.collection, &snapshot, std::slice::from_ref(&fold))? {
-        locked(&run.waited).get_or_insert(waiting);
+    let Some(fold) = fitting(run, &snapshot, folding)? else { return Ok(None) };
+    let at_once: Vec<Fold> = folding.iter().chain(std::iter::once(&fold)).cloned().collect();
+    if room(&run.collection, &snapshot, &at_once)?.is_some() {
         return Ok(None);
     }
-    folding.push(fold.clone());
-    if room(&run.collection, &snapshot, folding)?.is_some() {
-        folding.pop();
-        return Ok(None);
-    }
+    *folding = at_once;
     Ok(Some(fold))
+}
+
+fn fitting(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Result<Option<Fold>, Failure> {
+    let (mut without_room, mut waiting) = (HashSet::new(), None);
+    let fitting = loop {
+        let Some(fold) = chosen(run, snapshot, folding, &without_room) else { break None };
+        let Some(short) = room(&run.collection, snapshot, std::slice::from_ref(&fold))? else { break Some(fold) };
+        without_room.extend(fold.segments());
+        waiting.get_or_insert(short);
+    };
+    let short_of_room = waiting.is_some();
+    *locked(&run.waited) = waiting;
+    if fitting.is_some() || !short_of_room {
+        return Ok(fitting);
+    }
+    let taken = with_the_model(run, busy(run, snapshot, folding));
+    let Some(fold) = pressed(run, snapshot, &taken) else { return Ok(None) };
+    let short = room(&run.collection, snapshot, std::slice::from_ref(&fold))?;
+    Ok(short.is_none().then_some(fold))
 }
 
 fn most_folds(run: &Run) -> usize {
@@ -86,21 +103,31 @@ fn most_folds(run: &Run) -> usize {
     STEADY_FOLDS.saturating_add(crowded).min(run.folds)
 }
 
-fn chosen(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Option<Fold> {
+fn busy(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> HashSet<u64> {
     let mut busy = locked(&run.fixed).clone();
     busy.extend(folding.iter().flat_map(Fold::segments));
     let resting = locked(&run.resting);
     busy.extend(snapshot.parts().iter().filter(|part| resting.on_dead(part)).map(|part| part.opened.id));
-    drop(resting);
-    let with_the_model = run.encoding.as_deref().map_or_else(Vec::new, held);
-    let taken = |id: u64| busy.contains(&id) || with_the_model.contains(&id);
-    let joined = |passed: &dyn Fn(u64) -> bool| {
-        if folding.len() < STEADY_FOLDS { due_join(snapshot, passed) } else { None }
+    busy
+}
+
+fn with_the_model(run: &Run, mut busy: HashSet<u64>) -> HashSet<u64> {
+    busy.extend(run.encoding.as_deref().map_or_else(Vec::new, held));
+    busy
+}
+
+fn pressed(run: &Run, snapshot: &Snapshot, taken: &HashSet<u64>) -> Option<Fold> {
+    let limits = Limits { fan: PRESSURE_FAN, ..Limits::default() };
+    if crowd(run) > MOST_LIVE { due_merge(snapshot, &|id| taken.contains(&id), limits) } else { None }
+}
+
+fn chosen(run: &Run, snapshot: &Snapshot, folding: &[Fold], without_room: &HashSet<u64>) -> Option<Fold> {
+    let mut busy = busy(run, snapshot, folding);
+    busy.extend(without_room);
+    let taken = with_the_model(run, busy.clone());
+    let joined = |passed: &HashSet<u64>| {
+        if folding.len() < STEADY_FOLDS { due_join(snapshot, &|id| passed.contains(&id)) } else { None }
     };
-    let pressed = || {
-        let limits = Limits { fan: PRESSURE_FAN, ..Limits::default() };
-        if crowd(run) > MOST_LIVE { due_merge(snapshot, &taken, limits) } else { None }
-    };
-    let merge = due_merge(snapshot, &taken, Limits::default());
-    merge.or_else(|| joined(&taken)).or_else(pressed).or_else(|| joined(&|id| busy.contains(&id)))
+    let merge = due_merge(snapshot, &|id| taken.contains(&id), Limits::default());
+    merge.or_else(|| joined(&taken)).or_else(|| pressed(run, snapshot, &taken)).or_else(|| joined(&busy))
 }

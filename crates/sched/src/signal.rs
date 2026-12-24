@@ -8,7 +8,6 @@ use sift_core::time::{Clock, Deadline};
 
 const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_PATIENCE: Duration = Duration::from_secs(5);
-const FIRST_NAP: Duration = Duration::from_millis(1);
 pub const MOST_SPARE: usize = 1 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,19 +19,6 @@ pub struct Naps {
 impl Default for Naps {
     fn default() -> Self {
         Self { idle: THREAD_IDLE, patience: EXIT_PATIENCE }
-    }
-}
-
-impl Naps {
-    pub fn spans(self) -> impl Iterator<Item = Duration> {
-        let longest = self.idle.max(FIRST_NAP);
-        let (mut left, mut next) = (self.patience, FIRST_NAP);
-        std::iter::from_fn(move || {
-            let span = next.min(left);
-            left = left.saturating_sub(span);
-            next = next.saturating_mul(2).min(longest);
-            (!span.is_zero()).then_some(span)
-        })
     }
 }
 
@@ -149,9 +135,9 @@ impl Signal {
     pub(crate) fn outwaited(
         &self,
         signal: &Condvar,
-        mut pending: impl FnMut(&mut PoolState) -> bool,
+        pending: impl FnMut(&mut PoolState) -> bool,
     ) -> MutexGuard<'_, PoolState> {
-        self.naps.spans().fold(locked(&self.state), |state, span| awaited(signal, state, span, &mut pending))
+        awaited(signal, locked(&self.state), self.naps.patience, pending)
     }
 
     pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock) {
@@ -164,6 +150,34 @@ impl Signal {
         let deadline = Deadline::within(clock, self.naps.idle);
         let held = awaited(&self.wake, state, deadline.left(clock), |state| state.epoch == epoch && !state.stopping);
         drop(held);
+    }
+}
+
+pub(crate) fn let_go(signal: &Signal, enrolled: Enrolled) {
+    let Enrolled { chain, grip } = enrolled;
+    drop(chain);
+    if Arc::into_inner(grip).is_some() {
+        signal.stir();
+    }
+}
+
+pub(crate) struct Living<'a>(&'a Signal);
+
+impl<'a> Living<'a> {
+    pub(crate) fn enter(signal: &'a Signal) -> Self {
+        let mut state = locked(&signal.state);
+        state.living = state.living.saturating_add(1);
+        drop(state);
+        Self(signal)
+    }
+}
+
+impl Drop for Living<'_> {
+    fn drop(&mut self) {
+        let mut state = locked(&self.0.state);
+        state.living = state.living.saturating_sub(1);
+        drop(state);
+        self.0.stir();
     }
 }
 

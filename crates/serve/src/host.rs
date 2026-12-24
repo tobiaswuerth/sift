@@ -155,7 +155,7 @@ impl Host {
     }
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
-        let network = network_door(engine.home(), &engine.config()?)?;
+        let network = network_door(engine.home(), &engine.config())?;
         let host = hosted(engine, given, network)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)

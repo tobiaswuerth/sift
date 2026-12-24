@@ -9,7 +9,7 @@ use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec, gripped};
-use crate::signal::{Alive, Bulk, Enrolled, Signal, said};
+use crate::signal::{Alive, Bulk, Enrolled, Living, Signal, let_go, said};
 pub use crate::signal::{Job, Naps};
 use crate::spare::Spare;
 
@@ -121,10 +121,11 @@ impl Pool {
 
     fn tidy(&self) {
         let mut state = locked(&self.signal.state);
-        state.bulk.clear();
+        let chains: Vec<Arc<dyn Bulk>> = state.bulk.drain(..).map(|Enrolled { chain, .. }| chain).collect();
         let spare = std::mem::take(&mut state.spare);
         drop(state);
         drop(spare);
+        drop(chains);
     }
 
     #[must_use]
@@ -146,6 +147,7 @@ impl Pool {
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
         let enrolled = locked(&self.signal.state).dismissed(&bulk);
         drop(enrolled);
+        self.signal.stir();
     }
 
     pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) -> Result<(), Unended> {
@@ -163,8 +165,8 @@ impl Pool {
         }
         let slots: Vec<_> = jobs.iter().map(|_| Arc::new(Mutex::new(Err(Lost::Late)))).collect();
         let gate = Arc::new(Gate::new(jobs.len(), deadline, Arc::clone(&self.clock)));
+        let living = Living::enter(&self.signal);
         let mut state = locked(&self.signal.state);
-        state.living = state.living.saturating_add(1);
         let mut waiting = Vec::new();
         for (job, slot) in jobs.into_iter().zip(&slots) {
             let priority = state.priority(deadline);
@@ -186,10 +188,7 @@ impl Pool {
         }
         drop(held);
         let done = slots.iter().map(|slot| std::mem::replace(&mut *locked(slot), Err(Lost::Late))).collect();
-        let mut ending = locked(&self.signal.state);
-        ending.living = ending.living.saturating_sub(1);
-        drop(ending);
-        self.signal.stir();
+        drop(living);
         done
     }
 }
@@ -271,7 +270,8 @@ fn work(alive: &Alive, clock: &dyn Clock) {
             continue;
         }
         let mut later = locked(&signal.state);
-        if let Some(spared) = later.spare.pop_front() {
+        let spared = if later.living == 0 { later.spare.pop_front() } else { None };
+        if let Some(spared) = spared {
             drop(later);
             (spared.stint)();
             continue;
@@ -282,10 +282,9 @@ fn work(alive: &Alive, clock: &dyn Clock) {
 
 fn stepped(signal: &Signal) -> bool {
     let mut enrolled = (0..).map_while(|place| locked(&signal.state).bulk.get(place).cloned());
-    enrolled.any(|Enrolled { chain, grip }| {
-        let worked = chain.step();
-        drop(chain);
-        drop(grip);
+    enrolled.any(|enrolled| {
+        let worked = enrolled.chain.step();
+        let_go(signal, enrolled);
         worked
     })
 }

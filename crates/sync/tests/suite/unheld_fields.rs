@@ -37,3 +37,17 @@ fn a_field_a_converter_gives_that_is_not_held_is_reported_with_its_document() ->
     assert_eq!(fields_of(&kit, "pack.aa#one.md")?, [field("quoted", "\"Tide\"")]);
     Ok(())
 }
+
+#[test]
+fn the_first_hundred_documents_with_a_field_that_is_not_held_are_named_and_all_are_counted() -> Tested {
+    let (_, kit) = rig()?;
+    let long = "a long summary ".repeat(20);
+    let note =
+        |number: usize| kit.tree.put(&format!("n{number:03}.md"), &format!("---\ndue: {long}\n---\ngranite {number}"));
+    (0..150).for_each(note);
+    let report = kit.sync()?;
+    let named: Vec<Dropped> = (0..100).map(|number| dropped(&format!("n{number:03}.md"), "due")).collect();
+    assert_eq!((report.added, report.dropped), (150, 150));
+    assert_eq!(report.dropped_fields, named);
+    Ok(())
+}

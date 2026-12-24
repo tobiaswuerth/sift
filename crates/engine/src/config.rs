@@ -76,7 +76,7 @@ impl WorkerAt {
             }
             _ => {
                 let masked = |(_, address): (&str, &str)| format!("{MASKED}@{address}");
-                let bare = || if written.contains(':') { written.to_owned() } else { MASKED.to_owned() };
+                let bare = || if plain_address(written) { written.to_owned() } else { MASKED.to_owned() };
                 let shown = written.split_once('@').map_or_else(bare, masked);
                 Err(Fault::Refused(format!("`{shown}` names no worker: write it as token@host:port")))
             }
@@ -87,6 +87,10 @@ impl WorkerAt {
     pub fn written(&self) -> String {
         format!("{}@{}", self.token.as_str(), self.address)
     }
+}
+
+fn plain_address(written: &str) -> bool {
+    written.split_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok())
 }
 
 pub(crate) const NONE: &str = "none";

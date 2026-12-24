@@ -148,11 +148,8 @@ fn an_encoder_that_unwinds_without_a_message_still_ends_the_round() -> Tested {
     put(&kit, 0, 6);
     let unnamed: Arc<dyn Encoder> = Arc::new(Unnamed { inner: Arc::new(Fake::new("m")) });
     let report = encoded_sync(&kit, &unnamed, EVERY)?;
-    assert!(
-        report.meaning.as_deref().is_some_and(|why| why.contains("unwound without a message")),
-        "{:?}",
-        report.meaning
-    );
+    let reason = "the encoding stopped on an internal error: the work broke off: it gave no reason";
+    assert!(report.meaning.as_deref().is_some_and(|why| why.starts_with(reason)), "{:?}", report.meaning);
     assert_eq!(report.passages, 6);
     Ok(())
 }

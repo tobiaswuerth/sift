@@ -46,7 +46,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
-        hash: "ad6520b27ed5b1e2027766cb14c80e99",
+        hash: "752ffc21299c0eec6189b50b40bf3740",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
     },
     Allowed {
@@ -86,10 +86,16 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
+        place: "crates/engine/src/reply.rs Synced",
+        kind: "dropped_fields",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
+        reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
+    },
+    Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "leaving",
-        hash: "84f3556ca47eb5361daea4dbe4803cda",
-        reason: "collections that left sift.toml while a sync or a reading still writes their stores, at most the names it held; one goes with the first change after its holder has ended",
+        hash: "cc8c2db8ac2ab44c2521f7bed2f7a134",
+        reason: "collections served no more, as removed, turned remote or refused, while a sync or a reading still writes their stores, at most the names that sift.toml held; one goes with the first change after its holder has ended",
     },
     Allowed {
         place: "crates/engine/src/turns.rs TurnBook",
@@ -100,7 +106,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "84f3556ca47eb5361daea4dbe4803cda",
+        hash: "cc8c2db8ac2ab44c2521f7bed2f7a134",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
@@ -155,7 +161,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/chain.rs Chain",
         kind: "specs",
-        hash: "0a67feffe163dcbee4d8b88d3ee435fd",
+        hash: "8b00acf62fdc685e97afcd4eb273ae73",
         reason: "one spec per stage of the plan and of the encoding, fixed when the chain is built: at most nine",
     },
     Allowed {
@@ -229,6 +235,12 @@ pub const BOUNDS: &[Allowed] = &[
         kind: "done",
         hash: "ef1a24252817922b0964540a2210f998",
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
+    },
+    Allowed {
+        place: "crates/sync/src/run.rs DroppedFields",
+        kind: "firsts",
+        hash: "90e459c7d5a8f38929b3251629537264",
+        reason: "the first dropped field of each document, held to the first MOST_NAMED paths by note_fields",
     },
     Allowed {
         place: "crates/sync/src/run.rs Done",

@@ -11,6 +11,7 @@ use sift_index::snapshot::Snapshot;
 use sift_index::vectors::Vectors;
 use sift_proto::message::Timing;
 use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
+use sift_sched::pool::broke;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -205,7 +206,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
         }
     });
     if let Err(payload) = std::panic::catch_unwind(wrapped) {
-        run.fail(Stopped::Broken(sift_sched::pool::Lost::Broke(unwound(&payload)).to_string()));
+        run.fail(Stopped::Broken(broke(payload.as_ref()).to_string()));
     }
     drain(run, chain);
 }
@@ -216,12 +217,6 @@ fn awaited(run: &Pass) -> Option<Arc<dyn Encoder>> {
         held = run.loan.napped();
     }
     held
-}
-
-fn unwound(payload: &Box<dyn std::any::Any + Send>) -> String {
-    payload
-        .downcast_ref::<String>()
-        .map_or_else(|| "the encoder thread unwound without a message".to_owned(), Clone::clone)
 }
 
 fn drain(run: &Pass, chain: &Arc<Chain<Work>>) {

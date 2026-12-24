@@ -42,10 +42,13 @@ crate::encode::Budget::admits fn admits (& self , rows : usize , longest : u64) 
 crate::encode::Budget::fresh const fn fresh () -> Self
 crate::encode::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
 crate::encode::MEANING_STAGES const [& str ; 3]
+crate::fold::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
+crate::fold::Fold::segments fn segments (& self) -> & [u64]
 crate::folder mod
 crate::folder::Folder struct
 crate::folder::Folder::apart fn apart (root : & Path , own : & Path) -> Result < () , Failure >
 crate::folder::Folder::new const fn new (root : PathBuf) -> Self
+crate::folder::Folder::overlaps fn overlaps (root : & Path , own : & Path) -> bool
 crate::folder::Folder::present fn present (root : & std :: path :: Path) -> Result < () , Failure >
 crate::folder::Folder::same fn same (one : & Path , other : & Path) -> bool
 crate::marks mod
@@ -56,8 +59,7 @@ crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -
 crate::marks::Marks::marked fn marked (& self) -> u64
 crate::marks::Marks::new fn new (rows : & [u64]) -> Self
 crate::merge mod
-crate::merge::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
-crate::merge::Fold::segments fn segments (& self) -> & [u64]
+crate::merge use crate :: fold :: Fold
 crate::merge::Limits struct
 crate::merge::Limits.dead_share field u32
 crate::merge::Limits.fan field usize

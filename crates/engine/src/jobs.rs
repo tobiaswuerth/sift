@@ -78,7 +78,7 @@ impl SyncJob {
         let note = format!("{step}: {failure}");
         let answered = self.last.iter_mut().map(|last| &mut last.synced);
         for synced in std::iter::once(&mut self.synced).chain(answered) {
-            synced.fault = Some(synced.fault.take().map_or_else(|| note.clone(), |fault| format!("{fault}; {note}")));
+            synced.fault = Some(further(synced.fault.take(), note.clone()));
         }
     }
 
@@ -298,6 +298,13 @@ impl Rounds<'_> {
     }
 }
 
+fn further(told: Option<String>, more: String) -> String {
+    match told {
+        Some(told) => format!("{told}; {more}"),
+        None => more,
+    }
+}
+
 fn apply(job: &mut SyncJob, report: &Report) {
     count(&mut job.synced, report);
     job.synced.encoded = report.encoded;
@@ -305,6 +312,9 @@ fn apply(job: &mut SyncJob, report: &Report) {
     job.synced.numberless = report.numberless;
     job.synced.numberless_files.clone_from(&report.numberless_files);
     job.stages.clone_from(&report.stages);
+    if let Some(waiting) = &report.waiting {
+        job.synced.note = Some(further(job.synced.note.take(), waiting.to_string()));
+    }
     if let Some(why) = &report.meaning {
         job.synced.fault = Some(format!("meaning: {why}"));
     }

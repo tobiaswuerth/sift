@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -38,6 +39,7 @@ struct Armed {
 
 pub(crate) struct Hooked {
     pub(crate) inner: Arc<Memory>,
+    pub(crate) free: AtomicU64,
     armed: Mutex<Option<Armed>>,
 }
 
@@ -63,7 +65,14 @@ fn touched(hooked: &Hooked, path: &Path) -> Result<(), Failure> {
     fired.map_or(Ok(()), |fired| (fired.hook)())
 }
 
-impl Space for Hooked {}
+pub(crate) const ROOM: &str = "free space";
+
+impl Space for Hooked {
+    fn free(&self, _folder: &Path) -> Result<u64, Failure> {
+        touched(self, Path::new(ROOM))?;
+        Ok(self.free.load(Ordering::SeqCst))
+    }
+}
 
 impl Files for Hooked {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
@@ -100,10 +109,6 @@ impl Files for Hooked {
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
         self.inner.settle(folder)
     }
-
-    fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.erase(folder)
-    }
 }
 
 pub(crate) struct Rig {
@@ -120,7 +125,8 @@ impl Rig {
 
     pub(crate) fn staffed(threads: usize) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-        let files = Arc::new(Hooked { inner: Arc::new(Memory::from(Arc::clone(&clock))), armed: Mutex::new(None) });
+        let inner = Arc::new(Memory::from(Arc::clone(&clock)));
+        let files = Arc::new(Hooked { inner, free: AtomicU64::new(u64::MAX), armed: Mutex::new(None) });
         let pool = Pool::start(threads, Arc::clone(&clock))?;
         let collection =
             Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"), Arc::new(Alone))?);

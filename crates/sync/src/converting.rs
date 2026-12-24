@@ -287,6 +287,7 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
         }
     };
     if let Some(cause) = passed_over(run, fetch, read, &readout) {
+        run.keep_under(&address);
         leave_out(run, fetch, &name, gap(untold(&readout.body).unwrap_or_default(), cause));
         return None;
     }

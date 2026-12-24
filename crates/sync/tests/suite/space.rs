@@ -9,21 +9,25 @@ use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_store::clock::SystemClock;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::merge::merges;
+use sift_sync::source::Source;
 use sift_sync::{Heard, Plan, watched};
+use sift_testkit::gated::Gated;
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::{Memory, Spaced};
 use sift_testkit::tree::Tree;
 
 use crate::observed::{EVERY, Observed};
-use crate::rig::craft;
+use crate::rig::{ROOM, Rig, craft};
 use crate::support::{plan, put, rows, run, segments, tag};
 
 type Tested = Result<(), Box<dyn Error>>;
 
 const TEXTS: &str = ".text";
 const ROUNDS: u64 = 12;
+const HELD: &str = "held.txt";
 
 pub(crate) fn spaced() -> Result<Kit, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
@@ -140,5 +144,96 @@ fn a_merge_needs_what_it_rewrites_and_a_tenth_of_it() -> Tested {
     let snapshot = kit.collection.snapshot();
     let rewritten: u64 = snapshot.manifest().segments.iter().map(|held| held.text.length + held.lex.length).sum();
     assert_eq!(needed, rewritten + rewritten / 10);
+    Ok(())
+}
+
+fn wide_note(number: usize, words: usize) -> String {
+    let spelled: Vec<String> = (0..words).map(|word| tag(number.saturating_mul(1_000).saturating_add(word))).collect();
+    format!("ferry {}", spelled.join(" "))
+}
+
+#[test]
+fn a_merge_that_waits_for_space_keeps_no_smaller_one_from_running() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    (0..40).for_each(|number| kit.tree.put(&format!("wide/{number}.txt"), &wide_note(number, 150)));
+    run(&kit, plan(100, Duration::from_secs(60)))?;
+    (0..20).for_each(|number| kit.tree.remove(&format!("wide/{number}.txt")));
+    put(&kit, 0, 8);
+    let waiting = run(&kit, plan(1, Duration::from_secs(60)))?.waiting.ok_or("the wasteful segment waits")?;
+    assert_eq!(segments(&kit), 9);
+    space(&kit, waiting.needed);
+    let report = run(&kit, plan(1, Duration::from_secs(60)))?;
+    assert_eq!((segments(&kit), rows(&kit)), (2, 48));
+    assert_eq!(report.waiting.map(|told| told.needed), Some(waiting.needed));
+    Ok(())
+}
+
+#[test]
+fn a_merge_that_found_its_space_during_the_sync_is_not_reported_as_waiting() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    put(&kit, 0, 24);
+    kit.sync()?;
+    kit.tree.put(HELD, "a last cargo");
+    let gated = Arc::new(Gated::holding(Arc::clone(&kit.tree), HELD));
+    let looks = AtomicU64::default();
+    let hear = |heard: Heard| {
+        let Heard::Stages(_) = heard else { return };
+        match looks.fetch_add(1, Ordering::SeqCst) {
+            ROUNDS => space(&kit, 1 << 40),
+            looked if looked > ROUNDS && segments(&kit) < 8 => gated.open(),
+            _ => {}
+        }
+    };
+    let source: Arc<dyn Source> = Arc::<Gated>::clone(&gated);
+    let report = watched(&kit.pool, &kit.collection, source, plan(3, EVERY), &hear)?;
+    assert_eq!((report.waiting, segments(&kit), rows(&kit)), (None, 2, 25));
+    Ok(())
+}
+
+#[test]
+fn a_sync_ends_though_the_free_space_cannot_be_told_while_a_merge_is_chosen() -> Tested {
+    let rig = Rig::new()?;
+    (0..8).try_for_each(|number| rig.craft(&[tag(number)]).map(drop))?;
+    let refusal = Failure::Refused { path: "store".into(), reason: "its free space cannot be told".to_owned() };
+    let told = refusal.clone();
+    rig.files.arm(ROOM, 1, Box::new(move || Err(told)));
+    rig.tree.put("new.txt", "a new cargo");
+    assert_eq!(rig.sync(3).err(), Some(refusal));
+    Ok(())
+}
+
+#[test]
+fn a_merge_whose_space_is_gone_as_it_begins_is_reported_as_waiting() -> Tested {
+    let rig = Rig::new()?;
+    (0..8).try_for_each(|number| rig.craft(&[tag(number)]).map(drop))?;
+    let files = Arc::clone(&rig.files);
+    rig.files.arm(
+        ROOM,
+        2,
+        Box::new(move || {
+            files.free.store(0, Ordering::SeqCst);
+            Ok(())
+        }),
+    );
+    rig.tree.put("new.txt", "a new cargo");
+    let report = rig.sync(3)?;
+    assert_eq!(report.waiting.map(|waiting| waiting.free), Some(0));
+    assert_eq!(rig.collection.snapshot().parts().len(), 9);
+    Ok(())
+}
+
+#[test]
+fn over_64_segments_two_are_merged_where_there_is_no_room_for_eight() -> Tested {
+    let kit = spaced()?;
+    (0..66).try_for_each(|number| craft(&kit.collection, &[tag(number)]).map(drop))?;
+    space(&kit, 0);
+    let eight = run(&kit, plan(1, Duration::from_secs(60)))?.waiting.ok_or("a merge waits")?.needed;
+    assert_eq!(segments(&kit), 66);
+    space(&kit, eight / 2);
+    let report = run(&kit, plan(1, Duration::from_secs(60)))?;
+    assert_eq!((segments(&kit), rows(&kit)), (64, 66));
+    assert!(report.waiting.is_some_and(|waiting| waiting.needed > eight / 2), "eight still wait");
     Ok(())
 }

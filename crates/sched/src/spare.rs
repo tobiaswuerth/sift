@@ -38,9 +38,13 @@ impl Offered {
 
 impl Drop for Offered {
     fn drop(&mut self) {
+        let unrun = self.stint.take().map(|stint| catch_unwind(AssertUnwindSafe(|| drop(stint))));
         let mut left = locked(&self.bunch.left);
         left.open = left.open.saturating_sub(1);
-        left.unrun = left.unrun.saturating_add(usize::from(self.stint.is_some()));
+        left.unrun = left.unrun.saturating_add(usize::from(unrun.is_some()));
+        if let Some(Err(payload)) = unrun {
+            left.broke.get_or_insert_with(|| said(payload.as_ref()));
+        }
         drop(left);
         self.bunch.signal.stir();
     }

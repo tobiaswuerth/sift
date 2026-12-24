@@ -61,7 +61,7 @@ model is trained to allow [2205.13147].
 A damaged file costs its segment only, the answer says so in `partial`, and the next sync derives the segment
 again ([store.md](store.md)). A merge checks free space before it writes, since it writes before it deletes: it
 starts only when the free bytes exceed the segment files it rewrites plus a tenth, and otherwise waits with both
-numbers in the report. Merges that run at once need the space of all of them: one that lacks only that waits until
+numbers in the report's note, while smaller merges that fit go on. Merges that run at once need the space of all of them: one that lacks only that waits until
 another has ended, and is not reported.
 
 ## 3. Sizes

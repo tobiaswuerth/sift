@@ -7,7 +7,7 @@ use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Moment};
 
-use crate::lanes::Lanes;
+use crate::lanes::{Drawn, Lanes};
 use crate::signal::{Bulk, Signal, said};
 pub use crate::stage::{Fits, Unit};
 use crate::stage::{Room, Spent, weight};
@@ -128,31 +128,30 @@ impl<T: Send> Chain<T> {
         if !self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease)) {
             return None;
         }
-        let open = !self.lanes.paused();
+        let mut open = !self.lanes.paused();
         let mut stages = self.lanes.stages();
         if !(open && stages.ready(place)) {
-            stages = self.lanes.hold(stages, patience);
+            let held = self.lanes.hold(stages, patience);
+            drop(held);
+            open = !self.lanes.paused();
+            stages = self.lanes.stages();
         }
         if !(open && stages.ready(place)) {
             return None;
         }
-        let units = stages.take(place, fits);
-        let started = self.lanes.now();
-        stages.settle(started);
-        drop(stages);
+        let Drawn { units, started, .. } = self.lanes.draw(stages, place, fits);
         Some(Lease { chain: Arc::clone(self), place, units, started })
     }
 
     fn taken(&self) -> Option<Taken<'_, T>> {
-        let mut stages = self.lanes.stages();
+        let stages = self.lanes.stages();
         let runs = self.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
             By::Pool(run) | By::PoolHolding(run) => Some((place, run)),
             By::Lease => None,
         });
         let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
-        let crowded = stages.full(place);
-        let unit = stages.take(place, &|_, _| false).pop()?;
-        stages.settle(self.lanes.now());
+        let Drawn { mut units, crowded, .. } = self.lanes.draw(stages, place, &|_, _| false);
+        let unit = units.pop()?;
         Some(Taken { place, run, unit, crowded })
     }
 
@@ -181,7 +180,6 @@ impl<T: Send> Bulk for Chain<T> {
         let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded, rousing: false };
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(item, &mut emit))) {
             locked(&self.broken).get_or_insert_with(|| said(payload.as_ref()));
-            emit = Emit { next: Vec::new(), again: Vec::new(), crowded, rousing: false };
             self.halt();
         }
         self.give_back(place, &Spent { units: 1, weight, time: self.lanes.now().since(started) }, emit);

@@ -1,12 +1,9 @@
-use std::path::Path;
-
 use sift_engine::config::{Config, Origin};
 use sift_engine::door::vacated;
 use sift_engine::fault::Fault;
-use sift_engine::home::{Home, stored_source};
+use sift_engine::home::{Home, holds_folder};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
-use sift_sync::folder::Folder;
 
 pub(crate) struct Vacancy<'a> {
     home: &'a Home,
@@ -18,7 +15,7 @@ fn left_over(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
         return Ok(false);
     }
     let Origin::Folder(folder) = origin else { return Ok(true) };
-    Ok(stored_source(home, name)?.is_none_or(|source| !Folder::same(Path::new(&source), folder)))
+    Ok(!holds_folder(home, name, folder)?)
 }
 
 fn owned(name: &str, held: Result<Lock, Failure>) -> Result<Lock, Fault> {

@@ -2,12 +2,14 @@ use std::error::Error;
 
 use serde_json::Value;
 use sift_engine::access::{Grant, Granted, Rights};
+use sift_engine::call::Wait;
 use sift_engine::changes::change;
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::fault::Fault;
-use sift_engine::home::TOKENS;
+use sift_engine::home::{CONFIG, TOKENS};
 use sift_engine::tokens;
 
-use crate::rig::{Rig, Tested, status};
+use crate::rig::{Rig, Tested, status, syncing};
 
 const UNSCOPED: &str = "a token must name at least one collection";
 
@@ -301,5 +303,51 @@ fn a_token_for_an_empty_home_names_no_known_collection() -> Tested {
         refused,
         Err(Fault::Misasked("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned()))
     );
+    Ok(())
+}
+
+#[test]
+fn a_collection_added_again_over_its_own_store_after_the_settings_were_lost_keeps_its_tokens() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    let engine = rig.engine()?;
+    engine.call(&syncing(&["alpha", "beta"], Wait::Words))?;
+    drop(engine);
+    let both = tokens::add(&rig.home, "both", grant(&["alpha", "beta"], Rights::default())?)?;
+    let folder = |name: &str| match rig.home.read()?.collections.get(name) {
+        Some(Origin::Folder(folder)) => Ok(folder.clone()),
+        _ => Err(Fault::Failed("no folder".to_owned())),
+    };
+    let (alpha, beta) = (folder("alpha")?, folder("beta")?);
+    rig.home.remove(CONFIG)?;
+    rig.add("alpha", &alpha)?;
+    rig.add("beta", &beta)?;
+    let reached = || tokens::verified(&rig.home, both.secret.as_str());
+    assert_eq!(reached()?, Some(scoped(&["alpha", "beta"], Rights::default())));
+    rig.home.remove(CONFIG)?;
+    rig.add("alpha", &alpha)?;
+    rig.add("beta", &alpha)?;
+    assert_eq!(reached()?, Some(scoped(&["alpha"], Rights::default())), "another folder under an old name");
+    Ok(())
+}
+
+#[test]
+fn a_remote_collection_and_one_never_read_are_new_ones_when_they_are_added_again() -> Tested {
+    let rig = homed(&["alpha"])?;
+    let remote = Remote {
+        address: "far.example.org:7000".to_owned(),
+        token: Secret::new("a-token"),
+        collection: "team".to_owned(),
+        certificate: None,
+    };
+    let team =
+        || rig.configure(|config| drop(config.collections.insert("team".to_owned(), Origin::Remote(remote.clone()))));
+    team()?;
+    let given = tokens::add(&rig.home, "both", grant(&["alpha", "team"], Rights::default())?)?;
+    let folder = rig.dir.path().join("data").join("alpha");
+    rig.home.remove(CONFIG)?;
+    team()?;
+    assert_eq!(tokens::verified(&rig.home, given.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
+    rig.add("alpha", &folder)?;
+    assert_eq!(tokens::verified(&rig.home, given.secret.as_str())?, None);
     Ok(())
 }

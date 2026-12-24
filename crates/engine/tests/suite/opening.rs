@@ -35,7 +35,7 @@ fn an_engine_reports_the_configuration_of_its_home() -> Tested {
     let notes = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &notes)?;
     let engine = rig.engine()?;
-    assert_eq!(engine.config()?, rig.home.read()?);
+    assert_eq!(engine.config(), rig.home.read()?);
     Ok(())
 }
 
@@ -218,7 +218,7 @@ fn a_configuration_that_cannot_be_read_is_named_in_status_and_fails_every_call_b
     );
     assert!(fault.contains("no store has been erased"), "{fault}");
     let wanted = Fault::Failed(fault);
-    assert_eq!(engine.config()?, Config::default());
+    assert_eq!(engine.config(), Config::default());
     assert_eq!(engine.call(&Call::Collections), Err(wanted));
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
     Ok(())

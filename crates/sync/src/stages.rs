@@ -89,8 +89,8 @@ const fn is_records(target: &FetchKind) -> bool {
     matches!(target, FetchKind::Native(Format::Records))
 }
 
-fn sort_of(target: &FetchKind) -> Sort {
-    let many = is_records(target) || target.kind().is_some_and(|kind| kind.nests);
+const fn sort_of(target: &FetchKind) -> Sort {
+    let many = is_records(target) || target.kind().is_some();
     if many { Sort::Record } else { Sort::File }
 }
 
@@ -174,7 +174,6 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
 fn pass_over(run: &Run, sort: Sort, entry: Entry) {
     let Unchanged { documents, refused } = unchanged(run, sort, &entry);
     run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
-    run.keep_under(&format!("{}#", entry.path));
     if let Some(reason) = refused {
         run.fail(entry.path, reason);
     }

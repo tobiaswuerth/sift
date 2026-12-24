@@ -7,6 +7,7 @@ use sift_core::time::Moment;
 use sift_encode::Encoder;
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_sync::Drawers;
+use sift_sync::folder::Folder;
 
 use crate::access::Granted;
 use crate::config::{Config, NO_COLLECTION, Origin, unknown};
@@ -21,6 +22,7 @@ use crate::slots::{Earlier, ModelSlots, Outfit};
 use crate::tuning::Tuning;
 
 const DRAWING_PROCESSES: usize = 1;
+const UNQUOTED: &str = "-_./\\:~";
 
 pub(crate) struct Broken {
     pub(crate) name: String,
@@ -81,11 +83,15 @@ impl Setup {
         let Standing { config, fault } = opened;
         let Outfit { converter, helpers, .. } = *outfit;
         let mut local = BTreeMap::new();
-        for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
-            let kept = before.and_then(|before| kept(before, name));
-            local.insert(name.clone(), kept.map_or_else(|| open(home, &home.store(name), helpers), Ok));
+        let folders = config.collections.iter().filter_map(|(name, origin)| Some((name, origin.folder()?)));
+        for (name, folder) in folders {
+            let held = before.and_then(|before| kept(before, name));
+            let judged = before.is_some_and(|before| serves(before, name, folder));
+            let allowed = if judged { Ok(()) } else { apart(home, folder) };
+            let taken = || held.map_or_else(|| open(home, &home.store(name), helpers), Ok);
+            local.insert(name.clone(), allowed.and_then(|()| taken()));
         }
-        let leaving = before.map_or_default(|before| leaving(before, &config));
+        let leaving = before.map_or_default(|before| leaving(before, &local));
         let earlier = before.map(|before| Earlier { config: &before.config, models: &before.models });
         let models = ModelSlots::build(home, outfit, &config, earlier);
         let converters = paced(home, converter, &config.tuning, before);
@@ -112,9 +118,12 @@ impl Setup {
 
     pub(crate) fn held(&self, home: &Home) -> Result<Vec<Described>, Fault> {
         let stores = home.stores()?.into_iter().filter(|name| !self.config.collections.contains_key(name));
-        let erasable = |name: &str| match self.fault {
-            None => format!(", or delete the folder {}", home.store(name).display()),
-            Some(_) => String::new(),
+        let written = |name: &str| self.leaving.get(name).is_some_and(|held| held.strong_count() > 0);
+        let erasable = |name: &str| {
+            if self.fault.is_some() || written(name) {
+                return String::new();
+            }
+            format!(", or delete the folder {}", home.store(name).display())
         };
         let held = |name: String| held_store(home, &name, &erasable).unwrap_or_else(|fault| stray(home, name, &fault));
         Ok(stores.map(held).collect())
@@ -173,6 +182,10 @@ impl Setup {
     }
 }
 
+fn serves(before: &Setup, name: &str, folder: &Path) -> bool {
+    matches!(before.local.get(name), Some(Ok(_))) && before.folder(name) == folder
+}
+
 fn kept(before: &Setup, name: &str) -> Option<Arc<Local>> {
     if let Some(Ok(held)) = before.local.get(name) {
         return Some(Arc::clone(held));
@@ -180,10 +193,14 @@ fn kept(before: &Setup, name: &str) -> Option<Arc<Local>> {
     before.leaving.get(name)?.upgrade()
 }
 
-fn leaving(before: &Setup, config: &Config) -> BTreeMap<String, Weak<Local>> {
+fn leaving(before: &Setup, now: &BTreeMap<String, Result<Arc<Local>, Fault>>) -> BTreeMap<String, Weak<Local>> {
     let names = before.local.keys().chain(before.leaving.keys());
-    let gone = names.filter(|name| !config.collections.contains_key(*name));
+    let gone = names.filter(|name| !matches!(now.get(*name), Some(Ok(_))));
     gone.filter_map(|name| Some((name.clone(), Arc::downgrade(&kept(before, name)?)))).collect()
+}
+
+fn apart(home: &Home, folder: &Path) -> Result<(), Fault> {
+    if Folder::overlaps(folder, &home.folder) { Ok(Folder::apart(folder, &home.folder)?) } else { Ok(()) }
 }
 
 fn stray(home: &Home, name: String, fault: &Fault) -> Described {
@@ -197,8 +214,8 @@ fn held_store(home: &Home, name: &str, erasable: &dyn Fn(&str) -> String) -> Res
     let source = stored_source(home, name)?.unwrap_or_default();
     let from = match source.as_str() {
         "" => "FOLDER".to_owned(),
-        spaced if spaced.contains(' ') => format!("\"{spaced}\""),
-        plain => plain.to_owned(),
+        plain if plain.chars().all(|letter| letter.is_alphanumeric() || UNQUOTED.contains(letter)) => plain.to_owned(),
+        odd => format!("\"{odd}\""),
     };
     let again = format!("add it again under its name and source with `sift add {name} {from}`");
     let fault = format!("held, named by no collection: {again}{}", erasable(name));

@@ -111,7 +111,7 @@ crate::engine mod
 crate::engine::Engine struct
 crate::engine::Engine::call fn call (& self , call : & Call) -> Result < Reply , Fault >
 crate::engine::Engine::close fn close (& self) -> Result < () , Fault >
-crate::engine::Engine::config fn config (& self) -> Result < Config , Fault >
+crate::engine::Engine::config fn config (& self) -> Config
 crate::engine::Engine::halt const fn halt (& self) -> & Halt
 crate::engine::Engine::home const fn home (& self) -> & Home
 crate::engine::Engine::idle fn idle (& self) -> Duration
@@ -159,6 +159,7 @@ crate::home::Standing struct
 crate::home::Standing.config field Config
 crate::home::Standing.fault field Option < String >
 crate::home::TOKENS const & str
+crate::home::holds_folder fn holds_folder (home : & Home , name : & str , folder : & Path) -> Result < bool , Fault >
 crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
 crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod

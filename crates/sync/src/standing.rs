@@ -51,6 +51,7 @@ fn walk_inside(run: &Run, path: &str, visit: &mut dyn FnMut(Position) -> bool) {
 fn within(run: &Run, path: &str) -> Unchanged {
     let mut found = Unchanged { documents: 0, refused: None };
     walk_inside(run, path, &mut |seen| {
+        run.mark(&seen);
         found.documents = found.documents.saturating_add(u64::from(seen.entry.state.content().is_some()));
         if let State::Failed { reason, .. } = seen.entry.state {
             found.refused.get_or_insert(reason);

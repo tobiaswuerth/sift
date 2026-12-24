@@ -6,6 +6,7 @@ mod leaving;
 mod naps;
 mod patience;
 mod pool;
+mod reckoning;
 mod spare;
 mod staffing;
 mod rousing;
