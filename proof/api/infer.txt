@@ -72,6 +72,30 @@ crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }}
+crate::pages mod
+crate::pages::PageServing struct < 'a >
+crate::pages::PageServing.clock field & 'a Arc < dyn Clock >
+crate::pages::PageServing.decoder field & 'a mut dyn PagePlaces
+crate::pages::PageServing.described field & 'a Model
+crate::pages::PageServing.journal field Option < & 'a Journal >
+crate::pages::PageServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
+crate::reading mod
+crate::reading::PageLoop struct
+crate::reading::PageLoop::at_work fn at_work (& self) -> Vec < PageAtWork >
+crate::reading::PageLoop::cleared fn cleared (& mut self , decoder : & mut dyn PagePlaces) -> Vec < u64 >
+crate::reading::PageLoop::idle fn idle (& self) -> bool
+crate::reading::PageLoop::new fn new (places : usize , most_tokens : u32) -> Self
+crate::reading::PageLoop::take fn take (& mut self , id : u64 , task : PageTask , picture : Picture) -> bool
+crate::reading::PageLoop::take_back fn take_back (& mut self , id : u64 , decoder : & mut dyn PagePlaces)
+crate::reading::PageLoop::turn fn turn (& mut self , decoder : & mut dyn PagePlaces) -> Result < Vec < PageMessage > , PagesUnread >
+crate::reading::PagePlaces trait
+crate::reading::PagePlaces::fill fn fill (& mut self , place : usize , task : PageTask , picture : & Picture) -> Result < () , Breakdown >
+crate::reading::PagePlaces::free fn free (& mut self , place : usize)
+crate::reading::PagePlaces::step fn step (& mut self , at_work : & [usize]) -> Result < Vec < PageStep > , Breakdown >
+crate::reading::PageStep enum {Piece (String), End}
+crate::reading::PagesUnread struct
+crate::reading::PagesUnread.error field Breakdown
+crate::reading::PagesUnread.ids field Vec < u64 >
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
 crate::seats::MOST_UNGREETED const usize

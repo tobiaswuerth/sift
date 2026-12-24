@@ -39,6 +39,21 @@ pub(crate) fn greeted(token: &str, from: &mut impl Read, to: &mut dyn Write) -> 
     Ok(known)
 }
 
+pub(crate) fn unanswered(journal: Option<&Journal>, error: &Breakdown) -> impl Fn(u64) -> Message {
+    let (harmless, said) = (error.harmless(), error.to_string());
+    let reason = match journal.filter(|_| !harmless) {
+        Some(journal) => {
+            journal.note_run(&format!("a call was not answered: {said}"));
+            BROKEN.to_owned()
+        }
+        None => said,
+    };
+    move |id| {
+        let reason = reason.clone();
+        if harmless { Message::Refused { id, reason } } else { Message::Failed { id, reason } }
+    }
+}
+
 impl ModelServing<'_> {
     pub fn serve(self, token: &str, mut from: impl Read + Send + 'static, to: &mut dyn Write) -> io::Result<()> {
         if greeted(token, &mut from, to)? { self.answer(from, to) } else { Ok(()) }
@@ -78,16 +93,6 @@ impl ModelServing<'_> {
             self.model.embed(rows).map(|values| Message::Vectors { id, width, values })
         };
         drop(turn);
-        answered.unwrap_or_else(|error| self.failed(id, &error))
-    }
-
-    fn failed(self, id: u64, error: &Breakdown) -> Message {
-        let reason = error.to_string();
-        if error.harmless() {
-            return Message::Refused { id, reason };
-        }
-        let Some(journal) = self.journal else { return Message::Failed { id, reason } };
-        journal.note_run(&format!("a call was not answered: {reason}"));
-        Message::Failed { id, reason: BROKEN.to_owned() }
+        answered.unwrap_or_else(|error| unanswered(self.journal, &error)(id))
     }
 }

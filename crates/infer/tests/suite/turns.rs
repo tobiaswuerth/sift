@@ -53,10 +53,10 @@ impl Runs {
 
 const CALLERS: [&str; 3] = ["first", "second", "third"];
 
-struct Fed {
-    pieces: Receiver<Vec<u8>>,
-    held: Cursor<Vec<u8>>,
-    wanting: Arc<AtomicUsize>,
+pub(crate) struct Fed {
+    pub(crate) pieces: Receiver<Vec<u8>>,
+    pub(crate) held: Cursor<Vec<u8>>,
+    pub(crate) wanting: Arc<AtomicUsize>,
 }
 
 impl Read for Fed {

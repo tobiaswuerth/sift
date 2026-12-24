@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 67,090 lines in eighteen crates, 5,067 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 68,065 lines in eighteen crates, 5,196 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -83,7 +83,7 @@ owner · 🖥 needs the GPU
 | Issue | | What | Where it stands |
 |---|---|---|---|
 | [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the owner chose three for the speed run on the GPU, which is owed; the choice is the owner's |
-| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); holds the worker's loop and the model; waits for #221 |
+| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); the worker's loop around a reading model is in, tested with a scripted one; the model itself waits for #221 |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements of the cut |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | figures on pages with text and pictures inside office files are found, drawn and read; what needs the model waits for #221 and #222: the smallest figure, a chart's prompt, tables, the run on the GPU |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | the engine reads waiting pages behind a sync; the command, the package and the reader on another machine wait for the model's choice |
