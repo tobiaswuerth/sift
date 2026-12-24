@@ -1,5 +1,8 @@
+use crate::num::wide;
+
 const MOST_COUNTED: u32 = 1 << 16;
 const MOST_LENGTH: u32 = 1 << 24;
+const GRAIN: f64 = 1e9;
 
 #[must_use]
 pub fn impact(occurrences: u32, length: u32, target: u32) -> u8 {
@@ -26,4 +29,28 @@ pub fn weighed(rarity: f64, impact: u8) -> f64 {
 
 fn counted(count: u64) -> f64 {
     f64::from(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Scale {
+    mean: f64,
+    spread: Option<f64>,
+}
+
+impl Scale {
+    #[must_use]
+    pub fn of(scores: &[f64], zeros: usize) -> Self {
+        let count = counted(wide(scores.len().saturating_add(zeros)));
+        let mean = scores.iter().sum::<f64>() / count;
+        let apart = scores.iter().map(|score| (score - mean).powi(2)).sum::<f64>();
+        let spread = (counted(wide(zeros)).mul_add(mean.powi(2), apart) / count).sqrt();
+        let rounding = count * f64::EPSILON * mean.abs();
+        Self { mean, spread: Some(spread).filter(|spread| *spread > rounding) }
+    }
+
+    #[must_use]
+    pub fn scaled(&self, score: f64) -> f64 {
+        let grains = self.spread.map_or(0.0, |spread| ((score - self.mean) / spread * GRAIN).round());
+        if grains == 0.0 { 0.0 } else { grains / GRAIN }
+    }
 }

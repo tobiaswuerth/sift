@@ -39,6 +39,15 @@ Passages of 200 words; names are the harness's short names. Fused with words, an
   (6), Apache-2.0. It is a Qwen3 that reads both ways: 12 layers, hidden size 1,024, a projection to 2,048, trained to
   be cut to 1,024, 512 or 256 ([model card](https://huggingface.co/voyageai/voyage-4-nano)).
 - Not screened: models under non-commercial or gated licences, and models that need unreviewed custom code.
+- **Screened again, 2026-12-23:** six newer models beside the two leaders, on the same sets with the same fusion
+  (meaning alone in brackets). Nemotron-3-Embed-1B .778 at 2,048 dims and .772 at 1,024 (.773, .764); pplx-embed
+  0.6b .767 (.755); voyage-4-nano .765 and .763 (.746, .742); deepset-mxbai-embed-de-large .745 (.716);
+  F2LLM-v2-0.6B .731 (.654); ML-Embed-0.6B .725 (.657); bekko a8m .722 (.689); F2LLM-v2 at 160 M .700 and at 80 M
+  .688. On the three German sets: Nemotron .843 at 1,024 dims, pplx .840, voyage .823. In the PyTorch harness
+  Nemotron (1.14 billion parameters, OpenMDW-1.1) embeds about a quarter of voyage's tokens a second and holds nine
+  times its GPU memory. pplx-embed-v2 needs a loop the graph route lacks and was left out.
+- **Decided again (owner, 2026-12-24): voyage-4-nano stays.** The best newer model leads by .009 at equal
+  dimensions.
 
 ## 3. Dimensions and codes
 
@@ -601,6 +610,11 @@ Blended at 50, by kind of text:
   1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.
   German gains most with every multilingual model; on finance only the two gte models and the yes-or-no models
   gain.
+- **Screened again, 2026-12-23** (PyTorch in 16 bits on the same 50 candidates; times taken beside other jobs):
+  LAMAR-600m (568 M) alone +.016, blended +.024 at 20 and +.027 at 50, 127 ms for 50; KaLM-Reranker Nano R2
+  (786 M, its base model gated) alone +.015, blended +.025 and +.029, 689 ms; the chosen model run the same way
+  +.009, +.025 and +.027 in 109 ms. Neither gains more than noise in the blend. **Decided again (owner,
+  2026-12-24): Horizon multilingual-reranker-base stays.**
 ## 14. Test runner
 
 The workspace suite on an idle machine, five runs each (median, range):
@@ -699,3 +713,35 @@ what a search needs when each cluster is read exactly and every cluster's centre
   budget: what the words find no longer depends on the probe.
 - Owed: every time (a search's 15 ms warm; clustering 2^18, 2^21 and 2^24 rows), k-means in mini-batches with a
   moving average [2611.09501] and clustering on the sign bits alone [2608.14648].
+
+## 17. Reading models
+
+A screen of readers and small pipelines on five sets of page pictures: 30 German pages of six kinds, 70 pages of
+the olmOCR tests, 60 pages of OmniDocBench, 30 charts and 14 figures. The scores are this project's own scorer's,
+not the public leaderboards'. Speeds were taken one page at a time beside other jobs and are left out: the bar of
+ten pages a second is measured apart (#221).
+
+| Reader | Kind | Text tests passed | German character errors | Table cells right | Chart values (with a chart prompt) | Figure points |
+|---|---|---|---|---|---|---|
+| LightOnOCR-3-1B | reader | 78% | 0.00% | 30% | 17% (44%) | 100% |
+| LightOnOCR-3-0.8B | reader | 77% | 0.01% | 32% | 16% (48%) | 91% |
+| Xiaomi-OCR-0 | reader | 76% | 1.64% | 40% | 12% | 0% |
+| GLM-OCR | reader | 72% | 1.51% | 22% | 14% | 0% |
+| Pleias-OCR | pipeline, 28 M, MIT | 71% | 0.03% | 54% | 20% | 9% |
+| OvisOCR3 | reader | 70% | 0.00% | 46% | 8% (40%) | 0% |
+| Indra default | pipeline, restricted licence | 63% | 0.04% | 75% | 24% | 48% |
+| Myna | pipeline, 11 M | 59% | 0.59% | 46% | 24% | 93% |
+| Nemotron-3.5-Parse | reader, 0.63 B | 59% | 0.50% | 40% | 53% | 100% |
+| Indra tiny | pipeline, 1 MB | 40% | 0.58% | 70% | 25% | 28% |
+| PaddleOCR-VL-1.8 behind its layout model | pipeline with a reader | not run | 0.05% | 92% | 8% (58%) | not run |
+| Uzhi-OCR-Prism-3.2 | layout, then crops | not run | 0.43% | 79% | 9% | not run |
+
+- Clean German is read by nearly all of them. The best text comes from the LightOnOCR-3 readers, the best tables
+  and charts from PaddleOCR-VL behind its layout model; the best small pipeline under a plain licence is
+  Pleias-OCR.
+- Left out by licence: HunyuanOCR (its licence excludes the EU), Indra default and Surya (revenue limits).
+  Thirteen more readers were run and lie below these.
+- **Chosen for the speed run (owner, 2026-12-24):** Pleias-OCR as the fast part for every page, PaddleOCR-VL-1.8
+  behind its layout model and LightOnOCR-3-0.8B as the readers for tables, charts, figures and hard pages. Whether
+  a fast pipeline with one reader serves, or the reader's own pipeline alone, is decided by their speed alone on
+  the GPU.

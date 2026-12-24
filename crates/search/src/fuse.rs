@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use sift_core::score::Scale;
+
 use crate::gather::{Candidate, GATHER, RowAt, best_first};
 
 pub(crate) const WORDS: f64 = 1.0;
@@ -43,18 +45,14 @@ pub(crate) fn fused(legs: &[Leg<'_>]) -> Vec<Candidate> {
 }
 
 fn scaled(leg: &Leg<'_>) -> Scaled {
-    let counted = |count: usize| f64::from(u32::try_from(count).unwrap_or(u32::MAX));
-    let (count, zeros) = (counted(leg.candidates.len().saturating_add(leg.zeros)).max(1.0), counted(leg.zeros));
-    let mean = leg.candidates.iter().map(|candidate| candidate.score).sum::<f64>() / count;
-    let apart = leg.candidates.iter().map(|candidate| (candidate.score - mean).powi(2)).sum::<f64>();
-    let spread = (zeros.mul_add(mean.powi(2), apart) / count).sqrt();
-    let spread = if spread > 0.0 { spread } else { 1.0 };
-    let scale = |score: f64| leg.weight * (score - mean) / spread;
+    let scores: Vec<f64> = leg.candidates.iter().map(|candidate| candidate.score).collect();
+    let scale = Scale::of(&scores, leg.zeros);
+    let weighed = |score: f64| leg.weight * scale.scaled(score);
     let placed: Vec<Placed> = leg
         .candidates
         .iter()
-        .map(|candidate| Placed { place: candidate.at(), score: scale(candidate.score) })
+        .map(|candidate| Placed { place: candidate.at(), score: weighed(candidate.score) })
         .collect();
     let least = placed.iter().map(|placed| placed.score).fold(0.0, f64::min);
-    Scaled { least: if leg.zeros > 0 { least.min(scale(0.0)) } else { least }, placed }
+    Scaled { least: if leg.zeros > 0 { least.min(weighed(0.0)) } else { least }, placed }
 }

@@ -31,23 +31,6 @@ pub const EXCUSED: &[Excused] = &[
         reason: "the two differ only when both terms are equal, and then either assigns the same text",
     },
     Excused {
-        package: "crates/search",
-        key: "src/rank.rs scale",
-        hash: "aad56565b56c0b2ae1ede147ecd67bca",
-        mutant: "replace / with * in scale",
-        reason: "both lists a ranking blends are scaled over the same number of passages, so a spread taken times \
-                 that number instead of divided by it shrinks both standard scores alike and keeps their order; \
-                 a hit carries no score, so only the order shows",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs scale",
-        hash: "aad56565b56c0b2ae1ede147ecd67bca",
-        mutant: "replace - with + in scale",
-        reason: "adding the mean instead of subtracting it moves every score of a list by the same amount, which \
-                 keeps their order; a hit carries no score, so only the order shows",
-    },
-    Excused {
         package: "crates/store",
         key: "src/publish.rs newer",
         hash: "48d9ba2b531c406695671fe004d013c0",

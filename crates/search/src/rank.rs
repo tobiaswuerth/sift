@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use sift_core::num::at;
 use sift_core::query::Query;
+use sift_core::score::Scale;
 use sift_encode::{Ranker, WorkerFault, scores};
 use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
@@ -127,20 +128,12 @@ fn blended(mut list: Vec<Candidate>, scores: &[f32]) -> Vec<Candidate> {
     }
     let fused: Vec<f64> = list.iter().take(read).map(|candidate| candidate.score).collect();
     let model: Vec<f64> = scores.iter().take(read).map(|score| f64::from(*score)).collect();
-    let (by_fusion, by_model) = (scale(&fused), scale(&model));
-    let least = model.iter().map(|score| by_model(*score)).fold(f64::INFINITY, f64::min);
+    let (fusion, reading) = (Scale::of(&fused, 0), Scale::of(&model, 0));
+    let least = model.iter().map(|score| reading.scaled(*score)).fold(f64::INFINITY, f64::min);
     for (number, candidate) in list.iter_mut().enumerate() {
-        let read_as = model.get(number).map_or(least, |score| by_model(*score));
-        candidate.score = WEIGHT.mul_add(read_as, by_fusion(candidate.score));
+        let read_as = model.get(number).map_or(least, |score| reading.scaled(*score));
+        candidate.score = WEIGHT.mul_add(read_as, fusion.scaled(candidate.score));
     }
     best_first(&mut list);
     list
-}
-
-fn scale(values: &[f64]) -> impl Fn(f64) -> f64 {
-    let count = f64::from(u32::try_from(values.len()).unwrap_or(u32::MAX)).max(1.0);
-    let mean = values.iter().sum::<f64>() / count;
-    let spread = (values.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / count).sqrt();
-    let spread = if spread > 0.0 { spread } else { 1.0 };
-    move |score| (score - mean) / spread
 }
