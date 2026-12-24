@@ -105,7 +105,10 @@ crate::door::Door.address field String
 crate::door::Door.mark field Option < String >
 crate::door::Door.token field Secret
 crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
+crate::door::confide fn confide (home : & Home , reason : & str) -> Result < () , Fault >
+crate::door::forget_reason fn forget_reason (home : & Home) -> Result < () , Fault >
 crate::door::found fn found (home : & Home) -> Option < Door >
+crate::door::reason_left fn reason_left (home : & Home) -> Result < Option < String > , Fault >
 crate::door::vacated fn vacated (home : & Home) -> Result < Lock , Failure >
 crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::withheld fn withheld (home : & Home) -> Result < bool , Fault >
@@ -150,6 +153,7 @@ crate::handover::RoundEnds::of fn of (& self , round : u64) -> Option < RoundEnd
 crate::handover::completed fn completed (done : Option < Synced > , later : Synced) -> Synced
 crate::home mod
 crate::home::CONFIG const & str
+crate::home::DOORLESS const & str
 crate::home::Home struct
 crate::home::Home.clock field Arc < dyn Clock >
 crate::home::Home.files field Arc < dyn Files >

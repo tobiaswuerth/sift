@@ -31,3 +31,4 @@ mod basic_dates;
 mod long_headings;
 mod alias_costs;
 mod score;
+mod raised_digits;

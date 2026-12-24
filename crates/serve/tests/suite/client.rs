@@ -5,9 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use sift_engine::call::{Call, Searched};
-use sift_engine::door::{DOOR, vacated};
+use sift_engine::door::{DOOR, confide, vacated};
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
+use sift_engine::home::{DOORLESS, Home};
 use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
 use sift_testkit::clock::Eventful;
@@ -212,6 +212,28 @@ fn an_engine_that_never_opens_its_door_is_given_up_on_after_the_reach() -> Teste
     let started = rig.home.clock.now();
     assert_eq!(idle.call(&Call::Status), Err(Fault::Unreachable(said)));
     assert_eq!(rig.home.clock.now().since(started), Duration::from_secs(20));
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_could_not_start_is_told_at_once_with_the_reason_it_left() -> Tested {
+    let rig = Rig::seeded()?;
+    let failing = Caller::new(rig.home.clone(), Arc::new(|home: &Home| confide(home, "the network door is taken")));
+    let folder = rig.home.folder.display();
+    let said = format!("the engine of {folder} could not start: the network door is taken");
+    let started = rig.home.clock.now();
+    assert_eq!(failing.call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!(rig.home.clock.now().since(started), Duration::ZERO);
+    Ok(())
+}
+
+#[test]
+fn the_reason_of_an_earlier_start_is_forgotten_by_the_next_one() -> Tested {
+    let rig = Rig::seeded()?;
+    confide(&rig.home, "the network door is taken")?;
+    let engines = Engines::new();
+    assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"]);
+    assert_eq!((engines.started(), rig.home.get(DOORLESS)?), (1, None));
     Ok(())
 }
 

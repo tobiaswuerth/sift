@@ -8,7 +8,7 @@ use sift_engine::access::{Grant, Rights};
 use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
-use sift_engine::door::{vacated, withheld};
+use sift_engine::door::{confide, vacated, withheld};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
@@ -36,6 +36,9 @@ use crate::vacancy::Vacancy;
 use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
+const OPENS_LATER: &str =
+    "the engine that runs opens no other door before it ends: stop it, and the next one opens this door";
+const CLOSES_LATER: &str = "the engine that runs keeps its door open until it ends";
 const UPKEEP: Duration = Duration::from_secs(5);
 const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store is in use";
 const NONE_STORED: &str = "there was none: the collection was never synced here";
@@ -77,14 +80,7 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         }
         Change::Door { listen, certificate, key, off: _ } => {
             let doorway = Doorway { listen, certificate, key };
-            let next = if doorway.listen.is_some() {
-                let calls = if withheld(home)? { format!("run `{invoked} stop`, then") } else { "restart".to_owned() };
-                Some(format!("{calls} `{invoked} serve` to open it"))
-            } else {
-                let lives = withheld(home)? && home.read()?.listen.is_some();
-                lives.then(|| format!("run `{invoked} stop`: the running engine keeps its door open until it ends"))
-            };
-            changes::change(home, |config| open(home, config, doorway, next.as_deref()))?
+            redoor(home, invoked, doorway)?
         }
     };
     Ok(Outcome::whole(text))
@@ -240,7 +236,20 @@ struct Doorway {
     key: Option<PathBuf>,
 }
 
-fn open(home: &Home, config: &mut Config, doorway: Doorway, next: Option<&str>) -> Result<String, Fault> {
+fn redoor(home: &Home, invoked: &str, doorway: Doorway) -> Result<String, Fault> {
+    let runs = withheld(home)?;
+    let (verb, note) = match &doorway.listen {
+        Some(_) if runs => (Some("stop"), Some(OPENS_LATER)),
+        Some(_) => (Some("serve"), None),
+        None if runs && home.read()?.listen.is_some() => (Some("stop"), Some(CLOSES_LATER)),
+        None => (None, None),
+    };
+    let next = verb.map(|verb| format!("{invoked} {verb}"));
+    let shown = changes::change(home, |config| open(home, config, doorway))?;
+    Ok(shown.with("next", next.as_deref()).with("note", note).shown())
+}
+
+fn open(home: &Home, config: &mut Config, doorway: Doorway) -> Result<Notice, Fault> {
     if let Some(listen) = &doorway.listen {
         check_address(listen)?;
     }
@@ -249,8 +258,7 @@ fn open(home: &Home, config: &mut Config, doorway: Doorway, next: Option<&str>) 
     config.key = doorway.key.map(absolute).transpose().map_err(Fault::refused)?;
     check(home, config)?;
     let speaks = config.listen.as_ref().map(|_| if config.certificate.is_some() { "TLS" } else { "plain HTTP" });
-    let notice = Notice::new().with("listen", config.listen.as_deref()).with("speaks", speaks);
-    Ok(notice.with("next", next).shown())
+    Ok(Notice::new().with("listen", config.listen.as_deref()).with("speaks", speaks))
 }
 
 #[must_use]
@@ -285,6 +293,14 @@ impl Upkeep {
     }
 }
 
+fn unopened(home: &Home, engine: Arc<Engine>, called: Option<Duration>, fault: Fault) -> Fault {
+    drop(engine);
+    if let Some(Err(unnoted)) = called.map(|_| confide(home, &fault.to_string())) {
+        say(&unnoted.to_string());
+    }
+    fault
+}
+
 pub(crate) fn serve(
     home: &Home,
     invoked: &str,
@@ -296,7 +312,10 @@ pub(crate) fn serve(
         say(fault);
     }
     let engine = Arc::new(Engine::open(home.clone(), options(deadline)?, far)?);
-    let mut host = Host::open(&engine)?;
+    let mut host = match Host::open(&engine) {
+        Ok(host) => host,
+        Err(fault) => return Err(unopened(home, engine, idle, fault).into()),
+    };
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
     say(&format!("serving {folder}; network door {network}; stop with `{invoked} stop`"));

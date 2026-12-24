@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ExitStatus, Stdio};
 use std::time::Duration;
@@ -96,17 +97,17 @@ fn a_door_that_is_closed_while_its_engine_runs_stays_open_until_the_engine_ends_
     let Served { serving, token, kit } = served()?;
     let asked = || request(&serving.network, "/v1/collections", Some(&token), "{}").map(|answer| answer.status);
     let moved = json(&sift(&kit.home, &["door", ANY_PORT])?)?;
-    let sift_call = led(&kit.home);
-    let way = format!("run `{sift_call} stop`, then `{sift_call} serve` to open it");
-    assert_eq!(at(&moved, "/next"), json!(way));
+    let stop = format!("{} stop", led(&kit.home));
+    let why = "the engine that runs opens no other door before it ends: stop it, and the next one opens this door";
+    assert_eq!((at(&moved, "/next"), at(&moved, "/note")), (json!(stop), json!(why)));
     let off = json(&sift(&kit.home, &["door", "--off"])?)?;
-    let said = format!("run `{} stop`: the running engine keeps its door open until it ends", led(&kit.home));
-    assert_eq!((at(&off, "/listen"), at(&off, "/next")), (json!(null), json!(said)));
+    let open = "the engine that runs keeps its door open until it ends";
+    assert_eq!([at(&off, "/listen"), at(&off, "/next"), at(&off, "/note")], [json!(null), json!(stop), json!(open)]);
     assert_eq!(asked()?, 200);
     quiet(&kit.home)?;
     assert_eq!(asked().ok(), None);
     let again = json(&sift(&kit.home, &["door", "--off"])?)?;
-    assert_eq!(at(&again, "/next"), json!(null));
+    assert_eq!([at(&again, "/next"), at(&again, "/note")], [json!(null), json!(null)]);
     Ok(())
 }
 
@@ -303,4 +304,56 @@ fn the_idle_loop_waits_for_the_time_left_but_never_longer_than_one_upkeep() {
     assert_eq!(until_idle(Some(second * 3), second * 9), Duration::ZERO);
     assert_eq!(until_idle(Some(second * 60), second), upkeep);
     assert_eq!(until_idle(None, second), upkeep);
+}
+
+#[test]
+fn a_call_whose_engine_cannot_start_says_why_at_once() -> Tested {
+    let kit = sandbox()?;
+    json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
+    let taken = TcpListener::bind(ANY_PORT)?;
+    let address = taken.local_addr()?.to_string();
+    json(&sift(&kit.home, &["door", &address])?)?;
+    let (code, said) = refused(&sift(&kit.home, &["status"])?);
+    let folder = kit.home.display();
+    assert!(said.starts_with(&format!("sift: the engine of {folder} could not start: ")), "{said}");
+    assert!(said.contains(&address) && said.contains("`sift door --off` closes the network door"), "{said}");
+    assert_eq!((code, kit.home.join("unstarted.txt").exists()), (Some(1), true));
+    drop(taken);
+    assert_eq!(sift(&kit.home, &["status"])?.status.code(), Some(0));
+    assert!(!kit.home.join("unstarted.txt").exists());
+    sift(&kit.home, &["stop"])?;
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_finds_another_one_or_that_a_person_starts_leaves_no_reason_in_the_home() -> Tested {
+    let Served { kit, serving: _serving, .. } = served()?;
+    let (code, said) = refused(&sift(&kit.home, &["serve", "--idle", "5"])?);
+    assert_eq!((code, kit.home.join("unstarted.txt").exists()), (Some(1), false), "{said}");
+    let other = sandbox()?;
+    let taken = TcpListener::bind(ANY_PORT)?;
+    json(&sift(&other.home, &["door", &taken.local_addr()?.to_string()])?)?;
+    let (alone, why) = refused(&sift(&other.home, &["serve"])?);
+    assert_eq!((alone, other.home.join("unstarted.txt").exists()), (Some(1), false), "{why}");
+    let photos = other.root.join("photos");
+    fs::create_dir_all(&photos)?;
+    fs::write(photos.join("holiday.jpg"), b"x")?;
+    let (strange, reason) = refused(&sift(&photos, &["serve", "--idle", "5"])?);
+    assert_eq!((strange, photos.join("unstarted.txt").exists()), (Some(1), false), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn a_reason_that_cannot_be_left_is_told_beside_the_one_that_kept_the_door_shut() -> Tested {
+    let kit = sandbox()?;
+    let taken = TcpListener::bind(ANY_PORT)?;
+    let address = taken.local_addr()?.to_string();
+    json(&sift(&kit.home, &["door", &address])?)?;
+    fs::create_dir_all(kit.home.join("unstarted.txt").join("in the way"))?;
+    let (code, said) = refused(&sift(&kit.home, &["serve", "--idle", "5"])?);
+    assert_eq!(code, Some(1));
+    let lines: Vec<&str> = said.lines().collect();
+    assert!(lines.first().is_some_and(|line| line.contains("unstarted.txt")), "{said}");
+    assert!(lines.get(1).is_some_and(|line| line.contains(&address)), "{said}");
+    Ok(())
 }
