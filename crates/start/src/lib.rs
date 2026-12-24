@@ -8,6 +8,6 @@ pub use crate::fault::StartFault;
 #[cfg(not(windows))]
 pub use crate::launch::{RUNTIME_TELEMETRY, TURNED_OFF, leave};
 #[cfg(windows)]
-pub use crate::launch::{end, retried};
+pub use crate::launch::{attempts, end};
 pub use crate::launch::{spawn, spawn_beside, start};
 pub use crate::searched::{LibraryPath, SEARCH_PATH};

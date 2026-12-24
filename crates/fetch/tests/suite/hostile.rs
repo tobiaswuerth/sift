@@ -10,7 +10,7 @@ use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Transport, Unreac
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, settle_move};
 use sift_testkit::seeded::Seeded;
 
 use crate::support::{Stocked, Tried, broken_after, fetched, opens_at, replied, stocked};
@@ -106,13 +106,19 @@ pub(crate) enum Blow {
     Refuse(u64),
 }
 
+struct FolderMove {
+    from: PathBuf,
+    to: PathBuf,
+}
+
 pub(crate) struct Foldered {
     pub(crate) memory: Memory,
     blow: Option<Blow>,
+    moved: Mutex<Vec<FolderMove>>,
 }
 
 pub(crate) const fn unharmed(memory: Memory) -> Foldered {
-    Foldered { memory, blow: None }
+    Foldered { memory, blow: None, moved: Mutex::new(Vec::new()) }
 }
 
 pub(crate) fn harmed(memory: Memory, blow: Blow) -> Foldered {
@@ -120,7 +126,7 @@ pub(crate) fn harmed(memory: Memory, blow: Blow) -> Foldered {
         Blow::Crash(at) => memory.faults.crash_at(at),
         Blow::Refuse(at) => memory.faults.refuse_at(at),
     }
-    Foldered { memory, blow: Some(blow) }
+    Foldered { memory, blow: Some(blow), moved: Mutex::default() }
 }
 
 impl Space for Foldered {}
@@ -152,7 +158,11 @@ impl Files for Foldered {
             let rest = path.strip_prefix(from).unwrap_or(path);
             let target = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
             self.memory.rename(path, &target)
-        })
+        })?;
+        if inside.iter().any(|path| path != from) {
+            locked(&self.moved).push(FolderMove { from: from.to_owned(), to: to.to_owned() });
+        }
+        Ok(())
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
@@ -168,7 +178,11 @@ impl Files for Foldered {
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        self.memory.settle(folder)
+        self.memory.settle(folder)?;
+        for FolderMove { from, to } in locked(&self.moved).extract_if(.., |moved| moved.to.parent() == Some(folder)) {
+            settle_move(&self.memory.faults, &from, &to);
+        }
+        Ok(())
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {

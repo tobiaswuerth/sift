@@ -5,7 +5,9 @@ use rustls::pki_types::pem::PemObject;
 use rustls::{ClientConnection, ConnectionCommon, ServerConnection, SideData};
 use sift_testkit::papers::{Papers, Subject, authority, issued};
 use sift_tls::identity::{Presented, Sourced};
-use sift_tls::mistrust::{Blemish, Mistrust, NO_CERTIFICATE, NO_KEY, OTHER_KEY, UNUSABLE_KEY};
+use sift_tls::mistrust::{
+    Blemish, LOCKED_KEY, MISORDERED, Mistrust, NO_CERTIFICATE, NO_KEY, OTHER_KEY, UNREAD_CERTIFICATE, UNUSABLE_KEY,
+};
 use sift_tls::trust::{Trusted, mistrusted, server_name};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
@@ -92,11 +94,14 @@ fn text_without_a_certificate_is_refused_and_the_certificate_file_named() {
     let key = papers(1).key;
     let hollow = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
     let broken = "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n";
-    let found: Vec<Option<Mistrust>> = ["", "no certificate here", hollow, broken, key.as_str()]
-        .iter()
-        .map(|text| presented(text, &key).err())
-        .collect();
-    assert_eq!(found, vec![Some(unfit(CERTIFICATE, NO_CERTIFICATE)); 5]);
+    let lack = |text: &str| presented(text, &key).err();
+    let found = ["", "no certificate here", key.as_str()].map(lack);
+    assert_eq!(found, [0; 3].map(|_| Some(unfit(CERTIFICATE, NO_CERTIFICATE))));
+    assert_eq!([hollow, broken].map(lack), [0; 2].map(|_| Some(unfit(CERTIFICATE, UNREAD_CERTIFICATE))));
+    assert_eq!(
+        unfit(CERTIFICATE, UNREAD_CERTIFICATE).to_string(),
+        "door.pem holds a certificate that cannot be read: copy the file anew from where it was issued"
+    );
     assert_eq!(
         unfit(CERTIFICATE, NO_CERTIFICATE).to_string(),
         "door.pem holds no certificate in PEM: give the certificate file, with its chain if it has one"
@@ -108,9 +113,46 @@ fn a_chain_whose_later_entry_is_no_certificate_is_refused_as_a_whole() {
     let papers = papers(1);
     let hollow = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
     let chained = format!("{}{hollow}", papers.certificate);
-    assert_eq!(presented(&chained, &papers.key).err(), Some(unfit(CERTIFICATE, NO_CERTIFICATE)));
+    assert_eq!(presented(&chained, &papers.key).err(), Some(unfit(CERTIFICATE, UNREAD_CERTIFICATE)));
     let twice = format!("{0}{0}", papers.certificate);
     assert_eq!(presented(&twice, &papers.key).err(), None);
+}
+
+#[test]
+fn a_chain_that_does_not_begin_with_the_certificate_of_the_key_is_told_as_such() {
+    let (own, other) = (papers(1), papers(2));
+    let turned = format!("{}{}", other.certificate, own.certificate);
+    assert_eq!(presented(&turned, &own.key).err(), Some(unfit(CERTIFICATE, MISORDERED)));
+    assert_eq!(presented(&turned, &papers(3).key).err(), Some(unfit(KEY, OTHER_KEY)));
+    assert_eq!(
+        unfit(CERTIFICATE, MISORDERED).to_string(),
+        "door.pem holds the certificate of the key behind another one: the server's own certificate comes first, and the key \
+         is that one's"
+    );
+}
+
+#[test]
+fn a_mark_of_the_byte_order_before_the_text_is_passed_over() -> Tried {
+    let papers = papers(1);
+    let marked = |text: &str| format!("\u{feff}{text}");
+    let door = presented(&marked(&papers.certificate), &marked(&papers.key))?;
+    let trusted = Trusted::read(marked(&papers.certificate).as_bytes(), Path::new("trusted.pem"))?;
+    assert_eq!(shown(&trusted, &door, HOST)?, leaf(&papers)?);
+    Ok(())
+}
+
+#[test]
+fn a_key_that_is_locked_with_a_passphrase_is_told_as_such() {
+    let certificate = papers(1).certificate;
+    let block = |kind: &str, inside: &str| format!("-----BEGIN {kind}-----\n{inside}\n-----END {kind}-----\n");
+    let whole = block("ENCRYPTED PRIVATE KEY", "AAAA");
+    let headed = block("RSA PRIVATE KEY", "Proc-Type: 4,ENCRYPTED\n\nAAAA");
+    let found = [whole, headed].map(|text| presented(&certificate, &text).err());
+    assert_eq!(found, [0; 2].map(|_| Some(unfit(KEY, LOCKED_KEY))));
+    assert_eq!(
+        unfit(KEY, LOCKED_KEY).to_string(),
+        "door.key holds a key that is locked with a passphrase: give the key without one"
+    );
 }
 
 #[test]
@@ -171,6 +213,15 @@ fn a_certificate_past_its_end_is_told_as_expired() -> Tried {
     let door = presented(&ended.certificate, &ended.key)?;
     assert_eq!(shown(&trusting(&ended)?, &door, HOST).err(), Some(Mistrust::Blemished(Blemish::Expired)));
     assert_eq!(Mistrust::Blemished(Blemish::Expired).to_string(), "the certificate it shows has expired");
+    Ok(())
+}
+
+#[test]
+fn a_certificate_whose_time_has_not_begun_is_told_as_early() -> Tried {
+    let early = issued(&Subject { seed: 4, host: HOST, begins: FAR_AHEAD - 1, ends: FAR_AHEAD });
+    let door = presented(&early.certificate, &early.key)?;
+    assert_eq!(shown(&trusting(&early)?, &door, HOST).err(), Some(Mistrust::Blemished(Blemish::Early)));
+    assert_eq!(Mistrust::Blemished(Blemish::Early).to_string(), "the certificate it shows is not valid yet");
     Ok(())
 }
 

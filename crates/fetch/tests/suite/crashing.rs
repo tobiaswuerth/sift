@@ -249,6 +249,20 @@ fn a_machine_that_stops_before_the_package_is_placed_loses_none_of_its_files() -
     Ok(())
 }
 
+#[test]
+fn a_package_that_was_placed_lies_there_after_the_machine_stopped() -> Tried<()> {
+    let stock = stocked()?;
+    let files = empty(&stock);
+    let scene = Scene { stock: &stock, entry: stock.entry(), base: &files, placed: true };
+    files.memory.faults.lose_unsettled_on_restart();
+    assert_eq!(run(&scene, &files, &stock.depot), Ok(stock.place()));
+    let after = unharmed(files.memory.faults.restarted());
+    assert!(opens_at(&stock, &after, &stock.place()));
+    let left = after.memory.faults.paths().into_iter().filter(|path| path.starts_with(stock.stage())).count();
+    assert_eq!(left, 0);
+    Ok(())
+}
+
 fn joining_changes(scene: &Scene<'_>) -> Tried<Vec<u64>> {
     let clean = unharmed(scene.base.memory.faults.restarted());
     if run(scene, &clean, &withheld(scene.stock)?).is_ok() {

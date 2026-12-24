@@ -10,8 +10,13 @@ use rustls::server::{ClientHello, ParsedCertificate, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use rustls::version::TLS13;
 use sift_core::held::locked;
+use sift_core::text::BYTE_ORDER_MARK;
 
-use crate::mistrust::{Mistrust, NO_CERTIFICATE, NO_KEY, OTHER_KEY, UNUSABLE_KEY};
+use crate::mistrust::{
+    LOCKED_KEY, MISORDERED, Mistrust, NO_CERTIFICATE, NO_KEY, OTHER_KEY, UNREAD_CERTIFICATE, UNUSABLE_KEY,
+};
+
+const LOCKED_MARK: &[u8] = b"ENCRYPTED";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Sourced<'a> {
@@ -20,6 +25,14 @@ pub struct Sourced<'a> {
 }
 
 impl Sourced<'_> {
+    fn text(&self) -> &[u8] {
+        self.bytes.strip_prefix(BYTE_ORDER_MARK.to_string().as_bytes()).unwrap_or(self.bytes)
+    }
+
+    fn locked(&self) -> bool {
+        self.bytes.windows(LOCKED_MARK.len()).any(|word| word == LOCKED_MARK)
+    }
+
     pub(crate) fn unfit(&self, lack: &str) -> Mistrust {
         Mistrust::Unfit { file: self.file.to_owned(), lack: lack.to_owned() }
     }
@@ -44,8 +57,8 @@ pub struct Presented {
 }
 
 pub(crate) fn chain(certificate: &Sourced<'_>, lack: &str) -> Result<Vec<CertificateDer<'static>>, Mistrust> {
-    let found: Result<Vec<CertificateDer<'static>>, _> = CertificateDer::pem_slice_iter(certificate.bytes).collect();
-    let chain = found.map_err(|_broken| certificate.unfit(lack))?;
+    let found: Result<Vec<CertificateDer<'static>>, _> = CertificateDer::pem_slice_iter(certificate.text()).collect();
+    let chain = found.map_err(|_broken| certificate.unfit(UNREAD_CERTIFICATE))?;
     if chain.is_empty() { Err(certificate.unfit(lack)) } else { Ok(chain) }
 }
 
@@ -56,13 +69,18 @@ fn certified(
 ) -> Result<CertifiedKey, Mistrust> {
     let chain = chain(certificate, NO_CERTIFICATE)?;
     let read = chain.iter().try_for_each(|one| ParsedCertificate::try_from(one).map(|_parsed| ()));
-    read.map_err(|_unreadable| certificate.unfit(NO_CERTIFICATE))?;
-    let held = PrivateKeyDer::from_pem_slice(key.bytes).map_err(|_absent| key.unfit(NO_KEY))?;
-    CertifiedKey::from_der(chain, held, provider).map_err(|refused| {
-        if matches!(refused, rustls::Error::InconsistentKeys(_)) {
-            key.unfit(OTHER_KEY)
-        } else {
+    read.map_err(|_unreadable| certificate.unfit(UNREAD_CERTIFICATE))?;
+    let lack = if key.locked() { LOCKED_KEY } else { NO_KEY };
+    let held = PrivateKeyDer::from_pem_slice(key.text()).map_err(|_absent| key.unfit(lack))?;
+    let fits =
+        |one: &CertificateDer<'static>| CertifiedKey::from_der(vec![one.clone()], held.clone_key(), provider).is_ok();
+    CertifiedKey::from_der(chain.clone(), held.clone_key(), provider).map_err(|refused| {
+        if !matches!(refused, rustls::Error::InconsistentKeys(_)) {
             key.unfit(UNUSABLE_KEY)
+        } else if chain.iter().any(fits) {
+            certificate.unfit(MISORDERED)
+        } else {
+            key.unfit(OTHER_KEY)
         }
     })
 }

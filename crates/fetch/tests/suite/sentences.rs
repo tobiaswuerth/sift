@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use sift_fetch::transport::{Hurdle, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
@@ -20,22 +21,42 @@ fn file() -> String {
     "weights".to_owned()
 }
 
-fn served() -> Vec<Told> {
+fn stopped() -> Vec<Told> {
     let host = "models.example.org".to_owned();
     vec![
         told(
-            Unfetched::Unreached { host: host.clone(), cause: "no route".to_owned() },
+            Unfetched::Unreached(Unreached {
+                hurdle: Hurdle::Network,
+                host: host.clone(),
+                cause: "no route".to_owned(),
+            }),
             format!(
                 "models.example.org could not be reached (no route): connect this machine to the network, {BY_HAND}"
             ),
         ),
         told(
-            Unfetched::Ungreeted { host, cause: "it has no TLS 1.3".to_owned() },
+            Unfetched::Unreached(Unreached {
+                hurdle: Hurdle::Answer,
+                host: host.clone(),
+                cause: "it hung up".to_owned(),
+            }),
+            format!(
+                "models.example.org was reached, but gave no answer that can be read (it hung up): try again later, \
+                 {BY_HAND}"
+            ),
+        ),
+        told(
+            Unfetched::Unreached(Unreached { hurdle: Hurdle::Greeting, host, cause: "it has no TLS 1.3".to_owned() }),
             format!(
                 "models.example.org was reached, but no secure connection to it was made (it has no TLS 1.3): check \
                  the clock of this machine and any proxy it goes through, {BY_HAND}"
             ),
         ),
+    ]
+}
+
+fn served() -> Vec<Told> {
+    vec![
         told(
             Unfetched::Refused { file: file(), status: 503 },
             format!("the server answered 503 for `weights`: try again later, {BY_HAND}"),
@@ -105,7 +126,7 @@ fn local() -> Vec<Told> {
 
 #[test]
 fn every_refusal_is_one_plain_sentence() {
-    let cases: Vec<Told> = served().into_iter().chain([unparted()]).chain(local()).collect();
+    let cases: Vec<Told> = stopped().into_iter().chain(served()).chain([unparted()]).chain(local()).collect();
     let shown: Vec<String> = cases.iter().map(|case| case.refusal.to_string()).collect();
     let expected: Vec<String> = cases.iter().map(|case| case.sentence.clone()).collect();
     assert_eq!(shown, expected);
@@ -113,7 +134,7 @@ fn every_refusal_is_one_plain_sentence() {
 
 #[test]
 fn text_of_a_peer_is_told_without_unseen_letters_and_cut_after_256() {
-    let to = "\u{1b}a\u{202e}b\u{200b}\u{2028}\u{2066}\u{feff}\u{7f}\u{fc}".to_owned();
+    let to = "\u{1b}a\u{202e}b\u{200b}\u{200f}\u{2028}\u{2060}\u{2066}\u{2069}\u{feff}\u{7f}\u{fc}".to_owned();
     let dirty = Unfetched::Astray { file: file(), to }.to_string();
     assert_eq!(dirty.split('`').nth(3), Some("ab\u{fc}"));
     let shown = |count: usize| {

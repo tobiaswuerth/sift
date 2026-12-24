@@ -18,6 +18,7 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::checking::Veiled;
+use crate::fetching::Barred;
 use crate::supply::{ENGINE, Supplied, Wheelhouse, listed_under, supplied};
 use crate::support::{CHECKING, PATIENCE, Tried};
 
@@ -97,6 +98,25 @@ fn a_sweep_erases_the_folders_no_route_uses_and_leaves_one_that_another_setup_is
     drop(held);
     sweep(&supplied.files, &shelf, &kept)?;
     assert_eq!(listed_under(&staging)?, [text("rtx-new"), "rtx-old.lock".to_owned(), text("tensorrt-new")]);
+    Ok(())
+}
+
+#[test]
+fn a_sweep_leaves_a_file_that_is_not_its_own_and_goes_on_past_what_it_cannot_erase() -> Tried<()> {
+    let supplied = supplied()?;
+    let shelf = supplied.runtimes();
+    for name in ["rtx-old", "tensorrt-old", "tensorrt-new"] {
+        lay(&shelf, name)?;
+    }
+    fs::write(shelf.join("desktop.ini"), "a note of the system")?;
+    let shut = shelf.join("rtx-old");
+    let barred = Barred { inner: &supplied.files, shut: shut.clone(), free: 0 };
+    let kept = ["tensorrt-new".to_owned()];
+    assert_eq!(sweep(&barred, &shelf, &kept), Err(Unfetched::Stored(Failure::Denied(shut))));
+    let text = |name: &str| format!("{name}/licences/a.txt");
+    assert_eq!(supplied.placed()?, ["desktop.ini".to_owned(), text("rtx-old"), text("tensorrt-new")]);
+    sweep(&supplied.files, &shelf, &kept)?;
+    assert_eq!(supplied.placed()?, ["desktop.ini".to_owned(), text("tensorrt-new")]);
     Ok(())
 }
 

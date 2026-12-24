@@ -6,7 +6,6 @@ use sift_model::offered::SCHEME;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_reach::unanswered::Unanswered;
-use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 
 use crate::transport::{Arrival, Download, Hurdle, Served, Slice, Transport, Unreached};
@@ -37,23 +36,20 @@ struct Hosted<'a> {
 }
 
 impl Hosted<'_> {
-    fn unreached(&self, cause: &dyn fmt::Display) -> Unreached {
-        Unreached { hurdle: Hurdle::Network, host: self.host.to_owned(), cause: cause.to_string() }
-    }
-
-    fn ungreeted(&self, mistrust: &Mistrust) -> Unreached {
-        Unreached { hurdle: Hurdle::Greeting, ..self.unreached(mistrust) }
+    fn stopped(&self, hurdle: Hurdle, cause: &dyn fmt::Display) -> Unreached {
+        Unreached { hurdle, host: self.host.to_owned(), cause: cause.to_string() }
     }
 
     fn unanswered(&self, unanswered: &Unanswered) -> Unreached {
         match unanswered {
-            Unanswered::Ungreeted(mistrust) => self.ungreeted(mistrust),
-            Unanswered::Unreached(error) => self.unreached(&format_args!("{NO_CONNECTION}: {error}")),
-            Unanswered::Hushed(_) | Unanswered::Late(_) => self.unreached(&NO_ANSWER),
+            Unanswered::Ungreeted(mistrust) => self.stopped(Hurdle::Greeting, mistrust),
+            Unanswered::Unreached(error) => self.stopped(Hurdle::Network, &format_args!("{NO_CONNECTION}: {error}")),
+            Unanswered::Hushed => self.stopped(Hurdle::Greeting, &NO_ANSWER),
+            Unanswered::Late => self.stopped(Hurdle::Answer, &NO_ANSWER),
             Unanswered::Unwritten(said)
             | Unanswered::Gone(said)
             | Unanswered::Foreign(said)
-            | Unanswered::Overlong(said) => self.unreached(said),
+            | Unanswered::Overlong(said) => self.stopped(Hurdle::Answer, said),
         }
     }
 }
@@ -129,7 +125,12 @@ fn answered(response: &Responded, asked: &Download<'_>) -> Served {
 impl Https {
     #[must_use]
     pub fn new(trusted: Trusted, client: &str) -> Self {
-        Self { trusted, client: client.to_owned(), dialer: Dialer::default() }
+        Self::through(Dialer::default(), trusted, client)
+    }
+
+    #[must_use]
+    pub fn through(dialer: Dialer, trusted: Trusted, client: &str) -> Self {
+        Self { trusted, client: client.to_owned(), dialer }
     }
 
     pub fn platform(client: &str) -> Result<Self, Unfetched> {

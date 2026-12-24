@@ -1,9 +1,11 @@
 use std::io;
 use std::io::Read;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::num::far;
+use sift_fetch::abreast::{LoadOrder, abreast};
 use sift_fetch::progress::{Arrived, Onlooker, Silent, TOLD_EVERY};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
@@ -61,11 +63,15 @@ impl Onlooker for Noted {
 }
 
 fn sevens(stock: &Stocked) -> Tried<Depot> {
-    let folder = stock.home.path().join("1111111111111111111111111111111111111111111111111111111111111111");
+    sevens_named(stock, "1", NAME)
+}
+
+fn sevens_named(stock: &Stocked, digit: &str, name: &str) -> Tried<Depot> {
+    let folder = stock.home.path().join(digit.repeat(64));
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("recipe"), vec![7_u8; 100_000])?;
     std::fs::write(folder.join("weights"), vec![7_u8; 300_000])?;
-    Ok(Depot::stocked(&folder, NAME, Purpose::Embedding)?)
+    Ok(Depot::stocked(&folder, name, Purpose::Embedding)?)
 }
 
 fn heard(stock: &Stocked, depot: &Depot, step: Duration) -> Vec<String> {
@@ -77,7 +83,7 @@ fn heard(stock: &Stocked, depot: &Depot, step: Duration) -> Vec<String> {
 }
 
 #[test]
-fn the_onlooker_hears_when_a_load_begins_at_most_once_a_second_and_when_all_of_its_files_are_here() -> Tried<()> {
+fn the_onlooker_hears_when_a_load_begins_at_most_once_a_second_and_when_it_ends() -> Tried<()> {
     assert_eq!(TOLD_EVERY, Duration::from_secs(1));
     let stock = stocked()?;
     let depot = sevens(&stock)?;
@@ -87,7 +93,7 @@ fn the_onlooker_hears_when_a_load_begins_at_most_once_a_second_and_when_all_of_i
             "tiny 0/400000 at 0 Arriving",
             "tiny 150000/400000 at 125000 Arriving",
             "tiny 300000/400000 at 125000 Arriving",
-            "tiny 400000/400000 at 125000 Whole",
+            "tiny 400000/400000 at 125000 Stopped",
         ]
     );
     Ok(())
@@ -112,7 +118,11 @@ fn what_an_earlier_fetch_left_counts_as_held_but_not_for_the_speed() -> Tried<()
     std::fs::write(stage.join("weights.part0"), vec![7_u8; 100_000])?;
     assert_eq!(
         heard(&stock, &depot, BRISK),
-        ["tiny 0/400000 at 0 Arriving", "tiny 250000/400000 at 125000 Arriving", "tiny 400000/400000 at 125000 Whole",]
+        [
+            "tiny 0/400000 at 0 Arriving",
+            "tiny 250000/400000 at 125000 Arriving",
+            "tiny 400000/400000 at 125000 Stopped",
+        ]
     );
     Ok(())
 }
@@ -122,5 +132,41 @@ fn a_silent_onlooker_changes_nothing_about_the_fetch() -> Tried<()> {
     let stock = stocked()?;
     let fetching = stock.fetching_over(&stock.depot, &stock.files);
     assert_eq!(fetched(&fetching, &stock.entry(), &mut Silent), Ok(stock.place()));
+    Ok(())
+}
+
+#[test]
+fn a_load_that_waited_for_its_turn_is_told_with_the_speed_since_its_first_file_began() -> Tried<()> {
+    let stock = stocked()?;
+    let (first, second) = (sevens_named(&stock, "1", "first")?, sevens_named(&stock, "2", "second")?);
+    let trickle = Trickle { clock: Arc::clone(&stock.clock), step: BRISK };
+    let fetching = stock.fetching_over(&trickle, &stock.files);
+    let orders = [first.entry(), second.entry()].map(|load| LoadOrder { fetching, load });
+    let mut noted = Noted::default();
+    abreast(&orders, 1, &mut noted);
+    let ends: Vec<&String> = noted.steps.iter().filter(|step| step.ends_with("Stopped")).collect();
+    assert_eq!(ends, ["first 400000/400000 at 71428 Stopped", "second 400000/400000 at 100000 Stopped"]);
+    Ok(())
+}
+
+struct Witness<'a> {
+    place: &'a Path,
+    seen: Vec<String>,
+}
+
+impl Onlooker for Witness<'_> {
+    fn tell(&mut self, step: &Arrived<'_>) {
+        self.seen.push(format!("{:?}, placed: {}", step.headway, self.place.is_dir()));
+    }
+}
+
+#[test]
+fn a_load_is_told_as_whole_once_it_lies_in_its_place() -> Tried<()> {
+    let stock = stocked()?;
+    let place = stock.place();
+    let mut witness = Witness { place: &place, seen: Vec::new() };
+    let fetching = stock.fetching_over(&stock.depot, &stock.files);
+    assert_eq!(fetched(&fetching, &stock.entry(), &mut witness), Ok(stock.place()));
+    assert_eq!(witness.seen, ["Arriving, placed: false", "Whole, placed: true"]);
     Ok(())
 }

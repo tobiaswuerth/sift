@@ -5,10 +5,12 @@ use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use sift_start::start;
+use sift_start::{StartFault, start};
 
 use crate::Tested;
 use crate::orphans::{child_arguments, told};
+#[cfg(unix)]
+use crate::staying::{arrived, staying};
 
 const TELLER: &str = "detached::telling_child";
 const TELLS_FLAG: &str = "--tells";
@@ -70,7 +72,8 @@ fn a_detached_child_runs_beside_its_program_and_gets_each_argument_as_it_was_giv
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
     let program = env::current_exe()?;
-    let given = ["a\" --idle 0", "two words", "", "tail\\", "\\\"", "in\\side \\\\\"twice\\\\", "\"", "last"];
+    let given =
+        ["a\" --idle 0", "two words", "", "tail\\", "\\\"", "in\\side \\\\\"twice\\\\", "\"", "größe 例 😀", "last"];
     assert_eq!(start(&program, &telling(&address, &given)), Ok(()));
     let told = heard(&listener)?;
     assert_eq!(told.rest, given);
@@ -80,7 +83,7 @@ fn a_detached_child_runs_beside_its_program_and_gets_each_argument_as_it_was_giv
 }
 
 #[test]
-fn a_program_named_without_its_folder_is_the_one_in_the_folder_of_its_starter() -> Tested {
+fn a_program_named_without_its_folder_is_the_one_in_the_current_folder() -> Tested {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let program = env::current_exe()?;
     let folder = program.parent().ok_or("a folder")?;
@@ -89,6 +92,50 @@ fn a_program_named_without_its_folder_is_the_one_in_the_folder_of_its_starter() 
     let ended = starter.current_dir(folder).stdin(Stdio::null()).output()?;
     assert!(ended.status.success(), "{ended:?}");
     assert_eq!(Path::new(&heard(&listener)?.folder), folder);
+    Ok(())
+}
+
+#[test]
+fn a_program_in_a_folder_with_a_space_and_a_letter_beyond_ascii_gets_its_arguments_too() -> Tested {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let program = env::current_exe()?;
+    let folder = program.with_file_name("two wörds");
+    let copied = folder.join(program.file_name().ok_or("a name")?);
+    std::fs::create_dir_all(&folder)?;
+    std::fs::copy(&program, &copied)?;
+    assert_eq!(start(&copied, &telling(&listener.local_addr()?.to_string(), &["one", "two"])), Ok(()));
+    let told = heard(&listener)?;
+    assert_eq!(
+        (Path::new(&told.folder), told.rest.as_slice()),
+        (folder.as_path(), ["one", "two"].map(str::to_owned).as_slice())
+    );
+    while std::fs::remove_dir_all(&folder).is_err() {}
+    assert!(!folder.try_exists()?);
+    Ok(())
+}
+
+#[test]
+fn an_argument_that_no_program_can_be_given_is_refused() -> Tested {
+    let refused = start(&env::current_exe()?, &[OsString::from("cut\0short")]);
+    assert_eq!(refused, Err(StartFault::Failed("nul byte found in provided data".to_owned())));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_detached_child_leads_a_group_of_its_own() -> Tested {
+    let (listener, program) = (TcpListener::bind("127.0.0.1:0")?, env::current_exe()?);
+    let place = program.with_extension("group");
+    let script = "ps -o pid=,pgid= -p $$ > \"$0\"; exec \"$@\"";
+    let told = [OsString::from("-c"), script.into(), place.clone().into(), program.into()];
+    let arguments = [told.to_vec(), staying(&listener.local_addr()?.to_string())].concat();
+    assert_eq!(start(Path::new("/bin/sh"), &arguments), Ok(()));
+    let stayer = arrived(&listener)?;
+    let said = std::fs::read_to_string(&place)?;
+    std::fs::remove_file(&place)?;
+    drop(stayer);
+    let numbers: Vec<&str> = said.split_whitespace().collect();
+    assert!(matches!(numbers.as_slice(), [process, group] if process == group), "{said}");
     Ok(())
 }
 

@@ -66,15 +66,15 @@ impl Rate {
     }
 
     fn rated(&self, now: Moment) -> u64 {
-        let nanos = now.since(self.began).as_nanos().max(1);
-        let rate = u128::from(self.arrived).saturating_mul(NANOS_PER_SECOND).checked_div(nanos);
-        rate.map_or(u64::MAX, |rate| u64::try_from(rate).unwrap_or(u64::MAX))
+        let arrived = u128::from(self.arrived).saturating_mul(NANOS_PER_SECOND);
+        let rate = arrived.checked_div(now.since(self.began).as_nanos()).unwrap_or_default();
+        u64::try_from(rate).unwrap_or(u64::MAX)
     }
 }
 
 struct CountedBytes {
     held: u64,
-    pace: Rate,
+    pace: Option<Rate>,
 }
 
 pub struct LoadTally<'a> {
@@ -87,13 +87,18 @@ pub struct LoadTally<'a> {
 
 impl<'a> LoadTally<'a> {
     pub(crate) fn begin(load: &'a str, length: u64, clock: &'a dyn Clock, hearer: &'a dyn Hearer) -> Self {
-        let counted = Mutex::new(CountedBytes { held: 0, pace: Rate::begin(clock) });
+        let counted = Mutex::new(CountedBytes { held: 0, pace: None });
         Self { load, length, clock, counted, hearer }
+    }
+
+    pub(crate) fn start(&self) {
+        locked(&self.counted).pace.get_or_insert_with(|| Rate::begin(self.clock));
     }
 
     pub(crate) fn tell(&self, headway: Headway) {
         let counted = locked(&self.counted);
-        self.pass(counted.held, counted.pace.rated(self.clock.now()), headway);
+        let rate = counted.pace.as_ref().map_or(0, |pace| pace.rated(self.clock.now()));
+        self.pass(counted.held, rate, headway);
     }
 
     fn pass(&self, held: u64, rate: u64, headway: Headway) {
@@ -108,7 +113,8 @@ impl<'a> LoadTally<'a> {
     pub(crate) fn arrive(&self, bytes: u64) {
         let mut counted = locked(&self.counted);
         counted.held = counted.held.saturating_add(bytes);
-        if let Some(rate) = counted.pace.rate(self.clock, bytes) {
+        let pace = counted.pace.get_or_insert_with(|| Rate::begin(self.clock));
+        if let Some(rate) = pace.rate(self.clock, bytes) {
             self.pass(counted.held, rate, Headway::Arriving);
         }
     }

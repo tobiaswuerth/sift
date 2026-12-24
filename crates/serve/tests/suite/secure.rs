@@ -287,7 +287,7 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
     })?;
     let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF);
     let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, BRIEF * 60);
-    let said = format!("{} did not finish the TLS greeting within 1 s (deadline has elapsed)", silent.address);
+    let said = format!("{} did not finish the TLS greeting within 1 s", silent.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
     Ok(())
 }

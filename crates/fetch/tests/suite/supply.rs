@@ -65,6 +65,7 @@ pub(crate) enum Manner {
     Honest,
     WholeArchive,
     CutAfter(usize),
+    OtherFromTheStart(usize),
 }
 
 pub(crate) struct Wheelhouse {
@@ -96,6 +97,8 @@ impl Transport for Wheelhouse {
         Ok(match manner {
             Manner::Honest => arrived(part_from, part),
             Manner::WholeArchive => arrived(Served::Whole, self.archive.clone()),
+            Manner::OtherFromTheStart(_count) if asked.from > 0 => arrived(Served::Refused(416), Vec::new()),
+            Manner::OtherFromTheStart(count) => arrived(part_from, vec![0; count]),
             Manner::CutAfter(count) => arrived(part_from, part.into_iter().take(count).collect()),
         })
     }

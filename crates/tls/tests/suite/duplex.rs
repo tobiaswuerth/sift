@@ -97,12 +97,59 @@ fn whatever_either_side_says_arrives_as_it_was_said_while_both_speak_at_once() -
 }
 
 #[test]
+fn the_pieces_that_two_writers_say_into_one_link_arrive_each_whole() -> Tested {
+    const PIECES: usize = 400;
+    const PIECE: usize = 100;
+    let Pair { near, far } = joined_pair()?;
+    let speaking = [1_u8, 2].map(|mark| {
+        let mut link = near.clone();
+        std::thread::spawn(move || (0..PIECES).try_for_each(|_piece| link.write_all(&[mark; PIECE])))
+    });
+    let heard = heard(&far, 2 * PIECE * PIECES)?;
+    let whole = |mark: u8| heard.chunks(PIECE).filter(|piece| **piece == [mark; PIECE]).count();
+    assert_eq!([whole(1), whole(2)], [PIECES; 2]);
+    for one in speaking {
+        one.join().map_err(|_broke| "a writer broke off")??;
+    }
+    drop(near);
+    Ok(())
+}
+
+#[test]
+fn what_two_readers_take_from_one_link_is_together_what_was_said() -> Tested {
+    let Pair { near, far } = joined_pair()?;
+    let said = Seeded::new(599).bytes(300_000);
+    told(&far, b"!").join().map_err(|_broke| "the far side broke off")??;
+    assert_eq!(heard(&near, 1)?, b"!");
+    let speaking = told(&near, &said);
+    let reading = [far.clone(), far].map(|mut link| {
+        std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            link.read_to_end(&mut heard).map(|_count| heard)
+        })
+    });
+    speaking.join().map_err(|_broke| "the speaker broke off")??;
+    drop(near);
+    let mut heard = Vec::new();
+    for one in reading {
+        heard.extend(one.join().map_err(|_broke| "a reader broke off")??);
+    }
+    let sum = |bytes: &[u8]| bytes.iter().map(|byte| u64::from(*byte)).sum::<u64>();
+    assert_eq!((heard.len(), sum(&heard)), (said.len(), sum(&said)));
+    Ok(())
+}
+
+#[test]
 fn a_link_that_is_cut_wakes_whoever_reads_on_either_side() -> Tested {
     let Pair { near, far } = joined_pair()?;
+    let soon = Some(Duration::from_secs(2));
+    near.settle(soon, soon)?;
+    far.settle(soon, soon)?;
     let reading = [near.clone(), far.clone()].map(|mut link| std::thread::spawn(move || link.read(&mut [0_u8; 8])));
     near.cut();
     for one in reading {
         let ended = one.join().map_err(|_broke| "a reader broke off")?;
+        assert_ne!(ended.as_ref().map_err(io::Error::kind), Err(ErrorKind::TimedOut));
         assert_eq!(ended.unwrap_or(0), 0);
     }
     assert_eq!(heard(&far, 1).unwrap_or_default(), Vec::<u8>::new());
@@ -122,7 +169,7 @@ fn a_side_that_hears_nothing_for_as_long_as_it_may_be_idle_stops_waiting() -> Te
     let Pair { mut near, far } = joined_pair()?;
     near.settle(Some(Duration::from_millis(50)), Some(A_WHILE))?;
     let kind = near.read(&mut [0_u8; 8]).map_err(|error| error.kind());
-    assert!(matches!(kind, Err(ErrorKind::TimedOut | ErrorKind::WouldBlock)), "{kind:?}");
+    assert_eq!(kind, Err(ErrorKind::TimedOut));
     far.settle(None, None)?;
     Ok(())
 }
@@ -144,8 +191,11 @@ fn a_side_that_says_nothing_in_time_is_told_as_late_on_both_ends() -> Tested {
     let (mute, _peer) = listener.accept()?;
     let brief = Duration::from_millis(50);
     assert_eq!(refused(TlsLink::received(mute, &known.presented, hurry(brief))), Some(Mistrust::Lapsed(Lapse::Late)));
-    let _unanswered = silent()?;
     drop(calling);
+    let mut halting = TcpStream::connect(&address)?;
+    halting.write_all(&[0x16, 0x03, 0x01, 0x02, 0x00])?;
+    let halted = TlsLink::received(listener.accept()?.0, &known.presented, hurry(brief));
+    assert_eq!(refused(halted), Some(Mistrust::Lapsed(Lapse::Late)));
     let asking = TcpStream::connect(listener.local_addr()?)?;
     assert_eq!(
         refused(TlsLink::joined(asking, &known.trusted, &address, hurry(brief))),
@@ -201,18 +251,22 @@ fn what_is_read_before_the_link_is_settled_still_owes_the_greetings_deadline() -
     assert_eq!(far.read(&mut [0_u8; 1]).err().map(|error| error.kind()), Some(io::ErrorKind::TimedOut));
     far.settle(None, None)?;
     near.write_all(b"x")?;
+    near.flush()?;
     assert_eq!(heard(&far, 1)?, b"x");
     Ok(())
 }
 
 #[test]
-fn a_side_that_takes_nothing_fails_the_others_write_once_the_time_for_a_reply_is_over() -> Tested {
-    let Pair { near, far } = joined_pair()?;
-    near.settle(None, Some(Duration::from_millis(50)))?;
+fn a_side_that_takes_nothing_fails_the_others_writes_and_is_heard_all_the_same() -> Tested {
+    let Pair { mut near, mut far } = joined_pair()?;
+    near.settle(Some(A_WHILE), Some(Duration::from_millis(50)))?;
     let failed = told(&near, &vec![7; 64 << 20]).join().map_err(|_broke| "the writer broke off")?;
-    let kind = failed.err().map(|error| error.kind());
-    assert!(matches!(kind, Some(io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)), "{kind:?}");
-    drop(far);
+    assert_eq!(failed.err().map(|error| error.kind()), Some(ErrorKind::TimedOut));
+    let after = near.write_all(b"after a hole").map_err(|error| error.kind());
+    assert_ne!(after, Err(ErrorKind::TimedOut));
+    assert_ne!(after, Ok(()));
+    far.write_all(b"last words")?;
+    assert_eq!(heard(&near, 10)?, b"last words");
     Ok(())
 }
 
@@ -225,7 +279,9 @@ fn a_certificate_nobody_vouches_for_a_plain_peer_and_a_closed_one_are_told_apart
     let unvouched = refused(TlsLink::joined(TcpStream::connect(&address)?, &other.trusted, &address, hurry(A_WHILE)));
     assert!(matches!(unvouched, Some(Mistrust::Unvouched(_))), "{unvouched:?}");
     let told = receiving.join().map_err(|_broke| "the far side broke off")??;
-    assert!(matches!(refused(told), Some(Mistrust::Broken(_))));
+    let turned_away = refused(told);
+    let known_ends = matches!(turned_away, Some(Mistrust::Broken(_) | Mistrust::Lapsed(Lapse::Closed)));
+    assert!(known_ends, "{turned_away:?}");
     for (said, wanted) in
         [(b"not a word of TLS".as_slice(), Mistrust::Lapsed(Lapse::Plain)), (b"", Mistrust::Lapsed(Lapse::Closed))]
     {

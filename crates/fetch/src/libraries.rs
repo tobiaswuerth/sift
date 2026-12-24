@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sift_core::time::Deadline;
 use sift_model::libraries::{Library, ModelRoute, Needed, folder};
@@ -10,12 +10,13 @@ use sift_store::lock::Lock;
 use crate::digest::Digesting;
 use crate::fetch::{LOCK_SUFFIX, Load, LoadFile, STAGING};
 use crate::progress::LoadTally;
-use crate::staged::{PinnedFile, Staging, owed, pieces};
+use crate::staged::{PinnedFile, Staging, measured, owed, pieces, suffixed};
 use crate::transport::Slice;
 use crate::unfetched::{Marred, Unfetched};
 use crate::unpacked::Unpacking;
 
 const PACKED: &str = ".packed";
+const NO_FOLDERS_MARK: char = '.';
 const RUNTIME: &str = "ONNX Runtime";
 
 pub struct RouteLibraries<'a> {
@@ -55,40 +56,27 @@ impl<'a> RouteLibraries<'a> {
     }
 }
 
-pub fn sweep(files: &dyn Files, shelf: &Path, kept: &[String]) -> Result<(), Unfetched> {
-    let stale = |name: &String| name != STAGING && !name.ends_with(LOCK_SUFFIX) && !kept.contains(name);
-    for name in files.list(shelf)?.iter().filter(|name| stale(name)) {
-        files.erase(&shelf.join(name))?;
+fn give_up(files: &dyn Files, place: &Path) -> Result<(), Failure> {
+    match Lock::file(&suffixed(place, LOCK_SUFFIX)) {
+        Ok(_held) => files.erase(place),
+        Err(Failure::Owned(_)) => Ok(()),
+        Err(failure) => Err(failure),
     }
-    let staging = shelf.join(STAGING);
-    for name in files.list(&staging)?.iter().filter(|name| stale(name)) {
-        match Lock::file(&staging.join(format!("{name}{LOCK_SUFFIX}"))) {
-            Ok(_held) => files.erase(&staging.join(name))?,
-            Err(Failure::Owned(_)) => {}
-            Err(failure) => return Err(failure.into()),
-        }
-    }
-    Ok(())
 }
 
-fn packed_beside(place: &Path) -> PathBuf {
-    let mut name = place.as_os_str().to_owned();
-    name.push(PACKED);
-    PathBuf::from(name)
+pub fn sweep(files: &dyn Files, shelf: &Path, kept: &[String]) -> Result<(), Unfetched> {
+    let stale = |name: &String| !name.contains(NO_FOLDERS_MARK) && !kept.contains(name);
+    let staging = shelf.join(STAGING);
+    let shelved = files.list(shelf)?.into_iter().filter(stale).map(|name| files.erase(&shelf.join(name)));
+    let staged = files.list(&staging)?.into_iter().filter(stale).map(|name| give_up(files, &staging.join(name)));
+    let left: Vec<Failure> = shelved.chain(staged).filter_map(Result::err).collect();
+    left.into_iter().next().map_or(Ok(()), |failure| Err(failure.into()))
 }
 
 const fn wanted(needed: &Needed) -> PinnedFile<'_> {
     let Needed { address, whole, library } = needed;
     let slice = Some(Slice { first: library.first, whole: *whole });
     PinnedFile { name: library.name, address, slice, length: library.packed, hash: None }
-}
-
-fn measured(files: &dyn Files, place: &Path) -> Result<Option<u64>, Failure> {
-    match files.length(place) {
-        Ok(length) => Ok(Some(length)),
-        Err(Failure::Missing(_)) => Ok(None),
-        Err(failure) => Err(failure),
-    }
 }
 
 fn clear(files: &dyn Files, place: &Path) -> Result<(), Failure> {
@@ -146,18 +134,17 @@ impl Load for RouteLibraries<'_> {
     }
 
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched> {
-        let mut unpacked = 0_u64;
-        let mut packed = 0_u64;
-        for needed in self.needed {
-            let place = stage.join(needed.library.name);
-            if measured(files, &place)? == Some(needed.library.length) {
-                continue;
+        let mut room = 0_u64;
+        for Needed { library, .. } in self.needed {
+            let place = stage.join(library.name);
+            let left = measured(files, &place)?.unwrap_or(0);
+            if left != library.length {
+                let unpacked = library.length.saturating_sub(left);
+                let packed = owed(files, &suffixed(&place, PACKED), library.packed)?;
+                room = room.saturating_add(unpacked).saturating_add(packed);
             }
-            let owed = owed(files, &packed_beside(&place), needed.library.packed)?;
-            unpacked = unpacked.saturating_add(needed.library.length);
-            packed = packed.saturating_add(owed.arriving).saturating_add(owed.joining);
         }
-        Ok(unpacked.saturating_add(packed))
+        Ok(room)
     }
 
     fn shares(&self) -> Vec<Box<dyn LoadFile + '_>> {
@@ -179,7 +166,7 @@ impl LoadFile for Needed {
     }
 
     fn stage(&self, staging: &Staging<'_>, place: &Path, tally: &LoadTally<'_>) -> Result<(), Unfetched> {
-        let packed = packed_beside(place);
+        let packed = suffixed(place, PACKED);
         if sound(staging.files, place, &self.library, &|| staging.deadline())? {
             tally.hold(self.library.packed);
             return Ok(clear(staging.files, &packed)?);

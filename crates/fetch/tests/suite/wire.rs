@@ -20,7 +20,7 @@ use tokio_rustls::rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::support::Tried;
 
-const AGENT: &str = "sift/test";
+pub(crate) const AGENT: &str = "sift/test";
 const SIZE: u64 = 5;
 const PATIENT: Duration = Duration::from_secs(5);
 const HELD: Duration = Duration::from_secs(8);
@@ -266,7 +266,7 @@ fn a_server_that_never_answers_is_given_up_after_the_patience() -> Tried<()> {
     let found = asked(&client(&papers)?, &format!("https://{}/a", server.address), 0, Duration::from_millis(500));
     latch.release();
     let cause = "it did not answer in time".to_owned();
-    assert_eq!(found.err(), Some(Unreached { hurdle: Hurdle::Network, host: server.address, cause }));
+    assert_eq!(found.err(), Some(Unreached { hurdle: Hurdle::Answer, host: server.address, cause }));
     Ok(())
 }
 
@@ -336,5 +336,31 @@ fn a_packed_answer_is_told_as_encoded_with_its_coding_cleaned_and_an_identity_on
     assert_eq!(answered(plain)?, Served::Whole);
     let refused = "HTTP/1.1 404 Not Found\r\nContent-Encoding: gzip\r\nContent-Length: 0\r\n\r\n";
     assert_eq!(answered(refused)?, Served::Refused(404));
+    Ok(())
+}
+
+#[test]
+fn a_host_that_answers_with_nothing_or_no_http_was_reached_and_is_told_as_one_that_gave_no_answer() -> Tried<()> {
+    for reply in ["", "220 mail.example.org ready\r\n\r\n"] {
+        let host = host("127.0.0.1", reply)?;
+        let found = unreached(&host.client, &format!("https://{}/a", host.server.address));
+        assert_eq!(found.map(|unreached| unreached.hurdle), Some(Hurdle::Answer), "{reply}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_answer_that_sends_on_is_told_with_its_address_and_any_other_with_its_status() -> Tried<()> {
+    let sent_on = |status: u16| -> Tried<Served> {
+        let reply = format!("HTTP/1.1 {status} X\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n");
+        Ok(got(reply.leak(), "/a", 0)?.answered)
+    };
+    for status in [300, 301, 307, 308, 399] {
+        assert_eq!(sent_on(status)?, Served::Moved("/b".to_owned()));
+    }
+    for status in [299, 400, 404, 503] {
+        assert_eq!(sent_on(status)?, Served::Refused(status));
+    }
+    assert_eq!(got("HTTP/1.1 304 X\r\n\r\n", "/a", 0)?.answered, Served::Refused(304));
     Ok(())
 }

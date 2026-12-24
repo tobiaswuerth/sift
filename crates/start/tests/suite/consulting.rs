@@ -3,14 +3,18 @@ use std::io::Read;
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::held::locked;
+use sift_core::time::{Clock, Deadline, Moment};
 use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::clock::SystemClock;
 
 use crate::Tested;
 use crate::orphans::{after, child_arguments};
+use crate::staying::{answers, arrived, staying};
 
 const SPEAKER: &str = "consulting::speaking_child";
 const SPEAKS: &str = "--speaks";
@@ -18,6 +22,7 @@ const HOLDS: &str = "--holds=";
 const LEAVES: &str = "--leaves=";
 const SPOKEN: &str = "test consulting::speaking_child ... ok";
 const NOWHERE: &str = "no-address";
+const FAILED: i32 = 101;
 const MUCH: usize = 64 << 10;
 const AMPLE: Duration = Duration::from_secs(5);
 const SHORT: Duration = Duration::from_millis(200);
@@ -48,15 +53,55 @@ fn a_program_is_heard_to_its_end_with_the_code_it_ended_with() -> Tested {
     let heard = String::from_utf8(output)?;
     assert_eq!((code, heard.lines().any(|line| line == SPOKEN)), (Some(0), true), "{heard}");
     let failed = consulted(&format!("{HOLDS}{NOWHERE}"), AMPLE, MUCH)?;
-    assert_ne!(failed.code.ok_or("a code")?, 0);
+    assert_eq!(failed.code, Some(FAILED));
     Ok(())
 }
 
 #[test]
+fn a_program_that_waits_for_its_input_finds_the_end_of_it() -> Tested {
+    let clock = SystemClock::default();
+    let consulting = Consulting { clock: &clock, deadline: Deadline::within(&clock, AMPLE), most: MUCH };
+    let sorted = consult(Path::new("sort"), &[], &consulting)?;
+    assert_eq!(sorted, Consulted { code: Some(0), output: Vec::new() });
+    Ok(())
+}
+
+struct Attended {
+    listener: TcpListener,
+    met: Mutex<Option<TcpStream>>,
+    nanos: AtomicU64,
+}
+
+impl Attended {
+    fn advance(&self, span: Duration) {
+        self.nanos.fetch_add(Moment::default().after(span).nanos(), Ordering::SeqCst);
+    }
+}
+
+impl Clock for Attended {
+    fn now(&self) -> Moment {
+        Moment::at(self.nanos.load(Ordering::SeqCst))
+    }
+
+    fn rest(&self, span: Duration) {
+        let mut met = locked(&self.met);
+        if met.is_none() {
+            *met = arrived(&self.listener).ok();
+            self.advance(AMPLE);
+        }
+        drop(met);
+        self.advance(span);
+    }
+}
+
+#[test]
 fn a_program_that_hangs_is_ended_at_the_deadline() -> Tested {
-    let holding = TcpListener::bind("127.0.0.1:0")?;
-    let held = format!("{HOLDS}{}", holding.local_addr()?);
-    assert_eq!(consulted(&held, SHORT, MUCH), Err(StartFault::Late));
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let hangs = staying(&listener.local_addr()?.to_string());
+    let clock = Attended { listener, met: Mutex::default(), nanos: AtomicU64::default() };
+    let consulting = Consulting { clock: &clock, deadline: Deadline::within(&clock, AMPLE), most: MUCH };
+    assert_eq!(consult(&env::current_exe()?, &hangs, &consulting), Err(StartFault::Late));
+    assert!(!answers(locked(&clock.met).as_mut().ok_or("the program came")?));
     assert_eq!(StartFault::Late.to_string(), "it did not end in time");
     Ok(())
 }
@@ -70,10 +115,16 @@ fn a_program_that_ends_and_leaves_another_holding_its_output_is_waited_for_no_lo
 }
 
 #[test]
-fn a_program_that_says_more_than_it_may_is_refused_with_the_bound() {
-    let refused = consulted(SPEAKS, AMPLE, SPOKEN.len());
-    assert_eq!(refused, Err(StartFault::Wordy { most: SPOKEN.len() }));
+fn a_program_that_says_more_than_it_may_is_refused_with_the_bound_though_it_goes_on() -> Tested {
+    let whole = consulted(SPEAKS, AMPLE, MUCH)?.output.len();
+    assert_eq!(consulted(SPEAKS, AMPLE, whole)?.output.len(), whole);
+    let bound = whole.saturating_sub(1);
+    assert_eq!(consulted(SPEAKS, AMPLE, bound), Err(StartFault::Wordy { most: bound }));
+    let holding = TcpListener::bind("127.0.0.1:0")?;
+    let held = format!("{HOLDS}{}", holding.local_addr()?);
+    assert_eq!(consulted(&held, AMPLE, 5), Err(StartFault::Wordy { most: 5 }));
     assert_eq!(StartFault::Wordy { most: 5 }.to_string(), "it said more than 5 bytes");
+    Ok(())
 }
 
 #[test]
@@ -81,5 +132,6 @@ fn a_program_that_is_not_there_is_refused_with_the_reason_of_the_system() {
     let clock = SystemClock::default();
     let consulting = Consulting { clock: &clock, deadline: Deadline::within(&clock, AMPLE), most: MUCH };
     let refused = consult(Path::new("definitely-not-a-program-sift"), &[], &consulting);
-    assert!(matches!(refused, Err(StartFault::Failed(_))), "{refused:?}");
+    let missing = Command::new("definitely-not-a-program-sift").spawn().err().map(|error| error.to_string());
+    assert_eq!(refused.err(), missing.map(StartFault::Failed));
 }

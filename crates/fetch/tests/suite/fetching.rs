@@ -63,7 +63,7 @@ impl Files for Barred<'_> {
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.erase(folder)
+        if folder == self.shut { Err(Failure::Denied(folder.to_owned())) } else { self.inner.erase(folder) }
     }
 }
 

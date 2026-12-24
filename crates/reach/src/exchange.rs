@@ -1,6 +1,7 @@
 use std::io::{self, Read};
 use std::net::IpAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
@@ -82,13 +83,16 @@ pub fn responded(
     let peer = stream.peer_addr().map_err(Unanswered::Unreached)?.ip();
     let trusted = vouching(peer).map_err(Unanswered::Ungreeted)?;
     let request = asked.request()?;
+    let greeted = AtomicBool::new(trusted.is_none());
     let answering = async {
         stream.set_nonblocking(true).map_err(Unanswered::Unreached)?;
         let stream = TcpStream::from_std(stream).map_err(Unanswered::Unreached)?;
         let answered = if let Some(trusted) = trusted {
-            let greeted = tokio::time::timeout(patience.greeting, joined(stream, &trusted, asked.address)).await;
-            let secured = greeted.map_err(|elapsed| Unanswered::Hushed(elapsed.to_string()))?;
-            sent(request, secured.map_err(Unanswered::Ungreeted)?).await
+            let joining = joined(stream, &trusted, asked.address);
+            let joined = tokio::time::timeout(patience.greeting, joining).await.map_err(|_late| Unanswered::Hushed)?;
+            let secured = joined.map_err(Unanswered::Ungreeted)?;
+            greeted.store(true, Ordering::Relaxed);
+            sent(request, secured).await
         } else {
             sent(request, stream).await
         };
@@ -96,7 +100,8 @@ pub fn responded(
     };
     let until = Deadline::within(dialer.clock.as_ref(), patience.answer);
     let answered = runtime.block_on(async { tokio::time::timeout(patience.answer, answering).await });
-    let response = answered.map_err(|elapsed| Unanswered::Late(elapsed.to_string()))??;
+    let late = |_elapsed| if greeted.load(Ordering::Relaxed) { Unanswered::Late } else { Unanswered::Hushed };
+    let response = answered.map_err(late)??;
     let clock = Arc::clone(&dialer.clock);
     Ok(Responded { runtime, response, ready: Bytes::new(), clock, until, patience: patience.answer })
 }
@@ -121,7 +126,7 @@ impl Responded {
         let left = self.until.left(self.clock.as_ref());
         let collecting = Limited::new(self.response.into_body(), most).collect();
         let collected = self.runtime.block_on(async { tokio::time::timeout(left, collecting).await });
-        let read = collected.map_err(|elapsed| Unanswered::Late(elapsed.to_string()))?;
+        let read = collected.map_err(|_late| Unanswered::Late)?;
         read.map(|body| body.to_bytes().to_vec()).map_err(|error| unread(error.as_ref()))
     }
 }

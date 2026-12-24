@@ -36,17 +36,15 @@ impl Waited<'_> {
                 let advice = mistrust.advice();
                 Posted::Unreachable(format!("{address} was not greeted over TLS: {mistrust}{advice}"))
             }
-            Unanswered::Hushed(said) => {
-                let within = spanned(self.greeting);
-                Posted::Unreachable(format!("{address} did not finish the TLS greeting within {within} ({said})"))
+            Unanswered::Hushed => {
+                let within = spanned(self.greeting.min(self.most));
+                Posted::Unreachable(format!("{address} did not finish the TLS greeting within {within}"))
             }
             Unanswered::Gone(said) => Posted::Gone(format!("{address} broke off the call: {said}")),
             Unanswered::Foreign(said) => Posted::Foreign(format!("{address} broke off the call: {said}")),
             Unanswered::Unwritten(said) => failed(format!("the call to {address} cannot be written: {said}")),
             Unanswered::Overlong(said) => failed(format!("{address} answered past what is read: {said}")),
-            Unanswered::Late(said) => {
-                failed(format!("{address} did not answer within {} ({said})", spanned(self.most)))
-            }
+            Unanswered::Late => failed(format!("{address} did not answer within {}", spanned(self.most))),
         }
     }
 }

@@ -102,8 +102,7 @@ impl Load for Provided {
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched> {
         let mut room = 0_u64;
         for pin in self.files {
-            let owed = owed(files, &stage.join(pin.name), pin.length)?;
-            room = room.saturating_add(owed.arriving).saturating_add(owed.joining);
+            room = room.saturating_add(owed(files, &stage.join(pin.name), pin.length)?);
         }
         Ok(room)
     }

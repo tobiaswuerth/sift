@@ -30,8 +30,7 @@ pub enum Marred {
 pub enum Unfetched {
     Unfit(Unfit),
     Stored(Failure),
-    Unreached { host: String, cause: String },
-    Ungreeted { host: String, cause: String },
+    Unreached(Unreached),
     Refused { file: String, status: u16 },
     Astray { file: String, to: String },
     Marred { file: String, how: Marred },
@@ -52,6 +51,25 @@ fn told(text: &str) -> String {
         told.push_str(CUT_SHORT);
     }
     told
+}
+
+fn name_hurdle(unreached: &Unreached, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+    let Unreached { hurdle, host, cause } = unreached;
+    let (host, cause) = (told(host), told(cause));
+    match hurdle {
+        Hurdle::Network => {
+            write!(shown, "{host} could not be reached ({cause}): connect this machine to the network, {BY_HAND}")
+        }
+        Hurdle::Greeting => write!(
+            shown,
+            "{host} was reached, but no secure connection to it was made ({cause}): check the clock of this machine \
+             and any proxy it goes through, {BY_HAND}"
+        ),
+        Hurdle::Answer => write!(
+            shown,
+            "{host} was reached, but gave no answer that can be read ({cause}): try again later, {BY_HAND}"
+        ),
+    }
 }
 
 fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -111,19 +129,7 @@ impl fmt::Display for Unfetched {
         match self {
             Self::Unfit(unfit) => write!(shown, "{unfit}"),
             Self::Stored(failure) => write!(shown, "{failure}"),
-            Self::Unreached { host, cause } => write!(
-                shown,
-                "{} could not be reached ({}): connect this machine to the network, {BY_HAND}",
-                told(host),
-                told(cause)
-            ),
-            Self::Ungreeted { host, cause } => write!(
-                shown,
-                "{} was reached, but no secure connection to it was made ({}): check the clock of this machine and any \
-                 proxy it goes through, {BY_HAND}",
-                told(host),
-                told(cause)
-            ),
+            Self::Unreached(unreached) => name_hurdle(unreached, shown),
             Self::Refused { file, status } => {
                 write!(shown, "the server answered {status} for `{file}`: try again later, {BY_HAND}")
             }
@@ -157,11 +163,7 @@ impl From<Failure> for Unfetched {
 
 impl From<Unreached> for Unfetched {
     fn from(unreached: Unreached) -> Self {
-        let Unreached { hurdle, host, cause } = unreached;
-        match hurdle {
-            Hurdle::Network => Self::Unreached { host, cause },
-            Hurdle::Greeting => Self::Ungreeted { host, cause },
-        }
+        Self::Unreached(unreached)
     }
 }
 

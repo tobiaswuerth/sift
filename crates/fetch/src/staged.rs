@@ -37,7 +37,7 @@ struct Staged {
     hashing: Hashing,
 }
 
-fn suffixed(place: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn suffixed(place: &Path, suffix: &str) -> PathBuf {
     let mut name = place.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
@@ -47,9 +47,12 @@ fn part(place: &Path, number: usize) -> PathBuf {
     suffixed(place, &format!("{PART}{number}"))
 }
 
+fn leaf(place: &Path) -> String {
+    place.file_name().map_or_default(|name| name.to_string_lossy().into_owned())
+}
+
 fn parts(files: &dyn Files, place: &Path) -> Result<Vec<PathBuf>, Failure> {
-    let listed = files.list(place.parent().unwrap_or(place))?;
-    let leaf = place.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
+    let (listed, leaf) = (files.list(place.parent().unwrap_or(place))?, leaf(place));
     if listed.contains(&format!("{leaf}{JOINED}")) {
         return Ok(vec![suffixed(place, JOINED)]);
     }
@@ -57,21 +60,28 @@ fn parts(files: &dyn Files, place: &Path) -> Result<Vec<PathBuf>, Failure> {
     Ok((0..MOST_PARTS).take_while(present).map(|number| part(place, number)).collect())
 }
 
-pub(crate) struct Owed {
-    pub(crate) arriving: u64,
-    pub(crate) joining: u64,
+pub(crate) fn measured(files: &dyn Files, place: &Path) -> Result<Option<u64>, Failure> {
+    match files.length(place) {
+        Ok(length) => Ok(Some(length)),
+        Err(Failure::Missing(_)) => Ok(None),
+        Err(failure) => Err(failure),
+    }
 }
 
-pub(crate) fn owed(files: &dyn Files, place: &Path, length: u64) -> Result<Owed, Failure> {
-    if matches!(files.length(place), Ok(there) if there == length) {
-        return Ok(Owed { arriving: 0, joining: 0 });
+pub(crate) fn owed(files: &dyn Files, place: &Path, length: u64) -> Result<u64, Failure> {
+    let left = measured(files, place)?;
+    if left == Some(length) {
+        return Ok(0);
     }
+    let held = parts(files, place)?;
     let mut there = 0_u64;
-    for each in parts(files, place)? {
-        there = there.saturating_add(files.length(&each)?);
+    for each in &held {
+        there = there.saturating_add(files.length(each)?);
     }
-    let joining = if there > 0 { length } else { 0 };
-    Ok(Owed { arriving: length.saturating_sub(there), joining })
+    let arriving = length.saturating_sub(there);
+    let pieces = held.len().saturating_add(usize::from(arriving > 0));
+    let joining = if pieces > 1 { length } else { 0 };
+    Ok(arriving.saturating_add(joining).saturating_sub(left.unwrap_or(0)))
 }
 
 pub(crate) fn pieces(
@@ -194,7 +204,7 @@ impl Staging<'_> {
             return Ok(());
         }
         let ended = heard(flow, wanted.length.saturating_sub(held.length), &mut told)?;
-        if wanted.fits(&told) {
+        if ended.is_none() && wanted.fits(&told) {
             discard(self.files, held)?;
         }
         Err(unfit(wanted, ended.map_or(Marred::Mismatched, |ended| self.broken(ended, held, wanted))))
@@ -241,7 +251,7 @@ impl Staging<'_> {
             held.parts.push(fresh);
         }
         let ended = poured.unwrap_or_else(|| flow.surplus());
-        if held.length == wanted.length && matches!(ended, BodyEnd::Early | BodyEnd::Cut(_)) {
+        if held.length == wanted.length && !matches!(ended, BodyEnd::Overlong) {
             return Ok(held);
         }
         if matches!(ended, BodyEnd::Overlong) {
@@ -252,8 +262,7 @@ impl Staging<'_> {
 
     fn tidy(&self, place: &Path, kept: &[PathBuf]) -> Result<(), Failure> {
         let folder = place.parent().unwrap_or(place);
-        let leaf = place.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
-        let left = format!("{leaf}{PART}");
+        let left = format!("{}{PART}", leaf(place));
         let numbered = |name: &&String| {
             name.strip_prefix(&left)
                 .is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()))
@@ -272,14 +281,13 @@ impl Staging<'_> {
     }
 
     pub(crate) fn stage(&self, place: &Path, wanted: &PinnedFile<'_>, tally: &LoadTally<'_>) -> Result<(), Unfetched> {
-        match self.files.length(place) {
-            Ok(length) if length == wanted.length && sound(self, place, wanted)? => {
+        match measured(self.files, place)? {
+            Some(length) if length == wanted.length && sound(self, place, wanted)? => {
                 tally.hold(wanted.length);
                 return Ok(self.tidy(place, &[])?);
             }
-            Ok(_) => self.files.remove(place)?,
-            Err(Failure::Missing(_)) => {}
-            Err(failure) => return Err(failure.into()),
+            Some(_) => self.files.remove(place)?,
+            None => {}
         }
         let mut held = self.gathered(place, wanted)?;
         tally.hold(held.length);
@@ -328,7 +336,7 @@ fn refused(wanted: &PinnedFile<'_>, status: u16) -> Unfetched {
 }
 
 fn moved(from: &str, to: &str, wanted: &PinnedFile<'_>) -> Result<String, Unfetched> {
-    if to.starts_with(SCHEME) {
+    if to.starts_with(SCHEME) && !host(to).is_empty() {
         return Ok(to.to_owned());
     }
     if to.starts_with('/') && !to.starts_with("//") {

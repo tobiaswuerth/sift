@@ -97,3 +97,10 @@ fn a_name_that_cannot_be_looked_up_is_refused_with_the_systems_kind_and_reason()
     let refused = hung.dialer.connected(NOWHERE, HELD).err().map(|error| (error.kind(), error.to_string()));
     assert_eq!(refused, Some((io::ErrorKind::HostUnreachable, "no such name".to_owned())));
 }
+
+#[test]
+fn a_name_is_looked_up_with_the_resolver_of_the_system() -> Tested {
+    let places = Dialer::default().places("localhost:7420", HELD)?;
+    assert!(places.contains(&SocketAddr::from((Ipv4Addr::LOCALHOST, 7420))), "{places:?}");
+    Ok(())
+}

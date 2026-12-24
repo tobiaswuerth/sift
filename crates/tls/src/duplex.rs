@@ -26,6 +26,10 @@ impl Hurry {
     }
 }
 
+fn timely(error: io::Error) -> io::Error {
+    if error.kind() == ErrorKind::WouldBlock { ErrorKind::TimedOut.into() } else { error }
+}
+
 struct Hurried<'a> {
     stream: &'a TcpStream,
     hurry: &'a Hurry,
@@ -34,18 +38,18 @@ struct Hurried<'a> {
 impl Read for Hurried<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.stream.set_read_timeout(self.hurry.left()?)?;
-        self.stream.read(buf)
+        self.stream.read(buf).map_err(timely)
     }
 }
 
 impl Write for Hurried<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.stream.set_write_timeout(self.hurry.left()?)?;
-        self.stream.write(buf)
+        self.stream.write(buf).map_err(timely)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.stream.flush()
+        Ok(())
     }
 }
 
@@ -84,6 +88,7 @@ struct Duplex {
     stream: TcpStream,
     sealing: Mutex<Sealing>,
     sending: Mutex<()>,
+    receiving: Mutex<()>,
     hurry: Mutex<Option<Hurry>>,
 }
 
@@ -107,8 +112,8 @@ impl TlsLink {
     fn greeted(stream: TcpStream, mut records: Records, hurry: Hurry) -> Result<Self, Mistrust> {
         records.complete_io(&mut Hurried { stream: &stream, hurry: &hurry }).map_err(|error| broken(&error))?;
         let sealing = Mutex::new(Sealing { records, arrived: Vec::new() });
-        let duplex = Duplex { stream, sealing, sending: Mutex::new(()), hurry: Mutex::new(Some(hurry)) };
-        Ok(Self { duplex: Arc::new(duplex) })
+        let (sending, receiving, hurry) = (Mutex::new(()), Mutex::new(()), Mutex::new(Some(hurry)));
+        Ok(Self { duplex: Arc::new(Duplex { stream, sealing, sending, receiving, hurry }) })
     }
 
     pub fn settle(&self, idle: Option<Duration>, reply: Option<Duration>) -> io::Result<()> {
@@ -125,13 +130,14 @@ impl TlsLink {
         let mut stream = &self.duplex.stream;
         let hurry = locked(&self.duplex.hurry).clone();
         let hurried = hurry.map(|hurry| Hurried { stream, hurry: &hurry }.read(into));
-        hurried.unwrap_or_else(|| stream.read(into))
+        hurried.unwrap_or_else(|| stream.read(into).map_err(timely))
     }
 }
 
 impl Read for TlsLink {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let mut piece = [0_u8; MOST_ARRIVED];
+        let _turn = locked(&self.duplex.receiving);
         loop {
             let opened = locked(&self.duplex.sealing).opened(buf)?;
             if let Some(opened) = opened {
@@ -148,12 +154,13 @@ impl Read for TlsLink {
 
 impl Write for TlsLink {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let turn = locked(&self.duplex.sending);
+        let _turn = locked(&self.duplex.sending);
         let mut records = Vec::new();
         let taken = locked(&self.duplex.sealing).sealed(buf, &mut records)?;
         let mut stream = &self.duplex.stream;
-        stream.write_all(&records)?;
-        drop(turn);
+        stream.write_all(&records).map_err(timely).inspect_err(|_cut_short| {
+            stream.shutdown(Shutdown::Write).unwrap_or_default();
+        })?;
         Ok(taken)
     }
 
