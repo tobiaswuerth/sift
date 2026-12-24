@@ -285,14 +285,16 @@ impl Replacing<'_> {
         let Some(died) = self.died(&now, held) else { return Ok(Fate::Refused) };
         let ids: Vec<u64> = self.parts.iter().map(|part| part.opened.id).collect();
         let mut manifest = now.manifest().clone();
-        let Some(place) = manifest.segments.iter().position(|segment| ids.contains(&segment.id)) else {
+        let Some(last) = manifest.segments.iter().rposition(|segment| ids.contains(&segment.id)) else {
             return Ok(Fate::Refused);
         };
+        let after = manifest.segments.split_off(last);
         manifest.segments.retain(|segment| !ids.contains(&segment.id));
         let kept_any = self.merged.contents > 0;
         if kept_any {
-            manifest.segments.insert(place.min(manifest.segments.len()), self.segment(collection, &died)?);
+            manifest.segments.push(self.segment(collection, &died)?);
         }
+        manifest.segments.extend(after.into_iter().skip(1));
         turn.publish(manifest)?;
         let Segment { id, rows, .. } = self.merged.segment;
         for (part, kept) in self.parts.iter().zip(&self.merged.kept) {

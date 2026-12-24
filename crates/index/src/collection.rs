@@ -12,7 +12,7 @@ use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_store::manifest::{FORMAT, Manifest, name};
-use sift_store::publish::{cleared, drafted, newest, place, promote, publish, sweep};
+use sift_store::publish::{Resumed, cleared, drafted, place, promote, publish, resumed, sweep};
 use sift_store::spool::Spool;
 
 use crate::order::{TurnOrder, TurnTaken};
@@ -59,11 +59,11 @@ impl Collection {
     ) -> Result<Self, Failure> {
         let cache = Cache::new(CACHE);
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
-        let manifest = current(folder, newest(io, folder)?)?;
-        let named = manifest.names().into_iter().collect();
+        let resumed = current(folder, resumed(io, folder)?)?;
+        let named = resumed.manifest.names().into_iter().collect();
         sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "pages", "tmp"])?;
-        let fresh = AtomicU64::new(manifest.next);
-        let snapshot = Arc::new(Snapshot::open(io, folder, manifest)?);
+        let fresh = AtomicU64::new(resumed.manifest.next);
+        let snapshot = Arc::new(Snapshot::open(io, folder, resumed)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
         let (bulk, folder, turn) = (Cache::reading_ahead(BULK), folder.to_owned(), TurnOrder::default());
@@ -259,12 +259,13 @@ fn tracked<T>(collection: &Collection, name: &str, act: impl FnOnce() -> Result<
     }
 }
 
-fn current(folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
-    if newest.number == 0 || newest.format == FORMAT {
-        return Ok(newest);
+fn current(folder: &Path, resumed: Resumed) -> Result<Resumed, Failure> {
+    let Manifest { number, format, .. } = resumed.manifest;
+    if number == 0 || format == FORMAT {
+        return Ok(resumed);
     }
     Err(Failure::Refused {
-        path: folder.join(name(newest.number)),
+        path: folder.join(name(number)),
         reason: "the store is of another format: delete it and sync anew".to_owned(),
     })
 }

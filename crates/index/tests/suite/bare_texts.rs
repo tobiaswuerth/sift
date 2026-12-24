@@ -5,14 +5,16 @@ use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::markup::plain;
 use sift_core::passages::Policy;
+use sift_core::rows::RowSet;
 use sift_index::collection::Collection;
 use sift_index::merge::{Kept, Target, merged};
 use sift_index::segment::built;
 use sift_index::snapshot::Part;
 use sift_index::texts::Texts;
 use sift_store::catalog::{Entry, State};
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Layered, Manifest, Segment, catalog_name, text_name};
+use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name, text_name};
 use sift_testkit::catalogs::encoded;
 use sift_testkit::kit::drafted;
 
@@ -67,6 +69,45 @@ fn a_merge_keeps_the_newest_of_equal_texts_without_a_passage() -> Tested {
     let done = merged(&collection, &snapshot.parts().iter().collect::<Vec<&Part>>(), into, &BTreeSet::new())?;
     assert_eq!(turns(&rig, into.segment)?, [(other, "only".to_owned()), (copied, "third".to_owned())]);
     assert_eq!(done.kept.iter().flat_map(Kept::bare).count(), 0, "a copy left out is still held");
+    Ok(())
+}
+
+fn silenced(collection: &Collection, segment: Segment) -> Result<Segment, Failure> {
+    let (version, mut rows) = (collection.fresh(), RowSet::empty(segment.rows));
+    (0..segment.rows).for_each(|row| rows.insert(row));
+    let bytes = packed(&[Tagged { tag: "rows", bytes: &rows.encode() }]);
+    let imprint = collection.files().place(&dead_name(segment.id, version), &bytes)?;
+    Ok(Segment { dead: Some(Buried { version, imprint }), ..segment })
+}
+
+#[test]
+fn a_text_without_a_passage_stays_out_of_a_merge_beside_a_newer_copy_unless_that_one_is_all_dead() -> Tested {
+    let (copied, other) = (ContentHash::of(COPIED), ContentHash::of(b"another"));
+    let kept = vec![(other, "only".to_owned())];
+    let both = vec![(copied, "first".to_owned()), (other, "only".to_owned())];
+    for (beside, place, dead, expected) in [
+        ("", 1, false, &kept),
+        ("a ferry", 1, false, &kept),
+        ("a ferry", 1, true, &both),
+        ("", 2, false, &kept),
+        ("", 0, false, &both),
+        ("a ferry", 0, false, &both),
+    ] {
+        let rig = Rig::new();
+        let collection = rig.collection()?;
+        let mut segments = vec![wordless(&collection, copied, "first")?, wordless(&collection, other, "only")?];
+        let own: Vec<u64> = segments.iter().map(|segment| segment.id).collect();
+        let third = told(&collection, copied, beside, "beside")?;
+        segments.insert(place, if dead { silenced(&collection, third)? } else { third });
+        let catalogs = listed(&collection, &[copied, other])?;
+        let snapshot = collection.turn().publish(Manifest { segments, catalogs, ..Manifest::default() })?;
+        let into = Target { segment: collection.fresh(), vectors: collection.fresh() };
+        let parts: Vec<&Part> = snapshot.parts().iter().filter(|part| own.contains(&part.opened.id)).collect();
+        let done = merged(&collection, &parts, into, &BTreeSet::new())?;
+        let drawn = format!("beside: {beside:?} at {place}, dead: {dead}");
+        assert_eq!(turns(&rig, into.segment)?, *expected, "{drawn}");
+        assert_eq!(done.kept.iter().flat_map(Kept::bare).count(), 0, "{drawn}");
+    }
     Ok(())
 }
 

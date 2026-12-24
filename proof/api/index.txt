@@ -260,7 +260,7 @@ crate::snapshot::Snapshot::catalog const fn catalog (& self) -> & Catalog
 crate::snapshot::Snapshot::damaged fn damaged (& self) -> & [Failure]
 crate::snapshot::Snapshot::manifest const fn manifest (& self) -> & Manifest
 crate::snapshot::Snapshot::next fn next (& self , io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
-crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
+crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , resumed : Resumed) -> Result < Self , Failure >
 crate::snapshot::Snapshot::pages const fn pages (& self) -> & Pages
 crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
 crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >

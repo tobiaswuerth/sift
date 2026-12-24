@@ -208,12 +208,16 @@ crate::patience::insisted fn insisted < T > (clock : & dyn Clock , path : & Path
 crate::publish mod
 crate::publish::Linked struct < 'a >
 crate::publish::Linked::settle fn settle (self) -> Result < () , Failure >
+crate::publish::Resumed struct
+crate::publish::Resumed.lost field Option < Failure >
+crate::publish::Resumed.manifest field Manifest
 crate::publish::cleared fn cleared (files : & dyn Files , path : & Path) -> Result < bool , Failure >
 crate::publish::drafted fn drafted (folder : & Path , name : & str) -> PathBuf
 crate::publish::newest fn newest (io : Io < '_ > , folder : & Path) -> Result < Manifest , Failure >
 crate::publish::place fn place (files : & dyn Files , folder : & Path , name : & str , bytes : & [u8]) -> Result < () , Failure >
 crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name : & str) -> Result < () , Failure >
 crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & 'a Path , manifest : & Manifest) -> Result < Linked < 'a > , Failure >
+crate::publish::resumed fn resumed (io : Io < '_ > , folder : & Path) -> Result < Resumed , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
 crate::records mod
 crate::records::PageKey struct

@@ -141,6 +141,19 @@ fn parts_with_8192_live_rows_merge_into_a_clustered_file_in_merged_row_order() -
 }
 
 #[test]
+fn the_dead_rows_of_every_file_of_a_part_stay_out_of_a_merge() -> Tested {
+    let plain = Stocking { sizes: &[9_000], cuts: &[100, 3_000], width: 8, arrangement: Arrangement::Plain };
+    let stock = stocked(plain)?;
+    let dead = |row: u32| [99, 150, 3_100, 8_300].contains(&row);
+    let part = thinned(stock.parts.first().ok_or("part")?, dead);
+    let merging = folded(&stock, &[&part])?;
+    assert_eq!(sizing(&merging.opened), Sizing { rows: 8_996, clustered: true });
+    let expected = living(stock.codes.first().ok_or("codes")?, 8, dead);
+    assert_eq!(merging.opened.codes(stock.rig.io(), 0..8_996)?, expected);
+    Ok(())
+}
+
+#[test]
 fn parts_with_one_live_row_too_few_merge_into_a_plain_file() -> Tested {
     let plain = Stocking { sizes: &[5_000, 3_191], cuts: &[], width: 8, arrangement: Arrangement::Plain };
     let stock = stocked(plain)?;

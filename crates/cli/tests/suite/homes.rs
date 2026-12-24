@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use serde_json::{Value, json};
+use sift_store::manifest::{FORMAT, Manifest};
 use sift_testkit::homes;
 
 use crate::rig::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
@@ -11,10 +12,6 @@ fn first_in(folder: &Path, wanted: impl Fn(&OsStr) -> bool) -> Result<PathBuf, B
     let mut paths: Vec<PathBuf> = fs::read_dir(folder)?.filter_map(Result::ok).map(|entry| entry.path()).collect();
     paths.sort();
     paths.into_iter().find(|path| path.file_name().is_some_and(&wanted)).ok_or_else(|| "a file".into())
-}
-
-fn manifest_of(home: &Path, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    first_in(&home.join("stores").join(name), |name| name.to_string_lossy().starts_with("MANIFEST-"))
 }
 
 fn text_of(home: &Path, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -282,14 +279,12 @@ fn a_store_that_does_not_open_is_listed_by_status_with_its_reason() -> Tested {
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
     quiet(&kit.home)?;
-    fs::write(manifest_of(&kit.home, "notes")?, b"not a manifest")?;
+    let another = Manifest { number: 99, format: FORMAT + 1, ..Manifest::default() };
+    fs::write(kit.home.join("stores").join("notes").join("MANIFEST-99"), another.encode())?;
     let shown = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&shown, "/broken/0/name"), json!("notes"));
     let fault = at(&shown, "/broken/0/fault").as_str().ok_or("a fault")?.to_owned();
-    assert!(
-        fault.ends_with("is damaged: the next sync derives what it held anew, as a store holds derived data only"),
-        "{fault}"
-    );
+    assert!(fault.ends_with("the store is of another format: delete it and sync anew"), "{fault}");
     quiet(&kit.home)?;
     Ok(())
 }

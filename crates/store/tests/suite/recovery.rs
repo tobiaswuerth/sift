@@ -8,7 +8,7 @@ use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io, Space};
 use sift_store::manifest::{FORMAT, Manifest};
-use sift_store::publish::{Linked, newest, publish};
+use sift_store::publish::{Linked, newest, publish, resumed};
 use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::memory::Memory;
 
@@ -96,6 +96,30 @@ fn a_manifest_that_runs_late_is_refused_instead_of_passed_over() -> Tested {
     ticking.rest(Duration::from_secs(3600));
     let io = Io { files: &files, cache: &cache, deadline };
     assert!(matches!(newest(io, folder), Err(Failure::Late(_))));
+    Ok(())
+}
+
+#[test]
+fn a_manifest_that_reads_back_damaged_twice_and_then_whole_costs_nothing_and_three_times_is_damaged() -> Tested {
+    for (spoiled, whole) in [(1, true), (2, true), (3, false)] {
+        let clock: Arc<dyn Clock> = Arc::new(Still::default());
+        let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
+        let (files, cache, folder) = (Memory::from(clock), Cache::new(0), Path::new("store"));
+        let manifest = Manifest { number: 5, next: 8, format: FORMAT, ..Manifest::default() };
+        publish(&files, folder, &manifest)?.settle()?;
+        let (path, looks) = (folder.join("MANIFEST-5"), AtomicU64::new(0));
+        files.faults.damage(&path, 3);
+        let mended = |_: &Path| {
+            if looks.fetch_add(1, Ordering::SeqCst) == spoiled {
+                files.faults.damage(&path, 3);
+            }
+        };
+        let owned = Short { inner: &files, cut: Path::new("none"), before: &mended };
+        let found = resumed(Io { files: &owned, cache: &cache, deadline }, folder)?;
+        let (lost, emptied) = (Failure::Damaged(path.clone()), Manifest { next: 0, lacking: true, ..manifest.clone() });
+        let expected = if whole { (manifest, None) } else { (emptied, Some(lost)) };
+        assert_eq!((found.manifest, found.lost), expected, "damaged for {spoiled} looks");
+    }
     Ok(())
 }
 

@@ -105,8 +105,11 @@ merge of its rules, up to eight at once. Segments derived by different rules are
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
 over as dead. A text without a passage has no row that could be dead, so a merge asks the catalog for it: it leaves
 the text out if no document holds it and no file of the running sync rests on it, and is not published but made
-again if a document has come to hold the text meanwhile. Of equal texts without a passage it keeps the newest, and
-while the store lacks what a damaged file held it keeps them all, since the catalog may not name every document. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
+again if a document has come to hold the text meanwhile. While the store lacks what a damaged file held it leaves
+none out for that, since the catalog may not name every document. The order of the segments in the manifest is their
+age, and of the copies of a text the last one counts: so a merged segment takes the place of the newest one that went
+into it, and of equal texts without a passage a merge keeps only the newest, also where that one lies in a segment
+that does not take part. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
 row is dead, because the file that held the text has changed and the one that holds it now is not published yet, no
 merge of its segment begins or is published, for it would drop the text; the publish that enters the new file makes
 the row live again and frees the segment.
@@ -133,7 +136,10 @@ says to delete the store and sync anew; nothing is published over it.
 A damaged file costs only what it held. A segment whose text, word or dead-row file is damaged, gone or not the
 one the manifest names is left out. A vector file is left out without its segment, and with it the later vector
 files of that segment: what stays covers the segment's rows from the first on without a gap, so the next encoding
-gives every row after it a vector again, and until then an answer says how much meaning covers. A damaged catalog
+gives every row after it a vector again, and until then an answer says how much meaning covers. A manifest names
+all the rest, so it is read up to three times before it counts as damaged. If no whole one is left then, or if it is
+gone while files still lie under `seg/`, `catalog/` or `pages/`, the store opens empty and marked as lacking a part: the next
+sync derives everything anew, and what a model had read of pages is read again. A damaged catalog
 layer leaves the segments under an empty catalog, and a damaged page file costs the rows it held; with either the
 counts of pages start at nothing until the next sync has counted them anew. That happens when a store is opened, and afterwards whenever a
 search, a read or a sync meets such a file: the collection then reads the whole file once more, past every cache,

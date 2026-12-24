@@ -144,7 +144,7 @@ fn a_meaning_search_for_a_phrase_nobody_holds_out_of_time_says_so() -> Tested {
     let least = first_whole(&all).ok_or("a whole answer")?;
     never_silent(&all, &whole);
     assert!(all.iter().take(5).all(|(_, answer)| answer.partial.as_deref().is_some_and(|told| told.ends_with(LATE))));
-    assert_eq!(least, 62, "a search that reads the clock more or less often moves this budget");
+    assert_eq!(least, 88, "a search that reads the clock more or less often moves this budget");
     Ok(())
 }
 
@@ -154,12 +154,12 @@ fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_witho
     let all = sweep(&quiet(&kit)?, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..40)?;
     let shapes: Vec<(u64, usize, usize, u64, Option<&str>)> = all
         .iter()
-        .filter(|(budget, _)| [24, 27, 35].contains(budget))
+        .filter(|(budget, _)| [28, 33, 38].contains(budget))
         .map(|(budget, answer)| {
             (*budget, answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.as_deref())
         })
         .collect();
-    let pinned = [(24, 0, 3, 0, Some(LATE)), (27, 1, 2, 0, Some(LATE)), (35, 3, 3, 0, Some(LATE))];
+    let pinned = [(28, 0, 3, 0, Some(LATE)), (33, 1, 2, 0, Some(LATE)), (38, 3, 3, 0, Some(LATE))];
     assert_eq!(shapes, pinned, "a search that reads the clock more or less often moves these budgets: {all:?}");
     Ok(())
 }

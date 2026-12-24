@@ -1,4 +1,12 @@
 092bf61a8ecad5a28e5927375e7809d5 tests/suite/addresses.rs::a_record_address_escapes_colon_hash_and_percent_in_its_id
+611e8717b1359c1a480a105f33847224 tests/suite/ages.rs::assert_merged
+f701e696103c55dc5f8155664139ba8a tests/suite/ages.rs::assert_newest
+d4ee392eeb70772bd0df179edfffd150 tests/suite/ages.rs::packed
+5301740098d7f1eb240e59aed735c8c0 tests/suite/ages.rs::read_beside_an_older_segment
+129f7dbc349f5504433e63f263c687d7 tests/suite/ages.rs::segments
+119749ae319298c8534d7c021f7b9776 tests/suite/ages.rs::textless
+6c4d2602ee6765a65ced98913cc2bbec tests/suite/ages.rs::what_was_read_of_a_scan_stays_its_text_when_its_segment_is_merged_with_one_older_than_the_scan
+c0f4c5075a2828715a97e6d892d9b721 tests/suite/ages.rs::whatever_is_merged_the_newest_copy_of_a_text_stays_the_newest
 d3b99d8e5f83918a75559c61e98b01dc tests/suite/attacks.rs::Both::create
 7f7ac335ca769499266f7d33951b09ba tests/suite/attacks.rs::Both::erase
 80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/attacks.rs::Both::length

@@ -5,10 +5,11 @@ use sift_core::wire::Damaged;
 
 use crate::failure::Failure;
 use crate::files::{Files, Io};
-use crate::manifest::{Manifest, name};
+use crate::manifest::{FORMAT, Manifest, name};
 
 const PREFIX: &str = "MANIFEST-";
 const LOOKS: usize = 3;
+const DATA_FOLDERS: [&str; 3] = ["seg", "catalog", "pages"];
 
 fn numbered(names: &[String]) -> Vec<u64> {
     let mut numbers: Vec<u64> = names.iter().filter_map(|listed| number(listed)).collect();
@@ -25,27 +26,67 @@ fn number(listed: &str) -> Option<u64> {
     (name(number) == listed).then_some(number)
 }
 
-pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let mut found = standing(io, folder);
-    for _ in 1..LOOKS {
-        if !matches!(found, Err(Failure::Missing(_))) {
-            break;
-        }
-        found = standing(io, folder);
-    }
-    found
+#[derive(Default)]
+struct Discovery {
+    whole: Option<Manifest>,
+    unusable: Option<u64>,
 }
 
-fn standing(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let mut unusable: Vec<PathBuf> = Vec::new();
+fn discovered(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
+    let mut unusable = None;
     for number in numbered(&io.files.list(folder)?) {
-        let path = folder.join(name(number));
-        match manifest_at(io, &path)? {
-            Some(manifest) if manifest.number == number => return Ok(manifest),
-            Some(_) | None => unusable.push(path),
+        match manifest_at(io, &folder.join(name(number)))? {
+            Some(manifest) if manifest.number == number => return Ok(Discovery { whole: Some(manifest), unusable }),
+            Some(_) | None => unusable = unusable.or(Some(number)),
         }
     }
-    unusable.into_iter().next().map_or_else(|| Ok(Manifest::default()), |path| Err(Failure::Damaged(path)))
+    Ok(Discovery { whole: None, unusable })
+}
+
+fn settled(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
+    let unsettled = |looked: &Result<Discovery, Failure>| match looked {
+        Ok(Discovery { whole, unusable }) => whole.is_none() && unusable.is_some(),
+        Err(failure) => matches!(failure, Failure::Missing(_)),
+    };
+    let mut looked = discovered(io, folder);
+    for _ in 1..LOOKS {
+        if !unsettled(&looked) {
+            break;
+        }
+        looked = discovered(io, folder);
+    }
+    looked
+}
+
+pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
+    let Resumed { manifest, lost } = resumed(io, folder)?;
+    lost.map_or(Ok(manifest), Err)
+}
+
+pub struct Resumed {
+    pub manifest: Manifest,
+    pub lost: Option<Failure>,
+}
+
+pub fn resumed(io: Io<'_>, folder: &Path) -> Result<Resumed, Failure> {
+    let Discovery { whole, unusable } = settled(io, folder)?;
+    if let Some(manifest) = whole {
+        return Ok(Resumed { manifest, lost: None });
+    }
+    let lost = unusable.map(|number| Failure::Damaged(folder.join(name(number))));
+    let lacking = lost.is_some() || holds_data(io.files, folder)?;
+    let format = if lost.is_some() { FORMAT } else { 0 };
+    let manifest = Manifest { number: unusable.unwrap_or(0), format, lacking, ..Manifest::default() };
+    Ok(Resumed { manifest, lost })
+}
+
+fn holds_data(files: &dyn Files, folder: &Path) -> Result<bool, Failure> {
+    for sub in DATA_FOLDERS {
+        if !files.list(&folder.join(sub))?.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn manifest_at(io: Io<'_>, path: &Path) -> Result<Option<Manifest>, Failure> {
