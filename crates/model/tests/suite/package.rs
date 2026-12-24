@@ -184,15 +184,13 @@ fn a_recipe_that_names_a_file_outside_the_folder_is_refused() -> Tested {
 }
 
 #[test]
-fn a_width_of_zero_or_above_the_graphs_is_refused() -> Tested {
-    for width in ["0", "5"] {
+fn a_width_other_than_the_graphs_is_refused() -> Tested {
+    for width in ["0", "3", "5"] {
         let text = formula().replace("\"width\":4", &format!("\"width\":{width}"));
         let unfit = refused_by(&parts(&text)?)?;
         assert!(matches!(&unfit, Unfit::Part { .. }), "{width}: {unfit}");
         assert!(text_of(&unfit).contains("width"), "{width}: {unfit}");
     }
-    let narrower = formula().replace("\"width\":4", "\"width\":3");
-    assert_eq!(opened_by(&parts(&narrower)?)?.formula().width, 3);
     Ok(())
 }
 

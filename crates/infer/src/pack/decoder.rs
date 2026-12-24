@@ -1,9 +1,10 @@
 use sift_core::num::at;
+use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
 use sift_model::published::{Published, Shape};
 use sift_model::weights::Layout;
 
 use crate::pack::PackFault;
-use crate::pack::graph::{self, Builder, Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::pack::graph::{self, Builder, Built};
 use crate::pack::ops;
 use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, rotary, shapes};
@@ -77,7 +78,7 @@ pub(crate) fn written(
     let mut builder = Builder::new(layout, precision);
     let stream_eps = ops::stream_eps(&builder, shape.eps)?;
     let states = graph::token_states(&mut builder, "embed_tokens.weight")?;
-    let mask = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
+    let mask = masks::padding_mask(&mut builder, MASK_INPUT)?;
     let turns =
         rotary::turning_tables(&mut builder, at(published.recipe.most_tokens), shape.head_dim, shape.theta_full)?;
     let writer = DecoderWriter { mask, turns, shape: shape.clone(), stream_eps };
@@ -87,8 +88,8 @@ pub(crate) fn written(
     }
     let last = builder.weight_body("norm.weight")?;
     let states = ops::rms_norm(&mut builder, &states, &last, stream_eps);
-    let pooled = pooling::mean_states(&mut builder, &states, PACK_MASK_INPUT);
+    let pooled = pooling::mean_states(&mut builder, &states, MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, width, published)?;
-    let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
+    let inputs = vec![graph::tokens_input(TOKEN_INPUT), graph::tokens_input(MASK_INPUT)];
     builder.finish(inputs, output)
 }

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use sift_model::libraries::ModelRoute;
+use sift_model::package::Device as PackageDevice;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{TinyModel, write};
 
@@ -11,9 +12,10 @@ use crate::rig::{
     EMBEDDERS, GOLDEN_NEAR, MISSING, apart, embedding_rows, model, packed, packed_open, reencoded, retyped,
     runtime_folder, stripped, width_refusal, with_unused_row,
 };
-use crate::weights::Half;
+use crate::weights::{Half, read, read_half};
 
 const COMPRESSED_NEAR: f32 = 0.05;
+const HALF_STEPS: f32 = 16_777_216.0;
 
 #[test]
 fn the_packed_graph_equals_the_recorded_golden_vectors_for_every_embedding_model() -> Tested {
@@ -147,12 +149,19 @@ fn prompts_with_escapes_are_written_into_the_recipe() -> Tested {
 fn half_edge_values_in_an_unused_row_convert() -> Tested {
     let folder = tempfile::tempdir()?;
     write(folder.path(), TinyModel::ModernBert)?;
-    with_unused_row(folder.path(), &[1.0e-8, 2.5e-6, 0.0, -0.0], Some(Half::F16))?;
+    with_unused_row(folder.path(), &[1.5, 1.0e-8, 2.5e-6, 0.0, -0.0], Some(Half::F16))?;
     let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
     let result = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime)?;
     let package = packed_open(&result.path)?;
     assert_eq!(package.reference().width(), 16);
+    let held = read_half(&package.files(PackageDevice::Gpu).weights)?;
+    let words = held.get("embeddings.tok_embeddings.weight").ok_or("the words")?;
+    assert_eq!(words.values.rchunks(5).next(), Some([350, 318, 0, 0x8000, 0x3e00].as_slice()));
+    let single = read(&package.files(PackageDevice::Cpu).weights)?;
+    let wide = single.get("embeddings.tok_embeddings.weight").ok_or("the words")?;
+    let bits: Vec<u32> = wide.values.iter().rev().take(5).map(|value| value.to_bits()).collect();
+    assert_eq!(bits, [1.5, -0.0, 0.0, 318.0 / HALF_STEPS, 350.0 / HALF_STEPS].map(f32::to_bits));
     Ok(())
 }
 

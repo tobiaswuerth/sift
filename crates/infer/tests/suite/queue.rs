@@ -2,15 +2,14 @@ use std::io::{self, Cursor, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_infer::serve::serve;
-use sift_proto::message::{Message, Ticket};
+use sift_proto::message::{Message, Model, Ticket};
 use sift_proto::stream::receive;
 use sift_testkit::latch::Latch;
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::model;
-use crate::serve::{TOKEN, call, described, encoded, hello};
+use crate::serve::{call, described, encoded, hello, talked};
 
 const GATED: Duration = Duration::from_secs(8);
 
@@ -82,7 +81,7 @@ fn stuck_at_the_first(calls: &[Message], lost: usize) -> Result<Session, Box<dyn
     let held = Arc::new(Held::default());
     let from = Halves { first: Cursor::new(first), rest: Cursor::new(rest), held: Arc::clone(&held) };
     let mut to = Holding { written: Vec::new(), flushes: 0, held };
-    let ended = serve(&loaded, &described(&package), TOKEN, from, &mut to);
+    let ended = talked(&loaded, &Model { most_tokens: 8192, ..described(&package) }, from, &mut to);
     let mut heard = to.written.as_slice();
     let mut answered = Vec::new();
     while let Some(message) = receive(&mut heard)? {
@@ -126,5 +125,75 @@ fn an_urgent_call_of_either_kind_is_answered_before_the_bulk_calls_queued_ahead_
         ended?;
         assert_eq!(answered, [1, 5, 2, 3, 4]);
     }
+    Ok(())
+}
+
+#[test]
+fn eight_of_the_largest_calls_wait_behind_a_stuck_one() -> Tested {
+    let largest = |id: u64| Message::Encode { call: call(id), rows: vec![vec![1; 8192]; 64] };
+    let calls: Vec<Message> = encodes(1..=1).into_iter().chain((2..=9).map(largest)).collect();
+    let Session { ended, answered } = stuck_at_the_first(&calls, 0)?;
+    ended?;
+    assert_eq!(answered, (1..=9).collect::<Vec<_>>());
+    Ok(())
+}
+
+struct Paused {
+    first: Cursor<Vec<u8>>,
+    left: Arc<Latch>,
+    second: Cursor<Vec<u8>>,
+    dropped: Arc<Latch>,
+}
+
+impl Read for Paused {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.first.read(buf)?;
+        if read > 0 {
+            return Ok(read);
+        }
+        if self.left.closed_after(GATED) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let more = self.second.read(buf)?;
+        if more == 0 && Latch::default().closed_after(GATED) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(more)
+    }
+}
+
+impl Drop for Paused {
+    fn drop(&mut self) {
+        self.dropped.release();
+    }
+}
+
+#[derive(Default)]
+struct Greeted {
+    flushed: bool,
+}
+
+impl Write for Greeted {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.flushed { Err(io::ErrorKind::BrokenPipe.into()) } else { Ok(buf.len()) }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushed = true;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_caller_that_takes_no_answer_is_read_no_further_than_the_call_it_is_sending() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let (left, dropped) = (Arc::new(Latch::default()), Arc::new(Latch::default()));
+    let first = Cursor::new(encoded(&[vec![hello()], encodes(1..=1)].concat())?);
+    let second = Cursor::new(encoded(&encodes(2..=2))?);
+    let from = Paused { first, left: Arc::clone(&left), second, dropped: Arc::clone(&dropped) };
+    let ended = talked(&loaded, &described(&package), from, &mut Greeted::default());
+    assert_eq!(ended.map_err(|error| error.kind()), Err(io::ErrorKind::BrokenPipe));
+    left.release();
+    assert!(!dropped.closed_after(Duration::from_secs(5)));
     Ok(())
 }

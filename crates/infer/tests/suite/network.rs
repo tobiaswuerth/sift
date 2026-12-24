@@ -1,15 +1,17 @@
 use std::io::{self, BufWriter, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Clock;
-use sift_infer::listening::{CallerPatience, MOST_CALLERS, ModelDoor, ModelReception, Runnable, WorkerLog};
+use sift_infer::journal::Journal;
+use sift_infer::listening::{CallerPatience, ModelDoor, ModelReception, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
+use sift_infer::tether::LOADING;
 use sift_proto::message::{Message, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_testkit::clock::{Counting, Still, Ticking, until};
+use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
 use sift_testkit::vouched::{joined, presented, received};
@@ -17,13 +19,13 @@ use sift_testkit::vouched::{joined, presented, received};
 use crate::Tested;
 use crate::rig::{WIDTH, apart, model, row};
 use crate::serve::{TOKEN, described, hello};
-use crate::tether::{A_MINUTE, CUT, ENDING};
+use crate::tether::{A_MINUTE, CUT, ENDING, Watched};
 
 const BRIEF: Duration = Duration::from_millis(50);
 const ALERT: [u8; 7] = [21, 3, 3, 0, 2, 2, 50];
 
 #[derive(Clone, Default)]
-struct Told(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Told(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Told {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
@@ -41,46 +43,73 @@ impl Told {
         Arc::new(Mutex::new(Box::new(self.clone())))
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         String::from_utf8_lossy(&locked(&self.0)).into_owned()
     }
 
-    fn dropped(&self) -> usize {
+    pub(crate) fn dropped(&self) -> usize {
         self.text().matches("sift-model: a caller was dropped: ").count()
     }
 }
 
-struct Listening {
-    address: String,
-    told: Told,
+pub(crate) struct Listening {
+    pub(crate) address: String,
+    pub(crate) told: Told,
     model: Loaded,
+    pub(crate) clock: Arc<Still>,
     serving: std::thread::JoinHandle<()>,
 }
 
-fn receiving(patience: CallerPatience) -> Result<ModelReception, Box<dyn std::error::Error>> {
-    let (_folder, package, model) = model(TinyModel::Qwen3)?;
-    let (described, token, clock) = (described(&package), TOKEN.to_owned(), Arc::new(Still::default()));
-    Ok(ModelReception { model, described, token, presented: presented()?, clock, patience })
+struct Receiving {
+    reception: ModelReception,
+    model: Loaded,
+    clock: Arc<Still>,
 }
 
-fn listening(callers: usize, patience: CallerPatience) -> Result<Listening, Box<dyn std::error::Error>> {
-    let reception = receiving(patience)?;
+fn small() -> Result<Runnable, Box<dyn std::error::Error>> {
+    let (_folder, package, model) = model(TinyModel::Qwen3)?;
+    Ok(Runnable { model, described: described(&package) })
+}
+
+fn receiving(
+    patience: CallerPatience,
+    log: WorkerLog,
+    runnable: Runnable,
+) -> Result<Receiving, Box<dyn std::error::Error>> {
+    let model = runnable.model.clone();
+    let still = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
+    let (ready, journal) = (Arc::new(OnceLock::from(runnable)), Journal::new(log, Arc::clone(&clock)));
+    let reception =
+        ModelReception { ready, token: TOKEN.to_owned(), presented: presented()?, clock, patience, journal };
+    Ok(Receiving { reception, model, clock: still })
+}
+
+pub(crate) fn listening(callers: usize, patience: CallerPatience) -> Result<Listening, Box<dyn std::error::Error>> {
+    listening_with(callers, patience, small()?)
+}
+
+pub(crate) fn listening_with(
+    callers: usize,
+    patience: CallerPatience,
+    runnable: Runnable,
+) -> Result<Listening, Box<dyn std::error::Error>> {
+    let told = Told::default();
+    let Receiving { reception, model, clock } = receiving(patience, told.log(), runnable)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
-    let (told, model) = (Told::default(), reception.model.clone());
-    let log = told.log();
-    let serving = std::thread::spawn(move || reception.receive(&mut listener.incoming().take(callers), &log));
-    Ok(Listening { address, told, model, serving })
+    let serving = std::thread::spawn(move || reception.receive(&mut listener.incoming().take(callers)));
+    Ok(Listening { address, told, model, clock, serving })
 }
 
 impl Listening {
-    fn ended(self) -> Result<String, Box<dyn std::error::Error>> {
+    pub(crate) fn ended(self) -> Result<String, Box<dyn std::error::Error>> {
         self.serving.join().map_err(|_broke| "the listening thread broke off")?;
         Ok(self.told.text())
     }
 }
 
-fn asking(id: u64, rows: &[Vec<u32>]) -> Message {
+pub(crate) fn asking(id: u64, rows: &[Vec<u32>]) -> Message {
     Message::Encode { call: Ticket { id, urgent: false, budget_ms: 0 }, rows: rows.to_vec() }
 }
 
@@ -92,7 +121,7 @@ fn heard(from: &mut impl Read) -> io::Result<Vec<Message>> {
     Ok(found)
 }
 
-fn converse(address: &str, said: &[Message]) -> io::Result<Vec<Message>> {
+pub(crate) fn converse(address: &str, said: &[Message]) -> io::Result<Vec<Message>> {
     let mut link = joined(address)?;
     said.iter().try_for_each(|message| send(&mut link, message))?;
     heard(&mut link)
@@ -200,21 +229,6 @@ fn calls_queued_before_the_goodbye_are_all_answered() -> Tested {
 }
 
 #[test]
-fn a_caller_beyond_the_most_is_hung_up_on_and_the_others_keep_their_places() -> Tested {
-    let listening = listening(usize::MAX, CallerPatience::default())?;
-    let address = listening.address.as_str();
-    let held = (0..MOST_CALLERS).map(|_| TcpStream::connect(address)).collect::<io::Result<Vec<_>>>()?;
-    let mut beyond = TcpStream::connect(address)?;
-    beyond.set_read_timeout(Some(Duration::from_secs(20)))?;
-    assert_eq!(beyond.read(&mut [0; 1])?, 0);
-    until(|| listening.told.text().contains("a caller was turned away: 64 are here already\n"));
-    assert_eq!(listening.told.dropped(), 0);
-    drop(held);
-    until(|| converse(address, &[hello(), Message::Bye]).is_ok_and(|answers| answers.len() == 1));
-    Ok(())
-}
-
-#[test]
 fn a_caller_has_five_seconds_to_greet_a_quarter_of_an_hour_to_ask_and_thirty_seconds_to_take_an_answer() {
     let CallerPatience { greeting, idle, reply } = CallerPatience::default();
     let times = [Duration::from_secs(5), Duration::from_mins(15), Duration::from_secs(30)];
@@ -249,38 +263,39 @@ impl Write for Torn {
 
 #[test]
 fn a_worker_whose_log_is_gone_goes_on_after_a_caller_it_could_not_take() -> Tested {
-    let reception = receiving(CallerPatience::default())?;
-    let (model, listener) = (reception.model.clone(), TcpListener::bind("127.0.0.1:0")?);
-    let address = listener.local_addr()?.to_string();
     let log: WorkerLog = Arc::new(Mutex::new(Box::new(Torn)));
+    let Receiving { reception, model, .. } = receiving(CallerPatience::default(), log, small()?)?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?.to_string();
     let untaken = std::iter::once(Err(io::ErrorKind::ConnectionAborted.into()));
-    let serving = std::thread::spawn(move || reception.receive(&mut untaken.chain(listener.incoming().take(1)), &log));
+    let serving = std::thread::spawn(move || reception.receive(&mut untaken.chain(listener.incoming().take(1))));
     assert_answered(&address, &model)?;
     serving.join().map_err(|_broke| "the listening thread broke off".into())
 }
 
-fn door(clock: Arc<dyn Clock>, told: &Told) -> Result<ModelDoor, Box<dyn std::error::Error>> {
+pub(crate) fn door(clock: Arc<dyn Clock>, told: &Told) -> Result<ModelDoor, Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     Ok(ModelDoor { listener, token: TOKEN.to_owned(), presented: presented()?, clock, log: told.log(), ending: ENDING })
 }
 
 #[test]
-fn a_listening_worker_announces_its_address_and_its_watch_sees_every_run() -> Tested {
+fn a_listening_worker_announces_its_address_and_is_not_ended_while_nobody_asks_it() -> Tested {
     let (_folder, package, model) = model(TinyModel::ModernBert)?;
-    let (told, counting) = (Told::default(), Arc::new(Counting::default()));
-    let clock: Arc<dyn Clock> = Arc::<Counting>::clone(&counting);
+    let (told, watched) = (Told::default(), Arc::new(Watched::default()));
+    let clock: Arc<dyn Clock> = Arc::<Watched>::clone(&watched);
     let door = door(clock, &told)?;
     let address = door.listener.local_addr()?.to_string();
     let runnable = Runnable { model: model.clone(), described: described(&package) };
     std::thread::spawn(move || door.serve(|| Ok::<_, io::Error>(runnable)));
     until(|| told.text() == format!("sift-model: answering on {address} with cpu\n"));
+    assert!(watched.turned(LOADING.saturating_add(A_MINUTE)));
     let mut link = joined(&address)?;
     send(&mut link, &hello())?;
     assert!(matches!(receive(&mut link)?, Some(Message::Ready(_))));
-    let (rows, before) = (vec![row(&mut Seeded::new(6), 3)?], counting.reads());
+    let rows = vec![row(&mut Seeded::new(6), 3)?];
     send(&mut link, &asking(3, &rows))?;
     assert_vectors(receive(&mut link)?.as_ref(), 3, &rows, &model)?;
-    assert!(counting.reads() > before);
+    assert_eq!(told.text(), format!("sift-model: answering on {address} with cpu\n"));
     Ok(())
 }
 

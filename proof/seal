@@ -14,7 +14,7 @@ cce408e81e6f76e476fd4a2532aa639a supply-chain/config.toml
 ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 80b3f6db1b06e1b1f99006c00e0656c6 xtask/src/advisories.rs
-6db98fae0665a74291e9d4c026a7d072 xtask/src/allowed.rs
+444a49e50322b4e3ef010536ce34301c xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 d9658b20759571235f2a960f8d6d2436 xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
@@ -75,7 +75,7 @@ e019646f60955cb662fb84022ac1738f xtask/src/syntax.rs
 865506ebdf241aa54c27d1b25db9aac1 xtask/src/tools.rs
 b725ffb857b3ed3bf85a6345eedb4929 xtask/src/trials.rs
 4219a2134ab5bad1295954706f0555f2 xtask/src/turns.rs
-304e3cea15f8da7537fe1c70d2f90f70 xtask/src/unbounded.rs
+06d311b9c3d80bddcb6fcdb4e72e1f5f xtask/src/unbounded.rs
 9a9d8b9c23fd05b90591e56392421a45 xtask/src/unrun.rs
 b53a46cb043e1d4a8ed88a53bd716f8b xtask/tests/suite/advisories.rs
 22e2a7d472ca70b3546cf12eb1d6c0c8 xtask/tests/suite/api.rs

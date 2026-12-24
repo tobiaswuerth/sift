@@ -1,13 +1,20 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::Clock;
+use sift_infer::loaded::Loaded;
 use sift_infer::tether::{CutOff, RUNNING, Vigil, Watch, WayOut};
-use sift_testkit::clock::{Counting, Ticking};
-use sift_testkit::tiny::TinyModel;
+use sift_model::libraries::ModelRoute;
+use sift_testkit::clock::{Still, Ticking};
+use sift_testkit::latch::Latch;
+use sift_testkit::stuck::stuck_on;
+use sift_testkit::tiny::{TinyModel, id, packaged};
 
 use crate::Tested;
-use crate::rig::model;
+use crate::rig::{model, packed_open};
+use crate::session::runtime;
 use crate::tether::{A_MINUTE, A_NIGHT, CUT, ENDING, LEAST, REFUSED, Watched};
 
 struct Kept {
@@ -59,7 +66,7 @@ fn a_model_that_is_not_loaded_within_ten_minutes_ends_the_program_and_says_so() 
 #[test]
 fn a_program_that_is_still_there_after_the_system_took_its_end_breaks_off_without_another_word() {
     let vigil = Vigil::begin(&a_clock_that_ticks_minutes());
-    let kept = kept_with(vigil.watch(), WayOut { leave: || Ok(()), ..ENDING });
+    let kept = kept_with(vigil.watch(), WayOut { leave: |_code| Ok(()), ..ENDING });
     drop(vigil);
     let said = "sift-model: the model was not loaded within 10 min: the program ends without it\n";
     assert_eq!((kept.end.as_deref(), kept.log.as_str()), (Some(CUT), said));
@@ -114,16 +121,63 @@ fn a_model_nobody_asks_for_longer_than_a_run_may_take_is_not_ended_and_runs_agai
 }
 
 #[test]
-fn a_loaded_model_tells_its_watch_when_each_run_begins_and_ends() -> Tested {
+fn a_loaded_model_is_not_ended_however_long_nobody_asks_it_after_a_run() -> Tested {
     let (_folder, _package, loaded) = model(TinyModel::ModernBert)?;
-    let counting = Arc::new(Counting::default());
-    let clock: Arc<dyn Clock> = Arc::<Counting>::clone(&counting);
-    let watched = loaded.watched(Vigil::begin(&clock));
-    let mut reads = vec![counting.reads()];
-    for _ in 0..2 {
-        assert_eq!(watched.embed(&[vec![1, 2, 3]])?.len(), 16);
-        reads.push(counting.reads());
-    }
-    assert_eq!(reads, [2, 4, 6]);
+    let watched = Arc::new(Watched::default());
+    let clock: Arc<dyn Clock> = Arc::<Watched>::clone(&watched);
+    let vigil = Vigil::begin(&clock);
+    let watch = vigil.watch();
+    let loaded = loaded.watched(vigil);
+    let keeping = std::thread::spawn(move || kept(watch));
+    assert_eq!(loaded.embed(&[vec![1, 2, 3]])?.len(), 16);
+    assert!(watched.turned(RUNNING.saturating_add(A_MINUTE)));
+    drop(loaded);
+    let kept = keeping.join().map_err(|_broke| "the watch broke off")?;
+    assert_eq!((kept.end, kept.log), (None, String::new()));
     Ok(())
+}
+
+#[test]
+fn a_watch_whose_work_is_over_ends_even_where_a_run_ends_later() {
+    let still: Arc<dyn Clock> = Arc::new(Still::default());
+    let vigil = Vigil::begin(&still);
+    let (running, watch, ended) = (vigil.running(), vigil.watch(), Arc::new(Latch::default()));
+    drop(vigil);
+    drop(running);
+    let told = Arc::clone(&ended);
+    std::thread::spawn(move || {
+        let kept = kept(watch);
+        assert_eq!((kept.end, kept.log), (None, String::new()));
+        told.release();
+    });
+    assert!(!ended.closed_after(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_loaded_model_that_hangs_in_a_run_ends_the_program() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let stuck = stuck_on(&packaged(folder.path(), TinyModel::ModernBert)?, "quartz")?;
+    let vigil = Vigil::begin(&a_clock_that_ticks_minutes());
+    let watch = vigil.watch();
+    let loaded = Loaded::load(&packed_open(&stuck)?, runtime()?, ModelRoute::Cpu)?.watched(vigil);
+    let word = id("quartz").ok_or("a word")?;
+    std::thread::spawn(move || loaded.embed(&[vec![word]]).is_ok());
+    let (ended, told) = (Arc::new(Latch::default()), Arc::new(Mutex::new(None)));
+    let (ending, telling) = (Arc::clone(&ended), Arc::clone(&told));
+    std::thread::spawn(move || {
+        *locked(&telling) = Some(kept(watch));
+        ending.release();
+    });
+    assert!(!ended.closed_after(Duration::from_secs(5)));
+    assert_cut(locked(&told).as_ref().ok_or("an end")?, "a run of the model did not come to an end");
+    Ok(())
+}
+
+#[test]
+fn a_model_that_is_not_packed_within_thirty_five_minutes_ends_the_program_and_says_so() {
+    let vigil = Vigil::packing(&a_clock_that_ticks_minutes());
+    let kept = kept(vigil.watch());
+    drop(vigil);
+    let said = "sift-model: the model was not packed within 35 min: the program ends without it";
+    assert_eq!((kept.end.as_deref(), kept.log), (Some(CUT), format!("{said}\n{REFUSED}")));
 }

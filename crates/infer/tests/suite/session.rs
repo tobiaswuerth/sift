@@ -275,7 +275,7 @@ fn a_reference_of_another_width_is_refused() -> Tested {
     let wide = graph::WIDTH.saturating_add(1);
     let sample = Sample { row: vec![1, 2, 3], output: vec![0.5; wide] };
     let reference = reference(u32::try_from(wide)?, vec![sample])?;
-    let fixture = placed(&graph::pooled()?, &recipe("embedding", graph::WIDTH, "vectors", 0.99), &reference)?;
+    let fixture = placed(&graph::pooled()?, &recipe("embedding", wide, "vectors", 0.99), &reference)?;
     let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Cpu))?;
     assert!(said.contains("the reference holds 5 values but the graph answered 4"), "{said}");
     Ok(())

@@ -71,7 +71,7 @@ pub(crate) fn seen(answer: Message) -> Result<PageText, WorkerFault> {
 pub(crate) fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
     let budget_ms = match urgency {
         Urgency::Bulk => 0,
-        Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
+        Urgency::Within(limit) => u32::try_from(limit.as_millis().max(1)).unwrap_or(u32::MAX),
     };
     let urgent = matches!(urgency, Urgency::Within(_));
     Ticket { id: calls.fetch_add(1, Ordering::Relaxed), urgent, budget_ms }

@@ -1,7 +1,9 @@
 use sift_core::num::at;
 use tokenizers::{Tokenizer, TruncationParams};
 
-use crate::unfit::Unfit;
+use crate::unfit::{Unfit, piece};
+
+pub(crate) const MOST_TOKENIZER: u64 = 64 << 20;
 
 pub struct Tokens {
     inner: Tokenizer,
@@ -21,6 +23,12 @@ impl Tokens {
         self.inner.get_vocab(true).into_values().max()
     }
 
+    #[must_use]
+    pub fn token_beyond(&self, rows: u32) -> Option<String> {
+        let id = self.highest().filter(|id| *id >= rows)?;
+        Some(format!("knows the token {id}, which the model's table of {rows} rows lacks"))
+    }
+
     pub fn ids(&self, text: &str) -> Result<Vec<u32>, Unfit> {
         let encoded = self.inner.encode(text, true).map_err(unfit)?;
         Ok(encoded.get_ids().to_vec())
@@ -33,5 +41,5 @@ impl Tokens {
 }
 
 fn unfit(error: impl std::fmt::Display) -> Unfit {
-    Unfit::Tokens(error.to_string())
+    Unfit::Tokens(piece(&error.to_string()))
 }

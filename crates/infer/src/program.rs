@@ -14,9 +14,9 @@ use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce
 use sift_fetch::screen::Screen;
 use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::serve;
+use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::{Runtime, check_provider};
-use sift_infer::tether::{CutOff, WayOut, tethered};
+use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::offered;
@@ -24,7 +24,7 @@ use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
-use sift_sched::pool::cores;
+use sift_sched::pool::{cores, spawned};
 use sift_start::SEARCH_PATH;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -170,9 +170,13 @@ pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: W
         let twofold = "a command runs no model: give --package, --listen and --token without one";
         return Err(io::Error::new(io::ErrorKind::InvalidInput, twofold).into());
     }
+    if arguments.token.len() > MOST_TOKEN {
+        let long = format!("the token has {} bytes: give one of at most {MOST_TOKEN}", arguments.token.len());
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, long).into());
+    }
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
-        Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(&located.library)?),
+        Some(PackCommand::Pack(pack)) => pack_model(pack, located, ending),
         Some(PackCommand::Engine(engine)) => run_engine(engine),
         Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
         None => {
@@ -195,8 +199,15 @@ fn print_entry(entry: &EntryArguments) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn pack_model(pack: &PackArguments, runtime: &Runtime) -> Result<(), Box<dyn Error>> {
-    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, runtime)?;
+fn pack_model(pack: &PackArguments, located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let vigil = Vigil::packing(&clock);
+    let watch = vigil.watch();
+    let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
+    drop(watching);
+    let runtime = Runtime::open(&located.library)?;
+    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, &runtime)?;
+    drop(vigil);
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", packed.path.display())?;
     writeln!(shown, "reference check: {}", packed.verdict)?;
@@ -312,7 +323,8 @@ fn worker(
     let served = tethered(io::stdin(), &clock, cutting, move |calls| {
         let preparing = Preparing { folder: &folder, located: &located, route, clock: &ticking };
         let Runnable { model, described } = preparing.runnable()?;
-        Ok(serve(&model, &described, &token, calls, &mut io::stdout().lock())?)
+        let serving = ModelServing { model: &model, described: &described, clock: &ticking, journal: None };
+        Ok(serving.serve(&token, calls, &mut io::stdout().lock())?)
     })?;
     served.map_err(untied)
 }

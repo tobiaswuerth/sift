@@ -10,6 +10,12 @@ crate::block::Piece.text field String
 crate::block::fits fn fits (blocks : & [Piece]) -> bool
 crate::block::read_blocks fn read_blocks (reader : & mut Reader < '_ >) -> Result < Vec < Piece > , Damaged >
 crate::block::write_blocks fn write_blocks (writer : & mut Writer , blocks : & [Piece])
+crate::bounds mod
+crate::bounds::most_call fn most_call (rows : u32 , tokens : u32) -> u64
+crate::ending mod
+crate::ending::LOADING const Duration
+crate::ending::STUCK_EXIT const u8
+crate::ending::UNLOADED_EXIT const u8
 crate::inside mod
 crate::inside::InnerPlace struct
 crate::inside::InnerPlace::depth const fn depth (& self) -> usize

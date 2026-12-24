@@ -122,7 +122,7 @@ fn searches_that_wait_crowd_no_batch_out_and_batches_no_search() -> Tested {
 }
 
 #[test]
-fn a_call_with_less_than_a_millisecond_left_is_still_urgent() -> Tested {
+fn a_call_with_less_than_a_millisecond_left_is_still_urgent_and_given_one() -> Tested {
     let (_folder, package) = opened(None)?;
     let (tell, heard) = mpsc::channel();
     let (address, server) = greeting_then(ready(&package), move |mut talk| {
@@ -138,7 +138,7 @@ fn a_call_with_less_than_a_millisecond_left_is_still_urgent() -> Tested {
     })?;
     let worker = joined(&address, &package)?;
     let asked = worker.submit(vec![vec![1]], Urgency::Within(Duration::from_micros(500)))?;
-    assert_eq!(heard.recv_timeout(PATIENCE)?, (true, 0));
+    assert_eq!(heard.recv_timeout(PATIENCE)?, (true, 1));
     drop(asked);
     drop(worker);
     finished(server)?;

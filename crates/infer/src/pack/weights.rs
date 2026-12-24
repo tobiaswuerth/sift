@@ -13,8 +13,8 @@ pub(crate) const WEIGHT_FILE: &str = "weights.safetensors";
 const HALF_PAIR: usize = 2;
 const FLOAT_PAIR: usize = 4;
 const HALF_SIGN: u16 = 0x8000;
-const HALF_INFINITY: u16 = 0x7c00;
-const HALF_LEAST_NORMAL: u16 = 0x0400;
+const HALF_EXPONENT_SHIFT: u32 = 10;
+const HALF_INFINITE_EXPONENT: u16 = 0x1f;
 const HALF_STEP: f32 = 1.0 / 16_777_216.0;
 const HALF_MANTISSA_SHIFT: u32 = 13;
 const HALF_TO_SINGLE_BIAS: u32 = 112 << 23;
@@ -200,12 +200,10 @@ fn half(bytes: &[u8]) -> Vec<u8> {
 
 fn doubled(bits: u16) -> f32 {
     let size = bits & !HALF_SIGN;
-    let number = if size >= HALF_INFINITY {
-        f32::INFINITY
-    } else if size < HALF_LEAST_NORMAL {
-        f32::from(size) * HALF_STEP
-    } else {
-        f32::from_bits((u32::from(size) << HALF_MANTISSA_SHIFT).saturating_add(HALF_TO_SINGLE_BIAS))
+    let number = match size >> HALF_EXPONENT_SHIFT {
+        0 => f32::from(size) * HALF_STEP,
+        HALF_INFINITE_EXPONENT => f32::INFINITY,
+        _ => f32::from_bits((u32::from(size) << HALF_MANTISSA_SHIFT).saturating_add(HALF_TO_SINGLE_BIAS)),
     };
     if bits == size { number } else { -number }
 }

@@ -6,7 +6,7 @@ e745e99a6fc656cbf68242dba2b86f7d tests/suite/abandon.rs::a_call_dropped_a_thousa
 b2997dabb63b252e54923997d86e82a1 tests/suite/apart.rs::an_answer_that_lacks_a_row_is_refused_whole
 46bfbbc94638e0834ff11dd8096d9dac tests/suite/apart.rs::asked
 154149d63340b334263a7b9d5a5a3ba1 tests/suite/apart.rs::numberless
-2096bfd3bd564b964643ef11fed0d3d5 tests/suite/bounds.rs::a_call_with_less_than_a_millisecond_left_is_still_urgent
+e910d6b366536546bf7ac639399c8b6d tests/suite/bounds.rs::a_call_with_less_than_a_millisecond_left_is_still_urgent_and_given_one
 45e4b6ec89ddd5fafaab34dea16d0085 tests/suite/bounds.rs::asked_row
 c8d4d2946380e117d31f117430f03ead tests/suite/bounds.rs::calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent
 910c40b7e317577647c016c9c4f262c4 tests/suite/bounds.rs::calls_past_what_a_worker_holds_wait_here_where_they_can_still_be_withdrawn
@@ -101,6 +101,16 @@ bc17eacd189d7c34fd0216b00ae16bff tests/suite/paired_pages.rs::look
 80b0e47236a03537c2cb021dfaa26188 tests/suite/paired_pages.rs::looked
 6e9a168b4678ef2ebe4a697405f8aaf4 tests/suite/paired_pages.rs::reading
 08b2017dcd11cc7c938112880c3cb495 tests/suite/paired_pages.rs::seen
+5a61516372b98403b31d9c7e4729eeb0 tests/suite/parted.rs::Leaving::ended
+3bfa9027c1980094e4fb35e76cb52b10 tests/suite/parted.rs::Leaving::kill
+8d5f9ad34a6ee8b7adaa7520fb7bf96c tests/suite/parted.rs::Unsaid::ended
+f3bf4264d5a9d26ac526757df50d2c98 tests/suite/parted.rs::Unsaid::kill
+9b65671e4312018237a6a5b1f00519d2 tests/suite/parted.rs::a_worker_that_closed_its_end_and_does_not_leave_is_told_as_silent
+f6ae3c878aafcd6387e9b9960bc37543 tests/suite/parted.rs::a_worker_that_ended_itself_is_told_with_the_reason_its_exit_code_names
+7e9730579c06b6291cf023faf65949de tests/suite/parted.rs::a_worker_whose_end_the_system_does_not_tell_is_told_as_that
+48375f608b1f20551fe507ea2169d206 tests/suite/parted.rs::left_with
+3790cde290eda59a8ae6381feedd7940 tests/suite/parted.rs::left_with#2
+08b414b9b3ef86c1779fd6ea0b300784 tests/suite/parted.rs::told
 eea1c128614776723ee2ff3df2c9931c tests/suite/reading_programs.rs::a_program_is_started_as_a_reader_of_pages_and_says_why_it_is_none
 4f2c0a0c41877c788622d9abeb759974 tests/suite/roles.rs::Skewed::model
 051b0d68cc73e135628985ca7481c324 tests/suite/roles.rs::Skewed::submit
