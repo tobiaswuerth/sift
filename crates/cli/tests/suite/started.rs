@@ -58,21 +58,21 @@ fn a_model_that_does_not_start_leaves_sift_unready_and_its_step_says_why() -> Te
 
 #[test]
 fn every_call_that_a_setup_for_a_named_home_advises_names_that_home() -> Tested {
-    let mut scene = Scene { invoked: "sift --home \"D:\\second home\"", ..Scene::begin()? };
+    let mut scene = Scene { invoked: "sift --home \"second home\"", ..Scene::begin()? };
     scene.loading = |_| {
         let why = "it did not start; sift tries again in 30 s, or at once with `sift sync`".to_owned();
         Ok(Reply::Loaded(Models { model: ModelStatus::Failed(why), ..Models::default() }))
     };
     let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
-    let why = "it did not start; sift tries again in 30 s, or at once with `sift --home \"D:\\second home\" sync`";
+    let why = "it did not start; sift tries again in 30 s, or at once with `sift --home \"second home\" sync`";
     assert_eq!(at(&at_step(&seen.told, "start")?, "/why"), json!(why));
-    assert!(seen.said.ends_with("then run `sift --home \"D:\\second home\" setup` again\n"), "{}", seen.said);
-    assert!(!seen.said.contains("--home \"D:\\second home\" --home"), "{}", seen.said);
+    assert!(seen.said.ends_with("then run `sift --home \"second home\" setup` again\n"), "{}", seen.said);
+    assert!(!seen.said.contains("--home \"second home\" --home"), "{}", seen.said);
     scene.serving = libraries_alone;
     scene.counter.home.write(&kept())?;
     std::fs::remove_dir_all(scene.counter.resting_place())?;
     let next = at(&last(&scene.run(&defaults(), None).told)?, "/next");
-    assert_eq!(next, json!("sift --home \"D:\\second home\" setup"));
+    assert_eq!(next, json!("sift --home \"second home\" setup"));
     Ok(())
 }
 

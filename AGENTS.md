@@ -21,25 +21,27 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 
 ## Gate
 
-`cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`,
-`tools`, `lint`, `structure`, `layout`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
-`linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
-`xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
+`cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`, `tools`,
+`lint`, `structure`, `layout`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
+`linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned
+in `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
 `PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL
-sees them); the `tools` step says where to get them. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
-that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
-dependency version (`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the
-local copy without the network, says how old that copy is and fails once it is older than seven days, the bound
-`deny.toml` gives the tool itself. `layout` refuses an entry of the top folder that `xtask/src/layout.rs` does not
-list, one of a crate's folder beside its manifest, `src/` and `tests/`, and a file under `docs/` that no document links, on the tree; the bar does the same on what is staged. `package`
-writes the notices of what the programs are built from: every licence file a crate holds, also beside code it
-brings along in a folder of its own, and the Rust project's own notice of the standard library; a crate of the parcel
-that is no member, a survey without a graph and a licence file without text fail it. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
-`RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
-leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
-private words (`git config core.hooksPath hooks`). A test that starts `sift-model` or `sift-convert` finds it beside
-the test program, where a build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which
-the mutation step sets: no test starts a build.
+sees them); the `tools` step says where to get them. `linux` repeats lint and tests on Linux (WSL from a Windows host).
+`private` refuses a file that holds a word of `.git/info/private`, kept outside the repository, or a path of a machine
+(a folder on a drive or in a home), but for the made-up ones of the files `xtask/src/machines.rs` lists. `vet` requires
+a recorded audit of every dependency version (`supply-chain/`). `advisories` fetches the advisory database;
+`dependencies` checks against the local copy without the network, says how old that copy is and fails once it is older
+than seven days, the bound `deny.toml` gives the tool itself. `layout` refuses an entry of the top folder that
+`xtask/src/layout.rs` does not list, one of a crate's folder beside its manifest, `src/` and `tests/`, and a file under
+`docs/` that no document links, on the tree; the bar does the same on what is staged. `package` writes the notices of
+what the programs are built from: every licence file a crate holds, also beside code it brings along in a folder of its
+own, and the Rust project's own notice of the standard library; a crate of the parcel that is no member, a survey
+without a graph and a licence file without text fail it. `cargo xtask bar` runs the cheap steps, the ratchet (the
+packages of `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and
+never leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
+private words (`git config core.hooksPath hooks`). A test that starts `sift-model` or `sift-convert` finds it beside the
+test program, where a build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which the
+mutation step sets: no test starts a build.
 
 Runs take turns. A run with a step that builds or runs tests (`ALONE` in `xtask/src/steps.rs`; so the bar, unless
 this tree passed it already) and the commands `prove` and `mutants` first take the turn of the repository: a lock in
@@ -62,13 +64,16 @@ hash: a run passes only if exactly the listed ones survive, and an entry lapses 
 says why no input can tell the two apart; that a test would be large, slow or dependent on scheduling is no reason.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
-interface, signatures included, in `proof/api/<crate>.txt`, its tests, their helpers, the test kit and the golden
-files in `proof/expectations/<crate>.txt`. Only the reviewer changes them and
-records them again: `cargo xtask seal`, `api`, `sign` (saying why in the commit). `.claude/settings.local.json`
-runs the guard before every tool call of a sub-agent, from the copy that `cargo xtask seal` places in the git
-folder: it refuses writes to those files, to `proof/` and to `.git/`, every git command but the reading ones, and
-the reviewer's commands of the gate tool. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the
-gate's files in it.
+interface, signatures included, in `proof/api/<crate>.txt`, its tests, their helpers, the test kit and the golden files
+in `proof/expectations/<crate>.txt`. Only the reviewer changes them and records them again: `cargo xtask seal`, `api`,
+`sign` (saying why in the commit). `.claude/settings.local.json` runs the guard before every tool call of a sub-agent,
+from the copy that `cargo xtask seal` places in the git folder: it refuses writes to those files, to `proof/` and to
+`.git/`, every git command but the reading ones, and the reviewer's commands of the gate tool. It holds every tree of
+the repository to this, whichever built it, and refuses a write or a deletion outside them, by a file tool or a plain
+shell command (a redirection, `cp`, `mv`, `rm`, `mkdir` and their PowerShell forms), but in the scratch folder of a
+session, a folder `scratchpad` three below the system's temporary one; a target named by a variable and what a started
+program writes are beyond it. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the gate's files in
+it.
 
 ## What the gate refuses
 

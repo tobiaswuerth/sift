@@ -4,6 +4,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::files::{present, private_list};
+use crate::machines::traces;
 
 pub const PUBLIC: &[&str] = &["LICENSE", "crates/model/src/provided.rs"];
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
@@ -86,6 +87,7 @@ pub fn faults(root: &Path) -> Vec<String> {
             Ok(bytes) => {
                 let numbers = held(&String::from_utf8_lossy(&bytes), &words);
                 found.extend(numbers.into_iter().map(|number| format!("{path} holds private word {number} {LISTED}")));
+                found.extend(traces(path, &bytes));
             }
             Err(error) => found.push(format!("{path} cannot be read: {error}")),
         }
