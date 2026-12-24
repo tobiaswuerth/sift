@@ -9,6 +9,7 @@ crate::context::ContextModel.output field ValueInfo
 crate::context::ContextModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
+crate::formula::EMBEDDING_TOKENS const u32
 crate::formula::Formula struct
 crate::formula::Formula.cosine field f64
 crate::formula::Formula.files field Names
@@ -20,6 +21,7 @@ crate::formula::Formula.passage field String
 crate::formula::Formula.query field String
 crate::formula::Formula.vocabulary field u32
 crate::formula::Formula.width field u32
+crate::formula::Formula::longest_row const fn longest_row (& self) -> u32
 crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::formula::Formula::text fn text (& self) -> String

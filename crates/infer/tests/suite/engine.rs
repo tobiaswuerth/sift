@@ -161,11 +161,11 @@ fn expected_context(package: &Package) -> Result<Vec<u8>, Flaw> {
 
 fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
     let formula = package.formula();
-    let most = formula.most_tokens;
+    let most = formula.longest_row();
     let smallest = most.min(8);
     let (rows, optimal_rows, optimal) = match formula.kind {
         sift_model::formula::Purpose::Ranking => (100, 20, most.min(384).max(smallest)),
-        sift_model::formula::Purpose::Embedding => (64, 64, most.min(256).max(smallest)),
+        sift_model::formula::Purpose::Embedding => (64, 16, most.min(256).max(smallest)),
     };
     let graph = package.files(PackageDevice::Gpu).graph;
     let engine = folder.join("engines").join(".building").join("0").join(ENGINE_FILE);
@@ -315,7 +315,7 @@ fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
 
 #[test]
 fn an_engine_for_long_texts_is_tuned_for_the_usual_length_and_not_for_the_longest() -> Tested {
-    for (kind, usual) in [(QWEN, "64x256"), (TinyModel::Ranker, "20x384")] {
+    for (kind, usual) in [(QWEN, "16x256"), (TinyModel::Ranker, "20x384")] {
         let package = crate::recorded::made_in(kind, 512)?;
         let folder = package.output.path().join(package.package.name().to_string());
         let tools = tempfile::tempdir()?;
@@ -324,5 +324,17 @@ fn an_engine_for_long_texts_is_tuned_for_the_usual_length_and_not_for_the_longes
         let wanted = format!("--optShapes=input_ids:{usual},attention_mask:{usual}");
         assert!(given.lines().any(|line| line == wanted), "{given}");
     }
+    Ok(())
+}
+
+#[test]
+fn an_engine_for_embedding_takes_rows_of_at_most_4096_tokens_whatever_the_model_could_take() -> Tested {
+    let package = crate::recorded::made_in(QWEN, 8192)?;
+    let folder = package.output.path().join(package.package.name().to_string());
+    let tools = tempfile::tempdir()?;
+    sift_infer::pack::engine(&folder, &compile(tools.path(), "ok")?)?;
+    let given = std::fs::read_to_string(tools.path().join("args.txt"))?;
+    let largest: Vec<&str> = given.lines().filter(|line| line.starts_with("--maxShapes=")).collect();
+    assert_eq!(largest, ["--maxShapes=input_ids:64x4096,attention_mask:64x4096"]);
     Ok(())
 }

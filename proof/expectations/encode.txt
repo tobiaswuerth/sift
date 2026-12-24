@@ -7,6 +7,7 @@ b2997dabb63b252e54923997d86e82a1 tests/suite/apart.rs::an_answer_that_lacks_a_ro
 46bfbbc94638e0834ff11dd8096d9dac tests/suite/apart.rs::asked
 154149d63340b334263a7b9d5a5a3ba1 tests/suite/apart.rs::numberless
 e910d6b366536546bf7ac639399c8b6d tests/suite/bounds.rs::a_call_with_less_than_a_millisecond_left_is_still_urgent_and_given_one
+87827ca5aa3b3523d70934b1505fd0db tests/suite/bounds.rs::a_text_longer_than_the_engines_take_is_cut_at_4096_tokens_though_its_recipe_allows_8192
 45e4b6ec89ddd5fafaab34dea16d0085 tests/suite/bounds.rs::asked_row
 c8d4d2946380e117d31f117430f03ead tests/suite/bounds.rs::calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent
 910c40b7e317577647c016c9c4f262c4 tests/suite/bounds.rs::calls_past_what_a_worker_holds_wait_here_where_they_can_still_be_withdrawn
@@ -65,7 +66,8 @@ ed1d389234a538cfbc9bae72df3a3be6 tests/suite/main.rs::an_encode_answered_with_an
 861619bdfd8edaa48814c33faa062661 tests/suite/main.rs::greeting_then
 02c11e9e2d03375ba1613a54950d5a07 tests/suite/main.rs::joined
 c5a655bce07b780e7c25154884dc25c4 tests/suite/main.rs::marked
-1b513b0ca7b7c6334d07a5e22c8858ec tests/suite/main.rs::opened
+8977ab54ba097aeb25ab6f11fc7842bf tests/suite/main.rs::opened
+3f6bfc24e8bc2013e6e85142b78fd42d tests/suite/main.rs::package_at
 2bc03f36d3ff287b49f5d61d4b227501 tests/suite/main.rs::package_folder
 bfb7bce9a8b4e5b6385f10cad420c7e6 tests/suite/main.rs::patient
 26cadc35a3a4561ed467111d6eb13ab6 tests/suite/main.rs::program

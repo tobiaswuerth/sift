@@ -108,10 +108,14 @@ pub(crate) fn opened(prompts: Option<(&str, &str)>) -> Result<(TempDir, Package)
     let folder = tempfile::tempdir()?;
     let (query, passage) = prompts.unwrap_or(("", ""));
     let path = packaged_with(folder.path(), TinyModel::Qwen3, query, passage)?;
+    let package = package_at(&path)?;
+    Ok((folder, package))
+}
+
+pub(crate) fn package_at(path: &std::path::Path) -> Result<Package, Box<dyn std::error::Error>> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    let opened = Package::open(&Disk::from(clock), &path, Trust::Contents, deadline)?;
-    Ok((folder, opened))
+    Ok(Package::open(&Disk::from(clock), path, Trust::Contents, deadline)?)
 }
 
 pub(crate) fn ready(package: &Package) -> Model {

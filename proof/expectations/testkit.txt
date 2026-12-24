@@ -312,6 +312,7 @@ f75d47ade7891165b0baa296b933cb57 src/tiny.rs::embeds
 584aaf1b7cbbb65f9ca168e15c2f1f29 src/tiny.rs::id
 6ea5096395a24b0be615a2d852662f47 src/tiny.rs::modernbert
 6258e5e08002cd97b6280dce9fe05129 src/tiny.rs::packaged
+ad1f742e34667fdbe8fb092c4c85eb14 src/tiny.rs::packaged_long
 ba277e936934bde4ff37368294a18758 src/tiny.rs::packaged_with
 6eb6263592d8e140fd63f88e0e2cf851 src/tiny.rs::quoted_text
 50c62a2ca324d02d1670220683838b81 src/tiny.rs::qwen3

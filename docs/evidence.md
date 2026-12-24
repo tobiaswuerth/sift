@@ -251,6 +251,28 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     after the last call the worker process was gone and the GPU's memory sat at its idle baseline (681 MiB from
     16,099 MiB), while the engine kept serving words. The 20 s lead did not reproduce: words answered at once
     in every case.
+  - **The shape of the engine** (#566, 2026-12-24; outside the repository, through ONNX Runtime's TensorRT
+    provider, every other job on the machine held): every largest shape of 1 to 256 rows by 64 to 8,192 tokens,
+    each tuned for a typical batch and for its largest shape and built three times, 372 builds; every batch that
+    fits timed after a warm-up. Speed is weighted by the real lengths of abstracts (median 200 tokens) and of
+    full 4 KiB passages (median 971, longest 3,451).
+
+    | Largest shape, rows × tokens | GPU memory held | Thousand tokens/s on abstracts | On long passages |
+    |---|---|---|---|
+    | 4 × 4,096 | 1.9 GB | 236 | 257 |
+    | 8 × 4,096 | 2.4 GB | 265 | 267 |
+    | 16 × 4,096 | 3.3 GB | 300 | 282 |
+    | 32 × 4,096 | 5.0 GB | 362 | 344 |
+    | 64 × 4,096 | 8.5 GB | 446 | 391 |
+    | 64 × 8,192, the shape until then | 15.5 GB | 436 | 395 |
+
+    Memory follows the tokens of the largest shape: about 1.5 GB and 28 KB a token. No pair or triple of engines
+    beats one engine of the same memory by more than two builds of one shape differ (mostly under a tenth, 30% at
+    64 × 4,096), and more than 64 rows bring nothing. A full GPU spills into the system's memory on Windows
+    without an error, and the engine then ran four times slower. So one engine serves a GPU, its rows hold at
+    most 4,096 tokens, and it is tuned for 16 rows of 256. As sift's own command builds it, that engine ran a sync
+    of 89,679 passages in 61 s and held 8.2 GB of GPU memory, where the engine of 64 × 8,192 took 64 s and held
+    15.6 GB. Not measured yet: the ranking model and a second kind of GPU.
 
 ## 7. The engine end to end
 

@@ -408,4 +408,10 @@ By the owner unless marked otherwise.
   lanes go on beside the lead, which writes more of the code itself.
 - 2026-12-24, by the reviewer: a change of how words are cut or folded raises the index's rules number, so that
   the next sync derives every part anew, and not the store's format.
+- 2026-12-24, evening: one engine serves a GPU, chosen by the memory that is free from a ladder of 4, 8, 16, 32
+  and 64 rows by 4,096 tokens; a text is cut at 4,096 tokens for embedding. A user's machine searches nothing:
+  the project measures the table (`docs/evidence.md`). The sizing comes in five steps: the ladder in the
+  engine's build; the rung by free memory, each built engine measured and built once more if it came out slow; a
+  command to calibrate; a check at every reload that steps down; one account of GPU memory across the models
+  (#566).
 - Not checked at the moment: macOS; will be added later to GitHub CI.

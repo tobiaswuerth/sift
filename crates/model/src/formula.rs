@@ -10,6 +10,7 @@ pub const MASK_INPUT: &str = "attention_mask";
 pub(crate) const MOST_TOKENS: u64 = 8192;
 pub const RANKING_TOKENS: u32 = 512;
 pub const EMBEDDING_ROWS: u32 = 64;
+pub const EMBEDDING_TOKENS: u32 = 4096;
 pub const RANKING_ROWS: u32 = 100;
 pub(crate) const MOST_WIDTH: u64 = 1024;
 const MOST_VOCABULARY: u64 = 1 << 24;
@@ -78,6 +79,14 @@ impl Formula {
         match self.kind {
             Purpose::Embedding => EMBEDDING_ROWS,
             Purpose::Ranking => RANKING_ROWS,
+        }
+    }
+
+    #[must_use]
+    pub const fn longest_row(&self) -> u32 {
+        match self.kind {
+            Purpose::Embedding if self.most_tokens > EMBEDDING_TOKENS => EMBEDDING_TOKENS,
+            Purpose::Embedding | Purpose::Ranking => self.most_tokens,
         }
     }
 

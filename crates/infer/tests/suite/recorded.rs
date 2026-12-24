@@ -39,7 +39,7 @@ fn made(kind: TinyModel, places: u32) -> Result<Package, Box<dyn Error>> {
     Ok(made_in(kind, places)?.package)
 }
 
-fn placed(folder: &Path, places: u32) -> Tested {
+pub(crate) fn placed(folder: &Path, places: u32) -> Tested {
     let path = folder.join(CONFIG);
     let text = std::fs::read_to_string(&path)?;
     let stated = "\"max_position_embeddings\": 64";

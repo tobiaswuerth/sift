@@ -69,6 +69,17 @@ pub fn packaged(to: &Path, kind: TinyModel) -> Result<PathBuf, Box<dyn Error>> {
     packaged_with(to, kind, "", "")
 }
 
+pub fn packaged_long(to: &Path, places: u32) -> Result<PathBuf, Box<dyn Error>> {
+    let runtime = crate::runtime::shared()?;
+    let published = to.join("tiny-published");
+    write(&published, TinyModel::Qwen3)?;
+    let config = published.join("config.json");
+    let longer = format!("\"max_position_embeddings\": {places}");
+    fs::write(&config, fs::read_to_string(&config)?.replace("\"max_position_embeddings\": 64", &longer))?;
+    let packed = sift_infer::pack::pack(&published, to, wide(HIDDEN).try_into()?, runtime)?;
+    Ok(packed.path)
+}
+
 pub fn packaged_with(to: &Path, kind: TinyModel, query: &str, passage: &str) -> Result<PathBuf, Box<dyn Error>> {
     let runtime = crate::runtime::shared()?;
     let published = to.join("tiny-published");

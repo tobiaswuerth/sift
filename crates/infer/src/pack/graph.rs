@@ -13,6 +13,7 @@ use crate::pack::weights::{PlannedWeights, WEIGHT_FILE, planned, prefix_of};
 const PACK_IR: u64 = 8;
 const PACK_OPSET: u64 = 17;
 pub(crate) const PACK_GRAPH_NAME: &str = "sift";
+const UNUSED_BY_DESIGN: &[&str] = &["decoder.bias"];
 
 pub(crate) struct Built {
     pub(crate) graph: Vec<u8>,
@@ -109,6 +110,7 @@ impl Builder {
 
     pub(crate) fn finish(self, inputs: Vec<ValueInfo>, output: ValueInfo) -> Result<Built, PackFault> {
         refuse_biases(&self.layout, &self.needed)?;
+        refuse_leftovers(&self.layout, &self.needed)?;
         let planned = planned(&self.layout, &self.needed, self.precision)?;
         let mut tensors = self.tensors;
         for entry in &planned.entries {
@@ -158,6 +160,12 @@ fn refuse_biases(layout: &Layout, needed: &BTreeSet<String>) -> Result<(), PackF
     let beside = needed.iter().filter_map(|name| name.strip_suffix(".weight")).map(|part| format!("{part}.bias"));
     let left = beside.into_iter().find(|bias| !needed.contains(bias) && layout.tensor(bias).is_some());
     left.map_or(Ok(()), |bias| Err(PackFault::Biased(bias)))
+}
+
+fn refuse_leftovers(layout: &Layout, needed: &BTreeSet<String>) -> Result<(), PackFault> {
+    let used = |name: &String| needed.contains(name) || UNUSED_BY_DESIGN.contains(&name.as_str());
+    let left = layout.tensors().iter().map(|tensor| &tensor.name).find(|name| !used(name));
+    left.map_or(Ok(()), |name| Err(PackFault::Unused(name.clone())))
 }
 
 fn fresh_name(counter: &mut usize, purpose: &str) -> String {
