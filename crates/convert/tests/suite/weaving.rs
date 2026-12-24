@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use sift_convert::{PageRead, woven};
+use sift_convert::{FigureRead, FileRead, PageRead, woven};
 use sift_core::page::{PageEnd, ReadingCause};
 use sift_core::place::Place;
 use sift_core::text::Kind;
@@ -27,8 +27,16 @@ fn read(cause: ReadingCause, text: &str) -> PageRead {
     PageRead { cause, end: PageEnd::Whole, text: text.to_owned() }
 }
 
-fn one(number: u32, page: PageRead) -> BTreeMap<u32, PageRead> {
-    BTreeMap::from([(number, page)])
+fn one(number: u32, page: PageRead) -> FileRead {
+    FileRead { pages: BTreeMap::from([(number, page)]), ..FileRead::default() }
+}
+
+fn figure(above: u32, text: &str) -> FigureRead {
+    FigureRead { above, end: PageEnd::Whole, text: text.to_owned() }
+}
+
+fn figured(number: u32, figures: Vec<FigureRead>) -> FileRead {
+    FileRead { figures: BTreeMap::from([(number, figures)]), ..FileRead::default() }
 }
 
 #[test]
@@ -47,7 +55,8 @@ fn a_page_without_words_gets_its_text_between_its_neighbours_with_the_page_and_t
 
 #[test]
 fn pages_before_the_first_and_after_the_last_block_of_a_file_find_their_place() {
-    let pages = BTreeMap::from([1, 3].map(|number| (number, read(ReadingCause::Wordless, &format!("page {number}")))));
+    let named = |number| (number, read(ReadingCause::Wordless, &format!("page {number}")));
+    let pages = FileRead { pages: BTreeMap::from([1, 3].map(named)), ..FileRead::default() };
     let expected = vec![marked(Kind::Paragraph, "page 1", 1), held("held", 2), marked(Kind::Paragraph, "page 3", 3)];
     assert_eq!(woven(vec![held("held", 2)], &pages), expected);
 }
@@ -138,14 +147,26 @@ fn drawn_file(seeded: &mut Seeded, pages: u32) -> Vec<Piece> {
     file
 }
 
-fn drawn_pages(seeded: &mut Seeded, pages: u32) -> BTreeMap<u32, PageRead> {
-    let mut read = BTreeMap::new();
+fn drawn_figures(seeded: &mut Seeded) -> Vec<FigureRead> {
+    let mut above = 0;
+    let mut figures = Vec::new();
+    for _ in 0..seeded.below(3) {
+        above = u32::try_from(seeded.below(3)).unwrap_or(0).saturating_add(above);
+        figures.push(figure(above, &seeded.note(1)));
+    }
+    figures
+}
+
+fn drawn_pages(seeded: &mut Seeded, pages: u32) -> FileRead {
+    let mut read = FileRead::default();
     for number in 1..=pages {
         let (cause, end) = (seeded.below(4), seeded.below(3));
         if seeded.below(2) == 0 {
             let cause = CAUSES.into_iter().nth(usize::try_from(cause).unwrap_or(0)).unwrap_or(ReadingCause::Unseen);
             let end = ENDS.into_iter().nth(usize::try_from(end).unwrap_or(0)).unwrap_or(PageEnd::Whole);
-            read.insert(number, PageRead { cause, end, text: seeded.note(2) });
+            read.pages.insert(number, PageRead { cause, end, text: seeded.note(2) });
+        } else {
+            read.figures.insert(number, drawn_figures(seeded));
         }
     }
     read
@@ -156,9 +177,41 @@ const fn number(piece: &Piece) -> u32 {
 }
 
 #[test]
+fn what_was_read_of_a_figure_stands_among_the_paragraphs_of_its_page_with_the_mark() {
+    let file = vec![held("amber", 1), held("basalt", 2), held("cedar", 2), held("delta", 3)];
+    let figures =
+        vec![figure(1, "a chart of tides\n\n| a | b |\n|---|---|\n| 1 | 2 |"), figure(1, "a quay"), figure(2, "end")];
+    let expected = vec![
+        held("amber", 1),
+        held("basalt", 2),
+        marked(Kind::Paragraph, "a chart of tides", 2),
+        marked(Kind::Table, "| a | b |\n|---|---|\n| 1 | 2 |", 2),
+        marked(Kind::Paragraph, "a quay", 2),
+        held("cedar", 2),
+        marked(Kind::Paragraph, "end", 2),
+        held("delta", 3),
+    ];
+    assert_eq!(woven(file, &figured(2, figures)), expected);
+}
+
+#[test]
+fn a_heading_inside_a_figure_is_no_heading_of_the_document() {
+    let expected =
+        vec![marked(Kind::Paragraph, "Tides", 1), marked(Kind::Paragraph, "high at noon", 1), held("amber", 1)];
+    assert_eq!(woven(vec![held("amber", 1)], &figured(1, vec![figure(0, "# Tides\n\nhigh at noon")])), expected);
+}
+
+#[test]
+fn a_figure_that_ended_in_a_loop_keeps_one_copy_and_one_beyond_the_page_stands_at_its_end() {
+    let looped = FigureRead { end: PageEnd::InLoop, ..figure(9, &"| amber | 1 |\n".repeat(120)) };
+    let expected = vec![held("basalt", 1), marked(Kind::Table, "| amber | 1 |", 1)];
+    assert_eq!(woven(vec![held("basalt", 1)], &figured(1, vec![looped])), expected);
+}
+
+#[test]
 fn a_piece_that_names_an_earlier_page_than_the_one_before_it_keeps_its_place() {
     let file = vec![held("second", 2), held("first", 1), held("third", 3)];
-    assert_eq!(woven(file.clone(), &BTreeMap::new()), file);
+    assert_eq!(woven(file.clone(), &FileRead::default()), file);
 }
 
 #[test]
@@ -169,14 +222,14 @@ fn whatever_was_read_the_text_of_the_file_stays_in_its_order_and_pages_follow_ea
         let (file, read) = (drawn_file(&mut seeded, pages), drawn_pages(&mut seeded, pages));
         let whole = woven(file.clone(), &read);
         let replaced = |piece: &&Piece| {
-            let page = read.get(&number(piece)).filter(|page| page.end == PageEnd::Whole);
+            let page = read.pages.get(&number(piece)).filter(|page| page.end == PageEnd::Whole);
             page.is_some_and(|page| matches!(page.cause, ReadingCause::Unseen | ReadingCause::Garbled))
         };
         let stays = |piece: &&Piece| matches!(piece.kind, Kind::Heading(_)) || !replaced(piece);
         let kept: Vec<&Piece> = whole.iter().filter(|piece| !piece.marked).collect();
         assert_eq!(kept, file.iter().filter(stays).collect::<Vec<_>>(), "round {round}");
         assert!(whole.is_sorted_by_key(number), "round {round}");
-        assert!(whole.iter().filter(|piece| piece.marked).all(|piece| read.contains_key(&number(piece))));
+        assert!(whole.iter().filter(|piece| piece.marked).all(|piece| (1..=pages).contains(&number(piece))));
         assert_eq!(woven(whole.clone(), &read), whole, "round {round}: twice");
     }
 }

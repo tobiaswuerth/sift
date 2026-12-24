@@ -70,14 +70,15 @@ impl<'a> Keeping<'a> {
         for page in pages {
             let key = page.key();
             self.shown.insert(picture, key);
-            let outcome = PageOutcome::Read { picture, end: text.end };
-            self.enter(PageKept { record: PageRecord { key, by: self.by, outcome }, packed: text.packed.clone() });
+            let (by, outcome) = (page.read_by(self.by), PageOutcome::Read { picture, end: text.end });
+            self.enter(PageKept { record: PageRecord { key, by, outcome }, packed: text.packed.clone() });
         }
     }
 
     pub(super) fn refuse(&mut self, pages: &[PageAt], model: ContentHash, reason: &str) {
         for page in pages {
-            let (by, outcome) = (ReadBy { model, ..self.by }, PageOutcome::Refused { reason: reason.to_owned() });
+            let (by, outcome) =
+                (ReadBy { model, ..page.read_by(self.by) }, PageOutcome::Refused { reason: reason.to_owned() });
             self.enter(PageKept { record: PageRecord { key: page.key(), by, outcome }, packed: Vec::new() });
         }
     }

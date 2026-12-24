@@ -69,7 +69,7 @@ fn the_entries_an_outline_has_for_one_line_are_given_together_or_cut_at_the_size
 fn a_hit_and_a_place_that_a_model_read_in_part_carry_the_mark() -> Tested {
     let kit = converted(vec![
         read_by_a_model(Kind::Heading(1), "Scanned", Place::Page(1)),
-        piece(Kind::Paragraph, "alpha words", Place::Page(1)),
+        read_by_a_model(Kind::Paragraph, "alpha words", Place::Page(1)),
         piece(Kind::Heading(2), "Native", Place::Page(2)),
         piece(Kind::Paragraph, "beta words", Place::Page(2)),
     ])?;

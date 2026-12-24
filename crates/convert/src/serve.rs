@@ -3,6 +3,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::slice::from_ref;
 
+use sift_core::page::PageView;
 use sift_proto::inside::ReadTerms;
 use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
@@ -135,10 +136,11 @@ fn read(to: &mut dyn Write, readers: &mut dyn Readers, asked: &ReadCall) -> io::
 fn draw(to: &mut dyn Write, readers: &mut dyn Readers, asked: &DrawCall) -> io::Result<()> {
     let DrawCall { id, name, sent, wanted } = asked;
     let mut told = Ok(());
-    let mut give = |number: u32, page: Result<DrawnPage, ConvertFault>| {
+    let mut give = |view: &PageView, page: Result<DrawnPage, ConvertFault>| {
+        let (number, part) = (view.page, view.part);
         let answer = match page {
-            Ok(page) => Message::Drawn { id: *id, page },
-            Err(fault) => Message::Undrawn { id: *id, number, reason: brief(&fault.to_string()) },
+            Ok(page) => Message::Drawn { id: *id, page: DrawnPage { number, part, ..page } },
+            Err(fault) => Message::Undrawn { id: *id, number, part, reason: brief(&fault.to_string()) },
         };
         told = send(to, &answer);
         if told.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }

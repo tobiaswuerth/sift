@@ -1,3 +1,4 @@
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::error::Error;
 use std::fs;
 use std::sync::Arc;
@@ -7,10 +8,11 @@ use sift_engine::call::{Call, Wait};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{PagesReading, PagesWaiting};
 use sift_testkit::clock::until;
+use sift_testkit::pdfium;
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::scanned;
 
-use crate::rig::{Tested, answered, listed, searching};
+use crate::rig::{Tested, answered, listed, read, searching};
 use crate::scans::{A_TURN, Scans, detail, only, waits};
 
 const DONE: PagesWaiting = PagesWaiting { documents: 0, pages: 0, reading: PagesReading::Idle };
@@ -151,5 +153,51 @@ fn what_was_read_is_placed_neither_in_a_collection_that_was_removed_nor_after_a_
     })?;
     let stopped = begun_after(|_, engine| Ok(engine.call(&Call::Stop).map(drop)?))?;
     assert_eq!((removed, stopped), (1, 1));
+    Ok(())
+}
+
+const REPORT: &str = "BT /F1 12 Tf 14 TL 72 740 Td (Tides at the northern quay) Tj T* (were measured for a day) Tj ET \
+                      BT /F1 12 Tf 14 TL 72 380 Td (Figure 1: a day of tides) Tj T* (and its highest water) Tj ET ";
+const BARS: &str = "90 420 m 400 420 l S 0.2 0.4 0.8 rg 100 420 m 100 500 110 540 130 540 c 150 540 160 500 160 420 c f \
+                    180 420 m 180 600 190 640 210 640 c 230 640 240 600 240 420 c f \
+                    260 420 m 260 460 270 480 290 480 c 310 480 320 460 320 420 c f";
+
+fn paper() -> String {
+    let content = format!("{REPORT}{BARS}");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+            .to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+    ];
+    let numbered =
+        (1..).zip(objects).map(|(number, object): (u32, String)| format!("{number} 0 obj\n{object}\nendobj\n"));
+    format!("%PDF-1.4\n{}trailer\n<< /Root 1 0 R >>\n%%EOF\n", numbered.collect::<Vec<_>>().concat())
+}
+
+#[test]
+fn what_a_model_read_of_a_figure_in_a_pdf_is_found_beside_the_text_of_its_page() -> Tested {
+    let scans = Scans::new()?;
+    let folder = scans.collection("scans", &[])?;
+    fs::write(folder.join("report.pdf"), paper())?;
+    scans.fake.stranger(PageLot::Read(whole("a chart with its highest bar at noon")));
+    scans.reader()?;
+    let mut chosen = scans.options()?;
+    let program = scans.rig.dir.path().join(chosen.converter.file_name().ok_or("a program")?);
+    fs::copy(&chosen.converter, &program)?;
+    let library = pdfium::library().ok_or("PDFIUM_DYLIB_PATH names no library")?;
+    fs::copy(&library, program.with_file_name(format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")))?;
+    chosen.converter = program;
+    let engine = scans.engine_with(chosen)?;
+    let synced = only(&engine, "scans", Wait::Pages)?;
+    assert_eq!((synced.failures, synced.pages), (0, DONE));
+    let text = read(&engine, &["scans/report.pdf"], ROOM)?.read.pop().ok_or("a document")?.text;
+    let expected = "Tides at the northern quay\nwere measured for a day\n\n~ a chart with its highest bar at noon\n\n\
+                    Figure 1: a day of tides\nand its highest water";
+    assert_eq!(text, expected);
+    assert_eq!(found(&engine, "noon")?, ["scans/report.pdf:4-5 p1 true"]);
+    assert_eq!(found(&engine, "northern")?, ["scans/report.pdf:1-3 p1 false"]);
     Ok(())
 }

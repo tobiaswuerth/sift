@@ -95,7 +95,7 @@ fn the_pages_asked_for_come_back_one_by_one_in_their_order() -> Tested<()> {
     let bytes = Pdf::new().page(&["Harbour plan"]).blank(3).bytes();
     let answers = drawn_of("quay.pdf", Sent::Bytes(bytes), wanted("", &[2, 4, 5, u32::MAX], 40))?;
     let blank = |number| {
-        let page = DrawnPage { number, width: 31, height: 40, pixels: vec![255; 31 * 40 * 3] };
+        let page = DrawnPage { number, part: 0, width: 31, height: 40, pixels: vec![255; 31 * 40 * 3] };
         Message::Drawn { id: 7, page }
     };
     let expected = vec![

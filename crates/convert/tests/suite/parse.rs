@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_convert::{ConvertFault, GivePage, Readers, Tour, kind, serve, serve_by};
 use sift_core::fields::FieldValue;
+use sift_core::page::PageView;
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
 use sift_proto::inside::{InnerPlace, ReadTerms};
@@ -221,12 +222,12 @@ impl Readers for Brittle {
         wanted: &PagesWanted,
         give: &mut GivePage<'_>,
     ) -> Result<(), ConvertFault> {
-        for number in &wanted.pages {
-            if name == "text.pdf" && *number == 2 {
+        for view in &wanted.pages {
+            if name == "text.pdf" && view.page == 2 {
                 std::panic::resume_unwind(Box::new("page 2 is no page"));
             }
-            if give(*number, Err(ConvertFault::Refused(name.to_owned()))).is_break() {
-                self.broken_off.push(*number);
+            if give(view, Err(ConvertFault::Refused(name.to_owned()))).is_break() {
+                self.broken_off.push(view.page);
                 break;
             }
         }
@@ -241,12 +242,12 @@ fn a_long_reason_for_a_page_not_drawn_is_cut_to_1024_bytes() -> Tested {
             call: Ticket { id: 1, urgent: false, budget_ms: 100 },
             name: "r".repeat(length),
             sent: Sent::Bytes(Vec::new()),
-            wanted: PagesWanted { within: String::new(), pages: vec![1], longest: 40 },
+            wanted: PagesWanted { within: String::new(), pages: [1].map(PageView::whole).to_vec(), longest: 40 },
         };
         let mut to = Vec::new();
         serve_by(&mut Cursor::new(told(&asked)?), &mut to, &mut Brittle::default())?;
         let answer = receive(&mut Cursor::new(to))?;
-        assert_eq!(answer, Some(Message::Undrawn { id: 1, number: 1, reason: kept }));
+        assert_eq!(answer, Some(Message::Undrawn { id: 1, number: 1, part: 0, reason: kept }));
     }
     Ok(())
 }
@@ -300,7 +301,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
 }
 
 fn draw(id: u64, name: &str) -> Message {
-    let wanted = PagesWanted { within: String::new(), pages: vec![1, 2, 3], longest: 9 };
+    let wanted = PagesWanted { within: String::new(), pages: [1, 2, 3].map(PageView::whole).to_vec(), longest: 9 };
     let call = Ticket { id, urgent: false, budget_ms: 100 };
     Message::Draw { call, name: name.to_owned(), sent: Sent::Bytes(Vec::new()), wanted }
 }
@@ -315,7 +316,7 @@ fn a_reader_that_breaks_on_a_page_ends_that_call_and_serves_the_next() -> Tested
     while let Some(message) = receive(&mut answers)? {
         told_back.push(message);
     }
-    let undrawn = |id, number, reason: &str| Message::Undrawn { id, number, reason: reason.to_owned() };
+    let undrawn = |id, number, reason: &str| Message::Undrawn { id, number, part: 0, reason: reason.to_owned() };
     let broke = "the reader broke on this file and left it out: the work broke off: page 2 is no page";
     let expected = vec![
         undrawn(1, 1, "text.pdf"),

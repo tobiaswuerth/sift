@@ -40,6 +40,30 @@ struct Atom {
     start: usize,
     words: u32,
     opens: bool,
+    marked: bool,
+}
+
+#[derive(Default)]
+struct GrowingPassage {
+    words: u32,
+    bare: bool,
+    marked: bool,
+}
+
+impl GrowingPassage {
+    const fn ends_before(&self, atom: &Atom, policy: Policy) -> bool {
+        let words = self.words.saturating_add(atom.words);
+        let turned = if self.marked { !atom.marked } else { atom.marked && !self.bare };
+        let full =
+            if self.bare { words > policy.most } else { atom.opens || (self.words > 0 && words > policy.target) };
+        turned || full
+    }
+
+    const fn take(&mut self, atom: &Atom) {
+        self.words = self.words.saturating_add(atom.words);
+        self.bare = self.bare && atom.opens;
+        self.marked = atom.marked;
+    }
 }
 
 pub struct Reaching {
@@ -67,20 +91,13 @@ impl Reaching {
 #[must_use]
 pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut starts: Vec<usize> = Vec::new();
-    let mut held = 0_u32;
-    let mut bare = false;
+    let mut growing = GrowingPassage::default();
     for atom in atoms(converted, policy) {
-        let over = held > 0 && held.saturating_add(atom.words) > policy.target;
-        let past = held.saturating_add(atom.words) > policy.most;
-        let split = if bare { past } else { atom.opens || over };
-        if starts.is_empty() || split {
+        if starts.is_empty() || growing.ends_before(&atom, policy) {
             starts.push(if starts.is_empty() { 0 } else { atom.start });
-            held = 0;
-            bare = atom.opens;
-        } else {
-            bare = bare && atom.opens;
+            growing = GrowingPassage { bare: true, ..GrowingPassage::default() };
         }
-        held = held.saturating_add(atom.words);
+        growing.take(&atom);
     }
     let starts = bounded(converted.text(), &starts);
     let ends = starts.iter().skip(1).copied().chain([converted.text().len()]);
@@ -132,7 +149,7 @@ fn atoms(converted: &Converted, policy: Policy) -> Vec<Atom> {
         let text = converted.text().get(start..end).unwrap_or_default();
         let heading = matches!(block.kind, Kind::Heading(_));
         let split = split(text, start, policy).into_iter().zip(0_u32..);
-        atoms.extend(split.map(|(atom, number)| Atom { opens: heading && number == 0, ..atom }));
+        atoms.extend(split.map(|(atom, number)| Atom { opens: heading && number == 0, marked: block.marked, ..atom }));
     }
     atoms
 }
@@ -140,13 +157,13 @@ fn atoms(converted: &Converted, policy: Policy) -> Vec<Atom> {
 fn split(text: &str, base: usize, policy: Policy) -> Vec<Atom> {
     let words = words::count(text);
     if words <= policy.most {
-        return vec![Atom { start: base, words, opens: false }];
+        return vec![Atom { start: base, words, opens: false, marked: false }];
     }
     let mut atoms = Vec::new();
     for words::Sentence { offset, text: sentence } in words::sentences(text) {
         let counted = words::count(sentence);
         if counted <= policy.most {
-            atoms.push(Atom { start: base.saturating_add(offset), words: counted, opens: false });
+            atoms.push(Atom { start: base.saturating_add(offset), words: counted, opens: false, marked: false });
             continue;
         }
         for (run, chunk) in words::starts(sentence).chunks(at(policy.target)).enumerate() {
@@ -155,6 +172,7 @@ fn split(text: &str, base: usize, policy: Policy) -> Vec<Atom> {
                 start: base.saturating_add(offset).saturating_add(first),
                 words: thin(chunk.len()),
                 opens: false,
+                marked: false,
             });
         }
     }

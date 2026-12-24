@@ -7,6 +7,7 @@ use sift_convert::{ConvertFault, FILE_CHANGED, PageDrawer};
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::num::at;
+use sift_core::page::PageView;
 use sift_core::wire::Damaged;
 use sift_proto::message::Sent;
 use sift_proto::page::{DrawnPage, PIXEL_BYTES, PagesWanted, Picture};
@@ -50,9 +51,9 @@ type DrawerAtHand = Option<Box<dyn PageDrawer>>;
 
 struct PagesLeft {
     file: Arc<PageFile>,
-    pages: VecDeque<u32>,
+    pages: VecDeque<PageView>,
     tries: u32,
-    doubted: Option<u32>,
+    doubted: Option<PageView>,
 }
 
 enum Drew {
@@ -143,7 +144,7 @@ impl Drawing<'_> {
         let within = holder.within.clone();
         let wanted = PagesWanted { within, pages: sheet.pages.iter().copied().collect(), longest: self.by.longest };
         let (mut changed, mut unchecked) = (None, matches!(sent, Sent::Path { .. }));
-        let ended = drawer.draw(&holder.path, sent, &wanted, &mut |number, page| {
+        let ended = drawer.draw(&holder.path, sent, &wanted, &mut |view, page| {
             if std::mem::take(&mut unchecked) {
                 changed = rewritten(self.source, &holder.path, holder.stamp);
             }
@@ -151,7 +152,7 @@ impl Drawing<'_> {
                 return ControlFlow::Break(());
             }
             sheet.pages.pop_front();
-            self.put(sheet, number, self.sight(page));
+            self.put(sheet, *view, self.sight(view, page));
             if self.bench.state() == BenchState::Closed { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
         });
         if let Some(changed) = changed {
@@ -172,14 +173,14 @@ impl Drawing<'_> {
         }
     }
 
-    fn put(&self, sheet: &PagesLeft, number: u32, sight: PageSight) {
-        let at = PageAt { file: Arc::clone(&sheet.file), number, tries: sheet.tries };
+    fn put(&self, sheet: &PagesLeft, view: PageView, sight: PageSight) {
+        let at = PageAt { file: Arc::clone(&sheet.file), view, tries: sheet.tries };
         self.bench.put(PageDrawn { at, sight });
     }
 
-    fn refuse(&self, sheet: &PagesLeft, pages: VecDeque<u32>, reason: &str) {
-        for number in pages {
-            self.put(sheet, number, PageSight::Undrawn(reason.to_owned()));
+    fn refuse(&self, sheet: &PagesLeft, pages: VecDeque<PageView>, reason: &str) {
+        for view in pages {
+            self.put(sheet, view, PageSight::Undrawn(reason.to_owned()));
         }
     }
 
@@ -197,13 +198,13 @@ impl Drawing<'_> {
         }
     }
 
-    fn sight(&self, page: Result<DrawnPage, ConvertFault>) -> PageSight {
+    fn sight(&self, view: &PageView, page: Result<DrawnPage, ConvertFault>) -> PageSight {
         let DrawnPage { width, height, pixels, .. } = match page {
             Ok(page) => page,
             Err(fault) => return PageSight::Undrawn(fault.to_string()),
         };
         match Picture::new(width, height, pixels) {
-            Ok(picture) => seen(self.by, picture),
+            Ok(picture) => seen(ReadBy { task: view.task(), ..self.by }, picture),
             Err(Damaged) => PageSight::Undrawn(MISSHAPEN.to_owned()),
         }
     }

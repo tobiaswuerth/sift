@@ -61,6 +61,7 @@ crate::drawer::DrawerFake struct
 crate::drawer::DrawerFake::at_page fn at_page (& self , name : & str , number : u32 , event : Occurrence)
 crate::drawer::DrawerFake::calls fn calls (& self) -> Vec < WindowCall >
 crate::drawer::DrawerFake::close fn close (& self , fault : ConvertFault)
+crate::drawer::DrawerFake::figure fn figure (& self , name : String , lot : DrawLot)
 crate::drawer::DrawerFake::given fn given (& self) -> u64
 crate::drawer::DrawerFake::offered fn offered (& self) -> u64
 crate::drawer::DrawerFake::opened fn opened (& self) -> u64
@@ -247,6 +248,7 @@ crate::ranker::Taste.liked field Option < String >
 crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
 crate::reader mod
+crate::reader::FIGURE_AS_A_PAGE const & str
 crate::reader::Following enum {Fails (String), Loads}
 crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
 crate::reader::ReaderFake struct
@@ -270,9 +272,13 @@ crate::reader::ReaderLine::put_off fn put_off (& self) -> u64
 crate::reader::ReaderLine::recall fn recall (& self , why : & str)
 crate::reader::ReaderLine::started fn started (& self) -> u64
 crate::reader::STRANGER const & str
+crate::reader::describe_figure fn describe_figure (fake : & ReaderFake , name : String , lot : PageLot)
+crate::reader::figure_name fn figure_name (file : & str , number : u32 , part : u32) -> String
 crate::reader::page_name fn page_name (file : & str , number : u32) -> String
 crate::reader::pictured fn pictured (file : & str , number : u32) -> Result < Picture , Damaged >
 crate::reader::reading_model fn reading_model () -> ContentHash
+crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged >
+crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >

@@ -148,7 +148,7 @@ fn a_picture_in_tiles_is_drawn_without_what_reaches_beyond_it() -> Tested<()> {
     let file = LITTLE.chained(&starts.chain(tiles).collect::<Vec<u8>>(), 1, &[shape.as_slice(), &places].concat())?;
     let line = |left: u8, right: u8| repeat_n(left, 48).chain(repeat_n(right, 24)).collect::<Vec<u8>>();
     let pixels = [line(10, 90).repeat(16), line(170, 250).repeat(4)].concat();
-    assert_eq!(picture("a.tif", file, 100)?, DrawnPage { number: 1, width: 24, height: 20, pixels });
+    assert_eq!(picture("a.tif", file, 100)?, DrawnPage { number: 1, part: 0, width: 24, height: 20, pixels });
     Ok(())
 }
 

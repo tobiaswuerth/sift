@@ -128,3 +128,16 @@ fn counts_that_a_damaged_file_took_are_told_as_not_whole_until_the_next_sync() -
     assert_eq!(unnamed(textless(&opened)?), all(NOTES));
     Ok(())
 }
+
+#[test]
+fn the_pictures_that_a_bound_left_out_are_counted() -> Tested {
+    let rig = Rig::new()?;
+    let note = "---\npages: 2\npages_without_text: 1\npictures_left_out: 3\n---\n\nA report.\n";
+    let folder = rig.folder("notes", &[("a.md", note), ("b.md", &note.replace("report", "plan"))])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let detail = status(&engine)?.collections.pop().ok_or("a collection")?;
+    assert_eq!((detail.pages.left_out, detail.textless.pages), (6, 2));
+    Ok(())
+}

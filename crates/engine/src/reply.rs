@@ -83,6 +83,7 @@ pub struct PagesKnown {
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
+    pub left_out: u64,
     pub by_model: PagesByModel,
 }
 

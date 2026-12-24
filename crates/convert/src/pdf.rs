@@ -1,53 +1,45 @@
+mod reasons;
+mod objects;
+mod drawing;
+mod marking;
+
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
 use pdfium_render::prelude::{
-    PdfBitmapFormat, PdfBookmark, PdfClipPathSegments, PdfDocument, PdfDocumentMetadataTagType, PdfMatrix, PdfPage,
-    PdfPageAnnotation, PdfPageAnnotationCommon, PdfPageObject, PdfPageObjectCommon, PdfPageObjectsCommon,
-    PdfPagePathObject, PdfPageTextChar, PdfPageTextRenderMode, PdfPathFillMode, PdfPathSegment, PdfPathSegmentType,
-    PdfPathSegments, PdfRect, PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
+    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, PdfPageAnnotationCommon, PdfPageObjectsCommon,
+    PdfPageTextChar, PdfPageTextRenderMode, PdfRect, Pdfium, PdfiumError,
 };
-use sift_core::fields::FieldValue;
-use sift_core::num::thin;
-use sift_core::page::{PageToRead, ReadingCause};
+use sift_core::fields::{FieldValue, PICTURES_LEFT_OUT};
+use sift_core::num::{at, thin};
+use sift_core::page::{PageArea, PageToRead, PageView, ReadingCause};
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::page::{DrawnPage, MOST_PAGES, PagesWanted};
+use sift_proto::page::{MOST_FIGURES_A_FILE, MOST_PAGES, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
+use self::drawing::drawn;
+use self::marking::{KnownPictures, figures, pictured};
+use self::objects::whole;
+use self::reasons::{UNREADABLE, reason, unread};
 use crate::blocks::Blocks;
-use crate::covering::PictureCover;
-use crate::drawing::{GivePage, fitting, give_each, packed};
-use crate::fault::{ConvertFault, LOCKED};
+use crate::captions::{lines_above, tracts_above};
+use crate::drawing::{GivePage, give_each};
+use crate::fault::ConvertFault;
 use crate::fields::{field, legible};
 use crate::legibility::{Doubt, LINE_END_HYPHEN, LetterCount, PageLetter, no_writing, sampled, shown};
-use crate::outline::{Titled, sectioned};
+use crate::outline::{Titled, Tract, sectioned};
 use crate::pages::{LostPage, TOO_MANY_PAGES, counted, gap};
-use crate::painting::{Contour, Dot, Fit, Patch};
-use crate::paragraphs::{LinePlace, PrintedLetter, parted, places};
+use crate::paragraphs::{LinePlace, PrintedLetter, parted, printed_lines};
 
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
-const UNEXPLAINED: &str = "the PDF library gives no reason";
-const UNREADABLE: &str = "is not a PDF that can be read";
 const MOST_SET_TEXT: usize = 1 << 16;
-const MOST_TIMES_PAINTED: f32 = 1024.0;
-const MOST_CLIPS: usize = 16;
-const MOST_CORNERS: u32 = 64;
-const OVERPAINTED: &str = "paints its area more than 1,024 times over";
-const UNDRAWN: &str = "cannot be drawn";
-
-type ObjectVisit<'f> = &'f mut dyn FnMut(&PdfPageObject<'_>, &Sight);
-
-struct Sight {
-    placed: PdfMatrix,
-    clip: Patch,
-    page: f32,
-}
+const MOST_FIGURES_A_PAGE: usize = 8;
 
 struct PdfFile<'a> {
     document: PdfDocument<'a>,
@@ -57,6 +49,12 @@ struct PdfFile<'a> {
 struct ReadPage {
     text: String,
     cause: Option<ReadingCause>,
+    figures: Vec<StandingFigure>,
+}
+
+struct StandingFigure {
+    area: PageArea,
+    lines_above: usize,
 }
 
 pub struct PdfLibrary {
@@ -101,22 +99,24 @@ impl PdfLibrary {
     pub(crate) fn read(&mut self, bytes: &[u8]) -> Result<Readout, ConvertFault> {
         let PdfFile { document, count } = self.document(bytes)?;
         let pages = document.pages();
-        let (mut blocks, mut bare, mut lost, mut to_read) = (Blocks::default(), 0_u32, Vec::new(), Vec::new());
+        let (mut blocks, mut bare, mut lost) = (Blocks::default(), 0_u32, Vec::new());
+        let (mut wanted, mut known) = (FileToRead::default(), KnownPictures::default());
         let named = headings(&document, &mut blocks)?;
         let mut outline = outline(&document);
         for (number, index) in (1..=count).zip(0_i32..) {
-            let ReadPage { text, cause } = match pages.get(index).and_then(|page| read_page(&page)) {
+            let read = match pages.get(index).and_then(|page| read_page(&page, &mut known)) {
                 Ok(page) => page,
                 Err(cause) => {
                     lost.push(LostPage { number, cause: reason(&cause) });
-                    ReadPage { text: String::new(), cause: None }
+                    ReadPage { text: String::new(), cause: None, figures: Vec::new() }
                 }
             };
-            to_read.extend(cause.map(|cause| PageToRead { number, cause }));
-            for tract in sectioned(&text, &outline.remove(&number).unwrap_or_default()) {
+            let tracts = sectioned(&read.text, &outline.remove(&number).unwrap_or_default());
+            wanted.page(number, &read, &tracts);
+            for tract in tracts {
                 blocks.push(tract.kind, &tract.text, Place::Page(number))?;
             }
-            bare = bare.saturating_add(u32::from(text.trim().is_empty()));
+            bare = bare.saturating_add(u32::from(read.text.trim().is_empty()));
         }
         if let Some(first) = lost.first().filter(|_| thin(lost.len()) == count) {
             let told = format!("{UNREADABLE}: none of its {count} pages can be loaded ({})", first.cause);
@@ -125,9 +125,9 @@ impl PdfLibrary {
         let without_text = bare.saturating_sub(thin(lost.len()));
         Ok(Readout {
             name: String::new(),
-            fields: named.into_iter().chain(counted(count, without_text, &lost)).collect(),
+            fields: named.into_iter().chain(counted(count, without_text, &lost)).chain(wanted.told()).collect(),
             body: Body::Blocks(gap(&lost, count, "PDF").into_iter().chain(blocks.finish()).collect()),
-            to_read,
+            to_read: wanted.views,
             source: None,
         })
     }
@@ -139,8 +139,34 @@ impl PdfLibrary {
         give: &mut GivePage<'_>,
     ) -> Result<(), ConvertFault> {
         let PdfFile { document, .. } = self.document(bytes)?;
-        give_each(wanted, give, |number| drawn(&document, number, wanted.longest));
+        give_each(wanted, give, |view| drawn(&document, view, wanted.longest));
         Ok(())
+    }
+}
+
+#[derive(Default)]
+struct FileToRead {
+    views: Vec<PageToRead>,
+    figures: u32,
+    left_out: u32,
+}
+
+impl FileToRead {
+    fn page(&mut self, page: u32, read: &ReadPage, tracts: &[Tract]) {
+        self.views.extend(read.cause.map(|cause| PageToRead::whole(page, cause)));
+        let room = at(MOST_FIGURES_A_FILE.saturating_sub(self.figures)).min(MOST_FIGURES_A_PAGE);
+        for (part, figure) in (1..).zip(read.figures.iter().take(room)) {
+            let view = PageView { page, part, area: figure.area };
+            let above = tracts_above(tracts, figure.lines_above);
+            self.views.push(PageToRead { view, cause: ReadingCause::Figure, above });
+        }
+        let found = read.figures.len();
+        self.figures = self.figures.saturating_add(thin(found.min(room)));
+        self.left_out = self.left_out.saturating_add(thin(found.saturating_sub(room)));
+    }
+
+    fn told(&self) -> Option<FieldValue> {
+        field(PICTURES_LEFT_OUT, &self.left_out.to_string()).filter(|_| self.left_out > 0)
     }
 }
 
@@ -177,9 +203,9 @@ fn page_of(bookmark: &PdfBookmark<'_>) -> Option<u32> {
     u32::try_from(index).map_or(None, |index| index.checked_add(1))
 }
 
-fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
+fn read_page(page: &PdfPage<'_>, known: &mut KnownPictures) -> Result<ReadPage, PdfiumError> {
     let text = page.text()?;
-    let bounds = page.boundaries().bounding()?.bounds;
+    let (bounds, whole) = (page.boundaries().bounding()?.bounds, whole(page)?);
     let seen = shown(&text.inside_rect(bounds));
     let chars = text.chars();
     let letters: Vec<PdfPageTextChar<'_>> = chars.iter().collect();
@@ -188,14 +214,18 @@ fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
     let set = doubt.any() || seen.len() <= MOST_SET_TEXT;
     let printed = if set { printed(&letters, &bounds, &doubt, &mut count) } else { Vec::new() };
     let cause = cause(page, &if doubt.any() { count } else { LetterCount::of(&seen) })?;
+    let lines = printed_lines(&seen, &printed);
+    let standing = |area| StandingFigure { area, lines_above: lines_above(area, &whole.clip, &seen, &lines) };
+    let figures =
+        if cause.is_some() { Vec::new() } else { figures(page, &printed, known)?.into_iter().map(standing).collect() };
     let written = if seen.is_empty() {
         shown(&letters.iter().filter_map(PdfPageTextChar::unicode_char).collect::<String>())
     } else if seen.len() > MOST_SET_TEXT {
         seen
     } else {
-        parted(&seen, &places(&seen, &printed))
+        parted(&seen, &lines)
     };
-    Ok(ReadPage { text: written, cause })
+    Ok(ReadPage { text: written, cause, figures })
 }
 
 fn cause(page: &PdfPage<'_>, letters: &LetterCount) -> Result<Option<ReadingCause>, PdfiumError> {
@@ -254,147 +284,4 @@ fn printed(
         })
     };
     letters.iter().filter_map(&mut printed).collect()
-}
-
-fn drawn(document: &PdfDocument<'_>, number: u32, longest: u16) -> Result<DrawnPage, ConvertFault> {
-    let undrawn = |error: PdfiumError| ConvertFault::Refused(format!("{UNDRAWN}: {}", reason(&error)));
-    let index = i32::try_from(number).map_or(NO_PAGE, |number| number.saturating_sub(1));
-    let page = document.pages().get(index).map_err(undrawn)?;
-    fitting(page.width().value, page.height().value, longest)?;
-    if times_painted(&page).map_err(undrawn)? > MOST_TIMES_PAINTED {
-        return Err(ConvertFault::Refused(OVERPAINTED.to_owned()));
-    }
-    let drawn = page.render_with_config(&setting(&page, longest)).map_err(undrawn)?;
-    let side = |pixels: i32| u32::try_from(pixels).unwrap_or_default();
-    Ok(packed(number, side(drawn.width()), side(drawn.height()), &drawn.as_raw_bytes()))
-}
-
-fn setting(page: &PdfPage<'_>, longest: u16) -> PdfRenderConfig {
-    let setting = PdfRenderConfig::new()
-        .set_format(PdfBitmapFormat::BGR)
-        .set_reverse_byte_order(true)
-        .limit_render_image_cache_size(true);
-    let longest = i32::from(longest);
-    if page.width() > page.height() { setting.set_target_width(longest) } else { setting.set_target_height(longest) }
-}
-
-fn pictured(page: &PdfPage<'_>) -> Result<bool, PdfiumError> {
-    let whole = whole(page)?;
-    let mut covering = PictureCover::of(whole.clip);
-    visit_page(page, &whole, &mut |object, sight| {
-        if object.as_image_object().is_some() {
-            covering.cover(&place(object, sight));
-        }
-    });
-    Ok(covering.mostly())
-}
-
-fn times_painted(page: &PdfPage<'_>) -> Result<f32, PdfiumError> {
-    let whole = whole(page)?;
-    let mut drawn = 0.0;
-    visit_page(page, &whole, &mut |object, sight| drawn += painted(object, sight));
-    Ok(drawn / whole.clip.size())
-}
-
-fn whole(page: &PdfPage<'_>) -> Result<Sight, PdfiumError> {
-    let clip = patch(&page.boundaries().bounding()?.bounds);
-    Ok(Sight { placed: PdfMatrix::IDENTITY, clip, page: clip.longer() })
-}
-
-fn visit_page(page: &PdfPage<'_>, whole: &Sight, found: ObjectVisit<'_>) {
-    page.objects().iter().for_each(|object| visit(&object, whole, found));
-    page.annotations().iter().for_each(|annotation| visit_stamp(&annotation, whole, found));
-}
-
-fn visit(object: &PdfPageObject<'_>, sight: &Sight, found: ObjectVisit<'_>) {
-    let clip = clipped(object, sight);
-    let Some(drawing) = object.as_x_object_form_object() else { return found(object, &Sight { clip, ..*sight }) };
-    let placed = drawing.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
-    drawing.iter().for_each(|held| visit(&held, &Sight { placed, clip, ..*sight }, found));
-}
-
-fn place(object: &PdfPageObject<'_>, sight: &Sight) -> Patch {
-    let bounds = object.bounds().map_or(sight.clip, |bounds| patch(&bounds.to_rect().transform(sight.placed)));
-    sight.clip.shared(&bounds)
-}
-
-fn painted(object: &PdfPageObject<'_>, sight: &Sight) -> f32 {
-    let covered = place(object, sight).size();
-    object.as_path_object().map_or(covered, |path| outlined(path, covered, sight))
-}
-
-fn outlined(path: &PdfPagePathObject<'_>, covered: f32, sight: &Sight) -> f32 {
-    let placed = path.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
-    let filled = path.fill_mode().is_ok_and(|mode| mode != PdfPathFillMode::None);
-    let edge = Contour::edge(&sight.clip, sight.page);
-    let inside = if filled { covered.max(traced(path, placed, edge)) } else { 0.0 };
-    if !path.is_stroked().unwrap_or(true) {
-        return inside;
-    }
-    let stretched = placed.a().hypot(placed.b()).max(placed.c().hypot(placed.d()));
-    let width = path.stroke_width().map_or(0.0, |width| width.value * stretched);
-    inside + traced(path, placed, Contour::line(&sight.clip, width, sight.page))
-}
-
-fn traced(path: &PdfPagePathObject<'_>, placed: PdfMatrix, mut contour: Contour) -> f32 {
-    let segments = path.segments();
-    for segment in segments.iter() {
-        let to = dot(&segment, placed);
-        if segment.segment_type() == PdfPathSegmentType::MoveTo {
-            contour.begin(to);
-        } else {
-            contour.draw(to);
-        }
-        if segment.is_close() {
-            contour.close();
-        }
-    }
-    contour.painted()
-}
-
-fn clipped(object: &PdfPageObject<'_>, sight: &Sight) -> Patch {
-    let Some(clip) = object.get_clip_path() else { return sight.clip };
-    let innermost = clip.iter().skip(usize::from(clip.len()).saturating_sub(MOST_CLIPS));
-    let boxes = innermost.filter(|path| path.len() <= MOST_CORNERS).filter_map(|path| boxed(&path, sight.placed));
-    boxes.fold(sight.clip, |left, boxed| left.shared(&boxed))
-}
-
-fn boxed(path: &PdfClipPathSegments<'_>, placed: PdfMatrix) -> Option<Patch> {
-    path.iter().map(|corner| Patch::at(dot(&corner, placed))).reduce(|all, corner| all.around(&corner))
-}
-
-fn visit_stamp(annotation: &PdfPageAnnotation<'_>, page: &Sight, found: ObjectVisit<'_>) {
-    let objects = annotation.objects();
-    let bounds = |object: PdfPageObject<'_>| object.bounds().map_or(None, |bounds| Some(patch(&bounds.to_rect())));
-    let frame = objects.iter().filter_map(bounds).reduce(|all, one| all.around(&one));
-    let (Some(frame), Ok(place), false) = (frame, annotation.bounds(), annotation.is_hidden()) else { return };
-    let place = patch(&place);
-    let Fit { across, up, right, higher } = frame.fitted(&place);
-    let placed = PdfMatrix::new(across, 0.0, 0.0, up, right, higher);
-    let sight = Sight { placed, clip: page.clip.shared(&place), page: page.page };
-    objects.iter().for_each(|object| visit(&object, &sight, found));
-}
-
-const fn patch(rect: &PdfRect) -> Patch {
-    Patch { left: rect.left().value, bottom: rect.bottom().value, right: rect.right().value, top: rect.top().value }
-}
-
-fn dot(segment: &PdfPathSegment<'_>, placed: PdfMatrix) -> Dot {
-    let (x, y) = segment.point();
-    let (x, y) = placed.apply_to_points(x, y);
-    Dot { x: x.value, y: y.value }
-}
-
-fn unread(error: &PdfiumError) -> ConvertFault {
-    if matches!(error, PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError)) {
-        return ConvertFault::Refused(LOCKED.to_owned());
-    }
-    ConvertFault::Refused(format!("{UNREADABLE}: {}", reason(error)))
-}
-
-fn reason(error: &PdfiumError) -> String {
-    if matches!(error, PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::Unknown)) {
-        return UNEXPLAINED.to_owned();
-    }
-    format!("{error:?}")
 }

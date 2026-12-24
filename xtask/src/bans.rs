@@ -127,7 +127,12 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "mail_parser", within: "crates/", owners: &["crates/convert/src/mail/eml.rs"], instead: CONTAINED },
     Ban { pattern: "encoding_rs", within: "crates/", owners: &["crates/convert/src/codepage.rs"], instead: CONTAINED },
     Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
-    Ban { pattern: "pdfium_render", within: "crates/", owners: &["crates/convert/src/pdf.rs"], instead: CONTAINED },
+    Ban {
+        pattern: "pdfium_render",
+        within: "crates/",
+        owners: &["crates/convert/src/pdf.rs", "crates/convert/src/pdf/"],
+        instead: CONTAINED,
+    },
     Ban {
         pattern: "png::",
         within: "crates/",

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use sift_convert::{PdfLibrary, serve_with};
 use sift_core::fields::FieldValue;
+use sift_core::page::PageView;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::inside::ReadTerms;
@@ -262,7 +263,7 @@ pub(crate) fn read_pdf(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
 }
 
 pub(crate) fn wanted(within: &str, pages: &[u32], longest: u16) -> PagesWanted {
-    PagesWanted { within: within.to_owned(), pages: pages.to_vec(), longest }
+    PagesWanted { within: within.to_owned(), pages: pages.iter().copied().map(PageView::whole).collect(), longest }
 }
 
 pub(crate) fn drawn_of(name: &str, sent: Sent, wanted: PagesWanted) -> Tested<Vec<Message>> {
@@ -271,7 +272,7 @@ pub(crate) fn drawn_of(name: &str, sent: Sent, wanted: PagesWanted) -> Tested<Ve
 }
 
 pub(crate) fn undrawn(number: u32, reason: &str) -> Message {
-    Message::Undrawn { id: 7, number, reason: reason.to_owned() }
+    Message::Undrawn { id: 7, number, part: 0, reason: reason.to_owned() }
 }
 
 pub(crate) fn unanswered(reason: &str) -> Vec<Message> {

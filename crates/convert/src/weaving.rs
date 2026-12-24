@@ -17,9 +17,23 @@ pub struct PageRead {
     pub text: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FigureRead {
+    pub above: u32,
+    pub end: PageEnd,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileRead {
+    pub pages: BTreeMap<u32, PageRead>,
+    pub figures: BTreeMap<u32, Vec<FigureRead>>,
+}
+
 #[must_use]
-pub fn woven(file: Vec<Piece>, read: &BTreeMap<u32, PageRead>) -> Vec<Piece> {
-    let mut pages: BTreeMap<u32, Vec<Piece>> = read.keys().map(|number| (*number, Vec::new())).collect();
+pub fn woven(file: Vec<Piece>, read: &FileRead) -> Vec<Piece> {
+    let named = read.pages.keys().chain(read.figures.keys());
+    let mut pages: BTreeMap<u32, Vec<Piece>> = named.map(|number| (*number, Vec::new())).collect();
     let mut at = 0;
     for piece in file {
         if let Some(Place::Page(number)) = piece.place {
@@ -27,15 +41,37 @@ pub fn woven(file: Vec<Piece>, read: &BTreeMap<u32, PageRead>) -> Vec<Piece> {
         }
         pages.entry(at).or_default().push(piece);
     }
-    let page = |(number, held)| match read.get(&number) {
-        Some(read) => together(held, read, number),
-        None => held,
+    let page = |(number, held)| match (read.pages.get(&number), read.figures.get(&number)) {
+        (Some(read), _) => together(held, read, number),
+        (None, Some(figures)) => beside(held, figures, number),
+        (None, None) => held,
     };
     pages.into_iter().flat_map(page).collect()
 }
 
+fn beside(held: Vec<Piece>, figures: &[FigureRead], number: u32) -> Vec<Piece> {
+    let mut figures = figures.iter().peekable();
+    let mut page = Vec::new();
+    for (above, piece) in (0..).zip(held.into_iter().filter(|piece| !piece.marked)) {
+        while let Some(figure) = figures.next_if(|figure| figure.above <= above) {
+            page.extend(described(figure, number));
+        }
+        page.push(piece);
+    }
+    page.extend(figures.flat_map(|figure| described(figure, number)));
+    page
+}
+
+fn described(figure: &FigureRead, number: u32) -> Vec<Piece> {
+    let plain = |piece: Piece| match piece.kind {
+        Kind::Heading(_) => Piece { kind: Kind::Paragraph, ..piece },
+        Kind::Paragraph | Kind::Code | Kind::Item | Kind::Table => piece,
+    };
+    seen(&figure.text, figure.end, number).into_iter().map(plain).collect()
+}
+
 fn together(held: Vec<Piece>, read: &PageRead, number: u32) -> Vec<Piece> {
-    let mut seen = seen(read, number);
+    let mut seen = seen(&read.text, read.end, number);
     let replaced = matches!(read.cause, ReadingCause::Unseen | ReadingCause::Garbled)
         && read.end == PageEnd::Whole
         && !seen.is_empty();
@@ -54,9 +90,9 @@ fn together(held: Vec<Piece>, read: &PageRead, number: u32) -> Vec<Piece> {
     page
 }
 
-fn seen(read: &PageRead, number: u32) -> VecDeque<Piece> {
-    let once = if read.end == PageEnd::InLoop { unlooped(&read.text) } else { None };
-    let blocks = pieces(&markdown(once.unwrap_or(&read.text)));
+fn seen(text: &str, end: PageEnd, number: u32) -> VecDeque<Piece> {
+    let once = if end == PageEnd::InLoop { unlooped(text) } else { None };
+    let blocks = pieces(&markdown(once.unwrap_or(text)));
     let placed = |piece| Piece { place: Some(Place::Page(number)), marked: true, ..piece };
     blocks.into_iter().map(placed).collect()
 }

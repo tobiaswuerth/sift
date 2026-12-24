@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use sift_core::hash::ContentHash;
-use sift_core::page::{PageEnd, PageToRead, ReadingCause};
+use sift_core::page::{PageArea, PageEnd, PageToRead, PageView, ReadingCause};
 use sift_store::records::{PageKey, PageOutcome, PageRecord, PageSpan, PagedDocument};
 use sift_store::totals::{PageSum, PageTotals};
 use sift_testkit::pages::page_read;
@@ -9,8 +9,10 @@ use sift_testkit::seeded::Seeded;
 
 use crate::layering::content;
 
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
 fn asked(pages: &[(u32, ReadingCause)]) -> Vec<PageToRead> {
-    pages.iter().map(|(number, cause)| PageToRead { number: *number, cause: *cause }).collect()
+    pages.iter().map(|(number, cause)| PageToRead::whole(*number, *cause)).collect()
 }
 
 const fn span(first: u32, last: u32, cause: ReadingCause) -> PageSpan {
@@ -74,7 +76,7 @@ fn a_document_read_further_waits_for_what_is_left_of_its_spans() {
     ];
     let further = noted.advanced(&told);
     let left = [span(2, 3, unseen), span(6, 9, unseen), span(u32::MAX - 1, u32::MAX - 1, unseen)];
-    assert_eq!((further.waiting.as_slice(), further.read, further.cut, further.refused), (left.as_slice(), 2, 1, 2));
+    assert_eq!((further.waiting.as_slice(), further.read, further.cut, further.refused), (left.as_slice(), 2, 1, 3));
     assert_eq!((further.pages, further.without, further.unread), (40, 9, 2));
     let again = [read(4, PageEnd::Whole), read(1, PageEnd::Whole)];
     let second = further.advanced(&again);
@@ -103,15 +105,34 @@ fn reading_on_step_by_step_gives_the_row_that_all_records_give_at_once() {
         let mut known = BTreeMap::new();
         let mut step = document().awaiting(&pages, &[]);
         for _ in 0..random.below(5) {
-            let asked = records(&mut random)
-                .into_iter()
-                .filter(|record| pages.iter().any(|page| page.number == record.key.page));
-            known.extend(asked.map(|record| (record.key.page, record)));
+            let asked = records(&mut random).into_iter().filter(|record| {
+                pages.iter().any(|page| (page.view.page, page.view.part) == (record.key.page, record.key.part))
+            });
+            known.extend(asked.map(|record| ((record.key.page, record.key.part), record)));
             let every: Vec<PageRecord> = known.values().cloned().collect();
             step = step.advanced(&every);
             assert_eq!(step, document().awaiting(&pages, &every), "round {round}");
         }
     }
+}
+
+#[test]
+fn figures_wait_are_read_and_counted_like_pages_and_a_whole_page_says_nothing_of_them() -> Tested {
+    let area = PageArea::new(1, 2, 30, 40).ok_or("an area")?;
+    let figure = |page, part| PageToRead { view: PageView { page, part, area }, cause: ReadingCause::Figure, above: 2 };
+    let pages = [asked(&[(1, ReadingCause::Unseen)]), vec![figure(2, 1), figure(2, 2), figure(3, 1)]].concat();
+    let noted = PagedDocument { left_out: 4, ..document() }.awaiting(&pages, &[read(2, PageEnd::Whole)]);
+    assert_eq!((noted.waiting.len(), noted.figures.len(), noted.read), (1, 3, 0));
+    let totals = noted.totals();
+    assert_eq!((totals.waiting.pages, totals.left_out), (4, PageSum { documents: 1, pages: 4 }));
+    let at = |record: PageRecord, part| PageRecord { key: PageKey { part, ..record.key }, ..record };
+    let first = [read(1, PageEnd::Whole), at(read(2, PageEnd::Whole), 2), at(refused(3), 1)];
+    let further = noted.advanced(&first);
+    assert_eq!((further.read, further.refused, further.to_place()), (2, 1, 0));
+    assert_eq!(further.figures, [figure(2, 1).view]);
+    let whole = further.advanced(&[first.to_vec(), vec![at(read(2, PageEnd::AtBound), 1)]].concat());
+    assert_eq!((whole.figures.len(), whole.to_place(), whole.totals().waiting.pages), (0, 3, 0));
+    Ok(())
 }
 
 #[test]
@@ -126,6 +147,7 @@ fn a_document_counts_its_own_pages_and_itself_only_where_it_has_such_pages() {
         cut: 0,
         refused: 0,
         to_place: PageSum { documents: 0, pages: 0 },
+        left_out: PageSum { documents: 0, pages: 0 },
     };
     assert_eq!(noted.totals(), expected);
     let bare = PagedDocument { content: ContentHash::default(), pages: 7, ..PagedDocument::default() };
@@ -134,9 +156,10 @@ fn a_document_counts_its_own_pages_and_itself_only_where_it_has_such_pages() {
 
 fn drawn(random: &mut Seeded) -> PageTotals {
     let mut sum = || PageSum { documents: random.below(50), pages: random.below(5_000) };
-    let (textless, unread, waiting, to_place) = (sum(), sum(), sum(), sum());
+    let (textless, unread, waiting) = (sum(), sum(), sum());
+    let (to_place, left_out) = (sum(), sum());
     let mut count = || random.below(900);
-    PageTotals { textless, unread, waiting, read: count(), cut: count(), refused: count(), to_place }
+    PageTotals { textless, unread, waiting, read: count(), cut: count(), refused: count(), to_place, left_out }
 }
 
 #[test]
@@ -165,6 +188,7 @@ fn totals_never_pass_their_ends() {
         cut: u64::MAX,
         refused: u64::MAX,
         to_place: full,
+        left_out: full,
     };
     assert_eq!(most.plus(most, u64::MAX), most);
     assert_eq!(PageTotals::default().minus(most, u64::MAX), PageTotals::default());
@@ -172,7 +196,7 @@ fn totals_never_pass_their_ends() {
 
 fn standing(waiting: u32, read: u64, cut: u64, placed: u64) -> PagedDocument {
     let asked: Vec<PageToRead> =
-        (1..=waiting).map(|number| PageToRead { number, cause: ReadingCause::Wordless }).collect();
+        (1..=waiting).map(|number| PageToRead::whole(number, ReadingCause::Wordless)).collect();
     PagedDocument { read, cut, placed, ..document().awaiting(&asked, &[]) }
 }
 

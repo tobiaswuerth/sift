@@ -6,7 +6,7 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, Piece};
 use sift_proto::message::Message;
-use sift_proto::page::MOST_PAGES;
+use sift_proto::page::{MOST_FIGURES_A_FILE, MOST_PAGES};
 use sift_proto::readout::{
     Body, MOST_RAW, MOST_READ_FIELDS, MOST_READ_NAME, MOST_READOUTS, Readout, read_readouts, sound, write_readouts,
 };
@@ -36,10 +36,7 @@ fn every_body() -> Vec<Readout> {
                 Piece { kind: Kind::Heading(3), text: "Head".to_owned(), place: Some(Place::Page(2)), marked: true },
                 piece("caf\u{e9}"),
             ]),
-            to_read: vec![
-                PageToRead { number: 2, cause: ReadingCause::Unseen },
-                PageToRead { number: 7, cause: ReadingCause::Garbled },
-            ],
+            to_read: vec![PageToRead::whole(2, ReadingCause::Unseen), PageToRead::whole(7, ReadingCause::Garbled)],
             source: Some(ContentHash::of(b"the bytes of a file")),
         },
         named("raw.txt", Body::Raw(vec![0, 255, 10, 13])),
@@ -271,12 +268,14 @@ fn sound_refuses_blocks_that_do_not_fit() -> Tested {
     Ok(())
 }
 
+const MOST_VIEWS: u32 = MOST_PAGES + MOST_FIGURES_A_FILE;
+
 fn pieces(count: usize) -> Readout {
     Readout::of(vec![piece(""); count])
 }
 
 fn pages(count: u32) -> Readout {
-    let to_read = (1..=count).map(|number| PageToRead { number, cause: ReadingCause::Unseen }).collect();
+    let to_read = (1..=count).map(|number| PageToRead::whole(number, ReadingCause::Unseen)).collect();
     Readout { to_read, ..Readout::of(Vec::new()) }
 }
 
@@ -285,8 +284,8 @@ fn sound_bounds_the_pieces_and_pages_of_a_whole_message_and_not_of_each_readout_
     let half = usize::try_from(MOST_BLOCKS)? / 2;
     assert!(sound(&[pieces(half), pieces(half)]));
     assert!(!sound(&[pieces(half), pieces(half + 1)]));
-    assert!(sound(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2)]));
-    assert!(!sound(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2 + 1)]));
+    assert!(sound(&[pages(MOST_VIEWS / 2), pages(MOST_VIEWS / 2)]));
+    assert!(!sound(&[pages(MOST_VIEWS / 2), pages(MOST_VIEWS / 2 + 1)]));
     Ok(())
 }
 
@@ -336,7 +335,7 @@ fn a_reader_refuses_more_pieces_or_pages_in_one_message_than_sound_allows() -> T
     let half = usize::try_from(MOST_BLOCKS)? / 2;
     assert_eq!(read(&written(&[pieces(half), pieces(half)])).map(|found| found.len()), Ok(2));
     assert_eq!(read(&written(&[pieces(half), pieces(half + 1)])), Err(Damaged));
-    assert_eq!(read(&written(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2)])).map(|found| found.len()), Ok(2));
-    assert_eq!(read(&written(&[pages(MOST_PAGES / 2), pages(MOST_PAGES / 2 + 1)])), Err(Damaged));
+    assert_eq!(read(&written(&[pages(MOST_VIEWS / 2), pages(MOST_VIEWS / 2)])).map(|found| found.len()), Ok(2));
+    assert_eq!(read(&written(&[pages(MOST_VIEWS / 2), pages(MOST_VIEWS / 2 + 1)])), Err(Damaged));
     Ok(())
 }

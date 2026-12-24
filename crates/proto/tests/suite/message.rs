@@ -1,4 +1,5 @@
 use sift_core::hash::ContentHash;
+use sift_core::page::PageView;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
@@ -118,13 +119,17 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
             call: call(seeded)?,
             name: text(seeded),
             sent: Sent::Bytes(seeded.bytes(8)),
-            wanted: PagesWanted { within: text(seeded), pages: vec![1, 4, 300], longest: 1540 },
+            wanted: PagesWanted {
+                within: text(seeded),
+                pages: [1, 4, 300].map(PageView::whole).to_vec(),
+                longest: 1540,
+            },
         },
         11 => Message::Drawn {
             id: seeded.draw(),
-            page: DrawnPage { number: 4, width: 2, height: 3, pixels: seeded.bytes(18) },
+            page: DrawnPage { number: 4, part: 0, width: 2, height: 3, pixels: seeded.bytes(18) },
         },
-        12 => Message::Undrawn { id: seeded.draw(), number: 300, reason: text(seeded) },
+        12 => Message::Undrawn { id: seeded.draw(), number: 300, part: 0, reason: text(seeded) },
         13 => Message::Reading { id: seeded.draw(), path: text(seeded), place: InnerPlace::default().inner(2) },
         14 => Message::Part {
             id: seeded.draw(),

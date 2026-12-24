@@ -166,7 +166,7 @@ impl ReadingDesk<'_> {
             self.keeping.keep(&[at], hash, &known);
             return Ok(());
         }
-        let looked = self.reader.look(self.keeping.by().task, picture);
+        let looked = self.reader.look(at.view.task(), picture);
         self.at_reader.push(AtReader { pages: vec![at], picture: hash, looked });
         Ok(())
     }

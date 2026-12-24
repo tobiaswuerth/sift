@@ -233,6 +233,8 @@ crate::records::PagedDocument struct
 crate::records::PagedDocument.cause field String
 crate::records::PagedDocument.content field ContentHash
 crate::records::PagedDocument.cut field u64
+crate::records::PagedDocument.figures field Vec < PageView >
+crate::records::PagedDocument.left_out field u64
 crate::records::PagedDocument.pages field u64
 crate::records::PagedDocument.placed field u64
 crate::records::PagedDocument.read field u64
@@ -294,6 +296,7 @@ crate::totals::PageSum.pages field u64
 crate::totals::PageSum::of const fn of (pages : u64) -> Self
 crate::totals::PageTotals struct
 crate::totals::PageTotals.cut field u64
+crate::totals::PageTotals.left_out field PageSum
 crate::totals::PageTotals.read field u64
 crate::totals::PageTotals.refused field u64
 crate::totals::PageTotals.textless field PageSum

@@ -15,21 +15,27 @@ pub(crate) struct LinePlace {
     pub(crate) baseline: f32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct PrintedLine {
+    pub(crate) place: LinePlace,
+    pub(crate) right: f32,
+}
+
 pub(crate) struct PrintedLetter {
     pub(crate) sign: char,
     pub(crate) place: LinePlace,
 }
 
 struct PageSetting<'a> {
-    places: &'a [Option<LinePlace>],
+    lines: &'a [Option<PrintedLine>],
     usual: f32,
     wider: Vec<bool>,
 }
 
-pub(crate) fn parted(text: &str, places: &[Option<LinePlace>]) -> String {
-    let steps = steps(places);
+pub(crate) fn parted(text: &str, lines: &[Option<PrintedLine>]) -> String {
+    let steps = steps(lines);
     let Some(usual) = usual_step(&steps) else { return text.to_owned() };
-    let setting = PageSetting { places, usual, wider: wider_gaps(&steps, usual) };
+    let setting = PageSetting { lines, usual, wider: wider_gaps(&steps, usual) };
     let mut parted = String::with_capacity(text.len());
     let mut above = "";
     for (at, line) in text.lines().enumerate() {
@@ -43,9 +49,9 @@ pub(crate) fn parted(text: &str, places: &[Option<LinePlace>]) -> String {
     parted
 }
 
-fn steps(places: &[Option<LinePlace>]) -> Vec<Option<f32>> {
-    let above = iter::once(&None).chain(places);
-    let steps = above.zip(places).map(|(above, line)| Some(step((*above)?, (*line)?)));
+fn steps(lines: &[Option<PrintedLine>]) -> Vec<Option<f32>> {
+    let above = iter::once(&None).chain(lines);
+    let steps = above.zip(lines).map(|(above, line)| Some(step((*above)?.place, (*line)?.place)));
     steps.map(|step| step.filter(|step| *step > SMALLEST_STEP)).collect()
 }
 
@@ -87,7 +93,7 @@ fn closed(line: &str) -> bool {
 
 impl PageSetting<'_> {
     fn place(&self, at: usize) -> Option<LinePlace> {
-        self.places.get(at).copied().flatten()
+        self.lines.get(at).copied().flatten().map(|line| line.place)
     }
 
     fn above(&self, at: usize) -> Option<LinePlace> {
@@ -108,7 +114,7 @@ impl PageSetting<'_> {
     }
 }
 
-pub(crate) fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePlace>> {
+pub(crate) fn printed_lines(text: &str, letters: &[PrintedLetter]) -> Vec<Option<PrintedLine>> {
     let mut rest = letters;
     let mut place = |sign: char| {
         let at = rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
@@ -121,8 +127,8 @@ pub(crate) fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePl
         .map(|line| {
             let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(&mut place);
             let first = found.next().flatten();
-            found.for_each(drop);
-            first
+            let right = found.flatten().map(|letter| letter.left).reduce(f32::max);
+            first.map(|begun| PrintedLine { place: begun, right: right.unwrap_or(begun.left) })
         })
         .collect()
 }

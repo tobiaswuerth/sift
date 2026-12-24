@@ -244,6 +244,7 @@ crate::reply::PagesByModel.whole field bool
 crate::reply::PagesKnown struct
 crate::reply::PagesKnown.by_model field PagesByModel
 crate::reply::PagesKnown.cut field u64
+crate::reply::PagesKnown.left_out field u64
 crate::reply::PagesKnown.read field u64
 crate::reply::PagesKnown.refused field u64
 crate::reply::PagesKnown.waiting field PagesWaiting

@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::page::PageEnd;
+use sift_core::hash::ContentHash;
+use sift_core::page::{PageEnd, PageView};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_encode::Encoder;
@@ -10,8 +11,10 @@ use sift_proto::block::Piece;
 use sift_proto::readout::{Body, Readout};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, Segment, pages_name};
+use sift_store::records::{PageKey, PageOutcome, PageRecord};
 use sift_store::totals::PageSum;
 use sift_testkit::converter::nest;
+use sift_testkit::drawer::DrawLot;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::encoded_sync;
 use sift_testkit::pages::{PageRows, page_read, put_pages};
@@ -43,10 +46,18 @@ fn piece(text: &str) -> Piece {
 }
 
 fn lay(rig: &ReadingRig, path: &str, texts: Vec<Vec<u8>>) -> Tested {
+    lay_parts(rig, path, (1..).map(PageView::whole).zip(texts).collect())
+}
+
+pub(crate) fn lay_parts(rig: &ReadingRig, path: &str, texts: Vec<(PageView, Vec<u8>)>) -> Tested {
     let (document, mut rows, mut records) = (row(&rig.kit, path)?, PageRows::default(), Vec::new());
-    for (number, packed) in (1..).zip(texts) {
-        records.push(page_read(document.content, number, PageEnd::Whole));
-        records.last().into_iter().for_each(|record| rows.keep(record.clone(), &packed));
+    for (PageView { page, part, .. }, packed) in texts {
+        let read = page_read(document.content, page, PageEnd::Whole);
+        let picture = ContentHash::of(format!("{page} {part}").as_bytes());
+        let outcome = PageOutcome::Read { picture, end: PageEnd::Whole };
+        let record = PageRecord { key: PageKey { part, ..read.key }, outcome, ..read };
+        rows.keep(record.clone(), &packed);
+        records.push(record);
     }
     let now = rig.kit.collection.snapshot().manifest().clone();
     let further = document.clone().advanced(&records);
@@ -73,6 +84,18 @@ fn what_was_read_of_a_scan_is_found_at_its_page_with_the_mark_after_the_next_syn
     let told = (hit.at.as_str(), hit.under.as_str(), hit.text.as_str(), hit.marked);
     assert_eq!(told, ("kit/a.aa:15-17", "p7 > Tides", "Tides\n\nthe estuary at dusk", true));
     assert_pages_add_up(&rig.kit, "after the placing")
+}
+
+#[test]
+fn two_pages_of_one_scan_that_look_alike_both_get_their_text() -> Tested {
+    let rig = reading_rig(1)?;
+    rig.scanned("a.aa", 2)?;
+    rig.drawer.page("a.aa", 2, DrawLot::Like { file: "a.aa".to_owned(), number: 1 });
+    rig.kit.sync()?;
+    assert_eq!((rig.read()?.read, rig.asked().len()), (2, 1));
+    rig.kit.sync()?;
+    assert_eq!(text(&rig, "a.aa")?, "cover of a.aa\n\n~ a.aa text 1\n\n~ a.aa text 1");
+    Ok(())
 }
 
 #[test]

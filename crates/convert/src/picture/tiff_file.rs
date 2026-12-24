@@ -3,6 +3,7 @@ use std::io::Cursor;
 use std::ops::ControlFlow;
 
 use sift_core::num::{at, far, wide};
+use sift_core::page::PageView;
 use sift_proto::page::{DrawnPage, PagesWanted};
 use tiff::decoder::ifd::Value;
 use tiff::decoder::{ChunkType, Decoder, DecodingBuffer, Limits};
@@ -79,15 +80,14 @@ pub(crate) fn draw(bytes: &[u8], wanted: &PagesWanted, give: &mut GivePage<'_>) 
     let mut asked = wanted.pages.iter().copied().peekable();
     let mut told = ControlFlow::Continue(());
     walk(bytes, |number, page, decoder| {
-        if asked.next_if_eq(&number).is_some() {
-            let drawn = page.and_then(|page| guarded(|| page.drawn(decoder, bytes, wanted.longest)));
-            told = give(number, drawn.map(|drawn| DrawnPage { number, ..drawn }));
+        if let Some(view) = asked.next_if_eq(&PageView::whole(number)) {
+            told = give(&view, page.and_then(|page| guarded(|| page.drawn(decoder, bytes, wanted.longest))));
         }
         if asked.peek().is_none() { ControlFlow::Break(()) } else { told }
     })?;
-    for number in asked {
+    for view in asked {
         if told.is_continue() {
-            told = give(number, Err(no_page()));
+            told = give(&view, Err(no_page()));
         }
     }
     Ok(())

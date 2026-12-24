@@ -4,7 +4,7 @@ use sift_proto::readout::Readout;
 
 use crate::office::Tested;
 use crate::pdf_kit::{Sheet, fields, paragraph_blocks, read_pdf, readout, stream};
-use crate::pdf_reading::{LETTER_PAGE, PICTURE, caused, dot, sheet, to_read};
+use crate::pdf_reading::{LETTER_PAGE, PICTURE, caused, dot, sheet, whole_pages};
 
 const THREE_QUARTERS: &str = "q 612 0 0 594 0 0 cm /I Do Q";
 const MOST_LETTERS: usize = 200;
@@ -17,7 +17,7 @@ fn written(letters: usize) -> String {
 }
 
 fn is_read_whole(content: &str) -> Tested<bool> {
-    let causes = to_read(sheet(PICTURE, &format!("{content} {}", written(12)), vec![dot()]))?;
+    let causes = whole_pages(sheet(PICTURE, &format!("{content} {}", written(12)), vec![dot()]))?;
     if causes.is_empty() {
         return Ok(false);
     }
@@ -60,8 +60,8 @@ fn a_page_that_does_not_begin_at_the_origin_is_judged_alike() -> Tested<()> {
         let boxes = "/MediaBox [1000 2000 1612 2792]";
         Sheet { boxes, resources: PICTURE, content: &content, more: vec![dot()] }.bytes()
     };
-    assert_eq!(to_read(page(583))?, caused(ReadingCause::Pictured));
-    assert_eq!(to_read(page(580))?, Vec::new());
+    assert_eq!(whole_pages(page(583))?, caused(ReadingCause::Pictured));
+    assert_eq!(whole_pages(page(580))?, Vec::new());
     Ok(())
 }
 
@@ -74,7 +74,7 @@ fn a_painted_area_is_no_picture() -> Tested<()> {
 #[test]
 fn a_page_with_more_than_two_hundred_visible_letters_is_not_read_whole() -> Tested<()> {
     let page = |letters: usize, more: &str| {
-        to_read(sheet(PICTURE, &format!("{THREE_QUARTERS} {} {more}", written(letters)), vec![dot()]))
+        whole_pages(sheet(PICTURE, &format!("{THREE_QUARTERS} {} {more}", written(letters)), vec![dot()]))
     };
     assert_eq!(page(MOST_LETTERS, "")?, caused(ReadingCause::Pictured));
     assert_eq!(page(MOST_LETTERS.saturating_add(1), "")?, Vec::new());
@@ -91,15 +91,15 @@ fn a_picture_inside_a_drawing_or_a_stamp_counts_where_it_is_shown() -> Tested<()
     };
     let drawing = |size: &str| stream(&entries(size), b"/X Do");
     let inside = |size: &str| sheet(PICTURE, &format!("/I Do {}", written(12)), vec![drawing(size), dot()]);
-    assert_eq!(to_read(inside("/Matrix [612 0 0 792 0 0]"))?, caused(ReadingCause::Pictured));
-    assert_eq!(to_read(inside("/Matrix [612 0 0 300 0 0]"))?, Vec::new());
+    assert_eq!(whole_pages(inside("/Matrix [612 0 0 792 0 0]"))?, caused(ReadingCause::Pictured));
+    assert_eq!(whole_pages(inside("/Matrix [612 0 0 300 0 0]"))?, Vec::new());
     let stamped = |place: &str| {
         let boxes =
             format!("{LETTER_PAGE} /Annots [<< /Type /Annot /Subtype /Stamp /Rect [{place}] /AP << /N 6 0 R >> >>]");
         Sheet { boxes: &boxes, resources: "", content: &written(12), more: vec![drawing(""), dot()] }.bytes()
     };
-    assert_eq!(to_read(stamped("0 0 612 792"))?, caused(ReadingCause::Pictured));
-    assert_eq!(to_read(stamped("0 0 612 300"))?, Vec::new());
+    assert_eq!(whole_pages(stamped("0 0 612 792"))?, caused(ReadingCause::Pictured));
+    assert_eq!(whole_pages(stamped("0 0 612 300"))?, Vec::new());
     Ok(())
 }
 

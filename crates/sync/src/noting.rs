@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use sift_convert::ConverterKind;
-use sift_core::fields::{FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT, UNREAD_CAUSE, counted};
+use sift_core::fields::{
+    FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT, PICTURES_LEFT_OUT, UNREAD_CAUSE, counted,
+};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
@@ -37,7 +39,8 @@ fn paged(content: ContentHash, fields: &[FieldValue], kind: Option<&ConverterKin
     }
     let cause = fields.iter().find(|field| field.name == UNREAD_CAUSE).filter(|_| unread > 0);
     let cause = cause.map_or_else(String::new, |field| field.value.clone());
-    Some(PagedDocument { content, pages, without, unread, cause, ..PagedDocument::default() })
+    let left_out = counted(fields, PICTURES_LEFT_OUT);
+    Some(PagedDocument { content, pages, without, unread, cause, left_out, ..PagedDocument::default() })
 }
 
 impl PageNotes {
@@ -72,5 +75,5 @@ pub(crate) fn accounted(
     let Some(document) = snapshot.pages().document(io, &content.hash)? else { return Ok(false) };
     let told = document.read.saturating_add(document.cut).saturating_add(document.refused);
     let records = snapshot.pages().records(io, &content.hash)?;
-    Ok(wide(records.iter().filter(|record| record.key.part == 0).count()) == told)
+    Ok(wide(records.len()) == told)
 }

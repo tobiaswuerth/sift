@@ -6,7 +6,10 @@ use sift_encode::{PageReader, Running, WorkerPatience};
 use sift_proto::reading::ReadingPlaces;
 use sift_sync::promise::{Lent, Promised};
 use sift_testkit::clock::Still;
-use sift_testkit::reader::{PageLot, ReaderFake, ReaderLine, page_name, pictured, whole};
+use sift_testkit::reader::{
+    FIGURE_AS_A_PAGE, PageLot, ReaderFake, ReaderLine, describe_figure, figure_name, page_name, pictured, shown_as,
+    whole,
+};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -74,4 +77,20 @@ fn a_line_whose_reader_greets_with_no_place_lends_none() {
     };
     let damaged = "a message arrived damaged: the bytes end early or hold a value out of range";
     assert_eq!((lent.as_str(), line.started()), (damaged, 0));
+}
+
+#[test]
+fn a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read() -> Tested {
+    let fake = ReaderFake::with(PLACES);
+    let worker = fake.worker(&WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE })?;
+    let name = figure_name("quay.pdf", 3, 1);
+    describe_figure(&fake, name.clone(), PageLot::Read(whole("a chart")));
+    let asked = |task| -> Result<Result<String, String>, Box<dyn std::error::Error>> {
+        let seen = worker.look(task, shown_as(&name)?)?.finish();
+        Ok(seen.map(|page| page.text).map_err(|fault| fault.to_string()))
+    };
+    assert_eq!(asked(PageTask::Page)?, Err(FIGURE_AS_A_PAGE.to_owned()));
+    assert_eq!(asked(PageTask::Figure)?, Ok("a chart".to_owned()));
+    assert_eq!(fake.asked(1), [name]);
+    Ok(())
 }
