@@ -112,14 +112,33 @@ impl Collection {
 
     #[must_use]
     pub fn turn(&self) -> Turn<'_> {
-        Turn { collection: self, _taken: self.turn.taken(self.clock()) }
+        let taken = self.turn.taken(self.clock());
+        Turn { collection: self, _writing: self.files().writing(), _taken: taken }
     }
 }
 
 #[must_use]
-pub fn turn_within(collection: &Collection, deadline: Deadline) -> Option<Turn<'_>> {
-    let taken = collection.turn.taken_within(collection.clock(), deadline)?;
-    Some(Turn { collection, _taken: taken })
+pub fn forsaken(collection: &Collection, failure: &Failure, deadline: Deadline) -> bool {
+    let Some(_taken) = collection.turn.taken_within(collection.clock(), deadline) else { return false };
+    let before = collection.snapshot();
+    let Some(path) = failure.unusable() else { return false };
+    if before.damaged().iter().any(|lost| lost.unusable() == Some(path)) {
+        return true;
+    }
+    let Some(without) = proven(collection, &before, path, deadline) else { return false };
+    let next = Arc::new(without);
+    locked(&collection.issued).push(Arc::downgrade(&next));
+    *locked(&collection.current) = next;
+    collection.losses.fetch_add(1, Ordering::SeqCst);
+    true
+}
+
+fn proven(collection: &Collection, before: &Snapshot, path: &Path, deadline: Deadline) -> Option<Snapshot> {
+    let named = recorded(before.manifest(), &collection.folder, path)?;
+    let unshared = Cache::new(0);
+    let io = Io { files: collection.files.as_ref(), cache: &unshared, deadline };
+    let found = Container::sound(io, path, named).err()?;
+    before.without(&collection.folder, &found)
 }
 
 pub struct Filing<'a> {
@@ -197,6 +216,7 @@ pub struct Writing {
 
 pub struct Turn<'a> {
     collection: &'a Collection,
+    _writing: Writing,
     _taken: TurnTaken<'a>,
 }
 
@@ -211,31 +231,6 @@ impl Turn<'_> {
         self.collection.losses.load(Ordering::SeqCst)
     }
 
-    #[must_use]
-    pub fn forsake(&self, failure: &Failure, deadline: Deadline) -> bool {
-        let collection = self.collection;
-        let before = collection.snapshot();
-        let Some(path) = failure.unusable() else { return false };
-        if before.damaged().iter().any(|lost| lost.unusable() == Some(path)) {
-            return true;
-        }
-        let Some(without) = self.proven(&before, path, deadline) else { return false };
-        let next = Arc::new(without);
-        locked(&collection.issued).push(Arc::downgrade(&next));
-        *locked(&collection.current) = next;
-        collection.losses.fetch_add(1, Ordering::SeqCst);
-        true
-    }
-
-    fn proven(&self, before: &Snapshot, path: &Path, deadline: Deadline) -> Option<Snapshot> {
-        let collection = self.collection;
-        let named = recorded(before.manifest(), &collection.folder, path)?;
-        let unshared = Cache::new(0);
-        let io = Io { files: collection.files.as_ref(), cache: &unshared, deadline };
-        let found = Container::sound(io, path, named).err()?;
-        before.without(&collection.folder, &found)
-    }
-
     pub fn publish(self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let collection = self.collection;
         let before = collection.snapshot();
@@ -246,7 +241,8 @@ impl Turn<'_> {
         let linked = publish(collection.files.as_ref(), &collection.folder, next.manifest())?;
         locked(&collection.issued).push(Arc::downgrade(&next));
         *locked(&collection.current) = Arc::clone(&next);
-        locked(&collection.pending).retain(|name| !next.manifest().names().contains(name));
+        let named: HashSet<String> = next.manifest().names().into_iter().collect();
+        locked(&collection.pending).retain(|name| !named.contains(name));
         linked.settle()?;
         Ok(next)
     }

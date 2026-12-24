@@ -5,7 +5,7 @@ use sift_core::help::Alone;
 use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_encode::Encoder;
-use sift_index::collection::Collection;
+use sift_index::collection::{Collection, forsaken};
 use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -47,7 +47,7 @@ fn whichever_vector_file_is_given_up_its_rows_and_those_after_get_vectors_again(
     for (lost, owed) in LOST_AND_OWED {
         let rig = Rig::new()?;
         let path = torn(&rig, lost)?;
-        assert!(rig.collection.turn().forsake(&Failure::Damaged(path), rig.collection.working().deadline));
+        assert!(forsaken(&rig.collection, &Failure::Damaged(path), rig.collection.working().deadline));
         let report = rig.encoded(&encoder)?;
         assert_eq!((report.encoded, report.meaning), (owed, None), "with file {lost} lost");
         assert_whole(&rig.collection, lost);

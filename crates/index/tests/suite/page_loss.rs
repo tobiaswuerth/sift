@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::hash::ContentHash;
 use sift_core::page::PageEnd;
-use sift_index::collection::Collection;
+use sift_index::collection::{Collection, forsaken};
 use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -63,17 +63,21 @@ fn paging(rig: &Rig) -> Result<(Collection, [Layered; 2]), Box<dyn std::error::E
 }
 
 #[test]
-fn a_page_layer_that_is_damaged_when_a_store_is_opened_costs_its_rows_alone() -> Tested {
-    let rig = Rig::new();
-    let (collection, [one, two]) = paging(&rig)?;
-    let before = collection.snapshot().manifest().clone();
-    drop(collection);
-    rig.files.faults.damage(&pages_path(two.id), 9);
-    let opened = rig.collection()?;
-    assert_eq!(held(&rig, &opened)?, [Some(paged(1)), None]);
-    let now = opened.snapshot();
-    let expected = Manifest { pages: vec![one], totals: PageTotals::default(), lacking: true, ..before };
-    assert_eq!((now.manifest(), now.damaged()), (&expected, [Failure::Damaged(pages_path(two.id))].as_slice()));
+fn a_page_layer_that_is_damaged_when_a_store_is_opened_costs_its_rows_alone_wherever_it_lies() -> Tested {
+    for (lost, left) in [(1, [Some(paged(1)), None]), (0, [None, Some(paged(2))])] {
+        let rig = Rig::new();
+        let (collection, layers) = paging(&rig)?;
+        let before = collection.snapshot().manifest().clone();
+        drop(collection);
+        let mut pages = layers.to_vec();
+        let gone = pages_path(pages.remove(lost).id);
+        rig.files.faults.damage(&gone, 9);
+        let opened = rig.collection()?;
+        assert_eq!(held(&rig, &opened)?, left, "layer {lost}");
+        let now = opened.snapshot();
+        let expected = Manifest { pages, totals: PageTotals::default(), lacking: true, ..before };
+        assert_eq!((now.manifest(), now.damaged()), (&expected, [Failure::Damaged(gone)].as_slice()), "layer {lost}");
+    }
     Ok(())
 }
 
@@ -83,14 +87,14 @@ fn a_page_layer_found_damaged_or_missing_later_is_forsaken_alone() -> Tested {
     let (collection, [one, two]) = paging(&rig)?;
     let before = collection.snapshot().manifest().clone();
     let accused = Failure::Damaged(pages_path(one.id));
-    assert!(!collection.turn().forsake(&accused, rig.io().deadline), "a whole layer is kept");
+    assert!(!forsaken(&collection, &accused, rig.io().deadline), "a whole layer is kept");
     rig.files.faults.damage(&pages_path(one.id), 9);
-    assert!(collection.turn().forsake(&accused, rig.io().deadline));
+    assert!(forsaken(&collection, &accused, rig.io().deadline));
     assert_eq!(held(&rig, &collection)?, [None, Some(paged(2))]);
     let expected = Manifest { pages: vec![two], totals: PageTotals::default(), lacking: true, ..before };
     assert_eq!(*collection.snapshot().manifest(), expected);
     rig.files.remove(&pages_path(two.id))?;
-    assert!(collection.turn().forsake(&Failure::Missing(pages_path(two.id)), rig.io().deadline));
+    assert!(forsaken(&collection, &Failure::Missing(pages_path(two.id)), rig.io().deadline));
     assert_eq!(held(&rig, &collection)?, [None, None]);
     assert_eq!(collection.snapshot().parts().len(), 1);
     Ok(())

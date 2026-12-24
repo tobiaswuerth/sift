@@ -118,7 +118,7 @@ fn a_segment_of_one_word_in_sixty_five_thousand_passages_is_built_and_read() -> 
     let first = part.opened.passages(io, spans.get(..1).ok_or("one place")?)?;
     assert_eq!(first, ["word "]);
     let wanted = sift_index::best::Wanted { list, rarity: sift_core::score::rarity(u64::from(WORD), u64::from(WORD)) };
-    let best = sift_index::best::best(&[wanted], &RowSet::empty(WORD), 5, &mut || false);
+    let best = crate::searching::best(io, &[wanted], &RowSet::empty(WORD), 5, &mut || false)?;
     assert_eq!((best.found.iter().map(|found| found.row).collect::<Vec<_>>(), best.whole), (vec![0, 1, 2, 3, 4], true));
     Ok(())
 }

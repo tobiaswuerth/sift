@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -23,22 +24,36 @@ const TOO_SMALL: usize = 60;
 const WAITING_LOOKS: u64 = 8;
 const BUDGETS: std::ops::Range<u64> = 1..90;
 
-#[derive(Default)]
 struct Between {
+    searching: ThreadId,
     ticking: Ticking,
     watched: OnceLock<Arc<Collection>>,
     lost: AtomicUsize,
     before_each_try: Mutex<VecDeque<Occurrence>>,
 }
 
-impl Clock for Between {
-    fn now(&self) -> Moment {
+impl Between {
+    fn new() -> Arc<Self> {
+        let searching = std::thread::current().id();
+        let (watched, before_each_try) = (OnceLock::new(), Mutex::default());
+        Arc::new(Self { searching, ticking: Ticking::default(), watched, lost: AtomicUsize::new(0), before_each_try })
+    }
+
+    fn meet(&self) {
         let lost = self.watched.get().map_or(0, |collection| collection.snapshot().damaged().len());
         if self.lost.swap(lost, Ordering::SeqCst) < lost {
             let event = locked(&self.before_each_try).pop_front();
             if let Some(event) = event {
                 event();
             }
+        }
+    }
+}
+
+impl Clock for Between {
+    fn now(&self) -> Moment {
+        if std::thread::current().id() == self.searching {
+            self.meet();
         }
         self.ticking.now()
     }
@@ -74,7 +89,7 @@ fn herd(texts: &[(&str, &str)]) -> Result<Herd, Box<dyn std::error::Error>> {
 impl Herd {
     fn struck(&self) -> Result<Tried, Box<dyn std::error::Error>> {
         let files = Arc::new(self.kit.files.faults.restarted());
-        let clock = Arc::new(Between::default());
+        let clock = Between::new();
         let timing: Arc<dyn Clock> = Arc::<Between>::clone(&clock);
         let storage = Arc::<Memory>::clone(&files);
         let collection = Arc::new(Collection::open(storage, timing, Path::new("store"), Arc::new(Alone))?);
@@ -164,21 +179,26 @@ fn that_more_was_found_than_fits_is_not_lost_to_a_hurried_second_try() -> Tested
 
 fn renewed_between(
     herd: &Herd,
-    spoil: impl FnOnce(&Memory, &str) + Send + 'static,
+    spoil: impl Fn(&Memory, &str) + Send + 'static,
 ) -> Result<Renewed, Box<dyn std::error::Error>> {
-    let clock = Arc::new(Between::default());
+    let clock = Between::new();
     let files = Arc::new(herd.kit.files.faults.restarted());
     let kit = Arc::new(Kit::over(Arc::clone(&files), Arc::clone(&herd.kit.tree), Arc::<Between>::clone(&clock))?);
     assert!(clock.watched.set(Arc::clone(&kit.collection)).is_ok(), "one collection is watched");
     let tried = Tried { files, clock, scopes: kit.scopes() };
     tried.damage(herd.segment(0)?);
-    let syncing = Arc::clone(&kit);
+    let (syncing, older) = (Arc::clone(&kit), herd.segments.clone());
     tried.before_the_next(move || {
         syncing.tree.put("b.md", "zebra plains two again");
         syncing.tree.put("c.md", "zebra plains six again");
         assert!(syncing.sync().is_ok(), "a sync publishes between the tries");
-        let segments = syncing.collection.snapshot().manifest().segments.iter().map(|segment| segment.id).max();
-        spoil(&syncing.files, &text_name(segments.unwrap_or_default()));
+        let snapshot = syncing.collection.snapshot();
+        let written = snapshot.manifest().segments.iter().map(|segment| segment.id);
+        let newer: Vec<u64> = written.filter(|id| !older.contains(id)).collect();
+        assert_ne!(newer, Vec::<u64>::new(), "the sync wrote what changed");
+        for id in newer {
+            spoil(&syncing.files, &text_name(id));
+        }
     });
     Ok(Renewed { tried, _kit: kit })
 }

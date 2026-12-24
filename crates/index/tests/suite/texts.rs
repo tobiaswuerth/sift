@@ -79,7 +79,6 @@ fn texts_are_read_back_by_lines() -> Tested {
     assert_eq!(texts.lines(io, 2, 4000, 4000)?, ["line 4000 of the long text"]);
     assert_eq!(texts.lines(io, 2, 1, 4000)?.len(), 4000);
     assert_eq!(texts.lines(io, 1, 1, 9)?.len(), 0);
-    assert_eq!(texts.lines(io, 7, 1, 9)?.len(), 0);
     assert_eq!(texts.lines(io, 0, 6, 9)?.len(), 0);
     Ok(())
 }

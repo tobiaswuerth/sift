@@ -149,3 +149,14 @@ fn a_frame_read_before_is_kept_while_other_frames_are_read() -> Tested {
     assert_eq!(warm, [[1, 2], [1, 2]]);
     Ok(())
 }
+
+#[test]
+fn the_lines_of_a_text_the_file_does_not_hold_are_damage_and_no_empty_answer() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let made = segment(&collection, &["alpha", "beta"])?;
+    let texts = rig.texts(made.id)?;
+    assert_eq!(texts.lines(rig.io(), 1, 1, 9)?, ["beta"]);
+    assert_eq!(texts.lines(rig.io(), 2, 1, 9), Err(Failure::Damaged(text_path(made.id))));
+    Ok(())
+}
