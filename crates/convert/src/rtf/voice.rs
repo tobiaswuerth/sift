@@ -6,6 +6,8 @@ use super::words::RtfDestination;
 use crate::fault::ConvertFault;
 use crate::symbols::of_field;
 
+const LETTER_BULLET: &str = "o";
+const MOST_MARKER: usize = 64;
 const MOST_INSTRUCTION: usize = 1 << 10;
 const RTF_HEADING: &str = "heading ";
 const RTF_LEVEL_RADIX: u32 = 10;
@@ -24,7 +26,8 @@ pub(super) struct RtfGroup {
 impl RtfGroup {
     pub(super) fn silent(&self) -> bool {
         let wordless = [RtfDestination::Skipped, RtfDestination::Picture, RtfDestination::Property];
-        let hideable = [RtfDestination::Shown, RtfDestination::Note, RtfDestination::Instruction];
+        let hideable =
+            [RtfDestination::Shown, RtfDestination::Note, RtfDestination::Instruction, RtfDestination::Marker];
         wordless.contains(&self.destination) || (self.hidden && hideable.contains(&self.destination))
     }
 }
@@ -36,6 +39,14 @@ struct RtfProperty {
 }
 
 impl RtfProperty {
+    fn write(&mut self, destination: RtfDestination, text: &str) {
+        if destination == RtfDestination::PropertyName {
+            self.name.push_str(text);
+        } else if self.describes() {
+            self.value.push_str(text);
+        }
+    }
+
     fn describes(&self) -> bool {
         self.name.trim() == RTF_DESCRIPTION
     }
@@ -60,12 +71,16 @@ impl RtfField {
 }
 
 #[derive(Default)]
-struct RtfStyles {
+pub(super) struct RtfStyles {
     named: String,
     levels: BTreeMap<i32, u8>,
 }
 
 impl RtfStyles {
+    pub(super) fn level(&self, style: i32) -> Option<u8> {
+        self.levels.get(&style).copied()
+    }
+
     fn close(&mut self, style: Option<i32>) {
         let name = mem::take(&mut self.named).to_ascii_lowercase();
         let Some(style) = style else { return };
@@ -80,13 +95,33 @@ impl RtfStyles {
 }
 
 #[derive(Default)]
+struct RtfMarker {
+    text: String,
+}
+
+impl RtfMarker {
+    fn write(&mut self, text: &str) {
+        if self.text.len() <= MOST_MARKER {
+            self.text.push_str(text);
+        }
+    }
+
+    fn close(&mut self) -> Option<String> {
+        let marker = mem::take(&mut self.text);
+        let number = Some(marker.trim()).filter(|number| number.len() <= MOST_MARKER && *number != LETTER_BULLET)?;
+        number.contains(char::is_alphanumeric).then(|| number.to_owned())
+    }
+}
+
+#[derive(Default)]
 pub(super) struct RtfVoice {
     pub(super) draft: RtfDraft,
     pub(super) web: Option<String>,
     note: String,
     property: RtfProperty,
-    styles: RtfStyles,
+    pub(super) styles: RtfStyles,
     field: RtfField,
+    marker: RtfMarker,
     begun: bool,
 }
 
@@ -98,13 +133,11 @@ impl RtfVoice {
         match group.destination {
             RtfDestination::Styles => self.styles.named.push_str(text),
             RtfDestination::Instruction => self.field.instruct(text),
-            RtfDestination::PropertyName => self.property.name.push_str(text),
-            RtfDestination::PropertyValue if self.property.describes() => self.property.value.push_str(text),
-            RtfDestination::PropertyValue
-            | RtfDestination::Skipped
-            | RtfDestination::Fonts
-            | RtfDestination::Picture
-            | RtfDestination::Property => {}
+            RtfDestination::Marker => self.marker.write(text),
+            RtfDestination::PropertyName | RtfDestination::PropertyValue => {
+                self.property.write(group.destination, text);
+            }
+            RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Picture | RtfDestination::Property => {}
             RtfDestination::Note => {
                 self.begin(text);
                 self.note.push_str(text);
@@ -148,6 +181,7 @@ impl RtfVoice {
             | RtfDestination::Fonts
             | RtfDestination::Styles
             | RtfDestination::Instruction
+            | RtfDestination::Marker
             | RtfDestination::Picture
             | RtfDestination::Property
             | RtfDestination::PropertyName => false,
@@ -165,6 +199,7 @@ impl RtfVoice {
                 | RtfDestination::Fonts
                 | RtfDestination::Styles
                 | RtfDestination::Instruction
+                | RtfDestination::Marker
                 | RtfDestination::Picture
                 | RtfDestination::Property
                 | RtfDestination::PropertyName
@@ -182,22 +217,33 @@ impl RtfVoice {
     }
 
     pub(super) fn shut(&mut self, closed: &RtfGroup, outer: &RtfGroup) {
+        let left = |destination| closed.destination == destination && outer.destination != destination;
         if closed.destination.is_shown()
             && let Some(sign) = self.field.owed.take().filter(|_| self.web.is_none())
         {
             self.say(closed, sign.encode_utf8(&mut [0; 4]));
         }
-        if closed.destination == RtfDestination::Instruction && outer.destination != RtfDestination::Instruction {
+        if left(RtfDestination::Instruction) {
             self.field.close();
+        }
+        if left(RtfDestination::Marker) {
+            self.number(outer);
         }
         if closed.destination == RtfDestination::Styles {
             self.styles.close(closed.style);
         }
-        if closed.destination == RtfDestination::Note && outer.destination != RtfDestination::Note {
+        if left(RtfDestination::Note) {
             self.draft.attach(RtfAside::Note, mem::take(&mut self.note));
         }
-        if closed.destination == RtfDestination::Property && outer.destination != RtfDestination::Property {
+        if left(RtfDestination::Property) {
             self.describe(outer);
+        }
+    }
+
+    fn number(&mut self, outer: &RtfGroup) {
+        match (self.marker.close(), outer.destination) {
+            (Some(number), RtfDestination::Note) => self.say(outer, &format!("{number} ")),
+            (number, _) => self.draft.number = number,
         }
     }
 
@@ -208,9 +254,5 @@ impl RtfVoice {
             self.begin(described);
             self.draft.attach(RtfAside::Picture, described.to_owned());
         }
-    }
-
-    pub(super) fn level(&self, style: i32) -> Option<u8> {
-        self.styles.levels.get(&style).copied()
     }
 }

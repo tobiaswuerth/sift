@@ -5,6 +5,7 @@ use crate::office::budget::PartBudget;
 use crate::office::package::{OfficeFile, Relations};
 use crate::office::xml::{Events, Namespace, Tag};
 
+use super::numbering::{ListStory, Numbering};
 use super::styles::ParagraphStyles;
 
 const RENDERED_MARK: &str = "lastRenderedPageBreak";
@@ -49,9 +50,11 @@ pub(super) enum Story {
 #[derive(Clone, Copy)]
 pub(super) struct Rules<'s> {
     pub(super) styles: &'s ParagraphStyles,
+    pub(super) numbering: &'s Numbering,
     pub(super) relations: &'s Relations,
     pub(super) budget: &'s PartBudget,
     pub(super) story: Story,
+    pub(super) counts: bool,
 }
 
 impl Rules<'_> {
@@ -65,6 +68,10 @@ impl Rules<'_> {
 
     pub(super) fn explicit(self) -> bool {
         self.story == Story::Body(Paging::Explicit)
+    }
+
+    pub(super) fn listed(self) -> ListStory {
+        if self.story == Story::Aside { ListStory::Aside } else { ListStory::Body }
     }
 
     pub(super) fn noted(self) -> bool {

@@ -3,7 +3,9 @@ use std::rc::Rc;
 
 use sift_core::text::Kind;
 
+use super::numbering::ListPlace;
 use super::styles::Visibility;
+use crate::numbers::led;
 use crate::table::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,8 +47,17 @@ pub(super) enum Item {
     Table(WordTable),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ParagraphMark {
+    Shown,
+    Hidden,
+    Removed,
+}
+
 pub(super) struct Paragraph {
     pub(super) kind: Kind,
+    pub(super) place: Option<ListPlace>,
+    pub(super) mark: ParagraphMark,
     pub(super) parts: Vec<String>,
     pub(super) text: String,
     pub(super) attachments: Vec<Attachment>,
@@ -59,6 +70,8 @@ impl Paragraph {
     pub(super) const fn new() -> Self {
         Self {
             kind: Kind::Paragraph,
+            place: None,
+            mark: ParagraphMark::Shown,
             parts: Vec::new(),
             text: String::new(),
             attachments: Vec::new(),
@@ -68,8 +81,24 @@ impl Paragraph {
         }
     }
 
+    pub(super) fn joined(self) -> Self {
+        let Self { parts, text, attachments, .. } = self;
+        Self { parts, text, attachments, ..Self::new() }
+    }
+
     pub(super) fn write(&mut self, text: &str) {
         self.text.push_str(text);
+    }
+
+    pub(super) fn shows(&self) -> bool {
+        self.parts.iter().chain([&self.text]).any(|part| !part.trim().is_empty())
+    }
+
+    pub(super) fn lead(&mut self, label: Option<String>) {
+        let mut parts = self.parts.iter_mut().chain([&mut self.text]);
+        if let Some(first) = parts.find(|part| !part.trim().is_empty()) {
+            *first = led(label, mem::take(first));
+        }
     }
 
     pub(super) fn turn(&mut self) {

@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 use std::io::Read;
-use std::mem;
 use std::slice;
 
 use sift_core::num::far;
@@ -9,8 +8,10 @@ use sift_core::text::Kind;
 use super::held::{HeldText, repeated_bytes};
 use super::inline::{Inline, paragraph, passed_over, repeated};
 use super::label::{OpenLabel, OpenSaid};
+use super::lists::OpenLists;
 use super::styles::OpenStyles;
 use crate::fault::ConvertFault;
+use crate::numbers::led;
 use crate::office::illustrations::Illustrations;
 use crate::office::xml::{Events, Namespace, Tag};
 use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, cost, inline, span, weight};
@@ -32,12 +33,12 @@ pub(super) struct OpenFlow<'s, 'f> {
     styles: &'s OpenStyles,
     held: &'s HeldText,
     found: OpenFound<'f>,
-    listed: bool,
+    lists: OpenLists<'s>,
 }
 
 impl<'s, 'f> OpenFlow<'s, 'f> {
     pub(super) fn new(styles: &'s OpenStyles, held: &'s HeldText, found: OpenFound<'f>) -> Self {
-        Self { styles, held, found, listed: false }
+        Self { styles, held, found, lists: OpenLists::new(&styles.numbering) }
     }
 
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
@@ -66,22 +67,23 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             self.held.release(table.weight());
             return table.finish()?.map_or(Ok(()), |text| (self.found)(OpenSaid::Words(Kind::Table), &text));
         }
-        let listed = self.listed || child.is(Namespace::OpenText, "list");
-        let outer = mem::replace(&mut self.listed, listed);
-        let read = self.read(events);
-        self.listed = outer;
-        read
+        self.lists.enter(child);
+        self.read(events)?;
+        self.lists.leave(child);
+        Ok(())
     }
 
     fn say<R: Read>(&mut self, events: &mut Events<R>, element: &Tag) -> Result<(), ConvertFault> {
-        let kind = match (element.name(), self.listed) {
+        let kind = match (element.name(), self.lists.is_open()) {
             ("h", _) => Kind::Heading(level(element)),
             (_, true) => Kind::Item,
             (_, false) => Kind::Paragraph,
         };
         let inline = Inline::paragraph(events, self.styles, self.held)?;
         self.held.release(inline.weight());
-        (self.found)(OpenSaid::Words(kind), &inline.text)?;
+        let label = if inline.veiled { None } else { self.lists.label(element) };
+        let label = label.filter(|_| !inline.numbered && !inline.text.trim().is_empty());
+        (self.found)(OpenSaid::Words(kind), &led(label, inline.text))?;
         inline.asides.iter().try_for_each(|aside| (self.found)(aside.said, &aside.text))
     }
 

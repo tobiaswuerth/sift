@@ -11,6 +11,7 @@ pub(super) enum RtfDestination {
     Fonts,
     Styles,
     Instruction,
+    Marker,
     Note,
     Markup,
     Picture,
@@ -20,6 +21,10 @@ pub(super) enum RtfDestination {
 }
 
 impl RtfDestination {
+    pub(super) const fn is_drawn(self) -> bool {
+        self.is_shown() || matches!(self, Self::Marker)
+    }
+
     pub(super) const fn is_shown(self) -> bool {
         matches!(self, Self::Shown | Self::Note)
     }
@@ -97,8 +102,6 @@ const RTF_SKIPPED: &[&str] = &[
     "objdata",
     "objclass",
     "objname",
-    "pntext",
-    "listtext",
     "tc",
     "xe",
     "rxe",
@@ -111,6 +114,8 @@ const RTF_KNOWN: &[RtfKnown] = &[
     RtfKnown { name: "fonttbl", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Fonts)) },
     RtfKnown { name: "stylesheet", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Styles)) },
     RtfKnown { name: "fldinst", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Instruction)) },
+    RtfKnown { name: "listtext", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Marker)) },
+    RtfKnown { name: "pntext", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Marker)) },
     RtfKnown { name: "footnote", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Note)) },
     RtfKnown { name: "shptxt", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Note)) },
     RtfKnown { name: "htmltag", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Markup)) },

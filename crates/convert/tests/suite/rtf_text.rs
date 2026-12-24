@@ -25,7 +25,7 @@ fn nested(groups: usize) -> Vec<u8> {
 #[test]
 fn a_name_ending_in_rtf_in_any_case_is_read_as_rich_text() {
     let kinds = ["note.rtf", "NOTE.RTF", "note.rtf.bak"].map(sift_convert::kind);
-    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 9, nests: false });
+    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 10, nests: false });
     assert_eq!(kinds, [rich.clone(), rich, None]);
 }
 
@@ -128,13 +128,13 @@ fn a_heading_style_is_known_after_a_style_without_a_number() -> Tested<()> {
 }
 
 #[test]
-fn a_paragraph_of_a_list_is_an_item_without_its_written_marker() -> Tested<()> {
+fn a_paragraph_of_a_list_is_an_item_with_its_number_and_without_a_bullet() -> Tested<()> {
     let read = rich(concat!(
         r"{\listtext 1.\tab}\ls1 First\par{\pntext\'b7\tab}\ls1 Second\par",
         r"\pard After\par\ls1\outlinelevel0 Titled\par",
     ))?;
     let expected = vec![
-        block(Kind::Item, "First"),
+        block(Kind::Item, "1. First"),
         block(Kind::Item, "Second"),
         prose("After"),
         block(Kind::Heading(1), "Titled"),

@@ -40,7 +40,7 @@ fn a_page_inside_a_table_of_one_cell_keeps_its_headings_lists_and_paragraphs() -
 fn a_table_whose_cells_hold_headings_lists_or_several_paragraphs_is_read_cell_by_cell() -> Tested<()> {
     let around = |held: &[Piece]| [&[prose("a")], held, &[prose("c"), prose("d")]].concat();
     assert_eq!(page(&framed("<h3>Tides</h3>low"))?, around(&[heading(3, "Tides"), prose("low")]));
-    assert_eq!(page(&framed("<ol><li>low</ol>"))?, around(&[entry("low")]));
+    assert_eq!(page(&framed("<ol><li>low</ol>"))?, around(&[entry("1. low")]));
     assert_eq!(page(&framed("<dl><dt>low<dd>1 m</dl>"))?, around(&[entry("low"), entry("1 m")]));
     assert_eq!(page(&framed("<p>low</p><p>high</p>"))?, around(&[prose("low"), prose("high")]));
     assert_eq!(page(&framed("<p>low<p>high<p>slack"))?, around(&[prose("low"), prose("high"), prose("slack")]));

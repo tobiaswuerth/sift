@@ -11,6 +11,8 @@ mod table;
 mod calendar;
 mod codepage;
 mod symbols;
+mod numbers;
+mod counting;
 mod html;
 mod notebook;
 mod rtf;

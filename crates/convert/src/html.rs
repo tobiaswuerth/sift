@@ -4,6 +4,7 @@ mod grid;
 mod nesting;
 mod shapes;
 mod elements;
+mod lists;
 mod page;
 
 use sift_core::text::decoded;
