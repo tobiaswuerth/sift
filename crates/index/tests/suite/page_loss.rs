@@ -53,7 +53,7 @@ fn held(rig: &Rig, collection: &Collection) -> Result<[Option<PagedDocument>; 2]
     Ok([document(1)?, document(2)?])
 }
 
-fn paging(rig: &Rig) -> Result<(Collection, [Layered; 2]), Box<dyn std::error::Error>> {
+pub(crate) fn paging(rig: &Rig) -> Result<(Collection, [Layered; 2]), Box<dyn std::error::Error>> {
     let collection = rig.collection()?;
     let (_, published) = published(&collection)?;
     let layers = two_layers(rig, &collection)?;
