@@ -258,7 +258,7 @@ impl Preparing<'_> {
             front: package.name(),
             weights: package.name(),
             width: formula.width,
-            most_tokens: formula.most_tokens,
+            most_tokens: formula.longest_row(),
             most_rows: model.most_rows(),
             work: match formula.kind {
                 Purpose::Embedding => ModelWork::Embeds,

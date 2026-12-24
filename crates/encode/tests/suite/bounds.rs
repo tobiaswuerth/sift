@@ -5,7 +5,7 @@ use sift_encode::{CROWDED, Encoder, MOST_BATCHES, MOST_PENDING, MOST_SENT, Runni
 use sift_proto::message::Message;
 
 use crate::scripted::{answer, shot};
-use crate::{PATIENCE, Tested, finished, greeting_then, joined, opened, ready, said};
+use crate::{PATIENCE, Talk, Tested, finished, greeting_then, joined, opened, package_at, ready, said};
 
 #[test]
 fn calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent() -> Tested {
@@ -141,6 +141,19 @@ fn a_call_with_less_than_a_millisecond_left_is_still_urgent_and_given_one() -> T
     let asked = worker.submit(vec![vec![1]], Urgency::Within(Duration::from_micros(500)))?;
     assert_eq!(heard.recv_timeout(PATIENCE)?, (true, 1));
     drop(asked);
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_text_longer_than_the_engines_take_is_cut_at_4096_tokens_though_its_recipe_allows_8192() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let package = package_at(&sift_testkit::tiny::packaged_long(folder.path(), 8192)?)?;
+    let (address, server) = greeting_then(ready(&package), Talk::drain)?;
+    let worker = joined(&address, &package)?;
+    let long = "cedar ".repeat(5000);
+    assert_eq!((package.formula().most_tokens, worker.tokens(&long, false)?.len()), (8192, 4096));
     drop(worker);
     finished(server)?;
     Ok(())

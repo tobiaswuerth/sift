@@ -261,7 +261,7 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
     let inner = builder.commit_from_file(graph).map_err(fault)?;
     let formula = package.formula();
     let bounds = Bounds {
-        most: at(formula.most_tokens),
+        most: at(formula.longest_row()),
         fewest: at(fewest_tokens(formula)),
         known: formula.vocabulary,
         rows: at(formula.most_rows()),

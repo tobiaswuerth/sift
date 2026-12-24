@@ -173,7 +173,7 @@ fn ungreeted(address: &str, mistrust: &Mistrust) -> WorkerFault {
 
 fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {
     let formula = package.formula().clone();
-    let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
+    let tokens = Tokens::load(package.tokenizer(), formula.longest_row()).map_err(refused)?;
     let model = calls::greet(&ends, &Greeting { model: package.name(), token, allowance: None })?;
     if let ModelWork::Reads(_) = model.work {
         return Err(refused(ONLY_READER));

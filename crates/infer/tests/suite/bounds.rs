@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sift_proto::message::{Message, Model, Ticket};
+use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
@@ -52,6 +53,20 @@ fn a_row_longer_than_the_model_reads_is_refused_when_it_is_heard() -> Tested {
 }
 
 #[test]
+fn a_row_longer_than_the_engines_take_is_refused_by_the_model_though_its_recipe_allows_more() -> Tested {
+    let folder = tempfile::tempdir()?;
+    sift_testkit::tiny::write(folder.path(), TinyModel::Qwen3)?;
+    crate::recorded::placed(folder.path(), 8192)?;
+    let (package, loaded) = crate::rig::load(folder.path())?;
+    let lying = Model { most_tokens: 8192, ..described(&package) };
+    let long = Message::Encode { call: call(2), rows: vec![vec![1; 4097]] };
+    let heard = answered(&loaded, &lying, io::Cursor::new(encoded(&[hello(), long])?))?;
+    let model_says = "a row holds 4097 tokens, more than the recipe's 4096: cut it to most_tokens";
+    assert_eq!((package.formula().most_tokens, refusal(heard.answers.get(1))), (8192, Some((2, model_says))));
+    Ok(())
+}
+
+#[test]
 fn a_call_of_as_many_and_as_long_rows_as_the_model_states_is_handed_to_the_model() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let described = Model { most_tokens: 8192, ..described(&package) };
@@ -59,5 +74,18 @@ fn a_call_of_as_many_and_as_long_rows_as_the_model_states_is_handed_to_the_model
     let heard = answered(&loaded, &described, io::Cursor::new(encoded(&[hello(), largest])?))?;
     let model_says = "a row holds 8192 tokens, more than the recipe's 64: cut it to most_tokens";
     assert_eq!(refusal(heard.answers.get(1)), Some((2, model_says)));
+    Ok(())
+}
+
+#[test]
+fn the_worker_of_a_model_for_long_rows_says_and_keeps_the_4096_tokens_its_engines_take() -> Tested {
+    let recorded = crate::recorded::made_in(TinyModel::Qwen3, 8192)?;
+    let folder = recorded.output.path().join(recorded.package.name().to_string());
+    let long = Message::Encode { call: call(3), rows: vec![crate::rig::row(&mut Seeded::new(5), 4095)?] };
+    let ran = crate::binary::run(&folder, &[], &[crate::binary::hello(""), long, Message::Bye])?;
+    let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
+    assert_eq!((recorded.package.formula().most_tokens, ready.most_tokens), (8192, 4096));
+    let said = "a row holds 4097 tokens, more than the recipe's 4096: cut it to most_tokens".to_owned();
+    assert_eq!(ran.messages.get(1), Some(&Message::Refused { id: 3, reason: said }));
     Ok(())
 }

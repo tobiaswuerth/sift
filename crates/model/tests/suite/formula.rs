@@ -49,6 +49,16 @@ fn a_ranking_recipe_has_a_width_of_one() -> Tested {
 }
 
 #[test]
+fn a_row_for_embedding_is_no_longer_than_the_engines_take_and_one_for_ranking_as_long_as_its_recipe_says() -> Tested {
+    let embedding = Formula::read(formula().as_bytes())?;
+    let long = Formula { most_tokens: 8192, ..embedding.clone() };
+    let short = Formula { most_tokens: 512, ..embedding };
+    let ranking = Formula { kind: Purpose::Ranking, width: 1, ..long.clone() };
+    assert_eq!((long.longest_row(), short.longest_row(), ranking.longest_row()), (4096, 512, 8192));
+    Ok(())
+}
+
+#[test]
 fn a_recipe_names_the_rows_one_call_holds() -> Tested {
     let embedding = Formula::read(formula().as_bytes())?;
     assert_eq!(embedding.most_rows(), 64);

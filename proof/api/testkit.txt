@@ -324,6 +324,7 @@ crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Wide, ModernBert, Ranker}
 crate::tiny::WIDE const usize
 crate::tiny::id fn id (word : & str) -> Option < u32 >
 crate::tiny::packaged fn packaged (to : & Path , kind : TinyModel) -> Result < PathBuf , Box < dyn Error > >
+crate::tiny::packaged_long fn packaged_long (to : & Path , places : u32) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
