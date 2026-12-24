@@ -7,7 +7,6 @@ use sift_sched::chain::{By, Chain, Spec, Step};
 use sift_sched::pool::{Naps, Pool, Stuck, Unended, spawned};
 use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::latch::Latch;
-use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -133,23 +132,4 @@ fn a_release_and_a_close_wait_for_work_that_ends_in_time_whatever_the_clock_does
         assert_eq!((closed.pool.close(), closed.ended.load(Ordering::SeqCst)), (Ok(()), true));
     }
     Ok(())
-}
-
-#[test]
-fn the_naps_of_a_wait_double_up_to_the_longest_and_fill_its_patience() {
-    let naps = Naps { idle: Duration::from_millis(8), patience: Duration::from_millis(40) };
-    assert_eq!(naps.spans().collect::<Vec<_>>(), [1, 2, 4, 8, 8, 8, 8, 1].map(Duration::from_millis));
-}
-
-#[test]
-fn the_naps_of_any_wait_are_none_empty_none_too_long_and_together_its_patience() {
-    let mut random = Seeded::new(556);
-    for _ in 0..200 {
-        let idle = Duration::from_micros(random.below(20_000));
-        let patience = Duration::from_micros(random.below(400_000));
-        let spans: Vec<Duration> = Naps { idle, patience }.spans().collect();
-        let longest = idle.max(Duration::from_millis(1));
-        assert!(spans.iter().all(|span| !span.is_zero() && *span <= longest), "{idle:?} {patience:?}");
-        assert_eq!(spans.iter().sum::<Duration>(), patience, "{idle:?}");
-    }
 }

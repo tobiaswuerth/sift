@@ -57,13 +57,14 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 - Markdown, text and JSON Lines are read inside the engine; anything else is converted before (O7).
 - Text is read as UTF-8 or UTF-16 by its byte-order mark; bytes that are no text fail the file, never indexed.
 - A record's nested objects become dotted fields and nested lists one value each; a value that still cannot be a
-  field is counted, and the report names the first such field of each file.
+  field is counted, and the report names the first such field of a file, for the first 100 files.
 - A sync's report counts added, changed, removed and unchanged in documents, not files; a record file's records
   count one each. A document is removed when it is found no more, also since its file can no longer be read: the
   documents before a sync and those added are those after it and those removed.
 - A sync runs one chain of stages over the collection: list, diff, read, convert, index, merge, passages, tokenize and
-  encode. Each segment is fed to the meaning stages as it is published, smallest first, so encoding begins with the
-  first published segment while the words are still indexed. Merges run during the sync and never take a segment whose
+  encode. Segments are fed to the meaning stages as they are published, the largest first and only as many as the model
+  reaches soon, so encoding begins with the first published segment while the words are still indexed, and the small
+  ones can be merged before they are encoded. Merges run during the sync and never take a segment whose
   vectors are being attached ([storage.md](storage.md) 2).
 
 ## 4. The model

@@ -1,12 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::{Call, Wait};
 use sift_engine::changes;
-use sift_engine::config::Origin;
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::home::{CONFIG, Home};
 use sift_engine::reply::{Reply, SyncPhase};
@@ -224,7 +225,8 @@ fn a_removed_collection_lets_go_of_its_store_once_its_sync_has_ended() -> Tested
     assert_eq!((running.names()?.len(), running.held()), (0, true));
     gate.open();
     until(|| !running.held());
-    assert_eq!(status(&running.engine)?.held.len(), 1);
+    let held: Vec<String> = status(&running.engine)?.held.into_iter().filter_map(|one| one.fault).collect();
+    assert_eq!((held.len(), held.concat().matches(", or delete the folder ").count()), (1, 1), "{held:?}");
     Ok(())
 }
 
@@ -242,5 +244,97 @@ fn whatever_lies_among_the_stores_is_listed_and_costs_the_status_nothing_else() 
     let held: Vec<&str> = shown.held.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(held, ["desktop.ini", "notes - Copy", "older"]);
     assert!(shown.held.iter().all(|one| one.fault.as_ref().is_some_and(|fault| fault.contains("no collection"))));
+    Ok(())
+}
+
+#[test]
+fn a_running_engine_keeps_what_it_holds_though_its_settings_are_gone_and_a_foreign_file_lies_beside() -> Tested {
+    let running = running(options())?;
+    sync(&running.engine, &[], Wait::Words)?;
+    let settings = running.settings()?;
+    fs::write(running.rig.home.folder.join(".sift.toml.swp"), "an editor's own")?;
+    fs::remove_file(running.rig.home.folder.join(CONFIG))?;
+    let shown = status(&running.engine)?;
+    let lost = shown.config.ok_or("a fault")?;
+    assert_eq!((shown.collections.len(), lost.contains("sift.toml: is missing: "), running.held()), (1, true, true));
+    let opened = Engine::open(running.rig.home.clone(), options(), Arc::new(Unplugged)).err();
+    assert!(opened.is_none_or(|fault| !fault.to_string().contains("it is no sift 4 home")));
+    running.written(&settings)?;
+    assert_eq!((running.names()?, status(&running.engine)?.config), (vec!["notes".to_owned()], None));
+    Ok(())
+}
+
+fn overlapping(fault: &str) -> bool {
+    fault.contains("overlaps sift's own folder")
+}
+
+enum Away {
+    Removed,
+    At(Origin),
+    AroundTheHome,
+}
+
+#[test]
+fn a_collection_that_is_away_while_its_sync_runs_comes_back_to_its_store_and_its_folder_is_not_to_be_deleted() -> Tested
+{
+    let remote = Remote {
+        address: "far.example.org:7000".to_owned(),
+        token: Secret::new("a-token"),
+        collection: "notes".to_owned(),
+        certificate: None,
+    };
+    for (away, advised) in [(Away::Removed, 1), (Away::At(Origin::Remote(remote)), 0), (Away::AroundTheHome, 0)] {
+        let gate = Gate::closed();
+        let mut chosen = options();
+        chosen.starter = gated("sift-sync", Arc::clone(&gate));
+        let running = running(chosen)?;
+        let (around, home) = (matches!(away, Away::AroundTheHome), running.rig.dir.path().to_path_buf());
+        running.engine.call(&syncing(&["notes"], Wait::Nothing))?;
+        running.rig.configure(|config| {
+            config.collections.clear();
+            let origin = match away {
+                Away::Removed => return,
+                Away::At(origin) => origin,
+                Away::AroundTheHome => Origin::Folder(home),
+            };
+            config.collections.insert("notes".to_owned(), origin);
+        })?;
+        let told: Vec<String> = status(&running.engine)?.held.into_iter().filter_map(|one| one.fault).collect();
+        assert_eq!(told.len(), advised, "{told:?}");
+        let refused = listed(&running.engine)?.iter().filter_map(|one| one.fault.as_deref()).any(overlapping);
+        assert_eq!(refused, around, "a folder around the home is refused");
+        assert!(told.iter().all(|fault| !fault.contains("delete the folder")), "{told:?}");
+        running.rig.configure(|config| config.tuning.model_idle = Duration::from_mins(7))?;
+        assert!(running.held(), "the sync still writes the store");
+        running.rig.add("notes", &running.rig.dir.path().join("data").join("notes"))?;
+        let back = listed(&running.engine)?;
+        assert_eq!(back.iter().map(|one| one.fault.clone()).collect::<Vec<_>>(), [None]);
+        gate.open();
+        until(|| listed(&running.engine).is_ok_and(|all| all.iter().all(|one| one.syncing.is_none())));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_collection_whose_folder_holds_sifts_own_home_is_shown_with_the_reason_and_never_read() -> Tested {
+    let running = running(options())?;
+    let around = running.rig.dir.path().to_path_buf();
+    running.rig.add("all", &around)?;
+    let all = listed(&running.engine)?;
+    let fault = all.iter().find(|one| one.name == "all").and_then(|one| one.fault.clone()).ok_or("a reason")?;
+    assert!(fault.contains("overlaps sift's own folder"), "{fault}");
+    let told = sync(&running.engine, &["all"], Wait::Words)?;
+    assert!(told.iter().all(|one| one.fault.is_some() && one.added == 0), "{told:?}");
+    Ok(())
+}
+
+#[test]
+fn a_collection_whose_folder_cannot_be_looked_at_is_served_from_its_store() -> Tested {
+    let running = running(options())?;
+    sync(&running.engine, &[], Wait::Words)?;
+    let moved = running.rig.dir.path().join("a|b");
+    running.rig.configure(|config| drop(config.collections.insert("notes".to_owned(), Origin::Folder(moved))))?;
+    let all = listed(&running.engine)?;
+    assert_eq!(all.iter().map(|one| (one.documents, one.fault.clone())).collect::<Vec<_>>(), [(1, None)]);
     Ok(())
 }

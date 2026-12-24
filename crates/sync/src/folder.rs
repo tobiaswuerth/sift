@@ -29,12 +29,19 @@ impl Folder {
     }
 
     pub fn apart(root: &Path, own: &Path) -> Result<(), Failure> {
-        let (real, owned) = (checked_read(fs::canonicalize(root), root)?, settled(own)?);
-        if real.starts_with(&owned) || owned.starts_with(&real) {
+        checked_read(fs::canonicalize(root), root)?;
+        settled(own)?;
+        if Self::overlaps(root, own) {
             let reason = format!("overlaps sift's own folder {}, whose files a collection cannot index", own.display());
             return Err(Failure::Refused { path: root.to_owned(), reason });
         }
         Ok(())
+    }
+
+    #[must_use]
+    pub fn overlaps(root: &Path, own: &Path) -> bool {
+        let around = |real: &Path, owned: &Path| real.starts_with(owned) || owned.starts_with(real);
+        fs::canonicalize(root).is_ok_and(|real| settled(own).is_ok_and(|owned| around(&real, &owned)))
     }
 
     #[must_use]

@@ -13,14 +13,14 @@ use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Buried, Conversion, Segment, dead_name, lex_name, text_name, vector_name};
 
-use crate::report::Shortfall;
+pub use crate::fold::Fold;
+use crate::fold::room;
 use crate::resting::Resting;
 
 pub(crate) const MERGE_FAN: usize = 8;
 pub(crate) const PRESSURE_FAN: usize = 2;
 const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
-const MARGIN_DIVISOR: u64 = 10;
 pub(crate) const TIER_BITS: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,22 +33,6 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self { rows: FINAL, fan: MERGE_FAN, dead_share: DEAD_SHARE }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Fold {
-    Merge(Vec<u64>),
-    Join { segment: u64, files: Vec<u64> },
-}
-
-impl Fold {
-    #[must_use]
-    pub fn segments(&self) -> &[u64] {
-        match self {
-            Self::Merge(ids) => ids,
-            Self::Join { segment, .. } => std::slice::from_ref(segment),
-        }
     }
 }
 
@@ -111,15 +95,27 @@ pub(crate) fn due_merge(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits:
         .filter(|part| live(part) < limits.rows)
         .filter_map(|part| Some(Open { id: part.opened.id, rows: live(part), class: class(part)? }))
         .collect();
-    let smallest = |wanted: &Open| {
-        let mut alike: Vec<&Open> = open.iter().filter(|other| other.class == wanted.class).collect();
-        alike.sort_by_key(|part| part.rows);
-        (alike.len() >= limits.fan).then(|| alike.into_iter().take(limits.fan).collect::<Vec<&Open>>())
-    };
     let weight = |group: &Vec<&Open>| group.iter().fold(0_u64, |rows, part| rows.saturating_add(u64::from(part.rows)));
-    let cheapest = open.iter().filter_map(smallest).min_by_key(weight)?;
+    let mut classes = classed(&open);
+    classes.retain_mut(|alike| {
+        alike.sort_by_key(|part| part.rows);
+        alike.truncate(limits.fan);
+        alike.len() >= limits.fan
+    });
+    let cheapest = classes.into_iter().min_by_key(weight)?;
     let along = open.iter().filter(|part| rides_along(part, &cheapest)).take(limits.fan);
     Some(Fold::Merge(cheapest.iter().copied().chain(along).map(|part| part.id).collect()))
+}
+
+fn classed(open: &[Open]) -> Vec<Vec<&Open>> {
+    let mut classes: Vec<Vec<&Open>> = Vec::new();
+    for part in open {
+        match classes.iter_mut().find(|alike| alike.first().is_some_and(|first| first.class == part.class)) {
+            Some(alike) => alike.push(part),
+            None => classes.push(vec![part]),
+        }
+    }
+    classes
 }
 
 fn rides_along(part: &Open, group: &[&Open]) -> bool {
@@ -165,46 +161,6 @@ fn kind(part: &Part) -> Option<bool> {
     (covered(&part.vectors) == part.opened.rows.count()).then_some(true)
 }
 
-pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, folds: &[Fold]) -> Result<Option<Shortfall>, Failure> {
-    let needed = folds.iter().map(|fold| needed(snapshot, fold)).fold(0, u64::saturating_add);
-    let free = collection.working().files.free(collection.folder())?;
-    Ok((free <= needed).then_some(Shortfall { free, needed }))
-}
-
-fn needed(snapshot: &Snapshot, fold: &Fold) -> u64 {
-    let Rewritten { files, vectors } = rewritten(snapshot, fold);
-    files.saturating_add(vectors).saturating_add(files / MARGIN_DIVISOR)
-}
-
-#[derive(Default)]
-struct Rewritten {
-    files: u64,
-    vectors: u64,
-}
-
-fn vectors(segment: &Segment, chosen: Option<&[u64]>) -> u64 {
-    let parts = segment.parts.iter().filter(|part| chosen.is_none_or(|files| files.contains(&part.id)));
-    parts.map(|part| part.imprint.length).fold(0_u64, u64::saturating_add)
-}
-
-fn rewritten(snapshot: &Snapshot, fold: &Fold) -> Rewritten {
-    let segments = &snapshot.manifest().segments;
-    match fold {
-        Fold::Merge(ids) => {
-            segments.iter().filter(|segment| ids.contains(&segment.id)).fold(Rewritten::default(), |sum, segment| {
-                let carried = vectors(segment, None);
-                let whole = segment.text.length.saturating_add(segment.lex.length).saturating_add(carried);
-                Rewritten { files: sum.files.saturating_add(whole), vectors: sum.vectors.saturating_add(carried) }
-            })
-        }
-        Fold::Join { segment, files } => {
-            let joined = segments.iter().filter(|held| held.id == *segment).map(|held| vectors(held, Some(files)));
-            let carried = joined.fold(0_u64, u64::saturating_add);
-            Rewritten { files: carried, vectors: carried }
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fate {
     Published,
@@ -225,7 +181,7 @@ pub(crate) fn fate(
     let writing = collection.files().writing();
     let snapshot = collection.snapshot();
     if room(collection, &snapshot, std::slice::from_ref(fold))?.is_some() {
-        return Ok(Fate::Refused);
+        return Ok(Fate::Postponed);
     }
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);
     let (names, fate) = match fold {

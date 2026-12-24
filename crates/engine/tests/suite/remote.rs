@@ -306,7 +306,7 @@ fn a_sync_naming_only_a_local_collection_never_asks_the_remote_to_sync() -> Test
     let far = Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned())));
     let (_rig, engine) = teamed(Arc::clone(&far))?;
     assert!(far.seen().iter().all(|asked| asked.call.name() != "sync"));
-    assert!(engine.config()?.collections.contains_key("team"));
+    assert!(engine.config().collections.contains_key("team"));
     Ok(())
 }
 

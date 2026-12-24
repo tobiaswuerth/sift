@@ -6,8 +6,14 @@ use sift_core::held::{awaited, locked, waited};
 use sift_core::time::{Clock, Moment};
 
 use crate::signal::Signal;
-use crate::stage::{Room, Stages};
+use crate::stage::{Fits, Room, Stages, Unit};
 use crate::tally::Tally;
+
+pub(crate) struct Drawn<T> {
+    pub(crate) units: Vec<Unit<T>>,
+    pub(crate) crowded: bool,
+    pub(crate) started: Moment,
+}
 
 pub(crate) struct Lanes<T> {
     stages: Mutex<Stages<T>>,
@@ -48,6 +54,20 @@ impl<T> Lanes<T> {
         drop(stages);
         self.ready.notify_all();
         self.signal.stir();
+    }
+
+    pub(crate) fn draw(&self, mut stages: MutexGuard<'_, Stages<T>>, place: usize, fits: Fits<'_, T>) -> Drawn<T> {
+        let crowded = stages.full(place);
+        let units = stages.take(place, fits);
+        let started = self.now();
+        stages.settle(started);
+        let eased = crowded && !stages.full(place);
+        drop(stages);
+        if eased {
+            self.ready.notify_all();
+            self.signal.stir();
+        }
+        Drawn { units, crowded, started }
     }
 
     pub(crate) fn wait_dry(&self, most: Duration) -> bool {

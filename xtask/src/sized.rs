@@ -8,12 +8,6 @@ pub const SIZED: &[Allowed] = &[
         reason: "a bitset of one bit per segment row, allocated when the segment is opened and sized by the segment's rows: input size",
     },
     Allowed {
-        place: "crates/engine/src/reply.rs Synced",
-        kind: "dropped_fields",
-        hash: "e34d2c053a02db26ce29f285b828cc1a",
-        reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
-    },
-    Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
         hash: "b9012716336d20c4cf05a487f348abd9",
@@ -174,12 +168,6 @@ pub const SIZED: &[Allowed] = &[
         kind: "ready",
         hash: "d65e4e2faf17d5173c2f533d44415afe",
         reason: "ready documents waiting for one segment batch, held near plan.segment_rows and one document's passages: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/run.rs DroppedFields",
-        kind: "firsts",
-        hash: "90e459c7d5a8f38929b3251629537264",
-        reason: "one entry per source path that dropped a field in one sync, bounded by the source tree: input size",
     },
     Allowed {
         place: "crates/sync/src/addresses.rs Addresses",

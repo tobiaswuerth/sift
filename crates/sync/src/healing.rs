@@ -20,7 +20,11 @@ pub(crate) struct Healing<'a> {
 
 impl Healing<'_> {
     pub(crate) fn complete(&self, after: &Catalog) -> Result<bool, Failure> {
-        for prefix in kept_prefixes(self.run) {
+        let unread = kept_prefixes(self.run);
+        if !unread.is_empty() && after.layers().iter().all(|layer| layer.rows() == 0) {
+            return Ok(false);
+        }
+        for prefix in unread {
             if !self.held_under(&prefix, after)? {
                 return Ok(false);
             }

@@ -322,6 +322,9 @@ pub(crate) fn note_fields(run: &Run, path: &str, line: u64, count: u64, field: O
     if !earlier {
         dropped.firsts.insert(path.to_owned(), FirstDropped { line, field: field.to_owned() });
     }
+    if dropped.firsts.len() > MOST_NAMED {
+        dropped.firsts.pop_last();
+    }
 }
 
 fn current(part: &Part, wanted: Option<&ConverterKind>) -> bool {

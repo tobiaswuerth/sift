@@ -11,7 +11,7 @@ use sift_store::lock::Lock;
 use sift_testkit::kit::VPN;
 
 use crate::mistakes::assert_refused;
-use crate::rig::{Rig, Tested, sync};
+use crate::rig::{Rig, Tested, status, sync};
 use crate::settings::placed;
 
 fn full() -> Result<Config, Fault> {
@@ -262,4 +262,21 @@ fn a_configuration_that_names_a_collection_twice_is_refused_naming_it() -> Teste
         b"[collections.notes]\nfolder = \"a\"\n[collections.notes]\nfolder = \"b\"\n",
         "is not a sift configuration: line 3: duplicate key",
     )])
+}
+
+#[test]
+fn the_call_that_adds_a_held_store_again_quotes_a_folder_that_a_shell_would_read_otherwise() -> Tested {
+    for (name, quoted) in [("plain-notes_1.d", false), ("notes & more", true), ("notes(1)", true)] {
+        let rig = Rig::new()?;
+        let folder = rig.folder(name, &[("a.md", "amber")])?;
+        rig.add("notes", &folder)?;
+        let engine = rig.engine()?;
+        sync(&engine, &["notes"], Wait::Words)?;
+        rig.configure(|config| config.collections.clear())?;
+        let told = status(&engine)?.held.into_iter().find_map(|one| one.fault).ok_or("a held store")?;
+        let folder = folder.display();
+        let call = if quoted { format!("`sift add notes \"{folder}\"`") } else { format!("`sift add notes {folder}`") };
+        assert!(told.contains(&call), "{told}");
+    }
+    Ok(())
 }

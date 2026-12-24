@@ -75,3 +75,18 @@ fn a_file_inside_a_changed_one_that_ends_the_worker_does_not_keep_what_was_read_
     assert_eq!(found(&kit, &["granite", "basalt", "quartz", "marble"])?, [1, 1, 0, 1]);
     Ok(())
 }
+
+#[test]
+fn what_was_left_out_of_a_file_stays_told_while_it_is_unchanged_also_for_a_kind_that_holds_no_others() -> Tested {
+    let (fake, kit) = rig()?;
+    pack(&fake, &kit, vec![outer("granite outer"), refused("a", HALF_WRITTEN), inner("b", "quartz second")]);
+    let first = kit.sync()?;
+    for kinds in 0..2 {
+        let again = kit.sync()?;
+        assert_eq!((again.failures, again.removed, again.unchanged), (1, 0, 2), "{kinds}");
+        assert!(again.failed.iter().all(|told| told.reason.contains(HALF_WRITTEN)), "{:?}", again.failed);
+        fake.supporting("aa", "alpha", 1);
+    }
+    assert_eq!((first.failures, found(&kit, &["granite", "quartz"])?), (1, vec![1, 1]));
+    Ok(())
+}

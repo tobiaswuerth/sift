@@ -47,9 +47,9 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     if run.stopped() {
         return Ok(());
     }
-    let unbroken = run.losses == turn.losses();
-    let mending = round == Round::Final && publishing.before.manifest().lacking && unbroken;
-    if publishing.rows.is_empty() && publishing.sealed.is_empty() && !mending {
+    let mending = run.losses == turn.losses() && mendable(&publishing, round);
+    let unmoved = publishing.rows.is_empty() && publishing.sealed.is_empty();
+    if unmoved && !mending {
         return Ok(());
     }
     let mut manifest = publishing.before.manifest().clone();
@@ -61,22 +61,33 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     let after = publishing.catalogue(&mut manifest)?;
     let healing = Healing { run, io: publishing.io, before: &publishing.before, fresh: &publishing.fresh };
     let healed = mending && healing.complete(&after)?;
-    manifest.lacking = manifest.lacking && !healed;
-    let touched = publishing.touched()?;
-    publishing.bury(&touched, &after, &mut manifest)?;
-    let paging = PageBook { collection: &run.collection, io: publishing.io, before: &publishing.before, after: &after };
-    paging.enter(run.notes.take(&publishing.fresh), &touched, &mut manifest)?;
-    if publishing.before.manifest().lacking {
-        paging.recount(&mut manifest)?;
+    if unmoved && !healed {
+        return Ok(());
     }
-    paging.fold(round, &mut manifest)?;
-    publishing.fold(after, &mut manifest)?;
+    manifest.lacking = manifest.lacking && !healed;
+    enter(&publishing, after, round, &mut manifest)?;
     turn.publish(manifest)?;
     run.unpublished.fetch_sub(sealed, Ordering::SeqCst);
     let mut gained = locked(&run.changes);
     *gained = gained.plus(Changes { passages, ..changes });
     drop(gained);
     run.collection.files().sweep()
+}
+
+fn mendable(publishing: &Publishing<'_>, round: Round) -> bool {
+    round == Round::Final && publishing.before.manifest().lacking
+}
+
+fn enter(publishing: &Publishing<'_>, after: Catalog, round: Round, manifest: &mut Manifest) -> Result<(), Failure> {
+    let (run, before, touched) = (publishing.run, &publishing.before, publishing.touched()?);
+    publishing.bury(&touched, &after, manifest)?;
+    let paging = PageBook { collection: &run.collection, io: publishing.io, before, after: &after };
+    paging.enter(run.notes.take(&publishing.fresh), &touched, manifest)?;
+    if before.manifest().lacking {
+        paging.recount(manifest)?;
+    }
+    paging.fold(round, manifest)?;
+    publishing.fold(after, manifest)
 }
 
 pub(crate) fn publish_pages(collection: &Collection, read: &ReadPages) -> Result<HashSet<ContentHash>, Failure> {

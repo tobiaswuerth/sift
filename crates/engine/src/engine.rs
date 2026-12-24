@@ -87,8 +87,9 @@ impl Engine {
         &self.halt
     }
 
-    pub fn config(&self) -> Result<Config, Fault> {
-        Ok(self.setup()?.config.clone())
+    #[must_use]
+    pub fn config(&self) -> Config {
+        self.setup().config.clone()
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
@@ -121,8 +122,8 @@ impl Engine {
         self.home.clock.now().since(usage.last)
     }
 
-    fn handling(&self) -> Result<Handling<'_>, Fault> {
-        Ok(Handling {
+    fn handling(&self) -> Handling<'_> {
+        Handling {
             home: &self.home,
             deadline: self.options.deadline,
             orders: &self.orders,
@@ -131,17 +132,17 @@ impl Engine {
             halt: &self.halt,
             far: self.far.as_ref(),
             calendar: &self.options.calendar,
-            setup: self.setup()?,
-        })
+            setup: self.setup(),
+        }
     }
 
-    fn setup(&self) -> Result<Arc<Setup>, Fault> {
+    fn setup(&self) -> Arc<Setup> {
         let held = Arc::clone(&locked(&self.orders.live));
-        if !stale(&held, &standing(&self.home)?, self.home.clock.now()) {
-            return Ok(held);
+        if !stale(&held, &reread(&self.home), self.home.clock.now()) {
+            return held;
         }
         let mut current = locked(&self.orders.live);
-        let mut loaded = standing(&self.home)?;
+        let mut loaded = reread(&self.home);
         if stale(&current, &loaded, self.home.clock.now()) {
             if loaded.fault.is_some() {
                 loaded.config.clone_from(&current.config);
@@ -149,8 +150,13 @@ impl Engine {
             let helpers = self.orders.pool.spare();
             *current = Arc::new(Setup::build(&self.home, &outfit(&self.options, &helpers), loaded, Some(&current)));
         }
-        Ok(Arc::clone(&current))
+        Arc::clone(&current)
     }
+}
+
+fn reread(home: &Home) -> Standing {
+    let unread = |fault: Fault| Standing { config: Config::default(), fault: Some(fault.to_string()) };
+    standing(home).unwrap_or_else(unread)
 }
 
 fn stale(setup: &Setup, loaded: &Standing, now: Moment) -> bool {
@@ -200,12 +206,12 @@ pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply,
 
 fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
     match call {
-        Call::Search(searched) => engine.handling()?.search(searched, reach).map(Reply::Answer),
-        Call::Read(reading) => engine.handling()?.read(reading, reach).map(Reply::Documents),
-        Call::Collections => engine.handling()?.collections(reach).map(Reply::Collections),
-        Call::Sync(syncing) => engine.handling()?.sync(syncing, reach).map(Reply::Synced),
-        Call::Load(patience) => engine.handling()?.load(*patience).map(Reply::Loaded),
-        Call::Status => engine.handling()?.status().map(|status| Reply::Status(Box::new(status))),
+        Call::Search(searched) => engine.handling().search(searched, reach).map(Reply::Answer),
+        Call::Read(reading) => engine.handling().read(reading, reach).map(Reply::Documents),
+        Call::Collections => engine.handling().collections(reach).map(Reply::Collections),
+        Call::Sync(syncing) => engine.handling().sync(syncing, reach).map(Reply::Synced),
+        Call::Load(patience) => engine.handling().load(*patience).map(Reply::Loaded),
+        Call::Status => engine.handling().status().map(|status| Reply::Status(Box::new(status))),
         Call::Stop => {
             engine.readings.stop(Duration::ZERO);
             engine.halt.ask();

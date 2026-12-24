@@ -58,7 +58,7 @@ proved and builds it anew in the model worker on TensorRT.
 | Place in the document | The next sync converts the file again and puts what was read at its page, marked as read by a model: headings, tables and formulas as such. The text the file holds stays as it is and in its order; a block that says the same stands once. On a page of which a fifth of the letters is no writing, or whose text lies hidden under a picture, a whole reading takes the place of all but the outline's headings; until then, or where the reading failed, that text stays | Built |
 | When | Once no page of the document waits, a long one also at 32 pages read and then whenever their number has doubled: it is found in part before it is whole and is written less than three times over. The engine asks for that sync itself when the reading ends or has lasted five minutes. Whether a document is due is a comparison of two counts in its row, so a killed sync is made up for by the next. A passage that did not change is not encoded again | Built |
 | A reading that went round in circles | Of a tail that repeats to the end, at least four times over and beyond 4,096 letters or 100 lines, one copy is kept, whole lines of it; twenty equal rows of a table stay [2609.23592] | Built |
-| Bound | Of what a model read of one file, 32 MiB of text stand in the document; the pages beyond are named with the advice to split the file | Built |
+| Bound | Of what a model read of one file, 32 MiB of text stand in the document; the pages beyond are counted in the report, with the advice to split the file | Built |
 
 What goes wrong with a page costs that page alone, and the page says why:
 

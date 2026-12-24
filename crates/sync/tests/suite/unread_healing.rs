@@ -3,12 +3,13 @@ use std::time::Duration;
 use sift_convert::ConvertFault;
 use sift_core::num::wide;
 use sift_index::collection::forsaken;
+use sift_proto::readout::{Body, Readout};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_store::manifest::{pages_name, text_name};
+use sift_store::manifest::{name, pages_name, text_name};
 use sift_sync::Plan;
 use sift_sync::report::Report;
-use sift_testkit::converter::{pass, stop_on, turn_after};
+use sift_testkit::converter::{nest, pass, stop_on, turn_after};
 use sift_testkit::kit::Kit;
 
 use crate::lossless::lines;
@@ -146,6 +147,47 @@ fn a_document_whose_pages_were_lost_and_that_cannot_be_read_leaves_the_mark_for_
         let waits = again.collection.snapshot().manifest().totals.waiting.pages;
         assert_eq!((lacking(&again), waits), (false, wide(waiting.len())));
         assert_pages_add_up(&again, "healed")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_lost_document_inside_a_file_that_cannot_be_read_just_now_leaves_the_mark_until_it_can() -> Tested {
+    let (fake, kit) = rig()?;
+    let parts = |first| vec![outer("granite outer"), first, inner("two.md", "slate second")];
+    pack(&fake, &kit, parts(inner("one.md", "basalt first")));
+    row_a_segment(&kit)?;
+    lose(&kit, "pack.aa#one.md")?;
+    let unread = Readout { body: Body::Unread("cannot be read just now".to_owned()), ..inner("one.md", "") };
+    nest(&fake, "pack.aa", parts(unread));
+    row_a_segment(&kit)?;
+    assert_eq!((lacking(&kit), kit.found("slate")?.len(), kit.found("basalt")?.len()), (true, 1, 0));
+    nest(&fake, "pack.aa", parts(inner("one.md", "basalt first")));
+    row_a_segment(&kit)?;
+    assert_eq!((lacking(&kit), kit.found("slate")?.len(), kit.found("basalt")?.len()), (false, 1, 1));
+    Ok(())
+}
+
+#[test]
+fn a_store_that_lost_its_manifest_loses_nothing_to_a_sync_that_could_read_nothing() -> Tested {
+    for (unread, ended) in [(&[""][..], false), (&["notes/old.txt", "new.txt"], true)] {
+        let kit = Kit::new()?;
+        kit.tree.put("notes/old.txt", "an old granite note");
+        kit.tree.put("new.txt", "a new basalt note");
+        row_a_segment(&kit)?;
+        let manifest = kit.collection.folder().join(name(kit.collection.snapshot().manifest().number));
+        kit.files.faults.damage(&manifest, 30);
+        let again = reopened(&kit, &kit.files)?;
+        assert_eq!((lacking(&again), again.collection.snapshot().parts().len()), (true, 0));
+        let files = kit.files.faults.paths();
+        again.tree.refuse(unread);
+        assert_eq!((row_a_segment(&again).is_ok(), lacking(&again)), (ended, true));
+        assert_eq!(kit.files.faults.paths(), files);
+        drop(again);
+        kit.files.faults.damage(&manifest, 30);
+        let whole = reopened(&kit, &kit.files)?;
+        assert_eq!((lacking(&whole), whole.found("granite")?.len(), whole.found("basalt")?.len()), (false, 1, 1));
+        kit.tree.refuse(&[]);
     }
     Ok(())
 }

@@ -28,7 +28,7 @@ const PROVIDER: &str = "onnxruntime_providers_nv_tensorrt_rtx.dll";
 #[cfg(unix)]
 const PROVIDER: &str = "libonnxruntime_providers_nv_tensorrt_rtx.so";
 
-fn set(route: ModelRoute) -> Result<Rig, Box<dyn std::error::Error>> {
+pub(crate) fn set(route: ModelRoute) -> Result<Rig, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("a.md", "amber cedar"), ("b.md", "delta ember")])?;
     rig.add("notes", &folder)?;
