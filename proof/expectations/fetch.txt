@@ -229,7 +229,7 @@ f8af24d955c96403fba1320252ce71be tests/suite/serving.rs::dripped
 a5ffc0b481b2ff16822a7627a8a8d45e tests/suite/staging.rs::Seeded::asked_from
 c3f0e191a170c48c8560282d8ca82528 tests/suite/staging.rs::Seeded::target_asks
 831394c7d324ff56628a4fd276a976f5 tests/suite/staging.rs::Seeded::write_bytewise
-d5a3920dee27f48eddc8943fb13cb1f6 tests/suite/staging.rs::Seeded::write_part
+0456c8b7e52c44853efd483b167d4e91 tests/suite/staging.rs::Seeded::write_part
 6d4ad1f176ae0079f26449110f41cf0b tests/suite/staging.rs::a_part_left_beyond_a_gap_is_never_joined_to_the_bytes_of_a_later_call
 9402e59f647c86c876083cdb0fba5646 tests/suite/staging.rs::a_part_left_beyond_a_gap_is_removed_and_never_joined
 bbacef73e61260ff22b0e17d0cda034a tests/suite/staging.rs::a_staged_file_of_another_length_is_fetched_anew

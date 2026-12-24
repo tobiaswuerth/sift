@@ -25,7 +25,7 @@ use crate::home::{PLAIN, abode, home_folder, home_ready, housed, invoked};
 use crate::named::Offering;
 use crate::outcome::{Outcome, finish};
 use crate::settle::{DEADLINE, change, serve, settings, tokens};
-use crate::setup::{Abode, Console, Dwelling, Surroundings, setup};
+use crate::setup::{Abode, Console, Dwelling, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
 use crate::stop::stop;
 
@@ -76,8 +76,8 @@ fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outc
     let screen = screen(&stderr);
     let (mut lines, mut nowhere) = (std::io::stdout(), std::io::sink());
     let told: &mut dyn Write = if attended && lines.is_terminal() { &mut nowhere } else { &mut lines };
-    let mut console =
-        Console { input: &mut stdin.lock(), said: &mut std::io::stderr(), told, attended, screen, invoked };
+    let (input, said, watched_every) = (&mut stdin.lock(), &mut std::io::stderr(), WATCHED_EVERY);
+    let mut console = Console { input, said, told, attended, screen, invoked, watched_every };
     console.open()?;
     let dwelling = Dwelling::sought(&mut console, &housed, abode, flags)?;
     home_ready(&dwelling.folder)?;

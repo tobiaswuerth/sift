@@ -1,9 +1,9 @@
 {"step":"home","folder":"USUAL","state":"kept"}
-{"step":"libraries","route":"cpu","bytes":11,"disk":11,"state":"brought"}
-{"step":"libraries","route":"tensorrt","bytes":51,"disk":51,"state":"brought"}
+{"step":"libraries","route":"cpu","bytes":11,"disk":11,"state":"brought","elapsed_ms":0}
+{"step":"libraries","route":"tensorrt","bytes":51,"disk":51,"state":"brought","elapsed_ms":0}
 {"step":"route","route":"tensorrt","state":"set"}
-{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"state":"brought"}
+{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"state":"brought","elapsed_ms":0}
 {"step":"model","package":"tiny-offered","state":"set"}
 {"step":"ranker","package":null,"state":"kept"}
-{"step":"start","package":"tiny-offered","device":"cpu","state":"done"}
+{"step":"start","package":"tiny-offered","device":"cpu","state":"done","elapsed_ms":0}
 {"step":"ready","ready":true,"missing":[],"next":"sift add NAME FOLDER"}

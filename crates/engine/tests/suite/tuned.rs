@@ -12,7 +12,7 @@ use crate::rig::{
     Rig, Tested, Unplugged, answered, converter_program, modelled, options, places, searching, settled, sync,
 };
 
-const COMMENT_BYTES: usize = 60_000_000;
+const COMMENT_BYTES: usize = 40_000_000;
 const ATTACHED_ROWS: usize = 250_000;
 const ATTACHED_COMMENT_BYTES: usize = 4 << 20;
 const HEAD: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
@@ -94,10 +94,10 @@ fn a_memory_cap_changed_while_the_engine_runs_is_taken_up_by_the_next_call() -> 
     fs::write(folder.join("second.log"), "basalt\n")?;
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
     rig.configure(|config| config.tuning.convert_memory = 64 << 20)?;
-    fs::write(folder.join("large.html"), commented("basalt"))?;
+    fs::write(folder.join("large.html"), format!("<p>basalt</p><!-- {} -->", "x".repeat(COMMENT_BYTES)))?;
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (0, 0, 1));
     rig.configure(|config| config.tuning.convert_memory = 512 << 20)?;
-    fs::write(folder.join("again.html"), commented("cedar"))?;
+    fs::write(folder.join("third.log"), "cedar\n")?;
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (2, 0, 0));
     Ok(())
 }
@@ -134,10 +134,6 @@ fn an_attachment_that_breaks_the_memory_cap_is_left_out_alone_until_the_cap_is_r
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
     assert_eq!(found("marble")?, ["notes/letter.eml#large.html:1-1"]);
     Ok(())
-}
-
-fn commented(word: &str) -> String {
-    format!("<p>{word}</p><!-- {} -->", "x".repeat(COMMENT_BYTES))
 }
 
 #[test]

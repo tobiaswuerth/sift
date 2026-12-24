@@ -1,5 +1,5 @@
-use std::io::{self, Write};
-use std::net::TcpStream;
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -247,8 +247,7 @@ fn a_closed_host_stops_answering_and_the_home_can_be_opened_again() -> Tested {
     drop(hosted.host);
     drop(hosted.engine);
     assert_eq!(rig.engine().map(|_| ()), Ok(()));
-    let reached = TcpStream::connect(&address).map(|_| ()).map_err(|error| error.kind());
-    assert_eq!(reached, Err(io::ErrorKind::ConnectionRefused));
+    assert_eq!(TcpListener::bind(&address)?.local_addr()?.to_string(), address);
     Ok(())
 }
 

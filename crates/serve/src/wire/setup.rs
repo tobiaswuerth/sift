@@ -28,6 +28,8 @@ pub enum SetupStep<'a> {
         disk: u64,
         state: SetupState,
         #[serde(skip_serializing_if = "Option::is_none")]
+        elapsed_ms: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },
     Route {
@@ -42,6 +44,8 @@ pub enum SetupStep<'a> {
         page: &'a str,
         bytes: u64,
         state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        elapsed_ms: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },
@@ -62,6 +66,8 @@ pub enum SetupStep<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         device: Option<&'a str>,
         state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        elapsed_ms: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },

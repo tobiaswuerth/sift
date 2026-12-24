@@ -353,10 +353,10 @@ e91b2839e050d5ef5fc0ca735a33eed2 tests/suite/staged.rs::names
 c1b3dde62d507939402d3cac24813199 tests/suite/staged.rs::packing_a_model_again_keeps_its_package_and_the_engine_built_for_it
 e68674ce5808be6fb88923d784a46186 tests/suite/staged.rs::packing_over_a_damaged_package_makes_it_whole_and_keeps_the_engine_built_for_it
 01bb1aec9c6d66984f4dcd81a8963a77 tests/suite/staged.rs::what_a_killed_run_left_is_cleared_by_the_next
-51bddef45e069c89b4adcda3bb8620e8 tests/suite/tether.rs::Watched::now
+ed7e88b85f00454428afe6be33c26ddd tests/suite/tether.rs::Watched::now
 1a6c637ab4571e8ae211f28cbdd7464d tests/suite/tether.rs::Watched::rest
 bc054df41a2a1f801e0056ac7f34e48c tests/suite/tether.rs::Watched::slept
-a2159b44533218d57b0897f9d3ac1b4b tests/suite/tether.rs::Watched::turned
+111bbf70af641b1eee5517bf17bbe44a tests/suite/tether.rs::Watched::turned
 774458cdec368a99148b42cd4404d3db tests/suite/tether.rs::a_load_has_the_engines_ten_minutes_and_a_call_one_second_once_the_caller_is_gone
 5d9bb5e8d815f46b02841fc2987f4e4e tests/suite/tether.rs::a_machine_that_sleeps_while_the_model_loads_does_not_end_the_load
 6bdf3b68d388145fcd7b1596b4ad5196 tests/suite/tether.rs::assert_cut

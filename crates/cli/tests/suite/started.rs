@@ -23,7 +23,7 @@ fn a_model_that_was_set_is_started_once_and_its_step_says_what_it_runs_on() -> T
     let scene = Scene::begin()?;
     let seen = scene.run(&defaults(), None);
     assert_eq!((seen.ready, seen.loads), (Ok(true), vec![Duration::from_mins(10)]));
-    let told = json!({"step": "start", "package": OFFERED_NAME, "device": "cpu", "state": "done"});
+    let told = json!({"step": "start", "package": OFFERED_NAME, "device": "cpu", "state": "done", "elapsed_ms": 0});
     assert_eq!(at_step(&seen.told, "start")?, told);
     Ok(())
 }
@@ -46,11 +46,12 @@ fn a_model_that_does_not_start_leaves_sift_unready_and_its_step_says_why() -> Te
         ),
         (|_| Ok(Reply::Stopping), "the engine answered a load with Stopping"),
     ];
+    let first = Scene::begin()?;
     for (loading, why) in failing {
-        let scene = Scene { loading, ..Scene::begin()? };
+        let scene = Scene { loading, ..first.elsewhere()? };
         let seen = scene.run(&defaults(), None);
         assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(false), scene.whole()), "{why}");
-        let told = json!({"step": "start", "package": OFFERED_NAME, "state": "failed", "why": why});
+        let told = json!({"step": "start", "package": OFFERED_NAME, "state": "failed", "elapsed_ms": 0, "why": why});
         assert_eq!((at_step(&seen.told, "start")?, last(&seen.told)?), (told, ended()));
     }
     Ok(())

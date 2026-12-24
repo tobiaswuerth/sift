@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sift_engine::fault::Fault;
 use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
-use crate::named::Deliveries;
+use crate::named::{Deliveries, Delivery};
 use crate::setup::console::Console;
 use crate::setup::surroundings::Gait;
 
@@ -26,6 +27,7 @@ pub(crate) struct Slowed {
 pub(crate) struct Hauled {
     pub(crate) state: SetupState,
     pub(crate) folder: Option<PathBuf>,
+    pub(crate) took: Option<Duration>,
     pub(crate) why: Option<String>,
 }
 
@@ -69,16 +71,20 @@ impl Conclusion {
     }
 
     pub(crate) fn hauled(&mut self, name: &str, haul: &mut Deliveries) -> Hauled {
-        let (state, folder, why) = match haul.remove(name) {
-            Some(Ok(folder)) => return Hauled { state: SetupState::Brought, folder: Some(folder), why: None },
-            Some(Err(unfetched)) => (SetupState::Failed, None, Some(unfetched.to_string())),
+        let hauled = match haul.remove(name) {
+            Some(Delivery { placed: Ok(folder), took }) => {
+                return Hauled { state: SetupState::Brought, folder: Some(folder), took, why: None };
+            }
+            Some(Delivery { placed: Err(unfetched), took }) => {
+                Hauled { state: SetupState::Failed, folder: None, took, why: Some(unfetched.to_string()) }
+            }
             None => {
                 self.planned = true;
-                (SetupState::Wanted, None, None)
+                Hauled { state: SetupState::Wanted, folder: None, took: None, why: None }
             }
         };
         self.lacking.push(name.to_owned());
-        Hauled { state, folder, why }
+        hauled
     }
 
     pub(crate) fn conclude(&self, console: &mut Console<'_>, settled: &SetupSummary<'_>) -> Result<bool, Fault> {

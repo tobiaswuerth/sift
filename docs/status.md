@@ -10,14 +10,14 @@ owner · 🖥 needs the GPU
 
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
-| 🟡 | 1 Tests and gate | 50 | 8 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 1 Tests and gate | 51 | 7 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
 | 🟡 | 2 Runtime | 42 | 10 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 50 live segments and 3.1 GiB with the model beside; one repeat on an idle GPU owed |
 | 🟡 | 5 A search that scales | 12 | 3 | The search targets of [storage.md](storage.md) | Median 93 ms, p95 137 ms on 12.4 million passages; the vector step 28 ms against 15, accepted for now; scaling at four sizes owed |
 | 🟡 | 6 Documents | 30 | 8 | Office files cited by page; scans at a measured rate | Word, Excel, PowerPoint, PDF text, mail, archives, notes, pictures as pages; reading by a model is cut into issues and its candidates are measured; no model chosen |
 | ❌ | 7 Reference knowledge base |  |  | 135 million passages built and measured | Last of all, by the owner's word; scaling is measured at four sizes first |
-| 🟡 | 8 Hardening | 41 | 3 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; ten crates reviewed before their mutation run and their findings mended or in work; four areas read whole twice before their mutation run; the remote worker's link is plain TCP, TLS there is decided |
+| 🟡 | 8 Hardening | 41 | 3 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; ten crates reviewed before their mutation run and their findings mended or in work; four areas read whole twice before their mutation run; the remote worker's link speaks TLS 1.3 too |
 
 ## Bars
 
@@ -49,7 +49,6 @@ owner · 🖥 needs the GPU
 | [#465](../../../issues/465) | 🚧 | The gate's turns, advisories and bans: what their review found | 20 findings; 2 fixed |
 | [#466](../../../issues/466) | 🚧 | Allowlist hashes, layout and notices: what their review found | 17 findings |
 | [#505](../../../issues/505) | 🚧 | A program built alone gets other features of its crates than the tests |  |
-| [#583](../../../issues/583) | 🚧 | The guard refuses a sub-agent's writes outside the repository and its scratch folder |  |
 
 ### 2 Runtime
 
@@ -58,12 +57,12 @@ owner · 🖥 needs the GPU
 | [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked |
 | [#197](../../../issues/197) | 🚧 | The whole gate passes | owed by every function changed since its proof |
 | [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there | waits for ONNX Runtime's release with its correction, merged there on 2026-11-17 |
-| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | link is plain TCP; decided: TLS there, with no plain option; holds the cap of callers of #477 |
+| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | the link speaks TLS 1.3 and nothing else, and a worker turns callers away past its cap; owed: a run on the GPU over a network address against a local worker, a run between two machines; the setup's third choice waits for the owner |
 | [#404](../../../issues/404) | 🐞 | A model worker ends when its engine is gone | a stuck worker ends by itself; one run with a real GPU runtime owed |
-| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a hung run is ended; holds the rest of both audits of the numbers (#475) |
+| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a hung run is ended, a listening worker holds a cap of callers; four findings are left, one of them a call that hangs in a real GPU runtime |
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
-| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | under way: the setting names the route that runs, no automatic value; holds the rest of #500 |
+| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command is whole and ran on the GPU, 85 seconds from an empty home to ready; each step says its milliseconds; owed: the third choice, a worker on another machine, and which file name of the CUDA runtime Linux asks for |
 | [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 15.4 GB for the embedding model today | the 15.4 GB come from the largest shape, not the model; holds the first load (#278); four shapes to measure |
 
 ### 3 Ranking and 4 A build that finishes
@@ -98,7 +97,7 @@ owner · 🖥 needs the GPU
 | Issue | | What | Where it stands |
 |---|---|---|---|
 | [#488](../../../issues/488) | 🐞 | The door of another home's engine is taken for this home's own, and a silent one is never replaced | three reproduced findings of an independent review added: a crowded door is taken for a stale one |
-| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | holds #481; a test above half of its limit fails the bar; the fall to a third is owed |
+| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | holds #481; a test above half of its limit fails the bar; the tests of the command line, engine, doors, encode and infer are shortened; those of the index, the search, the sync and the store are owed, then the fall to a third |
 | [#599](../../../issues/599) | 🧪 | Whole crates read before their mutation run: what must be mended first | search, infer, index and the flow through a sync read twice: 23 major; the archives' holes are mended, two crates are with mending agents, the rest with the lanes |
 
 ### Without a milestone

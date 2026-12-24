@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf, absolute};
+use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline, Moment};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
@@ -9,7 +10,7 @@ use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::fetch::present;
 use sift_fetch::libraries::{RouteLibraries, sweep};
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, ShelvedLoad, shelved};
-use sift_fetch::progress::Onlooker;
+use sift_fetch::progress::{Arrived, Headway, Onlooker};
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
 use sift_model::libraries::{Libraries, ModelRoute, folder};
@@ -21,7 +22,12 @@ use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 
-pub type Deliveries = BTreeMap<String, Result<PathBuf, Unfetched>>;
+pub type Deliveries = BTreeMap<String, Delivery>;
+
+pub struct Delivery {
+    pub placed: Result<PathBuf, Unfetched>,
+    pub took: Option<Duration>,
+}
 
 const NO_FOLDER: &str = "and no folder of that name is here";
 
@@ -82,6 +88,22 @@ impl<'a> Packages<'a> {
     }
 }
 
+struct Stopwatch<'a> {
+    clock: &'a dyn Clock,
+    began: Moment,
+    took: BTreeMap<String, Duration>,
+    onlooker: &'a mut dyn Onlooker,
+}
+
+impl Onlooker for Stopwatch<'_> {
+    fn tell(&mut self, step: &Arrived<'_>) {
+        if step.headway != Headway::Arriving {
+            self.took.insert(step.load.to_owned(), self.clock.now().since(self.began));
+        }
+        self.onlooker.tell(step);
+    }
+}
+
 pub fn hauled(
     home: &Home,
     libraries: &[RouteLibraries<'_>],
@@ -103,8 +125,14 @@ pub fn hauled(
         checking: CHECK_PATIENCE,
         at_once: FILES_AT_ONCE,
     };
+    let (clock, onlooker) = (bringing.clock, &mut *offering.onlooker);
+    let mut watch = Stopwatch { clock, began: clock.now(), took: BTreeMap::new(), onlooker };
+    let placed = shelved(&bringing, &shelvings, &mut watch);
     let labels = shelvings.iter().map(|shelving| shelving.load.label().to_owned());
-    labels.zip(shelved(&bringing, &shelvings, offering.onlooker)).collect()
+    labels
+        .zip(placed)
+        .map(|(label, placed)| (label.clone(), Delivery { placed, took: watch.took.remove(&label) }))
+        .collect()
 }
 
 pub(crate) fn tidy(home: &Home, route: ModelRoute, brought: &Path, tables: &[Libraries]) -> Result<(), Unfetched> {

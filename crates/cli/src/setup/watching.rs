@@ -7,7 +7,7 @@ use sift_sched::pool::alongside;
 
 use crate::setup::console::{Console, unwritten};
 
-const WATCHED_EVERY: Duration = Duration::from_millis(200);
+pub const WATCHED_EVERY: Duration = Duration::from_millis(200);
 const CLEARED: &str = "\r\u{1b}[K";
 
 fn passed(so_far: Duration, usual: Option<Duration>) -> String {
@@ -30,9 +30,9 @@ pub(crate) fn watched<T>(
     }
     let began = clock.now();
     let (acting, ended) = sync_channel::<()>(0);
-    let said = &mut *console.said;
+    let (said, every) = (&mut *console.said, console.watched_every);
     let look = move || {
-        while ended.recv_timeout(WATCHED_EVERY) == Err(RecvTimeoutError::Timeout) {
+        while ended.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
             write!(said, "{CLEARED}  {}", passed(clock.now().since(began), usual))?;
             said.flush()?;
         }

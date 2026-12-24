@@ -176,7 +176,7 @@ fn a_replacement_that_does_not_fit_is_told_once_by_the_serving_engine() -> Teste
     let kit = sandbox()?;
     let laid = laid(&kit, "door", &papers(1))?;
     json(&opened(&kit.home, ANY_PORT, &laid)?)?;
-    let served = command(Some(&kit.home), &["serve", "--idle", "2"]);
+    let served = command(Some(&kit.home), &["serve", "--idle", "1"]);
     let serving = { served }.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
     crate::rig::waited(|| kit.home.join("door.json").is_file());
     fs::write(&laid.key, papers(2).key)?;

@@ -2,18 +2,19 @@ use std::io::{self, Cursor, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::json;
 use sift_cli::arguments::{Hardware, SetupArguments};
 use sift_cli::setup::Console;
 use sift_core::held::locked;
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_fetch::screen::Screen;
-use sift_testkit::clock::Ticking;
+use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::latch::Latch;
 
-use crate::rig::Tested;
+use crate::rig::{Tested, at};
 use crate::routes::{SMALL, with};
-use crate::scene::{NO_GPU, Scene, defaults, on};
+use crate::scene::{BRIEF, NO_GPU, Scene, at_step, defaults, on};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(3);
@@ -54,7 +55,8 @@ fn paced(scene: Scene) -> Scene {
 fn watched(scene: &Scene, flags: &SetupArguments, awaited: &'static str) -> String {
     let watcher = Watcher { awaited, seen: Latch::default(), text: Mutex::default() };
     let (input, said, told) = (&mut Cursor::new("\n"), &mut Eye(&watcher), &mut Vec::new());
-    let console = Console { input, said, told, attended: true, screen: Screen::Drawn, invoked: "sift" };
+    let console =
+        Console { input, said, told, attended: true, screen: Screen::Drawn, invoked: "sift", watched_every: BRIEF };
     let mut unseen = false;
     let ready = scene.led(console, flags, &mut |call: &Call| {
         unseen |= watcher.seen.closed_after(PATIENCE);
@@ -87,6 +89,33 @@ fn on_the_processor_the_time_that_passed_is_shown_without_a_guess() -> Tested {
     Ok(())
 }
 
+#[test]
+fn a_step_that_was_done_says_how_many_milliseconds_it_took_and_one_that_was_not_says_nothing() -> Tested {
+    let (mut scene, clock) = (Scene::begin()?, Arc::new(Still::default()));
+    scene.counter.home.clock = Arc::<Still>::clone(&clock);
+    for brought in [json!(0), json!(null)] {
+        let (input, said, told) = (&mut Cursor::new(""), &mut Vec::new(), &mut Vec::new());
+        let console = Console {
+            input,
+            said,
+            told,
+            attended: false,
+            screen: Screen::Lines,
+            invoked: "sift",
+            watched_every: BRIEF,
+        };
+        let ready = scene.led(console, &defaults(), &mut |call: &Call| {
+            clock.advance(Duration::from_millis(2500));
+            scene.asked(call)
+        });
+        let lines = String::from_utf8_lossy(told);
+        assert_eq!((ready, at(&at_step(&lines, "libraries")?, "/elapsed_ms")), (Ok(true), brought), "{lines}");
+        assert_eq!(at(&at_step(&lines, "start")?, "/elapsed_ms"), json!(2500), "{lines}");
+        assert_eq!(at(&at_step(&lines, "route")?, "/elapsed_ms"), json!(null), "{lines}");
+    }
+    Ok(())
+}
+
 struct Blot;
 
 impl Write for Blot {
@@ -103,7 +132,8 @@ impl Write for Blot {
 fn a_wait_that_cannot_be_shown_ends_the_setup_with_the_reason() -> Tested {
     let scene = Scene::begin()?;
     let (input, said, told) = (&mut Cursor::new("\n"), &mut Blot, &mut Vec::new());
-    let console = Console { input, said, told, attended: true, screen: Screen::Drawn, invoked: "sift" };
+    let console =
+        Console { input, said, told, attended: true, screen: Screen::Drawn, invoked: "sift", watched_every: BRIEF };
     let ended = scene.led(console, &on(Hardware::Cpu), &mut |call: &Call| scene.asked(call));
     let why = "what setup has to say could not be written";
     assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{ended:?}");
@@ -113,7 +143,15 @@ fn a_wait_that_cannot_be_shown_ends_the_setup_with_the_reason() -> Tested {
 fn coloured(flags: &SetupArguments) -> Result<String, Box<dyn std::error::Error>> {
     let scene = Scene::begin()?;
     let (mut said, input, told) = (Vec::new(), &mut Cursor::new("\n"), &mut Vec::new());
-    let console = Console { input, said: &mut said, told, attended: true, screen: Screen::Coloured, invoked: "sift" };
+    let console = Console {
+        input,
+        said: &mut said,
+        told,
+        attended: true,
+        screen: Screen::Coloured,
+        invoked: "sift",
+        watched_every: BRIEF,
+    };
     assert_eq!(scene.led(console, flags, &mut |call: &Call| scene.asked(call)), Ok(true));
     Ok(String::from_utf8(said)?)
 }

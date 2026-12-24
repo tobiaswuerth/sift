@@ -24,6 +24,7 @@ use crate::setup::questions::device;
 use crate::setup::steps::Walk;
 use crate::setup::surroundings::Gait;
 pub use crate::setup::surroundings::{Asking, Surroundings};
+pub use crate::setup::watching::WATCHED_EVERY;
 
 const ON_THE_GPU: &str = "The GPU runs the models";
 const ON_THE_PROCESSOR: &str = "The processor runs the models";
