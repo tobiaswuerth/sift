@@ -10,7 +10,7 @@ pub(crate) fn conversion(kind: &ConverterKind) -> Conversion {
 }
 
 pub(crate) const fn passes(fault: &ConvertFault) -> bool {
-    matches!(fault, ConvertFault::Unreachable(_) | ConvertFault::Untaken(_))
+    matches!(fault, ConvertFault::Unreachable(_) | ConvertFault::Untaken(_) | ConvertFault::Changed(_))
 }
 
 pub(crate) fn trial(target: &FetchKind, faults: &[ConvertFault]) -> Option<Trial> {

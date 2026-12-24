@@ -27,7 +27,7 @@ ebf721be0d4f8e7581e258a355f11d96 src/converter.rs::ConverterFake::convert
 f921ab443ad8f8e1b9d592c68bfa8034 src/converter.rs::ConverterFake::entered
 51a0f678f267f65100ec03b91444c8cd src/converter.rs::ConverterFake::hold
 7ab88b02d74c83fd58d8f8eedfc6d1b8 src/converter.rs::ConverterFake::kind
-27a2a42559305c320eacf245f9260a42 src/converter.rs::ConverterFake::new
+60755f4dc34233e1dc6671c41dd1f3d2 src/converter.rs::ConverterFake::new
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 65a1992f47944611fbee9629b6791820 src/converter.rs::ConverterFake::supporting
 7b386b2eddd634925a73c2fcac376af5 src/converter.rs::FilingConverter::allotment
@@ -38,7 +38,7 @@ c744a74fb151c891279253e70089b8d1 src/converter.rs::FilingConverter::new
 3ae3422be507265f797167ce75b4b531 src/converter.rs::allot
 8dbbc69a5b8ce5cc648428d001fa1116 src/converter.rs::change
 40191419862eb7d1a1f427618371e999 src/converter.rs::fault_of
-74a65908a7f8aa2fdebe62626c8a2fd6 src/converter.rs::gone_through
+b26ecd1e29a59bf62287b75badb32dd1 src/converter.rs::gone_through
 cc4699abd97bae230d036ae6087b21e6 src/converter.rs::is_off
 a160396fa0edd9782fa2512d1043b51a src/converter.rs::kind_of
 094e41cb4619376bc36994c73000f89b src/converter.rs::nest
@@ -50,6 +50,8 @@ e95a30052f1bee9082a30702c2f419a5 src/converter.rs::read_whole
 a69dd9462a187483dabf919ab5e07721 src/converter.rs::script
 ec2457026ce4a32e69900b671ea57922 src/converter.rs::spoken
 1a605c9efc99f38a093a28d0dc298fa2 src/converter.rs::stop_on
+65d548b1b4491818c6b03362f28809d3 src/converter.rs::tell
+c4b462ccc1f0f917841b5528e1a7764d src/converter.rs::tell_last
 c63f66879880bbccaa3c7d108b8287c3 src/converter.rs::turn_after
 1b13aa197b9400e10ce08a0bdd3c2654 src/depot.rs::Depot::ask
 d468c79e25850d6b76b6fa8b88d3c7ff src/depot.rs::Depot::asked

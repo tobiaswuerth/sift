@@ -33,7 +33,7 @@ pub(crate) fn turned(
             ConvertFault::Ended(_) | ConvertFault::Late(_) | ConvertFault::Unreachable(_) => {
                 tries = tries.saturating_sub(1);
             }
-            ConvertFault::Refused(_) | ConvertFault::Inside { .. } => tries = 0,
+            ConvertFault::Refused(_) | ConvertFault::Changed(_) | ConvertFault::Inside { .. } => tries = 0,
         }
         if tries == 0 || overtaken == 0 {
             return Err(fault);

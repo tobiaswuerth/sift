@@ -16,6 +16,7 @@ pub enum ConvertFault {
     Refused(String),
     Late(Duration),
     Untaken(String),
+    Changed(String),
     Inside { path: String, others: usize, fault: Box<Self> },
 }
 
@@ -38,9 +39,11 @@ impl ConvertFault {
 impl fmt::Display for ConvertFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreachable(reason) | Self::Ended(reason) | Self::Refused(reason) | Self::Untaken(reason) => {
-                shown.write_str(reason)
-            }
+            Self::Unreachable(reason)
+            | Self::Ended(reason)
+            | Self::Refused(reason)
+            | Self::Untaken(reason)
+            | Self::Changed(reason) => shown.write_str(reason),
             Self::Late(waited) => {
                 write!(shown, "the convert worker did not answer within {}: it is ended", spanned(*waited))
             }

@@ -81,6 +81,7 @@ struct FakeState {
     scripted: BTreeMap<String, Vec<Readout>>,
     stops: BTreeMap<String, ConvertFault>,
     turn: Option<usize>,
+    tells_last: bool,
 }
 
 pub struct ConverterFake {
@@ -149,14 +150,26 @@ pub fn turn_after(fake: &ConverterFake, files: usize) {
     locked(&fake.kept).turn = Some(files);
 }
 
+pub fn tell_last(fake: &ConverterFake) {
+    locked(&fake.kept).tells_last = true;
+}
+
 fn gone_through(kept: &FakeState, name: &str, unfolding: &mut Unfolding) -> Option<Result<TurnEnd, ConvertFault>> {
     if let Some(fault) = kept.stops.get(name) {
         return Some(Err(fault.clone()));
     }
     let mut readouts = kept.scripted.get(name)?.iter();
     let whole = InnerPlace::default();
-    let own = readouts.next().filter(|_| !whole.encloses(&unfolding.terms().after)).cloned();
-    Some(own.map_or(Ok(()), |own| unfolding.hold(whole, own)).and_then(|()| read_inside(kept, readouts, unfolding)))
+    let own = readouts.next().filter(|_| kept.tells_last || !whole.encloses(&unfolding.terms().after)).cloned();
+    if !kept.tells_last {
+        return Some(tell(unfolding, own).and_then(|()| read_inside(kept, readouts, unfolding)));
+    }
+    let end = read_inside(kept, readouts, unfolding);
+    Some(if end == Ok(TurnEnd::Read) { tell(unfolding, own).and(end) } else { end })
+}
+
+fn tell(unfolding: &mut Unfolding, own: Option<Readout>) -> Result<(), ConvertFault> {
+    own.map_or(Ok(()), |told| unfolding.hold(InnerPlace::default(), told))
 }
 
 fn read_inside<'a>(
@@ -214,6 +227,7 @@ impl ConverterFake {
             scripted: BTreeMap::new(),
             stops: BTreeMap::new(),
             turn: None,
+            tells_last: false,
         };
         Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
     }

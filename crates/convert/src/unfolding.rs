@@ -120,8 +120,7 @@ impl Unfolding {
 
     #[must_use]
     pub fn own(self) -> Option<Readout> {
-        let begun = self.told.saturating_add(self.waiting) > 0;
-        self.own.or_else(|| begun.then(|| Readout::of(Vec::new())))
+        self.own
     }
 }
 

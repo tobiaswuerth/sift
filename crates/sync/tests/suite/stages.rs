@@ -353,11 +353,12 @@ fn a_catalog_folded_down_to_nothing_leaves_an_empty_store() -> Tested {
 }
 
 #[test]
-fn a_file_whose_path_became_failed_is_not_counted_as_removed() -> Tested {
+fn a_file_that_can_no_longer_be_read_is_counted_as_failed_and_its_document_as_removed() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("huge.txt", "a small note");
     assert_eq!(kit.sync()?.added, 1);
     let report = sync(&kit.pool, &kit.collection, Arc::new(Huge), plan(3, Duration::from_secs(60)))?;
-    assert_eq!((report.failures, report.removed), (1, 0));
+    assert_eq!((report.failures, report.removed), (1, 1));
+    assert_eq!(kit.collection.snapshot().manifest().documents, 0);
     Ok(())
 }
