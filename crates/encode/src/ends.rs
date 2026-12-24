@@ -1,11 +1,11 @@
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
 use std::process::{Child, ExitStatus};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked, nap};
 use sift_sched::pool::Spawn;
+use sift_tls::duplex::TlsLink;
 
 use crate::fault::WorkerFault;
 use crate::link::{Link, SILENT, WorkerPatience};
@@ -54,7 +54,7 @@ pub(crate) struct Ends {
     pub(crate) link: Arc<Link>,
     writer: Arc<WriterDone>,
     child: WorkerProcess,
-    socket: Option<Arc<TcpStream>>,
+    remote: Option<TlsLink>,
 }
 
 pub struct Wires {
@@ -65,30 +65,7 @@ pub struct Wires {
 #[derive(Default)]
 pub(crate) struct Behind {
     pub(crate) child: Option<Box<dyn Attended>>,
-    pub(crate) socket: Option<Arc<TcpStream>>,
-}
-
-pub(crate) struct LinkStream {
-    pub(crate) stream: Arc<TcpStream>,
-}
-
-impl Read for LinkStream {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut stream = self.stream.as_ref();
-        stream.read(buf)
-    }
-}
-
-impl Write for LinkStream {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let mut stream = self.stream.as_ref();
-        stream.write(buf)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        let mut stream = self.stream.as_ref();
-        stream.flush()
-    }
+    pub(crate) remote: Option<TlsLink>,
 }
 
 impl Ends {
@@ -99,11 +76,11 @@ impl Ends {
         spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
         let Wires { mut to, mut from } = wires;
-        let Behind { child, socket } = behind;
+        let Behind { child, remote } = behind;
         let link = Arc::new(Link::new(patience));
         let ended = Arc::new(WriterDone::default());
         let ends =
-            Self { link: Arc::clone(&link), writer: Arc::clone(&ended), child: Arc::new(Mutex::new(child)), socket };
+            Self { link: Arc::clone(&link), writer: Arc::clone(&ended), child: Arc::new(Mutex::new(child)), remote };
         let writing = Arc::clone(&link);
         let finished = Arc::clone(&ended);
         let runs = move || {
@@ -135,7 +112,7 @@ impl Ends {
 
     pub(crate) fn cut(&self) {
         kill(&self.child);
-        self.socket.iter().for_each(|socket| socket.shutdown(Shutdown::Both).unwrap_or_default());
+        self.remote.iter().for_each(TlsLink::cut);
     }
 
     fn part(&self) {
@@ -152,7 +129,7 @@ impl Drop for Ends {
         if self.link.broken().is_some() {
             return self.cut();
         }
-        if locked(&self.child).is_some() || self.socket.is_none() {
+        if locked(&self.child).is_some() || self.remote.is_none() {
             self.link.close();
             self.writer.await_end(LEAVING);
         }

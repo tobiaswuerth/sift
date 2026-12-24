@@ -160,7 +160,10 @@ fn a_sync_tries_a_model_that_failed_at_once_and_its_fault_says_when_sift_tries_b
 fn unsetting_the_model_ends_a_round_that_waits_for_it_and_says_why() -> Tested {
     let Waiting { _rig: rig, engine, silent, .. } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
-    rig.configure(|config| (config.model, config.worker) = (ModelChoice::Open, None))?;
+    rig.configure(|config| {
+        config.model = ModelChoice::Open;
+        (config.worker, config.worker_certificate) = (None, None);
+    })?;
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(UNSET)));
     assert_eq!(status(&engine)?.model, ModelStatus::Unset);

@@ -280,6 +280,17 @@ crate::tree::Tree::refuse fn refuse (& self , paths : & [& str])
 crate::tree::Tree::remove fn remove (& self , path : & str)
 crate::tree::Tree::stall fn stall (& self , each : Duration)
 crate::tree::Tree::touch fn touch (& self , path : & str)
+crate::vouched mod
+crate::vouched::PaperFiles struct
+crate::vouched::PaperFiles.certificate field PathBuf
+crate::vouched::PaperFiles.key field PathBuf
+crate::vouched::hang_up_on fn hang_up_on (listener : TcpListener , callers : usize)
+crate::vouched::joined fn joined (address : & str) -> io :: Result < TlsLink >
+crate::vouched::papers_in fn papers_in (folder : & Path) -> io :: Result < PaperFiles >
+crate::vouched::presented fn presented () -> io :: Result < Presented >
+crate::vouched::received fn received (stream : TcpStream) -> io :: Result < TlsLink >
+crate::vouched::trusted fn trusted () -> io :: Result < Trusted >
+crate::vouched::worker_papers fn worker_papers () -> Papers
 crate::wire mod
 crate::wire::Canned struct
 crate::wire::Canned::marked fn marked (mark : & str , reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >

@@ -1,6 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, absolute};
 
 use sift_core::time::Deadline;
+use sift_engine::certificate::{PemFile, vouching};
 use sift_engine::changes;
 use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
@@ -12,12 +13,18 @@ use sift_model::offered::Provided;
 use sift_model::package::{Package, Trust};
 use sift_serve::wire::printed::Notice;
 
+use crate::arguments::Elsewhere;
 use crate::named::{Packages, Parcel, Whereabouts};
 
 pub struct Chosen {
     pub kind: Purpose,
     pub package: Option<PathBuf>,
-    pub worker: Option<String>,
+    pub elsewhere: Elsewhere,
+}
+
+struct RemoteRun {
+    worker: WorkerAt,
+    certificate: Option<PathBuf>,
 }
 
 pub(crate) struct Fitting {
@@ -48,16 +55,26 @@ fn found(packages: &Packages<'_>, written: &Path, kind: Purpose) -> Result<Fitti
     }
 }
 
+fn remote(home: &Home, elsewhere: Elsewhere) -> Result<Option<RemoteRun>, Fault> {
+    let Elsewhere { worker: Some(written), certificate } = elsewhere else { return Ok(None) };
+    let worker = WorkerAt::parse(&written)?;
+    let certificate = certificate.map(absolute).transpose().map_err(Fault::refused)?;
+    if let Some(file) = &certificate {
+        vouching(home, &PemFile { role: "`--certificate`", file })?;
+    }
+    Ok(Some(RemoteRun { worker, certificate }))
+}
+
 pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<String, Fault> {
-    let Chosen { kind, package, worker } = chosen;
-    let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
+    let Chosen { kind, package, elsewhere } = chosen;
+    let remote = remote(home, elsewhere)?;
     home.read()?;
     let packages = Packages { home, entries, trust: Trust::Name };
     let fitting = package.map(|written| found(&packages, &written, kind)).transpose()?;
     changes::change(home, |config| {
         Ok(match kind {
-            Purpose::Embedding => modelled(config, fitting, worker),
-            Purpose::Ranking => ranked(config, fitting, worker),
+            Purpose::Embedding => modelled(config, fitting, remote),
+            Purpose::Ranking => ranked(config, fitting, remote),
         })
     })
 }
@@ -97,24 +114,26 @@ pub(crate) fn exchange(home: &Home, kind: Purpose, fitting: Option<Fitting>) -> 
     })
 }
 
-fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
+fn modelled(config: &mut Config, fitting: Option<Fitting>, remote: Option<RemoteRun>) -> String {
     let Some(Fitting { folder, width }) = fitting else {
         config.model = ModelChoice::Without;
-        config.worker = None;
+        (config.worker, config.worker_certificate) = (None, None);
         return Notice::new().with("model", None).shown();
     };
     let (shown, width) = (folder.to_string_lossy().into_owned(), width.to_string());
+    let (worker, certificate) = remote.map(|run| (run.worker, run.certificate)).unzip();
     let address = worker.as_ref().map(|worker| worker.address.clone());
     config.model = ModelChoice::Package(folder);
-    config.worker = worker;
+    (config.worker, config.worker_certificate) = (worker, certificate.flatten());
     Notice::new().with("model", Some(&shown)).with("width", Some(&width)).with("worker", address.as_deref()).shown()
 }
 
-fn ranked(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
-    let worker = worker.filter(|_| fitting.is_some());
+fn ranked(config: &mut Config, fitting: Option<Fitting>, remote: Option<RemoteRun>) -> String {
+    let set = remote.filter(|_| fitting.is_some());
+    let (worker, certificate) = set.map(|run| (run.worker, run.certificate)).unzip();
     let named = fitting.as_ref().map(|fitting| fitting.folder.to_string_lossy().into_owned());
     let address = worker.as_ref().map(|worker| worker.address.clone());
     config.ranker = fitting.map_or(ModelChoice::Without, |fitting| ModelChoice::Package(fitting.folder));
-    config.ranker_worker = worker;
+    (config.ranker_worker, config.ranker_certificate) = (worker, certificate.flatten());
     Notice::new().with("ranker", named.as_deref()).with("worker", address.as_deref()).shown()
 }

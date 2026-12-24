@@ -1,5 +1,4 @@
 use std::io::{self, Cursor, Read, Write};
-use std::net::{Shutdown, TcpStream};
 use std::sync::{Mutex, mpsc};
 
 use sift_core::held::locked;
@@ -7,6 +6,7 @@ use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
 use sift_proto::message::Message;
 use sift_proto::stream::send;
+use sift_testkit::vouched;
 use sift_testkit::worker::Serving;
 
 use crate::written::Cut;
@@ -63,15 +63,15 @@ fn a_worker_that_ended_before_the_greeting_reached_it_is_quoted_with_the_reason_
 fn a_send_that_fails_because_the_worker_closed_its_end_says_that_the_worker_ended() -> Tested {
     let (_folder, package) = opened(None)?;
     let served = Serving::start(package.name(), TOKEN, "m")?;
-    let stream = TcpStream::connect(&served.address)?;
-    let control = stream.try_clone()?;
-    let reading = stream.try_clone()?;
+    let stream = vouched::joined(&served.address)?;
+    let control = stream.clone();
+    let reading = stream.clone();
     let to = Box::new(Cut::after_greeting(stream, io::ErrorKind::BrokenPipe, "the pipe is being closed")?);
     let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
     assert_eq!(message, ENDED);
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(ENDED));
-    control.shutdown(Shutdown::Both)?;
+    control.cut();
     drop(worker);
     Ok(())
 }

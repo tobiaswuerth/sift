@@ -26,6 +26,7 @@ use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::programs::{CONVERT_WORKER, MODEL_WORKER};
 use sift_testkit::tiny::{TinyModel, packaged};
+use sift_testkit::vouched::papers_in;
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -93,10 +94,10 @@ impl Rig {
             let _hash = self.model()?;
         }
         let folder = locked(&self.built).clone().ok_or("a model package was built first")?;
-        let worker = WorkerAt::parse(written)?;
+        let (worker, certificate) = (WorkerAt::parse(written)?, papers_in(self.dir.path())?.certificate);
         self.configure(|config| {
             config.model = ModelChoice::Package(folder);
-            config.worker = Some(worker);
+            (config.worker, config.worker_certificate) = (Some(worker), Some(certificate));
         })
     }
 

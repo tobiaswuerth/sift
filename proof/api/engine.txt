@@ -54,8 +54,7 @@ crate::certificate::PemPair::presented fn presented (& self , drawn : & PemBytes
 crate::certificate::PemPair::read fn read (& self , home : & Home) -> Result < PemBytes , Fault >
 crate::certificate::PemPair::renew fn renew (& self , presented : & Presented , drawn : & PemBytes) -> Result < () , Fault >
 crate::certificate::WARNED_DAYS const u64
-crate::certificate::pem fn pem (home : & Home , named : & PemFile < '_ >) -> Result < Vec < u8 > , Fault >
-crate::certificate::unfit fn unfit (role : & str , mistrust : & Mistrust) -> Fault
+crate::certificate::vouching fn vouching (home : & Home , named : & PemFile < '_ >) -> Result < Trusted , Fault >
 crate::changes mod
 crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::config mod
@@ -67,11 +66,13 @@ crate::config::Config.key field Option < PathBuf >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field ModelChoice
 crate::config::Config.ranker field ModelChoice
+crate::config::Config.ranker_certificate field Option < PathBuf >
 crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.tuning field Tuning
 crate::config::Config.worker field Option < WorkerAt >
+crate::config::Config.worker_certificate field Option < PathBuf >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
 crate::config::ModelChoice enum {# [default] Open, Without, Package (PathBuf)}
 crate::config::ModelChoice::package const fn package (& self) -> Option < & PathBuf >
@@ -287,6 +288,7 @@ crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
 crate::settings mod
 crate::settings::table mod
+crate::settings::table::FolderSlot type = fn (& mut Config) -> & mut Option < PathBuf >
 crate::settings::table::InForce struct
 crate::settings::table::InForce.about field & 'static str
 crate::settings::table::InForce.default field bool
@@ -299,13 +301,14 @@ crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (R
 crate::settings::table::Read type = fn (& Config) -> Option < Stated >
 crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
-crate::settings::table::TextSlot enum {Folder (fn (& mut Config) -> & mut Option < PathBuf >), Package (fn (& mut Config) -> & mut ModelChoice), Worker (fn (& mut Config) -> & mut Option < WorkerAt >), Route, Address}
+crate::settings::table::TextSlot enum {Folder (FolderSlot), Package (fn (& mut Config) -> & mut ModelChoice), Worker (WorkerSlot), Route, Address}
 crate::settings::table::Tunable struct
 crate::settings::table::Tunable.about field & 'static str
 crate::settings::table::Tunable.key field & 'static str
 crate::settings::table::Tunable.put field Put
 crate::settings::table::Tunable.stated field Read
 crate::settings::table::Tunable.table field & 'static str
+crate::settings::table::WorkerSlot type = fn (& mut Config) -> & mut Option < WorkerAt >
 crate::settings::table::listed fn listed (config : & Config) -> Vec < InForce >
 crate::starter mod
 crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >

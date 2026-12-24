@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::{MFA, VPN};
+use sift_testkit::vouched::hang_up_on;
 
 use crate::fakes::Scripted;
 use crate::rig::{Rig, Tested, answered, listed, options, read, searching, settled, status, sync};
@@ -248,7 +250,9 @@ fn a_model_that_has_encoded_nothing_yet_says_to_sync_when_a_search_wants_meaning
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
-    rig.serve("tok@127.0.0.1:1")?;
+    let silent = TcpListener::bind("127.0.0.1:0")?;
+    rig.serve(&format!("tok@{}", silent.local_addr()?))?;
+    hang_up_on(silent, usize::MAX);
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Meaning)?;
     settled(&engine);

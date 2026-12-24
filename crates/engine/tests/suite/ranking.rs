@@ -10,6 +10,7 @@ use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::tiny::{TinyModel, packaged};
+use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
@@ -32,9 +33,10 @@ pub(crate) fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::Cont
 
 pub(crate) fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
     let worker = WorkerAt { token: Secret::new("tok"), address: served.address.clone() };
+    let certificate = papers_in(rig.dir.path())?.certificate;
     rig.configure(|config| {
         config.ranker = ModelChoice::Package(folder.to_path_buf());
-        config.ranker_worker = Some(worker);
+        (config.ranker_worker, config.ranker_certificate) = (Some(worker), Some(certificate));
     })
 }
 

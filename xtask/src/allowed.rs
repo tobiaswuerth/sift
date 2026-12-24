@@ -103,9 +103,9 @@ pub const ALLOWED: &[Allowed] = &[
                  write leaves is swept when the store is opened",
     },
     Allowed {
-        place: "crates/infer/src/serve.rs listen",
+        place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "20a715588e4594faede1a172fdd17ab6",
+        hash: "6832fc5ea2ba45999fcf61b49db3ff32",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
 ];

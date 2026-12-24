@@ -18,7 +18,11 @@ pub(crate) fn assert_refused(cases: &[(&[u8], &str)]) -> Tested {
 fn a_section_or_a_key_that_is_no_setting_is_refused() -> Tested {
     assert_refused(&[
         (b"[colour]\nred = 1\n", "`colour` is no section of the settings: `sift config` lists the settings"),
-        (b"[model]\ncolour = 1\n", "`model.colour` is no setting: `model` holds package, worker, idle_minutes"),
+        (
+            b"[model]\ncolour = 1\n",
+            "`model.colour` is no setting: `model` holds package, worker, worker_certificate, \
+             idle_minutes",
+        ),
         (
             b"[reading]\ncolour = 1\n",
             "`reading.colour` is no setting: `reading` holds pdf, word, powerpoint, excel, web, mail, archives, \
@@ -155,5 +159,19 @@ fn text_that_is_no_toml_or_no_utf8_is_refused_naming_the_place() -> Tested {
         (b"[model]\nidle_minutes = 1\nidle_minutes = 2\n", "is not a sift configuration: line 3: duplicate key"),
         (b"[model]\n\n[model]\n", "is not a sift configuration: line 3: duplicate key"),
         (b"[model]\n\xff", "is not text in UTF-8: invalid utf-8 sequence of 1 bytes from index 8"),
+    ])
+}
+
+#[test]
+fn a_certificate_that_vouches_for_no_worker_is_refused() -> Tested {
+    let alone = |table: &str| {
+        format!(
+            "`{table}.worker_certificate` stands without `{table}.worker`: it vouches for that worker, and there is none"
+        )
+    };
+    assert_refused(&[
+        (b"[model]\nworker_certificate = \"worker.pem\"\n", &alone("model")),
+        (b"[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
+        (b"[model]\nworker = \"t@h:1\"\n[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
     ])
 }

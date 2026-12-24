@@ -1,19 +1,17 @@
-use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_tls::expiry::{Validity, expiry};
 use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::Mistrust;
+use sift_tls::pem::pem;
+use sift_tls::trust::Trusted;
 
 use crate::config::Config;
 use crate::fault::Fault;
 use crate::home::Home;
 use crate::reply::{CertificateState, CertificateStatus};
 
-const MOST_PEM: u64 = 1 << 20;
-const PEM_PATIENCE: Duration = Duration::from_secs(5);
 const CERTIFICATE: &str = "`door.certificate`";
 const KEY: &str = "`door.key`";
 pub const WARNED_DAYS: u64 = 7;
@@ -24,20 +22,17 @@ pub struct PemFile<'a> {
     pub file: &'a Path,
 }
 
-#[must_use]
-pub fn unfit(role: &str, mistrust: &Mistrust) -> Fault {
+fn unfit(role: &str, mistrust: &Mistrust) -> Fault {
     Fault::Refused(format!("{role}: {mistrust}"))
 }
 
-pub fn pem(home: &Home, named: &PemFile<'_>) -> Result<Vec<u8>, Fault> {
-    let unread =
-        |cause: &dyn Display| Fault::Refused(format!("{}: {cause}: give a PEM file that sift may read", named.role));
-    let length = home.files.length(named.file).map_err(|failure| unread(&failure))?;
-    if length > MOST_PEM {
-        return Err(unread(&format!("{} holds more than {} MiB", named.file.display(), MOST_PEM >> 20)));
-    }
-    let deadline = Deadline::within(home.clock.as_ref(), PEM_PATIENCE);
-    home.files.read(named.file, 0, length, deadline).map_err(|failure| unread(&failure))
+fn read(home: &Home, named: &PemFile<'_>) -> Result<Vec<u8>, Fault> {
+    pem(home.files.as_ref(), home.clock.as_ref(), named.file).map_err(|mistrust| unfit(named.role, &mistrust))
+}
+
+pub fn vouching(home: &Home, named: &PemFile<'_>) -> Result<Trusted, Fault> {
+    let bytes = read(home, named)?;
+    Trusted::read(&bytes, named.file).map_err(|mistrust| unfit(named.role, &mistrust))
 }
 
 pub struct PemPair {
@@ -58,8 +53,8 @@ impl PemPair {
     }
 
     pub fn read(&self, home: &Home) -> Result<PemBytes, Fault> {
-        let certificate = pem(home, &PemFile { role: CERTIFICATE, file: &self.certificate })?;
-        let key = pem(home, &PemFile { role: KEY, file: &self.key })?;
+        let certificate = read(home, &PemFile { role: CERTIFICATE, file: &self.certificate })?;
+        let key = read(home, &PemFile { role: KEY, file: &self.key })?;
         Ok(PemBytes { certificate, key })
     }
 

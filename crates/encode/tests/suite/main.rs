@@ -3,6 +3,7 @@ mod apart;
 mod bounds;
 mod depth;
 mod hangup;
+mod ungreeted;
 mod link;
 mod roles;
 mod scripted;
@@ -15,7 +16,7 @@ mod pages;
 mod paired_pages;
 
 use std::io;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -32,6 +33,8 @@ use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 use sift_testkit::tiny::{TinyModel, id, packaged_with};
+use sift_testkit::vouched;
+use sift_tls::duplex::TlsLink;
 use tempfile::TempDir;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -43,7 +46,7 @@ pub(crate) const RIG_DEADLINE: Duration = Duration::from_secs(8);
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 
 pub(crate) struct Talk {
-    pub(crate) stream: TcpStream,
+    pub(crate) stream: TlsLink,
     seen: Vec<Message>,
 }
 
@@ -126,8 +129,9 @@ pub(crate) fn remote(script: impl FnOnce(Talk) -> Seen + Send + 'static) -> Resu
     let handle = std::thread::spawn(move || {
         let _releasing = Releasing { done: finishing };
         let (stream, _) = listener.accept().map_err(|error| error.to_string())?;
-        stream.set_read_timeout(Some(RIG_DEADLINE)).map_err(|error| error.to_string())?;
-        script(Talk { stream, seen: Vec::new() })
+        let link = vouched::received(stream).map_err(|error| error.to_string())?;
+        link.settle(Some(RIG_DEADLINE), None).map_err(|error| error.to_string())?;
+        script(Talk { stream: link, seen: Vec::new() })
     });
     Ok((address, Remote { handle, done }))
 }
@@ -155,7 +159,8 @@ pub(crate) fn finished(server: Remote) -> Result<Vec<Message>, Box<dyn std::erro
 }
 
 pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String> {
-    RemoteWorker::new(address, TOKEN).joined(package, &patient()).map_err(|fault| fault.to_string())
+    let trusted = vouched::trusted().map_err(|error| error.to_string())?;
+    RemoteWorker::new(address, TOKEN).joined(package, &trusted, &patient()).map_err(|fault| fault.to_string())
 }
 
 pub(crate) fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {

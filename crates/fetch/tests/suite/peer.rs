@@ -11,7 +11,7 @@ use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
 use sift_testkit::secure::secure_host;
 use sift_testkit::seeded::Seeded;
-use sift_tls::mistrust::{Blemish, Mistrust};
+use sift_tls::mistrust::{Blemish, Lapse, Mistrust};
 
 use crate::hostile::judged;
 use crate::support::{Meddled, Tried, address_of, stocked};
@@ -63,7 +63,7 @@ fn outdated() -> Tried<Doubted> {
         stream.shutdown(Shutdown::Write).unwrap_or_default();
         io::copy(&mut stream, &mut io::sink()).unwrap_or_default();
     })?;
-    Ok(Doubted { server, client: client(&papers_for(LOCAL, 1))?, mistrust: Mistrust::Outdated })
+    Ok(Doubted { server, client: client(&papers_for(LOCAL, 1))?, mistrust: Mistrust::Lapsed(Lapse::Outdated) })
 }
 
 fn doubted() -> Tried<Vec<Doubted>> {

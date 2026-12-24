@@ -184,7 +184,7 @@ d14aacbc10d66f31f5ff49215c1e33cf tests/suite/peer.rs::a_location_of_any_length_i
 66815fc36b40c39aaf3463b30b36031f tests/suite/peer.rs::headed
 819a177bbecbeb313f57cdff76351213 tests/suite/peer.rs::honest
 302269b34e2d58731f841c77c1475615 tests/suite/peer.rs::hostile_answers_on_the_wire_are_cut_off_or_refused
-beadda856d3f1cbbcf1a35d6e1340211 tests/suite/peer.rs::outdated
+5abf2b681c5d087be73d737b207f816c tests/suite/peer.rs::outdated
 b68f7e7a0badf50d1257e97aebc025e4 tests/suite/peer.rs::picked
 b93580e7b226dc4798d9519b6250bff5 tests/suite/peer.rs::refusal_over
 a4c575cdadd6f1d793fc9165fa8e5186 tests/suite/peer.rs::resumed_from
@@ -292,7 +292,7 @@ d9f6a1953c5823f5e0ef32553a9ddb5c tests/suite/telling.rs::what_an_earlier_fetch_l
 fcbda7c6c8472a0c3c89e8932aebdb99 tests/suite/wire.rs::a_body_that_never_ends_is_a_timed_out_read
 97818fe5455811cfd35d42c58da43533 tests/suite/wire.rs::a_certificate_that_is_not_trusted_is_told
 906246498fdcccf5a4ef96b69ad968c4 tests/suite/wire.rs::a_file_inside_an_archive_is_asked_for_by_its_own_bytes_alone
-49bfb84c0cedc077214ebf1c4a3fd324 tests/suite/wire.rs::a_host_that_does_not_speak_tls_is_told
+d587e941a0b2204f7bb3e0c883d3b005 tests/suite/wire.rs::a_host_that_does_not_speak_tls_is_told
 c471753ac1ec852a356a5ac88254bd2f tests/suite/wire.rs::a_name_is_tried_at_each_of_its_addresses
 bf4741290e61e44232ca74145cccf7d6 tests/suite/wire.rs::a_packed_answer_is_told_as_encoded_with_its_coding_cleaned_and_an_identity_one_is_read
 99fc1afa3d375c4e01b32543a9dff8a8 tests/suite/wire.rs::a_port_that_nobody_listens_on_is_not_reached

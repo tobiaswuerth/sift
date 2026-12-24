@@ -1,28 +1,31 @@
-use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{self, BufWriter, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::time::Clock;
+use sift_infer::listening::{CallerPatience, MOST_CALLERS, ModelDoor, ModelReception, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::{answering, listen};
-use sift_model::package::Package;
-use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
+use sift_proto::message::{Message, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_testkit::clock::until;
+use sift_testkit::clock::{Counting, Still, Ticking, until};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
-
-use crate::rig::{WIDTH, apart, model, row, work_of};
+use sift_testkit::vouched::{joined, presented, received};
 
 use crate::Tested;
+use crate::rig::{WIDTH, apart, model, row};
+use crate::serve::{TOKEN, described, hello};
+use crate::tether::{A_MINUTE, CUT, ENDING};
 
-const TOKEN: &str = "s3cret";
+const BRIEF: Duration = Duration::from_millis(50);
+const ALERT: [u8; 7] = [21, 3, 3, 0, 2, 2, 50];
 
 #[derive(Clone, Default)]
-struct Shared(Arc<Mutex<Vec<u8>>>);
+struct Told(Arc<Mutex<Vec<u8>>>);
 
-impl Write for Shared {
+impl Write for Told {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         locked(&self.0).extend_from_slice(buf);
         Ok(buf.len())
@@ -33,214 +36,264 @@ impl Write for Shared {
     }
 }
 
-impl Shared {
+impl Told {
+    fn log(&self) -> WorkerLog {
+        Arc::new(Mutex::new(Box::new(self.clone())))
+    }
+
     fn text(&self) -> String {
         String::from_utf8_lossy(&locked(&self.0)).into_owned()
     }
-}
 
-fn described(package: &Package) -> Model {
-    let formula = package.formula();
-    Model {
-        front: package.name(),
-        weights: package.name(),
-        width: formula.width,
-        most_tokens: formula.most_tokens,
-        most_rows: formula.most_rows(),
-        work: work_of(formula.kind),
-        device: "cpu".to_owned(),
-        timing: Timing::default(),
+    fn dropped(&self) -> usize {
+        self.text().matches("sift-model: a caller was dropped: ").count()
     }
 }
 
-fn connect(address: &str) -> Result<TcpStream, io::Error> {
-    let stream = TcpStream::connect(address)?;
-    stream.set_read_timeout(Some(Duration::from_secs(20)))?;
-    Ok(stream)
+struct Listening {
+    address: String,
+    told: Told,
+    model: Loaded,
+    serving: std::thread::JoinHandle<()>,
 }
 
-fn converse(address: &str, token: &str, rows: &[Vec<u32>]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
-    let mut stream = connect(address)?;
-    send(&mut stream, &Message::Hello { version: VERSION, token: token.to_owned(), allowance: None })?;
-    let call = Ticket { id: 3, urgent: false, budget_ms: 0 };
-    send(&mut stream, &Message::Encode { call, rows: rows.to_vec() })?;
-    send(&mut stream, &Message::Bye)?;
+fn receiving(patience: CallerPatience) -> Result<ModelReception, Box<dyn std::error::Error>> {
+    let (_folder, package, model) = model(TinyModel::Qwen3)?;
+    let (described, token, clock) = (described(&package), TOKEN.to_owned(), Arc::new(Still::default()));
+    Ok(ModelReception { model, described, token, presented: presented()?, clock, patience })
+}
+
+fn listening(callers: usize, patience: CallerPatience) -> Result<Listening, Box<dyn std::error::Error>> {
+    let reception = receiving(patience)?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?.to_string();
+    let (told, model) = (Told::default(), reception.model.clone());
+    let log = told.log();
+    let serving = std::thread::spawn(move || reception.receive(&mut listener.incoming().take(callers), &log));
+    Ok(Listening { address, told, model, serving })
+}
+
+impl Listening {
+    fn ended(self) -> Result<String, Box<dyn std::error::Error>> {
+        self.serving.join().map_err(|_broke| "the listening thread broke off")?;
+        Ok(self.told.text())
+    }
+}
+
+fn asking(id: u64, rows: &[Vec<u32>]) -> Message {
+    Message::Encode { call: Ticket { id, urgent: false, budget_ms: 0 }, rows: rows.to_vec() }
+}
+
+fn heard(from: &mut impl Read) -> io::Result<Vec<Message>> {
     let mut found = Vec::new();
-    while let Some(message) = receive(&mut stream)? {
+    while let Some(message) = receive(from)? {
         found.push(message);
     }
     Ok(found)
 }
 
-fn rejected(address: &str) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
-    let mut stream = connect(address)?;
-    send(&mut stream, &Message::Hello { version: VERSION, token: "wrong".to_owned(), allowance: None })?;
-    let mut found = Vec::new();
-    while let Some(message) = receive(&mut stream)? {
-        found.push(message);
-    }
-    Ok(found)
+fn converse(address: &str, said: &[Message]) -> io::Result<Vec<Message>> {
+    let mut link = joined(address)?;
+    said.iter().try_for_each(|message| send(&mut link, message))?;
+    heard(&mut link)
 }
 
-fn garbage(address: &str, bytes: &[u8]) -> Result<(), io::Error> {
-    let mut stream = connect(address)?;
-    stream.write_all(bytes)?;
-    stream.shutdown(std::net::Shutdown::Write)?;
-    let mut rest = Vec::new();
-    match stream.read_to_end(&mut rest) {
-        Err(error) if error.kind() == io::ErrorKind::ConnectionReset => Ok(()),
-        other => other.map(|_| ()),
-    }
+fn garbage(address: &str, bytes: &[u8]) -> io::Result<()> {
+    let mut link = joined(address)?;
+    link.write_all(bytes)?;
+    link.cut();
+    Ok(())
 }
 
-fn frame(message: &Message) -> Result<Vec<u8>, io::Error> {
-    let mut wire = Vec::new();
-    send(&mut wire, message)?;
-    Ok(wire)
-}
-
-fn assert_answered(messages: &[Message], rows: &[Vec<u32>], loaded: &Loaded) -> Tested {
-    assert_eq!(messages.len(), 2, "{messages:?}");
-    assert!(matches!(messages.first(), Some(Message::Ready(_))));
-    let Some(Message::Vectors { id, width, values }) = messages.get(1) else { return Err("vectors".into()) };
-    assert_eq!((*id, usize::try_from(*width)?, values.len()), (3, WIDTH, rows.len().saturating_mul(WIDTH)));
+fn assert_vectors(message: Option<&Message>, asked: u64, rows: &[Vec<u32>], loaded: &Loaded) -> Tested {
+    let Some(Message::Vectors { id, width, values }) = message else { return Err("vectors".into()) };
+    assert_eq!((*id, usize::try_from(*width)?, values.len()), (asked, WIDTH, rows.len().saturating_mul(WIDTH)));
     assert!(apart(values, &loaded.embed(rows)?) < 1e-6);
     Ok(())
 }
 
-#[test]
-fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logged() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+fn assert_answered(address: &str, loaded: &Loaded) -> Tested {
     let rows = vec![row(&mut Seeded::new(5), 4)?];
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    let log = Shared::default();
-    let mut writing = log.clone();
-    let hello = frame(&Message::Hello { version: VERSION, token: TOKEN.to_owned(), allowance: None })?;
-    let mut damaged = hello.clone();
+    let messages = converse(address, &[hello(), asking(3, &rows), Message::Bye])?;
+    assert!(matches!(messages.as_slice(), [Message::Ready(_), Message::Vectors { .. }]), "{messages:?}");
+    assert_vectors(messages.get(1), 3, &rows, loaded)
+}
+
+#[test]
+fn a_broken_caller_is_dropped_and_told_at_once_and_the_next_is_answered() -> Tested {
+    let listening = listening(6, CallerPatience::default())?;
+    let mut damaged = Vec::new();
+    send(&mut damaged, &hello())?;
+    let cut = damaged.get(..20).ok_or("a prefix")?.to_vec();
     if let Some(last) = damaged.last_mut() {
         *last ^= 0x01;
     }
     let oversize = [u64::MAX.to_le_bytes().as_slice(), &[0; 8]].concat();
-    let cut = hello.get(..20).ok_or("a prefix")?.to_vec();
-    let outcome = std::thread::scope(|scope| {
-        let server = scope
-            .spawn(|| answering(&loaded, &described(&package), TOKEN, &mut listener.incoming().take(6), &mut writing));
-        let clients = || -> Tested {
-            assert_answered(&converse(&address, TOKEN, &rows)?, &rows, &loaded)?;
-            garbage(&address, &oversize)?;
-            garbage(&address, &damaged)?;
-            let refused = rejected(&address)?;
-            assert!(matches!(refused.as_slice(), [Message::Failed { id: 0, .. }]), "{refused:?}");
-            garbage(&address, &cut)?;
-            assert_answered(&converse(&address, TOKEN, &rows)?, &rows, &loaded)
-        };
-        let outcome = clients();
-        until(|| TcpStream::connect(&address).is_err() || server.is_finished());
-        (outcome, server.join())
-    });
-    let (clients, served) = outcome;
-    clients?;
-    served.map_err(|_panicked| "the server thread panicked")??;
-    let dropped = log.text().lines().filter(|line| line.starts_with("sift-model: a caller was dropped: ")).count();
-    assert_eq!(dropped, 3, "{}", log.text());
-    Ok(())
-}
-
-#[test]
-fn a_caller_that_could_not_be_taken_is_logged_and_the_next_is_served() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let rows = vec![row(&mut Seeded::new(7), 3)?];
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    let log = Shared::default();
-    let mut writing = log.clone();
-    let outcome = std::thread::scope(|scope| {
-        let server = scope.spawn(|| {
-            let mut callers =
-                std::iter::once(Err(io::Error::other("no handle left"))).chain(listener.incoming().take(1));
-            answering(&loaded, &described(&package), TOKEN, &mut callers, &mut writing)
-        });
-        let client = converse(&address, TOKEN, &rows);
-        (client, server.join())
-    });
-    let (client, served) = outcome;
-    assert_answered(&client?, &rows, &loaded)?;
-    served.map_err(|_panicked| "the server thread panicked")??;
-    assert!(log.text().contains("sift-model: a caller could not be taken: no handle left"), "{}", log.text());
-    Ok(())
-}
-
-#[test]
-fn listening_is_refused_without_a_token() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let log = Shared::default();
-    let refused = listen(&loaded, &described(&package), "", "127.0.0.1:0", &mut log.clone());
-    let error = refused.err().ok_or("a refusal")?;
-    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    assert!(error.to_string().contains("give --token"), "{error}");
-    assert_eq!(log.text(), "");
-    Ok(())
-}
-
-#[test]
-fn an_address_that_cannot_be_bound_is_an_error() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let taken = TcpListener::bind("127.0.0.1:0")?;
-    let in_use = taken.local_addr()?.to_string();
-    for address in ["not an address", "127.0.0.1:99999", in_use.as_str(), ""] {
-        let log = Shared::default();
-        let refused = listen(&loaded, &described(&package), TOKEN, address, &mut log.clone());
-        let error = refused.err().ok_or("a refusal")?;
-        assert_ne!(error.to_string(), "", "{address:?}");
-        assert_eq!(log.text(), "", "{address:?}");
+    assert_answered(&listening.address, &listening.model)?;
+    for (at, broken) in [oversize, damaged, cut].into_iter().enumerate() {
+        garbage(&listening.address, &broken)?;
+        until(|| listening.told.dropped() == at.saturating_add(1));
     }
+    let wrong = Message::Hello { version: VERSION, token: "wrong".to_owned(), allowance: None };
+    let refused = converse(&listening.address, &[wrong])?;
+    assert!(matches!(refused.as_slice(), [Message::Failed { id: 0, .. }]), "{refused:?}");
+    assert_answered(&listening.address, &listening.model)?;
+    let told = listening.told.clone();
+    listening.ended()?;
+    assert_eq!(told.dropped(), 3, "{}", told.text());
     Ok(())
 }
 
 #[test]
-fn a_slow_greeting_does_not_hold_the_worker_listener() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let rows = vec![row(&mut Seeded::new(18), 3)?];
+fn a_caller_that_speaks_no_tls_is_told_by_an_alert_alone_and_the_worker_says_why_it_left() -> Tested {
+    let listening = listening(1, CallerPatience::default())?;
+    let mut plain = TcpStream::connect(&listening.address)?;
+    plain.set_read_timeout(Some(Duration::from_secs(20)))?;
+    send(&mut plain, &hello())?;
+    plain.shutdown(Shutdown::Write)?;
+    let mut answer = Vec::new();
+    let read = plain.read_to_end(&mut answer).err().map(|error| error.kind());
+    assert!(matches!(read, None | Some(io::ErrorKind::ConnectionReset)), "{read:?}");
+    assert_eq!(answer, ALERT);
+    let told = listening.ended()?;
+    assert!(told.starts_with("sift-model: a caller was dropped: "), "{told}");
+    assert!(!told.contains(TOKEN), "{told}");
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_does_not_greet_in_time_is_dropped() -> Tested {
+    let listening = listening(1, CallerPatience { greeting: BRIEF, ..CallerPatience::default() })?;
+    let silent = TcpStream::connect(&listening.address)?;
+    until(|| listening.told.dropped() == 1);
+    drop(silent);
+    assert_eq!(listening.ended()?, "sift-model: a caller was dropped: it did not finish the TLS greeting in time\n");
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_greeted_and_asks_nothing_for_too_long_is_dropped() -> Tested {
+    let listening = listening(1, CallerPatience { idle: BRIEF, ..CallerPatience::default() })?;
+    let mut link = joined(&listening.address)?;
+    send(&mut link, &hello())?;
+    assert!(matches!(receive(&mut link)?, Some(Message::Ready(_))));
+    until(|| listening.told.dropped() == 1);
+    assert_eq!(heard(&mut link)?, []);
+    listening.ended()?;
+    Ok(())
+}
+
+#[test]
+fn calls_queued_before_the_goodbye_are_all_answered() -> Tested {
+    let listening = listening(1, CallerPatience::default())?;
+    let rows = vec![row(&mut Seeded::new(9), 5)?];
+    let mut said = vec![hello()];
+    said.extend((1..=8).map(|id| asking(id, &rows)));
+    said.push(Message::Bye);
+    let answers = converse(&listening.address, &said)?;
+    assert_eq!(answers.len(), 9, "{answers:?}");
+    for (at, id) in (1..=8_u64).enumerate() {
+        assert_vectors(answers.get(at.saturating_add(1)), id, &rows, &listening.model)?;
+    }
+    assert_eq!(listening.ended()?, "");
+    Ok(())
+}
+
+#[test]
+fn a_caller_beyond_the_most_is_hung_up_on_and_the_others_keep_their_places() -> Tested {
+    let listening = listening(usize::MAX, CallerPatience::default())?;
+    let address = listening.address.as_str();
+    let held = (0..MOST_CALLERS).map(|_| TcpStream::connect(address)).collect::<io::Result<Vec<_>>>()?;
+    let mut beyond = TcpStream::connect(address)?;
+    beyond.set_read_timeout(Some(Duration::from_secs(20)))?;
+    assert_eq!(beyond.read(&mut [0; 1])?, 0);
+    until(|| listening.told.text().contains("a caller was turned away: 64 are here already\n"));
+    assert_eq!(listening.told.dropped(), 0);
+    drop(held);
+    until(|| converse(address, &[hello(), Message::Bye]).is_ok_and(|answers| answers.len() == 1));
+    Ok(())
+}
+
+#[test]
+fn a_caller_has_five_seconds_to_greet_a_quarter_of_an_hour_to_ask_and_thirty_seconds_to_take_an_answer() {
+    let CallerPatience { greeting, idle, reply } = CallerPatience::default();
+    let times = [Duration::from_secs(5), Duration::from_mins(15), Duration::from_secs(30)];
+    assert_eq!([greeting, idle, reply], times);
+}
+
+#[test]
+fn a_caller_that_does_not_take_its_answer_holds_the_worker_no_longer_than_the_time_for_it() -> Tested {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
-    let mut writing = Shared::default();
-    let outcome: Tested = std::thread::scope(|scope| {
-        let server = scope
-            .spawn(|| answering(&loaded, &described(&package), TOKEN, &mut listener.incoming().take(2), &mut writing));
-        let slow = TcpStream::connect(&address)?;
-        let messages = converse(&address, TOKEN, &rows)?;
-        slow.shutdown(std::net::Shutdown::Both)?;
-        let outcome = assert_answered(&messages, &rows, &loaded);
-        let done = server.join().map_err(|_panicked| "the server thread panicked")?;
-        done?;
-        outcome
-    });
-    outcome?;
+    let calling = std::thread::spawn(move || joined(&address));
+    let mut link = received(listener.accept()?.0)?;
+    let silent = calling.join().map_err(|_broke| "the caller broke off")??;
+    CallerPatience { reply: BRIEF, ..CallerPatience::default() }.settle(&link)?;
+    let kind = link.write_all(&vec![7; 64 << 20]).map_err(|error| error.kind());
+    assert!(matches!(kind, Err(io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)), "{kind:?}");
+    silent.cut();
+    Ok(())
+}
+
+struct Torn;
+
+impl Write for Torn {
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_worker_whose_log_is_gone_goes_on_after_a_caller_it_could_not_take() -> Tested {
+    let reception = receiving(CallerPatience::default())?;
+    let (model, listener) = (reception.model.clone(), TcpListener::bind("127.0.0.1:0")?);
+    let address = listener.local_addr()?.to_string();
+    let log: WorkerLog = Arc::new(Mutex::new(Box::new(Torn)));
+    let untaken = std::iter::once(Err(io::ErrorKind::ConnectionAborted.into()));
+    let serving = std::thread::spawn(move || reception.receive(&mut untaken.chain(listener.incoming().take(1)), &log));
+    assert_answered(&address, &model)?;
+    serving.join().map_err(|_broke| "the listening thread broke off".into())
+}
+
+fn door(clock: Arc<dyn Clock>, told: &Told) -> Result<ModelDoor, Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    Ok(ModelDoor { listener, token: TOKEN.to_owned(), presented: presented()?, clock, log: told.log(), ending: ENDING })
+}
+
+#[test]
+fn a_listening_worker_announces_its_address_and_its_watch_sees_every_run() -> Tested {
+    let (_folder, package, model) = model(TinyModel::ModernBert)?;
+    let (told, counting) = (Told::default(), Arc::new(Counting::default()));
+    let clock: Arc<dyn Clock> = Arc::<Counting>::clone(&counting);
+    let door = door(clock, &told)?;
+    let address = door.listener.local_addr()?.to_string();
+    let runnable = Runnable { model: model.clone(), described: described(&package) };
+    std::thread::spawn(move || door.serve(|| Ok::<_, io::Error>(runnable)));
+    until(|| told.text() == format!("sift-model: answering on {address} with cpu\n"));
+    let mut link = joined(&address)?;
+    send(&mut link, &hello())?;
+    assert!(matches!(receive(&mut link)?, Some(Message::Ready(_))));
+    let (rows, before) = (vec![row(&mut Seeded::new(6), 3)?], counting.reads());
+    send(&mut link, &asking(3, &rows))?;
+    assert_vectors(receive(&mut link)?.as_ref(), 3, &rows, &model)?;
+    assert!(counting.reads() > before);
     Ok(())
 }
 
 #[test]
-fn a_listening_worker_answers_a_caller_on_the_address_it_announces() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::ModernBert)?;
-    let rows = vec![row(&mut Seeded::new(6), 3)?, row(&mut Seeded::new(7), 3)?];
-    let log = Shared::default();
-    let (writing, model) = (log.clone(), described(&package));
-    let direct = loaded.embed(&rows)?;
-    let checker = Arc::new(loaded);
-    let serving = Arc::clone(&checker);
-    std::thread::spawn(move || listen(&serving, &model, TOKEN, "127.0.0.1:0", &mut writing.clone()));
-    until(|| log.text().contains(" with cpu"));
-    let text = log.text();
-    let address = text
-        .split("answering on ")
-        .nth(1)
-        .and_then(|rest| rest.split(" with").next())
-        .ok_or("the announced address")?
-        .to_owned();
-    let messages = converse(&address, TOKEN, &rows)?;
-    assert_answered(&messages, &rows, &checker)?;
-    let Some(Message::Vectors { values, .. }) = messages.get(1) else { return Err("vectors".into()) };
-    assert!(apart(values, &direct) < 1e-6);
+fn a_listening_worker_whose_model_does_not_load_in_time_ends_and_loses_no_word_of_it() -> Tested {
+    let (told, ticking) = (Told::default(), Ticking::default());
+    ticking.tick(A_MINUTE);
+    let buffered: WorkerLog = Arc::new(Mutex::new(Box::new(BufWriter::new(told.clone()))));
+    let door = ModelDoor { log: buffered, ..door(Arc::new(ticking), &told)? };
+    let ended = door.serve(|| {
+        until(|| told.text().contains("the model was not loaded within 10 min: the program ends without it\n"));
+        Err::<Runnable, _>(io::Error::other(CUT))
+    });
+    assert_eq!(ended.map_err(|error| error.to_string()), Err(CUT.to_owned()));
     Ok(())
 }

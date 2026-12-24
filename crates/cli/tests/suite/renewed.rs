@@ -1,7 +1,6 @@
 #[cfg(unix)]
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +10,8 @@ use std::thread;
 use serde_json::{Value, json};
 use sift_core::held::locked;
 use sift_testkit::listen::Acceptor;
+use sift_testkit::vouched::{self, PaperFiles, papers_in};
+use sift_tls::duplex::TlsLink;
 
 use crate::meaning::modelled;
 use crate::rig::{Tested, at, json, quiet, sift, worker};
@@ -30,15 +31,17 @@ struct Running {
 struct Started {
     program: PathBuf,
     package: PathBuf,
+    papers: Arc<PaperFiles>,
     running: Arc<Mutex<Vec<Running>>>,
 }
 
 impl Started {
-    fn anew(&self) -> io::Result<TcpStream> {
+    fn anew(&self) -> io::Result<TlsLink> {
         let library = sift_testkit::runtime::library().unwrap_or_default();
         let folder = library.parent().ok_or_else(|| io::Error::other("ORT_DYLIB_PATH names no runtime"))?;
         let mut command = Command::new(&self.program);
         command.args(["--listen", "127.0.0.1:0", "--device", "cpu", "--token", TOKEN]);
+        command.arg("--certificate").arg(&self.papers.certificate).arg("--key").arg(&self.papers.key);
         command.arg("--package").arg(&self.package).arg("--runtime").arg(folder);
         let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
         let mut log = BufReader::new(child.stderr.take().ok_or_else(|| io::Error::other("no log"))?);
@@ -46,7 +49,9 @@ impl Started {
         log.read_line(&mut announced)?;
         locked(&self.running).push(Running { child, _log: log });
         let address = announced.split_whitespace().nth(3).unwrap_or_default();
-        TcpStream::connect(address).map_err(|error| io::Error::other(format!("`{announced}`: {error}")))
+        let link = vouched::joined(address).map_err(|error| io::Error::other(format!("`{announced}`: {error}")))?;
+        link.settle(None, None)?;
+        Ok(link)
     }
 
     fn end(&self) {
@@ -67,11 +72,12 @@ struct Relay {
 }
 
 impl Relay {
-    fn ending_the_first(package: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let started = Started { program: worker()?, package: package.to_owned(), running: Arc::default() };
+    fn ending_the_first(package: &Path, papers: PaperFiles) -> Result<Self, Box<dyn std::error::Error>> {
+        let (program, papers) = (worker()?, Arc::new(papers));
+        let started = Started { program, package: package.to_owned(), papers, running: Arc::default() };
         let serving = started.clone();
         let acceptor = Acceptor::start(move |caller| {
-            relayed(&caller, &serving).ok();
+            vouched::received(caller).and_then(|caller| relayed(&caller, &serving)).ok();
         })?;
         Ok(Self { acceptor, started })
     }
@@ -83,7 +89,8 @@ impl Drop for Relay {
     }
 }
 
-fn passed(mut from: &TcpStream, mut to: &TcpStream, passes: impl Fn() -> bool) -> io::Result<()> {
+fn passed(from: &TlsLink, to: &TlsLink, passes: impl Fn() -> bool) -> io::Result<()> {
+    let (mut from, mut to) = (from.clone(), to.clone());
     let mut chunk = [0_u8; 4096];
     loop {
         let count = from.read(&mut chunk)?;
@@ -94,7 +101,8 @@ fn passed(mut from: &TcpStream, mut to: &TcpStream, passes: impl Fn() -> bool) -
     }
 }
 
-fn relayed(caller: &TcpStream, started: &Started) -> io::Result<()> {
+fn relayed(caller: &TlsLink, started: &Started) -> io::Result<()> {
+    caller.settle(None, None)?;
     let first = started.count() == 0;
     let worker = started.anew()?;
     let greeted = AtomicBool::new(false);
@@ -104,14 +112,14 @@ fn relayed(caller: &TcpStream, started: &Started) -> io::Result<()> {
                 greeted.store(true, Ordering::SeqCst);
                 true
             });
-            caller.shutdown(Shutdown::Both).ok();
+            caller.cut();
             answered
         });
         let asked = passed(caller, &worker, || !first || !greeted.load(Ordering::SeqCst));
         if first {
             started.end();
         }
-        worker.shutdown(Shutdown::Both).ok();
+        worker.cut();
         asked
     })
 }
@@ -126,9 +134,11 @@ fn assert_whole(synced: &Value) {
 #[test]
 fn a_sync_outlives_a_model_worker_that_is_ended_in_the_middle_of_its_first_batch() -> Tested {
     let (kit, model) = modelled()?;
-    let relay = Relay::ending_the_first(Path::new(&model))?;
+    let papers = papers_in(&kit.root)?;
+    let certificate = papers.certificate.to_string_lossy().into_owned();
+    let relay = Relay::ending_the_first(Path::new(&model), papers)?;
     let worker = format!("{TOKEN}@{}", relay.acceptor.address);
-    json(&sift(&kit.home, &["model", &model, "--worker", &worker])?)?;
+    json(&sift(&kit.home, &["model", &model, "--worker", &worker, "--certificate", &certificate])?)?;
     let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_whole(&synced);
     let status = json(&sift(&kit.home, &["status"])?)?;

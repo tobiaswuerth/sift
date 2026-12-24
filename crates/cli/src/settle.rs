@@ -55,11 +55,11 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
             remove(home, &name, &kept)?
         }
         Change::Move { name, folder } => relocate(home, &name, folder, &format!("{invoked} sync {name}"))?,
-        Change::Model { folder, worker, none } => {
-            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), worker }, PROVIDED)?
+        Change::Model { folder, elsewhere, none } => {
+            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), elsewhere }, PROVIDED)?
         }
-        Change::Ranker { folder, worker } => {
-            choose(home, Chosen { kind: Purpose::Ranking, package: folder, worker }, PROVIDED)?
+        Change::Ranker { folder, elsewhere } => {
+            choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
         Change::Add(adding) => {
             let next = format!("{invoked} sync {}", adding.name);

@@ -39,8 +39,8 @@ const NO_NEWER_VERSION: [u8; 7] = [ALERT, 0x03, 0x03, 0x00, 0x02, 0x02, 0x46];
 const HANDSHAKE_FAILURE: [u8; 7] = [ALERT, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28];
 pub(crate) const TLS_ONLY: &str = "this door speaks TLS only: call it over https, and trust the certificate it shows";
 const UNVOUCHED: &str = "the certificate it shows is not vouched for by a trusted one";
-const NAME_IT: &str = "name the certificate that vouches for it when adding its collection (`--certificate FILE`), its \
-                       authority's or, where it signed itself, its own";
+const NAME_IT: &str = "name the certificate that vouches for it with `--certificate FILE`, its authority's or, where it \
+                       signed itself, its own";
 
 pub(crate) fn papers(seed: u8, host: &str) -> Papers {
     issued(&Subject { seed, host, begins: 0, ends: FAR_AHEAD })
@@ -178,8 +178,8 @@ fn a_caller_that_expects_tls_from_a_plain_door_is_told_that_it_speaks_none() -> 
     let trusted = laid(&hosted.rig, "far.pem", &papers(1, HOST).certificate)?;
     let far = HttpFar::new(&hosted.rig.home);
     let refused = far.call(&door(&listen, Some(&trusted)), &Call::Collections, PATIENCE);
-    let cause = "it does not speak TLS: where it is a sift door, its operator gives it a certificate and a key with \
-                 `sift door`";
+    let cause = "it does not speak TLS: its operator gives a sift door a certificate and a key with `sift door`, and \
+                 starts a model worker of this version with `--certificate` and `--key`";
     assert_eq!(refused, Err(Fault::Unreachable(format!("{listen} was not greeted over TLS: {cause}"))));
     Ok(())
 }
@@ -188,7 +188,7 @@ fn a_caller_that_expects_tls_from_a_plain_door_is_told_that_it_speaks_none() -> 
 fn a_door_that_shows_an_authoritys_own_certificate_is_refused_with_what_its_operator_must_do() -> Tested {
     let door = secured(&authority(&Subject { seed: 1, host: HOST, begins: 0, ends: FAR_AHEAD }))?;
     let cause = "the certificate it shows is a certificate authority's own, which cannot stand for a server: its \
-                 operator gives the door a certificate of its own, issued by that authority or signed by itself \
+                 operator gives it a certificate of its own, issued by that authority or signed by itself \
                  without CA:TRUE";
     assert_eq!(door.called(Some(&door.certificate)), Err(door.ungreeted(cause)));
     Ok(())

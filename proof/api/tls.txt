@@ -1,3 +1,13 @@
+crate::duplex mod
+crate::duplex::Hurry struct
+crate::duplex::Hurry.clock field Arc < dyn Clock >
+crate::duplex::Hurry.deadline field Deadline
+crate::duplex::MOST_ARRIVED const usize
+crate::duplex::TlsLink struct
+crate::duplex::TlsLink::cut fn cut (& self)
+crate::duplex::TlsLink::joined fn joined (stream : TcpStream , trusted : & Trusted , address : & str , hurry : Hurry) -> Result < Self , Mistrust >
+crate::duplex::TlsLink::received fn received (stream : TcpStream , presented : & Presented , hurry : Hurry) -> Result < Self , Mistrust >
+crate::duplex::TlsLink::settle fn settle (& self , idle : Option < Duration > , reply : Option < Duration >) -> io :: Result < () >
 crate::expiry mod
 crate::expiry::CertificateMoment struct
 crate::expiry::CertificateMoment.since_1970 field Duration
@@ -17,13 +27,17 @@ crate::identity::Sourced.bytes field & 'a [u8]
 crate::identity::Sourced.file field & 'a Path
 crate::mistrust mod
 crate::mistrust::Blemish enum {Expired, Misnamed, Authority}
-crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Plain, Closed, Outdated, Broken (String)}
+crate::mistrust::Lapse enum {Plain, Closed, Late, Outdated}
+crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Unread (String), Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Lapsed (Lapse), Broken (String)}
+crate::mistrust::Mistrust::advice const fn advice (& self) -> & 'static str
 crate::mistrust::NO_AUTHORITY const & str
 crate::mistrust::NO_CERTIFICATE const & str
 crate::mistrust::NO_KEY const & str
 crate::mistrust::OTHER_KEY const & str
 crate::mistrust::UNDATED const & str
 crate::mistrust::UNUSABLE_KEY const & str
+crate::pem mod
+crate::pem::pem fn pem (files : & dyn Files , clock : & dyn Clock , file : & Path) -> Result < Vec < u8 > , Mistrust >
 crate::trust mod
 crate::trust::Trusted struct
 crate::trust::Trusted::config fn config (& self) -> Arc < ClientConfig >

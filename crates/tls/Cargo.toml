@@ -10,6 +10,7 @@ publish.workspace = true
 rustls = { workspace = true }
 rustls-native-certs = { workspace = true }
 sift-core = { workspace = true }
+sift-store = { workspace = true }
 
 [dev-dependencies]
 sift-testkit = { workspace = true }

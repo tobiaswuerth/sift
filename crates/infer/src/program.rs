@@ -1,7 +1,8 @@
 use std::error::Error;
 use std::io::{self, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -11,10 +12,11 @@ use sift_fetch::board::Board;
 use sift_fetch::https::secure;
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce};
 use sift_fetch::screen::Screen;
+use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::{listen, serve};
+use sift_infer::serve::serve;
 use sift_infer::session::{Runtime, check_provider};
-use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
+use sift_infer::tether::{CutOff, WayOut, tethered};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::offered;
@@ -22,10 +24,13 @@ use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
-use sift_sched::pool::{cores, spawned};
+use sift_sched::pool::cores;
 use sift_start::SEARCH_PATH;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
+use sift_tls::identity::{Presented, Sourced};
+use sift_tls::mistrust::Mistrust;
+use sift_tls::pem::pem;
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
 
@@ -65,8 +70,17 @@ pub(crate) struct WorkerArguments {
     pub(crate) package: Option<PathBuf>,
     #[arg(long, default_value = "", help = "The token a caller must present")]
     pub(crate) token: String,
-    #[arg(long, help = "Answer other machines on this address (host:port) instead of the caller that started it")]
+    #[arg(long, requires_all = ["package", "token", "certificate", "key"], help = "Answer other machines on this address (host:port), over TLS, instead of the caller that started it")]
     pub(crate) listen: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "listen",
+        help = "The certificate a listening worker shows, with its chain, in PEM, no authority's"
+    )]
+    pub(crate) certificate: Option<PathBuf>,
+    #[arg(long, value_name = "FILE", requires = "listen", help = "That certificate's private key, in PEM")]
+    pub(crate) key: Option<PathBuf>,
     #[arg(long, value_enum, default_value = "cpu", help = "Run the model on this route, and on no other")]
     pub(crate) device: RouteChoice,
     #[arg(long, help = "The folder of the route's libraries, which must be on the system's search path for libraries")]
@@ -152,6 +166,10 @@ pub(crate) fn located(
 }
 
 pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
+    if arguments.command.is_some() && (arguments.package.is_some() || !arguments.token.is_empty()) {
+        let twofold = "a command runs no model: give --package, --listen and --token without one";
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, twofold).into());
+    }
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(&located.library)?),
@@ -208,11 +226,6 @@ fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     Ok(announce(&bringing, &wish, &mut board, &mut io::stdout().lock())?)
 }
 
-struct Runnable {
-    model: Loaded,
-    described: Model,
-}
-
 struct Preparing<'a> {
     folder: &'a Path,
     located: &'a RuntimePlace,
@@ -256,6 +269,32 @@ fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
     error
 }
 
+fn presented(certificate: &Path, key: &Path, clock: &Arc<dyn Clock>) -> Result<Presented, Mistrust> {
+    let files = Disk::from(Arc::clone(clock));
+    let (shown, proof) = (pem(&files, clock.as_ref(), certificate)?, pem(&files, clock.as_ref(), key)?);
+    Presented::read(&Sourced { file: certificate, bytes: &shown }, &Sourced { file: key, bytes: &proof })
+}
+
+fn door(
+    arguments: &WorkerArguments,
+    clock: &Arc<dyn Clock>,
+    ending: WayOut,
+) -> Result<Option<ModelDoor>, Box<dyn Error>> {
+    let WorkerArguments { listen: Some(address), certificate: Some(certificate), key: Some(key), .. } = arguments
+    else {
+        return Ok(None);
+    };
+    let token = arguments.token.clone();
+    if token.is_empty() {
+        let reason = "other machines are answered only with a token: give --token";
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, reason).into());
+    }
+    let presented = presented(certificate, key, clock)?;
+    let listener = TcpListener::bind(address)?;
+    let log: WorkerLog = Arc::new(Mutex::new(Box::new(io::stderr())));
+    Ok(Some(ModelDoor { listener, token, presented, clock: Arc::clone(clock), log, ending }))
+}
+
 fn worker(
     arguments: &WorkerArguments,
     folder: &Path,
@@ -264,14 +303,9 @@ fn worker(
 ) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, route) = (arguments.token.clone(), arguments.device.into());
-    if let Some(address) = &arguments.listen {
-        let vigil = Vigil::begin(&clock);
-        let watch = vigil.watch();
-        let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
-        drop(watching);
-        let loaded = Preparing { folder, located, route, clock: &clock }.runnable();
-        let Runnable { model, described } = loaded.map_err(untied)?;
-        return Ok(listen(&model.watched(vigil), &described, &token, address, &mut io::stderr())?);
+    if let Some(door) = door(arguments, &clock, ending)? {
+        let served = door.serve(|| Preparing { folder, located, route, clock: &clock }.runnable());
+        return served.map_err(untied);
     }
     let (folder, located, ticking) = (folder.to_owned(), located.clone(), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };

@@ -28,6 +28,7 @@ sift-sync = { workspace = true }
 [dev-dependencies]
 serde_json = { workspace = true }
 sift-testkit = { workspace = true }
+sift-tls = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

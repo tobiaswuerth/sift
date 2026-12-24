@@ -18,8 +18,10 @@ fn full() -> Result<Config, Fault> {
     let mut config = Config {
         model: ModelChoice::Package(PathBuf::from("models/small")),
         worker: Some(WorkerAt::parse("tok@127.0.0.1:4000")?),
+        worker_certificate: Some(PathBuf::from("papers/model.pem")),
         ranker: ModelChoice::Package(PathBuf::from("models/ranker")),
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
+        ranker_certificate: Some(PathBuf::from("papers/ranker.pem")),
         listen: Some("0.0.0.0:7000".to_owned()),
         runtime: Some(PathBuf::from("runtime")),
         route: Some(sift_model::libraries::ModelRoute::Cpu),

@@ -1627,6 +1627,7 @@ dependencies = [
  "sift-store",
  "sift-sync",
  "sift-testkit",
+ "sift-tls",
  "tempfile",
 ]
 
@@ -1680,6 +1681,7 @@ dependencies = [
  "sift-start",
  "sift-store",
  "sift-testkit",
+ "sift-tls",
  "tempfile",
 ]
 
@@ -1748,6 +1750,7 @@ dependencies = [
  "sift-start",
  "sift-store",
  "sift-testkit",
+ "sift-tls",
  "tempfile",
 ]
 
@@ -1885,6 +1888,7 @@ dependencies = [
  "sift-search",
  "sift-store",
  "sift-sync",
+ "sift-tls",
  "tempfile",
 ]
 
@@ -1895,6 +1899,7 @@ dependencies = [
  "rustls",
  "rustls-native-certs",
  "sift-core",
+ "sift-store",
  "sift-testkit",
  "tempfile",
 ]

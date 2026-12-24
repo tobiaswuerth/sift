@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::call::Call;
-use sift_engine::certificate::{PemFile, pem, unfit};
+use sift_engine::certificate::{PemFile, vouching};
 use sift_engine::config::Remote;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
@@ -41,8 +41,7 @@ impl HttpFar {
     pub fn trusted(&self, remote: &Remote) -> Result<Option<Trusted>, Fault> {
         let Some(file) = &remote.certificate else { return Ok(None) };
         let role = format!("the certificate named for {}", remote.address);
-        let bytes = pem(&self.home, &PemFile { role: &role, file })?;
-        Trusted::read(&bytes, file).map(Some).map_err(|mistrust| unfit(&role, &mistrust))
+        vouching(&self.home, &PemFile { role: &role, file }).map(Some)
     }
 }
 

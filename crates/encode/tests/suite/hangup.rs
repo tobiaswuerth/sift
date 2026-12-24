@@ -1,4 +1,4 @@
-use std::net::TcpStream;
+use sift_testkit::vouched;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sift_encode::worker::Worker;
@@ -18,8 +18,8 @@ fn dropping_a_paired_worker_says_bye_before_the_link_ends() -> Tested {
         }
         Ok(talk.seen)
     })?;
-    let stream = TcpStream::connect(&address)?;
-    let reading = stream.try_clone()?;
+    let stream = vouched::joined(&address)?;
+    let reading = stream.clone();
     drop(Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, &patient())?);
     assert_eq!(finished(server)?.last(), Some(&Message::Bye));
     Ok(())

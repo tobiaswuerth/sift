@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_encode::worker::{RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
 use sift_testkit::clock::Still;
+use sift_testkit::vouched::trusted;
 
 use crate::scripted::{Shot, answer, shot};
 use crate::{PATIENCE, RIG_DEADLINE, Remote, TOKEN, Talk, Tested, finished, greeting_then, opened, ready, said};
@@ -46,7 +47,7 @@ impl Hushed {
         })?;
         let clock = Arc::new(Still::default());
         let patience = WorkerPatience { clock: Arc::<Still>::clone(&clock), most: PATIENCE };
-        let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patience)?;
+        let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &trusted()?, &patience)?;
         Ok(Self { worker, clock, heard, server })
     }
 

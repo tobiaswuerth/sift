@@ -8,7 +8,6 @@ use sift_engine::reply::Reply;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_reach::unanswered::Unanswered;
-use sift_tls::mistrust::{Blemish, Mistrust};
 
 use crate::http::exchange::{Assurance, CALL_PATH, DOOR_SIGN, JSON, MOST_BODY, Post, Posted};
 use crate::wire::replies::settled;
@@ -17,28 +16,6 @@ use crate::wire::requests::encoded;
 const MOST_ANSWER: usize = 64 << 20;
 const CONNECT_REACH: Duration = Duration::from_secs(2);
 const LEAST_WAIT: Duration = Duration::from_millis(1);
-const NAME_IT: &str = ": name the certificate that vouches for it when adding its collection (`--certificate FILE`), its \
-                       authority's or, where it signed itself, its own";
-const OWN_CERTIFICATE: &str = ": its operator gives the door a certificate of its own, issued by that authority or \
-                               signed by itself without CA:TRUE";
-const NEW_CERTIFICATE: &str = ": its operator gives it a new one";
-const BY_ITS_NAME: &str = ": call it by a name its certificate holds, or have it given a certificate for this name";
-const GIVE_IT_ONE: &str = ": where it is a sift door, its operator gives it a certificate and a key with `sift door`";
-const UP_TO_DATE: &str = ": its operator brings it up to date";
-const AGAIN: &str = ": try again";
-
-const fn advised(mistrust: &Mistrust) -> &'static str {
-    match mistrust {
-        Mistrust::Unvouched(_) | Mistrust::Rootless(_) => NAME_IT,
-        Mistrust::Blemished(Blemish::Authority) => OWN_CERTIFICATE,
-        Mistrust::Blemished(Blemish::Expired) => NEW_CERTIFICATE,
-        Mistrust::Blemished(Blemish::Misnamed) => BY_ITS_NAME,
-        Mistrust::Plain => GIVE_IT_ONE,
-        Mistrust::Outdated => UP_TO_DATE,
-        Mistrust::Closed => AGAIN,
-        Mistrust::Unnamed(_) | Mistrust::Unfit { .. } | Mistrust::Broken(_) => "",
-    }
-}
 
 const fn failed(reason: String) -> Posted {
     Posted::Settled(Fault::Failed(reason))
@@ -56,7 +33,7 @@ impl Waited<'_> {
         match unanswered {
             Unanswered::Unreached(error) => Posted::Unreachable(format!("{address} could not be reached: {error}")),
             Unanswered::Ungreeted(mistrust) => {
-                let advice = advised(&mistrust);
+                let advice = mistrust.advice();
                 Posted::Unreachable(format!("{address} was not greeted over TLS: {mistrust}{advice}"))
             }
             Unanswered::Hushed(said) => {
