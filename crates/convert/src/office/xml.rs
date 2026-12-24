@@ -33,6 +33,7 @@ pub(crate) enum Namespace {
     OpenPicture,
     OpenLink,
     OldDrawing,
+    NewSymbols,
     Other,
     Unbound,
 }
@@ -69,6 +70,7 @@ const SCHEMAS: &[Schema] = &[
     Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", space: Namespace::OpenPicture },
     Schema { uri: "http://www.w3.org/1999/xlink", space: Namespace::OpenLink },
     Schema { uri: "urn:schemas-microsoft-com:vml", space: Namespace::OldDrawing },
+    Schema { uri: "http://schemas.microsoft.com/office/word/2015/wordml/symex", space: Namespace::NewSymbols },
 ];
 
 fn space_of(resolved: &ResolveResult<'_>) -> Namespace {

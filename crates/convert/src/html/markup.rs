@@ -1,3 +1,7 @@
+use std::borrow::Cow;
+
+use super::entities::plain;
+
 pub(super) struct Began<'a> {
     pub(super) name: &'a str,
     attributes: &'a str,
@@ -10,6 +14,9 @@ pub(super) enum Bit<'a> {
 }
 
 const MOST_ASTRAY: usize = 8;
+const REMARK_OPENS: &str = "/*";
+const REMARK_CLOSES: &str = "*/";
+const ADDRESS_OPENS: &str = "url";
 
 pub(super) struct Markup<'a> {
     rest: &'a str,
@@ -47,6 +54,20 @@ impl<'a> Markup<'a> {
         None
     }
 
+    fn skip_comment(&mut self) {
+        let mut from = 0;
+        while let Some(found) = self.rest.get(from..).and_then(|tail| tail.find("--")) {
+            let dashes = from.saturating_add(found);
+            let after = self.rest.get(dashes.saturating_add(2)..).unwrap_or_default();
+            if let Some(rest) = after.strip_prefix('>').or_else(|| after.strip_prefix("!>")) {
+                self.rest = rest;
+                return;
+            }
+            from = dashes.saturating_add(1);
+        }
+        self.rest = "";
+    }
+
     fn skip_to(&mut self, end: &str) {
         let after = self.rest.find(end).map(|at| at.saturating_add(end.len()));
         self.rest = after.and_then(|at| self.rest.get(at..)).unwrap_or_default();
@@ -82,7 +103,7 @@ impl<'a> Iterator for Markup<'a> {
                 return None;
             }
             if self.rest.starts_with("<!--") {
-                self.skip_to("-->");
+                self.skip_comment();
             } else if self.rest.starts_with("<!") || self.rest.starts_with("<?") {
                 self.skip_to(">");
             } else if begins_tag(self.rest) {
@@ -130,10 +151,12 @@ impl<'a> Began<'a> {
         !last.contains('=') || last.ends_with(['"', '\''])
     }
 
-    pub(super) fn declared(&self, property: &str) -> Option<&'a str> {
-        let declared = self.attribute("style")?.split(';').filter_map(|declared| declared.split_once(':'));
-        let (_, value) = declared.rev().find(|(name, _)| name.trim().eq_ignore_ascii_case(property))?;
-        value.split('!').next().map(str::trim)
+    pub(super) fn declared(&self, property: &str) -> Option<String> {
+        let written = plain(self.attribute("style")?);
+        let style = uncommented(&written);
+        let mut declared = style.split(';').rev().filter_map(|declared| declared.split_once(':'));
+        let (_, value) = declared.find(|(name, _)| name.trim().eq_ignore_ascii_case(property))?;
+        value.split('!').next().map(|value| value.trim().to_owned())
     }
 
     pub(super) fn attribute(&self, wanted: &str) -> Option<&'a str> {
@@ -170,4 +193,48 @@ fn value_of(after: &str) -> Valued<'_> {
     let inner = given.get(1..).unwrap_or_default();
     let end = inner.find(quote).unwrap_or(inner.len());
     Valued { value: inner.get(..end).unwrap_or_default(), left: inner.get(end.saturating_add(1)..).unwrap_or_default() }
+}
+
+fn uncommented(style: &str) -> Cow<'_, str> {
+    if !style.contains(REMARK_OPENS) {
+        return Cow::Borrowed(style);
+    }
+    let (mut told, mut rest) = (String::with_capacity(style.len()), style);
+    while let Some(at) = rest.find(['"', '\'', '(', '/']) {
+        let (before, from) = rest.split_at(at);
+        told.push_str(before);
+        if let Some(remark) = from.strip_prefix(REMARK_OPENS) {
+            rest = remark.split_once(REMARK_CLOSES).map_or("", |(_, after)| after);
+            continue;
+        }
+        let (piece, after) = from.split_at(whole_piece(&told, from));
+        told.push_str(piece);
+        rest = after;
+    }
+    told.push_str(rest);
+    Cow::Owned(told)
+}
+
+fn whole_piece(before: &str, from: &str) -> usize {
+    let mut letters = from.char_indices();
+    let opened = letters.next().map_or('/', |(_, letter)| letter);
+    let address =
+        opened == '(' && before.get(before.len().saturating_sub(ADDRESS_OPENS.len())..).is_some_and(is_address);
+    let ends = match opened {
+        '(' if address && !from.trim_start_matches(['(', ' ']).starts_with(['"', '\'']) => ')',
+        '"' | '\'' => opened,
+        _ => return 1,
+    };
+    let mut escaped = false;
+    for (at, letter) in letters {
+        if !escaped && letter == ends {
+            return at.saturating_add(1);
+        }
+        escaped = letter == '\\' && !escaped;
+    }
+    from.len()
+}
+
+const fn is_address(word: &str) -> bool {
+    word.eq_ignore_ascii_case(ADDRESS_OPENS)
 }

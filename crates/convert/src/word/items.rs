@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use sift_core::text::Kind;
 
+use super::form::FieldTrail;
 use super::numbering::ListPlace;
 use super::styles::Visibility;
 use crate::numbers::led;
@@ -41,6 +42,7 @@ pub(super) enum Attachment {
     TextBox(Vec<Item>),
     Picture(String),
     Shown(Rc<str>),
+    Enclosed(Rc<str>),
 }
 
 pub(super) enum Item {
@@ -66,6 +68,7 @@ pub(super) struct Paragraph {
     pub(super) before: bool,
     pub(super) closes: bool,
     pub(super) sight: Visibility,
+    pub(super) fields: FieldTrail,
 }
 
 impl Paragraph {
@@ -81,6 +84,7 @@ impl Paragraph {
             before: false,
             closes: false,
             sight: Visibility::Shown,
+            fields: FieldTrail::new(),
         }
     }
 
@@ -90,6 +94,9 @@ impl Paragraph {
     }
 
     pub(super) fn write(&mut self, text: &str) {
+        if self.fields.conceals() {
+            return;
+        }
         let text = self.height.written(&self.text, text);
         self.text.push_str(&text);
     }

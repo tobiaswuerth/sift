@@ -2,8 +2,8 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
 use super::elements::OpenElements;
-use super::entities::plain;
 use super::grid::Said;
+use super::line::ShownLine;
 use super::lists::ListNumbers;
 use super::markup::Began;
 use super::nesting::Nesting;
@@ -13,16 +13,13 @@ use crate::fault::ConvertFault;
 use crate::numbers::led;
 use crate::raised::RunHeight;
 
-const BOXES: [&str; 3] = ["svg", "select", "iframe"];
 const DIALOG: &str = "dialog";
 const ALWAYS_SHOWN: &[&str] = &["html", "body"];
 
 #[derive(Default)]
 pub(super) struct Webpage {
     blocks: Blocks,
-    text: String,
-    gap: bool,
-    height: RunHeight,
+    line: ShownLine,
     kind: Option<Kind>,
     elements: OpenElements,
     lists: ListNumbers,
@@ -32,16 +29,8 @@ pub(super) struct Webpage {
 
 impl Webpage {
     pub(super) fn say(&mut self, said: &str) {
-        if self.elements.hides() {
-            return;
-        }
-        let plain = plain(said);
-        let before = if self.gap { "" } else { self.text.as_str() };
-        let plain = self.height.written(before, &plain);
-        if self.kind == Some(Kind::Code) {
-            self.text.push_str(&plain);
-        } else {
-            plain.chars().for_each(|letter| spell(&mut self.text, &mut self.gap, letter));
+        if !self.elements.hides() {
+            self.line.say(said, self.kind);
         }
     }
 
@@ -56,7 +45,7 @@ impl Webpage {
         let hides = !self.elements.hides() && (found == Effect::Skip || hidden(element));
         if hides && !empty {
             if within_a_line(found) {
-                make_room(&mut self.text, &mut self.gap, element.name);
+                self.line.make_room(element.name);
             } else {
                 self.end()?;
             }
@@ -71,8 +60,8 @@ impl Webpage {
 
     fn shape(&mut self, found: Effect, element: &Began<'_>) -> Result<(), ConvertFault> {
         match found {
-            Effect::Line => turn(&mut self.text, &mut self.gap),
-            Effect::Picture => self.say(element.attribute("alt").unwrap_or_default()),
+            Effect::Line => self.line.turn(),
+            Effect::Picture => self.line.describe(element.attribute("alt").unwrap_or_default(), self.kind),
             Effect::Table => {
                 self.end()?;
                 self.tables.open();
@@ -87,7 +76,7 @@ impl Webpage {
                 self.tables.open_cell(element)?;
             }
             Effect::Break | Effect::Paragraph => {
-                let begun = self.kind.filter(|_| self.text.trim().is_empty());
+                let begun = self.kind.filter(|_| self.line.is_blank());
                 self.end()?;
                 self.kind = begun.or_else(|| kind_of(found));
             }
@@ -95,10 +84,11 @@ impl Webpage {
                 self.end()?;
                 self.kind = kind_of(found);
             }
-            Effect::Raised => self.height = RunHeight::Raised,
+            Effect::Raised => self.line.height = RunHeight::Raised,
             Effect::Skip | Effect::Flows => {}
         }
         self.lists.enter(element);
+        self.line.fonts.enter(element);
         Ok(())
     }
 
@@ -116,16 +106,17 @@ impl Webpage {
                 self.end()
             }
             Effect::Line => {
-                turn(&mut self.text, &mut self.gap);
+                self.line.turn();
                 Ok(())
             }
             Effect::Raised => {
-                self.height = RunHeight::Level;
+                self.line.height = RunHeight::Level;
                 Ok(())
             }
             Effect::Table | Effect::Skip | Effect::Picture | Effect::Flows => Ok(()),
         };
         self.lists.leave(name);
+        self.line.fonts.leave(name);
         done
     }
 
@@ -138,8 +129,7 @@ impl Webpage {
     }
 
     fn end(&mut self) -> Result<(), ConvertFault> {
-        (self.gap, self.height) = (false, RunHeight::Level);
-        let (kind, text) = (self.kind.take(), std::mem::take(&mut self.text));
+        let (kind, text) = (self.kind.take(), self.line.finish());
         if text.trim().is_empty() {
             return Ok(());
         }
@@ -160,8 +150,9 @@ impl Webpage {
 
     pub(super) fn entitle(&mut self, said: &str) -> Result<(), ConvertFault> {
         self.end()?;
-        let (mut title, mut gap) = (String::new(), false);
-        plain(said).chars().for_each(|letter| spell(&mut title, &mut gap, letter));
+        let mut title = ShownLine::default();
+        title.say(said, None);
+        let title = title.finish();
         title.trim().clone_into(&mut self.title);
         self.blocks.add(Kind::Heading(1), &title).map(drop)
     }
@@ -193,28 +184,6 @@ const fn kind_of(found: Effect) -> Option<Kind> {
 
 const fn within_a_line(found: Effect) -> bool {
     matches!(found, Effect::Skip | Effect::Line | Effect::Picture | Effect::Raised | Effect::Flows)
-}
-
-fn make_room(text: &mut String, gap: &mut bool, name: &str) {
-    if BOXES.iter().any(|known| name.eq_ignore_ascii_case(known)) {
-        spell(text, gap, ' ');
-    }
-}
-
-fn turn(text: &mut String, gap: &mut bool) {
-    *gap = false;
-    text.push('\n');
-}
-
-fn spell(text: &mut String, gap: &mut bool, letter: char) {
-    if letter.is_whitespace() || letter == '\u{a0}' {
-        *gap = !text.is_empty() && !text.ends_with('\n');
-        return;
-    }
-    if std::mem::take(gap) {
-        text.push(' ');
-    }
-    text.push(letter);
 }
 
 fn hidden(element: &Began<'_>) -> bool {

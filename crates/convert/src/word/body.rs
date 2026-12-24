@@ -95,6 +95,14 @@ fn read_block<R: Read>(
         read_rows(events, rules, &mut table)?;
         return found(Item::Table(table.finish()));
     }
+    if child.is(Namespace::Word, "altChunk") {
+        let mut holder = Paragraph::new();
+        if let Some(part) = rules.relations.held(child, "id") {
+            attach(&mut holder, rules, Attachment::Enclosed(Rc::clone(part)))?;
+        }
+        found(Item::Paragraph(holder))?;
+        return events.skip();
+    }
     if passed_over(child) {
         return events.skip();
     }
@@ -116,6 +124,9 @@ fn read_inline<R: Read>(
     mut sight: Visibility,
 ) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
+        if child.is(Namespace::Word, "fldChar") {
+            paragraph.fields.turn(&child);
+        }
         if child.is(Namespace::Word, "rPr") {
             sight = read_run_look(events, rules, paragraph)?;
         } else if sight == Visibility::Hidden || passed_over(&child) {
@@ -207,9 +218,9 @@ fn read_mark<R: Read>(
     }
     if child.is(Namespace::Word, "t") {
         paragraph.write(&events.passage()?);
-    } else if child.is(Namespace::Word, "sym") {
-        let [font, code] = ["font", "char"].map(|name| child.attribute(Namespace::Word, name));
-        paragraph.text.extend(symbol(font, code));
+    } else if is_symbol(child) {
+        let [font, code] = ["font", "char"].map(|name| child.attribute(child.space(), name));
+        draw(paragraph, symbol(font, code));
         events.skip()?;
     } else if let Some(told) = read_field(events, child)? {
         paragraph.write(&told);
@@ -230,6 +241,16 @@ fn read_mark<R: Read>(
         read_inline(events, rules, paragraph, sight)?;
     }
     Ok(())
+}
+
+fn is_symbol(element: &Tag) -> bool {
+    element.is(Namespace::Word, "sym") || element.is(Namespace::NewSymbols, "symEx")
+}
+
+fn draw(paragraph: &mut Paragraph, sign: Option<char>) {
+    if let Some(sign) = sign {
+        paragraph.write(sign.encode_utf8(&mut [0; 4]));
+    }
 }
 
 fn sign(element: &Tag) -> Option<Sign> {
