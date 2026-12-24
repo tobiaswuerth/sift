@@ -50,7 +50,7 @@ crate::pack use engine :: BuiltEngine
 crate::pack use package :: PackRequest
 crate::pack use precision :: { halved , narrowed }
 crate::pack use unbuilt :: BuilderFault
-crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
+crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unused (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String

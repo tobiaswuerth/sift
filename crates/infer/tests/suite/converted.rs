@@ -135,25 +135,38 @@ fn a_bias_beside_a_weight_that_the_graph_multiplies_by_is_refused_and_one_beside
         (TinyModel::ModernBert, "final_norm"),
     ];
     for (kind, part) in beside {
-        let folder = with_bias(kind, part)?;
+        let folder = with_tensor(kind, &format!("{part}.bias"))?;
         let wanted =
             format!("the weights hold the bias `{part}.bias`, which sift does not write: use a model without biases");
         assert_eq!(refusal(folder.path())?, wanted);
     }
-    let folder = with_bias(TinyModel::ModernBert, "decoder")?;
+    let folder = with_tensor(TinyModel::ModernBert, "decoder.bias")?;
     let to = tempfile::tempdir()?;
     let made = sift_infer::pack::pack(folder.path(), to.path(), WIDTH, sift_testkit::runtime::shared()?)?;
     assert_eq!(made.verdict, "passed");
     Ok(())
 }
 
-fn with_bias(kind: TinyModel, part: &str) -> Result<TempDir, Box<dyn Error>> {
+#[test]
+fn a_weight_that_the_graph_does_not_use_is_refused_by_its_name() -> Tested {
+    for (kind, name) in [(TinyModel::Qwen3, "adapter.weight"), (TinyModel::ModernBert, "pooler.dense.weight")] {
+        let folder = with_tensor(kind, name)?;
+        let wanted = format!(
+            "the weights hold `{name}`, which the graph that sift writes for this model does not use: its own code \
+             may compute with it, so sift does not pack such a model; use another one"
+        );
+        assert_eq!(refusal(folder.path())?, wanted);
+    }
+    Ok(())
+}
+
+fn with_tensor(kind: TinyModel, name: &str) -> Result<TempDir, Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
     write(folder.path(), kind)?;
     let path = folder.path().join("model.safetensors");
     let mut held = read(&path)?;
-    let bias = crate::weights::Tensor { sides: vec![wide(COLUMNS)], values: vec![0.5; COLUMNS] };
-    held.insert(format!("{part}.bias"), bias);
+    let added = crate::weights::Tensor { sides: vec![wide(COLUMNS)], values: vec![0.5; COLUMNS] };
+    held.insert(name.to_owned(), added);
     save(&path, &held, None)?;
     Ok(folder)
 }

@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 71,987 lines in eighteen crates, 5,499 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,009 lines in eighteen crates, 5,503 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -23,7 +23,7 @@ owner · 🖥 needs the GPU
 
 | | Bar | Target | Measured | Issue |
 |---|---|---|---|---|
-| ✅ | Tokens a second in a sync | 344,000 | 377,695 on the engine route (15.4 GB of GPU memory); on the RTX provider 284,454 on fixed shapes and, in a sync, 1,070 to 1,280 passages a second since its batches keep to a ladder of sizes (270 before; 2.0 GB); 1,119 on the CPU | [#566](../../../issues/566) |
+| ✅ | Tokens a second in a sync | 344,000 | 377,695 on the engine route (8.2 GB of GPU memory since its rows hold 4,096 tokens, 15.6 before, at the same speed in a sync); on the RTX provider 284,454 on fixed shapes and, in a sync, 1,070 to 1,280 passages a second since its batches keep to a ladder of sizes (270 before; 2.0 GB); 1,119 on the CPU | [#566](../../../issues/566) |
 | ✅ | The model beside a sync | 96% of the worker alone | 96.0%; the largest search meanwhile 58.9 ms |  |
 | ✅ | GPU memory after the last call | free within five minutes | free; words answer in 9 to 63 ms while the model loads |  |
 | ✅ | Ranking, fused nDCG@10 on 12 sets | rises as screened | .7433 to .7679, 1,279 pairs a second |  |
@@ -62,7 +62,7 @@ owner · 🖥 needs the GPU
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 15.4 GB for the embedding model today | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.5 GB in the experiment, sift's own build not measured yet); left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory, the first search's ranking shape |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.2 GB held in a sync, 15.6 before, at the same speed); left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory, the first search's ranking shape |
 
 ### 3 Ranking and 4 A build that finishes
 

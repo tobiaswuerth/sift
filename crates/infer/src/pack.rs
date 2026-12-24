@@ -59,6 +59,7 @@ pub enum PackFault {
     HalfOverflow(String),
     Numberless(String),
     Biased(String),
+    Unused(String),
     Unprojected(u64),
     Labelled(u64),
     Unlike(Breakdown),
@@ -84,6 +85,7 @@ impl PackFault {
             Self::HalfOverflow(_)
             | Self::Numberless(_)
             | Self::Biased(_)
+            | Self::Unused(_)
             | Self::Unprojected(_)
             | Self::Labelled(_)
             | Self::Unlike(_)
@@ -108,6 +110,11 @@ impl PackFault {
                     "the weights hold the bias `{name}`, which sift does not write: use a model without biases"
                 )
             }
+            Self::Unused(name) => write!(
+                shown,
+                "the weights hold `{name}`, which the graph that sift writes for this model does not use: its own code \
+                 may compute with it, so sift does not pack such a model; use another one"
+            ),
             Self::Unprojected(given) => write!(
                 shown,
                 "the weights hold a projection to {given} values (`{PROJECTION_WEIGHT}`), which the model's settings \

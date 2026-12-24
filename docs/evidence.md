@@ -270,8 +270,9 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     beats one engine of the same memory by more than two builds of one shape differ (mostly under a tenth, 30% at
     64 × 4,096), and more than 64 rows bring nothing. A full GPU spills into the system's memory on Windows
     without an error, and the engine then ran four times slower. So one engine serves a GPU, its rows hold at
-    most 4,096 tokens, and it is tuned for 16 rows of 256. Not measured yet: the engine as sift's own command
-    builds it, a sync on it, the ranking model and a second kind of GPU.
+    most 4,096 tokens, and it is tuned for 16 rows of 256. As sift's own command builds it, that engine ran a sync
+    of 89,679 passages in 61 s and held 8.2 GB of GPU memory, where the engine of 64 × 8,192 took 64 s and held
+    15.6 GB. Not measured yet: the ranking model and a second kind of GPU.
 
 ## 7. The engine end to end
 
