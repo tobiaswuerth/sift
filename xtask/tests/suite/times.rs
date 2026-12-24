@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 use xtask::steps::{Check, Step};
-use xtask::times::{clear, faults, limit, slow};
+use xtask::times::{Timings, clear, limit, slow, timely, timings};
 
 use crate::steps::{NO_ENVIRONMENT, cargo, passed};
 use crate::{Tested, fail, failure, put};
@@ -31,8 +31,8 @@ fn told(cases: &[String]) -> String {
 
 fn slowly(name: &str, took: &str) -> String {
     format!(
-        "sift-one::suite {name} took {took} of its 10 seconds, and on a busy machine it runs out of them: shorten it, or \
-         split it by its cases"
+        "sift-one::suite {name} took {took} of its 10 seconds: slow, which is said and fails nothing: shorten it, or \
+         split it by its cases, before a release"
     )
 }
 
@@ -50,16 +50,16 @@ fn a_test_that_takes_more_than_half_of_its_limit_is_named_with_its_time_the_slow
     ]);
     let expected =
         [slowly("doors::a_slow", "8.2"), slowly("doors::b_slow", "8.2"), slowly("doors::just_above_half", "5.0")];
-    assert_eq!(slow(&report, Duration::from_secs(10)), expected);
+    assert_eq!(slow(&report, Duration::from_secs(10)), Some(expected.to_vec()));
 }
 
 #[test]
-fn a_run_that_does_not_tell_the_time_of_each_test_is_a_fault() {
+fn a_run_that_does_not_tell_the_time_of_each_test_gives_no_list() {
     let quick = format!("{}/>", case("doors::a_quick_one", "0.016"));
     let beside = |seconds: &str| told(&[quick.clone(), format!("{}/>", case("doors::another", seconds))]);
     let nameless = told(&[quick.replace(" name=", " title=")]);
     for report in [String::new(), told(&[]), beside("soon"), beside("-1"), nameless] {
-        assert_eq!(slow(&report, Duration::from_secs(10)), [UNTIMED], "{report}");
+        assert_eq!(slow(&report, Duration::from_secs(10)), None, "{report}");
     }
 }
 
@@ -78,18 +78,40 @@ fn the_times_of_a_run_before_are_cleared_and_what_cannot_be_read_is_named() -> T
     clear(root)?;
     let (runner, report) = (root.join(RUNNER), root.join(REPORT));
     let unread = |path: &std::path::Path| format!("{} cannot be read: {}", path.display(), failure(fs::read(path)));
-    assert_eq!(faults(root), [unread(&runner), unread(&report)]);
+    assert_eq!(timings(root), faulty(&[unread(&runner), unread(&report)]));
     put(root, REPORT, &told(&[format!("{}/>", case("doors::a", "6.000"))]))?;
-    assert_eq!(faults(root), [unread(&runner)]);
+    assert_eq!(timings(root), faulty(&[unread(&runner)]));
     put(root, RUNNER, "[profile.default]\n")?;
-    assert_eq!(faults(root), [LIMITLESS]);
+    assert_eq!(timings(root), faulty(&[LIMITLESS.to_owned()]));
     put(root, RUNNER, TEN)?;
-    assert_eq!(faults(root), [slowly("doors::a", "6.0")]);
+    assert_eq!(timings(root), Timings { faults: Vec::new(), slow: vec![slowly("doors::a", "6.0")] });
+    put(root, REPORT, &told(&[]))?;
+    assert_eq!(timings(root), faulty(&[UNTIMED.to_owned()]));
     clear(root)?;
-    assert_eq!(faults(root), [unread(&report)]);
+    assert_eq!(timings(root), faulty(&[unread(&report)]));
     fs::create_dir(&report)?;
     let refused = failure(fs::remove_file(&report));
     assert_eq!(clear(root).map_err(|error| error.to_string()), Err(refused));
+    Ok(())
+}
+
+fn faulty(faults: &[String]) -> Timings {
+    Timings { faults: faults.to_vec(), slow: Vec::new() }
+}
+
+#[test]
+fn a_slow_test_is_said_and_fails_nothing_and_a_run_without_times_fails() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, RUNNER, TEN)?;
+    put(root, REPORT, &told(&[format!("{}/>", case("doors::a", "9.000"))]))?;
+    let mut said = Vec::new();
+    let green = timely(root, &mut |line| said.push(line.to_owned()));
+    assert_eq!((green, said), (true, vec![slowly("doors::a", "9.0")]));
+    put(root, REPORT, &told(&[]))?;
+    let mut refused = Vec::new();
+    let untimed = timely(root, &mut |line| refused.push(line.to_owned()));
+    assert_eq!((untimed, refused), (false, vec![UNTIMED.to_owned()]));
     Ok(())
 }
 

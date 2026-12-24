@@ -1,5 +1,6 @@
 092bf61a8ecad5a28e5927375e7809d5 tests/suite/addresses.rs::a_record_address_escapes_colon_hash_and_percent_in_its_id
-611e8717b1359c1a480a105f33847224 tests/suite/ages.rs::assert_merged
+0909018945e8fc2f46e046b36cd925b1 tests/suite/ages.rs::a_merge_that_left_a_text_to_a_segment_beside_it_is_not_published_once_that_segment_is_gone
+baa9a83ba8c0459fbc4a6e885861ce35 tests/suite/ages.rs::assert_merged
 f701e696103c55dc5f8155664139ba8a tests/suite/ages.rs::assert_newest
 d4ee392eeb70772bd0df179edfffd150 tests/suite/ages.rs::packed
 5301740098d7f1eb240e59aed735c8c0 tests/suite/ages.rs::read_beside_an_older_segment

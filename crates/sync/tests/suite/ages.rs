@@ -27,7 +27,17 @@ fn segments(collection: &Collection) -> Vec<u64> {
 }
 
 fn assert_merged(collection: &Arc<Collection>, ids: Vec<u64>) {
+    let before = segments(collection);
+    let last = before.iter().rposition(|id| ids.contains(id));
+    let rest = |id: &u64| !ids.contains(id);
+    let place = before.iter().take(last.unwrap_or(0)).filter(|id| rest(id)).count();
+    let mut expected: Vec<u64> = before.iter().copied().filter(rest).collect();
     assert_eq!(folded(collection, &Fold::Merge(ids), &|_| false), Ok(true));
+    let after = segments(collection);
+    if after.len() > expected.len() {
+        expected.insert(place, after.get(place).copied().unwrap_or(0));
+    }
+    assert_eq!(after, expected, "a merged segment takes the place of its last member");
 }
 
 fn packed(rig: &ReadingRig, name: &str, cover: &str) {
@@ -105,6 +115,29 @@ fn whatever_is_merged_the_newest_copy_of_a_text_stays_the_newest() -> Tested {
             }
             assert_newest(&rig, &versions, &format!("run {run}, step {step}"))?;
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_merge_that_left_a_text_to_a_segment_beside_it_is_not_published_once_that_segment_is_gone() -> Tested {
+    for (goes, published) in [(true, false), (false, true)] {
+        let rig = Rig::new()?;
+        let empty = rig.collection.snapshot().manifest().clone();
+        rig.collection.turn().publish(Manifest { lacking: true, ..empty })?;
+        let older = sealed(&rig.collection, vec![textless(1, 1), textless(2, 1)])?;
+        let newer = sealed(&rig.collection, vec![textless(1, 2)])?;
+        let collection = Arc::clone(&rig.collection);
+        let hook = move || {
+            let turn = collection.turn();
+            let mut manifest = turn.snapshot().manifest().clone();
+            manifest.segments.retain(|segment| !goes || segment.id != newer);
+            turn.publish(manifest).map(drop)
+        };
+        rig.files.arm(".lex", 0, Box::new(hook));
+        assert_eq!(folded(&rig.collection, &Fold::Merge(vec![older]), &|_| false), Ok(published), "goes: {goes}");
+        let version = if goes { 1 } else { 2 };
+        assert_newest(&rig, &BTreeMap::from([(1, version), (2, 1)]), &format!("goes: {goes}"))?;
     }
     Ok(())
 }

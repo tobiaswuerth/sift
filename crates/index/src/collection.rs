@@ -61,7 +61,8 @@ impl Collection {
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
         let resumed = current(folder, resumed(io, folder)?)?;
         let named = resumed.manifest.names().into_iter().collect();
-        sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "pages", "tmp"])?;
+        let swept: &[&str] = if resumed.anew { &["tmp"] } else { &["", "seg", "catalog", "pages", "tmp"] };
+        sweep(files.as_ref(), folder, &named, swept)?;
         let fresh = AtomicU64::new(resumed.manifest.next);
         let snapshot = Arc::new(Snapshot::open(io, folder, resumed)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);

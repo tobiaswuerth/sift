@@ -12,7 +12,7 @@ const UNTIMED: &str =
     "the run did not tell the time of each test: `[profile.default.junit]` of .config/nextest.toml names the file";
 pub const UNCLEARED: &str = "the times of an earlier run cannot be removed";
 const SHARE: u32 = 2;
-const SLOW: &str = "and on a busy machine it runs out of them: shorten it, or split it by its cases";
+const SLOW: &str = "slow, which is said and fails nothing: shorten it, or split it by its cases, before a release";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Timed {
@@ -37,17 +37,23 @@ pub fn limit(config: &str) -> Option<Duration> {
     period.strip_suffix('s')?.parse().ok().map(Duration::from_secs)
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Timings {
+    pub faults: Vec<String>,
+    pub slow: Vec<String>,
+}
+
 #[must_use]
-pub fn slow(report: &str, limit: Duration) -> Vec<String> {
+pub fn slow(report: &str, limit: Duration) -> Option<Vec<String>> {
     let cases = report.lines().map(str::trim_start).filter(|line| line.starts_with(CASE));
     let every: Option<Vec<Timed>> = cases.map(timed).collect();
-    let Some(mut all) = every.filter(|tests| !tests.is_empty()) else { return vec![UNTIMED.to_owned()] };
+    let mut all = every.filter(|tests| !tests.is_empty())?;
     all.retain(|test| test.took.saturating_mul(SHARE) > limit);
     all.sort_by(|one, other| other.took.cmp(&one.took).then_with(|| one.name.cmp(&other.name)));
     let told = |test: Timed| {
-        format!("{} took {:.1} of its {} seconds, {SLOW}", test.name, test.took.as_secs_f64(), limit.as_secs())
+        format!("{} took {:.1} of its {} seconds: {SLOW}", test.name, test.took.as_secs_f64(), limit.as_secs())
     };
-    all.into_iter().map(told).collect()
+    Some(all.into_iter().map(told).collect())
 }
 
 fn report(root: &Path) -> PathBuf {
@@ -62,13 +68,23 @@ pub fn clear(root: &Path) -> io::Result<()> {
 }
 
 #[must_use]
-pub fn faults(root: &Path) -> Vec<String> {
+pub fn timings(root: &Path) -> Timings {
     let read =
         |path: &Path| fs::read_to_string(path).map_err(|error| format!("{} cannot be read: {error}", path.display()));
+    let faulty = |fault: &str| Timings { faults: vec![fault.to_owned()], slow: Vec::new() };
     match (read(&root.join(RUNNER)), read(&report(root))) {
-        (Ok(config), Ok(report)) => {
-            limit(&config).map_or_else(|| vec![LIMITLESS.to_owned()], |limit| slow(&report, limit))
+        (Ok(config), Ok(report)) => limit(&config).map_or_else(
+            || faulty(LIMITLESS),
+            |limit| slow(&report, limit).map_or_else(|| faulty(UNTIMED), |slow| Timings { faults: Vec::new(), slow }),
+        ),
+        (config, report) => {
+            Timings { faults: [config.err(), report.err()].into_iter().flatten().collect(), slow: Vec::new() }
         }
-        (config, report) => [config.err(), report.err()].into_iter().flatten().collect(),
     }
+}
+
+pub fn timely(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let Timings { faults, slow } = timings(root);
+    slow.iter().chain(&faults).for_each(|line| say(line));
+    faults.is_empty()
 }

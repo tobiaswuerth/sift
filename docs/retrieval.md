@@ -18,10 +18,11 @@ How a search finds its spans. Marks as in [README.md](README.md).
 
 Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile on sets of up to 25,000 passages
 [M 7]; nothing is measured at scale [M 12]. Every step checks the deadline and hands on its best so far, and
-`partial` says where an answer was cut. So that what was found can still be shown, no leg takes all the time: the words
-and the meaning leg end after three quarters of the time left at their start, and where one step prepares another (the
-lists before the scoring, the scan or the estimate before the exact scores, the scoring before the check of quoted text,
-the finding of the passages before their texts) the first ends after half of what is left for both.
+`partial` says where an answer was cut. So that what was found can still be shown, none takes all the time: the scoring by
+words and, once the question is encoded, the search by meaning each end after three quarters of the time left when they
+begin, and where one step prepares another (the lists before the scoring, the scan or the estimate before the exact
+scores, the scoring before the check of quoted text, the finding of the passages before their texts) the first ends
+after half of what is left for both.
 
 ## 2. Passages
 

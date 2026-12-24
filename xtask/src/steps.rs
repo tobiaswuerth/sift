@@ -77,7 +77,7 @@ fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     if !whole && measured {
         explain(&Run { arguments: MEASURED, ..*run }, root, say);
     }
-    let timely = !passed || !measured || told(&times::faults(root), say);
+    let timely = !passed || !measured || times::timely(root, say);
     whole && timely
 }
 

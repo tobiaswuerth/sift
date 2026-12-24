@@ -18,12 +18,15 @@ fn numbered(names: &[String]) -> Vec<u64> {
 }
 
 fn number(listed: &str) -> Option<u64> {
-    let digits = listed.strip_prefix(PREFIX)?;
-    let number = digits.bytes().try_fold(0_u64, |number, byte| {
+    let number = counted(listed.strip_prefix(PREFIX)?)?;
+    (name(number) == listed).then_some(number)
+}
+
+fn counted(digits: &str) -> Option<u64> {
+    digits.bytes().try_fold(0_u64, |number, byte| {
         let digit = byte.checked_sub(b'0').filter(|digit| *digit <= 9)?;
         number.checked_mul(10)?.checked_add(u64::from(digit))
-    })?;
-    (name(number) == listed).then_some(number)
+    })
 }
 
 #[derive(Default)]
@@ -59,34 +62,39 @@ fn settled(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
 }
 
 pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let Resumed { manifest, lost } = resumed(io, folder)?;
+    let Resumed { manifest, lost, .. } = resumed(io, folder)?;
     lost.map_or(Ok(manifest), Err)
 }
 
 pub struct Resumed {
     pub manifest: Manifest,
     pub lost: Option<Failure>,
+    pub anew: bool,
 }
 
 pub fn resumed(io: Io<'_>, folder: &Path) -> Result<Resumed, Failure> {
     let Discovery { whole, unusable } = settled(io, folder)?;
     if let Some(manifest) = whole {
-        return Ok(Resumed { manifest, lost: None });
+        return Ok(Resumed { manifest, lost: None, anew: false });
     }
     let lost = unusable.map(|number| Failure::Damaged(folder.join(name(number))));
-    let lacking = lost.is_some() || holds_data(io.files, folder)?;
+    let used = highest(io.files, folder)?;
+    let anew = lost.is_some() || used.is_some();
+    let (number, next) = (unusable.unwrap_or(0), used.map_or(0, |used| used.saturating_add(1)));
     let format = if lost.is_some() { FORMAT } else { 0 };
-    let manifest = Manifest { number: unusable.unwrap_or(0), format, lacking, ..Manifest::default() };
-    Ok(Resumed { manifest, lost })
+    let manifest = Manifest { number, next, format, lacking: anew, ..Manifest::default() };
+    Ok(Resumed { manifest, lost, anew })
 }
 
-fn holds_data(files: &dyn Files, folder: &Path) -> Result<bool, Failure> {
+fn highest(files: &dyn Files, folder: &Path) -> Result<Option<u64>, Failure> {
+    let mut highest = None;
     for sub in DATA_FOLDERS {
-        if !files.list(&folder.join(sub))?.is_empty() {
-            return Ok(true);
+        for listed in files.list(&folder.join(sub))? {
+            let numbers = listed.split(|sign: char| !sign.is_ascii_digit()).filter(|digits| !digits.is_empty());
+            highest = highest.max(numbers.filter_map(counted).max()).or(Some(0));
         }
     }
-    Ok(false)
+    Ok(highest)
 }
 
 fn manifest_at(io: Io<'_>, path: &Path) -> Result<Option<Manifest>, Failure> {

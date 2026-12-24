@@ -209,6 +209,7 @@ crate::publish mod
 crate::publish::Linked struct < 'a >
 crate::publish::Linked::settle fn settle (self) -> Result < () , Failure >
 crate::publish::Resumed struct
+crate::publish::Resumed.anew field bool
 crate::publish::Resumed.lost field Option < Failure >
 crate::publish::Resumed.manifest field Manifest
 crate::publish::cleared fn cleared (files : & dyn Files , path : & Path) -> Result < bool , Failure >
