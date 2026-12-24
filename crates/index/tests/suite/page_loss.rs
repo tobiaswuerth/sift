@@ -9,6 +9,7 @@ use sift_store::files::Files;
 use sift_store::manifest::{Layered, Manifest, catalog_name, pages_name};
 use sift_store::records::PagedDocument;
 use sift_store::totals::{PageSum, PageTotals};
+use sift_testkit::memory::spoil_openings;
 use sift_testkit::pages::{PageRows, page_read, put_pages};
 
 use crate::opening::published;
@@ -78,6 +79,18 @@ fn a_page_layer_that_is_damaged_when_a_store_is_opened_costs_its_rows_alone_wher
         let expected = Manifest { pages, totals: PageTotals::default(), lacking: true, ..before };
         assert_eq!((now.manifest(), now.damaged()), (&expected, [Failure::Damaged(gone)].as_slice()), "layer {lost}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_page_layer_that_reads_wrong_twice_as_a_store_opens_costs_nothing() -> Tested {
+    let rig = Rig::new();
+    let (collection, [one, _]) = paging(&rig)?;
+    drop(collection);
+    spoil_openings(&rig.files.faults, &pages_name(one.id), 2);
+    let opened = rig.collection()?;
+    assert_eq!(held(&rig, &opened)?, [Some(paged(1)), Some(paged(2))]);
+    assert_eq!((opened.snapshot().damaged(), opened.snapshot().manifest().lacking), ([].as_slice(), false));
     Ok(())
 }
 

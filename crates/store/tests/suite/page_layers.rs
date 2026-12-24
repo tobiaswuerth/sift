@@ -210,6 +210,19 @@ fn another_order_of_writes_folds_and_reopenings_gives_the_rows_of_a_plain_map_to
 }
 
 #[test]
+fn four_page_layers_of_one_size_are_due_to_be_folded_and_three_are_not() -> Tested {
+    let (shelf, mut named, mut due) = (Shelf::new(), Vec::new(), Vec::new());
+    for id in 1..=4 {
+        let mut rows = PageRows::default();
+        rows.keep(page_read(content(id), 1, PageEnd::Whole), b"text");
+        named.push(shelf.put(id, &rows)?);
+        due.push(shelf.open(&named)?.due());
+    }
+    assert_eq!(due, [None, None, None, Some(0)]);
+    Ok(())
+}
+
+#[test]
 fn what_nobody_wrote_is_not_found() -> Tested {
     let shelf = Shelf::new();
     let mut rows = PageRows::default();

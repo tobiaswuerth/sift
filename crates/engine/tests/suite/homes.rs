@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
@@ -6,9 +7,13 @@ use sift_engine::call::Wait;
 use sift_engine::changes::change;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
-use sift_engine::home::{CONFIG, stored_source};
+use sift_engine::home::{CONFIG, Home, stored_source};
+use sift_store::failure::Failure;
+use sift_store::files::Files;
 use sift_store::lock::Lock;
+use sift_testkit::clock::Still;
 use sift_testkit::kit::VPN;
+use sift_testkit::memory::{Memory, fail_a_read};
 
 use crate::mistakes::assert_refused;
 use crate::rig::{Rig, Tested, status, sync};
@@ -38,6 +43,34 @@ fn full() -> Result<Config, Fault> {
         }),
     );
     Ok(config)
+}
+
+#[test]
+fn what_is_written_to_a_home_outlasts_a_loss_of_power() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    files.faults.lose_unsettled_on_restart();
+    let home = Home::new(Path::new("home"), Arc::<Memory>::clone(&files), clock);
+    home.put("tokens.json", b"before")?;
+    home.put("tokens.json", b"withdrawn")?;
+    let after = files.faults.restarted();
+    assert_eq!(after.length(&Path::new("home").join("tokens.json")), Ok(9));
+    Ok(())
+}
+
+#[test]
+fn settings_that_the_drive_does_not_give_back_are_not_told_to_come_back_with_a_sync() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    let home = Home::new(Path::new("home"), Arc::<Memory>::clone(&files), clock);
+    home.put(CONFIG, b"")?;
+    let path = home.folder.join(CONFIG);
+    fail_a_read(&files.faults, CONFIG, Failure::Damaged(path.clone()));
+    let said = "the drive does not give back what the file holds: put a copy of the file back, or delete it and give \
+                anew what it held";
+    assert_eq!(home.get(CONFIG), Err(Fault::Failed(format!("{}: {said}", path.display()))));
+    assert_eq!(home.get(CONFIG)?, Some(Vec::new()));
+    Ok(())
 }
 
 #[test]
@@ -79,11 +112,37 @@ fn a_folder_that_holds_other_files_but_no_configuration_is_no_home() -> Tested {
 }
 
 #[test]
+fn a_folder_whose_stores_are_none_of_sifts_is_no_home_until_it_holds_settings() -> Tested {
+    let rig = Rig::new()?;
+    let refused = |held: &str| {
+        let wanted = format!("{} holds `{held}` but no sift.toml, ", rig.home.folder.display());
+        rig.home.read().err().is_some_and(|fault| fault.to_string().starts_with(&wanted))
+    };
+    std::fs::create_dir_all(rig.home.store("an empty one"))?;
+    std::fs::write(rig.home.store("desktop.ini"), "a note of the system")?;
+    assert_eq!(rig.home.read(), Ok(Config::default()));
+    std::fs::write(rig.home.folder.join("index.html"), "")?;
+    assert!(refused("index.html"));
+    let cart = rig.home.store("UserCart");
+    std::fs::create_dir_all(cart.join("pages"))?;
+    assert!(refused("stores/UserCart"));
+    for own in ["LOCK", "MANIFEST-3", "seg"] {
+        let place = cart.join(own);
+        std::fs::write(&place, "")?;
+        assert_eq!(rig.home.read(), Ok(Config::default()), "{own}");
+        std::fs::remove_file(&place)?;
+    }
+    rig.home.write(&Config::default())?;
+    assert_eq!(rig.home.read(), Ok(Config::default()));
+    Ok(())
+}
+
+#[test]
 fn the_locks_the_door_and_the_stores_belong_to_a_home_without_a_configuration() -> Tested {
     let rig = Rig::new()?;
     let _held = Lock::hold(&rig.home.folder)?;
     rig.home.put("door.json", b"{}")?;
-    rig.home.files.write(&rig.home.store("notes").join("segment"), b"x")?;
+    rig.home.files.write(&rig.home.store("notes").join("seg").join("0.text"), b"x")?;
     assert_eq!(rig.home.read()?, Config::default());
     Ok(())
 }
@@ -142,7 +201,7 @@ fn a_file_put_into_the_home_is_read_back_replaced_and_removed() -> Tested {
 fn stores_are_listed_and_a_store_is_erased_by_name() -> Tested {
     let rig = Rig::new()?;
     assert_eq!(rig.home.stores()?, Vec::<String>::new());
-    rig.home.files.write(&rig.home.store("notes").join("segment"), b"x")?;
+    rig.home.files.write(&rig.home.store("notes").join("seg").join("0.text"), b"x")?;
     rig.home.files.write(&rig.home.store("mail").join("segment"), b"y")?;
     let mut stores = rig.home.stores()?;
     stores.sort();

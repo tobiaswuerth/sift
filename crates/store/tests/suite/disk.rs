@@ -8,7 +8,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::catalog::{Entry, State};
 use sift_store::clock::SystemClock;
-use sift_store::disk::{Disk, checked};
+use sift_store::disk::{Disk, checked, whole};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space};
 use sift_store::layer::{LAYER_SPOOLS, LayerWriter};
@@ -166,6 +166,36 @@ fn every_failure_says_what_happened_and_what_to_do() {
     assert_eq!(Failure::Missing(path.clone()).unusable(), Some(path.as_path()));
     assert_eq!(Failure::Late(path.clone()).unusable(), None);
     assert_eq!(Failure::Refused { path, reason: "no".to_owned() }.to_string(), "x: no");
+}
+
+#[test]
+fn bytes_the_drive_cannot_give_back_are_damaged_and_a_file_that_another_holds_is_not() {
+    let path = Path::new("store/seg/3.text");
+    let (spoiled, held) = if cfg!(windows) { (vec![23, 323, 1392], 32) } else { (vec![74, 117], 11) };
+    for code in spoiled {
+        let read = whole::<Vec<u8>>(Err(io::Error::from_raw_os_error(code)), path);
+        assert_eq!(read, Err(Failure::Damaged(path.to_owned())), "{code}");
+    }
+    let short = whole::<Vec<u8>>(Err(io::Error::from(io::ErrorKind::UnexpectedEof)), path);
+    assert_eq!(short, Err(Failure::Damaged(path.to_owned())));
+    let barred = whole::<Vec<u8>>(Err(io::Error::from_raw_os_error(held)), path);
+    assert_eq!(barred.err().and_then(|failure| failure.unusable().map(Path::to_owned)), None);
+    assert_eq!(whole(Ok(vec![7]), path), Ok(vec![7]));
+}
+
+#[test]
+fn a_read_that_the_drive_fails_is_damage_only_where_the_drive_still_keeps_what_is_written_beside_the_file() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (reached, gone) = (folder.path().join("3.text"), folder.path().join("unplugged").join("3.text"));
+    let codes = if cfg!(windows) { vec![27, 30, 1117] } else { vec![5] };
+    for code in codes {
+        std::fs::write(folder.path().join("3.text.probe"), "left by a process that was ended")?;
+        let read = |path: &Path| whole::<Vec<u8>>(Err(io::Error::from_raw_os_error(code)), path);
+        assert_eq!(read(&reached), Err(Failure::Damaged(reached.clone())), "{code}");
+        assert!(matches!(read(&gone), Err(Failure::Refused { .. })), "{code}");
+        assert_eq!(std::fs::read_dir(folder.path())?.count(), 0, "{code}: nothing is left behind");
+    }
+    Ok(())
 }
 
 #[test]

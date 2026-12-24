@@ -136,3 +136,14 @@ fn what_a_writer_wrote_stays_until_the_last_writer_is_gone() -> Tested {
     assert_eq!(left(&rig)?, Vec::<String>::new());
     Ok(())
 }
+
+#[test]
+fn a_draft_that_is_gone_already_is_scrapped_without_a_fault() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    collection.files().draft(DRAFT)?.seal()?;
+    collection.files().scrap(DRAFT)?;
+    assert_eq!(left(&rig)?, Vec::<String>::new());
+    assert_eq!(collection.files().scrap(DRAFT), Ok(()));
+    Ok(())
+}

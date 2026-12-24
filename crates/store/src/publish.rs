@@ -10,6 +10,7 @@ use crate::manifest::{FORMAT, Manifest, name};
 const PREFIX: &str = "MANIFEST-";
 const LOOKS: usize = 3;
 const DATA_FOLDERS: [&str; 3] = ["seg", "catalog", "pages"];
+const MARKS: [&str; 2] = ["LOCK", "seg"];
 
 fn numbered(names: &[String]) -> Vec<u64> {
     let mut numbers: Vec<u64> = names.iter().filter_map(|listed| number(listed)).collect();
@@ -27,6 +28,11 @@ fn counted(digits: &str) -> Option<u64> {
         let digit = byte.checked_sub(b'0').filter(|digit| *digit <= 9)?;
         number.checked_mul(10)?.checked_add(u64::from(digit))
     })
+}
+
+#[must_use]
+pub fn of_a_store(listed: &str) -> bool {
+    listed.starts_with(PREFIX) || MARKS.contains(&listed)
 }
 
 #[derive(Default)]
@@ -48,7 +54,7 @@ fn discovered(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
 
 fn settled(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
     let unsettled = |looked: &Result<Discovery, Failure>| match looked {
-        Ok(Discovery { whole, unusable }) => whole.is_none() && unusable.is_some(),
+        Ok(looked) => looked.unusable.is_some(),
         Err(failure) => matches!(failure, Failure::Missing(_)),
     };
     let mut looked = discovered(io, folder);
@@ -174,6 +180,7 @@ fn unnamed(sub: &str, listed: &str, named: &BTreeSet<String>) -> bool {
 pub fn cleared(files: &dyn Files, path: &Path) -> Result<bool, Failure> {
     match files.kept().map_or_else(|| files.remove(path), |kept| kept.remove_now(path)) {
         Err(Failure::Barred { .. }) => Ok(false),
+        Err(Failure::Missing(_)) => Ok(true),
         removed => removed.map(|()| true),
     }
 }

@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::{Deadline, Moment};
-use sift_index::collection::{Collection, retried};
+use sift_index::collection::{Collection, prove_doubts, retried};
 use sift_sched::chain::{Chain, dry};
 use sift_sched::pool::{Alongside, Lost, Pool, alongside, threads};
 use sift_store::failure::Failure;
@@ -28,7 +28,7 @@ use crate::source::Source;
 use crate::stages::{INDEX, stages};
 use crate::work::{Enlisted, Word, Work, settled};
 
-const PROOF: Duration = Duration::from_secs(60);
+const PROOF: Duration = Duration::from_mins(30);
 const UNLISTED: &str = "its folder could not be listed, so nothing was changed among its documents";
 
 struct Errand<'a> {
@@ -66,6 +66,7 @@ pub fn watched(
     hear: &(dyn Fn(Heard) + Sync),
 ) -> Result<Report, Failure> {
     let started = collection.clock().now();
+    prove_doubts(collection, Deadline::within(collection.clock(), PROOF));
     let errand = Errand { pool, collection, source, plan, hear, started, gained: Mutex::default() };
     let lost = |attempt: &Finish| attempt.lost.as_ref().is_some_and(|lost| forsaken(collection, lost));
     retried(|| attempted(&errand), lost).ended

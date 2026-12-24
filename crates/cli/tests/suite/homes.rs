@@ -104,7 +104,7 @@ fn dimensions_for_a_collection_another_sift_serves_are_refused_and_so_is_none_at
 #[test]
 fn a_refused_add_leaves_the_store_that_an_earlier_collection_of_that_name_left() -> Tested {
     let kit = sandbox()?;
-    let left = kit.home.join("stores").join("papers").join("left");
+    let left = kit.home.join("stores").join("papers").join("seg").join("left");
     fs::create_dir_all(left.parent().ok_or("a folder")?)?;
     fs::write(&left, "left")?;
     let far = ["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"];

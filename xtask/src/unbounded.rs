@@ -112,13 +112,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "4bbb02ab380da4682bb5b5b2a7d54abb",
+        hash: "23efdf8bee30f90ff8f77364dc3af653",
         reason: "the snapshots issued since the last sweep, which runs after a publish and at the end of a sync and keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
+        kind: "doubted",
+        hash: "23efdf8bee30f90ff8f77364dc3af653",
+        reason: "one path per file of the store that a reader found damaged and that no proof has settled yet, out of the files the store names: forgotten once it is proven",
+    },
+    Allowed {
+        place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "4bbb02ab380da4682bb5b5b2a7d54abb",
+        hash: "23efdf8bee30f90ff8f77364dc3af653",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -203,13 +209,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
-        hash: "a5929418a20637a8e98cbb2137401880",
+        hash: "2118323d1bd93eda3b6b2ac09e9f8794",
         reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in stack.rs",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "pages",
-        hash: "a5929418a20637a8e98cbb2137401880",
+        hash: "2118323d1bd93eda3b6b2ac09e9f8794",
         reason: "one page layer per page file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs",
     },
     Allowed {

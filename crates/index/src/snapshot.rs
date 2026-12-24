@@ -81,6 +81,8 @@ pub fn vectorless(part: &Part) -> impl Iterator<Item = u32> + '_ {
     })
 }
 
+const OPENINGS: usize = 3;
+
 pub struct Snapshot {
     manifest: Manifest,
     parts: Vec<Part>,
@@ -109,7 +111,7 @@ impl Snapshot {
                 None => live.lacking = true,
             }
         }
-        let catalog = match Catalog::open(io, folder, &live.catalogs, &Catalog::default()) {
+        let catalog = match looked(|| Catalog::open(io, folder, &live.catalogs, &Catalog::default())) {
             Ok(catalog) => catalog,
             Err(failure) => {
                 damaged.push(lost(failure)?);
@@ -120,7 +122,7 @@ impl Snapshot {
         let mut pages = Pages::default();
         for layer in std::mem::take(&mut live.pages) {
             live.pages.push(layer);
-            match Pages::open(io, folder, &live.pages, &pages) {
+            match looked(|| Pages::open(io, folder, &live.pages, &pages)) {
                 Ok(opened) => pages = opened,
                 Err(failure) => {
                     damaged.push(lost(failure)?);
@@ -268,6 +270,17 @@ fn shorten(segment: &mut Segment, lost: &dyn Fn(String) -> bool) -> bool {
     first.is_some()
 }
 
+fn looked<T>(open: impl Fn() -> Result<T, Failure>) -> Result<T, Failure> {
+    let mut opened = open();
+    for _ in 1..OPENINGS {
+        if !matches!(opened, Err(Failure::Damaged(_))) {
+            break;
+        }
+        opened = open();
+    }
+    opened
+}
+
 fn lost(failure: Failure) -> Result<Failure, Failure> {
     if failure.unusable().is_some() { Ok(failure) } else { Err(failure) }
 }
@@ -279,7 +292,7 @@ fn salvaged(
     damaged: &mut Vec<Failure>,
 ) -> Result<Option<Salvaged>, Failure> {
     loop {
-        let failure = match part(io, folder, &segment, None) {
+        let failure = match looked(|| part(io, folder, &segment, None)) {
             Ok(part) => return Ok(Some(Salvaged { segment, part })),
             Err(failure) => lost(failure)?,
         };

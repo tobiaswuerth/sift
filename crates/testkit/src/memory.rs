@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
@@ -10,35 +9,26 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 
-use crate::latch::Latch;
-
-const LONGEST_STALL: Duration = Duration::from_secs(30);
+use crate::stall::Stall;
 
 struct Trip {
     name: String,
     after: u64,
 }
 
-#[derive(Default)]
-pub struct Stall {
-    met: Latch,
-    over: Latch,
-}
-
-impl Stall {
-    #[must_use]
-    pub fn met(&self) -> bool {
-        !self.met.closed_after(Duration::ZERO)
-    }
-
-    pub fn end(&self) {
-        self.over.release();
-    }
-}
-
 struct Stalling {
     name: String,
     stall: Arc<Stall>,
+}
+
+struct Refusing {
+    name: String,
+    why: Option<Failure>,
+}
+
+struct Withholding {
+    name: String,
+    why: Failure,
 }
 
 #[derive(Default)]
@@ -54,7 +44,9 @@ struct MemoryState {
     read: u64,
     largest: u64,
     unwinding: Option<Trip>,
-    refusing: Option<String>,
+    refusing: Option<Refusing>,
+    spoiling: Option<Trip>,
+    keeping: Option<Withholding>,
     stalling: Option<Stalling>,
 }
 impl MemoryState {
@@ -62,6 +54,11 @@ impl MemoryState {
         self.settled.retain(|path, _| path.parent() != Some(folder));
         let inside = self.files.iter().filter(|(path, _)| path.parent() == Some(folder));
         self.settled.extend(inside.map(|(path, bytes)| (path.clone(), bytes.clone())));
+    }
+
+    fn spoils(&mut self, path: &Path) -> bool {
+        let named = |trip: &&mut Trip| trip.after > 0 && path.to_string_lossy().contains(trip.name.as_str());
+        self.spoiling.as_mut().filter(named).map(|trip| trip.after = trip.after.saturating_sub(1)).is_some()
     }
 
     fn tripped(&mut self, path: &Path) -> Option<String> {
@@ -104,7 +101,19 @@ pub fn set_free(faults: &Faults, bytes: u64) {
 }
 
 pub fn refuse_a_read(faults: &Faults, name: &str) {
-    locked(&faults.state).refusing = Some(name.to_owned());
+    locked(&faults.state).refusing = Some(Refusing { name: name.to_owned(), why: None });
+}
+
+pub fn fail_a_read(faults: &Faults, name: &str, why: Failure) {
+    locked(&faults.state).refusing = Some(Refusing { name: name.to_owned(), why: Some(why) });
+}
+
+pub fn spoil_openings(faults: &Faults, name: &str, times: u64) {
+    locked(&faults.state).spoiling = Some(Trip { name: name.to_owned(), after: times });
+}
+
+pub fn refuse_a_removal(faults: &Faults, name: &str, why: Failure) {
+    locked(&faults.state).keeping = Some(Withholding { name: name.to_owned(), why });
 }
 
 #[must_use]
@@ -191,8 +200,7 @@ fn alive<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a
 fn stall(state: &Mutex<MemoryState>, path: &Path) {
     let named = |stalling: &mut Stalling| path.to_string_lossy().contains(stalling.name.as_str());
     let Some(stalling) = locked(state).stalling.take_if(named) else { return };
-    stalling.stall.met.release();
-    stalling.stall.over.closed_after(LONGEST_STALL);
+    stalling.stall.hold();
 }
 
 fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
@@ -297,17 +305,19 @@ impl Files for Memory {
         if deadline.passed(self.faults.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }
-        if state.refusing.take_if(|name| path.to_string_lossy().contains(name.as_str())).is_some() {
-            return Err(Failure::Refused {
-                path: path.to_owned(),
-                reason: "the fake files refused this read".to_owned(),
-            });
+        if let Some(refusal) = state.refusing.take_if(|refusal| path.to_string_lossy().contains(&refusal.name)) {
+            let reason = "the fake files refused this read".to_owned();
+            return Err(refusal.why.unwrap_or_else(|| Failure::Refused { path: path.to_owned(), reason }));
         }
         state.reads = state.reads.saturating_add(1);
         state.read = state.read.saturating_add(length);
+        let spoilt = from == 0 && state.spoils(path);
         let bytes = state.files.get(path).ok_or_else(|| Failure::Missing(path.to_owned()))?;
         let end = far(from.saturating_add(length));
-        bytes.get(far(from)..end).map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(path.to_owned()))
+        let mut read =
+            bytes.get(far(from)..end).map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(path.to_owned()))?;
+        read.iter_mut().take(usize::from(spoilt)).for_each(|byte| *byte ^= 1);
+        Ok(read)
     }
 
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
@@ -355,6 +365,9 @@ impl Files for Memory {
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
         let mut state = change(&self.faults.state, path)?;
+        if let Some(kept) = state.keeping.take_if(|kept| path.to_string_lossy().contains(kept.name.as_str())) {
+            return Err(kept.why);
+        }
         state.files.remove(path).map(|_| ()).ok_or_else(|| Failure::Missing(path.to_owned()))
     }
 

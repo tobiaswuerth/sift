@@ -9,7 +9,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::spool::Spool;
 use sift_testkit::clock::Still;
-use sift_testkit::memory::{Memory, bytes_read};
+use sift_testkit::memory::{Memory, bytes_read, refuse_a_removal};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -92,6 +92,23 @@ fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested
     packer.finish()?;
     assert_eq!(files.faults.paths(), [Path::new("one").to_owned()]);
     assert_eq!(stored(&files, Path::new("one"))?, packed(&[Tagged { tag: "text", bytes: b"hello world" }]).bytes);
+    Ok(())
+}
+
+#[test]
+fn a_spool_whose_file_another_program_holds_is_poured_whole_and_leaves_the_file_to_the_sweep() -> Tested {
+    for failure in [Failure::Barred { path: "tmp/section".into(), tries: 12 }, Failure::Missing("tmp/section".into())] {
+        let (files, deadline) = memory();
+        let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
+        spool.append(b"hello world")?;
+        spool.spill()?;
+        refuse_a_removal(&files.faults, "section", failure);
+        let mut packer = Packer::begin(files.create(Path::new("one"))?, "text")?;
+        spool.pour(&mut packer, deadline)?;
+        packer.finish()?;
+        let whole = packed(&[Tagged { tag: "text", bytes: b"hello world" }]).bytes;
+        assert_eq!((stored(&files, Path::new("one"))?, files.faults.paths().len()), (whole, 2));
+    }
     Ok(())
 }
 
@@ -219,6 +236,14 @@ fn what_was_spooled_to_a_file_removes_it_when_dropped_and_says_so_when_closing_f
     files.faults.refuse_at(files.faults.changes());
     let refused = spooled.close().err().map(|failure| failure.to_string());
     assert_eq!(refused, Some("tmp/section: the fake files refused this write".to_owned()));
+    assert_eq!(files.faults.paths(), std::slice::from_ref(&section));
+    files.remove(&section)?;
+    let mut held = Spool::new(&files, section.clone());
+    held.append(b"hello")?;
+    held.spill()?;
+    let kept = held.spooled()?;
+    refuse_a_removal(&files.faults, "section", Failure::Barred { path: section.clone(), tries: 1 });
+    assert_eq!(kept.close(), Ok(()));
     assert_eq!(files.faults.paths(), [section]);
     Ok(())
 }

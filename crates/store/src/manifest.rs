@@ -2,7 +2,7 @@ use std::path::Path;
 
 use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::wide;
-use sift_core::wire::{Damaged, Reader, Writer};
+use sift_core::wire::{Damaged, Reader, Writer, flag};
 
 use crate::container::Imprint;
 use crate::totals::{PageTotals, read_totals, write_totals};
@@ -180,7 +180,7 @@ impl Manifest {
         }
         let (catalogs, documents) = (read_layers(reader)?, reader.number()?);
         let (pages, totals) = (read_layers(reader)?, read_totals(reader)?);
-        let lacking = reader.byte()? != 0;
+        let lacking = flag(reader)?;
         let manifest = Self { encoder, segments, catalogs, documents, pages, totals, lacking, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }

@@ -68,6 +68,8 @@ crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> 
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Writing struct
 crate::collection::forsaken fn forsaken (collection : & Collection , failure : & Failure , deadline : Deadline) -> bool
+crate::collection::note_doubts fn note_doubts (collection : & Collection) -> Result < () , Failure >
+crate::collection::prove_doubts fn prove_doubts (collection : & Collection , deadline : Deadline)
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32

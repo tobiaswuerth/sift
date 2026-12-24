@@ -8,6 +8,7 @@ pub mod tiny;
 pub mod encoder;
 pub mod lingering;
 pub mod ranker;
+pub mod stall;
 pub mod memory;
 pub mod withheld;
 pub mod catalogs;

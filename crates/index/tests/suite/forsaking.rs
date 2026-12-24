@@ -1,13 +1,17 @@
 use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::time::Duration;
 
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
-use sift_index::collection::{MOST_LOSSES, forsaken, retried};
+use sift_core::time::Deadline;
+use sift_index::collection::{MOST_LOSSES, forsaken, note_doubts, prove_doubts, retried};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_store::manifest::{Attached, Buried, Manifest, Segment, catalog_name, dead_name, vector_name};
+use sift_store::manifest::{Attached, Buried, Manifest, Segment, catalog_name, dead_name, lex_name, vector_name};
+use sift_testkit::memory::{fail_a_read, refuse_a_read, spoil_openings};
 
 use crate::opening::published;
 use crate::rig::{FOLDER, Rig, Tested, segment, text_path};
@@ -182,5 +186,122 @@ fn a_reader_of_the_state_without_a_lost_file_keeps_its_files_over_a_later_publis
     drop(reading);
     collection.files().sweep()?;
     assert_eq!(rig.files.length(&kept), Err(Failure::Missing(kept)));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_file_whose_proof_takes_too_long_is_left_out_once_there_is_time_and_a_sound_one_is_kept() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let (one, other) = (segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?);
+    collection.turn().publish(Manifest { segments: vec![one.clone(), other.clone()], ..Manifest::default() })?;
+    rig.files.faults.damage(&text_path(one.id), 30);
+    let hurried = Deadline::within(rig.clock.as_ref(), Duration::ZERO);
+    let accused = [one.id, other.id].map(|id| Failure::Damaged(text_path(id)));
+    assert_eq!(accused.each_ref().map(|failure| forsaken(&collection, failure, hurried)), [false; 2]);
+    assert_eq!((collection.snapshot().damaged().len(), collection.turn().losses()), (0, 0));
+    prove_doubts(&collection, rig.io().deadline);
+    let now = collection.snapshot();
+    assert_eq!((now.damaged(), collection.turn().losses()), (accused.get(..1).unwrap_or_default(), 1));
+    assert_eq!(now.manifest().segments.as_slice(), std::slice::from_ref(&other));
+    rig.files.faults.damage(&text_path(other.id), 30);
+    prove_doubts(&collection, rig.io().deadline);
+    assert_eq!(collection.turn().losses(), 1, "what was proven is doubted no more");
+    Ok(())
+}
+
+#[test]
+fn a_file_that_reads_wrong_twice_as_a_store_opens_costs_nothing_and_three_times_is_left_out() -> Tested {
+    for (times, lost) in [(1, 0), (2, 0), (3, 1)] {
+        let rig = Rig::new();
+        let collection = rig.collection()?;
+        let (first, published) = published(&collection)?;
+        let layer = published.manifest().catalogs.first().map(|layer| layer.id).ok_or("a layer")?;
+        drop((collection, published));
+        for name in [lex_name(first.id), catalog_name(layer)] {
+            spoil_openings(&rig.files.faults, &name, times);
+            let again = rig.collection()?.snapshot();
+            assert_eq!((again.damaged().len(), again.manifest().lacking), (lost, lost > 0), "{name}: {times}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_doubted_file_whose_proof_the_system_refuses_or_whose_turn_another_holds_stays_doubted() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let one = segment(&collection, &["alpha"])?;
+    collection.turn().publish(Manifest { segments: vec![one.clone()], ..Manifest::default() })?;
+    let (path, deadline) = (text_path(one.id), rig.io().deadline);
+    rig.files.faults.damage(&path, 30);
+    let accused = Failure::Damaged(path.clone());
+    let reason = "another program holds it".to_owned();
+    fail_a_read(&rig.files.faults, ".text", Failure::Refused { path, reason });
+    assert!(!forsaken(&collection, &accused, deadline));
+    let turn = collection.turn();
+    prove_doubts(&collection, Deadline::within(rig.clock.as_ref(), Duration::ZERO));
+    assert_eq!(turn.losses(), 0);
+    drop(turn);
+    prove_doubts(&collection, deadline);
+    assert_eq!(collection.snapshot().damaged(), [accused]);
+    Ok(())
+}
+
+#[test]
+fn what_was_doubted_or_left_out_as_a_collection_closes_is_proven_by_the_one_that_opens_after_it() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let segments = [segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?];
+    let (sound, ids) = (segment(&collection, &["gamma"])?, segments.each_ref().map(|segment| segment.id));
+    let named = segments.iter().chain([&sound]).cloned().collect();
+    collection.turn().publish(Manifest { segments: named, ..Manifest::default() })?;
+    ids.map(text_path).iter().for_each(|path| rig.files.faults.damage(path, 30));
+    let [left_out, doubted] = ids.map(|id| Failure::Damaged(text_path(id)));
+    let deadline = rig.io().deadline;
+    assert!(forsaken(&collection, &left_out, deadline));
+    assert!(!forsaken(&collection, &doubted, Deadline::within(rig.clock.as_ref(), Duration::ZERO)));
+    note_doubts(&collection)?;
+    drop(collection);
+    let again = rig.collection()?;
+    assert_eq!(again.snapshot().damaged(), []);
+    refuse_a_read(&rig.files.faults, &format!("seg/{}.text", sound.id));
+    prove_doubts(&again, deadline);
+    assert_eq!(again.snapshot().damaged(), [left_out, doubted]);
+    let reason = "the fake files refused this read".to_owned();
+    let unread = Failure::Refused { path: text_path(sound.id), reason };
+    assert_eq!(rig.files.read(&text_path(sound.id), 0, 1, deadline), Err(unread), "no proof read what none doubted");
+    drop(again.turn().publish(Manifest::default())?);
+    note_doubts(&again)?;
+    drop(again);
+    let healed = rig.collection()?;
+    note_doubts(&healed)?;
+    prove_doubts(&healed, deadline);
+    assert_eq!((healed.snapshot().damaged(), healed.turn().losses()), ([].as_slice(), 0));
+    assert_eq!(rig.files.length(&Path::new(FOLDER).join("DOUBTED")).ok(), None);
+    Ok(())
+}
+
+#[test]
+fn a_proof_that_is_cut_short_keeps_what_it_had_not_proven_yet_for_the_next_collection() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let segments = [segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?];
+    let paths = segments.each_ref().map(|segment| text_path(segment.id));
+    collection.turn().publish(Manifest { segments: segments.to_vec(), ..Manifest::default() })?;
+    let (hurried, deadline) = (Deadline::within(rig.clock.as_ref(), Duration::ZERO), rig.io().deadline);
+    for path in &paths {
+        rig.files.faults.damage(path, 30);
+        assert!(!forsaken(&collection, &Failure::Damaged(path.clone()), hurried));
+    }
+    rig.files.faults.unwind_on_read(".text", 0);
+    let proven = catch_unwind(AssertUnwindSafe(|| prove_doubts(&collection, deadline)));
+    assert_eq!(proven.map_err(|_unwound| "cut short"), Err("cut short"));
+    note_doubts(&collection)?;
+    drop(collection);
+    rig.files.faults.unwind_on_read("none", 0);
+    let again = rig.collection()?;
+    prove_doubts(&again, deadline);
+    assert_eq!(again.snapshot().damaged(), paths.map(Failure::Damaged));
     Ok(())
 }

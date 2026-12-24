@@ -6,6 +6,7 @@ use sift_core::time::Deadline;
 use crate::container::Packer;
 use crate::failure::Failure;
 use crate::files::{Draft, Files};
+use crate::publish::cleared;
 
 const HELD: usize = 16 << 20;
 const POUR_STEP: u64 = 4 << 20;
@@ -65,7 +66,7 @@ impl<'a> Spool<'a> {
             from = from.saturating_add(length);
         }
         self.on_disk = false;
-        self.files.remove(&self.path)
+        cleared(self.files, &self.path).map(drop)
     }
 
     pub fn spooled(mut self) -> Result<Spooled<'a>, Failure> {
@@ -97,7 +98,8 @@ impl Spooled<'_> {
     }
 
     pub fn close(mut self) -> Result<(), Failure> {
-        if std::mem::take(&mut self.spool.on_disk) { self.spool.files.remove(&self.spool.path) } else { Ok(()) }
+        let spool = &mut self.spool;
+        if std::mem::take(&mut spool.on_disk) { cleared(spool.files, &spool.path).map(drop) } else { Ok(()) }
     }
 }
 

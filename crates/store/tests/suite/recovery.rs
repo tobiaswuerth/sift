@@ -1,16 +1,20 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_core::wire::Damaged;
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io, Space};
 use sift_store::manifest::{FORMAT, Manifest};
-use sift_store::publish::{Linked, newest, publish, resumed};
+use sift_store::publish::{Linked, newest, place, publish, resumed, sweep};
 use sift_testkit::clock::{Still, Ticking};
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, refuse_a_removal};
+
+const CHECKSUM: usize = 8;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -120,6 +124,52 @@ fn a_manifest_that_reads_back_damaged_twice_and_then_whole_costs_nothing_and_thr
         let expected = if whole { (manifest, None) } else { (emptied, Some(lost)) };
         assert_eq!((found.manifest, found.lost), expected, "damaged for {spoiled} looks");
     }
+    Ok(())
+}
+
+#[test]
+fn a_manifest_that_says_neither_yes_nor_no_about_what_it_lacks_is_damaged() -> Tested {
+    let written = Manifest { number: 5, format: FORMAT, ..Manifest::default() }.encode();
+    let mut body = written.get(..written.len().saturating_sub(CHECKSUM)).ok_or("a body")?.to_vec();
+    assert_eq!(body.pop(), Some(0));
+    body.push(2);
+    let sum = sift_core::hash::checksum(&body).to_le_bytes();
+    body.extend_from_slice(&sum);
+    assert_eq!(Manifest::decode(&body), Err(Damaged));
+    Ok(())
+}
+
+#[test]
+fn a_file_that_goes_by_itself_while_a_store_is_swept_is_taken_for_swept() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let (files, folder) = (Memory::from(clock), Path::new("store"));
+    for name in ["seg/7.text", "seg/8.text"] {
+        place(&files, folder, name, b"orphan")?;
+    }
+    refuse_a_removal(&files.faults, "7.text", Failure::Missing(folder.join("seg/7.text")));
+    sweep(&files, folder, &BTreeSet::new(), &["seg"])?;
+    assert_eq!(files.faults.paths(), [folder.join("seg/7.text")]);
+    Ok(())
+}
+
+#[test]
+fn a_newest_manifest_that_reads_back_damaged_once_is_not_given_up_for_the_older_one_beside_it() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
+    let (files, cache, folder) = (Memory::from(clock), Cache::new(0), Path::new("store"));
+    for number in [4, 5] {
+        publish(&files, folder, &Manifest { number, format: FORMAT, ..Manifest::default() })?.settle()?;
+    }
+    let (path, looks) = (folder.join("MANIFEST-5"), AtomicU64::new(0));
+    files.faults.damage(&path, 3);
+    let mended = |asked: &Path| {
+        if asked == path && looks.fetch_add(1, Ordering::SeqCst) == 1 {
+            files.faults.damage(&path, 3);
+        }
+    };
+    let owned = Short { inner: &files, cut: Path::new("none"), before: &mended };
+    let found = resumed(Io { files: &owned, cache: &cache, deadline }, folder)?;
+    assert_eq!((found.manifest.number, found.lost), (5, None));
     Ok(())
 }
 
