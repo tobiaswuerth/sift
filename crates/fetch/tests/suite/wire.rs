@@ -11,7 +11,7 @@ use sift_testkit::latch::Latch;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
 use sift_testkit::secure::secure_host;
-use sift_tls::mistrust::Mistrust;
+use sift_tls::mistrust::{Lapse, Mistrust};
 use sift_tls::trust::Trusted;
 use tokio_rustls::rustls::crypto::aws_lc_rs::default_provider;
 use tokio_rustls::rustls::pki_types::pem::PemObject;
@@ -226,7 +226,11 @@ fn a_host_that_does_not_speak_tls_is_told() -> Tried<()> {
     let found = unreached(&client, &format!("https://{}/a", server.address));
     assert_eq!(
         found,
-        Some(Unreached { hurdle: Hurdle::Greeting, host: server.address, cause: Mistrust::Plain.to_string() })
+        Some(Unreached {
+            hurdle: Hurdle::Greeting,
+            host: server.address,
+            cause: Mistrust::Lapsed(Lapse::Plain).to_string()
+        })
     );
     Ok(())
 }

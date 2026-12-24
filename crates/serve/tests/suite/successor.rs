@@ -51,26 +51,33 @@ const fn counted(reply: &Reply) -> usize {
     if let Reply::Collections(listed) = reply { listed.len() } else { 0 }
 }
 
+fn assert_none_started_beside(mark: &str) -> Tested {
+    let Succeeded { rig, engine, _left } = Succeeded::leaving(mark)?;
+    let engines = Engines::new();
+    let calling = caller(&rig.home, &engines);
+    let said = format!(
+        "an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that still \
+         runs: end its process",
+        rig.home.folder.display()
+    );
+    let begun = rig.home.clock.now();
+    assert_eq!(calling.call(&Call::Status), Err(Fault::Refused(said.clone())));
+    assert_eq!(rig.home.clock.now().since(begun), REACH);
+    assert_eq!(calling.reach(&Call::Stop), Err(Fault::Refused(said)));
+    assert_eq!(engines.started(), 0);
+    drop(engine);
+    assert_eq!(calling.reach(&Call::Stop), Ok(None));
+    Ok(())
+}
+
 #[test]
 fn while_an_engine_whose_door_does_not_answer_holds_the_home_no_other_is_started_and_the_caller_told() -> Tested {
-    for mark in ["", ",\"mark\":\"m\""] {
-        let Succeeded { rig, engine, _left } = Succeeded::leaving(mark)?;
-        let engines = Engines::new();
-        let calling = caller(&rig.home, &engines);
-        let said = format!(
-            "an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that still \
-             runs: end its process",
-            rig.home.folder.display()
-        );
-        let begun = rig.home.clock.now();
-        assert_eq!(calling.call(&Call::Status), Err(Fault::Refused(said.clone())));
-        assert_eq!(rig.home.clock.now().since(begun), REACH);
-        assert_eq!(calling.reach(&Call::Stop), Err(Fault::Refused(said)));
-        assert_eq!(engines.started(), 0);
-        drop(engine);
-        assert_eq!(calling.reach(&Call::Stop), Ok(None));
-    }
-    Ok(())
+    assert_none_started_beside("")
+}
+
+#[test]
+fn while_an_engine_whose_door_answers_under_another_mark_holds_the_home_no_other_is_started() -> Tested {
+    assert_none_started_beside(",\"mark\":\"m\"")
 }
 
 #[test]

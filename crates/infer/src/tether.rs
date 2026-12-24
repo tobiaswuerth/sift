@@ -128,12 +128,16 @@ pub struct CutOff<'a> {
 }
 
 impl CutOff<'_> {
-    fn cut(self, said: &str, most: Duration) -> ! {
-        let told = writeln!(self.log, "sift-model: {said} within {}: the program ends without it", spanned(most));
+    fn say(&mut self, said: &str) {
+        let told = writeln!(self.log, "sift-model: {said}").and_then(|()| self.log.flush());
         drop(told);
-        let stayed = (self.ending.leave)()
-            .map_err(|error| writeln!(self.log, "sift-model: it could not end itself and breaks off: {error}"));
-        drop(stayed);
+    }
+
+    fn cut(mut self, said: &str, most: Duration) -> ! {
+        self.say(&format!("{said} within {}: the program ends without it", spanned(most)));
+        if let Err(error) = (self.ending.leave)() {
+            self.say(&format!("it could not end itself and breaks off: {error}"));
+        }
         (self.ending.last)()
     }
 }

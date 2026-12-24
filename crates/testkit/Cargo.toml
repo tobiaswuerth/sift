@@ -21,6 +21,7 @@ sift-sched = { workspace = true }
 sift-search = { workspace = true }
 sift-store = { workspace = true }
 sift-sync = { workspace = true }
+sift-tls = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

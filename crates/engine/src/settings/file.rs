@@ -186,6 +186,19 @@ fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
     }
 }
 
+fn check_workers(config: &Config) -> Result<(), Fault> {
+    let alone = |certificate: &Option<PathBuf>, worker: &Option<WorkerAt>| certificate.is_some() && worker.is_none();
+    let table = if alone(&config.worker_certificate, &config.worker) {
+        "model"
+    } else if alone(&config.ranker_certificate, &config.ranker_worker) {
+        "ranker"
+    } else {
+        return Ok(());
+    };
+    let reason = format!("stands without `{table}.worker`: it vouches for that worker, and there is none");
+    Err(refused(&format!("{table}.worker_certificate"), &reason))
+}
+
 fn check_door(config: &Config) -> Result<(), Fault> {
     let alone = |held: &str, lacking: &str| {
         let reason =
@@ -215,5 +228,6 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
         }
     }
     check_door(&config)?;
+    check_workers(&config)?;
     Ok(config)
 }

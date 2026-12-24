@@ -1,4 +1,4 @@
-use std::net::{Shutdown, TcpStream};
+use sift_testkit::vouched;
 use std::time::Duration;
 
 use sift_encode::worker::Worker;
@@ -32,8 +32,8 @@ fn own(pending: Submitted, id: u64, rows: &[Vec<u32>]) -> Tested {
 fn the_link_keeps_two_batches_at_the_worker_and_sends_an_urgent_call_at_once() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), held_back)?;
-    let stream = TcpStream::connect(&address)?;
-    let (control, reading) = (stream.try_clone()?, stream.try_clone()?);
+    let stream = vouched::joined(&address)?;
+    let (control, reading) = (stream.clone(), stream.clone());
     let written = Written::holding(2);
     let to = Box::new(Recorder::new(stream, &written));
     let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
@@ -49,7 +49,7 @@ fn the_link_keeps_two_batches_at_the_worker_and_sends_an_urgent_call_at_once() -
     own(second, 2, &two)?;
     own(third, 3, &three)?;
     assert_eq!(worker.broken(), None);
-    control.shutdown(Shutdown::Both)?;
+    control.cut();
     drop(worker);
     finished(server)?;
     let calls = written.calls();

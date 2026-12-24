@@ -1,8 +1,10 @@
 use std::io::{self, Read, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
+use sift_infer::serve::{QUEUED, serve};
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
@@ -17,8 +19,8 @@ use crate::Tested;
 pub(crate) const TOKEN: &str = "s3cret";
 
 #[test]
-fn the_inbox_and_report_queue_hold_at_most_the_stated_number_of_calls() {
-    assert_eq!((QUEUED, REPORT_QUEUE), (8, 16));
+fn the_inbox_holds_at_most_the_stated_number_of_calls() {
+    assert_eq!(QUEUED, 8);
 }
 
 pub(crate) fn described(package: &Package) -> Model {
@@ -55,7 +57,7 @@ pub(crate) fn replies(
     input: &[u8],
 ) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
-    serve(loaded, &described(package), TOKEN, input, &mut output)?;
+    serve(loaded, &described(package), TOKEN, io::Cursor::new(input.to_vec()), &mut output)?;
     let mut from = output.as_slice();
     let mut found = Vec::new();
     while let Some(message) = receive(&mut from)? {
@@ -126,7 +128,11 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
     assert_eq!(silent.len(), 1);
     assert_eq!(
         failure(silent.first()),
-        Some((0, "the greeting names another protocol version or a wrong token: use the same sift on both ends"))
+        Some((
+            0,
+            "the greeting names another protocol version or a wrong token: use the same sift on both ends and the \
+              token the worker was started with"
+        ))
     );
     Ok(())
 }
@@ -135,23 +141,36 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
 fn a_greeting_longer_than_4_kib_is_refused_before_its_body_is_read() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let wire = encoded(&[Message::Hello { version: VERSION, token: "t".repeat(5000), allowance: None }])?;
-    let mut from = io::Cursor::new(wire.as_slice());
+    let taken = Arc::new(AtomicUsize::new(0));
+    let from = Counted { from: io::Cursor::new(wire), taken: Arc::clone(&taken) };
     let mut output = Vec::new();
-    let refused = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("it was greeted")?;
+    let refused = serve(&loaded, &described(&package), TOKEN, from, &mut output).err().ok_or("it was greeted")?;
     assert_eq!(refused.to_string(), "a message larger than 4 KiB was announced");
-    assert_eq!((from.position(), output.len()), (16, 0));
+    assert_eq!((taken.load(Ordering::SeqCst), output.len()), (16, 0));
     Ok(())
 }
 
 #[test]
 fn a_greeting_that_arrives_too_slowly_is_an_error() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
-    let mut from = Late;
     let mut output = Vec::new();
-    let error = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("a timeout")?;
+    let error = serve(&loaded, &described(&package), TOKEN, Late, &mut output).err().ok_or("a timeout")?;
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     assert_eq!(output, Vec::<u8>::new());
     Ok(())
+}
+
+struct Counted {
+    from: io::Cursor<Vec<u8>>,
+    taken: Arc<AtomicUsize>,
+}
+
+impl Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.from.read(buf)?;
+        self.taken.fetch_add(read, Ordering::SeqCst);
+        Ok(read)
+    }
 }
 
 struct Late;
@@ -182,7 +201,7 @@ fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> 
     }
     let described = Model { timing, ..described(&package) };
     let mut output = Vec::new();
-    serve(&loaded, &described, TOKEN, encoded(&[hello()])?.as_slice(), &mut output)?;
+    serve(&loaded, &described, TOKEN, io::Cursor::new(encoded(&[hello()])?), &mut output)?;
     let mut from = output.as_slice();
     assert_eq!(receive(&mut from)?, Some(Message::Ready(described)));
     Ok(())
@@ -320,13 +339,13 @@ fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
     let mut wire = encoded(&[hello(), Message::Encode { call: call(1), rows: vec![vec![1, 2]] }])?;
     wire.truncate(wire.len() - 3);
     let mut output = Vec::new();
-    let cut = serve(&loaded, &described(&package), TOKEN, wire.as_slice(), &mut output);
+    let cut = serve(&loaded, &described(&package), TOKEN, io::Cursor::new(wire), &mut output);
     assert_eq!(cut.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::UnexpectedEof));
     let greeting = encoded(&[hello()])?;
-    let refused = serve(&loaded, &described(&package), TOKEN, greeting.as_slice(), &mut Closed);
+    let refused = serve(&loaded, &described(&package), TOKEN, io::Cursor::new(greeting), &mut Closed);
     assert_eq!(refused.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     let wrong = encoded(&[Message::Bye])?;
-    let failed = serve(&loaded, &described(&package), TOKEN, wrong.as_slice(), &mut Closed);
+    let failed = serve(&loaded, &described(&package), TOKEN, io::Cursor::new(wrong), &mut Closed);
     assert_eq!(failed.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     Ok(())
 }

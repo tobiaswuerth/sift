@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 
 use rustls::{AlertDescription, CertificateError, InvalidMessage, PeerIncompatible};
-use sift_tls::mistrust::Mistrust;
+use sift_tls::mistrust::{Lapse, Mistrust};
 use sift_tls::trust::{broken, mistrusted};
 
 #[test]
@@ -18,9 +18,9 @@ fn each_fault_of_the_greeting_is_told_apart() {
     ];
     let expected = [
         Mistrust::Unvouched("UnknownIssuer".to_owned()),
-        Mistrust::Plain,
-        Mistrust::Outdated,
-        Mistrust::Outdated,
+        Mistrust::Lapsed(Lapse::Plain),
+        Mistrust::Lapsed(Lapse::Outdated),
+        Mistrust::Lapsed(Lapse::Outdated),
         Mistrust::Broken(rustls::Error::AlertReceived(AlertDescription::HandshakeFailure).to_string()),
         Mistrust::Broken(other.to_string()),
     ];
@@ -37,8 +37,8 @@ fn a_fault_of_the_connection_is_read_from_the_error_it_carries() {
         broken(&io::Error::other("something else")),
     ];
     let expected = [
-        Mistrust::Plain,
-        Mistrust::Closed,
+        Mistrust::Lapsed(Lapse::Plain),
+        Mistrust::Lapsed(Lapse::Closed),
         Mistrust::Broken("reset".to_owned()),
         Mistrust::Broken("something else".to_owned()),
     ];
@@ -52,8 +52,8 @@ fn every_mistrust_is_one_plain_sentence() {
         Mistrust::Rootless("the store is empty".to_owned()),
         Mistrust::Unnamed(":1".to_owned()),
         Mistrust::Unvouched("UnknownIssuer".to_owned()),
-        Mistrust::Plain,
-        Mistrust::Outdated,
+        Mistrust::Lapsed(Lapse::Plain),
+        Mistrust::Lapsed(Lapse::Outdated),
         Mistrust::Broken("reset".to_owned()),
     ];
     let shown: Vec<String> = cases.iter().map(ToString::to_string).collect();

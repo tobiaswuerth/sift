@@ -145,9 +145,11 @@ that no model is wanted, which `sift setup` then respects; where no model was ev
 |---|---|---|---|
 | `model` | `package` | none | The embedding model's package folder, or none; without it sift searches by words only |
 | `model` | `worker` | none | Another machine's sift-model that runs the embedding model, as token@host:port |
+| `model` | `worker_certificate` | none | The certificate that vouches for that worker, a PEM file, in place of this machine's store |
 | `model` | `idle_minutes` | 5 | Minutes without a call after which a loaded model leaves memory |
 | `ranker` | `package` | none | The ranking model's package folder, or none; without it no model ranks what was found |
 | `ranker` | `worker` | none | Another machine's sift-model that runs the ranking model, as token@host:port |
+| `ranker` | `worker_certificate` | none | The certificate that vouches for that worker, a PEM file, in place of this machine's store |
 | `runtime` | `library` | none | The folder that holds ONNX Runtime, in place of the one `sift setup` brings |
 | `runtime` | `device` | cpu | The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it |
 | `door` | `listen` | none | The network door's address, as host:port; without it only this machine calls |

@@ -33,10 +33,13 @@ impl fmt::Display for Stated {
     }
 }
 
+pub type FolderSlot = fn(&mut Config) -> &mut Option<PathBuf>;
+pub type WorkerSlot = fn(&mut Config) -> &mut Option<WorkerAt>;
+
 pub enum TextSlot {
-    Folder(fn(&mut Config) -> &mut Option<PathBuf>),
+    Folder(FolderSlot),
     Package(fn(&mut Config) -> &mut ModelChoice),
-    Worker(fn(&mut Config) -> &mut Option<WorkerAt>),
+    Worker(WorkerSlot),
     Route,
     Address,
 }
@@ -116,6 +119,10 @@ const fn read(config: &Config, readable: Readable) -> Stated {
     Stated::Switch(!config.tuning.unread.holds(readable))
 }
 
+const EMBEDS: &str = "Another machine's sift-model that runs the embedding model, as token@host:port";
+const RANKS: &str = "Another machine's sift-model that runs the ranking model, as token@host:port";
+const VOUCHES: &str = "The certificate that vouches for that worker, a PEM file, in place of this machine's store";
+
 pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "model",
@@ -127,9 +134,16 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "model",
         key: "worker",
-        about: "Another machine's sift-model that runs the embedding model, as token@host:port",
+        about: EMBEDS,
         stated: |config| config.worker.as_ref().map(worker),
         put: Put::Text(TextSlot::Worker(|config| &mut config.worker)),
+    },
+    Tunable {
+        table: "model",
+        key: "worker_certificate",
+        about: VOUCHES,
+        stated: |config| config.worker_certificate.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.worker_certificate)),
     },
     Tunable {
         table: "model",
@@ -148,9 +162,16 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "ranker",
         key: "worker",
-        about: "Another machine's sift-model that runs the ranking model, as token@host:port",
+        about: RANKS,
         stated: |config| config.ranker_worker.as_ref().map(worker),
         put: Put::Text(TextSlot::Worker(|config| &mut config.ranker_worker)),
+    },
+    Tunable {
+        table: "ranker",
+        key: "worker_certificate",
+        about: VOUCHES,
+        stated: |config| config.ranker_certificate.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.ranker_certificate)),
     },
     Tunable {
         table: "runtime",

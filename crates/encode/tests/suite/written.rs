@@ -1,11 +1,11 @@
 use std::io::{self, Write};
-use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex};
 
 use sift_core::held::{awaited, locked};
 use sift_proto::message::{Message, VERSION};
 use sift_proto::reading::PageMessage;
 use sift_proto::stream::{receive, send};
+use sift_tls::duplex::TlsLink;
 
 use crate::{PATIENCE, TOKEN};
 
@@ -80,13 +80,13 @@ const fn called(message: &Message) -> Option<u64> {
 }
 
 pub(crate) struct Recorder {
-    inner: TcpStream,
+    inner: TlsLink,
     unflushed: Vec<u8>,
     written: Arc<Written>,
 }
 
 impl Recorder {
-    pub(crate) fn new(inner: TcpStream, written: &Arc<Written>) -> Self {
+    pub(crate) fn new(inner: TlsLink, written: &Arc<Written>) -> Self {
         Self { inner, unflushed: Vec::new(), written: Arc::clone(written) }
     }
 }
@@ -111,14 +111,14 @@ impl Write for Recorder {
 }
 
 pub(crate) struct Cut {
-    inner: TcpStream,
+    inner: TlsLink,
     left: usize,
     kind: io::ErrorKind,
     said: &'static str,
 }
 
 impl Cut {
-    pub(crate) fn after_greeting(inner: TcpStream, kind: io::ErrorKind, said: &'static str) -> io::Result<Self> {
+    pub(crate) fn after_greeting(inner: TlsLink, kind: io::ErrorKind, said: &'static str) -> io::Result<Self> {
         let mut greeting = Vec::new();
         send(&mut greeting, &Message::Hello { version: VERSION, token: TOKEN.to_owned(), allowance: None })?;
         Ok(Self { inner, left: greeting.len(), kind, said })

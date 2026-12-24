@@ -2,7 +2,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use sift_core::time::Clock;
-use sift_infer::tether::{CutOff, RUNNING, Vigil, Watch};
+use sift_infer::tether::{CutOff, RUNNING, Vigil, Watch, WayOut};
 use sift_testkit::clock::{Counting, Ticking};
 use sift_testkit::tiny::TinyModel;
 
@@ -16,8 +16,12 @@ struct Kept {
 }
 
 fn kept(watch: Watch) -> Kept {
+    kept_with(watch, ENDING)
+}
+
+fn kept_with(watch: Watch, ending: WayOut) -> Kept {
     let mut log = Vec::new();
-    let cutting = CutOff { log: &mut log, ending: ENDING };
+    let cutting = CutOff { log: &mut log, ending };
     let end = catch_unwind(AssertUnwindSafe(|| watch.keep(cutting)))
         .err()
         .map(|how| how.downcast_ref::<&str>().copied().unwrap_or("another end").to_owned());
@@ -50,6 +54,15 @@ fn a_model_that_is_not_loaded_within_ten_minutes_ends_the_program_and_says_so() 
     let kept = kept(vigil.watch());
     drop(vigil);
     assert_cut(&kept, "the model was not loaded");
+}
+
+#[test]
+fn a_program_that_is_still_there_after_the_system_took_its_end_breaks_off_without_another_word() {
+    let vigil = Vigil::begin(&a_clock_that_ticks_minutes());
+    let kept = kept_with(vigil.watch(), WayOut { leave: || Ok(()), ..ENDING });
+    drop(vigil);
+    let said = "sift-model: the model was not loaded within 10 min: the program ends without it\n";
+    assert_eq!((kept.end.as_deref(), kept.log.as_str()), (Some(CUT), said));
 }
 
 #[test]

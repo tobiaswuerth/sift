@@ -7,8 +7,10 @@ use sift_encode::worker::{Program, RemoteWorker, Worker};
 use sift_encode::{Encoder, Ranker, Running, WorkerPatience};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
+use sift_tls::trust::Trusted;
 
 use crate::access::Granted;
+use crate::certificate::{PemFile, vouching};
 use crate::config::{Config, ModelChoice, WorkerAt};
 use crate::fault::Fault;
 use crate::home::Home;
@@ -18,24 +20,62 @@ use crate::starter::Starter;
 
 const WORKER_ANSWER: Duration = Duration::from_mins(10);
 
+#[derive(Clone)]
+struct RemoteAt {
+    worker: WorkerAt,
+    certificate: Option<PathBuf>,
+}
+
+#[derive(PartialEq, Eq)]
+struct ModelSite<'a> {
+    model: &'a ModelChoice,
+    worker: Option<&'a WorkerAt>,
+    certificate: Option<&'a PathBuf>,
+}
+
+impl<'a> ModelSite<'a> {
+    const fn encoding(config: &'a Config) -> Self {
+        let certificate = config.worker_certificate.as_ref();
+        Self { model: &config.model, worker: config.worker.as_ref(), certificate }
+    }
+
+    const fn ranking(config: &'a Config) -> Self {
+        let certificate = config.ranker_certificate.as_ref();
+        Self { model: &config.ranker, worker: config.ranker_worker.as_ref(), certificate }
+    }
+
+    fn remote(&self) -> Option<RemoteAt> {
+        self.worker.map(|worker| RemoteAt { worker: worker.clone(), certificate: self.certificate.cloned() })
+    }
+}
+
+impl RemoteAt {
+    fn trusted(&self, home: &Home) -> Result<Trusted, Fault> {
+        let Some(file) = &self.certificate else { return Trusted::platform().map_err(Fault::refused) };
+        let role = format!("the certificate named for the model worker {}", self.worker.address);
+        vouching(home, &PemFile { role: &role, file })
+    }
+}
+
 struct Starting {
     home: Home,
     program: Program,
     folder: PathBuf,
-    worker: Option<WorkerAt>,
+    worker: Option<RemoteAt>,
 }
 
 impl Starting {
     fn remote(&self) -> Option<RemoteWorker> {
-        self.worker.as_ref().map(|at| RemoteWorker::new(&at.address, at.token.as_str()))
+        self.worker.as_ref().map(|at| RemoteWorker::new(&at.worker.address, at.worker.token.as_str()))
     }
 
     fn start(&self, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
         let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
         let patience = WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER };
-        if let Some(remote) = remote {
-            return Ok(Routed { worker: remote.joined(&package, &patience)?, note: None });
+        if let (Some(remote), Some(at)) = (remote, &self.worker) {
+            let trusted = at.trusted(&self.home)?;
+            return Ok(Routed { worker: remote.joined(&package, &trusted, &patience)?, note: None });
         }
         let set = self.program.route;
         let named = self.program.runtime.clone();
@@ -89,39 +129,24 @@ impl ModelSlots {
     ) -> Self {
         let configured =
             Program { runtime: config.runtime.clone(), route: config.route.unwrap_or_default(), ..program.clone() };
-        let starting = |choice: &ModelChoice, worker: Option<&WorkerAt>| {
-            choice.package().map(|folder| Starting {
+        let starting = |site: &ModelSite<'_>| {
+            site.model.package().map(|folder| Starting {
                 home: home.clone(),
                 program: configured.clone(),
                 folder: folder.clone(),
-                worker: worker.cloned(),
+                worker: site.remote(),
             })
         };
         let alike =
             before.filter(|Earlier { config: held, .. }| held.runtime == config.runtime && held.route == config.route);
-        let encoding =
-            alike.filter(|Earlier { config: held, .. }| held.model == config.model && held.worker == config.worker);
-        let ranking = alike.filter(|Earlier { config: held, .. }| {
-            held.ranker == config.ranker && held.ranker_worker == config.ranker_worker
-        });
+        let (encoding, ranking) = (ModelSite::encoding(config), ModelSite::ranking(config));
         Self {
-            encoders: encoding.map_or_else(
-                || {
-                    slot::<dyn Encoder>(home, starter, starting(&config.model, config.worker.as_ref()), |worker| {
-                        Arc::new(worker)
-                    })
-                },
+            encoders: alike.filter(|earlier| ModelSite::encoding(earlier.config) == encoding).map_or_else(
+                || slot::<dyn Encoder>(home, starter, starting(&encoding), |worker| Arc::new(worker)),
                 |earlier| earlier.models.encoders.clone(),
             ),
-            rankers: ranking.map_or_else(
-                || {
-                    slot::<dyn Ranker>(
-                        home,
-                        starter,
-                        starting(&config.ranker, config.ranker_worker.as_ref()),
-                        |worker| Arc::new(worker),
-                    )
-                },
+            rankers: alike.filter(|earlier| ModelSite::ranking(earlier.config) == ranking).map_or_else(
+                || slot::<dyn Ranker>(home, starter, starting(&ranking), |worker| Arc::new(worker)),
                 |earlier| earlier.models.rankers.clone(),
             ),
         }

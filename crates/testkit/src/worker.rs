@@ -13,6 +13,7 @@ use sift_proto::stream::{receive, send};
 use crate::encoder::Fake;
 use crate::listen::Acceptor;
 use crate::ranker::RANKED_ROWS;
+use crate::vouched::received;
 
 const FAKE_IDLE: Duration = Duration::from_secs(20);
 
@@ -171,12 +172,12 @@ fn refusal(reason: &str) -> Message {
     Message::Failed { id: 0, reason: reason.to_owned() }
 }
 
-fn talk(mut stream: TcpStream, mut worker: Responder<'_>) -> io::Result<()> {
-    stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(FAKE_IDLE))?;
-    while let Some(message) = receive(&mut stream)? {
+fn talk(stream: TcpStream, mut worker: Responder<'_>) -> io::Result<()> {
+    let mut link = received(stream)?;
+    link.settle(Some(FAKE_IDLE), None)?;
+    while let Some(message) = receive(&mut link)? {
         let Some(answer) = worker.reply(message) else { return Ok(()) };
-        send(&mut stream, &answer)?;
+        send(&mut link, &answer)?;
     }
     Ok(())
 }

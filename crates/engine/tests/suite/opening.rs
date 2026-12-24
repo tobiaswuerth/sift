@@ -162,6 +162,7 @@ fn adding_the_collection_again_under_its_old_name_and_source_reuses_the_store() 
     rig.configure(|config| {
         config.model = settings.model.clone();
         config.worker = settings.worker.clone();
+        config.worker_certificate = settings.worker_certificate.clone();
     })?;
     let reopened = rig.engine()?;
     let before = listed(&reopened)?;

@@ -13,6 +13,7 @@ sift-proto = { workspace = true }
 sift-reach = { workspace = true }
 sift-sched = { workspace = true }
 sift-start = { workspace = true }
+sift-tls = { workspace = true }
 
 [dev-dependencies]
 sift-store = { workspace = true }

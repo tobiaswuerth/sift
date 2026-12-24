@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
+use sift_core::time::Deadline;
 use sift_model::formula::Formula;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
@@ -13,14 +14,18 @@ use sift_proto::message::{Message, Model};
 use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, detach};
 use sift_start::{LibraryPath, spawn, spawn_beside};
+use sift_tls::duplex::{Hurry, TlsLink};
+use sift_tls::mistrust::Mistrust;
+use sift_tls::trust::Trusted;
 
 use crate::calls::{self, Greeting, refused};
-use crate::ends::{Attended, Behind, Ends, LinkStream, Wires};
+use crate::ends::{Attended, Behind, Ends, Wires};
 use crate::fault::WorkerFault;
 use crate::link::{Receipt, SILENT, WorkerPatience};
 use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency};
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
+const WORKER_GREETING: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
@@ -88,7 +93,7 @@ impl Worker {
         package: &Package,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let behind = Behind { child: Some(process), socket: None };
+        let behind = Behind { child: Some(process), remote: None };
         greeted(Ends::open(wires, behind, patience.clone(), &detach)?, package, "")
     }
 
@@ -121,26 +126,39 @@ impl RemoteWorker {
         Self { address: address.to_owned(), token: token.to_owned(), dialer }
     }
 
-    pub fn joined(&self, package: &Package, patience: &WorkerPatience) -> Result<Worker, WorkerFault> {
-        self.joined_with(package, patience, &detach)
+    pub fn joined(
+        &self,
+        package: &Package,
+        trusted: &Trusted,
+        patience: &WorkerPatience,
+    ) -> Result<Worker, WorkerFault> {
+        self.joined_with(package, trusted, patience, &detach)
     }
 
     pub fn joined_with(
         &self,
         package: &Package,
+        trusted: &Trusted,
         patience: &WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Worker, WorkerFault> {
         let refused = |error: std::io::Error| unable(&self.address, &error);
         let stream = self.dialer.connected(&self.address, WORKER_REACH).map_err(refused)?;
-        stream.set_write_timeout(Some(patience.most)).map_err(refused)?;
         stream.set_nodelay(true).map_err(refused)?;
-        let shared = Arc::new(stream);
-        let to = Box::new(LinkStream { stream: Arc::clone(&shared) });
-        let from = Box::new(LinkStream { stream: Arc::clone(&shared) });
-        let behind = Behind { child: None, socket: Some(shared) };
-        greeted(Ends::open(Wires { to, from }, behind, patience.clone(), spawn)?, package, &self.token)
+        let deadline = Deadline::within(patience.clock.as_ref(), WORKER_GREETING);
+        let hurry = Hurry { clock: Arc::clone(&patience.clock), deadline };
+        let link = TlsLink::joined(stream, trusted, &self.address, hurry)
+            .map_err(|mistrust| ungreeted(&self.address, &mistrust))?;
+        link.settle(None, Some(patience.most)).map_err(refused)?;
+        let wires = Wires { to: Box::new(link.clone()), from: Box::new(link.clone()) };
+        let behind = Behind { child: None, remote: Some(link) };
+        greeted(Ends::open(wires, behind, patience.clone(), spawn)?, package, &self.token)
     }
+}
+
+fn ungreeted(address: &str, mistrust: &Mistrust) -> WorkerFault {
+    let advice = mistrust.advice();
+    WorkerFault::Unreachable(format!("the model worker {address} was not greeted over TLS: {mistrust}{advice}"))
 }
 
 fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {

@@ -1,7 +1,7 @@
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ use sift_testkit::homes;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::stuck::stuck_on;
 use sift_testkit::tiny::{TinyModel, WIDE, id, packaged};
+use sift_testkit::vouched::{PaperFiles, joined, papers_in};
 
 use crate::Tested;
 use crate::rig::{WIDTH, apart, model, model_folder, row, runtime_folder};
@@ -280,16 +281,80 @@ fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_
     Ok(())
 }
 
+struct Worker(Child);
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let ended = self.0.kill().and_then(|()| self.0.wait());
+        assert!(ended.is_ok(), "{ended:?}");
+    }
+}
+
 #[test]
-fn listening_on_an_unusable_address_or_without_a_token_exits_with_one() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
-    let path = model_folder(&folder, &package);
-    let bad = run(&path, &["--listen", "not an address", "--token", "t"], &[])?;
-    assert_eq!(bad.code, Some(1));
-    assert!(bad.errors.starts_with("sift-model: "), "{}", bad.errors);
-    let tokenless = run(&path, &["--listen", "127.0.0.1:0"], &[])?;
-    assert_eq!(tokenless.code, Some(1));
-    assert!(tokenless.errors.contains("give --token"), "{}", tokenless.errors);
+fn a_worker_on_an_address_answers_over_tls_with_its_certificate_and_token() -> Tested {
+    let (folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let papers = tempfile::tempdir()?;
+    let PaperFiles { certificate, key } = papers_in(papers.path())?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+    command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(model_folder(&folder, &package));
+    command.args(["--listen", "127.0.0.1:0", "--token", "right"]).arg("--certificate").arg(certificate).arg("--key");
+    let mut worker = Worker(command.arg(key).stdin(Stdio::null()).stderr(Stdio::piped()).spawn()?);
+    let mut said = String::new();
+    BufReader::new(worker.0.stderr.take().ok_or("stderr")?).read_line(&mut said)?;
+    let address = said.split(' ').nth(3).ok_or_else(|| said.clone())?;
+    let rows = vec![row(&mut Seeded::new(8), 4)?];
+    let call = Ticket { id: 3, urgent: false, budget_ms: 0 };
+    let mut link = joined(address)?;
+    for message in [hello("right"), Message::Encode { call, rows: rows.clone() }] {
+        send(&mut link, &message)?;
+    }
+    assert!(matches!(receive(&mut link)?, Some(Message::Ready(_))), "{said}");
+    let Some(Message::Vectors { values, .. }) = receive(&mut link)? else { return Err("vectors".into()) };
+    assert!(apart(&values, &loaded.embed(&rows)?) < 1e-6);
+    Ok(())
+}
+
+#[test]
+fn a_worker_says_why_it_cannot_listen_before_it_looks_for_its_model_and_ends_without_one() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let papers = papers_in(folder.path())?;
+    let (absent, gone) = (folder.path().join("no package"), folder.path().join("gone.pem"));
+    let [shown, proof, missing] =
+        [&papers.certificate, &papers.key, &gone].map(|file| file.to_string_lossy().into_owned());
+    let attempts = [
+        ("not an address", "t", &shown, &proof, "socket address"),
+        ("127.0.0.1:0", "", &shown, &proof, "other machines are answered only with a token: give --token"),
+        ("127.0.0.1:0", "t", &missing, &proof, "gone.pem"),
+        ("127.0.0.1:0", "t", &shown, &shown, "worker.pem"),
+        ("127.0.0.1:0", "t", &shown, &proof, "no package"),
+    ];
+    for (address, token, certificate, key, why) in attempts {
+        let given = ["--listen", address, "--token", token, "--certificate", certificate, "--key", key];
+        let ran = run(&absent, &given, &[])?;
+        assert_eq!(ran.code, Some(1), "{}", ran.errors);
+        assert!(ran.errors.starts_with("sift-model: ") && ran.errors.contains(why), "{why}: {}", ran.errors);
+        assert_eq!(ran.errors.contains("no package"), why == "no package", "{}", ran.errors);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_listens_owes_a_certificate_and_does_nothing_else() -> Tested {
+    let folder = Path::new("package");
+    for (given, code, why) in [
+        (["--listen", "127.0.0.1:0", "--token", "t"].as_slice(), 2, "--certificate <FILE>"),
+        (&["--certificate", "a.pem", "--key", "a.key"], 2, "--listen <LISTEN>"),
+        (&["entry", "--package", "package", "--name", "words"], 1, "a command runs no model: give --package"),
+    ] {
+        let ran = run(folder, given, &[])?;
+        assert_eq!(ran.code, Some(code), "{given:?}: {}", ran.errors);
+        assert!(ran.errors.contains(why), "{given:?}: {}", ran.errors);
+    }
+    let alone = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .args(["--token", "t", "entry", "--package", "package", "--name", "words"])
+        .output()?;
+    let said = String::from_utf8_lossy(&alone.stderr);
+    assert!(said.contains("a command runs no model: give --package"), "{said}");
     Ok(())
 }
 

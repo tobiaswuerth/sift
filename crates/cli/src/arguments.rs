@@ -87,6 +87,19 @@ pub(crate) enum TokenCommand {
     Withdraw { name: String },
 }
 
+#[derive(Args, Default)]
+pub struct Elsewhere {
+    #[arg(long, help = "Run it on another machine's sift-model, over TLS, as token@host:port")]
+    pub worker: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "worker",
+        help = "The certificate that vouches for that worker, in place of this machine's store: its authority's, or its own"
+    )]
+    pub certificate: Option<PathBuf>,
+}
+
 #[derive(Args)]
 pub(crate) struct TokenAdding {
     pub(crate) name: String,
@@ -151,8 +164,8 @@ pub(crate) enum Change {
             help = "The model package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
-        #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
-        worker: Option<String>,
+        #[command(flatten)]
+        elsewhere: Elsewhere,
         #[arg(long, help = "Search by words only")]
         none: bool,
     },
@@ -163,8 +176,8 @@ pub(crate) enum Change {
             help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files (none: leave ranking out)"
         )]
         folder: Option<PathBuf>,
-        #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
-        worker: Option<String>,
+        #[command(flatten)]
+        elsewhere: Elsewhere,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {

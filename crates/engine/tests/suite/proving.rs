@@ -9,6 +9,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{ModelStatus, Models, Reply};
 use sift_testkit::encoder::Fake;
+use sift_testkit::vouched::hang_up_on;
 use sift_testkit::worker::Serving;
 
 use crate::ranking::{joined, ranker_folder};
@@ -45,7 +46,7 @@ fn a_load_says_why_a_model_did_not_start_and_the_next_one_tries_it_at_once() -> 
     let front = rig.model()?;
     let gone = TcpListener::bind("127.0.0.1:0")?;
     let address = gone.local_addr()?;
-    drop(gone);
+    hang_up_on(gone, 1);
     rig.serve(&format!("tok@{address}"))?;
     let engine = rig.engine()?;
     let ModelStatus::Failed(why) = loaded(&engine, PATIENCE)?.model else { return Err("a failure".into()) };

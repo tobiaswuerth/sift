@@ -1,4 +1,4 @@
-use std::io::{self, Read, Write};
+use std::io::{self, Cursor, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::model;
-use crate::serve::{TOKEN, call, described, encoded, hello, vectors};
+use crate::serve::{TOKEN, call, described, encoded, hello};
 
 const GATED: Duration = Duration::from_secs(8);
 
@@ -20,16 +20,17 @@ struct Held {
     left: Latch,
 }
 
-struct Halves<'a> {
-    first: &'a [u8],
-    rest: &'a [u8],
+struct Halves {
+    first: Cursor<Vec<u8>>,
+    rest: Cursor<Vec<u8>>,
     held: Arc<Held>,
 }
 
-impl Read for Halves<'_> {
+impl Read for Halves {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if !self.first.is_empty() {
-            return self.first.read(buf);
+        let read = self.first.read(buf)?;
+        if read > 0 {
+            return Ok(read);
         }
         if self.held.stuck.closed_after(GATED) {
             return Err(io::ErrorKind::TimedOut.into());
@@ -38,7 +39,7 @@ impl Read for Halves<'_> {
     }
 }
 
-impl Drop for Halves<'_> {
+impl Drop for Halves {
     fn drop(&mut self) {
         self.held.left.release();
     }
@@ -79,13 +80,15 @@ fn stuck_at_the_first(calls: &[Message], lost: usize) -> Result<Session, Box<dyn
     let (first, mut rest) = (encoded(&[hello(), one.clone()])?, encoded(others)?);
     rest.truncate(rest.len().saturating_sub(lost));
     let held = Arc::new(Held::default());
-    let from = Halves { first: &first, rest: &rest, held: Arc::clone(&held) };
+    let from = Halves { first: Cursor::new(first), rest: Cursor::new(rest), held: Arc::clone(&held) };
     let mut to = Holding { written: Vec::new(), flushes: 0, held };
     let ended = serve(&loaded, &described(&package), TOKEN, from, &mut to);
     let mut heard = to.written.as_slice();
     let mut answered = Vec::new();
     while let Some(message) = receive(&mut heard)? {
-        answered.extend(vectors(Some(&message)).map(|(id, _, _)| id));
+        if let Message::Vectors { id, .. } | Message::Refused { id, .. } | Message::Failed { id, .. } = message {
+            answered.push(id);
+        }
     }
     Ok(Session { ended, answered })
 }
@@ -113,12 +116,15 @@ fn a_caller_that_sends_more_than_the_queue_holds_is_answered_what_it_holds_and_r
 }
 
 #[test]
-fn an_urgent_call_is_answered_before_the_bulk_calls_queued_ahead_of_it() -> Tested {
+fn an_urgent_call_of_either_kind_is_answered_before_the_bulk_calls_queued_ahead_of_it() -> Tested {
     let urgent = Ticket { id: 5, urgent: true, budget_ms: 0 };
-    let mut calls = encodes(1..=4);
-    calls.push(Message::Encode { call: urgent, rows: vec![vec![1, 5, 2]] });
-    let Session { ended, answered } = stuck_at_the_first(&calls, 0)?;
-    ended?;
-    assert_eq!(answered, [1, 5, 2, 3, 4]);
+    let rows = vec![vec![1, 5, 2]];
+    for asked in [Message::Encode { call: urgent, rows: rows.clone() }, Message::Rank { call: urgent, pairs: rows }] {
+        let mut calls = encodes(1..=4);
+        calls.push(asked);
+        let Session { ended, answered } = stuck_at_the_first(&calls, 0)?;
+        ended?;
+        assert_eq!(answered, [1, 5, 2, 3, 4]);
+    }
     Ok(())
 }

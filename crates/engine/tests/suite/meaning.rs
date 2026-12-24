@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +13,9 @@ use sift_engine::reply::{ModelStatus, SyncPhase};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::VPN;
+use sift_testkit::vouched::{hang_up_on, received};
 use sift_testkit::worker::Serving;
+use sift_tls::duplex::TlsLink;
 
 use crate::rig::{
     Rig, Tested, Unplugged, abandoned, answered, listed, modelled, places, resting, runtime_folder, searching, settled,
@@ -41,7 +43,7 @@ fn refusal_frame(reason: &str) -> Vec<u8> {
     frame
 }
 
-fn drained(stream: &mut TcpStream) -> std::io::Result<()> {
+fn drained(stream: &mut TlsLink) -> std::io::Result<()> {
     let mut head = [0_u8; 8];
     stream.read_exact(&mut head)?;
     let mut check = [0_u8; 8];
@@ -50,7 +52,7 @@ fn drained(stream: &mut TcpStream) -> std::io::Result<()> {
     stream.read_exact(&mut body)
 }
 
-fn refusal_stream(mut stream: TcpStream, frame: &[u8]) -> std::io::Result<()> {
+fn refusal_stream(mut stream: TlsLink, frame: &[u8]) -> std::io::Result<()> {
     drained(&mut stream)?;
     stream.write_all(frame)?;
     stream.flush()
@@ -62,17 +64,17 @@ fn refusing_worker(reason: &str) -> Result<String, Box<dyn std::error::Error>> {
     let frame = refusal_frame(reason);
     drop(std::thread::spawn(move || -> std::io::Result<()> {
         let (stream, _) = listener.accept()?;
-        refusal_stream(stream, &frame)
+        refusal_stream(received(stream)?, &frame)
     }));
     Ok(address)
 }
 
-struct Meant {
-    rig: Rig,
+pub(crate) struct Meant {
+    pub(crate) rig: Rig,
     front: ContentHash,
 }
 
-fn meant() -> Result<Meant, Box<dyn std::error::Error>> {
+pub(crate) fn meant() -> Result<Meant, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
@@ -80,13 +82,13 @@ fn meant() -> Result<Meant, Box<dyn std::error::Error>> {
     Ok(Meant { rig, front })
 }
 
-fn working(meant: &Meant) -> Result<(Arc<Engine>, Serving), Box<dyn std::error::Error>> {
+pub(crate) fn working(meant: &Meant) -> Result<(Arc<Engine>, Serving), Box<dyn std::error::Error>> {
     let served = Serving::start(meant.front, "tok", "m")?;
     meant.rig.serve(&format!("tok@{}", served.address))?;
     Ok((Arc::new(meant.rig.engine()?), served))
 }
 
-fn fault_of(engine: &Engine) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn fault_of(engine: &Engine) -> Result<String, Box<dyn std::error::Error>> {
     let synced = sync(engine, &[], Wait::Meaning)?;
     Ok(synced.first().and_then(|one| one.fault.clone()).ok_or("a fault")?)
 }
@@ -195,7 +197,7 @@ fn a_worker_that_cannot_be_reached_is_tried_again_after_thirty_seconds() -> Test
         status(&engine).is_ok_and(|seen| seen.model == ModelStatus::Unloaded)
     });
     drop(served);
-    until(|| TcpListener::bind(&address).is_ok());
+    until(|| TcpListener::bind(&address).map(|gone| hang_up_on(gone, 1)).is_ok());
     let loading = answered(&engine, &searching(&["amber"], &[], 4_000))?;
     assert_eq!(loading.partial.as_deref(), Some("meaning was left out: the model is still loading"));
     modelled(&engine, |model| matches!(model, ModelStatus::Failed(_)));
@@ -244,7 +246,7 @@ fn a_sync_reports_the_time_it_took_and_is_not_idle_while_a_worker_is_still_waiti
     let queued = sync(&engine, &[], Wait::Nothing)?;
     assert_eq!(queued.first().map(|one| one.elapsed_ms), Some(5_000));
     assert_eq!(engine.idle(), Duration::ZERO);
-    drop(silent);
+    hang_up_on(silent, usize::MAX);
     settled(&engine);
     let seen = status(&engine)?;
     let last = seen.collections.first().and_then(|each| each.last.as_ref()).ok_or("a finished sync")?;
@@ -273,7 +275,7 @@ fn a_model_folder_that_is_missing_or_a_program_that_does_not_exist_fails_with_wh
     assert!(fault.starts_with("meaning: the model did not start: "), "{fault}");
     assert!(fault.contains("no-model"), "{fault}");
     kit.rig.serve("tok@127.0.0.1:1")?;
-    kit.rig.configure(|config| config.worker = None)?;
+    kit.rig.configure(|config| (config.worker, config.worker_certificate) = (None, None))?;
     let again = fault_of(&kit.rig.engine()?)?;
     assert!(again.contains("a-worker-program-that-does-not-exist"), "{again}");
     Ok(())

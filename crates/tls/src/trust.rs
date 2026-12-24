@@ -8,7 +8,7 @@ use rustls::version::TLS13;
 use rustls::{AlertDescription, CertificateError, ClientConfig, RootCertStore};
 
 use crate::identity::{Sourced, chain};
-use crate::mistrust::{Blemish, Mistrust, NO_AUTHORITY};
+use crate::mistrust::{Blemish, Lapse, Mistrust, NO_AUTHORITY};
 
 const NO_ROOT: &str = "the store is empty";
 const AUTHORITY_SHOWN: &str = "CaUsedAsEndEntity";
@@ -72,13 +72,13 @@ pub fn mistrusted(error: &rustls::Error) -> Mistrust {
         return unvouched(why);
     }
     if matches!(error, rustls::Error::InvalidMessage(_)) {
-        return Mistrust::Plain;
+        return Mistrust::Lapsed(Lapse::Plain);
     }
     let outdated = matches!(
         error,
         rustls::Error::AlertReceived(AlertDescription::ProtocolVersion) | rustls::Error::PeerIncompatible(_)
     );
-    if outdated { Mistrust::Outdated } else { Mistrust::Broken(error.to_string()) }
+    if outdated { Mistrust::Lapsed(Lapse::Outdated) } else { Mistrust::Broken(error.to_string()) }
 }
 
 #[must_use]
@@ -86,7 +86,10 @@ pub fn broken(error: &io::Error) -> Mistrust {
     let inner = error.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
     match inner {
         Some(refused) => mistrusted(refused),
-        None if error.kind() == io::ErrorKind::UnexpectedEof => Mistrust::Closed,
+        None if error.kind() == io::ErrorKind::UnexpectedEof => Mistrust::Lapsed(Lapse::Closed),
+        None if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
+            Mistrust::Lapsed(Lapse::Late)
+        }
         None => Mistrust::Broken(error.to_string()),
     }
 }

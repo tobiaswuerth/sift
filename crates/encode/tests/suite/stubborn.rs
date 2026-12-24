@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::io;
-use std::net::{Shutdown, TcpStream};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,6 +10,7 @@ use sift_core::held::locked;
 use sift_encode::worker::Worker;
 use sift_encode::{Attended, Encoder, Urgency, Wires, WorkerPatience};
 use sift_testkit::clock::{Still, until};
+use sift_testkit::vouched;
 
 use crate::scripted::shot;
 use crate::{PATIENCE, Tested, finished, greeting_then, opened, ready, said};
@@ -47,8 +47,8 @@ fn a_search_that_ends_a_stuck_worker_kills_it_and_does_not_wait_for_it_to_be_gon
         shot(&mut talk)?;
         talk.drain()
     })?;
-    let line = TcpStream::connect(&address)?;
-    let wires = Wires { to: Box::new(line.try_clone()?), from: Box::new(line.try_clone()?) };
+    let line = vouched::joined(&address)?;
+    let wires = Wires { to: Box::new(line.clone()), from: Box::new(line.clone()) };
     let clock = Arc::new(Still::default());
     let patience = WorkerPatience { clock: Arc::<Still>::clone(&clock), most: PATIENCE };
     let seen = Arc::new(Undying::default());
@@ -63,7 +63,7 @@ fn a_search_that_ends_a_stuck_worker_kills_it_and_does_not_wait_for_it_to_be_gon
     }
     drop(worker);
     assert!(!locked(&seen.waiting).contains(&searching), "the last holder waited for the worker's end");
-    line.shutdown(Shutdown::Both)?;
+    line.cut();
     finished(server)?;
     until(|| !locked(&seen.waiting).is_empty());
     Ok(())

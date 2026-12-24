@@ -1,5 +1,4 @@
 use std::io::{PipeReader, PipeWriter, pipe};
-use std::net::TcpStream;
 use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -15,6 +14,7 @@ use sift_proto::page::Picture;
 use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_proto::stream::{receive, send};
 use sift_testkit::reader::{pictured, whole};
+use sift_testkit::vouched;
 
 use crate::written::{Recorder, Written};
 use crate::{RIG_DEADLINE, TOKEN, Tested, greeting_then, joined, opened, patient, ready, remote, said};
@@ -147,8 +147,8 @@ fn as_many_pages_are_sent_as_the_reader_has_places_and_the_next_one_after_an_ans
         talk.say(&seen(5, "page 5"))?;
         talk.drain()
     })?;
-    let stream = TcpStream::connect(&address)?;
-    let (control, from) = (stream.try_clone()?, stream.try_clone()?);
+    let stream = vouched::joined(&address)?;
+    let (control, from) = (stream.clone(), stream.clone());
     let written = Written::holding(2);
     let wires = Wires { to: Box::new(Recorder::new(stream, &written)), from: Box::new(from) };
     let greeting = Greeting { model: front(), token: TOKEN, allowance: None };
@@ -162,7 +162,7 @@ fn as_many_pages_are_sent_as_the_reader_has_places_and_the_next_one_after_an_ans
     for (number, page) in (1..).zip(asked) {
         assert_eq!(page.finish()?, whole(&format!("page {number}")));
     }
-    control.shutdown(std::net::Shutdown::Both)?;
+    control.cut();
     drop(worker);
     crate::finished(server)?;
     let groups = written.calls();

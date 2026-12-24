@@ -120,8 +120,10 @@ impl ModelChoice {
 pub struct Config {
     pub model: ModelChoice,
     pub worker: Option<WorkerAt>,
+    pub worker_certificate: Option<PathBuf>,
     pub ranker: ModelChoice,
     pub ranker_worker: Option<WorkerAt>,
+    pub ranker_certificate: Option<PathBuf>,
     pub listen: Option<String>,
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,
