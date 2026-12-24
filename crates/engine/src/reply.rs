@@ -87,6 +87,7 @@ pub struct PagesKnown {
     pub by_model: PagesByModel,
 }
 
+pub(crate) const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
 pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -135,7 +136,7 @@ impl Synced {
 
     #[must_use]
     pub const fn faulted(&self) -> bool {
-        self.fault.is_some() || !self.failed.is_empty()
+        self.fault.is_some() || self.failures > 0 || !self.failed.is_empty()
     }
 }
 

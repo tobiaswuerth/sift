@@ -1,14 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use sift_convert::{Chooser, Converter, Converters, PageDrawer, Process};
-use sift_core::help::Helpers;
 use sift_core::time::Moment;
 use sift_encode::Encoder;
-use sift_index::collection::Collection;
 use sift_search::answer::{Learned, Offer, Scope};
-use sift_store::lock::Lock;
 use sift_sync::Drawers;
 
 use crate::access::Granted;
@@ -18,16 +15,12 @@ use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
 use crate::jobs::{REMOVED, UNSET};
 use crate::lending::Lending;
+use crate::local::{Local, open};
 use crate::reply::Described;
 use crate::slots::{Earlier, ModelSlots, Outfit};
 use crate::tuning::Tuning;
 
 const DRAWING_PROCESSES: usize = 1;
-
-pub(crate) struct Local {
-    pub(crate) collection: Arc<Collection>,
-    _lock: Lock,
-}
 
 pub(crate) struct Broken {
     pub(crate) name: String,
@@ -55,6 +48,7 @@ pub(crate) struct Setup {
     pub(crate) config: Config,
     pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
+    leaving: BTreeMap<String, Weak<Local>>,
     pub(crate) models: ModelSlots,
     pub(crate) converters: Arc<Converters>,
     pub(crate) drawers: Drawers,
@@ -88,15 +82,15 @@ impl Setup {
         let Outfit { converter, helpers, .. } = *outfit;
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
-            let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
-            let held = kept.map_or_else(|| open(home, &home.store(name), helpers).map(Arc::new), Clone::clone);
-            local.insert(name.clone(), held);
+            let kept = before.and_then(|before| kept(before, name));
+            local.insert(name.clone(), kept.map_or_else(|| open(home, &home.store(name), helpers), Ok));
         }
+        let leaving = before.map_or_default(|before| leaving(before, &config));
         let earlier = before.map(|before| Earlier { config: &before.config, models: &before.models });
         let models = ModelSlots::build(home, outfit, &config, earlier);
         let converters = paced(home, converter, &config.tuning, before);
         let drawers = drawing(home, converter, &config.tuning);
-        Self { config, fault, local, models, converters, drawers, tried: home.clock.now() }
+        Self { config, fault, local, leaving, models, converters, drawers, tried: home.clock.now() }
     }
 
     pub(crate) fn converter(&self) -> Arc<dyn Converter> {
@@ -117,13 +111,13 @@ impl Setup {
     }
 
     pub(crate) fn held(&self, home: &Home) -> Result<Vec<Described>, Fault> {
-        let mut held = Vec::new();
-        for name in home.stores()? {
-            if !self.config.collections.contains_key(&name) {
-                held.push(held_store(home, &name)?);
-            }
-        }
-        Ok(held)
+        let stores = home.stores()?.into_iter().filter(|name| !self.config.collections.contains_key(name));
+        let erasable = |name: &str| match self.fault {
+            None => format!(", or delete the folder {}", home.store(name).display()),
+            Some(_) => String::new(),
+        };
+        let held = |name: String| held_store(home, &name, &erasable).unwrap_or_else(|fault| stray(home, name, &fault));
+        Ok(stores.map(held).collect())
     }
 
     pub(crate) fn learned(&self, scopes: &[Scope], reach: &Granted) -> Learned {
@@ -179,20 +173,34 @@ impl Setup {
     }
 }
 
-fn open(home: &Home, store: &Path, helpers: &Arc<dyn Helpers>) -> Result<Local, Fault> {
-    let lock = Lock::hold(store)?;
-    let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store, Arc::clone(helpers))?;
-    Ok(Local { collection: Arc::new(collection), _lock: lock })
+fn kept(before: &Setup, name: &str) -> Option<Arc<Local>> {
+    if let Some(Ok(held)) = before.local.get(name) {
+        return Some(Arc::clone(held));
+    }
+    before.leaving.get(name)?.upgrade()
 }
 
-fn held_store(home: &Home, name: &str) -> Result<Described, Fault> {
+fn leaving(before: &Setup, config: &Config) -> BTreeMap<String, Weak<Local>> {
+    let names = before.local.keys().chain(before.leaving.keys());
+    let gone = names.filter(|name| !config.collections.contains_key(*name));
+    gone.filter_map(|name| Some((name.clone(), Arc::downgrade(&kept(before, name)?)))).collect()
+}
+
+fn stray(home: &Home, name: String, fault: &Fault) -> Described {
+    let folder = home.store(&name);
+    let why =
+        format!("named by no collection, and no store that can be read: {fault}; it lies at {}", folder.display());
+    Described { name, fault: Some(why), ..Described::default() }
+}
+
+fn held_store(home: &Home, name: &str, erasable: &dyn Fn(&str) -> String) -> Result<Described, Fault> {
     let source = stored_source(home, name)?.unwrap_or_default();
-    let again = if source.is_empty() {
-        format!("add it again under its name and source with `sift add {name} FOLDER`")
-    } else {
-        format!("add it again under its name and source with `sift add {name} {source}`")
+    let from = match source.as_str() {
+        "" => "FOLDER".to_owned(),
+        spaced if spaced.contains(' ') => format!("\"{spaced}\""),
+        plain => plain.to_owned(),
     };
-    let folder = home.store(name);
-    let fault = format!("held, named by no collection: {again}, or delete the folder {}", folder.display());
+    let again = format!("add it again under its name and source with `sift add {name} {from}`");
+    let fault = format!("held, named by no collection: {again}{}", erasable(name));
     Ok(Described { name: name.to_owned(), source, fault: Some(fault), ..Described::default() })
 }

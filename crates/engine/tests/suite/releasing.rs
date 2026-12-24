@@ -79,6 +79,10 @@ fn a_load_asked_for_during_a_release_whose_thread_cannot_start_fails_with_the_re
     assert_eq!(slot.status(), ModelStatus::Failed(refused.to_owned()));
     assert_eq!(loaded(&slot, PATIENCE).err().map(|fault| fault.to_string()).as_deref(), Some(refused));
     assert_eq!(begun.load(Ordering::SeqCst), 2);
+    clock.advance(Duration::from_secs(30));
+    let due = "no thread could be started for the model: the test refuses a second start; \
+         sift tries again with the next call that needs the model";
+    assert_eq!(slot.status(), ModelStatus::Failed(due.to_owned()));
     Ok(())
 }
 

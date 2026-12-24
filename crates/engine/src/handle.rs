@@ -177,10 +177,10 @@ impl Handling<'_> {
         if !reach.may_sync() {
             return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
-        let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
+        let Scoped { scopes, held, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
         self.setup.models.tend(Tending::Renewing(Anew::Failed));
-        let order = |scope: &Scope| self.orders.order(&self.setup, &scope.name, &scope.collection);
-        let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
+        let ordered = scopes.iter().zip(&held).map(|(scope, local)| self.orders.order(&self.setup, &scope.name, local));
+        let started = ordered.map(|order| self.jobs.start(order)).collect::<Result<Vec<_>, Fault>>()?;
         let far = self.far;
         let calls: Vec<_> = distant
             .iter()

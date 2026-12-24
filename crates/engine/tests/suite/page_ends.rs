@@ -144,7 +144,10 @@ fn a_caller_that_waits_for_pages_is_answered_when_the_engine_is_stopped() -> Tes
     engine.call(&Call::Stop)?;
     let answered = caller.join().map_err(|_panicked| "the caller was answered")??;
     let Reply::Synced(synced) = answered else { return Err("a sync is answered with its report".into()) };
-    assert_eq!(synced.first().map(|one| one.pages.pages), Some(1));
+    let one = synced.into_iter().next().ok_or("one collection")?;
+    let why = "the engine was stopped while pages were read: `sift sync` goes on with them";
+    assert_eq!((one.pages.pages, ended(one.pages.reading)?), (1, why.to_owned()));
+    assert_eq!(one.fault, Some(format!("pages: {why}")));
     assert_eq!(engine.close(), Ok(()));
     scans.fake.let_go("a.bmp", 1);
     Ok(())

@@ -9,7 +9,6 @@ use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Moment, millis};
 use sift_encode::Encoder;
-use sift_index::collection::Collection;
 use sift_sched::chain::StageReport;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
@@ -21,6 +20,7 @@ use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 use crate::call::Wait;
 use crate::fault::Fault;
 use crate::lending::{Borrowed, Borrower, Lender};
+use crate::local::Local;
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
@@ -87,7 +87,7 @@ impl SyncJob {
     }
 
     fn behind(&self, round: u64, wait: Wait) -> bool {
-        self.round < round
+        (self.round < round && wait != Wait::Nothing)
             || (self.round == round
                 && match wait {
                     Wait::Nothing => false,
@@ -103,7 +103,7 @@ impl SyncJob {
 #[derive(Clone)]
 pub(crate) struct Order {
     pub(crate) name: String,
-    pub(crate) collection: Arc<Collection>,
+    pub(crate) local: Arc<Local>,
     pub(crate) folder: PathBuf,
     pub(crate) dimensions: Option<u32>,
     pub(crate) pool: Arc<Pool>,
@@ -259,15 +259,15 @@ impl Rounds<'_> {
         };
         let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());
-        let ended = watched(&order.pool, &order.collection, Arc::new(folder), plan, &hear);
+        let ended = watched(&order.pool, &order.local.collection, Arc::new(folder), plan, &hear);
         let failed = ended.is_err();
         self.update(|job| match ended {
             Ok(report) => apply(job, &report),
             Err(failure) => job.synced.fault = Some(failure.to_string()),
         });
         self.answer();
-        let (step, merged) = if failed { ("clearing", Ok(0)) } else { ("merging", merges(&order.collection)) };
-        let cleared = order.collection.files().clear();
+        let (step, merged) = if failed { ("clearing", Ok(0)) } else { ("merging", merges(&order.local.collection)) };
+        let cleared = order.local.collection.files().clear();
         if let Err(failure) = merged.and(cleared) {
             self.update(|job| job.note_failure(step, &failure));
         }

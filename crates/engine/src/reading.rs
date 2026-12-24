@@ -12,15 +12,16 @@ use sift_sync::{Drawers, PagesErrand, PagesHeard, PagesReport, ReadingPlan};
 use crate::fault::Fault;
 use crate::jobs::Jobs;
 use crate::lending::{Borrowed, Borrower, Lender, Lending};
+use crate::local::Local;
 use crate::model::ModelSlot;
 use crate::orders::Orders;
-use crate::setup::{Local, Setup};
+use crate::reply::STOPPED_READING;
+use crate::setup::Setup;
 use crate::starter::Starter;
 use crate::turns::{PagesTurn, TurnBook};
 
 const TURN_SPAN: Duration = Duration::from_mins(5);
 const QUIET_LOOK: Duration = Duration::from_secs(1);
-const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
 const NO_READER_SET: &str = "no reading model is set any more: the pages wait";
 const UNPLACED: &str = "what was read is not found yet, and the next `sift sync` puts it in place";
 const NO_LONGER_THERE: &str = "the collection was removed: its pages are read no further";
@@ -51,7 +52,7 @@ impl PagesAt {
         if before.to_place.pages == 0 || !held || jobs.stopped() {
             return Ok(false);
         }
-        jobs.start(orders.order(&setup, name, &local.collection))?;
+        jobs.start(orders.order(&setup, name, local))?;
         keep_quiet(jobs);
         Ok(totals().waiting.pages > before.waiting.pages)
     }
@@ -104,7 +105,8 @@ impl Readings {
 
     pub(crate) fn turn(&self, name: &str, patience: Duration) -> Option<PagesTurn> {
         let open = |book: &mut TurnBook| !self.jobs.stopped() && book.open(name);
-        awaited(&self.changed, locked(&self.book), patience, open).turn(name).cloned()
+        let book = awaited(&self.changed, locked(&self.book), patience, open);
+        if self.jobs.stopped() && book.open(name) { Some(ended(STOPPED_READING)) } else { book.turn(name).cloned() }
     }
 
     pub(crate) fn stop(&self, patience: Duration) {

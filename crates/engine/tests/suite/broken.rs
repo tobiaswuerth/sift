@@ -2,7 +2,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::time::Duration;
 
+use sift_engine::access::Granted;
 use sift_engine::call::{Call, Searched, Wait};
+use sift_engine::engine::call_with;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_search::answer::LACKING;
@@ -131,6 +133,7 @@ fn a_store_that_does_not_open_is_listed_with_its_reason_while_others_serve() -> 
     rig.add("mail", &mail)?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
     drop(engine);
     fs::write(manifest_of(&rig, "notes")?, b"not a manifest")?;
     let reopened = rig.engine()?;
@@ -159,6 +162,7 @@ fn a_store_in_a_read_only_folder_is_told_plainly_in_status_and_a_sync() -> Teste
     rig.add("notes", &folder)?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
     drop(engine);
     let lock = rig.home.store("notes").join("LOCK");
     let origin = fs::metadata(&lock)?.permissions();
@@ -195,6 +199,11 @@ fn a_status_lists_a_hundred_unusable_store_files_and_counts_the_rest() -> Tested
     assert!(fault.starts_with(LACKING), "{fault}");
     assert_eq!(fault.matches("seg/").count(), 100, "{fault}");
     assert!(fault.ends_with("and 30 more"), "{fault}");
+    let named = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: false };
+    let Reply::Collections(told) = call_with(&engine, &Call::Collections, &named)? else {
+        return Err("a listing".into());
+    };
+    assert_eq!(told.first().and_then(|one| one.fault.as_deref()), Some(LACKING), "a token learns no file");
     Ok(())
 }
 
@@ -233,6 +242,7 @@ fn a_sync_names_the_store_file_it_left_out_and_derived_again_in_the_report_and_s
     rig.add("notes", &folder)?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
     drop(engine);
     let path = damaged_text(&rig)?;
     let reopened = rig.engine()?;

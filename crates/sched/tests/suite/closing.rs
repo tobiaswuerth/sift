@@ -3,8 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::time::Deadline;
 use sift_sched::chain::{By, Spec, Step};
-use sift_sched::pool::{Naps, Pool, Stuck, Task, Unended, spawned};
+use sift_sched::pool::{Job, Naps, Pool, Stuck, Task, Unended, spawned};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
 
@@ -170,5 +171,23 @@ fn a_release_gives_up_and_says_so_when_the_work_does_not_end_within_the_pools_pa
     assert_eq!(left, Err(Unended { after: Duration::from_millis(5) }));
     assert_eq!(pool.release(&chain), Ok(()));
     assert_eq!(seen, ["began"]);
+    Ok(())
+}
+
+#[test]
+fn an_urgent_caller_does_its_own_jobs_though_the_pool_is_closed_between_them() -> Tested {
+    let clock = Arc::new(Still::default());
+    let pool = Arc::new(Pool::start(0, Arc::<Still>::clone(&clock))?);
+    let ran = Arc::new(AtomicU64::new(0));
+    let closing = Arc::clone(&pool);
+    let first: Job<bool> = Box::new(move || closing.close().is_ok());
+    let counted = |_| {
+        let ran = Arc::clone(&ran);
+        let job: Job<bool> = Box::new(move || ran.fetch_add(1, Ordering::SeqCst) < 2);
+        job
+    };
+    let jobs = std::iter::once(first).chain((0..2).map(counted)).collect();
+    assert_eq!(pool.urgent(Deadline::within(clock.as_ref(), Duration::from_secs(30)), jobs), vec![Ok(true); 3]);
+    assert_eq!(ran.load(Ordering::SeqCst), 2);
     Ok(())
 }

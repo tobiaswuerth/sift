@@ -130,6 +130,6 @@ fn a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears
     assert_eq!((at(&cleared, "/ranker"), at(&cleared, "/worker")), (json!(null), json!(null)));
     let (code, said) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "nowhere"])?);
     assert_eq!(code, Some(1));
-    assert_eq!(said, "sift: `nowhere` names no worker: write it as token@host:port");
+    assert_eq!(said, "sift: `redacted` names no worker: write it as token@host:port");
     Ok(())
 }
