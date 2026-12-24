@@ -1,14 +1,20 @@
 use std::cell::Cell;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
-use sift_index::collection::{MOST_LOSSES, retried};
-
+use sift_core::help::Alone;
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
+use sift_core::time::{Clock, Deadline, Moment};
+use sift_index::collection::{Collection, MOST_LOSSES, retried, turn_within};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{Attached, Buried, Manifest, Segment, catalog_name, dead_name, vector_name};
+use sift_testkit::clock::until;
+use sift_testkit::latch::Latch;
 
 use crate::opening::published;
 use crate::rig::{FOLDER, Rig, Tested, segment, text_path};
@@ -164,5 +170,64 @@ fn a_forsaken_dead_row_file_costs_its_segment() -> Tested {
     let now = collection.snapshot();
     assert_eq!((now.manifest().segments.as_slice(), now.manifest().lacking), ([other].as_slice(), true));
     assert_eq!(now.damaged(), [Failure::Missing(dead)]);
+    Ok(())
+}
+
+const A_MINUTE: Duration = Duration::from_mins(1);
+
+#[derive(Default)]
+struct Watched {
+    taken: AtomicBool,
+    looked: Latch,
+}
+
+impl Clock for Watched {
+    fn now(&self) -> Moment {
+        if self.taken.load(Ordering::SeqCst) {
+            self.looked.release();
+        }
+        Moment::default()
+    }
+
+    fn rest(&self, _span: Duration) {}
+}
+
+fn handed_over<T>(collection: &Collection, clock: &Watched, waited: impl FnOnce() -> T) -> T {
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let publishing = collection.turn();
+            clock.taken.store(true, Ordering::SeqCst);
+            assert!(!clock.looked.closed_after(A_MINUTE), "somebody waits for the turn");
+            drop(publishing);
+        });
+        until(|| clock.taken.load(Ordering::SeqCst));
+        waited()
+    })
+}
+
+#[test]
+fn a_taken_turn_is_waited_for_until_it_is_free_and_no_longer_than_the_deadline() -> Tested {
+    let clock = Arc::new(Watched::default());
+    let timing: Arc<dyn Clock> = Arc::<Watched>::clone(&clock);
+    let collection = Collection::open(Rig::new().files, timing, Path::new(FOLDER), Arc::new(Alone))?;
+    let now = Deadline::within(clock.as_ref(), Duration::ZERO);
+    let losses = |deadline| turn_within(&collection, deadline).map(|turn| turn.losses());
+    let held = collection.turn();
+    assert_eq!(losses(now), None, "the turn is taken and the time is up");
+    drop(held);
+    assert_eq!(losses(now), Some(0), "a free turn is given though the time is up");
+    let waited = || losses(Deadline::never());
+    let given = handed_over(&collection, &clock, waited);
+    assert_eq!(given, Some(0), "the turn is given once its holder lets it go");
+    Ok(())
+}
+
+#[test]
+fn a_turn_without_a_deadline_is_waited_for_until_its_holder_lets_it_go() -> Tested {
+    let clock = Arc::new(Watched::default());
+    let timing: Arc<dyn Clock> = Arc::<Watched>::clone(&clock);
+    let collection = Collection::open(Rig::new().files, timing, Path::new(FOLDER), Arc::new(Alone))?;
+    let waited = || collection.turn().losses();
+    assert_eq!(handed_over(&collection, &clock, waited), 0);
     Ok(())
 }

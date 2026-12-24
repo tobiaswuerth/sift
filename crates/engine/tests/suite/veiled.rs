@@ -147,6 +147,8 @@ fn a_token_is_told_what_was_wrong_with_its_call_and_of_the_rest_only_that_it_did
     let unknown = asked(&searching(&["amber"], &["mail"], 4_000));
     assert_eq!(unknown.as_deref(), Some("there is no collection `mail`: the collections are far, notes"));
     let own = call_with(&engine, &reading(&["notes/vpn.md"], 1_000), &Granted::Everything)?;
-    assert!(named(&rig, &format!("{own:?}")), "{own:?}");
+    assert!(!named(&rig, &format!("{own:?}")), "an answer names no store: {own:?}");
+    let listed = call_with(&engine, &Call::Collections, &Granted::Everything)?;
+    assert!(named(&rig, &format!("{listed:?}")), "the listing does: {listed:?}");
     Ok(())
 }

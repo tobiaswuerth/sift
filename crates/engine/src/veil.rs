@@ -5,6 +5,7 @@ use crate::fault::Fault;
 use crate::reply::{Described, PagesReading, PagesWaiting, Reply, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
 const NOTED_AFAR: &str = "was answered with a note where it is served: whoever runs that sift can see it";
 
 const LATENESS: [&str; 3] = [LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME];
@@ -16,6 +17,10 @@ pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
             (if reason == READ_LATE { READ_LATE } else { UNTOLD }).to_owned()
         }
     }
+}
+
+pub(crate) fn unopened() -> Fault {
+    Fault::Failed(UNOPENED.to_owned())
 }
 
 pub(crate) fn said_afar(reach: &Granted, fault: &Fault) -> String {

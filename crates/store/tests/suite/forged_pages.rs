@@ -320,31 +320,47 @@ fn observed(bytes: &[u8]) -> Result<PageRows, Failure> {
     Ok(seen)
 }
 
-#[test]
-fn hostile_page_layers_are_refused_as_damaged() -> Tested {
-    let mut random = Seeded::new(0x5107_0586);
-    let mut violations = Vec::new();
+struct Layer {
+    pristine: Vec<u8>,
+    sections: Vec<Vec<u8>>,
+}
+
+fn layer() -> Result<Layer, Failure> {
     let tray = Tray::new();
     put_pages(&tray.files, Path::new(FOLDER), 1, &rows(), tray.deadline)?;
     let path = Path::new(FOLDER).join(pages_name(1));
     let pristine = tray.files.read(&path, 0, tray.files.length(&path)?, tray.deadline)?;
     let container = Container::open(tray.io(), &path)?;
-    let sections = TAGS.iter().map(|tag| container.whole(tray.io(), tag)).collect::<Result<Vec<Vec<u8>>, Failure>>()?;
+    let sections = TAGS.iter().map(|tag| container.whole(tray.io(), tag)).collect::<Result<_, _>>()?;
+    Ok(Layer { pristine, sections })
+}
+
+#[test]
+fn hostile_page_layers_are_refused_as_damaged() -> Tested {
+    let mut random = Seeded::new(0x5107_0586);
+    let Layer { pristine, .. } = layer()?;
     let expected = observed(&pristine)?;
     assert_eq!(expected, rows());
+    let unrefused = |_: &u64| !damaged(&observed(&hostile(&mut random, &pristine)), &expected);
+    assert_eq!((0..ROUNDS).filter(unrefused).collect::<Vec<_>>(), Vec::<u64>::new());
+    Ok(())
+}
+
+#[test]
+fn page_layers_of_forged_sections_are_read_or_refused_as_damaged() -> Tested {
+    let mut random = Seeded::new(0x5107_0587);
+    let Layer { sections, .. } = layer()?;
+    let mut violations = Vec::new();
     for round in 0..ROUNDS {
-        if !damaged(&observed(&hostile(&mut random, &pristine)), &expected) {
-            violations.push(format!("round {round}"));
-        }
         let changed: Vec<Vec<u8>> = sections
             .iter()
             .map(|section| if random.below(4) == 0 { mutated(&mut random, section) } else { section.clone() })
             .collect();
         let forged: Vec<Tagged<'_>> = TAGS.iter().zip(&changed).map(|(tag, bytes)| Tagged { tag, bytes }).collect();
         if !matches!(observed(&packed(&forged).bytes), Ok(_) | Err(Failure::Damaged(_))) {
-            violations.push(format!("forged, round {round}"));
+            violations.push(round);
         }
     }
-    assert_eq!(violations, Vec::<String>::new());
+    assert_eq!(violations, Vec::<u64>::new());
     Ok(())
 }

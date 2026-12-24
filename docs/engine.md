@@ -170,6 +170,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
   not interrupted.
 - A damaged file costs only its segment: the search, the read or the sync that meets it leaves it out and goes
-  on, the answer says so, and the next sync derives what it held anew ([store.md](store.md)).
+  on, the answer says so, and the next sync derives what it held anew ([store.md](store.md)). A search then tries
+  again and keeps its first answer where the second, for want of time or by a further fault, lost a hit that the first
+  showed or named. While a sync publishes it waits for that only until its deadline.
 - A merge checks free space before it writes, and waits when the volume lacks the rewrite plus a tenth
   ([storage.md](storage.md) 2).

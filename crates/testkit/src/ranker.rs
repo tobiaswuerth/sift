@@ -41,6 +41,7 @@ pub struct FakeRanker {
     liked: Option<u32>,
     late: bool,
     asked: Mutex<Vec<Pairing>>,
+    urged: Mutex<Vec<Urgency>>,
     ranked: AtomicU64,
 }
 
@@ -63,7 +64,8 @@ impl FakeRanker {
             timing: Timing::default(),
         };
         let liked = taste.liked.as_deref().map(|word| id(&BTreeMap::new(), word));
-        Self { model, taste, liked, late: false, asked: Mutex::new(Vec::new()), ranked: AtomicU64::new(0) }
+        let (asked, urged) = (Mutex::default(), Mutex::default());
+        Self { model, taste, liked, late: false, asked, urged, ranked: AtomicU64::new(0) }
     }
 
     #[must_use]
@@ -75,6 +77,11 @@ impl FakeRanker {
     #[must_use]
     pub fn asked(&self) -> Vec<Pairing> {
         locked(&self.asked).clone()
+    }
+
+    #[must_use]
+    pub fn urged(&self) -> Vec<Urgency> {
+        locked(&self.urged).clone()
     }
 
     #[must_use]
@@ -119,6 +126,7 @@ impl Ranker for FakeRanker {
     }
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
+        locked(&self.urged).push(urgency);
         if self.late {
             let most = if let Urgency::Within(limit) = urgency { limit } else { PATIENCE };
             return Err(WorkerFault::Late(most));

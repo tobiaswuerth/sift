@@ -14,6 +14,8 @@ use sift_testkit::kit::{MFA, VPN};
 
 use crate::rig::{Rig, Tested, answered, listed, read, reading, searched, searching, settled, status, sync};
 
+const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
+
 fn owned_by_another(rig: &Rig) -> String {
     format!("another sift process owns the store at {}: stop it first", rig.home.store("notes").display())
 }
@@ -27,7 +29,7 @@ fn a_collection_whose_store_another_process_holds_is_left_out_of_a_search_with_t
     let engine = rig.engine()?;
     let found = answered(&engine, &searching(&["wireguard"], &[], 4_000))?;
     assert_eq!(found.hits, []);
-    assert_eq!(found.partial, Some(format!("notes was left out: {}", owned_by_another(&rig))));
+    assert_eq!(found.partial, Some(format!("notes was left out: {UNOPENED}")));
     Ok(())
 }
 
@@ -41,7 +43,7 @@ fn what_a_collection_that_cannot_be_opened_may_hold_is_neither_refused_nor_calle
     let _other = Lock::hold(&rig.home.store("notes"))?;
     let engine = rig.engine()?;
     sync(&engine, &["birds"], Wait::Words)?;
-    let left = format!("notes was left out: {}", owned_by_another(&rig));
+    let left = format!("notes was left out: {UNOPENED}");
     let found = answered(&engine, &searching(&["gull wireguard"], &[], 4_000))?;
     assert_eq!((found.hits.len(), found.absent, found.partial.as_ref()), (1, Vec::new(), Some(&left)));
     let filter = Some("year = 2020".to_owned());
@@ -62,10 +64,10 @@ fn a_broken_collection_is_listed_with_its_fault_synced_as_failed_and_read_as_mis
     assert_eq!(all.iter().map(|each| each.fault.clone()).collect::<Vec<_>>(), [Some(reason.clone())]);
     assert_eq!(all.iter().map(|each| each.source.clone()).collect::<Vec<_>>(), [folder.to_string_lossy()]);
     let synced = sync(&engine, &[], Wait::Meaning)?;
-    assert_eq!(synced.iter().map(|each| each.fault.clone()).collect::<Vec<_>>(), [Some(reason.clone())]);
+    assert_eq!(synced.iter().map(|each| each.fault.clone()).collect::<Vec<_>>(), [Some(reason)]);
     assert!(Reply::Synced(synced).faulted());
     let documents = read(&engine, &["notes/vpn.md:1-2"], 1_000)?;
-    assert_eq!(documents.failed.iter().map(|missed| &missed.reason).collect::<Vec<_>>(), [&reason]);
+    assert_eq!(documents.failed.iter().map(|missed| &missed.reason).collect::<Vec<_>>(), [UNOPENED]);
     assert!(Reply::Documents(documents).faulted());
     let seen = status(&engine)?;
     assert_eq!(seen.collections, []);
@@ -146,8 +148,7 @@ fn a_store_that_does_not_open_is_listed_with_its_reason_while_others_serve() -> 
     let found = answered(&reopened, &searching(&["authenticator"], &[], 4_000))?;
     assert_eq!(found.hits.len(), 1);
     assert!(found.hits.first().is_some_and(|hit| hit.at.starts_with("mail/")), "{found:?}");
-    let wanted = format!("notes was left out: {fault}");
-    assert_eq!(found.partial.as_deref(), Some(wanted.as_str()));
+    assert_eq!(found.partial, Some(format!("notes was left out: {UNOPENED}")));
     Ok(())
 }
 

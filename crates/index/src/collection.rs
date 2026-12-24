@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -15,6 +15,7 @@ use sift_store::manifest::{FORMAT, Manifest, name};
 use sift_store::publish::{cleared, drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
+use crate::order::{TurnOrder, TurnTaken};
 use crate::snapshot::{Snapshot, recorded};
 
 const CACHE: u64 = 512 << 20;
@@ -40,7 +41,7 @@ pub struct Collection {
     cache: Cache,
     bulk: Cache,
     folder: PathBuf,
-    turn: Mutex<()>,
+    turn: TurnOrder,
     current: Mutex<Arc<Snapshot>>,
     issued: Mutex<Vec<Weak<Snapshot>>>,
     pending: Mutex<HashSet<String>>,
@@ -65,7 +66,7 @@ impl Collection {
         let snapshot = Arc::new(Snapshot::open(io, folder, manifest)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
-        let (bulk, folder, turn) = (Cache::reading_ahead(BULK), folder.to_owned(), Mutex::default());
+        let (bulk, folder, turn) = (Cache::reading_ahead(BULK), folder.to_owned(), TurnOrder::default());
         let (pending, writers, losses) = (Mutex::default(), Arc::default(), AtomicU64::new(0));
         Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, writers, fresh, losses })
     }
@@ -111,8 +112,14 @@ impl Collection {
 
     #[must_use]
     pub fn turn(&self) -> Turn<'_> {
-        Turn { collection: self, _held: locked(&self.turn) }
+        Turn { collection: self, _taken: self.turn.taken(self.clock()) }
     }
+}
+
+#[must_use]
+pub fn turn_within(collection: &Collection, deadline: Deadline) -> Option<Turn<'_>> {
+    let taken = collection.turn.taken_within(collection.clock(), deadline)?;
+    Some(Turn { collection, _taken: taken })
 }
 
 pub struct Filing<'a> {
@@ -190,7 +197,7 @@ pub struct Writing {
 
 pub struct Turn<'a> {
     collection: &'a Collection,
-    _held: MutexGuard<'a, ()>,
+    _taken: TurnTaken<'a>,
 }
 
 impl Turn<'_> {

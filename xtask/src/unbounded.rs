@@ -100,13 +100,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "702978bf603a5a71f1050d6e60357653",
+        hash: "84e179617707e9f7b05cab3346e00457",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "702978bf603a5a71f1050d6e60357653",
+        hash: "84e179617707e9f7b05cab3346e00457",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {

@@ -224,7 +224,6 @@ fn hostile_store_files_are_refused_as_damaged() -> Tested {
     let held = contents();
     let catalog = encoded(&entries())?.bytes;
     let expected = observed(&catalog)?;
-    let sections = catalog_sections()?;
     for round in 0..ROUNDS {
         let cut = hostile(&mut random, &pristine);
         if !damaged(&sections_of(&cut), &held) {
@@ -234,6 +233,17 @@ fn hostile_store_files_are_refused_as_damaged() -> Tested {
         if !damaged(&observed(&broken), &expected) {
             violations.push(format!("catalog, round {round}: {} bytes", broken.len()));
         }
+    }
+    assert_eq!(violations, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn catalogs_of_forged_sections_are_read_or_refused_as_damaged() -> Tested {
+    let mut random = Seeded::new(0x5107_0004);
+    let mut violations = Vec::new();
+    let sections = catalog_sections()?;
+    for round in 0..ROUNDS {
         let forged = forged_catalog(&mut random, &sections);
         if !matches!(observed(&forged), Ok(_) | Err(Failure::Damaged(_))) {
             violations.push(format!("forged catalog, round {round}: {} bytes", forged.len()));

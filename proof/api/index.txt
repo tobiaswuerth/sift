@@ -70,6 +70,7 @@ crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> 
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Writing struct
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
+crate::collection::turn_within fn turn_within (collection : & Collection , deadline : Deadline) -> Option < Turn < '_ > >
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32
 crate::columns::ColumnKind enum {Number, Date, Text}

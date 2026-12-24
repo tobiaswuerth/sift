@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use sift_core::time::Deadline;
+use sift_index::collection::turn_within;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 
@@ -25,8 +26,8 @@ impl Blamed<'_> {
             let Some(path) = failure.unusable().filter(|path| met.insert(*path)) else { continue };
             let mut owners = self.scopes.iter().filter(|scope| path.starts_with(scope.collection.folder()));
             any |= owners.any(|scope| {
-                let collection = &scope.collection;
-                !self.deadline.passed(collection.clock()) && collection.turn().forsake(failure, self.deadline)
+                let turn = turn_within(&scope.collection, self.deadline);
+                turn.is_some_and(|turn| turn.forsake(failure, self.deadline))
             });
         }
         any

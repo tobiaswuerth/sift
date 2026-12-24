@@ -21,6 +21,7 @@ pub mod framed;
 pub mod texts;
 pub mod text;
 pub mod snapshot;
+mod order;
 pub mod collection;
 pub mod segment;
 pub mod stream;
