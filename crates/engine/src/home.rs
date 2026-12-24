@@ -22,6 +22,7 @@ pub const TOKENS: &str = "tokens.json";
 pub const PACKAGES: &str = "packages";
 pub const RUNTIMES: &str = "runtimes";
 pub const NOTE: &str = "home.txt";
+pub const DOORLESS: &str = "unstarted.txt";
 const DRAFT: &str = ".new";
 const STORES: &str = "stores";
 pub(crate) const HOME_LOCK: &str = "LOCK";
@@ -216,8 +217,9 @@ fn storeless(home: &Home) -> Result<bool, Fault> {
 
 fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {
     let whole = [HOME_LOCK, STORES, PACKAGES, RUNTIMES];
-    let own =
-        |name: &str| whole.contains(&name) || [CONFIG, DOOR, TOKENS, NOTE].iter().any(|own| name.starts_with(own));
+    let own = |name: &str| {
+        whole.contains(&name) || [CONFIG, DOOR, TOKENS, NOTE, DOORLESS].iter().any(|own| name.starts_with(own))
+    };
     held.iter().find(|name| !own(name)).map_or(Ok(()), |name| Err(foreign(folder, name)))
 }
 

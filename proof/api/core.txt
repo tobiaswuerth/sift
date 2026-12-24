@@ -269,6 +269,7 @@ crate::words::clipped fn clipped (text : & str , most : usize) -> String
 crate::words::count fn count (text : & str) -> u32
 crate::words::folded fn folded (word : & str) -> String
 crate::words::forms fn forms (text : & str) -> [String ; 2]
+crate::words::level fn level (text : & str) -> Vec < Vec < String > >
 crate::words::sentences fn sentences (text : & str) -> Vec < Sentence < '_ > >
 crate::words::sequence fn sequence (text : & str) -> Vec < String >
 crate::words::starts fn starts (text : & str) -> Vec < usize >

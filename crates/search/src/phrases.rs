@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use sift_core::query::holds;
 use sift_core::rows::RowSet;
-use sift_core::words::{sequence, unbroken};
+use sift_core::words::{level, sequence, unbroken};
 use sift_index::best::Found;
 use sift_index::snapshot::Part;
 use sift_index::words::List;
@@ -78,17 +78,26 @@ pub(crate) fn checked(
     Ok(checked)
 }
 
+fn all_held(spellings: &[Vec<String>], phrases: &[Vec<String>]) -> bool {
+    phrases.iter().all(|phrase| spellings.iter().any(|words| holds(words, phrase)))
+}
+
 fn held(quotes: &Quotes<'_>, row: u32) -> Result<bool, Failure> {
     let Quotes { io, part, phrases, .. } = *quotes;
     let texts = &part.opened.texts;
     let Some(span) = part.opened.rows.span(io, row)? else { return Ok(false) };
     let text = texts.passage(io, span)?;
     let mut spellings = vec![sequence(&text)];
-    spellings.extend(unbroken(&text));
-    let within = |phrase: &Vec<String>| spellings.iter().any(|words| holds(words, phrase));
-    if phrases.iter().all(within) {
+    if all_held(&spellings, phrases) {
         return Ok(true);
     }
-    let headed = sequence(&texts.under(io, span.content, span.first_line)?.join(" "));
-    Ok(phrases.iter().all(|phrase| within(phrase) || holds(&headed, phrase)))
+    spellings.extend(unbroken(&text));
+    spellings.extend(level(&text));
+    if all_held(&spellings, phrases) {
+        return Ok(true);
+    }
+    let above = texts.under(io, span.content, span.first_line)?.join(" ");
+    spellings.push(sequence(&above));
+    spellings.extend(level(&above));
+    Ok(all_held(&spellings, phrases))
 }

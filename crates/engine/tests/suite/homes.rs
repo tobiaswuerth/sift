@@ -6,6 +6,7 @@ use sift_core::time::{Clock, Moment};
 use sift_engine::call::Wait;
 use sift_engine::changes::change;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
+use sift_engine::door::confide;
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, stored_source};
 use sift_store::failure::Failure;
@@ -118,6 +119,7 @@ fn a_folder_whose_stores_are_none_of_sifts_is_no_home_until_it_holds_settings() 
         let wanted = format!("{} holds `{held}` but no sift.toml, ", rig.home.folder.display());
         rig.home.read().err().is_some_and(|fault| fault.to_string().starts_with(&wanted))
     };
+    confide(&rig.home, "the network door is taken")?;
     std::fs::create_dir_all(rig.home.store("an empty one"))?;
     std::fs::write(rig.home.store("desktop.ini"), "a note of the system")?;
     assert_eq!(rig.home.read(), Ok(Config::default()));

@@ -107,8 +107,9 @@ fn an_answer_that_advises_a_call_is_followed_by_the_same_line_and_one_that_quote
 fn the_door_and_the_engine_name_the_call_that_serves_and_the_one_that_stops_them() -> Tested {
     let kit = sandbox()?;
     let opened = json(&sift(&kit.home, &["door", "127.0.0.1:0"])?)?;
-    assert_eq!(at(&opened, "/next"), json!(format!("restart `{} serve` to open it", led(&kit.home))));
-    json(&sift(&kit.home, &["door", "--off"])?)?;
+    assert_eq!([at(&opened, "/next"), at(&opened, "/note")], [json!(format!("{} serve", led(&kit.home))), json!(null)]);
+    let closed = json(&sift(&kit.home, &["door", "--off"])?)?;
+    assert_eq!([at(&closed, "/next"), at(&closed, "/note")], [json!(null), json!(null)]);
     let (code, said) = refused(&sift(&kit.home, &["serve", "--idle", "0"])?);
     let wanted = format!("sift: serving {}; network door closed; stop with `{} stop`", text(&kit.home), led(&kit.home));
     assert_eq!((code, said), (Some(0), wanted));

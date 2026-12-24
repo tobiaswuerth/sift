@@ -162,9 +162,14 @@ impl Caller {
     }
 
     fn open(&self, left: Option<&Door>) -> Result<(), Fault> {
+        door::forget_reason(&self.home)?;
         (self.start)(&self.home)?;
         let started = self.home.clock.now();
         while !announced(&self.home, left) {
+            if let Some(reason) = door::reason_left(&self.home)? {
+                let folder = self.home.folder.display();
+                return Err(Fault::Unreachable(format!("the engine of {folder} could not start: {reason}")));
+            }
             if self.home.clock.now().since(started) >= DOOR_REACH {
                 return Err(self.unanswered("did not open its door"));
             }

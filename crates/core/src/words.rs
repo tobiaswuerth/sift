@@ -16,6 +16,7 @@ const SPACED_MARKS: [char; 15] = [
     '\u{fe74}', '\u{fe76}', '\u{fe78}', '\u{fe7a}', '\u{fe7c}', '\u{fe7e}',
 ];
 const MOST_JOINED: usize = 8;
+const MOST_GLUED: usize = 32;
 pub const MOST_REPEATED: usize = 100;
 
 struct WordCut<'a> {
@@ -45,20 +46,44 @@ fn silent(letter: char) -> bool {
     APOSTROPHES.contains(&letter) || SPACED_MARKS.contains(&letter) || accent(letter) || ignorable(letter)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Glued {
+    Digit,
+    Letters,
+}
+
 struct Fragment<'a> {
     text: &'a str,
     continues: bool,
+    glued: Option<Glued>,
 }
 
 fn fragments(text: &str) -> impl Iterator<Item = Fragment<'_>> {
-    let (mut before, mut end, mut joined) = ("", 0, 1_usize);
+    let (mut before, mut end, mut joined, mut chain) = ("", 0, 1_usize, 1_usize);
     cuts(text).map(move |WordCut { start, text: word }| {
         let gap = text.get(end..start).unwrap_or_default();
         let continues = joined < MOST_JOINED && broken(before, gap) && word.starts_with(char::is_lowercase);
         joined = if continues { joined.saturating_add(1) } else { 1 };
+        let glued = if gap.is_empty() && chain < MOST_GLUED { glue(before, word, chain) } else { None };
+        chain = if glued.is_some() { chain.saturating_add(1) } else { 1 };
         (before, end) = (word, start.saturating_add(word.len()));
-        Fragment { text: word, continues }
+        Fragment { text: word, continues, glued }
     })
+}
+
+const fn off_line(letter: char) -> bool {
+    matches!(letter, '\u{b2}' | '\u{b3}' | '\u{b9}' | '\u{2070}' | '\u{2074}'..='\u{2079}' | '\u{2080}'..='\u{2089}')
+}
+
+fn glue(before: &str, word: &str, chain: usize) -> Option<Glued> {
+    let digit = word.starts_with(off_line);
+    let after_digit = chain > 1 && before.ends_with(off_line);
+    let after_letter = base_letters(before).last().is_some_and(char::is_alphabetic);
+    if digit && (after_digit || after_letter) {
+        Some(Glued::Digit)
+    } else {
+        (after_digit && word.starts_with(char::is_alphabetic)).then_some(Glued::Letters)
+    }
 }
 
 fn broken(before: &str, gap: &str) -> bool {
@@ -70,7 +95,7 @@ fn broken(before: &str, gap: &str) -> bool {
 #[must_use]
 pub fn terms(text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut whole = String::new();
+    let (mut whole, mut level) = (String::new(), String::new());
     for word in fragments(text) {
         let plain = word_folded(word.text);
         found.extend(pieces(word.text).into_iter().filter(|piece| *piece != plain));
@@ -79,26 +104,43 @@ pub fn terms(text: &str) -> Vec<String> {
             whole.push_str(&plain);
             found.push(whole.clone());
         } else {
-            whole = plain;
+            whole.clone_from(&plain);
+        }
+        if word.glued.is_some() {
+            level.push_str(&plain);
+            found.push(level.clone());
+        } else {
+            level.clone_from(&whole);
         }
     }
     found
 }
 
-#[must_use]
-pub fn unbroken(text: &str) -> Option<Vec<String>> {
+fn joined(text: &str, joins: impl Fn(&Fragment<'_>) -> bool) -> Vec<String> {
     let mut whole: Vec<String> = Vec::new();
-    let mut joined = false;
     for word in fragments(text) {
         let plain = word_folded(word.text);
-        if let Some(last) = whole.last_mut().filter(|_| word.continues) {
-            last.push_str(&plain);
-            joined = true;
-        } else {
-            whole.push(plain);
+        match whole.last_mut().filter(|_| joins(&word)) {
+            Some(last) => last.push_str(&plain),
+            None => whole.push(plain),
         }
     }
-    joined.then_some(whole)
+    whole
+}
+
+#[must_use]
+pub fn unbroken(text: &str) -> Option<Vec<String>> {
+    let broken = |word: &Fragment<'_>| word.continues;
+    fragments(text).any(|word| broken(&word)).then(|| joined(text, broken))
+}
+
+#[must_use]
+pub fn level(text: &str) -> Vec<Vec<String>> {
+    if fragments(text).all(|word| word.glued.is_none()) {
+        return Vec::new();
+    }
+    let digits = joined(text, |word| word.continues || word.glued == Some(Glued::Digit));
+    vec![digits, joined(text, |word| word.continues || word.glued.is_some())]
 }
 
 #[must_use]

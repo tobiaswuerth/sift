@@ -4,14 +4,17 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_engine::changes::change;
 use sift_engine::config::Config;
 use sift_engine::fault::Fault;
+use sift_engine::home::Home;
 use sift_engine::home::RUNTIMES;
 use sift_engine::reply::{ModelStatus, Models, Reply};
-use sift_fetch::transport::{Arrival, Served};
+use sift_fetch::transport::{Arrival, Download, Served, Unreached};
 use sift_model::gpu::Gpu;
 use sift_model::libraries::ModelRoute;
 use sift_store::lock::Lock;
+use sift_testkit::depot::Depot;
 
 use crate::rig::{Tested, at};
 use crate::scene::{NO_GPU, Scene, at_step, checking, defaults, last, on, states, verifying};
@@ -87,14 +90,15 @@ fn a_check_names_the_libraries_and_the_route_and_brings_nothing() -> Tested {
     Ok(())
 }
 
+fn cut_short(depot: &Depot, asked: &Download<'_>) -> Result<Arrival, Unreached> {
+    let Arrival { answered, body } = served(depot, asked)?;
+    let cut = asked.length == 10;
+    Ok(Arrival { answered, body: if cut { Box::new(io::Read::take(body, 4)) } else { body } })
+}
+
 #[test]
 fn a_fetch_that_was_cut_short_leaves_the_route_as_it_was_and_the_call_it_names_ends_it() -> Tested {
-    let mut scene = with(LARGE)?;
-    scene.serving = |depot, asked| {
-        let Arrival { answered, body } = served(depot, asked)?;
-        let cut = asked.length == 10;
-        Ok(Arrival { answered, body: if cut { Box::new(io::Read::take(body, 4)) } else { body } })
-    };
+    let mut scene = Scene { serving: cut_short, ..with(LARGE)? };
     let seen = scene.run(&on(Hardware::Gpu), None);
     let cut = seen.told.lines().find(|line| line.contains("\"route\":\"tensorrt\"")).unwrap_or_default();
     assert!(cut.contains("the connection ended after 4 of 10 bytes of `engine.bin`"), "{cut}");
@@ -217,5 +221,38 @@ fn a_model_that_runs_on_a_slower_route_than_the_one_set_is_told_with_the_reason_
     let verified = scene.run(&verifying(on(Hardware::Gpu)), Some("\n"));
     let verifying = "run `sift setup --verify` again, or stay with what runs: `sift setup --device cpu --verify`\n";
     assert!(verified.said.ends_with(verifying), "{}", verified.said);
+    Ok(())
+}
+
+#[test]
+fn a_route_that_was_set_while_a_fetch_was_cut_short_is_the_one_that_is_told() -> Tested {
+    let older = |home: &Home| {
+        change(home, |config| {
+            config.route = Some(ModelRoute::Rtx);
+            Ok(())
+        })
+    };
+    let scene = Scene { serving: cut_short, meanwhile: older, ..with(LARGE)? };
+    let seen = scene.run(&on(Hardware::Gpu), None);
+    assert_eq!(at_step(&seen.told, "route")?, json!({"step": "route", "route": "rtx", "state": "kept"}));
+    Ok(())
+}
+
+#[test]
+fn a_route_that_was_set_while_setup_downloaded_stays_set() -> Tested {
+    let processor = |home: &Home| {
+        change(home, |config| {
+            config.route = Some(ModelRoute::Cpu);
+            Ok(())
+        })
+    };
+    let kept = json!({"step": "route", "route": "cpu", "state": "kept"});
+    for before in [None, Some(ModelRoute::Rtx)] {
+        let scene = Scene { meanwhile: processor, ..with(SMALL)? };
+        scene.counter.home.write(&Config { route: before, ..Config::default() })?;
+        let seen = scene.run(&on(Hardware::Gpu), None);
+        assert_eq!(scene.counter.home.read()?.route, Some(ModelRoute::Cpu), "{before:?}");
+        assert_eq!(at_step(&seen.told, "route")?, kept, "{before:?}");
+    }
     Ok(())
 }

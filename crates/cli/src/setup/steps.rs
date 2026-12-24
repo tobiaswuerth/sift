@@ -53,6 +53,18 @@ fn announce(console: &mut Console<'_>, agenda: &Agenda<'_>, gait: Gait) -> Resul
     console.mark(3, &format!("Downloading {}", gigabytes(demand.bytes)))
 }
 
+fn routed(home: &Home, was: Option<ModelRoute>, route: ModelRoute) -> Result<Option<ModelRoute>, Fault> {
+    if was == Some(route) {
+        return Ok(home.read()?.route);
+    }
+    changes::change(home, |config| {
+        if config.route == was {
+            config.route = Some(route);
+        }
+        Ok(config.route)
+    })
+}
+
 fn turn(console: &mut Console<'_>, route: ModelRoute, state: SetupState, why: Option<&str>) -> Result<(), Fault> {
     console.tell(&SetupStep::Route { route: route.word(), state, why })
 }
@@ -130,18 +142,21 @@ impl<'a, 'b> Walk<'a, 'b> {
         let Course { route, supplies, why } = course;
         let brought = supplies.as_ref().map_or(Ok(true), |supplies| self.supply(supplies))?;
         let set = self.findings.config.route;
+        let now = if self.gait.checking() {
+            set
+        } else if brought {
+            routed(self.around.home, set, *route)?
+        } else {
+            self.around.home.read()?.route
+        };
         if !brought {
-            self.conclusion.routeless = set.is_none_or(|set| set != *route);
-            return turn(&mut self.around.console, set.unwrap_or_default(), SetupState::Kept, None);
+            self.conclusion.routeless = now.is_none_or(|now| now != *route);
+        }
+        if !brought || (now != Some(*route) && !self.gait.checking()) {
+            return turn(&mut self.around.console, now.unwrap_or_default(), SetupState::Kept, None);
         }
         if set == Some(*route) {
             return turn(&mut self.around.console, *route, SetupState::Kept, why.as_deref());
-        }
-        if !self.gait.checking() {
-            changes::change(self.around.home, |config| {
-                config.route = Some(*route);
-                Ok(())
-            })?;
         }
         let state = self.conclusion.done(self.gait, SetupState::Set);
         turn(&mut self.around.console, *route, state, why.as_deref())

@@ -5,7 +5,7 @@ use sift_store::lock::Lock;
 
 use crate::config::Secret;
 use crate::fault::Fault;
-use crate::home::{HOME_LOCK, Home};
+use crate::home::{DOORLESS, HOME_LOCK, Home};
 use crate::json::door::{DoorFile, FILE, door_parsed, door_printed};
 
 pub const DOOR: &str = FILE;
@@ -61,4 +61,16 @@ pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {
 
 pub fn withdraw(home: &Home, door: &Door) -> Result<(), Fault> {
     if found(home).as_ref() == Some(door) { home.remove(DOOR) } else { Ok(()) }
+}
+
+pub fn confide(home: &Home, reason: &str) -> Result<(), Fault> {
+    home.put(DOORLESS, reason.as_bytes())
+}
+
+pub fn reason_left(home: &Home) -> Result<Option<String>, Fault> {
+    Ok(home.get(DOORLESS)?.map(|reason| String::from_utf8_lossy(&reason).into_owned()))
+}
+
+pub fn forget_reason(home: &Home) -> Result<(), Fault> {
+    home.remove(DOORLESS)
 }
