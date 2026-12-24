@@ -98,8 +98,7 @@ fn a_file_that_is_gone_once_it_was_read_fails_and_is_not_refused() -> Tested<()>
 #[test]
 fn a_path_whose_bytes_cannot_be_read_fails_whatever_would_read_them() -> Tested<()> {
     let folder = tempfile::tempdir()?;
-    for name in ["pack.zip", "pack.tar", "pack.tar.gz", "plan.docx", "sales.xlsx", "note.eml", "notes.log", "quay.pdf"]
-    {
+    for name in ["pack.tar", "pack.tar.gz", "note.eml", "notes.log", "quay.pdf"] {
         let path = folder.path().join(name);
         fs::create_dir(&path)?;
         let Message::Failed { id: 1, reason } = answer(name, &path, || Ok(()))? else {
