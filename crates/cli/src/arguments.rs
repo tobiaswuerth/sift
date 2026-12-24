@@ -24,13 +24,15 @@ pub struct Arguments {
 pub(crate) enum Until {
     Words,
     Meaning,
+    Pages,
 }
 
-impl From<Until> for Wait {
-    fn from(until: Until) -> Self {
-        match until {
-            Until::Words => Self::Words,
-            Until::Meaning => Self::Meaning,
+impl Until {
+    pub(crate) const fn waited(self) -> Wait {
+        match self {
+            Self::Words => Wait::Words,
+            Self::Meaning => Wait::Meaning,
+            Self::Pages => Wait::Pages,
         }
     }
 }
@@ -205,7 +207,12 @@ pub(crate) enum Question {
     Sync {
         #[arg(help = "The collections to sync (default: all)")]
         names: Vec<String>,
-        #[arg(long, value_enum, default_value = "meaning", help = "Return once found by words, or by meaning too")]
+        #[arg(
+            long,
+            value_enum,
+            default_value = "meaning",
+            help = "Return once found by words, by meaning too, or once pages without text are read"
+        )]
         wait: Until,
     },
     #[command(about = "Find the spans that match a query")]
@@ -265,7 +272,7 @@ impl From<Question> for Call {
             Question::Collections => Self::Collections,
             Question::Status => Self::Status,
             Question::Sync { names, wait } => {
-                Self::Sync(Syncing { collections: names, wait: wait.into(), patience: MOST_PATIENCE })
+                Self::Sync(Syncing { collections: names, wait: wait.waited(), patience: MOST_PATIENCE })
             }
             Question::Search { query, also, collections, filter, size, compact, fields, timed } => {
                 let queries = std::iter::once(query.join(" ")).chain(also).collect();

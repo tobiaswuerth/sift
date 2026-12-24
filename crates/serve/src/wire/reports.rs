@@ -1,12 +1,13 @@
 use std::time::Duration;
 
-use sift_engine::reply::{SyncPhase, Synced};
+use sift_engine::reply::{PagesWaiting, SyncPhase, Synced};
 use sift_sched::chain::{StageReport, Tally};
 use sift_sync::WORD_STAGES;
 use sift_sync::encode::MEANING_STAGES;
 use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
 use crate::wire::bodies::{DroppedBody, LongFileBody, LostBody, SkippedBody, StageBody, SyncReportBody};
+use crate::wire::paging::{waiting, waiting_body};
 use crate::wire::phases::{phase, said};
 
 const SAID_FAILED: &str = "failed";
@@ -60,6 +61,7 @@ pub(crate) fn reported(synced: &Synced) -> SyncReportBody {
         long_files: long.collect(),
         fault: synced.fault.clone(),
         note: synced.note.clone(),
+        pages: (synced.pages != PagesWaiting::default()).then(|| waiting_body(&synced.pages)),
         elapsed_ms: synced.elapsed_ms,
     }
 }
@@ -93,6 +95,7 @@ pub(crate) fn synced(body: SyncReportBody) -> Synced {
         long_files: body.long_files.into_iter().map(|each| LongFile { path: each.path, turns: each.turns }).collect(),
         fault: body.fault,
         note: body.note,
+        pages: body.pages.as_ref().map_or_default(waiting),
         elapsed_ms: body.elapsed_ms,
     }
 }

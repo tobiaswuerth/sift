@@ -1,6 +1,6 @@
 use crate::access::Granted;
 use crate::fault::Fault;
-use crate::reply::{Described, Reply, Synced};
+use crate::reply::{Described, PagesReading, PagesWaiting, Reply, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 const IN_PART_AFAR: &str = "was searched in part where it is served: whoever runs that sift can see why";
@@ -49,6 +49,11 @@ fn described(found: Described) -> Described {
     }
 }
 
+fn waiting(pages: PagesWaiting) -> PagesWaiting {
+    let ended = matches!(pages.reading, PagesReading::Ended(_));
+    PagesWaiting { reading: if ended { PagesReading::Ended(UNTOLD.to_owned()) } else { pages.reading }, ..pages }
+}
+
 fn synced(report: Synced) -> Synced {
     Synced {
         name: report.name,
@@ -73,6 +78,7 @@ fn synced(report: Synced) -> Synced {
         long_files: Vec::new(),
         note: None,
         fault: report.fault.map(|_| UNTOLD.to_owned()),
+        pages: waiting(report.pages),
         elapsed_ms: report.elapsed_ms,
     }
 }

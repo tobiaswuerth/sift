@@ -1,16 +1,29 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::records::PagedDocument;
-use sift_store::totals::PageSum;
+use sift_store::records::{PageOutcome, PagedDocument};
+use sift_store::totals::{PageSum, PageTotals};
+use sift_sync::PagesHeard;
 
-use crate::reply::{MOST_DOCUMENTS_NAMED, PageCount, Textless, TextlessDocument, UnreadDocument, UnreadPages};
+use crate::reply::{
+    MOST_DOCUMENTS_NAMED, ModelPages, PageCount, PagesByModel, PagesReading, PagesWaiting, Textless, TextlessDocument,
+    UnreadDocument, UnreadPages,
+};
+use crate::turns::PagesTurn;
 
 pub(crate) const NAMING_SPAN: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReaderChosen {
+    None,
+    One,
+}
 
 pub(crate) struct Naming<'a> {
     pub(crate) io: Io<'a>,
@@ -33,6 +46,41 @@ pub(crate) fn pages_found(snapshot: &Snapshot, naming: &Naming<'_>) -> PagesFoun
     found.textless.fault.clone_from(&fault);
     found.unread.fault = fault;
     found
+}
+
+pub(crate) fn pages_waiting(sum: PageSum, turn: Option<PagesTurn>, reader: ReaderChosen) -> PagesWaiting {
+    let PageSum { documents, pages } = sum;
+    let reading = match (reader, turn) {
+        (ReaderChosen::None, _) if pages > 0 => PagesReading::Unset,
+        (_, Some(PagesTurn::Underway(PagesHeard { at_work, tokens, .. }))) => {
+            PagesReading::Underway { at_work, tokens }
+        }
+        (_, Some(PagesTurn::Due)) if pages > 0 => PagesReading::Next,
+        (_, Some(PagesTurn::Over(Some(why)))) if pages > 0 => PagesReading::Ended(why),
+        _ => PagesReading::Idle,
+    };
+    PagesWaiting { documents, pages, reading }
+}
+
+pub(crate) fn pages_by_model(snapshot: &Snapshot, naming: &Naming<'_>) -> PagesByModel {
+    let PageTotals { read, cut, .. } = snapshot.manifest().totals;
+    let mut counts: BTreeMap<ContentHash, u64> = BTreeMap::new();
+    let walked = if read.saturating_add(cut) == 0 {
+        Ok(())
+    } else {
+        snapshot.pages().documents(naming.io, &mut |document| {
+            let records = snapshot.pages().records(naming.io, &document.content)?;
+            for record in records.iter().filter(|record| matches!(record.outcome, PageOutcome::Read { .. })) {
+                let count = counts.entry(record.by.model).or_default();
+                *count = count.saturating_add(1);
+            }
+            Ok(!naming.until.passed(naming.clock))
+        })
+    };
+    let whole = counts.values().copied().fold(0, u64::saturating_add) == read.saturating_add(cut);
+    let models = counts.into_iter().map(|(model, pages)| ModelPages { model: model.to_string(), pages }).collect();
+    let fault = walked.err().map(|failure| failure.to_string());
+    PagesByModel { models, whole, fault }
 }
 
 const fn counted<D>(sum: PageSum) -> PageCount<D> {

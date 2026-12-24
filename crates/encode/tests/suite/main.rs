@@ -14,6 +14,7 @@ mod stubborn;
 mod routed;
 mod pages;
 mod paired_pages;
+mod reading_programs;
 
 use std::io;
 use std::net::TcpListener;

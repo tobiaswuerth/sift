@@ -16,6 +16,7 @@ use crate::wire::bodies::{
     HitBody, LinesBody, LoadedBody, OmittedBody, PageCountBody, StatusBody, StoppingBody, SyncedBody,
     TextlessDocumentBody, UnreadBody, UnreadDocumentBody, fielded, unfielded,
 };
+use crate::wire::paging::{pages, pages_body};
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, skipped_bodies, skipped_entries, stage, staged, synced, tenths};
 
@@ -167,6 +168,7 @@ fn detailed(detail: &Detail) -> DetailBody {
         last_sync: detail.last.as_ref().map(reported),
         pages_without_text: page_count_body(&detail.textless, textless_body),
         pages_unread: page_count_body(&detail.unread, unread_body),
+        pages: pages_body(&detail.pages),
         numberless_files: skipped_bodies(&detail.without_vector.named),
         numberless_fault: detail.without_vector.fault.clone(),
     }
@@ -220,6 +222,7 @@ fn detail(body: DetailBody) -> Detail {
         last: body.last_sync.map(synced),
         textless: page_count(body.pages_without_text, textless),
         unread: page_count(body.pages_unread, unread),
+        pages: pages(body.pages),
         without_vector: WithoutVector { named: skipped_entries(body.numberless_files), fault: body.numberless_fault },
     }
 }
@@ -280,6 +283,8 @@ fn stated(status: &Status) -> StatusBody {
         model_note: status.model.note().map(str::to_owned),
         ranker: loaded(&status.ranker),
         ranker_note: status.ranker.note().map(str::to_owned),
+        reader: loaded(&status.reader),
+        reader_note: status.reader.note().map(str::to_owned),
         door: status.door.clone(),
         certificate: status.certificate.as_ref().map(vouching),
         config: status.config.clone(),
@@ -295,6 +300,7 @@ fn status(body: StatusBody) -> Status {
     Status {
         model: model(&body.model, body.model_note),
         ranker: model(&body.ranker, body.ranker_note),
+        reader: model(&body.reader, body.reader_note),
         home: body.home,
         door: body.door,
         certificate: body.certificate.map(vouched),

@@ -101,6 +101,7 @@ bc17eacd189d7c34fd0216b00ae16bff tests/suite/paired_pages.rs::look
 80b0e47236a03537c2cb021dfaa26188 tests/suite/paired_pages.rs::looked
 6e9a168b4678ef2ebe4a697405f8aaf4 tests/suite/paired_pages.rs::reading
 08b2017dcd11cc7c938112880c3cb495 tests/suite/paired_pages.rs::seen
+eea1c128614776723ee2ff3df2c9931c tests/suite/reading_programs.rs::a_program_is_started_as_a_reader_of_pages_and_says_why_it_is_none
 4f2c0a0c41877c788622d9abeb759974 tests/suite/roles.rs::Skewed::model
 051b0d68cc73e135628985ca7481c324 tests/suite/roles.rs::Skewed::submit
 568084d7b0c716a15458a5ed5609092b tests/suite/roles.rs::Skewed::tokens

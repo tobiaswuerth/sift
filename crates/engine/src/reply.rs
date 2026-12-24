@@ -44,6 +44,48 @@ pub struct Described {
     pub fault: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum PagesReading {
+    #[default]
+    Idle,
+    Unset,
+    Next,
+    Underway {
+        at_work: u64,
+        tokens: u64,
+    },
+    Ended(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PagesWaiting {
+    pub documents: u64,
+    pub pages: u64,
+    pub reading: PagesReading,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModelPages {
+    pub model: String,
+    pub pages: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PagesByModel {
+    pub models: Vec<ModelPages>,
+    pub whole: bool,
+    pub fault: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PagesKnown {
+    pub waiting: PagesWaiting,
+    pub read: u64,
+    pub cut: u64,
+    pub refused: u64,
+    pub by_model: PagesByModel,
+}
+
 pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -70,6 +112,7 @@ pub struct Synced {
     pub long_files: Vec<LongFile>,
     pub note: Option<String>,
     pub fault: Option<String>,
+    pub pages: PagesWaiting,
     pub elapsed_ms: u64,
 }
 
@@ -143,6 +186,7 @@ pub struct Detail {
     pub last: Option<Synced>,
     pub textless: Textless,
     pub unread: UnreadPages,
+    pub pages: PagesKnown,
     pub without_vector: WithoutVector,
 }
 
@@ -194,6 +238,7 @@ pub struct Status {
     pub home: String,
     pub model: ModelStatus,
     pub ranker: ModelStatus,
+    pub reader: ModelStatus,
     pub door: Option<String>,
     pub certificate: Option<CertificateStatus>,
     pub config: Option<String>,

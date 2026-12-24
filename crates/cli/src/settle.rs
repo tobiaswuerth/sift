@@ -12,6 +12,7 @@ use sift_engine::door::vacated;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
+use sift_engine::launcher::start_reader;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
 use sift_model::provided::PROVIDED;
@@ -42,7 +43,8 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let program = exe.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
     let converter = exe.with_file_name(format!("sift-convert{}", std::env::consts::EXE_SUFFIX));
     let program = Program { searched: std::env::var_os(SEARCH_PATH), ..Program::new(program) };
-    Ok(Options { program, converter, deadline, threads: cores(), starter: threaded(), calendar: machine_calendar() })
+    let (starter, launcher) = (threaded(), Arc::new(start_reader));
+    Ok(Options { program, converter, deadline, threads: cores(), starter, launcher, calendar: machine_calendar() })
 }
 
 pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outcome, Box<dyn Error>> {

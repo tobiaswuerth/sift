@@ -44,3 +44,6 @@ mod yielding;
 mod textless;
 mod page_counts;
 mod unread;
+mod scans;
+mod page_turns;
+mod page_ends;

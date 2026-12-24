@@ -2,25 +2,27 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sift_convert::{Chooser, Converter, Converters};
+use sift_convert::{Chooser, Converter, Converters, PageDrawer, Process};
 use sift_core::help::Helpers;
 use sift_core::time::Moment;
-use sift_encode::worker::Program;
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
+use sift_sync::Drawers;
 
 use crate::access::Granted;
 use crate::config::{Config, NO_COLLECTION, Origin, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
-use crate::jobs::{Lending, REMOVED, UNSET};
+use crate::jobs::{REMOVED, UNSET};
+use crate::lending::Lending;
 use crate::reply::Described;
-use crate::slots::{Earlier, ModelSlots};
-use crate::starter::Starter;
+use crate::slots::{Earlier, ModelSlots, Outfit};
 use crate::tuning::Tuning;
 
+const DRAWING_PROCESSES: usize = 1;
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 
 pub(crate) struct Local {
@@ -50,19 +52,13 @@ impl Scoped {
     }
 }
 
-pub(crate) struct Outfit<'a> {
-    pub(crate) program: &'a Program,
-    pub(crate) converter: &'a Path,
-    pub(crate) starter: &'a Starter,
-    pub(crate) helpers: &'a Arc<dyn Helpers>,
-}
-
 pub(crate) struct Setup {
     pub(crate) config: Config,
     pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
     pub(crate) models: ModelSlots,
     pub(crate) converters: Arc<Converters>,
+    pub(crate) drawers: Drawers,
     pub(crate) tried: Moment,
 }
 
@@ -77,10 +73,20 @@ fn paced(home: &Home, program: &Path, tuning: &Tuning, before: Option<&Setup>) -
     )
 }
 
+fn drawing(home: &Home, program: &Path, tuning: &Tuning) -> Drawers {
+    let (path, clock) = (program.to_path_buf(), Arc::clone(&home.clock));
+    let (patience, memory) = (tuning.file_patience, tuning.convert_memory);
+    let open = move || {
+        let drawer: Box<dyn PageDrawer> = Box::new(Process::start(&path, patience, Some(memory), Arc::clone(&clock))?);
+        Ok(drawer)
+    };
+    Drawers { open: Arc::new(open), count: DRAWING_PROCESSES }
+}
+
 impl Setup {
     pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, opened: Standing, before: Option<&Self>) -> Self {
         let Standing { config, fault } = opened;
-        let Outfit { program, converter, starter, helpers } = *outfit;
+        let Outfit { converter, helpers, .. } = *outfit;
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
             let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
@@ -88,9 +94,10 @@ impl Setup {
             local.insert(name.clone(), held);
         }
         let earlier = before.map(|before| Earlier { config: &before.config, models: &before.models });
-        let models = ModelSlots::build(home, program, starter, &config, earlier);
+        let models = ModelSlots::build(home, outfit, &config, earlier);
         let converters = paced(home, converter, &config.tuning, before);
-        Self { config, fault, local, models, converters, tried: home.clock.now() }
+        let drawers = drawing(home, converter, &config.tuning);
+        Self { config, fault, local, models, converters, drawers, tried: home.clock.now() }
     }
 
     pub(crate) fn converter(&self) -> Arc<dyn Converter> {
@@ -99,7 +106,7 @@ impl Setup {
         Arc::new(Chooser::new(held, unread))
     }
 
-    pub(crate) fn lending(&self, name: &str) -> Lending {
+    pub(crate) fn lending(&self, name: &str) -> Lending<dyn Encoder> {
         if !self.config.collections.contains_key(name) {
             return Lending::Gone(REMOVED);
         }

@@ -57,6 +57,23 @@ impl Program {
     fn beside(&self) -> Option<LibraryPath<'_>> {
         self.libraries.as_ref().map(|folder| LibraryPath { folder, inherited: self.searched.as_deref() })
     }
+
+    pub(crate) fn launched(&self, folder: &Path) -> Result<Launched, WorkerFault> {
+        let arguments = self.arguments(folder);
+        let started = self.beside().map_or_else(
+            || spawn(&self.path, &arguments, None),
+            |searched| spawn_beside(&self.path, &arguments, searched),
+        );
+        let mut child = started.map_err(|error| unable(&self.path.display().to_string(), &error))?;
+        let pipes = child.stdin.take().zip(child.stdout.take());
+        let (to, from) = pipes.ok_or_else(|| WorkerFault::Ended(SILENT.to_owned()))?;
+        Ok(Launched { wires: Wires { to: Box::new(to), from: Box::new(from) }, child: Box::new(child) })
+    }
+}
+
+pub(crate) struct Launched {
+    pub(crate) wires: Wires,
+    pub(crate) child: Box<dyn Attended>,
 }
 
 pub struct Worker {
@@ -74,17 +91,8 @@ impl Worker {
         folder: &Path,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let arguments = program.arguments(folder);
-        let started = program.beside().map_or_else(
-            || spawn(&program.path, &arguments, None),
-            |searched| spawn_beside(&program.path, &arguments, searched),
-        );
-        let mut child = started.map_err(|error| unable(&program.path.display().to_string(), &error))?;
-        let pipes = child.stdin.take().zip(child.stdout.take());
-        let ended = WorkerFault::Ended(SILENT.to_owned());
-        let (to, from) = pipes.ok_or(ended)?;
-        let wires = Wires { to: Box::new(to), from: Box::new(from) };
-        Self::attended(wires, Box::new(child), package, patience)
+        let Launched { wires, child } = program.launched(folder)?;
+        Self::attended(wires, child, package, patience)
     }
 
     pub fn attended(

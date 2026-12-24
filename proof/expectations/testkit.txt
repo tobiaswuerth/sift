@@ -260,6 +260,10 @@ dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
 733290e235eba163bdbadd6bb55745c4 src/runtime.rs::opened
 652abf9aae69c2e3a65eedff023af068 src/runtime.rs::refuse_loud
 63bc91221c0c3a21a39e92a3c5f0a76f src/runtime.rs::shared
+f3091a9e9ca9a2af91b4d13954cec6e3 src/scan.rs::copy_folder
+b96566ee458919f028b2c4591a761091 src/scan.rs::one_by_one
+299019660178740594a3823f4b5f6367 src/scan.rs::scanned
+35a4f5766334413d7edb2a5920be2d4c src/scan.rs::started
 02e23497f15467cf72bbfe0ecea3df80 src/secure.rs::answer
 3a1135829123fd8761b30970804e07e3 src/secure.rs::head
 fd299ed263f7c94657a7d42ab51df1d3 src/secure.rs::hear_out

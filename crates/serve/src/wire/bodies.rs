@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sift_core::fields::FieldValue;
 
+use crate::wire::paging::{PagesBody, PagesWaitingBody};
+
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct HitBody {
@@ -166,6 +168,8 @@ pub(crate) struct SyncReportBody {
     pub(crate) note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pages: Option<PagesWaitingBody>,
     pub(crate) elapsed_ms: u64,
 }
 
@@ -236,6 +240,7 @@ pub(crate) struct DetailBody {
     pub(crate) last_sync: Option<SyncReportBody>,
     pub(crate) pages_without_text: PageCountBody<TextlessDocumentBody>,
     pub(crate) pages_unread: PageCountBody<UnreadDocumentBody>,
+    pub(crate) pages: PagesBody,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) numberless_files: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,6 +258,10 @@ pub(crate) struct StatusBody {
     pub(crate) ranker: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ranker_note: Option<String>,
+    #[serde(default)]
+    pub(crate) reader: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reader_note: Option<String>,
     #[serde(default)]
     pub(crate) door: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

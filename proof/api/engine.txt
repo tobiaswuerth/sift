@@ -42,7 +42,7 @@ crate::call::Syncing struct
 crate::call::Syncing.collections field Vec < String >
 crate::call::Syncing.patience field Duration
 crate::call::Syncing.wait field Wait
-crate::call::Wait enum {Nothing, # [default] Words, Meaning}
+crate::call::Wait enum {Nothing, # [default] Words, Meaning, Pages}
 crate::certificate mod
 crate::certificate::PemBytes struct
 crate::certificate::PemFile struct < 'a >
@@ -68,6 +68,7 @@ crate::config::Config.model field ModelChoice
 crate::config::Config.ranker field ModelChoice
 crate::config::Config.ranker_certificate field Option < PathBuf >
 crate::config::Config.ranker_worker field Option < WorkerAt >
+crate::config::Config.reader field ModelChoice
 crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.tuning field Tuning
@@ -120,6 +121,7 @@ crate::engine::Options struct
 crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
 crate::engine::Options.deadline field Duration
+crate::engine::Options.launcher field Arc < dyn ReaderLauncher >
 crate::engine::Options.program field Program
 crate::engine::Options.starter field Starter
 crate::engine::Options.threads field usize
@@ -160,6 +162,10 @@ crate::home::TOKENS const & str
 crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
 crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod
+crate::launcher mod
+crate::launcher::ReaderLauncher trait : Send + Sync
+crate::launcher::ReaderLauncher::launch fn launch (& self , program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
+crate::launcher::start_reader fn start_reader (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
 crate::model mod
 crate::model::Anew enum {Failed, Stepped}
 crate::model::MODEL_LOADING const Duration
@@ -201,6 +207,7 @@ crate::reply::Detail.described field Described
 crate::reply::Detail.encoder field Option < String >
 crate::reply::Detail.last field Option < Synced >
 crate::reply::Detail.manifest field u64
+crate::reply::Detail.pages field PagesKnown
 crate::reply::Detail.segments field u64
 crate::reply::Detail.stages field Vec < StageReport >
 crate::reply::Detail.textless field Textless
@@ -216,6 +223,9 @@ crate::reply::MOST_WITHOUT_VECTOR_NAMED const usize
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
+crate::reply::ModelPages struct
+crate::reply::ModelPages.model field String
+crate::reply::ModelPages.pages field u64
 crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Failed (String)}
 crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
 crate::reply::Models struct
@@ -227,6 +237,21 @@ crate::reply::PageCount.fault field Option < String >
 crate::reply::PageCount.named field Vec < D >
 crate::reply::PageCount.pages field u64
 crate::reply::PageCount.whole field bool
+crate::reply::PagesByModel struct
+crate::reply::PagesByModel.fault field Option < String >
+crate::reply::PagesByModel.models field Vec < ModelPages >
+crate::reply::PagesByModel.whole field bool
+crate::reply::PagesKnown struct
+crate::reply::PagesKnown.by_model field PagesByModel
+crate::reply::PagesKnown.cut field u64
+crate::reply::PagesKnown.read field u64
+crate::reply::PagesKnown.refused field u64
+crate::reply::PagesKnown.waiting field PagesWaiting
+crate::reply::PagesReading enum {# [default] Idle, Unset, Next, Underway { at_work : u64 , tokens : u64 , }, Ended (String)}
+crate::reply::PagesWaiting struct
+crate::reply::PagesWaiting.documents field u64
+crate::reply::PagesWaiting.pages field u64
+crate::reply::PagesWaiting.reading field PagesReading
 crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status struct
@@ -239,6 +264,7 @@ crate::reply::Status.held field Vec < Described >
 crate::reply::Status.home field String
 crate::reply::Status.model field ModelStatus
 crate::reply::Status.ranker field ModelStatus
+crate::reply::Status.reader field ModelStatus
 crate::reply::Status.remote field Vec < Described >
 crate::reply::Status.tokens field Option < String >
 crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
@@ -259,6 +285,7 @@ crate::reply::Synced.name field String
 crate::reply::Synced.note field Option < String >
 crate::reply::Synced.numberless field u64
 crate::reply::Synced.numberless_files field Vec < Skipped >
+crate::reply::Synced.pages field PagesWaiting
 crate::reply::Synced.passages field u64
 crate::reply::Synced.phase field SyncPhase
 crate::reply::Synced.removed field u64
