@@ -155,11 +155,11 @@ fn laid(run: &Run, address: &str, content: ContentHash, readout: Readout) -> Res
 
 fn laid_out(run: &Run, address: &str, blocks: Vec<Piece>, of_file: Told) -> Laid {
     let Told { content, fields, to_read } = of_file;
-    let ReadTexts { pages, placed, left_out } = placed(run, &content, &to_read);
+    let ReadTexts { read, placed, left_out } = placed(run, &content, &to_read);
     if left_out > 0 {
         skip(run, address.to_owned(), format!("is left without {left_out} {PAGES_LEFT_OUT}"));
     }
-    let converted = sift_convert::converted(&woven(blocks, &pages));
+    let converted = sift_convert::converted(&woven(blocks, &read));
     told(run, address, Laid { converted, fields: kept(&fields), to_read, placed })
 }
 

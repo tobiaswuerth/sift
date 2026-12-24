@@ -5,8 +5,9 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
+use sift_core::page::PageView;
 use sift_proto::page::Picture;
-use sift_store::records::PageKey;
+use sift_store::records::{PageKey, ReadBy};
 
 use super::picking::{PageFile, PlannedFile};
 
@@ -17,13 +18,17 @@ pub(super) const PAGE_TRIES: u32 = 3;
 #[derive(Clone)]
 pub(super) struct PageAt {
     pub(super) file: Arc<PageFile>,
-    pub(super) number: u32,
+    pub(super) view: PageView,
     pub(super) tries: u32,
 }
 
 impl PageAt {
     pub(super) fn key(&self) -> PageKey {
-        PageKey { content: self.file.content, page: self.number, part: 0 }
+        PageKey { content: self.file.content, page: self.view.page, part: self.view.part }
+    }
+
+    pub(super) const fn read_by(&self, by: ReadBy) -> ReadBy {
+        ReadBy { task: self.view.task(), ..by }
     }
 
     pub(super) const fn alone(&self) -> bool {
@@ -53,7 +58,7 @@ impl PageDrawn {
 
 pub(super) struct PageWindow {
     pub(super) file: Arc<PageFile>,
-    pub(super) pages: VecDeque<u32>,
+    pub(super) pages: VecDeque<PageView>,
     pub(super) tries: u32,
 }
 
@@ -83,11 +88,11 @@ struct Tray {
 
 impl Tray {
     fn task(&mut self) -> Option<DrawTask> {
-        if let Some(PageAt { file, number, tries }) = self.again.pop_front() {
-            return Some(DrawTask::Window(PageWindow { file, pages: [number].into(), tries }));
+        if let Some(PageAt { file, view, tries }) = self.again.pop_front() {
+            return Some(DrawTask::Window(PageWindow { file, pages: [view].into(), tries }));
         }
         while let Some(planned) = self.planned.front_mut() {
-            let pages: VecDeque<u32> = planned.window().into();
+            let pages = planned.window();
             if !pages.is_empty() {
                 return Some(DrawTask::Window(PageWindow { file: Arc::clone(&planned.file), pages, tries: 0 }));
             }
@@ -182,7 +187,7 @@ impl PageBench {
         change(self, |tray| tray.again.push_back(page));
     }
 
-    pub(super) fn leave(&self, file: &Arc<PageFile>) -> Vec<u32> {
+    pub(super) fn leave(&self, file: &Arc<PageFile>) -> Vec<PageView> {
         let mut tray = locked(&self.tray);
         let place = tray.planned.iter().position(|planned| Arc::ptr_eq(&planned.file, file));
         let planned = place.and_then(|place| tray.planned.remove(place));

@@ -158,7 +158,7 @@ fn an_unknown_kind_task_or_end_is_refused() {
     let ending = |end: u8| [PAGE, SEEN, 7, end, 0];
     assert_eq!((known(&ending(2)), known(&ending(3))), (true, false));
     let asking = |task: u8| [PAGE, LOOK, 7, task, 1, 1, 3, 9, 9, 9];
-    assert_eq!((known(&asking(0)), known(&asking(1))), (true, false));
+    assert_eq!([0, 1, 2].map(|task| known(&asking(task))), [true, true, false]);
 }
 
 fn hostile(seeded: &mut Seeded) -> Result<Vec<u8>, Box<dyn std::error::Error>> {

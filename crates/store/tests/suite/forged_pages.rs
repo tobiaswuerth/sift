@@ -135,8 +135,12 @@ fn records_of(forged: &Forged) -> Result<Vec<PageRecord>, Failure> {
 }
 
 fn waiting(spans: &[[u64; 3]]) -> Forged {
+    noted(spans, &[])
+}
+
+fn noted(spans: &[[u64; 3]], figures: &[[u64; 6]]) -> Forged {
     Forged::document(|writer| {
-        (0..7).for_each(|_| writer.number(0));
+        (0..8).for_each(|_| writer.number(0));
         writer.text("");
         writer.number(wide(spans.len()));
         for [first, last, cause] in spans {
@@ -144,7 +148,34 @@ fn waiting(spans: &[[u64; 3]]) -> Forged {
             writer.number(*last);
             writer.byte(u8::try_from(*cause).unwrap_or(u8::MAX));
         }
+        writer.number(wide(figures.len()));
+        for [page, part, edges @ ..] in figures {
+            writer.number(*page);
+            writer.number(*part);
+            writer.raw(&edges.map(|edge| u8::try_from(edge).unwrap_or(u8::MAX)));
+        }
     })
+}
+
+#[test]
+fn figures_that_wait_ascend_and_name_a_page_a_part_and_an_area_or_are_damaged() -> Tested {
+    let sound = [[1, 1, 0, 0, 9, 9], [1, 2, 0, 0, 128, 128], [2, 1, 5, 5, 6, 6]];
+    let whole = document_of(&noted(&[[1, 3, 0]], &sound))?.ok_or("a row")?;
+    assert_eq!(whole.figures.iter().map(|view| [view.page, view.part]).collect::<Vec<_>>(), [[1, 1], [1, 2], [2, 1]]);
+    let forged = [
+        &[[0, 1, 0, 0, 9, 9]][..],
+        &[[1, 0, 0, 0, 9, 9]],
+        &[[1, 1, 9, 0, 9, 9]],
+        &[[1, 1, 0, 0, 9, 129]],
+        &[[1, 2, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
+        &[[2, 1, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
+        &[[1, 1, 0, 0, 9, 9], [1, 1, 0, 0, 9, 9]],
+        &[[u64::from(u32::MAX) + 1, 1, 0, 0, 9, 9]],
+    ];
+    for figures in forged {
+        assert_eq!(document_of(&noted(&[], figures)), Err(broken()), "{figures:?}");
+    }
+    Ok(())
 }
 
 #[test]
@@ -260,8 +291,9 @@ fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
 fn row_of(number: u64) -> Vec<u8> {
     written(|writer| {
         writer.raw(content(number).bytes());
-        (0..7).for_each(|_| writer.number(0));
+        (0..8).for_each(|_| writer.number(0));
         writer.text("");
+        writer.number(0);
         writer.number(0);
     })
 }

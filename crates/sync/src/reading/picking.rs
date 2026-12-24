@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
+use sift_core::page::PageView;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
@@ -26,32 +27,37 @@ pub(super) struct PageFile {
 pub(super) struct PlannedFile {
     pub(super) file: Arc<PageFile>,
     waiting: VecDeque<RangeInclusive<u32>>,
+    figures: VecDeque<PageView>,
 }
 
 impl PlannedFile {
-    pub(super) fn window(&mut self) -> Vec<u32> {
-        let mut pages = Vec::new();
+    pub(super) fn window(&mut self) -> VecDeque<PageView> {
+        let mut pages = VecDeque::new();
         while pages.len() < MOST_WINDOW
             && let Some(span) = self.waiting.front_mut()
         {
             match span.next() {
-                Some(number) => pages.push(number),
+                Some(number) => pages.push_back(PageView::whole(number)),
                 None => {
                     self.waiting.pop_front();
                 }
             }
         }
+        if pages.is_empty() {
+            pages.extend(self.figures.drain(..self.figures.len().min(MOST_WINDOW)));
+        }
         pages
     }
 
-    pub(super) fn rest(self) -> Vec<u32> {
-        self.waiting.into_iter().flatten().collect()
+    pub(super) fn rest(self) -> Vec<PageView> {
+        self.waiting.into_iter().flatten().map(PageView::whole).chain(self.figures).collect()
     }
 }
 
 struct ToPlan {
     content: ContentHash,
     waiting: Vec<RangeInclusive<u32>>,
+    figures: Vec<PageView>,
 }
 
 pub(super) struct Picker<'a> {
@@ -70,10 +76,10 @@ impl Picker<'_> {
             }
             locked(&self.taken).extend(to_plan.iter().map(|picked| picked.content));
             let (picked, mut planned) = (to_plan.len(), Vec::new());
-            for ToPlan { content, waiting } in to_plan {
+            for ToPlan { content, waiting, figures } in to_plan {
                 let holders = holders(&snapshot, io, &content)?;
                 let file = Arc::new(PageFile { content, holders, stops: AtomicU32::new(0) });
-                planned.push(PlannedFile { file, waiting: waiting.into() });
+                planned.push(PlannedFile { file, waiting: waiting.into(), figures: figures.into() });
             }
             planned.retain(|planned| !planned.file.holders.is_empty());
             if picked == 0 || !planned.is_empty() {
@@ -87,7 +93,7 @@ impl Picker<'_> {
         let rows = shortest(snapshot.pages(), io, PICKED_AT_ONCE, &|content| taken.contains(content))?;
         let to_plan = rows.into_iter().map(|row| {
             let waiting = row.waiting.iter().map(|span| span.first..=span.last).collect();
-            ToPlan { content: row.content, waiting }
+            ToPlan { content: row.content, waiting, figures: row.figures }
         });
         Ok(to_plan.collect())
     }
@@ -105,7 +111,7 @@ impl Picker<'_> {
                 by_a_model && record.key.part == 0 && matches!(record.outcome, PageOutcome::Refused { .. })
             });
             let waiting = elsewhere.map(|record| record.key.page..=record.key.page).collect();
-            Ok(ToPlan { content, waiting })
+            Ok(ToPlan { content, waiting, figures: Vec::new() })
         });
         again.collect()
     }

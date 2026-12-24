@@ -212,9 +212,10 @@ impl PageDrawer for Process {
         let (name, asked) = (name.to_owned(), wanted.clone());
         let CallBegun { mut session, id } =
             begin(self, |call| Message::Draw { call, name, sent: sent.clone(), wanted: asked })?;
-        for number in &wanted.pages {
-            let page = page(&mut session, self.terms.allotment.patience, PageAsked { id, number: *number })?;
-            if give(*number, page).is_break() && wanted.pages.last() != Some(number) {
+        for view in &wanted.pages {
+            let due = PageAsked { id, number: view.page, part: view.part };
+            let page = page(&mut session, self.terms.allotment.patience, due)?;
+            if give(view, page).is_break() && wanted.pages.last() != Some(view) {
                 return Err(failed(&mut session, PAGES_UNWANTED.to_owned()));
             }
         }
@@ -226,6 +227,7 @@ impl PageDrawer for Process {
 struct PageAsked {
     id: u64,
     number: u32,
+    part: u32,
 }
 
 fn page(
@@ -238,10 +240,12 @@ fn page(
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Err(late(session, patience)),
     };
     match reply {
-        Intake::Message(Message::Drawn { id, page }) if asked == (PageAsked { id, number: page.number }) => {
+        Intake::Message(Message::Drawn { id, page })
+            if asked == (PageAsked { id, number: page.number, part: page.part }) =>
+        {
             Ok(Ok(page))
         }
-        Intake::Message(Message::Undrawn { id, number, reason }) if asked == (PageAsked { id, number }) => {
+        Intake::Message(Message::Undrawn { id, number, part, reason }) if asked == (PageAsked { id, number, part }) => {
             Ok(Err(ConvertFault::Refused(reason)))
         }
         Intake::Message(Message::Failed { id, reason }) if id == asked.id => Err(ConvertFault::Refused(reason)),

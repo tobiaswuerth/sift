@@ -13,8 +13,12 @@ pub(crate) fn to_read(bytes: Vec<u8>) -> Tested<Vec<PageToRead>> {
     Ok(read_pdf("quay.pdf", Sent::Bytes(bytes))?.pop().ok_or("a readout")?.to_read)
 }
 
+pub(crate) fn whole_pages(bytes: Vec<u8>) -> Tested<Vec<PageToRead>> {
+    Ok(to_read(bytes)?.into_iter().filter(|page| page.view.part == 0).collect())
+}
+
 pub(crate) fn caused(cause: ReadingCause) -> Vec<PageToRead> {
-    vec![PageToRead { number: 1, cause }]
+    vec![PageToRead::whole(1, cause)]
 }
 
 pub(crate) fn dot() -> Vec<u8> {
@@ -104,10 +108,10 @@ fn a_blank_page_and_one_of_spaces_need_no_reading() -> Tested<()> {
 }
 
 #[test]
-fn a_page_of_visible_text_needs_no_reading_whatever_picture_lies_behind_it() -> Tested<()> {
+fn a_page_of_visible_text_is_not_read_whole_whatever_picture_lies_behind_it() -> Tested<()> {
     let line = "(The harbour plan shows every berth of the northern quay) Tj T*";
     let slide = format!("{WHOLE_PAGE_PICTURE} BT /F1 12 Tf 14 TL 72 720 Td {} ET", line.repeat(5));
-    assert_eq!(to_read(sheet(PICTURE, &slide, vec![dot()]))?, Vec::new());
+    assert_eq!(whole_pages(sheet(PICTURE, &slide, vec![dot()]))?, Vec::new());
     Ok(())
 }
 
@@ -208,7 +212,7 @@ fn the_pages_to_read_carry_their_numbers_and_a_lost_page_is_passed_over() -> Tes
         page_dictionary(Some(7)).into_bytes(),
         stream("", &content(&["Harbour plan".to_owned()])),
     ];
-    let wordless = |number| PageToRead { number, cause: ReadingCause::Wordless };
+    let wordless = |number| PageToRead::whole(number, ReadingCause::Wordless);
     assert_eq!(to_read(assembled(&objects, ""))?, vec![wordless(1), wordless(4)]);
     Ok(())
 }

@@ -195,7 +195,7 @@ fn small_pictures_that_claim_much_never_cost_the_worker() -> Tested<()> {
     let mut from = worker.stdout.take().ok_or("the way out")?;
     assert_eq!(receive(&mut from)?, Some(undrawn(1, LARGER_JPEG)));
     assert_eq!(receive(&mut from)?, Some(undrawn(1, LARGER_FRAME)));
-    let page = DrawnPage { number: 1, width: 2, height: 1, pixels: vec![0, 0, 0, 255, 255, 255] };
+    let page = DrawnPage { number: 1, part: 0, width: 2, height: 1, pixels: vec![0, 0, 0, 255, 255, 255] };
     assert_eq!(receive(&mut from)?, Some(Message::Drawn { id: 7, page }));
     assert_eq!(receive(&mut from)?, None);
     assert!(worker.wait()?.success());

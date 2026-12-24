@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
-use sift_convert::PageRead;
+use sift_convert::{FigureRead, FileRead, PageRead};
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_core::page::{PageToRead, ReadingCause};
+use sift_core::page::{PageEnd, PageToRead};
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_index::frames::{restored, squeezed};
 use sift_index::snapshot::Snapshot;
@@ -32,9 +32,20 @@ pub(crate) struct ToPlace {
 
 #[derive(Default)]
 pub(crate) struct ReadTexts {
-    pub(crate) pages: BTreeMap<u32, PageRead>,
+    pub(crate) read: FileRead,
     pub(crate) placed: u64,
     pub(crate) left_out: u64,
+}
+
+impl ReadTexts {
+    fn enter(&mut self, page: &PageToRead, end: PageEnd, text: String) {
+        let PageToRead { view, cause, above } = *page;
+        if view.part == 0 {
+            self.read.pages.insert(view.page, PageRead { cause, end, text });
+        } else {
+            self.read.figures.entry(view.page).or_default().push(FigureRead { above, end, text });
+        }
+    }
 }
 
 impl ToPlace {
@@ -94,18 +105,21 @@ pub(crate) fn read_texts(
     to_read: &[PageToRead],
 ) -> Result<ReadTexts, Failure> {
     let (mut texts, mut room) = (ReadTexts::default(), MOST_PLACED);
-    let asked: BTreeMap<u32, ReadingCause> = to_read.iter().map(|page| (page.number, page.cause)).collect();
+    let mut shown = BTreeSet::new();
+    let mut asked = to_read.iter().peekable();
     for PageRecord { key, outcome, .. } in snapshot.pages().records(io, content)? {
-        let (Some(cause), PageOutcome::Read { end, .. }) = (asked.get(&key.page).filter(|_| key.part == 0), outcome)
-        else {
-            continue;
-        };
+        while asked.next_if(|page| (page.view.page, page.view.part) < (key.page, key.part)).is_some() {}
+        let page = asked.next_if(|page| (page.view.page, page.view.part) == (key.page, key.part));
+        let (Some(page), PageOutcome::Read { end, picture }) = (page, outcome) else { continue };
         texts.placed = texts.placed.saturating_add(1);
+        if page.view.part > 0 && !shown.insert(picture) {
+            continue;
+        }
         let text = snapshot.pages().text(io, &key, unpacked)?.unwrap_or_default();
         match room.checked_sub(wide(text.len())) {
             Some(left) => {
                 room = left;
-                texts.pages.insert(key.page, PageRead { cause: *cause, end, text });
+                texts.enter(page, end, text);
             }
             None => texts.left_out = texts.left_out.saturating_add(1),
         }

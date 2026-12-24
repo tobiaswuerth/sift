@@ -38,8 +38,7 @@ fn an_inner_document_of_which_only_the_pages_to_read_changed_is_stored_anew() ->
     let (fake, kit) = rig()?;
     pack(&fake, &kit, three());
     kit.sync()?;
-    let scanned =
-        Readout { to_read: vec![PageToRead { number: 2, cause: ReadingCause::Unseen }], ..inner("a", "basalt first") };
+    let scanned = Readout { to_read: vec![PageToRead::whole(2, ReadingCause::Unseen)], ..inner("a", "basalt first") };
     nest(&fake, "pack.aa", vec![outer("granite outer"), scanned, inner("b", "quartz second")]);
     kit.tree.put("pack.aa", "other bytes of the pack");
     let report = kit.sync()?;
@@ -54,7 +53,7 @@ fn the_content_of_an_inner_document_is_its_fields_its_body_its_own_bytes_and_its
     let own = ContentHash::of(b"the bytes of a");
     let named = Readout {
         fields: vec![field("author", "Ada")],
-        to_read: vec![PageToRead { number: 2, cause: ReadingCause::Unseen }],
+        to_read: vec![PageToRead::whole(2, ReadingCause::Unseen)],
         source: Some(own),
         ..inner("a", "basalt first")
     };
@@ -76,7 +75,9 @@ fn the_content_of_an_inner_document_is_its_fields_its_body_its_own_bytes_and_its
     hashed.raw(own.bytes());
     hashed.number(1);
     hashed.number(2);
+    hashed.number(0);
     hashed.byte(ReadingCause::Unseen.tag());
+    hashed.number(0);
     let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), "pack.aa#a")?;
     let held = entry.and_then(|entry| entry.state.content().copied());
     assert_eq!(held, Some(ContentHash::of(&hashed.finish())));

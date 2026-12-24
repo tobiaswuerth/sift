@@ -29,6 +29,7 @@ pub(crate) struct PagesBody {
     pub(crate) read: u64,
     pub(crate) read_in_part: u64,
     pub(crate) refused: u64,
+    pub(crate) pictures_left_out: u64,
     pub(crate) by_model: BTreeMap<String, u64>,
     pub(crate) counted_whole: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +80,7 @@ pub(crate) fn pages_body(pages: &PagesKnown) -> PagesBody {
         read: pages.read,
         read_in_part: pages.cut,
         refused: pages.refused,
+        pictures_left_out: pages.left_out,
         by_model: models.collect(),
         counted_whole: pages.by_model.whole,
         fault: pages.by_model.fault.clone(),
@@ -92,6 +94,7 @@ pub(crate) fn pages(body: PagesBody) -> PagesKnown {
         read: body.read,
         cut: body.read_in_part,
         refused: body.refused,
+        left_out: body.pictures_left_out,
         by_model: PagesByModel { models, whole: body.counted_whole, fault: body.fault },
     }
 }

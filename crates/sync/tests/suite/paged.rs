@@ -27,7 +27,7 @@ const SCANNED: &str = "---\npages: 3\npages_without_text: 3\n---\n\nA stamp.\n";
 
 pub(crate) fn scan(readout: Readout, pages: u32, waiting: &[u32]) -> Readout {
     let without = field(PAGES_WITHOUT_TEXT, &waiting.len().to_string());
-    let to_read = waiting.iter().map(|number| PageToRead { number: *number, cause: ReadingCause::Wordless });
+    let to_read = waiting.iter().map(|number| PageToRead::whole(*number, ReadingCause::Wordless));
     let source = Some(ContentHash::of(format!("{pages} {waiting:?}").as_bytes()));
     Readout { fields: vec![field(PAGES, &pages.to_string()), without], to_read: to_read.collect(), source, ..readout }
 }
@@ -97,6 +97,7 @@ const REPORT: PageTotals = PageTotals {
     cut: 0,
     refused: 0,
     to_place: PageSum { documents: 0, pages: 0 },
+    left_out: PageSum { documents: 0, pages: 0 },
 };
 
 const fn span(first: u32, last: u32) -> PageSpan {

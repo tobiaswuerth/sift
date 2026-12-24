@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::page::{PageEnd, ReadingCause};
+use sift_core::page::{PageArea, PageEnd, PageView, ReadingCause};
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
@@ -104,7 +104,25 @@ fn random_document(seeded: &mut Seeded) -> PagedDocument {
         cut: seeded.below(9),
         refused: seeded.below(9),
         placed: seeded.below(9),
+        figures: figures(seeded),
+        left_out: seeded.below(9),
     }
+}
+
+fn figures(seeded: &mut Seeded) -> Vec<PageView> {
+    let mut view = PageView::whole(1);
+    let mut figures = Vec::new();
+    for _ in 0..seeded.below(4) {
+        let [left, bottom, right, top] = [0, 0, 64, 64].map(|from| small(seeded.below(64).saturating_add(from)));
+        let edge = |number: u32| u8::try_from(number).unwrap_or(0);
+        view.area = PageArea::new(edge(left), edge(bottom), edge(right), edge(top)).unwrap_or(PageArea::WHOLE);
+        if seeded.below(2) == 0 {
+            (view.page, view.part) = (view.page.saturating_add(1), 0);
+        }
+        view.part = view.part.saturating_add(1);
+        figures.push(view);
+    }
+    figures
 }
 
 pub(crate) const fn drawn_totals(seeded: &mut Seeded) -> PageTotals {
@@ -112,8 +130,9 @@ pub(crate) const fn drawn_totals(seeded: &mut Seeded) -> PageTotals {
     let unread = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let waiting = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let to_place = PageSum { documents: seeded.draw(), pages: seeded.draw() };
+    let left_out = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let (read, cut, refused) = (seeded.draw(), seeded.draw(), seeded.draw());
-    PageTotals { textless, unread, waiting, read, cut, refused, to_place }
+    PageTotals { textless, unread, waiting, read, cut, refused, to_place, left_out }
 }
 
 fn small(number: u64) -> u32 {

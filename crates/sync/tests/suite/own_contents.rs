@@ -11,7 +11,7 @@ fn pictured(name: &str, bytes: &str) -> Readout {
         name: name.to_owned(),
         fields: Vec::new(),
         body: Body::Blocks(Vec::new()),
-        to_read: vec![PageToRead { number: 1, cause: ReadingCause::Wordless }],
+        to_read: vec![PageToRead::whole(1, ReadingCause::Wordless)],
         source: Some(ContentHash::of(bytes.as_bytes())),
     }
 }

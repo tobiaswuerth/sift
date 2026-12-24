@@ -34,7 +34,7 @@ the owner on 2026-12-20: pictures, plots and tables are read by the model also o
 | Rule | Why | Standing |
 |---|---|---|
 | Text a file already holds is kept exactly; a model reads only what is missing | Exact text is free and cannot be misread; neural OCR cost 17 times the energy of classical OCR per page and won only on layout-rich documents [2609.31341], and a parser with models of 8 million parameters reads 28 pages a second on a CPU [2611.38018] | Required |
-| What a model read or described is marked as such in the store and in every hit | The agent and its user can tell a document's own words from a model's reading of them; errors in names and numbers hurt retrieval more than error rates show [W7127086800], and OCR noise carries through to answers [2412.02592] | Required |
+| What a model read or described is marked as such in the store and in every hit, and never shares a passage with the file's own words | The agent and its user can tell a document's own words from a model's reading of them; errors in names and numbers hurt retrieval more than error rates show [W7127086800], and OCR noise carries through to answers [2412.02592] | Required |
 | What the office program shows is what is indexed; hidden sheets, tracked deletions and comments are left out or marked. Where Excel shows a date in the machine's own short form, it is written year-month-day; a number format that cannot be followed shows the plain value | The same valid file gave one view in Office and another to extractors in 21 ways, and assistants returned the hidden fact in 48-76% of trials [2608.25880] | Required |
 | Conversion runs in a process of its own: bytes in, blocks out, a deadline, a memory cap, no network | Files from shared folders are untrusted input | Required |
 | A content is converted once per converter version; a failure is a catalog row with its reason, the converter's version and the limit it reached, if one stopped it. The next sync reads such a file again once the file or the version has changed, or the limit it reached is higher; if no converter could be started, every sync tries again | No retry at every sync; a new converter derives again only what it changes; raising a limit is enough for the files that failed at it | Required |
@@ -53,7 +53,8 @@ proved and builds it anew in the model worker on TensorRT.
 | Speed | Pages are decoded side by side and a finished page frees its slot at once, as ocr-layers does; decoding several tokens a step doubled speed without loss in two studies [2609.03181, 2603.15206]; attending to 5% of the picture tokens a step kept 98% of the accuracy [2605.17447] | Proposed |
 | Place | The same worker and scheduling as the embedding model: bulk work that yields to searches and leaves the GPU when idle ([engine.md](engine.md)) | Required |
 | Reading the pages that wait | An errand after the words of a sync are found: convert workers draw the pages, eight to a request, and the reading model reads as many side by side as it says it has places. Documents with the fewest waiting pages come first. At most 64 MiB of pictures wait for the model; drawing waits beyond that. No picture touches the disk | Built against a fake reader; no model yet |
-| One picture, one reading | Pages that show the same picture share one reading, in one errand and across syncs; a page of one colour is known to be empty and asks for none | Built |
+| One picture, one reading | Pages and figures that show the same picture share one reading, in one errand and across syncs; a page of one colour is known to be empty and asks for none | Built |
+| Figures on pages with text | They wait, are drawn and read like pages, after the whole pages of their file and with a task of their own; what was read stands at its place among the paragraphs, its headings as plain text | Built against a fake reader |
 | Place in the document | The next sync converts the file again and puts what was read at its page, marked as read by a model: headings, tables and formulas as such. The text the file holds stays as it is and in its order; a block that says the same stands once. On a page of which a fifth of the letters is no writing, or whose text lies hidden under a picture, a whole reading takes the place of all but the outline's headings; until then, or where the reading failed, that text stays | Built |
 | When | Once no page of the document waits, a long one also at 32 pages read and then whenever their number has doubled: it is found in part before it is whole and is written less than three times over. The engine asks for that sync itself when the reading ends or has lasted five minutes. Whether a document is due is a comparison of two counts in its row, so a killed sync is made up for by the next. A passage that did not change is not encoded again | Built |
 | A reading that went round in circles | Of a tail that repeats to the end, at least four times over and beyond 4,096 letters or 100 lines, one copy is kept, whole lines of it; twenty equal rows of a table stay [2609.23592] | Built |
@@ -63,7 +64,7 @@ What goes wrong with a page costs that page alone, and the page says why:
 
 | What happens | What follows |
 |---|---|
-| A page cannot be drawn, or the model refuses its picture | It is refused with the reason. What a model refused is tried again by another model once that reads anyway |
+| A page cannot be drawn, or the model refuses its picture | It is refused with the reason. A whole page that a model refused is tried again by another model once that reads anyway, a figure is not |
 | The file is refused as a whole (a password) | All its waiting pages are refused with that reason |
 | The convert worker ends or is silent at a page | A new one draws that page once more; at the second time the page is refused and the ones behind it are drawn. After eight such pages of one file the rest of its pages are refused |
 | The reading model ends or is silent | The pages it held are drawn and read again by a new one. A page that was there three times, the third time alone, is refused, if the new model reads a blank page; if it ends at that too, the reading stops and no page is blamed |
@@ -167,6 +168,32 @@ counts only beside the number of letters: of the 48 slides, 9 are three quarters
 to 198 letters are read, the 3 with 249 to 661 are not; of the other files none. The share is counted in 32 by 32 cells
 by their centres, so that strips and tiles count together and a picture under another counts once; pictures are asked
 for their place alone. No file at hand is a stamped scan without text beneath: the rule is tested on pages made for it.
+
+A page whose own text is kept names its figures instead: the parts of it that show a picture, a chart or a drawing. The
+convert worker finds them without a model, by what the page draws. Pictures, shadings, lines, boxes and curves that lie
+within two parts of 128 of each other are one group; a group is a figure if it holds a picture or a shading, a path of
+more than 32 segments (the curve of a plot), or three shapes. A shape is a path of 6 to 32 segments, or a filled box
+that is not pale and holds no letter: the bar of a chart, where the cell of a table holds text. Lines and boxes alone
+are a table or a frame and are left to the text. Figures within five parts of each other are one, such as the panels of
+a plot. A figure takes at least a hundredth of the page and 3% of each side, is drawn with a margin of two parts, at
+200 dots an inch and never larger than the model asks, and stands in the text before the nearest line below it, which
+mostly is its caption, or else after the nearest line above. A picture that stood with the same bytes at the same place
+of an earlier page (a banner, a logo) is no figure again, and one description of the same drawn picture stands once in a
+document. A page that
+draws more than 16,384 objects is one figure as a whole. Of a page the first eight are named, of a file 2,000; `pictures_left_out` counts the rest, for `status` too.
+
+Counted on twelve public files of 995 pages (papers, manuals, slides, a form, an RFC, a scan):
+
+| | Pages | Figures named | Missed | No figure |
+|---|---|---|---|---|
+| Two research papers | 28 | 13 | 1 (two small panels) | 0 |
+| Two technical papers | 52 | 18 | 0 | 0 |
+| Two manuals | 539 | 14 | 0 | 1 (an empty picture) |
+| Slides made on a computer | 48 | 41 | not counted | 0 |
+| An RFC, a form, two texts in Japanese | 247 | 1 | 0 | 1 (three boxes of code) |
+
+Finding them costs 0.1 to 0.35 ms a page. From which size on a figure is worth reading, and what a chart needs of its
+own, waits for the model.
 
 The worker draws such pages when it is asked: the call names the file, the file inside it where it holds others, the
 pages in rising order and the length of the longest side in pixels. One answer comes back for each page, in that order:

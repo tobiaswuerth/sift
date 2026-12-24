@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, MEMORY_CAP, PageDrawer, Process};
+use sift_core::page::PageView;
 use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::stream::receive;
@@ -24,7 +25,7 @@ type Given = Vec<(u32, Result<u32, String>)>;
 fn page(number: u32) -> DrawnPage {
     let width = number.max(1);
     let pixels = [7; 3].repeat(usize::try_from(width).unwrap_or(0));
-    DrawnPage { number, width, height: 1, pixels }
+    DrawnPage { number, part: 0, width, height: 1, pixels }
 }
 
 fn asked(from: &mut dyn Read) -> Result<(u64, PagesWanted), Box<dyn std::error::Error + Send + Sync>> {
@@ -43,9 +44,9 @@ fn tell(to: &mut dyn Write, id: u64, numbers: &[u32]) -> Tested {
 
 fn drawn(worker: &Process, pages: &[u32], most: usize) -> (Given, Result<(), ConvertFault>) {
     let mut given = Given::new();
-    let ended = worker.draw("quay.pdf", &nothing(), &wanted("", pages, 100), &mut |number, page| {
+    let ended = worker.draw("quay.pdf", &nothing(), &wanted("", pages, 100), &mut |view, page| {
         let side = page.map(|page| page.width).map_err(|fault| fault.to_string());
-        given.push((number, side));
+        given.push((view.page, side));
         if given.len() < most { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
     });
     (given, ended)
@@ -62,10 +63,10 @@ fn a_window_of_pages_comes_page_by_page_in_the_order_asked_and_the_worker_stays(
             let (id, first) = asked(from)?;
             assert_eq!(first, wanted("", &[2, 3, 9], 100));
             tell(to, id, &[2])?;
-            answer(to, &Message::Undrawn { id, number: 3, reason: "is too narrow".to_owned() })?;
+            answer(to, &Message::Undrawn { id, number: 3, part: 0, reason: "is too narrow".to_owned() })?;
             tell(to, id, &[9])?;
             let (next, second) = asked(from)?;
-            assert_eq!((next > id, second.pages), (true, vec![10]));
+            assert_eq!((next > id, second.pages), (true, vec![PageView::whole(10)]));
             tell(to, next, &[10])?;
             drain(from)
         },
@@ -110,7 +111,7 @@ fn answered_after(
 fn a_page_out_of_turn_ends_the_worker_and_costs_no_page_that_came_before() -> Tested {
     let out_of_turn: [(&[u32], u32); 7] = [(&[], 0), (&[], 1), (&[], 3), (&[2], 2), (&[2], 5), (&[2], 4), (&[2, 3], 9)];
     for (before, number) in out_of_turn {
-        let undrawn = move |id| Message::Undrawn { id, number, reason: "is damaged".to_owned() };
+        let undrawn = move |id| Message::Undrawn { id, number, part: 0, reason: "is damaged".to_owned() };
         let drawn = move |id| Message::Drawn { id, page: page(number) };
         for (given, fault) in [answered_after(before, drawn)?, answered_after(before, undrawn)?] {
             assert_eq!((given, fault), (whole(before), ConvertFault::Ended(UNASKED.to_owned())), "{before:?} {number}");
@@ -123,7 +124,8 @@ fn a_page_out_of_turn_ends_the_worker_and_costs_no_page_that_came_before() -> Te
 fn an_answer_of_another_call_or_kind_ends_the_worker() -> Tested {
     let other_call = |id: u64| vec![Message::Drawn { id: id.saturating_add(1), page: page(2) }];
     assert_eq!(answered(other_call)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
-    let undrawn = |id: u64| vec![Message::Undrawn { id: id.saturating_add(1), number: 2, reason: String::new() }];
+    let undrawn =
+        |id: u64| vec![Message::Undrawn { id: id.saturating_add(1), number: 2, part: 0, reason: String::new() }];
     assert_eq!(answered(undrawn)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
     let failed = |id: u64| vec![Message::Failed { id: id.saturating_add(1), reason: "is locked".to_owned() }];
     assert_eq!(answered(failed)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
@@ -219,10 +221,10 @@ fn the_program_draws_pages_of_a_file_inside_a_file_named_by_its_path() -> Tested
     let worker = Process::start(program, PATIENCE, Some(MEMORY_CAP), clock()).map_err(|fault| fault.to_string())?;
     let window = wanted("scans/quay.tiff", &[1, 3, 9], 100);
     let mut told = Vec::new();
-    worker.draw("pack.zip", &sent, &window, &mut |number, page| {
+    worker.draw("pack.zip", &sent, &window, &mut |view, page| {
         told.push(match page {
             Ok(page) => Message::Drawn { id: 7, page },
-            Err(fault) => Message::Undrawn { id: 7, number, reason: fault.to_string() },
+            Err(fault) => Message::Undrawn { id: 7, number: view.page, part: view.part, reason: fault.to_string() },
         });
         ControlFlow::Continue(())
     })?;

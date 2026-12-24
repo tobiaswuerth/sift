@@ -128,7 +128,7 @@ fn pages_that_cannot_be_read_are_named_beside_those_that_can() -> Tested<()> {
     let cause = "holds a picture packed for the Group 3 fax, which sift does not read: save it as PNG";
     let fields = [("pages", "3"), ("pages_without_text", "1"), ("pages_unread", "2"), ("unread_cause", cause)];
     assert_eq!(only.fields, fields.map(|(name, value)| counted(name, value)));
-    assert_eq!(only.to_read, [PageToRead { number: 2, cause: ReadingCause::Wordless }]);
+    assert_eq!(only.to_read, [PageToRead::whole(2, ReadingCause::Wordless)]);
     let note = "2 of the 3 pages of this file cannot be loaded (page 1, 3: holds a picture packed for the Group 3 fax, \
                 which sift does not read: save it as PNG): open the file in a picture viewer to read it whole";
     let piece = Piece { kind: Kind::Paragraph, text: note.to_owned(), place: None, marked: false };

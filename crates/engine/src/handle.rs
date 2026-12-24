@@ -241,9 +241,9 @@ impl Handling<'_> {
             let io = scope.collection.io(reading);
             let naming = Naming { io, clock, until };
             let PagesFound { textless, unread } = pages_found(&snapshot, &naming);
-            let PageTotals { read, cut, refused, .. } = manifest.totals;
+            let PageTotals { read, cut, refused, left_out, .. } = manifest.totals;
             let (waiting, by_model) = (waiting(self).pages(scope, Duration::ZERO), pages_by_model(&snapshot, &naming));
-            let pages = PagesKnown { waiting, read, cut, refused, by_model };
+            let pages = PagesKnown { waiting, read, cut, refused, left_out: left_out.pages, by_model };
             collections.push(Detail {
                 described: self.described(scope),
                 manifest: manifest.number,

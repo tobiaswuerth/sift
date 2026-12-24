@@ -41,7 +41,7 @@ fn turn(page: &DrawnPage, reflection: Reflection) -> DrawnPage {
         }
     };
     let sides = if reflection == Reflection::Transpose { [page.height, page.width] } else { [page.width, page.height] };
-    DrawnPage { number: page.number, width: sides[0], height: sides[1], pixels: turned.into_flattened() }
+    DrawnPage { width: sides[0], height: sides[1], pixels: turned.into_flattened(), ..*page }
 }
 
 pub(crate) fn upright(orientation: u64) -> &'static [Reflection] {

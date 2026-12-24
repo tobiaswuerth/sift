@@ -18,7 +18,7 @@ mod bmp_runs;
 mod bmp_file;
 
 use sift_core::num::thin;
-use sift_core::page::{PageToRead, ReadingCause};
+use sift_core::page::{PageToRead, PageView, ReadingCause};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
@@ -119,7 +119,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Readout, ConvertFault> {
     let (mut lost, mut to_read) = (Vec::new(), Vec::new());
     for (number, page) in (ONLY_PAGE..).zip(pages) {
         match page {
-            Ok(()) => to_read.push(PageToRead { number, cause: ReadingCause::Wordless }),
+            Ok(()) => to_read.push(PageToRead::whole(number, ReadingCause::Wordless)),
             Err(fault) => lost.push(LostPage { number, cause: fault.to_string() }),
         }
     }
@@ -140,9 +140,12 @@ pub(crate) fn draw(bytes: &[u8], wanted: &PagesWanted, give: &mut GivePage<'_>) 
         PictureFormat::Tiff => return tiff_file::draw(bytes, wanted, give),
         PictureFormat::One(picture) => picture,
     };
-    give_each(wanted, give, |number| match number {
-        ONLY_PAGE => guarded(|| picture.drawn(bytes, wanted.longest)),
-        _ => Err(no_page()),
+    give_each(wanted, give, |view| {
+        if *view == PageView::whole(ONLY_PAGE) {
+            guarded(|| picture.drawn(bytes, wanted.longest))
+        } else {
+            Err(no_page())
+        }
     });
     Ok(())
 }

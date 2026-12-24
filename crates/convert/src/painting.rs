@@ -1,3 +1,5 @@
+use sift_core::page::{AREA_PARTS, PageArea};
+
 const LINES_ACROSS: f32 = 11.0;
 const EDGES_ACROSS: f32 = 48.0;
 const LEAST_FRAME: f32 = 0.001;
@@ -43,6 +45,16 @@ impl Patch {
             bottom: self.bottom.min(other.bottom),
             right: self.right.max(other.right),
             top: self.top.max(other.top),
+        }
+    }
+
+    pub(crate) fn part(&self, area: PageArea) -> Self {
+        let along = |edge: u8, from: f32, size: f32| (f32::from(edge) / f32::from(AREA_PARTS)).mul_add(size, from);
+        Self {
+            left: along(area.left(), self.left, self.wide()),
+            bottom: along(area.bottom(), self.bottom, self.high()),
+            right: along(area.right(), self.left, self.wide()),
+            top: along(area.top(), self.bottom, self.high()),
         }
     }
 

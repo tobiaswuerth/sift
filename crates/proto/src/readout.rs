@@ -1,11 +1,11 @@
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
-use sift_core::num::{at, wide};
+use sift_core::num::wide;
 use sift_core::page::PageToRead;
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::block::{MOST_BLOCKS, MOST_MESSAGE, Piece, fits, read_blocks, read_listed, weight, write_blocks};
-use crate::page::{MOST_PAGES, read_to_read, rising, write_to_read};
+use crate::page::{MOST_VIEWS, read_to_read, rising, write_to_read};
 
 pub const MOST_READOUTS: u64 = 1 << 12;
 pub const MOST_READ_FIELDS: u64 = 1 << 8;
@@ -62,7 +62,7 @@ pub fn sound(readouts: &[Readout]) -> bool {
             Body::Raw(bytes) => wide(bytes.len()) <= MOST_RAW,
             Body::Refused(reason) => wide(reason.len()) <= MOST_READ_NAME,
         };
-        let paged = readout.to_read.len() <= at(MOST_PAGES) && rising(readout.to_read.iter().map(|page| page.number));
+        let paged = wide(readout.to_read.len()) <= MOST_VIEWS && rising(readout.to_read.iter().map(|page| page.view));
         named && fielded && bodied && paged
     };
     wide(readouts.len()) <= MOST_READOUTS && readouts.iter().all(within) && sendable(readouts)
@@ -82,7 +82,7 @@ impl Totals {
         };
         self.pieces = self.pieces.saturating_add(pieces);
         self.pages = self.pages.saturating_add(wide(readout.to_read.len()));
-        self.pieces <= MOST_BLOCKS && self.pages <= u64::from(MOST_PAGES)
+        self.pieces <= MOST_BLOCKS && self.pages <= MOST_VIEWS
     }
 }
 

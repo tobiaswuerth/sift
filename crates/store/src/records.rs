@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_core::page::{PageEnd, PageTask, PageToRead, ReadingCause};
+use sift_core::page::{PageArea, PageEnd, PageTask, PageToRead, PageView, ReadingCause};
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::manifest::content;
@@ -30,6 +30,8 @@ pub struct PagedDocument {
     pub unread: u64,
     pub cause: String,
     pub waiting: Vec<PageSpan>,
+    pub figures: Vec<PageView>,
+    pub left_out: u64,
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
@@ -77,13 +79,15 @@ impl PageSpan {
 impl PagedDocument {
     #[must_use]
     pub fn awaiting(self, to_read: &[PageToRead], kept: &[PageRecord]) -> Self {
+        let (whole, parts): (Vec<&PageToRead>, _) = to_read.iter().partition(|page| page.view.part == 0);
         let mut waiting = Vec::new();
-        for page in to_read {
-            await_page(&mut waiting, *page);
+        for page in whole {
+            await_page(&mut waiting, page);
         }
-        let asked: BTreeSet<u32> = to_read.iter().map(|page| page.number).collect();
-        let known = outcomes(kept).into_iter().filter(|(page, _)| asked.contains(page)).collect();
-        Self { waiting, ..self }.told(&known)
+        let figures = parts.into_iter().map(|page| page.view).collect();
+        let asked: BTreeSet<PartAt> = to_read.iter().map(|page| PartAt::of(&page.view)).collect();
+        let known = outcomes(kept).into_iter().filter(|(at, _)| asked.contains(at)).collect();
+        Self { waiting, figures, ..self }.told(&known)
     }
 
     #[must_use]
@@ -93,7 +97,9 @@ impl PagedDocument {
 
     fn told(self, known: &Outcomes<'_>) -> Self {
         let waiting = self.waiting.iter().flat_map(|span| left_of(*span, known)).collect();
-        let mut told = Self { waiting, read: 0, cut: 0, refused: 0, ..self };
+        let left = |view: &PageView| !known.contains_key(&PartAt::of(view));
+        let figures = self.figures.iter().copied().filter(left).collect();
+        let mut told = Self { waiting, figures, read: 0, cut: 0, refused: 0, ..self };
         for outcome in known.values() {
             let count = match outcome {
                 PageOutcome::Read { end: PageEnd::Whole, .. } => &mut told.read,
@@ -110,11 +116,12 @@ impl PagedDocument {
         PageTotals {
             textless: PageSum::of(self.without),
             unread: PageSum::of(self.unread),
-            waiting: PageSum::of(self.waiting.iter().map(PageSpan::count).fold(0, u64::saturating_add)),
+            waiting: PageSum::of(to_read(self)),
             read: self.read,
             cut: self.cut,
             refused: self.refused,
             to_place: PageSum::of(self.to_place()),
+            left_out: PageSum::of(self.left_out),
         }
     }
 
@@ -122,20 +129,39 @@ impl PagedDocument {
     pub fn to_place(&self) -> u64 {
         let read = self.read.saturating_add(self.cut);
         let enough = read >= PLACED_AT_FIRST.max(self.placed.saturating_mul(2));
-        if enough || self.waiting.is_empty() { read.saturating_sub(self.placed) } else { 0 }
+        if enough || to_read(self) == 0 { read.saturating_sub(self.placed) } else { 0 }
     }
 }
 
-type Outcomes<'a> = BTreeMap<u32, &'a PageOutcome>;
+fn to_read(document: &PagedDocument) -> u64 {
+    document.waiting.iter().map(PageSpan::count).fold(wide(document.figures.len()), u64::saturating_add)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PartAt {
+    page: u32,
+    part: u32,
+}
+
+impl PartAt {
+    const fn of(view: &PageView) -> Self {
+        Self { page: view.page, part: view.part }
+    }
+}
+
+type Outcomes<'a> = BTreeMap<PartAt, &'a PageOutcome>;
 
 fn outcomes(records: &[PageRecord]) -> Outcomes<'_> {
-    let whole = records.iter().filter(|record| record.key.part == 0);
-    whole.map(|record| (record.key.page, &record.outcome)).collect()
+    let at = |key: &PageKey| PartAt { page: key.page, part: key.part };
+    records.iter().map(|record| (at(&record.key), &record.outcome)).collect()
 }
 
 fn left_of(span: PageSpan, known: &Outcomes<'_>) -> Vec<PageSpan> {
     let (mut left, mut next) = (Vec::new(), Some(span.first));
-    for page in known.range(span.first..=span.last).map(|(page, _)| *page) {
+    let whole = |page: u32| PartAt { page, part: 0 };
+    for PartAt { page, .. } in
+        known.range(whole(span.first)..=whole(span.last)).map(|(at, _)| *at).filter(|at| at.part == 0)
+    {
         left.extend(next.filter(|first| *first < page).map(|first| PageSpan {
             first,
             last: page.saturating_sub(1),
@@ -147,8 +173,8 @@ fn left_of(span: PageSpan, known: &Outcomes<'_>) -> Vec<PageSpan> {
     left
 }
 
-fn await_page(waiting: &mut Vec<PageSpan>, page: PageToRead) {
-    let PageToRead { number, cause } = page;
+fn await_page(waiting: &mut Vec<PageSpan>, page: &PageToRead) {
+    let (number, cause) = (page.view.page, page.cause);
     match waiting.last_mut().filter(|span| span.cause == cause && span.last.checked_add(1) == Some(number)) {
         Some(span) => span.last = number,
         None => waiting.push(PageSpan { first: number, last: number, cause }),
@@ -176,9 +202,11 @@ impl Rowed for PagedDocument {
     }
 
     fn write_rest(&self, writer: &mut Writer) {
-        for count in [self.pages, self.without, self.unread, self.read, self.cut, self.refused, self.placed] {
+        for count in [self.pages, self.without, self.unread, self.read, self.cut, self.refused] {
             writer.number(count);
         }
+        writer.number(self.placed);
+        writer.number(self.left_out);
         writer.text(&self.cause);
         writer.number(wide(self.waiting.len()));
         for span in &self.waiting {
@@ -186,12 +214,18 @@ impl Rowed for PagedDocument {
             writer.number(u64::from(span.last));
             writer.byte(span.cause.tag());
         }
+        writer.number(wide(self.figures.len()));
+        for PageView { page, part, area } in &self.figures {
+            writer.number(u64::from(*page));
+            writer.number(u64::from(*part));
+            writer.raw(&[area.left(), area.bottom(), area.right(), area.top()]);
+        }
     }
 
     fn read_rest(key: ContentHash, reader: &mut Reader<'_>) -> Result<Self, Damaged> {
         let (pages, without, unread) = (reader.number()?, reader.number()?, reader.number()?);
         let (read, cut) = (reader.number()?, reader.number()?);
-        let (refused, placed) = (reader.number()?, reader.number()?);
+        let (refused, placed, left_out) = (reader.number()?, reader.number()?, reader.number()?);
         let cause = reader.text()?.to_owned();
         let mut waiting: Vec<PageSpan> = Vec::new();
         for _ in 0..reader.number()? {
@@ -203,8 +237,23 @@ impl Rowed for PagedDocument {
             }
             waiting.push(span);
         }
-        Ok(Self { content: key, pages, without, unread, cause, waiting, read, cut, refused, placed })
+        let mut figures: Vec<PageView> = Vec::new();
+        for _ in 0..reader.number()? {
+            let view = read_figure(reader)?;
+            if figures.last().is_some_and(|earlier| PartAt::of(earlier) >= PartAt::of(&view)) {
+                return Err(Damaged);
+            }
+            figures.push(view);
+        }
+        Ok(Self { content: key, pages, without, unread, cause, waiting, figures, left_out, read, cut, refused, placed })
     }
+}
+
+fn read_figure(reader: &mut Reader<'_>) -> Result<PageView, Damaged> {
+    let (page, part) = (reader.small()?, reader.small()?);
+    let (left, bottom, right, top) = (reader.byte()?, reader.byte()?, reader.byte()?, reader.byte()?);
+    let area = PageArea::new(left, bottom, right, top).filter(|_| page > 0 && part > 0).ok_or(Damaged)?;
+    Ok(PageView { page, part, area })
 }
 
 impl Sortable for KeptPage {

@@ -55,7 +55,7 @@ pub(crate) fn without_text(name: &str, pages: u32) -> Readout {
         name: name.to_owned(),
         fields: crate::pdf_kit::fields(None, None, pages, pages),
         body: Body::Blocks(Vec::new()),
-        to_read: (1..=pages).map(|number| PageToRead { number, cause: ReadingCause::Wordless }).collect(),
+        to_read: (1..=pages).map(|number| PageToRead::whole(number, ReadingCause::Wordless)).collect(),
         source: None,
     }
 }
@@ -81,7 +81,7 @@ pub(crate) fn picture(name: &str, bytes: Vec<u8>, longest: u16) -> Tested<DrawnP
 
 pub(crate) fn unseen(name: &str, bytes: Vec<u8>) -> Tested<String> {
     match answers(name, bytes, &[1], 100)?.as_slice() {
-        [Message::Undrawn { id: 7, number: 1, reason }] => Ok(reason.clone()),
+        [Message::Undrawn { id: 7, number: 1, part: 0, reason }] => Ok(reason.clone()),
         other => Err(format!("{name}: one page that is not drawn: {other:?}").into()),
     }
 }

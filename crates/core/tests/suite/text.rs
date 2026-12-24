@@ -117,7 +117,7 @@ fn passages_follow_headings_and_the_word_target() -> Result<(), String> {
 }
 
 #[test]
-fn a_passage_is_marked_when_any_of_its_blocks_is() -> Result<(), String> {
+fn a_passage_is_marked_where_a_model_read_its_blocks() -> Result<(), String> {
     let converted = plain("first\n\nsecond").blocked(vec![
         Block { kind: Kind::Paragraph, first_line: 1, last_line: 1, place: None, marked: false },
         Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: None, marked: true },
@@ -129,7 +129,7 @@ fn a_passage_is_marked_when_any_of_its_blocks_is() -> Result<(), String> {
         Block { kind: Kind::Paragraph, first_line: 1, last_line: 1, place: None, marked: true },
         Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: None, marked: false },
     ]);
-    assert_eq!(cut(&all, Policy::STANDARD).iter().map(|passage| passage.marked).collect::<Vec<_>>(), [true]);
+    assert_eq!(cut(&all, Policy::STANDARD).iter().map(|passage| passage.marked).collect::<Vec<_>>(), [true, false]);
     Ok(())
 }
 

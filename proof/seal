@@ -18,7 +18,7 @@ ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 d9658b20759571235f2a960f8d6d2436 xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
-bdb18595a25db7a21959d55d0ecaa09b xtask/src/bans.rs
+148fffa13e55a7ee21091871413e50fe xtask/src/bans.rs
 b14a59f2894af5eaa20dacaf182cf746 xtask/src/bounds.rs
 30e49b8934a228955abcf8c0730a4843 xtask/src/children.rs
 a61be5c409b258aa122c8ad45142b475 xtask/src/commands.rs
@@ -63,7 +63,7 @@ d6e6d39b004325f091f64637204e060d xtask/src/processes.rs
 51f52fe5566906398703d2605f6adc2f xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 65b7b894c00a1d07f4b74a688075e845 xtask/src/shell.rs
-947af42b6b32863048d42da4a0013b50 xtask/src/sized.rs
+9de0400f44f75f5f7b72636f99b202dc xtask/src/sized.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 9cda8245e5335109b203505d9a39611e xtask/src/staged.rs

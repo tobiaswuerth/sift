@@ -28,6 +28,7 @@ pub(crate) fn known_pages() -> PagesKnown {
         read: 60,
         cut: 1,
         refused: 2,
+        left_out: 5,
         by_model: PagesByModel { models, whole: true, fault: Some("the store is damaged".to_owned()) },
     }
 }

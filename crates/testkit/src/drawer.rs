@@ -7,12 +7,13 @@ use std::time::Duration;
 use sift_convert::{ConvertFault, GivePage, PageDrawer};
 use sift_core::held::locked;
 use sift_core::num::at;
+use sift_core::page::PageView;
 use sift_proto::message::Sent;
 use sift_proto::page::{DrawnPage, PIXEL_BYTES, PagesWanted};
 use sift_sync::{Drawers, OpenDrawer};
 
 use crate::clock::Occurrence;
-use crate::reader::{page_name, pictured};
+use crate::reader::{page_name, shown_as, view_name};
 
 const USED_AFTER_ITS_END: &str = "the fake drawer was used after its end";
 const SHADE: u8 = 200;
@@ -66,6 +67,10 @@ impl DrawerFake {
         locked(&self.room).lots.insert(page_name(name, number), lot);
     }
 
+    pub fn figure(&self, name: String, lot: DrawLot) {
+        locked(&self.room).lots.insert(name, lot);
+    }
+
     pub fn at_page(&self, name: &str, number: u32, event: Occurrence) {
         locked(&self.room).events.insert(page_name(name, number), event);
     }
@@ -116,15 +121,16 @@ pub fn drawers(fake: &Arc<DrawerFake>, count: usize) -> Drawers {
     Drawers { open, count }
 }
 
-fn drawn(number: u32, side: u32, first: u8) -> DrawnPage {
+fn drawn(view: &PageView, side: u32, first: u8) -> DrawnPage {
     let others = at(side.saturating_mul(side).saturating_mul(PIXEL_BYTES)).saturating_sub(1);
-    DrawnPage { number, width: side, height: side, pixels: [vec![first], vec![SHADE; others]].concat() }
+    let pixels = [vec![first], vec![SHADE; others]].concat();
+    DrawnPage { number: view.page, part: view.part, width: side, height: side, pixels }
 }
 
-fn looking(name: &str, page: u32, number: u32) -> Result<DrawnPage, ConvertFault> {
-    let picture = pictured(name, page).map_err(|_damaged| ConvertFault::Refused("is no picture".to_owned()))?;
+fn looking(shown: &str, view: &PageView) -> Result<DrawnPage, ConvertFault> {
+    let picture = shown_as(shown).map_err(|_damaged| ConvertFault::Refused("is no picture".to_owned()))?;
     let (width, height) = (picture.width(), picture.height());
-    Ok(DrawnPage { number, width, height, pixels: picture.pixels().to_vec() })
+    Ok(DrawnPage { number: view.page, part: view.part, width, height, pixels: picture.pixels().to_vec() })
 }
 
 fn narrow(page: DrawnPage) -> DrawnPage {
@@ -139,8 +145,8 @@ impl OneDrawer {
         fault
     }
 
-    fn drawn(&self, name: &str, number: u32) -> Result<Result<DrawnPage, ConvertFault>, ConvertFault> {
-        let page = page_name(name, number);
+    fn drawn(&self, name: &str, view: &PageView) -> Result<Result<DrawnPage, ConvertFault>, ConvertFault> {
+        let page = view_name(name, view);
         let mut room = locked(&self.fake.room);
         let (event, lot) = (room.events.remove(&page), room.lots.get(&page).cloned());
         if matches!(lot, Some(DrawLot::StopsOnce(_))) {
@@ -151,12 +157,12 @@ impl OneDrawer {
             event();
         }
         match lot {
-            None => Ok(looking(name, number, number)),
-            Some(DrawLot::Like { file, number: shown }) => Ok(looking(&file, shown, number)),
-            Some(DrawLot::Narrow { file, number: shown }) => Ok(looking(&file, shown, number).map(narrow)),
-            Some(DrawLot::Blank) => Ok(Ok(drawn(number, 2, SHADE))),
-            Some(DrawLot::Large) => Ok(Ok(drawn(number, LARGE_SIDE, u8::try_from(number).unwrap_or_default()))),
-            Some(DrawLot::Misshapen) => Ok(Ok(DrawnPage { width: 9, ..drawn(number, 2, SHADE) })),
+            None => Ok(looking(&page, view)),
+            Some(DrawLot::Like { file, number: shown }) => Ok(looking(&page_name(&file, shown), view)),
+            Some(DrawLot::Narrow { file, number: shown }) => Ok(looking(&page_name(&file, shown), view).map(narrow)),
+            Some(DrawLot::Blank) => Ok(Ok(drawn(view, 2, SHADE))),
+            Some(DrawLot::Large) => Ok(Ok(drawn(view, LARGE_SIDE, u8::try_from(view.page).unwrap_or_default()))),
+            Some(DrawLot::Misshapen) => Ok(Ok(DrawnPage { width: 9, ..drawn(view, 2, SHADE) })),
             Some(DrawLot::Undrawn(reason)) => Ok(Err(ConvertFault::Refused(reason))),
             Some(DrawLot::Stops(fault) | DrawLot::StopsOnce(fault)) => Err(self.ended(fault)),
         }
@@ -168,7 +174,12 @@ impl PageDrawer for OneDrawer {
         let within = if wanted.within.is_empty() { String::new() } else { format!("#{}", wanted.within) };
         let name = format!("{name}{within}");
         let path = if let Sent::Path { path, .. } = sent { Some(path.clone()) } else { None };
-        let call = WindowCall { name: name.clone(), pages: wanted.pages.clone(), longest: wanted.longest, path };
+        let call = WindowCall {
+            name: name.clone(),
+            pages: wanted.pages.iter().map(|view| view.page).collect(),
+            longest: wanted.longest,
+            path,
+        };
         let mut room = locked(&self.fake.room);
         room.calls.push(call);
         let refusal = room.refusals.get(&name).cloned();
@@ -179,12 +190,12 @@ impl PageDrawer for OneDrawer {
         if let Some(fault) = refusal {
             return Err(self.ended(fault));
         }
-        for number in &wanted.pages {
-            let page = self.drawn(&name, *number)?;
+        for view in &wanted.pages {
+            let page = self.drawn(&name, view)?;
             self.fake.count(|held| held.offered = held.offered.saturating_add(1));
-            let ended = give(*number, page);
+            let ended = give(view, page);
             self.fake.count(|held| held.given = held.given.saturating_add(1));
-            if ended == ControlFlow::Break(()) && wanted.pages.last() != Some(number) {
+            if ended == ControlFlow::Break(()) && wanted.pages.last() != Some(view) {
                 return Err(self.ended(ConvertFault::Ended(UNWANTED.to_owned())));
             }
         }

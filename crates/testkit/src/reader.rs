@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
-use sift_core::page::PageEnd;
+use sift_core::page::{PageEnd, PageTask, PageView};
 use sift_core::wire::Damaged;
 use sift_encode::reader::PageWorker;
 use sift_encode::{Greeting, PageReader, Running, Wires, WorkerPatience};
@@ -21,6 +21,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const PICTURE_SIDE: u32 = 3;
 const PICTURE_BYTES: usize = 27;
 const UNKNOWN_PAGE: &str = "the fake reader knows no such page";
+const FIGURE_MARK: &str = " figure ";
+pub const FIGURE_AS_A_PAGE: &str = "the fake reader was asked for a figure as if it were a page";
 pub const STRANGER: &str = "a picture of no page";
 const REFUSED_PAGE: &str = "the fake reader refuses this page";
 const TAKEN_BACK: &str = "the page was taken back";
@@ -45,8 +47,26 @@ pub fn page_name(file: &str, number: u32) -> String {
     format!("{file} page {number}")
 }
 
+#[must_use]
+pub fn figure_name(file: &str, number: u32, part: u32) -> String {
+    format!("{file} page {number}{FIGURE_MARK}{part}")
+}
+
+#[must_use]
+pub fn view_name(file: &str, view: &PageView) -> String {
+    if view.part == 0 { page_name(file, view.page) } else { figure_name(file, view.page, view.part) }
+}
+
+pub fn describe_figure(fake: &ReaderFake, name: String, lot: PageLot) {
+    locked(&fake.room.desk).lots.insert(name, lot);
+}
+
 pub fn pictured(file: &str, number: u32) -> Result<Picture, Damaged> {
-    let mut pixels = ContentHash::of(page_name(file, number).as_bytes()).bytes().to_vec();
+    shown_as(&page_name(file, number))
+}
+
+pub fn shown_as(name: &str) -> Result<Picture, Damaged> {
+    let mut pixels = ContentHash::of(name.as_bytes()).bytes().to_vec();
     pixels.truncate(PICTURE_BYTES);
     Picture::new(PICTURE_SIDE, PICTURE_SIDE, pixels)
 }
@@ -77,11 +97,14 @@ impl Desk {
         }
     }
 
-    fn take(&mut self, id: u64, picture: &Picture) {
+    fn take(&mut self, id: u64, task: PageTask, picture: &Picture) {
         let stranger = || self.lots.contains_key(STRANGER).then(|| STRANGER.to_owned());
         let Some(name) = self.named(picture).or_else(stranger) else {
             return self.answer(id, &refused(id, UNKNOWN_PAGE));
         };
+        if name.contains(FIGURE_MARK) && task != PageTask::Figure {
+            return self.answer(id, &refused(id, FIGURE_AS_A_PAGE));
+        }
         self.asked.push(name.clone());
         self.waiting.insert(id, name.clone());
         self.most_waiting = self.most_waiting.max(self.waiting.len());
@@ -292,7 +315,7 @@ fn served(desk: &mut MutexGuard<'_, Desk>, message: Message, places: ReadingPlac
             let model = desk.model.unwrap_or_else(reading_model);
             desk.say(&Message::Ready(described(model, places)));
         }
-        Message::Page(PageMessage::Look { id, picture, .. }) => desk.take(id, &picture),
+        Message::Page(PageMessage::Look { id, task, picture }) => desk.take(id, task, &picture),
         Message::Page(PageMessage::TakeBack { id }) => {
             if desk.waiting.get(&id).is_some_and(|name| !matches!(desk.lots.get(name), Some(PageLot::Silent))) {
                 desk.answer(id, &refused(id, TAKEN_BACK));

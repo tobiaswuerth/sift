@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
+use sift_core::page::PageView;
 use sift_proto::message::Sent;
 use sift_proto::page::PagesWanted;
 use sift_testkit::drawer::{DrawLot, DrawerFake, drawers, late};
@@ -12,11 +13,11 @@ fn a_fake_drawer_that_was_ended_draws_nothing_more() -> Tested {
     let fake = Arc::new(DrawerFake::default());
     fake.page("quay.pdf", 1, DrawLot::StopsOnce(late()));
     let drawer = (drawers(&fake, 1).open)()?;
-    let wanted = PagesWanted { within: String::new(), pages: vec![1], longest: 1540 };
+    let wanted = PagesWanted { within: String::new(), pages: [1].map(PageView::whole).to_vec(), longest: 1540 };
     let draw = || {
         let mut given = Vec::new();
-        let ended = drawer.draw("quay.pdf", &Sent::Bytes(Vec::new()), &wanted, &mut |number, _| {
-            given.push(number);
+        let ended = drawer.draw("quay.pdf", &Sent::Bytes(Vec::new()), &wanted, &mut |view, _| {
+            given.push(view.page);
             ControlFlow::Continue(())
         });
         (ended.map_err(|fault| fault.to_string()), given)

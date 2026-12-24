@@ -1,7 +1,7 @@
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::at;
-use sift_core::passages::{Policy, cut};
-use sift_core::text::Converted;
+use sift_core::passages::{Passage, Policy, cut};
+use sift_core::text::{Block, Converted, Kind};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
@@ -118,6 +118,49 @@ fn a_block_without_words_does_not_cut_off_the_block_after_it_though_that_passes_
         ["-----\n\none two three four five six"]
     );
     Ok(())
+}
+
+fn told(blocks: &[(Kind, &str, bool)]) -> Vec<(String, bool)> {
+    let text: Vec<&str> = blocks.iter().map(|(_, text, _)| *text).collect();
+    let block = |(line, (kind, _, marked)): (u32, &(Kind, &str, bool))| Block {
+        kind: *kind,
+        first_line: line,
+        last_line: line,
+        place: None,
+        marked: *marked,
+    };
+    let converted = Converted::laid(&text.join("\n")).blocked((1..).zip(blocks).map(block).collect());
+    let held = |passage: &Passage| {
+        let lines = converted.span(passage.first_line, passage.last_line);
+        (lines.replace('\n', " | "), passage.marked)
+    };
+    cut(&converted, Policy::STANDARD).iter().map(held).collect()
+}
+
+#[test]
+fn words_of_the_file_and_words_a_model_read_never_share_a_passage() {
+    let blocks = [
+        (Kind::Paragraph, "amber", false),
+        (Kind::Paragraph, "basalt", false),
+        (Kind::Paragraph, "a chart", true),
+        (Kind::Table, "a table", true),
+        (Kind::Paragraph, "cedar", false),
+    ];
+    let expected = [("amber | basalt", false), ("a chart | a table", true), ("cedar", false)];
+    assert_eq!(told(&blocks), expected.map(|(text, marked)| (text.to_owned(), marked)));
+}
+
+#[test]
+fn a_heading_of_the_file_opens_the_text_a_model_read_under_it_but_none_of_a_model_the_words_of_the_file() {
+    let blocks = [
+        (Kind::Heading(1), "Tides", false),
+        (Kind::Heading(2), "Noon", false),
+        (Kind::Paragraph, "high water", true),
+        (Kind::Heading(2), "Dusk", true),
+        (Kind::Paragraph, "low water", false),
+    ];
+    let expected = [("Tides | Noon | high water", true), ("Dusk", true), ("low water", false)];
+    assert_eq!(told(&blocks), expected.map(|(text, marked)| (text.to_owned(), marked)));
 }
 
 fn generated_words(seeded: &mut Seeded, most: u64) -> String {

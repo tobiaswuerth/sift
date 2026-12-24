@@ -35,7 +35,7 @@ impl Canvas {
 
     pub(crate) fn finish(self, reflections: &[Reflection]) -> Result<DrawnPage, ConvertFault> {
         let pixels = self.shrinking.finish().ok_or_else(cut)?;
-        let page = DrawnPage { number: ONLY_PAGE, width: self.size.width, height: self.size.height, pixels };
+        let page = DrawnPage { number: ONLY_PAGE, part: 0, width: self.size.width, height: self.size.height, pixels };
         Ok(turned(page, reflections))
     }
 }

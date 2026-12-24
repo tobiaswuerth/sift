@@ -12,7 +12,7 @@ use crate::sent::{read_source, write_source};
 pub use crate::timing::{MOST_TIMING_SHAPES, Timing, TimingShape};
 use crate::timing::{read_timing, write_timing};
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -79,7 +79,7 @@ pub enum Message {
     Readouts { id: u64, readouts: Vec<Readout> },
     Draw { call: Ticket, name: String, sent: Sent, wanted: PagesWanted },
     Drawn { id: u64, page: DrawnPage },
-    Undrawn { id: u64, number: u32, reason: String },
+    Undrawn { id: u64, number: u32, part: u32, reason: String },
     Page(PageMessage),
     Bye,
 }
@@ -173,10 +173,11 @@ fn write_converting(writer: &mut Writer, message: &Message) {
         writer.byte(KIND_DRAWN);
         writer.number(*id);
         write_page(writer, page);
-    } else if let Message::Undrawn { id, number, reason } = message {
+    } else if let Message::Undrawn { id, number, part, reason } = message {
         writer.byte(KIND_UNDRAWN);
         writer.number(*id);
         writer.number(u64::from(*number));
+        writer.number(u64::from(*part));
         writer.text(reason);
     }
 }
@@ -269,7 +270,12 @@ fn read_drawing(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
             Ok(Message::Draw { call, name, sent, wanted: read_request(reader)? })
         }
         KIND_DRAWN => Ok(Message::Drawn { id: reader.number()?, page: read_page(reader)? }),
-        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: short(reader)? }),
+        _ => Ok(Message::Undrawn {
+            id: reader.number()?,
+            number: reader.small()?,
+            part: reader.small()?,
+            reason: short(reader)?,
+        }),
     }
 }
 
