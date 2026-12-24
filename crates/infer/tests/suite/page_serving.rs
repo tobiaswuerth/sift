@@ -24,6 +24,7 @@ use crate::turns::Fed;
 const LONGEST: u16 = 1_000;
 const REACHED_WITHIN: Duration = Duration::from_secs(8);
 const UNLOOKED: &str = "a reading worker only looks at pages and takes them back";
+const PAGE_TAKEN_BACK: &str = "the page was taken back before it was read";
 const PLACELESS: &str = "every place of the reading worker is taken: send a page when one before it was answered";
 
 fn reader(count: u32) -> Model {
@@ -131,7 +132,7 @@ fn a_reading_worker_says_its_places_and_reads_every_page_it_is_shown() -> Tested
 }
 
 #[test]
-fn a_page_taken_back_under_way_is_not_answered_and_its_place_is_freed() -> Tested {
+fn a_page_taken_back_under_way_is_answered_as_refused_once_and_its_place_is_freed() -> Tested {
     let (pause, decoder) = paused(1, 1);
     let mut reading = reading(decoder, 1, Arc::new(Still::default()))?;
     reading.say(&look(7, 50)?)?;
@@ -140,7 +141,8 @@ fn a_page_taken_back_under_way_is_not_answered_and_its_place_is_freed() -> Teste
     pause.released.release();
     let served = reading.ended()?;
     let ended = served.ended.map_err(|error| error.to_string());
-    assert_eq!((told(&served.written)?, ended), (vec![Message::Ready(reader(1))], Ok(())));
+    let recalled = Message::Refused { id: 7, reason: PAGE_TAKEN_BACK.to_owned() };
+    assert_eq!((told(&served.written)?, ended), (vec![Message::Ready(reader(1)), recalled], Ok(())));
     assert_eq!(served.decoder.freed, [0]);
     Ok(())
 }
@@ -277,7 +279,8 @@ fn what_is_no_page_to_look_at_is_answered_as_failed_and_the_worker_reads_on() ->
     let described = reader(1);
     let answer =
         Message::Page(PageMessage::Seen { id: 3, seen: PageText { text: String::new(), end: PageEnd::Whole } });
-    let said = [hello(), Message::Encode { call: call(9), rows: vec![vec![1]] }, answer, look(1, 2)?];
+    let unheld = Message::Page(PageMessage::TakeBack { id: 99 });
+    let said = [hello(), Message::Encode { call: call(9), rows: vec![vec![1]] }, answer, unheld, look(1, 2)?];
     let Shown { answers, ended, .. } = shown(Scripted::of(1), &described, &said)?;
     let unlooked = Message::Failed { id: 0, reason: UNLOOKED.to_owned() };
     assert_eq!(answers, [Message::Ready(described), unlooked.clone(), unlooked, seen(1, 2)]);

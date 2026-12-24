@@ -59,14 +59,18 @@ impl PageLoop {
         room
     }
 
-    pub fn take_back(&mut self, id: u64, decoder: &mut dyn PagePlaces) {
+    pub fn take_back(&mut self, id: u64, decoder: &mut dyn PagePlaces) -> bool {
+        let waited = self.waiting.len();
         self.waiting.retain(|waiting| waiting.id != id);
-        for (place, held) in self.places.iter_mut().enumerate() {
-            if held.as_ref().is_some_and(|page| page.id == id) {
-                *held = None;
+        let mut held = self.waiting.len() < waited;
+        for (place, at_work) in self.places.iter_mut().enumerate() {
+            if at_work.as_ref().is_some_and(|page| page.id == id) {
+                *at_work = None;
                 decoder.free(place);
+                held = true;
             }
         }
+        held
     }
 
     #[must_use]
