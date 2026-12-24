@@ -65,6 +65,8 @@ struct Outward {
     renewal: Option<Renewal>,
 }
 
+const REOPENED: &str = "until that is mended no engine starts; `sift door --off` closes the network door";
+
 fn network_door(home: &Home, config: &Config) -> Result<Option<NetworkDoor>, Fault> {
     let Some(address) = &config.listen else { return Ok(None) };
     let dialer = Dialer::timed(Arc::clone(&home.clock));
@@ -145,7 +147,8 @@ fn hosted(engine: &Arc<Engine>, given: Given, network: Option<NetworkDoor>) -> R
     let local = Reception { handler: Arc::clone(&handler), guard, presented: None, mark };
     listening.serve(given.opening, local).map_err(Fault::failed)?;
     let named = Reception { handler, guard: named_guard(engine), presented: None, mark: None };
-    let opened = network.map(|network| networked(&mut listening, named, network)).transpose()?.unwrap_or_default();
+    let opened = network.map(|network| networked(&mut listening, named, network)).transpose();
+    let opened = opened.map_err(|fault| fault.advised(REOPENED))?.unwrap_or_default();
     Ok(Host { home: engine.home().clone(), door, network: opened.place, renewal: opened.renewal, listening })
 }
 
@@ -155,7 +158,7 @@ impl Host {
     }
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
-        let network = network_door(engine.home(), &engine.config())?;
+        let network = network_door(engine.home(), &engine.config()).map_err(|fault| fault.advised(REOPENED))?;
         let host = hosted(engine, given, network)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)

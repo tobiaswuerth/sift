@@ -3,7 +3,7 @@ use std::io::PipeWriter;
 
 use serde_json::json;
 
-use crate::rig::{Sandbox, Tested, at, command, hits, json, refused, sandbox, sift, text};
+use crate::rig::{Sandbox, Tested, at, command, hits, json, led, refused, sandbox, sift, text};
 
 fn assert_refused_and_nothing_changed(kit: &Sandbox, arguments: &[&str]) -> Tested {
     let before = fs::read_to_string(kit.home.join("sift.toml")).ok();
@@ -70,6 +70,7 @@ fn an_address_is_a_host_and_a_port_and_nothing_around_them() -> Tested {
         let name = if address.starts_with('[') { "numbered" } else { "named" };
         let added = json(&sift(&kit.home, &["add", name, "--remote", address, "--token", "t"])?)?;
         assert_eq!(at(&added, "/source"), json!(format!("{name} at {address}")));
+        assert_eq!(at(&added, "/next"), json!(format!("{} collections", led(&kit.home))));
     }
     Ok(())
 }

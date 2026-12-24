@@ -161,7 +161,7 @@ fn a_runtime_that_the_settings_name_is_used_and_none_is_brought() -> Tested {
 #[test]
 fn a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_folder_no_engine_holds() -> Tested {
     let mut scene = with(SMALL)?;
-    let older = scene.counter.home.folder.join(RUNTIMES).join("rtx-older");
+    let older = scene.counter.home.folder.join(RUNTIMES).join(format!("rtx-{}", "1".repeat(64)));
     fs::create_dir_all(&older)?;
     fs::write(scene.counter.home.folder.join("sift.toml"), "")?;
     let held = Lock::hold(&scene.counter.home.folder)?;
@@ -212,7 +212,10 @@ fn a_model_that_runs_on_a_slower_route_than_the_one_set_is_told_with_the_reason_
     assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": ["rtx"], "next": null}));
     let advice = "  tiny-offered runs on the processor: set to rtx, runs on cpu: the library is damaged\n\n\
                   5 of 5  sift is not whole yet\n  It is set to rtx and runs on cpu, as the line above says why. Mend \
-                  that and run `sift setup` again, or stay with what runs: `sift setup --device cpu`\n";
+                  that and run `sift setup --verify` again, or stay with what runs: `sift setup --device cpu`\n";
     assert!(seen.said.ends_with(advice), "{}", seen.said);
+    let verified = scene.run(&verifying(on(Hardware::Gpu)), Some("\n"));
+    let verifying = "run `sift setup --verify` again, or stay with what runs: `sift setup --device cpu --verify`\n";
+    assert!(verified.said.ends_with(verifying), "{}", verified.said);
     Ok(())
 }

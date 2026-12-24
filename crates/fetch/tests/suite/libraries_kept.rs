@@ -32,6 +32,11 @@ impl Transport for Line {
     }
 }
 
+const RTX_OLD: &str = "rtx-1111111111111111111111111111111111111111111111111111111111111111";
+const RTX_NEW: &str = "rtx-0000000000000000000000000000000000000000000000000000000000000000";
+const TENSORRT_OLD: &str = "tensorrt-1111111111111111111111111111111111111111111111111111111111111111";
+const TENSORRT_NEW: &str = "tensorrt-0000000000000000000000000000000000000000000000000000000000000000";
+
 fn through<T>(supplied: &Supplied, act: impl FnOnce(&Bringing<'_>) -> T) -> T {
     let dial =
         || -> Result<Box<dyn Transport>, Unfetched> { Ok(Box::new(Line { house: Arc::clone(&supplied.house) })) };
@@ -84,20 +89,20 @@ fn a_sweep_erases_the_folders_no_route_uses_and_leaves_one_that_another_setup_is
     let supplied = supplied()?;
     let shelf = supplied.runtimes();
     let staging = shelf.join(STAGING);
-    for name in ["rtx-new", "rtx-old", "tensorrt-new"] {
+    for name in [RTX_NEW, RTX_OLD, TENSORRT_NEW] {
         lay(&shelf, name)?;
         lay(&staging, name)?;
     }
-    let held = Lock::file(&staging.join("rtx-old.lock"))?;
-    let kept = ["rtx-new", "tensorrt-new"].map(str::to_owned);
+    let held = Lock::file(&staging.join(format!("{RTX_OLD}.lock")))?;
+    let kept = [RTX_NEW, TENSORRT_NEW].map(str::to_owned);
     sweep(&supplied.files, &shelf, &kept)?;
     let text = |name: &str| format!("{name}/licences/a.txt");
-    assert_eq!(supplied.placed()?, [text("rtx-new"), text("tensorrt-new")]);
-    let fetching = [text("rtx-new"), "rtx-old.lock".to_owned(), text("rtx-old"), text("tensorrt-new")];
+    assert_eq!(supplied.placed()?, [text(RTX_NEW), text(TENSORRT_NEW)]);
+    let fetching = [text(RTX_NEW), format!("{RTX_OLD}.lock"), text(RTX_OLD), text(TENSORRT_NEW)];
     assert_eq!(listed_under(&staging)?, fetching);
     drop(held);
     sweep(&supplied.files, &shelf, &kept)?;
-    assert_eq!(listed_under(&staging)?, [text("rtx-new"), "rtx-old.lock".to_owned(), text("tensorrt-new")]);
+    assert_eq!(listed_under(&staging)?, [text(RTX_NEW), format!("{RTX_OLD}.lock"), text(TENSORRT_NEW)]);
     Ok(())
 }
 
@@ -105,18 +110,19 @@ fn a_sweep_erases_the_folders_no_route_uses_and_leaves_one_that_another_setup_is
 fn a_sweep_leaves_a_file_that_is_not_its_own_and_goes_on_past_what_it_cannot_erase() -> Tried<()> {
     let supplied = supplied()?;
     let shelf = supplied.runtimes();
-    for name in ["rtx-old", "tensorrt-old", "tensorrt-new"] {
+    for name in [RTX_OLD, TENSORRT_OLD, TENSORRT_NEW] {
         lay(&shelf, name)?;
     }
     fs::write(shelf.join("desktop.ini"), "a note of the system")?;
-    let shut = shelf.join("rtx-old");
+    lay(&shelf, "cpu-backup")?;
+    let shut = shelf.join(RTX_OLD);
     let barred = Barred { inner: &supplied.files, shut: shut.clone(), free: 0 };
-    let kept = ["tensorrt-new".to_owned()];
+    let kept = [TENSORRT_NEW.to_owned()];
     assert_eq!(sweep(&barred, &shelf, &kept), Err(Unfetched::Stored(Failure::Denied(shut))));
     let text = |name: &str| format!("{name}/licences/a.txt");
-    assert_eq!(supplied.placed()?, ["desktop.ini".to_owned(), text("rtx-old"), text("tensorrt-new")]);
+    assert_eq!(supplied.placed()?, [text("cpu-backup"), "desktop.ini".to_owned(), text(RTX_OLD), text(TENSORRT_NEW)]);
     sweep(&supplied.files, &shelf, &kept)?;
-    assert_eq!(supplied.placed()?, ["desktop.ini".to_owned(), text("tensorrt-new")]);
+    assert_eq!(supplied.placed()?, [text("cpu-backup"), "desktop.ini".to_owned(), text(TENSORRT_NEW)]);
     Ok(())
 }
 
@@ -136,11 +142,11 @@ fn a_folder_that_cannot_be_looked_at_is_told_and_not_taken_for_a_missing_one() -
 fn a_sweep_that_cannot_lock_an_arriving_folder_says_so_and_leaves_it() -> Tried<()> {
     let supplied = supplied()?;
     let staging = supplied.runtimes().join(STAGING);
-    lay(&staging, "rtx-old")?;
-    fs::create_dir(staging.join("rtx-old.lock"))?;
+    lay(&staging, RTX_OLD)?;
+    fs::create_dir(staging.join(format!("{RTX_OLD}.lock")))?;
     let refused = sweep(&supplied.files, &supplied.runtimes(), &[]);
     assert!(matches!(refused, Err(Unfetched::Stored(_))), "{refused:?}");
-    assert_eq!(listed_under(&staging)?, ["rtx-old/licences/a.txt"]);
+    assert_eq!(listed_under(&staging)?, [format!("{RTX_OLD}/licences/a.txt")]);
     Ok(())
 }
 

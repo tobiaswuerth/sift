@@ -16,6 +16,7 @@ use sift_model::package::Trust;
 use crate::arguments::{Hardware, SetupArguments};
 pub use crate::home::Abode;
 use crate::named::Packages;
+use crate::setup::conclusion::Conclusion;
 pub use crate::setup::console::Console;
 pub use crate::setup::directions::GpuProbe;
 pub use crate::setup::dwelling::{Dwelling, Housing};
@@ -63,5 +64,6 @@ pub fn setup(around: &mut Surroundings<'_>, flags: &SetupArguments) -> Result<bo
         Err(short) if gait.checking() => around.console.say(&format!("Setup would stop here: {short}"))?,
         fitting => fitting?,
     }
-    Walk::begin(around, &findings, gait).walk(agenda)
+    let conclusion = Conclusion { caution: flags.caution, ..Conclusion::default() };
+    Walk::begin(around, &findings, gait, conclusion).walk(agenda)
 }

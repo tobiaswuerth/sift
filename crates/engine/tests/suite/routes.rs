@@ -116,6 +116,20 @@ fn a_model_that_runs_on_the_route_it_is_set_to_has_nothing_to_tell() -> Tested {
 }
 
 #[test]
+fn a_runtime_that_the_settings_name_runs_a_model_in_place_of_the_one_that_setup_brought() -> Tested {
+    let rig = set(ModelRoute::Cpu)?;
+    let name = folders(ModelRoute::Cpu).into_iter().next().ok_or("a folder for the runtime")?;
+    let brought = rig.home.folder.join(RUNTIMES).join(name);
+    fs::create_dir_all(&brought)?;
+    let library = sift_testkit::runtime::library().ok_or("a runtime")?;
+    fs::write(brought.join(library.file_name().ok_or("a name")?), b"no library")?;
+    let engine = started(&rig)?;
+    assert_eq!(loaded(&engine)?, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
 fn the_runtime_that_setup_brought_runs_a_model_where_the_settings_name_none() -> Tested {
     let rig = set(ModelRoute::Cpu)?;
     rig.configure(|config| config.runtime = None)?;

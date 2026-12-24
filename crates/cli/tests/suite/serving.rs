@@ -95,6 +95,10 @@ fn a_door_keeps_its_listen_address_on_a_second_call_and_closes_with_off() -> Tes
 fn a_door_that_is_closed_while_its_engine_runs_stays_open_until_the_engine_ends_and_the_command_says_so() -> Tested {
     let Served { serving, token, kit } = served()?;
     let asked = || request(&serving.network, "/v1/collections", Some(&token), "{}").map(|answer| answer.status);
+    let moved = json(&sift(&kit.home, &["door", ANY_PORT])?)?;
+    let sift_call = led(&kit.home);
+    let way = format!("run `{sift_call} stop`, then `{sift_call} serve` to open it");
+    assert_eq!(at(&moved, "/next"), json!(way));
     let off = json(&sift(&kit.home, &["door", "--off"])?)?;
     let said = format!("run `{} stop`: the running engine keeps its door open until it ends", led(&kit.home));
     assert_eq!((at(&off, "/listen"), at(&off, "/next")), (json!(null), json!(said)));

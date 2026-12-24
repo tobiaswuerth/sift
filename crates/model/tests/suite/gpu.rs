@@ -73,6 +73,10 @@ fn a_route_that_waits_for_a_release_says_so_whatever_the_gpu() {
     let ready = LIBRARIES.first().map(|tensorrt| Libraries { waits: None, ..*tensorrt });
     let fit = |gpu: &Gpu| ready.map(|libraries| libraries.fit(gpu));
     assert_eq!(fit(&gpu("Harbour", "580", 24_564, "sm75")), Some(Ok(())));
+    let behind = Misfit::Driver { has: "579.99".to_owned(), needs: "580" };
+    assert_eq!(fit(&gpu("Harbour", "579.99", 24_564, "sm75")), Some(Err(behind)));
+    let exact = Gpu { memory: 15_400_000_000, ..gpu("Harbour", "580", 1, "sm86") };
+    assert_eq!(fit(&exact), Some(Ok(())));
     let hosted = Gpu { hosted: true, ..gpu("Harbour", "580", 24_564, "sm120") };
     assert_eq!(fit(&hosted), Some(Ok(())));
     let tight = gpu("Harbour", "580", 8_192, "sm89");

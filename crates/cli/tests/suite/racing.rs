@@ -9,10 +9,12 @@ use sift_cli::arguments::Adding;
 use sift_cli::settle::{add, remove};
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
+use sift_engine::access::{Grant, Rights};
 use sift_engine::changes::change;
 use sift_engine::config::{Config, Origin};
 use sift_engine::fault::Fault;
-use sift_engine::home::{Home, stored_source};
+use sift_engine::home::{CONFIG, Home, stored_source};
+use sift_engine::tokens;
 use sift_store::disk::Disk;
 use sift_store::lock::Lock;
 use sift_testkit::clock::{Still, Together, until};
@@ -161,6 +163,27 @@ fn the_settings_stay_free_while_a_new_collection_waits_for_an_ending_engine_to_l
                 first, or pick another name";
     assert_eq!((refused, locked(&looking.seen).clone()), (Err(Fault::Refused(said.to_owned())), Some(Ok(()))));
     assert!(shared.stored("theirs")?);
+    Ok(())
+}
+
+#[test]
+fn a_removal_that_broke_off_after_the_settings_is_finished_by_the_next_and_the_one_after_finds_nothing() -> Tested {
+    let shared = shared()?;
+    shared.store("theirs")?;
+    let unknown = Err(Fault::Refused("there is no collection `notes`".to_owned()));
+    assert_eq!(remove(&shared.home, "notes", "not yet"), unknown, "the settings are lost");
+    assert!(shared.home.store("notes").try_exists()? && shared.home.get(CONFIG)?.is_none());
+    shared.home.put(CONFIG, b"")?;
+    assert_eq!(remove(&shared.home, "notes", "not yet"), unknown, "the settings are empty");
+    shared.add("ours")?;
+    let grant = Grant::new(vec!["notes".to_owned()], Rights::default())?;
+    tokens::add(&shared.home, "agent", grant)?;
+    shared.home.write(&Config::default())?;
+    let told: Value = serde_json::from_str(&remove(&shared.home, "notes", "not yet")?)?;
+    assert_eq!(told, json!({"removed": "notes", "store_erased": "now"}));
+    assert!(!shared.home.store("notes").try_exists()?);
+    assert_eq!(tokens::listed(&shared.home)?.len(), 0);
+    assert_eq!(remove(&shared.home, "notes", "not yet"), unknown);
     Ok(())
 }
 

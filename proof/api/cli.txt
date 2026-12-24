@@ -25,6 +25,7 @@ crate::graphics::Prober struct
 crate::graphics::Prober.hosted field bool
 crate::graphics::Prober.program field PathBuf
 crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
+crate::graphics::probers fn probers () -> Vec < Prober >
 crate::home::Abode enum {Named (PathBuf), Usual { usual : PathBuf , noted : Result < Option < PathBuf > , Fault > }}
 crate::models mod
 crate::models::Chosen struct
@@ -59,6 +60,7 @@ crate::run mod
 crate::run::run fn run (arguments : Arguments) -> bool
 crate::settle mod
 crate::settle::add fn add (home : & Home , adding : Adding , next : & str) -> Result < String , Fault >
+crate::settle::ended fn ended (engine : & Engine , idle : Option < Duration > , doors : Doors) -> bool
 crate::settle::remove fn remove (home : & Home , name : & str , kept : & str) -> Result < String , Fault >
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::setup mod

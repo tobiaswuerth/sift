@@ -27,7 +27,7 @@ fn named(name: &str, body: Body) -> Readout {
     Readout { name: name.to_owned(), fields: Vec::new(), body, to_read: Vec::new(), source: None }
 }
 
-fn every_body() -> Vec<Readout> {
+pub(crate) fn every_body() -> Vec<Readout> {
     vec![
         Readout {
             name: "gr\u{fc}\u{df}e/\u{4e2d}\u{6587} \u{1f600}.md".to_owned(),
@@ -125,14 +125,20 @@ fn of_and_whole_make_unnamed_readouts_of_blocks() {
 
 #[test]
 fn an_unknown_body_tag_is_refused() {
-    for tag in [3_u8, 4, 100, 255] {
+    let tagged = |tag: u8| {
         let mut writer = Writer::default();
         writer.number(1);
         writer.text("name");
         writer.number(0);
         writer.byte(tag);
         writer.number(0);
-        assert_eq!(read(&writer.finish()), Err(Damaged), "tag {tag}");
+        writer.byte(0);
+        writer.number(0);
+        read(&writer.finish())
+    };
+    assert_eq!(tagged(3), Ok(vec![named("name", Body::Unread(String::new()))]));
+    for tag in [4_u8, 100, 255] {
+        assert_eq!(tagged(tag), Err(Damaged), "tag {tag}");
     }
 }
 
@@ -150,19 +156,18 @@ fn an_unknown_source_tag_and_a_source_cut_short_are_refused() {
 }
 
 #[test]
-fn a_readout_count_beyond_the_bound_is_refused() {
-    let mut writer = Writer::default();
-    writer.number(MOST_READOUTS + 1);
-    assert_eq!(read(&writer.finish()), Err(Damaged));
+fn a_readout_count_beyond_the_bound_is_refused_and_one_of_the_bound_is_read() -> Tested {
+    let empty = |count: u64| usize::try_from(count).map(|count| vec![named("", Body::Raw(Vec::new())); count]);
+    assert_eq!(read(&written(&empty(MOST_READOUTS)?)), Ok(empty(MOST_READOUTS)?));
+    assert_eq!(read(&written(&empty(MOST_READOUTS + 1)?)), Err(Damaged));
+    Ok(())
 }
 
 #[test]
-fn a_field_count_beyond_the_bound_is_refused() {
-    let mut writer = Writer::default();
-    writer.number(1);
-    writer.text("name");
-    writer.number(MOST_READ_FIELDS + 1);
-    assert_eq!(read(&writer.finish()), Err(Damaged));
+fn a_field_count_beyond_the_bound_is_refused_and_one_of_the_bound_is_read() {
+    let fielded = |count: u64| blocks_of(with_fields(count, "n", "v"));
+    assert_eq!(read(&written(&fielded(MOST_READ_FIELDS))), Ok(fielded(MOST_READ_FIELDS)));
+    assert_eq!(read(&written(&fielded(MOST_READ_FIELDS + 1))), Err(Damaged));
 }
 
 #[test]
@@ -239,6 +244,8 @@ fn sound_accepts_exactly_the_name_lengths_and_refuses_one_more() -> Tested {
     assert!(!sound(&blocks_of(with_fields(1, &long(most + 1), "v"))));
     assert!(sound(&blocks_of(with_fields(1, "n", &long(most)))));
     assert!(!sound(&blocks_of(with_fields(1, "n", &long(most + 1)))));
+    let mixed = vec![field("n", "v"), field("n", &long(most + 1))];
+    assert!(!sound(&blocks_of(Readout { fields: mixed, ..Readout::of(Vec::new()) })));
     Ok(())
 }
 
@@ -268,6 +275,7 @@ fn sound_refuses_blocks_that_do_not_fit() -> Tested {
     let long = "x".repeat(usize::try_from(MOST_BLOCK_BYTES)? + 1);
     assert!(!sound(&Readout::whole(vec![piece(&long)])));
     assert!(sound(&Readout::whole(vec![piece("short")])));
+    assert!(!sound(&Readout::whole(vec![piece("short"), piece(&long)])));
     assert!(!sound(&[Readout::of(vec![piece("a")]), Readout::of(vec![piece(&long)])]));
     Ok(())
 }

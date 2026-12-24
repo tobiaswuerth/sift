@@ -46,11 +46,12 @@ fn a_block_count_beyond_the_bound_is_refused() {
 
 #[test]
 fn a_block_length_beyond_the_bound_is_refused() {
-    let mut writer = readouts_up_to_blocks();
-    writer.number(1);
-    writer.byte(Kind::Paragraph.tag());
-    writer.number(MOST_BLOCK_BYTES + 1);
-    assert_eq!(Message::decode(&writer.finish()), Err(Damaged));
+    let of = |length: u64| {
+        let text = "x".repeat(usize::try_from(length).unwrap_or(0));
+        Message::Readouts { id: 1, readouts: Readout::whole(vec![piece(text, None)]) }
+    };
+    assert_eq!(Message::decode(&of(MOST_BLOCK_BYTES).encode()), Ok(of(MOST_BLOCK_BYTES)));
+    assert_eq!(Message::decode(&of(MOST_BLOCK_BYTES + 1).encode()), Err(Damaged));
 }
 
 #[test]
@@ -66,6 +67,10 @@ fn an_unknown_block_kind_is_refused() {
     writer.number(1);
     writer.byte(250);
     writer.text("text");
+    writer.byte(0);
+    writer.byte(0);
+    writer.byte(0);
+    writer.number(0);
     assert_eq!(Message::decode(&writer.finish()), Err(Damaged));
 }
 

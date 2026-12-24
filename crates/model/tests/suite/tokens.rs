@@ -90,3 +90,20 @@ fn a_pair_of_texts_is_its_two_texts_between_start_and_end_tokens() -> Tested {
     assert_eq!(tokens.pair("amber", "dune estuary")?, expected);
     Ok(())
 }
+
+#[test]
+fn a_tokenizer_that_keeps_the_end_of_a_long_text_is_unfit_and_one_that_keeps_the_beginning_is_not() -> Tested {
+    let mut held: serde_json::Value = serde_json::from_str(&tokenizer())?;
+    let mut cut = |side: &str| -> Result<Option<String>, serde_json::Error> {
+        let limit = serde_json::json!({"direction": side, "max_length": 9, "strategy": "LongestFirst", "stride": 0});
+        if let Some(parts) = held.as_object_mut() {
+            parts.insert("truncation".to_owned(), limit);
+        }
+        Ok(Tokens::load(&serde_json::to_vec(&held)?, 512).err().map(|unfit| unfit.to_string()))
+    };
+    assert_eq!(cut("Right")?, None);
+    let said = "the model's tokenizer.json cannot be used: it keeps the end of a text that is too long, where sift keeps \
+                the beginning: use another model";
+    assert_eq!(cut("Left")?.as_deref(), Some(said));
+    Ok(())
+}

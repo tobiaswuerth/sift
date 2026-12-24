@@ -1,19 +1,19 @@
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sift_core::num::{far, thin, wide};
 use sift_core::time::Deadline;
-use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::formula::{MOST_TOKENS, RANKING_TOKENS};
-use crate::reading::within;
+use crate::source::{MOST_SETTINGS, ModelFolder};
 use crate::tokens::MOST_TOKENIZER;
 use crate::unfit::{Unfit, piece};
 use crate::wrapping::{
-    EMBEDDED_WIDTH, MODULES_FILE, OLDER_WIDTH, OTHER_PASSAGE, PASSAGE_PROMPT, POOLING_FILE, PROMPT_POOLED,
-    PROMPTS_FILE, Prompts, QUERY_PROMPT, agreed_passage, agreed_width, held_prompt, no_width, pooled_by_mean,
-    prompts_not_averaged, prompts_of_a_ranker, require_no_prompts, require_step, setting,
+    CUT_SIDE, DEFAULT_PROMPT, EMBEDDED_WIDTH, MODULES_FILE, OLDER_WIDTH, OTHER_PASSAGE, PASSAGE_PROMPT, POOLING_FILE,
+    PROMPT_POOLED, PROMPTS_FILE, Prompting, Prompts, QUERY_PROMPT, SIMILARITY, TOKENS_FILE, agreed_passage,
+    agreed_width, held_prompt, no_width, pooled_by_mean, prompts_not_averaged, prompts_of_a_ranker, require_cosine,
+    require_no_prompts, require_right_side, require_sides, require_step, setting,
 };
 
 const MOST_MODEL_LAYERS: u64 = 1024;
@@ -30,7 +30,6 @@ const ACTIVATION: &str = "gelu";
 const DECODER_ACTIVATION: &str = "silu";
 const CONFIG_FILE: &str = "config.json";
 const TOKENIZER_FILE: &str = "tokenizer.json";
-const MOST_SETTINGS: u64 = 1 << 20;
 const FULL_ATTENTION: &str = "full_attention";
 const SLIDING_ATTENTION: &str = "sliding_attention";
 
@@ -75,16 +74,18 @@ impl Published {
     pub fn open(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Self, Unfit> {
         let source = ModelFolder { files, folder, deadline };
         let config = source.read(CONFIG_FILE, MOST_SETTINGS)?;
-        let pooling = source.optional(POOLING_FILE)?;
-        let prompts = source.optional(PROMPTS_FILE)?;
-        let modules = source.optional(MODULES_FILE)?;
+        let (pooling, wrapped) = (settings(&source, POOLING_FILE)?, settings(&source, PROMPTS_FILE)?);
+        let (modules, tokens) = (settings(&source, MODULES_FILE)?, settings(&source, TOKENS_FILE)?);
         let tokenizer = source.read(TOKENIZER_FILE, MOST_TOKENIZER)?;
         let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
         let shape = shape(&parsed)?;
-        let pooling = extra(&pooling, POOLING_FILE)?;
-        let prompts = extra(&prompts, PROMPTS_FILE)?;
-        require_steps(&extra(&modules, MODULES_FILE)?)?;
-        let recipe = recipe(&parsed, &shape, &pooling, &prompted(&prompts)?)?;
+        let steps = steps(&modules);
+        steps.iter().try_for_each(|step| require_step(step))?;
+        if !ranked(&parsed) {
+            require_cosine(word(&wrapped, SIMILARITY), &steps)?;
+        }
+        require_right_side(word(&tokens, CUT_SIDE))?;
+        let recipe = recipe(&parsed, &shape, &pooling, &prompted(&wrapped)?)?;
         Ok(Self { folder: folder.to_owned(), shape, recipe, tokenizer })
     }
 
@@ -94,32 +95,9 @@ impl Published {
     }
 }
 
-struct ModelFolder<'a> {
-    files: &'a dyn Files,
-    folder: &'a Path,
-    deadline: Deadline,
-}
-
-impl ModelFolder<'_> {
-    fn read(&self, name: &'static str, most: u64) -> Result<Vec<u8>, Unfit> {
-        let held = within(self.files, &self.folder.join(name), most, self.deadline)?;
-        held.ok_or_else(|| Unfit::Setting { name, what: format!("is larger than {} MiB", most >> 20) })
-    }
-
-    fn optional(&self, name: &'static str) -> Result<Vec<u8>, Unfit> {
-        match self.read(name, MOST_SETTINGS) {
-            Err(Unfit::Unreadable(Failure::Missing(_))) => Ok(Vec::new()),
-            other => other,
-        }
-    }
-}
-
-fn extra(bytes: &[u8], name: &'static str) -> Result<Value, Unfit> {
-    if bytes.is_empty() {
-        Ok(Value::Null)
-    } else {
-        json(bytes).map_err(|error| Unfit::Extra { name, reason: error.to_string() })
-    }
+fn settings(source: &ModelFolder<'_>, name: &'static str) -> Result<Value, Unfit> {
+    let read = |held: Vec<u8>| json(&held).map_err(|error| Unfit::Extra { name, reason: error.to_string() });
+    source.optional(name)?.map_or(Ok(Value::Null), read)
 }
 
 fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
@@ -348,18 +326,27 @@ fn ways_stated(stated: &Value) -> Vec<&str> {
 }
 
 fn prompted(held: &Value) -> Result<Prompts, Unfit> {
-    let Some(named) = stated(held, "prompts") else { return Ok(Prompts::default()) };
-    if !named.is_object() {
-        return Err(setting(PROMPTS_FILE, "has `prompts` that are not named one by one"));
-    }
+    let none = Map::new();
+    let unnamed = || setting(PROMPTS_FILE, "has `prompts` that are not named one by one");
+    let named = stated(held, "prompts").map_or(Ok(&none), |named| named.as_object().ok_or_else(unnamed))?;
+    let worded = named.iter().filter(|(_, text)| text.as_str().is_some_and(|text| !text.is_empty()));
+    require_sides(&Prompting {
+        stated: named.keys().map(String::as_str).collect(),
+        worded: worded.map(|(name, _)| name.as_str()).collect(),
+        chosen: word(held, DEFAULT_PROMPT),
+    })?;
     let prompt = |key: &str| named.get(key).map(|found| held_prompt(key, found.as_str())).transpose();
     let passage = agreed_passage(prompt(PASSAGE_PROMPT)?, prompt(OTHER_PASSAGE)?)?;
     Ok(Prompts { query: prompt(QUERY_PROMPT)?.unwrap_or_default(), passage })
 }
 
-fn require_steps(modules: &Value) -> Result<(), Unfit> {
-    let mut named = modules.as_array().into_iter().flatten().map(|module| module.get("type").and_then(Value::as_str));
-    named.try_for_each(|step| require_step(step.unwrap_or_default()))
+fn word<'a>(held: &'a Value, key: &str) -> Option<&'a str> {
+    stated(held, key).map(|found| found.as_str().unwrap_or_default())
+}
+
+fn steps(modules: &Value) -> Vec<&str> {
+    let named = modules.as_array().into_iter().flatten().map(|module| module.get("type").and_then(Value::as_str));
+    named.map(Option::unwrap_or_default).collect()
 }
 
 fn stated_width(pooling: &Value, key: &str) -> Result<Option<u64>, Unfit> {

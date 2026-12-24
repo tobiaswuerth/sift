@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use sift_core::hash::ContentHash;
-use sift_model::libraries::{Libraries, Library, ModelRoute, Packing, System, Wheel, folder};
+use sift_model::libraries::{Libraries, Library, ModelRoute, Needed, Packing, System, Wheel, folder};
 use sift_model::provided::PROVIDED;
 use sift_model::supplied::{LIBRARIES, folders, supplied};
 
@@ -187,4 +187,27 @@ fn the_documentation_lists_every_package_that_setup_fetches_with_its_version_and
     assert_eq!(licensed, vec![true; PROVIDED.len()]);
     assert_eq!(unlisted(&page, &["| `no-such-package` | 1.0 |".to_owned()]).len(), 1);
     Ok(())
+}
+
+#[test]
+fn a_library_that_is_needed_comes_with_its_archives_address_and_whole_length() {
+    let wanted = [ENGINE, BUILDER_89].map(|library| Needed { address: WHEEL.address, whole: 50, library });
+    assert_eq!(MADE.needed("sm89"), wanted);
+}
+
+#[test]
+fn a_folder_of_libraries_is_named_anew_where_an_address_a_name_a_length_or_a_digest_differs() {
+    const OTHER: &str = "1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let needed = |address, library| [Needed { address, whole: 50, library }];
+    let one = folder(ModelRoute::Rtx, &needed(WHEEL.address, ENGINE));
+    let others = [
+        needed("https://example.org/newer.whl", ENGINE),
+        needed(WHEEL.address, Library { name: "motor.bin", ..ENGINE }),
+        needed(WHEEL.address, Library { length: 91, ..ENGINE }),
+        needed(WHEEL.address, Library { digest: OTHER, ..ENGINE }),
+    ];
+    for other in others {
+        assert_ne!(folder(ModelRoute::Rtx, &other), one, "{other:?}");
+    }
+    assert_eq!(folder(ModelRoute::Rtx, &needed(WHEEL.address, ENGINE)), one);
 }

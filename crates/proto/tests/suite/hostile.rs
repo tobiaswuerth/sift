@@ -1,10 +1,12 @@
 use std::io::ErrorKind;
 
 use sift_core::hash::checksum;
-use sift_core::wire::Writer;
+use sift_core::wire::{Damaged, Writer};
 use sift_proto::message::Message;
 use sift_proto::stream::{MOST_MESSAGE, receive, send};
 use sift_testkit::seeded::Seeded;
+
+use crate::frames::every;
 
 const ROUNDS: u64 = 3000;
 const SHORT: u64 = 40;
@@ -132,16 +134,36 @@ fn hostile_frames_are_refused() {
     }
 }
 
+fn chosen(seeded: &mut Seeded, count: usize) -> usize {
+    usize::try_from(seeded.below(u64::try_from(count).unwrap_or(1))).unwrap_or(0)
+}
+
+fn altered(seeded: &mut Seeded, mut body: Vec<u8>) -> Vec<u8> {
+    let place = chosen(seeded, body.len());
+    if let Some(byte) = body.get_mut(place) {
+        *byte ^= 1_u8.checked_shl(u32::try_from(seeded.below(8)).unwrap_or(0)).unwrap_or(0);
+    }
+    body
+}
+
 #[test]
-fn hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably() {
+fn hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably() -> Result<(), Damaged> {
     let mut seeded = Seeded::new(31);
+    let (sent, mut read) = (every()?, 0_u64);
     for round in 0..ROUNDS {
         let tag = u8::try_from(seeded.below(18)).unwrap_or(0);
-        let body = [vec![tag], noise(&mut seeded)].concat();
-        let first = Message::decode(&body);
-        let again = first.clone().and_then(|message| Message::decode(&message.encode()));
-        assert_eq!(again.map(|message| message.encode()), first.map(|message| message.encode()), "round {round}");
+        let noisy = [vec![tag], noise(&mut seeded)].concat();
+        let whole = sent.get(chosen(&mut seeded, sent.len())).map_or_default(|(_, message)| message.encode());
+        let altered = altered(&mut seeded, whole);
+        for body in [noisy, altered] {
+            let first = Message::decode(&body);
+            let again = first.clone().and_then(|message| Message::decode(&message.encode()));
+            assert_eq!(again.map(|message| message.encode()), first.clone().map(|message| message.encode()), "{round}");
+            read += u64::from(first.is_ok());
+        }
     }
+    assert!((ROUNDS / 10..ROUNDS).contains(&read), "{read} were read");
+    Ok(())
 }
 
 fn ready_body(seeded: &mut Seeded, shapes: Option<u64>) -> Vec<u8> {
@@ -149,8 +171,9 @@ fn ready_body(seeded: &mut Seeded, shapes: Option<u64>) -> Vec<u8> {
     writer.byte(2);
     writer.raw(&seeded.bytes(32));
     writer.raw(&seeded.bytes(32));
-    writer.number(seeded.below(u64::from(u32::MAX)));
-    writer.number(seeded.below(u64::from(u32::MAX)));
+    for _ in 0..3 {
+        writer.number(seeded.below(u64::from(u32::MAX)));
+    }
     let work = u8::try_from(seeded.below(3)).unwrap_or(0);
     writer.byte(work);
     if work == 2 {
@@ -174,6 +197,7 @@ fn ready_body(seeded: &mut Seeded, shapes: Option<u64>) -> Vec<u8> {
 #[test]
 fn ready_greetings_with_and_without_a_timing_table_are_read_or_refused() {
     let mut seeded = Seeded::new(19);
+    let mut read = 0_u64;
     for round in 0..ROUNDS {
         let count = seeded.below(5);
         let timed = seeded.below(2) == 1;
@@ -196,7 +220,9 @@ fn ready_greetings_with_and_without_a_timing_table_are_read_or_refused() {
         let first = Message::decode(&body);
         let again = first.clone().ok().and_then(|message| Message::decode(&message.encode()).ok());
         assert_eq!(again, first.as_ref().ok().cloned(), "round {round}");
+        read += u64::from(first.is_ok());
     }
+    assert!((ROUNDS / 10..ROUNDS).contains(&read), "{read} were read");
 }
 
 #[test]

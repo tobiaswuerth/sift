@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_model::libraries::{Library, ModelRoute, Needed, folder};
 use sift_model::package::Trust;
@@ -67,7 +68,8 @@ fn give_up(files: &dyn Files, place: &Path) -> Result<(), Failure> {
 pub fn sweep(files: &dyn Files, shelf: &Path, kept: &[String]) -> Result<(), Unfetched> {
     let stale = |name: &String| !name.contains(NO_FOLDERS_MARK) && !kept.contains(name);
     let staging = shelf.join(STAGING);
-    let shelved = files.list(shelf)?.into_iter().filter(stale).map(|name| files.erase(&shelf.join(name)));
+    let made = |name: &String| name.split_once('-').is_some_and(|(_, hash)| ContentHash::parsed(hash).is_some());
+    let shelved = files.list(shelf)?.into_iter().filter(stale).filter(made).map(|name| files.erase(&shelf.join(name)));
     let staged = files.list(&staging)?.into_iter().filter(stale).map(|name| give_up(files, &staging.join(name)));
     let left: Vec<Failure> = shelved.chain(staged).filter_map(Result::err).collect();
     left.into_iter().next().map_or(Ok(()), |failure| Err(failure.into()))

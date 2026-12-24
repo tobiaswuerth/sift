@@ -18,13 +18,14 @@ pub struct Prober {
 }
 
 #[cfg(windows)]
-pub(crate) fn probers() -> Vec<Prober> {
-    let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+pub fn probers() -> Vec<Prober> {
+    let named = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|system| system.is_absolute());
+    let system = named.unwrap_or_else(|| PathBuf::from("C:\\Windows"));
     vec![Prober { program: system.join("System32").join("nvidia-smi.exe"), hosted: false }]
 }
 
 #[cfg(not(windows))]
-pub(crate) fn probers() -> Vec<Prober> {
+pub fn probers() -> Vec<Prober> {
     let hosted = Prober { program: PathBuf::from("/usr/lib/wsl/lib/nvidia-smi"), hosted: true };
     vec![hosted, Prober { program: PathBuf::from("/usr/bin/nvidia-smi"), hosted: false }]
 }

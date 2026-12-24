@@ -265,6 +265,7 @@ e81caaa2c6f524d4103a5a81d0efc557 src/reader.rs::refused
 085021ac838912ede380bcec2d62ed38 src/reader.rs::seen
 91f1134e1090c241f03e9b000dd106bc src/reader.rs::served
 bc0e116dac69e4ffd792963e98d4d529 src/reader.rs::shown_as
+ef5137f531b99f64890aaf24fdf1ab12 src/reader.rs::sign_idle
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
 7b68a2e288721433056796654f214045 src/reader.rs::whole
 84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive

@@ -1,5 +1,5 @@
 use sift_core::num::at;
-use tokenizers::{Tokenizer, TruncationParams};
+use tokenizers::{Tokenizer, TruncationDirection, TruncationParams};
 
 use crate::unfit::{Unfit, piece};
 
@@ -12,6 +12,11 @@ pub struct Tokens {
 impl Tokens {
     pub fn load(bytes: &[u8], most: u32) -> Result<Self, Unfit> {
         let mut inner = Tokenizer::from_bytes(bytes).map_err(unfit)?;
+        if inner.get_truncation().is_some_and(|cut| cut.direction == TruncationDirection::Left) {
+            return Err(unfit(
+                "it keeps the end of a text that is too long, where sift keeps the beginning: use another model",
+            ));
+        }
         inner.with_padding(None);
         let truncation = TruncationParams { max_length: at(most), ..TruncationParams::default() };
         inner.with_truncation(Some(truncation)).map_err(unfit)?;

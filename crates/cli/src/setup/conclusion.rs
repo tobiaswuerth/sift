@@ -5,6 +5,7 @@ use sift_engine::fault::Fault;
 use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
+use crate::arguments::Caution;
 use crate::named::{Deliveries, Delivery};
 use crate::setup::console::Console;
 use crate::setup::surroundings::Gait;
@@ -60,9 +61,12 @@ pub(crate) struct Conclusion {
     pub(crate) unstarted: Vec<String>,
     pub(crate) slowed: Option<Slowed>,
     pub(crate) routeless: bool,
+    pub(crate) caution: Caution,
     pub(crate) planned: bool,
     pub(crate) onward: Onward,
 }
+
+const VERIFY: &str = " --verify";
 
 impl Conclusion {
     pub(crate) const fn done(&mut self, gait: Gait, state: SetupState) -> SetupState {
@@ -108,23 +112,33 @@ impl Conclusion {
             PLANNED.to_owned()
         } else if let Some(Slowed { set, runs }) = &self.slowed {
             format!(
-                "It is set to {set} and runs on {runs}, as the line above says why. Mend that and run `{invoked} setup` \
-                 again, or stay with what runs: `{invoked} setup --device cpu`"
+                "It is set to {set} and runs on {runs}, as the line above says why. Mend that and run `{}` again, or \
+                 stay with what runs: `{invoked} setup --device cpu{}`",
+                self.again(invoked),
+                if self.caution.verify { VERIFY } else { "" }
             )
         } else if !self.lacking.is_empty() {
             let lacking = self.lacking.join(", ");
             format!(
-                "{lacking} could not be brought, as the lines above say why. What came is kept; `{invoked} setup` goes \
-                 on from there"
+                "{lacking} could not be brought, as the lines above say why. What came is kept; `{}` goes on from there",
+                self.again(invoked)
             )
         } else if self.unstarted.is_empty() {
             UNFIT.to_owned()
         } else {
             format!(
                 "A model it is set to use does not run, as its line above says. Words are found without it; mend that, \
-                 then run `{invoked} setup` again"
+                 then run `{}` again",
+                self.again(invoked)
             )
         }
+    }
+
+    fn again(&self, invoked: &str) -> String {
+        let device = if self.routeless { " --device gpu" } else { "" };
+        let doubtful = self.slowed.is_some() || !self.unstarted.is_empty();
+        let verify = if self.caution.verify || doubtful { VERIFY } else { "" };
+        format!("{invoked} setup{device}{verify}")
     }
 
     fn next(&self, missing: &[String], invoked: &str) -> Option<String> {
@@ -132,8 +146,7 @@ impl Conclusion {
             return None;
         }
         if !self.lacking.is_empty() {
-            let device = if self.routeless { " --device gpu" } else { "" };
-            return Some(format!("{invoked} setup{device}"));
+            return Some(self.again(invoked));
         }
         let call = match self.onward {
             Onward::Nothing => return None,

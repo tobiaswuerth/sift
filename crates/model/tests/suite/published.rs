@@ -166,6 +166,50 @@ fn prompts_come_from_the_sentence_transformers_config() -> Tested {
     Ok(())
 }
 
+#[test]
+fn prompts_that_sift_would_put_before_no_text_refuse_the_model() -> Tested {
+    let unused = |side: &str, name: &str| {
+        format!("gives no words to a prompt {side}, and its prompt `{name}` would stand before no text")
+    };
+    let chosen = |name: &str, side: &str| {
+        let set = format!("sets `default_prompt_name` to `{name}` and gives no words to a prompt {side}");
+        format!("{set}, so that sift would put none where the model does")
+    };
+    let (query, passage) = ("`query`", "`document` or `passage`");
+    let cases = [
+        ("{\"prompts\": {\"search_query\": \"q: \", \"search_document\": \"d: \"}}", unused(query, "search_query")),
+        ("{\"prompts\": {\"query\": \"q: \", \"corpus\": \"c: \"}}", unused(passage, "corpus")),
+        ("{\"prompts\": {\"passage\": \"p: \", \"search_query\": \"q: \"}}", unused(query, "search_query")),
+        ("{\"prompts\": {\"query\": \"\", \"web\": \"w: \"}, \"default_prompt_name\": \"web\"}", chosen("web", query)),
+        ("{\"prompts\": {\"query\": \"q: \"}, \"default_prompt_name\": \"query\"}", chosen("query", passage)),
+        ("{\"prompts\": {\"document\": \"d: \"}, \"default_prompt_name\": \"document\"}", chosen("document", query)),
+        (
+            "{\"prompts\": {\"query\": \"\", \"document\": \"\", \"search_query\": \"q: \", \"search_document\": \"d: \"}}",
+            unused(query, "search_query"),
+        ),
+        (
+            "{\"prompts\": {\"query\": \"\", \"document\": \"\", \"web\": \"w: \"}, \"default_prompt_name\": \"web\"}",
+            chosen("web", query),
+        ),
+        ("{\"default_prompt_name\": \"web\"}", chosen("web", query)),
+        ("{\"default_prompt_name\": 7}", chosen("", query)),
+    ];
+    for (prompts, what) in cases {
+        let refused = with(QWEN, &[("config_sentence_transformers.json", prompts)]).err();
+        assert_eq!(refused, Some(Unfit::Setting { name: "config_sentence_transformers.json", what }), "{prompts}");
+    }
+    for prompts in [
+        "{\"prompts\": {}, \"default_prompt_name\": null}",
+        "{\"prompts\": {\"other\": \"\"}}",
+        "{\"prompts\": {\"query\": \"\"}, \"default_prompt_name\": \"query\"}",
+        "{\"prompts\": {\"query\": \"\", \"document\": \"\"}, \"default_prompt_name\": \"document\"}",
+    ] {
+        let recipe = with(QWEN, &[("config_sentence_transformers.json", prompts)])?.recipe;
+        assert_eq!((recipe.query.as_str(), recipe.passage.as_str()), ("", ""), "{prompts}");
+    }
+    Ok(())
+}
+
 const HOSTILE_ROUNDS: u32 = 400;
 const HOSTILE_SEED: u64 = 0x4d04_0004;
 const HOSTILE_TOKENS: [&str; 8] = ["-1", "18446744073709551615", "1e400", "null", "[]", "\"\\u0000\"", "{}", "0"];

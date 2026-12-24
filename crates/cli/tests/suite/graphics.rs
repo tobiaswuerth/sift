@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use sift_cli::graphics::{Prober, probed};
+use sift_cli::graphics::{Prober, probed, probers};
 use sift_store::clock::SystemClock;
 
 use crate::rig::Tested;
@@ -56,4 +56,17 @@ fn the_first_program_that_lists_a_gpu_is_believed_and_else_the_first_that_is_the
     let nobody = "no NVIDIA GPU answers here: this system has no program to ask for one".to_owned();
     assert_eq!(asked(&[]), Err(nobody));
     Ok(())
+}
+
+#[test]
+fn a_gpu_is_asked_for_by_the_program_in_the_systems_own_folder_and_a_hosted_linux_asks_its_hosts_first() {
+    let asked: Vec<(PathBuf, bool)> = probers().into_iter().map(|prober| (prober.program, prober.hosted)).collect();
+    if cfg!(windows) {
+        let own =
+            |(program, _): &(PathBuf, bool)| program.is_absolute() && program.ends_with("System32/nvidia-smi.exe");
+        assert_eq!(asked.iter().map(|each| (own(each), each.1)).collect::<Vec<_>>(), [(true, false)], "{asked:?}");
+    } else {
+        let hosted = (PathBuf::from("/usr/lib/wsl/lib/nvidia-smi"), true);
+        assert_eq!(asked, [hosted, (PathBuf::from("/usr/bin/nvidia-smi"), false)]);
+    }
 }

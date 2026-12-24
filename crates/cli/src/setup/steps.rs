@@ -58,9 +58,14 @@ fn turn(console: &mut Console<'_>, route: ModelRoute, state: SetupState, why: Op
 }
 
 impl<'a, 'b> Walk<'a, 'b> {
-    pub(crate) fn begin(around: &'a mut Surroundings<'b>, findings: &'a Findings<'a>, gait: Gait) -> Self {
-        let (startable, conclusion) = (Vec::new(), Conclusion::default());
-        Self { around, findings, gait, haul: Deliveries::new(), encoding: false, fresh: false, startable, conclusion }
+    pub(crate) fn begin(
+        around: &'a mut Surroundings<'b>,
+        findings: &'a Findings<'a>,
+        gait: Gait,
+        conclusion: Conclusion,
+    ) -> Self {
+        let (haul, startable) = (Deliveries::new(), Vec::new());
+        Self { around, findings, gait, haul, encoding: false, fresh: false, startable, conclusion }
     }
 
     pub(crate) fn walk(mut self, agenda: Agenda<'a>) -> Result<bool, Fault> {
