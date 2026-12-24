@@ -184,6 +184,7 @@ crate::model::Start type < M > = Arc < dyn Fn () -> Result < Stationed < M > , F
 crate::model::Stationed struct < M : ? Sized >
 crate::model::Stationed.model field Arc < M >
 crate::model::Stationed.note field Option < String >
+crate::model::require_kind fn require_kind (package : & Package , kind : Purpose) -> Result < () , Fault >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
 crate::reply::CertificateState enum {Sound, Early, Ending, Ended, Unfit (String)}

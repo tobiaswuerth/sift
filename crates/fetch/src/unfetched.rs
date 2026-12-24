@@ -29,6 +29,7 @@ pub enum Marred {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unfetched {
     Unfit(Unfit),
+    Unopened { label: String, unfit: Unfit },
     Stored(Failure),
     Unreached(Unreached),
     Refused { file: String, status: u16 },
@@ -128,6 +129,11 @@ impl fmt::Display for Unfetched {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unfit(unfit) => write!(shown, "{unfit}"),
+            Self::Unopened { label, unfit } => write!(
+                shown,
+                "`{label}` arrived as it was published, but this version of sift cannot open it: update sift, which \
+                 goes on from what came (the reason: {unfit})"
+            ),
             Self::Stored(failure) => write!(shown, "{failure}"),
             Self::Unreached(unreached) => name_hurdle(unreached, shown),
             Self::Refused { file, status } => {

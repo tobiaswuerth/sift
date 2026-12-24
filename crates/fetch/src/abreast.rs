@@ -107,15 +107,16 @@ impl<'a> LoadOrder<'a> {
     }
 
     fn placed(&self, stage: &Path, place: &Path) -> Result<PathBuf, Unfetched> {
-        let files = self.fetching.files;
-        if self.whole(stage)? {
-            files.erase(place)?;
-            files.rename(stage, place)?;
-            files.settle(self.fetching.places.shelf)?;
-            return Ok(place.to_owned());
+        let Fetching { files, clock, checking, .. } = self.fetching;
+        let proof = self.load.prove(files, stage, Deadline::within(clock, checking));
+        if matches!(proof, Err(Unfetched::Marred { .. })) {
+            files.erase(stage)?;
         }
-        files.erase(stage)?;
-        Err(Unfetched::Marred { file: self.load.label().to_owned(), how: Marred::Mismatched })
+        proof?;
+        files.erase(place)?;
+        files.rename(stage, place)?;
+        files.settle(self.fetching.places.shelf)?;
+        Ok(place.to_owned())
     }
 }
 

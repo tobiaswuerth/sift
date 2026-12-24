@@ -101,9 +101,10 @@ impl Ends {
             return Err(fault);
         }
         let answering = Arc::clone(&link);
-        let leaving = Arc::clone(&ends.child);
+        let (leaving, distant) = (Arc::clone(&ends.child), ends.remote.clone());
         let answers = move || {
             answering.read(&mut from, &|| parting(&leaving));
+            distant.iter().for_each(TlsLink::cut);
             kill(&leaving);
             await_death(&leaving, CHILD_TRIES);
         };
@@ -135,7 +136,7 @@ impl Drop for Ends {
         if self.link.broken().is_some() {
             return self.cut();
         }
-        if locked(&self.child).is_some() || self.remote.is_none() {
+        if self.remote.is_none() {
             self.link.close();
             self.writer.await_end(LEAVING);
         }

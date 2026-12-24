@@ -11,7 +11,7 @@ use sift_store::files::Files;
 use crate::progress::LoadTally;
 use crate::staged::{PinnedFile, Staging, owed};
 use crate::transport::Transport;
-use crate::unfetched::Unfetched;
+use crate::unfetched::{Marred, Unfetched};
 
 pub const STAGING: &str = ".staging";
 pub(crate) const LOCK_SUFFIX: &str = ".lock";
@@ -32,14 +32,22 @@ pub struct Fetching<'a> {
     pub checking: Duration,
 }
 
-pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<bool, Unfetched> {
-    let Err(unfit) = Package::open(files, place, trust, deadline) else { return Ok(true) };
-    if let Unfit::Unreadable(failure) = unfit
-        && !matches!(failure, Failure::Missing(_) | Failure::Damaged(_))
-    {
-        return Err(Unfetched::Stored(failure));
+fn misfit(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<Option<Unfit>, Unfetched> {
+    match Package::open(files, place, trust, deadline) {
+        Ok(_package) => Ok(None),
+        Err(Unfit::Unreadable(failure)) if !matches!(failure, Failure::Missing(_) | Failure::Damaged(_)) => {
+            Err(Unfetched::Stored(failure))
+        }
+        Err(unfit) => Ok(Some(unfit)),
     }
-    Ok(false)
+}
+
+pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<bool, Unfetched> {
+    Ok(misfit(files, place, trust, deadline)?.is_none())
+}
+
+fn mismatched(label: &str) -> Unfetched {
+    Unfetched::Marred { file: label.to_owned(), how: Marred::Mismatched }
 }
 
 pub trait LoadFile: Send {
@@ -53,6 +61,9 @@ pub trait Load: Sync {
     fn label(&self) -> &str;
     fn folder(&self) -> &str;
     fn whole(&self, files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched>;
+    fn prove(&self, files: &dyn Files, stage: &Path, deadline: Deadline) -> Result<(), Unfetched> {
+        if self.whole(files, stage, deadline)? { Ok(()) } else { Err(mismatched(self.label())) }
+    }
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched>;
     fn shares(&self) -> Vec<Box<dyn LoadFile + '_>>;
 }
@@ -97,6 +108,14 @@ impl Load for Provided {
 
     fn whole(&self, files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched> {
         present(files, place, Trust::Contents, deadline)
+    }
+
+    fn prove(&self, files: &dyn Files, stage: &Path, deadline: Deadline) -> Result<(), Unfetched> {
+        match misfit(files, stage, Trust::Contents, deadline)? {
+            None => Ok(()),
+            Some(Unfit::Unreadable(_) | Unfit::Altered { .. }) => Err(mismatched(self.name)),
+            Some(unfit) => Err(Unfetched::Unopened { label: self.name.to_owned(), unfit }),
+        }
     }
 
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched> {

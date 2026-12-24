@@ -10,7 +10,10 @@ use sift_testkit::tiny::id;
 use sift_testkit::vouched::trusted;
 use sift_testkit::worker::Serving;
 
-use crate::{TOKEN, Tested, finished, greeting_then, joined, opened, patient, ready, said};
+use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, patient, ready, said};
+
+const UNWHOLE_SCORES: &str =
+    "the ranking model answered with scores that are missing or not numbers: check the model folder";
 
 fn model(width: u32) -> Model {
     Model {
@@ -177,10 +180,42 @@ fn checked_scores_pass_a_whole_answer_and_refuse_a_short_one() -> Tested {
     let good = scores(&ranker, vec![vec![1], vec![1, 2]], Urgency::Bulk)?;
     assert_eq!(good, [0.0, 0.0]);
     let thin = Thin { model: model(0) };
-    assert_eq!(
-        said(scores(&thin, vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(),
-        Some("the ranking model answered with scores that are missing or not numbers: check the model folder")
-    );
+    assert_eq!(said(scores(&thin, vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(), Some(UNWHOLE_SCORES));
+    Ok(())
+}
+
+#[test]
+fn a_score_that_is_no_number_is_refused() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let odd = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    let ranking = Model { width: 0, work: ModelWork::Ranks, most_rows: 100, ..ready(&package) };
+    let (address, server) = greeting_then(ranking, move |mut talk| {
+        for score in odd {
+            let Some(Message::Rank { call, .. }) = talk.hear()? else { return Err("a rank".to_owned()) };
+            talk.say(&Message::Scores { id: call.id, values: vec![0.5, score] })?;
+        }
+        talk.drain()
+    })?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &trusted()?, &patient())?;
+    for score in odd {
+        let refused = said(scores(&worker, vec![vec![1], vec![2]], Urgency::Bulk));
+        assert_eq!(refused.as_deref(), Some(UNWHOLE_SCORES), "{score}");
+    }
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_text_longer_than_the_model_takes_is_cut_to_what_it_takes() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), Talk::drain)?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &trusted()?, &patient())?;
+    let most = usize::try_from(package.formula().most_tokens)?;
+    let long = "cedar ".repeat(most.saturating_add(10));
+    assert_eq!([worker.tokens(&long, false)?.len(), worker.tokens(&long, true)?.len()], [most; 2]);
+    drop(worker);
+    finished(server)?;
     Ok(())
 }
 

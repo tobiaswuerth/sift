@@ -19,6 +19,7 @@ pub(crate) enum Rooms {
     Calls,
     Pages {
         places: usize,
+        most_tokens: u32,
     },
 }
 
@@ -45,7 +46,7 @@ impl Underway {
     pub(crate) fn roomy(&self, rooms: Rooms, lane: Lane) -> bool {
         let sent = self.calls.len();
         match rooms {
-            Rooms::Pages { places } => sent < places,
+            Rooms::Pages { places, .. } => sent < places,
             Rooms::Calls if lane == Lane::Urgent => sent < MOST_SENT,
             Rooms::Calls => {
                 let batches = self.calls.values().filter(|call| call.lane == Lane::Bulk).count();
@@ -66,10 +67,11 @@ impl Underway {
         self.heard = Some(now);
     }
 
-    pub(crate) fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> bool {
+    pub(crate) fn sign(&mut self, pages: &[PageAtWork], rooms: Rooms, now: Moment) -> bool {
+        let Rooms::Pages { most_tokens, .. } = rooms else { return false };
         for page in pages {
             let Some(sent) = self.calls.get_mut(&page.id) else { return false };
-            if sent.tokens < Some(page.tokens) {
+            if sent.tokens < Some(page.tokens) && page.tokens <= most_tokens {
                 sent.tokens = Some(page.tokens);
                 self.heard = Some(now);
             }

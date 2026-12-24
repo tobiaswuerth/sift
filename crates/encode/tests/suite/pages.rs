@@ -208,6 +208,18 @@ fn a_reader_whose_signs_name_no_page_or_no_further_token_is_ended_like_a_silent_
 }
 
 #[test]
+fn a_reader_that_counts_on_past_the_tokens_its_model_writes_is_ended_like_a_silent_one() -> Tested {
+    let slow = slow()?;
+    let most = slow.worker.model().most_tokens;
+    assert!(tokens_told(&slow, most));
+    slow.clock.advance(PATIENCE);
+    (most..).skip(1).take(MORE_THAN_A_PIPE_HOLDS).for_each(|beyond| slow.fake.sign(beyond));
+    assert!(slow.page.arrived(LEAST));
+    assert_eq!(said(slow.page.finish()).as_deref(), Some(ENDED));
+    Ok(())
+}
+
+#[test]
 fn a_page_that_ends_the_worker_fails_and_a_worker_started_anew_reads_on() -> Tested {
     let fake = ReaderFake::with(places(2));
     let picture = fake.page(FILE, 1, PageLot::EndsOnce(whole("read at last")))?;

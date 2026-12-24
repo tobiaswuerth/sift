@@ -282,22 +282,6 @@ fn a_model_folder_that_is_missing_or_a_program_that_does_not_exist_fails_with_wh
 }
 
 #[test]
-fn a_ranking_model_that_cannot_start_shows_as_failed_and_a_search_says_ranking_was_left_out() -> Tested {
-    let kit = meant()?;
-    let (engine, _served) = working(&kit)?;
-    kit.rig.configure(|config| config.ranker = config.model.clone())?;
-    sync(&engine, &[], Wait::Meaning)?;
-    settled(&engine);
-    let found = answered(&engine, &searching(&["amber"], &[], 4_000))?;
-    assert_eq!(found.partial.as_deref(), Some("ranking was left out: the model is still loading"));
-    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
-    let ModelStatus::Failed(failed) = status(&engine)?.ranker else { return Err("a failure".into()) };
-    assert!(failed.contains("a-worker-program-that-does-not-exist"), "{failed}");
-    abandoned(engine);
-    Ok(())
-}
-
-#[test]
 fn a_worker_that_cuts_the_line_mid_sync_is_started_anew_and_the_same_sync_encodes_every_passage() -> Tested {
     let kit = meant()?;
     let served = Serving::cutting(kit.front, "tok", Fake::new("m"), 0)?;

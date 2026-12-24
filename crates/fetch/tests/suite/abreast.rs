@@ -61,6 +61,7 @@ enum Fate {
     Meets,
     Sinks,
     Breaks,
+    Strays,
 }
 
 #[derive(Clone, Copy)]
@@ -103,9 +104,10 @@ impl LoadFile for Shipped<'_> {
         match fate {
             Fate::Sinks => return Err(sunk(name)),
             Fate::Breaks => std::panic::resume_unwind(Box::new("the hold gave way")),
-            Fate::Lands | Fate::Meets => {}
+            Fate::Lands | Fate::Meets | Fate::Strays => {}
         }
-        let written = fs::create_dir_all(place.with_file_name("")).and_then(|()| fs::write(place, name));
+        let berth = if fate == Fate::Strays { place.with_file_name("elsewhere") } else { place.to_owned() };
+        let written = fs::create_dir_all(place.with_file_name("")).and_then(|()| fs::write(berth, name));
         if alone || written.is_err() { Err(sunk("a crate that met no others")) } else { Ok(()) }
     }
 }
@@ -188,6 +190,18 @@ fn a_file_that_fails_ends_its_own_load_and_the_others_go_on() -> Tried<()> {
     let ended = shipped(&stock, &stock.files, &[&ill, &well], 1);
     assert_eq!(ended, [Err(sunk("leaking")), Ok(stock.packages.join("well"))]);
     assert_eq!(locked(&harbour.seen).names, ["leaking", "sound"]);
+    Ok(())
+}
+
+#[test]
+fn a_load_that_is_not_whole_once_every_file_came_is_not_placed_and_leaves_no_stage() -> Tried<()> {
+    let (stock, harbour) = (stocked()?, Harbour::default());
+    let host = "https://example.org/z";
+    let straying = Crate { fate: Fate::Strays, ..crated("astray", host, 7) };
+    let ship = Ship { label: "short", crates: vec![straying, crated("sound", host, 5)], harbour: &harbour };
+    assert_eq!(shipped(&stock, &stock.files, &[&ship], 1), [Err(sunk("short"))]);
+    let left = [stock.packages.join("short"), stock.staging.join("short")].map(|folder| folder.is_dir());
+    assert_eq!((locked(&harbour.seen).names.len(), left), (2, [false, false]));
     Ok(())
 }
 

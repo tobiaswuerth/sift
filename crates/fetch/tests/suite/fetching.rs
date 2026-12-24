@@ -5,13 +5,16 @@ use sift_core::time::Deadline;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::Served;
 use sift_fetch::unfetched::{Marred, Unfetched};
+use sift_model::formula::Purpose;
+use sift_model::tokens::Tokens;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_store::lock::Lock;
+use sift_testkit::depot::Depot;
 
 use crate::support::{
-    Meddled, Tried, address_of, asks_from, broken_after, fetched, largest_first, listed_in, opens_at, replied, stocked,
-    whole_asks,
+    Meddled, NAME, Tried, address_of, asks_from, broken_after, fetched, largest_first, listed_in, opens_at, replied,
+    stocked, whole_asks,
 };
 
 pub(crate) struct Barred<'a> {
@@ -210,5 +213,23 @@ fn a_staged_file_that_cannot_be_looked_at_stops_the_fetch_with_its_fault() -> Tr
         Err(Unfetched::Stored(Failure::Denied(barred)))
     );
     assert_eq!(server.heard(), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_published_package_that_this_sift_cannot_open_is_told_with_its_reason_and_not_fetched_again() -> Tried<()> {
+    let mut stock = stocked()?;
+    std::fs::write(stock.source.join("tokenizer.json"), "{}")?;
+    stock.depot = Depot::stocked(&stock.source, NAME, Purpose::Embedding)?;
+    let unfit = Tokens::load(b"{}", 512).err().ok_or("a tokenizer that is none")?;
+    let told = format!(
+        "`tiny` arrived as it was published, but this version of sift cannot open it: update sift, which goes on from \
+         what came (the reason: {unfit})"
+    );
+    assert_eq!(stock.fetch(&stock.depot).map_err(|unfetched| unfetched.to_string()), Err(told.clone()));
+    let asked = stock.depot.asked().len();
+    assert_eq!(asked, stock.entry().files.len());
+    assert_eq!(stock.fetch(&stock.depot).map_err(|unfetched| unfetched.to_string()), Err(told));
+    assert_eq!((stock.depot.asked().len(), stock.place().try_exists()?), (asked, false));
     Ok(())
 }

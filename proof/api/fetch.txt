@@ -20,6 +20,7 @@ crate::fetch::Fetching.transport field & 'a dyn Transport
 crate::fetch::Load trait : Sync
 crate::fetch::Load::folder fn folder (& self) -> & str
 crate::fetch::Load::label fn label (& self) -> & str
+crate::fetch::Load::prove fn prove (& self , files : & dyn Files , stage : & Path , deadline : Deadline) -> Result < () , Unfetched >
 crate::fetch::Load::room fn room (& self , files : & dyn Files , stage : & Path) -> Result < u64 , Unfetched >
 crate::fetch::Load::shares fn shares (& self) -> Vec < Box < dyn LoadFile + '_ > >
 crate::fetch::Load::whole fn whole (& self , files : & dyn Files , place : & Path , deadline : Deadline) -> Result < bool , Unfetched >
@@ -112,4 +113,4 @@ crate::transport::Unreached.host field String
 crate::transport::Unreached.hurdle field Hurdle
 crate::unfetched mod
 crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }, Unparted, Garbled { cause : String }, Broken { cause : String }}
-crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached (Unreached), Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}
+crate::unfetched::Unfetched enum {Unfit (Unfit), Unopened { label : String , unfit : Unfit }, Stored (Failure), Unreached (Unreached), Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}

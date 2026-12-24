@@ -140,7 +140,9 @@ impl ReadingDesk<'_> {
         let control = control().map_err(|Damaged| unblamed())?;
         match answered(self.loan, self.reader.look(self.keeping.by().task, control))? {
             Ok(_) | Err(WorkerFault::Refused(_)) => Ok(()),
-            Err(WorkerFault::Unreachable(_) | WorkerFault::Ended(_) | WorkerFault::Late(_)) => Err(unblamed()),
+            Err(WorkerFault::Unreachable(_) | WorkerFault::Ended(_) | WorkerFault::Late(_) | WorkerFault::Crowded) => {
+                Err(unblamed())
+            }
         }
     }
 

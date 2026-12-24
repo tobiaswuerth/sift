@@ -4,6 +4,8 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment, spanned};
 use sift_encode::{LOADING, Running};
+use sift_model::formula::Purpose;
+use sift_model::package::Package;
 use sift_sched::pool::{Lost, unbroken};
 use sift_search::answer::Offer;
 
@@ -19,6 +21,16 @@ pub const MODEL_LOADING: Duration = LOADING.saturating_add(HEARING_OF_ITS_END);
 const STILL_LOADING: &str = "the model is still loading";
 const ANEW: &str = "the model has ended and is started anew by the next call that needs it";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
+
+pub fn require_kind(package: &Package, kind: Purpose) -> Result<(), Fault> {
+    if package.formula().kind == kind {
+        return Ok(());
+    }
+    Err(Fault::Refused(match kind {
+        Purpose::Embedding => "this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned(),
+        Purpose::Ranking => "this model encodes and does not rank: set it with `sift model FOLDER`".to_owned(),
+    }))
+}
 
 pub struct Stationed<M: ?Sized> {
     pub model: Arc<M>,
