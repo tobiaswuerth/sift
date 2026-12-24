@@ -1,14 +1,20 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
+use sift_core::markup::plain;
+use sift_core::passages::Policy;
 use sift_encode::Encoder;
-use sift_sync::merge::{Fold, Limits, due, merges};
+use sift_index::segment::Derived;
+use sift_store::manifest::{Conversion, Manifest};
+use sift_sync::merge::{Fold, Limits, due, folded, merges};
 use sift_testkit::encoder::{Fake, Manner};
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, drafted};
 use sift_testkit::meaning::{encode, meant};
 
-use crate::rig::Rig;
+use crate::numberless::synced;
+use crate::rig::{Rig, sealed};
 use crate::support::{put, rows, segments, sized, tag, vectors, without_room};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -226,6 +232,80 @@ fn a_merge_gives_back_the_texts_without_a_passage_that_no_document_holds_any_mor
     let snapshot = rig.collection.snapshot();
     let held: Vec<u32> = snapshot.parts().iter().map(|part| part.opened.texts.hashes().count()).collect();
     assert_eq!(held, [2]);
+    Ok(())
+}
+
+#[test]
+fn a_merge_of_encoded_segments_takes_one_without_rows_along_and_gives_back_the_texts_no_document_holds() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("blank/kept.txt", &blank(0));
+    kit.tree.put("blank/gone.txt", &blank(1));
+    synced(&kit, Manner::default(), None)?;
+    kit.tree.remove("blank/gone.txt");
+    for number in 0..7 {
+        put(&kit, number, 1);
+        synced(&kit, Manner::default(), None)?;
+    }
+    assert_eq!((segments(&kit), rows(&kit), vectors(&kit)), (8, 7, 7));
+    put(&kit, 7, 1);
+    synced(&kit, Manner::default(), None)?;
+    let snapshot = kit.collection.snapshot();
+    let held: Vec<u32> = snapshot.parts().iter().map(|part| part.opened.texts.hashes().count()).collect();
+    assert_eq!((held.as_slice(), rows(&kit), vectors(&kit)), ([9].as_slice(), 8, 8));
+    let kept = ContentHash::of(blank(0).as_bytes());
+    assert_eq!(snapshot.places(kit.collection.working(), &kept)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_segment_without_rows_goes_along_with_a_merge_of_its_own_rules_and_conversions_alone() -> Tested {
+    let rig = Rig::new()?;
+    let wordless = |name: &str| drafted(ContentHash::of(name.as_bytes()), plain(""), &[], Policy::STANDARD);
+    let [aged, converted, alike] =
+        ["aged", "converted", "alike"].map(|name| sealed(&rig.collection, vec![wordless(name)]));
+    let (aged, converted, alike) = (aged?, converted?, alike?);
+    let ferries =
+        |name: &str| rig.craft(&(0..9).map(|number| format!("ferry {name} {number}")).collect::<Vec<String>>());
+    let (one, other) = (ferries("one")?, ferries("other")?);
+    let turn = rig.collection.turn();
+    let mut manifest = turn.snapshot().manifest().clone();
+    for segment in &mut manifest.segments {
+        if segment.id == aged {
+            segment.rules = 0;
+        } else if segment.id == converted {
+            segment.converts = vec![Conversion { name: "pdf".to_owned(), version: 1 }];
+        }
+    }
+    let snapshot = turn.publish(manifest)?;
+    let along = Fold::Merge(vec![one, other, alike]);
+    assert_eq!(due(&snapshot, &|_| false, Limits { fan: 2, ..Limits::default() }), Some(along));
+    Ok(())
+}
+
+#[test]
+fn of_equal_texts_without_a_passage_a_merge_keeps_the_one_stored_last_whatever_the_sizes_of_the_segments() -> Tested {
+    let rig = Rig::new()?;
+    let copied = ContentHash::of(b"a picture without a word");
+    for (turn, rows) in [("first", 1), ("second", 3), ("third", 2)] {
+        let fields = [FieldValue { name: "turn".to_owned(), value: turn.to_owned() }];
+        let words = (0..rows).map(|number| format!("ferry {turn} {number}"));
+        let mut drafts: Vec<Derived> =
+            words.map(|text| drafted(ContentHash::of(text.as_bytes()), plain(&text), &[], Policy::STANDARD)).collect();
+        drafts.push(drafted(copied, plain(""), &fields, Policy::STANDARD));
+        sealed(&rig.collection, drafts)?;
+    }
+    let turn = rig.collection.turn();
+    let manifest = turn.snapshot().manifest().clone();
+    let fold = Fold::Merge(manifest.segments.iter().rev().map(|segment| segment.id).collect());
+    turn.publish(Manifest { lacking: true, ..manifest })?;
+    assert!(folded(&rig.collection, &fold, &|_| false)?);
+    let (snapshot, io) = (rig.collection.snapshot(), rig.collection.working());
+    let part = snapshot.parts().first().ok_or("a segment")?;
+    let texts = &part.opened.texts;
+    let kept = texts.hashes().find(io, copied.bytes())?.ok_or("the picture")?;
+    let fields = texts.fields(io, &texts.content(io, kept)?.ok_or("its text")?)?;
+    let turns: Vec<&str> = fields.iter().map(|field| field.value.as_str()).collect();
+    assert_eq!((turns, texts.hashes().count(), part.opened.rows.count()), (vec!["third"], 7, 6));
     Ok(())
 }
 

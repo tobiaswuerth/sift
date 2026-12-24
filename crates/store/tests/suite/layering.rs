@@ -8,7 +8,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::{Catalog, Entry, State, Trial};
-use sift_store::container::{BLOCK, Packed, Tagged, packed};
+use sift_store::container::{BLOCK, Grain, Packed, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
@@ -176,7 +176,7 @@ fn row(writer: &mut Writer, entry: &Entry) {
     }
 }
 
-pub(crate) fn reference(entries: &[Entry]) -> Packed {
+pub(crate) fn reference(entries: &[Entry]) -> Result<Packed, Failure> {
     let (mut rows, mut blocks, mut pairs) = (Writer::default(), Writer::default(), Vec::new());
     blocks.number(wide(entries.len().div_ceil(128)));
     for (number, group) in entries.chunks(128).enumerate() {
@@ -207,19 +207,27 @@ pub(crate) fn reference(entries: &[Entry]) -> Packed {
     }
     let mut counts = Writer::default();
     counts.number(wide(entries.len()));
-    packed(&[
-        Tagged { tag: "counts", bytes: &counts.finish() },
-        Tagged { tag: "rows", bytes: &rows.finish() },
-        Tagged { tag: "blocks", bytes: &blocks.finish() },
-        Tagged { tag: "contents", bytes: &contents.finish() },
-        Tagged { tag: "content-blocks", bytes: &heads.finish() },
-        Tagged { tag: "paths", bytes: &sifted(entries.iter().map(|entry| entry.path.as_str())) },
-    ])
+    let (desk, path) = (Desk::new(), Path::new("reference"));
+    let mut packer = Packer::begin(desk.files.create(path)?, "counts")?;
+    packer.write(&counts.finish())?;
+    let sections = [
+        ("rows", rows.finish(), Grain::Fine),
+        ("blocks", blocks.finish(), Grain::Coarse),
+        ("contents", contents.finish(), Grain::Fine),
+        ("content-blocks", heads.finish(), Grain::Coarse),
+        ("paths", sifted(entries.iter().map(|entry| entry.path.as_str())), Grain::Coarse),
+    ];
+    for (tag, bytes, grain) in sections {
+        packer.section_in(tag, grain)?;
+        packer.write(&bytes)?;
+    }
+    let imprint = packer.finish()?;
+    Ok(Packed { bytes: desk.io().whole(path)?, imprint })
 }
 
 fn assert_written_as_the_reference(entries: &[Entry], most: usize, case: &str) -> Tested {
     let desk = Desk::new();
-    let expected = reference(entries);
+    let expected = reference(entries)?;
     let layer = desk.write(1, entries, most)?;
     assert_eq!(layer.imprint, expected.imprint, "{case}: the imprint");
     assert!(desk.stored(1)? == expected.bytes, "{case}: the layer written entry by entry");
@@ -311,7 +319,7 @@ fn sorted_in_runs(count: u64, most: usize) -> Result<Sorted, Failure> {
     desk.write(1, &entries, most)?;
     let faults = &desk.files.faults;
     let sorted = Sorted { reads: faults.reads(), read: bytes_read(faults), changes: faults.changes() };
-    assert!(desk.stored(1)? == reference(&entries).bytes, "{count} entries, {most} held at once");
+    assert!(desk.stored(1)? == reference(&entries)?.bytes, "{count} entries, {most} held at once");
     Ok(sorted)
 }
 

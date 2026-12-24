@@ -2,11 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sift_store::manifest::{Attached, Segment, vector_name};
 
-use crate::report::Skipped;
-
 pub const MOST_NUMBERLESS: usize = 100;
 pub const PIECES_A_SEGMENT: u32 = 256;
-pub const NO_VECTOR: &str = "the model gave no vector for a passage: words still find it, meaning does not";
 
 pub struct PieceRange {
     pub first: u32,
@@ -25,32 +22,21 @@ pub(crate) const fn end(piece: &Attached) -> u32 {
     piece.first.saturating_add(piece.rows)
 }
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct Numberless {
-    pub(crate) count: u64,
-    pub(crate) files: BTreeSet<Skipped>,
     rows: BTreeMap<u64, BTreeSet<u32>>,
     withheld: BTreeMap<u64, Vec<Attached>>,
 }
 
 impl Numberless {
-    pub(crate) fn admitted(&mut self, passage: Vectorless) -> bool {
-        let Vectorless { segment, row, holder } = passage;
+    pub(crate) fn admitted(&mut self, segment: u64, row: u32) -> bool {
         if self.rows.get(&segment).is_some_and(|rows| rows.contains(&row)) {
             return true;
         }
         if self.rows.values().map(BTreeSet::len).sum::<usize>() >= MOST_NUMBERLESS {
             return false;
         }
-        self.name(holder);
         self.rows.entry(segment).or_default().insert(row)
-    }
-
-    pub(crate) fn name(&mut self, holder: String) {
-        self.count = self.count.saturating_add(1);
-        if self.files.len() < MOST_NUMBERLESS {
-            self.files.insert(Skipped { path: holder, reason: NO_VECTOR.to_owned() });
-        }
     }
 
     pub(crate) fn first(&self, segment: u64) -> Option<u32> {
@@ -100,10 +86,4 @@ impl Numberless {
 
 fn files(segment: u64, pieces: Vec<Attached>) -> Vec<String> {
     pieces.into_iter().map(|piece| vector_name(segment, piece.id)).collect()
-}
-
-pub(crate) struct Vectorless {
-    pub(crate) segment: u64,
-    pub(crate) row: u32,
-    pub(crate) holder: String,
 }

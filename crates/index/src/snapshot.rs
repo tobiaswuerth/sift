@@ -11,15 +11,15 @@ use sift_store::container::{Container, Imprint};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{
-    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, holds_vectors_of, lex_name, pages_name, text_name,
-    vector_name,
+    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, holds_vectors, holds_vectors_of, lex_name,
+    pages_name, text_name, vector_name,
 };
 use sift_store::pages::Pages;
 use sift_store::totals::PageTotals;
 
 use crate::rows::{Rows, Span};
 use crate::scan::covered;
-use crate::texts::Texts;
+use crate::texts::{Texts, passages};
 use crate::vectors::Vectors;
 use crate::words::Words;
 
@@ -47,8 +47,9 @@ impl Opened {
         for run in spans.chunk_by(|one, other| one.content == other.content) {
             let content = run.first().map_or(0, |span| span.content);
             let lines: Vec<u32> = run.iter().map(|span| span.first_line).collect();
-            for (span, under) in run.iter().zip(self.texts.unders(io, content, &lines)?) {
-                texts.push(headed(&under, &self.texts.passage(io, *span)?.join("\n")));
+            let unders = self.texts.unders(io, content, &lines)?;
+            for (cut, under) in passages(&self.texts, io, content, run)?.iter().zip(unders) {
+                texts.push(headed(&under, cut));
             }
         }
         Ok(texts)
@@ -227,9 +228,10 @@ fn without_pages(manifest: Manifest, lost: u64) -> Manifest {
 }
 
 fn owed(parts: &[Part], lost: &Failure) -> Option<bool> {
-    let path = lost.unusable()?;
-    let part = parts.iter().find(|part| holds_vectors_of(part.opened.id, path))?;
-    Some(covered(&part.vectors) < part.opened.rows.count())
+    let path = lost.unusable().filter(|path| holds_vectors(path))?;
+    let unencoded = |part: &Part| covered(&part.vectors) < part.opened.rows.count();
+    let holder = parts.iter().find(|part| holds_vectors_of(part.opened.id, path));
+    Some(holder.map_or_else(|| parts.iter().any(unencoded), unencoded))
 }
 
 pub(crate) fn recorded(manifest: &Manifest, folder: &Path, path: &Path) -> Option<Imprint> {

@@ -36,8 +36,8 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
 | `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the page files, the source, the count of documents, the counts of the pages of all documents (without text, not read, waiting, read, read in part, refused) with the documents the first two lie in, the model's key and the next file id; every file it names stands with its length and its footer's checksum (`Imprint` in `sift_store::container`); a mark that the store lacks what a damaged file held; ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; when the store is opened all but the newest whole one are swept, except a later-numbered damaged manifest, which keeps its number until a later publish sweeps it |
-| `seg/<id>.text` | The text of each content in independent Zstandard frames of up to 64 KiB that span documents, level 3, each recording its content size and bounded in raw size and window (`frames`); a row of 60 bytes per content (`contents`), giving the frame and offset where its lines start; the frames' packed ranges, sizes and checksums in 24-byte rows (`frame-index`); blocks and heading titles (`marks`), each with its place and whether a model read or described it; the document's fields (`fields`); the content hashes sorted, with a sparse index and a filter (`by-hash`, `hash-heads`, `hash-sieve`). A text file in any other layout is damaged | `sift_sync` (index stage) through `sift_index::segment`; `sift_index::merge` when segments are merged | By the sweep once no manifest a reader holds names it |
-| `seg/<id>.lex` | A row of 36 bytes per passage: content, lines and the passage's key (`rows`), the content of every 128th row (`row-heads`); the places a passage touched (`place-list`, `place-rows`), absent when no passage touched one; which rows hold marked text (`marked-rows`), absent when no row is marked; the word index: terms in front-coded blocks of about 4 KiB with a sparse index (`terms`, `term-heads`), and for each term its rows by range with their impacts (`hits`, `heads`); the passage keys sorted, with a sparse index and a filter (`by-key`, `key-heads`, `key-sieve`). A document's field values are typed columns in the segment's row order; a column holds only the rows that hold its field, in blocks of 128 of them, each with its span of rows, the gaps between its rows where it has any, and its least and most value, so the columns take room for the values held, however many names there are; a directory holds each field's kind, its number of rows and its 64 most frequent values with their counts; only values that several documents share are terms that start with the byte 0x01, `key=value` | as above | as above |
+| `seg/<id>.text` | The text of each content in independent Zstandard frames of up to 64 KiB that span documents, level 3, each recording its content size and bounded in raw size and window (`frames`); a row of 60 bytes per content (`contents`), giving the frame and offset where its lines start; the frames' packed ranges, sizes, checksums and first lines in 28-byte rows (`frame-index`), by which a line finds its frame without a frame before it; blocks and heading titles (`marks`), each with its place and whether a model read or described it; the document's fields (`fields`); the content hashes sorted, with a sparse index and a filter (`by-hash`, `hash-heads`, `hash-sieve`). A text file in any other layout is damaged | `sift_sync` (index stage) through `sift_index::segment`; `sift_index::merge` when segments are merged | By the sweep once no manifest a reader holds names it |
+| `seg/<id>.lex` | A row of 36 bytes per passage: content, lines and the passage's key (`rows`), the content of every 128th row (`row-heads`); the places a passage touched (`place-list`, `place-rows`), absent when no passage touched one; which rows hold marked text (`marked-rows`), absent when no row is marked; the word index: terms in front-coded blocks of about 4 KiB with a sparse index (`terms`, `term-heads`), and for each term its rows by range with their impacts (`hits`, `heads`); the passage keys sorted, with a sparse index and a filter (`by-key`, `key-heads`, `key-sieve`). A document's field values are typed columns in the segment's row order; a column holds only the rows that hold its field, in blocks of 128 of them, each with its span of rows, the gaps between its rows where it has any, and its least and most value, so the columns take room for the values held, however many names there are; a directory holds each field's kind, its number of rows and its 64 most frequent values with their counts; no field value is a term | as above | as above |
 | `seg/<id>.vec-<part>` | The vectors of a run of the segment's rows: the first row, the count, the width and the layout (`head`), and one 8-bit code per dimension (`codes`). Plain: one sign bit per dimension (`bits`). Clustered, for a complete segment of 8,192 rows or more: a centre per cluster as an 8-bit code (`centres`), where each cluster begins (`starts`), each cluster's rows with two correction terms (`members`) and the sign bits of each row's difference from its centre (`signs`). A row whose codes are all zero is a passage without a vector: it counts as covered, no search by meaning returns it, a file that holds such rows lists them (`blanks`, absent when there is none), and a clustered file holds such rows in clusters of their own, whose centre is all zeros. From the first such passage a sync meets in a segment on, the files of that segment are written but named by no manifest until the encoding has ended well, then all of them by one; at most 256 a segment, for at most 100 segments | `sift_sync` (its module `attach`), which also deletes the files no manifest names yet when the encoding stops, the sync fails or an earlier file of the segment is lost; those whose manifest could not be written go when the store is opened anew; `sift_index::merge` when segments are merged or a segment's vector files are joined into one | as above |
 | `seg/<id>.dead-<v>` | The rows of the segment that no live document refers to, as a bitmap | `sift_sync::publish`; `sift_sync::merge` for rows that died while a merge ran | as above |
 | `catalog/<id>` | Documents sorted by path in blocks of 128, with the first path of each block, a filter of the paths (10 bits a path) so that a lookup reads only files that may hold the path, and their content hashes sorted with each row's number: size, change time, content hash (with the converter and its version for a file that holds others), or why reading failed with the converter, its version and the limits it reached (memory, time or both), or that the document is gone; the row `path#` says what was refused inside a file, with the limits at which files were left out of it; a later file's row wins | `sift_sync::publish`, which also folds the newest four files of one size tier into one | as above |
@@ -50,16 +50,22 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 
 Every file but the manifest and `LOCK` is one container: sections in blocks of 64 KiB, each with a checksum, and a
 footer that lists them, read with two range reads. A section may lie in blocks of 4 KiB instead, which its entry in
-the footer says: the `members`, `signs` and `codes` of a clustered vector file do, since a search reads a cluster or
-one row's code at a time. A file is written front to back and never held whole in memory.
+the footer says, since a search reads one entry of it at a time: `rows`, `terms`, `heads` and `place-rows` of a
+`.lex` file, `contents`, `frame-index`, `marks` and `fields` of a `.text` file, `rows` and `contents` of a catalog
+file, `documents` and `pages` of a page file; and its `texts` and the `members`, `signs` and `codes` of a clustered
+vector file, which alone are read past the block cache. A file is written front to back, 64 KiB at a time, and never
+held whole in memory.
 A published file never changes. The footer's checksum covers every block's checksum, so with the length it tells
 one file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the
 manifest names. A file of another segment or another store under the right name, or an older copy of it, is
 refused as damaged.
 
 A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and
-frames as a search needs them, through the collection's block cache (512 MiB; a merge reads through a cache of
-64 MiB of its own). Sections in blocks of 4 KiB are read past the cache.
+frames as a search needs them, through the collection's block cache (512 MiB). A merge, a fold and a sync's walk over
+the catalog read through a cache of 64 MiB of their own, which reads small blocks 64 KiB ahead. Beside each small
+block the cache holds some 130 bytes to find it by, which its size does not count: 3% of the block. An open text file
+also keeps the frames it decoded last, 512 KiB of text; the newest it keeps whatever its size, so that the passages
+of one long line are cut from one decoding.
 
 The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each
 to one reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a
@@ -84,15 +90,21 @@ manifest stands once it is linked into place, whatever fails after that: the col
 as whoever opens the store next will, and removes no file of the state before it until the folder is settled. A
 draft that a refused publish left in `tmp/` is replaced by the next one.
 
+A sync that is stopped, or whose model fails, publishes what is whole by then: the vectors of the rows that were
+encoded and the merge that was being written. Neither changes what a document says, and the next sync goes on from
+there.
+
 Segments are merged while a sync runs and after it: eight of one size tier (by live
 rows, tiers a factor of eight apart) become one; a segment whose dead rows pass a fifth of it is written again
 without them; a segment of 2^24 live rows or more is final. A merge reads and writes in steps, so its memory does
 not grow with the segments; only segments whose rows are all encoded, or none, take part, each with its like, so a merge neither loses
-nor recomputes vectors. Segments derived by different rules are never merged. A merge is
+nor recomputes vectors. A segment without a row, which holds only texts without a passage, goes along with any
+merge of its rules, up to eight at once. Segments derived by different rules are never merged. A merge is
 published only if its segments are as they were when it began, but for rows that died meanwhile, which it carries
 over as dead. A text without a passage has no row that could be dead, so a merge asks the catalog for it: it leaves
 the text out if no document holds it and no file of the running sync rests on it, and is not published but made
-again if a document has come to hold the text meanwhile. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
+again if a document has come to hold the text meanwhile. Of equal texts without a passage it keeps the newest, and
+while the store lacks what a damaged file held it keeps them all, since the catalog may not name every document. A sync that finds a text stored already keeps the row it rests on in mind until it ends. While such a
 row is dead, because the file that held the text has changed and the one that holds it now is not published yet, no
 merge of its segment begins or is published, for it would drop the text; the publish that enters the new file makes
 the row live again and frees the segment.

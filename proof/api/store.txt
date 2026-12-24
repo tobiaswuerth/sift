@@ -7,6 +7,7 @@ crate::cache::Cache::get fn get (& self , key : BlockKey) -> Option < Arc < [u8]
 crate::cache::Cache::holds fn holds (& self , key : BlockKey) -> bool
 crate::cache::Cache::new fn new (budget : u64) -> Self
 crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] >)
+crate::cache::Cache::reading_ahead fn reading_ahead (budget : u64) -> Self
 crate::catalog mod
 crate::catalog use crate :: entries :: { Entry , Stamp , State , Trial }
 crate::catalog::Catalog struct
@@ -168,6 +169,7 @@ crate::manifest::Segment.rules field u64
 crate::manifest::Segment.text field Imprint
 crate::manifest::catalog_name fn catalog_name (id : u64) -> String
 crate::manifest::dead_name fn dead_name (id : u64 , version : u64) -> String
+crate::manifest::holds_vectors fn holds_vectors (path : & Path) -> bool
 crate::manifest::holds_vectors_of fn holds_vectors_of (id : u64 , path : & Path) -> bool
 crate::manifest::lex_name fn lex_name (id : u64) -> String
 crate::manifest::name fn name (number : u64) -> String
@@ -240,7 +242,7 @@ crate::records::ReadBy.model field ContentHash
 crate::records::ReadBy.task field PageTask
 crate::section::BLOCK const u64
 crate::section::FINE const u64
-crate::section::Grain enum {Coarse, Fine}
+crate::section::Grain enum {Coarse, Fine, Scattered}
 crate::section::Grain::block const fn block (self) -> u64
 crate::shards mod
 crate::shards::Shards struct < T >

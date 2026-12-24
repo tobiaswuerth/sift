@@ -320,9 +320,23 @@ Counted, not timed (#212): the same store as above, 1,000 public questions of th
   the text files the places of documents and of frames and the marks. The heads of the word lists and the
   entries and rows of the catalog use 12 to 16%.
 - With these eight in blocks of 4 KiB a question would touch 42.8 MiB, of which 36.7 are the word lists. Their
-  checksums would take 0.87 bytes of memory a passage in place of 0.05. #491 (M5.14) proposes it.
+  checksums take 0.87 bytes of memory a passage in place of 0.05. Built by #491 (M5.14).
 - The sections of clustered vector files lie in blocks of 4 KiB already. For 20 of the questions, warm: members and
   sign bits 43.5 of 76.8 MiB used (57%), codes 3.1 of 12.3 MiB (25%). Section 16 has the counts at 64 KiB.
+
+Replayed for #491, 2026-12-24: the reads of 300 of these questions against a model of the block cache (512 MiB,
+empty at the start), over the same store. A question reads from the files:
+
+| Layout | Reads | KiB |
+|---|---|---|
+| Every section above in blocks of 64 KiB | 557 | 37,242 |
+| The eight sections in blocks of 4 KiB, kept in the cache (built) | 549 | 11,844 |
+| The same eight, read past the cache | 854 | 13,765 |
+| Only the five that use under a tenth, kept in the cache | 576 | 22,077 |
+| The eight and the word lists, kept in the cache | 1,054 | 7,303 |
+
+What is still 64 KiB is read whole by those who walk it; merges, folds and the sync's walk over the catalog read the
+small blocks 64 KiB ahead, so their reads stay as they were. Counted on a model, not timed.
 
 ## 8. Sizes
 

@@ -5,14 +5,15 @@ use sift_core::place;
 use sift_core::text::{Converted, Kind};
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
-use sift_store::container::Packer;
+use sift_store::container::{Grain, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Draft;
 use sift_store::spool::Spool;
 
+use crate::framed::Frame;
 use crate::frames::{FRAME_TARGET, squeezed};
 use crate::sorted::{HASHES, Ordered};
-use crate::texts::{Frame, MARKED_CLEAR, MARKED_SET, Mark, Raw, TEXT_VERSION};
+use crate::texts::{MARKED_CLEAR, MARKED_SET, Mark, Raw, TEXT_VERSION};
 
 #[derive(Clone, Copy)]
 struct TextPart<'a> {
@@ -33,6 +34,7 @@ pub struct TextWriter<'a> {
     count: u32,
     frames: u32,
     open: Vec<u8>,
+    first_line: u32,
     filled: bool,
 }
 
@@ -50,6 +52,7 @@ impl<'a> TextWriter<'a> {
             count: 0,
             frames: 0,
             open: Vec::new(),
+            first_line: 0,
             filled: false,
         })
     }
@@ -82,9 +85,9 @@ impl<'a> TextWriter<'a> {
         let mut start_frame = self.frames;
         let mut start_offset = thin(self.open.len());
         let held = text.split('\n').take(at(lines));
-        for (number, line) in (0..).zip(held) {
-            let offset = self.place(line)?;
-            if number == 0 {
+        for (number, line) in (1..).zip(held) {
+            let offset = self.place(number, line)?;
+            if number == 1 {
                 start_frame = self.frames;
                 start_offset = offset;
             }
@@ -95,7 +98,7 @@ impl<'a> TextWriter<'a> {
         self.fields.append(fields)
     }
 
-    fn place(&mut self, line: &str) -> Result<u32, Failure> {
+    fn place(&mut self, number: u32, line: &str) -> Result<u32, Failure> {
         let room = if self.filled { line.len().saturating_add(1) } else { line.len() };
         if self.filled && self.open.len().saturating_add(room) > FRAME_TARGET {
             self.flush()?;
@@ -103,6 +106,8 @@ impl<'a> TextWriter<'a> {
         let offset = if self.filled { self.open.len().saturating_add(1) } else { 0 };
         if self.filled {
             self.open.push(b'\n');
+        } else {
+            self.first_line = number;
         }
         self.open.extend_from_slice(line.as_bytes());
         self.filled = true;
@@ -120,6 +125,7 @@ impl<'a> TextWriter<'a> {
             bytes: start..start.saturating_add(wide(packed.len())),
             raw: wide(raw),
             checksum: checksum(&packed),
+            first_line: self.first_line,
         };
         self.index.append(&frame.encoded())?;
         self.packer.write(&packed)?;
@@ -143,14 +149,12 @@ impl<'a> TextWriter<'a> {
     pub fn indexed(mut self) -> Result<Ordered, Failure> {
         self.flush()?;
         self.enter(&ContentHash::from_bytes([0; 32]), 0, self.frames, 0)?;
-        self.packer.section("contents")?;
-        self.contents.pour(&mut self.packer, self.deadline)?;
-        self.packer.section("frame-index")?;
-        self.index.pour(&mut self.packer, self.deadline)?;
-        self.packer.section("marks")?;
-        self.marks.pour(&mut self.packer, self.deadline)?;
-        self.packer.section("fields")?;
-        self.fields.pour(&mut self.packer, self.deadline)?;
+        let looked_up =
+            [("contents", self.contents), ("frame-index", self.index), ("marks", self.marks), ("fields", self.fields)];
+        for (tag, spool) in looked_up {
+            self.packer.section_in(tag, Grain::Fine)?;
+            spool.pour(&mut self.packer, self.deadline)?;
+        }
         let mut counts = Writer::default();
         counts.number(u64::from(self.count));
         counts.number(u64::from(self.frames));

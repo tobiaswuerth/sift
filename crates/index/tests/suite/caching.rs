@@ -1,4 +1,4 @@
-use sift_index::texts::MOST_CACHED_BYTES;
+use sift_index::framed::MOST_CACHED_BYTES;
 use sift_index::texts::Texts;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
@@ -15,7 +15,7 @@ fn reads_of(rig: &Rig, texts: &Texts, content: u32) -> Result<u64, Failure> {
 }
 
 #[test]
-fn a_texts_file_keeps_the_frames_read_last_up_to_half_a_mebibyte_and_none_that_is_larger() -> Tested {
+fn a_texts_file_keeps_the_frames_read_last_up_to_half_a_mebibyte_and_the_newest_however_large() -> Tested {
     assert_eq!(MOST_CACHED_BYTES, 512 << 10);
     let rig = Rig::new();
     let collection = rig.collection()?;
@@ -31,9 +31,30 @@ fn a_texts_file_keeps_the_frames_read_last_up_to_half_a_mebibyte_and_none_that_i
     let warm = reads_of(&rig, &texts, 0)?;
     assert!(warm < cold, "{warm} of {cold}");
     assert_eq!(reads_of(&rig, &texts, 6)?, cold);
-    assert_eq!((reads_of(&rig, &texts, 0)?, reads_of(&rig, &texts, 6)?), (warm, cold));
-    assert_eq!((reads_of(&rig, &texts, 5)?, reads_of(&rig, &texts, 0)?), (cold, cold));
-    assert_eq!((reads_of(&rig, &texts, 2)?, reads_of(&rig, &texts, 5)?), (warm, warm));
+    assert_eq!((reads_of(&rig, &texts, 6)?, reads_of(&rig, &texts, 0)?), (warm, cold));
+    assert_eq!((reads_of(&rig, &texts, 6)?, reads_of(&rig, &texts, 6)?), (cold, warm));
+    for content in 1..6 {
+        assert_eq!(reads_of(&rig, &texts, content)?, cold, "content {content}");
+    }
+    assert_eq!(
+        (reads_of(&rig, &texts, 1)?, reads_of(&rig, &texts, 0)?, reads_of(&rig, &texts, 1)?),
+        (warm, cold, cold)
+    );
+    Ok(())
+}
+
+#[test]
+fn frames_that_fill_the_kept_bytes_exactly_all_stay() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let lines = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(|letter| letter.repeat(MOST_CACHED_BYTES / 8));
+    let texts = rig.texts(segment(&collection, &lines.each_ref().map(String::as_str))?.id)?;
+    let cold = reads_of(&rig, &texts, 0)?;
+    for content in 1..8 {
+        assert_eq!(reads_of(&rig, &texts, content)?, cold, "content {content}");
+    }
+    let warm = reads_of(&rig, &texts, 0)?;
+    assert_eq!((cold.saturating_sub(warm), reads_of(&rig, &texts, 8)?, reads_of(&rig, &texts, 0)?), (1, cold, cold));
     Ok(())
 }
 

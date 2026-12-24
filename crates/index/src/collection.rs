@@ -65,7 +65,7 @@ impl Collection {
         let snapshot = Arc::new(Snapshot::open(io, folder, manifest)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
-        let (bulk, folder, turn) = (Cache::new(BULK), folder.to_owned(), Mutex::default());
+        let (bulk, folder, turn) = (Cache::reading_ahead(BULK), folder.to_owned(), Mutex::default());
         let (pending, writers, losses) = (Mutex::default(), Arc::default(), AtomicU64::new(0));
         Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, writers, fresh, losses })
     }

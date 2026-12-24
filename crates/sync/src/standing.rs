@@ -39,7 +39,7 @@ fn walk_under(run: &Run, prefix: &str, visit: &mut dyn FnMut(Position) -> bool) 
     let walk = run
         .before
         .catalog()
-        .walk(run.collection.working(), prefix, &mut |seen| seen.entry.path.starts_with(prefix) && visit(seen));
+        .walk(run.collection.bulk(), prefix, &mut |seen| seen.entry.path.starts_with(prefix) && visit(seen));
     checked(run, walk, ());
 }
 

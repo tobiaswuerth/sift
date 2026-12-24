@@ -82,7 +82,7 @@ fn held(quotes: &Quotes<'_>, row: u32) -> Result<bool, Failure> {
     let Quotes { io, part, phrases, .. } = *quotes;
     let texts = &part.opened.texts;
     let Some(span) = part.opened.rows.span(io, row)? else { return Ok(false) };
-    let text = texts.passage(io, span)?.join("\n");
+    let text = texts.passage(io, span)?;
     let mut spellings = vec![sequence(&text)];
     spellings.extend(unbroken(&text));
     let within = |phrase: &Vec<String>| spellings.iter().any(|words| holds(words, phrase));

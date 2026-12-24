@@ -6,13 +6,14 @@ use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::catalog::{Catalog, Entry, State};
+use sift_store::container::FINE;
 use sift_store::files::Io;
-use sift_store::manifest::catalog_name;
+use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::place;
 use sift_testkit::catalogs::{encoded, sifted};
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, bytes_read};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -20,6 +21,7 @@ const FOLDER: &str = "store";
 const OLD: u64 = 1_000;
 const NEWER: u64 = 4;
 const LOOKUPS: u64 = 200;
+const LARGE: u64 = 10_000;
 
 fn held(path: String, number: u64) -> Entry {
     let content = Some(ContentHash::of(&number.to_le_bytes()));
@@ -167,4 +169,31 @@ fn a_probe_of_the_short_form_of_a_hash_is_the_probe_of_that_hash() {
     assert_eq!(sifted(&Probe::short(hash.short())), sifted(&Probe::hashed(&hash)));
     assert_eq!(sifted(&Probe::short(hash.short())), sifted(&Probe::of("notes/a.md")));
     assert_eq!(sifted(&Probe::short(1 | (3 << 64))), sifted(&Probe::halves(1, 3)));
+}
+
+#[test]
+fn a_lookup_in_a_large_layer_costs_the_small_blocks_it_lies_in_and_a_walk_reads_ahead() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
+    let (files, folder) = (Memory::from(clock), Path::new("store"));
+    let entries: Vec<Entry> = (0..LARGE).map(|number| held(format!("notes/{number:06}.md"), number)).collect();
+    let layer = encoded(&entries)?;
+    place(&files, folder, &catalog_name(1), &layer.bytes)?;
+    let named = [Layered { id: 1, imprint: layer.imprint }];
+    let opening = Cache::new(8 << 20);
+    let catalog = Catalog::open(Io { files: &files, cache: &opening, deadline }, folder, &named, &Catalog::default())?;
+    catalog.get(Io { files: &files, cache: &opening, deadline }, "notes/000000.md")?;
+    let (looking, walking) = (Cache::new(8 << 20), Cache::reading_ahead(8 << 20));
+    let before = bytes_read(&files.faults);
+    let sought = Io { files: &files, cache: &looking, deadline };
+    assert_eq!(catalog.get(sought, "notes/009000.md")?, Some(held("notes/009000.md".to_owned(), 9_000)));
+    let read = bytes_read(&files.faults).saturating_sub(before);
+    let (reads, mut seen) = (files.faults.reads(), Vec::new());
+    catalog.scan(Io { files: &files, cache: &walking, deadline }, "", &mut |entry| {
+        seen.push(entry);
+        true
+    })?;
+    assert_eq!(seen, entries);
+    assert_eq!((read, files.faults.reads().saturating_sub(reads)), (3 * FINE, 8));
+    Ok(())
 }

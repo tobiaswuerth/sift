@@ -76,6 +76,12 @@ pub(crate) fn encode_places(places: &[Place]) -> Vec<u8> {
     writer.finish()
 }
 
+fn counted(counts: &[u8]) -> Result<u32, Damaged> {
+    let mut reader = Reader::new(counts);
+    let count = reader.small()?;
+    if reader.is_empty() { Ok(count) } else { Err(Damaged) }
+}
+
 fn decode_places(io: Io<'_>, container: &Container) -> Result<Vec<Place>, Failure> {
     let bytes = container.whole(io, PLACE_LIST)?;
     let mut reader = Reader::new(&bytes);
@@ -107,7 +113,7 @@ impl Rows {
 
     pub fn open(io: Io<'_>, container: Arc<Container>) -> Result<Self, Failure> {
         let counts = container.whole(io, "counts")?;
-        let count = Reader::new(&counts).small().map_err(|Damaged| container.damaged())?;
+        let count = counted(&counts).map_err(|Damaged| container.damaged())?;
         let heads = container.whole(io, "row-heads")?;
         let (firsts, rest) = heads.as_chunks::<4>();
         let firsts: Vec<u32> = firsts.iter().map(|four| u32::from_le_bytes(*four)).collect();

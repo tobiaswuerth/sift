@@ -37,13 +37,23 @@ impl Lru {
 pub struct Cache {
     shards: Shards<Lru>,
     room: u64,
+    ahead: bool,
 }
 
 impl Cache {
     #[must_use]
     pub fn new(budget: u64) -> Self {
         let shards = budget.div_ceil(SHARD_ROOM).max(1);
-        Self { shards: Shards::new(far(shards)), room: budget.div_euclid(shards) }
+        Self { shards: Shards::new(far(shards)), room: budget.div_euclid(shards), ahead: false }
+    }
+
+    #[must_use]
+    pub fn reading_ahead(budget: u64) -> Self {
+        Self { ahead: true, ..Self::new(budget) }
+    }
+
+    pub(crate) const fn reads_ahead(&self) -> bool {
+        self.ahead
     }
 
     #[must_use]

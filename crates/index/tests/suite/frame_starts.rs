@@ -9,7 +9,7 @@ use sift_testkit::kit::drafted;
 use crate::rig::{Rig, Tested};
 
 #[test]
-fn lines_late_in_a_large_document_are_read_from_their_own_frame_once_the_way_there_is_known() -> Tested {
+fn lines_late_in_a_large_document_are_read_from_their_own_frame() -> Tested {
     const LINES: u32 = 12_000;
     let rig = Rig::new();
     let collection = rig.collection()?;
@@ -29,14 +29,13 @@ fn lines_late_in_a_large_document_are_read_from_their_own_frame_once_the_way_the
         assert_eq!(held, (first..=last).map(said).collect::<Vec<_>>());
         Ok(rig.files.faults.reads().saturating_sub(before))
     };
-    let whole = counted(LINES, LINES)?;
-    assert!(whole > 15, "{whole}");
+    let last = counted(LINES, LINES)?;
     let mut most = 0;
     for step in 1..=100_u32 {
         let first = LINES.saturating_sub(step.saturating_mul(113));
         most = most.max(counted(first, first.saturating_add(3))?);
     }
-    assert!(most <= 6, "{most} reads for four lines of {whole} for all before them");
+    assert_eq!((last, most), (7, 7));
     assert_eq!(texts.lines(rig.io(), 0, 1, 9)?, ["short", "other"]);
     assert_eq!(texts.lines(rig.io(), 2, 2, 9)?, ["ones"]);
     assert_eq!(texts.lines(rig.io(), 1, 1, LINES)?.join("\n"), large.trim_end());

@@ -6,7 +6,7 @@ use sift_store::failure::Failure;
 
 use crate::rig::{Rig, TEXT_TAGS, Tested, segment, text_path};
 
-const FRAME_ROW: usize = 24;
+const FRAME_ROW: usize = 28;
 const CONTENT_ROW: usize = 60;
 const FRAME_FIELD: usize = 36;
 const OFFSET_FIELD: usize = 40;

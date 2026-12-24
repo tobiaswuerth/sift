@@ -60,7 +60,7 @@ pub struct Manifest {
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 15;
+pub const FORMAT: u64 = 16;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -227,6 +227,11 @@ pub fn dead_name(id: u64, version: u64) -> String {
 #[must_use]
 pub fn vector_name(id: u64, part: u64) -> String {
     format!("seg/{id}.vec-{part}")
+}
+
+#[must_use]
+pub fn holds_vectors(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name.to_string_lossy().contains(".vec-"))
 }
 
 #[must_use]

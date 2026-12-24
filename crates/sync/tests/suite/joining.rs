@@ -82,8 +82,10 @@ pub(crate) fn assert_vectors(kit: &Kit) -> Tested {
             let own: Vec<Vec<f32>> = own
                 .map(|(vector, text)| if text.contains("void") { vec![0.0; vector.len()] } else { vector })
                 .collect();
-            let codes: Vec<u8> = own.iter().flat_map(|vector| code(vector)).map(i8::cast_unsigned).collect();
-            let signs: Vec<u8> = own.iter().flat_map(|vector| bits(vector)).collect();
+            let own: Vec<Vec<i8>> = own.iter().map(|vector| code(vector)).collect();
+            let signs = own.iter().flat_map(|code| bits(&code.iter().copied().map(f32::from).collect::<Vec<f32>>()));
+            let signs: Vec<u8> = signs.collect();
+            let codes: Vec<u8> = own.concat().into_iter().map(i8::cast_unsigned).collect();
             assert_eq!((file.codes(io, 0..file.rows())?, file.bits(io, 0..file.rows())?), (codes, signs));
         }
         assert_eq!(next, part.opened.rows.count(), "segment {}", part.opened.id);

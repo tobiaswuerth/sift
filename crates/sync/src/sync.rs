@@ -18,8 +18,8 @@ use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::folding::{Flying, begin_folds, flying};
 use crate::merge::{Fold, joins};
-use crate::numberless::Numberless;
-use crate::pass::{Pass, Stopped, ending, held, numberless, release, restarts};
+use crate::naming::VectorlessFound;
+use crate::pass::{Pass, Stopped, ending, held, release, restarts};
 use crate::plan::Plan;
 use crate::publish::{changed, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
@@ -41,11 +41,12 @@ struct Errand<'a> {
     gained: Mutex<Gained>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Gained {
     changes: Changes,
     encoded: u64,
     restarts: u64,
+    told: VectorlessFound,
 }
 
 struct Finish {
@@ -82,7 +83,7 @@ fn attempted(errand: &Errand<'_>) -> Finish {
     gained.encoded = gained.encoded.saturating_add(pass.count());
     gained.restarts = gained.restarts.saturating_add(restarts(pass));
     let failed = pass.failed();
-    let left_out = if failed.is_none() { numberless(pass) } else { Numberless::default() };
+    gained.told.gather(locked(&pass.naming).told());
     let meaning = failed.as_ref().map(ToString::to_string);
     let unread = if let Some(Stopped::Store(failure)) = failed { Some(failure) } else { None };
     Finish {
@@ -90,8 +91,8 @@ fn attempted(errand: &Errand<'_>) -> Finish {
         ended: ended.map(|report| Report {
             encoded: gained.encoded,
             restarts: gained.restarts,
-            numberless: left_out.count,
-            numberless_files: left_out.files.into_iter().collect(),
+            numberless: gained.told.count(),
+            numberless_files: gained.told.files(),
             meaning,
             ..report
         }),

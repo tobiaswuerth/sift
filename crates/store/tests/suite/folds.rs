@@ -67,7 +67,7 @@ fn a_fold_of_all_layers_drops_what_is_gone_and_a_fold_of_the_newest_keeps_it() -
             let case = format!("seed {seed}, folded from {from}, {most} held at once");
             let folded = desk.fold(&catalog, from, id, most)?;
             let expected = if from == 0 { live_rows(&layers) } else { newest_rows(&layers, from) };
-            assert!(desk.stored(id)? == reference(&expected).bytes, "{case}: the folded layer");
+            assert!(desk.stored(id)? == reference(&expected)?.bytes, "{case}: the folded layer");
             let after: Vec<Layered> = named.iter().take(from).copied().chain([folded]).collect();
             let opened = desk.open(&after)?;
             assert_eq!(opened.layers().last().map(|layer| layer.rows()), Some(wide(expected.len())), "{case}");

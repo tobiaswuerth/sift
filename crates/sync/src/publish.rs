@@ -272,7 +272,8 @@ impl<'a> Publishing<'a> {
 
     fn fold(&self, mut catalog: Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
         while let Some(from) = catalog.due() {
-            let folded = self.layered(|writer| catalog.fold(self.io, from, &mut |entry| writer.add(entry)))?;
+            let folded =
+                self.layered(|writer| catalog.fold(self.run.collection.bulk(), from, &mut |entry| writer.add(entry)))?;
             let merged: Vec<String> = manifest.catalogs.drain(from..).map(|layer| catalog_name(layer.id)).collect();
             manifest.catalogs.extend(folded);
             catalog = Catalog::open(self.io, self.run.collection.folder(), &manifest.catalogs, &catalog)?;

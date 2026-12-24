@@ -16,20 +16,14 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "971693197ef14699b4c2a8510bd5e1d5",
+        hash: "b9012716336d20c4cf05a487f348abd9",
         reason: "one offset per segment row, bounded by the segment's rows in the store file: input size",
     },
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "places",
-        hash: "971693197ef14699b4c2a8510bd5e1d5",
+        hash: "b9012716336d20c4cf05a487f348abd9",
         reason: "read lazily only for placed rows, bounded by the segment's rows in the store file: input size",
-    },
-    Allowed {
-        place: "crates/index/src/texts.rs Texts",
-        kind: "starts",
-        hash: "31dfe662a8fb2026560d01928c20c191",
-        reason: "one entry for each compressed frame of the segment's text file whose start a read has learned, bounded by the frames of that file: input size",
     },
     Allowed {
         place: "crates/index/src/vectors.rs Centred",
@@ -170,18 +164,6 @@ pub const SIZED: &[Allowed] = &[
         reason: "one sheet per catalog layer of the snapshot, sized by the snapshot: input size",
     },
     Allowed {
-        place: "crates/sync/src/pass.rs Stored",
-        kind: "signs",
-        hash: "7ac73778a90ee103e422e9c9f05e7f64",
-        reason: "one sign bit per vector dimension of a passage, fixed by the model's width: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/pass.rs Stored",
-        kind: "codes",
-        hash: "7ac73778a90ee103e422e9c9f05e7f64",
-        reason: "one code byte per vector dimension of a passage, fixed by the model's width: input size",
-    },
-    Allowed {
         place: "crates/sync/src/run.rs Pending",
         kind: "ready",
         hash: "d65e4e2faf17d5173c2f533d44415afe",
@@ -224,21 +206,27 @@ pub const SIZED: &[Allowed] = &[
         reason: "one hash for each text without a passage that a claim of one sync rests on, kept until that sync ends and bounded by the files of that sync that repeat a text without a passage: input size",
     },
     Allowed {
+        place: "crates/sync/src/naming.rs VectorlessFound",
+        kind: "passages",
+        hash: "d8179dec6dbbee20f78e7dd18453f420",
+        reason: "one place of 40 bytes for each passage that one sync published without a vector, which its report counts, at most the passages it encoded: input size",
+    },
+    Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {

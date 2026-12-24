@@ -113,7 +113,7 @@ ab6270d530de2721df60e23fd89def36 tests/suite/cutting.rs::Garbling::rename
 ed81147f342f3648b3ac42d54ef350cf tests/suite/cutting.rs::a_cluster_for_each_row
 e7ca961575d70a9a6a794ae79ff36732 tests/suite/cutting.rs::a_file_that_many_lots_of_one_question_read_wrong_is_proven_once
 0bf8dff0eed493e1b8c4c931ef78a48a tests/suite/cutting.rs::a_search_cut_into_lots_finds_what_one_job_a_step_finds_on_one_thread_and_on_eight
-9c48ae1f32888b0d967d18186d6e8acf tests/suite/cutting.rs::clustered_by_row
+38e5c10d1b308b2a4357c0a0364b0622 tests/suite/cutting.rs::clustered_by_row
 0e6cf60b293162b7ef95ad8212158d0f tests/suite/cutting.rs::in_rounds
 2dd34c66b110961dbfe80619d3502b0c tests/suite/cutting.rs::named
 91179d1b8dff1a2d4656cdbdd5e4bbc3 tests/suite/cutting.rs::one_job_a_step
@@ -221,7 +221,7 @@ cde3bf3139c69924b9fd57302c858c91 tests/suite/fusing.rs::places
 712618937087ad121ac5fb147a73af04 tests/suite/fusing.rs::several_questions_pin_how_words_and_meaning_weigh_against_each_other
 883c582b55162e242b35e840936e1944 tests/suite/fusing.rs::words_and_meaning_are_fused_by_standardised_scores_when_part_of_the_passages_has_no_meaning_yet
 1b13559d7a020c484bc919afa6362713 tests/suite/gaps.rs::an_answer_says_how_much_meaning_covers_until_the_rows_of_a_lost_file_have_vectors_again
-b8d2593e388400ed2edd2f6913377a78 tests/suite/gaps.rs::divide
+a52f4d6e688b99147f5421bc6fb68d98 tests/suite/gaps.rs::divide
 3f7fb1f27a3afa275baf1e27e336947a tests/suite/gathering.rs::a_filter_is_built_once_for_every_phrasing_of_a_search
 f7ac15c11ac0f8eb09caa7245092d7b3 tests/suite/gathering.rs::noted
 fb33ea867181518404b6e984240dad3d tests/suite/gathering.rs::surveyed

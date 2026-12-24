@@ -1,7 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use sift_core::fields::MARK;
 use sift_core::query::Query;
 use sift_core::words::apart;
 use sift_index::snapshot::Part;
@@ -226,7 +225,7 @@ fn nearest(asked: &Asked<'_>, word: &str) -> Result<Option<String>, Tardy> {
         in_time(asked)?;
         let terms = lexicon.part.opened.words.near(lexicon.io, word, NEAR_REACH);
         let Some(terms) = asked.readable(lexicon.scope, terms)? else { continue };
-        for term in terms.into_iter().filter(|term| !term.text.starts_with(MARK)) {
+        for term in terms {
             let near =
                 Spelling { distance: apart(word, &term.text), held: Reverse(term.held), text: term.text.clone() };
             if near.distance > NEAR || best.as_ref().is_some_and(|best| *best <= near) {

@@ -1,6 +1,3 @@
-use std::iter::Peekable;
-use std::slice::Iter;
-
 use sift_core::num::wide;
 use sift_core::wire::{Reader, Writer};
 
@@ -23,21 +20,14 @@ pub struct Wording {
 
 impl Wording {
     #[must_use]
-    pub fn of(terms: Vec<Weighted>) -> Self {
-        Self::default().with(terms)
-    }
-
-    #[must_use]
-    pub fn with(&self, mut more: Vec<Weighted>) -> Self {
-        more.sort();
-        more.dedup_by(|later, earlier| later.text == earlier.text);
-        let mut added = more.iter().peekable();
+    pub fn of(mut terms: Vec<Weighted>) -> Self {
+        terms.sort();
+        terms.dedup_by(|later, earlier| later.text == earlier.text);
         let mut writer = Writer::default();
-        for held in self.rated() {
-            put_before(&mut writer, &mut added, held.text);
-            put(&mut writer, held.text, held.impact);
+        for term in &terms {
+            writer.byte(term.impact);
+            writer.text(&term.text);
         }
-        added.for_each(|new| put(&mut writer, &new.text, new.impact));
         Self { packed: writer.finish().into_boxed_slice() }
     }
 
@@ -50,19 +40,6 @@ impl Wording {
     pub fn held(&self) -> u64 {
         wide(self.packed.len())
     }
-}
-
-fn put_before(writer: &mut Writer, added: &mut Peekable<Iter<'_, Weighted>>, held: &str) {
-    while let Some(new) = added.next_if(|new| new.text.as_str() <= held) {
-        if new.text != held {
-            put(writer, &new.text, new.impact);
-        }
-    }
-}
-
-fn put(writer: &mut Writer, text: &str, impact: u8) {
-    writer.byte(impact);
-    writer.text(text);
 }
 
 pub struct Ratings<'a> {

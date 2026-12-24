@@ -12,6 +12,7 @@ use crate::support::{plan, run};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
+const RECORDS: u64 = 6_000;
 const ONCE: &str = "one note";
 const ONE_RECORD: &str = "{\"id\": \"a\", \"text\": \"first granite\"}\n";
 
@@ -68,6 +69,22 @@ fn a_second_sync_of_an_unchanged_record_file_counts_its_documents() -> Tested {
     let second = kit.sync()?;
     assert_eq!((second.added, second.changed, second.removed, second.unchanged), (0, 0, 0, 2));
     assert_eq!(kit.tree.reads(), reads);
+    Ok(())
+}
+
+#[test]
+fn a_second_sync_walks_the_catalog_of_a_large_record_file_in_reads_of_64_kibibytes() -> Tested {
+    let kit = Kit::new()?;
+    let rows: Vec<String> = (0..RECORDS).map(|id| format!("{{\"id\": \"{id}\", \"text\": \"tide {id}\"}}\n")).collect();
+    kit.tree.put("rows.jsonl", &rows.concat());
+    kit.sync()?;
+    let catalog = kit.collection.snapshot().manifest().catalogs.clone();
+    let bytes: u64 = catalog.iter().map(|layer| layer.imprint.length).sum();
+    let before = kit.files.faults.reads();
+    let second = kit.sync()?;
+    let reads = kit.files.faults.reads().saturating_sub(before);
+    assert_eq!((second.unchanged, catalog.len()), (RECORDS, 1));
+    assert_eq!((bytes, reads), (627_577, 8));
     Ok(())
 }
 

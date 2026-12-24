@@ -78,7 +78,7 @@ impl PageBook<'_> {
 
     pub(crate) fn recount(&self, manifest: &mut Manifest) -> Result<(), Failure> {
         let mut totals = PageTotals::default();
-        self.open(manifest)?.documents(self.io, &mut |document| {
+        self.open(manifest)?.documents(self.run.collection.bulk(), &mut |document| {
             totals = totals.plus(document.totals(), self.holders(self.after, &document.content)?);
             Ok(true)
         })?;
@@ -90,7 +90,7 @@ impl PageBook<'_> {
         let mut pages = self.open(manifest)?;
         let mut held = |content: &ContentHash| Ok(round == Round::Midway || self.keeps(content)?);
         while let Some(from) = pages.due() {
-            let folded = self.layered(|writer| pages.fold(self.io, from, &mut held, writer))?;
+            let folded = self.layered(|writer| pages.fold(self.run.collection.bulk(), from, &mut held, writer))?;
             let merged: Vec<String> = manifest.pages.drain(from..).map(|layer| pages_name(layer.id)).collect();
             manifest.pages.extend(folded);
             pages = self.open(manifest)?;

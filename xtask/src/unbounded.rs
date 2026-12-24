@@ -94,13 +94,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "ea3d52f7397a556843dfd9cdfe376790",
+        hash: "702978bf603a5a71f1050d6e60357653",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "ea3d52f7397a556843dfd9cdfe376790",
+        hash: "702978bf603a5a71f1050d6e60357653",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -130,7 +130,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/wording.rs Wording",
         kind: "packed",
-        hash: "7acf79ca0ad778a7d919de783df5f450",
+        hash: "aaea73e1650351e8646fc71c4dac3e91",
         reason: "the words of one passage once each with their weights, bounded by the passage and the title and headings above it, and dropped after its segment is built: call life",
     },
     Allowed {
@@ -207,9 +207,15 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "as many locks as the maker asks for, made once and never grown: one for each 8 MiB of the cache's budget, the racks of the open files, SHARD_COUNT for addresses",
     },
     Allowed {
+        place: "crates/sync/src/naming.rs VectorlessNotes",
+        kind: "noted",
+        hash: "c6103c41ad77c9f2b92aa3fd51f82390",
+        reason: "one name for each row of Pass.done without a vector, taken out when its piece is published, so bounded as that field is: call life",
+    },
+    Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "859f9cd3066ed0406b45cf0fcc4a5c84",
+        hash: "db6e033d73c8a3933ac776b854116f4c",
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
@@ -245,19 +251,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
+        hash: "a9b265788973ad9869b5cd957cb00e0d",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

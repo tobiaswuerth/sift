@@ -48,17 +48,6 @@ fn a_wording_lists_each_term_once_in_order_with_the_lowest_of_its_impacts() {
 }
 
 #[test]
-fn terms_added_to_a_wording_join_in_order_and_a_term_it_holds_keeps_its_impact() {
-    let mut seeded = Seeded::new(11);
-    for round in 0..ROUNDS {
-        let (first, more) = (drawn(&mut seeded, 30), drawn(&mut seeded, 30));
-        let mut model = lowest(&more);
-        model.extend(lowest(&first));
-        assert_eq!(listed(&Wording::of(first).with(more)), sorted(model), "round {round}");
-    }
-}
-
-#[test]
 fn a_wording_holds_two_bytes_beside_a_short_term_and_three_beside_a_long_one() {
     let long = "x".repeat(LONG);
     let held = |terms: Vec<Weighted>| Wording::of(terms).held();
@@ -70,10 +59,7 @@ fn a_wording_holds_two_bytes_beside_a_short_term_and_three_beside_a_long_one() {
 }
 
 #[test]
-fn an_empty_wording_lists_nothing_and_takes_what_is_added() {
+fn a_wording_of_no_term_lists_nothing() {
     assert_eq!(listed(&Wording::default()), []);
-    assert_eq!(
-        listed(&Wording::default().with(vec![weighted("b", 2), weighted("a", 1)])),
-        [weighted("a", 1), weighted("b", 2)]
-    );
+    assert_eq!(Wording::of(Vec::new()), Wording::default());
 }

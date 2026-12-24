@@ -71,7 +71,7 @@ impl<'a> PageLayerWriter<'a> {
         packer.write(&counts.finish())?;
         self.documents.pour::<PagedDocument>(packer, deadline)?;
         self.pages.pour::<KeptPage>(packer, deadline)?;
-        packer.section_in(PAGE_TEXTS, Grain::Fine)?;
+        packer.section_in(PAGE_TEXTS, Grain::Scattered)?;
         self.texts.pour(packer, deadline)?;
         packer.section(PAGE_CONTENTS)?;
         packer.write(&self.contents.sieve(HELD_AT_ONCE, deadline)?)?;

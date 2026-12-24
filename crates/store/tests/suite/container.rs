@@ -222,10 +222,10 @@ fn a_footer_that_points_past_the_file_is_damaged() -> Tested {
     footer.number(1);
     footer.text("a");
     footer.number(5);
-    footer.number(BLOCK);
+    footer.byte(0);
     footer.long(7);
     let footer = footer.finish();
-    let magic = b"SIFT4\0\0\x03";
+    let magic = b"SIFT4\0\0\x04";
     let mut bytes = magic.to_vec();
     bytes.push(9);
     bytes.extend_from_slice(&footer);
@@ -359,22 +359,21 @@ fn a_section_of_more_than_one_run_of_blocks_is_fetched_in_runs() -> Tested {
 }
 
 #[test]
-fn a_footer_that_names_a_block_size_of_its_own_is_damaged() -> Tested {
+fn a_footer_that_names_an_unknown_grain_is_damaged() -> Tested {
     let (files, deadline) = memory();
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
-    for (block, opens) in [(BLOCK, true), (4 << 10, true), (0, false), (1, false), (8 << 10, false), (u64::MAX, false)]
-    {
-        let name = format!("store/sized-{block}");
+    for (grain, opens) in [(0, true), (1, true), (2, true), (3, false), (u8::MAX, false)] {
+        let name = format!("store/grained-{grain}");
         let path = Path::new(&name);
         let mut footer = Writer::default();
         footer.number(1);
         footer.text("a");
         footer.number(5);
-        footer.number(block);
+        footer.byte(grain);
         footer.long(checksum(b"hello"));
         let footer = footer.finish();
-        let magic = b"SIFT4\0\0\x03";
+        let magic = b"SIFT4\0\0\x04";
         let mut bytes = magic.to_vec();
         bytes.extend_from_slice(b"hello");
         bytes.extend_from_slice(&footer);
@@ -384,7 +383,7 @@ fn a_footer_that_names_a_block_size_of_its_own_is_damaged() -> Tested {
         files.write(path, &bytes)?;
         let read = Container::open(io, path).and_then(|container| container.whole(io, "a"));
         let expected = if opens { Ok(b"hello".to_vec()) } else { Err(Failure::Damaged(path.to_owned())) };
-        assert_eq!(read, expected, "block {block}");
+        assert_eq!(read, expected, "grain {grain}");
     }
     Ok(())
 }

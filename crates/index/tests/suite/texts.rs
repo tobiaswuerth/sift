@@ -90,9 +90,9 @@ fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines
     let (id, texts) = written(&rig)?;
     let io = rig.io();
     let place = |first_line, last_line, from, to| Span { content: 0, first_line, last_line, from, to };
-    assert_eq!(texts.passage(io, place(2, 2, 1, 4))?, ["irs"]);
-    assert_eq!(texts.passage(io, place(1, 2, 2, 5))?, ["Top", "first"]);
-    assert_eq!(texts.passage(io, place(4, 5, 3, 0))?, ["Inner", ""]);
+    assert_eq!(texts.passage(io, place(2, 2, 1, 4))?, "irs");
+    assert_eq!(texts.passage(io, place(1, 2, 2, 5))?, "Top\nfirst");
+    assert_eq!(texts.passage(io, place(4, 5, 3, 0))?, "Inner\n");
     let refused = Err(damaged(id));
     assert_eq!(texts.passage(io, place(2, 2, 0, 9)), refused);
     assert_eq!(texts.passage(io, place(2, 2, 6, 5)), refused);
@@ -113,9 +113,9 @@ fn an_independent_decoder_reads_every_frame_the_store_writes() -> Tested {
         |tag: &str| sections.iter().find(|(name, _)| name == tag).map(|(_, bytes)| bytes.as_slice()).ok_or("section");
     let index = held("frame-index")?;
     let frames = held("frames")?;
-    assert_eq!(index.len() % 24, 0);
-    assert!(index.len() / 24 >= 2);
-    for row in index.as_chunks::<24>().0 {
+    assert_eq!(index.len() % 28, 0);
+    assert!(index.len() / 28 >= 2);
+    for row in index.as_chunks::<28>().0 {
         let start = u64::from_le_bytes(row.get(0..8).ok_or("start")?.try_into()?);
         let packed = u32::from_le_bytes(row.get(8..12).ok_or("packed")?.try_into()?);
         let raw = u32::from_le_bytes(row.get(12..16).ok_or("raw")?.try_into()?);
@@ -251,6 +251,7 @@ fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tes
     shifted.raw(&1_u32.to_le_bytes());
     shifted.raw(&1_u32.to_le_bytes());
     shifted.long(0);
+    shifted.raw(&1_u32.to_le_bytes());
     let cases = [
         ("frames", "frames", vec![0xff; length("frames")]),
         ("mark kind", "marks", vec![9; length("marks")]),
@@ -292,6 +293,7 @@ fn frames_whose_checksum_holds_but_zstd_or_utf8_does_not_are_damaged() -> Tested
         row.raw(&u32::try_from(frame.len())?.to_le_bytes());
         row.raw(&raw.to_le_bytes());
         row.long(checksum(&frame));
+        row.raw(&1_u32.to_le_bytes());
         let index_bytes = row.finish();
         let sections: Vec<(String, Vec<u8>)> = sound
             .iter()
@@ -365,11 +367,11 @@ fn contents_out_of_order_or_frames_that_do_not_join_are_damaged() -> Tested {
     assert_eq!(texts.content(rig.io(), 0), Err(Failure::Damaged(PathBuf::from("backwards"))));
     let apart = patched(&sound, "frame-index", |bytes| {
         let second =
-            bytes.get(24..32).and_then(|held| held.first_chunk::<8>()).map_or(0, |held| u64::from_le_bytes(*held));
-        bytes.splice(24..32, second.saturating_add(1).to_le_bytes());
+            bytes.get(28..36).and_then(|held| held.first_chunk::<8>()).map_or(0, |held| u64::from_le_bytes(*held));
+        bytes.splice(28..36, second.saturating_add(1).to_le_bytes());
         let packed =
-            bytes.get(32..36).and_then(|held| held.first_chunk::<4>()).map_or(1, |held| u32::from_le_bytes(*held));
-        bytes.splice(32..36, packed.saturating_sub(1).to_le_bytes());
+            bytes.get(36..40).and_then(|held| held.first_chunk::<4>()).map_or(1, |held| u32::from_le_bytes(*held));
+        bytes.splice(36..40, packed.saturating_sub(1).to_le_bytes());
     });
     rig.written("apart", &apart)?;
     let joined = Texts::open(rig.io(), &PathBuf::from("apart"))?;

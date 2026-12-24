@@ -1,7 +1,7 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::ops::Range;
 
-use sift_core::fields::{FieldValue, term};
+use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin, wide};
 use sift_core::text::Converted;
@@ -15,7 +15,7 @@ use crate::columns::ColumnRow;
 use crate::lex::{LexWriter, RULES, Row, write_lex};
 use crate::rows::{Span, Touched};
 use crate::text::TextWriter;
-use crate::wording::{Weighted, Wording};
+use crate::wording::Wording;
 
 pub struct Cut {
     pub span: Span,
@@ -89,7 +89,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
     segment.converts = converts.into_iter().collect();
     segment.text = ordered.finish()?;
     files.promote(&text)?;
-    let columns = column_sections(collection, &lex, &mut rows, &contents)?;
+    let columns = column_sections(collection, &lex, &contents)?;
     let writer = LexWriter::begin_columns(files.draft(&lex)?, files.spools(&lex, LEX_SPOOLS), columns, deadline)?;
     segment.lex = write_lex(writer, rows)?;
     files.promote(&lex)?;
@@ -127,51 +127,25 @@ fn cells(contents: &[FieldedRows]) -> Vec<ColumnCell<'_>> {
     found
 }
 
-fn shared_values<'a>(column: &[ColumnCell<'a>]) -> HashSet<&'a str> {
-    let mut seen = HashSet::new();
-    column.iter().map(|cell| cell.value).filter(|value| !seen.insert(*value)).collect()
-}
-
-fn fill(
-    builder: &mut ColumnsBuilder<'_>,
-    added: &mut [Vec<Weighted>],
-    held: &[ColumnCell<'_>],
-    shared: &HashSet<&str>,
-) -> Result<(), Failure> {
-    let [ColumnCell { name, start, end, .. }, ..] = held else { return Ok(()) };
+fn fill(builder: &mut ColumnsBuilder<'_>, held: &[ColumnCell<'_>]) -> Result<(), Failure> {
+    let [ColumnCell { start, end, .. }, ..] = held else { return Ok(()) };
     let values: Vec<String> = held.iter().map(|cell| cell.value.to_owned()).collect();
-    let terms = values.iter().filter(|value| shared.contains(value.as_str()));
-    let terms: Vec<Weighted> = terms.map(|value| Weighted { text: term(name, value), impact: 0 }).collect();
-    for row in *start..*end {
-        builder.push(ColumnRow { row, values: values.clone() })?;
-        let Some(more) = added.get_mut(at(row)) else { continue };
-        more.extend_from_slice(&terms);
-    }
-    Ok(())
+    (*start..*end).try_for_each(|row| builder.push(ColumnRow { row, values: values.clone() }))
 }
 
 fn column_sections<'a>(
     collection: &'a Collection,
     lex: &str,
-    rows: &mut [Row],
     contents: &[FieldedRows],
 ) -> Result<ColumnSections<'a>, Failure> {
     let files = collection.files();
     let [values, heads] = files.spools(lex, COLUMN_SPOOLS);
     let mut builder = ColumnsBuilder::begin(values, heads);
-    let mut added: Vec<Vec<Weighted>> = rows.iter().map(|_| Vec::new()).collect();
     for column in cells(contents).chunk_by(|one, next| one.name == next.name) {
         let [ColumnCell { name, .. }, ..] = column else { continue };
         builder.start(name);
-        let shared = shared_values(column);
-        for held in column.chunk_by(|one, next| one.start == next.start) {
-            fill(&mut builder, &mut added, held, &shared)?;
-        }
+        column.chunk_by(|one, next| one.start == next.start).try_for_each(|held| fill(&mut builder, held))?;
         builder.finish_field()?;
     }
-    let sections = builder.finish();
-    for (row, more) in rows.iter_mut().zip(added) {
-        row.terms = row.terms.with(more);
-    }
-    Ok(sections)
+    Ok(builder.finish())
 }

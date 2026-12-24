@@ -38,36 +38,37 @@ impl Source for Cycle {
     }
 }
 
-#[test]
-fn a_file_that_changes_while_it_is_read_is_read_again_after_its_stamp_changes() -> Tested {
-    struct Changing {
-        last: AtomicUsize,
-    }
-    impl Source for Changing {
-        fn list(&self, _folder: &str) -> Result<Listing, Failure> {
-            let changed = if self.last.load(Ordering::SeqCst) == 0 { 1 } else { 2 };
-            Ok(Listing {
-                files: vec![sift_sync::source::Listed { name: "change.txt".to_owned(), size: 6, changed }],
-                folders: Vec::new(),
-                unnamed: Vec::new(),
-            })
-        }
+struct Lagging {
+    listings: AtomicUsize,
+    reads: AtomicUsize,
+}
 
-        fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Extract, Failure> {
-            self.last.store(1, Ordering::SeqCst);
-            Ok(Extract { bytes: b"after!".to_vec(), stamp: Stamp { size: 6, changed: 2 } })
-        }
+impl Source for Lagging {
+    fn list(&self, _folder: &str) -> Result<Listing, Failure> {
+        let changed = if self.listings.fetch_add(1, Ordering::SeqCst) < 2 { 1 } else { 2 };
+        let files = vec![sift_sync::source::Listed { name: "change.txt".to_owned(), size: 6, changed }];
+        Ok(Listing { files, folders: Vec::new(), unnamed: Vec::new() })
     }
+
+    fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Extract, Failure> {
+        let bytes = if self.reads.fetch_add(1, Ordering::SeqCst) == 0 { b"before" } else { b"after!" };
+        Ok(Extract { bytes: bytes.to_vec(), stamp: Stamp { size: 6, changed: 2 } })
+    }
+}
+
+#[test]
+fn a_file_read_under_another_stamp_than_its_listing_gave_is_read_again_until_both_agree() -> Tested {
     let kit = sift_testkit::kit::Kit::new()?;
-    let source = Arc::new(Changing { last: AtomicUsize::new(0) });
-    let owned = Arc::clone(&source);
-    let shared: Arc<dyn Source> = owned;
-    let first = sync(&kit.pool, &kit.collection, shared, plan(3, Duration::from_secs(60)))?;
-    assert_eq!((first.added, first.passages), (1, 1));
-    let second = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
-    assert_eq!((second.added, second.changed, second.passages), (0, 0, 0));
+    let source = Arc::new(Lagging { listings: AtomicUsize::new(0), reads: AtomicUsize::new(0) });
+    let mut reads = Vec::new();
+    for _ in 0..4 {
+        let shared: Arc<dyn Source> = Arc::<Lagging>::clone(&source);
+        sync(&kit.pool, &kit.collection, shared, plan(3, Duration::from_secs(60)))?;
+        reads.push(source.reads.load(Ordering::SeqCst));
+    }
+    assert_eq!(reads, [1, 2, 3, 3]);
+    assert_eq!((kit.found("before")?.len(), kit.found("after")?.len()), (0, 1));
     assert_eq!(kit.collection.snapshot().manifest().documents, 1);
-    assert_eq!(kit.found("after")?.len(), 1);
     Ok(())
 }
 

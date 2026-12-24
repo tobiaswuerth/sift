@@ -11,9 +11,12 @@ use sift_testkit::seeded::Seeded;
 use crate::rig::{Rig, Tested};
 
 pub(crate) fn vectored(first: u32, width: u32, rows: &[Vec<f32>]) -> Packed {
-    let signs: Vec<u8> = rows.iter().flat_map(|row| bits(row)).collect();
     let codes: Vec<u8> = rows.iter().flat_map(|row| code(row)).map(i8::cast_unsigned).collect();
-    coded(Extent { first, rows: thin(rows.len()), width }, &signs, &codes)
+    coded(Extent { first, rows: thin(rows.len()), width }, &codes)
+}
+
+pub(crate) fn signs(vector: &[f32]) -> Vec<u8> {
+    bits(&code(vector).into_iter().map(f32::from).collect::<Vec<f32>>())
 }
 
 pub(crate) fn open(rig: &Rig, name: &str, packed: &Packed) -> Result<Vectors, Failure> {
@@ -82,9 +85,9 @@ fn written_vectors_open_with_their_place_and_return_what_was_written() -> Tested
     let rows: Vec<Vec<f32>> = (0..5).map(|_| unit(&mut seeded, 20)).collect();
     let opened = open(&rig, "held", &vectored(7, 20, &rows))?;
     assert_eq!((opened.first(), opened.rows(), opened.width(), opened.id(), stride(opened.width())), (7, 5, 20, 1, 3));
-    let signs: Vec<u8> = rows.iter().flat_map(|row| bits(row)).collect();
-    assert_eq!(opened.bits(io, 0..5)?, signs);
-    assert_eq!(opened.bits(io, 1..3)?, signs.get(3..9).unwrap_or_default());
+    let own: Vec<u8> = rows.iter().flat_map(|row| signs(row)).collect();
+    assert_eq!(opened.bits(io, 0..5)?, own);
+    assert_eq!(opened.bits(io, 1..3)?, own.get(3..9).unwrap_or_default());
     let codes: Vec<u8> = rows.iter().flat_map(|row| code(row)).map(i8::cast_unsigned).collect();
     assert_eq!(opened.codes(io, 2..4)?, codes.get(40..80).unwrap_or_default());
     let of = |row: usize| codes.get(row * 20..(row + 1) * 20).unwrap_or_default();
@@ -93,6 +96,17 @@ fn written_vectors_open_with_their_place_and_return_what_was_written() -> Tested
     for outside in [5, u32::MAX] {
         assert_eq!(opened.codes_of(io, &[0, outside]), Err(Failure::Damaged(PathBuf::from("held"))), "{outside}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_dimension_too_small_for_a_code_has_no_sign_bit_in_the_file() -> Tested {
+    let rig = Rig::new();
+    let faint = vec![0.9, 0.001, -0.9, -0.001, 0.0, 0.5, 0.004, 0.3, 0.2];
+    let steps = [61_i8, 0, -61, 0, 0, 34, 0, 20, 13];
+    assert_eq!((code(&faint), bits(&faint)), (steps.to_vec(), vec![0b1110_0011, 0b1]));
+    let opened = open(&rig, "faint", &vectored(0, 9, &[faint.clone(), faint]))?;
+    assert_eq!(opened.bits(rig.io(), 0..2)?, [0b1010_0001, 0b1, 0b1010_0001, 0b1]);
     Ok(())
 }
 

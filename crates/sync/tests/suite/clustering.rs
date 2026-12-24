@@ -37,7 +37,7 @@ fn encoded_as_one_file(rows: u32) -> Result<Lone, Box<dyn std::error::Error>> {
     let segment = held.id;
     let codes = Seeded::new(37).bytes(at(rows).saturating_mul(at(WIDE)));
     let file = rig.collection.fresh();
-    let plain = coded(Extent { first: 0, rows, width: WIDE }, &vec![0; at(rows)], &codes);
+    let plain = coded(Extent { first: 0, rows, width: WIDE }, &codes);
     let imprint = rig.collection.files().place(&vector_name(segment, file), &plain)?;
     held.parts.push(Attached { id: file, first: 0, rows, imprint });
     let turn = rig.collection.turn();

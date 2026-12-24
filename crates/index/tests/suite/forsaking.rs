@@ -98,6 +98,28 @@ fn a_publish_names_a_lost_vector_file_until_every_row_of_its_segment_has_a_vecto
 }
 
 #[test]
+fn a_lost_vector_file_stays_named_when_its_segment_is_merged_before_it_has_vectors_again() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let (bare, merged) = (segment(&collection, &["alpha", "beta"])?, segment(&collection, &["alpha", "beta"])?);
+    let vectors = |segment: &Segment, id: u64| -> Result<Segment, Failure> {
+        let packed = vectored(0, 8, &vec![vec![1.0; 8]; 2]);
+        let imprint = collection.files().place(&vector_name(segment.id, id), &packed)?;
+        Ok(Segment { parts: vec![Attached { id, first: 0, rows: 2, imprint }], ..segment.clone() })
+    };
+    let holding = |segment: Segment| Manifest { segments: vec![segment], ..Manifest::default() };
+    collection.turn().publish(holding(vectors(&bare, 6)?))?;
+    let lost = Path::new(FOLDER).join(vector_name(bare.id, 6));
+    rig.files.faults.damage(&lost, 30);
+    assert!(collection.turn().forsake(&Failure::Damaged(lost.clone()), rig.io().deadline));
+    let merging = collection.turn().publish(holding(merged.clone()))?;
+    assert_eq!((merging.damaged(), merging.manifest().lacking), ([Failure::Damaged(lost)].as_slice(), false));
+    let encoded = collection.turn().publish(holding(vectors(&merged, 7)?))?;
+    assert_eq!((encoded.damaged(), encoded.parts().len()), ([].as_slice(), 1));
+    Ok(())
+}
+
+#[test]
 fn a_publish_keeps_the_names_of_the_lost_files_for_as_long_as_the_mark_stands() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;

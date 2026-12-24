@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::time::Deadline;
 
-use crate::container::{Imprint, Packer};
+use crate::container::{Grain, Imprint, Packer};
 use crate::entries::{BLOCKS, CONTENTS, COUNTS, Entry, PATHS, PATHS_BLOCK, ROWS, rows_block};
 use crate::failure::Failure;
 use crate::files::Draft;
@@ -69,7 +69,7 @@ impl<'a> LayerWriter<'a> {
         }
         let (packer, deadline) = (&mut self.packer, self.deadline);
         packer.write(&counted(self.entered, 1))?;
-        packer.section(ROWS)?;
+        packer.section_in(ROWS, Grain::Fine)?;
         self.rows.pour(packer, deadline)?;
         packer.section(BLOCKS)?;
         packer.write(&counted(self.entered, PATHS_BLOCK))?;

@@ -11,7 +11,7 @@ use sift_testkit::seeded::Seeded;
 
 use crate::clustered::{Laid, clustered, laid, topical};
 use crate::rig::{Rig, Tested, nearest};
-use crate::vectors::{open, unit, vectored};
+use crate::vectors::{open, signs, unit, vectored};
 
 const WIDTH: usize = 16;
 const EVERY: u64 = 1 << 40;
@@ -155,8 +155,9 @@ fn rows_asked_for_by_their_number_are_scored_but_for_rows_of_zeros() -> Tested {
 }
 
 fn by_signs(all: &[Vec<f32>], query: &[f32], keep: usize) -> Vec<Near> {
-    let apart =
-        |row: &[f32]| -> u32 { bits(row).iter().zip(bits(query)).map(|(own, asked)| (own ^ asked).count_ones()).sum() };
+    let apart = |row: &[f32]| -> u32 {
+        signs(row).iter().zip(bits(query)).map(|(own, asked)| (own ^ asked).count_ones()).sum()
+    };
     let mut nearest = scored(all, query);
     nearest.sort_by_key(|near| (all.get(at(near.row)).map(|row| apart(row)), near.row));
     nearest.truncate(probes(keep));

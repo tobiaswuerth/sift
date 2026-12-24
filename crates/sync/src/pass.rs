@@ -6,31 +6,24 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_encode::{Encoder, WorkerFault};
+use sift_index::blanks::blank;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
-use sift_index::vectors::{bits, code};
+use sift_index::vectors::code;
 use sift_store::failure::Failure;
 
+use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
 use crate::promise::{Lent, Loan, Promised};
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: sync with that model, or into a new store";
 
-pub(crate) struct Stored {
-    pub(crate) signs: Vec<u8>,
-    pub(crate) codes: Vec<u8>,
+pub(crate) fn directed(vector: &[f32], width: usize) -> Option<Vec<u8>> {
+    let codes: Vec<u8> = code(vector.get(..width).unwrap_or(vector)).into_iter().map(i8::cast_unsigned).collect();
+    (!blank(&codes)).then_some(codes)
 }
 
-pub(crate) fn stored(vector: &[f32]) -> Stored {
-    Stored { signs: bits(vector), codes: code(vector).into_iter().map(i8::cast_unsigned).collect() }
-}
-
-pub(crate) fn directed(vector: &[f32], width: usize) -> Option<Stored> {
-    let stored = stored(vector.get(..width).unwrap_or(vector));
-    stored.codes.iter().any(|code| *code != 0).then_some(stored)
-}
-
-pub(crate) type Encoded = BTreeMap<u64, BTreeMap<u32, Stored>>;
+pub(crate) type Encoded = BTreeMap<u64, BTreeMap<u32, Vec<u8>>>;
 
 pub(crate) struct Pass {
     pub(crate) collection: Arc<Collection>,
@@ -38,6 +31,7 @@ pub(crate) struct Pass {
     pub(crate) donors: Arc<Snapshot>,
     pub(crate) done: Mutex<Encoded>,
     pub(crate) numberless: Mutex<Numberless>,
+    pub(crate) naming: Mutex<VectorlessNotes>,
     pub(crate) failed: Mutex<Option<Stopped>>,
     life: AtomicU8,
     pub(crate) encoded: AtomicU64,
@@ -116,6 +110,7 @@ impl Pass {
             donors: Arc::clone(donors),
             done: Mutex::default(),
             numberless: Mutex::default(),
+            naming: Mutex::default(),
             failed: Mutex::default(),
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
@@ -202,10 +197,6 @@ impl Pass {
 
 pub(crate) fn count_restart(pass: &Pass) {
     pass.restarts.fetch_add(1, Ordering::SeqCst);
-}
-
-pub(crate) fn numberless(pass: &Pass) -> Numberless {
-    locked(&pass.numberless).clone()
 }
 
 pub(crate) fn restarts(pass: &Pass) -> u64 {

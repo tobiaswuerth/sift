@@ -26,9 +26,8 @@ fn divide(kit: &Kit) -> Tested {
     for (first, end) in (0..ROWS).zip(1..) {
         let span = Extent { first, rows: 1, width: whole.width() };
         let codes = whole.codes(collection.bulk(), first..end)?;
-        let signs = whole.bits(collection.bulk(), first..end)?;
         let id = collection.fresh();
-        let imprint = collection.files().place(&vector_name(part.opened.id, id), &coded(span, &signs, &codes))?;
+        let imprint = collection.files().place(&vector_name(part.opened.id, id), &coded(span, &codes))?;
         runs.push(Attached { id, first, rows: 1, imprint });
     }
     manifest.segments.iter_mut().for_each(|segment| segment.parts.clone_from(&runs));

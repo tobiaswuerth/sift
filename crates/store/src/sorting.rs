@@ -5,7 +5,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::time::Deadline;
 
-use crate::container::Packer;
+use crate::container::{Grain, Packer};
 use crate::failure::Failure;
 use crate::hashed::{HASHED, HashSections, Holding, contents_block, counted, order};
 use crate::spool::{Spool, Spooled};
@@ -104,7 +104,7 @@ impl<'a> Sorting<'a> {
         sections: &HashSections,
         deadline: Deadline,
     ) -> Result<(), Failure> {
-        packer.section(sections.held)?;
+        packer.section_in(sections.held, Grain::Fine)?;
         let (mut open, mut entered) = (Vec::new(), 0_u64);
         self.merge(deadline, &mut |holding| {
             entered = entered.saturating_add(1);
