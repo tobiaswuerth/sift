@@ -172,11 +172,7 @@ fn marks_of(converted: &Converted) -> Vec<Mark> {
         .iter()
         .map(|block| Mark {
             block: block.clone(),
-            title: if matches!(block.kind, Kind::Heading(_)) {
-                converted.title(block).to_owned()
-            } else {
-                String::new()
-            },
+            title: if matches!(block.kind, Kind::Heading(_)) { converted.title(block) } else { String::new() },
         })
         .collect()
 }

@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::words::{MOST_REPEATED, base_letters, clipped, folded, ignorable, sequence, terms, written};
+use crate::words::{
+    APOSTROPHE, MOST_REPEATED, base_letters, clipped, folded, ignorable, seen, sequence, terms, word_folded, written,
+};
 
 pub const MOST_TERMS: usize = 64;
 const LEAST_PREFIX: usize = 2;
@@ -25,6 +27,7 @@ pub enum Refused {
     Unclosed,
     Left(String),
     Prefix(String),
+    Unspaced(String),
 }
 
 impl fmt::Display for Refused {
@@ -43,6 +46,11 @@ impl fmt::Display for Refused {
                 let rule = format!("write at least {LEAST_PREFIX} letters or digits and end them with one *");
                 write!(formatter, "`{}` is no prefix sift can search: {rule}", clipped(prefix, MOST_REPEATED))
             }
+            Self::Unspaced(prefix) => {
+                let advice = "sift reads some scripts letter by letter: write it without the *";
+                let shown = clipped(prefix, MOST_REPEATED);
+                write!(formatter, "`{shown}` is more than one word, as {advice}")
+            }
         }
     }
 }
@@ -60,10 +68,14 @@ impl Parsing {
     fn words(&mut self, text: &str) -> Result<(), Refused> {
         let mut negated = false;
         let tokens = text.split_whitespace().map(|token| token.trim_matches(ignorable));
-        for token in tokens.filter(|token| !matches!(*token, "" | "OR" | "AND")) {
+        for token in tokens {
+            let sign = seen(token);
+            if matches!(sign.as_str(), "" | "OR" | "AND") {
+                continue;
+            }
             let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
             match left.filter(|word| !word.is_empty()) {
-                _ if token == "NOT" => negated = true,
+                _ if sign == "NOT" => negated = true,
                 Some(word) => self.leave_out(token, word)?,
                 None => self.look_for(token)?,
             }
@@ -72,14 +84,16 @@ impl Parsing {
     }
 
     fn phrase(&mut self, before: &str, quoted: &str) -> Result<(), Refused> {
+        let before = before.trim_end_matches(ignorable);
         let left = if before.ends_with('-') {
             Some("-")
         } else {
-            (before.split_whitespace().next_back() == Some("NOT")).then_some("NOT ")
+            let last = before.split_whitespace().map(seen).rfind(|sign| !sign.is_empty());
+            last.is_some_and(|sign| sign == "NOT").then_some("NOT ")
         };
         self.words(before.strip_suffix('-').unwrap_or(before))?;
         if let Some(how) = left {
-            return Err(Refused::Left(format!("{how}\"{quoted}\"")));
+            return Err(Refused::Left(format!("{how}\"{}\"", seen(quoted))));
         }
         let phrase = sequence(quoted);
         let behind = self.query.cut;
@@ -113,7 +127,7 @@ impl Parsing {
 
     fn leave_out(&mut self, token: &str, word: &str) -> Result<(), Refused> {
         if word.contains('*') || written(word).count() > 1 {
-            return Err(Refused::Left(token.to_owned()));
+            return Err(Refused::Left(seen(token)));
         }
         let left = terms(word).pop().filter(|term| self.unwanted.insert(term.clone()));
         self.query.unwanted.extend(left);
@@ -122,11 +136,7 @@ impl Parsing {
 
     fn look_for(&mut self, token: &str) -> Result<(), Refused> {
         if let Some(stem) = token.strip_suffix('*') {
-            let prefix = folded(stem);
-            let letters: Vec<char> = base_letters(&prefix).collect();
-            if letters.len() < LEAST_PREFIX || letters.iter().any(|letter| !letter.is_alphanumeric()) {
-                return Err(Refused::Prefix(token.to_owned()));
-            }
+            let prefix = beginning(token, stem)?;
             if !self.query.prefixes.contains(&prefix) && self.admits() {
                 self.query.prefixes.push(prefix);
             }
@@ -134,7 +144,7 @@ impl Parsing {
             return Ok(());
         }
         if token.contains('*') {
-            return Err(Refused::Prefix(token.to_owned()));
+            return Err(Refused::Prefix(seen(token)));
         }
         let mut any = false;
         for word in written(token) {
@@ -148,7 +158,7 @@ impl Parsing {
     }
 
     fn want(&mut self, word: &str) {
-        let whole = folded(word);
+        let whole = word_folded(word);
         let room = self.room();
         let mut met = BTreeSet::new();
         let mut fresh = terms(word);
@@ -173,6 +183,20 @@ impl Parsing {
         self.query.cut |= !room;
         room
     }
+}
+
+fn beginning(token: &str, stem: &str) -> Result<String, Refused> {
+    let whole = folded(stem);
+    let prefix = whole.trim_start_matches(APOSTROPHE);
+    let letters: Vec<char> = base_letters(prefix).filter(|letter| *letter != APOSTROPHE).collect();
+    let short = letters.len() < LEAST_PREFIX || prefix.ends_with(APOSTROPHE);
+    if short || letters.iter().any(|letter| !letter.is_alphanumeric()) {
+        return Err(Refused::Prefix(seen(token)));
+    }
+    if written(prefix).nth(1).is_some() {
+        return Err(Refused::Unspaced(seen(token)));
+    }
+    Ok(prefix.to_owned())
 }
 
 pub fn parsed(text: &str) -> Result<Query, Refused> {

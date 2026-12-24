@@ -205,9 +205,9 @@ fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
         .collect();
     let lines: Vec<u32> = (0..300).map(|_| u32::try_from(next(u64::from(line) + 10)).unwrap_or(0)).collect();
     let alone = |wanted: &u32| paths(headings.iter().copied(), &[*wanted]).pop().unwrap_or_default();
-    let alone: Vec<Vec<&str>> = lines.iter().map(alone).collect();
+    let alone: Vec<Vec<String>> = lines.iter().map(alone).collect();
     assert_eq!(paths(headings.iter().copied(), &lines), alone);
-    assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<&str>>::new());
+    assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<String>>::new());
 }
 
 fn lines_of(converted: &Converted) -> Vec<String> {
@@ -240,7 +240,7 @@ fn a_heading_path_leads_the_text_it_heads_and_a_key_is_the_front_of_the_hash() {
 #[test]
 fn a_heading_is_read_as_commonmark_reads_its_indent_its_space_and_its_closing_marks() {
     let converted = markdown("   ## Indented ##\n\n    # Code, not a heading\n\n#\tTabbed\n\n# C#\n\n### ###\n");
-    let headings: Vec<(Kind, &str)> = converted
+    let headings: Vec<(Kind, String)> = converted
         .blocks()
         .iter()
         .filter(|block| matches!(block.kind, Kind::Heading(_)))
@@ -252,7 +252,7 @@ fn a_heading_is_read_as_commonmark_reads_its_indent_its_space_and_its_closing_ma
         (Kind::Heading(1), "C#"),
         (Kind::Heading(3), ""),
     ];
-    assert_eq!(headings, expected);
+    assert_eq!(headings, expected.map(|(kind, title)| (kind, title.to_owned())));
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn a_code_fence_closes_only_with_its_own_mark_at_its_length_or_more_and_nothing_
     let titles = |text: &str| -> Vec<String> {
         let converted = markdown(text);
         let headings = converted.blocks().iter().filter(|block| matches!(block.kind, Kind::Heading(_)));
-        headings.map(|block| converted.title(block).to_owned()).collect()
+        headings.map(|block| converted.title(block)).collect()
     };
     assert_eq!(titles("```\n# in\n```js\n# still in\n```\n# after"), ["after"]);
     assert_eq!(titles("````\n```\n# inner\n````\n# after"), ["after"]);

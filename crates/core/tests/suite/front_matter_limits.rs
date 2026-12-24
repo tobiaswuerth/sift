@@ -92,3 +92,24 @@ fn a_block_tells_how_many_lines_it_takes_and_none_where_it_is_no_mapping() {
     assert_eq!(lines("---\n- a\n- b: 1\n---\nText"), Ok(0));
     assert_eq!(read("no front matter"), Ok(FrontMatter::default()));
 }
+
+#[test]
+fn an_anchor_over_too_many_values_is_told_as_that_and_not_as_an_expansion() {
+    let anchored = format!("---\n&root\nlist: [{}]\n---\n", vec!["\"\""; 4_096].join(", "));
+    let told = read(&anchored).map_err(|refused| refused.to_string());
+    assert_eq!(told.err().as_deref(), Some("its front matter holds more than 4096 values under anchors"));
+}
+
+#[test]
+fn a_fenced_block_that_is_no_mapping_drops_no_field() {
+    let nothing = Ok((Vec::new(), 0, None));
+    for body in ["Just a line", "- a\n- b", "- a: 1\n  b: [c, d]", "[a, {b: c}]", "&a text", "- &a x\n- *a"] {
+        assert_eq!(told(&format!("---\n{body}\n---\nText\n")), nothing, "{body}");
+    }
+}
+
+#[test]
+fn a_name_is_held_without_the_marks_around_it_that_cannot_be_seen() {
+    let text = "---\n\"\\u200b note \": a\n\"\\ufeff\": b\n---\n";
+    assert_eq!(told(text), Ok((pairs(&[("note", "a")]), 1, Some(String::new()))));
+}

@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
-use std::fmt;
 
-use crate::fields::{CLOCK_MARK, DAY_MARK, DateParts, dated, normalised};
+use crate::fields::{DateParts, dated, normalised};
+pub use crate::lexing::Unfiltered;
+use crate::lexing::{Token, shown, tokens};
 use crate::words::{MOST_REPEATED, clipped};
 
 const MOST_TESTS: usize = 32;
@@ -42,25 +43,7 @@ pub enum Filter {
     Not(Box<Self>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unfiltered(pub String);
-
-impl fmt::Display for Unfiltered {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "the filter cannot be read: {}; write e.g. year >= 2024 and type = \"note\"", self.0)
-    }
-}
-
-impl std::error::Error for Unfiltered {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Token {
-    Word(String),
-    Quoted(String),
-    Op(&'static str),
-    Open,
-    Close,
-}
+const FLOAT_MARKS: &[u8] = b"+-.eE";
 
 pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let tokens = tokens(text)?;
@@ -68,74 +51,6 @@ pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let filter = reader.any()?;
     let extra = reader.list.get(reader.at);
     extra.map_or(Ok(filter), |token| Err(Unfiltered(format!("{} was not expected", shown(token)))))
-}
-
-const OPERATORS: [&str; 6] = ["=", "!=", "<", "<=", ">", ">="];
-const OPERATOR_LETTERS: &str = "<>=!";
-const WORD_ENDS: &str = "()\"'<>=!";
-const FLOAT_MARKS: &[u8] = b"+-.eE";
-
-fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
-    let mut tokens = Vec::new();
-    let mut rest = text.trim_start();
-    while let Some(first) = rest.chars().next() {
-        let (token, after) = match first {
-            '(' => (Token::Open, rest.get(1..).unwrap_or_default()),
-            ')' => (Token::Close, rest.get(1..).unwrap_or_default()),
-            '"' | '\'' => {
-                let quote = quote(rest, first)?;
-                (Token::Quoted(quote.text), quote.after)
-            }
-            '<' | '>' | '=' | '!' => {
-                let end = rest.find(|letter: char| !OPERATOR_LETTERS.contains(letter)).unwrap_or(rest.len());
-                let (written, after) = rest.split_at(end);
-                let known = OPERATORS.into_iter().find(|op| *op == written);
-                let advice = "is no operator: write =, !=, <, <=, > or >=";
-                let unknown = || Unfiltered(format!("`{}` {advice}", clipped(written, MOST_REPEATED)));
-                (Token::Op(known.ok_or_else(unknown)?), after)
-            }
-            _ => {
-                let ends = |letter: char| letter.is_whitespace() || WORD_ENDS.contains(letter);
-                let (word, after) = rest.split_at(rest.find(ends).unwrap_or(rest.len()));
-                (Token::Word(word.to_owned()), after)
-            }
-        };
-        tokens.push(token);
-        rest = after.trim_start();
-    }
-    Ok(tokens)
-}
-
-struct Unquoted<'a> {
-    text: String,
-    after: &'a str,
-}
-
-fn quote(rest: &str, mark: char) -> Result<Unquoted<'_>, Unfiltered> {
-    let inner = rest.get(mark.len_utf8()..).unwrap_or_default();
-    let mut text = String::new();
-    let mut letters = inner.char_indices().peekable();
-    while let Some((at, letter)) = letters.next() {
-        if letter != mark {
-            text.push(letter);
-        } else if letters.next_if(|(_, next)| *next == mark).is_some() {
-            text.push(mark);
-        } else {
-            let after = inner.get(at.saturating_add(mark.len_utf8())..).unwrap_or_default();
-            return Ok(Unquoted { text, after });
-        }
-    }
-    Err(Unfiltered("a quote is not closed".to_owned()))
-}
-
-fn shown(token: &Token) -> String {
-    match token {
-        Token::Word(word) => format!("`{}`", clipped(word, MOST_REPEATED)),
-        Token::Quoted(quoted) => format!("\"{}\"", clipped(quoted, MOST_REPEATED)),
-        Token::Op(op) => format!("`{op}`"),
-        Token::Open => "`(`".to_owned(),
-        Token::Close => "`)`".to_owned(),
-    }
 }
 
 type Clause = fn(&mut Lexed) -> Result<Filter, Unfiltered>;
@@ -244,10 +159,14 @@ impl Lexed {
 
 fn operand(value: Option<Token>, key: &str, op: &str) -> Result<Operand, Unfiltered> {
     match value {
-        Some(Token::Word(word)) if beyond_numbers(&word) => {
-            Err(Unfiltered(format!("`{}` is no number sift can compare", clipped(&word, MOST_REPEATED))))
+        Some(Token::Word(word)) => {
+            let written = normalised(&word);
+            if beyond_numbers(&written) {
+                let shown = clipped(&word, MOST_REPEATED);
+                return Err(Unfiltered(format!("`{shown}` is no number sift can compare")));
+            }
+            Ok(Operand::Written(written))
         }
-        Some(Token::Word(word)) => Ok(Operand::Written(normalised(&word))),
         Some(Token::Quoted(text)) => Ok(Operand::Quoted(normalised(&text))),
         _ => Err(Unfiltered(format!("`{} {op}` lacks a value", clipped(key, MOST_REPEATED)))),
     }
@@ -276,10 +195,10 @@ pub fn value_kind(value: &str) -> ValueKind {
 
 #[must_use]
 pub fn value_sorting(one: &str, other: &str) -> Ordering {
-    let kinds = value_kind(one).cmp(&value_kind(other));
-    kinds.then_with(|| match (dated(one), dated(other)) {
-        (Some(own), Some(second)) => {
-            by_every_part(own.day, second.day, DAY_MARK).then_with(|| by_every_part(own.time, second.time, CLOCK_MARK))
+    let kind = value_kind(one);
+    kind.cmp(&value_kind(other)).then_with(|| match (dated(one), dated(other)) {
+        (Some(own), Some(second)) if kind == ValueKind::Date => {
+            by_every_part(own.days(), second.days()).then_with(|| by_every_part(own.clocks(), second.clocks()))
         }
         _ => value_order(one, other).unwrap_or(Ordering::Equal),
     })
@@ -348,9 +267,9 @@ pub fn value_order(held: &str, wanted: &str) -> Option<Ordering> {
 
 fn by_moment(own: DateParts<'_>, sought: DateParts<'_>) -> Ordering {
     if sought.time.is_empty() {
-        return by_parts(own.day, sought.day, DAY_MARK);
+        return by_parts(own.days(), sought.days());
     }
-    by_every_part(own.day, sought.day, DAY_MARK).then_with(|| by_parts(own.time, sought.time, CLOCK_MARK))
+    by_every_part(own.days(), sought.days()).then_with(|| by_parts(own.clocks(), sought.clocks()))
 }
 
 #[must_use]
@@ -358,10 +277,9 @@ pub fn numeric(text: &str) -> bool {
     decimal(text).is_some() || matches!(float(text), Some(Ok(_)))
 }
 
-fn by_parts(held: &str, wanted: &str, mark: char) -> Ordering {
-    let mut parts = held.split(mark);
-    for sought in wanted.split(mark) {
-        let own = parts.next().unwrap_or_default();
+fn by_parts<'a>(mut held: impl Iterator<Item = &'a str>, wanted: impl Iterator<Item = &'a str>) -> Ordering {
+    for sought in wanted {
+        let own = held.next().unwrap_or_default();
         let (own, sought) = (own.trim_start_matches('0'), sought.trim_start_matches('0'));
         let order = own.len().cmp(&sought.len()).then_with(|| own.cmp(sought));
         if order != Ordering::Equal {
@@ -371,8 +289,11 @@ fn by_parts(held: &str, wanted: &str, mark: char) -> Ordering {
     Ordering::Equal
 }
 
-fn by_every_part(one: &str, other: &str, mark: char) -> Ordering {
-    by_parts(one, other, mark).then_with(|| by_parts(other, one, mark).reverse())
+fn by_every_part<'a>(
+    one: impl Iterator<Item = &'a str> + Clone,
+    other: impl Iterator<Item = &'a str> + Clone,
+) -> Ordering {
+    by_parts(one.clone(), other.clone()).then_with(|| by_parts(other, one).reverse())
 }
 
 fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {

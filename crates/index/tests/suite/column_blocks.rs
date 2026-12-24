@@ -296,3 +296,24 @@ fn a_block_that_claims_more_rows_than_a_block_holds_is_refused_though_the_rows_a
     assert_eq!(recast.asked("one-of-all", &bytes_of(&[all, none]))?, Err(Failure::Damaged("one-of-all".into())));
     Ok(())
 }
+
+#[test]
+fn days_written_without_marks_are_found_in_blocks_of_any_kind_as_a_comparison_finds_them() -> Tested {
+    let days = ["20240516", "20240517", "2024-05-16", "2024-05-17t0900", "20240517t101500", "20240518t0000"];
+    let blocks = [&["20240516", "20240517"][..], &["20240517t101500", "2024-05-17t09:00"], &days];
+    let held: Vec<&str> = blocks.iter().flat_map(|block| block.iter().copied().cycle().take(128)).collect();
+    let drafts = held.iter().enumerate().map(|(row, day)| draft(row, &[field("day", day)])).collect();
+    let rig = Rig::new();
+    let (rows, _, _) = built_file(&rig, drafts)?;
+    let columns = rows.columns();
+    for text in days.into_iter().chain(["2024-05-17", "2024-05", "20240517t1200", "20240515", "20250101t0000"]) {
+        for op in [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast] {
+            let wanted = Operand::Written(text.to_owned());
+            let passing = held.iter().zip(0_u32..).filter(|(day, _)| passes(op, day, &wanted));
+            let passing: Vec<u32> = passing.map(|(_, row)| row).collect();
+            let found = columns.matching(rig.io(), "day", op, &wanted)?;
+            assert_eq!(found, Some(holding(384, &passing)), "{op:?} {text}");
+        }
+    }
+    Ok(())
+}
