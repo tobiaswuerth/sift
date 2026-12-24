@@ -251,28 +251,35 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     after the last call the worker process was gone and the GPU's memory sat at its idle baseline (681 MiB from
     16,099 MiB), while the engine kept serving words. The 20 s lead did not reproduce: words answered at once
     in every case.
-  - **The shape of the engine** (#566, 2026-12-24; outside the repository, through ONNX Runtime's TensorRT
-    provider, every other job on the machine held): every largest shape of 1 to 256 rows by 64 to 8,192 tokens,
-    each tuned for a typical batch and for its largest shape and built three times, 372 builds; every batch that
-    fits timed after a warm-up. Speed is weighted by the real lengths of abstracts (median 200 tokens) and of
-    full 4 KiB passages (median 971, longest 3,451).
+  - **The shape of the engine** (#566, 2026-12-24; outside the repository, through TensorRT's own builder with the
+    settings of sift's command, every other job on the machine held). Each engine is built in one process and timed
+    in a fresh one, as sift runs it: a process that has just built an engine runs short batches up to 40% slower,
+    by chance, which made a first table of 372 builds wrong in its speeds; its memory figures stand. Speed is
+    weighted by the real lengths of abstracts (median 200 tokens) and of full 4 KiB passages (median 971, longest
+    3,451), each length at its best batch.
 
     | Largest shape, rows × tokens | GPU memory held | Thousand tokens/s on abstracts | On long passages |
     |---|---|---|---|
-    | 4 × 4,096 | 1.9 GB | 236 | 257 |
-    | 8 × 4,096 | 2.4 GB | 265 | 267 |
-    | 16 × 4,096 | 3.3 GB | 300 | 282 |
-    | 32 × 4,096 | 5.0 GB | 362 | 344 |
-    | 64 × 4,096 | 8.5 GB | 446 | 391 |
-    | 64 × 8,192, the shape until then | 15.5 GB | 436 | 395 |
+    | 4 × 4,096 | 1.1 GB | 361 | 395 |
+    | 8 × 4,096 | 1.5 GB | 448 | 421 |
+    | 16 × 4,096 | 2.4 GB | 468 | 414 |
+    | 32 × 4,096 | 4.2 GB | 493 | 417 |
+    | 64 × 4,096 | 7.7 GB | 493 | 414 |
+    | 64 × 8,192, the shape until then | 14.7 GB | 488 | 412 |
 
-    Memory follows the tokens of the largest shape: about 1.5 GB and 28 KB a token. No pair or triple of engines
-    beats one engine of the same memory by more than two builds of one shape differ (mostly under a tenth, 30% at
-    64 × 4,096), and more than 64 rows bring nothing. A full GPU spills into the system's memory on Windows
-    without an error, and the engine then ran four times slower. So one engine serves a GPU, its rows hold at
-    most 4,096 tokens, and it is tuned for 16 rows of 256. As sift's own command builds it, that engine ran a sync
-    of 89,679 passages in 61 s and held 8.2 GB of GPU memory, where the engine of 64 × 8,192 took 64 s and held
-    15.6 GB. Not measured yet: the ranking model and a second kind of GPU.
+    Memory follows the tokens of the largest shape: about 0.65 GB and 29 KB a token, and sift's worker holds half
+    a gigabyte more. Speed is flat from 16 rows up: the best batch holds about 4,096 tokens at every length (16
+    rows of 256 tokens run at 510, 64 rows at 417), and a larger batch loses 10 to 30% a token. Two builds of one
+    shape agree within 2%. An engine is best tuned for min(rows, 16) rows of 256 tokens: at 4 and 8 rows another
+    tuning costs up to a quarter, from 16 rows up at most 4%. A short and a long engine together lose to one
+    engine of like memory. A full GPU spills into the system's memory on Windows without an error, and the engine
+    then ran four times slower. As sift's own command builds it, the engine of 64 × 4,096 ran a sync of 89,679
+    passages in 61 s and held 8.2 GB, where the engine of 64 × 8,192 took 64 s and held 15.6 GB. Not measured
+    yet: a sync on engines of 16 and 32 rows, and a second kind of GPU.
+  - **The shape of the ranking engine** (2026-12-24, measured the same way): it holds 0.62 GB and 12 KB a token:
+    0.74 GB at 20 rows of 512 tokens, 1.22 GB at 100 rows. The 20 pairs of one phrasing take 11 ms at 384 tokens
+    and 15 to 16 ms at 512, alike from 16 rows up and whatever the tuning. Its best call holds 5,000 to 7,000
+    tokens: one call of 100 pairs of 384 tokens takes 80 ms, five calls of 20 take 56 ms.
 
 ## 7. The engine end to end
 
@@ -767,3 +774,13 @@ ten pages a second is measured apart (#221).
   behind its layout model and LightOnOCR-3-0.8B as the readers for tables, charts, figures and hard pages. Whether
   a fast pipeline with one reader serves, or the reader's own pipeline alone, is decided by their speed alone on
   the GPU.
+- **Their networks on the GPU** (2026-12-24, TensorRT in half precision, each network at its best batch, timed in a
+  fresh process; networks only, without drawing a page or cutting out its lines). The fast pipeline needs 7.9 ms
+  for a page of 60 lines, 127 pages a second: finding the text 1.4 ms, the lines 1.7 ms, reading the text 3.2 ms
+  (18,971 lines a second at a line 1,024 wide), the reading order 1.4 ms. PaddleOCR-VL-1.8 behind its layout model
+  (1.7 ms a page): its picture side takes 138 regions a second whatever the batch, and it writes about 8,000 tokens
+  a second from 32 places up, so a table of 300 tokens costs about 46 ms, a page whose 13 regions all go through
+  it 260 ms (3.8 pages a second), and a page of text with two such regions about 100 ms. LightOnOCR-3-0.8B wrote
+  1,089 tokens a second at 64 places, about 0.9 whole pages a second. So ten pages a second are reached where the
+  fast pipeline reads the text and a reader gets only the regions that need it. Not measured yet: the processor's
+  share of a page, the pipeline end to end, and how many regions of real pages need a reader.
