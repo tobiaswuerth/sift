@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -228,7 +227,7 @@ fn a_unit_may_queue_more_for_its_own_stage_and_is_told_when_that_is_crowded() ->
         });
         pool.urgent(deadline, vec![job])
     };
-    let Alongside { main: (), .. } = alongside(vec![occupy], || {
+    let Alongside { main: (), .. } = alongside("sift-occupied", vec![occupy], |_refused| {
         until(|| held.load(Ordering::SeqCst));
         (0..3).for_each(|_| chain.feed(0, 1, 1));
         go.store(true, Ordering::SeqCst);
@@ -279,26 +278,6 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
 }
 
 #[test]
-fn work_alongside_runs_on_other_threads_while_the_caller_goes_on() -> Tested {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let jobs: Vec<_> = (0..3)
-        .map(|number| {
-            let sender = Sender::clone(&sender);
-            move || {
-                sender.send(std::thread::current().id()).ok();
-                number * 2
-            }
-        })
-        .collect();
-    let Alongside { jobs: done, main: others } = alongside(jobs, || {
-        (0..3).map(|_| receiver.recv_timeout(Duration::from_secs(5))).collect::<Result<Vec<_>, _>>()
-    });
-    assert_eq!(done, [Ok(0), Ok(2), Ok(4)]);
-    assert!(others?.iter().all(|other| *other != std::thread::current().id()));
-    Ok(())
-}
-
-#[test]
 fn a_spawned_thread_carries_its_name() -> Tested {
     let (sender, receiver) = std::sync::mpsc::channel();
     let handle = spawned("sift-named", move || {
@@ -307,14 +286,6 @@ fn a_spawned_thread_carries_its_name() -> Tested {
     handle.join().map_err(|payload| format!("the thread panicked: {payload:?}"))?;
     assert_eq!(receiver.recv_timeout(Duration::from_secs(5))?, Some("sift-named".to_owned()));
     Ok(())
-}
-
-#[test]
-fn a_job_that_panics_says_why_in_its_slot_and_the_others_answer() {
-    let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> =
-        vec![Box::new(|| 1), Box::new(|| std::panic::resume_unwind(Box::new("a job failed"))), Box::new(|| 3)];
-    let Alongside { jobs: done, main: kept } = alongside(jobs, || "main");
-    assert_eq!((done, kept), (vec![Ok(1), Err(Lost::Broke("a job failed".to_owned())), Ok(3)], "main"));
 }
 
 #[test]

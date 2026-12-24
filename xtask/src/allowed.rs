@@ -24,7 +24,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/pool.rs alongside",
         kind: "join",
-        hash: "996d49b2e060456d5dbbdcb339a286e4",
+        hash: "f00f06c06ab13c1a7e627268658acca6",
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",
     },
     Allowed {

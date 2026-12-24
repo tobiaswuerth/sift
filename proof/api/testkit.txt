@@ -147,6 +147,7 @@ crate::kit::RECORDS const & str
 crate::kit::VPN const & str
 crate::kit::encoded_sync fn encoded_sync (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Report , Failure >
 crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
+crate::kit::nameless fn nameless () -> Result < Kit , Box < dyn Error > >
 crate::kit::synced_from fn synced_from (kit : & Kit , source : Arc < dyn Source > , every : Duration) -> Result < Report , Failure >
 crate::kit::synced_in_order fn synced_in_order (kit : & Kit , source : Arc < dyn Source >) -> Result < Report , Box < dyn Error > >
 crate::latch mod
@@ -157,6 +158,7 @@ crate::lingering mod
 crate::lingering::Leaving struct
 crate::lingering::Leaving::allow fn allow (& self)
 crate::lingering::Leaving::begun_within fn begun_within (& self , most : Duration) -> bool
+crate::lingering::Leaving::break_off fn break_off (& self , why : & 'static str)
 crate::lingering::Leaving::ended fn ended (& self) -> bool
 crate::lingering::Lingering struct
 crate::lingering::Lingering::new fn new (leaving : & Arc < Leaving >) -> Self

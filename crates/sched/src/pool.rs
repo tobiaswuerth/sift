@@ -210,11 +210,21 @@ pub fn broke(payload: &(dyn std::any::Any + Send)) -> Lost {
     Lost::Broke(said(payload))
 }
 
-pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl FnOnce() -> R) -> Alongside<T, R> {
+pub fn unbroken<T>(work: impl FnOnce() -> T) -> Result<T, Lost> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|payload| broke(payload.as_ref()))
+}
+
+pub fn alongside<T: Send, R>(
+    name: &str,
+    jobs: Vec<impl FnOnce() -> T + Send>,
+    main: impl FnOnce(Option<&Lost>) -> R,
+) -> Alongside<T, R> {
+    let unstarted = |error: std::io::Error| Lost::Broke(format!("no thread could be started for it: {error}"));
     thread::scope(|scope| {
-        let handles: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
-        let kept = main();
-        let ended = handles.into_iter().map(|handle| handle.join().map_err(|payload| broke(payload.as_ref())));
+        let start = |job| named(name.to_owned())?.spawn_scoped(scope, job);
+        let begun: Vec<_> = jobs.into_iter().map(|job| start(job).map_err(unstarted)).collect();
+        let kept = main(begun.iter().find_map(|one| one.as_ref().err()));
+        let ended = begun.into_iter().map(|one| one?.join().map_err(|payload| broke(payload.as_ref())));
         Alongside { jobs: ended.collect(), main: kept }
     })
 }
@@ -230,16 +240,20 @@ pub fn detach(name: String, work: Task) -> std::io::Result<()> {
 }
 
 fn started(name: String, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
+    named(name)?.spawn(run)
+}
+
+fn named(name: String) -> std::io::Result<thread::Builder> {
     if name.contains('\0') {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a thread name cannot hold a null byte"));
     }
-    thread::Builder::new().name(name).spawn(run)
+    Ok(thread::Builder::new().name(name))
 }
 
 fn runner<T: Send + 'static>(job: Job<T>, slot: Arc<Mutex<Result<T, Lost>>>, gate: Arc<Gate>) -> Job<()> {
     Box::new(move || {
         if !gate.deadline.passed(gate.clock.as_ref()) {
-            *locked(&slot) = catch_unwind(AssertUnwindSafe(job)).map_err(|payload| broke(payload.as_ref()));
+            *locked(&slot) = unbroken(job);
             let mut left = locked(&gate.left);
             *left = left.saturating_sub(1);
             drop(left);

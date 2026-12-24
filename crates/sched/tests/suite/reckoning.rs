@@ -259,6 +259,6 @@ fn a_halt_that_comes_while_the_chain_is_waited_for_ends_the_wait() -> Tested {
         Latch::default().closed_after(SOON);
         halting.halt();
     };
-    assert!(alongside(vec![halt], || chain.wait_dry(HOUR)).main);
+    assert!(alongside("sift-beside", vec![halt], |_refused| chain.wait_dry(HOUR)).main);
     Ok(())
 }

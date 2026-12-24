@@ -1,8 +1,9 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_encode::Running;
 use sift_proto::message::{Model, ModelWork, Timing};
 
@@ -15,6 +16,7 @@ pub struct Leaving {
     begun: Latch,
     allowed: Latch,
     ended: AtomicBool,
+    broken: Mutex<Option<&'static str>>,
 }
 
 impl Leaving {
@@ -25,6 +27,10 @@ impl Leaving {
 
     pub fn allow(&self) {
         self.allowed.release();
+    }
+
+    pub fn break_off(&self, why: &'static str) {
+        *locked(&self.broken) = Some(why);
     }
 
     #[must_use]
@@ -66,5 +72,9 @@ impl Drop for Lingering {
         self.leaving.begun.release();
         let allowed = !self.leaving.allowed.closed_after(LEAVE_WAIT);
         self.leaving.ended.store(allowed, Ordering::SeqCst);
+        let broken = locked(&self.leaving.broken).take();
+        if let Some(why) = broken {
+            std::panic::resume_unwind(Box::new(why));
+        }
     }
 }

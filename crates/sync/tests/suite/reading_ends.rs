@@ -8,12 +8,13 @@ use sift_core::time::Clock;
 use sift_sync::{PagesHeard, PagesReport};
 use sift_testkit::clock::{Occurrence, Still, until};
 use sift_testkit::drawer::DrawLot;
+use sift_testkit::kit::nameless;
 use sift_testkit::reader::{Following, PageLot, STRANGER, whole};
 use sift_testkit::seeded::Seeded;
 
 use crate::nested::Tested;
 use crate::paged::{assert_pages_add_up, row};
-use crate::reading_rig::{ReadingRig, pages_of, texts_of};
+use crate::reading_rig::{ReadingRig, pages_of, reading_rig, texts_of};
 
 const WHY: &str = "a sync was asked for";
 const FOLDED: u64 = 4;
@@ -355,5 +356,20 @@ fn drawing_waits_once_sixty_four_mebibytes_of_pictures_wait_for_the_model() -> T
         ended(reading)
     })?;
     assert_eq!((told.read, told.refused, rig.drawer.given()), (1, 8, 9));
+    Ok(())
+}
+
+#[test]
+fn a_reading_that_gets_no_thread_to_draw_with_ends_with_the_reason_and_leaves_the_pages_waiting() -> Tested {
+    let mut rig = reading_rig(1)?;
+    let converter = rig.kit.converter.take();
+    rig.kit = nameless()?;
+    rig.kit.converter = converter;
+    rig.side_by_side = 3;
+    rig.scanned("a.aa", 2)?;
+    rig.kit.sync()?;
+    let told = rig.read()?;
+    let why = "the work broke off: no thread could be started for it: a thread name cannot hold a null byte";
+    assert_eq!((told.ended.as_deref(), rig.waiting()), (Some(why), 2));
     Ok(())
 }

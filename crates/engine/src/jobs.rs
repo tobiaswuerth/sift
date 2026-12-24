@@ -10,7 +10,7 @@ use sift_core::passages::Policy;
 use sift_core::time::{Clock, Moment, millis};
 use sift_encode::Encoder;
 use sift_sched::chain::StageReport;
-use sift_sched::pool::Pool;
+use sift_sched::pool::{Pool, unbroken};
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
@@ -217,7 +217,9 @@ impl Rounds<'_> {
 
     fn run(mut self) {
         loop {
-            self.round();
+            if let Err(lost) = unbroken(|| self.round()) {
+                self.update(|job| job.synced.fault = Some(lost.to_string()));
+            }
             let Some(next) = self.followed() else { break };
             self.order = next;
         }

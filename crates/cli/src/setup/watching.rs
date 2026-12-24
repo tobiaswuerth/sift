@@ -38,7 +38,7 @@ pub(crate) fn watched<T>(
         }
         write!(said, "{CLEARED}")
     };
-    let watched = alongside(vec![look], || {
+    let watched = alongside("sift-setup-look", vec![look], |_refused| {
         let _acting = acting;
         act()
     });

@@ -19,7 +19,7 @@ fn a_thread_name_with_a_null_byte_is_refused() {
 #[test]
 fn work_alongside_with_no_jobs_runs_only_the_caller() {
     let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> = Vec::new();
-    let Alongside { jobs: done, main: kept } = alongside(jobs, || 7);
+    let Alongside { jobs: done, main: kept } = alongside("sift-beside", jobs, |_refused| 7);
     assert_eq!((done, kept), (Vec::new(), 7));
 }
 

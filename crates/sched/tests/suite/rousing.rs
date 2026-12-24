@@ -27,7 +27,7 @@ fn a_step_that_rouses_ends_one_wait_and_the_next_lasts_until_the_chain_is_dry() 
         Latch::default().closed_after(MILLI * 50);
         lease.finish(Vec::new());
     };
-    assert!(alongside(vec![late], || chain.wait_dry(HOUR)).main);
+    assert!(alongside("sift-beside", vec![late], |_refused| chain.wait_dry(HOUR)).main);
     assert!(dry(&chain));
     pool.close()?;
     Ok(())
