@@ -21,6 +21,7 @@ mod ranking;
 mod proving;
 mod readings;
 mod releasing;
+mod remarks;
 mod remote;
 mod beside;
 mod rig;

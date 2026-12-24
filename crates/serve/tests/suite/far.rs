@@ -1,10 +1,11 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::access::Rights;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
-use sift_engine::config::{Remote, Secret};
+use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
@@ -13,7 +14,7 @@ use sift_serve::wire::printed::shown;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::{Canned, Fixed, Route};
 
-use crate::rig::{Given, Hosted, Tested, far, granted};
+use crate::rig::{Given, Hosted, Rig, Tested, far, granted};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 const BRIEF: Duration = Duration::from_millis(200);
@@ -323,6 +324,28 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
         Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
     );
     drop(hosted);
+    Ok(())
+}
+
+#[test]
+fn a_sync_of_a_home_fails_not_over_a_collection_whose_token_may_only_search_unless_it_names_it() -> Tested {
+    let hosted = Hosted::doored()?;
+    let given = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: "net-secret" };
+    granted(&hosted.rig.home, &given)?;
+    let door = Remote { collection: "alpha".to_owned(), ..remote(&hosted.network()?, "net-secret") };
+    let near = Rig::new()?;
+    let mounted = Config { collections: [("team".to_owned(), Origin::Remote(door))].into(), ..Config::default() };
+    near.home.write(&mounted)?;
+    let engine = near.engine_with(Arc::new(far()))?;
+    let told = |collections: &[&str]| -> Result<_, Fault> {
+        let collections = collections.iter().map(|name| (*name).to_owned()).collect();
+        let reply = engine.call(&Call::Sync(Syncing { collections, wait: Wait::Words, patience: PATIENCE }))?;
+        let Reply::Synced(told) = reply else { return Err(Fault::Failed("no report".to_owned())) };
+        Ok(told.into_iter().map(|one| (one.name.clone(), one.faulted(), one.fault)).collect::<Vec<_>>())
+    };
+    let refusal = "this token may search and read its collections but may not sync".to_owned();
+    assert_eq!(told(&[])?, [("team".to_owned(), false, None)]);
+    assert_eq!(told(&["team"])?, [("team".to_owned(), true, Some(refusal))]);
     Ok(())
 }
 

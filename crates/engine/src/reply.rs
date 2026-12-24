@@ -88,6 +88,8 @@ pub struct PagesKnown {
 }
 
 pub(crate) const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
+pub(crate) const SYNCED_THERE: &str =
+    "the engine that serves this collection syncs it: the token it is reached with here may not";
 pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

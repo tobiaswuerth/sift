@@ -103,7 +103,7 @@ fn a_model_that_comes_late_and_is_another_than_the_store_holds_is_refused_and_th
     let other = Arc::new(Fake::new("two"));
     let second: Arc<dyn Encoder> = Arc::<Fake>::clone(&other);
     let worded = synced(&kit, &Ok(second))?;
-    let told = "store: its vectors come from another model: sync with that model, or into a new store";
+    let told = "store: its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
     assert_eq!((worded.report.added, worded.report.encoded, worded.report.meaning.as_deref()), (3, 0, Some(told)));
     assert_eq!((rows(&kit), vectors(&kit), other.encoded().rows), (15, 12, 0));
     assert_eq!(kit.collection.snapshot().manifest().encoder, Some(Fake::key("one")));

@@ -9,6 +9,7 @@ use crate::fault::Fault;
 const SEARCH: &str = "search";
 const READ: &str = "read";
 const SYNC: &str = "sync";
+pub(crate) const NO_SYNC: &str = "this token may search and read its collections but may not sync";
 const UNSCOPED: &str = "a token must name at least one collection";
 const UNMINTED: &str = "no token was made: its text or its salt came out empty";
 const UNSEALED: &str = "a token is kept with its salt and its salted hash of 64 hex digits, and one of them is missing";

@@ -9,6 +9,7 @@ use sift_engine::door::{Door, announce};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
+use sift_sync::report::{Dropped, Skipped};
 use sift_testkit::kit::{MFA, VPN};
 
 use crate::rig::{
@@ -226,5 +227,23 @@ fn a_converted_file_is_found_and_read_with_the_real_converter_and_rests_when_idl
     assert_eq!(changed.first().map(|one| one.changed), Some(1));
     let basalt = answered(&engine, &searching(&["basalt"], &["logs"], 4_000))?;
     assert_eq!(places(&basalt), ["logs/app.log:1-2"]);
+    Ok(())
+}
+
+#[test]
+fn what_a_sync_dropped_or_took_long_over_reaches_whoever_asked_for_it() -> Tested {
+    let rig = Rig::new()?;
+    let long = "a long summary ".repeat(20);
+    let note = format!("---\nkind: note\nsummary: {long}\n---\ngranite");
+    let folder =
+        rig.folder("notes", &[("a.md", &note), ("b.xyz", "no format sift reads"), ("c.jsonl", "not json\n")])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    let told = sync(&engine, &[], Wait::Words)?.into_iter().next().ok_or("one report")?;
+    let paths = |list: &[Skipped]| list.iter().map(|one| one.path.clone()).collect::<Vec<_>>();
+    assert_eq!((told.added, told.passages, told.dropped), (1, 1, 1));
+    assert_eq!(told.dropped_fields, [Dropped { path: "a.md".to_owned(), field: "summary".to_owned() }]);
+    assert_eq!((told.skipped, paths(&told.skipped_files)), (1, vec!["b.xyz".to_owned()]));
+    assert_eq!((told.failures, paths(&told.failed)), (1, vec!["c.jsonl".to_owned()]));
     Ok(())
 }

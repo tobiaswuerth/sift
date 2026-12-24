@@ -2,7 +2,7 @@ use sift_search::answer::{LACKING, LATE, READ_LATE, UNMEANT_IN_TIME, UNRANKED_IN
 
 use crate::access::Granted;
 use crate::fault::Fault;
-use crate::reply::{Described, PagesReading, PagesWaiting, Reply, STOPPED_READING, STOPPED_SYNC, Synced};
+use crate::reply::{Described, PagesReading, PagesWaiting, Reply, STOPPED_READING, STOPPED_SYNC, SYNCED_THERE, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
@@ -99,7 +99,7 @@ fn synced(report: Synced) -> Synced {
         dropped: report.dropped,
         dropped_fields: Vec::new(),
         long_files: Vec::new(),
-        note: None,
+        note: report.note.filter(|note| note == SYNCED_THERE),
         fault: report.fault.map(|fault| veiled(&fault)),
         pages: waiting(report.pages),
         elapsed_ms: report.elapsed_ms,

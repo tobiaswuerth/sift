@@ -48,12 +48,17 @@ pub struct Home {
 }
 
 pub fn standing(home: &Home) -> Result<Standing, Fault> {
+    stood(home, &Config::default())
+}
+
+pub(crate) fn stood(home: &Home, known: &Config) -> Result<Standing, Fault> {
+    let known = !known.collections.is_empty();
     let Some(text) = home.settings()? else {
-        let fault = (!storeless(home)?).then(|| lost(&home.folder, "is missing"));
+        let fault = (known || !storeless(home)?).then(|| lost(&home.folder, "is missing"));
         return Ok(Standing { config: Config::default(), fault });
     };
     let blank = text.as_ref().is_ok_and(|text| text.trim().is_empty());
-    if blank && !home.stores()?.is_empty() {
+    if blank && (known || !home.stores()?.is_empty()) {
         return Ok(Standing { config: Config::default(), fault: Some(lost(&home.folder, "is empty")) });
     }
     Ok(match text.and_then(|text| parsed(&text)) {
