@@ -1,24 +1,22 @@
 use std::cmp::Ordering;
-use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::held::locked;
 use sift_core::num::{at, far, wide};
 use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
-use crate::entries::{BLOCKS, CONTENT_BLOCKS, CONTENTS, COUNTS, PATHS, ROWS, state};
+use crate::entries::{BLOCKS, CONTENTS, COUNTS, PATHS, ROWS, state};
 pub use crate::entries::{Entry, Stamp, State, Trial};
 use crate::failure::Failure;
 use crate::files::Io;
-use crate::manifest::{Layered, catalog_name, content};
-use crate::sieve::{Probe, Sieve};
+use crate::hashed::HashIndex;
+use crate::manifest::{Layered, catalog_name};
+use crate::sieve::{Probe, SieveSection};
+use crate::stack::{LayerMark, Sortable, Stacked, Strand, due, merge_newest, stacked};
 
-const LAYER_FAN: usize = 4;
-const MOST_LAYERS: usize = 32;
 const SHORTEST_ROW: u64 = 2;
 
 struct PathBlock {
@@ -32,19 +30,14 @@ fn path_first<'a>(bytes: &'a [u8], block: &PathBlock) -> Result<&'a str, Damaged
     std::str::from_utf8(held).map_err(|_refused| Damaged)
 }
 
-struct Hashed {
-    first: ContentHash,
-    range: Range<u64>,
-}
-
 pub struct Layer {
     id: u64,
     rows: u64,
     container: Container,
     block_bytes: Box<[u8]>,
     blocks: Vec<PathBlock>,
-    hashed: Vec<Hashed>,
-    sieve: Mutex<Option<Arc<Sieve>>>,
+    contents: HashIndex,
+    sieve: SieveSection,
 }
 
 struct Parsed {
@@ -53,30 +46,6 @@ struct Parsed {
 }
 
 impl Layer {
-    pub fn open(io: Io<'_>, folder: &Path, id: u64) -> Result<Self, Failure> {
-        let container = Container::open(io, &folder.join(catalog_name(id)))?;
-        let read = |tag: &str| container.whole(io, tag);
-        let (counts, blocks, heads) = (read(COUNTS)?, read(BLOCKS)?, read(CONTENT_BLOCKS)?);
-        let damaged = |Damaged| container.damaged();
-        let rows = Reader::new(&counts).number().map_err(damaged)?;
-        let paths = container.length(PATHS);
-        let too_many = rows > container.length(ROWS) / SHORTEST_ROW;
-        if too_many || paths == 0 || !paths.is_multiple_of(8) {
-            return Err(damaged(Damaged));
-        }
-        let listed = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
-        let hashed = hash_blocks(&heads, container.length(CONTENTS)).map_err(damaged)?;
-        Ok(Self {
-            id,
-            rows,
-            container,
-            block_bytes: blocks.into_boxed_slice(),
-            blocks: listed,
-            hashed,
-            sieve: Mutex::default(),
-        })
-    }
-
     #[must_use]
     pub const fn id(&self) -> u64 {
         self.id
@@ -99,20 +68,10 @@ impl Layer {
         Ok(entries)
     }
 
-    fn sieve(&self, io: Io<'_>) -> Result<Arc<Sieve>, Failure> {
-        let mut held = locked(&self.sieve);
-        if let Some(sieve) = held.as_ref() {
-            return Ok(Arc::clone(sieve));
-        }
-        let bytes = self.container.whole(io, PATHS)?;
-        let sieve = Sieve::read(bytes).map_err(|Damaged| self.container.damaged())?;
-        Ok(Arc::clone(held.insert(Arc::new(sieve))))
-    }
-
     fn found(&self, io: Io<'_>, path: &str, probe: &Probe, layer: usize) -> Result<Option<Position>, Failure> {
         let number = first_index(self, path)?;
         let Some(block) = number.and_then(|number| self.blocks.get(number)) else { return Ok(None) };
-        if !self.sieve(io)?.maybe(probe) {
+        if !self.sieve.maybe(io, &self.container, probe)? {
             return Ok(None);
         }
         let bytes = self.container.read(io, ROWS, block.range.clone())?;
@@ -143,30 +102,6 @@ impl Layer {
         self.block(io, number)?.into_iter().enumerate().map(placed).collect()
     }
 
-    fn ordinals(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<u64>, Failure> {
-        let first = self.hashed.partition_point(|head| head.first < *content).saturating_sub(1);
-        let mut ordinals = Vec::new();
-        for head in self.hashed.iter().skip(first).take_while(|head| head.first <= *content) {
-            ordinals.extend(self.matching(io, head, content)?);
-        }
-        ordinals.sort_unstable();
-        Ok(ordinals)
-    }
-
-    fn matching(&self, io: Io<'_>, head: &Hashed, content: &ContentHash) -> Result<Vec<u64>, Failure> {
-        let bytes = self.container.read(io, CONTENTS, head.range.clone())?;
-        let mut reader = Reader::new(&bytes);
-        let mut matched = Vec::new();
-        while !reader.is_empty() {
-            let hash = reader.raw(32).map_err(|Damaged| self.container.damaged())?;
-            let ordinal = reader.number().map_err(|Damaged| self.container.damaged())?;
-            if hash == content.bytes() {
-                matched.push(ordinal);
-            }
-        }
-        Ok(matched)
-    }
-
     fn holding(
         &self,
         io: Io<'_>,
@@ -174,7 +109,7 @@ impl Layer {
         visit: &mut dyn FnMut(String) -> Result<bool, Failure>,
     ) -> Result<(), Failure> {
         let mut loaded = Parsed { number: None, entries: Vec::new() };
-        for ordinal in self.ordinals(io, content)? {
+        for ordinal in self.contents.ordinals(io, &self.container, content)? {
             let number = self.blocks.partition_point(|block| block.start <= ordinal).saturating_sub(1);
             if loaded.number != Some(number) {
                 loaded = Parsed { number: Some(number), entries: self.block(io, number)? };
@@ -188,6 +123,31 @@ impl Layer {
             }
         }
         Ok(())
+    }
+}
+
+impl Stacked for Layer {
+    fn named(id: u64) -> String {
+        catalog_name(id)
+    }
+
+    fn read_layer(io: Io<'_>, folder: &Path, id: u64) -> Result<Self, Failure> {
+        let container = Container::open(io, &folder.join(catalog_name(id)))?;
+        let read = |tag: &str| container.whole(io, tag);
+        let (counts, blocks) = (read(COUNTS)?, read(BLOCKS)?);
+        let damaged = |Damaged| container.damaged();
+        let rows = Reader::new(&counts).number().map_err(damaged)?;
+        if rows > container.length(ROWS) / SHORTEST_ROW {
+            return Err(damaged(Damaged));
+        }
+        let listed = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
+        let contents = HashIndex::open(io, &container, &CONTENTS)?;
+        let sieve = SieveSection::of(&container, PATHS)?;
+        Ok(Self { id, rows, container, block_bytes: blocks.into_boxed_slice(), blocks: listed, contents, sieve })
+    }
+
+    fn mark(&self) -> LayerMark {
+        LayerMark { id: self.id, rows: self.rows, imprint: self.container.imprint() }
     }
 }
 
@@ -218,21 +178,6 @@ fn path_blocks(blocks: &[u8], rows_end: u64, rows: u64) -> Result<Vec<PathBlock>
     Ok(listed)
 }
 
-fn hash_blocks(heads: &[u8], contents_end: u64) -> Result<Vec<Hashed>, Damaged> {
-    let mut reader = Reader::new(heads);
-    let mut hashed: Vec<Hashed> = Vec::new();
-    for _ in 0..reader.number()? {
-        let first = content(reader.raw(32)?)?;
-        if hashed.last().is_some_and(|before| before.first > first) {
-            return Err(Damaged);
-        }
-        let (start, length) = (reader.number()?, reader.number()?);
-        let end = start.checked_add(length).filter(|end| *end <= contents_end).ok_or(Damaged)?;
-        hashed.push(Hashed { first, range: start..end });
-    }
-    Ok(hashed)
-}
-
 pub struct Position {
     pub entry: Entry,
     pub layer: usize,
@@ -246,17 +191,7 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn open(io: Io<'_>, folder: &Path, named: &[Layered], known: &Self) -> Result<Self, Failure> {
-        let mut layers = Vec::new();
-        for wanted in named {
-            let held = known.layers.iter().find(|layer| layer.id == wanted.id).map(Arc::clone);
-            let layer = match held {
-                Some(layer) => layer,
-                None => Arc::new(Layer::open(io, folder, wanted.id)?),
-            };
-            wanted.imprint.admit(layer.container.imprint(), &folder.join(catalog_name(wanted.id)))?;
-            layers.push(layer);
-        }
-        Ok(Self { layers })
+        Ok(Self { layers: stacked(io, folder, named, &known.layers)? })
     }
 
     #[must_use]
@@ -303,15 +238,12 @@ impl Catalog {
     }
 
     pub fn walk(&self, io: Io<'_>, from: &str, visit: &mut dyn FnMut(Position) -> bool) -> Result<(), Failure> {
-        merge(io, &self.layers, from, Visible::Live, visit)
+        merge(io, &self.layers, from, &mut |placed| Ok(placed.entry.state == State::Gone || visit(placed)))
     }
 
     #[must_use]
     pub fn due(&self) -> Option<usize> {
-        let tier = |layer: &Arc<Layer>| layer.rows.max(1).bit_width() / 2;
-        let newest: Vec<u32> = self.layers.iter().rev().take(LAYER_FAN).map(tier).collect();
-        let alike = newest.len() == LAYER_FAN && newest.windows(2).all(|pair| pair.first() == pair.last());
-        (alike || self.layers.len() > MOST_LAYERS).then(|| self.layers.len().saturating_sub(LAYER_FAN))
+        due(&self.layers)
     }
 
     pub fn fold(
@@ -320,39 +252,18 @@ impl Catalog {
         from: usize,
         take: &mut dyn FnMut(Entry) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
-        let rows = if from == 0 { Visible::Live } else { Visible::All };
-        let mut taken = Ok(());
-        merge(io, self.layers.get(from..).unwrap_or_default(), "", rows, &mut |placed| {
-            taken = take(placed.entry);
-            taken.is_ok()
-        })?;
-        taken
+        merge(io, self.layers.get(from..).unwrap_or_default(), "", &mut |placed| {
+            let dropped = from == 0 && placed.entry.state == State::Gone;
+            if dropped { Ok(true) } else { take(placed.entry).map(|()| true) }
+        })
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Visible {
-    Live,
-    All,
-}
+impl Sortable for Position {
+    type Key = String;
 
-struct Cursor<'a> {
-    index: usize,
-    layer: &'a Layer,
-    next: usize,
-    queue: VecDeque<Position>,
-}
-
-type Walker<'a> = &'a mut dyn FnMut(Position) -> bool;
-
-impl Cursor<'_> {
-    fn fill(&mut self, io: Io<'_>, from: &str) -> Result<(), Failure> {
-        while self.queue.is_empty() && self.layer.blocks.get(self.next).is_some() {
-            let placed = self.layer.placed_block(io, self.index, self.next)?;
-            self.queue.extend(placed.into_iter().filter(|placed| placed.entry.path.as_str() >= from));
-            self.next = self.next.saturating_add(1);
-        }
-        Ok(())
+    fn key(&self) -> &String {
+        &self.entry.path
     }
 }
 
@@ -367,26 +278,24 @@ fn first_index(layer: &Layer, path: &str) -> Result<Option<usize>, Failure> {
     Ok(low.checked_sub(1))
 }
 
-fn merge(io: Io<'_>, layers: &[Arc<Layer>], from: &str, rows: Visible, visit: Walker<'_>) -> Result<(), Failure> {
-    let mut cursors: Vec<Cursor<'_>> = Vec::new();
-    for (index, layer) in layers.iter().enumerate().rev() {
-        let start = first_index(layer, from)?.unwrap_or(0);
-        cursors.push(Cursor { index, layer, next: start, queue: VecDeque::new() });
-    }
-    loop {
-        cursors.iter_mut().try_for_each(|cursor| cursor.fill(io, from))?;
-        let fronts = cursors.iter().filter_map(|cursor| cursor.queue.front());
-        let Some(least) = fronts.map(|placed| &placed.entry.path).min().cloned() else { return Ok(()) };
-        let mut newest = None;
-        for cursor in &mut cursors {
-            if cursor.queue.front().is_some_and(|placed| placed.entry.path == least) {
-                let placed = cursor.queue.pop_front();
-                newest = newest.or(placed);
-            }
+fn strand<'a>(io: Io<'a>, layer: &'a Layer, index: usize, from: &'a str) -> Result<Strand<'a, Position>, Failure> {
+    let mut next = first_index(layer, from)?.unwrap_or(0);
+    Ok(Strand::of(move || {
+        if layer.blocks.get(next).is_none() {
+            return Ok(None);
         }
-        let visible = newest.filter(|placed| rows == Visible::All || placed.entry.state != State::Gone);
-        if visible.is_some_and(|placed| !visit(placed)) {
-            return Ok(());
-        }
-    }
+        let placed = layer.placed_block(io, index, next)?;
+        next = next.saturating_add(1);
+        Ok(Some(placed.into_iter().filter(|placed| placed.entry.path.as_str() >= from).collect()))
+    }))
+}
+
+fn merge(
+    io: Io<'_>,
+    layers: &[Arc<Layer>],
+    from: &str,
+    visit: &mut dyn FnMut(Position) -> Result<bool, Failure>,
+) -> Result<(), Failure> {
+    let newest_first = layers.iter().enumerate().rev().map(|(index, layer)| strand(io, layer, index, from));
+    merge_newest(newest_first.collect::<Result<_, _>>()?, visit)
 }

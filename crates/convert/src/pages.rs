@@ -1,4 +1,4 @@
-use sift_core::fields::{FieldValue, PAGES_UNREAD, PAGES_WITHOUT_TEXT, UNREAD_CAUSE};
+use sift_core::fields::{FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT, UNREAD_CAUSE};
 use sift_proto::block::Piece;
 
 use crate::blocks::noted;
@@ -16,7 +16,7 @@ pub(crate) fn counted(pages: u32, bare: u32, lost: &[LostPage]) -> Vec<FieldValu
     let unread = if lost.is_empty() { String::new() } else { lost.len().to_string() };
     let cause = lost.first().map_or_else(String::new, |page| page.cause.clone());
     let counts = [
-        ("pages", pages.to_string()),
+        (PAGES, pages.to_string()),
         (PAGES_WITHOUT_TEXT, bare.to_string()),
         (PAGES_UNREAD, unread),
         (UNREAD_CAUSE, cause),

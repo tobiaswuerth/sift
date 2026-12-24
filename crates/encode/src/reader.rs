@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use sift_core::page::PageTask;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageMessage, PageTask, PageText, ReadingPlaces};
+use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_sched::pool::detach;
 
 use crate::calls::{self, Greeting, refused};

@@ -19,21 +19,13 @@ use crate::jobs::{Lending, REMOVED, UNSET};
 use crate::reply::Described;
 use crate::slots::{Earlier, ModelSlots};
 use crate::starter::Starter;
-use crate::survey::{Looking, PageSurvey, PagesFound};
 use crate::tuning::Tuning;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 
 pub(crate) struct Local {
     pub(crate) collection: Arc<Collection>,
-    survey: PageSurvey,
     _lock: Lock,
-}
-
-impl Local {
-    pub(crate) fn pages(&self, looking: &Looking<'_>) -> PagesFound {
-        self.survey.look(&self.collection, looking)
-    }
 }
 
 pub(crate) struct Broken {
@@ -184,7 +176,7 @@ impl Setup {
 fn open(home: &Home, store: &Path, helpers: &Arc<dyn Helpers>) -> Result<Local, Fault> {
     let lock = Lock::hold(store)?;
     let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store, Arc::clone(helpers))?;
-    Ok(Local { collection: Arc::new(collection), survey: PageSurvey::default(), _lock: lock })
+    Ok(Local { collection: Arc::new(collection), _lock: lock })
 }
 
 fn held_store(home: &Home, name: &str) -> Result<Described, Fault> {

@@ -52,13 +52,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "parts",
-        hash: "1892fccb6108f10798588e9eb0d99960",
+        hash: "8f82f1ee09ddd247ca7434aa66113d9f",
         reason: "one part per segment in the manifest, opened once and never grown while the snapshot is held: input size",
     },
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "damaged",
-        hash: "1892fccb6108f10798588e9eb0d99960",
+        hash: "8f82f1ee09ddd247ca7434aa66113d9f",
         reason: "one entry per damaged file left out of the manifest, bounded by the manifest's files: input size",
     },
     Allowed {
@@ -94,26 +94,44 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
         kind: "blocks",
-        hash: "1ba6292c27efad467559109723ff9c9f",
+        hash: "947d6d75b93c4cf4f83eea7efcf91729",
         reason: "one path block per catalog block in the layer file, bounded by the layer's rows and file size: input size",
     },
     Allowed {
         place: "crates/store/src/catalog.rs Layer",
-        kind: "hashed",
-        hash: "1ba6292c27efad467559109723ff9c9f",
-        reason: "one content block per content block in the catalog file, bounded by the file's content count: input size",
-    },
-    Allowed {
-        place: "crates/store/src/catalog.rs Layer",
         kind: "block_bytes",
-        hash: "1ba6292c27efad467559109723ff9c9f",
+        hash: "947d6d75b93c4cf4f83eea7efcf91729",
         reason: "the first path of every catalog block, packed as the layer file holds them and read whole within that file's length: input size",
     },
     Allowed {
         place: "crates/store/src/catalog.rs Catalog",
         kind: "layers",
-        hash: "11c24b62f61daf2e1db3cf2415039282",
+        hash: "0a4912a2eee0e894c160da1c4c4cc9c8",
         reason: "one layer per catalog file, held to at most MOST_LAYERS in the same module: input size",
+    },
+    Allowed {
+        place: "crates/store/src/hashed.rs HashIndex",
+        kind: "heads",
+        hash: "afb50f00738521ccf7e624c08df7b82d",
+        reason: "the first hash of every block of a layer file's rows by content, read whole within that file's length: input size",
+    },
+    Allowed {
+        place: "crates/store/src/table.rs RowTable",
+        kind: "blocks",
+        hash: "a854cc2c41513c597e095f9f5500398d",
+        reason: "the first key and the range of every block of rows of 4 KiB in one page layer, read whole within that file's length: input size",
+    },
+    Allowed {
+        place: "crates/store/src/pages.rs Pages",
+        kind: "layers",
+        hash: "e593a970d73ac0750c93291f9622eded",
+        reason: "one layer per page file named in the manifest, folded to at most MOST_LAYERS by due() in stack.rs: input size",
+    },
+    Allowed {
+        place: "crates/store/src/records.rs PagedDocument",
+        kind: "waiting",
+        hash: "63d50d69182ca02733289c0e08571a8e",
+        reason: "one span for each run of pages of one document that wait for one cause, at most the 20,000 pages the convert worker takes of a file: input size",
     },
     Allowed {
         place: "crates/store/src/manifest.rs Segment",
@@ -130,7 +148,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "segments",
-        hash: "09992bb4dcd11957b8fa471a50fd6d39",
+        hash: "a5929418a20637a8e98cbb2137401880",
         reason: "one segment per segment recorded in the manifest file: input size",
     },
     Allowed {
@@ -208,19 +226,31 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/noting.rs NotedPages",
+        kind: "to_read",
+        hash: "c5a41639a82b7991f6b0209832760feb",
+        reason: "the pages of one document that wait for the reading model, at most the 20,000 pages the convert worker takes of a file: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/noting.rs PageNotes",
+        kind: "held",
+        hash: "ca236278daa31537b7a300ab44ae5e3a",
+        reason: "one row for each document with pages converted since the last publish, which takes those its catalog names: input size",
     },
 ];

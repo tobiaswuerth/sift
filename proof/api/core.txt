@@ -15,6 +15,7 @@ crate::fields::HeldFields::into_values fn into_values (self) -> Vec < FieldValue
 crate::fields::HeldFields::leave_out fn leave_out (& mut self , name : & str)
 crate::fields::HeldFields::values fn values (& self) -> & [FieldValue]
 crate::fields::MARK const char
+crate::fields::PAGES const & str
 crate::fields::PAGES_UNREAD const & str
 crate::fields::PAGES_WITHOUT_TEXT const & str
 crate::fields::UNREAD_CAUSE const & str
@@ -82,6 +83,19 @@ crate::num::rounded fn rounded (value : f32) -> i8
 crate::num::thin fn thin (value : usize) -> u32
 crate::num::unit fn unit (vector : & [f32]) -> bool
 crate::num::wide fn wide (value : usize) -> u64
+crate::page mod
+crate::page::PageEnd enum {Whole, AtBound, InLoop}
+crate::page::PageEnd::of fn of (tag : u8) -> Result < Self , Damaged >
+crate::page::PageEnd::tag const fn tag (self) -> u8
+crate::page::PageTask enum {Page}
+crate::page::PageTask::of fn of (tag : u8) -> Result < Self , Damaged >
+crate::page::PageTask::tag const fn tag (self) -> u8
+crate::page::PageToRead struct
+crate::page::PageToRead.cause field ReadingCause
+crate::page::PageToRead.number field u32
+crate::page::ReadingCause enum {Wordless, Unseen, Garbled, Pictured}
+crate::page::ReadingCause::of fn of (tag : u8) -> Result < Self , Damaged >
+crate::page::ReadingCause::tag const fn tag (self) -> u8
 crate::passages mod
 crate::passages::Passage struct
 crate::passages::Passage.end field u32

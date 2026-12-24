@@ -1,16 +1,14 @@
 use sift_core::hash::ContentHash;
-use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
+use crate::hashed::{Blocked, HashSections};
 use crate::manifest::{Conversion, content};
 
 pub(crate) const PATHS_BLOCK: usize = 128;
-pub(crate) const HASHED: usize = 256;
 pub(crate) const COUNTS: &str = "counts";
 pub(crate) const ROWS: &str = "rows";
 pub(crate) const BLOCKS: &str = "blocks";
-pub(crate) const CONTENTS: &str = "contents";
-pub(crate) const CONTENT_BLOCKS: &str = "content-blocks";
+pub(crate) const CONTENTS: HashSections = HashSections { held: "contents", heads: "content-blocks" };
 pub(crate) const PATHS: &str = "paths";
 const UNTRIED: u8 = 0;
 const TRIED: u8 = 1;
@@ -76,27 +74,6 @@ pub struct Entry {
     pub state: State,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Holding {
-    pub(crate) content: ContentHash,
-    pub(crate) ordinal: u64,
-}
-
-pub(crate) struct Blocked {
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) head: Vec<u8>,
-}
-
-pub(crate) fn counted(records: u64, block: usize) -> Vec<u8> {
-    let mut count = Writer::default();
-    count.number(records.div_ceil(wide(block)));
-    count.finish()
-}
-
-pub(crate) fn order(holdings: &mut [Holding]) {
-    holdings.sort_unstable_by_key(|holding| (holding.content, holding.ordinal));
-}
-
 pub(crate) fn rows_block(group: &[Entry], start: u64, ordinal: u64) -> Blocked {
     let (mut rows, mut head) = (Writer::default(), Writer::default());
     for entry in group {
@@ -107,18 +84,6 @@ pub(crate) fn rows_block(group: &[Entry], start: u64, ordinal: u64) -> Blocked {
     head.number(rows.written());
     head.number(ordinal);
     Blocked { bytes: rows.finish(), head: head.finish() }
-}
-
-pub(crate) fn contents_block(group: &[Holding], start: u64) -> Blocked {
-    let (mut contents, mut head) = (Writer::default(), Writer::default());
-    for holding in group {
-        contents.raw(holding.content.bytes());
-        contents.number(holding.ordinal);
-    }
-    head.raw(group.first().map_or(&[0; 32], |holding| holding.content.bytes()));
-    head.number(start);
-    head.number(contents.written());
-    Blocked { bytes: contents.finish(), head: head.finish() }
 }
 
 fn row(writer: &mut Writer, entry: &Entry) {

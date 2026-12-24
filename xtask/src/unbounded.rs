@@ -94,13 +94,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "6791915fbb5037d8f669f1abd7a12983",
+        hash: "ea3d52f7397a556843dfd9cdfe376790",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "6791915fbb5037d8f669f1abd7a12983",
+        hash: "ea3d52f7397a556843dfd9cdfe376790",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -185,8 +185,14 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
-        hash: "09992bb4dcd11957b8fa471a50fd6d39",
-        reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in catalog",
+        hash: "a5929418a20637a8e98cbb2137401880",
+        reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in stack.rs",
+    },
+    Allowed {
+        place: "crates/store/src/manifest.rs Manifest",
+        kind: "pages",
+        hash: "a5929418a20637a8e98cbb2137401880",
+        reason: "one page layer per page file recorded in the manifest, folded to at most MOST_LAYERS by due() in stack.rs",
     },
     Allowed {
         place: "crates/store/src/cache.rs Resident",
@@ -239,19 +245,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
+        hash: "10b7c01c5cb677dedbbe0d202c9aa5fb",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

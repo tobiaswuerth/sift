@@ -1,11 +1,12 @@
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, Piece};
 use sift_proto::message::Message;
-use sift_proto::page::{MOST_PAGES, PageToRead, ReadingCause};
+use sift_proto::page::MOST_PAGES;
 use sift_proto::readout::{
     Body, MOST_RAW, MOST_READ_FIELDS, MOST_READ_NAME, MOST_READOUTS, Readout, read_readouts, sound, write_readouts,
 };

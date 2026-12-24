@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use sift_core::num::thin;
+use sift_core::page::PageTask;
 use sift_proto::message::Model;
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageTask, PageText, ReadingPlaces};
+use sift_proto::reading::{PageAtWork, PageText, ReadingPlaces};
 
 use crate::fault::WorkerFault;
 

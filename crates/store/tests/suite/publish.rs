@@ -21,6 +21,8 @@ use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
+use crate::page_layers::drawn_totals;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn memory() -> (Memory, Deadline) {
@@ -37,6 +39,10 @@ const fn drawn(seeded: &mut Seeded) -> Imprint {
     Imprint { length: seeded.draw(), identity: seeded.draw() }
 }
 
+fn drawn_layers(seeded: &mut Seeded) -> Vec<Layered> {
+    (0..seeded.below(3)).map(|_| Layered { id: seeded.draw(), imprint: drawn(seeded) }).collect()
+}
+
 fn manifest(number: u64) -> Manifest {
     let buried = Buried { version: 0, imprint: Imprint { length: 40, identity: 7 } };
     let segments = vec![
@@ -47,12 +53,12 @@ fn manifest(number: u64) -> Manifest {
         number,
         source: "notes".to_owned(),
         next: 12,
-        encoder: None,
         segments,
         catalogs: vec![layer(5), layer(7)],
         documents: 11,
+        pages: vec![layer(9)],
         format: FORMAT,
-        lacking: false,
+        ..Manifest::default()
     }
 }
 
@@ -85,21 +91,20 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
                 converts: vec![Conversion { name: seeded.words(1), version: seeded.draw() }],
             });
         }
-        let mut catalogs = Vec::new();
-        for _ in 0..seeded.below(3) {
-            catalogs.push(Layered { id: seeded.draw(), imprint: drawn(&mut seeded) });
-        }
+        let (catalogs, pages) = (drawn_layers(&mut seeded), drawn_layers(&mut seeded));
+        let totals = drawn_totals(&mut seeded);
         let (number, next) = (seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
         let documents = seeded.draw();
         let source = seeded.words(3);
         let lacking = seeded.below(2) == 0;
-        let made = Manifest { number, source, next, encoder, segments, catalogs, documents, format: FORMAT, lacking };
+        let kept = Manifest { catalogs, documents, pages, totals, format: FORMAT, lacking, ..Manifest::default() };
+        let made = Manifest { number, source, next, encoder, segments, ..kept };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
         ["MANIFEST-3", "seg/4.text", "seg/4.lex", "seg/6.text", "seg/6.lex", "seg/6.dead-0", "catalog/5", "catalog/7"];
-    assert_eq!(manifest(3).names(), names);
+    assert_eq!(manifest(3).names(), [&names[..], &["pages/9"]].concat());
     assert_eq!(manifest(3).encoder, None);
     assert_eq!(Manifest::decode(&manifest(3).encode())?.encoder, None);
     assert_eq!((name(3), text_name(4), lex_name(4)), (names[0].to_owned(), names[1].to_owned(), names[2].to_owned()));
@@ -220,14 +225,11 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
     let empty = encoded(&[])?;
     let state = |number: u64, id: u64| Manifest {
         number,
-        encoder: None,
-        source: String::new(),
         next: id.saturating_add(1),
-        segments: Vec::new(),
         catalogs: (1..=number).map(|step| Layered { id: step.saturating_mul(10), imprint: empty.imprint }).collect(),
         documents: number,
         format: FORMAT,
-        lacking: false,
+        ..Manifest::default()
     };
     let step = |store: &Memory, number: u64| -> Result<(), Failure> {
         let id = number.saturating_mul(10);

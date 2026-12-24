@@ -5,13 +5,14 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::page::{PageEnd, PageTask};
 use sift_core::wire::Damaged;
 use sift_encode::reader::PageWorker;
 use sift_encode::worker::Worker;
 use sift_encode::{Greeting, PageReader, Running, Submitted, Urgency, Wires, WorkerFault};
 use sift_proto::message::{Message, Model, ModelWork, Timing, VERSION};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageEnd, PageMessage, PageTask, PageText, ReadingPlaces};
+use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_proto::stream::{receive, send};
 use sift_testkit::reader::{pictured, whole};
 

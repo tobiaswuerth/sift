@@ -27,10 +27,11 @@ use crate::halt::Halt;
 use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
 use crate::model::{Anew, ModelSlot, proven};
+use crate::pages::{NAMING_SPAN, Naming, PagesFound, pages_found};
 use crate::reply::{Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
-use crate::survey::{Looking, PagesFound, SURVEY_SPAN, without_vector};
 use crate::tokens;
+use crate::vectorless::without_vector;
 use crate::veil::said;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
@@ -225,19 +226,16 @@ impl Handling<'_> {
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {
-        let Scoped { scopes, held, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
+        let Scoped { scopes, held: _kept_open, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
         let clock = self.home.clock.as_ref();
-        let looking = Looking {
-            clock,
-            reading: Deadline::within(clock, self.deadline),
-            until: Deadline::within(clock, SURVEY_SPAN),
-        };
+        let (reading, until) = (Deadline::within(clock, self.deadline), Deadline::within(clock, NAMING_SPAN));
         let mut collections = Vec::new();
-        for (scope, local) in scopes.iter().zip(&held) {
+        for scope in &scopes {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
             let progress = self.jobs.progress(&scope.name);
-            let PagesFound { textless, unread } = local.pages(&looking);
+            let io = scope.collection.io(reading);
+            let PagesFound { textless, unread } = pages_found(&snapshot, &Naming { io, clock, until });
             collections.push(Detail {
                 described: self.described(scope),
                 manifest: manifest.number,
@@ -248,7 +246,7 @@ impl Handling<'_> {
                 last: progress.last,
                 textless,
                 unread,
-                without_vector: without_vector(&snapshot, scope.collection.io(looking.reading)),
+                without_vector: without_vector(&snapshot, io),
             });
         }
         Ok(Status {

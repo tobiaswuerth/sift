@@ -80,7 +80,7 @@ fn extended(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
     [bytes, &random.bytes(count)].concat()
 }
 
-fn mutated(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn mutated(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
     match random.below(6) {
         0 => truncated(random, bytes),
         1 => flipped(random, bytes),
@@ -94,7 +94,7 @@ fn mutated(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
     }
 }
 
-fn hostile(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn hostile(random: &mut Seeded, bytes: &[u8]) -> Vec<u8> {
     let changed = mutated(random, bytes);
     if changed == bytes { flipped(random, bytes) } else { changed }
 }
@@ -179,7 +179,7 @@ fn observed(bytes: &[u8]) -> Result<Observed, Failure> {
     Ok(Observed { found, scanned, holders })
 }
 
-fn damaged<T: PartialEq>(outcome: &Result<T, Failure>, pristine: &T) -> bool {
+pub(crate) fn damaged<T: PartialEq>(outcome: &Result<T, Failure>, pristine: &T) -> bool {
     match outcome {
         Ok(read) => read == pristine,
         Err(failure) => matches!(failure, Failure::Damaged(_)),

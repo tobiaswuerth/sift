@@ -60,7 +60,7 @@ impl Collection {
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
         let manifest = current(folder, newest(io, folder)?)?;
         let named = manifest.names().into_iter().collect();
-        sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "tmp"])?;
+        sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "pages", "tmp"])?;
         let fresh = AtomicU64::new(manifest.next);
         let snapshot = Arc::new(Snapshot::open(io, folder, manifest)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
@@ -162,7 +162,7 @@ impl<'a> Filing<'a> {
         let pending = locked(&collection.pending);
         let named = alive.iter().flat_map(|snapshot| snapshot.manifest().names());
         let named = named.chain(pending.iter().cloned()).collect();
-        sweep(collection.files.as_ref(), &collection.folder, &named, &["", "seg", "catalog"])
+        sweep(collection.files.as_ref(), &collection.folder, &named, &["", "seg", "catalog", "pages"])
     }
 
     #[must_use]

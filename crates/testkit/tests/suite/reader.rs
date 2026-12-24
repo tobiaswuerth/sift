@@ -1,8 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::page::PageTask;
 use sift_encode::{PageReader, Running, WorkerPatience};
-use sift_proto::reading::{PageTask, ReadingPlaces};
+use sift_proto::reading::ReadingPlaces;
 use sift_testkit::clock::Still;
 use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, whole};
 

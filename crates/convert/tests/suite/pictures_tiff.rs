@@ -1,8 +1,8 @@
 use sift_core::fields::FieldValue;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::Message;
-use sift_proto::page::{PageToRead, ReadingCause};
 use sift_proto::readout::Body;
 
 use crate::office::Tested;

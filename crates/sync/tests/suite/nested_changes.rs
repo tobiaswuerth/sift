@@ -1,7 +1,7 @@
 use sift_core::hash::ContentHash;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::text::Kind;
 use sift_core::wire::Writer;
-use sift_proto::page::{PageToRead, ReadingCause};
 use sift_proto::readout::Readout;
 use sift_store::manifest::{Manifest, Segment};
 use sift_testkit::converter::{Trouble, nest};

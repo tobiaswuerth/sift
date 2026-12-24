@@ -13,6 +13,7 @@ mod help;
 mod hostile;
 mod markdown;
 mod num;
+mod page;
 mod passages;
 mod place;
 mod query_plain;

@@ -1,6 +1,13 @@
+use std::sync::{Arc, Mutex};
+
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_core::num::{far, wide};
 use sift_core::wire::Damaged;
+
+use crate::container::Container;
+use crate::failure::Failure;
+use crate::files::Io;
 
 const BITS_PER_PATH: u64 = 10;
 const PROBES: u64 = 7;
@@ -79,6 +86,31 @@ impl Sieve {
     fn word(&self, bit: u64) -> Option<u64> {
         let chunk = self.words.as_chunks::<8>().0.get(far(bit / WORD_BITS))?;
         Some(u64::from_le_bytes(*chunk))
+    }
+}
+
+pub(crate) struct SieveSection {
+    tag: &'static str,
+    held: Mutex<Option<Arc<Sieve>>>,
+}
+
+impl SieveSection {
+    pub(crate) fn of(container: &Container, tag: &'static str) -> Result<Self, Failure> {
+        let length = container.length(tag);
+        let whole = length > 0 && length.is_multiple_of(8);
+        if whole { Ok(Self { tag, held: Mutex::default() }) } else { Err(container.damaged()) }
+    }
+
+    pub(crate) fn maybe(&self, io: Io<'_>, container: &Container, probe: &Probe) -> Result<bool, Failure> {
+        let mut held = locked(&self.held);
+        let sieve = if let Some(sieve) = held.as_ref() {
+            Arc::clone(sieve)
+        } else {
+            let read = Sieve::read(container.whole(io, self.tag)?).map_err(|Damaged| container.damaged())?;
+            Arc::clone(held.insert(Arc::new(read)))
+        };
+        drop(held);
+        Ok(sieve.maybe(probe))
     }
 }
 

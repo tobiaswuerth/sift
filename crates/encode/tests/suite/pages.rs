@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::page::{PageEnd, PageTask};
 use sift_encode::reader::PageWorker;
 use sift_encode::{CROWDED, MOST_PENDING, PageReader, Running, Submitted, WorkerFault, WorkerPatience};
 use sift_proto::message::ModelWork;
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageEnd, PageTask, PageText, ReadingPlaces};
+use sift_proto::reading::{PageText, ReadingPlaces};
 use sift_testkit::clock::Still;
 use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, reading_model, whole};
 
