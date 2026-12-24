@@ -11,6 +11,7 @@ name = "sift"
 path = "src/main.rs"
 
 [dependencies]
+anstyle-query = { workspace = true }
 clap = { workspace = true }
 mimalloc = { workspace = true }
 sift-core = { workspace = true }

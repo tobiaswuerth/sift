@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 
 use serde_json::{Value, json as expected};
-use sift_cli::named::{Offering, Packages, Parcel, Whereabouts, fetched};
+use sift_cli::named::{Offering, Packages, Parcel, Whereabouts, hauled};
 use sift_core::time::Clock;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -71,9 +71,11 @@ impl Counter {
     }
 
     pub(crate) fn fetch(&self) -> Result<PathBuf, Unfetched> {
+        let entry = self.depot.entry();
         let dial = || Ok(self.dialled(Depot::ask));
         let mut offering = Offering { entries: self.entries(), libraries: &[], dial: &dial, onlooker: &mut Silent };
-        fetched(&self.home, self.depot.entry(), &mut offering)
+        let mut haul = hauled(&self.home, &[], &[entry], &mut offering);
+        haul.remove(entry.name).unwrap_or_else(|| Ok(PathBuf::new()))
     }
 
     fn sought<'a>(&'a self, entries: &'a [Provided], written: &Path, kind: Purpose) -> Result<Whereabouts<'a>, Fault> {
@@ -176,7 +178,8 @@ fn a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave() -> Tested {
     let mut offering = Offering { entries: counter.entries(), libraries: &[], dial: &dial, onlooker: &mut Silent };
     let said = "no trusted root is known here: give this machine trusted certificates, or copy the folder from the \
                 sift home of a machine that has it to the same place here";
-    let fault = fetched(&counter.home, counter.depot.entry(), &mut offering);
+    let entry = counter.depot.entry();
+    let fault = hauled(&counter.home, &[], &[entry], &mut offering).remove(entry.name).ok_or("an outcome")?;
     assert_eq!(fault.map_err(|fault| fault.to_string()), Err(said.to_owned()));
     Ok(())
 }

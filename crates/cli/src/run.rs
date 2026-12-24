@@ -1,15 +1,18 @@
 use std::error::Error;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anstyle_query::windows::enable_ansi_colors;
+use anstyle_query::{no_color, term_supports_color};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
+use sift_fetch::board::Board;
 use sift_fetch::https::secure;
-use sift_fetch::progress::{ProgressLines, Screen};
+use sift_fetch::screen::Screen;
 use sift_model::provided::PROVIDED;
 use sift_model::supplied::LIBRARIES;
 use sift_serve::client::Caller;
@@ -61,19 +64,27 @@ fn established(given: Option<PathBuf>, flags: &SetupArguments) -> bool {
     })
 }
 
+fn screen(shown: &impl IsTerminal) -> Screen {
+    let drawing = term_supports_color() && enable_ansi_colors().unwrap_or(true);
+    let drawn = if no_color() { Screen::Drawn } else { Screen::Coloured };
+    if shown.is_terminal() && drawing { drawn } else { Screen::Lines }
+}
+
 fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outcome, Box<dyn Error>> {
     let (stdin, stderr) = (std::io::stdin(), std::io::stderr());
     let attended = stdin.is_terminal() && stderr.is_terminal();
-    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
+    let screen = screen(&stderr);
+    let (mut lines, mut nowhere) = (std::io::stdout(), std::io::sink());
+    let told: &mut dyn Write = if attended && lines.is_terminal() { &mut nowhere } else { &mut lines };
     let mut console =
-        Console { input: &mut stdin.lock(), said: &mut stderr.lock(), told: &mut std::io::stdout(), attended, invoked };
+        Console { input: &mut stdin.lock(), said: &mut std::io::stderr(), told, attended, screen, invoked };
     console.open()?;
     let dwelling = Dwelling::sought(&mut console, &housed, abode, flags)?;
     home_ready(&dwelling.folder)?;
     let home = &housed(&dwelling.folder);
     let caller = Caller::new(home.clone(), starter()?);
-    let mut lines = ProgressLines::new(std::io::stderr(), screen);
-    let offering = Offering { entries: PROVIDED, libraries: LIBRARIES, dial: &secure, onlooker: &mut lines };
+    let mut board = Board::new(std::io::stderr(), screen);
+    let offering = Offering { entries: PROVIDED, libraries: LIBRARIES, dial: &secure, onlooker: &mut board };
     let probe = &|| probed(&probers(), home.clock.as_ref());
     let asking = &mut |call: &Call| caller.call(call);
     let mut around = Surroundings { home, dwelling: &dwelling, housing: &housed, offering, probe, console, asking };

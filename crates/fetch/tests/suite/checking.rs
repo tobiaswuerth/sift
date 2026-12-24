@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::fetch::{Fetching, Places, fetched};
+use sift_fetch::fetch::{Fetching, Places};
 use sift_fetch::progress::Silent;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::package::{Package, Trust};
@@ -14,7 +14,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Ticking;
 
-use crate::support::{CHECKING, Meddled, PATIENCE, Stocked, Tried, listed_in, opens_at, stocked};
+use crate::support::{CHECKING, Meddled, PATIENCE, Stocked, Tried, fetched, listed_in, opens_at, stocked};
 
 const SLOW_READ: Duration = Duration::from_secs(4);
 

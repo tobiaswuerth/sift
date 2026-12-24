@@ -15,6 +15,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, RUNTIMES};
 use sift_engine::reply::{ModelStatus, Models, Reply};
 use sift_fetch::progress::Silent;
+use sift_fetch::screen::Screen;
 use sift_model::formula::Purpose;
 use sift_model::gpu::Gpu;
 use sift_model::libraries::ModelRoute;
@@ -151,6 +152,7 @@ impl Scene {
             said: &mut said,
             told: &mut told,
             attended: answers.is_some(),
+            screen: Screen::Lines,
             invoked: self.invoked,
         };
         let asking = &mut |call: &Call| {
@@ -164,8 +166,8 @@ impl Scene {
     }
 
     pub(crate) fn led(&self, held: Console<'_>, flags: &SetupArguments, asking: Asking<'_>) -> Result<bool, Fault> {
-        let Console { input, said, told, attended, invoked } = held;
-        let mut console = Console { input: &mut *input, said: &mut *said, told: &mut *told, attended, invoked };
+        let Console { input, said, told, attended, screen, invoked } = held;
+        let mut console = Console { input: &mut *input, said: &mut *said, told: &mut *told, attended, screen, invoked };
         console.open()?;
         let housing = &|folder: &Path| self.housed(folder);
         let usual = self.counter.home.folder.clone();

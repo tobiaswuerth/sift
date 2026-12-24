@@ -10,8 +10,8 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::inflow::{BodyEnd, Inflow, least_in};
-use crate::progress::{Arrived, Onlooker, Rate};
-use crate::transport::{Arrival, Download, Served, Slice, Transport};
+use crate::progress::LoadTally;
+use crate::transport::{Arrival, Download, Served, Slice, Transport, host};
 use crate::unfetched::{Marred, Unfetched};
 
 const PART: &str = ".part";
@@ -28,11 +28,6 @@ pub struct Staging<'a> {
     pub(crate) transport: &'a dyn Transport,
     pub(crate) clock: &'a dyn Clock,
     pub(crate) patience: Duration,
-}
-
-pub struct Telling<'a> {
-    pub(crate) pace: Rate,
-    pub(crate) progress: &'a mut dyn Onlooker,
 }
 
 #[derive(Default)]
@@ -221,7 +216,7 @@ impl Staging<'_> {
         place: &Path,
         wanted: &PinnedFile<'_>,
         mut held: Staged,
-        telling: &mut Telling<'_>,
+        tally: &LoadTally<'_>,
     ) -> Result<Staged, Unfetched> {
         let Sending { begins, body } = self.sent(wanted, held.length)?;
         let mut flow = Inflow::begin(body, self.clock, self.patience);
@@ -234,17 +229,8 @@ impl Staging<'_> {
         let poured = flow.pour(wanted.length.saturating_sub(before), &mut |piece| {
             draft.append(piece)?;
             held.hashing.add(piece);
-            let length = held.length.saturating_add(wide(piece.len()));
-            held.length = length;
-            if let Some(rate) = telling.pace.rate(self.clock, wide(piece.len())) {
-                telling.progress.tell(&Arrived {
-                    file: wanted.name,
-                    held: length,
-                    length: wanted.length,
-                    rate,
-                    whole: false,
-                });
-            }
+            held.length = held.length.saturating_add(wide(piece.len()));
+            tally.arrive(wide(piece.len()));
             Ok(())
         });
         draft.seal()?;
@@ -285,36 +271,26 @@ impl Staging<'_> {
         self.tidy(place, &[])
     }
 
-    pub(crate) fn stage(
-        &self,
-        place: &Path,
-        wanted: &PinnedFile<'_>,
-        telling: &mut Telling<'_>,
-    ) -> Result<(), Unfetched> {
+    pub(crate) fn stage(&self, place: &Path, wanted: &PinnedFile<'_>, tally: &LoadTally<'_>) -> Result<(), Unfetched> {
         match self.files.length(place) {
-            Ok(length) if length == wanted.length && sound(self, place, wanted)? => return Ok(self.tidy(place, &[])?),
+            Ok(length) if length == wanted.length && sound(self, place, wanted)? => {
+                tally.hold(wanted.length);
+                return Ok(self.tidy(place, &[])?);
+            }
             Ok(_) => self.files.remove(place)?,
             Err(Failure::Missing(_)) => {}
             Err(failure) => return Err(failure.into()),
         }
         let mut held = self.gathered(place, wanted)?;
+        tally.hold(held.length);
         if held.length < wanted.length {
-            held = self.arrive(place, wanted, held, telling)?;
+            held = self.arrive(place, wanted, held, tally)?;
         }
         if !wanted.fits(&held.hashing) {
             discard(self.files, &held)?;
             return Err(unfit(wanted, Marred::Mismatched));
         }
-        self.assemble(place, &held)?;
-        let rate = telling.pace.rated(self.clock.now());
-        telling.progress.tell(&Arrived {
-            file: wanted.name,
-            held: wanted.length,
-            length: wanted.length,
-            rate,
-            whole: true,
-        });
-        Ok(())
+        Ok(self.assemble(place, &held)?)
     }
 }
 
@@ -355,10 +331,8 @@ fn moved(from: &str, to: &str, wanted: &PinnedFile<'_>) -> Result<String, Unfetc
     if to.starts_with(SCHEME) {
         return Ok(to.to_owned());
     }
-    let rest = from.strip_prefix(SCHEME).unwrap_or(from);
-    let host = rest.split('/').next().unwrap_or(rest);
     if to.starts_with('/') && !to.starts_with("//") {
-        return Ok(format!("{SCHEME}{host}{to}"));
+        return Ok(format!("{SCHEME}{}{to}", host(from)));
     }
     Err(Unfetched::Astray { file: wanted.name.to_owned(), to: to.to_owned() })
 }

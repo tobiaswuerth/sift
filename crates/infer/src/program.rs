@@ -1,14 +1,16 @@
 use std::error::Error;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use sift_core::time::{Clock, Deadline};
+use sift_fetch::abreast::FILES_AT_ONCE;
+use sift_fetch::board::Board;
 use sift_fetch::https::secure;
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce};
-use sift_fetch::progress::{ProgressLines, Screen};
+use sift_fetch::screen::Screen;
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Runtime, check_provider};
@@ -193,19 +195,17 @@ fn run_engine(engine: &EngineArguments) -> Result<(), Box<dyn Error>> {
 fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
-    let stderr = io::stderr();
-    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
-    let mut lines = ProgressLines::new(stderr.lock(), screen);
+    let mut board = Board::new(io::stderr(), Screen::Lines);
     let bringing = Bringing {
         files: &files,
         clock: clock.as_ref(),
-        shelf: &fetch.to,
         dial: &secure,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
-    let wish = Wish { entries: PROVIDED, name: &fetch.name, kind: None };
-    Ok(announce(&bringing, &wish, &mut lines, &mut io::stdout().lock())?)
+    let wish = Wish { entries: PROVIDED, name: &fetch.name, kind: None, shelf: &fetch.to };
+    Ok(announce(&bringing, &wish, &mut board, &mut io::stdout().lock())?)
 }
 
 struct Runnable {

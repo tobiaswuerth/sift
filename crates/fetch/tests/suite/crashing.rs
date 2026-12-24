@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_core::time::Clock;
-use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
 use sift_fetch::staged::MOST_PARTS;
 use sift_fetch::transport::{Served, Transport};
@@ -15,7 +14,7 @@ use sift_testkit::memory::Memory;
 
 use crate::fetching::Barred;
 use crate::hostile::{Blow, Foldered, harmed, unharmed};
-use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, opens_at, replied, stocked};
+use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, fetched, opens_at, replied, stocked};
 
 const RUNS_UNTIL_SETTLED: usize = 3;
 const JOINING_CHANGES: u64 = 2 * 256 + 4;
@@ -231,6 +230,23 @@ fn withheld(stock: &Stocked) -> Tried<Meddled<'_>> {
     Ok(Meddled::over(&stock.depot, move |asked| {
         (asked.address == address).then(|| Ok(replied(Served::Refused(503), Vec::new())))
     }))
+}
+
+#[test]
+fn a_machine_that_stops_before_the_package_is_placed_loses_none_of_its_files() -> Tried<()> {
+    let stock = stocked()?;
+    let files = empty(&stock);
+    let scene = Scene { stock: &stock, entry: stock.entry(), base: &files, placed: true };
+    assert_eq!(run(&scene, &files, &stock.depot), Ok(stock.place()));
+    let last = files.memory.faults.changes().saturating_sub(1);
+    let struck = harmed(empty(&stock).memory, Blow::Crash(last));
+    struck.memory.faults.lose_unsettled_on_restart();
+    assert!(matches!(run(&scene, &struck, &stock.depot), Err(Unfetched::Stored(_))));
+    let after = unharmed(struck.memory.faults.restarted());
+    let silent = Meddled::over(&stock.depot, |_asked| None);
+    assert_eq!(run(&scene, &after, &silent), Ok(stock.place()));
+    assert_eq!(silent.heard(), Vec::<String>::new());
+    Ok(())
 }
 
 fn joining_changes(scene: &Scene<'_>) -> Tried<Vec<u64>> {

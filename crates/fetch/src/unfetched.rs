@@ -23,6 +23,7 @@ pub enum Marred {
     Encoded { coding: String },
     Unparted,
     Garbled { cause: String },
+    Broken { cause: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,6 +90,9 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
             "`{file}` cannot be unpacked ({}), and nothing was put in place: try again, {BY_HAND}",
             told(cause)
         ),
+        Marred::Broken { cause } => {
+            write!(shown, "the fetch of `{file}` broke off ({cause}): run the command again to go on from there")
+        }
         Marred::Unparted => write!(
             shown,
             "the server sends no part of an archive alone, and nothing of `{file}` was taken: try again later, {BY_HAND}"

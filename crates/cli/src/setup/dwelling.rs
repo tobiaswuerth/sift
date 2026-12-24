@@ -51,6 +51,24 @@ fn asked(console: &mut Console<'_>, housing: Housing<'_>, proposed: &Path) -> Re
     }
 }
 
+fn proposed<'a>(
+    console: &mut Console<'_>,
+    usual: &'a Path,
+    noted: &'a Result<Option<PathBuf>, Fault>,
+) -> Result<&'a Path, Fault> {
+    match noted {
+        Ok(held) => Ok(held.as_deref().unwrap_or(usual)),
+        Err(fault) => {
+            console.say(&fault.to_string())?;
+            Ok(usual)
+        }
+    }
+}
+
+fn tell(console: &mut Console<'_>, folder: &Path) -> Result<(), Fault> {
+    console.mark(1, &format!("sift keeps its data in {}", folder.display()))
+}
+
 impl Dwelling {
     pub fn sought(
         console: &mut Console<'_>,
@@ -61,18 +79,23 @@ impl Dwelling {
         let asks = console.attended && !flags.defaults;
         let (usual, noted) = match abode {
             Abode::Named(_) if flags.data.is_some() => return Err(Fault::refused(NAMED_TWICE)),
-            Abode::Named(folder) => return Ok(Self { folder, noted_in: None }),
+            Abode::Named(folder) => {
+                tell(console, &folder)?;
+                return Ok(Self { folder, noted_in: None });
+            }
             Abode::Usual { usual, noted } => (usual, noted),
         };
-        let folder = match (&flags.data, &noted) {
-            (Some(written), _) => habitable(housing, written)?,
-            (None, Ok(held)) if asks => asked(console, housing, held.as_ref().unwrap_or(&usual))?,
-            (None, Err(fault)) if asks => {
-                console.say(&fault.to_string())?;
-                asked(console, housing, &usual)?
-            }
-            (None, _) => noted.clone()?.unwrap_or_else(|| usual.clone()),
+        let folder = if let Some(written) = &flags.data {
+            habitable(housing, written)?
+        } else if asks {
+            let proposed = proposed(console, &usual, &noted)?;
+            asked(console, housing, proposed)?
+        } else {
+            noted.clone()?.unwrap_or_else(|| usual.clone())
         };
+        if !asks || flags.data.is_some() {
+            tell(console, &folder)?;
+        }
         let kept = matches!(&noted, Ok(held) if held.as_ref().unwrap_or(&usual) == &folder);
         Ok(Self { folder, noted_in: (!kept).then_some(usual) })
     }

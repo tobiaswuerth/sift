@@ -1,18 +1,32 @@
+use std::path::{Path, PathBuf};
+
 use sift_engine::fault::Fault;
+use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
+use crate::named::Deliveries;
 use crate::setup::console::Console;
 use crate::setup::surroundings::Gait;
 
-const PLANNED: &str = "Nothing was changed: that is what setup would do.";
-const UNFIT: &str = "sift is not whole yet: a model it is set to use cannot be used, as its line above says. Words are \
-                     found without it.";
-const NEXT: &str = "Next: `sift add NAME FOLDER` names a folder to search, `sift sync` reads it, `sift search WORDS` \
-                    asks it, and `sift mcp` connects an agent.";
+const PLANNED: &str = "That is what setup would do.";
+const UNFIT: &str = "A model it is set to use cannot be used, as its line above says. Words are found without it.";
+const NEXT: &str = "  `sift add NAME FOLDER`  names a folder to search\n  \
+                    `sift sync`             reads what was added\n  \
+                    `sift search WORDS`     finds by words and by meaning\n  \
+                    `sift mcp`              connects an agent";
+const READY: &str = "sift is ready";
+const UNREADY: &str = "sift is not whole yet";
+const ONLY_PLANNED: &str = "Nothing was changed";
 
 pub(crate) struct Slowed {
     pub(crate) set: &'static str,
     pub(crate) runs: String,
+}
+
+pub(crate) struct Hauled {
+    pub(crate) state: SetupState,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) why: Option<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -21,6 +35,20 @@ pub(crate) enum Onward {
     Nothing,
     Adding,
     Syncing,
+}
+
+pub(crate) struct SetupSummary<'a> {
+    pub(crate) folder: &'a Path,
+    pub(crate) route: ModelRoute,
+    pub(crate) models: Vec<&'a str>,
+}
+
+impl SetupSummary<'_> {
+    fn summary(&self) -> String {
+        let on = if self.route == ModelRoute::Cpu { "the processor" } else { "the GPU" };
+        let models = if self.models.is_empty() { "none".to_owned() } else { self.models.join(", ") };
+        format!("  Its data   {}\n  Runs on    {on}\n  Models     {models}\n\n{NEXT}", self.folder.display())
+    }
 }
 
 #[derive(Default)]
@@ -40,18 +68,32 @@ impl Conclusion {
         if gait.checking() { SetupState::Wanted } else { state }
     }
 
-    pub(crate) fn conclude(&self, console: &mut Console<'_>) -> Result<bool, Fault> {
+    pub(crate) fn hauled(&mut self, name: &str, haul: &mut Deliveries) -> Hauled {
+        let (state, folder, why) = match haul.remove(name) {
+            Some(Ok(folder)) => return Hauled { state: SetupState::Brought, folder: Some(folder), why: None },
+            Some(Err(unfetched)) => (SetupState::Failed, None, Some(unfetched.to_string())),
+            None => {
+                self.planned = true;
+                (SetupState::Wanted, None, None)
+            }
+        };
+        self.lacking.push(name.to_owned());
+        Hauled { state, folder, why }
+    }
+
+    pub(crate) fn conclude(&self, console: &mut Console<'_>, settled: &SetupSummary<'_>) -> Result<bool, Fault> {
         let invoked = console.invoked;
         let slowed = self.slowed.iter().map(|slowed| slowed.set.to_owned());
         let rest = self.unfit.iter().chain(&self.unstarted).cloned();
         let missing: Vec<String> = self.lacking.iter().cloned().chain(slowed).chain(rest).collect();
         let ready = missing.is_empty() && !self.planned;
         let next = self.next(&missing, invoked);
-        console.tell(&SetupStep::Ready { ready, missing: &missing, next: next.as_deref() })?;
+        let title = if self.planned { ONLY_PLANNED } else { UNREADY };
+        console.mark(5, if ready { READY } else { title })?;
         if console.attended {
-            let said = if ready { format!("sift is ready.\n{NEXT}") } else { self.hindered(invoked) };
-            console.say(&format!("\n{said}"))?;
+            console.say(&if ready { settled.summary() } else { format!("  {}", self.hindered(invoked)) })?;
         }
+        console.tell(&SetupStep::Ready { ready, missing: &missing, next: next.as_deref() })?;
         Ok(ready)
     }
 
@@ -60,21 +102,21 @@ impl Conclusion {
             PLANNED.to_owned()
         } else if let Some(Slowed { set, runs }) = &self.slowed {
             format!(
-                "sift is not whole yet: it is set to {set} and runs on {runs}, as the line above says why. Mend that and \
-                 run `{invoked} setup` again, or stay with what runs: `{invoked} setup --device cpu`"
+                "It is set to {set} and runs on {runs}, as the line above says why. Mend that and run `{invoked} setup` \
+                 again, or stay with what runs: `{invoked} setup --device cpu`"
             )
         } else if !self.lacking.is_empty() {
             let lacking = self.lacking.join(", ");
             format!(
-                "sift is not whole yet: {lacking} could not be brought, as the lines above say why. What came is kept; \
-                 `{invoked} setup` goes on from there"
+                "{lacking} could not be brought, as the lines above say why. What came is kept; `{invoked} setup` goes \
+                 on from there"
             )
         } else if self.unstarted.is_empty() {
             UNFIT.to_owned()
         } else {
             format!(
-                "sift is not whole yet: a model it is set to use does not run, as its line above says. Words are found \
-                 without it; mend that, then run `{invoked} setup` again"
+                "A model it is set to use does not run, as its line above says. Words are found without it; mend that, \
+                 then run `{invoked} setup` again"
             )
         }
     }

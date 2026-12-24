@@ -1,3 +1,14 @@
+crate::abreast mod
+crate::abreast::FILES_AT_ONCE const usize
+crate::abreast::LoadOrder struct < 'a >
+crate::abreast::LoadOrder.fetching field Fetching < 'a >
+crate::abreast::LoadOrder.load field & 'a dyn Load
+crate::abreast::TO_A_HOST const usize
+crate::abreast::abreast fn abreast (orders : & [LoadOrder < '_ >] , at_once : usize , onlooker : & mut dyn Onlooker ,) -> Vec < Result < PathBuf , Unfetched > >
+crate::board mod
+crate::board::Board struct < W : Write >
+crate::board::Board::new const fn new (to : W , screen : Screen) -> Self
+crate::board::sized fn sized (bytes : u64) -> String
 crate::fetch mod
 crate::fetch::Fetching struct < 'a >
 crate::fetch::Fetching.checking field Duration
@@ -6,17 +17,21 @@ crate::fetch::Fetching.files field & 'a dyn Files
 crate::fetch::Fetching.patience field Duration
 crate::fetch::Fetching.places field Places < 'a >
 crate::fetch::Fetching.transport field & 'a dyn Transport
-crate::fetch::Load trait
+crate::fetch::Load trait : Sync
 crate::fetch::Load::folder fn folder (& self) -> & str
 crate::fetch::Load::label fn label (& self) -> & str
 crate::fetch::Load::room fn room (& self , files : & dyn Files , stage : & Path) -> Result < u64 , Unfetched >
-crate::fetch::Load::stage fn stage (& self , staging : & Staging < '_ > , stage : & Path , telling : & mut Telling < '_ >) -> Result < () , Unfetched >
+crate::fetch::Load::shares fn shares (& self) -> Vec < Box < dyn LoadFile + '_ > >
 crate::fetch::Load::whole fn whole (& self , files : & dyn Files , place : & Path , deadline : Deadline) -> Result < bool , Unfetched >
+crate::fetch::LoadFile trait : Send
+crate::fetch::LoadFile::address fn address (& self) -> & str
+crate::fetch::LoadFile::arriving fn arriving (& self) -> u64
+crate::fetch::LoadFile::name fn name (& self) -> & str
+crate::fetch::LoadFile::stage fn stage (& self , staging : & Staging < '_ > , place : & Path , tally : & LoadTally < '_ >) -> Result < () , Unfetched >
 crate::fetch::Places struct < 'a >
 crate::fetch::Places.shelf field & 'a Path
 crate::fetch::Places.staging field & 'a Path
 crate::fetch::STAGING const & str
-crate::fetch::fetched fn fetched (fetching : & Fetching < '_ > , load : & dyn Load , progress : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
 crate::fetch::present fn present (files : & dyn Files , place : & Path , trust : Trust , deadline : Deadline) -> Result < bool , Unfetched >
 crate::https mod
 crate::https::CLIENT const & str
@@ -28,43 +43,51 @@ crate::libraries mod
 crate::libraries::RouteLibraries struct < 'a >
 crate::libraries::RouteLibraries::lies fn lies (& self , files : & dyn Files , runtimes : & Path , trust : Trust , deadline : Deadline ,) -> Result < bool , Unfetched >
 crate::libraries::RouteLibraries::new fn new (route : ModelRoute , needed : & 'a [Needed]) -> Self
+crate::libraries::labelled fn labelled (route : & str) -> String
 crate::libraries::sweep fn sweep (files : & dyn Files , shelf : & Path , kept : & [String]) -> Result < () , Unfetched >
 crate::named mod
 crate::named::Bringing struct < 'a >
+crate::named::Bringing.at_once field usize
 crate::named::Bringing.checking field Duration
 crate::named::Bringing.clock field & 'a dyn Clock
 crate::named::Bringing.dial field Dial < 'a >
 crate::named::Bringing.files field & 'a dyn Files
 crate::named::Bringing.patience field Duration
-crate::named::Bringing.shelf field & 'a Path
 crate::named::CHECK_PATIENCE const Duration
 crate::named::Dial type < 'a > = & 'a dyn Fn () -> Result < Box < dyn Transport > , Unfetched >
 crate::named::STALL_PATIENCE const Duration
+crate::named::ShelvedLoad struct < 'a >
+crate::named::ShelvedLoad.load field & 'a dyn Load
+crate::named::ShelvedLoad.shelf field & 'a Path
 crate::named::Wish struct < 'a >
 crate::named::Wish.entries field & 'a [Provided]
 crate::named::Wish.kind field Option < Purpose >
 crate::named::Wish.name field & 'a str
+crate::named::Wish.shelf field & 'a Path
 crate::named::announce fn announce (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker , out : & mut dyn Write ,) -> Result < () , Unfetched >
 crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
-crate::named::shelved fn shelved (bringing : & Bringing < '_ > , load : & dyn Load , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
+crate::named::shelved fn shelved (bringing : & Bringing < '_ > , shelvings : & [ShelvedLoad < '_ >] , onlooker : & mut dyn Onlooker ,) -> Vec < Result < PathBuf , Unfetched > >
 crate::progress mod
 crate::progress::Arrived struct < 'a >
-crate::progress::Arrived.file field & 'a str
+crate::progress::Arrived.headway field Headway
 crate::progress::Arrived.held field u64
 crate::progress::Arrived.length field u64
+crate::progress::Arrived.load field & 'a str
 crate::progress::Arrived.rate field u64
-crate::progress::Arrived.whole field bool
-crate::progress::Onlooker trait
+crate::progress::Headway enum {Arriving, Whole, Stopped}
+crate::progress::LoadTally struct < 'a >
+crate::progress::Onlooker trait : Send
 crate::progress::Onlooker::tell fn tell (& mut self , step : & Arrived < '_ >)
-crate::progress::ProgressLines struct < W : Write >
-crate::progress::ProgressLines::new const fn new (to : W , screen : Screen) -> Self
-crate::progress::Screen enum {Terminal, Pipe}
 crate::progress::Silent struct
 crate::progress::TOLD_EVERY const Duration
+crate::screen mod
+crate::screen::Paint enum {Strong, Faint, Lively, Good, Bad}
+crate::screen::Screen enum {Lines, Drawn, Coloured}
+crate::screen::Screen::drawn fn drawn (self) -> bool
+crate::screen::Screen::painted fn painted (self , paint : Paint , text : & str) -> String
 crate::staged mod
 crate::staged::MOST_PARTS const usize
 crate::staged::Staging struct < 'a >
-crate::staged::Telling struct < 'a >
 crate::transport mod
 crate::transport::Arrival struct
 crate::transport::Arrival.answered field Served
@@ -87,5 +110,5 @@ crate::transport::Unreached.cause field String
 crate::transport::Unreached.host field String
 crate::transport::Unreached.hurdle field Hurdle
 crate::unfetched mod
-crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }, Unparted, Garbled { cause : String }}
+crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }, Unparted, Garbled { cause : String }, Broken { cause : String }}
 crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Ungreeted { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}

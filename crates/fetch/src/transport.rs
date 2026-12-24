@@ -1,6 +1,13 @@
 use std::io::Read;
 use std::time::Duration;
 
+use sift_model::offered::SCHEME;
+
+pub(crate) fn host(address: &str) -> &str {
+    let rest = address.strip_prefix(SCHEME).unwrap_or(address);
+    rest.split('/').next().unwrap_or(rest)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slice {
     pub first: u64,

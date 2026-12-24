@@ -4,9 +4,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use sift_core::time::Deadline;
+use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::fetch::STAGING;
 use sift_fetch::libraries::{RouteLibraries, sweep};
-use sift_fetch::named::{Bringing, shelved};
+use sift_fetch::named::{Bringing, ShelvedLoad, shelved};
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Download, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
@@ -17,7 +18,7 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::checking::Veiled;
-use crate::supply::{ENGINE, LICENCE, Supplied, Wheelhouse, listed_under, supplied};
+use crate::supply::{ENGINE, Supplied, Wheelhouse, listed_under, supplied};
 use crate::support::{CHECKING, PATIENCE, Tried};
 
 struct Line {
@@ -36,10 +37,10 @@ fn through<T>(supplied: &Supplied, act: impl FnOnce(&Bringing<'_>) -> T) -> T {
     act(&Bringing {
         files: &supplied.files,
         clock: supplied.clock.as_ref(),
-        shelf: &supplied.runtimes(),
         dial: &dial,
         patience: PATIENCE,
         checking: CHECKING,
+        at_once: FILES_AT_ONCE,
     })
 }
 
@@ -58,8 +59,10 @@ fn a_routes_libraries_lie_here_by_their_names_and_lengths_and_on_request_by_thei
     let supplied = supplied()?;
     assert_eq!([lies(&supplied, Trust::Name)?, lies(&supplied, Trust::Contents)?], [false, false]);
     let place = through(&supplied, |bringing| {
-        shelved(bringing, &RouteLibraries::new(ModelRoute::Rtx, &supplied.needed), &mut Silent)
-    })?;
+        let libraries = RouteLibraries::new(ModelRoute::Rtx, &supplied.needed);
+        shelved(bringing, &[ShelvedLoad { shelf: &supplied.runtimes(), load: &libraries }], &mut Silent)
+    });
+    let place = place.into_iter().next().ok_or("one outcome")??;
     assert_eq!([lies(&supplied, Trust::Name)?, lies(&supplied, Trust::Contents)?], [true, true]);
     let mut altered = fs::read(place.join(ENGINE))?;
     altered.reverse();
@@ -67,16 +70,6 @@ fn a_routes_libraries_lie_here_by_their_names_and_lengths_and_on_request_by_thei
     assert_eq!([lies(&supplied, Trust::Name)?, lies(&supplied, Trust::Contents)?], [true, false]);
     fs::write(place.join(ENGINE), b"short")?;
     assert!(!lies(&supplied, Trust::Name)?);
-    Ok(())
-}
-
-#[test]
-fn the_licences_of_a_route_arrive_before_its_libraries() -> Tried<()> {
-    let mut supplied = supplied()?;
-    supplied.needed.reverse();
-    assert_eq!(supplied.needed.first().map(|needed| needed.library.name), Some(ENGINE));
-    supplied.fetch()?;
-    assert_eq!(supplied.house.asked(), [supplied.span(LICENCE, 0)?, supplied.span(ENGINE, 0)?]);
     Ok(())
 }
 

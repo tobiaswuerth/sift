@@ -11,7 +11,7 @@ use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
 use crate::hostile::{Blow, Foldered, harmed, unharmed};
-use crate::supply::{ENGINE, LICENCE, Manner, Supplied, hexed, supplied_with};
+use crate::supply::{ENGINE, Manner, Supplied, hexed, supplied_with};
 use crate::support::{PATIENCE, Tried};
 
 const SMALL_ENGINE: usize = 20_000;
@@ -132,7 +132,7 @@ fn an_archive_that_cannot_be_unpacked_is_told_with_the_cause_and_leaves_nothing_
     *house.archive.get_mut(first).ok_or("the packed engine")? = NO_BLOCK;
     let told = supplied.fetch().err().map_or_default(|refused| refused.to_string());
     assert!(told.starts_with("`engine.bin` cannot be unpacked ("), "{told}");
-    assert_eq!(supplied.staged()?, [LICENCE]);
+    assert_eq!(supplied.staged()?, Vec::<String>::new());
     Ok(())
 }
 

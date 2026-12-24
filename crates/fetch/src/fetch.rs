@@ -1,18 +1,17 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_model::offered::Provided;
+use sift_model::offered::{FilePin, Provided};
 use sift_model::package::{Package, Trust};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_store::lock::Lock;
 
-use crate::progress::{Onlooker, Rate};
-use crate::staged::{PinnedFile, Staging, Telling, owed};
+use crate::progress::LoadTally;
+use crate::staged::{PinnedFile, Staging, owed};
 use crate::transport::Transport;
-use crate::unfetched::{Marred, Unfetched};
+use crate::unfetched::Unfetched;
 
 pub const STAGING: &str = ".staging";
 pub(crate) const LOCK_SUFFIX: &str = ".lock";
@@ -43,12 +42,48 @@ pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline
     Ok(false)
 }
 
-pub trait Load {
+pub trait LoadFile: Send {
+    fn address(&self) -> &str;
+    fn arriving(&self) -> u64;
+    fn name(&self) -> &str;
+    fn stage(&self, staging: &Staging<'_>, place: &Path, tally: &LoadTally<'_>) -> Result<(), Unfetched>;
+}
+
+pub trait Load: Sync {
     fn label(&self) -> &str;
     fn folder(&self) -> &str;
     fn whole(&self, files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched>;
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched>;
-    fn stage(&self, staging: &Staging<'_>, stage: &Path, telling: &mut Telling<'_>) -> Result<(), Unfetched>;
+    fn shares(&self) -> Vec<Box<dyn LoadFile + '_>>;
+}
+
+struct PackageFile<'a> {
+    address: String,
+    pin: &'a FilePin,
+}
+
+fn packaged<'a>(package: &Provided, pin: &'a FilePin) -> Box<dyn LoadFile + 'a> {
+    Box::new(PackageFile { address: format!("{}/{}", package.address(), pin.name), pin })
+}
+
+impl LoadFile for PackageFile<'_> {
+    fn address(&self) -> &str {
+        &self.address
+    }
+
+    fn arriving(&self) -> u64 {
+        self.pin.length
+    }
+
+    fn name(&self) -> &str {
+        self.pin.name
+    }
+
+    fn stage(&self, staging: &Staging<'_>, place: &Path, tally: &LoadTally<'_>) -> Result<(), Unfetched> {
+        let FilePin { name, length, hash } = *self.pin;
+        let wanted = PinnedFile { name, address: &self.address, slice: None, length, hash: Some(hash) };
+        staging.stage(place, &wanted, tally)
+    }
 }
 
 impl Load for Provided {
@@ -65,88 +100,15 @@ impl Load for Provided {
     }
 
     fn room(&self, files: &dyn Files, stage: &Path) -> Result<u64, Unfetched> {
-        let mut arriving = 0_u64;
-        let mut joining = 0_u64;
+        let mut room = 0_u64;
         for pin in self.files {
             let owed = owed(files, &stage.join(pin.name), pin.length)?;
-            arriving = arriving.saturating_add(owed.arriving);
-            joining = joining.max(owed.joining);
+            room = room.saturating_add(owed.arriving).saturating_add(owed.joining);
         }
-        Ok(arriving.saturating_add(joining))
+        Ok(room)
     }
 
-    fn stage(&self, staging: &Staging<'_>, stage: &Path, telling: &mut Telling<'_>) -> Result<(), Unfetched> {
-        let base = self.address();
-        for pin in self.files {
-            let address = format!("{base}/{}", pin.name);
-            let wanted =
-                PinnedFile { name: pin.name, address: &address, slice: None, length: pin.length, hash: Some(pin.hash) };
-            staging.stage(&stage.join(pin.name), &wanted, telling)?;
-        }
-        Ok(())
+    fn shares(&self) -> Vec<Box<dyn LoadFile + '_>> {
+        self.files.iter().map(|pin| packaged(self, pin)).collect()
     }
-}
-
-impl Fetching<'_> {
-    fn whole(&self, load: &dyn Load, place: &Path) -> Result<bool, Unfetched> {
-        load.whole(self.files, place, Deadline::within(self.clock, self.checking))
-    }
-
-    fn roomy(&self, load: &dyn Load, stage: &Path) -> Result<(), Unfetched> {
-        let needed = load.room(self.files, stage)?;
-        let free = self.files.free(self.places.staging)?;
-        if free >= needed {
-            return Ok(());
-        }
-        Err(Unfetched::Cramped { folder: self.places.staging.to_owned(), needed, free })
-    }
-
-    fn place(&self, load: &dyn Load, stage: &Path, place: &Path) -> Result<(), Unfetched> {
-        self.files.settle(stage)?;
-        if self.whole(load, stage)? {
-            self.files.erase(place)?;
-            return Ok(self.files.rename(stage, place)?);
-        }
-        self.files.erase(stage)?;
-        Err(Unfetched::Marred { file: load.label().to_owned(), how: Marred::Mismatched })
-    }
-}
-
-pub fn fetched(fetching: &Fetching<'_>, load: &dyn Load, progress: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
-    let place = fetching.places.shelf.join(load.folder());
-    if fetching.whole(load, &place)? { Ok(place) } else { Ok(obtained(fetching, load, progress)?.place) }
-}
-
-pub(crate) struct Obtained {
-    pub(crate) place: PathBuf,
-    _lock: Lock,
-}
-
-pub(crate) fn obtained(
-    fetching: &Fetching<'_>,
-    load: &dyn Load,
-    progress: &mut dyn Onlooker,
-) -> Result<Obtained, Unfetched> {
-    let place = fetching.places.shelf.join(load.folder());
-    let stage = fetching.places.staging.join(load.folder());
-    let lock = fetching.places.staging.join(format!("{}{LOCK_SUFFIX}", load.folder()));
-    let busy = |failure: Failure| {
-        let owned = matches!(failure, Failure::Owned(_));
-        if owned { Unfetched::Busy { label: load.label().to_owned() } } else { Unfetched::Stored(failure) }
-    };
-    let held = Obtained { place, _lock: Lock::file(&lock).map_err(busy)? };
-    if fetching.whole(load, &held.place)? {
-        return Ok(held);
-    }
-    fetching.roomy(load, &stage)?;
-    let staging = Staging {
-        files: fetching.files,
-        transport: fetching.transport,
-        clock: fetching.clock,
-        patience: fetching.patience,
-    };
-    let mut telling = Telling { pace: Rate::begin(fetching.clock), progress };
-    load.stage(&staging, &stage, &mut telling)?;
-    fetching.place(load, &stage, &held.place)?;
-    Ok(held)
 }

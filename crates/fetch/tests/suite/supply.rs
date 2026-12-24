@@ -8,7 +8,7 @@ use flate2::write::DeflateEncoder;
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
 use sift_core::time::Clock;
-use sift_fetch::fetch::{Fetching, Places, STAGING, fetched};
+use sift_fetch::fetch::{Fetching, Places, STAGING};
 use sift_fetch::libraries::RouteLibraries;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
@@ -18,7 +18,7 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
 
-use crate::support::{CHECKING, PATIENCE, Tried};
+use crate::support::{CHECKING, PATIENCE, Tried, fetched};
 
 pub(crate) const ADDRESS: &str = "https://example.org/wheels/libraries.whl";
 const JUNK: &[u8] = b"PK\x03\x04 what the archive holds beside its files ";
@@ -188,8 +188,12 @@ impl Supplied {
         Ok(names.into_iter().filter(|name| !name.starts_with(STAGING)).collect())
     }
 
+    pub(crate) fn stage(&self) -> PathBuf {
+        self.runtimes().join(STAGING).join(folder(ModelRoute::Rtx, &self.needed))
+    }
+
     pub(crate) fn staged(&self) -> Tried<Vec<String>> {
-        let stage = self.runtimes().join(STAGING).join(folder(ModelRoute::Rtx, &self.needed));
+        let stage = self.stage();
         if stage.is_dir() { listed_under(&stage) } else { Ok(Vec::new()) }
     }
 }

@@ -8,25 +8,31 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::digest::Digesting;
-use crate::fetch::{LOCK_SUFFIX, Load, STAGING};
-use crate::staged::{PinnedFile, Staging, Telling, owed, pieces};
+use crate::fetch::{LOCK_SUFFIX, Load, LoadFile, STAGING};
+use crate::progress::LoadTally;
+use crate::staged::{PinnedFile, Staging, owed, pieces};
 use crate::transport::Slice;
 use crate::unfetched::{Marred, Unfetched};
 use crate::unpacked::Unpacking;
 
 const PACKED: &str = ".packed";
-const LICENCE_FOLDER: &str = "licences/";
+const RUNTIME: &str = "ONNX Runtime";
 
 pub struct RouteLibraries<'a> {
-    route: ModelRoute,
+    label: String,
     folder: String,
     needed: &'a [Needed],
+}
+
+#[must_use]
+pub fn labelled(route: &str) -> String {
+    if route == ModelRoute::Cpu.word() { RUNTIME.to_owned() } else { format!("the libraries of {route}") }
 }
 
 impl<'a> RouteLibraries<'a> {
     #[must_use]
     pub fn new(route: ModelRoute, needed: &'a [Needed]) -> Self {
-        Self { route, folder: folder(route, needed), needed }
+        Self { label: labelled(route.word()), folder: folder(route, needed), needed }
     }
 
     pub fn lies(
@@ -123,7 +129,7 @@ fn unpack(staging: &Staging<'_>, packed: &Path, place: &Path, library: &Library)
 
 impl Load for RouteLibraries<'_> {
     fn label(&self) -> &str {
-        self.route.word()
+        &self.label
     }
 
     fn folder(&self) -> &str {
@@ -149,26 +155,37 @@ impl Load for RouteLibraries<'_> {
             }
             let owed = owed(files, &packed_beside(&place), needed.library.packed)?;
             unpacked = unpacked.saturating_add(needed.library.length);
-            packed = packed.max(owed.arriving.saturating_add(owed.joining));
+            packed = packed.saturating_add(owed.arriving).saturating_add(owed.joining);
         }
         Ok(unpacked.saturating_add(packed))
     }
 
-    fn stage(&self, staging: &Staging<'_>, stage: &Path, telling: &mut Telling<'_>) -> Result<(), Unfetched> {
-        let text = |needed: &&Needed| needed.library.name.starts_with(LICENCE_FOLDER);
-        let texts = self.needed.iter().filter(text);
-        for needed in texts.chain(self.needed.iter().filter(|needed| !text(needed))) {
-            let library = &needed.library;
-            let place = stage.join(library.name);
-            let packed = packed_beside(&place);
-            if sound(staging.files, &place, library, &|| staging.deadline())? {
-                clear(staging.files, &packed)?;
-                continue;
-            }
-            clear(staging.files, &place)?;
-            staging.stage(&packed, &wanted(needed), telling)?;
-            unpack(staging, &packed, &place, library)?;
+    fn shares(&self) -> Vec<Box<dyn LoadFile + '_>> {
+        self.needed.iter().map(|needed| -> Box<dyn LoadFile> { Box::new(*needed) }).collect()
+    }
+}
+
+impl LoadFile for Needed {
+    fn address(&self) -> &str {
+        self.address
+    }
+
+    fn arriving(&self) -> u64 {
+        self.library.packed
+    }
+
+    fn name(&self) -> &str {
+        self.library.name
+    }
+
+    fn stage(&self, staging: &Staging<'_>, place: &Path, tally: &LoadTally<'_>) -> Result<(), Unfetched> {
+        let packed = packed_beside(place);
+        if sound(staging.files, place, &self.library, &|| staging.deadline())? {
+            tally.hold(self.library.packed);
+            return Ok(clear(staging.files, &packed)?);
         }
-        Ok(())
+        clear(staging.files, place)?;
+        staging.stage(&packed, &wanted(self), tally)?;
+        unpack(staging, &packed, place, &self.library)
     }
 }

@@ -83,10 +83,12 @@ fn a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not() ->
         |_| Ok(Reply::Loaded(Models { model: ModelStatus::Failed(LIBRARY.to_owned()), ..Models::default() }));
     let seen = scene.run(&SetupArguments::default(), Some("\n"));
     assert_eq!(seen.ready, Ok(false));
-    let said = "\n4 of 4  Starting the models\n  Once, to see that they run, which may take minutes: tiny-offered\n\n\
-                sift is not whole yet: a model it is set to use does not run, as its line above says. Words are found \
-                without it; mend that, then run `sift setup` again\n";
-    assert!(seen.said.ends_with(said), "{}", seen.said);
+    let said = format!(
+        "\n4 of 5  Starting the models\n  tiny-offered does not run: {LIBRARY}\n\n5 of 5  sift is not whole yet\n  \
+         A model it is set to use does not run, as its line above says. Words are found without it; mend that, then run \
+         `sift setup` again\n"
+    );
+    assert!(seen.said.ends_with(&said), "{}", seen.said);
     Ok(())
 }
 

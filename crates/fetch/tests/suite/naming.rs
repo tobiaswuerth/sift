@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce, brought};
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::Transport;
@@ -31,13 +32,14 @@ fn bring(stock: &Stocked, name: &str, listed: Purpose, wanted: Option<Purpose>) 
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
     let entries = [entry];
-    let outcome = brought(&bringing, &Wish { entries: &entries, name, kind: wanted }, &mut Silent);
+    let outcome =
+        brought(&bringing, &Wish { entries: &entries, name, kind: wanted, shelf: &stock.packages }, &mut Silent);
     Brought { outcome, dialled: dialled.get() }
 }
 
@@ -98,12 +100,12 @@ fn announced(stock: &Stocked, out: &mut dyn Write) -> Result<(), Unfetched> {
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
-    announce(&bringing, &Wish { entries: &entries, name: NAME, kind: None }, &mut Silent, out)
+    announce(&bringing, &Wish { entries: &entries, name: NAME, kind: None, shelf: &stock.packages }, &mut Silent, out)
 }
 
 #[test]
@@ -131,12 +133,12 @@ fn a_dial_that_fails_is_passed_on() -> Tried<()> {
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
-    let wish = Wish { entries: &entries, name: NAME, kind: None };
+    let wish = Wish { entries: &entries, name: NAME, kind: None, shelf: &stock.packages };
     assert_eq!(brought(&bringing, &wish, &mut Silent), Err(Unfetched::Rootless("no roots".to_owned())));
     Ok(())
 }

@@ -7,6 +7,8 @@ mod serving;
 mod staging;
 mod naming;
 mod telling;
+mod board;
+mod abreast;
 mod sentences;
 mod hostile;
 mod crashing;
