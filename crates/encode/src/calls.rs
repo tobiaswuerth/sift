@@ -34,7 +34,10 @@ pub(crate) fn greet(ends: &Ends, greeting: &Greeting<'_>) -> Result<Model, Worke
 }
 
 fn declined(answer: &Message) -> Option<WorkerFault> {
-    if let Message::Failed { reason, .. } | Message::Refused { reason, .. } = answer {
+    if let Message::Failed { reason, .. } = answer {
+        return Some(WorkerFault::Ended(reason.clone()));
+    }
+    if let Message::Refused { reason, .. } = answer {
         return Some(WorkerFault::Refused(reason.clone()));
     }
     None
