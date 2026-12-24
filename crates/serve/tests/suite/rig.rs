@@ -16,6 +16,7 @@ use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
+use sift_engine::launcher::start_reader;
 use sift_engine::reply::Reply;
 use sift_engine::starter::threaded;
 use sift_engine::tokens::{self, Minted};
@@ -43,6 +44,7 @@ pub(crate) fn options() -> Options {
         deadline: WORKER_DEADLINE,
         threads: WORKER_THREADS,
         starter: threaded(),
+        launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
     }
 }
@@ -92,7 +94,11 @@ impl Rig {
     }
 
     pub(crate) fn engine_with(&self, far: Arc<dyn Far>) -> Result<Arc<Engine>, Fault> {
-        Engine::open(self.home.clone(), options(), far).map(Arc::new)
+        self.engine_of(options(), far)
+    }
+
+    pub(crate) fn engine_of(&self, chosen: Options, far: Arc<dyn Far>) -> Result<Arc<Engine>, Fault> {
+        Engine::open(self.home.clone(), chosen, far).map(Arc::new)
     }
 }
 
@@ -190,10 +196,7 @@ impl Hosted {
     fn opened(rig: Rig, config: &Config, far: Arc<dyn Far>, waits: DoorWaits) -> Result<Self, Box<dyn Error>> {
         rig.home.write(config)?;
         let engine = rig.engine_with(far)?;
-        let synced = engine.call(&synced_words())?;
-        let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
-        let (address, token) = door_of(&rig.home)?;
-        Ok(Self { host, engine, rig, address, token, synced })
+        hosted(rig, engine, waits)
     }
 
     pub(crate) fn post(&self, path: &str, body: &str) -> Result<Response, Box<dyn Error>> {
@@ -204,6 +207,13 @@ impl Hosted {
         let answer = self.post(path, body)?;
         Ok((answer.status, json(&answer.body)?))
     }
+}
+
+pub(crate) fn hosted(rig: Rig, engine: Arc<Engine>, waits: DoorWaits) -> Result<Hosted, Box<dyn Error>> {
+    let synced = engine.call(&synced_words())?;
+    let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+    let (address, token) = door_of(&rig.home)?;
+    Ok(Hosted { host, engine, rig, address, token, synced })
 }
 
 pub(crate) struct Given<'a> {

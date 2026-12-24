@@ -18,6 +18,7 @@ mod raw;
 mod refusals;
 mod renewal;
 mod replies;
+mod reports;
 mod rig;
 mod secure;
 mod shapes;

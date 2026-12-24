@@ -7,5 +7,5 @@ Arguments:
 
 Options:
       --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
-      --wait <WAIT>  Return once found by words, or by meaning too [default: meaning] [possible values: words, meaning]
+      --wait <WAIT>  Return once found by words, by meaning too, or once pages without text are read [default: meaning] [possible values: words, meaning, pages]
   -h, --help         Print help

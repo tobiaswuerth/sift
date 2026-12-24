@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Helpers;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, RemoteWorker, Worker};
-use sift_encode::{Encoder, Ranker, Running, WorkerPatience};
+use sift_encode::{Encoder, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_tls::trust::Trusted;
@@ -14,11 +15,20 @@ use crate::certificate::{PemFile, vouching};
 use crate::config::{Config, ModelChoice, WorkerAt};
 use crate::fault::Fault;
 use crate::home::Home;
+use crate::launcher::ReaderLauncher;
 use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed};
 use crate::routes::{Routed, routed, supplied};
 use crate::starter::Starter;
 
 const WORKER_ANSWER: Duration = Duration::from_mins(10);
+
+pub(crate) struct Outfit<'a> {
+    pub(crate) program: &'a Program,
+    pub(crate) converter: &'a Path,
+    pub(crate) starter: &'a Starter,
+    pub(crate) launcher: &'a Arc<dyn ReaderLauncher>,
+    pub(crate) helpers: &'a Arc<dyn Helpers>,
+}
 
 #[derive(Clone)]
 struct RemoteAt {
@@ -42,6 +52,10 @@ impl<'a> ModelSite<'a> {
     const fn ranking(config: &'a Config) -> Self {
         let certificate = config.ranker_certificate.as_ref();
         Self { model: &config.ranker, worker: config.ranker_worker.as_ref(), certificate }
+    }
+
+    const fn reading(config: &'a Config) -> Self {
+        Self { model: &config.reader, worker: None, certificate: None }
     }
 
     fn remote(&self) -> Option<RemoteAt> {
@@ -69,14 +83,32 @@ impl Starting {
         self.worker.as_ref().map(|at| RemoteWorker::new(&at.worker.address, at.worker.token.as_str()))
     }
 
-    fn start(&self, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
+    fn package(&self) -> Result<Package, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
-        let patience = WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER };
+        Ok(Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?)
+    }
+
+    fn patience(&self) -> WorkerPatience {
+        WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER }
+    }
+
+    fn worker(&self, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
+        let (package, patience) = (self.package()?, self.patience());
         if let (Some(remote), Some(at)) = (remote, &self.worker) {
             let trusted = at.trusted(&self.home)?;
             return Ok(Routed { worker: remote.joined(&package, &trusted, &patience)?, note: None });
         }
+        self.launched(&|program| Worker::start(program, &package, &self.folder, &patience))
+    }
+
+    fn reader(&self, launcher: &dyn ReaderLauncher) -> Result<Stationed<dyn PageReader>, Fault> {
+        let (package, patience) = (self.package()?, self.patience());
+        let launch = |program: &Program| launcher.launch(program, &package, &self.folder, &patience);
+        let Routed { worker, note } = self.launched(&launch)?;
+        Ok(Stationed { model: worker, note })
+    }
+
+    fn launched<W>(&self, launch: &dyn Fn(&Program) -> Result<W, WorkerFault>) -> Result<Routed<W>, Fault> {
         let set = self.program.route;
         let named = self.program.runtime.clone();
         let runtime = named.map_or_else(|| supplied(&self.home, ModelRoute::Cpu), |folder| Ok(Some(folder)))?;
@@ -85,32 +117,59 @@ impl Starting {
             if route != set && route != ModelRoute::Cpu && libraries.is_none() {
                 return Ok(None);
             }
-            let program = Program { route, runtime: runtime.clone(), libraries, ..self.program.clone() };
-            Ok(Some(Worker::start(&program, &package, &self.folder, &patience)?))
+            Ok(Some(launch(&Program { route, runtime: runtime.clone(), libraries, ..self.program.clone() })?))
         })
     }
 }
 
-fn slot<M: Running + ?Sized + 'static>(
-    home: &Home,
-    starter: &Starter,
-    starting: Option<Starting>,
-    shared: fn(Worker) -> Arc<M>,
-) -> Option<Arc<ModelSlot<M>>> {
-    let slot = |ready: Starting| {
+struct Bench<'a> {
+    home: &'a Home,
+    outfit: &'a Outfit<'a>,
+    program: Program,
+}
+
+impl Bench<'_> {
+    fn starting(&self, site: &ModelSite<'_>) -> Option<Starting> {
+        site.model.package().map(|folder| Starting {
+            home: self.home.clone(),
+            program: self.program.clone(),
+            folder: folder.clone(),
+            worker: site.remote(),
+        })
+    }
+
+    fn slot<M: Running + ?Sized + 'static>(&self, start: Start<M>) -> Arc<ModelSlot<M>> {
+        ModelSlot::new(start, Arc::clone(&self.home.clock), Arc::clone(self.outfit.starter))
+    }
+
+    fn working<M: Running + ?Sized + 'static>(
+        &self,
+        ready: Starting,
+        shared: fn(Worker) -> Arc<M>,
+    ) -> Arc<ModelSlot<M>> {
         let remote = ready.remote();
-        let start: Start<M> = Arc::new(move || {
-            let Routed { worker, note } = ready.start(remote.as_ref())?;
+        self.slot(Arc::new(move || {
+            let Routed { worker, note } = ready.worker(remote.as_ref())?;
             Ok(Stationed { model: shared(worker), note })
-        });
-        ModelSlot::new(start, Arc::clone(&home.clock), Arc::clone(starter))
-    };
-    starting.map(slot)
+        }))
+    }
+
+    fn reading(&self, ready: Starting) -> Arc<ModelSlot<dyn PageReader>> {
+        let launcher = Arc::clone(self.outfit.launcher);
+        self.slot(Arc::new(move || ready.reader(launcher.as_ref())))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Tending {
+    Renewing(Anew),
+    Resting(Duration),
 }
 
 pub(crate) struct ModelSlots {
     pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
     pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
+    pub(crate) readers: Option<Arc<ModelSlot<dyn PageReader>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -120,54 +179,38 @@ pub(crate) struct Earlier<'a> {
 }
 
 impl ModelSlots {
-    pub(crate) fn build(
-        home: &Home,
-        program: &Program,
-        starter: &Starter,
-        config: &Config,
-        before: Option<Earlier<'_>>,
-    ) -> Self {
-        let configured =
-            Program { runtime: config.runtime.clone(), route: config.route.unwrap_or_default(), ..program.clone() };
-        let starting = |site: &ModelSite<'_>| {
-            site.model.package().map(|folder| Starting {
-                home: home.clone(),
-                program: configured.clone(),
-                folder: folder.clone(),
-                worker: site.remote(),
-            })
-        };
+    pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, config: &Config, before: Option<Earlier<'_>>) -> Self {
+        let route = config.route.unwrap_or_default();
+        let program = Program { runtime: config.runtime.clone(), route, ..outfit.program.clone() };
+        let bench = Bench { home, outfit, program };
         let alike =
             before.filter(|Earlier { config: held, .. }| held.runtime == config.runtime && held.route == config.route);
         let (encoding, ranking) = (ModelSite::encoding(config), ModelSite::ranking(config));
+        let reading = ModelSite::reading(config);
         Self {
             encoders: alike.filter(|earlier| ModelSite::encoding(earlier.config) == encoding).map_or_else(
-                || slot::<dyn Encoder>(home, starter, starting(&encoding), |worker| Arc::new(worker)),
+                || {
+                    bench
+                        .starting(&encoding)
+                        .map(|ready| bench.working::<dyn Encoder>(ready, |worker| Arc::new(worker)))
+                },
                 |earlier| earlier.models.encoders.clone(),
             ),
             rankers: alike.filter(|earlier| ModelSite::ranking(earlier.config) == ranking).map_or_else(
-                || slot::<dyn Ranker>(home, starter, starting(&ranking), |worker| Arc::new(worker)),
+                || bench.starting(&ranking).map(|ready| bench.working::<dyn Ranker>(ready, |worker| Arc::new(worker))),
                 |earlier| earlier.models.rankers.clone(),
+            ),
+            readers: alike.filter(|earlier| ModelSite::reading(earlier.config) == reading).map_or_else(
+                || bench.starting(&reading).map(|ready| bench.reading(ready)),
+                |earlier| earlier.models.readers.clone(),
             ),
         }
     }
 
-    pub(crate) fn renew(&self, anew: Anew) {
-        if let Some(slot) = &self.encoders {
-            slot.renew(anew);
-        }
-        if let Some(slot) = &self.rankers {
-            slot.renew(anew);
-        }
-    }
-
-    pub(crate) fn rest(&self, idle: Duration) {
-        if let Some(slot) = &self.encoders {
-            slot.rest(idle);
-        }
-        if let Some(slot) = &self.rankers {
-            slot.rest(idle);
-        }
+    pub(crate) fn tend(&self, tending: Tending) {
+        tend(self.encoders.as_ref(), tending);
+        tend(self.rankers.as_ref(), tending);
+        tend(self.readers.as_ref(), tending);
     }
 
     pub(crate) fn news(&self, reach: &Granted) -> Vec<String> {
@@ -176,6 +219,15 @@ impl ModelSlots {
         }
         let encoder = self.encoders.as_ref().and_then(|slot| slot.news()).map(|note| format!("the model is {note}"));
         let ranker = self.rankers.as_ref().and_then(|slot| slot.news()).map(|note| format!("the ranker is {note}"));
-        encoder.into_iter().chain(ranker).collect()
+        let reader = self.readers.as_ref().and_then(|slot| slot.news()).map(|note| format!("the reader is {note}"));
+        encoder.into_iter().chain(ranker).chain(reader).collect()
+    }
+}
+
+fn tend<M: Running + ?Sized + 'static>(slot: Option<&Arc<ModelSlot<M>>>, tending: Tending) {
+    match (slot, tending) {
+        (Some(slot), Tending::Renewing(anew)) => slot.renew(anew),
+        (Some(slot), Tending::Resting(idle)) => slot.rest(idle),
+        (None, _) => {}
     }
 }

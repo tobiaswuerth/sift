@@ -7,7 +7,7 @@ use crate::wire::requests::SYNC_PATIENCE;
 const SEARCH_SAID: &str = "Find spans answering a query by exact words and meaning together. Query: words/question; more/rarer rank higher; \"quoted\" in order; prefix*; -word excludes; OR/AND unread. Paragraph: first 64 words for words, all for meaning. List: phrasings share; several name a hit in for. Best first, one/document before second; excess size in omitted. compact: pointers+headings only. fields: hit document fields. absent: unheld words+nearest; partial: gaps. Model-read: \"mark\":true, read starts those lines with ~, where marked/not marked; cut: \"cut\":true. Answer: {\"hits\":[{\"at\":\"notes/a.md:1-7\",\"under\":\"VPN\",\"text\":\"...\"}],\"omitted\":{\"size\":[\"notes/b.md:1-2\"],\"more\":3}}";
 const READ_SAID: &str = "Read documents by pointer: exactly lines asked, up to 20/call. collection/path:first-last as hits give, or whole collection/path; places #p12 page, #s3 slide, #sheet/Name sheet. outline: headings+line ranges+places; find: lines holding a text, numbered. Past size stops at a line, rest in rest. fields: named document fields. Answer: {\"documents\":[{\"at\":\"notes/a.md:1-7\",\"text\":\"...\"}]}";
 const COLLECTIONS_SAID: &str = "List collections: source, documents, passages, encoded for meaning, fields with kind+commonest values for where. Answer: {\"collections\":[{\"name\":\"notes\",\"source\":\"D:/notes\",\"documents\":812,\"passages\":5210,\"encoded\":5210,\"fields\":[{\"name\":\"year\",\"kind\":\"number\",\"common\":[\"2024\"],\"values\":12}]}]}";
-const SYNC_SAID: &str = "Bring collections in line with sources after changes: new/changed found by words at once, by meaning once encoded. Waits for words by default (wait: words/meaning/nothing); reports changes in documents. Answer: {\"synced\":[{\"name\":\"notes\",\"state\":\"encoding\",\"added\":2,\"changed\":1,\"removed\":0}]}";
+const SYNC_SAID: &str = "Bring collections in line with sources after changes: new/changed found by words at once, by meaning once encoded. Waits for words by default (wait: words/meaning/pages/nothing); reports changes in documents. Answer: {\"synced\":[{\"name\":\"notes\",\"state\":\"encoding\",\"added\":2,\"changed\":1,\"removed\":0}]}";
 pub(crate) const INSTRUCTIONS: &str = "Search and read the owner's indexed documents. search locates spans by exact words and \
 meaning together and cites collection/path:first-last; read returns exactly those lines. Search before answering \
 from memory; give several phrasings; cite pointers.";
@@ -32,7 +32,7 @@ pub(crate) fn tools() -> Value {
     });
     let usual = format!("longest seconds (default {})", SYNC_PATIENCE.as_secs());
     let patience = json!({ "type": "integer", "minimum": 0, "maximum": MOST_PATIENCE.as_secs(), "description": usual });
-    let synced = json!({ "collections": collections, "wait": { "enum": ["words", "meaning", "nothing"] }, "patience_s": patience });
+    let synced = json!({ "collections": collections, "wait": { "enum": ["words", "meaning", "pages", "nothing"] }, "patience_s": patience });
     json!([
         Tool { name: "search", title: "Search documents", said: SEARCH_SAID, required: &["query"], reads: true }
             .described(&searched),

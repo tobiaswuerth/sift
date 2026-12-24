@@ -254,7 +254,10 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
              `size`, `compact`, `fields`, `deadline_ms`, `timed`",
         ),
         (5, "`size` must be a whole number from 0 to 1000000"),
-        (6, "the sync request is refused: unknown variant `later`, expected one of `words`, `meaning`, `nothing`"),
+        (
+            6,
+            "the sync request is refused: unknown variant `later`, expected one of `words`, `meaning`, `pages`, `nothing`",
+        ),
         (7, "there is no collection `zeta`: the collections are alpha, beta"),
         (8, "the collections request holds the unknown key `x`: it takes no keys"),
         (9, "the collections request is not an object"),

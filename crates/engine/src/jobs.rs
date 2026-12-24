@@ -15,12 +15,12 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
-use sift_sync::promise::{Lent, Promised};
+use sift_sync::promise::Promised;
 use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
-use crate::model::ModelSlot;
+use crate::lending::{Borrowed, Borrower, Lender};
 use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
@@ -32,56 +32,21 @@ struct Finished {
     synced: Synced,
 }
 
-const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
-const YIELDED: &str = "another sync was asked for: it encodes what is left";
-const REPLACED: &str = "another model was set: sync again to encode with it";
 pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
 pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
-const YIELD_LOOK: Duration = Duration::from_millis(50);
 
-pub(crate) enum Lending {
-    Slot(Arc<ModelSlot<dyn Encoder>>),
-    Gone(&'static str),
-}
-
-pub(crate) type Lender = Arc<dyn Fn() -> Lending + Send + Sync>;
-
-struct Awaited {
-    lender: Lender,
+struct SyncBorrower {
     jobs: Arc<Jobs>,
     name: String,
-    lent: Mutex<Option<Arc<ModelSlot<dyn Encoder>>>>,
 }
 
-impl Promised<dyn Encoder> for Awaited {
-    fn lent(&self, patience: Duration) -> Lent<dyn Encoder> {
-        let slot = match (self.lender)() {
-            Lending::Slot(slot) => slot,
-            Lending::Gone(why) => return Lent::Failed(why.to_owned()),
-        };
-        let overtaken = self.jobs.asked_again(&self.name);
-        match slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
-            Some(Ok(encoder)) => {
-                let note = slot.status().note().map(str::to_owned);
-                self.jobs.update(&self.name, |job| job.synced.note = note);
-                *locked(&self.lent) = Some(slot);
-                Lent::Ready(encoder)
-            }
-            Some(Err(fault)) => Lent::Failed(fault.to_string()),
-            None if overtaken => Lent::Failed(OVERTAKEN.to_owned()),
-            None => Lent::Loading,
-        }
+impl Borrower for SyncBorrower {
+    fn overtaken(&self) -> bool {
+        self.jobs.asked_again(&self.name)
     }
 
-    fn recalled(&self) -> Option<String> {
-        let why = match (self.lender)() {
-            Lending::Gone(why) => Some(why),
-            Lending::Slot(slot) if locked(&self.lent).as_ref().is_some_and(|lent| !Arc::ptr_eq(lent, &slot)) => {
-                Some(REPLACED)
-            }
-            Lending::Slot(_) => self.jobs.asked_again(&self.name).then_some(YIELDED),
-        };
-        why.map(str::to_owned)
+    fn hear_note(&self, note: Option<String>) {
+        self.jobs.update(&self.name, |job| job.synced.note = note);
     }
 }
 
@@ -117,6 +82,10 @@ impl SyncJob {
         }
     }
 
+    fn runs(&self) -> bool {
+        self.synced.phase != SyncPhase::Done
+    }
+
     fn behind(&self, round: u64, wait: Wait) -> bool {
         self.round < round
             || (self.round == round
@@ -126,6 +95,7 @@ impl SyncJob {
                         self.synced.phase != SyncPhase::Done && (!self.words || self.synced.phase < SyncPhase::Meaning)
                     }
                     Wait::Meaning => self.synced.phase < SyncPhase::Merging,
+                    Wait::Pages => self.runs(),
                 })
     }
 }
@@ -137,7 +107,7 @@ pub(crate) struct Order {
     pub(crate) folder: PathBuf,
     pub(crate) dimensions: Option<u32>,
     pub(crate) pool: Arc<Pool>,
-    pub(crate) encoders: Option<Lender>,
+    pub(crate) encoders: Option<Lender<dyn Encoder>>,
     pub(crate) converter: Arc<dyn Converter>,
 }
 
@@ -176,7 +146,7 @@ impl Jobs {
         let mut held = locked(&self.held);
         let name = order.name.clone();
         let (round, last) = held.get(&name).map_or((1, None), |job| (job.round.saturating_add(1), job.last.clone()));
-        if let Some(job) = held.get_mut(&name).filter(|job| job.synced.phase != SyncPhase::Done) {
+        if let Some(job) = held.get_mut(&name).filter(|job| job.runs()) {
             job.again = Some(order);
             return Ok(Started { name, round });
         }
@@ -189,23 +159,28 @@ impl Jobs {
     }
 
     pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
-        let stopped = || self.stopped.load(Ordering::SeqCst);
         let behind = |held: &BTreeMap<String, SyncJob>, one: &Started| {
             held.get(&one.name).is_some_and(|job| job.behind(one.round, wait))
         };
-        let pending = |held: &mut BTreeMap<String, SyncJob>| !stopped() && started.iter().any(|one| behind(held, one));
+        let pending =
+            |held: &mut BTreeMap<String, SyncJob>| !self.stopped() && started.iter().any(|one| behind(held, one));
         let held = awaited(&self.changed, locked(&self.held), patience, pending);
         let now = self.clock.now();
         let shown = |one: &Started| {
             let synced = held.get(&one.name)?.shown(one.round, now);
-            let cut = stopped() && behind(&held, one);
+            let cut = self.stopped() && behind(&held, one);
             Some(if cut { synced.cut(STOPPED_SYNC) } else { synced })
         };
         started.iter().filter_map(shown).collect()
     }
 
-    pub(crate) fn running(&self) -> bool {
-        locked(&self.held).values().any(|job| job.synced.phase != SyncPhase::Done)
+    pub(crate) fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn quiet(&self, patience: Duration) -> bool {
+        let running = |held: &mut BTreeMap<String, SyncJob>| !self.stopped() && held.values().any(SyncJob::runs);
+        !awaited(&self.changed, locked(&self.held), patience, running).values().any(SyncJob::runs)
     }
 
     pub(crate) fn phase(&self, name: &str) -> Option<SyncPhase> {
@@ -266,10 +241,9 @@ impl Rounds<'_> {
     fn round(&self) {
         let order = &self.order;
         let promised = order.encoders.clone().map(|lender| {
-            let (jobs, name) = (Arc::clone(self.jobs), order.name.clone());
-            let awaited: Arc<dyn Promised<dyn Encoder>> =
-                Arc::new(Awaited { lender, jobs, name, lent: Mutex::default() });
-            awaited
+            let borrower = SyncBorrower { jobs: Arc::clone(self.jobs), name: order.name.clone() };
+            let loan: Arc<dyn Promised<dyn Encoder>> = Arc::new(Borrowed::from(lender, Box::new(borrower)));
+            loan
         });
         let source = order.folder.to_string_lossy().into_owned();
         let plan = Plan {

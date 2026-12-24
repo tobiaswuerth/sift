@@ -73,7 +73,7 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
         (
             "sync",
             "{\"wait\": \"later\"}",
-            refused("sync", "unknown variant `later`, expected one of `words`, `meaning`, `nothing`"),
+            refused("sync", "unknown variant `later`, expected one of `words`, `meaning`, `pages`, `nothing`"),
         ),
         ("sync", "{\"wait\": 5}", refused("sync", "invalid type: number, expected string or map")),
         ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),

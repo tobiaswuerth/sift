@@ -4,8 +4,9 @@ use serde_json::{Value, json};
 use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
 use sift_engine::reply::{
-    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
-    Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages, WithoutVector,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models,
+    PagesReading, Reply, Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages,
+    WithoutVector,
 };
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
@@ -13,6 +14,7 @@ use sift_serve::wire::printed::shown;
 use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
+use crate::reports::{known_pages, waiting};
 use crate::rig::{Hosted, Tested};
 
 fn field(name: &str, value: &str) -> FieldValue {
@@ -50,7 +52,7 @@ fn skipped(path: &str) -> Skipped {
     Skipped { path: path.to_owned(), reason: "the file is not text".to_owned() }
 }
 
-fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
+pub(crate) fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
     Synced {
         name: "docs".to_owned(),
         phase,
@@ -74,6 +76,7 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         long_files: vec![LongFile { path: "large.zip".to_owned(), turns: 3 }],
         note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
         fault: fault.map(str::to_owned),
+        pages: waiting(PagesReading::Underway { at_work: 3, tokens: 700 }),
         elapsed_ms: 8,
     }
 }
@@ -135,6 +138,7 @@ fn status() -> Status {
         last: Some(synced(SyncPhase::Done, None)),
         textless: textless(),
         unread: unread(),
+        pages: known_pages(),
         without_vector: WithoutVector { named: vec![skipped("d.md")], fault: Some("the store is damaged".to_owned()) },
     };
     Status {
@@ -144,6 +148,7 @@ fn status() -> Status {
             note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
         },
         ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
+        reader: ModelStatus::Loading,
         door: Some("127.0.0.1:7461".to_owned()),
         certificate: None,
         config: Some("home/sift.toml: is missing: restore it".to_owned()),
@@ -172,7 +177,7 @@ fn documents() -> Documents {
     }
 }
 
-fn assert_round(call: &Call, reply: &Reply) -> Tested {
+pub(crate) fn assert_round(call: &Call, reply: &Reply) -> Tested {
     assert_eq!(through(path_of(call), 200, &shown(reply), call)?, Ok(reply.clone()), "{}", call.name());
     Ok(())
 }
@@ -306,18 +311,6 @@ fn a_sync_report_names_the_files_that_took_more_than_one_turn_and_omits_them_whe
     let short = Synced { long_files: Vec::new(), ..synced(SyncPhase::Done, None) };
     let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![short])))?;
     assert_eq!(quiet.pointer("/synced/0/long_files"), None);
-    Ok(())
-}
-
-#[test]
-fn a_sync_report_names_the_files_of_passages_without_a_vector_and_omits_both_where_there_is_none() -> Tested {
-    let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![synced(SyncPhase::Done, None)])))?;
-    assert_eq!(printed.pointer("/synced/0/numberless"), Some(&json!(10)));
-    assert_eq!(printed.pointer("/synced/0/numberless_files/0/path"), Some(&json!("d.md")));
-    let sound = Synced { numberless: 0, numberless_files: Vec::new(), ..synced(SyncPhase::Done, None) };
-    let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![sound])))?;
-    assert_eq!(quiet.pointer("/synced/0/numberless"), None);
-    assert_eq!(quiet.pointer("/synced/0/numberless_files"), None);
     Ok(())
 }
 

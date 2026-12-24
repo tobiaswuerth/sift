@@ -280,6 +280,11 @@ crate::runtime::library fn library () -> Option < PathBuf >
 crate::runtime::open_from fn open_from (library : Option < PathBuf >) -> Result < Runtime , Unopened >
 crate::runtime::refuse_loud fn refuse_loud (telemetry : Option < & OsStr >) -> Result < () , Unopened >
 crate::runtime::shared fn shared () -> Result < & 'static Runtime , Unopened >
+crate::scan mod
+crate::scan::copy_folder fn copy_folder (files : & dyn Files , folder : & Path) -> Result < () , Box < dyn Error > >
+crate::scan::one_by_one fn one_by_one () -> ReaderFake
+crate::scan::scanned fn scanned (file : & str) -> Result < Vec < u8 > , Box < dyn Error > >
+crate::scan::started fn started (fake : Arc < ReaderFake > , count : Arc < AtomicUsize > ,) -> impl Fn (& Program , & Package , & Path , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync
 crate::secure mod
 crate::secure::secure_host fn secure_host (papers : & Papers , reply : impl Fn (& str) -> Vec < u8 > + Send + Sync + 'static) -> io :: Result < Acceptor >
 crate::seeded mod

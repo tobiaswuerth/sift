@@ -124,6 +124,7 @@ pub struct Config {
     pub ranker: ModelChoice,
     pub ranker_worker: Option<WorkerAt>,
     pub ranker_certificate: Option<PathBuf>,
+    pub reader: ModelChoice,
     pub listen: Option<String>,
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,

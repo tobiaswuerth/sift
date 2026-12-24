@@ -50,6 +50,7 @@ pub(crate) struct ReadBody {
 enum WaitWord {
     Words,
     Meaning,
+    Pages,
     Nothing,
 }
 
@@ -120,6 +121,7 @@ impl TryFrom<SyncBody> for Call {
         let wait = match body.wait {
             None | Some(WaitWord::Words) => Wait::Words,
             Some(WaitWord::Meaning) => Wait::Meaning,
+            Some(WaitWord::Pages) => Wait::Pages,
             Some(WaitWord::Nothing) => Wait::Nothing,
         };
         Ok(Self::Sync(Syncing { collections: body.collections, wait, patience: patient(body.patience_s)? }))
@@ -180,6 +182,7 @@ const fn waited(wait: Wait) -> WaitWord {
     match wait {
         Wait::Words => WaitWord::Words,
         Wait::Meaning => WaitWord::Meaning,
+        Wait::Pages => WaitWord::Pages,
         Wait::Nothing => WaitWord::Nothing,
     }
 }

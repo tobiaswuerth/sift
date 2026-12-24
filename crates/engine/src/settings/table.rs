@@ -174,6 +174,13 @@ pub const TUNABLES: &[Tunable] = &[
         put: Put::Text(TextSlot::Folder(|config| &mut config.ranker_certificate)),
     },
     Tunable {
+        table: "reader",
+        key: "package",
+        about: "The reading model's package folder, or none; without it pages without text wait",
+        stated: |config| config.reader.written().map(folder),
+        put: Put::Text(TextSlot::Package(|config| &mut config.reader)),
+    },
+    Tunable {
         table: "runtime",
         key: "library",
         about: "The folder that holds ONNX Runtime, in place of the one `sift setup` brings",

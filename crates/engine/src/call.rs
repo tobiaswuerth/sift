@@ -13,6 +13,7 @@ pub enum Wait {
     #[default]
     Words,
     Meaning,
+    Pages,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

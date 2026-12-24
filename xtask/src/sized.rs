@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "41556cdc24ca70fae84676f4b9e41f36",
+        hash: "e816f784f8f86d0e982e4c4a46ce109e",
         reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
     },
     Allowed {

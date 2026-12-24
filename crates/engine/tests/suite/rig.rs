@@ -17,6 +17,7 @@ use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::home::Home;
+use sift_engine::launcher::start_reader;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
 use sift_model::package::{Package, Trust};
@@ -84,9 +85,13 @@ impl Rig {
         self.configure(|config| {
             config.model = ModelChoice::Package(folder.clone());
         })?;
+        self.name_of(&folder)
+    }
+
+    pub(crate) fn name_of(&self, folder: &Path) -> Result<ContentHash, Box<dyn Error>> {
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
         let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-        Ok(Package::open(&Disk::from(clock), &folder, Trust::Contents, deadline)?.name())
+        Ok(Package::open(&Disk::from(clock), folder, Trust::Contents, deadline)?.name())
     }
 
     pub(crate) fn serve(&self, written: &str) -> Result<(), Box<dyn Error>> {
@@ -118,6 +123,7 @@ pub(crate) fn options() -> Options {
         deadline: PATIENCE,
         threads: 2,
         starter: threaded(),
+        launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
     }
 }
@@ -184,6 +190,14 @@ pub(crate) fn gated_options(gate: Arc<Gate>, gated: usize) -> Options {
         standard(name, work)
     });
     chosen
+}
+
+pub(crate) fn gated(prefix: &'static str, gate: Arc<Gate>) -> Starter {
+    let standard = threaded();
+    Arc::new(move |name, work| {
+        let work = if name.starts_with(prefix) { held_work(Arc::clone(&gate), work) } else { work };
+        standard(name, work)
+    })
 }
 
 fn held_work(gate: Arc<Gate>, work: Task) -> Task {

@@ -19,11 +19,15 @@ use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, standing};
 use crate::jobs::Jobs;
+use crate::launcher::ReaderLauncher;
+use crate::reading::Readings;
 use crate::reply::{Reply, STOPPED_SYNC};
-use crate::setup::{Outfit, Setup};
+use crate::setup::Setup;
+use crate::slots::{Outfit, Tending};
 use crate::starter::Starter;
 use crate::veil::told;
 
+const READING_END: Duration = Duration::from_millis(500);
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
 const ONLY_AGENT: &str = "this token reaches search, read, collections and sync only, not ";
 
@@ -34,6 +38,7 @@ pub struct Options {
     pub deadline: Duration,
     pub threads: usize,
     pub starter: Starter,
+    pub launcher: Arc<dyn ReaderLauncher>,
     pub calendar: Calendar,
 }
 
@@ -48,6 +53,7 @@ pub struct Engine {
     options: Options,
     pool: Arc<Pool>,
     jobs: Arc<Jobs>,
+    readings: Arc<Readings>,
     far: Arc<dyn Far>,
     setup: Arc<Mutex<Arc<Setup>>>,
     usage: Mutex<Usage>,
@@ -64,8 +70,11 @@ impl Engine {
         let helpers = pool.spare();
         let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
+        let (clock, starter) = (Arc::clone(&home.clock), Arc::clone(&options.starter));
+        let readings = Arc::new(Readings::new(Arc::clone(&jobs), Arc::clone(&setup), clock, starter));
         let usage = Mutex::new(Usage { underway: 0, last: home.clock.now() });
-        Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, usage, _lock: lock })
+        let (halt, pool) = (Halt::default(), Arc::new(pool));
+        Ok(Self { home, halt, options, pool, jobs, readings, far, setup, usage, _lock: lock })
     }
 
     #[must_use]
@@ -89,12 +98,13 @@ impl Engine {
     pub fn rest(&self) {
         let setup = Arc::clone(&locked(&self.setup));
         let idle = setup.config.tuning.model_idle;
-        setup.models.rest(idle);
+        setup.models.tend(Tending::Resting(idle));
         setup.converters.rest();
     }
 
     pub fn close(&self) -> Result<(), Fault> {
-        let syncing = self.jobs.running();
+        let syncing = !self.jobs.quiet(Duration::ZERO);
+        self.readings.stop(READING_END);
         let closed = self.pool.close();
         if syncing {
             return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
@@ -105,7 +115,7 @@ impl Engine {
     #[must_use]
     pub fn idle(&self) -> Duration {
         let usage = locked(&self.usage);
-        if usage.underway > 0 || self.jobs.running() {
+        if usage.underway > 0 || !self.jobs.quiet(Duration::ZERO) || self.readings.attended() {
             return Duration::ZERO;
         }
         self.home.clock.now().since(usage.last)
@@ -117,6 +127,7 @@ impl Engine {
             deadline: self.options.deadline,
             pool: &self.pool,
             jobs: &self.jobs,
+            readings: &self.readings,
             halt: &self.halt,
             far: self.far.as_ref(),
             calendar: &self.options.calendar,
@@ -139,11 +150,13 @@ impl Engine {
 }
 
 fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a> {
-    Outfit { program: &options.program, converter: &options.converter, starter: &options.starter, helpers }
+    let Options { program, converter, starter, launcher, .. } = options;
+    Outfit { program, converter, starter, launcher, helpers }
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        self.readings.stop(Duration::ZERO);
         self.pool.close().ok();
     }
 }
@@ -184,7 +197,7 @@ fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Faul
         Call::Load(patience) => engine.handling()?.load(*patience).map(Reply::Loaded),
         Call::Status => engine.handling()?.status().map(|status| Reply::Status(Box::new(status))),
         Call::Stop => {
-            engine.jobs.stop();
+            engine.readings.stop(Duration::ZERO);
             engine.halt.ask();
             Ok(Reply::Stopping)
         }
