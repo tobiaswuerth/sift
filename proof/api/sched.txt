@@ -49,12 +49,13 @@ crate::pool::Stuck.names field Vec < String >
 crate::pool::Task type = Box < dyn FnOnce () + Send >
 crate::pool::Unended struct
 crate::pool::Unended.after field Duration
-crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> Alongside < T , R >
+crate::pool::alongside fn alongside < T : Send , R > (name : & str , jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce (Option < & Lost >) -> R ,) -> Alongside < T , R >
 crate::pool::broke fn broke (payload : & (dyn std :: any :: Any + Send)) -> Lost
 crate::pool::cores fn cores () -> usize
 crate::pool::detach fn detach (name : String , work : Task) -> std :: io :: Result < () >
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::pool::threads const fn threads (pool : & Pool) -> usize
+crate::pool::unbroken fn unbroken < T > (work : impl FnOnce () -> T) -> Result < T , Lost >
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
 crate::signal::MOST_SPARE const usize
 crate::signal::Naps struct

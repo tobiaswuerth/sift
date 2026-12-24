@@ -21,7 +21,7 @@ use crate::calendar::Calendar;
 use crate::call::{Call, MOST_DEADLINE, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
 use crate::door;
-use crate::far::{self, Distant, Far, merged};
+use crate::far::{self, CALLER, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::home::Home;
@@ -88,7 +88,7 @@ impl Handling<'_> {
             })
             .collect();
         let asking = if distant.is_empty() && broken.is_empty() { search } else { search_beside };
-        let Alongside { jobs: called, main: local } = alongside(calls, || {
+        let Alongside { jobs: called, main: local } = alongside(CALLER, calls, |_refused| {
             (!scopes.is_empty()).then(|| asking(&self.orders.pool, &scopes, &request, deadline, &learned))
         });
         let mut answers = Vec::new();
@@ -194,7 +194,7 @@ impl Handling<'_> {
             self.readings.begin(scopes.iter().map(|scope| scope.name.clone()));
         }
         let Alongside { jobs: called, main: mut synced } =
-            alongside(calls, || waiting.synced(&scopes, &started, syncing));
+            alongside(CALLER, calls, |_refused| waiting.synced(&scopes, &started, syncing));
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
         synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called, &syncing.collections)));
         Ok(synced)

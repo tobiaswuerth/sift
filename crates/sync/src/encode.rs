@@ -11,7 +11,7 @@ use sift_index::snapshot::Snapshot;
 use sift_index::vectors::Vectors;
 use sift_proto::message::Timing;
 use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
-use sift_sched::pool::broke;
+use sift_sched::pool::unbroken;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -196,7 +196,7 @@ struct Flights<'a> {
 }
 
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
-    let wrapped = std::panic::AssertUnwindSafe(|| {
+    let encoded = unbroken(|| {
         let Some(encoder) = awaited(run) else { return };
         let pace = Pace { budget: Budget::fresh(), freed: Moment::default() };
         let mut flights = Flights { run, chain, encoder, flight: VecDeque::new(), again: VecDeque::new(), pace };
@@ -205,8 +205,8 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
             heed_recall(run);
         }
     });
-    if let Err(payload) = std::panic::catch_unwind(wrapped) {
-        run.fail(Stopped::Broken(broke(payload.as_ref()).to_string()));
+    if let Err(lost) = encoded {
+        run.fail(Stopped::Broken(lost.to_string()));
     }
     drain(run, chain);
 }

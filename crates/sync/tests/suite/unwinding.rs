@@ -10,7 +10,7 @@ use sift_sync::source::Source;
 use sift_sync::{Plan, watched};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::encoder::{Fake, at_hand};
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, nameless};
 use sift_testkit::meaning::encode;
 
 use crate::support::{plan, put, run};
@@ -108,5 +108,20 @@ fn batches_that_each_take_the_aimed_time_keep_their_size_though_two_are_in_fligh
     let report = encode(&kit, &encoder, EVERY)?;
     assert_eq!((report.encoded, report.meaning), (200, None));
     assert_eq!(locked(&calls).as_slice(), [54, 54, 54, 38]);
+    Ok(())
+}
+
+#[test]
+fn a_sync_that_gets_no_thread_for_its_encoding_ends_with_the_reason_and_the_next_one_goes_on() -> Tested {
+    let kit = nameless()?;
+    put(&kit, 0, 20);
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("one"));
+    let asked = Plan { encoder: Some(at_hand(encoder)), ..plan(3, Duration::ZERO) };
+    let refused = run(&kit, asked).err().map(|failure| failure.to_string()).ok_or("a failure")?;
+    let why = "the work broke off: no thread could be started for it: a thread name cannot hold a null byte";
+    assert!(refused.ends_with(&format!("{why}: sync again")), "{refused}");
+    assert_let_go(&kit);
+    assert_eq!(run(&kit, plan(3, Duration::ZERO))?.unchanged, 0);
+    assert_eq!(kit.collection.snapshot().manifest().documents, 20);
     Ok(())
 }

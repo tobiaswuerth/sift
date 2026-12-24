@@ -42,6 +42,20 @@ pub fn filled() -> Result<Kit, Box<dyn Error>> {
     Ok(kit)
 }
 
+pub fn nameless() -> Result<Kit, Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    named("a\0name", files, Arc::new(Tree::default()), clock)
+}
+
+fn named(folder: &str, files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Kit, Box<dyn Error>> {
+    let pool = Pool::start(2, Arc::clone(&clock))?;
+    let held = Arc::clone(&files);
+    let storage: Arc<dyn Files> = held;
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from(folder), pool.spare())?);
+    Ok(Kit { files, tree, clock, pool, collection, converter: None })
+}
+
 pub struct Kit {
     pub files: Arc<Memory>,
     pub tree: Arc<Tree>,
@@ -62,12 +76,7 @@ impl Kit {
     }
 
     pub fn over(files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
-        let pool = Pool::start(2, Arc::clone(&clock))?;
-        let held = Arc::clone(&files);
-        let storage: Arc<dyn Files> = held;
-        let collection =
-            Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"), pool.spare())?);
-        Ok(Self { files, tree, clock, pool, collection, converter: None })
+        named("store", files, tree, clock)
     }
 
     pub fn again(&self, files: &Arc<Memory>) -> Result<Self, Box<dyn Error>> {

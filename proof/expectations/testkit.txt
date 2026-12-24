@@ -119,7 +119,7 @@ d479c7360aeaecb14d1618f422a9b7d1 src/kit.rs::Kit::again
 a8fcd77093122d2b35d4b7a1744932af src/kit.rs::Kit::drop
 27da846f5569a36beaf86098ba36dd9e src/kit.rs::Kit::found
 3096176aa1dfc1281608eeb478cab450 src/kit.rs::Kit::new
-8e91cb2951b2205c2ab3fa900c41880f src/kit.rs::Kit::over
+230348014cad4abf521c295648c7a9ba src/kit.rs::Kit::over
 b2eb33a33055c13b6a38a366caa57b48 src/kit.rs::Kit::read
 bf6d232c61432cc74f771842b03b6ec8 src/kit.rs::Kit::scopes
 c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search
@@ -128,6 +128,8 @@ c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search
 421d07e818719121ef69166fc924204e src/kit.rs::Kit::timed
 e742f86e6060653efda9754c66502512 src/kit.rs::encoded_sync
 7017b30e1ed89ed9beb58d30d53f5c3e src/kit.rs::filled
+a20225b665ffe92d211da79184ec8037 src/kit.rs::named
+3554dfb75b969afb305e4f53d879490a src/kit.rs::nameless
 c8a3f45938a1567ec8b2e22d147448db src/kit.rs::plan_of
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
 a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
@@ -135,8 +137,9 @@ a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
 58933e36eb17d981faa1fbbbbc92accf src/latch.rs::Latch::release
 709871875e0094349329b4b8f1b4df04 src/lingering.rs::Leaving::allow
 a8f1234336a74d96f729ac4bca9e5068 src/lingering.rs::Leaving::begun_within
+6af99bbdc477c3a4d89a336f91317f84 src/lingering.rs::Leaving::break_off
 f2cea7805c1776ce9a5c59c4ff06d0ea src/lingering.rs::Leaving::ended
-1b148a9c2e87828c264b6dfab545726a src/lingering.rs::Lingering::drop
+ae40ceee8b170ac01a12b08bfd31b407 src/lingering.rs::Lingering::drop
 4f2c0a0c41877c788622d9abeb759974 src/lingering.rs::Lingering::model
 6f069dc0bab1bfdc698bb7546feddee8 src/lingering.rs::Lingering::new
 5131861ef3b9be01d0e4f0fa5aaf9382 src/listen.rs::Acceptor::on

@@ -39,6 +39,7 @@ const ADDRESSES: usize = 2;
 const MOST_ADDRESS: usize = 128 << 10;
 const TOO_LONG: &str = "the remote engine answered more than it was asked";
 const MOST_REMARK: usize = 500;
+pub(crate) const CALLER: &str = "sift-far";
 
 fn clipped(said: &str) -> String {
     let kept = said.get(..said.floor_char_boundary(MOST_REMARK)).unwrap_or_default();
@@ -165,7 +166,7 @@ fn left_out(name: &str, why: &str) -> Answer {
 pub(crate) fn described(far: &dyn Far, distant: &[Distant], patience: Duration) -> Vec<Described> {
     let calls: Vec<_> =
         distant.iter().map(|distant| move || far.call(&distant.remote, &Call::Collections, patience)).collect();
-    let called = alongside(calls, || ()).jobs;
+    let called = alongside(CALLER, calls, |_refused| ()).jobs;
     distant.iter().zip(called).map(|(distant, called)| distant.described(called)).collect()
 }
 

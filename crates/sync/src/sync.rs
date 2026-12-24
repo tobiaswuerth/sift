@@ -8,7 +8,7 @@ use sift_core::num::wide;
 use sift_core::time::{Deadline, Moment};
 use sift_index::collection::{Collection, retried};
 use sift_sched::chain::{Chain, dry};
-use sift_sched::pool::{Alongside, Pool, alongside, threads};
+use sift_sched::pool::{Alongside, Lost, Pool, alongside, threads};
 use sift_store::failure::Failure;
 
 use crate::attach::{attach, forget_withheld, name_withheld};
@@ -139,13 +139,21 @@ fn drive(chain: &Arc<Chain<Work>>, run: &Arc<Run>, errand: &Errand<'_>) -> Along
     };
     let (driving, lined, finishing) = (Arc::clone(pass), Arc::clone(chain), Arc::clone(pass));
     let job = move || encode(&driving, &lined);
-    let main = || {
+    let main = |refused: Option<&Lost>| {
         let ending = ending(&finishing);
-        let carried = drained(chain, run, errand);
+        let unstarted = |lost: &Lost| {
+            let reason = format!("its passages cannot be encoded: {lost}: sync again");
+            Err(Failure::Refused { path: PathBuf::from(&run.plan.source), reason })
+        };
+        let carried = refused.map_or_else(|| drained(chain, run, errand), unstarted);
         drop(ending);
         carried
     };
-    alongside(vec![job], main)
+    alongside(&working("encode", errand.collection), vec![job], main)
+}
+
+pub(crate) fn working(task: &str, collection: &Collection) -> String {
+    format!("sift-{task}-{}", collection.folder().file_name().unwrap_or_default().to_string_lossy())
 }
 
 struct Carried {

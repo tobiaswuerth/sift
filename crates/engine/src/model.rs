@@ -4,6 +4,7 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment, spanned};
 use sift_encode::{LOADING, Running};
+use sift_sched::pool::{Lost, unbroken};
 use sift_search::answer::Offer;
 
 use crate::access::Granted;
@@ -111,7 +112,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
     }
 
     fn load(&self, start: &(dyn Fn() -> Result<Stationed<M>, Fault> + Send + Sync)) {
-        let started = start();
+        let started = unbroken(start).map_err(Fault::failed).flatten();
         let mut kept = locked(&self.kept);
         kept.untold = matches!(&started, Ok(Stationed { note: Some(_), .. }));
         kept.stage = match started {
@@ -128,9 +129,13 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
     fn release(self: &Arc<Self>, mut releasing: MutexGuard<'_, Slotted<M>>) {
         let released = std::mem::replace(&mut releasing.stage, ModelStage::Releasing);
         drop(releasing);
-        drop(released);
+        let gone = unbroken(|| drop(released));
         let mut kept = locked(&self.kept);
-        kept.stage = ModelStage::Idle;
+        let broke = |lost: Lost| {
+            let fault = Fault::failed(lost).at("the model broke off as it was let go");
+            ModelStage::Failed { fault, at: self.clock.now() }
+        };
+        kept.stage = gone.map_or_else(broke, |()| ModelStage::Idle);
         if std::mem::take(&mut kept.wanted)
             && let Err(fault) = self.begin(&mut kept)
         {

@@ -6,6 +6,7 @@ use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment};
 use sift_encode::PageReader;
 use sift_index::collection::Collection;
+use sift_sched::pool::unbroken;
 use sift_sync::folder::Folder;
 use sift_sync::{Drawers, PagesErrand, PagesHeard, PagesReport, ReadingPlan};
 
@@ -132,7 +133,8 @@ impl Readings {
             book.next()
         });
         let Some(name) = next else { return false };
-        let turn = self.pages_at(&name).map_or_else(|over| over, |pages| self.read_on(&pages));
+        let turn = unbroken(|| self.pages_at(&name).map_or_else(|over| over, |pages| self.read_on(&pages)));
+        let turn = turn.unwrap_or_else(|lost| ended(&lost.to_string()));
         self.update(|book| book.settle(&name, turn));
         true
     }

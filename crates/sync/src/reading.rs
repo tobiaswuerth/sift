@@ -14,7 +14,7 @@ use crate::plan::ReadingPlan;
 use crate::promise::{Lent, Loan};
 use crate::report::{PagesHeard, PagesReport};
 use crate::source::Source;
-use crate::sync::forsaken;
+use crate::sync::{forsaken, working};
 
 mod picking;
 mod bench;
@@ -86,9 +86,9 @@ impl PagesErrand<'_> {
             heard: collection.clock().now(),
         };
         let jobs = (0..self.plan.drawers.count.max(1)).map(|_| || drawing.draw()).collect();
-        let Alongside { jobs, main } = alongside(jobs, || {
+        let Alongside { jobs, main } = alongside(&working("draw", collection), jobs, |refused| {
             let closing = Closing { bench: &bench };
-            let ended = desk.read();
+            let ended = refused.map_or_else(|| desk.read(), |lost| Ok(Some(lost.to_string())));
             drop(closing);
             ended
         });

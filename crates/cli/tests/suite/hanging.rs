@@ -41,7 +41,7 @@ fn a_model_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed
     let door: Value = serde_json::from_slice(&fs::read(kit.home.join("door.json"))?)?;
     let (address, token) = (at(&door, "/address"), at(&door, "/token"));
     let search = || request(address.as_str()?, "/v1/search", token.as_str(), "{\"query\": \"quartz\"}").ok();
-    for searched in alongside(vec![search; SEARCHES], || ()).jobs {
+    for searched in alongside("sift-search", vec![search; SEARCHES], |_refused| ()).jobs {
         let answer: Value = serde_json::from_slice(&searched?.ok_or("an answer")?.body)?;
         assert!(at(&answer, "/partial").as_str().is_some_and(|lacks| lacks.contains("meaning")), "{answer}");
     }

@@ -192,7 +192,7 @@ fn carried<'a>(begun: &'a [Result<Begun<'a>, Unfetched>], at_once: usize) -> Opt
     let mut waiting: Vec<FileErrand<'a>> = begun.iter().flatten().flat_map(Begun::errands).collect();
     waiting.sort_by_key(|errand| Reverse(errand.share.arriving()));
     let ledger = Mutex::new(Ledger { waiting, busy: BTreeMap::new() });
-    alongside(vec![|| work(&ledger); at_once], || ()).jobs.into_iter().find_map(Result::err)
+    alongside("sift-fetch", vec![|| work(&ledger); at_once], |_refused| ()).jobs.into_iter().find_map(Result::err)
 }
 
 pub fn abreast(
