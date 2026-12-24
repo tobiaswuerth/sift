@@ -24,10 +24,10 @@ bd55514e44d47b29da2ea45cf14bfa63 src/converter.rs::ConverterFake::behaving
 f501387d07e0743d316325a5ba39b662 src/converter.rs::ConverterFake::calls
 ebf721be0d4f8e7581e258a355f11d96 src/converter.rs::ConverterFake::convert
 84c0c80bda1380ee4f9e5e4f378c04d4 src/converter.rs::ConverterFake::default
-f921ab443ad8f8e1b9d592c68bfa8034 src/converter.rs::ConverterFake::entered
+baf2bb574e5f695b858ef77a0fb2ff97 src/converter.rs::ConverterFake::drawing
 51a0f678f267f65100ec03b91444c8cd src/converter.rs::ConverterFake::hold
 7ab88b02d74c83fd58d8f8eedfc6d1b8 src/converter.rs::ConverterFake::kind
-60755f4dc34233e1dc6671c41dd1f3d2 src/converter.rs::ConverterFake::new
+d4e314efb8ea7c6b01d7679899f39fa5 src/converter.rs::ConverterFake::new
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 65a1992f47944611fbee9629b6791820 src/converter.rs::ConverterFake::supporting
 7b386b2eddd634925a73c2fcac376af5 src/converter.rs::FilingConverter::allotment
@@ -37,6 +37,8 @@ fb38485697b6d0e50730149d73ced9c3 src/converter.rs::FilingConverter::located
 c744a74fb151c891279253e70089b8d1 src/converter.rs::FilingConverter::new
 3ae3422be507265f797167ce75b4b531 src/converter.rs::allot
 8dbbc69a5b8ce5cc648428d001fa1116 src/converter.rs::change
+e65109c25bd229fdbb719249333dbb42 src/converter.rs::draw_as
+2c087d96ea2ccc1c1209747f40342a5b src/converter.rs::entered
 40191419862eb7d1a1f427618371e999 src/converter.rs::fault_of
 b26ecd1e29a59bf62287b75badb32dd1 src/converter.rs::gone_through
 cc4699abd97bae230d036ae6087b21e6 src/converter.rs::is_off
@@ -74,7 +76,7 @@ d7eb21a3a05caa728dd86e47f32140d9 src/drawer.rs::DrawerFake::opened
 99a5e05b17366999a5c89e6e4be1ee9b src/drawer.rs::OneDrawer::draw
 b3efb24146dad8995970832bb57f5ac8 src/drawer.rs::OneDrawer::drawn
 fbb04d29ec86a9b6a4c5018a32fc36d6 src/drawer.rs::OneDrawer::ended
-12a56d993464fb4fbfa6544412fa35c9 src/drawer.rs::drawers
+1ee414227c914cc4e412b98add476036 src/drawer.rs::drawers
 83076bfe65ca8ab3506ddb38f8bc1fab src/drawer.rs::drawn
 44f8aeb81d2b548cb9f31565f6c46fed src/drawer.rs::late
 620332edaf31aef959ac95f61c171b9a src/drawer.rs::looking
@@ -200,7 +202,7 @@ c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
 0681482bcb649be2ecd3489068a784e6 src/pages.rs::PageRows::keep
 d4412173deeed80d63d44ade2dd5e832 src/pages.rs::PageRows::note
 eaf895df5c35c4c00a503237fb097a81 src/pages.rs::page_layer
-653414d442fabb798e4b62a596ca0925 src/pages.rs::page_read
+be8d543d655137f3f3c7497844766d0e src/pages.rs::page_read
 478a2043b32c9ac8a41bd1620f0924f3 src/pages.rs::page_writer
 5f082d10a7ab48e376ac2d34ccf0cd8c src/pages.rs::put_pages
 c8982a188639bfd38431d6f8ac4b1ec9 src/pages.rs::unopened
@@ -390,13 +392,13 @@ c2e9a3ffce3598420124d021b9d73bc0 tests/suite/converter.rs::inside
 0266c953d6b898cee12df05b2c053459 tests/suite/converter.rs::nest_with_a_name_of_an_unknown_extension_leaves_the_kinds_alone
 37f51dda45c602d2b5c27ee270c39f5c tests/suite/converter.rs::script_answers_one_unnamed_readout_of_blocks
 f869a3da6d12d5e008d011be6b648574 tests/suite/converter.rs::the_fake_answers_a_file_named_by_its_path_with_that_path_as_text
-985af872fb6eb25ddb827d5250e416ee tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
+a82e54290664469324612e4efb417d5d tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
 04b30f913d7a01a023d213935696fbf0 tests/suite/converter.rs::the_fake_passes_over_a_family_that_is_off_and_stops_where_it_is_told_to
 65867b1a63934fd912475dcf83977388 tests/suite/converter.rs::the_fake_reads_so_many_files_a_turn_and_goes_on_behind_the_last
 e24d9f77ee52f38e6184908e161db053 tests/suite/converter.rs::the_filing_converter_notes_the_files_it_is_named_and_converts_bytes_through_its_fake
 a5866adcef63371d83460ba099a6751a tests/suite/depot.rs::a_shelf_serves_the_files_of_a_folder_with_their_pins
 8bebbddf813bcacdde134d10a1d223fe tests/suite/depot.rs::asked
-cb770c9fd052291e680e32e33d68c57d tests/suite/drawer.rs::a_fake_drawer_that_was_ended_draws_nothing_more
+c994a327a8a3011964becd9fc29bd449 tests/suite/drawer.rs::a_fake_drawer_that_was_ended_draws_nothing_more
 6641b82b90885f20f9013f850b28daca tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
 2bb44a410a8d03c03dafee65dd4f236c tests/suite/encoder.rs::a_model_key_names_the_model_and_the_rows_encoded_are_counted
 12ecab6888c29ce21c07bfa8ba058ed4 tests/suite/encoder.rs::a_vector_is_a_unit_vector_of_the_model_width_and_texts_sharing_words_are_near

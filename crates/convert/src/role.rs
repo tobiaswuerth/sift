@@ -6,6 +6,7 @@ use sift_proto::page::PagesWanted;
 use crate::drawing::GivePage;
 use crate::fault::ConvertFault;
 use crate::unfolding::Unfolding;
+use crate::versions::DRAWING_VERSION;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConverterKind {
@@ -32,6 +33,10 @@ pub trait Converter: Send + Sync {
     fn allotment(&self) -> Allotment;
 
     fn convert(&self, name: &str, sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault>;
+
+    fn drawing(&self) -> u64 {
+        DRAWING_VERSION
+    }
 
     fn broken(&self) -> Option<ConvertFault> {
         None

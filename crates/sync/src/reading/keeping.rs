@@ -25,6 +25,7 @@ const PAGE_WEIGHT: u64 = 1 << 8;
 pub(super) struct Keeping<'a> {
     collection: &'a Collection,
     by: ReadBy,
+    drawing: u64,
     told: &'a Mutex<PagesReport>,
     read: ReadPages,
     shown: HashMap<ContentHash, PageKey>,
@@ -37,9 +38,9 @@ pub(super) fn packed(seen: &PageText) -> Result<PictureText, Failure> {
 }
 
 impl<'a> Keeping<'a> {
-    pub(super) fn new(collection: &'a Collection, by: ReadBy, told: &'a Mutex<PagesReport>) -> Self {
+    pub(super) fn new(collection: &'a Collection, by: ReadBy, drawing: u64, told: &'a Mutex<PagesReport>) -> Self {
         let published = collection.clock().now();
-        Self { collection, by, told, read: ReadPages::new(), shown: HashMap::new(), weight: 0, published }
+        Self { collection, by, drawing, told, read: ReadPages::new(), shown: HashMap::new(), weight: 0, published }
     }
 
     pub(super) const fn by(&self) -> ReadBy {
@@ -71,7 +72,8 @@ impl<'a> Keeping<'a> {
             let key = page.key();
             self.shown.insert(picture, key);
             let (by, outcome) = (page.read_by(self.by), PageOutcome::Read { picture, end: text.end });
-            self.enter(PageKept { record: PageRecord { key, by, outcome }, packed: text.packed.clone() });
+            let record = PageRecord { key, drawing: page.drawn_as(self.drawing), by, outcome };
+            self.enter(PageKept { record, packed: text.packed.clone() });
         }
     }
 
@@ -79,7 +81,8 @@ impl<'a> Keeping<'a> {
         for page in pages {
             let (by, outcome) =
                 (ReadBy { model, ..page.read_by(self.by) }, PageOutcome::Refused { reason: reason.to_owned() });
-            self.enter(PageKept { record: PageRecord { key: page.key(), by, outcome }, packed: Vec::new() });
+            let record = PageRecord { key: page.key(), drawing: page.drawn_as(self.drawing), by, outcome };
+            self.enter(PageKept { record, packed: Vec::new() });
         }
     }
 

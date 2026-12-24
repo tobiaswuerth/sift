@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_convert::{
-    Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, MEMORY_CAP, Opener, TurnEnd, Unfolding,
+    Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, DRAWING_VERSION, MEMORY_CAP, Opener,
+    TurnEnd, Unfolding,
 };
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
@@ -105,6 +106,7 @@ fn a_worker_starts_on_first_use_and_rests_after_idle() -> Tested {
     read_whole(converters.as_ref(), "c.log", Vec::new()).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 3, nests: false }));
+    assert_eq!(converters.drawing(), DRAWING_VERSION);
     assert_eq!(converters.kind("a.txt"), None);
     Ok(())
 }

@@ -1,12 +1,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, TurnEnd, Unfolding, finish, kind};
+use sift_convert::{
+    Allotment, Chooser, ConvertFault, Converter, ConverterKind, DRAWING_VERSION, TurnEnd, Unfolding, finish, kind,
+};
 use sift_proto::message::Sent;
 use sift_proto::readout::Readout;
 use sift_testkit::converter::read_whole;
 
 use crate::{ALLOTTED, Tested};
+
+const DRAWN: u64 = 40;
 
 struct Stub {
     broken: Option<ConvertFault>,
@@ -25,6 +29,10 @@ impl Converter for Stub {
 
     fn allotment(&self) -> Allotment {
         ALLOTTED
+    }
+
+    fn drawing(&self) -> u64 {
+        DRAWN
     }
 
     fn convert(&self, _name: &str, _sent: &Sent, unfolding: &mut Unfolding) -> Result<TurnEnd, ConvertFault> {
@@ -66,8 +74,16 @@ fn a_kind_that_is_read_keeps_its_version_unless_it_holds_others_and_something_is
 }
 
 #[test]
-fn a_chooser_is_allotted_what_its_converter_is() {
-    assert_eq!(leaving(&["pdf"]).allotment(), ALLOTTED);
+fn a_chooser_is_allotted_what_its_converter_is_and_draws_as_it_does() {
+    let chooser = leaving(&["pdf"]);
+    assert_eq!((chooser.allotment(), chooser.drawing()), (ALLOTTED, DRAWN));
+}
+
+#[test]
+fn the_version_of_the_drawing_rises_with_the_readers_that_draw_pages() -> Tested {
+    let version = |name: &str| kind(name).map(|kind| kind.version).ok_or("a kind");
+    assert_eq!(DRAWING_VERSION, version("a.pdf")?.saturating_add(version("a.png")?));
+    Ok(())
 }
 
 #[test]

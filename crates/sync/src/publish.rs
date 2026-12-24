@@ -20,7 +20,7 @@ use crate::changes::{Changes, Round};
 use crate::claims::Claimed;
 use crate::healing::Healing;
 use crate::paging::{PageBook, ReadPages, layer};
-use crate::run::Run;
+use crate::run::{Run, drawing};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 use crate::within::file_of;
 
@@ -82,7 +82,7 @@ fn enter(publishing: &Publishing<'_>, after: Catalog, round: Round, manifest: &m
     let (run, before, touched) = (publishing.run, &publishing.before, publishing.touched()?);
     publishing.bury(&touched, &after, manifest)?;
     let paging = PageBook { collection: &run.collection, io: publishing.io, before, after: &after };
-    paging.enter(run.notes.take(&publishing.fresh), &touched, manifest)?;
+    paging.enter(run.notes.take(&publishing.fresh), drawing(run), &touched, manifest)?;
     if before.manifest().lacking {
         paging.recount(manifest)?;
     }

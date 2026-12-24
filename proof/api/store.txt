@@ -222,13 +222,18 @@ crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & '
 crate::publish::resumed fn resumed (io : Io < '_ > , folder : & Path) -> Result < Resumed , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
 crate::records mod
+crate::records::PageDrawing struct
+crate::records::PageDrawing.area field PageArea
+crate::records::PageDrawing.version field u64
 crate::records::PageKey struct
 crate::records::PageKey.content field ContentHash
 crate::records::PageKey.page field u32
 crate::records::PageKey.part field u32
+crate::records::PageKey::awaited_by fn awaited_by (& self , document : & PagedDocument) -> bool
 crate::records::PageOutcome enum {Read { picture : ContentHash , end : PageEnd }, Refused { reason : String }}
 crate::records::PageRecord struct
 crate::records::PageRecord.by field ReadBy
+crate::records::PageRecord.drawing field PageDrawing
 crate::records::PageRecord.key field PageKey
 crate::records::PageRecord.outcome field PageOutcome
 crate::records::PageSpan struct

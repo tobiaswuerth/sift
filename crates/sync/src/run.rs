@@ -327,6 +327,10 @@ pub(crate) fn note_fields(run: &Run, path: &str, line: u64, count: u64, field: O
     }
 }
 
+pub(crate) fn drawing(run: &Run) -> u64 {
+    run.plan.converter.as_ref().map_or(0, |converter| converter.drawing())
+}
+
 fn current(part: &Part, wanted: Option<&ConverterKind>) -> bool {
     let converted = wanted.is_none_or(|wanted| {
         part.converts.iter().any(|conversion| conversion.name == wanted.name && conversion.version == wanted.version)

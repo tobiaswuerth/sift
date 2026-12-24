@@ -11,11 +11,12 @@ use sift_store::files::Io;
 use sift_store::manifest::{Layered, Manifest, pages_name};
 use sift_store::page_layer::{PAGE_SPOOLS, PageLayerWriter};
 use sift_store::pages::Pages;
-use sift_store::records::{PageKey, PageRecord, PagedDocument};
+use sift_store::records::{PageKey, PageOutcome, PageRecord, PagedDocument};
 use sift_store::totals::PageTotals;
 
 use crate::changes::Round;
 use crate::noting::NotedPages;
+use crate::placing::packed;
 
 pub(crate) struct PageBook<'a> {
     pub(crate) collection: &'a Collection,
@@ -33,14 +34,17 @@ pub(crate) struct PageKept {
 
 pub(crate) type ReadPages = BTreeMap<PageKey, PageKept>;
 
+type FreshPages<'p> = BTreeMap<&'p PageKey, &'p PageKept>;
+
 impl PageBook<'_> {
     pub(crate) fn enter(
         &self,
         fresh: Vec<NotedPages>,
+        drawing: u64,
         touched: &BTreeSet<ContentHash>,
         manifest: &mut Manifest,
     ) -> Result<(), Failure> {
-        let rows = self.noted(fresh)?;
+        let rows = self.noted(fresh, drawing)?;
         if !rows.is_empty() {
             manifest.pages.extend(self.layered(|writer| rows.values().try_for_each(|row| writer.note(row)))?);
         }
@@ -55,7 +59,10 @@ impl PageBook<'_> {
     }
 
     pub(crate) fn keep(&self, read: &ReadPages, manifest: &mut Manifest) -> Result<HashSet<ContentHash>, Failure> {
-        let rows = advanced(self.before.pages(), self.io, read)?;
+        let (pages, io) = (self.before.pages(), self.io);
+        let stays = undrawn(pages, io, read)?;
+        let read: FreshPages<'_> = read.iter().chain(&stays).collect();
+        let rows = advanced(pages, io, &read)?;
         let kept = read.values().filter(|page| rows.contains_key(&page.record.key.content));
         manifest.pages.extend(self.layered(|writer| {
             rows.values().try_for_each(|row| writer.note(row))?;
@@ -67,11 +74,13 @@ impl PageBook<'_> {
         Ok(rows.into_keys().collect())
     }
 
-    fn noted(&self, fresh: Vec<NotedPages>) -> Result<PagedRows, Failure> {
+    fn noted(&self, fresh: Vec<NotedPages>, drawing: u64) -> Result<PagedRows, Failure> {
         let (pages, mut rows) = (self.before.pages(), PagedRows::new());
         for noted in fresh {
             let content = noted.document.content;
-            let row = noted.document.awaiting(&noted.to_read, &pages.records(self.io, &content)?);
+            let mut records = pages.records(self.io, &content)?;
+            records.retain(|record| record.drawing.version == drawing);
+            let row = noted.document.awaiting(&noted.to_read, &records);
             if pages.document(self.io, &content)?.as_ref() != Some(&row) {
                 rows.insert(content, row);
             }
@@ -141,15 +150,36 @@ impl PageBook<'_> {
     }
 }
 
-fn advanced(pages: &Pages, io: Io<'_>, read: &ReadPages) -> Result<PagedRows, Failure> {
+fn undrawn(pages: &Pages, io: Io<'_>, read: &ReadPages) -> Result<ReadPages, Failure> {
+    let refused = |page: &&PageKept| matches!(page.record.outcome, PageOutcome::Refused { .. });
+    let contents: BTreeSet<ContentHash> = read.values().filter(refused).map(|page| page.record.key.content).collect();
+    let (empty, mut stays) = (packed("")?, ReadPages::new());
+    for content in contents {
+        for record in pages.records(io, &content)? {
+            let now = read.get(&record.key).filter(refused).map(|page| page.record.drawing);
+            let same = now.filter(|now| now.area == record.drawing.area);
+            let (Some(drawing), PageOutcome::Read { .. }) = (same, &record.outcome) else { continue };
+            let text = pages.text(io, &record.key, |text| Ok(text.to_vec()))?;
+            if let Some(packed) = text.filter(|text| *text != empty) {
+                stays.insert(record.key, PageKept { record: PageRecord { drawing, ..record }, packed });
+            }
+        }
+    }
+    Ok(stays)
+}
+
+fn advanced(pages: &Pages, io: Io<'_>, read: &FreshPages<'_>) -> Result<PagedRows, Failure> {
     let mut rows = PagedRows::new();
     let contents: BTreeSet<ContentHash> = read.keys().map(|key| key.content).collect();
     for content in contents {
         let Some(row) = pages.document(io, &content)? else { continue };
-        let mut records = pages.records(io, &content)?;
         let first = PageKey { content, page: 0, part: 0 };
         let last = PageKey { content, page: u32::MAX, part: u32::MAX };
-        records.extend(read.range(first..=last).map(|(_, page)| page.record.clone()));
+        let fresh: Vec<PageRecord> =
+            read.range::<PageKey, _>(first..=last).map(|(_, page)| page.record.clone()).collect();
+        let mut records = pages.records(io, &content)?;
+        records.retain(|record| fresh.first().is_some_and(|now| now.drawing.version == record.drawing.version));
+        records.extend(fresh);
         rows.insert(content, row.advanced(&records));
     }
     Ok(rows)

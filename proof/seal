@@ -63,7 +63,7 @@ d6e6d39b004325f091f64637204e060d xtask/src/processes.rs
 51f52fe5566906398703d2605f6adc2f xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 65b7b894c00a1d07f4b74a688075e845 xtask/src/shell.rs
-6041afa7dbec0426f58203f5e396a414 xtask/src/sized.rs
+8c1efe2d8fa11a357af794be59444edd xtask/src/sized.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 9cda8245e5335109b203505d9a39611e xtask/src/staged.rs

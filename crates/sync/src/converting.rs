@@ -24,7 +24,7 @@ use crate::convert::{Format, drafted_as, format, native_content, native_text};
 use crate::gaps::{Cause, Gap};
 use crate::noting::Noting;
 use crate::placing::{ReadTexts, read_texts};
-use crate::run::{Run, checked, located, note_fields, note_turns, owner, resend, skip};
+use crate::run::{Run, checked, drawing, located, note_fields, note_turns, owner, resend, skip};
 use crate::seal::gather;
 use crate::source::Source;
 use crate::standing::{Settled, failed, settled, unsettled, vanished};
@@ -164,7 +164,7 @@ fn laid_out(run: &Run, address: &str, blocks: Vec<Piece>, of_file: Told) -> Laid
 }
 
 fn placed(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> ReadTexts {
-    let read = read_texts(&run.collection.snapshot(), run.collection.working(), content, to_read);
+    let read = read_texts(&run.collection.snapshot(), run.collection.working(), content, to_read, drawing(run));
     checked(run, read, ReadTexts::default())
 }
 
@@ -292,8 +292,8 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
         return None;
     }
     let content = summed(&readout);
-    let settled = !run.rederiving && !run.to_place.content(&content);
-    if settled && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
+    let owed = run.rederiving || run.to_place.content(&content) || drawn_otherwise(run, &content, &readout.to_read);
+    if !owed && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
@@ -309,6 +309,15 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
     let kind = fetch.target.kind();
     let draft = run.claim(&content, kind).then(|| draft(run, content, kind, laid));
     Some(Ready { entry: held(address, RECORD, content), draft })
+}
+
+fn drawn_otherwise(run: &Run, content: &ContentHash, to_read: &[PageToRead]) -> bool {
+    if to_read.is_empty() {
+        return false;
+    }
+    let snapshot = run.collection.snapshot();
+    let records = snapshot.pages().records(run.collection.working(), content);
+    checked(run, records, Vec::new()).iter().any(|record| record.drawing.version != drawing(run))
 }
 
 fn untold(body: &Body) -> Option<&str> {

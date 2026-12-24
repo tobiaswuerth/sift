@@ -26,6 +26,7 @@ pub type OpenDrawer = dyn Fn() -> Result<Box<dyn PageDrawer>, ConvertFault> + Se
 pub struct Drawers {
     pub open: Arc<OpenDrawer>,
     pub count: usize,
+    pub version: u64,
 }
 
 #[derive(Clone)]

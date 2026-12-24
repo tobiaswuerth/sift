@@ -14,6 +14,7 @@ mod page_layers;
 mod page_rows;
 mod page_pictures;
 mod forged_pages;
+mod forged_rows;
 mod patience;
 mod publish;
 mod recovery;

@@ -12,7 +12,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 fn a_fake_drawer_that_was_ended_draws_nothing_more() -> Tested {
     let fake = Arc::new(DrawerFake::default());
     fake.page("quay.pdf", 1, DrawLot::StopsOnce(late()));
-    let drawer = (drawers(&fake, 1).open)()?;
+    let drawer = (drawers(&fake, 1, 1).open)()?;
     let wanted = PagesWanted { within: String::new(), pages: [1].map(PageView::whole).to_vec(), longest: 1540 };
     let draw = || {
         let mut given = Vec::new();

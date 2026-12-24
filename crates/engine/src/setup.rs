@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use sift_convert::{Chooser, Converter, Converters, PageDrawer, Process};
+use sift_convert::{Chooser, Converter, Converters, DRAWING_VERSION, PageDrawer, Process};
 use sift_core::time::Moment;
 use sift_encode::Encoder;
 use sift_search::answer::{Learned, Offer, Scope};
@@ -75,7 +75,7 @@ fn drawing(home: &Home, program: &Path, tuning: &Tuning) -> Drawers {
         let drawer: Box<dyn PageDrawer> = Box::new(Process::start(&path, patience, Some(memory), Arc::clone(&clock))?);
         Ok(drawer)
     };
-    Drawers { open: Arc::new(open), count: DRAWING_PROCESSES }
+    Drawers { open: Arc::new(open), count: DRAWING_PROCESSES, version: DRAWING_VERSION }
 }
 
 impl Setup {

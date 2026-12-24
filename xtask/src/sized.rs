@@ -118,13 +118,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "waiting",
-        hash: "be7f68f914b98b8b38dab28ae6f6fc03",
+        hash: "172623762c1c9c0562ddd8d2db41a80e",
         reason: "one span for each run of pages of one document that wait for one cause, at most the 20,000 pages the convert worker takes of a file: input size",
     },
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "figures",
-        hash: "be7f68f914b98b8b38dab28ae6f6fc03",
+        hash: "172623762c1c9c0562ddd8d2db41a80e",
         reason: "one view for each figure of one document that waits for the reading model, at most the 2,000 the convert worker names of a file: input size",
     },
     Allowed {
