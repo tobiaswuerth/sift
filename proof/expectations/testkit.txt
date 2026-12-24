@@ -61,7 +61,7 @@ c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
 2b61e74d0a1ae8cc952480ec9fc8a28c src/depot.rs::Depot::stocked
 f3e090a47a9b3170364373a910d232c3 src/depot.rs::gather
 32da43e0a446d73a64344f6a17a06641 src/depot.rs::kept
-cb24ed0e4e2f0f316251ff89b654eb3a src/encoder.rs::AtHand::lent
+115de507414d73c135f23ecb13a65a08 src/encoder.rs::AtHand::lent
 606ab30079b9a0e73570f0a227510acc src/encoder.rs::Fake::broken
 a59027a3ed31a7fb31dd2fea5973e1a7 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
@@ -78,7 +78,7 @@ b0d6d5e0100b94c376e12b82cc9db610 src/encoder.rs::Faking::fail
 f0386fe147585cba608d77959fea0525 src/encoder.rs::Faking::given
 5a664c11620f82071eb03156399939bb src/encoder.rs::Faking::pause
 0f7e09d3e7fd14b78b4ba41665c5f0ec src/encoder.rs::Manner::aliased
-867c484e71dfa20b82353d60f4e1335a src/encoder.rs::at_hand
+f772085bf16c5485482634846eb7bea5 src/encoder.rs::at_hand
 bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 8f2a2d1199074b2a37344ae03960fe66 src/encoder.rs::id
 dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken

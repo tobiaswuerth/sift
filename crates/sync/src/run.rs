@@ -6,6 +6,7 @@ use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
+use sift_encode::Encoder;
 use sift_index::collection::{Collection, Writing};
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
@@ -127,8 +128,9 @@ impl Run {
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
-        let admitted =
-            |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, plan.dimensions));
+        let admitted = |promised: &Arc<dyn Promised<dyn Encoder>>| {
+            Arc::new(Pass::admit(&collection, promised, &before, plan.dimensions))
+        };
         let encoding = plan.encoder.as_ref().map(admitted);
         Self {
             source,

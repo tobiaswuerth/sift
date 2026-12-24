@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,6 +20,7 @@ const EVERY: Duration = Duration::from_millis(1);
 const MANY: usize = 400;
 const LOADING_LOOKS: u64 = 2;
 const UNRENEWED: &str = "the model failed and was not started anew";
+const CALLED_BACK: &str = "the model is wanted elsewhere";
 const ANOTHER: &str = "what came in its place is broken too, or another model";
 
 type Next = Result<Arc<Fake>, String>;
@@ -42,8 +43,8 @@ impl Line {
     }
 }
 
-impl Promised for Line {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for Line {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         let mut serving = locked(&self.serving);
         if let Some(whole) = serving.as_ref().filter(|held| held.broken().is_none()) {
             let lent: Arc<dyn Encoder> = Arc::<Fake>::clone(whole);
@@ -78,7 +79,7 @@ fn ending_at(call: u64) -> Arc<Fake> {
 }
 
 pub(crate) fn synced(kit: &Kit, line: &Arc<Line>) -> Result<Report, Failure> {
-    let promised: Arc<dyn Promised> = Arc::<Line>::clone(line);
+    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Line>::clone(line);
     let planned = Plan { encoder: Some(promised), ..plan(3, EVERY) };
     watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})
 }
@@ -158,5 +159,33 @@ fn an_encoder_at_hand_that_ends_has_nothing_to_come_in_its_place() -> Tested {
     let ending: Arc<dyn Encoder> = ending_at(1);
     let report = encoded_sync(&kit, &ending, EVERY)?;
     assert_eq!((report.meaning, report.restarts), (Some(format!("{UNRENEWED}: {ANOTHER}")), 0));
+    Ok(())
+}
+
+struct Reloading {
+    ending: Arc<Fake>,
+    asked_anew: AtomicBool,
+}
+
+impl Promised<dyn Encoder> for Reloading {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
+        let ended = self.ending.broken().is_some();
+        self.asked_anew.fetch_or(ended, Ordering::SeqCst);
+        if ended { Lent::Loading } else { Lent::Ready(Arc::<Fake>::clone(&self.ending)) }
+    }
+
+    fn recalled(&self) -> Option<String> {
+        self.asked_anew.load(Ordering::SeqCst).then(|| CALLED_BACK.to_owned())
+    }
+}
+
+#[test]
+fn a_round_called_back_while_a_new_worker_loads_ends_without_waiting_for_it() -> Tested {
+    let kit = many()?;
+    let reloading = Reloading { ending: ending_at(1), asked_anew: AtomicBool::new(false) };
+    let planned = Plan { encoder: Some(Arc::new(reloading)), ..plan(3, EVERY) };
+    let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})?;
+    assert_eq!((report.meaning.as_deref(), report.restarts), (Some(CALLED_BACK), 0));
+    assert!(vectors(&kit) < rows(&kit));
     Ok(())
 }

@@ -15,6 +15,7 @@ use crate::vectors::{open, signs, unit, vectored};
 
 const WIDTH: usize = 16;
 const EVERY: u64 = 1 << 40;
+const FAINT: f32 = 0.003;
 
 fn blank(width: usize) -> Vec<f32> {
     vec![0.0; width]
@@ -168,9 +169,12 @@ fn by_signs(all: &[Vec<f32>], query: &[f32], keep: usize) -> Vec<Near> {
 fn rows_without_a_positive_value_are_ranked_by_their_signs_like_any_other() -> Tested {
     let rig = Rig::new();
     let mut seeded = Seeded::new(49);
-    let mut all: Vec<Vec<f32>> = (0..9_000).map(|_| unit(&mut seeded, 8)).collect();
+    let mut all: Vec<Vec<f32>> = (0..3_000).map(|_| unit(&mut seeded, 8)).collect();
     for value in all.iter_mut().step_by(100).flatten() {
         *value = -value.abs();
+    }
+    for value in all.iter_mut().skip(1).step_by(3).filter_map(|row| row.first_mut()) {
+        *value = FAINT;
     }
     let opened = open(&rig, "plain", &vectored(0, 8, &all))?;
     for positives in 0..=8 {

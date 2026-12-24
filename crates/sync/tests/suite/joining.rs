@@ -257,8 +257,8 @@ struct Recalling {
     recalled: AtomicBool,
 }
 
-impl Promised for Recalling {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for Recalling {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         Lent::Ready(Arc::clone(&self.encoder))
     }
 
@@ -287,7 +287,7 @@ fn once_the_encoding_has_stopped_the_end_of_a_join_begins_no_further_fold() -> T
             published.stalled.store(false, Ordering::SeqCst);
         }
     };
-    let promised: Arc<dyn Promised> = Arc::<Recalling>::clone(&recalling);
+    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Recalling>::clone(&recalling);
     let planned = Plan { encoder: Some(promised), ..plan(20, EVERY) };
     let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     assert_eq!((report.added, report.meaning.as_deref()), (180, Some(RECALLED)));
@@ -338,8 +338,8 @@ struct LateModel {
     published: Arc<Published>,
 }
 
-impl Promised for LateModel {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for LateModel {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         if self.published.begun.load(Ordering::SeqCst) == 0 {
             Lent::Loading
         } else {
@@ -360,7 +360,8 @@ fn a_model_that_comes_while_the_files_of_a_segment_are_joined_is_given_that_segm
             published.stalled.store(false, Ordering::SeqCst);
         }
     };
-    let late: Arc<dyn Promised> = Arc::new(LateModel { fake: Arc::clone(&fake), published: Arc::clone(published) });
+    let late: Arc<dyn Promised<dyn Encoder>> =
+        Arc::new(LateModel { fake: Arc::clone(&fake), published: Arc::clone(published) });
     let planned = Plan { encoder: Some(late), dimensions: Some(8), ..plan(16, EVERY) };
     let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     assert_eq!((report.encoded, published.overdue.load(Ordering::SeqCst)), (12, 0));

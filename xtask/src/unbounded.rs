@@ -215,7 +215,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "db6e033d73c8a3933ac776b854116f4c",
+        hash: "ef1a24252817922b0964540a2210f998",
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
@@ -251,19 +251,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "a9b265788973ad9869b5cd957cb00e0d",
+        hash: "b52c2416872bcab0bc8485c22a12f018",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "a9b265788973ad9869b5cd957cb00e0d",
+        hash: "b52c2416872bcab0bc8485c22a12f018",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "a9b265788973ad9869b5cd957cb00e0d",
+        hash: "b52c2416872bcab0bc8485c22a12f018",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

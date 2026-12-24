@@ -258,13 +258,13 @@ struct AtHand {
     encoder: Arc<dyn Encoder>,
 }
 
-impl Promised for AtHand {
-    fn lent(&self, _patience: Duration) -> Lent {
+impl Promised<dyn Encoder> for AtHand {
+    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
         Lent::Ready(Arc::clone(&self.encoder))
     }
 }
 
 #[must_use]
-pub fn at_hand(encoder: Arc<dyn Encoder>) -> Arc<dyn Promised> {
+pub fn at_hand(encoder: Arc<dyn Encoder>) -> Arc<dyn Promised<dyn Encoder>> {
     Arc::new(AtHand { encoder })
 }

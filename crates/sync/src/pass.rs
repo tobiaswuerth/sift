@@ -27,7 +27,7 @@ pub(crate) type Encoded = BTreeMap<u64, BTreeMap<u32, Vec<u8>>>;
 
 pub(crate) struct Pass {
     pub(crate) collection: Arc<Collection>,
-    pub(crate) loan: Loan,
+    pub(crate) loan: Loan<dyn Encoder>,
     pub(crate) donors: Arc<Snapshot>,
     pub(crate) done: Mutex<Encoded>,
     pub(crate) numberless: Mutex<Numberless>,
@@ -100,7 +100,7 @@ impl fmt::Display for Stopped {
 impl Pass {
     pub(crate) fn admit(
         collection: &Arc<Collection>,
-        promised: &Arc<dyn Promised>,
+        promised: &Arc<dyn Promised<dyn Encoder>>,
         donors: &Arc<Snapshot>,
         dimensions: Option<u32>,
     ) -> Self {
@@ -141,7 +141,7 @@ impl Pass {
     }
 
     pub(crate) fn waiting(&self) -> bool {
-        !self.stopped() && self.loan.encoder().is_none()
+        !self.stopped() && self.loan.held().is_none()
     }
 
     pub(crate) fn fits(&self, encoder: &Arc<dyn Encoder>) -> Result<(), Failure> {

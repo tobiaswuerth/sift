@@ -202,7 +202,7 @@ fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync(
 fn a_batch_as_large_as_the_model_takes_without_one_sound_row_does_not_stop_the_sync() -> Tested {
     let kit = Kit::new()?;
     put_void(&kit, MOST_NUMBERLESS);
-    let line: Arc<dyn Promised> = once_started();
+    let line: Arc<dyn Promised<dyn Encoder>> = once_started();
     let report = run(&kit, Plan { encoder: Some(line), ..plan(1_000, Duration::from_secs(60)) })?;
     assert_eq!((report.meaning, report.numberless, report.restarts, vectors(&kit)), (None, 100, 0, 100));
     Ok(())
