@@ -31,7 +31,7 @@ that holds a word of `.git/info/private`, kept outside the repository. `vet` req
 dependency version (`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the
 local copy without the network, says how old that copy is and fails once it is older than seven days, the bound
 `deny.toml` gives the tool itself. `layout` refuses an entry of the top folder that `xtask/src/layout.rs` does not
-list and a file under `docs/` that no document links, on the tree; the bar does the same on what is staged. `package`
+list, one of a crate's folder beside its manifest, `src/` and `tests/`, and a file under `docs/` that no document links, on the tree; the bar does the same on what is staged. `package`
 writes the notices of what the programs are built from: every licence file a crate holds, also beside code it
 brings along in a folder of its own, and the Rust project's own notice of the standard library; a crate of the parcel
 that is no member, a survey without a graph and a licence file without text fail it. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
