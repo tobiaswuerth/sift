@@ -16,7 +16,7 @@ use sift_store::failure::Failure;
 use sift_store::totals::PageTotals;
 use sift_sync::report::MOST_NAMED;
 
-use crate::access::Granted;
+use crate::access::{Granted, NO_SYNC};
 use crate::calendar::Calendar;
 use crate::call::{Call, MOST_DEADLINE, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
@@ -46,7 +46,6 @@ const REMOTE_SHARE: f64 = 0.8;
 const HALT_LOOK: Duration = Duration::from_millis(50);
 const STOPPED_LOAD: &str =
     "the engine was stopped while it started the models: run `sift setup` again to see that they run";
-const NO_SYNC: &str = "this token may search and read its collections but may not sync";
 
 pub(crate) struct Handling<'a> {
     pub(crate) home: &'a Home,
@@ -197,7 +196,7 @@ impl Handling<'_> {
         let Alongside { jobs: called, main: mut synced } =
             alongside(calls, || waiting.synced(&scopes, &started, syncing));
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
-        synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called)));
+        synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called, &syncing.collections)));
         Ok(synced)
     }
 
@@ -230,6 +229,7 @@ impl Handling<'_> {
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {
+        let held = self.setup.held(self.home)?;
         let Scoped { scopes, held: _kept_open, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
         let clock = self.home.clock.as_ref();
         let (reading, until) = (Deadline::within(clock, self.deadline), Deadline::within(clock, NAMING_SPAN));
@@ -270,7 +270,7 @@ impl Handling<'_> {
             collections,
             remote: self.far_described(&distant),
             broken: broken.iter().map(|broken| self.setup.faulty(broken)).collect(),
-            held: self.setup.held(self.home)?,
+            held,
         })
     }
 

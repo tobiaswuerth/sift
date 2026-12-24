@@ -16,7 +16,7 @@ use crate::naming::VectorlessNotes;
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
 use crate::promise::{Lent, Loan, Promised};
 
-const ANOTHER_MODEL: &str = "its vectors come from another model: sync with that model, or into a new store";
+const ANOTHER_MODEL: &str = "its vectors come from another model: set that model again, or build the collection anew with `sift stop`, `sift remove` and `sift add`";
 
 pub(crate) fn directed(vector: &[f32], width: usize) -> Option<Vec<u8>> {
     let codes: Vec<u8> = code(vector.get(..width).unwrap_or(vector)).into_iter().map(i8::cast_unsigned).collect();

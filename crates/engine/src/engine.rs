@@ -17,7 +17,7 @@ use crate::far::Far;
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
-use crate::home::{Home, Standing, standing};
+use crate::home::{Home, Standing, standing, stood};
 use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
 use crate::orders::Orders;
@@ -138,11 +138,11 @@ impl Engine {
 
     fn setup(&self) -> Arc<Setup> {
         let held = Arc::clone(&locked(&self.orders.live));
-        if !stale(&held, &reread(&self.home), self.home.clock.now()) {
+        if !stale(&held, &reread(&self.home, &held), self.home.clock.now()) {
             return held;
         }
         let mut current = locked(&self.orders.live);
-        let mut loaded = reread(&self.home);
+        let mut loaded = reread(&self.home, &current);
         if stale(&current, &loaded, self.home.clock.now()) {
             if loaded.fault.is_some() {
                 loaded.config.clone_from(&current.config);
@@ -154,9 +154,9 @@ impl Engine {
     }
 }
 
-fn reread(home: &Home) -> Standing {
+fn reread(home: &Home, held: &Setup) -> Standing {
     let unread = |fault: Fault| Standing { config: Config::default(), fault: Some(fault.to_string()) };
-    standing(home).unwrap_or_else(unread)
+    stood(home, &held.config).unwrap_or_else(unread)
 }
 
 fn stale(setup: &Setup, loaded: &Standing, now: Moment) -> bool {

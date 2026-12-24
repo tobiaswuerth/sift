@@ -7,8 +7,9 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_encode::Running;
+use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
-use sift_engine::engine::{Engine, Options};
+use sift_engine::engine::{Engine, Options, call_with};
 use sift_engine::home::RUNTIMES;
 use sift_engine::model::{Anew, ModelSlot, Start, Stationed};
 use sift_engine::reply::{ModelStatus, Models, Reply};
@@ -192,5 +193,22 @@ fn a_step_down_is_news_once_after_each_start() -> Tested {
     slot.renew(Anew::Stepped);
     drop(slot.awaited(PATIENCE).ok_or("a model in time")??);
     assert_eq!([slot.news(), slot.news()], [Some("second".to_owned()), None]);
+    Ok(())
+}
+
+#[test]
+fn a_token_holder_is_told_nothing_of_the_route_a_model_runs_on_and_the_owner_still_is() -> Tested {
+    let rig = set(ModelRoute::Rtx)?;
+    let engine = started(&rig)?;
+    let note = stepped(&loaded(&engine)?)?;
+    sync(&engine, &[], Wait::Meaning)?;
+    let reach = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: false };
+    let Reply::Answer(told) = call_with(&engine, &searching(&["amber"], &[], 1000), &reach)? else {
+        return Err("a search is answered".into());
+    };
+    assert_eq!((told.hits.is_empty(), told.partial), (false, None));
+    let own = answered(&engine, &searching(&["amber"], &[], 1000))?;
+    assert_eq!(own.partial, Some(format!("the model is {note}")));
+    abandoned(engine);
     Ok(())
 }

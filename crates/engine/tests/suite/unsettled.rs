@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -9,6 +10,7 @@ use sift_engine::call::{Call, Wait};
 use sift_engine::changes;
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::{Engine, Options};
+use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home};
 use sift_engine::reply::{Reply, SyncPhase};
 use sift_store::disk::Disk;
@@ -17,6 +19,8 @@ use sift_store::files::{Draft, Files, Space};
 use sift_store::lock::Lock;
 use sift_testkit::clock::{Still, until};
 
+use crate::fakes::Scripted;
+use crate::remote::remote;
 use crate::rig::{Gate, Rig, Tested, Unplugged, gated, listed, options, status, sync, syncing};
 
 type Event = Box<dyn FnOnce() + Send>;
@@ -29,6 +33,7 @@ enum Beside {
 
 struct Interrupted {
     inner: Disk,
+    away: Arc<AtomicBool>,
     armed: Arc<Mutex<Option<(Beside, Event)>>>,
 }
 
@@ -50,7 +55,7 @@ impl Space for Interrupted {}
 
 impl Files for Interrupted {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
-        self.inner.length(path)
+        if self.away.load(Ordering::SeqCst) { Err(Failure::Missing(path.to_owned())) } else { self.inner.length(path) }
     }
 
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
@@ -77,7 +82,7 @@ impl Files for Interrupted {
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
-        self.inner.list(folder)
+        if self.away.load(Ordering::SeqCst) { Ok(Vec::new()) } else { self.inner.list(folder) }
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
@@ -89,6 +94,7 @@ struct Running {
     rig: Rig,
     engine: Arc<Engine>,
     armed: Arc<Mutex<Option<(Beside, Event)>>>,
+    away: Arc<AtomicBool>,
 }
 
 fn running(chosen: Options) -> Result<Running, Box<dyn std::error::Error>> {
@@ -96,15 +102,25 @@ fn running(chosen: Options) -> Result<Running, Box<dyn std::error::Error>> {
     rig.add("notes", &rig.folder("notes", &[("a.md", "amber")])?)?;
     let armed: Arc<Mutex<Option<(Beside, Event)>>> = Arc::default();
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
-    let files = Interrupted { inner: Disk::from(Arc::clone(&clock)), armed: Arc::clone(&armed) };
+    let away = Arc::new(AtomicBool::new(false));
+    let files =
+        Interrupted { inner: Disk::from(Arc::clone(&clock)), away: Arc::clone(&away), armed: Arc::clone(&armed) };
     let home = Home::new(&rig.home.folder, Arc::new(files), clock);
     let engine = Arc::new(Engine::open(home, chosen, Arc::new(Unplugged))?);
-    Ok(Running { rig, engine, armed })
+    Ok(Running { rig, engine, armed, away })
 }
 
 fn added(home: &Home, name: &str, folder: PathBuf) -> Result<(), sift_engine::fault::Fault> {
     changes::change(home, |config| {
         config.collections.insert(name.to_owned(), Origin::Folder(folder));
+        Ok(())
+    })
+}
+
+fn exchanged(home: &Home, old: &str, new: &str, folder: PathBuf) -> Result<(), Fault> {
+    changes::change(home, |config| {
+        config.collections.remove(old);
+        config.collections.insert(new.to_owned(), Origin::Folder(folder));
         Ok(())
     })
 }
@@ -336,5 +352,42 @@ fn a_collection_whose_folder_cannot_be_looked_at_is_served_from_its_store() -> T
     running.rig.configure(|config| drop(config.collections.insert("notes".to_owned(), Origin::Folder(moved))))?;
     let all = listed(&running.engine)?;
     assert_eq!(all.iter().map(|one| (one.documents, one.fault.clone())).collect::<Vec<_>>(), [(1, None)]);
+    Ok(())
+}
+
+#[test]
+fn a_collection_added_or_removed_while_a_status_is_gathered_has_its_store_not_offered_for_deletion() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("mail", &[("b.md", "beryl")])?;
+    rig.add("notes", &rig.folder("notes", &[("a.md", "amber")])?)?;
+    let met: Arc<OnceLock<Weak<Engine>>> = Arc::default();
+    let (known, home) = (Arc::clone(&met), rig.home.clone());
+    let far = Scripted::new(move |_, _| {
+        let engine = known.get().and_then(Weak::upgrade);
+        let synced = engine
+            .filter(|_| exchanged(&home, "notes", "mail", folder.clone()).is_ok())
+            .map(|engine| engine.call(&syncing(&["mail"], Wait::Words)).is_ok());
+        Err(Fault::Unreachable(format!("synced beside it: {synced:?}")))
+    });
+    rig.configure(|config| drop(config.collections.insert("team".to_owned(), Origin::Remote(remote()))))?;
+    let engine = Arc::new(rig.engine_with(far)?);
+    sync(&engine, &["notes"], Wait::Words)?;
+    assert_eq!(met.set(Arc::downgrade(&engine)).ok(), Some(()));
+    let shown = status(&engine)?;
+    let beside = shown.remote.iter().filter_map(|one| one.fault.clone()).collect::<Vec<_>>();
+    assert_eq!((beside, shown.held), (vec!["synced beside it: Some(true)".to_owned()], Vec::new()));
+    Ok(())
+}
+
+#[test]
+fn a_running_engine_whose_whole_home_is_out_of_reach_keeps_what_it_holds() -> Tested {
+    let running = running(options())?;
+    sync(&running.engine, &[], Wait::Words)?;
+    running.away.store(true, Ordering::SeqCst);
+    let shown = status(&running.engine)?;
+    let lost = shown.config.ok_or("a fault")?;
+    assert_eq!((shown.collections.len(), lost.contains("sift.toml: is missing: ")), (1, true), "{lost}");
+    running.away.store(false, Ordering::SeqCst);
+    assert_eq!((running.names()?, status(&running.engine)?.config), (vec!["notes".to_owned()], None));
     Ok(())
 }

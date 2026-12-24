@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
-use sift_engine::config::{Origin, Remote, Secret};
+use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
+use sift_engine::home::CONFIG;
 use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_testkit::clock::until;
@@ -15,7 +16,7 @@ use crate::rig::{Rig, Tested, answered, listed, places, read, searched, searchin
 
 const ADDRESS: &str = "127.0.0.1:9";
 
-fn remote() -> Remote {
+pub(crate) fn remote() -> Remote {
     Remote {
         address: ADDRESS.to_owned(),
         token: Secret::new("peer"),
@@ -351,5 +352,32 @@ fn every_word_that_all_answers_miss_is_named_however_many_there_are() -> Tested 
     let tight = asked(200)?;
     assert!(tight.cost() <= 200 && named(&tight).len() < 80, "{tight:?}");
     assert!(tight.partial.is_some_and(|told| told.ends_with("more absent words are not named, for lack of size")));
+    Ok(())
+}
+
+#[test]
+fn a_running_engine_that_mounts_only_remote_collections_keeps_them_when_its_settings_are_emptied_or_lost() -> Tested {
+    let rig = Rig::new()?;
+    rig.configure(|config| drop(config.collections.insert("team".to_owned(), Origin::Remote(remote()))))?;
+    let engine = rig.engine_with(Scripted::new(|_, _| Ok(Reply::Collections(Vec::new()))))?;
+    let settings = rig.home.folder.join(CONFIG);
+    let kept = std::fs::read(&settings)?;
+    let shown = || -> Result<_, Box<dyn std::error::Error>> {
+        let shown = status(&engine)?;
+        Ok((shown.remote.len(), shown.config.map(|fault| (fault.contains("is empty"), fault.contains("is missing")))))
+    };
+    std::fs::write(&settings, "\n")?;
+    assert_eq!(shown()?, (1, Some((true, false))));
+    std::fs::remove_file(&settings)?;
+    assert_eq!(shown()?, (1, Some((false, true))));
+    std::fs::write(&settings, kept)?;
+    assert_eq!(shown()?, (1, None));
+    rig.configure(|config| {
+        config.collections.clear();
+        config.runtime = Some("a-folder-of-libraries".into());
+    })?;
+    assert_eq!(shown()?, (0, None));
+    std::fs::remove_file(&settings)?;
+    assert_eq!((shown()?, engine.config()), ((0, None), Config::default()), "no collection is lost here");
     Ok(())
 }

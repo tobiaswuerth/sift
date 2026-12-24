@@ -9,11 +9,11 @@ use sift_search::fields::{STILL_COUNTED, chosen};
 use sift_search::fitted;
 use sift_search::read::Excerpt;
 
-use crate::access::Granted;
+use crate::access::{Granted, NO_SYNC};
 use crate::call::{Call, Reading};
 use crate::config::Remote;
 use crate::fault::Fault;
-use crate::reply::{Described, Reply, Synced};
+use crate::reply::{Described, Reply, SYNCED_THERE, SyncPhase, Synced};
 use crate::veil::{noted_afar, said_afar};
 
 pub trait Far: Send + Sync {
@@ -38,6 +38,12 @@ fn other() -> Fault {
 const ADDRESSES: usize = 2;
 const MOST_ADDRESS: usize = 128 << 10;
 const TOO_LONG: &str = "the remote engine answered more than it was asked";
+const MOST_REMARK: usize = 500;
+
+fn clipped(said: &str) -> String {
+    let kept = said.get(..said.floor_char_boundary(MOST_REMARK)).unwrap_or_default();
+    if kept.len() == said.len() { said.to_owned() } else { format!("{kept} ...") }
+}
 
 impl Distant {
     fn local(&self, at: &str) -> Option<String> {
@@ -54,6 +60,9 @@ impl Distant {
             Ok(_) => return left_out(&self.name, &said_afar(reach, &other())),
             Err(fault) => return left_out(&self.name, &said_afar(reach, &fault)),
         };
+        if answer.hits.iter().any(|hit| self.local(&hit.at).is_none()) {
+            return left_out(&self.name, &said_afar(reach, &other()));
+        }
         let hits = std::mem::take(&mut answer.hits).into_iter();
         answer.hits = hits
             .filter_map(|hit| {
@@ -62,7 +71,7 @@ impl Distant {
             })
             .collect();
         answer.left_out = answer.left_out.iter().filter_map(|at| self.local(at)).collect();
-        answer.partial = answer.partial.map(|partial| noted_afar(reach, &self.name, &partial));
+        answer.partial = answer.partial.map(|partial| clipped(&noted_afar(reach, &self.name, &partial)));
         answer
     }
 
@@ -78,10 +87,11 @@ impl Distant {
         let size = wanted.size.saturating_sub(longer).max(1);
         let (shape, fields) = (wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
-        let reply = far.call(&self.remote, &call, patience).map_err(|fault| Fault::Unreachable(fault.to_string()))?;
+        let reply =
+            far.call(&self.remote, &call, patience).map_err(|fault| Fault::Unreachable(clipped(&fault.to_string())))?;
         let Reply::Documents(documents) = reply else { return Err(other()) };
         if let Some(missed) = documents.failed.into_iter().next() {
-            return Err(Fault::Unreachable(missed.reason));
+            return Err(Fault::Unreachable(clipped(&missed.reason)));
         }
         let nothing = || Fault::Unreachable("the remote engine read nothing".to_owned());
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;
@@ -99,16 +109,24 @@ impl Distant {
         Ok(Lines { at, text: lines.text, rest, note, fields: held.into_values() })
     }
 
-    pub(crate) fn synced(&self, called: Called) -> Synced {
+    pub(crate) fn synced(&self, called: Called, named: &[String]) -> Synced {
+        let unasked = !named.contains(&self.name);
         let found = match settled(called) {
             Ok(Reply::Synced(synced)) => Ok(synced.into_iter().find(|synced| synced.name == self.remote.collection)),
             Ok(_) => Err(other()),
             Err(fault) => Err(fault),
         };
         match found {
-            Ok(Some(found)) => Synced { name: self.name.clone(), ..found },
+            Ok(Some(found)) => {
+                let (note, fault) = (found.note.as_deref().map(clipped), found.fault.as_deref().map(clipped));
+                Synced { name: self.name.clone(), note, fault, ..found }
+            }
             Ok(None) => Synced::failed(&self.name, "the remote engine did not report it"),
-            Err(fault) => Synced::failed(&self.name, fault),
+            Err(Fault::Misasked(why)) if unasked && why == NO_SYNC => {
+                let note = Some(SYNCED_THERE.to_owned());
+                Synced { name: self.name.clone(), phase: SyncPhase::Done, note, ..Synced::default() }
+            }
+            Err(fault) => Synced::failed(&self.name, clipped(&fault.to_string())),
         }
     }
 
@@ -117,7 +135,7 @@ impl Distant {
         let unreachable = |reason: &dyn std::fmt::Display| Described {
             name: self.name.clone(),
             source: place.clone(),
-            fault: Some(reason.to_string()),
+            fault: Some(clipped(&reason.to_string())),
             ..Described::default()
         };
         match settled(called) {
@@ -129,6 +147,7 @@ impl Distant {
                         name: self.name.clone(),
                         source: place.clone(),
                         note: found.note.as_ref().map(|_| STILL_COUNTED.to_owned()),
+                        fault: found.fault.as_deref().map(clipped),
                         ..found
                     },
                 )
@@ -140,7 +159,7 @@ impl Distant {
 }
 
 fn left_out(name: &str, why: &str) -> Answer {
-    Answer { partial: Some(format!("{name} was left out: {why}")), ..Answer::default() }
+    Answer { partial: Some(format!("{name} was left out: {}", clipped(why))), ..Answer::default() }
 }
 
 pub(crate) fn described(far: &dyn Far, distant: &[Distant], patience: Duration) -> Vec<Described> {
