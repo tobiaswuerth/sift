@@ -92,7 +92,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/cli/src/words.rs say",
         kind: "ok",
-        hash: "968d44f761a09c9436a85387ce4dc6fe",
+        hash: "dbce688b837cfd00279d1cb57a1a86aa",
         reason: "the last words go to standard error, and a write to it that fails has nowhere left to be told",
     },
     Allowed {

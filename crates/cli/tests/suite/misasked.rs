@@ -143,3 +143,13 @@ fn a_folder_whose_name_is_no_text_is_refused_and_the_settings_stay() -> Tested {
     assert_eq!(at(&json(&sift(&kit.home, &["collections"])?)?, "/collections"), json!([]));
     Ok(())
 }
+
+#[test]
+fn a_reason_shows_no_sign_that_could_steer_the_terminal() -> Tested {
+    let kit = sandbox()?;
+    let steering = "clear\u{1b}[2J\rme\u{9b}2J\r\nnext\tpart";
+    let (code, said) = refused(&sift(&kit.home, &["add", "far", "--remote", steering, "--token", "t"])?);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("sift: `clear\u{fffd}[2J\u{fffd}me\u{fffd}2J\nnext\tpart` is no address: "), "{said:?}");
+    Ok(())
+}

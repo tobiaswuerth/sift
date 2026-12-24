@@ -44,7 +44,9 @@ impl Source for Fixed {
     }
 }
 
-struct Endless;
+struct Endless {
+    sign: &'static [u8],
+}
 
 impl Source for Endless {
     fn list(&self, _folder: &str) -> Result<Listing, Failure> {
@@ -55,7 +57,8 @@ impl Source for Endless {
     }
 
     fn read(&self, _path: &str, _from: u64, most: u64) -> Result<Extract, Failure> {
-        let bytes = vec![b'x'; usize::try_from(most).unwrap_or(0)];
+        let mut bytes = vec![b'x'; usize::try_from(most).unwrap_or(0)];
+        bytes.iter_mut().zip(self.sign).for_each(|(byte, sign)| *byte = *sign);
         Ok(Extract { bytes, stamp: Stamp { size: 1, changed: 1 } })
     }
 }
@@ -182,10 +185,13 @@ fn a_file_over_64_mib_is_named_as_failed_and_not_indexed() -> Tested {
 
 #[test]
 fn a_record_line_over_64_mib_is_named_as_failed() -> Tested {
-    let kit = Kit::new()?;
-    let report = sync(&kit.pool, &kit.collection, Arc::new(Endless), plan(3, Duration::from_secs(60)))?;
-    let reason = "holds a line longer than 64 MiB: split it";
-    assert_eq!(report.failed, [Skipped { path: "endless.jsonl".to_owned(), reason: reason.to_owned() }]);
+    let long = "holds a line longer than 64 MiB: split it";
+    let wide = "is larger than 64 MiB in UTF-16: save it as UTF-8";
+    for (sign, reason) in [(b"".as_slice(), long), (b"\xFF\xFE".as_slice(), wide), (b"\xFE\xFF".as_slice(), wide)] {
+        let kit = Kit::new()?;
+        let report = sync(&kit.pool, &kit.collection, Arc::new(Endless { sign }), plan(3, Duration::from_secs(60)))?;
+        assert_eq!(report.failed, [Skipped { path: "endless.jsonl".to_owned(), reason: reason.to_owned() }]);
+    }
     Ok(())
 }
 

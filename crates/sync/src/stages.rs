@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -6,6 +7,7 @@ use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::markup::titled;
 use sift_core::num::wide;
+use sift_core::text::decoded;
 use sift_proto::message::Sent;
 use sift_sched::chain::{By, Emit, Spec, Step};
 use sift_store::catalog::{Entry, Stamp, State};
@@ -32,6 +34,10 @@ pub(crate) const MOST_FILE: u64 = 64 << 20;
 const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 1 << 20;
+const UTF16_MARKS: [[u8; 2]; 2] = [[0xFF, 0xFE], [0xFE, 0xFF]];
+const LONG_LINE: &str = "holds a line longer than 64 MiB: split it";
+const LONG_UTF16: &str = "is larger than 64 MiB in UTF-16: save it as UTF-8";
+const BROKEN_UTF16: &str = "begins as a text in UTF-16 and is none: save it as UTF-8";
 const MOST_NESTED: usize = 256;
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
@@ -254,24 +260,53 @@ fn hashed(run: &Run, fetch: &Fetch, first: &[u8]) -> Result<Option<ContentHash>,
     }
 }
 
-fn chunk(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
-    let mut span = RECORDS_READ;
-    let (mut bytes, end, last) = loop {
-        let bytes = match read_extract(run, &mut fetch, span) {
-            Ok(bytes) => bytes,
-            Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
-        };
-        let last = wide(bytes.len()) < span;
-        let cut = bytes.iter().rposition(|byte| *byte == b'\n').map(|place| place.saturating_add(1));
-        match if last { Some(bytes.len()) } else { cut } {
-            Some(end) => break (bytes, end, last),
-            None if span >= MOST_FILE => {
-                return fail_unread(run, fetch.path, "holds a line longer than 64 MiB: split it");
-            }
-            None => span = span.saturating_mul(2),
+struct RecordSpan {
+    bytes: Vec<u8>,
+    last: bool,
+}
+
+enum Spanless {
+    Unread(Failure),
+    Unfit(&'static str),
+}
+
+impl fmt::Display for Spanless {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unread(failure) => failure.fmt(shown),
+            Self::Unfit(reason) => shown.write_str(reason),
         }
+    }
+}
+
+fn spanned(run: &Run, fetch: &mut Fetch) -> Result<RecordSpan, Spanless> {
+    let mut span = RECORDS_READ;
+    loop {
+        let mut bytes = read_extract(run, fetch, span).map_err(Spanless::Unread)?;
+        let last = wide(bytes.len()) < span;
+        let paired = fetch.from == 0 && UTF16_MARKS.iter().any(|mark| bytes.starts_with(mark));
+        if paired && last {
+            let text = decoded(&bytes).ok_or(Spanless::Unfit(BROKEN_UTF16))?;
+            return Ok(RecordSpan { bytes: text.into_bytes(), last });
+        }
+        let line = bytes.iter().rposition(|byte| *byte == b'\n').filter(|_| !paired);
+        let cut = if last { Some(bytes.len()) } else { line.map(|place| place.saturating_add(1)) };
+        if let Some(end) = cut {
+            bytes.truncate(end);
+            return Ok(RecordSpan { bytes, last });
+        }
+        if span >= MOST_FILE {
+            return Err(Spanless::Unfit(if paired { LONG_UTF16 } else { LONG_LINE }));
+        }
+        span = span.saturating_mul(2);
+    }
+}
+
+fn chunk(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
+    let RecordSpan { bytes, last } = match spanned(run, &mut fetch) {
+        Ok(spanned) => spanned,
+        Err(reason) => return fail_unread(run, fetch.path, &reason.to_string()),
     };
-    bytes.truncate(end);
     let lines = wide(bytes.split(|byte| *byte == b'\n').count().saturating_sub(1));
     let Stamp { size, changed } = fetch.stamp;
     if last {
@@ -280,7 +315,7 @@ fn chunk(run: &Run, mut fetch: Fetch, emit: &mut Emit<Work>) {
     } else {
         let next = Fetch {
             path: fetch.path.clone(),
-            from: fetch.from.saturating_add(wide(end)),
+            from: fetch.from.saturating_add(wide(bytes.len())),
             line: fetch.line.saturating_add(lines),
             target: fetch.target.clone(),
             stamp: fetch.stamp,
