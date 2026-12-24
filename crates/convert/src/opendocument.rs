@@ -31,6 +31,7 @@ const OPEN_ENTRY_PATH: &str = "full-path";
 const OPEN_SEALED: &str = "encryption-data";
 const FLAT_MARKS: [&[u8]; 2] = [b"<", b"\xEF\xBB\xBF<"];
 const NO_FLAT_DOCUMENT: &str = "is not an OpenDocument file: its XML holds no office:document";
+const STYLES_UNREAD: &str = "The styles of this file could not be read, so words that a style hides may be shown";
 const NO_OPEN_DOCUMENT: &str = "is not an OpenDocument file: it holds no content.xml";
 
 #[derive(Default)]
@@ -56,7 +57,7 @@ fn flat(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
         return Err(ConvertFault::Refused(NO_FLAT_DOCUMENT.to_owned()));
     }
     let mut reader = OpenReader::default();
-    reader.read(&mut events)?;
+    reader.read(&mut events, OpenStyles::default())?;
     reader.finish(None)
 }
 
@@ -65,14 +66,21 @@ fn packed(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     if matches!(locked(&mut archive), Ok(true)) {
         return Err(ConvertFault::Refused(LOCKED.to_owned()));
     }
+    let (styles, damage) = match named_styles(&mut archive) {
+        Ok(styles) => (styles, None),
+        Err(fault) => (OpenStyles::default(), Some(fault)),
+    };
     let content = archive.entry(OPEN_CONTENT)?.ok_or_else(|| ConvertFault::Refused(NO_OPEN_DOCUMENT.to_owned()))?;
     let mut events = Events::new(content);
     events.root()?;
     let mut reader = OpenReader::default();
-    reader.read(&mut events)?;
+    reader.read(&mut events, styles)?;
     drop(events);
     if reader.written {
         reader.furniture = furnished(&mut archive).or_else(|fault| PageFurniture::unread(&fault))?;
+    }
+    if let Some(fault) = damage {
+        reader.body.add(Kind::Paragraph, &format!("{STYLES_UNREAD}: {fault}"))?;
     }
     reader.finish(Some(archive))
 }
@@ -82,16 +90,32 @@ fn furnished(archive: &mut Archive<'_>) -> Result<PageFurniture, ConvertFault> {
     if let Some(styles) = archive.entry(OPEN_STYLES)? {
         let mut events = Events::new(styles);
         events.root()?;
-        reader.read(&mut events)?;
+        reader.read(&mut events, OpenStyles::default())?;
     }
     Ok(reader.furniture)
 }
 
+fn named_styles(archive: &mut Archive<'_>) -> Result<OpenStyles, ConvertFault> {
+    let mut styles = OpenStyles::default();
+    let Some(held) = archive.entry(OPEN_STYLES)? else { return Ok(styles) };
+    let mut events = Events::new(held);
+    events.root()?;
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::OpenOffice, "styles") {
+            styles.read_common(&mut events)?;
+        } else {
+            events.skip()?;
+        }
+    }
+    Ok(styles)
+}
+
 impl OpenReader {
-    fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
-        let mut styles = OpenStyles::default();
+    fn read<R: Read>(&mut self, events: &mut Events<R>, mut styles: OpenStyles) -> Result<(), ConvertFault> {
         while let Some(child) = events.child()? {
-            if child.is(Namespace::OpenOffice, "automatic-styles") {
+            if child.is(Namespace::OpenOffice, "styles") {
+                styles.read_common(events)?;
+            } else if child.is(Namespace::OpenOffice, "automatic-styles") {
                 styles.read(events)?;
             } else if child.is(Namespace::OpenOffice, "master-styles") {
                 self.read_furniture(events, &styles)?;

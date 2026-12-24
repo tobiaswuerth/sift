@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
 use crate::fault::ConvertFault;
-use crate::office::package::{OfficeFile, Relations};
+use crate::office::package::OfficeFile;
 use crate::office::xml::Namespace;
 
 use super::body::collected;
 use super::items::{Item, NoteKind, NoteMark};
-use super::story::{Rules, Story};
-use super::styles::ParagraphStyles;
+use super::story::Rules;
 
 const UNSHOWN_NOTES: [&str; 3] = ["separator", "continuationSeparator", "continuationNotice"];
 const MOST_NOTES: usize = 1 << 16;
@@ -18,13 +17,9 @@ pub(super) struct Notes {
 }
 
 impl Notes {
-    pub(super) fn read(
-        package: &mut OfficeFile<'_>,
-        relations: &Relations,
-        styles: &ParagraphStyles,
-    ) -> Result<Self, ConvertFault> {
-        let footnotes = read_notes(package, relations, styles, NoteKind::Foot)?;
-        Ok(Self { footnotes, endnotes: read_notes(package, relations, styles, NoteKind::End)? })
+    pub(super) fn read(package: &mut OfficeFile<'_>, rules: Rules<'_>) -> Result<Self, ConvertFault> {
+        let footnotes = read_notes(package, rules, NoteKind::Foot)?;
+        Ok(Self { footnotes, endnotes: read_notes(package, rules, NoteKind::End)? })
     }
 
     pub(super) fn items(&self, mark: &NoteMark) -> &[Item] {
@@ -38,14 +33,13 @@ impl Notes {
 
 fn read_notes(
     package: &mut OfficeFile<'_>,
-    relations: &Relations,
-    styles: &ParagraphStyles,
+    around: Rules<'_>,
     kind: NoteKind,
 ) -> Result<BTreeMap<String, Vec<Item>>, ConvertFault> {
     let mut notes = BTreeMap::new();
-    let Some(path) = relations.parts(kind.part()).next() else { return Ok(notes) };
+    let Some(path) = around.relations.parts(kind.part()).next() else { return Ok(notes) };
     let own = package.relations(path)?;
-    let rules = Rules { styles, relations: &own, story: Story::Aside };
+    let rules = Rules { relations: &own, ..around };
     let Some(mut events) = package.find(path)? else { return Ok(notes) };
     events.root()?;
     while let Some(child) = events.child()? {

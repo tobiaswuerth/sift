@@ -40,6 +40,14 @@ fn figured(number: u32, figures: Vec<FigureRead>) -> FileRead {
 }
 
 #[test]
+fn figures_stand_at_their_place_in_the_text_in_whatever_order_they_are_named() {
+    let file = || vec![held("one", 1), held("two", 1), held("three", 1)];
+    let figures = vec![figure(2, "late"), figure(0, "first"), figure(2, "later"), figure(1, "early"), figure(9, "end")];
+    let said: Vec<String> = woven(file(), &figured(1, figures)).into_iter().map(|piece| piece.text).collect();
+    assert_eq!(said, ["first", "one", "early", "two", "late", "later", "three", "end"]);
+}
+
+#[test]
 fn a_page_without_words_gets_its_text_between_its_neighbours_with_the_page_and_the_mark() {
     let file = vec![held("amber one", 1), held("cedar three", 3)];
     let pages = one(2, read(ReadingCause::Wordless, "# Basalt\n\nbasalt two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"));

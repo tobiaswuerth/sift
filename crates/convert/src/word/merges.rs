@@ -3,7 +3,7 @@ use std::iter;
 
 use sift_core::num::thin;
 
-use crate::table::Cell;
+use crate::table::{Cell, MOST_COLUMNS};
 
 use super::items::{Attachment, Item, WordRow, WordTable};
 
@@ -31,6 +31,7 @@ pub(super) struct RowDraft {
     turns: u32,
     attachments: Vec<Attachment>,
     deleted: bool,
+    skipped: usize,
 }
 
 impl RowDraft {
@@ -45,6 +46,10 @@ impl RowDraft {
 
     pub(super) const fn delete(&mut self) {
         self.deleted = true;
+    }
+
+    pub(super) fn begin_after(&mut self, columns: usize) {
+        self.skipped = columns.min(MOST_COLUMNS);
     }
 
     fn attach(&mut self, attachment: Attachment, texts: &mut Vec<String>) {
@@ -90,8 +95,12 @@ impl TableDraft {
         if draft.deleted {
             return;
         }
-        let mut column = 0_usize;
+        let mut column = draft.skipped;
         let mut cells = Vec::new();
+        if column > 0 && !draft.squares.is_empty() {
+            self.release(0, column);
+            cells.push(Cell { text: String::new(), wide: column, tall: 1 });
+        }
         for square in draft.squares {
             let end = column.saturating_add(square.cell.wide);
             self.settle(square, column, &mut cells);

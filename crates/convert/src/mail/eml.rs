@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::{Range, RangeInclusive};
 
 use mail_parser::{AddressList, Charset, DateTime, HeaderName, Headers, Message, MessageParser, MessagePart};
@@ -54,6 +55,17 @@ struct ForeignWords {
     lookalikes: Vec<String>,
 }
 
+#[derive(Default)]
+struct Spoken {
+    pieces: Vec<Piece>,
+    worded: bool,
+}
+
+struct BodyRead {
+    pieces: Vec<Piece>,
+    of_others: bool,
+}
+
 pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, ConvertFault> {
     let message = MessageParser::default().parse(bytes).ok_or_else(|| ConvertFault::Refused(NO_MESSAGE.to_owned()))?;
     let headers = message.headers();
@@ -71,35 +83,70 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
         ..Letter::default()
     };
     let wanted = EnclosureRules { read: wanted, shown: &shown(&message) };
-    letter.enclosed = (1_usize..)
-        .zip(message.attachments())
-        .map(|(number, part)| enclosure(number, &part, &wanted, &mut notes))
-        .collect();
+    let BodyRead { pieces, of_others } = body(&message)?;
+    let listed = enclosures(&message).filter(|part| !(of_others && is_other_text(part)));
+    letter.enclosed =
+        (1_usize..).zip(listed).map(|(number, part)| enclosure(number, &part, &wanted, &mut notes)).collect();
     tell_apart(&mut letter.enclosed);
-    let body = said(message.text_body(), |set| Ok(unread_note("text", set)))?;
-    letter.body = notes.finish().into_iter().chain(body).collect();
+    letter.body = notes.finish().into_iter().chain(pieces).collect();
     Ok(letter)
+}
+
+fn body(message: &Message<'_>) -> Result<BodyRead, ConvertFault> {
+    let others = message.attachments().filter(is_other_text).collect();
+    let mut told = Vec::new();
+    for (form, of_others) in
+        [(message.text_body().collect(), false), (message.html_body().collect(), false), (others, true)]
+    {
+        let form: Vec<MessagePart<'_>> = form;
+        let Spoken { pieces, worded } = said(form.into_iter(), |set| Ok(unread_note("text", set)))?;
+        if worded {
+            return Ok(BodyRead { pieces, of_others });
+        }
+        told = if told.is_empty() { pieces } else { told };
+    }
+    Ok(BodyRead { pieces: told, of_others: false })
+}
+
+fn is_other_text(part: &MessagePart<'_>) -> bool {
+    let known = ["plain", "html"].iter().any(|kind| part.is_content_type("text", kind));
+    part.is_text() && !known && part.attachment_name().is_none() && !is_attached(part)
+}
+
+fn is_attached(part: &MessagePart<'_>) -> bool {
+    part.content_disposition().is_some_and(|disposition| disposition.is_attachment())
+}
+
+fn enclosures<'m>(message: &'m Message<'m>) -> impl Iterator<Item = MessagePart<'m>> {
+    let media = message.text_body().chain(message.html_body()).filter(|part| !part.is_text());
+    let parts: BTreeMap<_, _> = message.attachments().chain(media).map(|part| (part.id(), part)).collect();
+    parts.into_values()
 }
 
 pub(crate) fn page(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
     let message =
         MessageParser::default().parse(bytes).ok_or_else(|| ConvertFault::Refused(NO_SAVED_PAGE.to_owned()))?;
-    said(message.html_body(), |set| Err(html::unsaved(set)))
+    said(message.html_body(), |set| Err(html::unsaved(set))).map(|said| said.pieces)
 }
 
 fn said<'a>(
     parts: impl Iterator<Item = MessagePart<'a>>,
     unreadable: impl Fn(&UnreadSet) -> Result<Piece, ConvertFault>,
-) -> Result<Vec<Piece>, ConvertFault> {
-    let mut blocks = Vec::new();
+) -> Result<Spoken, ConvertFault> {
+    let mut spoken = Spoken::default();
     for part in parts.filter(MessagePart::is_text) {
-        match written(&part) {
-            Err(set) => blocks.push(unreadable(&set)?),
-            Ok(text) if part.is_content_type("text", "html") => blocks.extend(html::read(&text)?),
-            Ok(text) => blocks.extend(plain::parse(&text)),
-        }
+        let read = match written(&part) {
+            Err(set) => {
+                spoken.pieces.push(unreadable(&set)?);
+                continue;
+            }
+            Ok(text) if part.is_content_type("text", "html") => html::read(&text)?,
+            Ok(text) => plain::parse(&text),
+        };
+        spoken.worded = spoken.worded || !read.is_empty();
+        spoken.pieces.extend(read);
     }
-    Ok(blocks)
+    Ok(spoken)
 }
 
 fn written(part: &MessagePart<'_>) -> Result<String, UnreadSet> {
@@ -235,8 +282,7 @@ fn enclosure(number: usize, part: &MessagePart<'_>, wanted: &EnclosureRules<'_>,
         return Enclosure { name, held: Enclosed::Unread };
     }
     let bytes = part.decoded().into_owned();
-    let attached = part.content_disposition().is_some_and(|disposition| disposition.is_attachment());
-    let shown = !attached && part.content_id().is_some_and(|id| wanted.shown.names(id));
+    let shown = !is_attached(part) && part.content_id().is_some_and(|id| wanted.shown.names(id));
     Enclosure { name, held: if shown { large_or_unread(bytes) } else { Enclosed::Bytes(bytes) } }
 }
 

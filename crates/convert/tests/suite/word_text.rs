@@ -13,7 +13,7 @@ fn word_marks_split_text_into_tabs_and_lines() -> Tested<()> {
     let blocks = convert("plan.docx", word(body)?)?;
     let expected = vec![
         placed(1, Kind::Paragraph, "Harbor\tlanterns\nnext-line\nend"),
-        placed(1, Kind::Paragraph, "lighthouse\nkeeper\nlog"),
+        placed(1, Kind::Paragraph, "lighthouse•\nkeeper\nlog"),
     ];
     assert_eq!(blocks, expected);
     Ok(())

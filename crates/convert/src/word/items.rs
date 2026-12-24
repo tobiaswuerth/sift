@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use sift_core::text::Kind;
 
+use super::styles::Visibility;
 use crate::table::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,7 +51,8 @@ pub(super) struct Paragraph {
     pub(super) text: String,
     pub(super) attachments: Vec<Attachment>,
     pub(super) before: bool,
-    pub(super) after: bool,
+    pub(super) closes: bool,
+    pub(super) sight: Visibility,
 }
 
 impl Paragraph {
@@ -61,7 +63,8 @@ impl Paragraph {
             text: String::new(),
             attachments: Vec::new(),
             before: false,
-            after: false,
+            closes: false,
+            sight: Visibility::Shown,
         }
     }
 

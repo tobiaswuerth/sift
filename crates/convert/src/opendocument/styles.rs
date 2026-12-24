@@ -1,10 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
+use std::iter;
 
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
 
 const MOST_OPEN_STYLES: usize = 1 << 16;
+const MOST_PARENTS: usize = 16;
 
 struct Unseen {
     properties: &'static str,
@@ -51,17 +53,33 @@ pub(super) struct OpenStyles {
     unseen: BTreeSet<String>,
 }
 
+struct OpenStyle {
+    key: String,
+    parent: String,
+    unseen: Option<bool>,
+}
+
 impl OpenStyles {
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
-        while let Some(child) = events.child()? {
-            if !child.is(Namespace::OpenStyle, "style") {
-                events.skip()?;
-                continue;
-            }
-            let named = |name: &str| child.attribute(Namespace::OpenStyle, name).unwrap_or_default();
-            let key = keyed(named("family"), named("name"));
-            if unseen(events)? && self.unseen.len() < MOST_OPEN_STYLES {
+        while let Some(OpenStyle { key, parent, unseen }) = next_style(events)? {
+            if unseen.unwrap_or_else(|| self.unseen.contains(&parent)) && self.unseen.len() < MOST_OPEN_STYLES {
                 self.unseen.insert(key);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn read_common<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
+        let mut named = BTreeMap::new();
+        while let Some(style) = next_style(events)? {
+            if named.len() < MOST_OPEN_STYLES {
+                named.insert(style.key.clone(), style);
+            }
+        }
+        for key in named.keys() {
+            let mut chain = iter::successors(named.get(key), |style| named.get(&style.parent)).take(MOST_PARENTS);
+            if chain.find_map(|style| style.unseen) == Some(true) {
+                self.unseen.insert(key.clone());
             }
         }
         Ok(())
@@ -77,15 +95,26 @@ fn keyed(family: &str, name: &str) -> String {
     format!("{family}/{name}")
 }
 
-fn unseen<R: Read>(events: &mut Events<R>) -> Result<bool, ConvertFault> {
-    let mut found = false;
+fn next_style<R: Read>(events: &mut Events<R>) -> Result<Option<OpenStyle>, ConvertFault> {
     while let Some(child) = events.child()? {
-        let hides = |rule: &Unseen| {
-            child.is(Namespace::OpenStyle, rule.properties)
-                && child.attribute(rule.space, rule.name) == Some(rule.value)
-        };
-        found |= UNSEEN.iter().any(hides);
+        if child.is(Namespace::OpenStyle, "style") {
+            let named = |name: &str| child.attribute(Namespace::OpenStyle, name).unwrap_or_default();
+            let of_family = |name: &str| keyed(named("family"), named(name));
+            let (key, parent) = (of_family("name"), of_family("parent-style-name"));
+            return Ok(Some(OpenStyle { key, parent, unseen: told_unseen(events)? }));
+        }
         events.skip()?;
     }
-    Ok(found)
+    Ok(None)
+}
+
+fn told_unseen<R: Read>(events: &mut Events<R>) -> Result<Option<bool>, ConvertFault> {
+    let mut told = None;
+    while let Some(child) = events.child()? {
+        for rule in UNSEEN.iter().filter(|rule| child.is(Namespace::OpenStyle, rule.properties)) {
+            told = child.attribute(rule.space, rule.name).map(|value| value == rule.value).or(told);
+        }
+        events.skip()?;
+    }
+    Ok(told)
 }

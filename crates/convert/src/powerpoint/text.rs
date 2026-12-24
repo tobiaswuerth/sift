@@ -2,7 +2,7 @@ use std::io::Read;
 
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace};
-use crate::table::{Cell, Table, span};
+use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, span};
 
 pub(super) struct SlideLine {
     pub(super) text: String,
@@ -34,6 +34,9 @@ fn row<R: Read>(events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
         let wide = span(child.attribute(Namespace::Unbound, "gridSpan"))?;
         let tall = span(child.attribute(Namespace::Unbound, "rowSpan"))?;
         let text = cell_text(events)?;
+        if cells.len() >= MOST_COLUMNS {
+            return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
+        }
         if !covered {
             cells.push(Cell { text, wide, tall });
         }
@@ -42,28 +45,39 @@ fn row<R: Read>(events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
 }
 
 fn cell_text<R: Read>(events: &mut Events<R>) -> Result<String, ConvertFault> {
-    let mut parts = Vec::new();
+    let mut text = String::new();
     while let Some(child) = events.child()? {
         if child.is(Namespace::Drawing, "txBody") {
-            parts.extend(lines(events)?.into_iter().map(|line| line.text.trim().to_owned()));
+            lines(events, &mut |line| {
+                append(&mut text, line.text.trim());
+                Ok(())
+            })?;
         } else {
             events.skip()?;
         }
     }
-    parts.retain(|part| !part.is_empty());
-    Ok(parts.join(" "))
+    Ok(text)
 }
 
-pub(super) fn lines<R: Read>(events: &mut Events<R>) -> Result<Vec<SlideLine>, ConvertFault> {
-    let mut lines = Vec::new();
+fn append(text: &mut String, said: &str) {
+    if !said.is_empty() && !text.is_empty() {
+        text.push(' ');
+    }
+    text.push_str(said);
+}
+
+pub(super) fn lines<R: Read>(
+    events: &mut Events<R>,
+    found: &mut dyn FnMut(SlideLine) -> Result<(), ConvertFault>,
+) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
         if child.is(Namespace::Drawing, "p") {
-            lines.push(line(events)?);
+            found(line(events)?)?;
         } else {
             events.skip()?;
         }
     }
-    Ok(lines)
+    Ok(())
 }
 
 fn line<R: Read>(events: &mut Events<R>) -> Result<SlideLine, ConvertFault> {

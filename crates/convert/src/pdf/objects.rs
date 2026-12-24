@@ -61,7 +61,7 @@ fn visit_stamp(annotation: &PdfPageAnnotation<'_>, page: &Sight, found: ObjectVi
     objects.iter().for_each(|object| visit(&object, &sight, found));
 }
 
-const fn patch(rect: &PdfRect) -> Patch {
+pub(super) const fn patch(rect: &PdfRect) -> Patch {
     Patch { left: rect.left().value, bottom: rect.bottom().value, right: rect.right().value, top: rect.top().value }
 }
 

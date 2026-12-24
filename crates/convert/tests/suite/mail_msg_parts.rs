@@ -75,6 +75,20 @@ fn attachments_are_named_by_the_long_name_then_the_short_name_then_the_shown_nam
     Ok(())
 }
 
+#[test]
+fn an_attachment_and_an_inner_message_without_a_name_are_called_by_their_place() -> Tested<()> {
+    let embedded = embedded_at("", 1);
+    let bytes = standard_msg("", TOP_HEADER)
+        .attachment("", 0, &Attachment { long: Some("  "), data: Some(b"One\n"), ..Attachment::default() })
+        .attachment("", 1, &Attachment::default())
+        .with(inner(&embedded))
+        .build()?;
+    let read = read_outlook(bytes)?;
+    assert_eq!(read.first(), Some(&outer_msg(&["part-1", "message-2.msg"])));
+    assert_eq!(names(&read), ["", "message-2.msg", "message-2.msg/deep.txt"]);
+    Ok(())
+}
+
 fn outer_msg(items: &[&str]) -> Readout {
     let rest = [vec![paragraph("Ferries leave at dawn.")], items.iter().map(|name| item(name)).collect()].concat();
     standard("", rest)

@@ -10,10 +10,11 @@ use super::reference::{row, spot};
 use super::{columns, merged};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
+use crate::grid::bundle::{Bundle, Tabled};
 use crate::grid::hidden::Hidden;
 use crate::grid::merges::{Cover, Merges};
 use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
+use crate::grid::shown::{Datum, Shown};
 use crate::office::package::{OfficeFile, PartEvents};
 use crate::office::xml::{Events, Namespace, Tag};
 

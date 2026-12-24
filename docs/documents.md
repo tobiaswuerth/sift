@@ -121,15 +121,18 @@ in a character set sift does not read, with the set named; a PDF none of whose p
 merged ranges overlap; a file whose text is larger than the worker returns (one block 1 MiB, one file 64 MiB),
 which is refused while it is read, before the text is held.
 
-A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subject, a name or an address in a set
-that is not read is left out and a note names the set, while the other fields, texts and attachments are read. A
-message that carries its text in several forms shows the first one that can be read. A packed rich text body whose
-size or checksum does not hold is passed over with a note when the message also carries its web page. A PDF some of
-whose pages cannot be loaded is read without them: a note names the pages and the cause, the field
+A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subject, a name or an address in a set that
+is not read is left out and a note names the set, while the other fields, texts and attachments are read. A message
+that carries its text in several forms shows the first one that can be read and holds words; a text of a kind sift has
+no reader for is shown as it is where it is the only one. A message that Outlook holds signed, in one sealed
+attachment, is read from inside it. An attachment without a name is called by its place (`part-2.png`). A packed rich
+text body whose size or checksum does not hold is passed over with a note when the message also carries its web page. A
+PDF some of whose pages cannot be loaded is read without them: a note names the pages and the cause, the field
 `pages_unread` counts them and `unread_cause` holds the cause of the first, so that `status` can name the document with
 both. Such a page is not counted as one without text. A TIFF tells the pages it cannot read in the same way.
 
-A picture that a mail shows inside its text is a document of its own from 200 pixels on each side, as its header
+A picture that stands between the texts of a mail, or that is all a mail holds, is an attachment, listed and read as
+one. A picture that a mail shows inside its text is a document of its own from 200 pixels on each side, as its header
 says; a smaller one, mostly a logo, a line or a dot that counts readers, stays a name in the mail's list of
 attachments and costs the reading model no page. Shown is what the mail's web page names by its content id and the
 mail does not call an attachment; a picture it calls one, by its disposition or, in Outlook, by saying that it is not
@@ -238,16 +241,17 @@ than 384 MiB:
 | BMP | 1 to 32 bits, with runs, with masks | A row | 536 million |
 
 What is not read is refused by its name, with the advice to save the picture as PNG: a TIFF with a palette, of the
-Group 3 fax, with a JPEG stored in the old way, with its colours apart or in fractions; a JPEG of 12 bits, without
-loss, in layers or packed by arithmetic. Pictures of the HEIC family are not read. A page of a TIFF that cannot be read
-is named beside those that can. A TIFF is refused before its pages are read when it has more than 20,000 of them,
-copies and masks counted, or describes them with more than 67,108,864 numbers. What a header does not say is bounded
-before it is unpacked too: the tiles of a TIFF count with what reaches beyond the picture, its strips or tiles may hold
-no more packed data than 384 MiB together, the tables they share counted once for each, and one of them no JPEG larger
-than itself; a WebP frame lies within its canvas, a JPEG has one frame, and the colour profile of a PNG is not unpacked.
-A JPEG in several scans goes over its pixels once for each scan and colour, and a few bytes make a scan: it is refused
-when that comes to more than 2,147,483,648 pixels, the strips of a TIFF counted together, which is about seven seconds
-of work. A usual progressive picture of 44 million pixels comes to a third of it.
+Group 3 fax, with a JPEG stored in the old way, with its colours apart or in fractions, or with bits that run from
+right to left; a JPEG of 12 bits, without loss, in layers or packed by arithmetic. Pictures of the HEIC family are not
+read. A page of a TIFF that cannot be read is named beside those that can. A TIFF is refused before its pages are read
+when it has more than 20,000 of them, copies and masks counted, or describes them with more than 67,108,864 numbers.
+What a header does not say is bounded before it is unpacked too: the tiles of a TIFF count with what reaches beyond the
+picture, its strips or tiles may hold no more packed data than 384 MiB together, the tables they share counted once for
+each, and one of them no JPEG larger than itself; a WebP frame lies within its canvas, a JPEG has one frame, and the
+colour profile of a PNG is not unpacked. A JPEG in several scans goes over its pixels once for each scan and colour,
+and a few bytes make a scan: it is refused when that comes to more than 2,147,483,648 pixels, the strips of a TIFF
+counted together, which is about seven seconds of work. A usual progressive picture of 44 million pixels comes to a
+third of it.
 The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module, are given these bounds before
 they start, and may use the wide instructions a processor says it has; bitmaps are read by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
 its 512. A decoder that breaks on a file ends the reading of that file or page alone: the files beside it in an archive
@@ -255,9 +259,10 @@ and the pages beside it in a TIFF are read.
 
 A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
 page number; a header that is switched off is left out, and so are the headers of sheets and slides. When they cannot
-be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
-like the packed one, and the pictures it holds are passed over whatever their size; it is refused only where its XML
-itself is broken, since nothing after that place can be found. A rich text never gives the bytes of a picture.
+be read, the text is read and a note says so; another note says that hidden words may be shown when the styles of a
+file cannot be read. A flat OpenDocument file, one XML text instead of an archive, is read like the packed one, and the
+pictures it holds are passed over whatever their size; it is refused only where its XML itself is broken, since nothing
+after that place can be found. A rich text never gives the bytes of a picture.
 
 A picture that a Word, PowerPoint or OpenDocument file shows is a document of its own, at the address
 `letter.docx#word/media/image1.png`: a page without text until a model has read it, like any other picture, and drawn
@@ -280,6 +285,30 @@ only names an object (`<IPython.core.display.HTML object>`); then Markdown; else
 an output is text, since it is no heading of the notebook. The attachments of a cell are named in a line that says
 they are not read. A value of another type than the format gives it is passed over where the notebook shows an output
 or an attachment; the source of a cell must be a text or its lines.
+
+A web page is read as a browser reads it, also where its tags are not closed: a hidden entry, cell or paragraph ends
+where a browser ends it, a cell spans as many columns and rows as it says up to 16,384, a number that is none counts as
+one, and the root and the body of a page are never taken for hidden, since many pages hide them until a script has run.
+A table that only arranges a page is read cell by cell, as headings, lists, paragraphs and tables: one of a single
+column or row, and one whose cells hold a heading, a list, several paragraphs or a table of their own. A table that
+begins with header cells is one whatever its cells hold, and so is one whose first 65 rows, or first 64 KiB, show
+nothing of the kind; what stands in a cell of it is told in one line. Tables inside each other are read so to a depth
+of 32.
+
+What a Word or OpenDocument file hides by a named style is left out like what a run hides itself, and the nearest word
+counts. A section of a Word file begins a page as its own mark says. A sign set from the fonts Symbol and Wingdings
+is the letter it shows; one that has none, or stands in another font of signs, is the replacement character. The small
+reading above East Asian words (ruby) is left out. A table, a text box or the notes of a Word file may hold 524,288
+parts at once (rows, cells, paragraphs, pictures and page breaks). Not read are drawings made by SmartArt and the
+headers and footers of a Word file.
+
+A label merged over many rows of a sheet stands again at the head of every block its rows are cut into, in short past
+128 bytes and at most eight of them, so that each passage names what it belongs to. The formats of a spreadsheet that
+look different in each language show a date as year-month-day and a time as hours and minutes.
+
+What a PDF form was filled with, its texts and chosen entries, and a note typed on the page stand after the text of
+their page, from the top down, each as a paragraph; hidden fields, those only for the printer, passwords, boxes to
+tick and comments are left out. A file one page of which holds more than 4 MiB of them is refused.
 
 The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
 summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed

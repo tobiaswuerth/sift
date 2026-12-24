@@ -13,6 +13,7 @@ const TAR_SUM: Range<usize> = 148..156;
 const TAR_KIND: usize = 156;
 const TAR_PREFIX: Range<usize> = 345..500;
 const MOST_TAR_NAME: u64 = 64 << 10;
+const PASSED_AT_ONCE: u64 = 16 << 20;
 const OCTAL: u64 = 8;
 const DECIMAL: u64 = 10;
 const BYTE: u64 = 256;
@@ -23,6 +24,8 @@ const CUT: &str = "it ends inside an entry";
 pub(crate) struct Tar<R> {
     source: R,
     noted: Noted,
+    owed: u64,
+    ended: bool,
 }
 
 #[derive(Default)]
@@ -34,6 +37,12 @@ struct Noted {
 pub(crate) struct TarEntry {
     pub(crate) name: String,
     pub(crate) size: u64,
+}
+
+pub(crate) enum TarStep {
+    Entry(TarEntry),
+    Passing,
+    End,
 }
 
 enum TarKind {
@@ -119,31 +128,42 @@ fn tidy(name: &str) -> &str {
 
 impl<R: Read> Tar<R> {
     pub(crate) fn new(source: R) -> Self {
-        Self { source, noted: Noted::default() }
+        Self { source, noted: Noted::default(), owed: 0, ended: false }
     }
 
-    pub(crate) fn entry(&mut self) -> Result<Option<TarEntry>, ConvertFault> {
+    pub(crate) fn step(&mut self) -> Result<TarStep, ConvertFault> {
         loop {
+            let part = self.owed.min(PASSED_AT_ONCE);
+            self.skip(part)?;
+            self.owed = self.owed.saturating_sub(part);
+            if self.owed > 0 {
+                return Ok(TarStep::Passing);
+            }
+            if self.ended {
+                return self.drained();
+            }
             let Some(head) = self.head()? else {
-                io::copy(&mut self.source, &mut io::sink()).map_err(torn)?;
-                return Ok(None);
+                self.ended = true;
+                continue;
             };
             let size = head.get(TAR_SIZE).and_then(sized).ok_or_else(|| torn("an entry states no size"))?;
             match kind(&head) {
-                TarKind::File => return self.filed(&head, size).map(Some),
+                TarKind::File => return self.filed(&head, size).map(TarStep::Entry),
                 TarKind::LongName => self.noted.name = Some(text(&self.note(size)?)),
                 TarKind::Extended => {
                     let records = self.note(size)?;
                     let found = noted(&records).ok_or_else(|| torn("an extended header cannot be read"))?;
                     self.noted = Noted { name: found.name.or_else(|| self.noted.name.take()), size: found.size };
                 }
-                TarKind::Aside => self.pass(size)?,
-                TarKind::Other => {
-                    self.noted = Noted::default();
-                    self.pass(size)?;
-                }
+                TarKind::Aside => self.owed = padded(size)?,
+                TarKind::Other => (self.noted, self.owed) = (Noted::default(), padded(size)?),
             }
         }
+    }
+
+    fn drained(&mut self) -> Result<TarStep, ConvertFault> {
+        let more = self.passed(PASSED_AT_ONCE)? == PASSED_AT_ONCE;
+        Ok(if more { TarStep::Passing } else { TarStep::End })
     }
 
     fn filed(&mut self, head: &[u8], stated: u64) -> Result<TarEntry, ConvertFault> {
@@ -173,7 +193,7 @@ impl<R: Read> Tar<R> {
 
     pub(crate) fn held(&mut self, size: u64, most: u64) -> Result<Option<Vec<u8>>, ConvertFault> {
         if size > most {
-            self.pass(size)?;
+            self.owed = padded(size)?;
             return Ok(None);
         }
         let mut bytes = Vec::with_capacity(far(size));
@@ -185,13 +205,12 @@ impl<R: Read> Tar<R> {
         Ok(Some(bytes))
     }
 
-    pub(crate) fn pass(&mut self, size: u64) -> Result<(), ConvertFault> {
-        self.skip(padded(size)?)
+    fn skip(&mut self, count: u64) -> Result<(), ConvertFault> {
+        if self.passed(count)? < count { Err(torn(CUT)) } else { Ok(()) }
     }
 
-    fn skip(&mut self, count: u64) -> Result<(), ConvertFault> {
-        let passed = io::copy(&mut self.source.by_ref().take(count), &mut io::sink()).map_err(torn)?;
-        if passed < count { Err(torn(CUT)) } else { Ok(()) }
+    fn passed(&mut self, most: u64) -> Result<u64, ConvertFault> {
+        io::copy(&mut self.source.by_ref().take(most), &mut io::sink()).map_err(torn)
     }
 }
 

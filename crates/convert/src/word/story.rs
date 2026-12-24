@@ -1,15 +1,43 @@
+use std::io::Read;
+
 use crate::fault::ConvertFault;
+use crate::office::budget::PartBudget;
 use crate::office::package::{OfficeFile, Relations};
-use crate::office::xml::{Event, Namespace};
+use crate::office::xml::{Events, Namespace, Tag};
 
 use super::styles::ParagraphStyles;
 
 const RENDERED_MARK: &str = "lastRenderedPageBreak";
+pub(super) const SECTION: &str = "sectPr";
+const PASSED_OVER: [&str; 16] = [
+    "del",
+    "moveFrom",
+    "pPrChange",
+    "rPrChange",
+    "tcPrChange",
+    "trPrChange",
+    "tblPrChange",
+    "sectPrChange",
+    "instrText",
+    "delText",
+    "delInstrText",
+    "softHyphen",
+    "rt",
+    "tblPr",
+    "tblGrid",
+    "tblPrEx",
+];
+const PAGE_SECTIONS: [&str; 3] = ["nextPage", "oddPage", "evenPage"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Paging {
     Rendered,
     Explicit,
+}
+
+pub(super) struct PagePlan {
+    pub(super) paging: Paging,
+    pub(super) starts: Vec<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +50,7 @@ pub(super) enum Story {
 pub(super) struct Rules<'s> {
     pub(super) styles: &'s ParagraphStyles,
     pub(super) relations: &'s Relations,
+    pub(super) budget: &'s PartBudget,
     pub(super) story: Story,
 }
 
@@ -43,17 +72,43 @@ impl Rules<'_> {
     }
 }
 
-pub(super) fn paging(package: &mut OfficeFile<'_>, main: &str) -> Result<Paging, ConvertFault> {
+pub(super) fn passed_over(element: &Tag) -> bool {
+    let word = element.space() == Namespace::Word && PASSED_OVER.contains(&element.name());
+    word || element.is(Namespace::Compatibility, "Fallback")
+}
+
+pub(super) fn planned(package: &mut OfficeFile<'_>, main: &str) -> Result<PagePlan, ConvertFault> {
     let mut events = package.part(main)?;
     events.root()?;
-    let mut open = 1_usize;
-    while open > 0 {
-        match events.next()? {
-            Event::Start(element) if element.is(Namespace::Word, RENDERED_MARK) => return Ok(Paging::Rendered),
-            Event::Start(_) => open = open.saturating_add(1),
-            Event::End => open = open.saturating_sub(1),
-            Event::Text(_) => {}
+    let mut plan = PagePlan { paging: Paging::Explicit, starts: Vec::new() };
+    survey(&mut events, &mut plan)?;
+    Ok(plan)
+}
+
+fn survey<R: Read>(events: &mut Events<R>, plan: &mut PagePlan) -> Result<(), ConvertFault> {
+    while plan.paging == Paging::Explicit
+        && let Some(child) = events.child()?
+    {
+        if passed_over(&child) {
+            events.skip()?;
+        } else if child.is(Namespace::Word, RENDERED_MARK) {
+            plan.paging = Paging::Rendered;
+        } else if child.is(Namespace::Word, SECTION) {
+            plan.starts.push(section_starts_page(events)?);
+        } else {
+            survey(events, plan)?;
         }
     }
-    Ok(Paging::Explicit)
+    Ok(())
+}
+
+fn section_starts_page<R: Read>(events: &mut Events<R>) -> Result<bool, ConvertFault> {
+    let mut starts = true;
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Word, "type") {
+            starts = child.attribute(Namespace::Word, "val").is_none_or(|kind| PAGE_SECTIONS.contains(&kind));
+        }
+        events.skip()?;
+    }
+    Ok(starts)
 }

@@ -2,6 +2,7 @@ mod reasons;
 mod objects;
 mod drawing;
 mod marking;
+mod filled;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
@@ -21,6 +22,7 @@ use sift_proto::page::{MOST_FIGURES_A_FILE, MOST_PAGES, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
 use self::drawing::drawn;
+use self::filled::filled;
 use self::marking::{KnownPictures, figures, pictured};
 use self::objects::whole;
 use self::reasons::{UNREADABLE, reason, unread};
@@ -48,6 +50,7 @@ struct PdfFile<'a> {
 
 struct ReadPage {
     text: String,
+    filled: Result<Vec<String>, ConvertFault>,
     cause: Option<ReadingCause>,
     figures: Vec<StandingFigure>,
 }
@@ -108,7 +111,7 @@ impl PdfLibrary {
                 Ok(page) => page,
                 Err(cause) => {
                     lost.push(LostPage { number, cause: reason(&cause) });
-                    ReadPage { text: String::new(), cause: None, figures: Vec::new() }
+                    ReadPage { text: String::new(), filled: Ok(Vec::new()), cause: None, figures: Vec::new() }
                 }
             };
             let tracts = sectioned(&read.text, &outline.remove(&number).unwrap_or_default());
@@ -116,7 +119,11 @@ impl PdfLibrary {
             for tract in tracts {
                 blocks.push(tract.kind, &tract.text, Place::Page(number))?;
             }
-            bare = bare.saturating_add(u32::from(read.text.trim().is_empty()));
+            let filled = read.filled?;
+            for text in &filled {
+                blocks.push(Kind::Paragraph, text, Place::Page(number))?;
+            }
+            bare = bare.saturating_add(u32::from(read.text.trim().is_empty() && filled.is_empty()));
         }
         if let Some(first) = lost.first().filter(|_| thin(lost.len()) == count) {
             let told = format!("{UNREADABLE}: none of its {count} pages can be loaded ({})", first.cause);
@@ -225,7 +232,7 @@ fn read_page(page: &PdfPage<'_>, known: &mut KnownPictures) -> Result<ReadPage, 
     } else {
         parted(&seen, &lines)
     };
-    Ok(ReadPage { text: written, cause, figures })
+    Ok(ReadPage { text: written, filled: filled(page, &whole), cause, figures })
 }
 
 fn cause(page: &PdfPage<'_>, letters: &LetterCount) -> Result<Option<ReadingCause>, PdfiumError> {

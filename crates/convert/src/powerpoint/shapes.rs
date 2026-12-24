@@ -95,12 +95,13 @@ struct Member {
     inside: Inside,
 }
 
-const MEMBERS: [Member; 5] = [
+const MEMBERS: [Member; 6] = [
     Member { space: Namespace::Deck, names: &LABELS, inside: Inside::Label },
     Member { space: Namespace::Deck, names: &SHAPES, inside: Inside::Shape },
     Member { space: Namespace::Deck, names: &["txBody"], inside: Inside::Text },
     Member { space: Namespace::Drawing, names: &["graphic"], inside: Inside::Graphic },
     Member { space: Namespace::Deck, names: &FILLED, inside: Inside::Filling },
+    Member { space: Namespace::Compatibility, names: &["AlternateContent"], inside: Inside::Filling },
 ];
 
 fn inside(child: &Tag) -> Inside {
@@ -174,15 +175,14 @@ fn describe(page: &mut Page<'_>, label: &Label) -> Result<(), ConvertFault> {
 }
 
 fn read_text<R: Read>(events: &mut Events<R>, page: &mut Page<'_>, role: ShapeRole) -> Result<(), ConvertFault> {
-    for line in lines(events)? {
+    lines(events, &mut |line| {
         let kind = match role {
             ShapeRole::Heading(level) => Kind::Heading(level),
             ShapeRole::Body | ShapeRole::Unshown if line.bullet => Kind::Item,
             ShapeRole::Body | ShapeRole::Unshown => Kind::Paragraph,
         };
-        page.add(kind, &line.text)?;
-    }
-    Ok(())
+        page.add(kind, &line.text)
+    })
 }
 
 fn read_tables<R: Read>(events: &mut Events<R>, page: &mut Page<'_>) -> Result<(), ConvertFault> {

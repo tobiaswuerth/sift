@@ -12,6 +12,11 @@ const MOST_CELL_FORMATS: usize = 1 << 16;
 const MOST_FORMAT_BYTES: usize = 1 << 10;
 const GENERAL: &str = "General";
 
+const LOCAL_DATES: [u32; 11] = [27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58];
+const LOCAL_TIMES: [u32; 6] = [34, 35, 52, 53, 55, 56];
+const DATE: &str = "yyyy-mm-dd";
+const TIME_BELOW_A_DAY: &str = "[<1]h:mm:ss;yyyy-mm-dd";
+
 struct Builtin {
     id: u32,
     code: &'static str,
@@ -32,7 +37,7 @@ const BUILTINS: &[Builtin] = &[
     Builtin { id: 11, code: "0.00E+00" },
     Builtin { id: 12, code: "# ?/?" },
     Builtin { id: 13, code: "# ??/??" },
-    Builtin { id: 14, code: "yyyy-mm-dd" },
+    Builtin { id: 14, code: DATE },
     Builtin { id: 15, code: "d-mmm-yy" },
     Builtin { id: 16, code: "d-mmm" },
     Builtin { id: 17, code: "mmm-yy" },
@@ -41,6 +46,8 @@ const BUILTINS: &[Builtin] = &[
     Builtin { id: 20, code: "h:mm" },
     Builtin { id: 21, code: "h:mm:ss" },
     Builtin { id: 22, code: "yyyy-mm-dd h:mm" },
+    Builtin { id: 32, code: "h:mm" },
+    Builtin { id: 33, code: "h:mm:ss" },
     Builtin { id: 37, code: "#,##0 ;(#,##0)" },
     Builtin { id: 38, code: "#,##0 ;[Red](#,##0)" },
     Builtin { id: 39, code: "#,##0.00;(#,##0.00)" },
@@ -109,6 +116,12 @@ fn styles(customs: &BTreeMap<u32, String>, ids: &[u32]) -> Styles {
 }
 
 fn builtin(id: u32) -> &'static str {
+    if LOCAL_DATES.contains(&id) {
+        return DATE;
+    }
+    if LOCAL_TIMES.contains(&id) {
+        return TIME_BELOW_A_DAY;
+    }
     BUILTINS.iter().find(|builtin| builtin.id == id).map_or(GENERAL, |builtin| builtin.code)
 }
 
