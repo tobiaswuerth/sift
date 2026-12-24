@@ -51,10 +51,10 @@ fn a_plain_message_gives_its_fields_and_its_blocks() -> Tested<()> {
 }
 
 #[test]
-fn the_fields_come_in_the_order_subject_date_from_to_cc() -> Tested<()> {
-    let readout = read_headed(&[("Cc", "Cy Dunn <cy@example.net>")], WORDS)?;
+fn the_fields_come_in_the_order_subject_date_from_to_cc_bcc() -> Tested<()> {
+    let readout = read_headed(&[("Bcc", "Dee Fox <dee@example.net>"), ("Cc", "Cy Dunn <cy@example.net>")], WORDS)?;
     let names: Vec<&str> = readout.fields.iter().map(|found| found.name.as_str()).collect();
-    assert_eq!(names, ["subject", "date", "from", "to", "cc"]);
+    assert_eq!(names, ["subject", "date", "from", "to", "cc", "bcc"]);
     Ok(())
 }
 

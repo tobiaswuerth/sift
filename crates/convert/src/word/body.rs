@@ -3,9 +3,11 @@ use std::rc::Rc;
 
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
+use crate::raised::RunHeight;
 use crate::symbols::symbol;
 use crate::table::span;
 
+use super::form::read_field;
 use super::items::{Attachment, Item, NoteKind, NoteMark, Paragraph, ParagraphMark};
 use super::merges::{RowDraft, Square, TableDraft, Vertical};
 use super::story::{Rules, SECTION, passed_over};
@@ -115,7 +117,7 @@ fn read_inline<R: Read>(
 ) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
         if child.is(Namespace::Word, "rPr") {
-            sight = run_sight(events, rules, paragraph.sight)?;
+            sight = read_run_look(events, rules, paragraph)?;
         } else if sight == Visibility::Hidden || passed_over(&child) {
             events.skip()?;
         } else if child.is(Namespace::WordDrawing, "docPr") && child.flagged(Namespace::Unbound, "hidden") {
@@ -130,10 +132,10 @@ fn read_inline<R: Read>(
     Ok(())
 }
 
-fn run_sight<R: Read>(
+fn read_run_look<R: Read>(
     events: &mut Events<R>,
     rules: Rules<'_>,
-    around: Visibility,
+    paragraph: &mut Paragraph,
 ) -> Result<Visibility, ConvertFault> {
     let (mut own, mut styled) = (None, None);
     while let Some(child) = events.child()? {
@@ -141,10 +143,12 @@ fn run_sight<R: Read>(
             own = Some(Visibility::of(&child));
         } else if child.is(Namespace::Word, "rStyle") {
             styled = rules.styles.sight(child.attribute(Namespace::Word, "val"));
+        } else if child.is(Namespace::Word, "vertAlign") {
+            paragraph.height = RunHeight::of(child.attribute(Namespace::Word, "val"));
         }
         events.skip()?;
     }
-    Ok(own.or(styled).unwrap_or(around))
+    Ok(own.or(styled).unwrap_or(paragraph.sight))
 }
 
 fn read_properties<R: Read>(
@@ -207,6 +211,8 @@ fn read_mark<R: Read>(
         let [font, code] = ["font", "char"].map(|name| child.attribute(Namespace::Word, name));
         paragraph.text.extend(symbol(font, code));
         events.skip()?;
+    } else if let Some(told) = read_field(events, child)? {
+        paragraph.write(&told);
     } else if child.is(Namespace::Word, "txbxContent") {
         let items = collected(events, rules.aside())?;
         attach(paragraph, rules, Attachment::TextBox(items))?;
@@ -219,6 +225,7 @@ fn read_mark<R: Read>(
         attach(paragraph, rules, Attachment::Shown(Rc::clone(part)))?;
         events.skip()?;
     } else {
+        paragraph.height = RunHeight::Level;
         let sight = if child.is(Namespace::Word, "r") { paragraph.sight } else { Visibility::Shown };
         read_inline(events, rules, paragraph, sight)?;
     }

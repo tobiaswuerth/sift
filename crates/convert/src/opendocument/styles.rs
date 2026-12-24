@@ -8,6 +8,7 @@ use crate::office::xml::{Events, Namespace, Tag};
 
 const MOST_OPEN_STYLES: usize = 1 << 16;
 const MOST_PARENTS: usize = 16;
+const ABOVE: &str = "super";
 
 struct Unseen {
     properties: &'static str,
@@ -51,22 +52,46 @@ impl StyleFamily {
 
 #[derive(Default)]
 pub(super) struct OpenStyles {
-    unseen: BTreeSet<String>,
+    unseen: MarkedStyles,
+    raised: MarkedStyles,
     pub(super) numbering: OpenNumbering,
+}
+
+#[derive(Default)]
+struct MarkedStyles {
+    names: BTreeSet<String>,
+}
+
+impl MarkedStyles {
+    fn mark(&mut self, key: &str, told: Option<bool>, parent: &str) {
+        if told.unwrap_or_else(|| self.names.contains(parent)) && self.names.len() < MOST_OPEN_STYLES {
+            self.names.insert(key.to_owned());
+        }
+    }
+
+    fn holds(&self, family: StyleFamily, element: &Tag) -> bool {
+        let style = element.attribute(family.space(), "style-name");
+        style.is_some_and(|style| self.names.contains(&keyed(family.name(), style)))
+    }
+}
+
+#[derive(Default)]
+struct OpenLook {
+    unseen: Option<bool>,
+    raised: Option<bool>,
 }
 
 struct OpenStyle {
     key: String,
     parent: String,
-    unseen: Option<bool>,
+    look: OpenLook,
 }
 
 impl OpenStyles {
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
-        while let Some(OpenStyle { key, parent, unseen }) = next_style(events, &mut self.numbering)? {
-            if unseen.unwrap_or_else(|| self.unseen.contains(&parent)) && self.unseen.len() < MOST_OPEN_STYLES {
-                self.unseen.insert(key);
-            }
+        while let Some(OpenStyle { key, parent, look }) = next_style(events, &mut self.numbering)? {
+            self.unseen.mark(&key, look.unseen, &parent);
+            self.raised.mark(&key, look.raised, &parent);
         }
         Ok(())
     }
@@ -79,17 +104,19 @@ impl OpenStyles {
             }
         }
         for key in named.keys() {
-            let mut chain = iter::successors(named.get(key), |style| named.get(&style.parent)).take(MOST_PARENTS);
-            if chain.find_map(|style| style.unseen) == Some(true) {
-                self.unseen.insert(key.clone());
-            }
+            let chain = || iter::successors(named.get(key), |style| named.get(&style.parent)).take(MOST_PARENTS);
+            self.unseen.mark(key, chain().find_map(|style| style.look.unseen), "");
+            self.raised.mark(key, chain().find_map(|style| style.look.raised), "");
         }
         Ok(())
     }
 
     pub(super) fn hides(&self, family: StyleFamily, element: &Tag) -> bool {
-        let style = element.attribute(family.space(), "style-name");
-        style.is_some_and(|style| self.unseen.contains(&keyed(family.name(), style)))
+        self.unseen.holds(family, element)
+    }
+
+    pub(super) fn raises(&self, element: &Tag) -> bool {
+        self.raised.holds(StyleFamily::Span, element)
     }
 }
 
@@ -106,7 +133,7 @@ fn next_style<R: Read>(
             let named = |name: &str| child.attribute(Namespace::OpenStyle, name).unwrap_or_default();
             let of_family = |name: &str| keyed(named("family"), named(name));
             let (key, parent) = (of_family("name"), of_family("parent-style-name"));
-            return Ok(Some(OpenStyle { key, parent, unseen: told_unseen(events)? }));
+            return Ok(Some(OpenStyle { key, parent, look: read_look(events)? }));
         }
         if OpenNumbering::is_scheme(&child) {
             numbering.read(events, &child)?;
@@ -117,13 +144,21 @@ fn next_style<R: Read>(
     Ok(None)
 }
 
-fn told_unseen<R: Read>(events: &mut Events<R>) -> Result<Option<bool>, ConvertFault> {
-    let mut told = None;
+fn read_look<R: Read>(events: &mut Events<R>) -> Result<OpenLook, ConvertFault> {
+    let mut look = OpenLook::default();
     while let Some(child) = events.child()? {
         for rule in UNSEEN.iter().filter(|rule| child.is(Namespace::OpenStyle, rule.properties)) {
-            told = child.attribute(rule.space, rule.name).map(|value| value == rule.value).or(told);
+            look.unseen = child.attribute(rule.space, rule.name).map(|value| value == rule.value).or(look.unseen);
+        }
+        if child.is(Namespace::OpenStyle, "text-properties") {
+            look.raised = child.attribute(Namespace::OpenStyle, "text-position").map(is_above).or(look.raised);
         }
         events.skip()?;
     }
-    Ok(told)
+    Ok(look)
+}
+
+fn is_above(position: &str) -> bool {
+    let position = position.trim();
+    position.starts_with(ABOVE) || position.starts_with(|first: char| matches!(first, '1'..='9'))
 }

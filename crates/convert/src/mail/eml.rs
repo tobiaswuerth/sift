@@ -76,6 +76,7 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
         from: parties(message.from(), foreign(headers, HeaderName::From).as_ref(), &mut notes),
         to: parties(message.to(), foreign(headers, HeaderName::To).as_ref(), &mut notes),
         cc: parties(message.cc(), foreign(headers, HeaderName::Cc).as_ref(), &mut notes),
+        bcc: parties(message.bcc(), foreign(headers, HeaderName::Bcc).as_ref(), &mut notes),
         sent: message
             .date()
             .filter(DateTime::is_valid)

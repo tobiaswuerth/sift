@@ -22,7 +22,7 @@ use sift_proto::page::{MOST_FIGURES_A_FILE, MOST_PAGES, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
 use self::drawing::drawn;
-use self::filled::filled;
+use self::filled::{boxes, filled};
 use self::marking::{KnownPictures, figures, pictured};
 use self::objects::whole;
 use self::reasons::{UNREADABLE, reason, unread};
@@ -35,6 +35,7 @@ use crate::legibility::{Doubt, LINE_END_HYPHEN, LetterCount, PageLetter, no_writ
 use crate::outline::{Titled, Tract, sectioned};
 use crate::pages::{LostPage, TOO_MANY_PAGES, counted, gap};
 use crate::paragraphs::{LinePlace, PrintedLetter, parted, printed_lines};
+use crate::ticks::ticked;
 
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const MOST_TITLES: usize = 1 << 12;
@@ -221,7 +222,9 @@ fn read_page(page: &PdfPage<'_>, known: &mut KnownPictures) -> Result<ReadPage, 
     let set = doubt.any() || seen.len() <= MOST_SET_TEXT;
     let printed = if set { printed(&letters, &bounds, &doubt, &mut count) } else { Vec::new() };
     let cause = cause(page, &if doubt.any() { count } else { LetterCount::of(&seen) })?;
+    let boxes = if seen.len() > MOST_SET_TEXT { Vec::new() } else { boxes(page, &whole) };
     let lines = printed_lines(&seen, &printed);
+    let seen = ticked(seen, &printed, &boxes);
     let standing = |area| StandingFigure { area, lines_above: lines_above(area, &whole.clip, &seen, &lines) };
     let figures =
         if cause.is_some() { Vec::new() } else { figures(page, &printed, known)?.into_iter().map(standing).collect() };

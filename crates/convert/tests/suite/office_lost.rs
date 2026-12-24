@@ -160,7 +160,7 @@ fn a_shape_with_an_alternative_inside_a_group_is_read_as_one_beside_it() -> Test
     Ok(())
 }
 
-fn named(family: &str, name: &str, parent: &str, properties: &str) -> String {
+pub(crate) fn named(family: &str, name: &str, parent: &str, properties: &str) -> String {
     let parent = if parent.is_empty() { String::new() } else { format!(" style:parent-style-name=\"{parent}\"") };
     let properties = if properties.is_empty() { String::new() } else { format!("<style:{properties}/>") };
     format!("<style:style style:name=\"{name}\" style:family=\"{family}\"{parent}>{properties}</style:style>")

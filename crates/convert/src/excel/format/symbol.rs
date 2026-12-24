@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::iter::Peekable;
 use std::str::Chars;
 
+use super::language::DateWords;
 use crate::fault::ConvertFault;
 
 const GENERAL_REST: &str = "eneral";
@@ -93,6 +94,7 @@ pub(super) enum Symbol {
     Meridiem(Halves),
     Elapsed { letter: char, count: usize },
     Condition(Condition),
+    Language(&'static DateWords),
     Break,
 }
 
@@ -196,8 +198,11 @@ fn bracketed(content: &str) -> Result<Option<Symbol>, ConvertFault> {
         return Ok(Some(Symbol::Elapsed { letter: first, count: lowered.len() }));
     }
     if let Some(currency) = content.strip_prefix('$') {
-        let shown = currency.split('-').next().unwrap_or_default();
-        return Ok((!shown.is_empty()).then(|| Symbol::Literal(shown.to_owned())));
+        let (shown, language) = currency.split_once('-').unwrap_or((currency, ""));
+        if shown.is_empty() {
+            return Ok(DateWords::named(language).map(Symbol::Language));
+        }
+        return Ok(Some(Symbol::Literal(shown.to_owned())));
     }
     let comparison = COMPARISONS.iter().find(|comparison| content.starts_with(comparison.written));
     comparison.map(|comparison| condition(content, comparison).map(Symbol::Condition)).transpose()

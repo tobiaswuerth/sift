@@ -10,7 +10,7 @@ use crate::pdf_reading::LETTER_PAGE;
 const HALF_A_MEBIBYTE: usize = 512 << 10;
 const LABELS: &str = "BT /F1 12 Tf 72 720 Td (Name of the ship) Tj 0 -100 Td (Berth) Tj ET";
 
-fn parts(annotations: &[&str], content: &str) -> Vec<Vec<u8>> {
+pub(crate) fn parts(annotations: &[&str], content: &str) -> Vec<Vec<u8>> {
     let numbers = (7_usize..).take(annotations.len()).map(|number| format!("{number} 0 R")).collect::<Vec<_>>();
     let fields = numbers.join(" ");
     let mut objects = vec![
@@ -29,11 +29,11 @@ fn parts(annotations: &[&str], content: &str) -> Vec<Vec<u8>> {
     objects
 }
 
-fn form(annotations: &[&str], content: &str) -> Vec<u8> {
+pub(crate) fn form(annotations: &[&str], content: &str) -> Vec<u8> {
     assembled(&parts(annotations, content), "")
 }
 
-fn field(kind: &str, place: &str, rest: &str) -> String {
+pub(crate) fn field(kind: &str, place: &str, rest: &str) -> String {
     format!("/Subtype /Widget /FT /{kind} /T (field at {place}) /Rect [{place}] {rest}")
 }
 

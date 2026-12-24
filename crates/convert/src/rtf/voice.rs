@@ -4,6 +4,7 @@ use std::mem;
 use super::draft::{RtfAside, RtfDraft, RtfEnding, RtfShape};
 use super::words::RtfDestination;
 use crate::fault::ConvertFault;
+use crate::raised::RunHeight;
 use crate::symbols::of_field;
 
 const LETTER_BULLET: &str = "o";
@@ -18,6 +19,7 @@ pub(super) struct RtfGroup {
     pub(super) destination: RtfDestination,
     pub(super) hidden: bool,
     pub(super) quiet: bool,
+    pub(super) height: RunHeight,
     pub(super) font: Option<i32>,
     pub(super) skips: usize,
     pub(super) style: Option<i32>,
@@ -140,7 +142,7 @@ impl RtfVoice {
             RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Picture | RtfDestination::Property => {}
             RtfDestination::Note => {
                 self.begin(text);
-                self.note.push_str(text);
+                self.note.push_str(&group.height.written(&self.note, text));
             }
             RtfDestination::Markup => self.web.iter_mut().for_each(|web| web.push_str(text)),
             RtfDestination::Shown => self.show(group, text),
@@ -160,7 +162,7 @@ impl RtfVoice {
             Some(_) => {}
             None => {
                 self.begin(text);
-                self.draft.write(text);
+                self.draft.write(&group.height.written(&self.draft.text, text));
             }
         }
     }
