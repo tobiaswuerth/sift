@@ -15,7 +15,7 @@ use sift_store::records::{PageKey, PageOutcome, PageRecord, PageSpan, PagedDocum
 use sift_store::totals::{PageSum, PageTotals};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::{Memory, bytes_read, largest_write};
-use sift_testkit::pages::{PageRows, page_layer, page_read, page_writer, put_pages};
+use sift_testkit::pages::{PageRows, page_layer, page_read, page_writer, put_pages, unopened};
 use sift_testkit::seeded::Seeded;
 
 use crate::layering::{Tested, content};
@@ -69,7 +69,7 @@ impl Shelf {
         })?;
         for number in 0..CONTENTS {
             for record in pages.records(self.io(), &content(number))? {
-                let packed = pages.text(self.io(), &record.key)?.unwrap_or_default();
+                let packed = pages.text(self.io(), &record.key, unopened)?.unwrap_or_default();
                 rows.keep(record, &packed);
             }
         }
@@ -103,6 +103,7 @@ fn random_document(seeded: &mut Seeded) -> PagedDocument {
         read: seeded.below(9),
         cut: seeded.below(9),
         refused: seeded.below(9),
+        placed: seeded.below(9),
     }
 }
 
@@ -110,8 +111,9 @@ pub(crate) const fn drawn_totals(seeded: &mut Seeded) -> PageTotals {
     let textless = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let unread = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let waiting = PageSum { documents: seeded.draw(), pages: seeded.draw() };
+    let to_place = PageSum { documents: seeded.draw(), pages: seeded.draw() };
     let (read, cut, refused) = (seeded.draw(), seeded.draw(), seeded.draw());
-    PageTotals { textless, unread, waiting, read, cut, refused }
+    PageTotals { textless, unread, waiting, read, cut, refused, to_place }
 }
 
 fn small(number: u64) -> u32 {
@@ -189,8 +191,11 @@ fn what_nobody_wrote_is_not_found() -> Tested {
     let key = |page, part| PageKey { content: content(1), page, part };
     assert_eq!(pages.document(shelf.io(), &content(2))?, None);
     assert_eq!(pages.records(shelf.io(), &content(2))?, []);
-    assert_eq!(pages.text(shelf.io(), &key(4, 0))?, Some(b"four".to_vec()));
-    assert_eq!((pages.text(shelf.io(), &key(3, 0))?, pages.text(shelf.io(), &key(4, 1))?), (None, None));
+    assert_eq!(pages.text(shelf.io(), &key(4, 0), unopened)?, Some(b"four".to_vec()));
+    assert_eq!(
+        (pages.text(shelf.io(), &key(3, 0), unopened)?, pages.text(shelf.io(), &key(4, 1), unopened)?),
+        (None, None)
+    );
     let empty = shelf.open(&[shelf.put(2, &PageRows::default())?])?;
     assert_eq!((empty.rows(), empty.document(shelf.io(), &content(1))?), (vec![0], None));
     assert_eq!(empty.records(shelf.io(), &content(1))?, []);
@@ -296,7 +301,7 @@ fn one_page_is_found_without_reading_the_others() -> Tested {
     (1..=5_000).for_each(|page| rows.keep(page_read(content(1), page, PageEnd::Whole), &[7; 1_000]));
     let pages = shelf.open(&[shelf.put(1, &rows)?])?;
     let before = bytes_read(&shelf.files.faults);
-    pages.text(shelf.io(), &PageKey { content: content(1), page: 2_500, part: 0 })?;
+    pages.text(shelf.io(), &PageKey { content: content(1), page: 2_500, part: 0 }, unopened)?;
     let read = bytes_read(&shelf.files.faults) - before;
     assert!(read < 32 << 10, "one row, one text and the sieve: {read} bytes");
     assert!(largest_write(&shelf.files.faults) <= 64 << 10, "a layer is written in pieces");

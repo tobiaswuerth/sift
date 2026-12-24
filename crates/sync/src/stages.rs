@@ -14,16 +14,18 @@ use sift_store::failure::Failure;
 use crate::addresses::Owner;
 use crate::attempts::LongRead;
 use crate::convert::{Format, drafted, format, native_content};
-use crate::converting::{Lodging, TAKEN, convert, escaped, lodging, read_text, refuse};
+use crate::converting::{Lodging, TAKEN, convert, lodging, read_text, refuse};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
 use crate::gaps::{Cause, Gap};
+use crate::noting::Noting;
 use crate::records::record;
-use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip};
+use crate::run::{Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::{Extract, Listed};
 use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
+use crate::within::{RECORD, escaped};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
 pub(crate) const MOST_FILE: u64 = 64 << 20;
@@ -159,7 +161,8 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
                 continue;
             }
         };
-        let held = known.filter(|entry| entry.state.stamp() == Some(stamp) && !run.rederiving);
+        let held = known
+            .filter(|entry| entry.state.stamp() == Some(stamp) && !run.rederiving && !run.to_place.file(&entry.path));
         if let Some(entry) = held.filter(|entry| fresh(run, &target, entry)) {
             pass_over(run, sort_of(&target), entry);
         } else {
@@ -329,7 +332,7 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
     }
     let fresh = run.claim(&content, None);
     if fresh {
-        run.notes.note(content, &record.fields, Vec::new(), None);
+        run.notes.note(content, Noting { fields: &record.fields, to_read: Vec::new(), placed: 0, kind: None });
     }
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })

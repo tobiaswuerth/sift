@@ -78,7 +78,10 @@ pub(crate) fn forsaken(collection: &Collection, lost: &Failure) -> bool {
 fn attempted(errand: &Errand<'_>) -> Finish {
     let (source, collected) = (Arc::clone(&errand.source), Arc::clone(errand.collection));
     let earlier = locked(&errand.gained).changes;
-    let run = Arc::new(Run::new(source, collected, errand.plan.clone(), threads(errand.pool), earlier));
+    let run = match Run::new(source, collected, errand.plan.clone(), threads(errand.pool), earlier) {
+        Ok(run) => Arc::new(run),
+        Err(failure) => return Finish { lost: Some(failure.clone()), ended: Err(failure) },
+    };
     let ended = carried_out(errand, &run);
     let mut gained = locked(&errand.gained);
     gained.changes = changed(&run);

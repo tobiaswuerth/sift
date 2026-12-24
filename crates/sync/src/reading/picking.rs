@@ -7,24 +7,15 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
-use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::pages::shortest;
 use sift_store::records::{PageOutcome, ReadBy};
 
-use crate::converting::unescaped;
-use crate::run::{file_of, of_record};
+use crate::placing::{PageHolder, holders};
 
 const PICKED_AT_ONCE: usize = 1 << 10;
-const MOST_HOLDERS: usize = 4;
 const MOST_WINDOW: usize = 8;
-
-pub(super) struct PageHolder {
-    pub(super) path: String,
-    pub(super) within: String,
-    pub(super) stamp: Stamp,
-}
 
 pub(super) struct PageFile {
     pub(super) content: ContentHash,
@@ -118,17 +109,4 @@ impl Picker<'_> {
         });
         again.collect()
     }
-}
-
-fn holders(snapshot: &Snapshot, io: Io<'_>, content: &ContentHash) -> Result<Vec<PageHolder>, Failure> {
-    let mut holders = Vec::new();
-    for address in snapshot.catalog().holders(io, content, MOST_HOLDERS)? {
-        let Some(entry) = snapshot.catalog().get(io, &address)? else { continue };
-        let path = file_of(&entry).to_owned();
-        let file = if of_record(&entry) { snapshot.catalog().get(io, &path)? } else { Some(entry) };
-        let within = address.get(path.len().saturating_add(1)..).map_or_else(String::new, unescaped);
-        let stamp = file.and_then(|file| file.state.stamp());
-        holders.extend(stamp.map(|stamp| PageHolder { path, within, stamp }));
-    }
-    Ok(holders)
 }

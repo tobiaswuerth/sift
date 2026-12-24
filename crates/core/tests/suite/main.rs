@@ -9,6 +9,7 @@ mod counts;
 mod front_matter_limits;
 mod hash;
 mod held;
+mod looping;
 mod help;
 mod hostile;
 mod markdown;

@@ -7,9 +7,7 @@ use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::page::PageEnd;
 use sift_core::time::Moment;
-use sift_core::wire::Writer;
 use sift_index::collection::Collection;
-use sift_index::frames::squeezed;
 use sift_proto::reading::PageText;
 use sift_store::failure::Failure;
 use sift_store::pages::{PictureText, pictured};
@@ -35,11 +33,7 @@ pub(super) struct Keeping<'a> {
 }
 
 pub(super) fn packed(seen: &PageText) -> Result<PictureText, Failure> {
-    let bytes = seen.text.as_bytes();
-    let mut writer = Writer::default();
-    writer.number(wide(bytes.len()));
-    writer.raw(&squeezed(bytes)?);
-    Ok(PictureText { end: seen.end, packed: writer.finish() })
+    Ok(PictureText { end: seen.end, packed: crate::placing::packed(&seen.text)? })
 }
 
 impl<'a> Keeping<'a> {

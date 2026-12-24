@@ -12,9 +12,12 @@ pub(crate) struct Tract {
     pub(crate) text: String,
 }
 
-fn key(text: &str) -> String {
-    let plain = text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-    plain.trim_start_matches(|letter: char| letter.is_ascii_digit() || matches!(letter, '.' | ' ')).to_owned()
+pub(crate) fn plain(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+pub(crate) fn key(text: &str) -> String {
+    plain(text).trim_start_matches(|letter: char| letter.is_ascii_digit() || matches!(letter, '.' | ' ')).to_owned()
 }
 
 pub(crate) fn sectioned(text: &str, titles: &[Titled]) -> Vec<Tract> {

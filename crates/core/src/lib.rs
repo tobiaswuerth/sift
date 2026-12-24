@@ -11,6 +11,7 @@ pub mod secret;
 pub mod held;
 pub mod help;
 pub mod text;
+pub mod looping;
 pub mod markup;
 pub mod formats;
 pub mod passages;

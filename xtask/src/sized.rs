@@ -118,13 +118,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/pages.rs Pages",
         kind: "layers",
-        hash: "e593a970d73ac0750c93291f9622eded",
+        hash: "058063eb3730baea12f05008c91fbc82",
         reason: "one layer per page file named in the manifest, folded to at most MOST_LAYERS by due() in stack.rs: input size",
     },
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "waiting",
-        hash: "40a18bd33aaddb39afc35fab8ec2d3a7",
+        hash: "9f0e3e34bbbd3b281df8d987953d5338",
         reason: "one span for each run of pages of one document that wait for one cause, at most the 20,000 pages the convert worker takes of a file: input size",
     },
     Allowed {
@@ -214,19 +214,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "25a7ca93fe501ee6827a49ba538a4edd",
+        hash: "61cfabea8a8a23f404f972f1897bdaab",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "25a7ca93fe501ee6827a49ba538a4edd",
+        hash: "61cfabea8a8a23f404f972f1897bdaab",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "25a7ca93fe501ee6827a49ba538a4edd",
+        hash: "61cfabea8a8a23f404f972f1897bdaab",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {
@@ -238,7 +238,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/noting.rs PageNotes",
         kind: "held",
-        hash: "087cd4baa5d6d51695b9f0c5a48eb4e4",
+        hash: "37fbe312fb8cc0123130b8839e88fe11",
         reason: "one row for each document with pages converted since the last publish, which takes those its catalog names: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/placing.rs ToPlace",
+        kind: "contents",
+        hash: "f4ea4dac1219253b8490831289c5475a",
+        reason: "one hash of 32 bytes for each document whose text lacks what a model read of its pages, gathered when a sync starts from the documents with pages in the store: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/placing.rs ToPlace",
+        kind: "files",
+        hash: "f4ea4dac1219253b8490831289c5475a",
+        reason: "the path of each file that holds one of these documents, at most four for a document as MOST_HOLDERS in the same module says: input size",
     },
 ];

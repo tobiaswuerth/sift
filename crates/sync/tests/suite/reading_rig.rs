@@ -20,6 +20,7 @@ use sift_testkit::converter::{ConverterFake, nest};
 use sift_testkit::drawer::{DrawerFake, drawers};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
+use sift_testkit::pages::unopened;
 use sift_testkit::reader::{PageLot, ReaderFake, ReaderLine, page_name, whole};
 
 use crate::nested::{Tested, outer};
@@ -97,7 +98,7 @@ impl ReadingRig {
         let content = entry.state.content().ok_or("the document holds no content")?;
         let mut texts = Vec::new();
         for record in snapshot.pages().records(io, content)? {
-            let packed = snapshot.pages().text(io, &record.key)?.ok_or("a record of a page has a text")?;
+            let packed = snapshot.pages().text(io, &record.key, unopened)?.ok_or("a record of a page has a text")?;
             texts.push(shown(&record, &packed)?);
         }
         Ok(texts)

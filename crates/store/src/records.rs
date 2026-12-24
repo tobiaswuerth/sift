@@ -13,6 +13,7 @@ use crate::totals::{PageSum, PageTotals};
 
 const OUTCOME_READ: u8 = 0;
 const OUTCOME_REFUSED: u8 = 1;
+const PLACED_AT_FIRST: u64 = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageSpan {
@@ -32,6 +33,7 @@ pub struct PagedDocument {
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
+    pub placed: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -112,7 +114,15 @@ impl PagedDocument {
             read: self.read,
             cut: self.cut,
             refused: self.refused,
+            to_place: PageSum::of(self.to_place()),
         }
+    }
+
+    #[must_use]
+    pub fn to_place(&self) -> u64 {
+        let read = self.read.saturating_add(self.cut);
+        let enough = read >= PLACED_AT_FIRST.max(self.placed.saturating_mul(2));
+        if enough || self.waiting.is_empty() { read.saturating_sub(self.placed) } else { 0 }
     }
 }
 
@@ -166,7 +176,7 @@ impl Rowed for PagedDocument {
     }
 
     fn write_rest(&self, writer: &mut Writer) {
-        for count in [self.pages, self.without, self.unread, self.read, self.cut, self.refused] {
+        for count in [self.pages, self.without, self.unread, self.read, self.cut, self.refused, self.placed] {
             writer.number(count);
         }
         writer.text(&self.cause);
@@ -180,7 +190,8 @@ impl Rowed for PagedDocument {
 
     fn read_rest(key: ContentHash, reader: &mut Reader<'_>) -> Result<Self, Damaged> {
         let (pages, without, unread) = (reader.number()?, reader.number()?, reader.number()?);
-        let (read, cut, refused) = (reader.number()?, reader.number()?, reader.number()?);
+        let (read, cut) = (reader.number()?, reader.number()?);
+        let (refused, placed) = (reader.number()?, reader.number()?);
         let cause = reader.text()?.to_owned();
         let mut waiting: Vec<PageSpan> = Vec::new();
         for _ in 0..reader.number()? {
@@ -192,7 +203,7 @@ impl Rowed for PagedDocument {
             }
             waiting.push(span);
         }
-        Ok(Self { content: key, pages, without, unread, cause, waiting, read, cut, refused })
+        Ok(Self { content: key, pages, without, unread, cause, waiting, read, cut, refused, placed })
     }
 }
 

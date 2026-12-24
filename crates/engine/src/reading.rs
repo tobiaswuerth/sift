@@ -9,9 +9,11 @@ use sift_index::collection::Collection;
 use sift_sync::folder::Folder;
 use sift_sync::{Drawers, PagesErrand, PagesHeard, PagesReport, ReadingPlan};
 
+use crate::fault::Fault;
 use crate::jobs::Jobs;
 use crate::lending::{Borrowed, Borrower, Lender, Lending};
 use crate::model::ModelSlot;
+use crate::orders::Orders;
 use crate::setup::{Local, Setup};
 use crate::starter::Starter;
 use crate::turns::{PagesTurn, TurnBook};
@@ -20,13 +22,14 @@ const TURN_SPAN: Duration = Duration::from_mins(5);
 const QUIET_LOOK: Duration = Duration::from_secs(1);
 const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
 const NO_READER_SET: &str = "no reading model is set any more: the pages wait";
+const UNPLACED: &str = "what was read is not found yet, and the next `sift sync` puts it in place";
 const NO_LONGER_THERE: &str = "the collection was removed: its pages are read no further";
 
 pub(crate) struct Readings {
     book: Mutex<TurnBook>,
     changed: Condvar,
     jobs: Arc<Jobs>,
-    live: Arc<Mutex<Arc<Setup>>>,
+    orders: Arc<Orders>,
     clock: Arc<dyn Clock>,
     starter: Starter,
 }
@@ -39,8 +42,24 @@ struct PagesAt {
     slot: Arc<ModelSlot<dyn PageReader>>,
 }
 
+impl PagesAt {
+    fn place(&self, jobs: &Arc<Jobs>, orders: &Orders) -> Result<bool, Fault> {
+        let Self { name, local, .. } = self;
+        let totals = || local.collection.snapshot().manifest().totals;
+        let (before, setup) = (totals(), Arc::clone(&locked(&orders.live)));
+        let held = matches!(setup.local.get(name), Some(Ok(held)) if Arc::ptr_eq(held, local));
+        if before.to_place.pages == 0 || !held || jobs.stopped() {
+            return Ok(false);
+        }
+        jobs.start(orders.order(&setup, name, &local.collection))?;
+        keep_quiet(jobs);
+        Ok(totals().waiting.pages > before.waiting.pages)
+    }
+}
+
 struct PagesBorrower {
     readings: Arc<Readings>,
+    local: Arc<Local>,
     began: Moment,
     paused: Arc<AtomicBool>,
 }
@@ -48,7 +67,8 @@ struct PagesBorrower {
 impl Borrower for PagesBorrower {
     fn overtaken(&self) -> bool {
         let Readings { jobs, book, clock, .. } = self.readings.as_ref();
-        let turn_over = || clock.now().since(self.began) >= TURN_SPAN && locked(book).one_due();
+        let wanted = || locked(book).one_due() || self.local.collection.snapshot().manifest().totals.to_place.pages > 0;
+        let turn_over = || clock.now().since(self.began) >= TURN_SPAN && wanted();
         let paused = jobs.stopped() || !jobs.quiet(Duration::ZERO) || turn_over();
         self.paused.fetch_or(paused, Ordering::SeqCst);
         paused
@@ -56,8 +76,8 @@ impl Borrower for PagesBorrower {
 }
 
 impl Readings {
-    pub(crate) fn new(jobs: Arc<Jobs>, live: Arc<Mutex<Arc<Setup>>>, clock: Arc<dyn Clock>, starter: Starter) -> Self {
-        Self { book: Mutex::default(), changed: Condvar::new(), jobs, live, clock, starter }
+    pub(crate) fn new(jobs: Arc<Jobs>, orders: Arc<Orders>, clock: Arc<dyn Clock>, starter: Starter) -> Self {
+        Self { book: Mutex::default(), changed: Condvar::new(), jobs, orders, clock, starter }
     }
 
     pub(crate) fn begin(self: &Arc<Self>, names: impl Iterator<Item = String>) {
@@ -101,7 +121,7 @@ impl Readings {
     }
 
     fn go_on(self: &Arc<Self>) -> bool {
-        while !self.jobs.quiet(QUIET_LOOK) && !self.jobs.stopped() {}
+        keep_quiet(&self.jobs);
         let stopped = self.jobs.stopped();
         let next = self.update(|book| {
             if stopped {
@@ -110,13 +130,25 @@ impl Readings {
             book.next()
         });
         let Some(name) = next else { return false };
-        let turn = self.pages_at(&name).map_or_else(|over| over, |pages| self.read(&pages));
+        let turn = self.pages_at(&name).map_or_else(|over| over, |pages| self.read_on(&pages));
         self.update(|book| book.settle(&name, turn));
         true
     }
 
+    fn read_on(self: &Arc<Self>, pages: &PagesAt) -> PagesTurn {
+        let read = self.read(pages);
+        if read == PagesTurn::Due && !self.jobs.quiet(Duration::ZERO) {
+            return read;
+        }
+        match pages.place(&self.jobs, &self.orders) {
+            Ok(true) => PagesTurn::Due,
+            Ok(false) => read,
+            Err(fault) => ended(&format!("{UNPLACED}: {fault}")),
+        }
+    }
+
     fn pages_at(&self, name: &str) -> Result<PagesAt, PagesTurn> {
-        let setup = Arc::clone(&locked(&self.live));
+        let setup = Arc::clone(&locked(&self.orders.live));
         let slot = match lending(&setup, name) {
             Lending::Slot(slot) => slot,
             Lending::Gone(why) => return Err(ended(why)),
@@ -128,11 +160,15 @@ impl Readings {
 
     fn read(self: &Arc<Self>, pages: &PagesAt) -> PagesTurn {
         let collection: &Collection = &pages.local.collection;
-        let (live, name) = (Arc::clone(&self.live), pages.name.clone());
+        let (live, name) = (Arc::clone(&self.orders.live), pages.name.clone());
         let lender: Lender<dyn PageReader> = Arc::new(move || lending(&locked(&live), &name));
         let paused = Arc::new(AtomicBool::new(false));
-        let borrower =
-            PagesBorrower { readings: Arc::clone(self), began: self.clock.now(), paused: Arc::clone(&paused) };
+        let borrower = PagesBorrower {
+            readings: Arc::clone(self),
+            local: Arc::clone(&pages.local),
+            began: self.clock.now(),
+            paused: Arc::clone(&paused),
+        };
         let loan = Borrowed::from(Arc::clone(&lender), Box::new(borrower));
         let plan = ReadingPlan { reader: Arc::new(loan), drawers: pages.drawers.clone() };
         let hear = |heard: PagesHeard| self.update(|book| book.settle(&pages.name, PagesTurn::Underway(heard)));
@@ -145,6 +181,10 @@ impl Readings {
             Err(failure) => ended(&failure.to_string()),
         }
     }
+}
+
+fn keep_quiet(jobs: &Jobs) {
+    while !jobs.quiet(QUIET_LOOK) && !jobs.stopped() {}
 }
 
 fn lending(setup: &Setup, name: &str) -> Lending<dyn PageReader> {

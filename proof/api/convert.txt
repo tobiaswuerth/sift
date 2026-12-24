@@ -7,6 +7,7 @@ crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Allotment , Converter , ConverterKind , PageDrawer , TurnEnd }
 crate use crate :: tour :: Tour
 crate use crate :: unfolding :: { MOST_LEFT_OUT , Unfolding , finish }
+crate use crate :: weaving :: { PageRead , woven }
 crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
 crate use crate :: { kind :: kind , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser::Chooser struct
@@ -66,6 +67,11 @@ crate::unfolding::Unfolding::pauses fn pauses (& mut self) -> bool
 crate::unfolding::Unfolding::stopped fn stopped (& self , fault : ConvertFault) -> ConvertFault
 crate::unfolding::Unfolding::terms const fn terms (& self) -> & ReadTerms
 crate::unfolding::finish fn finish (unfolding : & mut Unfolding , readouts : Vec < Readout >) -> Result < () , ConvertFault >
+crate::weaving::PageRead struct
+crate::weaving::PageRead.cause field ReadingCause
+crate::weaving::PageRead.end field PageEnd
+crate::weaving::PageRead.text field String
+crate::weaving::woven fn woven (file : Vec < Piece > , read : & BTreeMap < u32 , PageRead >) -> Vec < Piece >
 crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct
 crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >

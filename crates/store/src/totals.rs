@@ -14,6 +14,7 @@ pub struct PageTotals {
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
+    pub to_place: PageSum,
 }
 
 impl PageSum {
@@ -47,6 +48,7 @@ impl PageTotals {
             read: self.read.saturating_add(other.read.saturating_mul(times)),
             cut: self.cut.saturating_add(other.cut.saturating_mul(times)),
             refused: self.refused.saturating_add(other.refused.saturating_mul(times)),
+            to_place: self.to_place.plus(other.to_place, times),
         }
     }
 
@@ -59,13 +61,14 @@ impl PageTotals {
             read: self.read.saturating_sub(other.read.saturating_mul(times)),
             cut: self.cut.saturating_sub(other.cut.saturating_mul(times)),
             refused: self.refused.saturating_sub(other.refused.saturating_mul(times)),
+            to_place: self.to_place.minus(other.to_place, times),
         }
     }
 }
 
 pub(crate) fn write_totals(writer: &mut Writer, totals: &PageTotals) {
-    let PageTotals { textless, unread, waiting, read, cut, refused } = *totals;
-    for sum in [textless, unread, waiting] {
+    let PageTotals { textless, unread, waiting, read, cut, refused, to_place } = *totals;
+    for sum in [textless, unread, waiting, to_place] {
         writer.number(sum.documents);
         writer.number(sum.pages);
     }
@@ -79,7 +82,8 @@ fn read_sum(reader: &mut Reader<'_>) -> Result<PageSum, Damaged> {
 }
 
 pub(crate) fn read_totals(reader: &mut Reader<'_>) -> Result<PageTotals, Damaged> {
-    let (textless, unread, waiting) = (read_sum(reader)?, read_sum(reader)?, read_sum(reader)?);
+    let (textless, unread) = (read_sum(reader)?, read_sum(reader)?);
+    let (waiting, to_place) = (read_sum(reader)?, read_sum(reader)?);
     let (read, cut, refused) = (reader.number()?, reader.number()?, reader.number()?);
-    Ok(PageTotals { textless, unread, waiting, read, cut, refused })
+    Ok(PageTotals { textless, unread, waiting, read, cut, refused, to_place })
 }

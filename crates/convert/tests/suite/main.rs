@@ -6,6 +6,7 @@ mod excel_formats;
 mod excel_shown;
 mod excel_workbook;
 mod excel_hostile;
+mod weaving;
 mod word;
 mod word_styles;
 mod word_text;

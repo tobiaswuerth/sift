@@ -14,8 +14,9 @@ use sift_store::failure::Failure;
 use sift_store::records::ReadBy;
 
 use super::bench::{BenchState, Closing, DrawTask, PageAt, PageBench, PageDrawn, PageSight, PageWindow};
-use super::picking::{PageFile, PageHolder, Picker};
+use super::picking::{PageFile, Picker};
 use crate::converting::rewritten;
+use crate::placing::PageHolder;
 use crate::plan::OpenDrawer;
 use crate::source::Source;
 use crate::stages::MOST_FILE;

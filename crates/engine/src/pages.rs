@@ -48,15 +48,15 @@ pub(crate) fn pages_found(snapshot: &Snapshot, naming: &Naming<'_>) -> PagesFoun
     found
 }
 
-pub(crate) fn pages_waiting(sum: PageSum, turn: Option<PagesTurn>, reader: ReaderChosen) -> PagesWaiting {
-    let PageSum { documents, pages } = sum;
+pub(crate) fn pages_waiting(totals: &PageTotals, turn: Option<PagesTurn>, reader: ReaderChosen) -> PagesWaiting {
+    let PageSum { documents, pages } = totals.waiting;
     let reading = match (reader, turn) {
         (ReaderChosen::None, _) if pages > 0 => PagesReading::Unset,
         (_, Some(PagesTurn::Underway(PagesHeard { at_work, tokens, .. }))) => {
             PagesReading::Underway { at_work, tokens }
         }
         (_, Some(PagesTurn::Due)) if pages > 0 => PagesReading::Next,
-        (_, Some(PagesTurn::Over(Some(why)))) if pages > 0 => PagesReading::Ended(why),
+        (_, Some(PagesTurn::Over(Some(why)))) if pages > 0 || totals.to_place.pages > 0 => PagesReading::Ended(why),
         _ => PagesReading::Idle,
     };
     PagesWaiting { documents, pages, reading }

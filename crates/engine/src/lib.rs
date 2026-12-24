@@ -27,6 +27,7 @@ mod vectorless;
 mod routes;
 mod slots;
 mod setup;
+mod orders;
 mod reading;
 mod waiting;
 mod handle;

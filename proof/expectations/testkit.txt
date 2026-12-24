@@ -195,6 +195,7 @@ eaf895df5c35c4c00a503237fb097a81 src/pages.rs::page_layer
 653414d442fabb798e4b62a596ca0925 src/pages.rs::page_read
 478a2043b32c9ac8a41bd1620f0924f3 src/pages.rs::page_writer
 5f082d10a7ab48e376ac2d34ccf0cd8c src/pages.rs::put_pages
+c8982a188639bfd38431d6f8ac4b1ec9 src/pages.rs::unopened
 cd64ba8b52e53abc4d5d17bc7ec5bb37 src/papers.rs::armoured
 5e6301e5627a08d372875b2028c199ba src/papers.rs::authority
 b7d7b351ba72bbb4396ca66ed756e999 src/papers.rs::based
