@@ -13,6 +13,7 @@ const FIXED_BITS: u32 = 16;
 pub(crate) enum Ink {
     Gray,
     GrayAlpha,
+    GrayBeside,
     Colour,
     ColourAlpha,
     Print,
@@ -23,7 +24,7 @@ impl Ink {
     pub(crate) const fn samples(self) -> usize {
         match self {
             Self::Gray => 1,
-            Self::GrayAlpha => 2,
+            Self::GrayAlpha | Self::GrayBeside => 2,
             Self::Colour | Self::Video => COLOURS,
             Self::ColourAlpha | Self::Print => 4,
         }
@@ -33,6 +34,7 @@ impl Ink {
         match self {
             Self::Gray => mix_each(row, colours, |[shade]| [*shade; 3]),
             Self::GrayAlpha => mix_each(row, colours, |[shade, alpha]| [on_white(*shade, *alpha); 3]),
+            Self::GrayBeside => mix_each(row, colours, |[shade, _]| [*shade; 3]),
             Self::Colour => mix_each(row, colours, |pixel| *pixel),
             Self::ColourAlpha => mix_each(row, colours, |[red, green, blue, alpha]| {
                 [red, green, blue].map(|shade| on_white(*shade, *alpha))

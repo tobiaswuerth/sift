@@ -6,5 +6,7 @@ mod named;
 mod zone;
 mod items;
 pub(crate) mod eml;
+mod signed;
+mod message_pages;
 pub(crate) mod packed;
 pub(crate) mod msg;

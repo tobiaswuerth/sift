@@ -26,6 +26,8 @@ const UNPACKED: u64 = 1;
 const JPEG: u64 = 7;
 const SEPARATE: u64 = 2;
 const PALETTE: u64 = 3;
+const FROM_THE_RIGHT: u64 = 2;
+const ALPHAS: [u64; 2] = [1, 2];
 const WHOLE_NUMBERS: [u64; 2] = [1, 4];
 const BYTE_BITS: u32 = 8;
 const MARK_BYTES: usize = 2;
@@ -35,16 +37,17 @@ const LARGER_JPEG: &str = "its JPEG is larger than the part of the picture it fi
 struct KnownInk {
     light: u64,
     ink: Ink,
+    without_alpha: Ink,
 }
 
 const INKS: [KnownInk; 7] = [
-    KnownInk { light: 0, ink: Ink::Gray },
-    KnownInk { light: 1, ink: Ink::Gray },
-    KnownInk { light: 1, ink: Ink::GrayAlpha },
-    KnownInk { light: 2, ink: Ink::Colour },
-    KnownInk { light: 2, ink: Ink::ColourAlpha },
-    KnownInk { light: 5, ink: Ink::Print },
-    KnownInk { light: 6, ink: Ink::Video },
+    KnownInk { light: 0, ink: Ink::Gray, without_alpha: Ink::Gray },
+    KnownInk { light: 1, ink: Ink::Gray, without_alpha: Ink::Gray },
+    KnownInk { light: 1, ink: Ink::GrayAlpha, without_alpha: Ink::GrayBeside },
+    KnownInk { light: 2, ink: Ink::Colour, without_alpha: Ink::Colour },
+    KnownInk { light: 2, ink: Ink::ColourAlpha, without_alpha: Ink::Colour },
+    KnownInk { light: 5, ink: Ink::Print, without_alpha: Ink::Print },
+    KnownInk { light: 6, ink: Ink::Video, without_alpha: Ink::Video },
 ];
 
 type TiffDecoder<'a> = Decoder<Cursor<&'a [u8]>>;
@@ -136,6 +139,9 @@ impl TiffPage {
             6 => return Err(unsupported("a JPEG stored in the old way")),
             other => return Err(unsupported(format!("a picture packed by method {other}"))),
         }
+        if packing != JPEG && told(decoder, Tag::FillOrder, 1)? == FROM_THE_RIGHT {
+            return Err(unsupported("bits that run from right to left"));
+        }
         let ink = ink(decoder)?;
         let bits = told(decoder, Tag::BitsPerSample, 1)?;
         if !(matches!(bits, 8 | 16) || ink == Ink::Gray && matches!(bits, 1 | 2 | 4)) {
@@ -189,8 +195,9 @@ impl TiffPage {
             if frame.size.width > width || frame.size.height > height {
                 return Err(undecoded(LARGER_JPEG));
             }
-            let whole = self.size.pixels().saturating_mul(3);
-            check_memory(frame.size.pixels().saturating_mul(frame.bytes_of_a_pixel()).saturating_add(whole))?;
+            let whole = self.size.pixels().saturating_mul(wide(self.ink.samples()));
+            let unpacked = frame.bytes_of_a_pixel(u64::from(frame.parts));
+            check_memory(frame.size.pixels().saturating_mul(unpacked).saturating_add(whole))?;
             passed = passed.saturating_add(frame.pixels_passed());
             check_passes(passed)?;
             check_header(&jpeg, frame.size)?;
@@ -241,12 +248,12 @@ fn ink(decoder: &mut TiffDecoder<'_>) -> Result<Ink, ConvertFault> {
     }
     let light = told(decoder, Tag::PhotometricInterpretation, 0)?;
     let mut known = INKS.iter().filter(|known| known.light == light).peekable();
-    match (light, known.peek()) {
-        (PALETTE, _) => Err(unsupported("a palette")),
-        (_, None) => Err(unsupported(format!("colours of kind {light}"))),
-        (_, Some(_)) => known
-            .find(|known| known.ink.samples() == far(samples))
-            .map(|known| known.ink)
-            .ok_or_else(|| unsupported(format!("{samples} samples a pixel"))),
-    }
+    let known = match (light, known.peek()) {
+        (PALETTE, _) => return Err(unsupported("a palette")),
+        (_, None) => return Err(unsupported(format!("colours of kind {light}"))),
+        (_, Some(_)) => known.find(|known| known.ink.samples() == far(samples)),
+    };
+    let known = known.ok_or_else(|| unsupported(format!("{samples} samples a pixel")))?;
+    let unknown = listed(decoder, Tag::ExtraSamples)?.first().is_some_and(|kind| !ALPHAS.contains(kind));
+    Ok(if unknown { known.without_alpha } else { known.ink })
 }

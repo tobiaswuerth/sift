@@ -9,16 +9,30 @@ pub(super) enum Bit<'a> {
     Closed(&'a str),
 }
 
+const MOST_ASTRAY: usize = 8;
+
 pub(super) struct Markup<'a> {
     rest: &'a str,
+    astray: usize,
 }
 
 impl<'a> Markup<'a> {
     pub(super) const fn new(text: &'a str) -> Self {
-        Self { rest: text }
+        Self { rest: text, astray: 0 }
     }
 
     pub(super) fn skip_past(&mut self, name: &str) {
+        let at = self.closing_of(name).unwrap_or(self.rest.len());
+        self.rest = self.rest.get(at..).unwrap_or_default();
+    }
+
+    pub(super) fn upto(&mut self, name: &str) -> Option<&'a str> {
+        let (said, rest) = self.rest.split_at_checked(self.closing_of(name)?)?;
+        self.rest = rest;
+        Some(said)
+    }
+
+    fn closing_of(&self, name: &str) -> Option<usize> {
         let mut from = 0_usize;
         while let Some(found) = self.rest.get(from..).and_then(|tail| tail.find("</")) {
             let at = from.saturating_add(found);
@@ -26,12 +40,11 @@ impl<'a> Markup<'a> {
             let named = after.get(..name.len()).is_some_and(|start| start.eq_ignore_ascii_case(name));
             let ended = after.get(name.len()..).and_then(|rest| rest.chars().next());
             if named && ended.is_none_or(|letter| letter == '>' || letter == '/' || letter.is_whitespace()) {
-                self.rest = self.rest.get(at..).unwrap_or_default();
-                return;
+                return Some(at);
             }
             from = at.saturating_add(2);
         }
-        self.rest = "";
+        None
     }
 
     fn skip_to(&mut self, end: &str) {
@@ -47,7 +60,9 @@ impl<'a> Markup<'a> {
 
     fn tagged(&mut self) -> Bit<'a> {
         let inside = self.rest.get(1..).unwrap_or_default();
-        let end = closing(inside).unwrap_or(inside.len());
+        let quoted = if self.astray < MOST_ASTRAY { closing(inside) } else { None };
+        self.astray = self.astray.saturating_add(usize::from(quoted.is_none()));
+        let end = quoted.or_else(|| inside.find('>')).unwrap_or(inside.len());
         let body = inside.get(..end).unwrap_or_default();
         self.rest = inside.get(end.saturating_add(1)..).unwrap_or_default();
         let closed = body.strip_prefix('/');
@@ -92,19 +107,29 @@ fn begins_tag(text: &str) -> bool {
 }
 
 fn closing(inside: &str) -> Option<usize> {
-    let mut quote = None;
+    let (mut quote, mut begins) = (None, false);
     for (at, letter) in inside.char_indices() {
-        match (quote, letter) {
-            (None, '>') => return Some(at),
-            (None, '"' | '\'') => quote = Some(letter),
-            (Some(open), _) if open == letter => quote = None,
-            _ => {}
+        if let Some(open) = quote {
+            quote = (letter != open).then_some(open);
+            continue;
+        }
+        match letter {
+            '>' => return Some(at),
+            '"' | '\'' if begins => (quote, begins) = (Some(letter), false),
+            '=' => begins = !begins,
+            _ => begins = begins && letter.is_whitespace(),
         }
     }
     None
 }
 
 impl<'a> Began<'a> {
+    pub(super) fn closes_itself(&self) -> bool {
+        let Some(before) = self.attributes.trim_end().strip_suffix('/') else { return false };
+        let last = before.rsplit(char::is_whitespace).find(|word| !word.is_empty()).unwrap_or_default();
+        !last.contains('=') || last.ends_with(['"', '\''])
+    }
+
     pub(super) fn attribute(&self, wanted: &str) -> Option<&'a str> {
         let mut rest = self.attributes.trim_start();
         while !rest.is_empty() {

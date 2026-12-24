@@ -189,6 +189,13 @@ pub(crate) fn inline(text: &str) -> String {
     line
 }
 
+pub(crate) fn shown_span(value: Option<&str>) -> usize {
+    let told = value.unwrap_or_default().trim();
+    let told = told.strip_prefix('+').unwrap_or(told);
+    let digits = told.get(..told.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(told.len())).unwrap_or(told);
+    if digits.is_empty() { 1 } else { digits.parse::<usize>().map_or(MOST_SPAN, |span| span.clamp(1, MOST_SPAN)) }
+}
+
 pub(crate) fn span(value: Option<&str>) -> Result<usize, ConvertFault> {
     let Some(text) = value else { return Ok(1) };
     let unreadable = |reason: &dyn Display| {

@@ -12,11 +12,12 @@ use super::inline::repeated;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
+use crate::grid::bundle::{Bundle, Tabled};
 use crate::grid::hidden::Hidden;
 use crate::grid::merges::{Area, LaidMerges};
 use crate::grid::naming::sheet_name;
 use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
+use crate::grid::shown::{Datum, Shown};
 use crate::office::illustrations::Illustrations;
 use crate::office::xml::{Events, Namespace, Tag};
 

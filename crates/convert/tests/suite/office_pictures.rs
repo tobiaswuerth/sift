@@ -130,11 +130,11 @@ fn office_files_nest_and_are_read_anew_when_the_reader_of_pictures_changes() {
     let told = |name: &str| sift_convert::kind(name).map(|kind| (kind.name, kind.version, kind.nests));
     let picture = sift_convert::kind("a.png").map_or(0, |kind| kind.version);
     let expected = |name: &str, own: u64| Some((name.to_owned(), own.saturating_add(picture), true));
-    assert_eq!(told("a.docx"), expected("word", 4));
-    assert_eq!(told("a.pptx"), expected("powerpoint", 3));
-    assert_eq!(told("a.odt"), expected("open-text", 8));
-    assert_eq!(told("a.ods"), expected("open-sheet", 8));
-    assert_eq!(told("a.odp"), expected("open-deck", 8));
+    assert_eq!(told("a.docx"), expected("word", 5));
+    assert_eq!(told("a.pptx"), expected("powerpoint", 4));
+    assert_eq!(told("a.odt"), expected("open-text", 9));
+    assert_eq!(told("a.ods"), expected("open-sheet", 9));
+    assert_eq!(told("a.odp"), expected("open-deck", 9));
 }
 
 #[test]

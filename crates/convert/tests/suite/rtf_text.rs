@@ -25,7 +25,7 @@ fn nested(groups: usize) -> Vec<u8> {
 #[test]
 fn a_name_ending_in_rtf_in_any_case_is_read_as_rich_text() {
     let kinds = ["note.rtf", "NOTE.RTF", "note.rtf.bak"].map(sift_convert::kind);
-    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 7, nests: false });
+    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 8, nests: false });
     assert_eq!(kinds, [rich.clone(), rich, None]);
 }
 
@@ -169,6 +169,17 @@ fn destinations_that_are_not_text_are_left_out() -> Tested<()> {
 fn a_field_shows_its_result_and_not_its_instruction() -> Tested<()> {
     let read = rich(r#" See {\field{\*\fldinst HYPERLINK "http://example.org/"}{\fldrslt the site}} now.\par"#)?;
     assert_eq!(read, vec![prose("See the site now.")]);
+    Ok(())
+}
+
+#[test]
+fn hidden_and_deleted_text_of_a_footnote_and_of_a_text_box_is_left_out() -> Tested<()> {
+    let note = rich(r" One{\footnote kept {\deleted removed}{\v secret}too} end.\par")?;
+    assert_eq!(note, vec![prose("One end."), prose("kept too")]);
+    let boxed = rich(r" One{\shp{\*\shpinst{\shptxt Boxed {\v secret}{\deleted removed}words\par}}} end.\par")?;
+    assert_eq!(boxed, rich(r" One{\shp{\*\shpinst{\shptxt Boxed words\par}}} end.\par")?);
+    assert_eq!(rich(r" One{\v{\footnote secret}} end.\par")?, vec![prose("One end.")]);
+    assert_eq!(rich(r" One{\v{\footnote\plain shown}} end.\par")?, vec![prose("One end."), prose("shown")]);
     Ok(())
 }
 

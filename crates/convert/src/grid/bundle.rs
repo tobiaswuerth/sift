@@ -2,22 +2,12 @@ use std::collections::BTreeSet;
 use std::iter;
 use std::mem;
 
+use super::labels::Labels;
 use super::merges::{Area, Merges};
 use super::reference::Spot;
+use super::shown::{Datum, Shown};
 use crate::fault::ConvertFault;
 use crate::table::{Cell, Table, filled};
-
-#[derive(Clone, Debug)]
-pub(crate) struct Datum {
-    pub(crate) column: u32,
-    pub(crate) text: String,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Shown {
-    pub(crate) row: u32,
-    pub(crate) values: Vec<Datum>,
-}
 
 struct Spanning {
     area: Area,
@@ -36,6 +26,7 @@ pub(crate) struct Bundle {
     header: Option<Shown>,
     header_bytes: usize,
     rows: Vec<Shown>,
+    labels: Labels,
     bytes: usize,
     cited: bool,
 }
@@ -52,7 +43,7 @@ impl Bundle {
         let full = !self.rows.is_empty() && filled(self.rows.len(), self.bytes.saturating_add(cost));
         let tables = if full { self.cut(merges)? } else { Vec::new() };
         if full {
-            self.bytes = self.header_bytes;
+            self.bytes = self.header_bytes.saturating_add(self.labels.bytes());
         }
         self.bytes = self.bytes.saturating_add(cost);
         self.rows.push(shown);
@@ -65,27 +56,29 @@ impl Bundle {
 
     fn cut(&mut self, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
         let Some(header) = &self.header else { return Ok(Vec::new()) };
-        let rows = mem::take(&mut self.rows);
+        let mut rows = mem::take(&mut self.rows);
         let below = rows.first().map_or(header.row, |shown| shown.row);
         let first = if self.cited { below } else { header.row };
         let last = rows.last().map_or(header.row, |shown| shown.row);
         self.cited = true;
-        let texts = tables(header, rows, merges)?;
+        let again = rows.first_mut().map_or_else(Vec::new, |shown| self.labels.said_again(shown));
+        self.labels.go_on(&rows, merges);
+        let texts = tables(laid(header, rows, merges, &again))?;
         Ok(texts.into_iter().map(|text| Tabled { text, first, last }).collect())
     }
 }
 
-fn tables(header: &Shown, rows: Vec<Shown>, merges: &Merges) -> Result<Vec<String>, ConvertFault> {
+fn tables(rows: Vec<Vec<Cell>>) -> Result<Vec<String>, ConvertFault> {
     let mut table = Table::default();
     let mut found = Vec::new();
-    for cells in laid(header, rows, merges) {
+    for cells in rows {
         found.extend(table.push(cells)?);
     }
     found.extend(table.finish()?);
     Ok(found)
 }
 
-fn laid(header: &Shown, rows: Vec<Shown>, merges: &Merges) -> Vec<Vec<Cell>> {
+fn laid(header: &Shown, rows: Vec<Shown>, merges: &Merges, again: &[Area]) -> Vec<Vec<Cell>> {
     let lines = || iter::once(header).chain(rows.iter());
     let columns: Vec<u32> = lines()
         .flat_map(|line| line.values.iter().map(|datum| datum.column))
@@ -93,20 +86,19 @@ fn laid(header: &Shown, rows: Vec<Shown>, merges: &Merges) -> Vec<Vec<Cell>> {
         .into_iter()
         .collect();
     let numbers: Vec<u32> = lines().map(|line| line.row).collect();
-    let spans: Vec<Spanning> = lines().flat_map(|line| spans(line.row, &columns, &numbers, merges)).collect();
+    let areas = lines().flat_map(|line| merges.anchored(line.row)).chain(again);
+    let spans: Vec<Spanning> = areas.filter_map(|area| spanning(area, &columns, &numbers)).collect();
     let mut laid = vec![cells(header.row, header.values.clone(), &columns, &spans)];
     laid.extend(rows.into_iter().map(|line| cells(line.row, line.values, &columns, &spans)));
     laid
 }
 
-fn spans(row: u32, columns: &[u32], numbers: &[u32], merges: &Merges) -> Vec<Spanning> {
-    let shown = |area: &&Area| columns.binary_search(&area.first.column).is_ok();
-    let spanning = |area: &Area| Spanning {
+fn spanning(area: &Area, columns: &[u32], numbers: &[u32]) -> Option<Spanning> {
+    columns.binary_search(&area.first.column).is_ok().then(|| Spanning {
         area: *area,
         wide: within(columns, area.first.column, area.last.column),
         tall: within(numbers, area.first.row, area.last.row),
-    };
-    merges.anchored(row).iter().filter(shown).map(spanning).collect()
+    })
 }
 
 fn within(sorted: &[u32], first: u32, last: u32) -> usize {

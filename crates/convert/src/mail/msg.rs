@@ -13,10 +13,12 @@ use crate::mail::items::{self, DetailText, ItemDetail, ItemSource};
 use crate::mail::letter::{
     Enclosed, Enclosure, Letter, LetterDetail, Party, dated, extension, leaf, suffixed, tell_apart,
 };
+use crate::mail::message_pages::MessagePages;
 use crate::mail::named::{NamedIds, NamedProperty};
 use crate::mail::notes::{FILE_NAME, ITEM_DETAIL, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE};
 use crate::mail::packed::unpacked;
 use crate::mail::shown::{EnclosureRules, ShownParts, large_or_unread};
+use crate::mail::signed::{is_signed, opened};
 use crate::mail::zone::ItemZone;
 use crate::plain;
 use crate::rtf::{self, RichText};
@@ -70,36 +72,6 @@ const HIDDEN_MARK: u64 = 1;
 const MSG_SUFFIX: &str = ".msg";
 const NO_OUTLOOK_MESSAGE: &str = "is not an Outlook message that can be read";
 
-#[derive(Clone, Copy, Default)]
-struct MessagePages {
-    strings: Option<u32>,
-    web: Option<u32>,
-}
-
-impl MessagePages {
-    fn narrow(self, bytes: &[u8]) -> Result<String, UnreadSet> {
-        let page = self.strings.filter(|page| !wide(*page) || codepage::paired(bytes));
-        page.map_or_else(|| Ok(codepage::unstated(bytes)), |page| codepage::read(page, bytes))
-    }
-
-    fn markup(self, bytes: &[u8]) -> Result<String, UnreadSet> {
-        if let Some(page) = self.web.filter(|page| !wide(*page)) {
-            return codepage::read(page, bytes);
-        }
-        if codepage::paired(bytes) {
-            return codepage::read(
-                self.web.or(self.strings).filter(|page| wide(*page)).unwrap_or(codepage::UTF_16),
-                bytes,
-            );
-        }
-        html::text(bytes, self.strings.filter(|page| !wide(*page)))
-    }
-}
-
-fn wide(page: u32) -> bool {
-    codepage::WIDE_PAGES.contains(&page)
-}
-
 struct OutlookFile<'a> {
     file: CompoundFile<Cursor<&'a [u8]>>,
 }
@@ -149,16 +121,22 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     let attachments = outlook.held.storages(within, ATTACHMENT)?;
     let shown = if attachments.is_empty() { ShownParts::default() } else { outlook.held.shown(within)? };
     let wanted = EnclosureRules { read: wanted, shown: &shown };
-    for (number, storage) in (1_usize..).zip(attachments) {
-        letter.enclosed.push(outlook.enclosure(number, &storage, &wanted)?);
+    for (number, storage) in (1_usize..).zip(&attachments) {
+        letter.enclosed.push(outlook.enclosure(number, storage, &wanted)?);
     }
     tell_apart(&mut letter.enclosed);
     let entries = properties.get(header..).unwrap_or_default();
     let item = OutlookItem { outlook: &mut outlook, names: NamedIds::default(), within, fixed: entries };
     letter.details = item.read();
     let body = outlook.body(within)?;
+    let class = outlook.text(within, MESSAGE_CLASS)?.unwrap_or_default();
+    let sealed = attachments.first().filter(|_| body.is_empty() && is_signed(&class));
+    let sealed = sealed.map_or(Ok(None), |storage| outlook.held.property(storage, ATTACHED_DATA, BINARY))?;
     letter.body = outlook.notes.finish().into_iter().chain(body).collect();
-    Ok(letter)
+    Ok(match sealed {
+        Some(sealed) => opened(letter, &sealed, wanted.read),
+        None => letter,
+    })
 }
 
 impl OutlookItem<'_, '_> {
@@ -364,13 +342,12 @@ impl Outlook<'_> {
     ) -> Result<Enclosure, ConvertFault> {
         let named = self.first(storage, &[ATTACHED_LONG, ATTACHED_SHORT, SHOWN_NAME], |text| !leaf(text).is_empty())?;
         let embedded = format!("{storage}/__substg1.0_{ATTACHED_DATA:04X}{OBJECT:04X}");
-        let unread = named.is_err();
         let given = leaf(&self.notes.legible(FILE_NAME, named)).to_owned();
         if self.held.file.is_storage(&embedded) {
-            let name = if unread { format!("message-{number}") } else { given };
+            let name = if given.is_empty() { format!("message-{number}") } else { given };
             return Ok(Enclosure { name: suffixed(&name, MSG_SUFFIX), held: Enclosed::Message(embedded) });
         }
-        let name = if unread { format!("part-{number}{}", self.held.ending(storage)?) } else { given };
+        let name = if given.is_empty() { format!("part-{number}{}", self.held.ending(storage)?) } else { given };
         let bytes = if (wanted.read)(&name) { self.held.property(storage, ATTACHED_DATA, BINARY)? } else { None };
         let held = match bytes {
             None => Enclosed::Unread,

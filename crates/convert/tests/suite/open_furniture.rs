@@ -100,7 +100,23 @@ fn a_text_whose_styles_are_damaged_is_read_with_a_note() -> Tested<()> {
     assert_eq!(said.first(), Some(&"The harbor opens at dawn."));
     let noted =
         said.last().is_some_and(|last| last.starts_with("The headers and footers of this file could not be read: "));
-    assert_eq!((said.len(), noted), (2, true));
+    assert_eq!((said.len(), noted), (3, true));
+    Ok(())
+}
+
+#[test]
+fn a_file_whose_styles_are_damaged_says_that_hidden_words_may_be_shown() -> Tested<()> {
+    let table = grid("Berths", &line(&boxed("Boat")));
+    let slide = format!("<draw:page><draw:frame>{}</draw:frame></draw:page>", words("Boat"));
+    for (kind, inner, name) in
+        [("text", words("Boat"), "a.odt"), ("spreadsheet", table, "a.ods"), ("presentation", slide, "a.odp")]
+    {
+        let text = body(kind, &inner);
+        let read = convert(name, Files::new().with("content.xml", &text).with("styles.xml", "<a><b></a>").zipped()?)?;
+        let note = "The styles of this file could not be read, so words that a style hides may be shown: ";
+        assert_eq!(read.iter().filter(|piece| piece.text.starts_with(note)).count(), 1, "{name}");
+        assert!(read.iter().any(|piece| piece.text.contains("Boat")), "{name}");
+    }
     Ok(())
 }
 

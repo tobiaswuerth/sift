@@ -1,6 +1,9 @@
 mod entities;
 mod markup;
 mod grid;
+mod nesting;
+mod shapes;
+mod unshown;
 mod page;
 
 use sift_core::text::decoded;
@@ -12,6 +15,7 @@ use crate::html::markup::{Bit, Markup};
 use crate::html::page::Webpage;
 
 const RAW: &[&str] = &["script", "style"];
+const TITLE_TAG: &str = "title";
 const MOST_BEFORE_CHARSET: usize = 4 << 10;
 const CHARSET: &str = "charset=";
 
@@ -53,15 +57,20 @@ fn stated(content: &str) -> Option<String> {
 
 pub(crate) fn read(text: &str) -> Result<Vec<Piece>, ConvertFault> {
     let mut page = Webpage::default();
-    let mut markup = Markup::new(text);
+    let (mut markup, mut titled) = (Markup::new(text), true);
     while let Some(bit) = markup.next() {
         match bit {
             Bit::Said(said) => page.say(said),
             Bit::Opened(element) => {
                 let raw = RAW.iter().any(|name| element.name.eq_ignore_ascii_case(name));
                 page.open(&element)?;
-                if raw {
+                if raw && !element.closes_itself() {
                     markup.skip_past(element.name);
+                }
+                if page.shows() && titled && element.name.eq_ignore_ascii_case(TITLE_TAG) && !element.closes_itself() {
+                    let said = markup.upto(TITLE_TAG);
+                    titled = said.is_some();
+                    said.map_or(Ok(()), |said| page.entitle(said))?;
                 }
             }
             Bit::Closed(name) => page.close(name)?,

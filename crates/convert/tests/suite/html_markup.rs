@@ -151,9 +151,9 @@ fn a_less_than_sign_that_starts_no_tag_is_text() -> Tested<()> {
 }
 
 #[test]
-fn a_tag_that_never_closes_runs_to_the_end() -> Tested<()> {
+fn a_tag_that_never_closes_runs_to_the_end_and_one_whose_quote_never_does_ends_with_the_tag() -> Tested<()> {
     assert_eq!(page("<p>a</p><b class=x")?, [prose("a")]);
-    assert_eq!(page("<p>a</p><img alt=\"oops>after")?, [prose("a"), prose("oops>after")]);
+    assert_eq!(page("<p>a</p><img alt=\"oops>after")?, [prose("a"), prose("oopsafter")]);
     Ok(())
 }
 

@@ -9,7 +9,6 @@ const FILE_HEAD: usize = 14;
 const ROWS_PLACE: usize = 10;
 const FIRST_HEAD: usize = 12;
 const LEAST_HEAD: usize = 40;
-const HEAD_WITH_MASKS: usize = 52;
 const HEAD_WITH_ALPHA: usize = 56;
 const MOST_COLOURS: usize = 256;
 const UNCOMPRESSED: u32 = 0;
@@ -80,17 +79,16 @@ impl Bitmap<'_> {
         Ok([self.whole(54)?, self.whole(58)?, self.whole(62)?, if alpha { self.whole(66)? } else { 0 }])
     }
 
-    fn palette(&self, bits: u32, packing: u32) -> Result<Vec<[u8; 3]>, ConvertFault> {
+    fn palette(&self, bits: u32) -> Result<Vec<[u8; 3]>, ConvertFault> {
         let every = 1_usize.unbounded_shl(bits).min(MOST_COLOURS);
         let start = FILE_HEAD.saturating_add(self.length);
         if self.length == FIRST_HEAD {
             let held = self.bytes.get(start..).unwrap_or_default().as_chunks::<3>().0;
             return Ok(held.iter().take(every).map(|[blue, green, red]| [*red, *green, *blue]).collect());
         }
-        let masks = if self.length < HEAD_WITH_MASKS && packing == BY_MASKS { 12 } else { 0 };
         let said = at(self.whole(46)?);
         let count = if said == 0 { every } else { said.min(every) };
-        let held = self.bytes.get(start.saturating_add(masks)..).unwrap_or_default().as_chunks::<4>().0;
+        let held = self.bytes.get(start..).unwrap_or_default().as_chunks::<4>().0;
         Ok(held.iter().take(count).map(|[blue, green, red, _]| [*red, *green, *blue]).collect())
     }
 }
@@ -117,7 +115,7 @@ impl<'a> BitmapHead<'a> {
             }
         };
         let listed = matches!(stored, StoredRows::Signs(_) | StoredRows::Runs(_));
-        let palette = if listed { bitmap.palette(shape.bits, shape.packing)? } else { Vec::new() };
+        let palette = if listed { bitmap.palette(shape.bits)? } else { Vec::new() };
         let rows = bytes.get(start..).unwrap_or_default();
         Ok(Self { size: shape.size, reflections: shape.reflections, stored, palette, rows })
     }

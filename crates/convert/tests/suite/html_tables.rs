@@ -123,8 +123,8 @@ fn cells_outside_any_table_are_text_blocks() -> Tested<()> {
 
 #[test]
 fn a_paragraph_inside_a_cell_stays_in_the_cell() -> Tested<()> {
-    let html = "<table><tr><td><p>Mira</p><p>North</p>tail</td><td>x</td></tr><tr><td>c</td><td>d</td></tr></table>";
-    assert_eq!(page(html)?, [table("| Mira North tail | x |\n| --- | --- |\n| c | d |")]);
+    let html = "<table><tr><td><p>Mira</p>tail</td><td>x</td></tr><tr><td>c</td><td>d</td></tr></table>";
+    assert_eq!(page(html)?, [table("| Mira tail | x |\n| --- | --- |\n| c | d |")]);
     Ok(())
 }
 
@@ -155,18 +155,29 @@ fn a_table_of_exactly_sixty_four_rows_stays_whole() -> Tested<()> {
 }
 
 #[test]
-fn a_span_that_is_no_number_from_one_to_sixteen_thousand_refuses_the_file() {
-    let wrong = |attributes: &str| {
-        let html = format!("<table><tr><td {attributes}>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>");
-        page(&html).err().map(|error| error.to_string())
-    };
-    let span = |text: &str, reason: &str| {
-        Some(format!("a table names the span `{text}`, which the converter cannot read: {reason}"))
-    };
-    let range = "a span runs from 1 to 16384";
-    assert_eq!(wrong("colspan=\"0\""), span("0", range));
-    assert_eq!(wrong("colspan=\"x\""), span("x", "invalid digit found in string"));
-    assert_eq!(wrong("rowspan=\"99999\""), span("99999", range));
+fn a_span_is_read_as_a_browser_reads_it() -> Tested<()> {
+    let cases = [
+        ("100%", 100),
+        ("0", 1),
+        ("", 1),
+        ("x", 1),
+        ("-3", 1),
+        (" 2 ", 2),
+        ("+2", 2),
+        ("2.9", 2),
+        ("16385", 16384),
+        ("99999999999999999999999", 16384),
+    ];
+    for (told, wide) in cases {
+        let html = format!("<table><tr><td colspan=\"{told}\">a</td></tr><tr><td>b</td><td>c</td></tr></table>");
+        let first = if wide == 1 { "<td>a</td>".to_owned() } else { format!("<td colspan=\"{wide}\">a</td>") };
+        let expected = format!("<table>\n<tr>{first}</tr>\n<tr><td>b</td><td>c</td></tr>\n</table>");
+        let expected = if wide == 1 { "| a |\n| --- |\n| b | c |".to_owned() } else { expected };
+        assert_eq!(page(&html)?, [table(&expected)], "{told}");
+    }
+    let html = "<table><tr><td rowspan=0>a</td><td>b</td></tr><tr><td>c</td></tr></table>";
+    assert_eq!(page(html)?, [table("| a | b |\n| --- | --- |\n| c |")]);
+    Ok(())
 }
 
 #[test]

@@ -2,93 +2,15 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
 use super::entities::plain;
-use super::grid::Grid;
+use super::grid::Said;
 use super::markup::Began;
+use super::nesting::Nesting;
+use super::shapes::{Effect, effect, is_void};
+use super::unshown::{Unshown, UnshownEnd};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::table::span;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Effect {
-    Skip,
-    Break,
-    Heading(u8),
-    Item,
-    Code,
-    Table,
-    Row,
-    Cell,
-    Line,
-    Picture,
-    Title,
-    Flows,
-}
-
-struct Shaped {
-    name: &'static str,
-    effect: Effect,
-}
-
-const KNOWN: &[Shaped] = &[
-    Shaped { name: "script", effect: Effect::Skip },
-    Shaped { name: "style", effect: Effect::Skip },
-    Shaped { name: "template", effect: Effect::Skip },
-    Shaped { name: "noscript", effect: Effect::Skip },
-    Shaped { name: "svg", effect: Effect::Skip },
-    Shaped { name: "select", effect: Effect::Skip },
-    Shaped { name: "title", effect: Effect::Title },
-    Shaped { name: "h1", effect: Effect::Heading(1) },
-    Shaped { name: "h2", effect: Effect::Heading(2) },
-    Shaped { name: "h3", effect: Effect::Heading(3) },
-    Shaped { name: "h4", effect: Effect::Heading(4) },
-    Shaped { name: "h5", effect: Effect::Heading(5) },
-    Shaped { name: "h6", effect: Effect::Heading(6) },
-    Shaped { name: "li", effect: Effect::Item },
-    Shaped { name: "dt", effect: Effect::Item },
-    Shaped { name: "dd", effect: Effect::Item },
-    Shaped { name: "pre", effect: Effect::Code },
-    Shaped { name: "table", effect: Effect::Table },
-    Shaped { name: "tr", effect: Effect::Row },
-    Shaped { name: "td", effect: Effect::Cell },
-    Shaped { name: "th", effect: Effect::Cell },
-    Shaped { name: "br", effect: Effect::Line },
-    Shaped { name: "img", effect: Effect::Picture },
-    Shaped { name: "p", effect: Effect::Break },
-    Shaped { name: "div", effect: Effect::Break },
-    Shaped { name: "section", effect: Effect::Break },
-    Shaped { name: "article", effect: Effect::Break },
-    Shaped { name: "header", effect: Effect::Break },
-    Shaped { name: "footer", effect: Effect::Break },
-    Shaped { name: "main", effect: Effect::Break },
-    Shaped { name: "aside", effect: Effect::Break },
-    Shaped { name: "nav", effect: Effect::Break },
-    Shaped { name: "ul", effect: Effect::Break },
-    Shaped { name: "ol", effect: Effect::Break },
-    Shaped { name: "dl", effect: Effect::Break },
-    Shaped { name: "blockquote", effect: Effect::Break },
-    Shaped { name: "figure", effect: Effect::Break },
-    Shaped { name: "figcaption", effect: Effect::Break },
-    Shaped { name: "form", effect: Effect::Break },
-    Shaped { name: "fieldset", effect: Effect::Break },
-    Shaped { name: "address", effect: Effect::Break },
-    Shaped { name: "hr", effect: Effect::Break },
-    Shaped { name: "body", effect: Effect::Break },
-    Shaped { name: "caption", effect: Effect::Break },
-    Shaped { name: "thead", effect: Effect::Break },
-    Shaped { name: "tbody", effect: Effect::Break },
-    Shaped { name: "tfoot", effect: Effect::Break },
-];
-
-const VOID: &[&str] = &["img", "br", "hr", "input", "meta", "link", "source", "wbr", "area", "base", "col", "embed"];
-
-fn effect(name: &str) -> Effect {
-    KNOWN.iter().find(|known| known.name.eq_ignore_ascii_case(name)).map_or(Effect::Flows, |known| known.effect)
-}
-
-struct Unshown {
-    name: String,
-    depth: usize,
-}
+const ALWAYS_SHOWN: &[&str] = &["html", "body"];
 
 #[derive(Default)]
 pub(super) struct Webpage {
@@ -97,10 +19,8 @@ pub(super) struct Webpage {
     gap: bool,
     kind: Option<Kind>,
     unshown: Option<Unshown>,
-    titling: bool,
     title: String,
-    grid: Option<Grid>,
-    nested: usize,
+    tables: Nesting,
 }
 
 impl Webpage {
@@ -116,22 +36,27 @@ impl Webpage {
         }
     }
 
+    pub(super) const fn shows(&self) -> bool {
+        self.unshown.is_none()
+    }
+
     pub(super) fn open(&mut self, element: &Began<'_>) -> Result<(), ConvertFault> {
         if let Some(unshown) = &mut self.unshown {
-            unshown.depth = unshown.depth.saturating_add(usize::from(element.name.eq_ignore_ascii_case(&unshown.name)));
-            return Ok(());
+            if unshown.opened(element.name) == UnshownEnd::NotYet {
+                return Ok(());
+            }
+            self.unshown = None;
         }
         let found = effect(element.name);
-        let void = VOID.iter().any(|name| element.name.eq_ignore_ascii_case(name));
-        if hidden(element) && void {
+        if found != Effect::Skip && !hidden(element) {
+            return self.shape(found, element);
+        }
+        if is_void(element.name) || element.closes_itself() {
             return Ok(());
         }
-        if found == Effect::Skip || hidden(element) {
-            self.end()?;
-            self.unshown = Some(Unshown { name: element.name.to_owned(), depth: 1 });
-            return Ok(());
-        }
-        self.shape(found, element)
+        self.end()?;
+        self.unshown = Some(Unshown::of(element.name));
+        Ok(())
     }
 
     fn shape(&mut self, found: Effect, element: &Began<'_>) -> Result<(), ConvertFault> {
@@ -141,9 +66,23 @@ impl Webpage {
                 self.text.push('\n');
             }
             Effect::Picture => self.say(element.attribute("alt").unwrap_or_default()),
-            Effect::Title => self.titling = true,
-            Effect::Table | Effect::Row | Effect::Cell => self.lay(found, element)?,
-            Effect::Break | Effect::Heading(_) | Effect::Item | Effect::Code => self.begin(found)?,
+            Effect::Table => {
+                self.end()?;
+                self.tables.open();
+            }
+            Effect::Row => {
+                self.end()?;
+                let given = self.tables.end_row()?;
+                self.show(given)?;
+            }
+            Effect::Cell => {
+                self.end()?;
+                self.tables.open_cell(element)?;
+            }
+            Effect::Break | Effect::Paragraph | Effect::Heading(_) | Effect::Item | Effect::Code => {
+                self.end()?;
+                self.kind = kind_of(found);
+            }
             Effect::Skip | Effect::Flows => {}
         }
         Ok(())
@@ -151,101 +90,84 @@ impl Webpage {
 
     pub(super) fn close(&mut self, name: &str) -> Result<(), ConvertFault> {
         if let Some(unshown) = &mut self.unshown {
-            let ends = name.eq_ignore_ascii_case(&unshown.name);
-            unshown.depth = unshown.depth.saturating_sub(usize::from(ends));
-            if unshown.depth == 0 {
+            let end = unshown.closed(name);
+            if end != UnshownEnd::NotYet {
                 self.unshown = None;
             }
-            return Ok(());
+            if end != UnshownEnd::Before {
+                return Ok(());
+            }
         }
         match effect(name) {
-            Effect::Title => self.entitle(),
-            Effect::Table => self.unlay(),
-            Effect::Cell if self.nested == 1 => fill(self.grid.as_mut(), &mut self.text, &mut self.gap),
-            Effect::Cell | Effect::Break | Effect::Heading(_) | Effect::Item | Effect::Code | Effect::Row => self.end(),
-            Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows => Ok(()),
+            Effect::Table if self.tables.is_open() => self.unlay(),
+            Effect::Cell => {
+                self.end()?;
+                self.tables.close_cell()
+            }
+            Effect::Break | Effect::Paragraph | Effect::Heading(_) | Effect::Item | Effect::Code | Effect::Row => {
+                self.end()
+            }
+            Effect::Table | Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows => Ok(()),
         }
     }
 
     pub(super) fn finish(mut self) -> Result<Vec<Piece>, ConvertFault> {
-        self.unlay()?;
+        while self.tables.is_open() {
+            self.unlay()?;
+        }
         self.end()?;
         Ok(self.blocks.finish())
     }
 
-    fn begin(&mut self, found: Effect) -> Result<(), ConvertFault> {
-        self.end()?;
-        self.kind = match found {
-            Effect::Heading(level) => Some(Kind::Heading(level)),
-            Effect::Item => Some(Kind::Item),
-            Effect::Code => Some(Kind::Code),
-            Effect::Skip
-            | Effect::Break
-            | Effect::Table
-            | Effect::Row
-            | Effect::Cell
-            | Effect::Line
-            | Effect::Picture
-            | Effect::Title
-            | Effect::Flows => None,
-        };
+    fn end(&mut self) -> Result<(), ConvertFault> {
+        self.gap = false;
+        let said = Said { kind: self.kind.take(), text: std::mem::take(&mut self.text) };
+        if said.text.trim().is_empty() {
+            return Ok(());
+        }
+        let given = self.tables.give(vec![said])?;
+        self.show(given)
+    }
+
+    fn show(&mut self, given: Vec<Said>) -> Result<(), ConvertFault> {
+        for Said { kind, text } in given {
+            let repeated = kind == Some(Kind::Heading(1)) && text.trim().eq_ignore_ascii_case(self.title.trim());
+            if !repeated {
+                self.blocks.add(kind.unwrap_or(Kind::Paragraph), &text)?;
+            }
+        }
         Ok(())
     }
 
-    fn end(&mut self) -> Result<(), ConvertFault> {
-        self.gap = false;
-        if self.grid.as_ref().is_some_and(Grid::celled) {
-            if !self.text.is_empty() && !self.text.ends_with(' ') {
-                self.text.push(' ');
-            }
-            return Ok(());
-        }
-        let text = std::mem::take(&mut self.text);
-        let kind = self.kind.take().unwrap_or(Kind::Paragraph);
-        let repeated = kind == Kind::Heading(1) && text.trim().eq_ignore_ascii_case(self.title.trim());
-        if self.titling || repeated {
-            return Ok(());
-        }
-        self.blocks.add(kind, &text).map(drop)
-    }
-
-    fn entitle(&mut self) -> Result<(), ConvertFault> {
-        self.titling = false;
-        let title = std::mem::take(&mut self.text).trim().to_owned();
-        self.gap = false;
-        self.title.clone_from(&title);
+    pub(super) fn entitle(&mut self, said: &str) -> Result<(), ConvertFault> {
+        self.end()?;
+        let (mut title, mut gap) = (String::new(), false);
+        plain(said).chars().for_each(|letter| spell(&mut title, &mut gap, letter));
+        title.trim().clone_into(&mut self.title);
         self.blocks.add(Kind::Heading(1), &title).map(drop)
     }
 
-    fn lay(&mut self, found: Effect, element: &Began<'_>) -> Result<(), ConvertFault> {
-        if found == Effect::Table {
-            self.nested = self.nested.saturating_add(1);
-            if self.nested == 1 {
-                self.end()?;
-                self.grid = Some(Grid::default());
-            }
-            return Ok(());
-        }
-        if self.nested != 1 {
-            return self.end();
-        }
-        fill(self.grid.as_mut(), &mut self.text, &mut self.gap)?;
-        let (wide, tall) = (span(element.attribute("colspan"))?, span(element.attribute("rowspan"))?);
-        let Some(grid) = &mut self.grid else { return Ok(()) };
-        if found == Effect::Row {
-            return grid.end_row(&mut self.blocks);
-        }
-        grid.open_cell(wide, tall);
-        Ok(())
-    }
-
     fn unlay(&mut self) -> Result<(), ConvertFault> {
-        self.nested = self.nested.saturating_sub(1);
-        if self.nested > 0 {
-            return self.end();
-        }
-        fill(self.grid.as_mut(), &mut self.text, &mut self.gap)?;
-        self.grid.take().map_or(Ok(()), |grid| grid.finish(&mut self.blocks))
+        self.end()?;
+        let given = self.tables.close()?;
+        self.show(given)
+    }
+}
+
+const fn kind_of(found: Effect) -> Option<Kind> {
+    match found {
+        Effect::Heading(level) => Some(Kind::Heading(level)),
+        Effect::Item => Some(Kind::Item),
+        Effect::Code => Some(Kind::Code),
+        Effect::Paragraph => Some(Kind::Paragraph),
+        Effect::Skip
+        | Effect::Break
+        | Effect::Table
+        | Effect::Row
+        | Effect::Cell
+        | Effect::Line
+        | Effect::Picture
+        | Effect::Flows => None,
     }
 }
 
@@ -260,12 +182,10 @@ fn spell(text: &mut String, gap: &mut bool, letter: char) {
     text.push(letter);
 }
 
-fn fill(grid: Option<&mut Grid>, text: &mut String, gap: &mut bool) -> Result<(), ConvertFault> {
-    *gap = false;
-    grid.map_or(Ok(()), |grid| grid.fill(text))
-}
-
 fn hidden(element: &Began<'_>) -> bool {
+    if ALWAYS_SHOWN.iter().any(|name| element.name.eq_ignore_ascii_case(name)) {
+        return false;
+    }
     let styled = element.attribute("style").unwrap_or_default().to_ascii_lowercase().replace(' ', "");
     element.attribute("hidden").is_some() || styled.contains("display:none") || styled.contains("visibility:hidden")
 }

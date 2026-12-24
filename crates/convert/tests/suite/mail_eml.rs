@@ -129,14 +129,16 @@ fn a_message_with_both_alternatives_uses_the_plain_one() -> Tested<()> {
 }
 
 #[test]
-fn an_inline_picture_is_neither_body_nor_attachment() -> Tested<()> {
+fn an_inline_picture_is_listed_beside_the_text_and_named_by_its_kind() -> Tested<()> {
     let picture = base64(b"\x89PNG\r\n");
     let body = format!(
         "--m\r\nContent-Type: image/png\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n\
          {picture}\r\n--m\r\nContent-Type: text/plain\r\n\r\nWords.\r\n--m--\r\n"
     );
-    let readout = read_headed(&[("Content-Type", "multipart/mixed; boundary=\"m\"")], &body)?;
-    assert_eq!(readout, standard("", vec![paragraph("Words.")]));
+    let read = read_mail(eml(&headed(&[("Content-Type", "multipart/mixed; boundary=\"m\"")]), &body))?;
+    let names: Vec<&str> = read.iter().map(|readout| readout.name.as_str()).collect();
+    assert_eq!(names, ["", "part-1.png"]);
+    assert_eq!(read.first(), Some(&standard("", vec![paragraph("Words."), piece(Kind::Item, "part-1.png")])));
     Ok(())
 }
 

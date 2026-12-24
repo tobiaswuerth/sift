@@ -21,7 +21,7 @@ use crate::mail::{eml, msg};
 use crate::office::illustrations::Illustrated;
 use crate::pdf::PdfLibrary;
 use crate::picture;
-use crate::tar::Tar;
+use crate::tar::{Tar, TarStep};
 use crate::tour::{Enclosing, InnerFile, Tour, bare};
 
 const MOST_ENCLOSING: usize = 3;
@@ -183,12 +183,20 @@ impl Nest<'_, '_> {
     }
 
     fn untar(&mut self, under: &Enclosing<'_>, mut tar: Tar<impl Read>) -> Result<(), ConvertFault> {
-        let mut names = Vec::new();
-        for step in 1.. {
-            let Some(entry) = (if self.found() { None } else { tar.entry()? }) else { break };
+        let (mut listing, mut step) = (Blocks::default(), 0_u32);
+        while !self.found() {
+            let entry = match tar.step()? {
+                TarStep::Entry(entry) => entry,
+                TarStep::Passing => {
+                    self.tour.return_to(under);
+                    continue;
+                }
+                TarStep::End => break,
+            };
+            step = step.saturating_add(1);
+            listing.add(Kind::Item, &entry.name)?;
             let inner = under.inner(step, &entry.name);
             let most = if self.enters(&inner) { MOST_INSIDE } else { 0 };
-            names.push(entry.name);
             match tar.held(entry.size, most)? {
                 Some(bytes) if most > 0 => self.place(&inner, bytes, under.layer),
                 None if most > 0 => self.tour.leave_out(&inner, &too_large()),
@@ -196,7 +204,7 @@ impl Nest<'_, '_> {
             }
             self.tour.return_to(under);
         }
-        self.tour.describe(under, Readout::of(listed(&names)?));
+        self.tour.describe(under, Readout::of(listing.finish()));
         Ok(())
     }
 
@@ -257,13 +265,14 @@ impl Nest<'_, '_> {
                 self.illustrate(office, &inner.holding(layer), input, Some(ContentHash::of(&bytes)))
             }
             Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => Err(too_deep()),
-            Some(ReaderKind::Holder(holder)) => self.unfold(holder, &inner.holding(layer), input),
+            Some(ReaderKind::Holder(holder)) => guarded(|| self.unfold(holder, &inner.holding(layer), input)),
             None => {
                 self.tour.give(inner, bare(&inner.path, Body::Raw(bytes)));
                 Ok(())
             }
         };
         if let Err(fault) = read {
+            self.tour.enter(inner);
             self.tour.leave_out(inner, &fault);
         }
     }

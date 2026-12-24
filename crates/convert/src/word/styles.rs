@@ -10,6 +10,7 @@ use crate::office::xml::{Events, Namespace, Tag};
 
 const STYLE_PART: &str = "styles";
 const PARAGRAPH_STYLE: &str = "paragraph";
+const CHARACTER_STYLE: &str = "character";
 const TITLE_STYLE: &str = "title";
 const HEADING_STYLE: &str = "heading";
 const HEADING_LEVELS: u8 = 6;
@@ -94,9 +95,22 @@ fn named(name: &str) -> Option<Outline> {
     (1..=HEADING_LEVELS).find(|level| lowered == format!("{HEADING_STYLE} {level}")).map(Outline::Heading)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Visibility {
+    Shown,
+    Hidden,
+}
+
+impl Visibility {
+    pub(super) fn of(vanish: &Tag) -> Self {
+        if vanish.on(Namespace::Word, "val") { Self::Hidden } else { Self::Shown }
+    }
+}
+
 #[derive(Default)]
 struct Style {
     format: ParagraphFormat,
+    sight: Option<Visibility>,
     based: Option<String>,
 }
 
@@ -112,9 +126,12 @@ impl ParagraphStyles {
         let Some(mut events) = package.find(path)? else { return Ok(table) };
         events.root()?;
         while let Some(child) = events.child()? {
-            let paragraph = child.attribute(Namespace::Word, "type").is_none_or(|kind| kind == PARAGRAPH_STYLE);
-            match child.attribute(Namespace::Word, "styleId") {
-                Some(id) if paragraph && child.is(Namespace::Word, "style") => table.add(id, style(&mut events)?)?,
+            let kind = child.attribute(Namespace::Word, "type").unwrap_or(PARAGRAPH_STYLE);
+            match child.attribute(Namespace::Word, "styleId").filter(|_| child.is(Namespace::Word, "style")) {
+                Some(id) if kind == PARAGRAPH_STYLE => table.add(id, style(&mut events)?)?,
+                Some(id) if kind == CHARACTER_STYLE => {
+                    table.add(id, Style { format: ParagraphFormat::default(), ..style(&mut events)? })?;
+                }
                 _ => events.skip()?,
             }
         }
@@ -122,9 +139,16 @@ impl ParagraphStyles {
     }
 
     pub(super) fn format(&self, style: Option<&str>, own: ParagraphFormat) -> ParagraphFormat {
+        self.chain(style).fold(own, |format, base| format.under(base.format))
+    }
+
+    pub(super) fn sight(&self, style: Option<&str>) -> Option<Visibility> {
+        self.chain(style).find_map(|style| style.sight)
+    }
+
+    fn chain(&self, style: Option<&str>) -> impl Iterator<Item = &Style> {
         let found = |id: Option<&str>| id.and_then(|id| self.styles.get(id));
-        let chain = iter::successors(found(style), |child| found(child.based.as_deref()));
-        chain.take(MOST_BASES).fold(own, |format, base| format.under(base.format))
+        iter::successors(found(style), move |child| found(child.based.as_deref())).take(MOST_BASES)
     }
 
     fn add(&mut self, id: &str, style: Style) -> Result<(), ConvertFault> {
@@ -148,12 +172,27 @@ fn style<R: Read>(events: &mut Events<R>) -> Result<Style, ConvertFault> {
                 read_format(events, &mut style.format)?;
                 continue;
             }
+            "rPr" if child.space() == Namespace::Word => {
+                style.sight = told_sight(events)?;
+                continue;
+            }
             _ => {}
         }
         events.skip()?;
     }
     style.format.outline = style.format.outline.or(name);
     Ok(style)
+}
+
+fn told_sight<R: Read>(events: &mut Events<R>) -> Result<Option<Visibility>, ConvertFault> {
+    let mut told = None;
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Word, "vanish") {
+            told = Some(Visibility::of(&child));
+        }
+        events.skip()?;
+    }
+    Ok(told)
 }
 
 fn read_format<R: Read>(events: &mut Events<R>, format: &mut ParagraphFormat) -> Result<(), ConvertFault> {

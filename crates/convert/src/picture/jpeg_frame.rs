@@ -1,4 +1,5 @@
 use crate::fault::ConvertFault;
+use crate::picture::ink::Ink;
 use crate::picture::refusal::{undecoded, unsupported};
 use crate::picture::size::PictureSize;
 use crate::picture::turning::{EXIF_NAME, Reflection, recorded};
@@ -7,7 +8,6 @@ const MARKER: u8 = 0xff;
 const JPEG_START: [u8; 2] = [MARKER, 0xd8];
 const NO_FRAME: &str = "its JPEG has no frame";
 const TWO_FRAMES: &str = "its JPEG has two frames";
-const BYTES_OF_A_COLOUR: u64 = 3;
 const BYTES_OF_A_COEFFICIENT: u64 = 2;
 const SCAN_START: u8 = 0xda;
 const SCAN_HEAD: usize = 5;
@@ -15,7 +15,7 @@ const SCAN_HEAD: usize = 5;
 pub(crate) struct JpegFrame {
     pub(crate) size: PictureSize,
     pub(crate) reflections: &'static [Reflection],
-    parts: u8,
+    pub(crate) parts: u8,
     in_one_scan: bool,
     passes: u64,
 }
@@ -48,12 +48,11 @@ impl JpegFrame {
         Err(undecoded(NO_FRAME))
     }
 
-    pub(crate) const fn is_gray(&self) -> bool {
-        self.parts == 1
+    pub(crate) const fn ink(&self) -> Ink {
+        if self.parts == 1 { Ink::Gray } else { Ink::Colour }
     }
 
-    pub(crate) fn bytes_of_a_pixel(&self) -> u64 {
-        let shown = if self.is_gray() { 1 } else { BYTES_OF_A_COLOUR };
+    pub(crate) fn bytes_of_a_pixel(&self, shown: u64) -> u64 {
         let kept = BYTES_OF_A_COEFFICIENT.saturating_mul(u64::from(self.parts));
         if self.in_one_scan { shown } else { shown.saturating_add(kept) }
     }

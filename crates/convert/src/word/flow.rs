@@ -18,11 +18,14 @@ pub(super) struct Flow<'n> {
     page: u32,
     fresh: bool,
     notes: &'n Notes,
+    starts: Vec<bool>,
+    section: usize,
 }
 
 impl<'n> Flow<'n> {
-    pub(super) fn new(notes: &'n Notes) -> Self {
-        Self { blocks: Blocks::default(), pictures: Illustrations::default(), page: FIRST_PAGE, fresh: true, notes }
+    pub(super) fn new(notes: &'n Notes, starts: Vec<bool>) -> Self {
+        let (blocks, pictures) = (Blocks::default(), Illustrations::default());
+        Self { blocks, pictures, page: FIRST_PAGE, fresh: true, notes, starts, section: 0 }
     }
 
     pub(super) fn place(&mut self, item: &Item) -> Result<(), ConvertFault> {
@@ -46,8 +49,9 @@ impl<'n> Flow<'n> {
         }
         self.add(paragraph.kind, &paragraph.text, self.page)?;
         self.attach(&paragraph.attachments)?;
-        if paragraph.after {
-            self.turn(1);
+        if paragraph.closes {
+            self.section = self.section.saturating_add(1);
+            self.turn(u32::from(self.starts.get(self.section).is_none_or(|starts| *starts)));
         }
         Ok(())
     }

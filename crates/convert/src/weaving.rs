@@ -50,7 +50,9 @@ pub fn woven(file: Vec<Piece>, read: &FileRead) -> Vec<Piece> {
 }
 
 fn beside(held: Vec<Piece>, figures: &[FigureRead], number: u32) -> Vec<Piece> {
-    let mut figures = figures.iter().peekable();
+    let mut figures: Vec<&FigureRead> = figures.iter().collect();
+    figures.sort_by_key(|figure| figure.above);
+    let mut figures = figures.into_iter().peekable();
     let mut page = Vec::new();
     for (above, piece) in (0..).zip(held.into_iter().filter(|piece| !piece.marked)) {
         while let Some(figure) = figures.next_if(|figure| figure.above <= above) {

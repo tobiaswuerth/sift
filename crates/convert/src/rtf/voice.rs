@@ -23,7 +23,8 @@ impl RtfGroup {
     pub(super) fn silent(&self) -> bool {
         let wordless =
             [RtfDestination::Skipped, RtfDestination::Fonts, RtfDestination::Picture, RtfDestination::Property];
-        wordless.contains(&self.destination) || (self.hidden && matches!(self.destination, RtfDestination::Shown))
+        wordless.contains(&self.destination)
+            || (self.hidden && matches!(self.destination, RtfDestination::Shown | RtfDestination::Note))
     }
 }
 
@@ -80,12 +81,12 @@ impl RtfVoice {
             | RtfDestination::Fonts
             | RtfDestination::Picture
             | RtfDestination::Property => {}
+            RtfDestination::Note | RtfDestination::Shown if group.hidden => {}
             RtfDestination::Note => {
                 self.begin(text);
                 self.note.push_str(text);
             }
             RtfDestination::Markup => self.web.iter_mut().for_each(|web| web.push_str(text)),
-            RtfDestination::Shown if group.hidden => {}
             RtfDestination::Shown => self.show(group, text),
         }
     }
