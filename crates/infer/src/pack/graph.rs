@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use sift_model::formula::TOKEN_INPUT;
 use sift_model::onnx::{
     Attribute, Contents, Dimension, Element, External, Graph, NetworkModel, Node, Opset, Setting, Tensor, ValueInfo,
 };
@@ -12,9 +13,6 @@ use crate::pack::weights::{PlannedWeights, WEIGHT_FILE, planned, prefix_of};
 const PACK_IR: u64 = 8;
 const PACK_OPSET: u64 = 17;
 pub(crate) const PACK_GRAPH_NAME: &str = "sift";
-
-pub(crate) const PACK_TOKENS_INPUT: &str = "input_ids";
-pub(crate) const PACK_MASK_INPUT: &str = "attention_mask";
 
 pub(crate) struct Built {
     pub(crate) graph: Vec<u8>,
@@ -75,8 +73,8 @@ impl Builder {
         held.then(|| name.to_owned())
     }
 
-    pub(crate) fn weight_shape(&self, name: &str) -> Option<Vec<u64>> {
-        self.layout.tensor(name).map(|tensor| tensor.shape.clone())
+    pub(crate) fn rows(&self, name: &str) -> Option<u64> {
+        self.layout.tensor(name).and_then(|tensor| tensor.shape.first().copied())
     }
 
     pub(crate) fn constant(&mut self, purpose: &str, element: Element, dims: Vec<u64>, bytes: Vec<u8>) -> String {
@@ -143,10 +141,9 @@ pub(crate) fn integer(name: &str, value: i64) -> Attribute {
 
 pub(crate) fn token_states(builder: &mut Builder, table: &str) -> Result<String, PackFault> {
     let table = builder.weight_body(table)?;
-    let rows = builder.weight_shape(&table).and_then(|shape| shape.first().copied());
-    let rows = rows.ok_or_else(|| PackFault::MissingWeight(table.clone()))?;
+    let rows = builder.rows(&table).ok_or_else(|| PackFault::MissingWeight(table.clone()))?;
     builder.vocabulary = u32::try_from(rows).map_err(|_beyond| PackFault::WeightExtent(table.clone()))?;
-    Ok(builder.operator("Gather", &[&table, PACK_TOKENS_INPUT], vec![integer("axis", 0)]))
+    Ok(builder.operator("Gather", &[&table, TOKEN_INPUT], vec![integer("axis", 0)]))
 }
 
 fn resolved(layout: &Layout, needed: &mut BTreeSet<String>, name: String) -> Result<String, PackFault> {

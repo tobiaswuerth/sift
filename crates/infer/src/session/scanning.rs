@@ -7,6 +7,7 @@ use sift_model::package::{Device as PackageDevice, Package};
 use crate::session::{Breakdown, RTX_FOLDER};
 
 const ENGINES: &str = "engines";
+const OTHER_FOLDERS: [&str; 2] = [RTX_FOLDER, ".building"];
 const CONTEXT_SUFFIX: &str = "onnx";
 const MOST_ENGINE_DEPTH: usize = 3;
 
@@ -47,7 +48,8 @@ fn gather(folder: &Path, depth: usize, found: &mut Vec<Context>) -> Result<(), B
         let path = entry.path();
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            if depth < MOST_ENGINE_DEPTH {
+            let others = depth == 0 && OTHER_FOLDERS.iter().any(|other| entry.file_name() == *other);
+            if depth < MOST_ENGINE_DEPTH && !others {
                 gather(&path, depth.saturating_add(1), found)?;
             }
             continue;

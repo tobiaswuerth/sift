@@ -5,7 +5,7 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::reading::exact;
-use crate::unfit::Unfit;
+use crate::unfit::{Unfit, piece};
 
 const LENGTH_BYTES: u64 = 8;
 const MOST_HEADER: u64 = 16 << 20;
@@ -118,6 +118,9 @@ impl Inspector<'_> {
         let parsed: Value = serde_json::from_slice(header)
             .map_err(|error| self.refuse(format!("has a header that is not JSON ({error})")))?;
         let map = parsed.as_object().ok_or_else(|| self.refuse("has a header that is not a JSON object of tensors"))?;
+        if separators(header) != members(&parsed) {
+            return Err(self.refuse("has a header that names the same thing twice"));
+        }
         let described: Vec<_> = map.iter().filter(|entry| entry.0 != METADATA).collect();
         if described.len() > MOST_TENSORS {
             return Err(self.refuse(format!("has a header of more than {MOST_TENSORS} tensors")));
@@ -128,17 +131,20 @@ impl Inspector<'_> {
         }
         found.sort_by(|first, second| first.from.cmp(&second.from).then(first.to.cmp(&second.to)));
         let overlapping = found.windows(2).find_map(|pair| match pair {
-            [first, second] if second.from < first.to => Some(format!("`{}` and `{}`", first.name, second.name)),
+            [first, second] if second.from < first.to => {
+                Some(format!("`{}` and `{}`", piece(&first.name), piece(&second.name)))
+            }
             _ => None,
         });
         overlapping.map_or(Ok(found), |names| Err(self.refuse(format!("has a header whose tensors {names} overlap"))))
     }
 
     fn tensor(&self, name: &str, value: &Value, data: u64) -> Result<Recorded, Unfit> {
-        let wrong = |what: &str| self.refuse(format!("has a header whose tensor `{name}` {what}"));
+        let shown = piece(name);
+        let wrong = |what: &str| self.refuse(format!("has a header whose tensor `{shown}` {what}"));
         let map = value.as_object().ok_or_else(|| wrong("is not a JSON object"))?;
         if let Some(unknown) = map.keys().find(|key| !TENSOR_KEYS.contains(&key.as_str())) {
-            return Err(wrong(&format!("has the key `{unknown}`, which sift does not know")));
+            return Err(wrong(&format!("has the key `{}`, which sift does not know", piece(unknown))));
         }
         let scalar = scalar(map, &wrong)?;
         let shape = shape(map, &wrong)?;
@@ -155,6 +161,28 @@ impl Inspector<'_> {
             Some(bytes) => Err(wrong(&format!("has a shape of {bytes} bytes but a byte range of {length}"))),
             None => Err(wrong("has a shape too large to count")),
         }
+    }
+}
+
+fn separators(header: &[u8]) -> usize {
+    let (mut found, mut quoted, mut escaped) = (0_usize, false, false);
+    for byte in header {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => quoted = !quoted,
+            b':' if !quoted => found = found.saturating_add(1),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn members(value: &Value) -> usize {
+    match value {
+        Value::Object(map) => map.values().map(members).fold(map.len(), usize::saturating_add),
+        Value::Array(items) => items.iter().map(members).fold(0, usize::saturating_add),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
     }
 }
 
@@ -221,7 +249,7 @@ fn scalar(map: &Map<String, Value>, wrong: &dyn Fn(&str) -> Unfit) -> Result<Sca
     let found = SPELLED.iter().find(|spelled| spelled.text == named);
     found
         .map(|spelled| spelled.scalar)
-        .ok_or_else(|| wrong(&format!("has the element `{named}`, which sift cannot read")))
+        .ok_or_else(|| wrong(&format!("has the element `{}`, which sift cannot read", piece(named))))
 }
 
 fn shape(map: &Map<String, Value>, wrong: &dyn Fn(&str) -> Unfit) -> Result<Vec<u64>, Unfit> {

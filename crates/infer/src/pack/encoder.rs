@@ -1,9 +1,10 @@
 use sift_core::num::at;
+use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
 use sift_model::published::{Published, Shape};
 use sift_model::weights::Layout;
 
 use crate::pack::PackFault;
-use crate::pack::graph::{self, Builder, Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::pack::graph::{self, Builder, Built};
 use crate::pack::ops;
 use crate::pack::ops::{binary, gelu_erf, layer_norm, linear, sliced_last, vector_f32};
 use crate::pack::precision::Precision;
@@ -28,7 +29,7 @@ impl ModernWriter {
         let wide_weight = builder.weight_body(&named("mlp.Wi"))?;
         let narrow_weight = builder.weight_body(&named("mlp.Wo"))?;
         let split = linear(builder, &after, &wide_weight);
-        let doubled = builder.weight_shape(&wide_weight).and_then(|dims| dims.first().copied()).unwrap_or(0);
+        let doubled = builder.rows(&wide_weight).unwrap_or(0);
         let half = i64::try_from(doubled.checked_div(2).unwrap_or(0)).unwrap_or(i64::MAX);
         let full_width = i64::try_from(doubled).unwrap_or(i64::MAX);
         let left = sliced_last(builder, &split, 0, half);
@@ -83,9 +84,9 @@ pub(crate) fn written(
     let last = builder.weight_body("final_norm.weight")?;
     let zero = vector_f32(&mut builder, "zero_bias", &vec![0.0; shape.hidden])?;
     let states = layer_norm(&mut builder, &looked, &first, &zero, shape.eps);
-    let whole = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
+    let whole = masks::padding_mask(&mut builder, MASK_INPUT)?;
     let reach = shape.window.checked_div(2).unwrap_or(0);
-    let window = masks::window_mask(&mut builder, PACK_TOKENS_INPUT, reach)?;
+    let window = masks::window_mask(&mut builder, TOKEN_INPUT, reach)?;
     let close = masks::combined_mask(&mut builder, &whole, &window);
     let head_width = shape.hidden.checked_div(shape.heads).unwrap_or(1);
     let most = at(published.recipe.most_tokens);
@@ -97,8 +98,8 @@ pub(crate) fn written(
         states = writer.layer(&mut builder, &states, number)?;
     }
     let states = layer_norm(&mut builder, &states, &last, &writer.zero, shape.eps);
-    let pooled = pooling::mean_states(&mut builder, &states, PACK_MASK_INPUT);
+    let pooled = pooling::mean_states(&mut builder, &states, MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
-    let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
+    let inputs = vec![graph::tokens_input(TOKEN_INPUT), graph::tokens_input(MASK_INPUT)];
     builder.finish(inputs, output)
 }

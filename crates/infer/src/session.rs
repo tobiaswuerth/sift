@@ -9,6 +9,7 @@ use ort::value::TensorRef;
 
 use sift_core::num::{at, unit};
 use sift_core::time::Clock;
+use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_store::clock::SystemClock;
@@ -40,8 +41,6 @@ pub(crate) struct Shaping<'a> {
 }
 
 const ENVIRONMENT: &str = "sift";
-const TOKEN_INPUT: &str = "input_ids";
-const MASK_INPUT: &str = "attention_mask";
 const DEFAULT_THREADS: usize = 1;
 const RTX_FOLDER: &str = "rtx";
 const CONTEXT_FILE: &str = "context.onnx";
@@ -170,7 +169,9 @@ impl Runtime {
 
     #[must_use]
     pub fn staffed(&self, threads: usize) -> Self {
-        Self { threads, ..self.clone() }
+        let mut staffed = self.clone();
+        staffed.threads = threads;
+        staffed
     }
 
     #[must_use]

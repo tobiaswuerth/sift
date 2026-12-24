@@ -18,17 +18,17 @@ const CAST_HALF: u64 = 10;
 const EPS: f32 = 1e-6;
 const STREAM_SCALE: f32 = 64.0 * 64.0;
 
-struct Node {
-    operator: String,
-    inputs: Vec<String>,
+pub(crate) struct Node {
+    pub(crate) operator: String,
+    pub(crate) inputs: Vec<String>,
     outputs: Vec<String>,
     attributes: Vec<Vec<u8>>,
 }
 
-struct Graph {
-    nodes: Vec<Node>,
+pub(crate) struct Graph {
+    pub(crate) nodes: Vec<Node>,
     by_output: BTreeMap<String, usize>,
-    scalars: BTreeMap<String, f32>,
+    pub(crate) scalars: BTreeMap<String, f32>,
 }
 
 fn scalars(graph: &[u8]) -> Result<BTreeMap<String, f32>, Box<dyn std::error::Error>> {
@@ -42,7 +42,7 @@ fn scalars(graph: &[u8]) -> Result<BTreeMap<String, f32>, Box<dyn std::error::Er
 }
 
 impl Graph {
-    fn read(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn read(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let bytes = std::fs::read(path)?;
         let graph = inner(&bytes, 7)?;
         let mut nodes = Vec::new();
@@ -61,7 +61,7 @@ impl Graph {
         Ok(Self { nodes, by_output, scalars: scalars(&graph)? })
     }
 
-    fn made(&self, output: &str) -> Result<&Node, Box<dyn std::error::Error>> {
+    pub(crate) fn made(&self, output: &str) -> Result<&Node, Box<dyn std::error::Error>> {
         let at = *self.by_output.get(output).ok_or_else(|| format!("no node makes `{output}`"))?;
         self.nodes.get(at).ok_or_else(|| format!("node {at} is missing").into())
     }
@@ -98,7 +98,7 @@ fn cast_target(node: &Node) -> Result<u64, Box<dyn std::error::Error>> {
     unsigned(held, 3)
 }
 
-fn first_input(node: &Node) -> Result<&str, Box<dyn std::error::Error>> {
+pub(crate) fn first_input(node: &Node) -> Result<&str, Box<dyn std::error::Error>> {
     match node.inputs.as_slice() {
         [one, ..] => Ok(one.as_str()),
         _ => Err("a node lacks its inputs".into()),

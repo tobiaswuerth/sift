@@ -7,24 +7,32 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::formula::{MOST_TOKENS, RANKING_TOKENS};
-use crate::reading::whole;
-use crate::unfit::Unfit;
+use crate::reading::within;
+use crate::tokens::MOST_TOKENIZER;
+use crate::unfit::{Unfit, piece};
+use crate::wrapping::{
+    EMBEDDED_WIDTH, MODULES_FILE, OLDER_WIDTH, OTHER_PASSAGE, PASSAGE_PROMPT, POOLING_FILE, PROMPT_POOLED,
+    PROMPTS_FILE, Prompts, QUERY_PROMPT, agreed_passage, agreed_width, held_prompt, no_width, pooled_by_mean,
+    prompts_not_averaged, prompts_of_a_ranker, require_no_prompts, require_step, setting,
+};
 
 const MOST_MODEL_LAYERS: u64 = 1024;
 const MOST_HIDDEN: u64 = 1 << 16;
 const MOST_HEADS: u64 = 1024;
 const MOST_HEAD_WIDTH: usize = 1024;
-const LEAST_TURNING_BASE: f64 = 1.0;
 const DECODER_BIASES: [&str; 1] = ["attention_bias"];
 const ENCODER_BIASES: [&str; 3] = ["attention_bias", "mlp_bias", "norm_bias"];
 const RANKING_BIASES: [&str; 1] = ["classifier_bias"];
-const POOLING_FILE: &str = "1_Pooling/config.json";
+const LEAST_TURNING_BASE: f64 = 1.0;
 const WAY_FLAGS: &str = "pooling_mode_";
 const WAY_WORD: &str = "pooling_mode";
-const MEAN: [&str; 2] = ["pooling_mode_mean_tokens", "mean"];
-const KNOWN_STEPS: [&str; 3] = ["Transformer", "Pooling", "Normalize"];
 const ACTIVATION: &str = "gelu";
 const DECODER_ACTIVATION: &str = "silu";
+const CONFIG_FILE: &str = "config.json";
+const TOKENIZER_FILE: &str = "tokenizer.json";
+const MOST_SETTINGS: u64 = 1 << 20;
+const FULL_ATTENTION: &str = "full_attention";
+const SLIDING_ATTENTION: &str = "sliding_attention";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -65,17 +73,18 @@ pub struct Published {
 
 impl Published {
     pub fn open(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Self, Unfit> {
-        let config = whole(files, &folder.join("config.json"), deadline)?;
-        let pooling = optional(files, &folder.join("1_Pooling").join("config.json"), deadline)?;
-        let prompts = optional(files, &folder.join("config_sentence_transformers.json"), deadline)?;
-        let modules = optional(files, &folder.join("modules.json"), deadline)?;
-        let tokenizer = whole(files, &folder.join("tokenizer.json"), deadline)?;
+        let source = ModelFolder { files, folder, deadline };
+        let config = source.read(CONFIG_FILE, MOST_SETTINGS)?;
+        let pooling = source.optional(POOLING_FILE)?;
+        let prompts = source.optional(PROMPTS_FILE)?;
+        let modules = source.optional(MODULES_FILE)?;
+        let tokenizer = source.read(TOKENIZER_FILE, MOST_TOKENIZER)?;
         let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
         let shape = shape(&parsed)?;
-        let pooled = extra(&pooling, POOLING_FILE)?;
-        let prompted = extra(&prompts, "config_sentence_transformers.json")?;
-        known_steps(&extra(&modules, "modules.json")?)?;
-        let recipe = recipe(&parsed, &shape, &pooled, &prompted)?;
+        let pooling = extra(&pooling, POOLING_FILE)?;
+        let prompts = extra(&prompts, PROMPTS_FILE)?;
+        require_steps(&extra(&modules, MODULES_FILE)?)?;
+        let recipe = recipe(&parsed, &shape, &pooling, &prompted(&prompts)?)?;
         Ok(Self { folder: folder.to_owned(), shape, recipe, tokenizer })
     }
 
@@ -85,10 +94,23 @@ impl Published {
     }
 }
 
-fn optional(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-    match whole(files, path, deadline) {
-        Err(Failure::Missing(_)) => Ok(Vec::new()),
-        other => other,
+struct ModelFolder<'a> {
+    files: &'a dyn Files,
+    folder: &'a Path,
+    deadline: Deadline,
+}
+
+impl ModelFolder<'_> {
+    fn read(&self, name: &'static str, most: u64) -> Result<Vec<u8>, Unfit> {
+        let held = within(self.files, &self.folder.join(name), most, self.deadline)?;
+        held.ok_or_else(|| Unfit::Setting { name, what: format!("is larger than {} MiB", most >> 20) })
+    }
+
+    fn optional(&self, name: &'static str) -> Result<Vec<u8>, Unfit> {
+        match self.read(name, MOST_SETTINGS) {
+            Err(Unfit::Unreadable(Failure::Missing(_))) => Ok(Vec::new()),
+            other => other,
+        }
     }
 }
 
@@ -108,25 +130,45 @@ fn lacking(key: &str) -> Unfit {
     Unfit::Config(format!("lacks `{key}`"))
 }
 
-fn count(config: &Value, key: &str) -> Option<u64> {
-    config.get(key).and_then(Value::as_u64)
+fn other(key: &str, found: &Value, needed: &str) -> Unfit {
+    Unfit::Config(format!("has a `{key}` of {}, where {needed} is needed", piece(&found.to_string())))
+}
+
+fn stated<'a>(config: &'a Value, key: &str) -> Option<&'a Value> {
+    config.get(key).filter(|value| !value.is_null())
+}
+
+fn whole(config: &Value, key: &str) -> Result<u64, Unfit> {
+    let found = stated(config, key).ok_or_else(|| lacking(key))?;
+    found.as_u64().ok_or_else(|| other(key, found, "a whole number without quotes or a point"))
 }
 
 fn needed(config: &Value, key: &str, most: u64) -> Result<usize, Unfit> {
-    let found = count(config, key).ok_or_else(|| lacking(key))?;
+    let found = whole(config, key)?;
     if (1..=most).contains(&found) {
         return Ok(far(found));
     }
     Err(Unfit::Config(format!("has a `{key}` of {found}, where 1 to {most} can be run")))
 }
 
+fn listed<'a>(config: &'a Value, key: &str) -> Result<&'a [Value], Unfit> {
+    let found = stated(config, key).ok_or_else(|| lacking(key))?;
+    found.as_array().map(Vec::as_slice).ok_or_else(|| other(key, found, "a list"))
+}
+
 fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
     let named = pointer.trim_start_matches('/').replace('/', ".");
-    let base = config.pointer(pointer).and_then(Value::as_f64).ok_or_else(|| lacking(&named))?;
+    let found = config.pointer(pointer).filter(|value| !value.is_null()).ok_or_else(|| lacking(&named))?;
+    let base = found.as_f64().ok_or_else(|| other(&named, found, "a number without quotes"))?;
     if base >= LEAST_TURNING_BASE {
         return Ok(base);
     }
     Err(Unfit::Config(format!("has a `{named}` of {base}, where a number from {LEAST_TURNING_BASE} on can be run")))
+}
+
+fn switched_on(config: &Value, key: &str) -> bool {
+    let off = |value: &Value| value.as_bool() == Some(false) || value.as_u64() == Some(0);
+    stated(config, key).is_some_and(|value| !off(value))
 }
 
 fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
@@ -141,16 +183,29 @@ fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
 fn require(config: &Value, key: &str, written: &str) -> Result<(), Unfit> {
     match config.get(key) {
         Some(found) if found.as_str() != Some(written) => {
-            Err(Unfit::Config(format!("has a `{key}` of {found}, where sift writes \"{written}\" alone")))
+            let shown = piece(&found.to_string());
+            Err(Unfit::Config(format!("has a `{key}` of {shown}, where sift writes \"{written}\" alone")))
         }
         Some(_) | None => Ok(()),
     }
 }
 
 fn refuse_biases(config: &Value, keys: &[&str]) -> Result<(), Unfit> {
-    let set = |key: &str| !matches!(config.get(key), None | Some(Value::Null | Value::Bool(false)));
-    let Some(key) = keys.iter().find(|key| set(key)) else { return Ok(()) };
+    let Some(key) = keys.iter().find(|key| switched_on(config, key)) else { return Ok(()) };
     Err(Unfit::Config(format!("sets `{key}`, where sift writes a model without such biases alone")))
+}
+
+struct KeyedSize<'a> {
+    key: &'a str,
+    size: usize,
+}
+
+fn require_divisor(whole: &KeyedSize<'_>, by: &KeyedSize<'_>) -> Result<(), Unfit> {
+    if whole.size.is_multiple_of(by.size) {
+        return Ok(());
+    }
+    let (whole, by) = (format!("`{}` of {}", whole.key, whole.size), format!("`{}` of {}", by.key, by.size));
+    Err(Unfit::Config(format!("has a {whole}, which its {by} does not divide")))
 }
 
 const TURNED_PLAINLY: &str = "default";
@@ -166,6 +221,7 @@ fn turned_plainly(config: &Value) -> Result<(), Unfit> {
     let rules = TURNING_RULES.iter().filter_map(|pointer| config.pointer(pointer).and_then(Value::as_str));
     let other = rules.into_iter().find(|rule| *rule != TURNED_PLAINLY);
     other.map_or(Ok(()), |rule| {
+        let rule = piece(rule);
         Err(Unfit::Config(format!("turns its positions by the rule `{rule}`, which sift cannot write: only `default`")))
     })
 }
@@ -187,7 +243,7 @@ fn family(config: &Value) -> Result<Family, Unfit> {
     match config.get("model_type").and_then(Value::as_str).unwrap_or_default() {
         "qwen3" => Ok(Family::Qwen3),
         "modernbert" => Ok(Family::ModernBert),
-        other => Err(Unfit::Family(other.to_owned())),
+        other => Err(Unfit::Family(piece(other))),
     }
 }
 
@@ -201,19 +257,6 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
     }
 }
 
-struct KeyedSize<'a> {
-    key: &'a str,
-    size: usize,
-}
-
-fn require_divisor(whole: &KeyedSize<'_>, by: &KeyedSize<'_>) -> Result<(), Unfit> {
-    if whole.size.is_multiple_of(by.size) {
-        return Ok(());
-    }
-    let (whole, by) = (format!("`{}` of {}", whole.key, whole.size), format!("`{}` of {}", by.key, by.size));
-    Err(Unfit::Config(format!("has a {whole}, which its {by} does not divide")))
-}
-
 fn head_width(found: usize) -> Result<usize, Unfit> {
     if (2..=MOST_HEAD_WIDTH).contains(&found) && found.is_multiple_of(2) {
         return Ok(found);
@@ -222,16 +265,28 @@ fn head_width(found: usize) -> Result<usize, Unfit> {
     Err(Unfit::Config(format!("has heads of {found} values each, where {range} can be run")))
 }
 
+fn refuse_windows(config: &Value) -> Result<(), Unfit> {
+    let whole = |kinds: &Value| {
+        let listed = kinds.as_array().map(Vec::as_slice);
+        listed.is_some_and(|each| each.iter().all(|kind| kind.as_str() == Some(FULL_ATTENTION)))
+    };
+    if !switched_on(config, "use_sliding_window") && stated(config, "layer_types").is_none_or(whole) {
+        return Ok(());
+    }
+    Err(Unfit::Config(String::from("reads through a sliding window, where sift writes full attention alone")))
+}
+
 fn decoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
     if config.get("use_bidirectional_attention").and_then(Value::as_bool) != Some(true) {
         return Err(Unfit::Causal);
     }
     require(config, "hidden_act", DECODER_ACTIVATION)?;
     refuse_biases(config, &DECODER_BIASES)?;
+    refuse_windows(config)?;
     let kv_heads = needed(config, "num_key_value_heads", MOST_HEADS)?;
     let heads = KeyedSize { key: "num_attention_heads", size: sizes.heads };
     require_divisor(&heads, &KeyedSize { key: "num_key_value_heads", size: kv_heads })?;
-    let head_dim = count(config, "head_dim").ok_or_else(|| lacking("head_dim"))?;
+    let head_dim = whole(config, "head_dim")?;
     let theta = turn(config, "/rope_theta")?;
     Ok(Shape {
         family: Family::Qwen3,
@@ -269,13 +324,13 @@ fn encoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
 }
 
 fn layer_kinds(config: &Value, layers: usize) -> Result<Vec<bool>, Unfit> {
-    let listed = config.get("layer_types").and_then(Value::as_array).ok_or_else(|| lacking("layer_types"))?;
+    let kinds = listed(config, "layer_types")?;
     let full = |kind: &Value| match kind.as_str() {
-        Some("full_attention") => Some(true),
-        Some("sliding_attention") => Some(false),
+        Some(FULL_ATTENTION) => Some(true),
+        Some(SLIDING_ATTENTION) => Some(false),
         Some(_) | None => None,
     };
-    let kinds = if listed.len() == layers { listed.iter().map(full).collect::<Option<Vec<bool>>>() } else { None };
+    let kinds = if kinds.len() == layers { kinds.iter().map(full).collect::<Option<Vec<bool>>>() } else { None };
     kinds.ok_or_else(|| {
         Unfit::Config(format!("has `layer_types` that do not name {layers} layers of full or sliding attention"))
     })
@@ -292,38 +347,49 @@ fn ways_stated(stated: &Value) -> Vec<&str> {
     flags.chain(stated.get(WAY_WORD).and_then(Value::as_str)).collect()
 }
 
-fn pooled_by_mean(ways: &[&str]) -> Result<(), Unfit> {
-    if ways.is_empty() {
-        return Err(Unfit::Unpooled);
+fn prompted(held: &Value) -> Result<Prompts, Unfit> {
+    let Some(named) = stated(held, "prompts") else { return Ok(Prompts::default()) };
+    if !named.is_object() {
+        return Err(setting(PROMPTS_FILE, "has `prompts` that are not named one by one"));
     }
-    let other: Vec<&str> = ways.iter().copied().filter(|way| !MEAN.contains(way)).collect();
-    if other.is_empty() { Ok(()) } else { Err(Unfit::Pooled(other.join(" and "))) }
+    let prompt = |key: &str| named.get(key).map(|found| held_prompt(key, found.as_str())).transpose();
+    let passage = agreed_passage(prompt(PASSAGE_PROMPT)?, prompt(OTHER_PASSAGE)?)?;
+    Ok(Prompts { query: prompt(QUERY_PROMPT)?.unwrap_or_default(), passage })
 }
 
-fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Result<Recipe, Unfit> {
+fn require_steps(modules: &Value) -> Result<(), Unfit> {
+    let mut named = modules.as_array().into_iter().flatten().map(|module| module.get("type").and_then(Value::as_str));
+    named.try_for_each(|step| require_step(step.unwrap_or_default()))
+}
+
+fn stated_width(pooling: &Value, key: &str) -> Result<Option<u64>, Unfit> {
+    let Some(found) = stated(pooling, key) else { return Ok(None) };
+    let width = found.as_u64().ok_or_else(|| no_width(key, &found.to_string()))?;
+    Ok(Some(width).filter(|width| *width > 0))
+}
+
+fn recipe(config: &Value, shape: &Shape, pooling: &Value, prompts: &Prompts) -> Result<Recipe, Unfit> {
     let ranks = ranked(config);
     let classified: Vec<&str> = config.get("classifier_pooling").and_then(Value::as_str).into_iter().collect();
     if ranks {
         require(config, "classifier_activation", ACTIVATION)?;
         refuse_biases(config, &RANKING_BIASES)?;
     }
-    pooled_by_mean(&if ranks { classified } else { ways_stated(stated) })?;
-    let prompt = |key: &str| prompts.pointer(&format!("/prompts/{key}")).and_then(Value::as_str).unwrap_or_default();
+    pooled_by_mean(&if ranks { classified } else { ways_stated(pooling) })?;
     let ceiling = if ranks { u64::from(RANKING_TOKENS) } else { MOST_TOKENS };
-    let width = stated.get("word_embedding_dimension").and_then(Value::as_u64).filter(|width| *width > 0);
+    let pooled = pooling.get(PROMPT_POOLED).and_then(Value::as_bool) != Some(false);
+    if ranks {
+        require_no_prompts(prompts, prompts_of_a_ranker())?;
+    } else if !pooled {
+        require_no_prompts(prompts, prompts_not_averaged())?;
+    }
+    let embedded = agreed_width(stated_width(pooling, EMBEDDED_WIDTH)?, stated_width(pooling, OLDER_WIDTH)?)?;
     let places = wide(needed(config, "max_position_embeddings", u64::from(u32::MAX))?);
     Ok(Recipe {
         ranks,
-        pooled: thin(far(width.unwrap_or_else(|| wide(shape.hidden)))),
+        pooled: embedded.unwrap_or_else(|| thin(shape.hidden)),
         most_tokens: thin(far(places.min(ceiling))),
-        query: prompt("query").to_owned(),
-        passage: prompt("document").to_owned(),
+        query: prompts.query.clone(),
+        passage: prompts.passage.clone(),
     })
-}
-
-fn known_steps(modules: &Value) -> Result<(), Unfit> {
-    let named = modules.as_array().into_iter().flatten().map(|module| module.get("type").and_then(Value::as_str));
-    let known = |step: &&str| KNOWN_STEPS.contains(&step.rsplit('.').next().unwrap_or_default());
-    let unknown = named.map(Option::unwrap_or_default).find(|step| !known(step));
-    unknown.map_or(Ok(()), |step| Err(Unfit::Module(step.to_owned())))
 }

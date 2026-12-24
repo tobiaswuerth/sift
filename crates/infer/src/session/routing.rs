@@ -4,8 +4,8 @@ use sift_model::package::{Device as PackageDevice, Package};
 
 use super::scanning::{contexts, engines_folder, kernels_folder};
 use super::{
-    Breakdown, CONTEXT_FILE, CPU_PLAN, EngineRefusal, RTX_FOLDER, RTX_PLAN, RoutePlan, Runtime, Session, Shaping,
-    TENSORRT_PLAN, commit, fault, session_builder,
+    Breakdown, CONTEXT_FILE, CPU_PLAN, EngineRefusal, RTX_PLAN, RoutePlan, Runtime, Session, Shaping, TENSORRT_PLAN,
+    commit, fault, session_builder,
 };
 use crate::profile::{Compiler, profile};
 
@@ -37,9 +37,7 @@ fn try_graphs(
 
 pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let folder = engines_folder(package);
-    let rtx = folder.join(RTX_FOLDER);
-    let engines = contexts(&folder)?.into_iter().filter(|graph| !graph.starts_with(&rtx));
-    let graphs = engines.map(|graph| GraphPlace { graph, record: None });
+    let graphs = contexts(&folder)?.into_iter().map(|graph| GraphPlace { graph, record: None });
     let tried = try_graphs(runtime, package, TENSORRT_PLAN, graphs);
     let rejection = Breakdown::Engines { folder, refused: tried.refused };
     tried.session.ok_or(rejection)

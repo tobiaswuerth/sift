@@ -5,6 +5,7 @@ crate use crate :: fault :: WorkerFault
 crate use crate :: link :: { CROWDED , MOST_PENDING , WorkerPatience }
 crate use crate :: role :: { Encoder , PageReader , Ranker , Running , Submitted , Urgency }
 crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
+crate use sift_proto :: ending :: LOADING
 crate::calls::Greeting struct < 'a >
 crate::calls::Greeting.allowance field Option < u64 >
 crate::calls::Greeting.model field ContentHash

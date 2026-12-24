@@ -22,7 +22,7 @@ fn ended() -> Value {
 fn a_model_that_was_set_is_started_once_and_its_step_says_what_it_runs_on() -> Tested {
     let scene = Scene::begin()?;
     let seen = scene.run(&defaults(), None);
-    assert_eq!((seen.ready, seen.loads), (Ok(true), vec![Duration::from_mins(10)]));
+    assert_eq!((seen.ready, seen.loads), (Ok(true), vec![Duration::from_mins(12)]));
     let told = json!({"step": "start", "package": OFFERED_NAME, "device": "cpu", "state": "done", "elapsed_ms": 0});
     assert_eq!(at_step(&seen.told, "start")?, told);
     Ok(())
@@ -37,7 +37,7 @@ fn a_model_that_does_not_start_leaves_sift_unready_and_its_step_says_why() -> Te
         ),
         (
             |_| Ok(Reply::Loaded(Models { model: ModelStatus::Loading, ..Models::default() })),
-            "it is still loading after 10 min",
+            "it is still loading after 12 min",
         ),
         (|_| Ok(Reply::Loaded(Models::default())), "the engine did not start it"),
         (

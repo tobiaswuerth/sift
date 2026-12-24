@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_core::time::Deadline;
-use sift_infer::pack::build_engine;
+use sift_infer::pack::{BuiltEngine, PackFault, build_engine};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::lock::Lock;
@@ -40,13 +40,16 @@ impl Yard {
         Ok(refused.ok_or("the engine was built")?.to_string())
     }
 
-    fn refusal_where(&self, refused: Step) -> Result<String, Box<dyn std::error::Error>> {
+    fn built_where(&self, refused: Step) -> Result<BuiltEngine, PackFault> {
         let clock: Arc<SystemClock> = Arc::new(SystemClock::default());
         let disk = Disk::from(Arc::clone(&clock));
         let files = Faulty { inner: &disk, refused };
         let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-        let fault = build_engine(&files, clock.as_ref(), deadline, &self.package, &self.builder).err();
-        Ok(fault.ok_or("the engine was built")?.to_string())
+        build_engine(&files, clock.as_ref(), deadline, &self.package, &self.builder)
+    }
+
+    fn refusal_where(&self, refused: Step) -> Result<String, Box<dyn std::error::Error>> {
+        Ok(self.built_where(refused).err().ok_or("the engine was built")?.to_string())
     }
 
     fn building(&self) -> PathBuf {
@@ -78,14 +81,14 @@ fn an_engine_that_works_is_replaced_by_a_new_one_and_kept_where_that_cannot_be_p
 }
 
 #[test]
-fn a_builders_own_reason_stands_where_its_stage_cannot_be_cleared() -> Tested {
+fn a_stage_that_cannot_be_cleared_hides_no_reason_of_the_builder_and_fails_no_engine() -> Tested {
     let yard = Yard::with("fail")?;
     let wanted = format!("the builder `{}` failed with exit code 7", yard.builder.display());
     assert_eq!(yard.refusal_where(Step::Erase)?, wanted);
-    fs::remove_dir_all(yard.building().join("0"))?;
     change_mode(yard.tools.path(), "ok")?;
-    let uncleared = yard.refusal_where(Step::Erase)?;
-    assert!(uncleared.contains(".building"), "{uncleared}");
+    let built = yard.built_where(Step::Erase)?;
+    assert_eq!(fs::read(built.engine)?, b"engine bytes");
+    assert!(yard.building().join("0").exists() && yard.building().join("1").exists());
     sift_infer::pack::engine(&yard.package, &yard.builder)?;
     assert!(!yard.building().join("0").exists());
     Ok(())
@@ -121,5 +124,22 @@ fn an_engine_file_without_a_byte_is_no_engine() -> Tested {
     let said = yard.refusal()?;
     assert!(said.starts_with("the builder wrote no engine file at "), "{said}");
     assert!(!yard.building().join("0").exists());
+    Ok(())
+}
+
+#[test]
+fn a_builder_that_says_too_much_is_told_as_that() -> Tested {
+    let yard = Yard::with("endless")?;
+    let program = yard.builder.display().to_string();
+    let wanted = format!("the builder `{program}` said more than 16777216 bytes: it was ended");
+    assert_eq!(yard.refusal()?, wanted);
+    Ok(())
+}
+
+#[test]
+fn a_gpu_whose_name_holds_no_letter_gets_a_folder_all_the_same() -> Tested {
+    let yard = Yard::with("nameless")?;
+    let built = sift_infer::pack::engine(&yard.package, &yard.builder)?;
+    assert_eq!(built.folder, yard.package.join("engines").join("gpu-10.16.1"));
     Ok(())
 }

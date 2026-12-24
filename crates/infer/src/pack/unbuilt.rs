@@ -6,6 +6,7 @@ pub enum BuilderFault {
     Missing(PathBuf),
     Unstarted { program: String, cause: String },
     Late(String),
+    Wordy { program: String, most: usize },
     Failed { program: String, code: Option<i32>, said: String },
     Unreported { program: String, missing: String },
 }
@@ -17,6 +18,9 @@ impl fmt::Display for BuilderFault {
             Self::Unstarted { program, cause } => write!(shown, "the builder `{program}` could not run: {cause}"),
             Self::Late(program) => {
                 write!(shown, "the builder `{program}` did not finish within its deadline: it was ended")
+            }
+            Self::Wordy { program, most } => {
+                write!(shown, "the builder `{program}` said more than {most} bytes: it was ended")
             }
             Self::Failed { program, code, said } => {
                 let ended = code.map_or_else(

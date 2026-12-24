@@ -8,9 +8,14 @@ use sift_store::files::Files;
 
 const PIECE: u64 = 32 << 20;
 
-pub(crate) fn whole(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+pub(crate) fn within(
+    files: &dyn Files,
+    path: &Path,
+    most: u64,
+    deadline: Deadline,
+) -> Result<Option<Vec<u8>>, Failure> {
     let length = files.length(path)?;
-    exact(files, path, 0, length, deadline)
+    if length > most { Ok(None) } else { exact(files, path, 0, length, deadline).map(Some) }
 }
 
 pub(crate) fn exact(

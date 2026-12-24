@@ -209,3 +209,54 @@ fn libraries_that_bring_a_runtime_of_their_own_are_run_by_it() -> Tested {
     assert!(ran.errors.starts_with(&wanted) && !ran.errors.contains("it is not there"), "{}", ran.errors);
     Ok(())
 }
+
+#[test]
+fn a_package_that_never_had_an_engine_is_told_so() -> Tested {
+    let fixture = embedding()?;
+    assert!(!fixture.folder.join("engines").exists());
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    let engines = fixture.folder.join("engines");
+    assert_eq!(said, format!("no engine context lies under {}", engines.display()));
+    Ok(())
+}
+
+#[test]
+fn the_folders_other_programs_write_beside_the_engines_are_not_searched() -> Tested {
+    let fixture = embedding()?;
+    for name in [".building/0", "rtx"] {
+        context_at(&fixture, name)?;
+    }
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(said.starts_with("no engine context lies under "), "{said}");
+    context_at(&fixture, "a-gpu/rtx")?;
+    let tried = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(tried.starts_with("every engine context under "), "{tried}");
+    Ok(())
+}
+
+#[test]
+fn the_plugin_is_taken_from_the_folder_of_the_libraries_where_only_that_holds_it() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let libraries = tempfile::tempdir()?;
+    let plugin = libraries.path().join(RTX_PROVIDER);
+    fs::write(&plugin, b"no library")?;
+    let ran = with_libraries(&model_folder(&folder, &package), libraries.path(), libraries.path())?;
+    assert!(ran.errors.starts_with("sift-model: the runtime failed: "), "{}", ran.errors);
+    assert!(ran.errors.contains(&plugin.display().to_string()), "{}", ran.errors);
+    Ok(())
+}
+
+#[test]
+fn a_worker_told_no_folder_takes_the_runtime_from_beside_its_own_program() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let own = tempfile::tempdir()?;
+    let program = own.path().join(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(env!("CARGO_BIN_EXE_sift-model"), &program)?;
+    let mut command = Command::new(program);
+    command.arg("--package").arg(model_folder(&folder, &package));
+    let ran = ran(command, &[hello("")])?;
+    let library = own.path().join(library().ok_or("a runtime")?.file_name().ok_or("the runtime's name")?);
+    let wanted = format!("sift-model: the runtime library {} cannot be loaded: ", library.display());
+    assert!(ran.errors.starts_with(&wanted), "{}", ran.errors);
+    Ok(())
+}

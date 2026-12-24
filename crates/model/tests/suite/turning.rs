@@ -36,9 +36,12 @@ fn an_epsilon_that_is_no_usable_number_is_refused_by_its_key() {
 }
 
 #[test]
-fn a_turning_number_that_is_no_number_is_lacking() {
+fn a_turning_number_that_is_no_number_is_told_as_that() {
     let named = format!("{QWEN}, \"rope_theta\": \"10000\"");
-    assert_eq!(refused(&named), Some(Unfit::Config(String::from("lacks `rope_theta`"))));
+    assert_eq!(
+        refused(&named),
+        Some(Unfit::Config(String::from("has a `rope_theta` of \"10000\", where a number without quotes is needed")))
+    );
 }
 
 #[test]

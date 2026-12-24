@@ -299,12 +299,13 @@ impl Link {
         }
     }
 
-    pub(crate) fn read(&self, from: &mut dyn Read) {
+    pub(crate) fn read(&self, from: &mut dyn Read, parting: &dyn Fn() -> Option<String>) {
         loop {
             let heard = receive(from);
+            let left = if matches!(heard, Ok(None)) { parting() } else { None };
             let mut waiting = locked(&self.held);
             let fault = match heard {
-                Ok(None | Some(Message::Bye)) => Some(SILENT.to_owned()),
+                Ok(None | Some(Message::Bye)) => Some(left.unwrap_or_else(|| SILENT.to_owned())),
                 Ok(Some(answer)) => waiting.file(answer, self.patience.clock.now()),
                 Err(error) => Some(told(error)),
             };

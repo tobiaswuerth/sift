@@ -272,4 +272,10 @@ pub const BOUNDS: &[Allowed] = &[
         hash: "61cfabea8a8a23f404f972f1897bdaab",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
+    Allowed {
+        place: "crates/infer/src/turns.rs WaitingLine",
+        kind: "waiting",
+        hash: "f038d28eac68725514240d086d67bb07",
+        reason: "one place for each connection that waits for the model's turn: at most the callers a worker seats, 64 in seats.rs, and one over standard input",
+    },
 ];

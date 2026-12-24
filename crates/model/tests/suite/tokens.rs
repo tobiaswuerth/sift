@@ -27,6 +27,21 @@ fn a_text_becomes_its_word_ids_between_a_start_and_an_end_token() -> Tested {
 }
 
 #[test]
+fn a_tokenizer_that_is_refused_is_quoted_no_further_than_a_piece() -> Tested {
+    let word = "w".repeat(100_000);
+    let model = format!("{{\"type\": \"BPE\", \"vocab\": {{\"a\": 0}}, \"merges\": [\"{word} a\"]}}");
+    let torn = tokenizer_of(&model);
+    let said = Tokens::load(torn.as_bytes(), 512).err().ok_or("a tokenizer")?.to_string();
+    assert!(said.len() < 500 && said.contains("wwww"), "{said:.600}");
+    Ok(())
+}
+
+fn tokenizer_of(model: &str) -> String {
+    let unset = ["normalizer", "pre_tokenizer", "post_processor", "decoder"].map(|part| format!("\"{part}\": null, "));
+    format!("{{\"version\": \"1.0\", \"added_tokens\": [], {}\"model\": {model}}}", unset.concat())
+}
+
+#[test]
 fn unknown_words_and_punctuation_become_the_unknown_token() -> Tested {
     let tokens = loaded(512)?;
     let known = id("cedar").ok_or("a known word")?;

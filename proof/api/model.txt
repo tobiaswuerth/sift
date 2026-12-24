@@ -23,6 +23,7 @@ crate::formula::Formula.width field u32
 crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::formula::Formula::text fn text (& self) -> String
+crate::formula::MASK_INPUT const & str
 crate::formula::Names struct
 crate::formula::Names.cpu field Pair
 crate::formula::Names.gpu field Pair
@@ -35,6 +36,7 @@ crate::formula::Purpose enum {Embedding, Ranking}
 crate::formula::Purpose::word const fn word (self) -> & 'static str
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
+crate::formula::TOKEN_INPUT const & str
 crate::gpu mod
 crate::gpu::Gpu struct
 crate::gpu::Gpu.driver field String
@@ -232,8 +234,9 @@ crate::tokens::Tokens::highest fn highest (& self) -> Option < u32 >
 crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
+crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
 crate::unfit mod
-crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct

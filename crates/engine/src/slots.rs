@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::help::Helpers;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, RemoteWorker, Worker};
-use sift_encode::{Encoder, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
+use sift_encode::{Encoder, LOADING, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_tls::trust::Trusted;
@@ -20,7 +20,7 @@ use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed};
 use crate::routes::{Routed, routed, supplied};
 use crate::starter::Starter;
 
-const WORKER_ANSWER: Duration = Duration::from_mins(10);
+const WORKER_ANSWER: Duration = LOADING.saturating_add(Duration::from_mins(1));
 
 pub(crate) struct Outfit<'a> {
     pub(crate) program: &'a Program,
