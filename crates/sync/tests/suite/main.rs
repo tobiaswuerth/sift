@@ -81,6 +81,7 @@ mod rewritten;
 mod paged;
 mod placed_pages;
 mod figure_pages;
+mod reading_proofs;
 mod reading_rig;
 mod reading_pages;
 mod reading_troubles;

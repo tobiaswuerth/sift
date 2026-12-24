@@ -322,14 +322,13 @@ pub(crate) fn hear(unfolding: &mut Unfolding, answer: Message) -> Result<(), Str
         }
         Message::Part { place, readout, .. } => unfolding.hold(place, readout),
         Message::Readouts { readouts, .. } => finish(unfolding, readouts),
-        Message::Failed { reason, .. } => return Err(reason),
+        Message::Failed { reason, .. } | Message::Refused { reason, .. } => return Err(reason),
         other @ (Message::Hello { .. }
         | Message::Ready(_)
         | Message::Encode { .. }
         | Message::Vectors { .. }
         | Message::Rank { .. }
         | Message::Scores { .. }
-        | Message::Refused { .. }
         | Message::Convert { .. }
         | Message::Draw { .. }
         | Message::Drawn { .. }

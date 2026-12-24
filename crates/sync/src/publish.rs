@@ -66,7 +66,7 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     publishing.bury(&touched, &after, &mut manifest)?;
     let paging = PageBook { collection: &run.collection, io: publishing.io, before: &publishing.before, after: &after };
     paging.enter(run.notes.take(&publishing.fresh), &touched, &mut manifest)?;
-    if healed {
+    if publishing.before.manifest().lacking {
         paging.recount(&mut manifest)?;
     }
     paging.fold(round, &mut manifest)?;
@@ -79,15 +79,19 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     run.collection.files().sweep()
 }
 
-pub(crate) fn publish_pages(collection: &Collection, read: &ReadPages) -> Result<(), Failure> {
+pub(crate) fn publish_pages(collection: &Collection, read: &ReadPages) -> Result<HashSet<ContentHash>, Failure> {
     let turn = collection.turn();
     let before = turn.snapshot();
     let mut manifest = before.manifest().clone();
     let paging = PageBook { collection, io: collection.working(), before: &before, after: before.catalog() };
-    paging.keep(read, &mut manifest)?;
+    let kept = paging.keep(read, &mut manifest)?;
+    if manifest.lacking {
+        paging.recount(&mut manifest)?;
+    }
     paging.fold(Round::Final, &mut manifest)?;
     turn.publish(manifest)?;
-    collection.files().sweep()
+    collection.files().sweep()?;
+    Ok(kept)
 }
 
 enum Entered {

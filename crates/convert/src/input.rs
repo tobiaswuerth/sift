@@ -28,11 +28,11 @@ impl<'a> Input<'a> {
         let file = readable(File::open(path))?;
         let before = readable(file.metadata())?;
         if before.len() != size {
-            return Err(ConvertFault::Refused(FILE_CHANGED.to_owned()));
+            return Err(ConvertFault::Changed(FILE_CHANGED.to_owned()));
         }
         let found = read(Input::Opened(BufReader::new(file)))?;
         let after = readable(fs::metadata(path))?;
-        if same(&before, &after) { Ok(found) } else { Err(ConvertFault::Refused(FILE_CHANGED.to_owned())) }
+        if same(&before, &after) { Ok(found) } else { Err(ConvertFault::Changed(FILE_CHANGED.to_owned())) }
     }
 
     pub(crate) fn begins_with(&mut self, signature: &[u8]) -> Result<bool, ConvertFault> {
@@ -75,7 +75,7 @@ impl Seek for Input<'_> {
 }
 
 fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
-    read.map_err(|error| ConvertFault::Refused(format!("cannot be read: {error}")))
+    read.map_err(|error| ConvertFault::Changed(format!("cannot be read: {error}")))
 }
 
 fn same(before: &Metadata, after: &Metadata) -> bool {

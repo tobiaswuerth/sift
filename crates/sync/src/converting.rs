@@ -343,8 +343,15 @@ fn mishap(fetch: &Fetch, faults: &[ConvertFault]) -> Mishap {
     }
 }
 
+fn read_again_to_place(run: &Run, fetch: &Fetch) -> bool {
+    let known = located(run, &fetch.path).filter(|_| run.to_place.file(&fetch.path));
+    known.is_some_and(|known| known.entry.state.stamp() == Some(fetch.stamp))
+}
+
 pub(crate) fn refuse(run: &Run, fetch: &Fetch, faults: &[ConvertFault]) {
-    let Some(file) = failed(run, fetch.path.clone(), fetch.stamp, mishap(fetch, faults)) else { return };
+    let mishap = mishap(fetch, faults);
+    let mishap = Mishap { passing: mishap.passing || read_again_to_place(run, fetch), ..mishap };
+    let Some(file) = failed(run, fetch.path.clone(), fetch.stamp, mishap) else { return };
     let entries = vanished(run, &fetch.path).into_iter().chain(std::iter::once(file));
     locked(&run.done).entries.extend(entries);
 }

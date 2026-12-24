@@ -120,7 +120,7 @@ fn a_refusal_after_inner_files_is_the_refusal_of_the_whole_file() -> Tested {
         |from, to| {
             let call = asked(from)?;
             answer(to, &reading(call.id, "a.pdf"))?;
-            answer(to, &Message::Failed { id: call.id, reason: "holds too much".to_owned() })?;
+            answer(to, &Message::Refused { id: call.id, reason: "holds too much".to_owned() })?;
             let next = asked(from)?;
             answer(to, &reading(call.id, "a.pdf"))?;
             answer(to, &Message::Readouts { id: next.id, readouts: Vec::new() })?;

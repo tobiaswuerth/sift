@@ -12,7 +12,7 @@ use sift_proto::reading::{PageText, ReadingPlaces};
 use sift_store::failure::Failure;
 
 use super::bench::{BenchState, PAGE_LOOK, PAGE_TRIES, PageAt, PageBench, PageDrawn, PageSight};
-use super::drawing::ReadingHalt;
+use super::halt::ReadingHalt;
 use super::keeping::{Keeping, packed};
 use crate::promise::Loan;
 use crate::report::PagesHeard;

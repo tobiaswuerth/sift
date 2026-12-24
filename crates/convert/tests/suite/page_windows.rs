@@ -129,6 +129,8 @@ fn an_answer_of_another_call_or_kind_ends_the_worker() -> Tested {
     assert_eq!(answered(undrawn)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
     let failed = |id: u64| vec![Message::Failed { id: id.saturating_add(1), reason: "is locked".to_owned() }];
     assert_eq!(answered(failed)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
+    let refused = |id: u64| vec![Message::Refused { id: id.saturating_add(1), reason: "is locked".to_owned() }];
+    assert_eq!(answered(refused)?, (vec![], ConvertFault::Ended(UNASKED.to_owned())));
     let readouts = |id: u64| vec![Message::Readouts { id, readouts: Vec::new() }];
     let odd = "the convert worker answered something else than pages: run the same sift on both ends";
     assert_eq!(answered(readouts)?, (vec![], ConvertFault::Ended(odd.to_owned())));
@@ -139,10 +141,10 @@ fn an_answer_of_another_call_or_kind_ends_the_worker() -> Tested {
 
 #[test]
 fn a_file_that_gives_no_pages_is_refused_with_its_reason_and_keeps_the_worker() -> Tested {
-    let locked = |id: u64| vec![Message::Failed { id, reason: "is locked".to_owned() }];
+    let locked = |id: u64| vec![Message::Refused { id, reason: "is locked".to_owned() }];
     assert_eq!(answered(locked)?, (vec![], ConvertFault::Refused("is locked".to_owned())));
     let midway = |id: u64| {
-        vec![Message::Drawn { id, page: page(2) }, Message::Failed { id, reason: "the reader broke".to_owned() }]
+        vec![Message::Drawn { id, page: page(2) }, Message::Refused { id, reason: "the reader broke".to_owned() }]
     };
     assert_eq!(answered(midway)?, (whole(&[2]), ConvertFault::Refused("the reader broke".to_owned())));
     Ok(())

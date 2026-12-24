@@ -56,8 +56,9 @@ fn seven_quick_pages_and_one_that_never_comes_give_seven_and_cost_that_page_alon
     let refused = format!("4 refused: {DRAW_LATE}");
     let expected = [texts_of("a.aa", 1..=3), vec![refused], texts_of("a.aa", 5..=8)].concat();
     assert_eq!(rig.texts("a.aa")?, expected);
-    let windows: Vec<Vec<u32>> = rig.drawer.calls().into_iter().map(|call| call.pages).collect();
-    assert_eq!(windows, [(1..=8).collect::<Vec<u32>>(), (4..=8).collect(), (5..=8).collect()]);
+    let windows: Vec<(String, Vec<u32>)> = rig.drawer.calls().into_iter().map(|call| (call.name, call.pages)).collect();
+    let of_file = |pages: std::ops::RangeInclusive<u32>| ("a.aa".to_owned(), pages.collect::<Vec<u32>>());
+    assert_eq!(windows, [of_file(1..=8), of_file(4..=8), ("control.bmp".to_owned(), vec![1]), of_file(5..=8)]);
     assert_eq!(rig.drawer.opened(), 3);
     Ok(())
 }
@@ -97,7 +98,7 @@ fn a_file_of_which_eight_pages_stop_the_drawer_is_left_at_that() -> Tested {
     let left_out = (10..=40).map(|number| format!("{number} refused: {others}"));
     let expected: Vec<String> = texts_of("a.aa", [1]).into_iter().chain(stopped).chain(left_out).collect();
     assert_eq!(rig.texts("a.aa")?, expected);
-    assert_eq!(rig.drawer.opened(), 16);
+    assert_eq!(rig.drawer.opened(), 17);
     Ok(())
 }
 
@@ -144,6 +145,7 @@ fn a_page_the_model_refuses_is_refused_and_tried_again_by_another_model_once_tha
     assert_eq!(rig.read()?, report(2, 0));
     assert_eq!(rig.texts("a.aa")?, [texts_of("a.aa", 1..=2), vec![undrawn]].concat());
     assert_eq!(rig.asked().last().cloned().into_iter().collect::<Vec<String>>(), pages_of("a.aa", [2]));
+    assert_eq!(rig.drawer.calls().pop().map(|call| (call.name, call.pages)), Some(("a.aa".to_owned(), vec![2])));
     Ok(())
 }
 

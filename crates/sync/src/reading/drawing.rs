@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use sift_convert::{ConvertFault, FILE_CHANGED, PageDrawer};
+use sift_convert::{ConvertFault, FILE_CHANGED};
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::num::at;
@@ -11,32 +11,24 @@ use sift_core::page::PageView;
 use sift_core::wire::Damaged;
 use sift_proto::message::Sent;
 use sift_proto::page::{DrawnPage, PIXEL_BYTES, PagesWanted, Picture};
-use sift_store::failure::Failure;
 use sift_store::records::ReadBy;
 
+use super::at_hand::{DrawerAtHand, undrawn};
 use super::bench::{BenchState, Closing, DrawTask, PageAt, PageBench, PageDrawn, PageSight, PageWindow};
+use super::halt::ReadingHalt;
 use super::picking::{PageFile, Picker};
 use crate::converting::rewritten;
 use crate::placing::PageHolder;
 use crate::plan::OpenDrawer;
 use crate::source::Source;
 use crate::stages::MOST_FILE;
+use crate::standing::UNSETTLED;
 
 const MOST_STOPS: u32 = 8;
 const MISSHAPEN: &str = "was drawn as something that is no picture";
 const LIKE_OTHERS: &str = "is left out, as 8 pages of its file before it stopped the convert worker";
-const NO_PAGE_DRAWN: &str = "no page is drawn";
-
-pub(super) enum ReadingHalt {
-    Store(Failure),
-    Said(String),
-}
-
-impl From<Failure> for ReadingHalt {
-    fn from(failure: Failure) -> Self {
-        Self::Store(failure)
-    }
-}
+const UNSETTLED_FILE: &str =
+    "is read anew by every sync, as something in it could not be read: its pages wait until it is";
 
 pub(super) struct Drawing<'a> {
     pub(super) bench: &'a PageBench,
@@ -46,8 +38,6 @@ pub(super) struct Drawing<'a> {
     pub(super) by: ReadBy,
     pub(super) left: Mutex<Option<String>>,
 }
-
-type DrawerAtHand = Option<Box<dyn PageDrawer>>;
 
 struct PagesLeft {
     file: Arc<PageFile>,
@@ -65,11 +55,11 @@ enum Drew {
 impl Drawing<'_> {
     pub(super) fn draw(&self) -> Result<(), ReadingHalt> {
         let closing = Closing { bench: self.bench };
-        let mut opened = None;
+        let mut drawer = DrawerAtHand { open: self.open, held: None };
         while let Some(task) = self.bench.next() {
             match task {
                 DrawTask::Pick => self.bench.plan(self.picker.planned()?),
-                DrawTask::Window(window) => self.window(&mut opened, window)?,
+                DrawTask::Window(window) => self.window(&mut drawer, window)?,
             }
             self.bench.finish();
         }
@@ -77,12 +67,12 @@ impl Drawing<'_> {
         Ok(())
     }
 
-    fn window(&self, opened: &mut DrawerAtHand, window: PageWindow) -> Result<(), ReadingHalt> {
+    fn window(&self, at_hand: &mut DrawerAtHand<'_>, window: PageWindow) -> Result<(), ReadingHalt> {
         let PageWindow { file, pages, tries } = window;
         let mut sheet = PagesLeft { file: Arc::clone(&file), pages, tries, doubted: None };
         let mut reason = None;
         for holder in &file.holders {
-            match self.drawn_from(opened, holder, &mut sheet)? {
+            match self.drawn_from(at_hand, holder, &mut sheet)? {
                 Some(changed) => reason = Some(format!("`{}` {changed}", holder.path)),
                 None => return Ok(()),
             }
@@ -95,7 +85,7 @@ impl Drawing<'_> {
 
     fn drawn_from(
         &self,
-        opened: &mut DrawerAtHand,
+        at_hand: &mut DrawerAtHand<'_>,
         holder: &PageHolder,
         sheet: &mut PagesLeft,
     ) -> Result<Option<String>, ReadingHalt> {
@@ -104,14 +94,14 @@ impl Drawing<'_> {
                 Ok(sent) => sent,
                 Err(changed) => return Ok(Some(changed.to_string())),
             };
-            match self.asked(opened, holder, &sent, sheet)? {
+            match self.asked(at_hand, holder, &sent, sheet)? {
                 Drew::Pages => return Ok(None),
                 Drew::Changed(changed) => return Ok(Some(changed)),
                 Drew::Ended(ConvertFault::Refused(reason)) => {
                     let all = std::mem::take(&mut sheet.pages);
                     self.refuse(sheet, all, &reason);
                 }
-                Drew::Ended(fault) => self.doubt(sheet, &fault),
+                Drew::Ended(fault) => self.doubt(at_hand, sheet, &fault)?,
             }
         }
         Ok(None)
@@ -119,6 +109,9 @@ impl Drawing<'_> {
 
     fn sent(&self, holder: &PageHolder) -> Result<Sent, ConvertFault> {
         let PageHolder { path, stamp, .. } = holder;
+        if *stamp == UNSETTLED {
+            return Err(ConvertFault::Changed(UNSETTLED_FILE.to_owned()));
+        }
         let changed = || ConvertFault::Changed(FILE_CHANGED.to_owned());
         if stamp.size > MOST_FILE {
             rewritten(self.source, path, *stamp).map_or(Ok(()), Err)?;
@@ -132,15 +125,12 @@ impl Drawing<'_> {
 
     fn asked(
         &self,
-        opened: &mut DrawerAtHand,
+        at_hand: &mut DrawerAtHand<'_>,
         holder: &PageHolder,
         sent: &Sent,
         sheet: &mut PagesLeft,
     ) -> Result<Drew, ReadingHalt> {
-        let drawer = match opened.take() {
-            Some(drawer) => drawer,
-            None => (self.open)().map_err(|fault| ReadingHalt::Said(format!("{NO_PAGE_DRAWN}: {fault}")))?,
-        };
+        let drawer = at_hand.take()?;
         let within = holder.within.clone();
         let wanted = PagesWanted { within, pages: sheet.pages.iter().copied().collect(), longest: self.by.longest };
         let (mut changed, mut unchecked) = (None, matches!(sent, Sent::Path { .. }));
@@ -160,17 +150,26 @@ impl Drawing<'_> {
         }
         match ended {
             Ok(()) => {
-                *opened = Some(drawer);
+                at_hand.held = Some(drawer);
                 Ok(Drew::Pages)
             }
-            Err(ConvertFault::Unreachable(reason)) => Err(ReadingHalt::Said(format!("{NO_PAGE_DRAWN}: {reason}"))),
+            Err(fault @ ConvertFault::Unreachable(_)) => Err(undrawn(&fault)),
             Err(fault) => {
                 if !fault.ends_worker() {
-                    *opened = Some(drawer);
+                    at_hand.held = Some(drawer);
                 }
-                Ok(Drew::Ended(fault))
+                Ok(self.ended(holder, fault))
             }
         }
+    }
+
+    fn ended(&self, holder: &PageHolder, fault: ConvertFault) -> Drew {
+        if let ConvertFault::Changed(changed) = fault {
+            return Drew::Changed(changed);
+        }
+        let refused = matches!(fault, ConvertFault::Refused(_));
+        let changed = if refused { rewritten(self.source, &holder.path, holder.stamp) } else { None };
+        changed.map_or(Drew::Ended(fault), |changed| Drew::Changed(changed.to_string()))
     }
 
     fn put(&self, sheet: &PagesLeft, view: PageView, sight: PageSight) {
@@ -184,11 +183,17 @@ impl Drawing<'_> {
         }
     }
 
-    fn doubt(&self, sheet: &mut PagesLeft, fault: &ConvertFault) {
+    fn doubt(
+        &self,
+        at_hand: &mut DrawerAtHand<'_>,
+        sheet: &mut PagesLeft,
+        fault: &ConvertFault,
+    ) -> Result<(), ReadingHalt> {
         let first = sheet.pages.front().copied();
         if std::mem::replace(&mut sheet.doubted, first) != first {
-            return;
+            return Ok(());
         }
+        at_hand.prove(self.by.longest)?;
         let doubted = sheet.pages.pop_front().into_iter().collect();
         self.refuse(sheet, doubted, &fault.to_string());
         if sheet.file.stops.fetch_add(1, Ordering::Relaxed).saturating_add(1) >= MOST_STOPS {
@@ -196,6 +201,7 @@ impl Drawing<'_> {
             others.extend(self.bench.leave(&sheet.file));
             self.refuse(sheet, others, &format!("{LIKE_OTHERS}: {fault}"));
         }
+        Ok(())
     }
 
     fn sight(&self, view: &PageView, page: Result<DrawnPage, ConvertFault>) -> PageSight {

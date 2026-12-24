@@ -240,7 +240,7 @@ pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<
     let mut found = Vec::new();
     let mut told = Vec::new();
     for message in told_back(library, calls)? {
-        let ends = matches!(message, Message::Readouts { .. } | Message::Failed { .. });
+        let ends = matches!(message, Message::Readouts { .. } | Message::Failed { .. } | Message::Refused { .. });
         told.push(message);
         if ends {
             found.push(gathered(std::mem::take(&mut told)));
@@ -276,7 +276,7 @@ pub(crate) fn undrawn(number: u32, reason: &str) -> Message {
 }
 
 pub(crate) fn unanswered(reason: &str) -> Vec<Message> {
-    vec![Message::Failed { id: 7, reason: reason.to_owned() }]
+    vec![Message::Refused { id: 7, reason: reason.to_owned() }]
 }
 
 pub(crate) fn first_page(bytes: Vec<u8>, longest: u16) -> Tested<DrawnPage> {

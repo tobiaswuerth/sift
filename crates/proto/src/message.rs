@@ -12,7 +12,7 @@ use crate::sent::{read_source, write_source};
 pub use crate::timing::{MOST_TIMING_SHAPES, Timing, TimingShape};
 use crate::timing::{read_timing, write_timing};
 
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;

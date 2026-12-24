@@ -98,9 +98,10 @@ impl<'a> Keeping<'a> {
         if self.read.is_empty() {
             return Ok(());
         }
-        publish_pages(self.collection, &self.read)?;
+        let kept = publish_pages(self.collection, &self.read)?;
         let mut told = locked(self.told);
-        for page in std::mem::take(&mut self.read).into_values() {
+        let read = std::mem::take(&mut self.read).into_values();
+        for page in read.filter(|page| kept.contains(&page.record.key.content)) {
             let count = match page.record.outcome {
                 PageOutcome::Read { end: PageEnd::Whole, .. } => &mut told.read,
                 PageOutcome::Read { end: PageEnd::AtBound | PageEnd::InLoop, .. } => &mut told.cut,

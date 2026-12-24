@@ -81,7 +81,7 @@ fn a_kind_the_converter_does_not_read_answers_with_its_reason() -> Tested {
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     let mut answers = Cursor::new(to);
-    let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
+    let Some(Message::Refused { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
     assert_eq!(id, 2);
     assert_eq!(reason, "`note.txt` is not a kind the converter reads");
     Ok(())
@@ -100,7 +100,7 @@ fn blocks_beyond_the_size_limit_are_refused_by_the_parser() -> Tested {
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     let mut answers = Cursor::new(to);
-    let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
+    let Some(Message::Refused { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
     assert_eq!(id, 3);
     assert!(reason.contains("beyond the size limit"), "{reason}");
     Ok(())
@@ -270,7 +270,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
     let mut told_back = Vec::new();
     while let Some(message) = receive(&mut answers)? {
         told_back.push(match message {
-            Message::Failed { id, reason } => (id, reason),
+            Message::Refused { id, reason } | Message::Failed { id, reason } => (id, reason),
             Message::Readouts { id, readouts } => (id, format!("{} read", readouts.len())),
             Message::Hello { .. }
             | Message::Ready(_)
@@ -280,7 +280,6 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             | Message::Reading { .. }
             | Message::Part { .. }
             | Message::Scores { .. }
-            | Message::Refused { .. }
             | Message::Convert { .. }
             | Message::Draw { .. }
             | Message::Drawn { .. }
@@ -320,7 +319,7 @@ fn a_reader_that_breaks_on_a_page_ends_that_call_and_serves_the_next() -> Tested
     let broke = "the reader broke on this file and left it out: the work broke off: page 2 is no page";
     let expected = vec![
         undrawn(1, 1, "text.pdf"),
-        Message::Failed { id: 1, reason: broke.to_owned() },
+        Message::Refused { id: 1, reason: broke.to_owned() },
         undrawn(2, 1, "good.pdf"),
         undrawn(2, 2, "good.pdf"),
         undrawn(2, 3, "good.pdf"),

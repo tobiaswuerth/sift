@@ -56,19 +56,23 @@ fn a_convert_call_answers_with_blocks_and_dropping_closes_the_program() -> Teste
 }
 
 #[test]
-fn a_refused_file_keeps_the_worker_for_the_next_file() -> Tested {
+fn a_refused_file_and_one_that_cannot_be_read_just_now_keep_the_worker_for_the_next_file() -> Tested {
     let (worker, running) = server(
         |from, to| {
             let first = asked(from)?;
-            answer(to, &Message::Failed { id: first.id, reason: "damaged file".to_owned() })?;
+            answer(to, &Message::Refused { id: first.id, reason: "damaged file".to_owned() })?;
             let second = asked(from)?;
-            answer(to, &Message::Readouts { id: second.id, readouts: Vec::new() })?;
+            answer(to, &Message::Failed { id: second.id, reason: "cannot be read: access is denied".to_owned() })?;
+            let third = asked(from)?;
+            answer(to, &Message::Readouts { id: third.id, readouts: Vec::new() })?;
             drain(from)
         },
         PATIENCE,
     )?;
     let refusal = read_whole(&worker, "bad.log", Vec::new()).err().ok_or("a refusal")?;
     assert_eq!(refusal, ConvertFault::Refused("damaged file".to_owned()));
+    let passing = read_whole(&worker, "held.log", Vec::new()).err().ok_or("a fault")?;
+    assert_eq!(passing, ConvertFault::Changed("cannot be read: access is denied".to_owned()));
     assert_eq!(worker.broken(), None);
     assert_eq!(read_whole(&worker, "good.log", Vec::new()).map_err(|error| error.to_string())?, []);
     drop(worker);

@@ -53,7 +53,7 @@ fn fits(told: &Message) -> bool {
         let size = u64::from(page.width).saturating_mul(u64::from(page.height)).saturating_mul(3);
         return page.width.max(page.height) <= u32::from(LONGEST) && size > 0 && wide(page.pixels.len()) == size;
     }
-    if let Message::Undrawn { reason, .. } | Message::Failed { reason, .. } = told {
+    if let Message::Undrawn { reason, .. } | Message::Refused { reason, .. } = told {
         return !reason.is_empty() && wide(reason.len()) <= MOST_READ_NAME;
     }
     false
@@ -76,7 +76,7 @@ fn hostile_pictures_are_read_or_refused() -> Tested<()> {
             let bytes = if bytes.starts_with(PORTABLE) { resealed(bytes) } else { bytes };
             let read = seen("a.png", bytes.clone());
             let told = answers("a.png", bytes, &[1, 2], LONGEST)?;
-            let refused = told.iter().any(|told| matches!(told, Message::Failed { .. }));
+            let refused = told.iter().any(|told| matches!(told, Message::Refused { .. }));
             if read.is_ok_and(|read| !sound(&read)) || !told.iter().all(fits) || !(refused || told.len() == 2) {
                 faults.push((place, round, told));
             }
