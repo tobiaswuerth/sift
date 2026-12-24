@@ -95,6 +95,7 @@ fn a_fold_reads_and_writes_its_layers_in_pieces_of_one_block_however_many_rows_i
 #[test]
 fn a_fold_that_leaves_no_row_leaves_no_layer_and_no_draft() -> Tested {
     let kit = Kit::new()?;
+    kit.tree.put("left.bin", "");
     for round in 0..2 {
         kit.tree.put("note.txt", &format!("a note in its draft {round}"));
         kit.sync()?;

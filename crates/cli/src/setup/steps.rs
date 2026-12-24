@@ -128,8 +128,9 @@ impl<'a, 'b> Walk<'a, 'b> {
         let kept = Hauled { state: SetupState::Kept, folder: None, took: None, why: None };
         let Hauled { state, folder, took, mut why } =
             if supplies.here { kept } else { self.conclusion.hauled(&supplies.named(), &mut self.haul) };
-        if let Some(folder) = folder {
-            let left = tidy(self.around.home, supplies.route(), &folder, self.around.offering.libraries).err();
+        if matches!(state, SetupState::Kept | SetupState::Brought) && !self.gait.checking() {
+            let tables = self.around.offering.libraries;
+            let left = tidy(self.around.home, supplies.route(), folder.as_deref(), tables).err();
             why = left.map(|fault| format!("an older folder of libraries could not be erased: {fault}"));
         }
         let (route, bytes, disk) = (supplies.route().word(), supplies.bytes(), supplies.disk());

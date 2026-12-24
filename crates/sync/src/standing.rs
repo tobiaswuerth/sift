@@ -1,13 +1,17 @@
 use sift_store::catalog::{Entry, Position, Stamp, State, Trial};
+use sift_store::failure::Failure;
 
 use crate::claims::Mishap;
-use crate::run::{Run, checked, located};
+use crate::run::{Run, anything_met, checked, located};
 use crate::trials::{raised, stands};
-use crate::within::{RECORD, file_of};
+use crate::within::{RECORD, below, file_of};
 use crate::work::FetchKind;
 
 pub(crate) const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
 const STAYS: &str = "; what an earlier sync read of it is still found";
+const UNLISTED: &str = "its folder could not be listed, so nothing was changed among its documents";
+const BARED: &str = "its folder holds no file any more, so nothing was changed among its documents";
+const WAY_BACK: &str = "bring its files back and sync again (a drive that is not connected can leave an empty folder), or run `sift remove` if they are meant to be gone";
 
 #[derive(Clone, Copy)]
 pub(crate) enum Sort {
@@ -121,6 +125,24 @@ pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> O
 
 fn stays(run: &Run) -> &'static str {
     if run.before.manifest().lacking { "" } else { STAYS }
+}
+
+pub(crate) fn fail_folder(run: &Run, folder: String, failure: &Failure) {
+    run.keep_under(&below(&folder, ""));
+    if !folder.is_empty() {
+        return fail_unread(run, folder, &failure.to_string());
+    }
+    let back = if matches!(failure, Failure::Missing(_)) { format!(": {WAY_BACK}") } else { String::new() };
+    run.fail(folder, format!("{UNLISTED}: {failure}{back}"));
+}
+
+pub(crate) fn spare_documents(run: &Run) {
+    let (manifest, parts) = (run.before.manifest(), run.before.parts());
+    let uncounted = manifest.lacking && !parts.is_empty();
+    if !anything_met(run) && (manifest.documents > 0 || uncounted) {
+        run.keep_under("");
+        run.fail(String::new(), format!("{BARED}: {WAY_BACK}"));
+    }
 }
 
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {

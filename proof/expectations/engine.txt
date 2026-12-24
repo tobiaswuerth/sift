@@ -97,6 +97,8 @@ ffd41baefa8dd813485a9868a5d5291d tests/suite/doors.rs::a_home_that_is_not_let_go
 e0c7b2767780a6d2618558ad6e46b254 tests/suite/doors.rs::door
 49fbedc19f1dd7964cfbf897a18bee8a tests/suite/earlier.rs::a_home_that_holds_both_configurations_reads_the_toml_one
 a7bf520896b07ff62b273ade0418b9b5 tests/suite/earlier.rs::a_home_with_an_earlier_configuration_is_refused_with_the_advice_and_nothing_is_touched
+ad7b7f9c94c19b9594f702e71f0c3964 tests/suite/emptied.rs::a_folder_that_was_emptied_or_is_gone_keeps_its_documents_and_the_sync_says_the_way_out
+340036ad5a3bb67b57f77dbfa5e77f4b tests/suite/emptied.rs::assert_kept
 d17b6031c01e41f206ae449e1401875d tests/suite/expiring.rs::Doorway::line
 b16bc87aaa9ba69cdb5be7eb79963676 tests/suite/expiring.rs::Doorway::showing
 1290fabc22112fb08a08594e4f1977e8 tests/suite/expiring.rs::Doorway::told

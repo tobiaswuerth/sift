@@ -162,6 +162,7 @@ fn a_segment_with_more_than_a_fifth_of_its_rows_deleted_is_rewritten_alone_by_th
 #[test]
 fn a_segment_of_only_dead_rows_leaves_no_rows_behind() -> Tested {
     let kit = Kit::new()?;
+    kit.tree.put("left.bin", "");
     put(&kit, 0, 3);
     kit.sync()?;
     for number in 0..3 {

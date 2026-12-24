@@ -26,10 +26,10 @@ use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
 use crate::run::{Ended, Failed, Run, ask_work, encoding_stopped, quiet, viewed};
 use crate::source::Source;
 use crate::stages::{INDEX, stages};
+use crate::standing::spare_documents;
 use crate::work::{Enlisted, Word, Work, settled};
 
 const PROOF: Duration = Duration::from_mins(30);
-const UNLISTED: &str = "its folder could not be listed, so nothing was changed among its documents";
 
 struct Errand<'a> {
     pool: &'a Pool,
@@ -123,7 +123,7 @@ fn carried_out(errand: &Errand<'_>, run: &Arc<Run>) -> Result<Report, Failure> {
     let carried = main.and_then(|carried| faultless.map(|()| carried));
     let Carried { word_report } = settled(carried, left, &run.plan.source)?;
     if let Some(unlisted) = unlisted(&ended.failed) {
-        let reason = format!("{UNLISTED}: {}", unlisted.reason);
+        let reason = unlisted.reason.clone();
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
     Ok(Report {
@@ -253,6 +253,7 @@ impl Draining<'_> {
             return Ok(true);
         }
         if !self.run.stopped() {
+            spare_documents(self.run);
             self.publish(Round::Final)?;
         }
         self.step = Phased::Settled;
