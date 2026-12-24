@@ -28,6 +28,12 @@ pub struct Scope {
     pub collection: Arc<Collection>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reasons {
+    Told,
+    Withheld,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub queries: Vec<String>,
@@ -36,6 +42,7 @@ pub struct Request {
     pub compact: bool,
     pub fields: Vec<String>,
     pub phrase_checks: u32,
+    pub reasons: Reasons,
 }
 
 impl Request {
@@ -48,6 +55,7 @@ impl Request {
             compact: false,
             fields: Vec::new(),
             phrase_checks: PHRASE_CHECKS,
+            reasons: Reasons::Told,
         }
     }
 }

@@ -3,19 +3,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::access::{Granted, Rights};
-use sift_engine::call::{Call, Wait};
+use sift_engine::call::{Call, Searched, Wait};
 use sift_engine::config::{ModelChoice, Origin, Remote, Secret};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
-use sift_engine::reply::Reply;
+use sift_engine::reply::{ModelStatus, Reply};
 use sift_store::manifest::{FORMAT, Manifest};
 use sift_store::publish::publish;
 use sift_testkit::clock::until;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::VPN;
+use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, reading, searching, settled, sync, syncing};
+use crate::rig::{PATIENCE, Rig, Tested, modelled, reading, searched, searching, settled, sync, syncing};
 use crate::tokens::granted;
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
@@ -170,5 +172,34 @@ fn why_a_file_could_not_be_read_at_its_sync_is_told_here_and_not_to_a_token() ->
     let [veiled, own] = told.as_slice() else { return Err(format!("two reasons: {told:?}").into()) };
     assert_eq!(veiled, UNTOLD);
     assert!(own.starts_with("`notes/quay.pdf` could not be read at the last sync: "), "{own}");
+    Ok(())
+}
+
+#[test]
+fn why_a_model_refused_a_question_is_told_here_and_not_to_a_token() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let front = rig.model()?;
+    let sound = Serving::start(front, "tok", "m")?;
+    rig.serve(&format!("tok@{}", sound.address))?;
+    let engine = rig.engine()?;
+    let synced = sync(&engine, &["notes"], Wait::Meaning)?;
+    assert_eq!(synced.first().map(|one| (one.encoded > 0, one.fault.clone())), Some((true, None)));
+    settled(&engine);
+    let mute = Serving::with(front, "tok", Fake::with("m", Manner { mute: true, ..Manner::default() }))?;
+    rig.serve(&format!("tok@{}", mute.address))?;
+    let asked = Call::Search(Searched { deadline: Some(PATIENCE), ..searched(&["vpn"], &["notes"], 4_000) });
+    engine.call(&asked)?;
+    modelled(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
+    let reach = granted(&rig, "wide", &["notes"], Rights { sync: false })?;
+    let refused = "meaning was left out, as the model refused the question";
+    let told = |caller: &Granted| match call_with(&engine, &asked, caller) {
+        Ok(Reply::Answer(answer)) => answer.partial,
+        other => Some(format!("{other:?}")),
+    };
+    let whole = told(&Granted::Everything).ok_or("a note")?;
+    assert!(whole.starts_with(&format!("{refused} (")) && whole.contains("something else than vectors"), "{whole}");
+    assert_eq!(told(&reach).as_deref(), Some(refused));
     Ok(())
 }

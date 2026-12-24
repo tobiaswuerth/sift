@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::scan::covered;
-use sift_search::answer::{Answer, LACKING, Missing, Request};
+use sift_search::answer::{Answer, LACKING, Missing, Reasons, Request};
 use sift_search::search;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
@@ -14,6 +14,11 @@ use sift_testkit::seeded::Seeded;
 
 use crate::learned;
 
+const MISSHAPEN: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length one: check the \
+                         model folder, then sync again";
+const REFUSED: &str = "meaning was left out, as the model refused the question";
+const CROWDED: &str =
+    "meaning was left out, as the model is full of other calls: the words were searched; search again";
 const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -191,16 +196,40 @@ fn an_encoder_that_fails_at_query_time_gives_the_words_answer_with_the_reason() 
     let kit = store(&NOTES)?;
     encode(&kit, &pair(boats()), EVERY)?;
     let words = kit.search("ferry", 100_000)?;
+    let refused = |reason: &str| format!("{REFUSED} ({reason})");
     let notes = [
-        (Fake::with("model", Manner { failing_from: Some(0), ..Manner::default() }), "told to fail"),
-        (Fake::with("model", Manner { refused: Some("ferry".to_owned()), ..Manner::default() }), "told to refuse"),
-        (Fake::with("model", Manner { mute: true, ..Manner::default() }), "vectors that are missing"),
+        (Manner { ending_at: Some(0), ..Manner::default() }, UNMEANT.to_owned()),
+        (
+            Manner { failing_from: Some(0), ..Manner::default() },
+            refused("the fake encoder was told to fail, at call 0"),
+        ),
+        (
+            Manner { refused: Some("ferry".to_owned()), ..Manner::default() },
+            refused("the fake tokenizer was told to refuse `ferry`"),
+        ),
+        (Manner { mute: true, ..Manner::default() }, refused(MISSHAPEN)),
+        (Manner { crowded: 0..9, ..Manner::default() }, CROWDED.to_owned()),
     ];
-    for (fake, reason) in notes {
-        let answer = meant(&kit, "ferry", 100_000, Some(&pair(fake)))?;
+    for (manner, told) in notes {
+        let answer = meant(&kit, "ferry", 100_000, Some(&pair(Fake::with("model", manner))))?;
         assert_eq!(places(&answer), places(&words));
-        assert_eq!(answer.partial.as_deref(), Some(UNMEANT), "{reason}");
+        assert_eq!(answer.partial, Some(told));
     }
+    Ok(())
+}
+
+#[test]
+fn the_reason_of_a_model_that_refuses_is_cut_when_it_is_long_and_kept_back_when_that_is_asked() -> Tested {
+    let kit = store(&NOTES)?;
+    encode(&kit, &pair(boats()), EVERY)?;
+    let word = "ferry".repeat(100);
+    let long = pair(Fake::with("model", Manner { refused: Some(word.clone()), ..Manner::default() }));
+    let told = meant(&kit, &word, 100_000, Some(&long))?.partial.ok_or("a note")?;
+    assert!(told.starts_with(REFUSED) && told.len() < REFUSED.len() + 220, "{told}");
+    let request = Request { reasons: Reasons::Withheld, ..Request::one(&word, 100_000) };
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned::ready(&long))?;
+    assert_eq!(answer.partial.as_deref(), Some(REFUSED));
     Ok(())
 }
 
