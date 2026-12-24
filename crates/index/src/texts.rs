@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -73,6 +73,20 @@ pub struct Texts {
     pub(crate) hashes: Sorted<32>,
     frames: u32,
     cached: Mutex<VecDeque<CachedFrame>>,
+    starts: Mutex<BTreeMap<FrameStart, u32>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct FrameStart {
+    first_frame: u32,
+    offset: u32,
+    line: u32,
+}
+
+impl FrameStart {
+    const fn of(content: &Content, line: u32) -> Self {
+        Self { first_frame: content.frame, offset: content.offset, line }
+    }
 }
 
 struct CachedFrame {
@@ -87,7 +101,7 @@ struct TextTally {
 
 struct FrameCursor {
     frame: u32,
-    offset: usize,
+    line: u32,
     previous: Option<u64>,
 }
 
@@ -102,8 +116,8 @@ impl Texts {
         let counts = container.whole(io, "counts")?;
         let tally = tallied(&container, &counts)?;
         let hashes = Sorted::open(io, Arc::clone(&container), HASHES, tally.count)?;
-        let cached = Mutex::default();
-        Ok(Self { container, count: tally.count, hashes, frames: tally.frames, cached })
+        let (cached, starts) = (Mutex::default(), Mutex::default());
+        Ok(Self { container, count: tally.count, hashes, frames: tally.frames, cached, starts })
     }
 
     pub fn content(&self, io: Io<'_>, number: u32) -> Result<Option<Content>, Failure> {
@@ -210,8 +224,8 @@ fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last
         return Ok(Vec::new());
     }
     let last = last.min(content.lines);
-    let mut cursor = FrameCursor { frame: content.frame, offset: at(content.offset), previous: None };
-    let mut number = 1_u32;
+    let mut cursor = nearest_start(texts, content, first);
+    let mut number = cursor.line;
     let mut lines = Vec::new();
     while number <= last {
         let frame = frame_at(&texts.container, io, texts.frames, cursor.frame)?;
@@ -219,7 +233,7 @@ fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last
             return Err(texts.container.damaged());
         }
         cursor.previous = Some(frame.bytes.end);
-        let start = (cursor.frame == content.frame).then_some(cursor.offset);
+        let start = (cursor.frame == content.frame).then_some(at(content.offset));
         let slice = frame_piece(texts, io, &frame, start)?;
         for line in slice.split('\n') {
             if number >= first {
@@ -231,9 +245,18 @@ fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last
             }
         }
         cursor.frame = cursor.frame.saturating_add(1);
-        cursor.offset = 0;
+        if number <= last {
+            locked(&texts.starts).insert(FrameStart::of(content, number), cursor.frame);
+        }
     }
     Ok(lines)
+}
+
+fn nearest_start(texts: &Texts, content: &Content, first: u32) -> FrameCursor {
+    let known = locked(&texts.starts);
+    let before = known.range(FrameStart::of(content, 0)..=FrameStart::of(content, first)).next_back();
+    let begun = FrameCursor { frame: content.frame, line: 1, previous: None };
+    before.map_or(begun, |(start, frame)| FrameCursor { frame: *frame, line: start.line, previous: None })
 }
 
 fn frame_piece(texts: &Texts, io: Io<'_>, frame: &Frame, start: Option<usize>) -> Result<String, Failure> {

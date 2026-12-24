@@ -1,0 +1,102 @@
+use std::sync::Arc;
+
+use sift_engine::access::{Granted, Rights};
+use sift_engine::call::{Call, Searched};
+use sift_engine::engine::{Engine, call_with};
+use sift_engine::fault::Fault;
+use sift_engine::reply::{Documents, Missed, Reply};
+use sift_search::answer::Answer;
+use sift_testkit::clock::until;
+
+use crate::fakes::Scripted;
+use crate::remote::{answering, hit, reading_reply, teamed};
+use crate::rig::{Tested, places, reading, searched, searching};
+use crate::tokens::granted;
+
+const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+const PLACED: &str = "/vault/store/0.text: another program holds it";
+
+fn answer_to(engine: &Engine, call: &Call, reach: &Granted) -> Result<Answer, Box<dyn std::error::Error>> {
+    let Reply::Answer(answer) = call_with(engine, call, reach)? else { return Err("no answer".into()) };
+    Ok(answer)
+}
+
+fn filtered(filter: &str, collections: &[&str]) -> Call {
+    Call::Search(Searched { filter: Some(filter.to_owned()), ..searched(&["wireguard"], collections, 4_000) })
+}
+
+#[test]
+fn what_another_engine_notes_reaches_a_token_in_a_sentence_of_this_one() -> Tested {
+    let far = answering(Answer {
+        hits: vec![hit("shared/x.md:1-2", "wireguard", &[])],
+        partial: Some(format!("shared was left out: {PLACED}")),
+        ..Answer::default()
+    });
+    let (rig, engine) = teamed(far)?;
+    let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+    let asked = searching(&["wireguard"], &["team"], 4_000);
+    let told = answer_to(&engine, &asked, &reach)?;
+    assert_eq!(places(&told), ["team/x.md:1-2"]);
+    let sentence = "team was searched in part where it is served: whoever runs that sift can see why";
+    assert_eq!(told.partial.as_deref(), Some(sentence));
+    let own = answer_to(&engine, &asked, &Granted::Everything)?;
+    assert_eq!(own.partial, Some(format!("team: shared was left out: {PLACED}")));
+    Ok(())
+}
+
+#[test]
+fn why_another_engine_could_not_read_or_search_is_not_repeated_to_a_token() -> Tested {
+    let missed = Missed { pointer: "shared/a.md".to_owned(), reason: PLACED.to_owned() };
+    let failing = [
+        reading_reply(Documents { failed: vec![missed], ..Documents::default() }),
+        Scripted::new(|_, _| Err(Fault::Misasked(PLACED.to_owned()))),
+    ];
+    for far in failing {
+        let (rig, engine) = teamed(Arc::clone(&far))?;
+        let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+        for (caller, reason) in [(&reach, UNTOLD), (&Granted::Everything, PLACED)] {
+            let Reply::Documents(read) = call_with(&engine, &reading(&["team/a.md"], 1_000), caller)? else {
+                return Err("no read".into());
+            };
+            assert_eq!(read.failed.iter().map(|one| one.reason.as_str()).collect::<Vec<_>>(), [reason]);
+        }
+    }
+    let (rig, engine) = teamed(Scripted::new(|_, _| Err(Fault::Misasked(PLACED.to_owned()))))?;
+    let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+    let told = answer_to(&engine, &searching(&["wireguard"], &["team"], 4_000), &reach)?;
+    assert_eq!(told.partial, Some(format!("team was left out: {UNTOLD}")));
+    Ok(())
+}
+
+#[test]
+fn a_filter_on_a_field_that_only_another_engine_holds_keeps_its_answers() -> Tested {
+    let far = answering(Answer { hits: vec![hit("shared/x.md:1-2", "wireguard", &[])], ..Answer::default() });
+    let (_rig, engine) = teamed(far)?;
+    let found = answer_to(&engine, &filtered("year = 2020", &[]), &Granted::Everything)?;
+    assert_eq!(places(&found), ["team/x.md:1-2"]);
+    assert_eq!(found.partial.as_deref(), Some("notes holds no field `year`"));
+    let shown = Searched { fields: vec!["year".to_owned()], ..searched(&["wireguard"], &[], 4_000) };
+    let listed = answer_to(&engine, &Call::Search(shown), &Granted::Everything)?;
+    let told = "no collection searched here holds the field `year` the fields name; they hold: none";
+    assert_eq!((listed.hits.len(), listed.partial.as_deref()), (2, Some(told)));
+    let alone = call_with(&engine, &filtered("year = 2020", &["notes"]), &Granted::Everything);
+    let refused = "no searched collection holds the field `year` the filter names; they hold: none";
+    assert_eq!(alone, Err(Fault::Misasked(refused.to_owned())));
+    Ok(())
+}
+
+#[test]
+fn notes_that_join_an_answer_late_are_paid_from_its_size() -> Tested {
+    let far =
+        answering(Answer { hits: vec![hit("shared/x.md:1-2", &"wireguard ".repeat(100), &[])], ..Answer::default() });
+    let (rig, engine) = teamed(Arc::clone(&far))?;
+    until(|| engine.close().is_ok());
+    drop(engine);
+    rig.add("empty", &rig.folder("empty", &[])?)?;
+    let fresh = rig.engine_with(far)?;
+    let found = answer_to(&fresh, &searching(&["wireguard"], &[], 600), &Granted::Everything)?;
+    assert_eq!(found.partial.as_deref(), Some("empty holds nothing yet: sync fills it"));
+    assert!(found.cost() <= 600, "{}", found.cost());
+    assert_eq!(found.hits.first().map(|hit| hit.text.is_empty()), Some(false));
+    Ok(())
+}

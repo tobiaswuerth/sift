@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -18,8 +17,9 @@ use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::gather::{Asked, Candidate, GATHER, Gathered, Site, best_first};
-use crate::phrases::{Checked, checked};
+use crate::asked::Asked;
+use crate::gather::{Candidate, GATHER, Gathered, Site, best_first};
+use crate::phrases::{Checked, Quotes, checked};
 
 const RESCUED: usize = 50;
 
@@ -54,11 +54,6 @@ impl Shelf {
         let within = (self.vectors.first()..self.end()).contains(&candidate.row);
         (here && within).then(|| candidate.row.saturating_sub(self.vectors.first()))
     }
-}
-
-pub(crate) struct Scanning {
-    pub(crate) found: Vec<Gathered>,
-    pub(crate) faults: Vec<String>,
 }
 
 enum Outset {
@@ -97,11 +92,12 @@ fn scored(near: &[Near]) -> Vec<Found> {
     near.iter().map(|near| Found { row: near.row, score: f64::from(near.score) }).collect()
 }
 
-fn held(shelf: &Shelf, io: Io<'_>, scored: Checked) -> Result<Checked, Failure> {
+fn held(shelf: &Shelf, io: Io<'_>, scored: Checked, late: &mut Late<'_>) -> Result<Checked, Failure> {
     if shelf.phrases.is_empty() {
         return Ok(scored);
     }
-    let checked = checked(io, &shelf.part, &shelf.phrases, scored.found, GATHER)?;
+    let quotes = Quotes { io, part: &shelf.part, phrases: &shelf.phrases, most: GATHER };
+    let checked = checked(&quotes, scored.found, late)?;
     Ok(Checked { whole: checked.whole && scored.whole, ..checked })
 }
 
@@ -109,7 +105,7 @@ fn scan(asked: &Asked<'_>, shelf: &Shelf) -> Chore<Outset> {
     work(asked, shelf, |shelf, io, late| {
         let sought = Sought { query: &shelf.query, keep: GATHER, barred: &shelf.excluded };
         let near = scanned(io, &shelf.vectors, &sought, late)?;
-        held(shelf, io, Checked { found: scored(&near.found), whole: near.whole }).map(Outset::Scanned)
+        held(shelf, io, Checked { found: scored(&near.found), whole: near.whole }, late).map(Outset::Scanned)
     })
 }
 
@@ -127,11 +123,11 @@ fn guess(asked: &Asked<'_>, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed>
 }
 
 fn weigh(asked: &Asked<'_>, shelf: &Shelf, mut rows: Vec<u32>) -> Chore<Weighed> {
-    work(asked, shelf, move |shelf, io, _| {
+    work(asked, shelf, move |shelf, io, late| {
         let near = rescored(io, &shelf.vectors, &shelf.query, &rows)?;
         let sound: HashSet<u32> = near.iter().map(|near| near.row.saturating_sub(shelf.vectors.first())).collect();
         rows.retain(|row| !sound.contains(row));
-        let checked = held(shelf, io, Checked { found: scored(&near), whole: true })?;
+        let checked = held(shelf, io, Checked { found: scored(&near), whole: true }, late)?;
         Ok(Weighed { checked, blank: rows })
     })
 }
@@ -157,11 +153,6 @@ fn following(
         own.fold(0_usize, usize::saturating_add)
     };
     turns.iter().enumerate().map(|(phrasing, turn)| turn.end..turn.end.saturating_add(vacant(phrasing))).collect()
-}
-
-fn unread(asked: &Asked<'_>, site: Site, why: &dyn fmt::Display) -> String {
-    let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
-    format!("the meaning of {name} is left out where it reads {why}")
 }
 
 fn reaches(shelves: &[Shelf], phrasings: usize) -> Vec<Option<u64>> {
@@ -197,7 +188,6 @@ struct Sweep<'a, 'b> {
     shelves: &'a [Shelf],
     reaches: Vec<Option<u64>>,
     found: Vec<Gathered>,
-    faults: Vec<String>,
 }
 
 impl Sweep<'_, '_> {
@@ -205,11 +195,8 @@ impl Sweep<'_, '_> {
         match answered {
             Ok(Ok(value)) => return Some(value),
             Ok(Err(Failure::Late(_))) | Err(Lost::Late) => self.cut(site.phrasing),
-            Ok(Err(failure)) => {
-                self.asked.wound(Some(&failure));
-                self.faults.push(unread(self.asked, site, &failure));
-            }
-            Err(broke) => self.faults.push(unread(self.asked, site, &broke)),
+            Ok(Err(failure)) => self.asked.note_unread(site.scope, Some(&failure)),
+            Err(Lost::Broke(_)) => self.asked.note_unread(site.scope, None),
         }
         None
     }
@@ -323,10 +310,10 @@ impl Sweep<'_, '_> {
     }
 }
 
-pub(crate) fn swept(asked: &Asked<'_>, shelves: &[Shelf], words: &[Gathered]) -> Scanning {
+pub(crate) fn swept(asked: &Asked<'_>, shelves: &[Shelf], words: &[Gathered]) -> Vec<Gathered> {
     let found: Vec<Gathered> = words.iter().map(|_| Gathered::EMPTY).collect();
     let reaches = reaches(shelves, found.len());
-    let mut sweep = Sweep { asked, shelves, reaches, found, faults: Vec::new() };
+    let mut sweep = Sweep { asked, shelves, reaches, found };
     let rankings = sweep.open();
     let guesses = sweep.estimate(&rankings);
     sweep.close(&guesses, words);
@@ -337,7 +324,5 @@ pub(crate) fn swept(asked: &Asked<'_>, shelves: &[Shelf], words: &[Gathered]) ->
         best_first(candidates);
         candidates.truncate(GATHER);
     }
-    sweep.faults.sort_unstable();
-    sweep.faults.dedup();
-    Scanning { found: sweep.found, faults: sweep.faults }
+    sweep.found
 }

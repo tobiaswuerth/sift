@@ -8,6 +8,8 @@ use sift_search::search;
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;
 
+use crate::reading::io;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const FIELDS_A_NOTE: usize = 40;
@@ -29,8 +31,8 @@ fn answered(kit: &Kit, filter: Option<&str>, names: &[&str]) -> Result<Option<St
         queries: vec!["gull".to_owned()],
         size: 1_000,
         filter: filter.map(str::to_owned),
-        compact: false,
         fields: names.iter().map(|name| (*name).to_owned()).collect(),
+        ..Request::one("", 0)
     };
     Ok(search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?.partial)
 }
@@ -86,16 +88,16 @@ fn a_cut_listing_holds_the_widest_held_fields_first_and_counts_the_rest_and_a_wh
     let kit = Kit::new()?;
     noted(&kit, 3)?;
     let snapshot = kit.collection.snapshot();
-    let listing = fields(&snapshot, 4);
+    let listing = fields(&snapshot, io(&kit), 4)?;
     let names: Vec<&str> = listing.fields.iter().map(|field| field.name.as_str()).collect();
     assert_eq!((names, listing.more), (vec!["year", "author.name", "own 00 00", "own 00 01"], 119));
     let year = listing.fields.first().ok_or("year")?;
     assert_eq!((year.kind.as_str(), year.values), ("number", 4));
-    let whole = fields(&snapshot, 123);
+    let whole = fields(&snapshot, io(&kit), 123)?;
     assert_eq!((whole.fields.len(), whole.more), (123, 0));
     assert!(whole.fields.is_sorted_by(|one, next| one.name < next.name));
-    assert_eq!(fields(&snapshot, usize::MAX), whole);
-    let all_but_one = fields(&snapshot, 122);
+    assert_eq!(fields(&snapshot, io(&kit), usize::MAX)?, whole);
+    let all_but_one = fields(&snapshot, io(&kit), 122)?;
     assert_eq!((all_but_one.fields.len(), all_but_one.more), (122, 1));
     Ok(())
 }

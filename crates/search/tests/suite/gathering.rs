@@ -16,8 +16,7 @@ fn surveyed(kit: &Kit, queries: &[&str], filter: Option<&str>) -> Result<Surveye
         queries: queries.iter().map(|query| (*query).to_owned()).collect(),
         size: 100_000,
         filter: filter.map(str::to_owned),
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     Ok(search_counted(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?.counts)
 }

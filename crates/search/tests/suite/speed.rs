@@ -7,6 +7,8 @@ use sift_search::fields::fields;
 use sift_search::search_counted;
 use sift_testkit::kit::Kit;
 
+use crate::reading::io;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
@@ -19,7 +21,7 @@ fn the_fields_of_a_store_read_no_file_whatever_its_size() -> Tested {
         kit.sync()?;
         let snapshot = kit.collection.snapshot();
         let before = kit.files.faults.reads();
-        let held = fields(&snapshot, usize::MAX).fields;
+        let held = fields(&snapshot, io(&kit), usize::MAX)?.fields;
         assert_eq!((kit.files.faults.reads(), held.len()), (before, 1), "{passages} passages");
     }
     Ok(())

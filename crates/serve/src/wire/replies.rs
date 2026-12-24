@@ -132,6 +132,7 @@ fn described(described: &Described) -> CollectionBody {
         numberless: described.numberless,
         fields: described.fields.iter().map(field).collect(),
         more_fields: described.more_fields,
+        note: described.note.clone(),
         syncing: described.syncing.and_then(said).map(str::to_owned),
         fault: described.fault.clone(),
     }
@@ -149,6 +150,7 @@ fn collection(body: CollectionBody) -> Described {
         numberless: body.numberless,
         fields: body.fields.into_iter().map(field).collect(),
         more_fields: body.more_fields,
+        note: body.note,
         syncing: body.syncing.as_deref().and_then(phase),
         fault: body.fault,
     }

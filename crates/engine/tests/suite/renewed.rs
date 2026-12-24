@@ -88,6 +88,7 @@ fn a_worker_that_hangs_up_is_replaced_and_a_search_it_leaves_says_so() -> Tested
     assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
     settled(&engine);
     let cut = answered(&engine, &searching(&["amber"], &[], 4_000))?;
-    assert!(cut.partial.as_deref().is_some_and(|note| note.starts_with("meaning was left out: ")), "{cut:?}");
+    let told = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
+    assert!(cut.partial.as_deref().is_some_and(|note| note.starts_with(told)), "{cut:?}");
     Ok(())
 }

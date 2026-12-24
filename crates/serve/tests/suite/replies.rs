@@ -89,6 +89,7 @@ fn described(syncing: Option<SyncPhase>, fault: Option<&str>) -> Described {
         numberless: 3,
         fields: vec![year],
         more_fields: 12,
+        note: fault.map(|_| "removed values may still be counted".to_owned()),
         syncing,
         fault: fault.map(str::to_owned),
     }

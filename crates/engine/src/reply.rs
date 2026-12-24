@@ -39,6 +39,7 @@ pub struct Described {
     pub numberless: u64,
     pub fields: Vec<Field>,
     pub more_fields: u64,
+    pub note: Option<String>,
     pub syncing: Option<SyncPhase>,
     pub fault: Option<String>,
 }

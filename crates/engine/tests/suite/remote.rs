@@ -23,7 +23,7 @@ fn remote() -> Remote {
     }
 }
 
-fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error>> {
+pub(crate) fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
@@ -34,7 +34,7 @@ fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error
     Ok((rig, engine))
 }
 
-fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
+pub(crate) fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
     Hit {
         at: at.to_owned(),
         under: String::new(),
@@ -60,7 +60,7 @@ fn remote_answer() -> Answer {
     }
 }
 
-fn answering(answer: Answer) -> Arc<Scripted> {
+pub(crate) fn answering(answer: Answer) -> Arc<Scripted> {
     Scripted::new(move |_, _| Ok(Reply::Answer(answer.clone())))
 }
 
@@ -251,7 +251,7 @@ fn a_remote_sync_that_reports_nothing_fails_or_is_confused_is_reported_as_failed
     Ok(())
 }
 
-fn reading_reply(documents: Documents) -> Arc<Scripted> {
+pub(crate) fn reading_reply(documents: Documents) -> Arc<Scripted> {
     Scripted::new(move |_, _| Ok(Reply::Documents(documents.clone())))
 }
 

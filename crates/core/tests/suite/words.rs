@@ -196,6 +196,35 @@ fn a_query_of_more_than_the_most_terms_is_searched_by_words_for_its_beginning_an
 }
 
 #[test]
+fn a_phrase_counts_once_however_often_it_is_quoted() -> Result<(), Refused> {
+    let quoted = parsed(&"\"a b\" \"B a\" ".repeat(500))?;
+    let once = [["a", "b"], ["b", "a"]].map(|phrase| phrase.map(str::to_owned).to_vec());
+    assert_eq!((quoted.phrases, quoted.cut), (once.to_vec(), false));
+    Ok(())
+}
+
+#[test]
+fn a_word_that_stands_in_phrases_again_counts_again() -> Result<(), Refused> {
+    let named = |number: usize| {
+        let mut names = ('a'..='z').flat_map(|first| ('a'..='z').map(move |second| format!("w{first}{second}")));
+        names.nth(number).unwrap_or_default()
+    };
+    let turned = |count: usize| {
+        let phrases: Vec<String> = (0..count).map(|number| format!("\"a {}\"", named(number))).collect();
+        phrases.join(" ")
+    };
+    let fits = parsed(&turned(32))?;
+    assert_eq!((fits.phrases.len(), fits.wanted.len(), fits.cut), (32, 33, false));
+    let long = parsed(&turned(33))?;
+    assert_eq!((long.phrases, long.wanted, long.cut), (fits.phrases, fits.wanted, true));
+    let whole = format!("\"{}\"", (0..64).map(named).collect::<Vec<_>>().join(" "));
+    assert_eq!(parsed(&whole).map(|query| (query.phrases.len(), query.cut)), Ok((1, false)));
+    let same = format!("\"{}\"", vec!["a"; 65].join(" "));
+    assert_eq!(parsed(&same).err(), Some(Refused::Long(65)));
+    Ok(())
+}
+
+#[test]
 fn every_refusal_says_what_to_write_instead() {
     assert_eq!(Refused::Empty.to_string(), "the query holds no word to search for: give at least one word");
     assert_eq!(Refused::Unclosed.to_string(), "a quote is not closed: close it, or leave it out");

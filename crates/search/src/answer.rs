@@ -13,6 +13,8 @@ pub const MOST_PHRASINGS: usize = 20;
 pub const MOST_QUERY: usize = 16_000;
 pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
+pub const MOST_SHOWN_FIELDS: usize = 64;
+pub const MOST_FIELD_NAMES: usize = 2_000;
 const MARK_COST: usize = ",\"mark\":true".len();
 const CUT_COST: usize = ",\"cut\":true".len();
 
@@ -29,12 +31,20 @@ pub struct Request {
     pub filter: Option<String>,
     pub compact: bool,
     pub fields: Vec<String>,
+    pub phrase_checks: u32,
 }
 
 impl Request {
     #[must_use]
     pub fn one(query: &str, size: usize) -> Self {
-        Self { queries: vec![query.to_owned()], size, filter: None, compact: false, fields: Vec::new() }
+        Self {
+            queries: vec![query.to_owned()],
+            size,
+            filter: None,
+            compact: false,
+            fields: Vec::new(),
+            phrase_checks: PHRASE_CHECKS,
+        }
     }
 }
 
@@ -52,6 +62,7 @@ pub struct Learned {
     pub ranking: Offer<dyn Ranker>,
 }
 
+pub const PHRASE_CHECKS: u32 = 20_000;
 pub const LATE: &str = "the deadline passed before the answer was whole";
 pub const LACKING: &str = "is searched in part until its next sync, as a file of its store cannot be used";
 
@@ -87,13 +98,22 @@ impl Hit {
         total([self.at.len(), self.under.len(), self.text.len(), copies, fields, marked, cut])
     }
 
-    fn cut_to(&mut self, budget: usize) -> bool {
+    pub(crate) fn begin_at(&mut self, from: usize) {
+        let start = self.text.ceil_char_boundary(from);
+        if start > 0 && start < self.text.len() {
+            self.text.drain(..start);
+            self.cut = true;
+        }
+    }
+
+    pub(crate) fn room(&self, budget: usize) -> usize {
         let marker = if self.cut { 0 } else { CUT_COST };
         let held = self.cost().saturating_sub(self.text.len()).saturating_add(marker);
-        let Some(room) = budget.checked_sub(held) else { return false };
-        if room == 0 {
-            return false;
-        }
+        budget.saturating_sub(held)
+    }
+
+    fn cut_to(&mut self, budget: usize) -> bool {
+        let room = self.room(budget);
         let end = self.text.floor_char_boundary(room);
         if end == 0 {
             return false;
@@ -191,6 +211,7 @@ pub struct Lines {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinesHeld {
     UpTo(u32),
+    Within { first: u32, last: u32 },
     Nothing,
     PagesToRead(u64),
 }
@@ -201,6 +222,11 @@ impl fmt::Display for LinesHeld {
             Self::UpTo(last) => {
                 write!(f, "asks for lines past the document's last line, {last}: ask for lines up to {last}")
             }
+            Self::Within { first, last } => write!(
+                f,
+                "asks for lines outside its place, which holds lines {first}-{last} of the document: ask for lines \
+                 among them"
+            ),
             Self::Nothing => f.write_str("is empty: it holds no text to read"),
             Self::PagesToRead(1) => f.write_str("holds no text yet: 1 page waits for the reading model"),
             Self::PagesToRead(pages) => write!(f, "holds no text yet: {pages} pages wait for the reading model"),
@@ -281,13 +307,24 @@ pub fn check(request: &Request) -> Result<(), Refusal> {
         return refused(format!("give between 1 and {MOST_PHRASINGS} phrasings, not {}", request.queries.len()));
     }
     if let Some(long) = request.queries.iter().find(|query| query.len() > MOST_QUERY) {
-        return refused(format!("a phrasing holds {} characters: keep each under {MOST_QUERY}", long.len()));
+        return refused(format!("a phrasing holds {} bytes: keep each to {MOST_QUERY}", long.len()));
     }
     if request.filter.as_ref().is_some_and(|filter| filter.len() > MOST_FILTER) {
-        return refused(format!("the filter holds more than {MOST_FILTER} characters"));
+        return refused(format!("the filter holds more than {MOST_FILTER} bytes"));
     }
     if request.size > MOST_SIZE {
-        return refused(format!("size {} is past the largest answer, {MOST_SIZE} characters", request.size));
+        return refused(format!("size {} is past the largest answer, {MOST_SIZE} bytes", request.size));
+    }
+    check_fields(&request.fields)
+}
+
+pub(crate) fn check_fields(names: &[String]) -> Result<(), Refusal> {
+    if names.len() > MOST_SHOWN_FIELDS {
+        return Err(Refusal::Request(format!("give at most {MOST_SHOWN_FIELDS} fields to show, not {}", names.len())));
+    }
+    if total(names.iter().map(String::len)) > MOST_FIELD_NAMES {
+        let said = format!("the names of the fields to show hold more than {MOST_FIELD_NAMES} bytes");
+        return Err(Refusal::Request(said));
     }
     Ok(())
 }

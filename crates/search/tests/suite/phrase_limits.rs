@@ -9,7 +9,7 @@ use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{LACKING, Learned, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -60,20 +60,35 @@ fn a_phrase_answers_at_most_two_hundred_passages_of_a_segment_without_a_note() -
     Ok(())
 }
 
+fn checking(kit: &Kit, query: &str, phrase_checks: u32) -> Result<Answer, Refusal> {
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let request = Request { phrase_checks, ..Request::one(query, 1_000_000) };
+    search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+}
+
 #[test]
-fn a_phrase_held_by_more_than_twenty_thousand_passages_makes_the_answer_partial() -> Tested {
-    let kit = many(20_001)?;
-    let answer = kit.search("\"alpha beta\"", 1_000_000)?;
-    assert_eq!(answer.hits.len(), 200);
-    let said = answer.partial.unwrap_or_default();
-    assert!(said.contains("more than 20,000 passages") && !said.contains("deadline"), "{said}");
+fn a_phrase_held_by_more_passages_than_are_checked_makes_the_answer_partial() -> Tested {
+    let kit = many(1_201)?;
+    let answer = checking(&kit, "\"alpha beta\"", 1_200)?;
+    let said = "more than 1,200 passages of a segment hold the words of a quoted phrase: only the 1,200 best by \
+                those words were checked for it";
+    assert_eq!((answer.hits.len(), answer.partial.as_deref()), (200, Some(said)));
+    let fewer = checking(&kit, "\"alpha beta\" -number0", 1_200)?;
+    assert_eq!((fewer.hits.len(), fewer.partial), (200, None));
     Ok(())
 }
 
 #[test]
-fn a_phrase_held_by_twenty_thousand_passages_is_answered_without_a_note() -> Tested {
-    let few = many(20_000)?.search("\"alpha beta\"", 1_000_000)?;
+fn a_phrase_held_by_as_many_passages_as_are_checked_is_answered_without_a_note() -> Tested {
+    let few = checking(&many(1_200)?, "\"alpha beta\"", 1_200)?;
     assert_eq!((few.hits.len(), few.partial), (200, None));
+    Ok(())
+}
+
+#[test]
+fn only_as_many_passages_are_checked_for_a_phrase_as_the_request_allows() -> Tested {
+    let answer = checking(&many(260)?, "\"alpha beta\"", 100)?;
+    assert_eq!(answer.hits.len(), 100);
     Ok(())
 }
 
@@ -205,6 +220,8 @@ fn a_quoted_phrase_is_not_named_absent_when_the_query_has_a_hit() -> Tested {
     let answer = kit.search("\"alpha beta\" zzz", 1_000_000)?;
     assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["kit/rows.jsonl#z:1-1"]);
     assert_eq!(answer.absent, []);
+    let said = answer.partial.unwrap_or_default();
+    assert!(said.starts_with("more than 20,000 passages of a segment") && !said.contains("deadline"), "{said}");
     Ok(())
 }
 
@@ -212,9 +229,7 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
     let request = Request {
         queries: vec!["zebra stripes".to_owned(), "stripes zebra".to_owned()],
         size: 4000,
-        filter: None,
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     let mut once = false;
     for path in kit.files.faults.paths() {

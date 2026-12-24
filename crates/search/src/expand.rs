@@ -1,105 +1,249 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sift_core::fields::MARK;
 use sift_core::query::Query;
 use sift_core::words::apart;
-use sift_index::words::Words;
+use sift_index::snapshot::Part;
+use sift_index::terms::Term;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::answer::Missing;
-use crate::gather::Asked;
+use crate::asked::{Asked, Tardy};
+use crate::living::word_lives;
 
-pub(crate) const MOST_EXPANDED: usize = 64;
+const MOST_EXPANDED: usize = 64;
+const MOST_EXPANDED_IN_ALL: usize = 1_280;
+const TERMS_BETWEEN_LOOKS: usize = 1_024;
 const NEAR_REACH: usize = 48;
 const NEAR: usize = 2;
+
+struct Lexicon<'a> {
+    scope: u32,
+    io: Io<'a>,
+    part: &'a Part,
+}
+
+impl Lexicon<'_> {
+    fn holding(&self, text: &str) -> Result<Option<Term>, Failure> {
+        let mut found = None;
+        self.part.opened.words.starting(self.io, text, &mut |term| {
+            found = (term.text == text).then(|| term.clone());
+            false
+        })?;
+        Ok(found)
+    }
+
+    fn lives(&self, term: Option<&Term>) -> Result<bool, Failure> {
+        term.map_or(Ok(false), |term| word_lives(self.io, self.part, term))
+    }
+}
+
+fn lexicons<'a>(asked: &'a Asked<'_>) -> impl Iterator<Item = Lexicon<'a>> {
+    (0_u32..).zip(&asked.held).flat_map(move |(scope, held)| {
+        let io = held.io(asked.deadline);
+        held.snapshot.parts().iter().map(move |part| Lexicon { scope, io, part })
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sighting {
+    Held,
+    Nowhere,
+    Unsure,
+}
+
+struct Beginning {
+    common: Vec<Common>,
+    matched: usize,
+    sight: Sighting,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Common {
+    held: Reverse<u64>,
+    text: String,
+}
 
 #[derive(Default)]
 pub(crate) struct Expanded {
     pub(crate) notes: Vec<String>,
     pub(crate) absent: Vec<Missing>,
-    pub(crate) found: bool,
 }
 
-struct Lexicon<'a> {
-    io: Io<'a>,
-    words: &'a Words,
-}
-
-fn lexicons<'a>(asked: &'a Asked<'_>) -> impl Iterator<Item = Lexicon<'a>> {
-    asked.held.iter().flat_map(move |held| {
-        let io = held.collection.io(asked.deadline);
-        held.snapshot.parts().iter().map(move |part| Lexicon { io, words: &part.opened.words })
-    })
-}
-
-pub(crate) fn expanded(asked: &Asked<'_>, query: &mut Query) -> Result<Expanded, Failure> {
-    let mut expanded = Expanded::default();
-    for prefix in query.prefixes.clone() {
-        let ranked = common_first(asked, &prefix)?;
-        if ranked.is_empty() {
-            expanded.absent.push(Missing { word: format!("{prefix}*"), nearest: None });
-        } else {
-            expanded.found = true;
+pub(crate) fn expand(asked: &Asked<'_>, queries: &mut [Query], told: &mut Expanded) -> Result<(), Tardy> {
+    let mut beginnings: BTreeMap<String, Beginning> = BTreeMap::new();
+    for prefix in queries.iter().flat_map(|query| &query.prefixes) {
+        if beginnings.contains_key(prefix) {
+            continue;
         }
-        if ranked.len() > MOST_EXPANDED {
-            let note =
-                format!("`{prefix}*` matched {} words: the {MOST_EXPANDED} most common were searched", ranked.len());
-            expanded.notes.push(note);
+        let beginning = common_first(asked, prefix)?;
+        if beginning.sight == Sighting::Nowhere {
+            told.absent.push(Missing { word: format!("{prefix}*"), nearest: None });
         }
-        for term in ranked.into_iter().take(MOST_EXPANDED) {
-            if !query.wanted.contains(&term) {
-                query.wanted.push(term);
-            }
+        if beginning.matched > MOST_EXPANDED {
+            let matched = beginning.matched;
+            told.notes
+                .push(format!("`{prefix}*` matched {matched} words: the {MOST_EXPANDED} most common were searched"));
+        }
+        beginnings.insert(prefix.clone(), beginning);
+    }
+    for query in &mut *queries {
+        let mut begun = query.prefixes.iter().filter_map(|prefix| beginnings.get(prefix));
+        let begun = begun.any(|beginning| beginning.sight != Sighting::Nowhere);
+        if !settled(asked, query, told)? && !begun {
+            query.wanted.clear();
         }
     }
+    draw(queries, &beginnings, told);
+    Ok(())
+}
+
+fn draw(queries: &mut [Query], beginnings: &BTreeMap<String, Beginning>, told: &mut Expanded) {
+    let mut drawn: BTreeMap<&Common, Vec<usize>> = BTreeMap::new();
+    for (phrasing, query) in queries.iter().enumerate() {
+        let common = query.prefixes.iter().filter_map(|prefix| beginnings.get(prefix)).flat_map(|begun| &begun.common);
+        let fresh: BTreeSet<&Common> = common.filter(|word| !query.wanted.contains(&word.text)).collect();
+        for word in fresh {
+            drawn.entry(word).or_default().push(phrasing);
+        }
+    }
+    if drawn.len() > MOST_EXPANDED_IN_ALL {
+        told.notes.push(format!(
+            "the words that begin as asked are too many for one question: its {MOST_EXPANDED_IN_ALL} most common were \
+             searched"
+        ));
+    }
+    for (word, phrasings) in drawn.into_iter().take(MOST_EXPANDED_IN_ALL) {
+        for phrasing in phrasings {
+            let Some(query) = queries.get_mut(phrasing) else { continue };
+            query.wanted.push(word.text.clone());
+        }
+    }
+}
+
+fn in_time(asked: &Asked<'_>) -> Result<(), Tardy> {
+    if asked.late() { Err(Tardy) } else { Ok(()) }
+}
+
+fn settled(asked: &Asked<'_>, query: &Query, told: &mut Expanded) -> Result<bool, Tardy> {
+    let mut any = false;
     for word in &query.said {
-        if held(asked, word)? {
-            expanded.found = true;
+        if told.absent.iter().any(|missing| missing.word == *word) {
+            continue;
+        }
+        if sighted(asked, word)? == Sighting::Nowhere {
+            told.absent.push(Missing { word: word.clone(), nearest: nearest(asked, word)? });
         } else {
-            expanded.absent.push(Missing { word: word.clone(), nearest: nearest(asked, word)? });
+            any = true;
         }
     }
-    Ok(expanded)
-}
-
-fn common_first(asked: &Asked<'_>, prefix: &str) -> Result<Vec<String>, Failure> {
-    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
-    for lexicon in lexicons(asked) {
-        let started = lexicon.words.starting(lexicon.io, prefix, &mut |term| {
-            let count = counts.entry(term.text.clone()).or_default();
-            *count = count.saturating_add(u64::from(term.held));
-            true
-        });
-        started?;
+    if any {
+        return Ok(true);
     }
-    let mut ranked: Vec<(String, u64)> = counts.into_iter().collect();
-    ranked.sort_by(|one, other| other.1.cmp(&one.1).then_with(|| one.0.cmp(&other.0)));
-    Ok(ranked.into_iter().map(|(term, _)| term).collect())
-}
-
-fn held(asked: &Asked<'_>, word: &str) -> Result<bool, Failure> {
-    for lexicon in lexicons(asked) {
-        if lexicon.words.held(lexicon.io, word)? > 0 {
+    for term in &query.wanted {
+        if sighted(asked, term)? != Sighting::Nowhere {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-fn nearest(asked: &Asked<'_>, word: &str) -> Result<Option<String>, Failure> {
-    let mut best: Option<(usize, Reverse<u32>, String)> = None;
+fn sighted(asked: &Asked<'_>, word: &str) -> Result<Sighting, Tardy> {
+    let mut sight = Sighting::Nowhere;
     for lexicon in lexicons(asked) {
-        for term in
-            lexicon.words.near(lexicon.io, word, NEAR_REACH)?.into_iter().filter(|term| !term.text.starts_with(MARK))
-        {
-            let distance = apart(word, &term.text);
-            let found = (distance, Reverse(term.held), term.text);
-            if distance <= NEAR && best.as_ref().is_none_or(|best| found < *best) {
-                best = Some(found);
+        in_time(asked)?;
+        let lives = lexicon.holding(word).and_then(|term| lexicon.lives(term.as_ref()));
+        match asked.readable(lexicon.scope, lives)? {
+            Some(true) => return Ok(Sighting::Held),
+            Some(false) => {}
+            None => sight = Sighting::Unsure,
+        }
+    }
+    Ok(sight)
+}
+
+#[derive(Default)]
+struct Occurring {
+    held: u64,
+    sure: bool,
+}
+
+fn common_first(asked: &Asked<'_>, prefix: &str) -> Result<Beginning, Tardy> {
+    let mut found: HashMap<String, Occurring> = HashMap::new();
+    let mut sight = Sighting::Nowhere;
+    for lexicon in lexicons(asked) {
+        in_time(asked)?;
+        match asked.readable(lexicon.scope, matched(asked, &lexicon, prefix, &mut found))? {
+            Some(true) => {}
+            Some(false) => return Err(Tardy),
+            None => sight = Sighting::Unsure,
+        }
+    }
+    let mut ranked: Vec<(Common, bool)> =
+        found.into_iter().map(|(text, matched)| (Common { held: Reverse(matched.held), text }, matched.sure)).collect();
+    ranked.sort_unstable();
+    let (mut common, mut matched) = (Vec::new(), ranked.len());
+    for (word, sure) in ranked {
+        if common.len() > MOST_EXPANDED {
+            break;
+        }
+        if sure || sighted(asked, &word.text)? != Sighting::Nowhere {
+            common.push(word);
+        } else {
+            matched = matched.saturating_sub(1);
+        }
+    }
+    if !common.is_empty() {
+        sight = Sighting::Held;
+    }
+    common.truncate(MOST_EXPANDED);
+    Ok(Beginning { common, matched, sight })
+}
+
+fn matched(
+    asked: &Asked<'_>,
+    lexicon: &Lexicon<'_>,
+    prefix: &str,
+    found: &mut HashMap<String, Occurring>,
+) -> Result<bool, Failure> {
+    let (mut seen, mut late) = (0_usize, false);
+    lexicon.part.opened.words.starting(lexicon.io, prefix, &mut |term| {
+        let matched = found.entry(term.text.clone()).or_default();
+        matched.held = matched.held.saturating_add(u64::from(term.held));
+        matched.sure |= term.held > lexicon.part.dead.count();
+        seen = seen.saturating_add(1);
+        late = seen.is_multiple_of(TERMS_BETWEEN_LOOKS) && asked.late();
+        !late
+    })?;
+    Ok(!late)
+}
+
+fn nearest(asked: &Asked<'_>, word: &str) -> Result<Option<String>, Tardy> {
+    let mut best: Option<Spelling> = None;
+    for lexicon in lexicons(asked) {
+        in_time(asked)?;
+        let terms = lexicon.part.opened.words.near(lexicon.io, word, NEAR_REACH);
+        let Some(terms) = asked.readable(lexicon.scope, terms)? else { continue };
+        for term in terms.into_iter().filter(|term| !term.text.starts_with(MARK)) {
+            let near =
+                Spelling { distance: apart(word, &term.text), held: Reverse(term.held), text: term.text.clone() };
+            if near.distance > NEAR || best.as_ref().is_some_and(|best| *best <= near) {
+                continue;
+            }
+            in_time(asked)?;
+            if asked.readable(lexicon.scope, lexicon.lives(Some(&term)))? == Some(true) {
+                best = Some(near);
             }
         }
     }
-    Ok(best.map(|(_, _, term)| term))
+    Ok(best.map(|near| near.text))
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Spelling {
+    distance: usize,
+    held: Reverse<u32>,
+    text: String,
 }

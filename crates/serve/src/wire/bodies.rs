@@ -95,6 +95,8 @@ pub(crate) struct CollectionBody {
     #[serde(skip_serializing_if = "empty")]
     pub(crate) more_fields: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) syncing: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,

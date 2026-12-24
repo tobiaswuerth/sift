@@ -13,6 +13,8 @@ use sift_store::manifest::{Manifest, Segment};
 use sift_sync::convert::drafted;
 use sift_testkit::kit::Kit;
 
+use crate::reading::io;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const fn note() -> &'static str {
@@ -25,8 +27,7 @@ fn asked(kit: &Kit, filter: &str) -> Result<Vec<String>, Box<dyn std::error::Err
         queries: vec!["gull".to_owned()],
         size: 100_000,
         filter: Some(filter.to_owned()),
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
     let mut names: Vec<String> = answer.hits.iter().map(|hit| hit.at.clone()).collect();
@@ -40,7 +41,7 @@ fn a_column_segment_answers_field_filters_and_field_listing() -> Tested {
     kit.tree.put("a.md", note());
     kit.tree.put("b.md", "---\nyear: 2021\ntype: memo\nday: 2024-06-01\n---\na gull flies\n");
     kit.sync()?;
-    let described = fields(&kit.collection.snapshot(), usize::MAX).fields;
+    let described = fields(&kit.collection.snapshot(), io(&kit), usize::MAX)?.fields;
     let names: Vec<(&str, &str)> = described.iter().map(|field| (field.name.as_str(), field.kind.as_str())).collect();
     assert_eq!(names, [("day", "date"), ("type", "text"), ("year", "number")]);
     assert_eq!(asked(&kit, "year >= 2021")?, ["kit/b.md:1-6"]);
@@ -57,11 +58,11 @@ fn fields_of_mixed_kinds_across_segments_become_text() -> Tested {
         kit.tree.put(&format!("d{number}.md"), &format!("---\nyear: {year}\n---\nthe gull {number}\n"));
     }
     kit.sync()?;
-    let held = fields(&kit.collection.snapshot(), usize::MAX).fields;
+    let held = fields(&kit.collection.snapshot(), io(&kit), usize::MAX)?.fields;
     let year = held.iter().find(|field| field.name == "year").ok_or("year")?;
     assert_eq!((year.kind.as_str(), year.values), ("text", 4));
     assert_eq!(year.common, ["2020", "2021", "2022", "note"]);
-    assert!(holds(&kit.collection.snapshot(), "year"));
+    assert!(holds(&kit.collection.snapshot(), io(&kit), "year")?);
     Ok(())
 }
 
@@ -80,7 +81,7 @@ fn segment_of(kit: &Kit, name: &str, values: &[String]) -> Result<Segment, Box<d
 
 fn published(kit: &Kit, segments: Vec<Segment>) -> Result<Vec<Field>, Box<dyn std::error::Error>> {
     kit.collection.turn().publish(Manifest { segments, ..Manifest::default() })?;
-    Ok(fields(&kit.collection.snapshot(), usize::MAX).fields)
+    Ok(fields(&kit.collection.snapshot(), io(kit), usize::MAX)?.fields)
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -145,7 +146,7 @@ fn a_column_that_holds_only_empty_rows_does_not_hold_its_field() -> Tested {
     let segment = built(&kit.collection, kit.collection.fresh(), drafts)?;
     kit.collection.turn().publish(Manifest { segments: vec![segment], ..Manifest::default() })?;
     let snapshot = kit.collection.snapshot();
-    assert!(!holds(&snapshot, "ghost"));
-    assert_eq!(fields(&snapshot, usize::MAX).fields, Vec::new());
+    assert!(!holds(&snapshot, io(&kit), "ghost")?);
+    assert_eq!(fields(&snapshot, io(&kit), usize::MAX)?.fields, Vec::new());
     Ok(())
 }

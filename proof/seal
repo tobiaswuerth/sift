@@ -29,7 +29,7 @@ c6e0199557cf45db7272dc0e2b40467f xtask/src/configs.rs
 aab20a75f6bf8db76e25a7f835f7c633 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
-b2aa65689dc69495a6b4558031e7bb32 xtask/src/excused.rs
+54e4e3bd3466002e173622efa69f3dff xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 2c4b946d48ac3c616c47421dc17a2857 xtask/src/files.rs
 a0e63dce124f5e439b45ef059e6ef93b xtask/src/folders.rs
@@ -59,7 +59,7 @@ d6e6d39b004325f091f64637204e060d xtask/src/processes.rs
 64564eb64125ef7f3856ed2addeecbda xtask/src/ratchet.rs
 51f52fe5566906398703d2605f6adc2f xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
-44f44ebe6e6a5c811f94b5d0c9f58624 xtask/src/sized.rs
+e73e18f754fffa1401efde00bc7ea04d xtask/src/sized.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 59f5a54acc38972ee4e0d1a8c3308605 xtask/src/staged.rs

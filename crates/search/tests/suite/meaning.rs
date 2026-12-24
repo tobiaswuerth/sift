@@ -14,6 +14,8 @@ use sift_testkit::seeded::Seeded;
 
 use crate::learned;
 
+const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -125,11 +127,22 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
     Ok(())
 }
 
+#[derive(Clone, Copy, Default)]
+struct Coverage {
+    rows: u32,
+    encoded: u32,
+}
+
+fn coverage(kit: &Kit) -> Coverage {
+    kit.collection.snapshot().parts().iter().fold(Coverage::default(), |sum, part| Coverage {
+        rows: sum.rows.saturating_add(part.opened.rows.count()),
+        encoded: sum.encoded.saturating_add(covered(&part.vectors)),
+    })
+}
+
 fn partly_encoded(kit: &Kit) -> bool {
-    let snapshot = kit.collection.snapshot();
-    let parts = snapshot.parts();
-    parts.iter().any(|part| !part.vectors.is_empty())
-        && parts.iter().any(|part| covered(&part.vectors) < part.opened.rows.count())
+    let Coverage { rows, encoded } = coverage(kit);
+    rows == 400 && encoded > 0 && encoded < rows
 }
 
 #[test]
@@ -142,17 +155,17 @@ fn a_search_during_a_sync_finds_by_meaning_what_is_encoded_and_says_how_much_it_
     let held: Arc<Fake> = Arc::clone(&fake);
     let encoder: Arc<dyn Encoder> = held;
     let step = Duration::from_millis(20);
-    let (answer, report) = std::thread::scope(|scope| {
+    let (percent, answer, report) = std::thread::scope(|scope| {
         let running = scope.spawn(|| encoded_sync(&kit, &encoder, step));
         until(|| partly_encoded(&kit));
+        let percent = coverage(&kit).encoded * 100 / 400;
         let answer = meant(&kit, "boat", 100_000, Some(&encoder));
         fake.resume();
-        (answer, running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        (percent, answer, running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     });
     let answer = answer?;
     assert!(answer.hits.iter().any(|hit| hit.at.starts_with("kit/docs/")), "{:?}", answer.hits);
-    let note = answer.partial.ok_or("a note of the share encoded")?;
-    assert!(note.starts_with("meaning covers ") && note.ends_with("% of passages"), "{note}");
+    assert_eq!(answer.partial, Some(format!("meaning covers {percent}% of passages")));
     let report = report?;
     assert_eq!((report.passages, report.encoded), (400, 400));
     Ok(())
@@ -186,8 +199,7 @@ fn an_encoder_that_fails_at_query_time_gives_the_words_answer_with_the_reason() 
     for (fake, reason) in notes {
         let answer = meant(&kit, "ferry", 100_000, Some(&pair(fake)))?;
         assert_eq!(places(&answer), places(&words));
-        let note = answer.partial.unwrap_or_default();
-        assert!(note.starts_with("meaning was left out: ") && note.contains(reason), "{note}");
+        assert_eq!(answer.partial.as_deref(), Some(UNMEANT), "{reason}");
     }
     Ok(())
 }
@@ -225,13 +237,13 @@ fn a_query_whose_words_are_all_absent_returns_only_what_meaning_finds() -> Teste
     let kit = store(&[("ferry.txt", "ferry note")])?;
     let encoder = pair(Fake::with("model", Manner::aliased(&[["openvp", "ferry"]])));
     encode(&kit, &encoder, EVERY)?;
-    kit.tree.put("vpn.txt", "open vpn client");
+    kit.tree.put("vpn.txt", "opener vpn client");
     kit.sync()?;
     let answer = meant(&kit, "openVp", 100_000, Some(&encoder))?;
     let found = places(&answer);
     assert!(found.contains(&"kit/ferry.txt:1-1"), "{found:?}");
     assert!(!found.contains(&"kit/vpn.txt:1-1"), "{found:?}");
-    assert_eq!(answer.absent, [Missing { word: "openvp".to_owned(), nearest: Some("open".to_owned()) }]);
+    assert_eq!(answer.absent, [Missing { word: "openvp".to_owned(), nearest: Some("opener".to_owned()) }]);
     Ok(())
 }
 
@@ -244,7 +256,7 @@ fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() ->
     let answer = search(&kit.pool, &kit.scopes(), &Request::one("ferry", 4_000), deadline, &learned::ready(&slow))?;
     assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"), "{answer:?}");
     let note = answer.partial.unwrap_or_default();
-    assert!(note.contains("meaning was left out: the model worker did not answer within"), "{note}");
+    assert!(note.contains(UNMEANT), "{note}");
     Ok(())
 }
 
@@ -310,8 +322,7 @@ fn a_filter_that_leaves_few_passages_open_makes_a_lone_word_count_for_less() -> 
         queries: vec!["boat zebra".to_owned()],
         size: 100_000,
         filter: Some("year = 2024".to_owned()),
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned::ready(&encoder))?;
     assert!(places(&answer).first().is_some_and(|at| at.starts_with("kit/near")), "{:?}", places(&answer));

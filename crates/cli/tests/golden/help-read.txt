@@ -9,6 +9,6 @@ Options:
       --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --outline          The headings instead, each with the lines its section spans
       --find <FIND>      Only the lines that hold this text, case and accents ignored
-      --size <SIZE>      The most characters the answer may hold [default: 4000]
+      --size <SIZE>      The most bytes the answer may hold [default: 4000]
       --fields <FIELDS>  Fields of each document to show, as NAME,NAME
   -h, --help             Print help

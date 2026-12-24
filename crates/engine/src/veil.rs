@@ -3,12 +3,21 @@ use crate::fault::Fault;
 use crate::reply::{Described, Reply, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+const IN_PART_AFAR: &str = "was searched in part where it is served: whoever runs that sift can see why";
 
 pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
     match (reach, fault) {
         (Granted::Everything, _) | (Granted::Scoped { .. }, Fault::Misasked(_)) => fault.to_string(),
         (Granted::Scoped { .. }, Fault::Refused(_) | Fault::Failed(_) | Fault::Unreachable(_)) => UNTOLD.to_owned(),
     }
+}
+
+pub(crate) fn said_afar(reach: &Granted, fault: &Fault) -> String {
+    if matches!(reach, Granted::Everything) { fault.to_string() } else { UNTOLD.to_owned() }
+}
+
+pub(crate) fn noted_afar(reach: &Granted, name: &str, note: &str) -> String {
+    if matches!(reach, Granted::Everything) { format!("{name}: {note}") } else { format!("{name} {IN_PART_AFAR}") }
 }
 
 pub(crate) fn told(reach: &Granted, answered: Result<Reply, Fault>) -> Result<Reply, Fault> {
@@ -34,6 +43,7 @@ fn described(found: Described) -> Described {
         numberless: found.numberless,
         fields: found.fields,
         more_fields: found.more_fields,
+        note: found.note,
         syncing: found.syncing,
         fault: found.fault.map(|_| UNTOLD.to_owned()),
     }

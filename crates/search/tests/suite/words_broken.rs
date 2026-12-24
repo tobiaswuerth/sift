@@ -6,6 +6,9 @@ use sift_testkit::encoder::Fake;
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
+const IN_PART: &str =
+    "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -32,9 +35,6 @@ fn meaning_does_not_stand_in_for_words_that_broke_when_a_word_is_excluded() -> T
     kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
     let answer = meant(&kit, "ferry -beta", 100_000, Some(&encoder))?;
     assert_eq!(answer.hits, []);
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("kit was left out: the work broke off: the fake files broke on reading `0.lex`")
-    );
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     Ok(())
 }

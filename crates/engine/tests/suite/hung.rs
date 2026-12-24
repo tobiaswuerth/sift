@@ -12,7 +12,7 @@ use crate::rig::{Rig, Tested, answered, searched, status, sync};
 
 const NOTES: [(&str, &str); 2] = [("a.md", "amber cedar delta ember"), ("b.md", "fjord garnet harbor island")];
 const TEN_MINUTES: Duration = Duration::from_mins(10);
-const LATE: &str = "meaning was left out: the model worker did not answer within 25 ms";
+const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
 const ENDED: &str = "the model worker did not answer within 10 min: it is ended";
 
 fn hurried(engine: &Engine) -> Result<Option<String>, Box<dyn std::error::Error>> {
@@ -30,10 +30,10 @@ fn a_model_that_hangs_while_only_searches_wait_is_ended_after_ten_minutes_and_st
     rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(rig.engine()?);
     sync(&engine, &[], Wait::Meaning)?;
-    assert_eq!(hurried(&engine)?.as_deref(), Some(LATE));
+    assert_eq!(hurried(&engine)?.as_deref(), Some(UNMEANT));
     assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     rig.clock.advance(TEN_MINUTES);
-    assert_eq!(hurried(&engine)?, Some(format!("meaning was left out: {ENDED}")));
+    assert_eq!(hurried(&engine)?.as_deref(), Some(UNMEANT));
     let gone = format!("{ENDED}; the model has ended and is started anew by the next call that needs it");
     assert_eq!(status(&engine)?.model, ModelStatus::Failed(gone));
     served.resume();

@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
-use sift_search::answer::{Learned, Lines, Refusal, Request};
+use sift_search::answer::{Learned, Lines, LinesHeld, Refusal, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
 use sift_testkit::converter::{Converter, ConverterFake, Piece, script};
@@ -192,6 +192,34 @@ fn a_missing_place_is_refused_with_the_range_that_exists() -> Tested {
     assert_eq!(slide, Some(Refusal::Place { pointer: "kit/deck.pptx#s2".to_owned(), available: "s1, s3".to_owned() }));
     let one = kit.read("kit/one.pdf#p2", 4_000).err();
     assert_eq!(one, Some(Refusal::Place { pointer: "kit/one.pdf#p2".to_owned(), available: "p1".to_owned() }));
+    Ok(())
+}
+
+#[test]
+fn lines_beside_a_place_are_the_documents_lines_within_it() -> Tested {
+    let (kit, _) = kit()?;
+    let last = kit.read("kit/report.pdf#p2:7-7", 4_000)?;
+    assert_eq!((last.at.as_str(), last.text.as_str()), ("kit/report.pdf:7-7", "beta on the second page"));
+    let within = kit.read("kit/report.pdf#p2:1-5", 4_000)?;
+    assert_eq!((within.at.as_str(), within.text.as_str()), ("kit/report.pdf:5-5", "Second"));
+    for outside in ["kit/report.pdf#p2:1-4", "kit/report.pdf#p2:8-9"] {
+        let refused = kit.read(outside, 4_000).err();
+        let held = LinesHeld::Within { first: 5, last: 7 };
+        assert_eq!(refused, Some(Refusal::Past { pointer: outside.to_owned(), held }));
+        let said = refused.map_or_default(|refusal| refusal.to_string());
+        let told = "asks for lines outside its place, which holds lines 5-7 of the document: ask for lines among them";
+        assert_eq!(said, format!("`{outside}` {told}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_outline_cut_for_size_goes_on_behind_the_lines_it_has_shown() -> Tested {
+    let (kit, _) = kit()?;
+    let first = shaped(&kit, "kit/report.pdf", &View::Outline, 1)?;
+    assert_eq!((first.text.as_str(), first.rest.as_deref()), ("1-3 p1\n1-7 # Report", Some("kit/report.pdf:5-7")));
+    let second = shaped(&kit, "kit/report.pdf:5-7", &View::Outline, 1)?;
+    assert_eq!((second.text.as_str(), second.rest), ("5-7 p2\n5-7 ## Second", None));
     Ok(())
 }
 

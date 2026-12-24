@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use sift_core::query::holds;
 use sift_core::rows::RowSet;
 use sift_core::words::{sequence, unbroken};
@@ -7,20 +9,23 @@ use sift_index::words::List;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-pub(crate) const MOST_CHECKED: u32 = 20_000;
-
 pub(crate) fn barred_outside(
     io: Io<'_>,
     part: &Part,
     phrases: &[Vec<String>],
     barred: &mut RowSet,
-) -> Result<u32, Failure> {
+    late: &mut dyn FnMut() -> bool,
+) -> Result<Option<u32>, Failure> {
     let opened = &part.opened;
+    let words: BTreeSet<&String> = phrases.iter().flatten().collect();
     let mut allowed: Option<Vec<u32>> = None;
-    for word in phrases.iter().flatten() {
+    for word in words {
+        if allowed.is_some() && late() {
+            return Ok(None);
+        }
         let rows: Vec<u32> = opened.words.list(io, word)?.iter().flat_map(List::rows).collect();
         allowed = Some(match allowed {
-            None => rows,
+            None => rows.into_iter().filter(|row| !barred.contains(*row)).collect(),
             Some(before) => before.into_iter().filter(|row| rows.binary_search(row).is_ok()).collect(),
         });
     }
@@ -31,7 +36,14 @@ pub(crate) fn barred_outside(
             barred.insert(row);
         }
     }
-    Ok(u32::try_from(allowed.len()).unwrap_or(u32::MAX))
+    Ok(Some(u32::try_from(allowed.len()).unwrap_or(u32::MAX)))
+}
+
+pub(crate) struct Quotes<'a> {
+    pub(crate) io: Io<'a>,
+    pub(crate) part: &'a Part,
+    pub(crate) phrases: &'a [Vec<String>],
+    pub(crate) most: usize,
 }
 
 pub(crate) struct Checked {
@@ -40,18 +52,20 @@ pub(crate) struct Checked {
 }
 
 pub(crate) fn checked(
-    io: Io<'_>,
-    part: &Part,
-    phrases: &[Vec<String>],
+    quotes: &Quotes<'_>,
     found: Vec<Found>,
-    most: usize,
+    late: &mut dyn FnMut() -> bool,
 ) -> Result<Checked, Failure> {
     let mut checked = Checked { found: Vec::new(), whole: true };
     for row in found {
-        if checked.found.len() >= most {
+        if checked.found.len() >= quotes.most {
             break;
         }
-        match held(io, part, phrases, row.row) {
+        if late() {
+            checked.whole = false;
+            break;
+        }
+        match held(quotes, row.row) {
             Ok(true) => checked.found.push(row),
             Ok(false) => {}
             Err(Failure::Late(_)) => {
@@ -64,7 +78,8 @@ pub(crate) fn checked(
     Ok(checked)
 }
 
-fn held(io: Io<'_>, part: &Part, phrases: &[Vec<String>], row: u32) -> Result<bool, Failure> {
+fn held(quotes: &Quotes<'_>, row: u32) -> Result<bool, Failure> {
+    let Quotes { io, part, phrases, .. } = *quotes;
     let texts = &part.opened.texts;
     let Some(span) = part.opened.rows.span(io, row)? else { return Ok(false) };
     let text = texts.passage(io, span)?.join("\n");

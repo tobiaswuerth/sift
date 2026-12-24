@@ -13,6 +13,9 @@ use sift_sync::{Plan, sync};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
+const IN_PART: &str =
+    "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn deadline(kit: &Kit) -> Deadline {
@@ -47,10 +50,7 @@ fn a_quoted_phrase_is_not_named_absent_when_the_words_leg_breaks() -> Tested {
     let answer = asked(&kit, &Request::one("\"alpha beta\"", 100_000), deadline(&kit))?;
     assert_eq!(answer.hits, []);
     assert_eq!(answer.absent, []);
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("kit was left out: the work broke off: the fake files broke on reading `.lex`")
-    );
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     Ok(())
 }
 
@@ -117,7 +117,7 @@ fn a_filter_a_thousand_levels_deep_is_refused_before_any_read() -> Tested {
     let huge = format!("{}id = \"x\"{}", "(".repeat(1000), ")".repeat(1000));
     let long = Request { filter: Some(huge), ..Request::one("zebra", 1000) };
     let long_err = asked(&kit, &long, deadline(&kit)).err();
-    assert_eq!(long_err, Some(Refusal::Request("the filter holds more than 2000 characters".to_owned())));
+    assert_eq!(long_err, Some(Refusal::Request("the filter holds more than 2000 bytes".to_owned())));
     Ok(())
 }
 
@@ -126,7 +126,7 @@ fn a_size_of_two_to_the_sixty_third_is_refused() {
     let huge = 1_usize << 63;
     assert_eq!(
         check(&Request::one("a", huge)),
-        Err(Refusal::Request(format!("size {huge} is past the largest answer, {MOST_SIZE} characters")))
+        Err(Refusal::Request(format!("size {huge} is past the largest answer, {MOST_SIZE} bytes")))
     );
 }
 
@@ -165,12 +165,12 @@ fn twenty_phrasings_of_ten_thousand_characters_are_answered_in_one_call() -> Tes
 
 fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
-    for number in 0..20_001 {
+    for number in 0..301 {
         kit.tree.put(&format!("f{number}.md"), &format!("alpha beta number{number}"));
     }
     let plan = Plan {
         policy: Policy::STANDARD,
-        segment_rows: 20_002,
+        segment_rows: 302,
         segment_bytes: u64::MAX,
         every: Duration::from_secs(600),
         rooms: [2, 1, 1, 1, 1, 1],
@@ -187,10 +187,10 @@ fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
 fn a_phrase_search_over_a_capped_segment_names_the_cap_once_for_every_phrasing() -> Tested {
     let kit = capped_store()?;
     let queries = vec!["\"alpha beta\"".to_owned(); 2];
-    let request = Request { queries, ..Request::one("zebra", 1_000_000) };
+    let request = Request { queries, phrase_checks: 300, ..Request::one("zebra", 1_000_000) };
     let answer = asked(&kit, &request, deadline(&kit))?;
-    let capped = "more than 20,000 passages of a segment hold the words of a quoted phrase: only the 20,000 \
-                  best by those words were checked for it";
+    let capped = "more than 300 passages of a segment hold the words of a quoted phrase: only the 300 best \
+                  by those words were checked for it";
     assert_eq!(answer.partial.as_deref(), Some(capped));
     Ok(())
 }

@@ -29,6 +29,9 @@ use sift_testkit::memory::Memory;
 use crate::clustering::{Plain, merge_but, refiled, sheet};
 use crate::learned::ready;
 
+const IN_PART: &str =
+    "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const SHEETS: u32 = 33;
@@ -235,8 +238,7 @@ fn a_file_that_many_lots_of_one_question_read_wrong_is_proven_once() -> Tested {
     let scopes = [Scope { name: "kit".to_owned(), collection: Arc::clone(&collection) }];
     let deadline = Deadline::within(field.kit.clock.as_ref(), Duration::from_secs(30));
     let hurt = search(&field.kit.pool, &scopes, &Request::one("automobile", SIZE), deadline, &ready(&field.encoder))?;
-    let told = hurt.partial.unwrap_or_default();
-    assert!(told.starts_with("the meaning of kit is left out where it reads"), "{told}");
+    assert_eq!(hurt.partial.as_deref(), Some(IN_PART));
     assert_eq!(files.proofs.load(Ordering::SeqCst) - opened, 1);
     assert_eq!(field.answers(&field.kit.pool, &collection)?, whole);
     Ok(())

@@ -3,20 +3,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_encode::Ranker;
+use sift_encode::{Encoder, Ranker};
 use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
 use sift_search::search;
 use sift_store::files::Files;
 use sift_store::manifest::text_name;
 use sift_testkit::clock::Still;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
-use sift_testkit::meaning::ranked;
+use sift_testkit::meaning::{encode, ranked};
 use sift_testkit::ranker::{Expiry, FakeRanker, Taste};
 use sift_testkit::seeded::Seeded;
 
 const LATE: &str = "the deadline passed before the answer was whole";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const UNRANKED: &str = "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays";
 
 fn pair(fake: FakeRanker) -> (Arc<FakeRanker>, Arc<dyn Ranker>) {
     let fake = Arc::new(fake);
@@ -120,7 +123,7 @@ fn a_ranker_that_fails_leaves_the_fused_order_and_says_so() -> Tested {
         ),
     )?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the ranking model was told to fail"));
+    assert_eq!(answer.partial.as_deref(), Some(UNRANKED));
     assert_eq!((fake.asked().len(), fake.ranked()), (3, 0));
     Ok(())
 }
@@ -131,7 +134,7 @@ fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
     let (_, answer) =
         with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }).late())?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the model worker did not answer within 15 s"));
+    assert_eq!(answer.partial.as_deref(), Some(UNRANKED));
     Ok(())
 }
 
@@ -146,10 +149,7 @@ fn a_pairing_job_that_breaks_is_told_and_the_fused_order_stays() -> Tested {
         ),
     )?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("ranking was left out: the pairing broke off: the fake ranker broke on `beta`")
-    );
+    assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the pairing broke off"));
     Ok(())
 }
 
@@ -186,6 +186,20 @@ fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_
     let (_, answer) = with(&kit, expiring)?;
     assert_eq!(places(&answer), Vec::<String>::new());
     assert_eq!(answer.partial.as_deref(), Some(format!("ranking was left out: {LATE}; {LATE}").as_str()));
+    Ok(())
+}
+
+#[test]
+fn what_meaning_alone_finds_is_ranked_as_well() -> Tested {
+    let kit = store(&trio())?;
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])));
+    encode(&kit, &encoder, Duration::from_secs(60))?;
+    let (fake, ranker) = pair(FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }));
+    let learned = Learned { meaning: Offer::Ready(encoder), ranking: Offer::Ready(ranker) };
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let answer = search(&kit.pool, &kit.scopes(), &Request::one("boat", 100_000), deadline, &learned)?;
+    assert_eq!((places(&answer).first().map(String::as_str), answer.partial), (Some("c"), None));
+    assert_eq!(fake.asked().first().map(|asked| asked.query.clone()).as_deref(), Some("boat"));
     Ok(())
 }
 
@@ -240,7 +254,7 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     let path = Path::new("store").join(text_name(lost));
     let told = Some(format!("kit {LACKING}"));
     let ferry = vec!["ferry".to_owned()];
-    let request = Request { queries: ferry, size: 100_000, filter: None, compact: true, fields: Vec::new() };
+    let request = Request { queries: ferry, size: 100_000, compact: true, ..Request::one("", 0) };
     let mut healed = 0_usize;
     for place in 0..usize::try_from(kit.files.length(&path)?)? {
         let files = Arc::new(kit.files.faults.restarted());

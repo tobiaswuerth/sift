@@ -32,14 +32,6 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "crates/search",
-        key: "src/expand.rs nearest",
-        hash: "db190ce8e8d3ccf281cfccc2d9b753c9",
-        mutant: "replace < with <= in nearest",
-        reason: "a spelling that ties the best one in distance, documents held and text is the same spelling: \
-                 taking it in its place returns the same text",
-    },
-    Excused {
-        package: "crates/search",
         key: "src/rank.rs scale",
         hash: "aad56565b56c0b2ae1ede147ecd67bca",
         mutant: "replace / with * in scale",
