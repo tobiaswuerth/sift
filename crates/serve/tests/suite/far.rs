@@ -9,6 +9,7 @@ use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
 use sift_search::answer::Answer;
+use sift_serve::wire::printed::shown;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::{Canned, Fixed, Route};
 
@@ -300,5 +301,16 @@ fn a_token_that_cannot_be_a_header_is_reported_as_a_call_that_cannot_be_written(
     let unsent = far().call(&remote(&server.address, "two\nlines"), &Call::Status, PATIENCE);
     let Err(Fault::Failed(said)) = unsent else { return Err("a token with a newline was sent".into()) };
     assert!(said.starts_with(&format!("the call to {} cannot be written: ", server.address)), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_hit_of_an_engine_that_does_not_say_where_it_matches_still_reads_and_one_without_it_is_silent() -> Tested {
+    let older = r#"{"hits":[{"at":"docs/a.md:1-2","text":"wireguard"}]}"#;
+    let Ok(Reply::Answer(read)) = through(path_of(&searching()), 200, older, &searching())? else {
+        return Err("no answer".into());
+    };
+    assert_eq!(read.hits.iter().map(|hit| hit.focus).collect::<Vec<_>>(), [None]);
+    assert!(!shown(&Reply::Answer(read)).contains("match"));
     Ok(())
 }

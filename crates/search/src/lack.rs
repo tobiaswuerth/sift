@@ -21,8 +21,13 @@ impl Blamed<'_> {
     pub(crate) fn forsaken(&self, failures: &[Failure]) -> bool {
         let mut any = false;
         let mut met = HashSet::new();
-        for failure in failures.iter().filter(|failure| met.insert(failure.unusable())) {
-            any |= self.scopes.iter().any(|scope| scope.collection.turn().forsake(failure, self.deadline));
+        for failure in failures {
+            let Some(path) = failure.unusable().filter(|path| met.insert(*path)) else { continue };
+            let mut owners = self.scopes.iter().filter(|scope| path.starts_with(scope.collection.folder()));
+            any |= owners.any(|scope| {
+                let collection = &scope.collection;
+                !self.deadline.passed(collection.clock()) && collection.turn().forsake(failure, self.deadline)
+            });
         }
         any
     }

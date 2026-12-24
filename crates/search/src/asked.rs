@@ -16,6 +16,8 @@ use sift_store::files::Io;
 use crate::answer::Scope;
 use crate::lack::lack;
 
+const UNSYNCED: &str = "holds nothing yet: sync fills it";
+const STEP_BROKE: &str = "was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 const READ_IN_PART: &str =
     "was searched in part, as some of its store could not be read: search again, and sync it if this stays";
 
@@ -38,8 +40,17 @@ impl Pinned {
         self.collection.io(deadline)
     }
 
+    pub(crate) fn empty(&self) -> bool {
+        self.snapshot.manifest().number == 0
+    }
+
     pub(crate) fn incomplete(&self) -> bool {
-        self.snapshot.manifest().number == 0 || lack(&self.snapshot).is_some()
+        self.empty() || lack(&self.snapshot).is_some()
+    }
+
+    fn standing(&self) -> Option<String> {
+        let told = if self.empty() { Some(UNSYNCED.to_owned()) } else { lack(&self.snapshot) };
+        told.map(|told| format!("{} {told}", self.name))
     }
 }
 
@@ -59,8 +70,10 @@ pub(crate) struct Asked<'a> {
     pub(crate) filter: Option<Arc<Filter>>,
     pub(crate) survey: Arc<Survey>,
     pub(crate) phrase_checks: u32,
+    pub(crate) lacking: bool,
     wounds: Mutex<Vec<Failure>>,
     unread: Mutex<BTreeSet<u32>>,
+    broken: Mutex<BTreeSet<u32>>,
 }
 
 impl<'a> Asked<'a> {
@@ -71,9 +84,11 @@ impl<'a> Asked<'a> {
         within: &AskedWithin,
         filter: Option<Filter>,
     ) -> Self {
+        let held: Vec<Pinned> = scopes.iter().map(Pinned::of).collect();
         Self {
             pool,
-            held: scopes.iter().map(Pinned::of).collect(),
+            lacking: held.iter().any(|pinned| lack(&pinned.snapshot).is_some()),
+            held,
             clock,
             deadline: within.deadline,
             phrase_checks: within.phrase_checks,
@@ -81,12 +96,17 @@ impl<'a> Asked<'a> {
             survey: Arc::default(),
             wounds: Mutex::default(),
             unread: Mutex::default(),
+            broken: Mutex::default(),
         }
     }
 
-    pub(crate) fn note_unread(&self, scope: u32, failure: Option<&Failure>) {
+    pub(crate) fn note_unread(&self, scope: u32, failure: &Failure) {
         locked(&self.unread).insert(scope);
-        locked(&self.wounds).extend(failure.filter(|failure| failure.unusable().is_some()).cloned());
+        locked(&self.wounds).extend(failure.unusable().map(|_| failure.clone()));
+    }
+
+    pub(crate) fn note_break(&self, scope: u32) {
+        locked(&self.broken).insert(scope);
     }
 
     pub(crate) fn readable<T>(&self, scope: u32, read: Result<T, Failure>) -> Result<Option<T>, Tardy> {
@@ -94,7 +114,7 @@ impl<'a> Asked<'a> {
             Ok(value) => Ok(Some(value)),
             Err(Failure::Late(_)) => Err(Tardy),
             Err(failure) => {
-                self.note_unread(scope, Some(&failure));
+                self.note_unread(scope, &failure);
                 Ok(None)
             }
         }
@@ -105,13 +125,16 @@ impl<'a> Asked<'a> {
     }
 
     pub(crate) fn unread(&self) -> Vec<String> {
-        let named = |scope: &u32| self.held.get(at(*scope)).map(|held| format!("{} {READ_IN_PART}", held.name));
-        locked(&self.unread).iter().filter_map(named).collect()
+        let named = |scopes: &Mutex<BTreeSet<u32>>, told: &str| -> Vec<String> {
+            let scopes = locked(scopes);
+            let held = scopes.iter().filter_map(|scope| self.held.get(at(*scope)));
+            held.map(|held| format!("{} {told}", held.name)).collect()
+        };
+        [named(&self.unread, READ_IN_PART), named(&self.broken, STEP_BROKE)].concat()
     }
 
-    pub(crate) fn damage(&self) -> Vec<String> {
-        let noted = |pinned: &Pinned| Some(format!("{} {}", pinned.name, lack(&pinned.snapshot)?));
-        self.held.iter().filter_map(noted).collect()
+    pub(crate) fn standing(&self) -> Vec<String> {
+        self.held.iter().filter_map(Pinned::standing).collect()
     }
 
     pub(crate) fn late(&self) -> bool {
@@ -125,4 +148,8 @@ impl<'a> Asked<'a> {
     pub(crate) fn part(&self, scope: u32, part: u32) -> Option<&Part> {
         self.held.get(at(scope))?.snapshot.parts().get(at(part))
     }
+}
+
+pub(crate) fn in_time(asked: &Asked<'_>) -> Result<(), Tardy> {
+    if asked.late() { Err(Tardy) } else { Ok(()) }
 }

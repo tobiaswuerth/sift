@@ -174,7 +174,7 @@ fn the_tool_schemas_give_the_shape_of_queries_pointers_and_size() -> Tested {
     });
     let size = json!({
         "type": "integer", "minimum": 0, "maximum": 1_000_000,
-        "description": "max chars (default 4000)"
+        "description": "max bytes (default 4000)"
     });
     assert_eq!(property(tools, "search", "query")?, query);
     assert_eq!(property(tools, "read", "pointers")?, pointers);

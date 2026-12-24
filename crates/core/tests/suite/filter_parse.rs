@@ -275,3 +275,29 @@ fn tests_of_names_in_quotes_count_as_tests() -> Outcome {
     assert_eq!(filter(&many(32))?, Filter::Any(vec![test("a b", Op::Is, "1"); 32]));
     Ok(())
 }
+
+#[test]
+fn a_number_too_large_to_compare_is_refused_and_one_in_quotes_is_text() -> Outcome {
+    for value in ["1e999", "-1e999"] {
+        let why = refused(&format!("year < {value}"))?;
+        assert!(why.contains(&format!("`{value}` is no number sift can compare")), "{why}");
+    }
+    let whole = "9".repeat(400);
+    for value in ["1e308", whole.as_str()] {
+        assert_eq!(filter(&format!("year < {value}"))?, test("year", Op::Below, value));
+    }
+    assert_eq!(filter("year = '1e999'")?, quoted("year", Op::Is, "1e999"));
+    Ok(())
+}
+
+#[test]
+fn a_refusal_repeats_only_the_beginning_of_a_long_part() -> Outcome {
+    let long = "k".repeat(1_900);
+    for text in [format!("a {long}"), format!("a '{long}'"), format!("{long} ="), format!("a {}", "=".repeat(1_900))] {
+        let why = refused(&text)?;
+        assert!(why.len() < 300 && why.contains('\u{2026}'), "{why}");
+    }
+    let digits = format!("{}e999", "9".repeat(1_900));
+    assert!(refused(&format!("year < {digits}"))?.len() < 300);
+    Ok(())
+}

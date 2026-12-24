@@ -62,9 +62,13 @@ One string, as agents already write searches [2602.05975]:
   `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.
-- Limits today: the first 64 words of a phrasing count as words, and one whose quoted texts hold more words than
-  that is refused, a text quoted twice counting once; `OR` and `AND` are read as nothing (a real OR is O3 in
-  [scope.md](scope.md)); only single words can be left out, not quoted text.
+- Limits today: the first 64 words of a phrasing count as words, also where it is written without spaces, and the
+  first 64 words in quotes are asked for as phrases, a text quoted twice counting once; `partial` says when there
+  were more. A quoted text that begins behind the first 64 words is not applied, and `partial` says so. Of one piece
+  with more parts than are left, as a long name in camel case or with dots, the whole piece as it was written is looked up first, then its parts
+  up to the bound. Words left out with `-` are kept however many there are. `OR` and `AND` are read as nothing (a real
+  OR is O3 in [scope.md](scope.md)); only single words can be left out, not quoted text. A number too large to
+  compare, as `1e999`, is refused in a filter.
 - Every error names the input at fault and what would be valid.
 
 A document's address is `collection/path`, a record's `collection/path#key`, where the key is the record's id or,
@@ -84,15 +88,15 @@ its file again: the same id in two files is two documents.
 
 | Rule | Detail | Standing, state |
 |---|---|---|
-| Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection whose store holds nothing yet (`sync` fills it), a collection or engine that did not answer, a collection searched in part until its next sync because a file of its store cannot be used. `absent` names query words and quoted texts no passage holds, with the nearest indexed word. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
+| Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection whose store holds nothing yet (`sync` fills it), a collection or engine that did not answer, a collection searched in part until its next sync because a file of its store cannot be used. `absent` names query words and quoted texts no passage holds, with the nearest indexed word; it names nothing while a searched collection lacks a part or cannot be opened. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
 | Spans, not passages | Adjacent passages of a document merge into one span with its heading path; `at` is the address `read` takes | Built |
-| A stated size | `size` in bytes caps the whole answer, default 4,000: at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. A span longer than the size left keeps as much as fits around the words that matched in its best passage, or from the beginning of that passage where only its meaning did, at a character boundary, and the hit carries `cut`: true (as `mark`: true does for text a model read) | Measured, built |
+| A stated size | `size` in bytes caps what an answer holds, default 4,000: its addresses, headings, texts, copies and fields, and what `partial` and `absent` say. The keys, quotes, escapes and numbers of the JSON around them come on top. At that size, at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. A span longer than the size left keeps as much as fits around the words that matched in its best passage, or from the beginning of that passage where only its meaning did, at a character boundary, and the hit carries `cut`: true (as `mark`: true does for text a model read). `match` is the byte of the text at which what matched begins: by it an engine that joins the answers of several cuts a hit around the same place, and a hit of an engine that does not say it is given whole or as an address | Measured, built |
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
-| Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
+| Copies | Documents with equal contents are one hit that lists up to ten of the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
 | Times on request | `timed` on the HTTP door and `--timed` on the command line add `took_ms`: the milliseconds of each step (`parse`, `words`, `encode`, `vectors`, `rank`, `assemble`), for a caller who may search everything and of this engine's own collections. No agent tool offers it | Built |
 | Pages and readings | A hit from a paged source names its page, and `read` takes pages; a hit whose text a model read or described carries `"mark": true` (absent otherwise), `read` starts such lines with `~ `, and `where: marked` keeps only marked spans (use `not marked` to exclude them) ([documents.md](documents.md)) | Built |
-| `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest. A document without a line of text says why: its pages wait for the reading model, or it is empty, also when it holds blank lines alone. A document that could not be read, alone or inside another file, gives its reason | Cited, built |
+| `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest; the headings and places that begin on one line of an outline stay together. A line that is itself longer than `size` is cut at a character, and `note` says that it was cut and how many bytes the line holds; no address points inside a line. `size` holds the addresses, the texts, the notes and the fields of what is read; the first line of the first pointer is always shown, a cut one up to 64 bytes of its text also where the rest leaves no room, and fields asked for are given whole. The pointers of one call share its `size` and one deadline; a later pointer whose first line no longer fits is named among those left out. A document without a line of text says why: its pages wait for the reading model, or it is empty, also when it holds blank lines alone. A document that could not be read, alone or inside another file, gives its reason | Cited, built |
 
 Optional, each decided by the agent test (O1 in [scope.md](scope.md)): a sentence, or a mark on hits that hold none
 of the query's words, where an answer is weak; ending the list where scores fall; spans the caller names as seen

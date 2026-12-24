@@ -1,5 +1,7 @@
+crate use crate :: absent :: fitted
 crate use crate :: answer :: LATE
 crate use crate :: lookup :: { Counted , search , search_beside , search_counted }
+crate::absent::fitted fn fitted (absent : Vec < Missing > , room : usize , notes : & mut Vec < String >) -> Vec < Missing >
 crate::answer mod
 crate::answer::Answer struct
 crate::answer::Answer.absent field Vec < Missing >
@@ -18,6 +20,7 @@ crate::answer::Hit.at field String
 crate::answer::Hit.copies field Vec < String >
 crate::answer::Hit.cut field bool
 crate::answer::Hit.fields field Vec < FieldValue >
+crate::answer::Hit.focus field Option < usize >
 crate::answer::Hit.marked field bool
 crate::answer::Hit.phrasings field Vec < u32 >
 crate::answer::Hit.text field String
@@ -31,8 +34,10 @@ crate::answer::Learned.ranking field Offer < dyn Ranker >
 crate::answer::Lines struct
 crate::answer::Lines.at field String
 crate::answer::Lines.fields field Vec < FieldValue >
+crate::answer::Lines.note field Option < String >
 crate::answer::Lines.rest field Option < String >
 crate::answer::Lines.text field String
+crate::answer::Lines::cost fn cost (& self) -> usize
 crate::answer::LinesHeld enum {UpTo (u32), Within { first : u32 , last : u32 }, Nothing, PagesToRead (u64)}
 crate::answer::MOST_FIELD_NAMES const usize
 crate::answer::MOST_FILTER const usize
@@ -43,8 +48,9 @@ crate::answer::MOST_SIZE const usize
 crate::answer::Missing struct
 crate::answer::Missing.nearest field Option < String >
 crate::answer::Missing.word field String
-crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
+crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unencoded, Unready (String), Ready (Arc < M >)}
 crate::answer::PHRASE_CHECKS const u32
+crate::answer::READ_LATE const & str
 crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
 crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request struct
@@ -62,7 +68,12 @@ crate::answer::Scope.name field String
 crate::answer::Timed struct
 crate::answer::Timed.step field & 'static str
 crate::answer::Timed.took field Duration
+crate::answer::UNMEANT_IN_TIME const & str
+crate::answer::UNRANKED_IN_TIME const & str
 crate::answer::check fn check (request : & Request) -> Result < () , Refusal >
+crate::answer::shown_pointer fn shown_pointer (pointer : & str) -> String
+crate::cut mod
+crate::cut::cut_noted fn cut_noted (note : & str) -> & str
 crate::fields mod
 crate::fields::Field struct
 crate::fields::Field.common field Vec < String >

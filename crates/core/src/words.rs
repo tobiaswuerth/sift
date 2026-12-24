@@ -8,6 +8,7 @@ use crate::num::thin;
 
 const HYPHENS: [char; 2] = ['-', '\u{2010}'];
 const SOFT: char = '\u{ad}';
+pub const MOST_REPEATED: usize = 100;
 
 struct Fragment<'a> {
     text: &'a str,
@@ -249,4 +250,10 @@ fn parted(before: char, here: char, after: Option<char>) -> bool {
     let acronym = before.is_uppercase() && here.is_uppercase() && after.is_some_and(char::is_lowercase);
     let kind = before.is_alphabetic() != here.is_alphabetic();
     before.is_alphanumeric() && here.is_alphanumeric() && (camel || acronym || kind)
+}
+
+#[must_use]
+pub fn clipped(text: &str, most: usize) -> String {
+    let kept = text.get(..text.floor_char_boundary(most)).unwrap_or_default();
+    if kept.len() == text.len() { text.to_owned() } else { format!("{kept}\u{2026}") }
 }

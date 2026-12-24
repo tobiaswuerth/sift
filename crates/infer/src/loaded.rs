@@ -1,18 +1,15 @@
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
-use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
-use sift_proto::message::{Timing, TimingShape};
+use sift_proto::message::Timing;
 
 use crate::session::{Breakdown, Runtime, Session, meaningless, scoreless};
 use crate::tether::Vigil;
-
-const TIMED_ROWS: [u32; 3] = [1, 8, 32];
-const TIMED_TOKENS: [u32; 2] = [8, 64];
+use crate::timing::{Largest, measured};
 
 struct Makings {
     package: Package,
@@ -104,21 +101,8 @@ impl Loaded {
     }
 
     pub fn measure(&self, clock: &dyn Clock) -> Result<Timing, Breakdown> {
-        let first = TIMED_TOKENS[0].min(self.most_tokens);
-        self.exercise(&batch(1, first))?;
-        let mut shapes = Vec::new();
-        for rows in TIMED_ROWS {
-            for tokens in TIMED_TOKENS {
-                let rows = rows.min(self.most_rows);
-                let tokens = tokens.min(self.most_tokens);
-                let started = clock.now();
-                self.exercise(&batch(rows, tokens))?;
-                let elapsed = clock.now().since(started);
-                let micros = u32::try_from(elapsed.as_micros().max(1)).unwrap_or(u32::MAX);
-                shapes.push(TimingShape { rows, tokens, micros });
-            }
-        }
-        Ok(Timing { shapes })
+        let largest = Largest { rows: self.most_rows, tokens: self.most_tokens };
+        measured(largest, clock, |rows| self.exercise(rows))
     }
 
     fn exercise(&self, rows: &[Vec<u32>]) -> Result<(), Breakdown> {
@@ -129,8 +113,4 @@ impl Loaded {
 fn control(package: &Package) -> Vec<Vec<u32>> {
     let rows = package.reference().cases().iter().map(|case| &case.ids);
     rows.min_by_key(|row| row.len()).cloned().into_iter().collect()
-}
-
-fn batch(rows: u32, tokens: u32) -> Vec<Vec<u32>> {
-    vec![vec![1_u32; at(tokens)]; at(rows)]
 }

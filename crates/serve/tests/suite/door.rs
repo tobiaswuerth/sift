@@ -112,8 +112,8 @@ fn a_good_call_is_answered_200_with_the_engines_answer() -> Tested {
     let vpn =
         "# VPN access\n\nConnect with the wireguard client.\n\n## Windows\n\nInstall the wireguard tunnel service.";
     let wanted = serde_json::json!({ "hits": [
-        { "at": "beta/keys/rotate.txt:1-1", "text": "The wireguard keys rotate every quarter." },
-        { "at": "alpha/vpn.md:1-7", "under": "VPN access", "text": vpn },
+        { "at": "beta/keys/rotate.txt:1-1", "match": 4, "text": "The wireguard keys rotate every quarter." },
+        { "at": "alpha/vpn.md:1-7", "under": "VPN access", "match": 31, "text": vpn },
     ] });
     assert_eq!((status, found), (200, wanted));
     Ok(())

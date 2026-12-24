@@ -18,6 +18,7 @@ use sift_testkit::memory::Memory;
 
 const IN_PART: &str =
     "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+const BROKEN_OFF: &str = "kit was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -94,7 +95,7 @@ fn a_word_search_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
     let (kit, _) = stocked()?;
     kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
     let answer = kit.search("ferry", 100_000)?;
-    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
+    assert_eq!(answer.partial.as_deref(), Some(BROKEN_OFF));
     assert_eq!(answer.hits.len(), 0);
     Ok(())
 }
@@ -125,7 +126,7 @@ fn a_meaning_search_whose_job_breaks_says_so_and_names_the_collection() -> Teste
     let (kit, encoder) = stocked()?;
     kit.files.faults.unwind_on_read(".vec", 0);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
+    assert_eq!(answer.partial.as_deref(), Some(BROKEN_OFF));
     assert_eq!(answer.hits.len(), 1);
     Ok(())
 }
@@ -135,7 +136,7 @@ fn a_phrase_check_whose_job_breaks_says_so_and_names_the_collection() -> Tested 
     let (kit, _) = stocked()?;
     kit.files.faults.unwind_on_read("0.text", 0);
     let answer = kit.search("\"ferry alpha\"", 100_000)?;
-    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
+    assert_eq!(answer.partial.as_deref(), Some(BROKEN_OFF));
     assert_eq!(answer.hits.len(), 0);
     Ok(())
 }

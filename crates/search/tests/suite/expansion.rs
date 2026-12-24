@@ -154,14 +154,16 @@ fn parted() -> Result<Hurried, Box<dyn std::error::Error>> {
 fn many_beginnings_over_several_segments_are_looked_up_only_until_the_deadline() -> Tested {
     let hurried = parted()?;
     let begun = |numbers: Range<usize>| numbers.map(|number| format!("{}q*", letter(number))).collect::<Vec<_>>();
-    let queries = [begun(0..4).join(" "), begun(4..8).join(" ")];
     let noted =
         |counted: &Counted| counted.answer.partial.as_deref().unwrap_or_default().matches("matched 75 words").count();
-    let least = |count: usize| hurried.least(&queries, |counted| noted(counted) >= count);
-    for count in [1, 7] {
-        let (before, after) = (least(count)?, least(count + 1)?);
-        assert!(before.saturating_add(5) <= after, "{count}: {before} {after}");
-        assert_eq!(noted(&hurried.within(&queries, before)?), count);
+    let mut before = 0;
+    for count in 1..=4 {
+        let asked = [begun(0..count).join(" ")];
+        let least = hurried.least(&asked, |counted| noted(counted) == count)?;
+        assert!(before + 5 <= least, "{count}: {before} {least}");
+        let hurriedly = hurried.within(&asked, least - 1)?.answer;
+        assert_eq!((hurriedly.hits.len(), hurriedly.partial.as_deref()), (0, Some(LATE)), "{count}");
+        before = least;
     }
     Ok(())
 }

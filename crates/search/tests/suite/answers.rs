@@ -68,7 +68,10 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
         pointer,
         "`x:0` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
     );
-    assert_eq!(Refusal::from(Failure::Missing("f".into())).to_string(), "f is missing");
+    assert_eq!(
+        Refusal::from(Failure::Missing("f".into())).to_string(),
+        "it could not be read from its store: ask again, and sync its collection if this stays"
+    );
     assert!(kit.clock.now().nanos() > 0);
     Ok(())
 }
@@ -80,6 +83,7 @@ fn a_pointer_reads_exactly_its_lines() -> Tested {
     let lines = |at: &str, text: &str, rest: Option<&str>| Lines {
         at: at.to_owned(),
         text: text.to_owned(),
+        note: None,
         rest: rest.map(str::to_owned),
         fields: Vec::new(),
     };
@@ -94,12 +98,15 @@ fn a_pointer_reads_exactly_its_lines() -> Tested {
         lines("kit/notes/vpn.md:6-7", "\nInstall the wireguard tunnel service.", None)
     );
     assert_eq!(
-        kit.read("kit/notes/vpn.md:1-7", 20)?,
+        kit.read("kit/notes/vpn.md:1-7", 53)?,
         lines("kit/notes/vpn.md:1-2", "# VPN access\n", Some("kit/notes/vpn.md:3-7"))
     );
     assert_eq!(
         kit.read("kit/notes/vpn.md:3-7", 5)?,
-        lines("kit/notes/vpn.md:3-3", "Connect with the wireguard client.", Some("kit/notes/vpn.md:4-7"))
+        Lines {
+            note: Some("line 3 is cut at the size: the line holds 34 bytes".to_owned()),
+            ..lines("kit/notes/vpn.md:3-3", "Conne", Some("kit/notes/vpn.md:4-7"))
+        }
     );
     for pointer in ["kit/notes/vpn.md:0-2", "kit/notes/vpn.md:5-3"] {
         assert_eq!(kit.read(pointer, 4000).err(), Some(Refusal::Pointer(pointer.to_owned())), "{pointer}");
@@ -226,6 +233,7 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
         fields: Vec::new(),
         marked: false,
         cut: false,
+        focus: Some(0),
     };
     let mut answer = Answer {
         hits: vec![hit("a.md:1-1"), hit("b.md:1-1")],

@@ -19,6 +19,7 @@ const LATE: &str = "the deadline passed before the answer was whole";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
+const UNRANKED_IN_TIME: &str = "the hits were not ranked by the model, as the time ran out before it answered";
 const UNRANKED: &str = "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays";
 
 fn pair(fake: FakeRanker) -> (Arc<FakeRanker>, Arc<dyn Ranker>) {
@@ -134,7 +135,7 @@ fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
     let (_, answer) =
         with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }).late())?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(answer.partial.as_deref(), Some(UNRANKED));
+    assert_eq!(answer.partial.as_deref(), Some(UNRANKED_IN_TIME));
     Ok(())
 }
 

@@ -192,6 +192,26 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     tokens/s on the 4,000 passages: equal to the route's 284,454 of today, cosine .999990 mean, .999758 lowest.
     Without explicit profile shapes at compile time the blob ran 5% slower (308,060 against 292,710 tokens/s in
     the spike; 209,065 against 287,516 through the worker), so the profile belongs in the compile step.
+  - **The RTX route in a sync** (#566, 2026-12-24, a first sync of 84,000 abstracts, 89,679 passages, the words
+    in after three seconds, the reference GPU alone): the provider prepares itself for every batch shape at its
+    first use, on the processor and in main memory, and runs slower kernels until it has. A sync sent a new
+    shape with nearly every batch, and the worker's timing table, measured on each shape's first run, said the
+    model was far slower than it is, so the batches stayed small.
+
+    | | Passages a second | GPU busy while encoding | The worker's main memory |
+    |---|---|---|---|
+    | Batches of their own shape, the table timed cold | about 270 (28 to 506), not through in five minutes | 36% | 6.0 GiB, 11.2 at its peak |
+    | Batches on a ladder of sizes | about 480 | 40% | 1.1 GiB |
+    | The same, and each shape timed on its second run | 1,070 from the start, 1,260 once the first shapes are prepared | 93% | 0.6 GiB |
+
+    The ladder: rows to 1, 2, 3, 4, 6, 8, 12 and on by the same two steps an octave, tokens to multiples of 32
+    and above 512 to a sixteenth of the next power of two; the filling rows are copies of the first and their
+    answers are dropped. The engine route and the CPU keep a batch's own shape. In the sync of ten million
+    abstracts the route had given about 240 passages a second and a worker of 13 GiB (18 at its peak), against
+    1,580 on the engine route. Two faults of the same route went with it: its kernels were written to
+    engines/rtx and never read again, and a second session in one worker failed (a damaged context left the
+    model on the CPU, "EP library is already registered"); with the mend the same damage is compiled over in
+    14 s and the model stays on the route.
     - **Windows and Linux:** opens on Windows (spike: 307,900-308,060 tokens/s, cosine .999999 mean, .999314
       lowest). On Linux it could not be opened here: the Linux provider registers but exposes no device under
       WSL2 (known issue NVIDIA/TensorRT-RTX-EP-ABI #13); NVIDIA's documentation says a CPU-only AOT engine is

@@ -23,12 +23,13 @@ use crate::buried::{buried, fielded};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const IN_PART: &str =
+pub(crate) const IN_PART: &str =
     "shut was searched in part, as some of its store could not be read: search again, and sync it if this stays";
 
-enum Fate {
+pub(crate) enum Fate {
     Shut,
     ShutOnce,
+    LateOnce,
     Changed(Occurrence),
 }
 
@@ -43,18 +44,20 @@ struct Refusing {
 }
 
 impl Refusing {
-    fn refused(&self, path: &Path) -> bool {
+    fn refused(&self, path: &Path) -> Option<Failure> {
         let met = locked(&self.armed).take_if(|armed| path.to_string_lossy().ends_with(armed.ending));
-        let Some(Armed { ending, fate }) = met else { return false };
+        let Armed { ending, fate } = met?;
+        let shut = || Failure::Refused { path: path.to_owned(), reason: "another program holds it".to_owned() };
         match fate {
-            Fate::ShutOnce => true,
+            Fate::ShutOnce => Some(shut()),
+            Fate::LateOnce => Some(Failure::Late(path.to_owned())),
             Fate::Shut => {
                 *locked(&self.armed) = Some(Armed { ending, fate: Fate::Shut });
-                true
+                Some(shut())
             }
             Fate::Changed(change) => {
                 change();
-                false
+                None
             }
         }
     }
@@ -72,8 +75,8 @@ impl Files for Refusing {
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        if self.refused(path) {
-            return Err(Failure::Refused { path: path.to_owned(), reason: "another program holds it".to_owned() });
+        if let Some(failure) = self.refused(path) {
+            return Err(failure);
         }
         self.inner.read(path, from, length, deadline)
     }
@@ -130,7 +133,11 @@ fn watched(kit: &Kit) -> Result<Watched, Box<dyn std::error::Error>> {
     Ok(Watched { files, collection: Arc::new(collection) })
 }
 
-fn refusing(kit: &Kit, ending: &'static str, fate: Fate) -> Result<Arc<Collection>, Box<dyn std::error::Error>> {
+pub(crate) fn refusing(
+    kit: &Kit,
+    ending: &'static str,
+    fate: Fate,
+) -> Result<Arc<Collection>, Box<dyn std::error::Error>> {
     let Watched { files, collection } = watched(kit)?;
     *locked(&files.armed) = Some(Armed { ending, fate });
     Ok(collection)

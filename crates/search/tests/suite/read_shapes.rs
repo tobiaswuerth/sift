@@ -87,7 +87,7 @@ fn find_with_empty_text_is_refused() -> Tested {
 fn a_cut_find_points_at_the_lines_it_did_not_cover() -> Tested {
     let kit = kit()?;
     let needle = View::Find("needle".to_owned());
-    let cut = shaped(&kit, "kit/flat.txt", &needle, 5)?;
+    let cut = shaped(&kit, "kit/flat.txt", &needle, 13)?;
     assert_eq!(cut.text, "2: two needle");
     assert_eq!(cut.at, "kit/flat.txt:1-2");
     assert_eq!(cut.rest.as_deref(), Some("kit/flat.txt:4-5"));
@@ -119,19 +119,64 @@ fn a_shape_still_refuses_what_a_read_of_lines_refuses() -> Tested {
 }
 
 #[test]
-fn a_read_of_size_zero_or_one_gives_the_first_line_and_points_at_the_rest() -> Tested {
+fn a_read_gives_the_lines_that_fit_the_size_to_the_byte_and_points_at_the_rest() -> Tested {
     let kit = Kit::new()?;
-    kit.tree.put("three.txt", "alpha\nbeta\ngamma");
+    let long = "delta ".repeat(10);
+    let all = format!("alpha\nbeta\ngamma\n{}", long.trim_end());
+    kit.tree.put("four.txt", &all);
     kit.sync()?;
-    for size in [0, 1, 5] {
-        let lines = kit.read("kit/three.txt", size)?;
-        assert_eq!((lines.at.as_str(), lines.text.as_str()), ("kit/three.txt:1-1", "alpha"), "size {size}");
-        assert_eq!(lines.rest.as_deref(), Some("kit/three.txt:2-3"), "size {size}");
+    let some = "alpha\nbeta\ngamma";
+    for (size, text, last) in [
+        (5, "alpha", 1),
+        (41, "alpha", 1),
+        (42, "alpha\nbeta", 2),
+        (47, "alpha\nbeta", 2),
+        (48, some, 3),
+        (91, some, 3),
+    ] {
+        let lines = kit.read("kit/four.txt", size)?;
+        assert_eq!((lines.at, lines.text), (format!("kit/four.txt:1-{last}"), text.to_owned()), "size {size}");
+        assert_eq!((lines.rest, lines.note), (Some(format!("kit/four.txt:{}-4", last + 1)), None), "size {size}");
     }
-    let two = kit.read("kit/three.txt:2-3", 6)?;
-    assert_eq!((two.text.as_str(), two.rest.as_deref()), ("beta", Some("kit/three.txt:3-3")));
-    let whole = kit.read("kit/three.txt", 17)?;
-    assert_eq!((whole.text.as_str(), whole.rest), ("alpha\nbeta\ngamma", None));
+    let found = shaped(&kit, "kit/four.txt", &View::Find("beta".to_owned()), 24)?;
+    assert_eq!((found.at.as_str(), found.text.as_str(), found.rest), ("kit/four.txt:1-4", "2: beta", None));
+    let whole = kit.read("kit/four.txt", 92)?;
+    assert_eq!((whole.text, whole.rest, whole.note), (all, None, None));
+    Ok(())
+}
+
+#[test]
+fn a_line_longer_than_the_size_is_cut_on_a_letter_and_the_answer_says_how_much_it_holds() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("long.txt", &format!("{}\nbeta", "\u{e9}".repeat(50)));
+    kit.sync()?;
+    let said = "line 1 is cut at the size: the line holds 100 bytes";
+    for (size, kept) in [(0, 0), (1, 0), (2, 1), (41, 20), (120, 32)] {
+        let cut = kit.read("kit/long.txt", size)?;
+        assert_eq!((cut.at.as_str(), cut.text), ("kit/long.txt:1-1", "\u{e9}".repeat(kept)), "size {size}");
+        assert_eq!((cut.rest.as_deref(), cut.note.as_deref()), (Some("kit/long.txt:2-2"), Some(said)), "size {size}");
+    }
+    assert_eq!(kit.read("kit/long.txt", 121)?.note, None);
+    kit.tree.put("wide.txt", &"a".repeat(200));
+    kit.sync()?;
+    for (size, kept) in [(63, 63), (64, 64), (65, 64), (300, 200)] {
+        assert_eq!(kit.read("kit/wide.txt", size)?.text.len(), kept, "size {size}");
+    }
+    let alone = kit.read("kit/long.txt:1-1", 115)?;
+    assert_eq!((alone.text.len(), alone.rest, alone.note.as_deref()), (64, None, Some(said)));
+    assert_eq!(kit.read("kit/long.txt:1-1", 116)?.note, None);
+    let found = shaped(&kit, "kit/long.txt", &View::Find("\u{e9}".to_owned()), 41)?;
+    assert_eq!((found.text.len(), found.note.as_deref()), (41, Some(said)));
+    Ok(())
+}
+
+#[test]
+fn a_read_of_many_empty_lines_at_a_small_size_points_at_the_rest() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("gaps.txt", &format!("a{}b", "\n".repeat(40)));
+    kit.sync()?;
+    let some = kit.read("kit/gaps.txt", 38)?;
+    assert_eq!((some.text.as_str(), some.rest.as_deref()), ("a\n\n\n\n", Some("kit/gaps.txt:6-41")));
     Ok(())
 }
 

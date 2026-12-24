@@ -22,16 +22,20 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 ## Gate
 
 `cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`, `tools`,
-`lint`, `structure`, `layout`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
-`linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned
-in `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
-`PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL
-sees them); the `tools` step says where to get them. `linux` repeats lint and tests on Linux (WSL from a Windows host).
-`private` refuses a file that holds a word of `.git/info/private`, kept outside the repository, or a path of a machine
-(a folder on a drive or in a home), but for the made-up ones of the files `xtask/src/machines.rs` lists. `vet` requires
-a recorded audit of every dependency version (`supply-chain/`). `advisories` fetches the advisory database;
-`dependencies` checks against the local copy without the network, says how old that copy is and fails once it is older
-than seven days, the bound `deny.toml` gives the tool itself. `layout` refuses an entry of the top folder that
+`lint`, `structure`, `layout`, `advisories`, `dependencies`, `features`, `vet`, `unused`, `secrets`, `history`,
+`private`, `tests`, `linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of
+`rust-toolchain.toml`, the tools pinned in `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by
+`ORT_DYLIB_PATH` and PDFium 8179 named by `PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and
+`PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL sees them); the `tools` step says where to get them. `linux`
+repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file that holds a word of
+`.git/info/private`, kept outside the repository, or a path of a machine (a folder on a drive or in a home), but for the
+made-up ones of the files `xtask/src/machines.rs` lists. `vet` requires a recorded audit of every dependency version
+(`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the local copy without the
+network, says how old that copy is and fails once it is older than seven days, the bound `deny.toml` gives the tool
+itself. `features` builds no program: it asks cargo which features each crate gets when a shipped program is built alone
+and when the workspace is tested, for each platform that is built, and fails where a program lacks one that the tests
+have, unless `xtask/src/features.rs` lists the difference with the reason why it changes nothing the program runs; an
+entry that no program needs any more is a fault too. `layout` refuses an entry of the top folder that
 `xtask/src/layout.rs` does not list, one of a crate's folder beside its manifest, `src/` and `tests/`, and a file under
 `docs/` that no document links, on the tree; the bar does the same on what is staged. `package` writes the notices of
 what the programs are built from: every licence file a crate holds, also beside code it brings along in a folder of its

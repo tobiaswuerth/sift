@@ -13,6 +13,7 @@ use crate::rig::{Rig, Tested, answered, searched, status, sync};
 const NOTES: [(&str, &str); 2] = [("a.md", "amber cedar delta ember"), ("b.md", "fjord garnet harbor island")];
 const TEN_MINUTES: Duration = Duration::from_mins(10);
 const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
+const UNMEANT_IN_TIME: &str = "meaning was left out, as the time ran out before the model answered";
 const ENDED: &str = "the model worker did not answer within 10 min: it is ended";
 
 fn hurried(engine: &Engine) -> Result<Option<String>, Box<dyn std::error::Error>> {
@@ -30,7 +31,7 @@ fn a_model_that_hangs_while_only_searches_wait_is_ended_after_ten_minutes_and_st
     rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(rig.engine()?);
     sync(&engine, &[], Wait::Meaning)?;
-    assert_eq!(hurried(&engine)?.as_deref(), Some(UNMEANT));
+    assert_eq!(hurried(&engine)?.as_deref(), Some(UNMEANT_IN_TIME));
     assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     rig.clock.advance(TEN_MINUTES);
     assert_eq!(hurried(&engine)?.as_deref(), Some(UNMEANT));

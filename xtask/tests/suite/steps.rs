@@ -165,7 +165,7 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
 }
 
 #[test]
-fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ratchet() {
+fn the_gate_defines_its_steps_in_order() {
     let names: Vec<&str> = STEPS.iter().map(|step| step.name).collect();
     assert_eq!(
         names,
@@ -178,6 +178,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "layout",
             "advisories",
             "dependencies",
+            "features",
             "vet",
             "unused",
             "secrets",
@@ -191,6 +192,11 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "packaged"
         ]
     );
+    assert_eq!(GATE.full.len(), STEPS.len());
+}
+
+#[test]
+fn the_bar_is_the_cheap_steps_with_the_ratchet() {
     let bar: Vec<&str> = BAR.iter().map(|step| step.name).collect();
     assert_eq!(
         bar,
@@ -203,6 +209,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "ratchet-programs",
             "ratchet-tests",
             "dependencies",
+            "features",
             "vet",
             "unused",
             "secrets",
@@ -213,7 +220,6 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "staged-secrets"
         ]
     );
-    assert_eq!(GATE.full.len(), STEPS.len());
     assert_eq!(GATE.bar.len(), BAR.len());
     assert_eq!(GUARD_HOME, "target/guard-home");
 }

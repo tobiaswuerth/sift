@@ -39,7 +39,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000,
-            "description": "max chars (default 4000)"
+            "description": "max bytes (default 4000)"
           },
           "compact": {
             "type": "boolean",
@@ -98,7 +98,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000,
-            "description": "max chars (default 4000)"
+            "description": "max bytes (default 4000)"
           },
           "fields": {
             "type": "array",

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, prepared, unquoted};
-use crate::answer::{Answer, LATE, Learned, Refusal, Request, STEPS, Scope, Timed, check};
+use crate::answer::{Answer, Hit, LATE, Learned, Missing, Refusal, Request, STEPS, Scope, Timed, check};
 use crate::asked::{Asked, AskedWithin};
 use crate::assemble::{Assembling, filled};
 use crate::fuse::{Leg, MEANING, WORDS, fused};
@@ -26,15 +26,26 @@ use crate::spans::{Spanned, Turned, interleaved, spans};
 #[derive(Clone)]
 struct Attempt {
     answer: Answer,
-    wounds: Vec<Failure>,
     survey: Surveyed,
     whole: bool,
+    ran: LegsRun,
+}
+
+#[derive(Clone, Copy)]
+struct LegsRun {
+    meaning: bool,
+    ranking: bool,
 }
 
 impl Attempt {
     const fn named(&self) -> usize {
         self.answer.hits.len().saturating_add(self.answer.left_out.len())
     }
+}
+
+struct Essay {
+    made: Result<Attempt, Refusal>,
+    wounds: Vec<Failure>,
 }
 
 pub struct Counted {
@@ -85,78 +96,139 @@ pub fn search_counted(
 fn tried(question: &SearchCall<'_>) -> Result<Attempt, Refusal> {
     let blamed = Blamed { scopes: question.scopes, deadline: question.deadline };
     let earlier: RefCell<Option<Attempt>> = RefCell::new(None);
-    let attempt = || attempted(question).map(|made| fuller(earlier.take(), made));
-    retried(attempt, |made| {
-        made.as_ref().is_ok_and(|made| {
-            let lost = blamed.forsaken(&made.wounds);
-            if lost {
-                earlier.replace(Some(made.clone()));
-            }
-            lost
-        })
-    })
+    let attempt = || {
+        let Essay { made, wounds } = attempted(question);
+        let made = match earlier.take() {
+            Some(earlier) if made.as_ref().map_or(true, |made| loses(&earlier, made)) => Ok(earlier),
+            _ => made,
+        };
+        Essay { made, wounds }
+    };
+    let lost = |tried: &Essay| {
+        let lost = blamed.forsaken(&tried.wounds);
+        if let (true, Ok(made)) = (lost, &tried.made) {
+            earlier.replace(Some(made.clone()));
+        }
+        lost
+    };
+    retried(attempt, lost).made
 }
 
-fn fuller(earlier: Option<Attempt>, made: Attempt) -> Attempt {
-    match earlier {
-        Some(earlier) if !made.whole && made.named() < earlier.named() => Attempt { wounds: Vec::new(), ..earlier },
-        _ => made,
-    }
+fn loses(earlier: &Attempt, made: &Attempt) -> bool {
+    let pointed: HashSet<&str> = made.answer.left_out.iter().map(String::as_str).collect();
+    let lost = |hit: &Hit| pointed.contains(hit.at.as_str());
+    let fewer = made.named() < earlier.named();
+    (earlier.ran.meaning && !made.ran.meaning)
+        || (earlier.ran.ranking && !made.ran.ranking)
+        || (!made.whole && (fewer || earlier.answer.hits.iter().any(lost)))
 }
 
-fn judged(asked: &Asked<'_>, question: &SearchCall<'_>) -> Result<Vec<String>, Refusal> {
+struct Verdict {
+    notes: Vec<String>,
+    whole: bool,
+}
+
+fn judged(asked: &Asked<'_>, question: &SearchCall<'_>) -> Result<Verdict, Refusal> {
+    let whole = Cell::new(true);
     let missed = |scope: u32, failure: &Failure| {
-        if !matches!(failure, Failure::Late(_)) {
-            asked.note_unread(scope, Some(failure));
+        if matches!(failure, Failure::Late(_)) {
+            whole.set(false);
+        } else {
+            asked.note_unread(scope, failure);
         }
     };
     let known = Known { held: &asked.held, deadline: asked.deadline, alone: question.alone, missed: &missed };
     let mut notes = asked.filter.as_deref().map_or(Ok(Vec::new()), |filter| known.unheld(filter))?;
     notes.extend(known.unknown(&question.request.fields));
-    notes.extend(asked.damage());
-    Ok(notes)
+    notes.extend(asked.standing());
+    Ok(Verdict { notes, whole: whole.get() })
 }
 
-fn attempted(question: &SearchCall<'_>) -> Result<Attempt, Refusal> {
-    let SearchCall { pool, scopes, request, deadline, learned, .. } = *question;
+struct Preparation<'a> {
+    asked: Asked<'a>,
+    phrasings: Vec<Query>,
+    started: Moment,
+}
+
+fn opened<'a>(question: &SearchCall<'a>) -> Result<Preparation<'a>, Refusal> {
+    let SearchCall { pool, scopes, request, deadline, .. } = *question;
     check(request)?;
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let phrasings: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
+    let phrasings = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let restriction = request.filter.as_deref().map(filter).transpose()?;
     let within = AskedWithin { deadline, phrase_checks: request.phrase_checks };
-    let asked = Asked::new(pool, scopes, clock, &within, restriction);
-    let mut notes = judged(&asked, question)?;
-    let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
+    Ok(Preparation { asked: Asked::new(pool, scopes, clock, &within, restriction), phrasings, started })
+}
+
+fn attempted(question: &SearchCall<'_>) -> Essay {
+    match opened(question) {
+        Err(refusal) => Essay { made: Err(refusal), wounds: Vec::new() },
+        Ok(Preparation { asked, phrasings, started }) => {
+            let made = answered(&asked, question, phrasings, started);
+            Essay { made, wounds: asked.wounded() }
+        }
+    }
+}
+
+fn answered(
+    asked: &Asked<'_>,
+    question: &SearchCall<'_>,
+    phrasings: Vec<Query>,
+    started: Moment,
+) -> Result<Attempt, Refusal> {
+    let SearchCall { request, learned, .. } = *question;
+    let clock = asked.clock;
+    let Verdict { mut notes, whole: known } = judged(asked, question)?;
+    let Prepared { queries, absent: mut missing, looked } = prepared(asked, phrasings, &mut notes);
     let parsed_at = clock.now();
-    let words = worded(&asked, &queries);
-    let quoted = unquoted(&asked, &queries, &words, &missing);
+    let words = worded(asked, &queries);
+    let quoted = unquoted(asked, &queries, &words, &missing);
     missing.extend(quoted.absent);
     let worded_at = clock.now();
-    let meaning = meant(&asked, &learned.meaning, &queries, &words);
+    let meaning = meant(asked, &learned.meaning, &queries, &words);
     let gathered_at = clock.now();
     let both = words.found.iter().zip(&meaning.found).map(|(by_words, by_meaning)| by_both(by_words, by_meaning));
-    let ranking = ranked(&asked, &learned.ranking, &queries, both.collect());
+    let ranking = ranked(asked, &learned.ranking, &queries, both.collect());
     let ranked_at = clock.now();
-    let order = ordered(&asked, &ranking.lists);
-    notes.extend(
-        words.capped.then(|| capped(request.phrase_checks)).into_iter().chain(meaning.note).chain(ranking.note),
-    );
+    let order = ordered(asked, &ranking.lists);
+    notes.extend(words.capped.then(|| capped(request.phrase_checks)));
+    notes.extend(meaning.note.into_iter().chain(ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
-    let signals = Answer { absent, partial: joined(&notes, asked.unread()), ..Answer::default() };
-    let filling = Assembling { asked: &asked, queries: &queries, request };
-    let mut answer = filled(&filling, &order.turned, request.size.saturating_sub(signals.noted()));
     let all = words.found.iter().chain(&meaning.found).all(|each| each.whole);
-    let whole = looked && quoted.looked && order.whole && all && answer.partial.is_none();
+    let gone_through = known && looked && quoted.looked && order.whole && all;
+    let rounding = Rounding { notes, absent, gone_through };
+    let filling = Assembling { asked, queries: &queries, request };
+    let Closed { mut answer, whole } = closed(&filling, &order.turned, rounding);
+    let marks = [started, parsed_at, worded_at, meaning.encoded, gathered_at, ranked_at, clock.now()];
+    answer.steps = timed(&marks);
+    let ran = LegsRun { meaning: meaning.ran, ranking: ranking.ran };
+    Ok(Attempt { answer, survey: asked.survey.surveyed(), whole, ran })
+}
+
+struct Rounding {
+    notes: Vec<String>,
+    absent: Vec<Missing>,
+    gone_through: bool,
+}
+
+struct Closed {
+    answer: Answer,
+    whole: bool,
+}
+
+fn closed(filling: &Assembling<'_>, turned: &[Turned<'_>], rounding: Rounding) -> Closed {
+    let Assembling { asked, request, .. } = *filling;
+    let Rounding { notes, absent, gone_through } = rounding;
+    let signals = Answer { absent, partial: joined(&notes, asked.unread()), ..Answer::default() };
+    let mut answer = filled(filling, turned, request.size.saturating_sub(signals.noted()));
+    let whole = gone_through && answer.partial.is_none();
     let late = (!whole).then(|| LATE.to_owned());
     answer.partial = joined(&notes, asked.unread().into_iter().chain(late));
     answer.absent = signals.absent;
     answer.fit(request.size);
-    let marks = [started, parsed_at, worded_at, meaning.encoded, gathered_at, ranked_at, clock.now()];
-    let survey = asked.survey.surveyed();
-    answer.steps = timed(&marks);
-    Ok(Attempt { answer, wounds: asked.wounded(), survey, whole })
+    Closed { answer, whole }
 }
 
 fn joined(notes: &[String], more: impl IntoIterator<Item = String>) -> Option<String> {

@@ -57,5 +57,6 @@ pub mod times;
 pub mod linux;
 pub mod notices;
 pub mod package;
+pub mod features;
 pub mod steps;
 pub mod commands;

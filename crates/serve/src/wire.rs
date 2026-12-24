@@ -1,6 +1,7 @@
 mod texts;
 mod paging;
 mod bodies;
+mod certificates;
 mod phases;
 pub(crate) mod requests;
 mod reports;

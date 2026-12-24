@@ -216,9 +216,9 @@ fn lines_beside_a_place_are_the_documents_lines_within_it() -> Tested {
 #[test]
 fn an_outline_cut_for_size_goes_on_behind_the_lines_it_has_shown() -> Tested {
     let (kit, _) = kit()?;
-    let first = shaped(&kit, "kit/report.pdf", &View::Outline, 1)?;
+    let first = shaped(&kit, "kit/report.pdf", &View::Outline, 20)?;
     assert_eq!((first.text.as_str(), first.rest.as_deref()), ("1-3 p1\n1-7 # Report", Some("kit/report.pdf:5-7")));
-    let second = shaped(&kit, "kit/report.pdf:5-7", &View::Outline, 1)?;
+    let second = shaped(&kit, "kit/report.pdf:5-7", &View::Outline, 20)?;
     assert_eq!((second.text.as_str(), second.rest), ("5-7 p2\n5-7 ## Second", None));
     Ok(())
 }

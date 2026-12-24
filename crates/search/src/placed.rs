@@ -1,6 +1,11 @@
+use std::collections::BTreeSet;
+
 use sift_core::num::thin;
 use sift_core::place::{Place, PlaceKind};
+use sift_core::words::{MOST_REPEATED, clipped};
 use sift_index::texts::Mark;
+
+const MOST_PLACES_SAID: usize = 20;
 
 pub(crate) struct Range {
     pub(crate) first: u32,
@@ -55,14 +60,9 @@ pub(crate) fn place_range(marks: &[Mark], wanted: &Place) -> Option<Range> {
 }
 
 pub(crate) fn available(marks: &[Mark]) -> String {
-    let mut places: Vec<&Place> = Vec::new();
-    for mark in marks {
-        if let Some(place) = mark.block.place.as_ref()
-            && !places.contains(&place)
-        {
-            places.push(place);
-        }
-    }
+    let mut met = BTreeSet::new();
+    let places: Vec<&Place> =
+        marks.iter().filter_map(|mark| mark.block.place.as_ref()).filter(|place| met.insert(*place)).collect();
     if places.is_empty() {
         return "no places".to_owned();
     }
@@ -74,7 +74,9 @@ pub(crate) fn available(marks: &[Mark]) -> String {
             PlaceKind::Sheet => sheeted(&places, at, &mut parts),
         };
     }
-    parts.join(", ")
+    let more = parts.len().saturating_sub(MOST_PLACES_SAID);
+    let said: Vec<String> = parts.iter().take(MOST_PLACES_SAID).map(|part| clipped(part, MOST_REPEATED)).collect();
+    if more > 0 { format!("{} and {more} more", said.join(", ")) } else { said.join(", ") }
 }
 
 fn sheeted(places: &[&Place], start: usize, parts: &mut Vec<String>) -> usize {

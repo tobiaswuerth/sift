@@ -255,8 +255,8 @@ fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() ->
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_millis(400));
     let answer = search(&kit.pool, &kit.scopes(), &Request::one("ferry", 4_000), deadline, &learned::ready(&slow))?;
     assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"), "{answer:?}");
-    let note = answer.partial.unwrap_or_default();
-    assert!(note.contains(UNMEANT), "{note}");
+    let told = "meaning was left out, as the time ran out before the model answered";
+    assert_eq!(answer.partial.as_deref(), Some(told));
     Ok(())
 }
 

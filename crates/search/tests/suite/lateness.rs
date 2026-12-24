@@ -18,12 +18,14 @@ use sift_testkit::memory::Memory;
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
+const LATE: &str = "the deadline passed before the answer was whole";
+const UNMEANT: &str = "meaning was left out, as the time ran out before the model answered";
 
 fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
     vec![Scope { name: NAME.to_owned(), collection }]
 }
 
-fn sweep(
+pub(crate) fn sweep(
     files: &Arc<Memory>,
     ticking: &Arc<Ticking>,
     request: &Request,
@@ -47,12 +49,12 @@ fn sweep(
     Ok(all)
 }
 
-fn quiet(kit: &Kit) -> Result<Arc<Memory>, Box<dyn std::error::Error>> {
+pub(crate) fn quiet(kit: &Kit) -> Result<Arc<Memory>, Box<dyn std::error::Error>> {
     kit.pool.close()?;
     Ok(Arc::clone(&kit.files))
 }
 
-fn zebras() -> Result<(Arc<Ticking>, Kit), Box<dyn std::error::Error>> {
+pub(crate) fn zebras() -> Result<(Arc<Ticking>, Kit), Box<dyn std::error::Error>> {
     let ticking = Arc::new(Ticking::default());
     let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
     for number in 0..6 {
@@ -62,9 +64,11 @@ fn zebras() -> Result<(Arc<Ticking>, Kit), Box<dyn std::error::Error>> {
     Ok((ticking, kit))
 }
 
-fn never_silent(all: &[(u64, Answer)], whole: &Answer) {
+pub(crate) fn never_silent(all: &[(u64, Answer)], whole: &Answer) {
     for (budget, answer) in all {
         assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}: {answer:?}");
+        let told = answer.partial.as_deref().unwrap_or(LATE);
+        assert!([LATE, UNMEANT, &format!("{UNMEANT}; {LATE}")].contains(&told), "budget {budget}: {told}");
     }
     assert_eq!(all.last().map(|(_, answer)| answer.partial.clone()), Some(None));
 }
@@ -89,13 +93,13 @@ fn a_phrase_search_out_of_time_while_scoring_says_so_even_with_no_hit_to_read() 
     Ok(())
 }
 
-struct Boats {
-    ticking: Arc<Ticking>,
-    kit: Kit,
-    encoder: Arc<dyn Encoder>,
+pub(crate) struct Boats {
+    pub(crate) ticking: Arc<Ticking>,
+    pub(crate) kit: Kit,
+    pub(crate) encoder: Arc<dyn Encoder>,
 }
 
-fn boats() -> Result<Boats, Box<dyn std::error::Error>> {
+pub(crate) fn boats() -> Result<Boats, Box<dyn std::error::Error>> {
     let ticking = Arc::new(Ticking::default());
     let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
     for number in 0..6 {
@@ -133,14 +137,16 @@ fn a_meaning_search_for_a_phrase_nobody_holds_out_of_time_says_so() -> Tested {
     let Boats { ticking, kit, encoder } = boats()?;
     let query = "boat \"herd stripes\"";
     let whole = meant(&kit, query, 4000, Some(&encoder))?;
-    assert_eq!((whole.hits.len(), whole.partial), (0, None));
+    assert_eq!((whole.hits.len(), whole.partial.clone()), (0, None));
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
     let all = sweep(&quiet(&kit)?, &ticking, &Request::one(query, 4000), &learned, 0..400)?;
     once_whole_stays_whole(&all);
+    let least = first_whole(&all).ok_or("a whole answer")?;
+    never_silent(&all, &whole);
+    assert!(all.iter().take(5).all(|(_, answer)| answer.partial.as_deref().is_some_and(|told| told.ends_with(LATE))));
+    assert_eq!(least, 62, "a search that reads the clock more or less often moves this budget");
     Ok(())
 }
-
-const LATE: &str = "the deadline passed before the answer was whole";
 
 #[test]
 fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_without_text() -> Tested {

@@ -26,6 +26,7 @@ The folder that `sift-model pack` is told to write to, and a package that `sift-
 | `.staging/<n>/` | A package as it is written, for one of at most 16 runs at once | The same | By that run when it ends, also when it fails; what a killed run left, by the next run that takes the place |
 | `.staging/<n>.lock` | Nothing; locked while a run writes in that place | `sift_store::lock::Lock` | Never |
 | `<hash>/engines/<gpu>-<version>/` | A TensorRT engine with its context | `sift-model engine`, file by file once both are whole | By hand; a later build for the same GPU and version replaces both files |
+| `<hash>/engines/rtx/` | What NVIDIA's RTX provider compiled from the package's graph for this GPU: its context, its engine, and the kernels it prepared for the batch shapes it has met | A model worker on the RTX route: the context and the engine at its first load, the kernels when it ends | By that worker, the whole folder, when the context no longer opens; it compiles anew in the same start |
 | `<hash>/engines/.building/<n>/` and `<n>.lock` | The same as under `.staging`, for the engine being built | `sift-model engine` | The folder and the lock as above |
 
 Files written on Unix are readable by their owner only (the stores hold derived copies of private documents, the
@@ -136,9 +137,12 @@ layer leaves the segments under an empty catalog, and a damaged page file costs 
 counts of pages start at nothing until the next sync has counted them anew. That happens when a store is opened, and afterwards whenever a
 search, a read or a sync meets such a file: the collection then reads the whole file once more, past every cache,
 and leaves it out only if that proves it unusable, so a read that failed once costs nothing. The search, the read
-or the sync starts over on what is left. A search answers and says in `partial` which collection is searched in
-part and which file is at fault; a read of a document the lost segment held says the same; the listing of
-collections shows it as the collection's fault.
+or the sync starts over on what is left. The caller of a search gets the answer of that second try. It gets the first
+one only where the second lost a model, for meaning or for ranking, that the first had, or where the second did not
+get through everything in its time and names fewer hits or gives only the address of one that the first showed.
+A search answers and says in `partial` which collection is searched in
+part, and a read of a document the lost segment held says the same; neither names the file. `status`, the report of
+a sync and the listing of collections for the local caller name it.
 
 The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads every
 source again (contents a whole segment still holds are taken from it, the others derived anew), publishes without the

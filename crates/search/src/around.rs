@@ -9,12 +9,9 @@ struct Met {
     words: BTreeSet<String>,
 }
 
-pub(crate) fn beginning(text: &str, passage: &Range<usize>, sought: &BTreeSet<&str>, room: usize) -> usize {
-    let cut = text.get(passage.clone()).unwrap_or_default();
-    let lead = room.div_euclid(2);
-    let earliest = densest(&met(cut, sought), lead).saturating_sub(lead);
-    let start = if earliest == 0 { 0 } else { starts(cut).into_iter().find(|start| *start >= earliest).unwrap_or(0) };
-    passage.start.saturating_add(start)
+pub(crate) fn focused(text: &str, passage: &Range<usize>, sought: &BTreeSet<&str>, reach: usize) -> usize {
+    let within = text.get(passage.clone()).unwrap_or_default();
+    passage.start.saturating_add(densest(&met(within, sought), reach))
 }
 
 fn met(text: &str, sought: &BTreeSet<&str>) -> Vec<Met> {

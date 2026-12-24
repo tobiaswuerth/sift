@@ -12,7 +12,7 @@ use sift_index::probe::{
 };
 use sift_index::scan::{Near, Sought, admitted, rescored, scanned};
 use sift_index::snapshot::Part;
-use sift_index::vectors::Vectors;
+use sift_index::vectors::{Vectors, shortened};
 use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -22,6 +22,7 @@ use crate::gather::{Candidate, GATHER, Gathered, Site, best_first};
 use crate::phrases::{Checked, Quotes, checked};
 
 const RESCUED: usize = 50;
+const COMMON_WIDTH: i64 = 1 << 20;
 
 #[derive(Clone)]
 pub(crate) struct Shelf {
@@ -109,15 +110,25 @@ fn scan(asked: &Asked<'_>, shelf: &Shelf) -> Chore<Outset> {
     })
 }
 
+fn levelled(score: i32, width: u32) -> i32 {
+    let level = i64::from(score).saturating_mul(COMMON_WIDTH).checked_div(i64::from(width)).unwrap_or(0);
+    i32::try_from(level).unwrap_or(if level < 0 { i32::MIN } else { i32::MAX })
+}
+
 fn rank(asked: &Asked<'_>, shelf: &Shelf, clusters: Range<usize>, reach: u64) -> Chore<Outset> {
     work(asked, shelf, move |shelf, io, _| {
-        ranked(io, &shelf.vectors, &shelf.query, &clusters, reach).map(Outset::Ranked)
+        let mut near = ranked(io, &shelf.vectors, &shelf.query, &clusters, reach)?;
+        for cluster in &mut near {
+            cluster.score = levelled(cluster.score, shelf.vectors.width());
+        }
+        Ok(Outset::Ranked(near))
     })
 }
 
 fn guess(asked: &Asked<'_>, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed> {
     work(asked, shelf, move |shelf, io, late| {
-        let sought = Sought { query: &shelf.query, keep: RESCORED, barred: &shelf.excluded };
+        let query = shortened(&shelf.query, shelf.vectors.clustering().short);
+        let sought = Sought { query: &query, keep: RESCORED, barred: &shelf.excluded };
         guessed(io, &shelf.vectors, &sought, &clusters, late)
     })
 }
@@ -195,8 +206,8 @@ impl Sweep<'_, '_> {
         match answered {
             Ok(Ok(value)) => return Some(value),
             Ok(Err(Failure::Late(_))) | Err(Lost::Late) => self.cut(site.phrasing),
-            Ok(Err(failure)) => self.asked.note_unread(site.scope, Some(&failure)),
-            Err(Lost::Broke(_)) => self.asked.note_unread(site.scope, None),
+            Ok(Err(failure)) => self.asked.note_unread(site.scope, &failure),
+            Err(Lost::Broke(_)) => self.asked.note_break(site.scope),
         }
         None
     }

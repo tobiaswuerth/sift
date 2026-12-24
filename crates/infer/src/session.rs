@@ -16,11 +16,13 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::profile::{Profile, fewest_tokens};
-use crate::session::padding::{Bounds, padded};
+use crate::session::padding::{Bounds, Shapes, padded};
+use crate::session::plugged::Plugged;
 
-mod bare;
-mod padding;
+pub mod padding;
+pub mod plugged;
 mod scanning;
+mod bare;
 mod routing;
 mod vectors;
 mod verify;
@@ -32,7 +34,8 @@ pub(crate) use verify::{answers, verify};
 #[derive(Clone, Copy)]
 pub(crate) struct Shaping<'a> {
     pub(crate) threads: usize,
-    pub(crate) cache: Option<&'a Path>,
+    pub(crate) record: Option<&'a Path>,
+    pub(crate) kernels: &'a Path,
     pub(crate) profile: Profile,
 }
 
@@ -118,6 +121,7 @@ struct RoutePlan {
     providers: &'static [Provider],
     optimisation: GraphOptimizationLevel,
     threads: bool,
+    shapes: Shapes,
 }
 
 const TENSORRT_PLAN: RoutePlan = RoutePlan {
@@ -125,6 +129,7 @@ const TENSORRT_PLAN: RoutePlan = RoutePlan {
     providers: &[Provider::TensorRt, Provider::Cuda],
     optimisation: GraphOptimizationLevel::Disable,
     threads: false,
+    shapes: Shapes::Exact,
 };
 
 const RTX_PLAN: RoutePlan = RoutePlan {
@@ -132,6 +137,7 @@ const RTX_PLAN: RoutePlan = RoutePlan {
     providers: &[Provider::Rtx],
     optimisation: GraphOptimizationLevel::Level3,
     threads: false,
+    shapes: Shapes::Laddered,
 };
 
 const CPU_PLAN: RoutePlan = RoutePlan {
@@ -139,12 +145,14 @@ const CPU_PLAN: RoutePlan = RoutePlan {
     providers: &[Provider::Cpu],
     optimisation: GraphOptimizationLevel::Level3,
     threads: true,
+    shapes: Shapes::Exact,
 };
 
 #[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
     plugin: PathBuf,
+    plugged: Plugged,
     threads: usize,
     files: Arc<dyn Files>,
 }
@@ -156,7 +164,8 @@ impl Runtime {
         let environment = builder.with_name(ENVIRONMENT).with_telemetry(false).build().map_err(fault)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files: Arc<dyn Files> = Arc::new(Disk::from(clock));
-        Ok(Self { environment, plugin: library.with_file_name(RTX_PLUGIN), threads: DEFAULT_THREADS, files })
+        let plugin = library.with_file_name(RTX_PLUGIN);
+        Ok(Self { environment, plugin, plugged: Plugged::default(), threads: DEFAULT_THREADS, files })
     }
 
     #[must_use]
@@ -192,7 +201,7 @@ fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> 
     let builder = ort::session::Session::builder(&runtime.environment).map_err(fault)?;
     let builder = builder.with_optimization_level(plan.optimisation).map_err(fault)?;
     let builder = if plan.threads { builder.with_intra_threads(shaping.threads).map_err(fault)? } else { builder };
-    let builder = match shaping.cache {
+    let builder = match shaping.record {
         Some(folder) => recording(builder, &folder.join(CONTEXT_FILE))?,
         None => builder,
     };
@@ -218,16 +227,14 @@ fn install(
 }
 
 fn attach_rtx(runtime: &Runtime, builder: SessionBuilder, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
-    let Runtime { environment, plugin, .. } = runtime;
+    let Runtime { environment, plugin, plugged, .. } = runtime;
     let mut options = Vec::new();
-    if let Some(folder) = shaping.cache {
-        options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), folder.display().to_string()));
-    }
+    options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), shaping.kernels.display().to_string()));
     let Profile { smallest, optimal, largest } = shaping.profile;
     options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), smallest.written(TOKEN_INPUT, MASK_INPUT)));
     options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), optimal.written(TOKEN_INPUT, MASK_INPUT)));
     options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), largest.written(TOKEN_INPUT, MASK_INPUT)));
-    let registered = environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault);
+    let registered = plugged.once(|| environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault));
     let devices: Vec<_> =
         environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
     let absent =
@@ -252,8 +259,13 @@ fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &P
 fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
     let inner = builder.commit_from_file(graph).map_err(fault)?;
     let formula = package.formula();
-    let bounds =
-        Bounds { most: at(formula.most_tokens), fewest: at(fewest_tokens(formula)), known: formula.vocabulary };
+    let bounds = Bounds {
+        most: at(formula.most_tokens),
+        fewest: at(fewest_tokens(formula)),
+        known: formula.vocabulary,
+        rows: at(formula.most_rows()),
+        shapes: plan.shapes,
+    };
     Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds })
 }
 
@@ -323,8 +335,9 @@ impl Session {
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
         let padding = padded(rows, self.bounds)?;
-        let ids = TensorRef::from_array_view((padding.shape, padding.ids.as_slice())).map_err(fault)?;
-        let mask = TensorRef::from_array_view((padding.shape, padding.mask.as_slice())).map_err(fault)?;
+        let sent = [padding.rows, padding.tokens];
+        let ids = TensorRef::from_array_view((sent, padding.ids.as_slice())).map_err(fault)?;
+        let mask = TensorRef::from_array_view((sent, padding.mask.as_slice())).map_err(fault)?;
         let outputs = self.inner.run(ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask]).map_err(fault)?;
         let Some(vectors) = outputs.get(self.output.as_str()) else {
             return Err(Breakdown::Shape(format!("no output {}", self.output)));
@@ -334,9 +347,9 @@ impl Session {
             Some(Ok(width)) if width > 0 => width,
             _ => return Err(Breakdown::Shape(format!("{shape:?}"))),
         };
-        if rows.len().checked_mul(width) != Some(values.len()) {
+        let Some(kept) = padding.kept(width, values) else {
             return Err(Breakdown::Shape(format!("{shape:?}")));
-        }
-        Ok(Produced { width, values: values.to_vec() })
+        };
+        Ok(Produced { width, values: kept.to_vec() })
     }
 }

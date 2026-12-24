@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_core::fields::FieldValue;
 use sift_core::filter::Unfiltered;
 use sift_core::query::Refused;
+use sift_core::words::{clipped, starts};
 use sift_encode::{Encoder, Ranker};
 use sift_index::collection::Collection;
 use sift_store::failure::Failure;
@@ -15,6 +16,9 @@ pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
 pub const MOST_SHOWN_FIELDS: usize = 64;
 pub const MOST_FIELD_NAMES: usize = 2_000;
+pub const READ_LATE: &str = "the time ran out before it was read: ask again, or for less at once";
+const READ_FAILED: &str = "it could not be read from its store: ask again, and sync its collection if this stays";
+const MOST_POINTER_SAID: usize = 1_000;
 const MARK_COST: usize = ",\"mark\":true".len();
 const CUT_COST: usize = ",\"cut\":true".len();
 
@@ -52,6 +56,7 @@ impl Request {
 pub enum Offer<M: ?Sized> {
     #[default]
     Off,
+    Unencoded,
     Unready(String),
     Ready(Arc<M>),
 }
@@ -64,10 +69,16 @@ pub struct Learned {
 
 pub const PHRASE_CHECKS: u32 = 20_000;
 pub const LATE: &str = "the deadline passed before the answer was whole";
+pub const UNMEANT_IN_TIME: &str = "meaning was left out, as the time ran out before the model answered";
+pub const UNRANKED_IN_TIME: &str = "the hits were not ranked by the model, as the time ran out before it answered";
 pub const LACKING: &str = "is searched in part until its next sync, as a file of its store cannot be used";
 
 pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {
     parts.into_iter().fold(0, usize::saturating_add)
+}
+
+pub(crate) fn fields_cost(fields: &[FieldValue]) -> usize {
+    total(fields.iter().map(|field| total([field.name.len(), field.value.len()])))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,13 +97,14 @@ pub struct Hit {
     pub fields: Vec<FieldValue>,
     pub marked: bool,
     pub cut: bool,
+    pub focus: Option<usize>,
 }
 
 impl Hit {
     #[must_use]
     pub fn cost(&self) -> usize {
         let copies = total(self.copies.iter().map(String::len));
-        let fields = total(self.fields.iter().map(|field| total([field.name.len(), field.value.len()])));
+        let fields = fields_cost(&self.fields);
         let marked = if self.marked { MARK_COST } else { 0 };
         let cut = if self.cut { CUT_COST } else { 0 };
         total([self.at.len(), self.under.len(), self.text.len(), copies, fields, marked, cut])
@@ -102,6 +114,7 @@ impl Hit {
         let start = self.text.ceil_char_boundary(from);
         if start > 0 && start < self.text.len() {
             self.text.drain(..start);
+            self.focus = self.focus.map(|focus| focus.saturating_sub(start));
             self.cut = true;
         }
     }
@@ -113,7 +126,12 @@ impl Hit {
     }
 
     fn cut_to(&mut self, budget: usize) -> bool {
+        let Some(focus) = self.focus else { return false };
         let room = self.room(budget);
+        let most = self.text.len().saturating_sub(room);
+        let earliest = focus.saturating_sub(room.div_euclid(2));
+        let begun = starts(&self.text).into_iter().find(|start| *start >= earliest).filter(|_| earliest > 0);
+        self.begin_at(begun.unwrap_or(0).min(most));
         let end = self.text.floor_char_boundary(room);
         if end == 0 {
             return false;
@@ -177,9 +195,15 @@ impl Answer {
 
     fn trimmed(&mut self, size: usize) -> bool {
         let over = self.cost().saturating_sub(size);
-        let Some(hit) = self.hits.iter_mut().rev().find(|hit| !hit.text.is_empty()) else { return false };
+        let Some(place) = self.hits.iter().rposition(|hit| !hit.text.is_empty()) else { return false };
+        let Some(hit) = self.hits.get_mut(place) else { return false };
         let left = hit.cost().saturating_sub(over);
-        hit.cut_to(left)
+        if hit.focus.is_some() {
+            return hit.cut_to(left);
+        }
+        let whole = self.hits.remove(place);
+        self.left_out.insert(0, whole.at);
+        true
     }
 
     pub fn place(&mut self, budget: &mut usize, hit: Hit, form: Form) {
@@ -205,7 +229,16 @@ pub struct Lines {
     pub at: String,
     pub text: String,
     pub rest: Option<String>,
+    pub note: Option<String>,
     pub fields: Vec<FieldValue>,
+}
+
+impl Lines {
+    #[must_use]
+    pub fn cost(&self) -> usize {
+        let said = [&self.rest, &self.note].map(|said| said.as_ref().map_or(0, String::len));
+        total([self.at.len(), self.text.len(), total(said), fields_cost(&self.fields)])
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,25 +281,39 @@ pub enum Refusal {
     Filter(Unfiltered),
 }
 
+#[must_use]
+pub fn shown_pointer(pointer: &str) -> String {
+    clipped(pointer, MOST_POINTER_SAID)
+}
+
+const fn unread(failure: &Failure) -> &'static str {
+    if matches!(failure, Failure::Late(_)) { READ_LATE } else { READ_FAILED }
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Query(refused) => refused.fmt(f),
-            Self::Store(failure) => failure.fmt(f),
+            Self::Store(failure) => f.write_str(unread(failure)),
             Self::Pointer(pointer) => {
                 write!(
                     f,
-                    "`{pointer}` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
+                    "`{}` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines",
+                    shown_pointer(pointer)
                 )
             }
-            Self::Past { pointer, held } => write!(f, "`{pointer}` {held}"),
+            Self::Past { pointer, held } => write!(f, "`{}` {held}", shown_pointer(pointer)),
             Self::Place { pointer, available } => {
-                write!(f, "`{pointer}` names no place: the document holds {available}")
+                write!(f, "`{}` names no place: the document holds {available}", shown_pointer(pointer))
             }
-            Self::Unread { pointer, reason } => write!(f, "`{pointer}` could not be read at the last sync: {reason}"),
-            Self::Lacking { pointer, reason } => write!(f, "`{pointer}` cannot be read now: its collection {reason}"),
+            Self::Unread { pointer, reason } => {
+                write!(f, "`{}` could not be read at the last sync: {reason}", shown_pointer(pointer))
+            }
+            Self::Lacking { pointer, reason } => {
+                write!(f, "`{}` cannot be read now: its collection {reason}", shown_pointer(pointer))
+            }
             Self::Unknown(path) => {
-                write!(f, "no document `{path}` is held: take the pointer from a search hit")
+                write!(f, "no document `{}` is held: take the pointer from a search hit", shown_pointer(path))
             }
             Self::Request(what) => f.write_str(what),
             Self::Filter(unfiltered) => unfiltered.fmt(f),

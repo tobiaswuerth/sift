@@ -8,7 +8,7 @@ use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, alongside};
-use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Request, Scope};
+use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, READ_LATE, Request, Scope, shown_pointer};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
 use sift_search::{search, search_beside};
@@ -88,7 +88,7 @@ impl Handling<'_> {
                 move || far.call(&distant.remote, &call, span.saturating_add(TRANSIT))
             })
             .collect();
-        let asking = if distant.is_empty() { search } else { search_beside };
+        let asking = if distant.is_empty() && broken.is_empty() { search } else { search_beside };
         let Alongside { jobs: called, main: local } = alongside(calls, || {
             (!scopes.is_empty()).then(|| asking(&self.orders.pool, &scopes, &request, deadline, &learned))
         });
@@ -102,12 +102,11 @@ impl Handling<'_> {
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
         let broken_notes =
             broken.iter().map(|broken| format!("{} was left out: {}", broken.name, said(reach, &broken.fault)));
-        let empty_notes = scopes
-            .iter()
-            .filter(|scope| scope.collection.snapshot().manifest().number == 0)
-            .map(|scope| format!("{} holds nothing yet: sync fills it", scope.name));
         let news = self.setup.models.news(reach);
-        let notes: Vec<String> = broken_notes.chain(empty_notes).chain(news).chain(merged.partial.take()).collect();
+        let notes: Vec<String> = broken_notes.chain(news).chain(merged.partial.take()).collect();
+        if !broken.is_empty() {
+            merged.absent.clear();
+        }
         merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
         merged.fit(searched.size);
         merged.steps = steps;
@@ -123,35 +122,43 @@ impl Handling<'_> {
         let scoped = self.setup.scoped(&[], reach)?;
         let mut documents = Documents::default();
         let mut budget = reading.size;
+        let deadline = Deadline::within(self.home.clock.as_ref(), self.deadline);
         for pointer in &reading.pointers {
             if budget == 0 {
                 documents.left_out.push(pointer.clone());
                 continue;
             }
             let wanted = Excerpt { shape: &reading.shape, size: budget, fields: &reading.fields };
-            match self.lines(&scoped, pointer, wanted) {
+            match self.lines(&scoped, pointer, wanted, deadline) {
+                Ok(lines) if !documents.read.is_empty() && (lines.note.is_some() || lines.cost() > budget) => {
+                    documents.left_out.push(pointer.clone());
+                }
                 Ok(lines) => {
-                    budget = budget.saturating_sub(lines.at.len().saturating_add(lines.text.len()));
+                    budget = budget.saturating_sub(lines.cost());
                     documents.read.push(lines);
                 }
-                Err(fault) => documents.failed.push(Missed { pointer: pointer.clone(), reason: said(reach, &fault) }),
+                Err(fault) => {
+                    documents.failed.push(Missed { pointer: shown_pointer(pointer), reason: said(reach, &fault) });
+                }
             }
         }
         Ok(documents)
     }
 
-    fn lines(&self, scoped: &Scoped, pointer: &str, wanted: Excerpt<'_>) -> Result<Lines, Fault> {
+    fn lines(&self, scoped: &Scoped, pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Fault> {
         let within = |name: &str| pointer.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'));
         if let Some(broken) = scoped.broken.iter().find(|broken| within(&broken.name)) {
             return Err(broken.fault.clone());
         }
-        let span = self.deadline;
+        let clock = self.home.clock.as_ref();
+        if deadline.passed(clock) {
+            return Err(Fault::Failed(READ_LATE.to_owned()));
+        }
         if let Some((distant, rest)) =
             scoped.distant.iter().find_map(|distant| Some((distant, distant.within(pointer)?)))
         {
-            return distant.read(self.far, rest, wanted, span.saturating_add(FAR_SLACK));
+            return distant.read(self.far, rest, wanted, deadline.left(clock).saturating_add(FAR_SLACK));
         }
-        let deadline = Deadline::within(self.home.clock.as_ref(), span);
         Ok(read(&scoped.scopes, pointer, wanted, deadline)?)
     }
 

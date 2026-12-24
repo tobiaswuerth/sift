@@ -127,12 +127,14 @@ crate::query::MOST_TERMS const usize
 crate::query::Query struct
 crate::query::Query.cut field bool
 crate::query::Query.phrases field Vec < Vec < String > >
+crate::query::Query.phrases_behind field usize
 crate::query::Query.plain field String
 crate::query::Query.prefixes field Vec < String >
+crate::query::Query.quotes_cut field bool
 crate::query::Query.said field Vec < String >
 crate::query::Query.unwanted field Vec < String >
 crate::query::Query.wanted field Vec < String >
-crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String), Long (usize)}
+crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String)}
 crate::query::holds fn holds (words : & [String] , phrase : & [String]) -> bool
 crate::query::parsed fn parsed (text : & str) -> Result < Query , Refused >
 crate::rows mod
@@ -230,10 +232,12 @@ crate::wire::Writer::text fn text (& mut self , text : & str)
 crate::wire::Writer::written fn written (& self) -> u64
 crate::wire::flag fn flag (reader : & mut Reader < '_ >) -> Result < bool , Damaged >
 crate::words mod
+crate::words::MOST_REPEATED const usize
 crate::words::Sentence struct < 'a >
 crate::words::Sentence.offset field usize
 crate::words::Sentence.text field & 'a str
 crate::words::apart fn apart (one : & str , other : & str) -> usize
+crate::words::clipped fn clipped (text : & str , most : usize) -> String
 crate::words::count fn count (text : & str) -> u32
 crate::words::folded fn folded (word : & str) -> String
 crate::words::forms fn forms (text : & str) -> [String ; 2]
