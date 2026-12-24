@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use sift_testkit::worker::Serving;
 use crate::loading::UNSET;
 use crate::rig::{Rig, Tested, answered, listed, places, searching, settled, status, sync};
 
-const NOTES: [(&str, &str); 3] = [
+pub(crate) const NOTES: [(&str, &str); 3] = [
     ("a.md", "amber cedar delta ember"),
     ("b.md", "fjord garnet harbor island"),
     ("c.md", "juniper kelp lantern meadow"),
@@ -43,7 +44,7 @@ fn held() -> Result<Held, Box<dyn std::error::Error>> {
     Ok(Held { rig, engine, served, folder, front })
 }
 
-fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
+pub(crate) fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
     settled(engine);
     let seen = status(engine)?;
     Ok(seen.collections.first().and_then(|detail| detail.last.clone()).ok_or("a finished round")?)
@@ -52,7 +53,7 @@ fn finished(engine: &Engine) -> Result<Synced, Box<dyn std::error::Error>> {
 #[test]
 fn a_sync_asked_while_a_round_encodes_ends_that_round_and_indexes_what_changed_first() -> Tested {
     let Held { rig: _rig, engine, served, folder, .. } = held()?;
-    std::fs::write(folder.join("d.md"), "nectar orchid pebble quartz")?;
+    fs::write(folder.join("d.md"), "nectar orchid pebble quartz")?;
     let again = sync(&engine, &[], Wait::Words)?;
     assert_eq!(again.first().map(|one| (one.added, one.unchanged)), Some((1, 3)));
     let found = answered(&engine, &searching(&["nectar orchid"], &[], 4_000))?;

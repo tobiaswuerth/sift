@@ -185,6 +185,11 @@ fn http_one_point_zero_with_odd_header_case_and_spacing_is_accepted() -> Tested 
     let raw =
         format!("POST /v1/status HTTP/1.0\r\nAUTHORIZATION:   Bearer {}  \r\ncontent-length:0\r\n\r\n", hosted.token);
     assert_eq!(exchange(&hosted.address, raw.as_bytes())?.status, 200);
+    let schemes = [("bearer", 200), ("BEARER", 200), ("Bearer:", 401), ("Digest", 401), ("Basic", 401)];
+    for (scheme, status) in schemes {
+        let answered = exchange(&hosted.address, raw.replace("Bearer", scheme).as_bytes())?;
+        assert_eq!(answered.status, status, "{scheme}");
+    }
     Ok(())
 }
 

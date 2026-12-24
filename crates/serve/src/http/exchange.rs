@@ -11,6 +11,7 @@ use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 
 pub(crate) const CALL_PATH: &str = "/v1/";
+pub(crate) const STOP_PATH: &str = "/v1/stop";
 pub(crate) const MOST_BODY: usize = 1 << 20;
 pub(crate) const JSON: &str = "application/json";
 pub(crate) const DOOR_SIGN: &str = "sift";

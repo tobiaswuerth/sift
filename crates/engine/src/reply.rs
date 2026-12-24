@@ -122,13 +122,18 @@ pub struct Synced {
 
 impl Synced {
     #[must_use]
+    pub(crate) fn queued(name: &str) -> Self {
+        Self { name: name.to_owned(), ..Self::default() }
+    }
+
+    #[must_use]
     pub fn failed(name: &str, reason: impl std::fmt::Display) -> Self {
         Self { name: name.to_owned(), phase: SyncPhase::Done, fault: Some(reason.to_string()), ..Self::default() }
     }
 
     #[must_use]
     pub(crate) fn cut(self, reason: &str) -> Self {
-        Self { fault: self.fault.or_else(|| Some(reason.to_owned())), ..self }
+        Self { fault: Some(reason.to_owned()), ..self }
     }
 
     #[must_use]

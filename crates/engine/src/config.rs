@@ -9,7 +9,7 @@ use crate::tuning::Tuning;
 
 pub const NO_COLLECTION: &str = "there is no collection yet: add one with `sift add NAME FOLDER`";
 const MOST_NAME: usize = 64;
-const MASKED: &str = "redacted";
+pub const MASKED: &str = "redacted";
 
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Secret(String);
@@ -70,14 +70,14 @@ pub struct WorkerAt {
 
 impl WorkerAt {
     pub fn parse(written: &str) -> Result<Self, Fault> {
-        match written.split_once('@') {
+        match written.rsplit_once('@') {
             Some((token, address)) if !token.is_empty() && !address.is_empty() => {
                 Ok(Self { token: Secret::new(token), address: address.to_owned() })
             }
             _ => {
                 let masked = |(_, address): (&str, &str)| format!("{MASKED}@{address}");
                 let bare = || if plain_address(written) { written.to_owned() } else { MASKED.to_owned() };
-                let shown = written.split_once('@').map_or_else(bare, masked);
+                let shown = written.rsplit_once('@').map_or_else(bare, masked);
                 Err(Fault::Refused(format!("`{shown}` names no worker: write it as token@host:port")))
             }
         }

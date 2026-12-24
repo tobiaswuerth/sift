@@ -186,7 +186,7 @@ fn a_package_that_does_not_open_exits_with_one_and_says_what_to_do() -> Tested {
     assert_eq!((ran.code, ran.messages.as_slice()), (Some(1), [reason(&ran)].as_slice()));
     assert!(
         ran.errors.starts_with("sift-model: ")
-            && ran.errors.contains("name it by the 64 hex digits that the packer reports"),
+            && ran.errors.contains("holds no model package, as its package.json is missing: name the folder"),
         "{}",
         ran.errors
     );

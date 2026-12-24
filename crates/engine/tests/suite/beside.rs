@@ -148,3 +148,23 @@ fn a_token_is_told_that_a_read_ran_out_of_time_in_the_sentence_every_caller_gets
     assert_eq!(reasons(&hurried, &["team/a.md", "team/b.md"])?, [UNTOLD, late]);
     Ok(())
 }
+
+#[test]
+fn a_mistake_in_a_question_for_another_engine_alone_is_told_here_and_never_sent() -> Tested {
+    let far = answering(Answer::default());
+    let (rig, engine) = teamed(Arc::clone(&far))?;
+    let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+    let wrong = [
+        filtered("year = ", &["team"]),
+        searching(&[], &["team"], 4_000),
+        searching(&["amber"], &["team"], usize::MAX),
+    ];
+    for asked in wrong {
+        for caller in [&reach, &Granted::Everything] {
+            let told = call_with(&engine, &asked, caller).err();
+            assert!(matches!(told, Some(Fault::Misasked(_))), "{told:?}");
+        }
+    }
+    assert_eq!(far.seen().iter().filter(|asked| matches!(asked.call, Call::Search(_))).count(), 0);
+    Ok(())
+}

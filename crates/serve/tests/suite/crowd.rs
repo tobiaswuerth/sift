@@ -139,18 +139,43 @@ fn a_call_whose_caller_hung_up_keeps_its_place_until_it_has_ended() -> Tested {
 }
 
 #[test]
-fn sixty_four_calls_at_once_are_served_and_the_next_is_told_to_try_again() -> Tested {
+fn sixty_four_calls_at_once_are_served_and_of_the_next_ones_only_a_stop() -> Tested {
     let (rig, gathering) = (far_rig()?, Arc::new(Gathering::default()));
     let engine = rig.engine_with(Arc::<Gathering>::clone(&gathering))?;
     let _host = Host::open(&engine)?;
     let (address, token) = door_of(&rig.home)?;
     let calls = crowded(&gathering, &address, &token)?;
     assert_turned_away(&address, &token)?;
+    assert_eq!(request(&address, "/v1/stop", Some("another"), "{}")?.status, 401);
+    assert!(!engine.halt().asked(Duration::ZERO));
+    let stopped = request(&address, "/v1/stop", Some(&token), "{}")?;
+    assert_eq!((stopped.status, engine.halt().asked(Duration::ZERO)), (200, true));
     gathering.released.release();
     for call in calls {
         assert_eq!(answer(&drained(&call)?).status, 200);
     }
     until(|| request(&address, "/v1/status", Some(&token), "{}").is_ok_and(|answered| answered.status == 200));
+    Ok(())
+}
+
+#[test]
+fn a_stop_by_a_token_that_may_not_stop_needs_a_place_like_any_other_call() -> Tested {
+    let gathering = Arc::new(Gathering::default());
+    let hosted = Hosted::faring(Arc::<Gathering>::clone(&gathering), |config| {
+        config.listen = Some(ANY_PORT.to_owned());
+        config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
+    })?;
+    granted(
+        &hosted.rig.home,
+        &Given { name: "far", collections: &["far"], rights: Rights::default(), secret: SECRET },
+    )?;
+    let listen = hosted.network()?;
+    let calls = crowded(&gathering, &listen, SECRET)?;
+    assert_eq!(request(&listen, "/v1/stop", Some(SECRET), "{}")?.status, 503);
+    gathering.released.release();
+    for call in calls {
+        assert_eq!(answer(&drained(&call)?).status, 200);
+    }
     Ok(())
 }
 

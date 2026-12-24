@@ -70,6 +70,9 @@ impl From<WorkerFault> for Fault {
 impl From<Refusal> for Fault {
     fn from(refusal: Refusal) -> Self {
         let told = refusal.to_string();
+        if matches!(refusal, Refusal::Unread { .. }) {
+            return Self::Refused(told);
+        }
         match refusal.store() {
             Some(Failure::Refused { .. }) => Self::Refused(told),
             Some(_) => Self::Failed(told),

@@ -39,10 +39,9 @@ fn a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_not
     fs::create_dir_all(&empty)?;
     let (code, said) = refused(&sift(&kit.home, &["model", &text(&empty)])?);
     assert_eq!(code, Some(1));
-    assert!(
-        said.starts_with("sift: ") && said.ends_with("name it by the 64 hex digits that the packer reports"),
-        "{said}"
-    );
+    let wanted = "holds no model package, as its package.json is missing: name the folder that `sift-model pack` wrote, \
+                  or a model that sift provides by its name";
+    assert!(said.starts_with("sift: ") && said.ends_with(wanted), "{said}");
     assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("none"));
     let (_, absent) = refused(&sift(&kit.home, &["model", &text(&kit.root.join("absent"))])?);
     assert!(absent.starts_with("sift: "), "{absent}");
