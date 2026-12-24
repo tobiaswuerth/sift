@@ -6,7 +6,8 @@ use sift_core::markup::markdown;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use super::texts::{MOST_SHOWN, NotebookObject, NotebookShown, lined, meant, said};
+use super::texts::{MOST_SHOWN, NotebookObject, NotebookShown, meant, said};
+use crate::blocks::lined;
 use crate::blocks::noted;
 use crate::html;
 use crate::layout::pieces;

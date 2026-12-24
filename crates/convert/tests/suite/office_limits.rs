@@ -13,7 +13,7 @@ fn word_pieces_beyond_the_limit_are_refused() -> Tested<()> {
 fn word_text_beyond_the_limit_is_refused() -> Tested<()> {
     let long = format!("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", "a".repeat(1 << 20));
     let kept = convert("plan.docx", word(&long.repeat(64))?)?;
-    assert_eq!(kept.len(), 64);
+    assert_eq!(kept.iter().map(|piece| piece.text.len()).sum::<usize>(), 64 << 20);
     let refusal = convert("plan.docx", word(&long.repeat(65))?).err().ok_or("a refusal")?;
     assert_eq!(refusal.to_string(), "the file holds more text than the converter returns");
     Ok(())

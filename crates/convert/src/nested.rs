@@ -10,7 +10,7 @@ use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::Message;
 use sift_proto::readout::{Body, MOST_READ_NAME, Readout};
 
-use crate::archive::{Archive, ListedEntry};
+use crate::archive::{Archive, ListedEntry, enclosed, outside};
 use crate::blocks::Blocks;
 use crate::fault::{ConvertFault, guarded};
 use crate::gzip;
@@ -65,12 +65,19 @@ pub(crate) fn parse(
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct PageSought<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) within: &'a str,
+}
+
 pub(crate) fn paged<'a>(
-    name: &str,
-    within: &str,
+    sought: PageSought<'_>,
     input: Input<'a>,
     pdf: &mut PdfLibrary,
+    alive: &mut dyn FnMut(),
 ) -> Result<Paged<'a>, ConvertFault> {
+    let PageSought { name, within } = sought;
     let reader = |path: &str| spec(path).map(|found| found.reader);
     let asked = if within.is_empty() { name } else { within };
     let Some(ReaderKind::Sole(Sole::Paged(drawable))) = reader(asked) else {
@@ -86,10 +93,13 @@ pub(crate) fn paged<'a>(
     let mut tell = |message: Message| {
         if let Message::Part { readout, .. } = &message {
             refused = refused.take().or_else(|| refusal(readout, within));
+        } else {
+            alive();
         }
     };
-    let sought = Some(SoughtFile { path: within, bytes: None });
-    let mut nest = Nest { pdf, sought, tour: Tour { id: 0, terms: &ReadTerms::default(), tell: &mut tell } };
+    let looked_for = Some(SoughtFile { path: within, bytes: None });
+    let mut nest =
+        Nest { pdf, sought: looked_for, tour: Tour { id: 0, terms: &ReadTerms::default(), tell: &mut tell } };
     nest.unfold(holder, &Enclosing { path: "", name, place: &InnerPlace::default(), layer: 1 }, input)?;
     let found = nest.sought.and_then(|found| found.bytes);
     let bytes = found.ok_or_else(|| ConvertFault::Refused(refused.unwrap_or_else(|| NOT_HELD.to_owned())))?;
@@ -173,7 +183,8 @@ impl Nest<'_, '_> {
             if !self.enters(&inner) {
                 continue;
             }
-            match unpacked(&mut archive, &entry) {
+            let held = if enclosed(&entry.name) { unpacked(&mut archive, &entry) } else { Err(outside(&entry.name)) };
+            match held {
                 Ok(bytes) => self.place(&inner, bytes, under.layer),
                 Err(fault) => self.tour.leave_out(&inner, &fault),
             }
@@ -196,11 +207,15 @@ impl Nest<'_, '_> {
             step = step.saturating_add(1);
             listing.add(Kind::Item, &entry.name)?;
             let inner = under.inner(step, &entry.name);
-            let most = if self.enters(&inner) { MOST_INSIDE } else { 0 };
-            match tar.held(entry.size, most)? {
-                Some(bytes) if most > 0 => self.place(&inner, bytes, under.layer),
-                None if most > 0 => self.tour.leave_out(&inner, &too_large()),
-                _ => continue,
+            let entered = self.enters(&inner);
+            let held = tar.held(entry.size, if entered { MOST_INSIDE } else { 0 })?;
+            if !entered {
+                continue;
+            }
+            match held {
+                _ if !enclosed(&entry.name) => self.tour.leave_out(&inner, &outside(&entry.name)),
+                Some(bytes) => self.place(&inner, bytes, under.layer),
+                None => self.tour.leave_out(&inner, &too_large()),
             }
             self.tour.return_to(under);
         }
@@ -308,7 +323,7 @@ fn listed(names: &[String]) -> Result<Vec<Piece>, ConvertFault> {
 }
 
 fn unpacked(archive: &mut Archive<'_>, listed: &ListedEntry) -> Result<Vec<u8>, ConvertFault> {
-    let mut entry = archive.held(listed)?;
+    let mut entry = archive.alone(listed)?;
     if entry.size() > MOST_INSIDE {
         return Err(too_large());
     }

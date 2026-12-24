@@ -25,9 +25,25 @@ const PICTURE_MARKS: [PictureMark; 2] = [
     PictureMark { space: Namespace::OldDrawing, element: "imagedata", reference: "id" },
 ];
 
+enum RelationTarget {
+    Inside(Rc<str>),
+    Outside(String),
+}
+
 struct Relation {
     kind: String,
-    part: Rc<str>,
+    target: RelationTarget,
+}
+
+impl Relation {
+    fn part(&self) -> Result<&Rc<str>, ConvertFault> {
+        match &self.target {
+            RelationTarget::Inside(part) => Ok(part),
+            RelationTarget::Outside(target) => {
+                Err(ConvertFault::Refused(format!("the file references `{target}` outside its archive")))
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -37,13 +53,21 @@ pub(crate) struct Relations {
 }
 
 impl Relations {
-    pub(crate) fn part(&self, id: &str) -> Option<&Rc<str>> {
-        self.relation(id).map(|relation| &relation.part)
+    pub(crate) fn part(&self, id: &str) -> Result<Option<&Rc<str>>, ConvertFault> {
+        self.relation(id).map(Relation::part).transpose()
+    }
+
+    pub(crate) fn first(&self, kind: &str) -> Result<Option<&str>, ConvertFault> {
+        let first = self.listed.iter().find(|relation| relation.kind == kind);
+        Ok(first.map(Relation::part).transpose()?.map(AsRef::as_ref))
     }
 
     pub(crate) fn picture(&self, element: &Tag) -> Option<&Rc<str>> {
         let mark = PICTURE_MARKS.iter().find(|mark| element.is(mark.space, mark.element))?;
-        self.part(element.attribute(Namespace::Link, mark.reference)?)
+        match &self.relation(element.attribute(Namespace::Link, mark.reference)?)?.target {
+            RelationTarget::Inside(part) => Some(part),
+            RelationTarget::Outside(_) => None,
+        }
     }
 
     pub(crate) fn kind(&self, id: &str) -> Option<&str> {
@@ -52,10 +76,6 @@ impl Relations {
 
     fn relation(&self, id: &str) -> Option<&Relation> {
         self.numbers.get(id).and_then(|number| self.listed.get(*number))
-    }
-
-    pub(crate) fn parts<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a str> {
-        self.listed.iter().filter(move |relation| relation.kind == kind).map(|relation| relation.part.as_ref())
     }
 
     fn add(&mut self, element: &Tag, folder: &str) -> Result<(), ConvertFault> {
@@ -71,7 +91,9 @@ impl Relations {
         if self.numbers.insert(id.to_owned(), self.listed.len()).is_some() {
             return Err(ConvertFault::Refused(format!("the file names the reference `{id}` twice")));
         }
-        self.listed.push(Relation { kind, part: resolved(folder, target)?.into() });
+        let inside = within(folder, target).map(|part| RelationTarget::Inside(part.into()));
+        self.listed
+            .push(Relation { kind, target: inside.unwrap_or_else(|| RelationTarget::Outside(target.to_owned())) });
         Ok(())
     }
 }
@@ -82,7 +104,7 @@ pub(crate) struct OfficeFile<'a> {
 
 impl<'a> OfficeFile<'a> {
     pub(crate) fn open(input: Input<'a>) -> Result<Self, ConvertFault> {
-        Archive::open(input).map(|archive| Self { archive })
+        Archive::package(input).map(|archive| Self { archive })
     }
 
     pub(crate) fn closed(self) -> Archive<'a> {
@@ -91,7 +113,7 @@ impl<'a> OfficeFile<'a> {
 
     pub(crate) fn main(&mut self) -> Result<String, ConvertFault> {
         let roots = self.read_relations(ROOT_RELATIONS, "")?;
-        let main = roots.parts(MAIN).next().map(str::to_owned);
+        let main = roots.first(MAIN)?.map(str::to_owned);
         main.ok_or_else(|| ConvertFault::Refused("the office file does not name its main part".to_owned()))
     }
 
@@ -122,11 +144,6 @@ impl<'a> OfficeFile<'a> {
         }
         Ok(relations)
     }
-}
-
-fn resolved(folder: &str, target: &str) -> Result<String, ConvertFault> {
-    let outside = || ConvertFault::Refused(format!("the file references `{target}` outside its archive"));
-    within(folder, target).ok_or_else(outside)
 }
 
 pub(crate) fn within(folder: &str, target: &str) -> Option<String> {

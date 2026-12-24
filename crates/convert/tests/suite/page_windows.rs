@@ -5,17 +5,19 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, Converter, MEMORY_CAP, PageDrawer, Process};
+use sift_convert::{ConvertFault, Converter, MEMORY_CAP, PageDrawer, Process, TURN_PATIENCES};
 use sift_core::page::PageView;
+use sift_proto::inside::InnerPlace;
 use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::stream::receive;
+use sift_testkit::clock::Ticking;
 use sift_testkit::latch::Latch;
 
 use crate::pdf_kit::{drawn_of, wanted};
 use crate::picture_kit::{gray_page, tiff_of};
 use crate::zipped::archive;
-use crate::{PATIENCE, Tested, answer, clock, drain, finished, nothing, server};
+use crate::{PATIENCE, Tested, answer, clock, drain, finished, nothing, served_at, server};
 
 const UNASKED: &str = "the convert worker answered a page out of turn: run the same sift on both ends";
 const UNWANTED: &str = "the convert worker is ended: the pages it draws are wanted no more";
@@ -169,6 +171,62 @@ fn the_patience_counts_for_each_page_and_a_page_that_outlasts_it_ends_the_worker
     assert_eq!(worker.broken(), Some(ConvertFault::Ended(late.to_owned())));
     assert_eq!(drawn(&worker, &[5], 9), (vec![], Err(ConvertFault::Untaken(late.to_owned()))));
     gate.release();
+    drop(worker);
+    finished(running)
+}
+
+fn alive(to: &mut dyn Write, id: u64, times: usize) -> Tested {
+    let sign = Message::Reading { id, path: "film.mkv".to_owned(), place: InnerPlace::default() };
+    (0..times).try_for_each(|_| answer(to, &sign))
+}
+
+#[test]
+fn a_worker_that_looks_for_a_page_deep_in_an_archive_is_waited_for_while_it_gives_signs_of_life() -> Tested {
+    let clock = Arc::new(Ticking::default());
+    clock.tick(PATIENCE);
+    let (worker, running) = served_at(
+        |from, to| {
+            let (id, _) = asked(from)?;
+            alive(to, id, 3)?;
+            tell(to, id, &[1])?;
+            alive(to, id, 1)?;
+            tell(to, id, &[2])?;
+            drain(from)
+        },
+        PATIENCE,
+        clock,
+    )?;
+    assert_eq!(drawn(&worker, &[1, 2], 9), (whole(&[1, 2]), Ok(())));
+    drop(worker);
+    finished(running)
+}
+
+#[test]
+fn signs_of_life_hold_off_the_end_for_a_turn_and_no_longer_and_only_those_of_the_call() -> Tested {
+    let turn = PATIENCE.saturating_mul(TURN_PATIENCES);
+    let clock = Arc::new(Ticking::default());
+    clock.tick(PATIENCE);
+    let (hanging, ended) = served_at(
+        |from, to| {
+            let (id, _) = asked(from)?;
+            alive(to, id, 12)?;
+            drain(from)
+        },
+        PATIENCE,
+        clock,
+    )?;
+    assert_eq!(drawn(&hanging, &[1], 9), (vec![], Err(ConvertFault::Late(turn))));
+    drop(hanging);
+    finished(ended)?;
+    let (worker, running) = server(
+        |from, to| {
+            let (id, _) = asked(from)?;
+            alive(to, id.saturating_add(1), 1)?;
+            drain(from)
+        },
+        PATIENCE,
+    )?;
+    assert!(matches!(drawn(&worker, &[1], 9).1, Err(ConvertFault::Ended(_))));
     drop(worker);
     finished(running)
 }

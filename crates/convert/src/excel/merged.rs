@@ -20,9 +20,7 @@ fn area(element: &Tag, sheet: &str) -> Result<Area, ConvertFault> {
     let refused = |reason: String| ConvertFault::Refused(format!("the sheet `{sheet}` {reason}"));
     let written = element.attribute(Namespace::Unbound, "ref").map(str::trim).filter(|written| !written.is_empty());
     let written = written.ok_or_else(|| refused("names a merged range that has no reference".to_owned()))?;
-    let (start, end) = written
-        .split_once(':')
-        .ok_or_else(|| refused(format!("names a merged range `{written}` that is not a range")))?;
+    let (start, end) = written.split_once(':').unwrap_or((written, written));
     let unreadable = || refused(format!("names the merged range `{written}`, which the converter cannot read"));
     let start = spot(start).ok_or_else(unreadable)?;
     let end = spot(end).ok_or_else(unreadable)?;

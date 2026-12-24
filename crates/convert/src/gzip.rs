@@ -1,29 +1,46 @@
-use std::io::{self, Read};
+use std::io::{self, BufRead, BufReader, Read};
 
-use flate2::read::MultiGzDecoder;
+use flate2::bufread::GzDecoder;
 
 use crate::fault::ConvertFault;
 
-const MOST_GUNZIPPED: u64 = 512 << 20;
-const TOO_MUCH_GUNZIPPED: &str = "it unpacks to more than 512 MiB";
+const MEMBER_BEGINS: u8 = 0x1f;
 const TAR_INSIDE: &str = ".tar";
 
 pub(crate) struct Gunzipped<R> {
-    stream: MultiGzDecoder<R>,
-    left: u64,
+    member: Option<GzDecoder<BufReader<R>>>,
 }
 
 impl<R: Read> Read for Gunzipped<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let read = self.stream.read(buf)?;
-        let spent = u64::try_from(read).unwrap_or(u64::MAX);
-        self.left = self.left.checked_sub(spent).ok_or_else(|| io::Error::other(TOO_MUCH_GUNZIPPED))?;
-        Ok(read)
+        while let Some(member) = &mut self.member {
+            let read = member.read(buf)?;
+            if read > 0 || buf.is_empty() {
+                return Ok(read);
+            }
+            let further = goes_on(member.get_mut())?;
+            let ended = self.member.take().filter(|_| further);
+            self.member = ended.map(|ended| GzDecoder::new(ended.into_inner()));
+        }
+        Ok(0)
+    }
+}
+
+fn goes_on(rest: &mut impl BufRead) -> io::Result<bool> {
+    loop {
+        let held = rest.fill_buf()?;
+        let padding = held.iter().position(|byte| *byte != 0).unwrap_or(held.len());
+        let ended = held.is_empty();
+        let next = held.get(padding).copied();
+        rest.consume(padding);
+        if ended || next.is_some() {
+            return Ok(next == Some(MEMBER_BEGINS));
+        }
     }
 }
 
 pub(crate) fn unpacked<R: Read>(source: R) -> Gunzipped<R> {
-    Gunzipped { stream: MultiGzDecoder::new(source), left: MOST_GUNZIPPED }
+    Gunzipped { member: Some(GzDecoder::new(BufReader::new(source))) }
 }
 
 pub(crate) fn whole(mut stream: impl Read, most: u64) -> Result<Option<Vec<u8>>, ConvertFault> {

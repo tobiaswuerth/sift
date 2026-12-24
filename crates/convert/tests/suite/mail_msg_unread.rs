@@ -108,8 +108,8 @@ fn a_damaged_rich_body_beside_a_web_body_without_words_is_not_passed_over_in_sil
 }
 
 #[test]
-fn a_web_body_too_large_for_a_block_is_refused_alone_and_passed_over_beside_a_rich_one() -> Tested<()> {
-    let web = format!("<p>{}</p>", "a".repeat(LARGER_THAN_A_BLOCK));
+fn a_web_body_whose_table_is_too_large_for_a_block_is_refused_alone_and_passed_over_beside_a_rich_one() -> Tested<()> {
+    let web = format!("<table><tr><td>a<td>b<tr><td>c<td>{}</table>", "a".repeat(LARGER_THAN_A_BLOCK));
     let alone = bare(&[]).binary("", BODY_HTML, web.as_bytes());
     let beside = bare(&[]).binary("", BODY_HTML, web.as_bytes()).binary("", BODY_RICH, &stored(RICH)?);
     let refused = "the converter produced blocks beyond the size limit: split the file";

@@ -1,18 +1,16 @@
-use crate::office::{Files, RELATION_KINDS, Tested, convert, document, relationships, rooted};
+use sift_core::text::Kind;
 
-const MOST_ENTRIES: usize = 4097;
+use crate::office::{Docx, Files, RELATION_KINDS, Tested, convert, document, paragraph, placed, relationships, rooted};
+
 const PART_BLANKS: usize = 105;
 
 #[test]
-fn an_archive_with_too_many_entries_is_refused() -> Tested<()> {
-    let mut files = Files::new();
-    for index in 0..MOST_ENTRIES {
-        let name = format!("entry{index}");
-        files = files.with(&name, "");
+fn an_office_file_of_very_many_parts_is_read() -> Tested<()> {
+    let mut files = Docx::new(&paragraph("Ferries leave at dawn."));
+    for index in 0..5000 {
+        files = files.with(&format!("customXml/item{index}.xml"), "<a/>");
     }
-    let bytes = files.zipped()?;
-    let refusal = convert("many.docx", bytes).err().ok_or("a refusal")?;
-    assert!(refusal.to_string().contains("more than"), "{refusal}");
+    assert_eq!(convert("many.docx", files.zipped()?)?, [placed(1, Kind::Paragraph, "Ferries leave at dawn.")]);
     Ok(())
 }
 

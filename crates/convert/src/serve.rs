@@ -1,10 +1,11 @@
+use std::cell::RefCell;
 use std::io::{self, Read, Write};
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::slice::from_ref;
 
 use sift_core::page::PageView;
-use sift_proto::inside::ReadTerms;
+use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout, sound};
@@ -15,22 +16,23 @@ use crate::drawing::GivePage;
 use crate::fault::{ConvertFault, brief, guarded};
 use crate::input::Input;
 use crate::kind::Drawable;
-use crate::nested::{self, Paged};
+use crate::nested::{self, PageSought, Paged};
 use crate::pdf::PdfLibrary;
 use crate::picture;
 use crate::tour::{Tour, bare};
 
 const UNREAD: &str = "only convert and draw are answered";
 
+pub struct DrawAsked<'a> {
+    pub name: &'a str,
+    pub sent: &'a Sent,
+    pub wanted: &'a PagesWanted,
+    pub alive: &'a mut dyn FnMut(),
+}
+
 pub trait Readers {
     fn read(&mut self, name: &str, sent: &Sent, tour: Tour<'_>) -> Result<Vec<Readout>, ConvertFault>;
-    fn draw(
-        &mut self,
-        name: &str,
-        sent: &Sent,
-        wanted: &PagesWanted,
-        give: &mut GivePage<'_>,
-    ) -> Result<(), ConvertFault>;
+    fn draw(&mut self, asked: DrawAsked<'_>, give: &mut GivePage<'_>) -> Result<(), ConvertFault>;
 }
 
 struct ReadCall {
@@ -61,17 +63,13 @@ impl Readers for Own<'_> {
         }
     }
 
-    fn draw(
-        &mut self,
-        name: &str,
-        sent: &Sent,
-        wanted: &PagesWanted,
-        give: &mut GivePage<'_>,
-    ) -> Result<(), ConvertFault> {
+    fn draw(&mut self, asked: DrawAsked<'_>, give: &mut GivePage<'_>) -> Result<(), ConvertFault> {
+        let DrawAsked { name, sent, wanted, alive } = asked;
+        let sought = PageSought { name, within: &wanted.within };
         let Paged { drawable, bytes } = match sent {
-            Sent::Bytes(bytes) => nested::paged(name, &wanted.within, Input::held(bytes), self.pdf),
+            Sent::Bytes(bytes) => nested::paged(sought, Input::held(bytes), self.pdf, alive),
             Sent::Path { path, size } => {
-                Input::named(Path::new(path), *size, |input| nested::paged(name, &wanted.within, input, self.pdf))
+                Input::named(Path::new(path), *size, |input| nested::paged(sought, input, self.pdf, alive))
             }
         }?;
         match drawable {
@@ -133,23 +131,39 @@ fn read(to: &mut dyn Write, readers: &mut dyn Readers, asked: &ReadCall) -> io::
     send(to, &answered(*id, read))
 }
 
+struct PageLine<'a> {
+    to: &'a mut dyn Write,
+    told: io::Result<()>,
+}
+
+impl PageLine<'_> {
+    fn tell(&mut self, answer: &Message) {
+        if self.told.is_ok() {
+            self.told = send(self.to, answer);
+        }
+    }
+}
+
 fn draw(to: &mut dyn Write, readers: &mut dyn Readers, asked: &DrawCall) -> io::Result<()> {
     let DrawCall { id, name, sent, wanted } = asked;
-    let mut told = Ok(());
+    let line = RefCell::new(PageLine { to, told: Ok(()) });
     let mut give = |view: &PageView, page: Result<DrawnPage, ConvertFault>| {
         let (number, part) = (view.page, view.part);
         let answer = match page {
             Ok(page) => Message::Drawn { id: *id, page: DrawnPage { number, part, ..page } },
             Err(fault) => Message::Undrawn { id: *id, number, part, reason: brief(&fault.to_string()) },
         };
-        told = send(to, &answer);
-        if told.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+        line.borrow_mut().tell(&answer);
+        if line.borrow().told.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
     };
-    let drawn = guarded(|| readers.draw(name, sent, wanted, &mut give));
-    told?;
+    let sign = Message::Reading { id: *id, path: String::new(), place: InnerPlace::default() };
+    let mut alive = || line.borrow_mut().tell(&sign);
+    let drawn = guarded(|| readers.draw(DrawAsked { name, sent, wanted, alive: &mut alive }, &mut give));
+    let line = line.into_inner();
+    line.told?;
     match drawn {
         Ok(()) => Ok(()),
-        Err(fault) => send(to, &declined(*id, &fault)),
+        Err(fault) => send(line.to, &declined(*id, &fault)),
     }
 }
 
@@ -172,7 +186,7 @@ fn answered(id: u64, read: Result<Vec<Readout>, ConvertFault>) -> Message {
 }
 
 fn declined(id: u64, fault: &ConvertFault) -> Message {
-    let reason = fault.to_string();
+    let reason = brief(&fault.to_string());
     if matches!(fault, ConvertFault::Refused(_)) {
         Message::Refused { id, reason }
     } else {

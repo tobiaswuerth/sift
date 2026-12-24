@@ -3,7 +3,7 @@ use std::io::Read;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace};
 
-pub(super) const MOST_CELL_BYTES: usize = 64 << 10;
+pub(super) const MOST_CELL_BYTES: usize = 256 << 10;
 const ESCAPE_OPEN: &str = "_x";
 const ESCAPE_CLOSE: &str = "_";
 const ESCAPE_FIGURES: usize = 4;

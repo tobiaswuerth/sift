@@ -3,7 +3,6 @@ use std::ops::Range;
 
 use sift_core::num::far;
 
-use crate::archive::enclosed;
 use crate::fault::ConvertFault;
 
 const TAR_BLOCK: usize = 512;
@@ -25,6 +24,7 @@ pub(crate) struct Tar<R> {
     source: R,
     noted: Noted,
     owed: u64,
+    silent: u64,
     ended: bool,
 }
 
@@ -128,17 +128,19 @@ fn tidy(name: &str) -> &str {
 
 impl<R: Read> Tar<R> {
     pub(crate) fn new(source: R) -> Self {
-        Self { source, noted: Noted::default(), owed: 0, ended: false }
+        Self { source, noted: Noted::default(), owed: 0, silent: 0, ended: false }
     }
 
     pub(crate) fn step(&mut self) -> Result<TarStep, ConvertFault> {
         loop {
-            let part = self.owed.min(PASSED_AT_ONCE);
+            let part = self.owed.min(PASSED_AT_ONCE.saturating_sub(self.silent));
             self.skip(part)?;
             self.owed = self.owed.saturating_sub(part);
             if self.owed > 0 {
+                self.silent = 0;
                 return Ok(TarStep::Passing);
             }
+            self.silent = self.silent.saturating_add(part);
             if self.ended {
                 return self.drained();
             }
@@ -148,7 +150,7 @@ impl<R: Read> Tar<R> {
             };
             let size = head.get(TAR_SIZE).and_then(sized).ok_or_else(|| torn("an entry states no size"))?;
             match kind(&head) {
-                TarKind::File => return self.filed(&head, size).map(TarStep::Entry),
+                TarKind::File => return Ok(TarStep::Entry(self.filed(&head, size))),
                 TarKind::LongName => self.noted.name = Some(text(&self.note(size)?)),
                 TarKind::Extended => {
                     let records = self.note(size)?;
@@ -166,15 +168,10 @@ impl<R: Read> Tar<R> {
         Ok(if more { TarStep::Passing } else { TarStep::End })
     }
 
-    fn filed(&mut self, head: &[u8], stated: u64) -> Result<TarEntry, ConvertFault> {
+    fn filed(&mut self, head: &[u8], stated: u64) -> TarEntry {
         let Noted { name: renamed, size } = std::mem::take(&mut self.noted);
         let written = renamed.unwrap_or_else(|| named(head));
-        let name = tidy(&written).to_owned();
-        if enclosed(name.as_bytes()) {
-            Ok(TarEntry { name, size: size.unwrap_or(stated) })
-        } else {
-            Err(ConvertFault::Refused(format!("the archive holds an entry outside its folder: `{name}`")))
-        }
+        TarEntry { name: tidy(&written).to_owned(), size: size.unwrap_or(stated) }
     }
 
     fn head(&mut self) -> Result<Option<Vec<u8>>, ConvertFault> {

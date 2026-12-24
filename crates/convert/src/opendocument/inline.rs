@@ -10,16 +10,8 @@ use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
 
 const MOST_SPACES: usize = 1 << 10;
-const OPEN_UNSHOWN: &[&str] = &[
-    "note-citation",
-    "ruby-text",
-    "tracked-changes",
-    "hidden-text",
-    "hidden-paragraph",
-    "page-number",
-    "page-count",
-    "script",
-];
+const OPEN_UNSHOWN: &[&str] =
+    &["note-citation", "ruby-text", "tracked-changes", "hidden-paragraph", "page-number", "page-count", "script"];
 const OPEN_HOLDERS: &[&str] = &[
     "document",
     "document-content",
@@ -38,16 +30,31 @@ const ASIDE_COST: usize = 48;
 pub(super) struct Inline {
     pub(super) text: String,
     pub(super) asides: Vec<OpenAside>,
+    veiled: bool,
 }
 
 impl Inline {
+    pub(super) fn paragraph<R: Read>(
+        events: &mut Events<R>,
+        styles: &OpenStyles,
+        held: &HeldText,
+    ) -> Result<Self, ConvertFault> {
+        let mut inline = Self::default();
+        inline.read(events, styles, held)?;
+        if inline.veiled {
+            held.release(inline.weight());
+            return Ok(Self::default());
+        }
+        Ok(inline)
+    }
+
     pub(super) fn weight(&self) -> usize {
         let beside =
             |total: usize, aside: &OpenAside| total.saturating_add(aside.text.len()).saturating_add(ASIDE_COST);
         self.asides.iter().fold(self.text.len(), beside)
     }
 
-    pub(super) fn read<R: Read>(
+    fn read<R: Read>(
         &mut self,
         events: &mut Events<R>,
         styles: &OpenStyles,
@@ -88,6 +95,7 @@ impl Inline {
         element: &Tag,
     ) -> Result<(), ConvertFault> {
         if passed_over(element, styles) {
+            self.veiled = self.veiled || element.is(Namespace::OpenText, "hidden-paragraph") && concealed(element);
             return events.skip();
         }
         if let Some(sign) = sign(element) {
@@ -98,8 +106,7 @@ impl Inline {
             return self.read(events, styles, held);
         }
         held.take(ASIDE_COST)?;
-        let mut aside = Self::default();
-        aside.read(events, styles, held)?;
+        let mut aside = Self::paragraph(events, styles, held)?;
         self.asides.push(OpenAside { said: OpenSaid::Words(Kind::Paragraph), text: aside.text });
         self.asides.append(&mut aside.asides);
         Ok(())
@@ -113,10 +120,14 @@ pub(super) fn paragraph(element: &Tag) -> bool {
 pub(super) fn passed_over(element: &Tag, styles: &OpenStyles) -> bool {
     let unshown = element.space() == Namespace::OpenText && OPEN_UNSHOWN.contains(&element.name());
     let veiled = styles.hides(StyleFamily::Span, element) || styles.hides(StyleFamily::Paragraph, element);
-    let concealed = element.attribute(Namespace::OpenText, "display") == Some("none");
     let drawn = element.space() == Namespace::OpenPicture || element.is(Namespace::OpenDrawing, "image-map");
     let wordless = element.space() == Namespace::OpenOffice && !OPEN_HOLDERS.contains(&element.name());
-    unshown || veiled || concealed || drawn || wordless
+    unshown || veiled || concealed(element) || drawn || wordless
+}
+
+fn concealed(element: &Tag) -> bool {
+    element.attribute(Namespace::OpenText, "display") == Some("none")
+        || element.flagged(Namespace::OpenText, "is-hidden")
 }
 
 fn sign(element: &Tag) -> Option<String> {

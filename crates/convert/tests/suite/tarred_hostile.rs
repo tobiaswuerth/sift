@@ -184,41 +184,49 @@ fn outside(name: &str) -> String {
 }
 
 #[test]
-fn an_entry_outside_the_archives_folder_refuses_the_archive() -> Tested<()> {
+fn an_entry_outside_the_folder_of_a_tar_is_refused_alone() -> Tested<()> {
     let cases = [
         ("../x.txt", "../x.txt"),
         ("./../x.txt", "../x.txt"),
         ("/abs.txt", "/abs.txt"),
-        ("note:one.txt", "note:one.txt"),
         ("a\\..\\x.txt", "a\\..\\x.txt"),
-        ("./", ""),
     ];
     for (name, shown) in cases {
-        let bytes = plain(&[("kept.txt", b"Kept\n"), (name, b"Out\n")]);
-        assert_eq!(refusal_of("pack.tar", bytes)?, outside(shown), "{name}");
+        let bytes = plain(&[(name, b"Out\n"), ("kept.txt", b"Kept\n")]);
+        let expected =
+            vec![listing("", &[shown, "kept.txt"]), refused(shown, &outside(shown)), raw("kept.txt", b"Kept\n")];
+        assert_eq!(read_as("pack.tar", bytes)?, expected, "{name}");
     }
     Ok(())
 }
 
 #[test]
-fn a_stated_name_outside_the_folder_refuses_the_archive() -> Tested<()> {
-    let long = tar(&[long_name("../long.txt"), file("fine.txt", b"1\n")]);
-    assert_eq!(refusal_of("pack.tar", long)?, outside("../long.txt"));
-    let stated = tar(&[pax(&record("path", "/stated.txt")), file("fine.txt", b"1\n")]);
-    assert_eq!(refusal_of("pack.tar", stated)?, outside("/stated.txt"));
-    let prefixed = header(b"x.txt", b'0', &octal(0), b"..");
-    assert_eq!(refusal_of("pack.tar", prefixed)?, outside("../x.txt"));
+fn a_name_with_a_colon_in_a_tar_is_a_name_like_any_other() -> Tested<()> {
+    let bytes = plain(&[("2026-03-10T09:30:00.txt", b"Log\n")]);
+    let expected = vec![listing("", &["2026-03-10T09:30:00.txt"]), raw("2026-03-10T09:30:00.txt", b"Log\n")];
+    assert_eq!(read_as("pack.tar", bytes)?, expected);
     Ok(())
 }
 
 #[test]
-fn a_tar_inside_with_an_entry_outside_its_folder_is_refused_alone_and_read_up_to_there() -> Tested<()> {
-    let bad = plain(&[("a.txt", b"A\n"), ("../x.txt", b"Out\n")]);
-    let bytes = archive(&[("bad.tar", &bad)])?;
-    let expected =
-        vec![listing("", &["bad.tar"]), refused("bad.tar", &outside("../x.txt")), raw("bad.tar/a.txt", b"A\n")];
-    assert_eq!(read_as("pack.zip", bytes)?, expected);
+fn an_entry_without_a_name_is_passed_over() -> Tested<()> {
+    let bytes = plain(&[("./", b"Out\n"), ("kept.txt", b"Kept\n")]);
+    assert_eq!(read_as("pack.tar", bytes)?, vec![listing("", &["kept.txt"]), raw("kept.txt", b"Kept\n")]);
     Ok(())
+}
+
+#[test]
+fn a_stated_name_outside_the_folder_is_refused_alone() -> Tested<()> {
+    let read = |members: &[Vec<u8>], name: &str| -> Tested<()> {
+        let bytes = tar(&[members, &[file("kept.txt", b"Kept\n")]].concat());
+        let expected =
+            vec![listing("", &[name, "kept.txt"]), refused(name, &outside(name)), raw("kept.txt", b"Kept\n")];
+        assert_eq!(read_as("pack.tar", bytes)?, expected, "{name}");
+        Ok(())
+    };
+    read(&[long_name("../long.txt"), file("fine.txt", b"1\n")], "../long.txt")?;
+    read(&[pax(&record("path", "/stated.txt")), file("fine.txt", b"1\n")], "/stated.txt")?;
+    read(&[header(b"x.txt", b'0', &octal(0), b"..")], "../x.txt")
 }
 
 fn drawn(random: &mut Seeded, bound: usize) -> usize {

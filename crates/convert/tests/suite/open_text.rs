@@ -86,7 +86,7 @@ fn open_inline_parts_that_a_reader_does_not_see_are_left_out() -> Tested<()> {
         "<text:p>a<office:annotation><text:p>remark</text:p></office:annotation>",
         "<text:note-citation>1</text:note-citation><text:ruby><text:ruby-base>b</text:ruby-base>",
         "<text:ruby-text>ruby</text:ruby-text></text:ruby><text:page-number>7</text:page-number>",
-        "<text:page-count>9</text:page-count><text:hidden-text>secret</text:hidden-text>",
+        "<text:page-count>9</text:page-count><text:hidden-text text:is-hidden=\"true\">secret</text:hidden-text>",
         "<text:hidden-paragraph>veiled</text:hidden-paragraph>",
         "<text:span text:display=\"none\">off</text:span><text:span text:style-name=\"T1\">styled</text:span>c</text:p>",
         "<text:p text:style-name=\"P1\">unseen paragraph</text:p>",
@@ -160,5 +160,26 @@ fn open_bodies_of_other_kinds_give_no_blocks() -> Tested<()> {
         "<draw:page><draw:frame><draw:text-box><text:p>sketch</text:p></draw:text-box></draw:frame></draw:page>";
     assert_eq!(convert("sketch.odt", body_of("drawing", "", drawing)?)?, Vec::new());
     assert_eq!(text_document("", "")?, Vec::new());
+    Ok(())
+}
+
+#[test]
+fn open_words_under_a_condition_are_read_where_they_are_shown() -> Tested<()> {
+    let body = concat!(
+        "<text:section text:condition=\"ooow:1\" text:display=\"condition\" text:is-hidden=\"true\">",
+        "<text:p>closed</text:p></text:section>",
+        "<text:section text:condition=\"ooow:0\" text:display=\"condition\"><text:p>open</text:p></text:section>",
+        "<text:p>Pier<text:hidden-text text:is-hidden=\"true\">secret</text:hidden-text></text:p>",
+        "<text:p>Quay <text:hidden-text text:is-hidden=\"false\">shown</text:hidden-text></text:p>",
+        "<text:p>Mole <text:hidden-text text:condition=\"ooow:0\">too</text:hidden-text></text:p>",
+        "<text:p>Closed <text:hidden-paragraph text:is-hidden=\"true\"/>berth<text:page-number>4</text:page-number><draw:frame><draw:text-box>",
+        "<text:p>its box</text:p></draw:text-box></draw:frame></text:p>",
+        "<text:p>Open <text:hidden-paragraph text:condition=\"ooow:0\"/>berth</text:p>",
+        "<text:p>Boxed<draw:frame><draw:text-box><text:p>gone<text:span><text:hidden-paragraph text:is-hidden=\"true\"/>",
+        "</text:span></text:p><text:p>stays</text:p></draw:text-box></draw:frame></text:p>",
+    );
+    let expected = ["open", "Pier", "Quay shown", "Mole too", "Open berth", "Boxed", "stays"]
+        .map(|text| block(Kind::Paragraph, text));
+    assert_eq!(text_document("", body)?, expected.to_vec());
     Ok(())
 }

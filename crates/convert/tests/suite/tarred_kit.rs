@@ -186,11 +186,19 @@ impl Runs {
         self
     }
 
-    pub(crate) fn unverified(mut self) -> Vec<u8> {
+    fn ended(mut self) -> Vec<u8> {
         self.code(0, 7);
         self.bits(0, 7);
-        self.bytes.extend_from_slice(&[0; 8]);
         self.bytes
+    }
+
+    pub(crate) fn unverified(self) -> Vec<u8> {
+        [self.ended(), vec![0; 8]].concat()
+    }
+
+    pub(crate) fn verified(self, data: &[u8]) -> Vec<u8> {
+        let size = u32::try_from(data.len()).unwrap_or(0);
+        [self.ended(), crc(data).to_le_bytes().to_vec(), size.to_le_bytes().to_vec()].concat()
     }
 }
 

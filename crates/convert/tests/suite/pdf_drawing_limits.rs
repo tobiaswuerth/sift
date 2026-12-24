@@ -4,7 +4,7 @@ use sift_testkit::seeded::Seeded;
 
 use crate::office::Tested;
 use crate::pdf_hostile::mutated;
-use crate::pdf_kit::{Pdf, Sheet, drawn_of, first_page, real_library, stream, told_back, undrawn, wanted};
+use crate::pdf_kit::{Pdf, Sheet, drawn_of, drawn_via, first_page, real_library, stream, undrawn, wanted};
 use crate::zipped::archive;
 
 const LETTER_PAGE: &str = "/MediaBox [0 0 612 792]";
@@ -182,7 +182,7 @@ fn assert_hostile_files_answered(random: &mut Seeded, name: &str, within: &str, 
         let sent = Sent::Bytes(mutated(random, base, round));
         let call = Ticket { id: 7, urgent: false, budget_ms: 0 };
         let wanted = wanted(within, &[1, 2, 3], 99);
-        let answers = told_back(&mut library, &[Message::Draw { call, name: name.to_owned(), sent, wanted }])?;
+        let answers = drawn_via(&mut library, &Message::Draw { call, name: name.to_owned(), sent, wanted })?;
         let numbers: Vec<u32> = answers.iter().filter_map(numbered).collect();
         if numbers != [1, 2, 3] && !matches!(answers.as_slice(), [Message::Refused { .. }]) {
             violations.push(round);

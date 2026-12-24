@@ -10,7 +10,7 @@ crate use crate :: tour :: Tour
 crate use crate :: unfolding :: { MOST_LEFT_OUT , Unfolding , finish }
 crate use crate :: weaving :: { FigureRead , FileRead , PageRead , woven }
 crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
-crate use crate :: { kind :: kind , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
+crate use crate :: { kind :: kind , serve :: DrawAsked , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser::Chooser struct
 crate::chooser::Chooser::new const fn new (inner : Arc < dyn Converter > , unread : BTreeSet < String >) -> Self
 crate::control::Control struct
@@ -51,8 +51,13 @@ crate::role::ConverterKind.version field u64
 crate::role::PageDrawer trait : Send + Sync
 crate::role::PageDrawer::draw fn draw (& self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ >) -> Result < () , ConvertFault >
 crate::role::TurnEnd enum {Read, Paused}
+crate::serve::DrawAsked struct < 'a >
+crate::serve::DrawAsked.alive field & 'a mut dyn FnMut ()
+crate::serve::DrawAsked.name field & 'a str
+crate::serve::DrawAsked.sent field & 'a Sent
+crate::serve::DrawAsked.wanted field & 'a PagesWanted
 crate::serve::Readers trait
-crate::serve::Readers::draw fn draw (& mut self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ > ,) -> Result < () , ConvertFault >
+crate::serve::Readers::draw fn draw (& mut self , asked : DrawAsked < '_ > , give : & mut GivePage < '_ >) -> Result < () , ConvertFault >
 crate::serve::Readers::read fn read (& mut self , name : & str , sent : & Sent , tour : Tour < '_ >) -> Result < Vec < Readout > , ConvertFault >
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve_by fn serve_by (from : & mut dyn Read , to : & mut dyn Write , readers : & mut dyn Readers) -> io :: Result < () >

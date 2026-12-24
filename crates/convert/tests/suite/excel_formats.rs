@@ -109,6 +109,10 @@ fn excel_general_formats_and_empty_sections_leave_what_the_sheet_shows() -> Test
     assert_eq!(line(&["General"], &["0"])?, "| 0 |");
     assert_eq!(line(&["general"], &["12"])?, "| 12 |");
     assert_eq!(line(&["General"], &["12.5"])?, "| 12.5 |");
+    assert_eq!(line(&["General"], &["12345678901"])?, "| 12345678901 |");
+    assert_eq!(line(&["General"], &["-98765432109"])?, "| -98765432109 |");
+    assert_eq!(line(&["General"], &["0.0001234567891"])?, "| 0.000123457 |");
+    assert_eq!(line(&["General"], &["0.000000001"])?, "| 0.000000001 |");
     assert_eq!(line(&["General"], &["-12.5"])?, "| -12.5 |");
     assert_eq!(line(&[""], &["12.5"])?, "| 12.5 |");
     let blank = convert("formats.xlsx", styled_bytes(&["0.00;"], &["-1.25"])?)?;
@@ -292,6 +296,30 @@ fn excel_codes_that_excel_rejects_still_show_the_value() -> Tested<()> {
     for [format, value, shown] in cases {
         assert_eq!(line(&[format], &[value])?, format!("| {shown} |"), "{format} of {value}");
     }
+    Ok(())
+}
+
+fn texts(formats: &[&str]) -> Tested<String> {
+    let mut row = String::new();
+    for index in 0..formats.len() {
+        let col = column(index);
+        write!(&mut row, "<c r=\"{col}1\" s=\"{}\" t=\"inlineStr\"><is><t>Maps</t></is></c>", index.saturating_add(1))?;
+    }
+    write!(&mut row, "<c r=\"Z1\" t=\"inlineStr\"><is><t>end</t></is></c>")?;
+    let body = format!("<sheetData><row r=\"1\">{row}</row></sheetData>");
+    let blocks = convert("texts.xlsx", book_with(&[shown("Texts", &body)], None, Some(&formats_xml(formats)?))?)?;
+    Ok(blocks.into_iter().filter_map(|block| block.text.lines().next().map(str::to_owned)).collect())
+}
+
+#[test]
+fn excel_text_under_a_format_that_shows_none_is_left_out() -> Tested<()> {
+    assert_eq!(texts(&[";;;"])?, "| end |");
+    assert_eq!(texts(&["\"fixed\"", "0;\"below\"", "0;-0;\"none\""])?, "| Maps | Maps | Maps | end |");
+    assert_eq!(texts(&["0;-0;0;", "0;-0;0;\"kept secret\""])?, "| kept secret | end |");
+    assert_eq!(
+        texts(&["0", "0;-0", "0;-0;0", "0;-0;0;General", "0;-0;0;@"])?,
+        "| Maps | Maps | Maps | Maps | Maps | end |"
+    );
     Ok(())
 }
 

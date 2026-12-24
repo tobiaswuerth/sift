@@ -16,6 +16,7 @@ use self::words::{RtfAct, RtfChange, RtfDeclared, RtfDestination, RtfMark, RtfNu
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
+use crate::symbols::PicturedFont;
 
 const MOST_RTF_DEPTH: usize = 256;
 const RTF_SIGNATURE: &[u8] = b"{\\rtf";
@@ -56,6 +57,13 @@ impl RtfPending {
                 (!rest.is_empty()).then_some(RtfToken::Text(rest))
             }
         }
+    }
+
+    fn drawn(&mut self, font: PicturedFont) -> RtfRun {
+        let letters = String::from_utf16_lossy(&mem::take(&mut self.units));
+        let mut text: String = letters.chars().map(|letter| font.private(letter)).collect();
+        text.extend(mem::take(&mut self.bytes).iter().map(|byte| font.drawn(*byte)));
+        RtfRun { text, unread: Vec::new() }
     }
 
     fn drained(&mut self, page: u32) -> RtfRun {
@@ -165,11 +173,19 @@ impl RtfReader<'_> {
 
     fn settle(&mut self) {
         let page = self.fonts.page(self.group.font);
-        let run = self.pending.drained(page);
+        let pictured = self.fonts.pictured(self.group.font).filter(|_| self.group.destination.is_shown());
+        let run = match pictured {
+            Some(font) => self.pending.drawn(font),
+            None => self.pending.drained(page),
+        };
         if !run.unread.is_empty() && self.voice.heeds(&self.group) {
             self.unread.get_or_insert(UnreadSet::Page(page));
         }
-        self.voice.say(&self.group, &run.plain());
+        let text = run.plain();
+        if self.group.destination == RtfDestination::Fonts {
+            self.fonts.name(&text);
+        }
+        self.voice.say(&self.group, &text);
         self.starred = false;
     }
 

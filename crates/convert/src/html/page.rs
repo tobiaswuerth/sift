@@ -1,15 +1,17 @@
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
+use super::elements::OpenElements;
 use super::entities::plain;
 use super::grid::Said;
 use super::markup::Began;
 use super::nesting::Nesting;
 use super::shapes::{Effect, effect, is_void};
-use super::unshown::{Unshown, UnshownEnd};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 
+const BOXES: [&str; 3] = ["svg", "select", "iframe"];
+const DIALOG: &str = "dialog";
 const ALWAYS_SHOWN: &[&str] = &["html", "body"];
 
 #[derive(Default)]
@@ -18,14 +20,14 @@ pub(super) struct Webpage {
     text: String,
     gap: bool,
     kind: Option<Kind>,
-    unshown: Option<Unshown>,
+    elements: OpenElements,
     title: String,
     tables: Nesting,
 }
 
 impl Webpage {
     pub(super) fn say(&mut self, said: &str) {
-        if self.unshown.is_some() {
+        if self.elements.hides() {
             return;
         }
         let plain = plain(said);
@@ -37,34 +39,32 @@ impl Webpage {
     }
 
     pub(super) const fn shows(&self) -> bool {
-        self.unshown.is_none()
+        !self.elements.hides()
     }
 
     pub(super) fn open(&mut self, element: &Began<'_>) -> Result<(), ConvertFault> {
-        if let Some(unshown) = &mut self.unshown {
-            if unshown.opened(element.name) == UnshownEnd::NotYet {
-                return Ok(());
-            }
-            self.unshown = None;
-        }
+        self.elements.make_way_for(element.name);
         let found = effect(element.name);
-        if found != Effect::Skip && !hidden(element) {
-            return self.shape(found, element);
-        }
-        if is_void(element.name) || element.closes_itself() {
+        let empty = is_void(element.name) || element.closes_itself();
+        let hides = !self.elements.hides() && (found == Effect::Skip || hidden(element));
+        if hides && !empty {
+            if within_a_line(found) {
+                make_room(&mut self.text, &mut self.gap, element.name);
+            } else {
+                self.end()?;
+            }
+            self.elements.hide(element.name);
             return Ok(());
         }
-        self.end()?;
-        self.unshown = Some(Unshown::of(element.name));
-        Ok(())
+        if !empty {
+            self.elements.push(element.name);
+        }
+        if hides || self.elements.hides() { Ok(()) } else { self.shape(found, element) }
     }
 
     fn shape(&mut self, found: Effect, element: &Began<'_>) -> Result<(), ConvertFault> {
         match found {
-            Effect::Line => {
-                self.gap = false;
-                self.text.push('\n');
-            }
+            Effect::Line => turn(&mut self.text, &mut self.gap),
             Effect::Picture => self.say(element.attribute("alt").unwrap_or_default()),
             Effect::Table => {
                 self.end()?;
@@ -79,7 +79,12 @@ impl Webpage {
                 self.end()?;
                 self.tables.open_cell(element)?;
             }
-            Effect::Break | Effect::Paragraph | Effect::Heading(_) | Effect::Item | Effect::Code => {
+            Effect::Break | Effect::Paragraph => {
+                let begun = self.kind.filter(|_| self.text.trim().is_empty());
+                self.end()?;
+                self.kind = begun.or_else(|| kind_of(found));
+            }
+            Effect::Heading(_) | Effect::Item | Effect::Code => {
                 self.end()?;
                 self.kind = kind_of(found);
             }
@@ -89,14 +94,8 @@ impl Webpage {
     }
 
     pub(super) fn close(&mut self, name: &str) -> Result<(), ConvertFault> {
-        if let Some(unshown) = &mut self.unshown {
-            let end = unshown.closed(name);
-            if end != UnshownEnd::NotYet {
-                self.unshown = None;
-            }
-            if end != UnshownEnd::Before {
-                return Ok(());
-            }
+        if !self.elements.close(name) {
+            return Ok(());
         }
         match effect(name) {
             Effect::Table if self.tables.is_open() => self.unlay(),
@@ -107,7 +106,11 @@ impl Webpage {
             Effect::Break | Effect::Paragraph | Effect::Heading(_) | Effect::Item | Effect::Code | Effect::Row => {
                 self.end()
             }
-            Effect::Table | Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows => Ok(()),
+            Effect::Line => {
+                turn(&mut self.text, &mut self.gap);
+                Ok(())
+            }
+            Effect::Table | Effect::Skip | Effect::Picture | Effect::Flows => Ok(()),
         }
     }
 
@@ -171,6 +174,21 @@ const fn kind_of(found: Effect) -> Option<Kind> {
     }
 }
 
+const fn within_a_line(found: Effect) -> bool {
+    matches!(found, Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows)
+}
+
+fn make_room(text: &mut String, gap: &mut bool, name: &str) {
+    if BOXES.iter().any(|known| name.eq_ignore_ascii_case(known)) {
+        spell(text, gap, ' ');
+    }
+}
+
+fn turn(text: &mut String, gap: &mut bool) {
+    *gap = false;
+    text.push('\n');
+}
+
 fn spell(text: &mut String, gap: &mut bool, letter: char) {
     if letter.is_whitespace() || letter == '\u{a0}' {
         *gap = !text.is_empty() && !text.ends_with('\n');
@@ -186,6 +204,15 @@ fn hidden(element: &Began<'_>) -> bool {
     if ALWAYS_SHOWN.iter().any(|name| element.name.eq_ignore_ascii_case(name)) {
         return false;
     }
-    let styled = element.attribute("style").unwrap_or_default().to_ascii_lowercase().replace(' ', "");
-    element.attribute("hidden").is_some() || styled.contains("display:none") || styled.contains("visibility:hidden")
+    let style = element.attribute("style").unwrap_or_default();
+    let hides = |property: &str, values: &[&str]| {
+        let declared = style.split(';').filter_map(|declared| declared.split_once(':'));
+        let last = declared.rev().find(|(name, _)| name.trim().eq_ignore_ascii_case(property));
+        let value = last.map_or("", |(_, value)| value.split('!').next().unwrap_or_default().trim());
+        values.iter().any(|hiding| value.eq_ignore_ascii_case(hiding))
+    };
+    let shut = element.name.eq_ignore_ascii_case(DIALOG) && element.attribute("open").is_none();
+    shut || element.attribute("hidden").is_some()
+        || hides("display", &["none"])
+        || hides("visibility", &["hidden", "collapse"])
 }

@@ -1,3 +1,5 @@
+use std::io::{Cursor, Write as _};
+
 use crate::office::{Tested, paragraph, word};
 use crate::zipped::{archive, listing, raw, read, refusal, refused};
 
@@ -79,5 +81,21 @@ fn a_file_inside_whose_reason_is_long_is_refused_alone_with_the_start_of_the_rea
         refused("odd.docx", &format!("{kept}…")),
     ];
     assert_eq!(read(bytes)?, expected);
+    Ok(())
+}
+
+#[test]
+fn an_archive_whose_files_are_larger_than_512_mib_together_is_read_to_its_end() -> Tested<()> {
+    let one = archive(&[("scan.jpg", &vec![0; 60 << 20])])?;
+    let mut packed = zip::ZipArchive::new(Cursor::new(one))?;
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let scans: Vec<String> = (0..9).map(|number| format!("a{number}.jpg")).collect();
+    for name in &scans {
+        writer.raw_copy_file_rename(packed.by_index_raw(0)?, name.as_str())?;
+    }
+    writer.start_file("notes.txt", zip::write::SimpleFileOptions::default())?;
+    writer.write_all(b"Quay\n")?;
+    let readouts = read(writer.finish()?.into_inner())?;
+    assert_eq!((readouts.len(), readouts.last()), (11, Some(&raw("notes.txt", b"Quay\n"))));
     Ok(())
 }

@@ -37,6 +37,7 @@ pub(super) struct RowDraft {
 impl RowDraft {
     pub(super) fn add(&mut self, mut square: Square, items: Vec<Item>) {
         let mut texts = Vec::new();
+        self.turns = self.turns.max(items.iter().fold(0, |crossed, item| crossed.saturating_add(turns(item))));
         for item in items {
             self.absorb(item, &mut texts);
         }
@@ -62,7 +63,6 @@ impl RowDraft {
     fn absorb(&mut self, item: Item, texts: &mut Vec<String>) {
         match item {
             Item::Paragraph(paragraph) => {
-                self.turns = self.turns.saturating_add(thin(paragraph.parts.len()));
                 texts.extend(paragraph.parts.into_iter().chain(iter::once(paragraph.text)));
                 for attachment in paragraph.attachments {
                     self.attach(attachment, texts);
@@ -70,12 +70,18 @@ impl RowDraft {
             }
             Item::Table(table) => {
                 for row in table.rows {
-                    self.turns = self.turns.saturating_add(row.turns);
                     texts.extend(row.cells.into_iter().map(|cell| cell.text));
                     self.attachments.extend(row.attachments);
                 }
             }
         }
+    }
+}
+
+fn turns(item: &Item) -> u32 {
+    match item {
+        Item::Paragraph(paragraph) => thin(paragraph.parts.len()),
+        Item::Table(table) => table.rows.iter().fold(0, |crossed, row| crossed.saturating_add(row.turns)),
     }
 }
 

@@ -100,7 +100,8 @@ fn a_text_inside_tables_inside_tables_is_let_go_with_the_outermost_table() -> Te
 
 #[test]
 fn a_paragraph_and_its_notes_are_let_go_once_they_are_read() -> Tested<()> {
-    let notes = words(&["a", &words("b"), &words(""), &words(&words("c"))].concat());
+    let veiled = words("secret<text:hidden-paragraph text:is-hidden=\"true\"/>");
+    let notes = [veiled, words(&["a", &words("b"), &words(""), &words(&words("c"))].concat())].concat();
     assert_eq!(read_before_a_full_paragraph(&notes)?, ["a", "b", "c"]);
     Ok(())
 }

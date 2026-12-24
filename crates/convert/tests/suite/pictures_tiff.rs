@@ -15,6 +15,7 @@ use crate::picture_samples::{JPEG_TIFF, OLD_FAX_TIFF};
 
 const PLAIN: &[u32] = &[1];
 const REDUCED: &[u32] = &[1];
+const NO_WIDTH: &str = "cannot be decoded: format error: required tag `ImageWidth` not found";
 
 fn holds(what: &str) -> String {
     format!("holds {what}, which sift does not read: save it as PNG")
@@ -192,5 +193,56 @@ fn a_tiff_is_read_up_to_the_pages_a_file_may_have() -> Tested<()> {
     assert_eq!(told(file(20_001, 0)?).as_deref(), refusal);
     assert_eq!(seen("a.tif", file(1, 19_999)?)?, vec![without_text("", 1)]);
     assert_eq!(told(file(1, 20_000)?).as_deref(), refusal);
+    Ok(())
+}
+
+fn without_width() -> Tested<TiffPage> {
+    let TiffPage { mut tags, strip } = gray_page(1, 1, Vec::new())?;
+    tags.retain(|tag| tag.tag != 256);
+    Ok(TiffPage { tags, strip })
+}
+
+#[test]
+fn pages_behind_first_ones_that_cannot_be_described_are_read_and_drawn() -> Tested<()> {
+    let file =
+        tiff_of(&[without_width()?, without_width()?, gray_page(2, 1, Vec::new())?, gray_page(3, 1, Vec::new())?])?;
+    let read = seen("a.tif", file.clone())?;
+    let [only] = read.as_slice() else { return Err("one document".into()) };
+    let counted = |name: &str, value: &str| FieldValue { name: name.to_owned(), value: value.to_owned() };
+    let fields = [("pages", "4"), ("pages_without_text", "2"), ("pages_unread", "2"), ("unread_cause", NO_WIDTH)];
+    assert_eq!(only.fields, fields.map(|(name, value)| counted(name, value)));
+    assert_eq!(only.to_read, [3, 4].map(|number| PageToRead::whole(number, ReadingCause::Wordless)));
+    let drawn = answers("a.tif", file.clone(), &[1, 2, 3, 4], 100)?;
+    let [first, second, Message::Drawn { page: third, .. }, Message::Drawn { page: fourth, .. }] = drawn.as_slice()
+    else {
+        return Err("two refusals and two pages".into());
+    };
+    assert_eq!([first, second], [&undrawn(1, NO_WIDTH), &undrawn(2, NO_WIDTH)]);
+    assert_eq!([third.number, third.width, fourth.number, fourth.width], [3, 2, 4, 3]);
+    assert_eq!(answers("a.tif", file, &[1], 100)?, [undrawn(1, NO_WIDTH)]);
+    Ok(())
+}
+
+#[test]
+fn a_tiff_none_of_whose_pages_can_be_described_is_refused_with_the_first_cause() -> Tested<()> {
+    assert_eq!(told(tiff_of(&[without_width()?, without_width()?])?).as_deref(), Some(NO_WIDTH));
+    assert_eq!(told(tiff_of(&[without_width()?])?).as_deref(), Some(NO_WIDTH));
+    assert_eq!(told(b"II\x2a\0\0\0\0\0".to_vec()).as_deref(), Some("cannot be decoded: failed to fill whole buffer"));
+    Ok(())
+}
+
+#[test]
+fn a_page_whose_description_the_decoder_refuses_ends_nothing() -> Tested<()> {
+    let twice = || -> Tested<TiffPage> {
+        let TiffPage { mut tags, strip } = gray_page(1, 1, Vec::new())?;
+        tags.push(tag(256, PLAIN));
+        Ok(TiffPage { tags, strip })
+    };
+    let file = tiff_of(&[gray_page(2, 1, Vec::new())?, twice()?, gray_page(3, 1, Vec::new())?])?;
+    let drawn = answers("a.tif", file, &[1, 3], 100)?;
+    let [Message::Drawn { page: first, .. }, Message::Drawn { page: third, .. }] = drawn.as_slice() else {
+        return Err("two pages".into());
+    };
+    assert_eq!([first.width, third.width], [2, 3]);
     Ok(())
 }

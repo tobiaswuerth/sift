@@ -2,7 +2,9 @@ use sift_core::text::Kind;
 
 use crate::mail_build::{read_mail, under};
 use crate::office::{Tested, paragraph, placed, word};
-use crate::tarred_kit::{binary, file, gzip, header, long_name, member, pax, plain, read_as, record, resized, tar};
+use crate::tarred_kit::{
+    binary, file, gzip, header, long_name, member, pax, plain, read_as, record, refusal_of, resized, tar,
+};
 use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, refused, sourced};
 
 fn read_tar(members: &[Vec<u8>]) -> Tested<Vec<sift_proto::readout::Readout>> {
@@ -306,5 +308,25 @@ fn a_gzip_nested_in_folders_of_a_zip_names_its_file_below_itself() -> Tested<()>
         raw("a/b/notes.md.gz/notes.md", b"# N\n"),
     ];
     assert_eq!(read_as("pack.zip", bytes)?, expected);
+    Ok(())
+}
+
+#[test]
+fn what_follows_a_packed_file_and_is_none_is_passed_over() -> Tested<()> {
+    let padded = |bytes: &[u8], zeros: usize| [gzip(bytes), vec![0; zeros]].concat();
+    let plainly = vec![listing("", &["notes.md"]), raw("notes.md", b"# Notes\n")];
+    for zeros in [1, 511, 100_000] {
+        assert_eq!(read_as("notes.md.gz", padded(b"# Notes\n", zeros))?, plainly, "{zeros}");
+        let tarred = plain(&[("notes.md", b"# Notes\n")]);
+        assert_eq!(read_as("pack.tar.gz", padded(&tarred, zeros))?, plainly, "{zeros} behind a tar");
+    }
+    let two = [gzip(b"# No"), gzip(b"tes\n"), vec![0; 9]].concat();
+    assert_eq!(read_as("notes.md.gz", two)?, plainly);
+    for other in [b"\n".as_slice(), b"\0\0the rest of a file", b"-----BEGIN SIGNATURE-----"] {
+        assert_eq!(read_as("notes.md.gz", [gzip(b"# Notes\n"), other.to_vec()].concat())?, plainly, "{other:?}");
+    }
+    let more = gzip(b"more\n");
+    let torn = [gzip(b"# Notes\n").as_slice(), more.get(..6).unwrap_or_default()].concat();
+    assert_eq!(refusal_of("notes.md.gz", torn)?, "cannot be unpacked: unexpected end of file");
     Ok(())
 }

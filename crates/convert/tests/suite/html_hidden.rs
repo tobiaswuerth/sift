@@ -25,8 +25,8 @@ fn a_script_that_never_closes_leaves_out_the_rest() -> Tested<()> {
 }
 
 #[test]
-fn text_after_a_left_out_element_shows_again_as_its_own_block() -> Tested<()> {
-    assert_eq!(page("<p>a<script>x()</script>b</p>")?, [prose("a"), prose("b")]);
+fn text_after_a_left_out_element_goes_on_in_its_line() -> Tested<()> {
+    assert_eq!(page("<p>a<script>x()</script>b</p>")?, [prose("ab")]);
     Ok(())
 }
 
@@ -43,7 +43,7 @@ fn a_style_that_hides_leaves_the_element_out_whatever_its_case_and_spacing() -> 
         "<p style='Display : None'>a</p><p style=\"color: red; display:none\">b</p>",
         "<p>c <span style=\"visibility: hidden\">ghost</span> d</p><p style=\"color: red\">shown</p>",
     );
-    assert_eq!(page(html)?, [prose("c"), prose("d"), prose("shown")]);
+    assert_eq!(page(html)?, [prose("c d"), prose("shown")]);
     Ok(())
 }
 

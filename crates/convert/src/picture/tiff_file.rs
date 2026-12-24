@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::io::Cursor;
 use std::ops::ControlFlow;
 
 use sift_core::num::{at, far, wide};
@@ -18,7 +17,8 @@ use crate::picture::jpeg_frame::JpegFrame;
 use crate::picture::refusal::{no_page, undecoded, unsupported};
 use crate::picture::signs::signs;
 use crate::picture::size::{MOST_DECODED, PictureSize, check_memory, check_passes};
-use crate::picture::tiff_weight::weigh;
+use crate::picture::tiff_source::TiffSource;
+use crate::picture::tiff_weight::Directories;
 use crate::picture::turning::upright;
 
 const COPY_OR_MASK: u64 = 0b101;
@@ -50,7 +50,12 @@ const INKS: [KnownInk; 7] = [
     KnownInk { light: 6, ink: Ink::Video, without_alpha: Ink::Video },
 ];
 
-type TiffDecoder<'a> = Decoder<Cursor<&'a [u8]>>;
+type TiffDecoder<'a> = Decoder<TiffSource<'a>>;
+
+struct OpenedPage<'a> {
+    page: TiffPage,
+    decoder: TiffDecoder<'a>,
+}
 
 struct TiffPage {
     size: PictureSize,
@@ -59,20 +64,21 @@ struct TiffPage {
     jpeg: bool,
 }
 
-fn opened(bytes: &[u8]) -> Result<TiffDecoder<'_>, ConvertFault> {
-    weigh(bytes)?;
+fn opened_at(bytes: &[u8], head: Vec<u8>) -> Result<TiffDecoder<'_>, ConvertFault> {
     let mut limits = Limits::default();
     limits.decoding_buffer_size = far(MOST_DECODED);
-    Ok(Decoder::new(Cursor::new(bytes)).map_err(undecoded)?.with_limits(limits))
+    Ok(Decoder::new(TiffSource::headed(bytes, head)).map_err(undecoded)?.with_limits(limits))
 }
 
 pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
-    TiffPage::of(&mut opened(bytes)?).map(|page| page.size)
+    let directories = Directories::of(bytes);
+    let first = directories.weigh()?.into_iter().next().unwrap_or(0);
+    OpenedPage::of(opened_at(bytes, directories.head(first))?).map(|opened| opened.page.size)
 }
 
 pub(crate) fn pages(bytes: &[u8]) -> Result<Vec<Result<(), ConvertFault>>, ConvertFault> {
     let mut pages = Vec::new();
-    walk(bytes, |_, page, _| {
+    walk(bytes, |_, page| {
         pages.push(page.map(drop));
         ControlFlow::Continue(())
     })?;
@@ -82,9 +88,9 @@ pub(crate) fn pages(bytes: &[u8]) -> Result<Vec<Result<(), ConvertFault>>, Conve
 pub(crate) fn draw(bytes: &[u8], wanted: &PagesWanted, give: &mut GivePage<'_>) -> Result<(), ConvertFault> {
     let mut asked = wanted.pages.iter().copied().peekable();
     let mut told = ControlFlow::Continue(());
-    walk(bytes, |number, page, decoder| {
+    walk(bytes, |number, page| {
         if let Some(view) = asked.next_if_eq(&PageView::whole(number)) {
-            told = give(&view, page.and_then(|page| guarded(|| page.drawn(decoder, bytes, wanted.longest))));
+            told = give(&view, page.and_then(|mut page| guarded(|| page.drawn(bytes, wanted.longest))));
         }
         if asked.peek().is_none() { ControlFlow::Break(()) } else { told }
     })?;
@@ -98,25 +104,27 @@ pub(crate) fn draw(bytes: &[u8], wanted: &PagesWanted, give: &mut GivePage<'_>) 
 
 fn walk<'a>(
     bytes: &'a [u8],
-    mut visit: impl FnMut(u32, Result<TiffPage, ConvertFault>, &mut TiffDecoder<'a>) -> ControlFlow<()>,
+    mut visit: impl FnMut(u32, Result<OpenedPage<'a>, ConvertFault>) -> ControlFlow<()>,
 ) -> Result<(), ConvertFault> {
-    let mut decoder = opened(bytes)?;
+    let directories = Directories::of(bytes);
+    let mut starts = directories.weigh()?.into_iter();
+    let first = opened_at(bytes, directories.head(starts.next().unwrap_or(0)));
     let mut number = 1;
-    let mut stopped = visit(number, TiffPage::of(&mut decoder), &mut decoder);
-    while stopped.is_continue() && decoder.more_images() {
-        let page = match decoder.next_image().map_err(undecoded).and_then(|()| is_copy(&mut decoder)) {
-            Ok(true) => continue,
-            Ok(false) => TiffPage::of(&mut decoder),
-            Err(fault) => Err(fault),
-        };
-        number = number.saturating_add(1);
-        stopped = visit(number, page, &mut decoder);
+    let mut stopped = visit(number, first.and_then(OpenedPage::of));
+    while stopped.is_continue()
+        && let Some(start) = starts.next()
+    {
+        let mut opened = opened_at(bytes, directories.head(start));
+        if !opened.as_mut().is_ok_and(is_copy) {
+            number = number.saturating_add(1);
+            stopped = visit(number, opened.and_then(OpenedPage::of));
+        }
     }
     Ok(())
 }
 
-fn is_copy(decoder: &mut TiffDecoder<'_>) -> Result<bool, ConvertFault> {
-    Ok(told(decoder, Tag::NewSubfileType, 0)? & COPY_OR_MASK != 0)
+fn is_copy(decoder: &mut TiffDecoder<'_>) -> bool {
+    told(decoder, Tag::NewSubfileType, 0).is_ok_and(|kind| kind & COPY_OR_MASK != 0)
 }
 
 fn told(decoder: &mut TiffDecoder<'_>, tag: Tag, unsaid: u64) -> Result<u64, ConvertFault> {
@@ -125,6 +133,16 @@ fn told(decoder: &mut TiffDecoder<'_>, tag: Tag, unsaid: u64) -> Result<u64, Con
 
 fn listed(decoder: &mut TiffDecoder<'_>, tag: Tag) -> Result<Vec<u64>, ConvertFault> {
     Ok(decoder.find_tag_unsigned_vec(tag).map_err(undecoded)?.unwrap_or_default())
+}
+
+impl<'a> OpenedPage<'a> {
+    fn of(mut decoder: TiffDecoder<'a>) -> Result<Self, ConvertFault> {
+        Ok(Self { page: TiffPage::of(&mut decoder)?, decoder })
+    }
+
+    fn drawn(&mut self, bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
+        self.page.drawn(&mut self.decoder, bytes, longest)
+    }
 }
 
 impl TiffPage {

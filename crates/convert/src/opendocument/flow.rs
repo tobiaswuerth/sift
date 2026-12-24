@@ -79,8 +79,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             (_, true) => Kind::Item,
             (_, false) => Kind::Paragraph,
         };
-        let mut inline = Inline::default();
-        inline.read(events, self.styles, self.held)?;
+        let inline = Inline::paragraph(events, self.styles, self.held)?;
         self.held.release(inline.weight());
         (self.found)(OpenSaid::Words(kind), &inline.text)?;
         inline.asides.iter().try_for_each(|aside| (self.found)(aside.said, &aside.text))

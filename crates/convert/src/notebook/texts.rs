@@ -8,9 +8,9 @@ use serde::de::{Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
+use crate::blocks::fitting;
+
 pub(super) const MOST_SHOWN: usize = 256 << 10;
-pub(super) const PIECE_ROOM: usize = 512 << 10;
-const LINE_ENDS: [char; 2] = ['\r', '\n'];
 
 pub(super) struct NotebookObject<T> {
     pub(super) held: T,
@@ -130,19 +130,5 @@ pub(super) fn meant<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer
 }
 
 pub(super) fn said(kind: Kind, text: &str) -> Vec<Piece> {
-    let mut rest = text.trim_matches(LINE_ENDS).trim_end();
-    let mut parts = Vec::new();
-    while rest.len() > PIECE_ROOM {
-        let (part, after) = rest.split_at_checked(lined(rest, PIECE_ROOM).len()).unwrap_or((rest, ""));
-        parts.push(part.trim_end_matches(LINE_ENDS));
-        rest = after;
-    }
-    parts.push(rest);
-    let kept = parts.into_iter().filter(|part| !part.trim().is_empty());
-    kept.map(|part| Piece { kind, text: part.to_owned(), place: None, marked: false }).collect()
-}
-
-pub(super) fn lined(text: &str, room: usize) -> &str {
-    let head = text.get(..text.floor_char_boundary(room)).unwrap_or_default();
-    head.rfind('\n').and_then(|end| head.get(..=end)).unwrap_or(head)
+    fitting(text).map(|part| Piece { kind, text: part.to_owned(), place: None, marked: false }).collect()
 }

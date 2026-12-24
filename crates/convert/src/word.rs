@@ -2,7 +2,6 @@ mod styles;
 mod items;
 mod merges;
 mod story;
-mod symbols;
 mod body;
 mod notes;
 mod flow;

@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
 
 use crate::codepage::WESTERN;
+use crate::symbols::{PicturedFont, pictured};
 
 const MOST_RTF_FONTS: usize = 1 << 12;
+const MOST_FONT_NAME: usize = 64;
+const NAME_ENDS: char = ';';
 
 struct RtfCharset {
     number: i32,
@@ -33,6 +36,8 @@ const RTF_CHARSETS: &[RtfCharset] = &[
 
 pub(super) struct RtfFonts {
     pages: BTreeMap<i32, u32>,
+    signs: BTreeMap<i32, PicturedFont>,
+    named: String,
     usual: u32,
     chosen: Option<i32>,
     defined: Option<i32>,
@@ -40,7 +45,14 @@ pub(super) struct RtfFonts {
 
 impl Default for RtfFonts {
     fn default() -> Self {
-        Self { pages: BTreeMap::new(), usual: WESTERN, chosen: None, defined: None }
+        Self {
+            pages: BTreeMap::new(),
+            signs: BTreeMap::new(),
+            named: String::new(),
+            usual: WESTERN,
+            chosen: None,
+            defined: None,
+        }
     }
 }
 
@@ -53,8 +65,23 @@ impl RtfFonts {
         self.chosen = Some(font);
     }
 
-    pub(super) const fn define(&mut self, font: i32) {
+    pub(super) fn define(&mut self, font: i32) {
         self.defined = Some(font);
+        self.named.clear();
+        self.signs.remove(&font);
+    }
+
+    pub(super) fn name(&mut self, text: &str) {
+        let Some(font) = self.defined.filter(|_| self.named.len() < MOST_FONT_NAME) else { return };
+        self.named.push_str(text);
+        let named = self.named.split_once(NAME_ENDS).and_then(|(name, _)| pictured(name));
+        if let Some(pictured) = named.filter(|_| self.signs.len() < MOST_RTF_FONTS) {
+            self.signs.insert(font, pictured);
+        }
+    }
+
+    pub(super) fn pictured(&self, font: Option<i32>) -> Option<PicturedFont> {
+        self.signs.get(&font.or(self.chosen)?).copied()
     }
 
     pub(super) fn assign(&mut self, page: u32) {

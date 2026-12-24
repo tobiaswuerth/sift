@@ -1,5 +1,5 @@
 use crate::office::Tested;
-use crate::zipped::{archive, listing, raw, read, refusal};
+use crate::zipped::{archive, listing, raw, read, refusal, refused};
 use crate::zipped_hostile::replaced;
 
 #[test]
@@ -25,8 +25,10 @@ fn two_names_that_read_alike_in_different_encodings_are_refused_as_one_named_twi
 }
 
 #[test]
-fn a_name_in_code_page_437_that_leaves_its_folder_is_refused() -> Tested<()> {
+fn a_name_in_code_page_437_that_leaves_its_folder_is_refused_alone() -> Tested<()> {
     let bytes = replaced(archive(&[("../X.txt", b"Out\n")])?, b"X", &[0x81]);
-    assert_eq!(refusal(bytes)?, "the archive holds an entry outside its folder: `../\u{fffd}.txt`");
+    let name = "../\u{fc}.txt";
+    let reason = format!("the archive holds an entry outside its folder: `{name}`");
+    assert_eq!(read(bytes)?, vec![listing("", &[name]), refused(name, &reason)]);
     Ok(())
 }

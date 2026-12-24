@@ -3,8 +3,10 @@ use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, PdfLibrary, Process};
 use sift_core::num::far;
+use sift_core::place::Place;
+use sift_proto::block::Piece;
 use sift_proto::message::Sent;
-use sift_proto::readout::{Readout, sound};
+use sift_proto::readout::{Body, Readout, sound};
 use sift_testkit::converter::read_whole;
 use sift_testkit::seeded::Seeded;
 
@@ -130,9 +132,11 @@ fn more_than_twenty_thousand_pages_are_refused_and_exactly_that_many_are_read() 
 }
 
 #[test]
-fn a_file_with_more_text_on_a_page_than_the_converter_returns_is_refused_at_that_page() -> Tested<()> {
-    let said = refusal_via(&mut real_library(), crowded(200, &"A".repeat(100), 8, 512))?;
-    assert_eq!(said, "the converter produced blocks beyond the size limit: split the file");
+fn a_paragraph_of_a_page_that_is_longer_than_a_block_is_cut_into_blocks_of_that_page() -> Tested<()> {
+    let read = read_via(&mut real_library(), "a.pdf", Sent::Bytes(crowded(1, &"A".repeat(100), 8, 512)))?;
+    let Some(Body::Blocks(pieces)) = read.first().map(|one| &one.body) else { return Err("blocks".into()) };
+    let fits = |piece: &Piece| piece.text.len() <= 512 << 10 && piece.place == Some(Place::Page(1));
+    assert_eq!((pieces.len() > 1, pieces.iter().all(fits)), (true, true));
     Ok(())
 }
 

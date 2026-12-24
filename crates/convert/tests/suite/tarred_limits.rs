@@ -4,7 +4,6 @@ use crate::zipped::{listing, raw, refused};
 
 const MOST_INSIDE: usize = 64 << 20;
 const MOST_NAME: usize = 1 << 10;
-const MOST_UNPACKED: u64 = 512 << 20;
 const TOO_LARGE: &str = "is larger than 64 MiB: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
@@ -48,16 +47,16 @@ fn a_gzip_of_one_file_is_read_up_to_64_mib_and_refused_beyond() -> Tested<()> {
 }
 
 #[test]
-fn a_tar_gz_that_unpacks_to_more_than_512_mib_is_not_read_as_complete() -> Tested<()> {
-    let block = u64::try_from(crate::tarred_kit::BLOCK)?;
-    let size = usize::try_from(MOST_UNPACKED - block)?;
-    let bytes = Runs::new()
-        .held(&header(b"blob.bin", b'0', &octal(size), b""))
-        .zeros(MOST_UNPACKED - block)
-        .held(&file("beyond.txt", b"Beyond\n"))
-        .zeros(2 * block)
-        .unverified();
-    assert_eq!(refusal_of("pack.tar.gz", bytes)?, format!("{NO_ARCHIVE}: it unpacks to more than 512 MiB"));
+fn a_tar_gz_that_unpacks_to_more_than_512_mib_is_read_to_its_end() -> Tested<()> {
+    let mebibyte = 1 << 20;
+    let zeros = Runs::new().zeros(u64::try_from(mebibyte)?).verified(&vec![0; mebibyte]);
+    let bytes = [
+        gzip(&header(b"blob.bin", b'0', &octal(520 * mebibyte), b"")),
+        zeros.repeat(520),
+        gzip(&crate::tarred_kit::tar(&[file("beyond.txt", b"Beyond\n")])),
+    ];
+    let expected = vec![listing("", &["blob.bin", "beyond.txt"]), raw("beyond.txt", b"Beyond\n")];
+    assert_eq!(read_as("pack.tar.gz", bytes.concat())?, expected);
     Ok(())
 }
 

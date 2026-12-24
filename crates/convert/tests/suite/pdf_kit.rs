@@ -266,9 +266,15 @@ pub(crate) fn wanted(within: &str, pages: &[u32], longest: u16) -> PagesWanted {
     PagesWanted { within: within.to_owned(), pages: pages.iter().copied().map(PageView::whole).collect(), longest }
 }
 
+pub(crate) fn drawn_via(library: &mut PdfLibrary, call: &Message) -> Tested<Vec<Message>> {
+    let mut told = told_back(library, std::slice::from_ref(call))?;
+    told.retain(|answer| !matches!(answer, Message::Reading { id: 7, .. }));
+    Ok(told)
+}
+
 pub(crate) fn drawn_of(name: &str, sent: Sent, wanted: PagesWanted) -> Tested<Vec<Message>> {
     let call = Ticket { id: 7, urgent: false, budget_ms: 0 };
-    told_back(&mut real_library(), &[Message::Draw { call, name: name.to_owned(), sent, wanted }])
+    drawn_via(&mut real_library(), &Message::Draw { call, name: name.to_owned(), sent, wanted })
 }
 
 pub(crate) fn undrawn(number: u32, reason: &str) -> Message {

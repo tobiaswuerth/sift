@@ -52,3 +52,7 @@ impl MailNotes {
 pub(super) fn unread_note(what: &str, set: &UnreadSet) -> Piece {
     noted(&format!("The {what} of this message is written in {set}: open the message in a mail program to read it"))
 }
+
+pub(super) fn broken_note(fault: &ConvertFault) -> Piece {
+    noted(&format!("The text of this message cannot be read ({fault}): open the message in a mail program to read it"))
+}

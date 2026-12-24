@@ -26,6 +26,10 @@ const KNOWN: &[Shaped] = &[
     Shaped { name: "noscript", effect: Effect::Skip },
     Shaped { name: "svg", effect: Effect::Skip },
     Shaped { name: "select", effect: Effect::Skip },
+    Shaped { name: "datalist", effect: Effect::Skip },
+    Shaped { name: "iframe", effect: Effect::Skip },
+    Shaped { name: "noembed", effect: Effect::Skip },
+    Shaped { name: "noframes", effect: Effect::Skip },
     Shaped { name: "h1", effect: Effect::Heading(1) },
     Shaped { name: "h2", effect: Effect::Heading(2) },
     Shaped { name: "h3", effect: Effect::Heading(3) },
@@ -60,6 +64,15 @@ const KNOWN: &[Shaped] = &[
     Shaped { name: "form", effect: Effect::Break },
     Shaped { name: "fieldset", effect: Effect::Break },
     Shaped { name: "address", effect: Effect::Break },
+    Shaped { name: "center", effect: Effect::Break },
+    Shaped { name: "details", effect: Effect::Break },
+    Shaped { name: "summary", effect: Effect::Break },
+    Shaped { name: "dialog", effect: Effect::Break },
+    Shaped { name: "hgroup", effect: Effect::Break },
+    Shaped { name: "menu", effect: Effect::Break },
+    Shaped { name: "dir", effect: Effect::Break },
+    Shaped { name: "search", effect: Effect::Break },
+    Shaped { name: "legend", effect: Effect::Break },
     Shaped { name: "hr", effect: Effect::Break },
     Shaped { name: "body", effect: Effect::Break },
     Shaped { name: "caption", effect: Effect::Break },
@@ -76,8 +89,4 @@ pub(super) fn effect(name: &str) -> Effect {
 
 pub(super) fn is_void(name: &str) -> bool {
     VOID.iter().any(|void| name.eq_ignore_ascii_case(void))
-}
-
-pub(super) fn is_block(name: &str) -> bool {
-    !matches!(effect(name), Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows)
 }

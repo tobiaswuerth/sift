@@ -14,7 +14,7 @@ use crate::role::{Allotment, Converter, ConverterKind, PageDrawer, TurnEnd};
 use crate::unfolding::{CONVERT_ODD, Unfolding, finish};
 use sift_core::held::{locked, nap};
 use sift_core::text::told;
-use sift_core::time::Clock;
+use sift_core::time::{Clock, Deadline};
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
@@ -212,9 +212,12 @@ impl PageDrawer for Process {
         let (name, asked) = (name.to_owned(), wanted.clone());
         let CallBegun { mut session, id } =
             begin(self, |call| Message::Draw { call, name, sent: sent.clone(), wanted: asked })?;
+        let turn = self.terms.allotment.patience.saturating_mul(TURN_PATIENCES);
+        let ends = Deadline::within(self.terms.clock.as_ref(), turn);
         for view in &wanted.pages {
             let due = PageAsked { id, number: view.page, part: view.part };
-            let page = page(&mut session, self.terms.allotment.patience, due)?;
+            let reply = heard(&self.terms, &mut session, id, ends)?;
+            let page = page(&mut session, due, reply)?;
             if give(view, page).is_break() && wanted.pages.last() != Some(view) {
                 return Err(failed(&mut session, PAGES_UNWANTED.to_owned()));
             }
@@ -230,15 +233,26 @@ struct PageAsked {
     part: u32,
 }
 
+fn heard(terms: &WorkTerms, session: &mut Conversation, id: u64, ends: Deadline) -> Result<Intake, ConvertFault> {
+    let patience = terms.allotment.patience;
+    loop {
+        match session.answers.recv_timeout(patience) {
+            Ok(Intake::Message(Message::Reading { id: got, .. })) if got == id => {
+                if ends.passed(terms.clock.as_ref()) {
+                    return Err(late(session, patience.saturating_mul(TURN_PATIENCES)));
+                }
+            }
+            Ok(reply) => return Ok(reply),
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Err(late(session, patience)),
+        }
+    }
+}
+
 fn page(
     session: &mut Conversation,
-    patience: Duration,
     asked: PageAsked,
+    reply: Intake,
 ) -> Result<Result<DrawnPage, ConvertFault>, ConvertFault> {
-    let reply = match session.answers.recv_timeout(patience) {
-        Ok(reply) => reply,
-        Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Err(late(session, patience)),
-    };
     if let Some(fault) = declined(asked.id, &reply) {
         return Err(fault);
     }

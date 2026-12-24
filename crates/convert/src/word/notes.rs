@@ -37,7 +37,7 @@ fn read_notes(
     kind: NoteKind,
 ) -> Result<BTreeMap<String, Vec<Item>>, ConvertFault> {
     let mut notes = BTreeMap::new();
-    let Some(path) = around.relations.parts(kind.part()).next() else { return Ok(notes) };
+    let Some(path) = around.relations.first(kind.part())? else { return Ok(notes) };
     let own = package.relations(path)?;
     let rules = Rules { relations: &own, ..around };
     let Some(mut events) = package.find(path)? else { return Ok(notes) };

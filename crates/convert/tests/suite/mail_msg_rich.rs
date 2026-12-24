@@ -9,10 +9,10 @@ use crate::mail_msg::bare;
 use crate::mail_parts::item;
 use crate::msg_build::{
     ATTACHED_LONG, BODY_HTML, BODY_RICH, BODY_TEXT, EMBEDDED_HEADER, Msg, PACKED, STORED, Token, attachment_at,
-    closing, embedded_at, flagged, framed, packed, spoken, stored,
+    closing, embedded_at, flagged, framed, packed, spoken, stored, texts,
 };
 use crate::office::Tested;
-use crate::zipped::refused;
+use crate::zipped::{raw, refused};
 
 const MOST_RAW: u32 = 64 << 20;
 const ROOMY: u32 = 1 << 16;
@@ -202,6 +202,18 @@ fn bytes_after_the_stated_packed_size_are_not_read() -> Tested<()> {
 fn a_reference_to_a_place_never_written_gives_zero_bytes() -> Tested<()> {
     let tokens = [spoken(b"{\\rtf1 a"), vec![Token::Reference(0x7D02)], spoken(b"b}")].concat();
     assert_eq!(body_of(rich(&ended(&tokens, 14)?))?, said("ab"));
+    Ok(())
+}
+
+#[test]
+fn a_message_with_a_broken_rich_body_keeps_its_attachments_and_says_so() -> Tested<()> {
+    let msg = bare(&[]).attachment("", 0, &texts("tides.txt", b"High at six\n")).binary("", BODY_RICH, b"short");
+    let told = format!(
+        "The text of this message cannot be read ({UNPACKABLE}): open the message in a mail program to read it"
+    );
+    let expected =
+        vec![letter("", Vec::new(), vec![paragraph(&told), item("tides.txt")]), raw("tides.txt", b"High at six\n")];
+    assert_eq!(body_of(msg)?, expected);
     Ok(())
 }
 

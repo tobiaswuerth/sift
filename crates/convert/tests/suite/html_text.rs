@@ -19,7 +19,7 @@ pub(crate) fn prose(text: &str) -> Piece {
 #[test]
 fn a_name_ending_in_html_or_htm_is_read_as_a_web_page_in_any_case() {
     let kinds = ["page.html", "PAGE.HTM", "guide.Html", "old.htm"].map(sift_convert::kind);
-    let html = Some(ConverterKind { name: "html".to_owned(), version: 7, nests: false });
+    let html = Some(ConverterKind { name: "html".to_owned(), version: 8, nests: false });
     assert_eq!(kinds, [html.clone(), html.clone(), html.clone(), html]);
 }
 
@@ -163,5 +163,51 @@ fn utf8_with_a_mark_and_utf16_in_both_orders_are_read_by_their_mark() -> Tested<
 #[test]
 fn a_line_break_after_a_space_starts_its_line_without_one() -> Tested<()> {
     assert_eq!(page("<p>ferry <br> leaves<br/>  at nine</p>")?, [prose("ferry\nleaves\nat nine")]);
+    Ok(())
+}
+
+#[test]
+fn a_text_longer_than_a_block_is_cut_at_the_ends_of_its_lines() -> Tested<()> {
+    let line = format!("{}\n", "tide ".repeat(20));
+    let lines = 12_000_usize;
+    for (html, kind) in [
+        (format!("<pre>{}</pre>after", line.repeat(lines)), Kind::Code),
+        (format!("{}<p>after</p>", line.replace('\n', "<br>").repeat(lines)), Kind::Paragraph),
+    ] {
+        let read = page(&html)?;
+        let (last, cut) = read.split_last().ok_or("blocks")?;
+        assert_eq!((last, cut.len() > 1), (&prose("after"), true), "{kind:?}");
+        assert!(cut.iter().all(|piece| piece.kind == kind && piece.text.ends_with("tide")), "{kind:?}");
+        let told: usize = cut.iter().map(|piece| piece.text.lines().count()).sum();
+        assert_eq!(told, lines, "{kind:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_text_of_half_a_mebibyte_is_one_block_and_a_letter_more_makes_two_but_never_of_a_table() -> Tested<()> {
+    let half = 512_usize << 10;
+    let of = |length: usize| format!("{}\n{}", "a".repeat(9), "b".repeat(length - 10));
+    let lengths = |name: &str, text: &str| -> Tested<Vec<usize>> {
+        Ok(convert(name, text.as_bytes().to_vec())?.iter().map(|piece| piece.text.len()).collect())
+    };
+    for name in ["a.log", "a.html"] {
+        let shown = |length: usize| if name == "a.log" { of(length) } else { format!("<pre>{}</pre>", of(length)) };
+        assert_eq!(lengths(name, &shown(half))?, [half], "{name}");
+        assert_eq!(lengths(name, &shown(half + 1))?, [9, half - 9], "{name}");
+    }
+    let steps = page(&format!("<pre>{}</pre>", "    step\n".repeat(120_000)))?;
+    assert_eq!(
+        steps.iter().skip(1).map(|piece| piece.text.starts_with("    step\n")).collect::<Vec<_>>(),
+        [true, true]
+    );
+    let row = format!("<table><tr><td>a<td>b<tr><td>c<td>{}</table>", "tide ".repeat(120_000));
+    assert_eq!(
+        page(&row)?.iter().map(|piece| (piece.kind, piece.text.len() > half)).collect::<Vec<_>>(),
+        [(Kind::Table, true)]
+    );
+    let words = format!("<p>{}</p>", "tide ".repeat(200_000));
+    let read = page(&words)?;
+    assert!(read.iter().all(|piece| piece.text.split(' ').all(|word| word == "tide")), "a word is cut in two");
     Ok(())
 }

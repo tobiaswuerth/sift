@@ -10,8 +10,8 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
 use self::outputs::NotebookOutputs;
-use self::texts::{AttachedNames, NotebookObject, NotebookSource, PIECE_ROOM, meant, said};
-use crate::blocks::{MOST_PIECES, MOST_TEXT, TOO_MANY_PIECES, TOO_MUCH_TEXT};
+use self::texts::{AttachedNames, NotebookObject, NotebookSource, meant, said};
+use crate::blocks::{MOST_PIECES, MOST_TEXT, TOO_MANY_PIECES, TOO_MUCH_TEXT, fitted};
 use crate::fault::ConvertFault;
 use crate::layout::pieces;
 
@@ -22,6 +22,8 @@ const UNFORMATTED: &str = "raw";
 const TITLE: &str = "heading";
 const DEEPEST_TITLE: u8 = 6;
 const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
+const ODD_NUMBERS: [&[u8]; 3] = [b"NaN", b"Infinity", b"-Infinity"];
+const NO_VALUE: &[u8] = b"null";
 const ATTACHED: &str = "attached to this cell and not read";
 
 #[derive(Deserialize)]
@@ -126,12 +128,35 @@ struct Notebook {
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
     let unread = |error: serde_json::Error| ConvertFault::Refused(format!("{NO_NOTEBOOK}: {error}"));
     let written = bytes.strip_prefix(UTF8_MARK).unwrap_or(bytes);
-    let notebook = serde_json::from_slice::<NotebookObject<Notebook>>(written).map_err(unread)?.held;
+    let parsed = serde_json::from_slice::<NotebookObject<Notebook>>(written);
+    let notebook =
+        parsed.or_else(|_strict| serde_json::from_slice(&without_odd_numbers(written))).map_err(unread)?.held;
     let mut cells = notebook.cells.unwrap_or_default();
     let sheets = notebook.worksheets.unwrap_or_default().0;
     cells.over = cells.over.or(sheets.over);
     cells.take(sheets.pieces);
     cells.finished()
+}
+
+fn without_odd_numbers(written: &[u8]) -> Vec<u8> {
+    let mut kept = Vec::with_capacity(written.len());
+    let (mut rest, mut quoted) = (written, false);
+    while let [byte, after @ ..] = rest {
+        let odd = ODD_NUMBERS.iter().find(|odd| !quoted && rest.starts_with(odd));
+        if let Some(odd) = odd {
+            kept.extend(NO_VALUE);
+            rest = rest.get(odd.len()..).unwrap_or_default();
+            continue;
+        }
+        kept.push(*byte);
+        rest = after;
+        if let ([escaped, behind @ ..], true, b'\\') = (rest, quoted, byte) {
+            kept.push(*escaped);
+            rest = behind;
+        }
+        quoted = quoted != (*byte == b'"');
+    }
+    kept
 }
 
 fn read(cell: &NotebookCell) -> Vec<Piece> {
@@ -153,8 +178,4 @@ fn read(cell: &NotebookCell) -> Vec<Piece> {
 fn attached(cell: &NotebookCell) -> Vec<Piece> {
     let names = cell.attachments.as_ref().map_or_else(String::new, |attached| attached.0.join(", "));
     if names.is_empty() { Vec::new() } else { said(Kind::Paragraph, &format!("[{ATTACHED}: {names}]")) }
-}
-
-fn fitted(piece: Piece) -> Vec<Piece> {
-    if piece.text.len() > PIECE_ROOM { said(piece.kind, &piece.text) } else { vec![piece] }
 }

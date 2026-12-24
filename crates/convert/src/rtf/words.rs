@@ -10,6 +10,7 @@ pub(super) enum RtfDestination {
     Skipped,
     Fonts,
     Styles,
+    Instruction,
     Note,
     Markup,
     Picture,
@@ -19,6 +20,10 @@ pub(super) enum RtfDestination {
 }
 
 impl RtfDestination {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown | Self::Note)
+    }
+
     pub(super) const fn within(self, outer: Self) -> Option<Self> {
         match (self, outer) {
             (Self::PropertyName | Self::PropertyValue, Self::Property) | (Self::Property, Self::Picture) => Some(self),
@@ -94,7 +99,6 @@ const RTF_SKIPPED: &[&str] = &[
     "objname",
     "pntext",
     "listtext",
-    "fldinst",
     "tc",
     "xe",
     "rxe",
@@ -106,6 +110,7 @@ const RTF_SKIPPED: &[&str] = &[
 const RTF_KNOWN: &[RtfKnown] = &[
     RtfKnown { name: "fonttbl", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Fonts)) },
     RtfKnown { name: "stylesheet", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Styles)) },
+    RtfKnown { name: "fldinst", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Instruction)) },
     RtfKnown { name: "footnote", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Note)) },
     RtfKnown { name: "shptxt", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Note)) },
     RtfKnown { name: "htmltag", act: RtfAct::Change(RtfChange::Enter(RtfDestination::Markup)) },

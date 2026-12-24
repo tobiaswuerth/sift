@@ -162,3 +162,23 @@ fn a_closing_tag_may_hold_spaces_after_its_name() -> Tested<()> {
     assert_eq!(page("<p>one</p ><p>two</p\n>")?, [prose("one"), prose("two")]);
     Ok(())
 }
+
+#[test]
+fn an_attribute_without_a_value_does_not_end_the_search_for_a_later_one() -> Tested<()> {
+    let cases = [
+        ("<p>a</p><div data-x style=\"display:none\">secret</div>", vec![prose("a")]),
+        ("<p data-x hidden>secret</p>b", vec![prose("b")]),
+        ("<img ismap alt=\"Harbour map\">", vec![prose("Harbour map")]),
+        (
+            "<table><tr><td nowrap colspan=2>a<td>b<tr><td>c<td>d<td>e</table>",
+            vec![block(
+                Kind::Table,
+                "<table>\n<tr><td colspan=\"2\">a</td><td>b</td></tr>\n<tr><td>c</td><td>d</td><td>e</td></tr>\n</table>",
+            )],
+        ),
+    ];
+    for (html, expected) in cases {
+        assert_eq!(page(html)?, expected, "{html}");
+    }
+    Ok(())
+}
