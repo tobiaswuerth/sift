@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_encode::Encoder;
 use sift_sync::merge::{Fold, Limits, due, merges};
 use sift_testkit::encoder::{Fake, Manner};
@@ -8,7 +9,7 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
 use crate::rig::Rig;
-use crate::support::{put, rows, segments, sized, tag, vectors};
+use crate::support::{put, rows, segments, sized, tag, vectors, without_room};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -79,7 +80,9 @@ fn eight_encoded_segments_merge_and_keep_their_vectors_and_meaning_hits() -> Tes
     encode(&kit, &encoder, EVERY)?;
     put(&kit, 21, 3);
     kit.sync()?;
-    encode(&kit, &encoder, EVERY)?;
+    let crowded = without_room(&kit)?;
+    encode(&crowded, &encoder, EVERY)?;
+    let kit = kit.again(&Arc::new(crowded.files.faults.restarted()))?;
     assert_eq!((segments(&kit), vectors(&kit)), (8, 24));
     let before = meant(&kit, "boat", 100_000, Some(&encoder))?;
     assert_eq!(before.hits.len(), 24);
@@ -115,11 +118,8 @@ fn a_store_encoded_only_in_part_merges_in_the_next_sync_without_losing_a_vector(
     kit.sync()?;
     let failing: Arc<dyn Encoder> =
         Arc::new(Fake::with("model", Manner { failing_from: Some(1), ..Manner::default() }));
-    let meaning = encode(&kit, &failing, EVERY)?;
-    assert_eq!(
-        meaning.failed.map(|why| why.to_string()).as_deref(),
-        Some("the fake encoder was told to fail, at call 1")
-    );
+    let report = encode(&kit, &failing, EVERY)?;
+    assert_eq!(report.meaning.as_deref(), Some("the fake encoder was told to fail, at call 1"));
     let held = vectors(&kit);
     assert!(held > 0 && held < 400, "{held}");
     let before = segments(&kit);
@@ -190,14 +190,42 @@ fn a_document_without_passages_is_still_read_after_its_segment_is_merged() -> Te
     Ok(())
 }
 
+fn blank(number: usize) -> String {
+    format!("{}\n", " ".repeat(number.saturating_add(1)))
+}
+
 #[test]
 fn eight_segments_of_blank_documents_merge_and_keep_their_text() -> Tested {
     let rig = Rig::new()?;
-    for number in 0_usize..8 {
-        rig.craft(&[format!("{}\n", " ".repeat(number.saturating_add(1)))])?;
+    for number in 0..8 {
+        rig.tree.put(&format!("docs/b{number}.txt"), &blank(number));
+        rig.sync(1)?;
     }
-    assert_eq!(merges(&rig.collection)?, 1);
-    assert_eq!(rig.collection.snapshot().parts().len(), 1);
+    let snapshot = rig.collection.snapshot();
+    assert_eq!((snapshot.parts().len(), snapshot.manifest().documents), (1, 8));
+    for number in 0..8 {
+        let content = ContentHash::of(blank(number).as_bytes());
+        assert_eq!(snapshot.places(rig.collection.working(), &content)?.len(), 1, "document {number}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_merge_gives_back_the_texts_without_a_passage_that_no_document_holds_any_more() -> Tested {
+    let rig = Rig::new()?;
+    for number in 0..7 {
+        rig.tree.put(&format!("docs/b{number}.txt"), &blank(number));
+        rig.sync(1)?;
+    }
+    for number in 0..6 {
+        rig.tree.remove(&format!("docs/b{number}.txt"));
+    }
+    rig.tree.put("docs/b7.txt", &blank(7));
+    let report = rig.sync(1)?;
+    assert_eq!((report.added, report.removed), (1, 6));
+    let snapshot = rig.collection.snapshot();
+    let held: Vec<u32> = snapshot.parts().iter().map(|part| part.opened.texts.hashes().count()).collect();
+    assert_eq!(held, [2]);
     Ok(())
 }
 

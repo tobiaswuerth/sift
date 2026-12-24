@@ -9,6 +9,7 @@ use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Chain;
 
 use crate::pass::{Encoded, Pass, feeding};
+use crate::plan::WORD_COUNT;
 use crate::work::{Chunk, Work};
 
 const UNIT_ROWS: u32 = 256;
@@ -19,13 +20,6 @@ pub(crate) struct Due<'a> {
     pub(crate) encoder: &'a Arc<dyn Encoder>,
     pub(crate) taken: &'a dyn Fn(u64) -> bool,
     pub(crate) reach: u64,
-}
-
-pub(crate) fn feed(pass: &Pass, chain: &Arc<Chain<Work>>, snapshot: &Snapshot, encoder: &Arc<dyn Encoder>) {
-    let mut parts: Vec<&Part> = snapshot.parts().iter().filter(|part| owed(pass, part) > 0).collect();
-    parts.sort_by_key(|part| part.opened.rows.count());
-    prepare(&pass.done, &parts);
-    feeds(&Feeding { chain, place: pass.first, encoder }, parts);
 }
 
 pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
@@ -45,7 +39,7 @@ pub(crate) fn feed_due(pass: &Pass, chain: &Arc<Chain<Work>>, due: &Due<'_>) {
         chosen.push(part);
     }
     prepare(&pass.done, &chosen);
-    feeds(&Feeding { chain, place: pass.first, encoder: due.encoder }, chosen);
+    feeds(chain, due.encoder, chosen);
 }
 
 pub(crate) fn owing(pass: &Pass, snapshot: &Snapshot) -> bool {
@@ -65,21 +59,15 @@ fn prepare(done: &Mutex<Encoded>, parts: &[&Part]) {
     }
 }
 
-struct Feeding<'a> {
-    chain: &'a Arc<Chain<Work>>,
-    place: usize,
-    encoder: &'a Arc<dyn Encoder>,
-}
-
-fn feeds(feeding: &Feeding<'_>, parts: Vec<&Part>) {
+fn feeds(chain: &Arc<Chain<Work>>, lent: &Arc<dyn Encoder>, parts: Vec<&Part>) {
     for part in parts {
         let rows = part.opened.rows.count();
         for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
             let segment = Arc::clone(&part.opened);
             let count = UNIT_ROWS.min(rows.saturating_sub(first));
-            let encoder = Arc::clone(feeding.encoder);
+            let encoder = Arc::clone(lent);
             let chunk = Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new(), encoder };
-            feeding.chain.feed(feeding.place, Work::Chunk(chunk), 1);
+            chain.feed(WORD_COUNT, Work::Chunk(chunk), 1);
         }
     }
 }

@@ -20,13 +20,13 @@ use crate::support::{plan, tag};
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const LIMIT: Duration = Duration::from_secs(4);
-const ROUNDS: usize = 10;
+pub(crate) const ROUNDS: usize = 10;
 const TOUCHES: usize = 2;
 const BACK: &str = "docs/late.jsonl";
 const BACK_AGAIN: &str = "docs/late.jsonl#1";
 const BURIED: &str = "basalt one";
 
-fn text(number: usize) -> String {
+pub(crate) fn text(number: usize) -> String {
     format!("ferry {} cargo", tag(number))
 }
 
@@ -48,18 +48,18 @@ fn eighth_segment(rig: &Rig) -> Result<u64, Failure> {
     rig.craft(&(70..78).map(text).collect::<Vec<String>>())
 }
 
-fn listed(collection: &Collection, path: &str) -> bool {
+pub(crate) fn listed(collection: &Collection, path: &str) -> bool {
     let snapshot = collection.snapshot();
     matches!(snapshot.catalog().get(collection.working(), path), Ok(Some(_)))
 }
 
-fn await_in_time(holds: impl Fn() -> bool) {
+pub(crate) fn await_in_time(holds: impl Fn() -> bool) {
     let clock = SystemClock::default();
     let deadline = Deadline::within(&clock, LIMIT);
     until(|| holds() || deadline.passed(&clock));
 }
 
-fn live_rows(collection: &Collection) -> Vec<u32> {
+pub(crate) fn live_rows(collection: &Collection) -> Vec<u32> {
     let snapshot = collection.snapshot();
     snapshot.parts().iter().map(|part| part.opened.rows.count().saturating_sub(part.dead.count())).collect()
 }

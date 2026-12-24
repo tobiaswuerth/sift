@@ -8,6 +8,7 @@ use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::{Model, ModelWork, Timing};
+use sift_sync::promise::{Lent, Promised};
 
 use crate::latch::Latch;
 use crate::tiny;
@@ -251,4 +252,19 @@ impl Encoder for Fake {
         let state = Arc::clone(&self.state);
         Ok(Submitted::new(move || state.answered(&rows, urgency)))
     }
+}
+
+struct AtHand {
+    encoder: Arc<dyn Encoder>,
+}
+
+impl Promised for AtHand {
+    fn lent(&self, _patience: Duration) -> Lent {
+        Lent::Ready(Arc::clone(&self.encoder))
+    }
+}
+
+#[must_use]
+pub fn at_hand(encoder: Arc<dyn Encoder>) -> Arc<dyn Promised> {
+    Arc::new(AtHand { encoder })
 }

@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -210,6 +212,11 @@ pub fn dead_name(id: u64, version: u64) -> String {
 #[must_use]
 pub fn vector_name(id: u64, part: u64) -> String {
     format!("seg/{id}.vec-{part}")
+}
+
+#[must_use]
+pub fn holds_vectors_of(id: u64, path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(&format!("{id}.vec-")))
 }
 
 #[must_use]

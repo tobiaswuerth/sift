@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, lex_name};
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
@@ -23,7 +23,7 @@ impl Source for Unlistable {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         self.tree.read(path, from, most)
     }
 }

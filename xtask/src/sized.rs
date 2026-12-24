@@ -46,13 +46,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "parts",
-        hash: "c0a88317cf3c0cc8215f1bfcc0df9c65",
+        hash: "1892fccb6108f10798588e9eb0d99960",
         reason: "one part per segment in the manifest, opened once and never grown while the snapshot is held: input size",
     },
     Allowed {
         place: "crates/index/src/snapshot.rs Snapshot",
         kind: "damaged",
-        hash: "c0a88317cf3c0cc8215f1bfcc0df9c65",
+        hash: "1892fccb6108f10798588e9eb0d99960",
         reason: "one entry per damaged file left out of the manifest, bounded by the manifest's files: input size",
     },
     Allowed {
@@ -190,25 +190,31 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/resting.rs Resting",
         kind: "rows",
-        hash: "e6302560bc56887acafa833ecfa832e1",
+        hash: "e0c45bc3d86358e149a23e238c32cc6e",
         reason: "one bit for each row of the segments that hold a text a claim of one sync rests on: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/resting.rs Resting",
+        kind: "bare",
+        hash: "e0c45bc3d86358e149a23e238c32cc6e",
+        reason: "one hash for each text without a passage that a claim of one sync rests on, kept until that sync ends and bounded by the files of that sync that repeat a text without a passage: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
 ];

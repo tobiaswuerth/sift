@@ -3,6 +3,7 @@ use std::path::Path;
 
 use sift_index::collection::{MOST_LOSSES, retried};
 
+use sift_core::num::thin;
 use sift_core::rows::RowSet;
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
@@ -64,6 +65,35 @@ fn a_forsaken_vector_file_leaves_its_segment_and_a_forsaken_catalog_layer_an_emp
         (0, 0, true)
     );
     assert_eq!((emptied.catalog().layers().len(), emptied.parts().len(), collection.turn().losses()), (0, 1, 2));
+    Ok(())
+}
+
+#[test]
+fn a_publish_names_a_lost_vector_file_until_every_row_of_its_segment_has_a_vector_again() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let bare = segment(&collection, &["alpha", "beta"])?;
+    let other = segment(&collection, &["gamma"])?;
+    let vectors = |id: u64, first: u32, count: usize| -> Result<Attached, Failure> {
+        let packed = vectored(first, 8, &vec![vec![1.0; 8]; count]);
+        let imprint = collection.files().place(&vector_name(bare.id, id), &packed)?;
+        Ok(Attached { id, first, rows: thin(count), imprint })
+    };
+    let holding = |parts: Vec<Attached>| Manifest {
+        segments: vec![Segment { parts, ..bare.clone() }, other.clone()],
+        ..Manifest::default()
+    };
+    collection.turn().publish(holding(vec![vectors(6, 0, 2)?]))?;
+    let lost = Path::new(FOLDER).join(vector_name(bare.id, 6));
+    rig.files.faults.damage(&lost, 30);
+    assert!(collection.turn().forsake(&Failure::Damaged(lost.clone()), rig.io().deadline));
+    let without = collection.turn().publish(holding(Vec::new()))?;
+    assert_eq!((without.damaged(), without.manifest().lacking), ([Failure::Damaged(lost.clone())].as_slice(), false));
+    let half = vectors(7, 0, 1)?;
+    let halfway = collection.turn().publish(holding(vec![half]))?;
+    assert_eq!(halfway.damaged(), [Failure::Damaged(lost)]);
+    let whole = collection.turn().publish(holding(vec![half, vectors(8, 1, 1)?]))?;
+    assert_eq!(whole.damaged(), []);
     Ok(())
 }
 

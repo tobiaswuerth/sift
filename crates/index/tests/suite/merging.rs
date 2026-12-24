@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -55,7 +56,7 @@ fn merged_segments_hold_the_rows_and_contents_of_their_parts() -> Tested {
     let snapshot = kit.collection.snapshot();
     let parts: Vec<&Part> = snapshot.parts().iter().collect();
     let into = target(&kit);
-    let done = merged(&kit.collection, &parts, into)?;
+    let done = merged(&kit.collection, &parts, into, &BTreeSet::new())?;
     assert_eq!(done.segment.rows, live(&parts));
     let contents: u32 = parts.iter().map(|part| part.opened.texts.hashes().count()).sum();
     assert_eq!((done.contents, done.segment.parts.len(), done.kept.len()), (contents, 0, parts.len()));
@@ -93,7 +94,7 @@ fn dead_rows_and_contents_left_without_live_rows_are_dropped_from_a_merge() -> T
     }
     let thinned = Part { dead: Arc::new(dead), ..first.clone() };
     let rest: Vec<&Part> = snapshot.parts().iter().skip(1).collect();
-    let done = merged(&kit.collection, &[&[&thinned], rest.as_slice()].concat(), target(&kit))?;
+    let done = merged(&kit.collection, &[&[&thinned], rest.as_slice()].concat(), target(&kit), &BTreeSet::new())?;
     assert_eq!(done.segment.rows, live(&rest));
     let contents: u32 = rest.iter().map(|part| part.opened.texts.hashes().count()).sum();
     assert_eq!(done.contents, contents);
@@ -107,7 +108,7 @@ fn vectors_are_carried_into_the_merge_when_every_part_is_covered() -> Tested {
     let parts = attached(&kit)?;
     let borrowed: Vec<&Part> = parts.iter().collect();
     let into = target(&kit);
-    let done = merged(&kit.collection, &borrowed, into)?;
+    let done = merged(&kit.collection, &borrowed, into, &BTreeSet::new())?;
     let rig = Rig::over(Arc::clone(&kit.files));
     let path = Path::new(FOLDER).join(vector_name(into.segment, into.vectors));
     let carried = Attached { id: into.vectors, first: 0, rows: done.segment.rows, imprint: imprint(rig.io(), &path)? };
@@ -124,7 +125,7 @@ fn a_part_whose_vectors_do_not_cover_it_is_merged_without_vectors_and_never_join
     let first = parts.first().ok_or("part")?;
     let bare = first.holding(Vec::new());
     let rest: Vec<&Part> = parts.iter().skip(1).collect();
-    let done = merged(&kit.collection, &[&[&bare], rest.as_slice()].concat(), target(&kit))?;
+    let done = merged(&kit.collection, &[&[&bare], rest.as_slice()].concat(), target(&kit), &BTreeSet::new())?;
     assert_eq!(done.segment.parts.len(), 0);
     let rows = first.opened.rows.count();
     let name = vector_name(first.opened.id, kit.collection.fresh());
@@ -153,7 +154,7 @@ fn a_merge_keeps_the_conversions_its_parts_were_made_with() -> Tested {
     let parts: Vec<Part> =
         snapshot.parts().iter().map(|part| Part { converts: made_with.clone(), ..part.clone() }).collect();
     let borrowed: Vec<&Part> = parts.iter().collect();
-    let done = merged(&kit.collection, &borrowed, target(&kit))?;
+    let done = merged(&kit.collection, &borrowed, target(&kit), &BTreeSet::new())?;
     assert_eq!(done.segment.converts, made_with);
     Ok(())
 }

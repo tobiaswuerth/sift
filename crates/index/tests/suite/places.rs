@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -165,7 +166,7 @@ fn a_merge_keeps_the_marks_of_the_rows_it_moves() -> Tested {
     let published = collection.turn().publish(Manifest { segments: vec![one, two], ..Manifest::default() })?;
     let parts: Vec<&sift_index::snapshot::Part> = published.parts().iter().collect();
     let into = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    let done = merged(&collection, &parts, into)?;
+    let done = merged(&collection, &parts, into, &BTreeSet::new())?;
     let reopened = Rig::over(Arc::<sift_testkit::memory::Memory>::clone(&rig.files));
     let path = Path::new(FOLDER).join(lex_name(done.segment.id)).to_string_lossy().into_owned();
     let (table, _) = reopened.opened(&path)?;
@@ -187,7 +188,7 @@ fn a_merge_keeps_the_places_of_the_rows_it_moves() -> Tested {
     let published = collection.turn().publish(Manifest { segments: vec![one, two], ..Manifest::default() })?;
     let parts: Vec<&sift_index::snapshot::Part> = published.parts().iter().collect();
     let into = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    let done = merged(&collection, &parts, into)?;
+    let done = merged(&collection, &parts, into, &BTreeSet::new())?;
     let reopened = Rig::over(Arc::<sift_testkit::memory::Memory>::clone(&rig.files));
     let path = Path::new(FOLDER).join(lex_name(done.segment.id)).to_string_lossy().into_owned();
     let (table, _) = reopened.opened(&path)?;

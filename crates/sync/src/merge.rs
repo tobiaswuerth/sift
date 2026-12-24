@@ -5,7 +5,7 @@ use sift_core::held::locked;
 use sift_core::rows::RowSet;
 use sift_index::clustered::clusterable;
 use sift_index::collection::Collection;
-use sift_index::merge::{Merged, Target, join, merged};
+use sift_index::merge::{Kept, Merged, Target, join, merged, wanted};
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, Vectors};
@@ -227,7 +227,8 @@ pub(crate) fn fate(
                 return Ok(Fate::Refused);
             }
             let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
-            let merged = merged(collection, &parts, target)?;
+            let rested = locked(resting).bare().clone();
+            let merged = merged(collection, &parts, target, &rested)?;
             let replacing = Replacing { parts: &parts, merged: &merged };
             (replacing.names(), replacing.published(collection, held, resting)?)
         }
@@ -240,7 +241,9 @@ pub(crate) fn fate(
             (vec![name], attached(collection, *segment, files, joined)?)
         }
     };
-    if fate != Fate::Published {
+    if fate == Fate::Published {
+        collection.files().sweep()?;
+    } else {
         collection.files().discard(&names)?;
     }
     drop(writing);
@@ -268,7 +271,7 @@ impl Replacing<'_> {
         let turn = collection.turn();
         let now = turn.snapshot();
         let mut resting = locked(resting);
-        if self.parts.iter().any(|part| resting.on_dead(part)) {
+        if self.parts.iter().any(|part| resting.on_dead(part)) || self.missed(collection, &resting)? {
             return Ok(Fate::Postponed);
         }
         let Some(died) = self.died(&now, held) else { return Ok(Fate::Refused) };
@@ -292,6 +295,16 @@ impl Replacing<'_> {
             collection.files().discard(&self.names())?;
         }
         Ok(Fate::Published)
+    }
+
+    fn missed(&self, collection: &Collection, resting: &Resting) -> Result<bool, Failure> {
+        let now = collection.snapshot();
+        for content in self.merged.kept.iter().flat_map(Kept::bare) {
+            if wanted(collection.working(), content, now.catalog(), resting.bare())? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn died(&self, now: &Snapshot, held: &dyn Fn(u64) -> bool) -> Option<RowSet> {

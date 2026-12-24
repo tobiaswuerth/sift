@@ -311,7 +311,7 @@ fn decoded_places(reader: &mut Reader<'_>, block: &ColumnBlock) -> Result<Vec<u3
     if next == end { Ok(places) } else { Err(Damaged) }
 }
 
-fn class_of(value: &str) -> ColumnClass {
+pub(crate) fn class_of(value: &str) -> ColumnClass {
     match value_kind(value) {
         ValueKind::Decimal => ColumnClass::Decimal,
         ValueKind::Float => ColumnClass::Float,

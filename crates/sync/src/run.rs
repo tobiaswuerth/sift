@@ -15,12 +15,13 @@ use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
 use crate::addresses::{Addresses, Owner};
+use crate::changes::Changes;
 use crate::claims::Claims;
 use crate::gaps::Gaps;
 use crate::marks::Marks;
 use crate::merge::Fold;
-use crate::pass::{Footing, Pass};
-use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD, WORD_COUNT};
+use crate::pass::Pass;
+use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD};
 use crate::promise::Promised;
 use crate::report::{Dropped, LongFile, MOST_NAMED, Shortfall, Skipped};
 use crate::resting::Resting;
@@ -47,7 +48,6 @@ pub(crate) struct Pending {
 pub(crate) struct Tallies {
     pub(crate) unchanged: AtomicU64,
     pub(crate) skipped: AtomicU64,
-    pub(crate) passages: AtomicU64,
 }
 
 #[derive(Clone, Default)]
@@ -91,6 +91,8 @@ pub(crate) struct Run {
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
     pub(crate) counts: Tallies,
+    pub(crate) earlier: Changes,
+    pub(crate) changes: Mutex<Changes>,
     pub(crate) folding: Mutex<Vec<Fold>>,
     pub(crate) fixed: Mutex<HashSet<u64>>,
     pub(crate) resting: Mutex<Resting>,
@@ -110,15 +112,21 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan, threads: usize) -> Self {
+    pub(crate) fn new(
+        source: Arc<dyn Source>,
+        collection: Arc<Collection>,
+        plan: Plan,
+        threads: usize,
+        earlier: Changes,
+    ) -> Self {
         let writing = collection.files().writing();
         let turn = collection.turn();
         let (before, losses) = (turn.snapshot(), turn.losses());
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
-        let footing = Footing { first: WORD_COUNT, dimensions: plan.dimensions };
-        let admitted = |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, footing));
+        let admitted =
+            |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, plan.dimensions));
         let encoding = plan.encoder.as_ref().map(admitted);
         Self {
             source,
@@ -134,6 +142,8 @@ impl Run {
             pending: Mutex::default(),
             done: Mutex::default(),
             counts: Tallies::default(),
+            earlier,
+            changes: Mutex::default(),
             folding: Mutex::default(),
             fixed: Mutex::default(),
             resting: Mutex::default(),
@@ -182,8 +192,9 @@ impl Run {
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
-            if let Some(row) = part.opened.rows.rows_of(io, number)?.next() {
-                resting.rest(part, row);
+            match part.opened.rows.rows_of(io, number)?.next() {
+                Some(row) => resting.rest(part, row),
+                None => resting.rest_on(*content),
             }
             Ok(true)
         });

@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use sift_core::num::{far, wide};
+use sift_store::catalog::Stamp;
 use sift_store::failure::Failure;
 use sift_sync::records::record;
-use sift_sync::source::{Listed, Listing, Source};
+use sift_sync::source::{Extract, Listed, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;
@@ -51,9 +52,10 @@ impl Source for Bytes {
         Ok(Listing { files, ..Listing::default() })
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let bytes = self.files.get(path).ok_or_else(|| Failure::Missing(path.into()))?;
-        Ok(bytes.iter().skip(far(from)).take(far(most)).copied().collect())
+        let stamp = Stamp { size: wide(bytes.len()), changed: 1 };
+        Ok(Extract { bytes: bytes.iter().skip(far(from)).take(far(most)).copied().collect(), stamp })
     }
 }
 

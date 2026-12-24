@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::num::wide;
 use sift_store::failure::Failure;
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::{Extract, Listing, Source};
 use sift_testkit::kit::{Kit, synced_in_order};
 use sift_testkit::latch::Latch;
 use sift_testkit::tree::Tree;
@@ -21,7 +21,7 @@ impl Source for FirstReadLast {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         if path == "0.md" {
             self.another.closed_after(PATIENCE);
         }

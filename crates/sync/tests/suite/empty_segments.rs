@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::sync;
 use sift_testkit::clock::until;
 use sift_testkit::kit::Kit;
@@ -28,7 +28,7 @@ impl Source for Gated {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         let deadline = Deadline::within(self.clock.as_ref(), LIMIT);
         until(|| path != self.held || self.open.load(Ordering::SeqCst) || deadline.passed(self.clock.as_ref()));
         self.tree.read(path, from, most)

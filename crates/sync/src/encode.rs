@@ -17,6 +17,7 @@ use sift_store::files::Io;
 use crate::control::{accompanied, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
 use crate::pass::{Pass, Stopped, Stored, count_restart, finished, heed_recall};
+use crate::plan::WORD_COUNT;
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
 
@@ -26,7 +27,7 @@ const LEAST_BUDGET: u64 = 1 << 11;
 const MOST_BUDGET: u64 = 1 << 18;
 pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
 const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
-const ENCODE: usize = MEANING_STAGES.len().saturating_sub(1);
+const ENCODE: usize = WORD_COUNT.saturating_add(MEANING_STAGES.len()).saturating_sub(1);
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
@@ -211,11 +212,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     if let Err(payload) = std::panic::catch_unwind(wrapped) {
         run.fail(Stopped::Broken(sift_sched::pool::Lost::Broke(unwound(&payload)).to_string()));
     }
-    if run.whole {
-        chain.halt();
-    } else {
-        drain(run, chain);
-    }
+    drain(run, chain);
 }
 
 fn awaited(run: &Pass) -> Option<Arc<dyn Encoder>> {
@@ -234,7 +231,7 @@ fn unwound(payload: &Box<dyn std::any::Any + Send>) -> String {
 
 fn drain(run: &Pass, chain: &Arc<Chain<Work>>) {
     while !finished(run) {
-        let Some(lease) = chain.lease(run.first.saturating_add(ENCODE), LEASE_PATIENCE, &|_, _| true) else {
+        let Some(lease) = chain.lease(ENCODE, LEASE_PATIENCE, &|_, _| true) else {
             continue;
         };
         lease.finish(Vec::new());
@@ -291,7 +288,7 @@ impl Flights<'_> {
             let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
             if timing.shapes.is_empty() { budget.admits(rows, longest) } else { within_cap(timing, rows, longest) }
         };
-        let lease = self.chain.lease(self.run.first.saturating_add(ENCODE), LEASE_PATIENCE, &fits)?;
+        let lease = self.chain.lease(ENCODE, LEASE_PATIENCE, &fits)?;
         Some(Batch { lease, tries: 0, doubted: Vec::new() })
     }
 

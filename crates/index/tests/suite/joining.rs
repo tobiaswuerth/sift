@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ struct Joined {
 
 fn joined(kit: &Kit, parts: &[&Part]) -> Result<Joined, Box<dyn std::error::Error>> {
     let into = target(kit);
-    let done = merged(&kit.collection, parts, into)?;
+    let done = merged(&kit.collection, parts, into, &BTreeSet::new())?;
     let rig = Rig::over(Arc::clone(&kit.files));
     let texts = Texts::open(rig.io(), &Path::new(FOLDER).join(text_name(into.segment)))?;
     let (rows, _) = rig.opened(&Path::new(FOLDER).join(lex_name(into.segment)).to_string_lossy())?;
@@ -99,7 +100,7 @@ fn parts_without_a_live_row_are_merged_without_vectors() -> Tested {
         })
         .collect();
     let borrowed: Vec<&Part> = dead.iter().collect();
-    let done = merged(&kit.collection, &borrowed, target(&kit))?;
+    let done = merged(&kit.collection, &borrowed, target(&kit), &BTreeSet::new())?;
     assert_eq!((done.segment.rows, done.segment.parts.len()), (0, 0));
     Ok(())
 }

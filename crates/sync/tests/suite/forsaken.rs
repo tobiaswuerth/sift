@@ -6,10 +6,10 @@ use sift_encode::Encoder;
 use sift_index::scan::covered;
 use sift_store::failure::Failure;
 use sift_store::manifest::vector_name;
-use sift_sync::meaning::encoded;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
+use sift_testkit::meaning::encode;
 use sift_testkit::tree::Tree;
 
 use crate::numberless::{blank_rows, put_void};
@@ -103,15 +103,15 @@ fn a_sync_whose_folder_cannot_be_listed_leaves_no_passage_out() -> Tested {
 }
 
 #[test]
-fn a_store_encoded_without_a_sync_leaves_the_passage_out_and_keeps_the_others() -> Tested {
+fn a_sync_that_only_encodes_leaves_the_passage_out_and_keeps_the_others() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, 3);
     put_void(&kit, 1);
     kit.sync()?;
     let encoder: Arc<dyn Encoder> =
         Arc::new(Fake::with("m", Manner { numberless: Some("void".to_owned()), ..Manner::default() }));
-    let meaning = encoded(&kit.pool, &kit.collection, &encoder, EVERY, &|_| {})?;
-    assert_eq!((meaning.failed, meaning.encoded), (None, 4));
+    let report = encode(&kit, &encoder, EVERY)?;
+    assert_eq!((report.meaning, report.encoded), (None, 4));
     assert_eq!((vectors(&kit), blank_rows(&kit)?, leaked(&kit)?), (4, 1, Vec::new()));
     Ok(())
 }

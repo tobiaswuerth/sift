@@ -209,8 +209,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "4a34306fafc0859fbcd696d3659e964a",
-        reason: "one entry per encoded passage of the current meaning call, bounded by the snapshot's unencoded rows: call life",
+        hash: "859f9cd3066ed0406b45cf0fcc4a5c84",
+        reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Done",
@@ -245,19 +245,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "d4b95984363e8155b71d2d9c7ac3f04b",
+        hash: "acbf92ed70c6acde68f4f9aac9d42cf0",
         reason: "held to MOST_NAMED entries by note_turns in run.rs",
     },
 ];

@@ -1,13 +1,13 @@
 use std::ops::Range;
 
 use sift_core::fields::date_like;
-use sift_core::filter::{ValueKind, numeric, value_kind, value_sorting};
+use sift_core::filter::{numeric, value_sorting};
 use sift_core::num::{at, thin, wide};
 use sift_core::wire::Writer;
 use sift_store::failure::Failure;
 use sift_store::spool::Spool;
 
-use crate::columns::{COLUMN_ROWS, ColumnClass, ColumnKind, ColumnRow};
+use crate::columns::{COLUMN_ROWS, ColumnClass, ColumnKind, ColumnRow, class_of};
 use crate::frequent::{Commonest, Frequent};
 
 pub(crate) struct ColumnSections<'a> {
@@ -137,15 +137,6 @@ const fn kind_of(field: &FieldBuild) -> ColumnKind {
         ColumnKind::Date
     } else {
         ColumnKind::Text
-    }
-}
-
-fn class_of(value: &str) -> ColumnClass {
-    match value_kind(value) {
-        ValueKind::Decimal => ColumnClass::Decimal,
-        ValueKind::Float => ColumnClass::Float,
-        ValueKind::Date => ColumnClass::Date,
-        ValueKind::Text => ColumnClass::Text,
     }
 }
 

@@ -23,7 +23,7 @@ pub(crate) const FRAMED: u64 = 24;
 pub(crate) const TEXT_VERSION: u8 = 4;
 pub(crate) const MARKED_CLEAR: u8 = 0;
 pub(crate) const MARKED_SET: u8 = 1;
-pub const MOST_CACHED_FRAMES: usize = 8;
+pub const MOST_CACHED_BYTES: usize = 512 << 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -246,13 +246,18 @@ fn frame_piece(texts: &Texts, io: Io<'_>, frame: &Frame, start: Option<usize>) -
     }
     let decoded = restored(&packed, frame.raw).map_err(|Damaged| texts.container.damaged())?;
     let text = String::from_utf8(decoded).map_err(|_error| texts.container.damaged())?;
-    let mut cached = locked(&texts.cached);
-    if cached.len() >= MOST_CACHED_FRAMES {
-        cached.pop_front();
+    let read = piece(&text, start, &texts.container);
+    keep(&mut locked(&texts.cached), CachedFrame { frame: frame.clone(), text }, MOST_CACHED_BYTES);
+    read
+}
+
+fn keep(cached: &mut VecDeque<CachedFrame>, read: CachedFrame, most: usize) {
+    let Some(room) = most.checked_sub(read.text.len()) else { return };
+    let mut held: usize = cached.iter().map(|frame| frame.text.len()).sum();
+    while held > room {
+        held = held.saturating_sub(cached.pop_front().map_or(held, |first| first.text.len()));
     }
-    cached.push_back(CachedFrame { frame: frame.clone(), text: text.clone() });
-    drop(cached);
-    piece(&text, start, &texts.container)
+    cached.push_back(read);
 }
 
 fn piece(raw: &str, start: Option<usize>, container: &Container) -> Result<String, Failure> {

@@ -7,10 +7,9 @@ use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::Model;
 use sift_store::failure::Failure;
 use sift_sync::merge::merges;
-use sift_sync::promise::at_hand;
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,8 +36,14 @@ fn zero_row_segments_open_and_merge() -> Tested {
     let published = collection.turn().publish(Manifest { segments: vec![empty, content], ..Manifest::default() })?;
     assert_eq!(published.parts().len(), 2);
     let parts: Vec<&Part> = published.parts().iter().collect();
-    let done = merged(&collection, &parts, target(&rig)?)?;
+    let rested = BTreeSet::from([ContentHash::of(b"")]);
+    let done = merged(&collection, &parts, target(&rig)?, &rested)?;
     assert_eq!((done.segment.rows, done.contents, done.kept.len()), (0, 1, 2));
+    assert!(done.kept.iter().all(|kept| kept.bare().is_empty()));
+    let unheld = merged(&collection, &parts, target(&rig)?, &BTreeSet::new())?;
+    assert_eq!((unheld.segment.rows, unheld.contents, unheld.kept.len()), (0, 0, 2));
+    let bare: Vec<ContentHash> = unheld.kept.iter().flat_map(|kept| kept.bare().to_vec()).collect();
+    assert_eq!(bare, [ContentHash::of(b"")]);
     Ok(())
 }
 
@@ -85,7 +92,7 @@ fn a_segment_whose_rows_are_all_dead_midway_merges_to_nothing() -> Tested {
         Arc::new(dead)
     };
     let gone = Part { dead, ..part.clone() };
-    let done = merged(&collection, &[&gone], target(&rig)?)?;
+    let done = merged(&collection, &[&gone], target(&rig)?, &BTreeSet::new())?;
     assert_eq!((done.segment.rows, done.contents), (0, 0));
     Ok(())
 }

@@ -2,6 +2,7 @@ use sift_index::merge::{Target, merged};
 use sift_index::segment::built;
 use sift_store::failure::Failure;
 use sift_store::manifest::Manifest;
+use std::collections::BTreeSet;
 
 use crate::rig::{Rig, Tested, derive, segment};
 
@@ -44,7 +45,7 @@ fn merge_written(crash_after: Option<u64>) -> Result<u64, Box<dyn std::error::Er
     let from = rig.files.faults.changes();
     rig.files.faults.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
     let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
-    merged(&collection, &parts, target)?;
+    merged(&collection, &parts, target, &BTreeSet::new())?;
     Ok(rig.files.faults.changes().saturating_sub(from))
 }
 

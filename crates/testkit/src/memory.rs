@@ -54,6 +54,7 @@ struct MemoryState {
     read: u64,
     largest: u64,
     unwinding: Option<Trip>,
+    refusing: Option<String>,
     stalling: Option<Stalling>,
 }
 impl MemoryState {
@@ -89,6 +90,10 @@ pub fn largest_write(faults: &Faults) -> u64 {
 
 pub fn set_free(faults: &Faults, bytes: u64) {
     faults.free.store(bytes, Ordering::Relaxed);
+}
+
+pub fn refuse_a_read(faults: &Faults, name: &str) {
+    locked(&faults.state).refusing = Some(name.to_owned());
 }
 
 #[must_use]
@@ -280,6 +285,12 @@ impl Files for Memory {
         }
         if deadline.passed(self.faults.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
+        }
+        if state.refusing.take_if(|name| path.to_string_lossy().contains(name.as_str())).is_some() {
+            return Err(Failure::Refused {
+                path: path.to_owned(),
+                reason: "the fake files refused this read".to_owned(),
+            });
         }
         state.reads = state.reads.saturating_add(1);
         state.read = state.read.saturating_add(length);

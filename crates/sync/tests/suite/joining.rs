@@ -8,16 +8,16 @@ use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault, vectors};
 use sift_index::collection::Collection;
 use sift_index::scan::covered;
-use sift_index::vectors::{Extent, code};
+use sift_index::vectors::{Extent, bits, code};
 use sift_proto::message::Model;
 use sift_store::failure::Failure;
 use sift_store::manifest::vector_name;
 use sift_sync::merge::{due_join, merges};
-use sift_sync::promise::{Lent, Promised, at_hand};
-use sift_sync::source::{Listing, Source};
+use sift_sync::promise::{Lent, Promised};
+use sift_sync::source::{Extract, Listing, Source};
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, at_hand};
 use sift_testkit::kit::Kit;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tree::Tree;
@@ -63,20 +63,30 @@ impl Encoder for Paced {
 }
 
 pub(crate) fn assert_whole(kit: &Kit) -> Tested {
+    for part in kit.collection.snapshot().parts() {
+        assert_eq!(part.vectors.len(), 1, "segment {}", part.opened.id);
+    }
+    assert_vectors(kit)
+}
+
+pub(crate) fn assert_vectors(kit: &Kit) -> Tested {
     let (io, snapshot, plain) = (kit.collection.bulk(), kit.collection.snapshot(), Fake::new("m"));
     for part in snapshot.parts() {
-        let [file] = part.vectors.as_slice() else {
-            return Err(format!("segment {} has {} files", part.opened.id, part.vectors.len()).into());
-        };
-        assert_eq!((file.first(), file.rows()), (0, part.opened.rows.count()));
-        let passages = part.opened.passages(io, &part.opened.rows.spans(io, 0..file.rows())?)?;
-        let ids = passages.iter().map(|text| plain.tokens(text, false)).collect::<Result<Vec<_>, _>>()?;
-        let own = vectors(&plain, ids, Urgency::Bulk)?;
-        let expected = own.iter().zip(&passages).flat_map(|(vector, text)| {
-            let blank = text.contains("void");
-            code(vector).into_iter().map(move |value| if blank { 0 } else { value.cast_unsigned() })
-        });
-        assert_eq!(file.codes(io, 0..file.rows())?, expected.collect::<Vec<u8>>());
+        let mut next = 0;
+        for file in &part.vectors {
+            assert_eq!(file.first(), next, "segment {}", part.opened.id);
+            next = file.first().saturating_add(file.rows());
+            let passages = part.opened.passages(io, &part.opened.rows.spans(io, file.first()..next)?)?;
+            let ids = passages.iter().map(|text| plain.tokens(text, false)).collect::<Result<Vec<_>, _>>()?;
+            let own = vectors(&plain, ids, Urgency::Bulk)?.into_iter().zip(&passages);
+            let own: Vec<Vec<f32>> = own
+                .map(|(vector, text)| if text.contains("void") { vec![0.0; vector.len()] } else { vector })
+                .collect();
+            let codes: Vec<u8> = own.iter().flat_map(|vector| code(vector)).map(i8::cast_unsigned).collect();
+            let signs: Vec<u8> = own.iter().flat_map(|vector| bits(vector)).collect();
+            assert_eq!((file.codes(io, 0..file.rows())?, file.bits(io, 0..file.rows())?), (codes, signs));
+        }
+        assert_eq!(next, part.opened.rows.count(), "segment {}", part.opened.id);
     }
     Ok(())
 }
@@ -172,7 +182,7 @@ impl Source for Late {
         self.tree.list(folder)
     }
 
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         if path == "late.txt" {
             wait(&self.published, || self.published.begun.load(Ordering::SeqCst) > 0);
         }

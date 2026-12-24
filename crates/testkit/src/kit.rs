@@ -16,10 +16,10 @@ use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 pub use sift_sync::convert::drafted;
-use sift_sync::promise::at_hand;
 use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 
+use crate::encoder::at_hand;
 use crate::memory::Memory;
 use crate::tree::Tree;
 

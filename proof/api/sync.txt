@@ -54,13 +54,6 @@ crate::marks::Marks::contains fn contains (& self , layer : usize , row : u64) -
 crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -> bool
 crate::marks::Marks::marked fn marked (& self) -> u64
 crate::marks::Marks::new fn new (rows : & [u64]) -> Self
-crate::meaning mod
-crate::meaning::Meaning struct
-crate::meaning::Meaning.elapsed field Duration
-crate::meaning::Meaning.encoded field u64
-crate::meaning::Meaning.failed field Option < Stopped >
-crate::meaning::Meaning.stages field Vec < StageReport >
-crate::meaning::encoded fn encoded (pool : & Pool , collection : & Arc < Collection > , encoder : & Arc < dyn Encoder > , every : Duration , seen : & (dyn Fn (Vec < StageReport >) + Sync) ,) -> Result < Meaning , Failure >
 crate::merge mod
 crate::merge::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
 crate::merge::Fold::segments fn segments (& self) -> & [u64]
@@ -106,7 +99,6 @@ crate::promise::Lent enum {Ready (Arc < dyn Encoder >), Loading, Failed (String)
 crate::promise::Promised trait : Send + Sync
 crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent
 crate::promise::Promised::recalled fn recalled (& self) -> Option < String >
-crate::promise::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised >
 crate::records mod
 crate::records::Record struct
 crate::records::Record.dropped field u64
@@ -159,6 +151,9 @@ crate::report::Skipped struct
 crate::report::Skipped.path field String
 crate::report::Skipped.reason field String
 crate::source mod
+crate::source::Extract struct
+crate::source::Extract.bytes field Vec < u8 >
+crate::source::Extract.stamp field Stamp
 crate::source::Listed struct
 crate::source::Listed.changed field u64
 crate::source::Listed.name field String
@@ -170,7 +165,7 @@ crate::source::Listing.unnamed field Vec < String >
 crate::source::Source trait : Send + Sync
 crate::source::Source::list fn list (& self , folder : & str) -> Result < Listing , Failure >
 crate::source::Source::local fn local (& self , _path : & str) -> Option < PathBuf >
-crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Vec < u8 > , Failure >
+crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Extract , Failure >
 crate::stages::WORD_STAGES const [& str ; 6]
 crate::sync::sync fn sync (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan) -> Result < Report , Failure >
 crate::sync::watched fn watched (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan , hear : & (dyn Fn (Heard) + Sync) ,) -> Result < Report , Failure >
