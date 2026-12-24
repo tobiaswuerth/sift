@@ -17,7 +17,7 @@ read yet. Marks as in [README.md](README.md).
 | Pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tif`, `.tiff`, `.bmp`) | A page without text until a model has read it; each page of a TIFF is one | Page |
 | Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes; each picture the text shows is a document of its own | Page where known, slide; a picture by its path inside the file, after the file's address |
 | Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
-| Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
+| Mail (`.eml`, `.msg`) | Sender, recipients (a blind copy, which only the sender's own copy tells, as `bcc`), day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
 | Notebooks (`.ipynb`) | Each cell in order: Markdown as written, but for the marks of its headings, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
@@ -315,17 +315,32 @@ headings by the outline of the file; a number the file tells itself is taken as 
 its writer put beside the paragraph, a slide counts within each text, and a web page within each ordered list, by the
 letters or numerals its `type` or `style` names; an entry of a list that counts down without a first number has none. A
 bullet gives nothing. Letters, Roman numerals and figures are written as such, every other form in figures. When the
-numbers of a Word file cannot be read, a note says so and the text is read without them. Not read are a bullet or number
-that a slide takes from its layout, a separator other than a point that only OpenDocument's newer form of a level names,
+numbers of a Word file cannot be read, a note says so and the text is read without them. A line of a slide has the
+bullet or number that is said nearest to it: by itself, its box, the box of the layout with the same number, or the
+master; a text box of its own takes none from them. When a layout cannot be read, a note says so and its slides are read
+without its bullets. Not read are a separator other than a point that only OpenDocument's newer form of a level names,
 and counters that a style sheet of a web page keeps.
+
+A raised figure does not join the number before it: "3x10⁻⁹", "5,000¹". It is written as the raised sign where Unicode
+has one, in web pages, mail, Word, PowerPoint, Excel, OpenDocument and rich text. A single 2, 3 or 4 after one to three
+letters stays a plain figure, "120 m2", since that is how a unit is typed in a search. Other raised letters and all
+lowered ones are written as they are, and so is what only a named style or a shift upwards raises.
 
 A label merged over many rows of a sheet stands again at the head of every block its rows are cut into, in short past
 128 bytes and at most eight of them, so that each passage names what it belongs to. The formats of a spreadsheet that
-look different in each language show a date as year-month-day and a time as hours and minutes.
+look different in each language show a date as year-month-day and a time as hours and minutes. A format that names its
+language writes months and days in it, as Windows spells them: German, French, Italian, Spanish, Portuguese, Dutch,
+Swedish, Danish, Norwegian, Hungarian, Turkish and Romanian; in every other language, and where a format names none,
+they are English.
 
 What a PDF form was filled with, its texts and chosen entries, and a note typed on the page stand after the text of
-their page, from the top down, each as a paragraph; hidden fields, those only for the printer, passwords, boxes to
-tick and comments are left out. A file one page of which holds more than 4 MiB of them is refused.
+their page, from the top down, each as a paragraph; hidden fields, those only for the printer, passwords and comments
+are left out. A box to tick or a button to choose stands in its line, ☒ or ☐, beside the nearer of the two words around
+it, or in place of the sign that is printed under it; left out are one that has no line beside it, one that does not say
+its state, and those past the 1,024th of a page, on a page that is turned or on one of more than 64 KiB of text. What
+was typed into a list that also takes other words is not read. A file one page of which holds more than 4 MiB of filled
+text is refused. The boxes and lists of an older Word form are read alike, the box as its sign and the list as the entry
+chosen.
 
 The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
 summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed

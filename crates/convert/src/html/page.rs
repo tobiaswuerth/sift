@@ -11,6 +11,7 @@ use super::shapes::{Effect, effect, is_void};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::numbers::led;
+use crate::raised::RunHeight;
 
 const BOXES: [&str; 3] = ["svg", "select", "iframe"];
 const DIALOG: &str = "dialog";
@@ -21,6 +22,7 @@ pub(super) struct Webpage {
     blocks: Blocks,
     text: String,
     gap: bool,
+    height: RunHeight,
     kind: Option<Kind>,
     elements: OpenElements,
     lists: ListNumbers,
@@ -34,6 +36,8 @@ impl Webpage {
             return;
         }
         let plain = plain(said);
+        let before = if self.gap { "" } else { self.text.as_str() };
+        let plain = self.height.written(before, &plain);
         if self.kind == Some(Kind::Code) {
             self.text.push_str(&plain);
         } else {
@@ -91,6 +95,7 @@ impl Webpage {
                 self.end()?;
                 self.kind = kind_of(found);
             }
+            Effect::Raised => self.height = RunHeight::Raised,
             Effect::Skip | Effect::Flows => {}
         }
         self.lists.enter(element);
@@ -114,6 +119,10 @@ impl Webpage {
                 turn(&mut self.text, &mut self.gap);
                 Ok(())
             }
+            Effect::Raised => {
+                self.height = RunHeight::Level;
+                Ok(())
+            }
             Effect::Table | Effect::Skip | Effect::Picture | Effect::Flows => Ok(()),
         };
         self.lists.leave(name);
@@ -129,7 +138,7 @@ impl Webpage {
     }
 
     fn end(&mut self) -> Result<(), ConvertFault> {
-        self.gap = false;
+        (self.gap, self.height) = (false, RunHeight::Level);
         let (kind, text) = (self.kind.take(), std::mem::take(&mut self.text));
         if text.trim().is_empty() {
             return Ok(());
@@ -177,12 +186,13 @@ const fn kind_of(found: Effect) -> Option<Kind> {
         | Effect::Cell
         | Effect::Line
         | Effect::Picture
+        | Effect::Raised
         | Effect::Flows => None,
     }
 }
 
 const fn within_a_line(found: Effect) -> bool {
-    matches!(found, Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows)
+    matches!(found, Effect::Skip | Effect::Line | Effect::Picture | Effect::Raised | Effect::Flows)
 }
 
 fn make_room(text: &mut String, gap: &mut bool, name: &str) {

@@ -8,6 +8,7 @@ use super::label::{OpenAside, OpenLabel, OpenSaid};
 use super::styles::{OpenStyles, StyleFamily};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
+use crate::raised::RunHeight;
 
 const MOST_SPACES: usize = 1 << 10;
 const OPEN_UNSHOWN: &[&str] =
@@ -32,6 +33,7 @@ pub(super) struct Inline {
     pub(super) asides: Vec<OpenAside>,
     pub(super) veiled: bool,
     pub(super) numbered: bool,
+    height: RunHeight,
 }
 
 impl Inline {
@@ -77,8 +79,9 @@ impl Inline {
     }
 
     fn write(&mut self, text: &str, held: &HeldText) -> Result<(), ConvertFault> {
+        let text = self.height.written(&self.text, text);
         held.take(text.len())?;
-        self.text.push_str(text);
+        self.text.push_str(&text);
         Ok(())
     }
 
@@ -117,7 +120,11 @@ impl Inline {
             return events.skip();
         }
         if !paragraph(element) {
-            return self.read(events, styles, held);
+            let outer = self.height;
+            self.height = if styles.raises(element) { RunHeight::Raised } else { outer };
+            self.read(events, styles, held)?;
+            self.height = outer;
+            return Ok(());
         }
         held.take(ASIDE_COST)?;
         let mut aside = Self::paragraph(events, styles, held)?;

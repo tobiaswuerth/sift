@@ -2,6 +2,8 @@ use sift_core::num::at;
 
 use crate::codepage::UNKNOWN;
 
+pub(crate) const TICKED: char = '☒';
+pub(crate) const UNTICKED: char = '☐';
 const PRIVATE: u32 = 0xF000;
 const PLACE_IN_FONT: u32 = 0xFF;
 const CODE_BASE: u32 = 16;

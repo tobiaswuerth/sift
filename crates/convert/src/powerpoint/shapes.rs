@@ -3,6 +3,7 @@ use std::io::Read;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 
+use super::layouts::{FURNITURE, SlideBox, SlideLayout};
 use super::text::{lines, tables};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
@@ -14,7 +15,6 @@ use crate::slide::{NOTES_PREFIX, Voice};
 const SHAPES: [&str; 5] = ["sp", "pic", "graphicFrame", "grpSp", "cxnSp"];
 const LABELS: [&str; 5] = ["nvSpPr", "nvPicPr", "nvGraphicFramePr", "nvGrpSpPr", "nvCxnSpPr"];
 const FILLED: [&str; 2] = ["blipFill", "spPr"];
-const UNSHOWN: [&str; 5] = ["sldImg", "sldNum", "hdr", "ftr", "dt"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShapeRole {
@@ -27,6 +27,7 @@ struct Label {
     hidden: bool,
     described: Option<String>,
     role: ShapeRole,
+    held: Option<SlideBox>,
 }
 
 impl Label {
@@ -39,6 +40,7 @@ pub(super) struct Page<'b> {
     pub(super) blocks: &'b mut Blocks,
     pub(super) pictures: &'b mut Illustrations,
     pub(super) relations: &'b Relations,
+    pub(super) layout: &'b SlideLayout,
     pub(super) number: u32,
     pub(super) voice: Voice,
 }
@@ -110,14 +112,14 @@ fn inside(child: &Tag) -> Inside {
 }
 
 fn read_shape<R: Read>(events: &mut Events<R>, page: &mut Page<'_>) -> Result<(), ConvertFault> {
-    let mut label = Label { hidden: false, described: None, role: ShapeRole::Body };
+    let mut label = Label { hidden: false, described: None, role: ShapeRole::Body, held: None };
     while let Some(child) = events.child()? {
         let inside = inside(&child);
         if inside == Inside::Label {
             read_label(events, &mut label)?;
             describe(page, &label)?;
         } else if label.is_seen() {
-            read_inside(events, page, inside, label.role)?;
+            read_inside(events, page, inside, &label)?;
         } else {
             events.skip()?;
         }
@@ -129,11 +131,11 @@ fn read_inside<R: Read>(
     events: &mut Events<R>,
     page: &mut Page<'_>,
     inside: Inside,
-    role: ShapeRole,
+    label: &Label,
 ) -> Result<(), ConvertFault> {
     match inside {
         Inside::Shape => read_shape(events, page),
-        Inside::Text => read_text(events, page, role),
+        Inside::Text => read_text(events, page, label),
         Inside::Graphic => read_tables(events, page),
         Inside::Filling => read_shapes(events, page),
         Inside::Label | Inside::Other => events.skip(),
@@ -150,6 +152,7 @@ fn read_label<R: Read>(events: &mut Events<R>, label: &mut Label) -> Result<(), 
             events.skip()?;
         } else if child.is(Namespace::Deck, "ph") {
             label.role = role(child.attribute(Namespace::Unbound, "type").unwrap_or_default());
+            label.held = Some(SlideBox::of(&child));
             events.skip()?;
         } else {
             read_label(events, label)?;
@@ -162,7 +165,7 @@ fn role(placeholder: &str) -> ShapeRole {
     match placeholder {
         "title" | "ctrTitle" => ShapeRole::Heading(1),
         "subTitle" => ShapeRole::Heading(2),
-        other if UNSHOWN.contains(&other) => ShapeRole::Unshown,
+        other if FURNITURE.contains(&other) => ShapeRole::Unshown,
         _ => ShapeRole::Body,
     }
 }
@@ -174,9 +177,10 @@ fn describe(page: &mut Page<'_>, label: &Label) -> Result<(), ConvertFault> {
     }
 }
 
-fn read_text<R: Read>(events: &mut Events<R>, page: &mut Page<'_>, role: ShapeRole) -> Result<(), ConvertFault> {
-    lines(events, &mut |line| {
-        let kind = match role {
+fn read_text<R: Read>(events: &mut Events<R>, page: &mut Page<'_>, label: &Label) -> Result<(), ConvertFault> {
+    let usual = label.held.map_or_default(|held| page.layout.bullets(held).clone());
+    lines(events, usual, &mut |line| {
+        let kind = match label.role {
             ShapeRole::Heading(level) => Kind::Heading(level),
             ShapeRole::Body | ShapeRole::Unshown if line.bullet => Kind::Item,
             ShapeRole::Body | ShapeRole::Unshown => Kind::Paragraph,

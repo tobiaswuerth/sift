@@ -66,6 +66,8 @@ const NAMED_ENTRIES: &str = "__substg1.0_00030102";
 const TICKS_PER_SECOND: u64 = 10_000_000;
 const TO: u64 = 1;
 const CC: u64 = 2;
+const BCC: u64 = 3;
+const KIND_BITS: u64 = 0xF;
 const LOW_HALF: u64 = 0xFFFF_FFFF;
 const RENDERED_IN_BODY: u64 = 4;
 const HIDDEN_MARK: u64 = 1;
@@ -112,8 +114,9 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     for storage in outlook.held.storages(within, RECIPIENT)? {
         let recipient = outlook.held.stream(&storage, PROPERTIES)?.unwrap_or_default();
         let party = outlook.party(&storage, SHOWN_NAME, &[ADDRESS_SMTP, ADDRESS])?;
-        match fixed(&recipient, PART_HEADER, RECIPIENT_KIND, WHOLE_NUMBER).map(|kind| kind & LOW_HALF) {
+        match fixed(&recipient, PART_HEADER, RECIPIENT_KIND, WHOLE_NUMBER).map(|kind| kind & KIND_BITS) {
             Some(CC) => letter.cc.push(party),
+            Some(BCC) => letter.bcc.push(party),
             Some(TO) | None => letter.to.push(party),
             Some(_) => {}
         }

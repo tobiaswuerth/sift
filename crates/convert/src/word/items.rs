@@ -6,6 +6,7 @@ use sift_core::text::Kind;
 use super::numbering::ListPlace;
 use super::styles::Visibility;
 use crate::numbers::led;
+use crate::raised::RunHeight;
 use crate::table::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub(super) struct Paragraph {
     pub(super) kind: Kind,
     pub(super) place: Option<ListPlace>,
     pub(super) mark: ParagraphMark,
+    pub(super) height: RunHeight,
     pub(super) parts: Vec<String>,
     pub(super) text: String,
     pub(super) attachments: Vec<Attachment>,
@@ -72,6 +74,7 @@ impl Paragraph {
             kind: Kind::Paragraph,
             place: None,
             mark: ParagraphMark::Shown,
+            height: RunHeight::Level,
             parts: Vec::new(),
             text: String::new(),
             attachments: Vec::new(),
@@ -87,7 +90,8 @@ impl Paragraph {
     }
 
     pub(super) fn write(&mut self, text: &str) {
-        self.text.push_str(text);
+        let text = self.height.written(&self.text, text);
+        self.text.push_str(&text);
     }
 
     pub(super) fn shows(&self) -> bool {

@@ -35,7 +35,7 @@ pub(super) enum RtfAside {
 #[derive(Default)]
 pub(super) struct RtfDraft {
     blocks: Blocks,
-    text: String,
+    pub(super) text: String,
     pub(super) number: Option<String>,
     level: Option<u8>,
     listed: bool,

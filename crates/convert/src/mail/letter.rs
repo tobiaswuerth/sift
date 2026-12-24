@@ -49,6 +49,7 @@ pub(crate) struct Letter {
     pub(crate) from: Vec<Party>,
     pub(crate) to: Vec<Party>,
     pub(crate) cc: Vec<Party>,
+    pub(crate) bcc: Vec<Party>,
     pub(crate) sent: Option<u64>,
     pub(crate) details: Vec<LetterDetail>,
     pub(crate) body: Vec<Piece>,
@@ -57,7 +58,7 @@ pub(crate) struct Letter {
 
 impl Letter {
     pub(crate) fn fields(&self) -> Vec<FieldValue> {
-        let groups = [("from", &self.from), ("to", &self.to), ("cc", &self.cc)];
+        let groups = [("from", &self.from), ("to", &self.to), ("cc", &self.cc), ("bcc", &self.bcc)];
         let parties = groups.into_iter().flat_map(|(name, parties)| {
             parties.iter().take(MOST_PARTIES).filter_map(move |party| field(name, party.reached()))
         });
@@ -72,6 +73,7 @@ impl Letter {
             listed("From", &self.from),
             listed("To", &self.to),
             listed("Cc", &self.cc),
+            listed("Bcc", &self.bcc),
             self.sent.and_then(dated).map(|date| format!("Date: {date}{IN_UTC}")),
         ];
         let details = self.details.iter().map(LetterDetail::shown);
