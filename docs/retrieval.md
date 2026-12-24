@@ -8,8 +8,9 @@ How a search finds its spans. Marks as in [README.md](README.md).
 |---|---|---|
 | Enter | Parse into a typed request; pin one manifest per collection | 1 ms |
 | Constrain | Quoted text, negations and `where` become one filter per segment | 3 ms |
-| Encode | All phrasings as one batch on the model worker, ahead of any bulk batch and within half the time left | 10 ms |
-| Gather | Both legs side by side over all segments; each hands over its best 200 passages | 15 ms |
+| Words | The words leg over all segments, which hands over its best 200 passages | 15 ms with meaning |
+| Encode | All phrasings as one batch on the model worker, after the words, ahead of any bulk batch and within half the time left; nothing is sent once the deadline has passed | 10 ms |
+| Meaning | The meaning leg over all segments, which hands over its best 200 passages; the best by words are scored too | as above |
 | Fuse | Weighted sum of each leg's z-scores (5) | 3 ms |
 | Rank | A ranking model reads the query with each of the best 20 passages of a phrasing (6) | 45 ms |
 | Assemble | Collapse copies, merge spans, fill the size, read only those text frames | 5 ms |

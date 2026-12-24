@@ -1,11 +1,12 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Searched};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Missed, Reply};
-use sift_search::answer::Answer;
+use sift_search::answer::{Answer, LATE};
 use sift_testkit::clock::until;
 
 use crate::fakes::Scripted;
@@ -37,10 +38,31 @@ fn what_another_engine_notes_reaches_a_token_in_a_sentence_of_this_one() -> Test
     let asked = searching(&["wireguard"], &["team"], 4_000);
     let told = answer_to(&engine, &asked, &reach)?;
     assert_eq!(places(&told), ["team/x.md:1-2"]);
-    let sentence = "team was searched in part where it is served: whoever runs that sift can see why";
+    let sentence = "team was answered with a note where it is served: whoever runs that sift can see it";
     assert_eq!(told.partial.as_deref(), Some(sentence));
     let own = answer_to(&engine, &asked, &Granted::Everything)?;
     assert_eq!(own.partial, Some(format!("team: shared was left out: {PLACED}")));
+    Ok(())
+}
+
+#[test]
+fn a_token_is_told_that_another_engine_ran_out_of_time_beside_what_else_it_noted() -> Tested {
+    let more = format!("shared was left out: {PLACED}");
+    let sentence = "team was answered with a note where it is served: whoever runs that sift can see it";
+    let unmeant = "meaning was left out, as the time ran out before the model answered";
+    let unranked = "the hits were not ranked by the model, as the time ran out before it answered";
+    for (noted, told) in [
+        (LATE.to_owned(), format!("team: {LATE}")),
+        (format!("{more}; {LATE}"), format!("team: {LATE}; {sentence}")),
+        (unmeant.to_owned(), format!("team: {unmeant}")),
+        (format!("{unranked}; {more}"), format!("team: {unranked}; {sentence}")),
+        (format!("{unmeant}; {LATE}"), format!("team: {LATE}; team: {unmeant}")),
+    ] {
+        let (rig, engine) = teamed(answering(Answer { partial: Some(noted), ..Answer::default() }))?;
+        let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+        let answer = answer_to(&engine, &searching(&["wireguard"], &["team"], 4_000), &reach)?;
+        assert_eq!(answer.partial, Some(told));
+    }
     Ok(())
 }
 
@@ -98,5 +120,31 @@ fn notes_that_join_an_answer_late_are_paid_from_its_size() -> Tested {
     assert_eq!(found.partial.as_deref(), Some("empty holds nothing yet: sync fills it"));
     assert!(found.cost() <= 600, "{}", found.cost());
     assert_eq!(found.hits.first().map(|hit| hit.text.is_empty()), Some(false));
+    Ok(())
+}
+
+#[test]
+fn a_token_is_told_that_a_read_ran_out_of_time_in_the_sentence_every_caller_gets() -> Tested {
+    let late = "the time ran out before it was read: ask again, or for less at once";
+    let missed = Missed { pointer: "shared/a.md".to_owned(), reason: late.to_owned() };
+    let far = reading_reply(Documents { failed: vec![missed], ..Documents::default() });
+    let (rig, engine) = teamed(far)?;
+    let reach = granted(&rig, "wide", &["team"], Rights { sync: false })?;
+    let reasons = |asked: &Engine, pointers: &[&str]| {
+        let Reply::Documents(read) = call_with(asked, &reading(pointers, 1_000), &reach)? else {
+            return Err::<Vec<String>, Box<dyn std::error::Error>>("no read".into());
+        };
+        Ok(read.failed.into_iter().map(|one| one.reason).collect())
+    };
+    assert_eq!(reasons(&engine, &["team/a.md"])?, [late]);
+    let clock = Arc::clone(&rig.clock);
+    let slow = Scripted::new(move |_, _| {
+        clock.advance(Duration::from_secs(40));
+        Err(Fault::Unreachable(PLACED.to_owned()))
+    });
+    until(|| engine.close().is_ok());
+    drop(engine);
+    let hurried = rig.engine_with(slow)?;
+    assert_eq!(reasons(&hurried, &["team/a.md", "team/b.md"])?, [UNTOLD, late]);
     Ok(())
 }

@@ -7,8 +7,8 @@ use sift_encode::{Ranker, WorkerFault, scores};
 use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 
-use crate::answer::{LATE, Offer};
-use crate::asked::{Asked, Tardy};
+use crate::answer::{LATE, Offer, UNRANKED_IN_TIME};
+use crate::asked::{Asked, Tardy, in_time};
 use crate::gather::{Candidate, best_first};
 
 const DEPTH: usize = 20;
@@ -19,10 +19,12 @@ const UNRANKED: &str = "the hits were not ranked by the model, as it did not ans
 pub(crate) struct Ranked {
     pub(crate) lists: Vec<Vec<Candidate>>,
     pub(crate) note: Option<String>,
+    pub(crate) ran: bool,
 }
 
 enum Unranked {
     Model,
+    Slow,
     Unread,
     Late,
     Broke,
@@ -41,6 +43,7 @@ impl fmt::Display for Unranked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let why = match self {
             Self::Model => return f.write_str(UNRANKED),
+            Self::Slow => return f.write_str(UNRANKED_IN_TIME),
             Self::Unread => "a passage could not be read",
             Self::Late => LATE,
             Self::Broke => "the pairing broke off",
@@ -50,8 +53,8 @@ impl fmt::Display for Unranked {
 }
 
 impl From<WorkerFault> for Unranked {
-    fn from(_: WorkerFault) -> Self {
-        Self::Model
+    fn from(fault: WorkerFault) -> Self {
+        if matches!(fault, WorkerFault::Late(_)) { Self::Slow } else { Self::Model }
     }
 }
 
@@ -68,19 +71,19 @@ pub(crate) fn ranked(
     lists: Vec<Vec<Candidate>>,
 ) -> Ranked {
     if lists.iter().all(Vec::is_empty) {
-        return Ranked { lists, note: None };
+        return Ranked { lists, note: None, ran: false };
     }
     let ranker = match ranking {
-        Offer::Off => return Ranked { lists, note: None },
-        Offer::Unready(why) => return Ranked { lists, note: Some(format!("ranking was left out: {why}")) },
+        Offer::Off | Offer::Unencoded => return Ranked { lists, note: None, ran: false },
+        Offer::Unready(why) => return Ranked { lists, note: Some(format!("ranking was left out: {why}")), ran: false },
         Offer::Ready(ranker) => ranker,
     };
     match scored(asked, ranker, queries, &lists) {
         Ok(scores) => {
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
-            Ranked { lists, note: None }
+            Ranked { lists, note: None, ran: true }
         }
-        Err(reason) => Ranked { lists, note: Some(reason.to_string()) },
+        Err(reason) => Ranked { lists, note: Some(reason.to_string()), ran: false },
     }
 }
 
@@ -104,6 +107,7 @@ fn scored(
     for paired in asked.pool.urgent(asked.deadline, pairing) {
         pairs.push(paired.map_err(Unranked::from)??);
     }
+    in_time(asked)?;
     let mut scores = scores(ranker.as_ref(), pairs, asked.urgency())?.into_iter();
     Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())
 }

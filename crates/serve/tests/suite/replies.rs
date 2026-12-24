@@ -31,6 +31,7 @@ fn hit(at: &str, phrasings: &[u32]) -> Hit {
         fields: vec![field("tags", "net"), field("tags", "vpn"), field("tags", "wg"), field("year", "2024")],
         marked: false,
         cut: false,
+        focus: Some(3),
     }
 }
 
@@ -165,13 +166,14 @@ fn lines() -> Lines {
         at: "docs/a.md:1-2".to_owned(),
         text: "one\ntwo".to_owned(),
         rest: Some("docs/a.md:3-9".to_owned()),
+        note: Some("line 2 is cut at the size: the line holds 9000 bytes".to_owned()),
         fields: vec![field("year", "2024")],
     }
 }
 
 fn documents() -> Documents {
     Documents {
-        read: vec![lines(), Lines { rest: None, fields: Vec::new(), ..lines() }],
+        read: vec![lines(), Lines { rest: None, note: None, fields: Vec::new(), ..lines() }],
         left_out: vec!["docs/b.md".to_owned()],
         failed: vec![Missed { pointer: "docs/c.md".to_owned(), reason: "it is missing".to_owned() }],
     }

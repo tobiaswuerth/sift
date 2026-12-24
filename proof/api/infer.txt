@@ -76,6 +76,27 @@ crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) ->
 crate::session::Session::route const fn route (& self) -> ModelRoute
 crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::session::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
+crate::session::padding mod
+crate::session::padding::Bounds struct
+crate::session::padding::Bounds.fewest field usize
+crate::session::padding::Bounds.known field u32
+crate::session::padding::Bounds.most field usize
+crate::session::padding::Bounds.rows field usize
+crate::session::padding::Bounds.shapes field Shapes
+crate::session::padding::Padded struct
+crate::session::padding::Padded.asked field usize
+crate::session::padding::Padded.ids field Vec < i64 >
+crate::session::padding::Padded.mask field Vec < i64 >
+crate::session::padding::Padded.rows field usize
+crate::session::padding::Padded.tokens field usize
+crate::session::padding::Padded::kept fn kept < 'a > (& self , width : usize , values : & 'a [f32]) -> Option < & 'a [f32] >
+crate::session::padding::Shapes enum {Exact, Laddered}
+crate::session::padding::TOKEN_STEP const usize
+crate::session::padding::padded fn padded (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < Padded , Breakdown >
+crate::session::padding::rung const fn rung (rows : usize) -> usize
+crate::session::plugged mod
+crate::session::plugged::Plugged struct
+crate::session::plugged::Plugged::once fn once (& self , plug : impl FnOnce () -> Result < () , Breakdown >) -> Result < () , Breakdown >
 crate::tether mod
 crate::tether::CutOff struct < 'a >
 crate::tether::CutOff.ending field WayOut
@@ -96,3 +117,8 @@ crate::tether::WayOut struct
 crate::tether::WayOut.last field fn () -> !
 crate::tether::WayOut.leave field fn () -> io :: Result < () >
 crate::tether::tethered fn tethered < Input , Outcome > (input : Input , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered < Input >) -> Outcome + Send + 'static ,) -> io :: Result < Outcome > where Input : Send + 'static , Outcome : Send + 'static ,
+crate::timing mod
+crate::timing::Largest struct
+crate::timing::Largest.rows field u32
+crate::timing::Largest.tokens field u32
+crate::timing::measured fn measured (largest : Largest , clock : & dyn Clock , mut run : impl FnMut (& [Vec < u32 >]) -> Result < () , Breakdown > ,) -> Result < Timing , Breakdown >

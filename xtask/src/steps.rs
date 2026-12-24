@@ -7,7 +7,7 @@ use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guar
 use crate::proof::Tool;
 use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
-use crate::{coverage, excused, layout, private, proof, ratchet, seal, staged, structure, times, tools};
+use crate::{coverage, excused, features, layout, private, proof, ratchet, seal, staged, structure, times, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -19,6 +19,7 @@ pub enum Told {
     Ratchet,
     Layout,
     StagedLayout,
+    Features,
 }
 
 impl Told {
@@ -42,6 +43,7 @@ impl Told {
             Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
             Self::Layout => layout::faults(root),
             Self::StagedLayout => layout::staged_faults(root),
+            Self::Features => features::faults(root, PARCEL.crates),
         }
     }
 }
@@ -161,6 +163,7 @@ const ADVISORIES_STEP: Step =
     Step { name: "advisories", check: Check::Advisories(Run::plain("cargo", &["deny", "fetch", "db", "index"])) };
 const DEPENDENCIES_STEP: Step =
     Step { name: "dependencies", check: Check::Dependencies(Run::plain("cargo", &["deny", "--offline", "check"])) };
+const FEATURES_STEP: Step = Step { name: "features", check: Check::Told(Told::Features) };
 const VET_STEP: Step = Step { name: "vet", check: Check::Command(Run::plain("cargo", &["vet", "--locked"])) };
 const UNUSED_STEP: Step =
     Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
@@ -187,6 +190,7 @@ pub const STEPS: &[Step] = &[
     Step { name: "layout", check: Check::Told(Told::Layout) },
     ADVISORIES_STEP,
     DEPENDENCIES_STEP,
+    FEATURES_STEP,
     VET_STEP,
     UNUSED_STEP,
     SECRETS_STEP,
@@ -228,6 +232,7 @@ pub const BAR: &[Step] = &[
         check: Check::Tests(Run { program: "cargo", arguments: TESTS, environment: PLAIN, packages: ratchet::RATCHET }),
     },
     DEPENDENCIES_STEP,
+    FEATURES_STEP,
     VET_STEP,
     UNUSED_STEP,
     SECRETS_STEP,

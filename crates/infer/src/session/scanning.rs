@@ -4,11 +4,15 @@ use std::time::SystemTime;
 
 use sift_model::package::{Device as PackageDevice, Package};
 
-use crate::session::Breakdown;
+use crate::session::{Breakdown, RTX_FOLDER};
 
 const ENGINES: &str = "engines";
 const CONTEXT_SUFFIX: &str = "onnx";
 const MOST_ENGINE_DEPTH: usize = 3;
+
+pub(super) fn kernels_folder(package: &Package) -> PathBuf {
+    engines_folder(package).join(RTX_FOLDER)
+}
 
 pub(super) fn engines_folder(package: &Package) -> PathBuf {
     let graph = package.files(PackageDevice::Cpu).graph;

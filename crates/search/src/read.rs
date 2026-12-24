@@ -3,7 +3,6 @@ use std::cell::RefCell;
 use sift_core::fields::{FieldValue, PAGES_WITHOUT_TEXT, counted};
 use sift_core::num::{at, thin};
 use sift_core::place::Place;
-use sift_core::text::Kind;
 use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
 use sift_index::collection::retried;
@@ -13,12 +12,16 @@ use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Lines, LinesHeld, Refusal, Scope, check_fields};
+use crate::answer::{Lines, LinesHeld, Refusal, Scope, check_fields, fields_cost, total};
 use crate::asked::Pinned;
+use crate::cut::CutLine;
 use crate::fields::chosen;
 use crate::known::Known;
 use crate::lack::{Blamed, lack, refused};
+use crate::outline::{LineShown, Quote, outline, shown_by_line};
 use crate::placed::{Range, available, place_range, place_token, range};
+
+const LEAST_SHOWN: usize = 64;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -73,36 +76,24 @@ pub struct Excerpt<'a> {
     pub fields: &'a [String],
 }
 
-const MARKED_PREFIX: &str = "~ ";
-
-struct Quote {
-    number: u32,
-    text: String,
-    marked: bool,
-}
-
-struct PlaceSpan<'a> {
-    place: &'a Place,
-    first: u32,
-    last: u32,
-    marked: bool,
-}
-
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
     check_fields(wanted.fields)?;
     let blamed = Blamed { scopes, deadline };
     let attempt = || {
         let held: Vec<Pinned> = scopes.iter().map(Pinned::of).collect();
-        refuse_unknown(&held, wanted.fields, deadline)?;
+        refuse_unknown(&held, pointer, wanted.fields, deadline)?;
         excerpted(&held, pointer, wanted, deadline)
     };
     retried(attempt, |lines| blamed.forsaken(&refused(lines)))
 }
 
-fn refuse_unknown(held: &[Pinned], fields: &[String], deadline: Deadline) -> Result<(), Refusal> {
+fn refuse_unknown(held: &[Pinned], pointer: &str, fields: &[String], deadline: Deadline) -> Result<(), Refusal> {
+    let name = pointed(pointer).map(|wished| wished.name);
     let failed: RefCell<Option<Failure>> = RefCell::new(None);
-    let missed = |_: u32, failure: &Failure| {
-        failed.replace(Some(failure.clone()));
+    let missed = |scope: u32, failure: &Failure| {
+        if held.get(at(scope)).map(|pinned| pinned.name.as_str()) == name {
+            failed.replace(Some(failure.clone()));
+        }
     };
     let known = Known { held, deadline, alone: true, missed: &missed };
     let unknown = known.unknown(fields).filter(|_| known.decisive());
@@ -156,8 +147,8 @@ fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>, deadline: Dead
             found(&numbered(here.first, range.last)?, &sought)
         }
     };
-    let fields = if wanted.fields.is_empty() { Vec::new() } else { chosen(texts.fields(io, &content)?, wanted.fields) };
-    Ok(Lines { fields, ..filled(&here, entries, size) })
+    let values = if wanted.fields.is_empty() { Vec::new() } else { texts.fields(io, &content)? };
+    Ok(filled(&here, entries, wanted, values))
 }
 
 fn looked(snapshot: &Snapshot, io: Io<'_>, wished: &Wished<'_>) -> Result<Looked, Failure> {
@@ -214,7 +205,11 @@ fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, R
 
 fn numbering(first: u32, lines: Vec<String>, marks: &[Mark]) -> Vec<Quote> {
     let marked = line_marks(marks, first, lines.len());
-    (first..).zip(lines).zip(marked).map(|((number, text), marked)| Quote { number, text, marked }).collect()
+    (first..)
+        .zip(lines)
+        .zip(marked)
+        .map(|((number, text), marked)| Quote { number, held: text.len(), text, marked })
+        .collect()
 }
 
 fn line_marks(marks: &[Mark], first: u32, count: usize) -> Vec<bool> {
@@ -240,94 +235,53 @@ fn sought(text: &str) -> Result<String, Refusal> {
 
 fn found(lines: &[Quote], sought: &str) -> Vec<Quote> {
     let matching = lines.iter().filter(|line| folded(&line.text).contains(sought));
-    matching
-        .map(|line| Quote { number: line.number, text: format!("{}: {}", line.number, line.text), marked: line.marked })
-        .collect()
+    matching.map(|line| Quote { text: format!("{}: {}", line.number, line.text), ..*line }).collect()
 }
 
-fn outline(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote> {
-    let mut entries = place_quotes(marks, first, last);
-    entries.extend(heading_quotes(marks, end, first, last));
-    entries.sort_by_key(|quote| quote.number);
-    entries
-}
-
-fn place_quotes(marks: &[Mark], first: u32, last: u32) -> Vec<Quote> {
-    let mut spans: Vec<PlaceSpan<'_>> = Vec::new();
-    for mark in marks {
-        let Some(place) = mark.block.place.as_ref() else { continue };
-        let same = spans.last_mut().filter(|span| span.place == place);
-        if let Some(span) = same {
-            span.last = span.last.max(mark.block.last_line);
-            span.marked |= mark.block.marked;
-        } else {
-            spans.push(PlaceSpan {
-                place,
-                first: mark.block.first_line,
-                last: mark.block.last_line,
-                marked: mark.block.marked,
-            });
-        }
+fn framed(here: &Located<'_>, shown: &[LineShown], kept: usize) -> Lines {
+    let next = shown.get(kept);
+    let last = shown.get(kept.saturating_sub(1)).filter(|_| next.is_some());
+    Lines {
+        at: here.at(here.first, last.map_or(here.last, |last| last.number)),
+        text: String::new(),
+        rest: next.map(|next| here.at(next.number, here.last)),
+        note: None,
+        fields: Vec::new(),
     }
-    let within = |span: &&PlaceSpan<'_>| span.first >= first && span.first <= last;
-    spans
-        .iter()
-        .filter(within)
-        .map(|span| Quote {
-            number: span.first,
-            text: format!("{}-{} {}", span.first, span.last, span.place.label()),
-            marked: span.marked,
-        })
-        .collect()
 }
 
-fn heading_quotes(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote> {
-    let headings: Vec<(u8, u32, &str)> = marks
-        .iter()
-        .filter_map(|mark| {
-            let Kind::Heading(level) = mark.block.kind else { return None };
-            Some((level, mark.block.first_line, mark.title.as_str()))
-        })
-        .collect();
-    let mut entries = Vec::new();
-    for (place, (level, start, title)) in headings.iter().enumerate() {
-        if *start < first || *start > last {
-            continue;
-        }
-        let next = headings.iter().skip(place.saturating_add(1)).find(|(other, _, _)| other <= level);
-        let until = next.map_or(end, |(_, line, _)| line.saturating_sub(1));
-        let text = format!("{start}-{until} {} {title}", "#".repeat(usize::from(*level)));
-        let marked = marks
-            .iter()
-            .any(|mark| mark.block.marked && mark.block.first_line <= until && mark.block.last_line >= *start);
-        entries.push(Quote { number: *start, text, marked });
+fn fitting(here: &Located<'_>, shown: &[LineShown], room: usize) -> usize {
+    let all = total(shown.iter().map(|line| line.text.len().saturating_add(1))).saturating_sub(1);
+    if total([framed(here, shown, shown.len()).cost(), all]) <= room {
+        return shown.len();
     }
-    entries
-}
-
-fn displayed(line: Quote) -> String {
-    let Quote { text, marked, .. } = line;
-    if marked { format!("{MARKED_PREFIX}{text}") } else { text }
-}
-
-fn filled(here: &Located<'_>, entries: Vec<Quote>, size: usize) -> Lines {
-    let mut taken = 0_usize;
-    let mut kept = Vec::new();
-    let mut rest = None;
-    let mut last_number = here.first;
-    for line in entries {
-        let number = line.number;
-        let shown = displayed(line);
-        if number > last_number && !kept.is_empty() && taken.saturating_add(shown.len()) >= size {
-            rest = Some(here.at(number, here.last));
+    let mut before = 0_usize;
+    let mut kept = 0_usize;
+    for line in shown {
+        let more = kept.saturating_add(1);
+        if total([framed(here, shown, more).cost(), before, line.text.len()]) > room {
             break;
         }
-        taken = taken.saturating_add(shown.len()).saturating_add(1);
-        last_number = number;
-        kept.push(shown);
+        before = total([before, line.text.len(), 1]);
+        kept = more;
     }
-    let end = if rest.is_some() { last_number } else { here.last };
-    Lines { at: here.at(here.first, end), text: kept.join("\n"), rest, fields: Vec::new() }
+    kept.max(1)
+}
+
+fn filled(here: &Located<'_>, entries: Vec<Quote>, wanted: Excerpt<'_>, held: Vec<FieldValue>) -> Lines {
+    let shown = shown_by_line(entries);
+    let fields = chosen(held, wanted.fields);
+    let room = wanted.size.saturating_sub(fields_cost(&fields));
+    let kept = fitting(here, &shown, room);
+    let mut lines = framed(here, &shown, kept);
+    lines.text = shown.iter().take(kept).map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
+    let least = wanted.size.min(LEAST_SHOWN);
+    if let Some(first) = shown.first().filter(|_| lines.cost() > room && lines.text.len() > least) {
+        lines.note = Some(CutLine { number: first.number, held: first.held }.to_string());
+        let beside = lines.cost().saturating_sub(lines.text.len());
+        lines.text.truncate(lines.text.floor_char_boundary(room.saturating_sub(beside).max(least)));
+    }
+    Lines { fields, ..lines }
 }
 
 fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {

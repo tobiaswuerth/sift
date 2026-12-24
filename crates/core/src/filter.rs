@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::fields::{CLOCK_MARK, DAY_MARK, DateParts, dated, normalised};
+use crate::words::{MOST_REPEATED, clipped};
 
 const MOST_TESTS: usize = 32;
 const MOST_DEPTH: usize = 16;
@@ -65,14 +66,13 @@ pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let tokens = tokens(text)?;
     let mut reader = Lexed { list: tokens, at: 0, tests: 0, depth: 0 };
     let filter = reader.any()?;
-    reader
-        .list
-        .get(reader.at)
-        .map_or_else(|| Ok(filter), |token| Err(Unfiltered(format!("{} was not expected", shown(token)))))
+    let extra = reader.list.get(reader.at);
+    extra.map_or(Ok(filter), |token| Err(Unfiltered(format!("{} was not expected", shown(token)))))
 }
 
 const OPERATORS: [&str; 6] = ["=", "!=", "<", "<=", ">", ">="];
 const OPERATOR_LETTERS: &str = "<>=!";
+const WORD_ENDS: &str = "()\"'<>=!";
 const FLOAT_MARKS: &[u8] = b"+-.eE";
 
 fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
@@ -89,18 +89,14 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
             '<' | '>' | '=' | '!' => {
                 let end = rest.find(|letter: char| !OPERATOR_LETTERS.contains(letter)).unwrap_or(rest.len());
                 let (written, after) = rest.split_at(end);
-                let op = OPERATORS.into_iter().find(|op| *op == written);
-                let op =
-                    op.ok_or_else(|| Unfiltered(format!("`{written}` is no operator: write =, !=, <, <=, > or >=")))?;
-                (Token::Op(op), after)
+                let known = OPERATORS.into_iter().find(|op| *op == written);
+                let advice = "is no operator: write =, !=, <, <=, > or >=";
+                let unknown = || Unfiltered(format!("`{}` {advice}", clipped(written, MOST_REPEATED)));
+                (Token::Op(known.ok_or_else(unknown)?), after)
             }
             _ => {
-                let end = rest
-                    .find(|letter: char| {
-                        letter.is_whitespace() || "()\"'".contains(letter) || OPERATOR_LETTERS.contains(letter)
-                    })
-                    .unwrap_or(rest.len());
-                let (word, after) = rest.split_at(end);
+                let ends = |letter: char| letter.is_whitespace() || WORD_ENDS.contains(letter);
+                let (word, after) = rest.split_at(rest.find(ends).unwrap_or(rest.len()));
                 (Token::Word(word.to_owned()), after)
             }
         };
@@ -134,8 +130,8 @@ fn quote(rest: &str, mark: char) -> Result<Unquoted<'_>, Unfiltered> {
 
 fn shown(token: &Token) -> String {
     match token {
-        Token::Word(word) => format!("`{word}`"),
-        Token::Quoted(quoted) => format!("\"{quoted}\""),
+        Token::Word(word) => format!("`{}`", clipped(word, MOST_REPEATED)),
+        Token::Quoted(quoted) => format!("\"{}\"", clipped(quoted, MOST_REPEATED)),
         Token::Op(op) => format!("`{op}`"),
         Token::Open => "`(`".to_owned(),
         Token::Close => "`)`".to_owned(),
@@ -180,26 +176,23 @@ impl Lexed {
         self.joined("and", Self::not, Filter::All)
     }
 
-    fn deeper(&mut self) -> Result<(), Unfiltered> {
+    fn deeper(&mut self, part: Clause) -> Result<Filter, Unfiltered> {
         self.depth = self.depth.saturating_add(1);
         if self.depth > MOST_DEPTH {
             return Err(Unfiltered(format!("it nests more than {MOST_DEPTH} levels deep")));
         }
-        Ok(())
+        let inner = part(self)?;
+        self.depth = self.depth.saturating_sub(1);
+        Ok(inner)
     }
 
     fn not(&mut self) -> Result<Filter, Unfiltered> {
         if self.keyword("not") {
-            self.deeper()?;
-            let inner = self.not()?;
-            self.depth = self.depth.saturating_sub(1);
-            return Ok(Filter::Not(Box::new(inner)));
+            return Ok(Filter::Not(Box::new(self.deeper(Self::not)?)));
         }
         match self.next() {
             Some(Token::Open) => {
-                self.deeper()?;
-                let inner = self.any()?;
-                self.depth = self.depth.saturating_sub(1);
+                let inner = self.deeper(Self::any)?;
                 match self.next() {
                     Some(Token::Close) => Ok(inner),
                     _ => Err(Unfiltered("a parenthesis is not closed".to_owned())),
@@ -236,11 +229,7 @@ impl Lexed {
         self.count()?;
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
-        let wanted = match self.next() {
-            Some(Token::Word(value)) => Operand::Written(normalised(&value)),
-            Some(Token::Quoted(value)) => Operand::Quoted(normalised(&value)),
-            _ => return Err(Unfiltered(format!("`{key} {op}` lacks a value"))),
-        };
+        let wanted = operand(self.next(), &key, op)?;
         let test = |kind| Filter::Test { key: key.clone(), op: kind, value: wanted.clone() };
         Ok(match op {
             "=" => test(Op::Is),
@@ -250,6 +239,17 @@ impl Lexed {
             ">" => test(Op::Above),
             _ => test(Op::AtLeast),
         })
+    }
+}
+
+fn operand(value: Option<Token>, key: &str, op: &str) -> Result<Operand, Unfiltered> {
+    match value {
+        Some(Token::Word(word)) if beyond_numbers(&word) => {
+            Err(Unfiltered(format!("`{}` is no number sift can compare", clipped(&word, MOST_REPEATED))))
+        }
+        Some(Token::Word(word)) => Ok(Operand::Written(normalised(&word))),
+        Some(Token::Quoted(text)) => Ok(Operand::Quoted(normalised(&text))),
+        _ => Err(Unfiltered(format!("`{} {op}` lacks a value", clipped(key, MOST_REPEATED)))),
     }
 }
 
@@ -275,18 +275,13 @@ pub fn value_kind(value: &str) -> ValueKind {
 }
 
 #[must_use]
-pub fn value_order(held: &str, wanted: &str) -> Option<Ordering> {
-    ordered(held, wanted)
-}
-
-#[must_use]
 pub fn value_sorting(one: &str, other: &str) -> Ordering {
     let kinds = value_kind(one).cmp(&value_kind(other));
     kinds.then_with(|| match (dated(one), dated(other)) {
         (Some(own), Some(second)) => {
             by_every_part(own.day, second.day, DAY_MARK).then_with(|| by_every_part(own.time, second.time, CLOCK_MARK))
         }
-        _ => ordered(one, other).unwrap_or(Ordering::Equal),
+        _ => value_order(one, other).unwrap_or(Ordering::Equal),
     })
 }
 
@@ -294,7 +289,7 @@ pub fn value_sorting(one: &str, other: &str) -> Ordering {
 pub fn passes(op: Op, held: &str, wanted: &Operand) -> bool {
     let order = match wanted {
         Operand::Written(pattern) if op == Op::Is && pattern.contains('*') => return globbed(held, pattern),
-        Operand::Written(written) => ordered(held, written),
+        Operand::Written(written) => value_order(held, written),
         Operand::Quoted(text) => Some(held.cmp(text.as_str())),
     };
     match op {
@@ -336,7 +331,8 @@ fn compared(held: &Decimal<'_>, wanted: &Decimal<'_>) -> Ordering {
     }
 }
 
-fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
+#[must_use]
+pub fn value_order(held: &str, wanted: &str) -> Option<Ordering> {
     if let (Some(held), Some(wanted)) = (decimal(held), decimal(wanted)) {
         return Some(compared(&held, &wanted));
     }
@@ -380,8 +376,11 @@ fn by_every_part(one: &str, other: &str, mark: char) -> Ordering {
 }
 
 fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {
-    let written = text.bytes().all(|byte| byte.is_ascii_digit() || FLOAT_MARKS.contains(&byte));
-    written.then(|| text.parse::<f64>())
+    text.bytes().all(|byte| byte.is_ascii_digit() || FLOAT_MARKS.contains(&byte)).then(|| text.parse())
+}
+
+fn beyond_numbers(text: &str) -> bool {
+    decimal(text).is_none() && matches!(float(text), Some(Ok(number)) if number.is_infinite())
 }
 
 fn globbed(held: &str, pattern: &str) -> bool {
@@ -391,10 +390,8 @@ fn globbed(held: &str, pattern: &str) -> bool {
     let pieces: Vec<&str> = pieces.collect();
     let Some((last, middle)) = pieces.split_last() else { return rest.is_empty() };
     for piece in middle {
-        match rest.find(piece) {
-            Some(found) => rest = rest.get(found.saturating_add(piece.len())..).unwrap_or_default(),
-            None => return false,
-        }
+        let Some(found) = rest.find(piece) else { return false };
+        rest = rest.get(found.saturating_add(piece.len())..).unwrap_or_default();
     }
     rest.ends_with(last)
 }

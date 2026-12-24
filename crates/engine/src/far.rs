@@ -1,10 +1,12 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use sift_core::query::MOST_TERMS;
+use sift_core::fields::HeldFields;
 use sift_sched::pool::{Lost, alongside};
 use sift_search::answer::{Answer, Form, Hit, Lines};
-use sift_search::fields::STILL_COUNTED;
+use sift_search::cut::cut_noted;
+use sift_search::fields::{STILL_COUNTED, chosen};
+use sift_search::fitted;
 use sift_search::read::Excerpt;
 
 use crate::access::Granted;
@@ -33,6 +35,8 @@ fn other() -> Fault {
     Fault::Unreachable("the remote engine answered another call than the one asked".to_owned())
 }
 
+const ADDRESSES: usize = 2;
+const MOST_ADDRESS: usize = 128 << 10;
 const TOO_LONG: &str = "the remote engine answered more than it was asked";
 
 impl Distant {
@@ -70,7 +74,9 @@ impl Distant {
         patience: Duration,
     ) -> Result<Lines, Fault> {
         let asked = format!("{}/{within}", self.remote.collection);
-        let (size, shape, fields) = (wanted.size, wanted.shape.clone(), wanted.fields.to_vec());
+        let longer = self.name.len().saturating_sub(self.remote.collection.len()).saturating_mul(ADDRESSES);
+        let size = wanted.size.saturating_sub(longer).max(1);
+        let (shape, fields) = (wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
         let reply = far.call(&self.remote, &call, patience).map_err(|fault| Fault::Unreachable(fault.to_string()))?;
         let Reply::Documents(documents) = reply else { return Err(other()) };
@@ -81,10 +87,16 @@ impl Distant {
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;
         let at = self.local(&lines.at).ok_or_else(other)?;
         let rest = lines.rest.as_deref().map(|rest| self.local(rest).ok_or_else(other)).transpose()?;
-        if lines.text.contains('\n') && lines.text.len() >= wanted.size {
+        let addressed = at.len().max(rest.as_ref().map_or(0, String::len));
+        if lines.text.len() > wanted.size || addressed > MOST_ADDRESS {
             return Err(Fault::Unreachable(TOO_LONG.to_owned()));
         }
-        Ok(Lines { at, text: lines.text, rest, fields: lines.fields })
+        let mut held = HeldFields::default();
+        for field in chosen(lines.fields, wanted.fields) {
+            held.hold(&field.name, &field.value);
+        }
+        let note = lines.note.as_deref().map(|note| cut_noted(note).to_owned());
+        Ok(Lines { at, text: lines.text, rest, note, fields: held.into_values() })
     }
 
     pub(crate) fn synced(&self, called: Called) -> Synced {
@@ -145,19 +157,15 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize, form: Form) -> Answer {
         return answers.into_iter().next().unwrap_or_default();
     }
     let mut merged = Answer::default();
-    let notes: Vec<String> = answers.iter().filter_map(|answer| answer.partial.clone()).collect();
-    merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
+    let mut notes: Vec<String> = answers.iter().filter_map(|answer| answer.partial.clone()).collect();
     merged.more = answers.iter().fold(0, |more, answer| more.saturating_add(answer.more));
-    let absent = |answer: &Answer| -> HashSet<String> {
-        answer.absent.iter().take(MOST_TERMS).map(|missing| missing.word.clone()).collect()
-    };
+    let absent =
+        |answer: &Answer| -> HashSet<String> { answer.absent.iter().map(|missing| missing.word.clone()).collect() };
     let others: Vec<HashSet<String>> = answers.iter().skip(1).map(absent).collect();
-    let first = answers.first().map(|answer| answer.absent.iter().take(MOST_TERMS).cloned().collect::<Vec<_>>());
-    merged.absent = first
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|missing| others.iter().all(|other| other.contains(&missing.word)))
-        .collect();
+    let first = answers.first().into_iter().flat_map(|answer| &answer.absent);
+    let nowhere = first.filter(|missing| others.iter().all(|other| other.contains(&missing.word)));
+    merged.absent = fitted(nowhere.cloned().collect(), size.div_euclid(2), &mut notes);
+    merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
     let mut budget = size.saturating_sub(merged.noted());
     let mut pointers = Vec::new();
     let mut queues = Vec::new();
@@ -181,6 +189,7 @@ fn pointed(at: String) -> Hit {
         fields: Vec::new(),
         marked: false,
         cut: false,
+        focus: None,
     }
 }
 

@@ -20,6 +20,8 @@ pub(crate) struct HitBody {
     pub(crate) marked: bool,
     #[serde(rename = "cut", skip_serializing_if = "empty")]
     pub(crate) cut: bool,
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    pub(crate) focus: Option<usize>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) text: String,
 }
@@ -53,6 +55,8 @@ pub(crate) struct LinesBody {
     pub(crate) text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rest: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub(crate) fields: Map<String, Value>,
 }

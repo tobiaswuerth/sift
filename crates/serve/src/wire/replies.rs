@@ -3,19 +3,19 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
-use sift_engine::certificate::WARNED_DAYS;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
-    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, PageCount,
-    Reply, Status, TextlessDocument, UnreadDocument, WithoutVector,
+    Described, Detail, Documents, Field, Missed, ModelStatus, Models, PageCount, Reply, Status, TextlessDocument,
+    UnreadDocument, WithoutVector,
 };
 use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
-    AnswerBody, CertificateBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody,
-    HitBody, LinesBody, LoadedBody, OmittedBody, PageCountBody, StatusBody, StoppingBody, SyncedBody,
-    TextlessDocumentBody, UnreadBody, UnreadDocumentBody, fielded, unfielded,
+    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
+    LoadedBody, OmittedBody, PageCountBody, StatusBody, StoppingBody, SyncedBody, TextlessDocumentBody, UnreadBody,
+    UnreadDocumentBody, fielded, unfielded,
 };
+use crate::wire::certificates::{vouched, vouching};
 use crate::wire::paging::{pages, pages_body};
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, skipped_bodies, skipped_entries, stage, staged, synced, tenths};
@@ -27,14 +27,6 @@ const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
-const SAID_SOUND: &str = "sound";
-const SAID_EARLY: &str = "is not valid yet, so callers refuse the door until it begins: check the clock of this \
-                          machine, or put a certificate that is valid now and its key in the place of these files";
-const RENEWED: &str = "put a new certificate and its key in the place of these files, and the door shows it without a \
-                       restart";
-const SAID_ENDED: &str = "has ended, so callers refuse the door: put a new certificate and its key in the place of \
-                          these files, and the door shows it without a restart";
-
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
     let hit = |hit: &Hit| HitBody {
@@ -45,6 +37,7 @@ fn answered(answer: &Answer) -> AnswerBody {
         fields: fielded(&hit.fields),
         marked: hit.marked,
         cut: hit.cut,
+        focus: hit.focus,
         text: hit.text.clone(),
     };
     let absent =
@@ -78,6 +71,7 @@ fn answer(body: AnswerBody) -> Answer {
         copies: hit.copies,
         marked: hit.marked,
         cut: hit.cut,
+        focus: hit.focus,
     };
     let missing = |(word, near): (String, Value)| Missing { word, nearest: near.as_str().map(str::to_owned) };
     let omitted = body.omitted.unwrap_or_default();
@@ -96,6 +90,7 @@ fn read(documents: &Documents) -> DocumentsBody {
         at: lines.at.clone(),
         text: lines.text.clone(),
         rest: lines.rest.clone(),
+        note: lines.note.clone(),
         fields: fielded(&lines.fields),
     };
     let unread =
@@ -108,8 +103,10 @@ fn read(documents: &Documents) -> DocumentsBody {
 }
 
 fn documents(body: DocumentsBody) -> Documents {
-    let lines =
-        |lines: LinesBody| Lines { fields: unfielded(&lines.fields), at: lines.at, text: lines.text, rest: lines.rest };
+    let lines = |own: LinesBody| {
+        let fields = unfielded(&own.fields);
+        Lines { at: own.at, text: own.text, rest: own.rest, note: own.note, fields }
+    };
     Documents {
         read: body.documents.into_iter().map(lines).collect(),
         left_out: body.omitted,
@@ -247,33 +244,6 @@ fn model(said: &str, note: Option<String>) -> ModelStatus {
             |device| ModelStatus::Ready { device: device.to_owned(), note },
         ),
     }
-}
-
-fn said_ending() -> String {
-    format!("ends within {WARNED_DAYS} days: {RENEWED}")
-}
-
-fn vouching(certificate: &CertificateStatus) -> CertificateBody {
-    let state = match &certificate.state {
-        CertificateState::Sound => SAID_SOUND.to_owned(),
-        CertificateState::Early => SAID_EARLY.to_owned(),
-        CertificateState::Ending => said_ending(),
-        CertificateState::Ended => SAID_ENDED.to_owned(),
-        CertificateState::Unfit(reason) => reason.clone(),
-    };
-    let CertificateStatus { file, begins, ends, .. } = certificate.clone();
-    CertificateBody { file, begins, ends, state }
-}
-
-fn vouched(body: CertificateBody) -> CertificateStatus {
-    let state = match body.state.as_str() {
-        SAID_SOUND => CertificateState::Sound,
-        SAID_EARLY => CertificateState::Early,
-        SAID_ENDED => CertificateState::Ended,
-        said if said == said_ending() => CertificateState::Ending,
-        reason => CertificateState::Unfit(reason.to_owned()),
-    };
-    CertificateStatus { file: body.file, begins: body.begins, ends: body.ends, state }
 }
 
 fn stated(status: &Status) -> StatusBody {

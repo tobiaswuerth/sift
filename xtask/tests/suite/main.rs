@@ -15,6 +15,7 @@ mod complexity;
 mod duplicates;
 mod excused;
 mod expectations;
+mod features;
 mod fixture;
 mod folders;
 mod grounds;

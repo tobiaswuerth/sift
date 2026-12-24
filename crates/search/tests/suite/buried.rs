@@ -23,7 +23,7 @@ pub(crate) fn one_segment(kit: &Kit) -> Tested {
     one_segment_of(kit, 100)
 }
 
-fn one_segment_of(kit: &Kit, segment_rows: usize) -> Tested {
+pub(crate) fn one_segment_of(kit: &Kit, segment_rows: usize) -> Tested {
     let plan = Plan {
         policy: Policy::STANDARD,
         segment_rows,

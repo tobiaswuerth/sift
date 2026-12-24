@@ -2,18 +2,19 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sift_core::query::Query;
-use sift_core::words::apart;
+use sift_core::words::{MOST_REPEATED, apart, clipped};
 use sift_index::snapshot::Part;
 use sift_index::terms::Term;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::answer::Missing;
-use crate::asked::{Asked, Tardy};
+use crate::asked::{Asked, Tardy, in_time};
 use crate::living::word_lives;
 
 const MOST_EXPANDED: usize = 64;
 const MOST_EXPANDED_IN_ALL: usize = 1_280;
+const MOST_WIDE_SAID: usize = 5;
 const TERMS_BETWEEN_LOOKS: usize = 1_024;
 const NEAR_REACH: usize = 48;
 const NEAR: usize = 2;
@@ -55,7 +56,8 @@ enum Sighting {
 
 struct Beginning {
     common: Vec<Common>,
-    matched: usize,
+    living: usize,
+    unsure: usize,
     sight: Sighting,
 }
 
@@ -81,11 +83,6 @@ pub(crate) fn expand(asked: &Asked<'_>, queries: &mut [Query], told: &mut Expand
         if beginning.sight == Sighting::Nowhere {
             told.absent.push(Missing { word: format!("{prefix}*"), nearest: None });
         }
-        if beginning.matched > MOST_EXPANDED {
-            let matched = beginning.matched;
-            told.notes
-                .push(format!("`{prefix}*` matched {matched} words: the {MOST_EXPANDED} most common were searched"));
-        }
         beginnings.insert(prefix.clone(), beginning);
     }
     for query in &mut *queries {
@@ -96,7 +93,26 @@ pub(crate) fn expand(asked: &Asked<'_>, queries: &mut [Query], told: &mut Expand
         }
     }
     draw(queries, &beginnings, told);
+    told.notes.extend(widened(&beginnings));
     Ok(())
+}
+
+fn widened(beginnings: &BTreeMap<String, Beginning>) -> Vec<String> {
+    let mut wide = beginnings.iter().filter(|(_, beginning)| beginning.living > MOST_EXPANDED);
+    let named = wide.by_ref().take(MOST_WIDE_SAID).map(|(prefix, beginning)| {
+        let least = if beginning.unsure > 0 { "at least " } else { "" };
+        let prefix = clipped(prefix, MOST_REPEATED);
+        let living = beginning.living;
+        format!("`{prefix}*` matched {least}{living} words: the {MOST_EXPANDED} most common were searched")
+    });
+    let mut notes: Vec<String> = named.collect();
+    let more = wide.count();
+    notes.extend((more > 0).then(|| {
+        format!(
+            "{more} more beginnings matched more words than are searched: the {MOST_EXPANDED} most common of each were"
+        )
+    }));
+    notes
 }
 
 fn draw(queries: &mut [Query], beginnings: &BTreeMap<String, Beginning>, told: &mut Expanded) {
@@ -120,10 +136,6 @@ fn draw(queries: &mut [Query], beginnings: &BTreeMap<String, Beginning>, told: &
             query.wanted.push(word.text.clone());
         }
     }
-}
-
-fn in_time(asked: &Asked<'_>) -> Result<(), Tardy> {
-    if asked.late() { Err(Tardy) } else { Ok(()) }
 }
 
 fn settled(asked: &Asked<'_>, query: &Query, told: &mut Expanded) -> Result<bool, Tardy> {
@@ -180,25 +192,27 @@ fn common_first(asked: &Asked<'_>, prefix: &str) -> Result<Beginning, Tardy> {
             None => sight = Sighting::Unsure,
         }
     }
+    in_time(asked)?;
     let mut ranked: Vec<(Common, bool)> =
         found.into_iter().map(|(text, matched)| (Common { held: Reverse(matched.held), text }, matched.sure)).collect();
     ranked.sort_unstable();
-    let (mut common, mut matched) = (Vec::new(), ranked.len());
-    for (word, sure) in ranked {
-        if common.len() > MOST_EXPANDED {
-            break;
-        }
+    let mut ranked = ranked.into_iter();
+    let mut common = Vec::new();
+    while common.len() <= MOST_EXPANDED
+        && let Some((word, sure)) = ranked.next()
+    {
         if sure || sighted(asked, &word.text)? != Sighting::Nowhere {
             common.push(word);
-        } else {
-            matched = matched.saturating_sub(1);
         }
     }
+    let rest = ranked.len();
+    let certain = ranked.filter(|(_, sure)| *sure).count();
+    let (living, unsure) = (common.len().saturating_add(certain), rest.saturating_sub(certain));
     if !common.is_empty() {
         sight = Sighting::Held;
     }
     common.truncate(MOST_EXPANDED);
-    Ok(Beginning { common, matched, sight })
+    Ok(Beginning { common, living, unsure, sight })
 }
 
 fn matched(

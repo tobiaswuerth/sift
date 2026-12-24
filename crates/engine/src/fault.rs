@@ -60,10 +60,12 @@ impl From<WorkerFault> for Fault {
 
 impl From<Refusal> for Fault {
     fn from(refusal: Refusal) -> Self {
-        if let Refusal::Store(failure) = refusal {
-            return failure.into();
+        let told = refusal.to_string();
+        match refusal.store() {
+            Some(Failure::Refused { .. }) => Self::Refused(told),
+            Some(_) => Self::Failed(told),
+            None => Self::Misasked(told),
         }
-        Self::Misasked(refusal.to_string())
     }
 }
 

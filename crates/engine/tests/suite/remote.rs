@@ -7,6 +7,7 @@ use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
 
 use crate::fakes::{Asked, Scripted};
@@ -44,6 +45,7 @@ pub(crate) fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
         fields: Vec::new(),
         marked: false,
         cut: false,
+        focus: None,
     }
 }
 
@@ -178,10 +180,8 @@ fn a_size_too_small_for_every_hit_lists_the_rest_as_addresses_and_counts_what_is
     });
     let (_rig, engine) = teamed(far)?;
     let found = answered(&engine, &searching(&["wireguard"], &[], 150))?;
-    assert_eq!(places(&found), ["notes/vpn.md:1-7", "team/a.md:1-2"]);
-    let cut = found.hits.get(1).ok_or("the cut hit")?;
-    assert!(cut.cut && "wireguard ".starts_with(cut.text.as_str()), "{cut:?}");
-    assert_eq!(found.left_out, Vec::<String>::new());
+    assert_eq!(places(&found), ["notes/vpn.md:1-7"]);
+    assert_eq!(found.left_out, ["team/a.md:1-2"]);
     assert_eq!(found.more, 1);
     Ok(())
 }
@@ -256,7 +256,13 @@ pub(crate) fn reading_reply(documents: Documents) -> Arc<Scripted> {
 }
 
 fn lines(at: &str, rest: Option<&str>) -> Lines {
-    Lines { at: at.to_owned(), text: "remote text".to_owned(), rest: rest.map(str::to_owned), fields: Vec::new() }
+    Lines {
+        at: at.to_owned(),
+        text: "remote text".to_owned(),
+        rest: rest.map(str::to_owned),
+        note: None,
+        fields: Vec::new(),
+    }
 }
 
 #[test]
@@ -301,5 +307,49 @@ fn a_sync_naming_only_a_local_collection_never_asks_the_remote_to_sync() -> Test
     let (_rig, engine) = teamed(Arc::clone(&far))?;
     assert!(far.seen().iter().all(|asked| asked.call.name() != "sync"));
     assert!(engine.config()?.collections.contains_key("team"));
+    Ok(())
+}
+
+#[test]
+fn a_hit_cut_to_make_room_for_another_engines_still_shows_the_words_asked_for() -> Tested {
+    let striped = Answer { hits: vec![hit("shared/a.md:1-1", &"stripes ".repeat(25), &[])], ..Answer::default() };
+    let (rig, first) = teamed(answering(striped.clone()))?;
+    let filler = |count: usize| "savanna grass ".repeat(count);
+    let herds = [
+        ("one.md", "zebra zebra zebra zebra".to_owned()),
+        ("two.md", format!("{}zebra herd {}", filler(20), filler(10))),
+    ];
+    let herds: Vec<(&str, &str)> = herds.iter().map(|(name, text)| (*name, text.as_str())).collect();
+    let folder = rig.folder("herds", &herds)?;
+    until(|| first.close().is_ok());
+    drop(first);
+    rig.add("herds", &folder)?;
+    let engine = rig.engine_with(answering(striped))?;
+    sync(&engine, &["herds"], Wait::Words)?;
+    let alone = answered(&engine, &searching(&["zebra"], &["herds"], 500))?;
+    assert_eq!(alone.hits.iter().map(|hit| hit.cut).collect::<Vec<_>>(), [false, false]);
+    let found = answered(&engine, &searching(&["zebra"], &["herds", "team"], 500))?;
+    assert_eq!(places(&found), ["herds/one.md:1-1", "team/a.md:1-1", "herds/two.md:1-1"]);
+    let last = found.hits.last().ok_or("a cut hit")?;
+    assert!(last.cut && last.text.contains("zebra herd"), "{last:?}");
+    assert!(found.cost() <= 500, "{}", found.cost());
+    Ok(())
+}
+
+#[test]
+fn every_word_that_all_answers_miss_is_named_however_many_there_are() -> Tested {
+    let words: Vec<String> =
+        ('a'..='h').flat_map(|one| ('a'..='j').map(move |other| format!("zq{one}{other}"))).collect();
+    let absent = words.iter().map(|word| Missing { word: word.clone(), nearest: None }).collect();
+    let (_rig, engine) = teamed(answering(Answer { absent, ..Answer::default() }))?;
+    let (first, second) = words.split_at(40);
+    let queries = [first.join(" "), second.join(" ")];
+    let asked = |size: usize| answered(&engine, &searching(&[&queries[0], &queries[1]], &[], size));
+    let named = |answer: &Answer| answer.absent.iter().map(|missing| missing.word.clone()).collect::<Vec<_>>();
+    let found = asked(4_000)?;
+    assert_eq!((named(&found), found.partial), (words.clone(), None));
+    let tight = asked(200)?;
+    assert!(tight.cost() <= 200 && named(&tight).len() < 80, "{tight:?}");
+    assert!(tight.partial.is_some_and(|told| told.ends_with("more absent words are not named, for lack of size")));
     Ok(())
 }

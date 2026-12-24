@@ -9,9 +9,9 @@ use sift_core::time::Deadline;
 use sift_encode::Ranker;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, LATE, Learned, Offer, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, LATE, Learned, Offer, Refusal, Request, Scope};
 use sift_search::search;
-use sift_store::manifest::text_name;
+use sift_store::manifest::{lex_name, text_name};
 use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::kit::{Kit, NAME};
 use sift_testkit::memory::Memory;
@@ -52,17 +52,22 @@ fn an_answer_is_not_lost_to_a_second_attempt_that_runs_out_of_time() -> Tested {
     kit.pool.close()?;
     let idle = Pool::start(0, Arc::<Ticking>::clone(&ticking))?;
     ticking.tick(Duration::from_micros(1));
-    let mut found = Vec::new();
-    for budget in 0..400 {
-        let files = Arc::new(kit.files.faults.restarted());
-        let scopes = cold(&files, &ticking)?;
-        files.faults.damage(&Path::new("store").join(text_name(hurt)), 30);
-        let deadline = Deadline::within(ticking.as_ref(), Duration::from_micros(budget));
-        let answer = search(&idle, &scopes, &Request::one("zebra", 4_000), deadline, &Learned::default())?;
-        found.push(named(&answer));
+    for (compact, name) in [(false, text_name(hurt)), (true, text_name(hurt)), (true, lex_name(hurt))] {
+        let (mut found, mut told) = (Vec::new(), Vec::new());
+        for budget in 0..400 {
+            let files = Arc::new(kit.files.faults.restarted());
+            let scopes = cold(&files, &ticking)?;
+            files.faults.damage(&Path::new("store").join(&name), 30);
+            let deadline = Deadline::within(ticking.as_ref(), Duration::from_micros(budget));
+            let request = Request { compact, ..Request::one("zebra", 4_000) };
+            let answer = search(&idle, &scopes, &request, deadline, &Learned::default())?;
+            told.push(answer.hits.iter().filter(|hit| !hit.text.is_empty()).count());
+            found.push(named(&answer));
+        }
+        assert!(compact || emptied(&told).is_empty(), "{name} {told:?}");
+        assert_eq!(emptied(&found), Vec::<usize>::new(), "{compact} {name}");
     }
     idle.close()?;
-    assert_eq!(emptied(&found), Vec::<usize>::new());
     Ok(())
 }
 
@@ -174,6 +179,18 @@ fn an_answer_to_many_words_or_phrases_that_is_cut_short_says_so() -> Tested {
 }
 
 #[test]
+fn a_quoted_text_of_more_than_64_words_is_asked_for_by_its_first_64_and_the_answer_says_so() -> Tested {
+    let hurried = zebras(70)?;
+    let quoted = format!("\"{}\"", said(0..70, |number| format!("stripes{number}")));
+    let told = hurried.within(&[quoted], 30_000_000)?.answer.partial.unwrap_or_default();
+    let cut = "a phrasing quotes more than 64 words: only its first 64 quoted words were asked for as phrases";
+    assert!(told.contains(cut), "{told}");
+    let unquoted = hurried.within(&many_words(), 30_000_000)?.answer.partial.unwrap_or_default();
+    assert!(unquoted.contains("was searched by words for its first 64") && !unquoted.contains(cut), "{unquoted}");
+    Ok(())
+}
+
+#[test]
 fn phrases_held_nowhere_are_looked_for_by_twenties_only_until_the_deadline() -> Tested {
     let (hurried, queries) = (zebras(60)?, in_vain());
     let bytes = |absent: usize| -> Result<u64, Refusal> {
@@ -226,5 +243,86 @@ fn the_words_of_a_long_phrase_are_narrowed_down_only_until_the_deadline() -> Tes
     let short = taken(format!("\"{}\" {}", birds(0..2), birds(2..40)))?;
     let long = taken(format!("\"{}\"", birds(0..40)))?;
     assert_eq!(long.checked_sub(short), Some(38));
+    Ok(())
+}
+
+struct Struck {
+    kit: Kit,
+    ticking: Arc<Ticking>,
+    idle: Pool,
+    hurt: String,
+}
+
+impl Struck {
+    fn over(names: &[&str], text: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        let ticking = Arc::new(Ticking::default());
+        let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+        for name in names {
+            kit.tree.put(name, &format!("{text} {name}"));
+        }
+        kit.sync()?;
+        kit.tree.put("hurt-with-a-longer-name.md", &format!("zebra {}", "reed ".repeat(400).trim_end()));
+        kit.sync()?;
+        let hurt = kit.collection.snapshot().manifest().segments.last().map(|segment| segment.id);
+        kit.pool.close()?;
+        let idle = Pool::start(0, Arc::<Ticking>::clone(&ticking))?;
+        ticking.tick(Duration::from_micros(1));
+        Ok(Self { kit, ticking, idle, hurt: text_name(hurt.ok_or("a segment")?) })
+    }
+
+    fn answers(&self, request: &Request, learned: &Learned) -> Result<Vec<Answer>, Refusal> {
+        let mut answers = Vec::new();
+        for budget in 0..200 {
+            let files = Arc::new(self.kit.files.faults.restarted());
+            let scopes = cold(&files, &self.ticking).map_err(|error| Refusal::Request(error.to_string()))?;
+            files.faults.damage(&Path::new("store").join(&self.hurt), 30);
+            let deadline = Deadline::within(self.ticking.as_ref(), Duration::from_micros(budget));
+
+            answers.push(search(&self.idle, &scopes, request, deadline, learned)?);
+        }
+        Ok(answers)
+    }
+}
+
+fn late_second(answer: &Answer) -> bool {
+    answer.partial.as_deref() == Some(format!("{NAME} {LACKING}; {LATE}").as_str())
+}
+
+#[test]
+fn a_second_attempt_that_is_ranked_replaces_an_unranked_one_though_its_time_ran_out() -> Tested {
+    let struck = Struck::over(&["one.md", "two.md"], "zebra herd")?;
+    for size in [50, 190, 200, 210] {
+        let ranker: Arc<dyn Ranker> = Arc::new(FakeRanker::new("rank"));
+        let answers = struck
+            .answers(&Request::one("zebra", size), &Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) })?;
+        assert!(answers.iter().any(late_second), "size {size}");
+    }
+    struck.idle.close()?;
+    Ok(())
+}
+
+#[test]
+fn a_text_the_first_attempt_gave_is_not_lost_to_a_second_one_that_only_names_it() -> Tested {
+    let struck = Struck::over(&["one.md"], "zebra herd")?;
+    let answers = struck.answers(&Request::one("zebra", 160), &Learned::default())?;
+    let given = |answer: &Answer| (answer.hits.iter().any(|hit| !hit.text.is_empty()), answer.left_out.len());
+    let first = |answer: &&Answer| answer.partial.as_ref().is_some_and(|told| told.contains("was searched in part"));
+    assert_eq!(answers.iter().rfind(first).map(given), Some((true, 0)));
+    assert!(!answers.iter().any(|answer| late_second(answer) && !given(answer).0));
+    struck.idle.close()?;
+    Ok(())
+}
+
+#[test]
+fn a_compact_hit_the_first_attempt_showed_is_not_lost_to_a_second_one_that_only_names_it() -> Tested {
+    let mut struck = Struck::over(&["one.md"], "# Herd\n\nzebra herd")?;
+    struck.hurt = struck.hurt.replace(".text", ".lex");
+    let request = Request { compact: true, ..Request::one("zebra", 4_000) };
+    let answers = struck.answers(&request, &Learned::default())?;
+    let shown = |answer: &Answer| answer.hits.iter().any(|hit| hit.at == "kit/one.md:1-3");
+    let first = |answer: &&Answer| answer.partial.as_ref().is_some_and(|told| told.contains("was searched in part"));
+    assert_eq!(answers.iter().rfind(first).map(shown), Some(true));
+    assert!(!answers.iter().any(|answer| late_second(answer) && answer.left_out == ["kit/one.md:1-3"]));
+    struck.idle.close()?;
     Ok(())
 }

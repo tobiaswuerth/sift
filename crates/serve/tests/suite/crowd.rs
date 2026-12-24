@@ -15,10 +15,9 @@ use sift_engine::engine::Engine;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_engine::reply::{Documents, Reply};
+use sift_engine::reply::{Described, Field, Reply};
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, responded};
-use sift_search::answer::Lines;
 use sift_serve::client::Caller;
 use sift_serve::host::{DoorWaits, Given as Opened, Host};
 use sift_testkit::clock::{Still, until};
@@ -156,8 +155,9 @@ struct Shouting;
 
 impl Far for Shouting {
     fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
-        let shouted = Lines { at: "docs/a.md".to_owned(), text: "a".repeat(SHOUT), rest: None, fields: Vec::new() };
-        Ok(Reply::Documents(Documents { read: vec![shouted], ..Documents::default() }))
+        let loud = Field { name: "a".repeat(SHOUT), ..Field::default() };
+        let shouted = Described { name: "docs".to_owned(), fields: vec![loud], ..Described::default() };
+        Ok(Reply::Collections(vec![shouted]))
     }
 }
 
@@ -180,8 +180,8 @@ fn a_caller_that_takes_nothing_of_its_answer_is_cut_off() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let bearer = format!("Bearer {SECRET}");
     let headers = [Header { name: "authorization", value: &bearer }];
-    let body = b"{\"pointers\": [\"far/a.md\"]}";
-    let asked = Outgoing { address: &listen, host: &listen, path: "/v1/read", headers: &headers, posted: Some(body) };
+    let path = "/v1/collections";
+    let asked = Outgoing { address: &listen, host: &listen, path, headers: &headers, posted: Some(b"{}") };
     let patience = Patience { reach: PATIENCE, greeting: PATIENCE, answer: LONG };
     let vouching = |_: IpAddr| Ok(Some(trusted.clone()));
     let answered = responded(&Dialer::timed(clock), &asked, patience, &vouching).map_err(|_unanswered| "no answer")?;

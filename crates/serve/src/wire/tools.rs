@@ -80,5 +80,5 @@ fn one_or_more(described: &str, most: usize) -> Value {
 }
 
 fn size() -> Value {
-    json!({ "type": "integer", "minimum": 0, "maximum": MOST_SIZE, "description": format!("max chars (default {DEFAULT_SIZE})") })
+    json!({ "type": "integer", "minimum": 0, "maximum": MOST_SIZE, "description": format!("max bytes (default {DEFAULT_SIZE})") })
 }

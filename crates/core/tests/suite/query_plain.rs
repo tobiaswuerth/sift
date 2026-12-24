@@ -1,4 +1,7 @@
-use sift_core::query::parsed;
+use std::collections::BTreeSet;
+
+use sift_core::query::{MOST_TERMS, parsed};
+use sift_core::words::terms;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -81,33 +84,97 @@ fn a_mark_that_cannot_be_seen_at_the_end_of_a_word_does_not_spoil_its_prefix() -
     Ok(())
 }
 
-fn fitting(text: &str) -> Option<sift_core::query::Query> {
-    let ends = text.char_indices().filter(|(_, letter)| letter.is_whitespace()).map(|(place, _)| place);
-    let whole = ends.filter_map(|end| parsed(text.get(..end)?).ok()).take_while(|query| !query.cut);
-    whole.last()
+#[derive(Default)]
+struct Expected {
+    searched: BTreeSet<String>,
+    wanted: Vec<String>,
+    prefixes: Vec<String>,
+    unwanted: Vec<String>,
+    phrases: Vec<Vec<String>>,
+    said: Vec<String>,
+    cut: bool,
+}
+
+fn once<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    if !list.contains(&item) {
+        list.push(item);
+    }
+}
+
+impl Expected {
+    fn take(&mut self, token: &str) {
+        if let Some(word) = token.strip_prefix('-') {
+            return once(&mut self.unwanted, word.to_owned());
+        }
+        if let Some(stem) = token.strip_suffix('*') {
+            if self.admits(&format!("{stem}*")) {
+                once(&mut self.prefixes, stem.to_owned());
+            }
+            return;
+        }
+        let behind = self.cut;
+        let words: Vec<String> = token.trim_matches('"').split(' ').map(str::to_owned).collect();
+        for word in &words {
+            let mut sought = terms(word);
+            let fresh: BTreeSet<&String> = sought.iter().filter(|term| !self.searched.contains(*term)).collect();
+            if fresh.len().saturating_add(self.searched.len()) > MOST_TERMS {
+                sought.rotate_right(1);
+            }
+            for term in sought {
+                self.admits(&term);
+                self.want(term);
+            }
+            if self.searched.contains(word) {
+                once(&mut self.said, word.clone());
+            }
+        }
+        let begun = !behind && words.first().is_some_and(|word| self.searched.contains(word));
+        if token.starts_with('"') && begun && self.phrases.len() < MOST_TERMS / 2 {
+            once(&mut self.phrases, words);
+        }
+    }
+
+    fn want(&mut self, term: String) {
+        if self.searched.contains(&term) {
+            once(&mut self.wanted, term);
+        }
+    }
+
+    fn admits(&mut self, term: &str) -> bool {
+        let admitted = self.searched.contains(term) || self.searched.len() < MOST_TERMS;
+        if admitted {
+            self.searched.insert(term.to_owned());
+        }
+        self.cut |= !admitted;
+        admitted
+    }
 }
 
 #[test]
-fn a_query_past_the_most_words_is_cut_where_its_longest_fitting_start_ends() -> Outcome {
+fn a_query_past_the_most_words_is_searched_for_the_first_of_them_and_keeps_what_bounds_nothing() -> Outcome {
     let mut random = sift_testkit::seeded::Seeded::new(7);
     for round in 0..200 {
         let mut text = String::new();
+        let mut model = Expected::default();
         for _ in 0..random.below(160) {
             let word = random.below(90);
             let token = match random.below(12) {
-                0 => format!("\"p{word} q{word}\" "),
-                1 => format!("-n{word} "),
-                2 => format!("st{word}* "),
-                3 => "OR ".to_owned(),
-                _ => format!("w{word} "),
+                0 => format!("\"p{word} q{word}\""),
+                1 => format!("-n{word}"),
+                2 => format!("st{word}*"),
+                3 => "OR".to_owned(),
+                _ => format!("w{word}"),
             };
             text.push_str(&token);
+            text.push(' ');
+            if token != "OR" {
+                model.take(&token);
+            }
         }
         let Ok(query) = parsed(&text) else { continue };
         if !query.cut {
             continue;
         }
-        let model = fitting(&text).ok_or("a cut query has a start that fits")?;
         let read = (&query.wanted, &query.unwanted, &query.phrases, &query.prefixes, &query.said);
         assert_eq!(read, (&model.wanted, &model.unwanted, &model.phrases, &model.prefixes, &model.said), "{round}");
         assert_eq!(query.plain, parsed(&text.replace('"', " "))?.plain.replace("  ", " "), "{round}");

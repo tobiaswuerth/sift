@@ -13,8 +13,7 @@ use sift_sync::{Plan, sync};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
-const IN_PART: &str =
-    "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+const BROKEN_OFF: &str = "kit was searched in part, as a step of the search broke off by a fault of sift: search again, and report it if it stays";
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -50,7 +49,7 @@ fn a_quoted_phrase_is_not_named_absent_when_the_words_leg_breaks() -> Tested {
     let answer = asked(&kit, &Request::one("\"alpha beta\"", 100_000), deadline(&kit))?;
     assert_eq!(answer.hits, []);
     assert_eq!(answer.absent, []);
-    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
+    assert_eq!(answer.partial.as_deref(), Some(BROKEN_OFF));
     Ok(())
 }
 

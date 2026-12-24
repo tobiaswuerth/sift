@@ -187,11 +187,36 @@ fn a_query_of_more_than_the_most_terms_is_searched_by_words_for_its_beginning_an
     let long = parsed(&words(90))?;
     assert_eq!((long.wanted, long.plain, long.cut), (parsed(&words(64))?.wanted, words(90), true));
     let operated = parsed(&format!("{} -x -y pre*", words(63)))?;
-    assert_eq!((operated.wanted.len(), operated.unwanted.len(), operated.prefixes.len()), (63, 1, 0));
+    assert_eq!((operated.wanted.len(), operated.unwanted.len(), operated.prefixes.len()), (63, 2, 1));
+    let crowded = parsed(&format!("{} pre* -x pro*", words(63)))?;
+    assert_eq!((crowded.prefixes, crowded.unwanted, crowded.cut), (owned(&["pre"]), owned(&["x"]), true));
     let quoted = parsed(&format!("{} \"x y\" z", words(63)))?;
-    assert_eq!((quoted.wanted.len(), quoted.phrases.len(), quoted.cut), (63, 0, true));
+    assert_eq!((quoted.wanted.len(), quoted.phrases.len(), quoted.cut), (64, 1, true));
+    let after = parsed(&format!("{} \"x y\" -z", words(90)))?;
+    assert_eq!((after.phrases, after.unwanted, after.plain.ends_with(" x y")), (Vec::new(), owned(&["z"]), true));
     let one: String = ('A'..='Z').flat_map(|upper| ('a'..='c').map(move |lower| format!("{upper}{lower}"))).collect();
-    assert!(matches!(parsed(&one), Err(Refused::Long(count)) if count > MOST_TERMS), "{one}");
+    let piece = parsed(&one)?;
+    let whole = one.to_lowercase();
+    assert_eq!((piece.wanted.len(), piece.said, piece.cut), (64, vec![whole.clone()], true));
+    assert_eq!(piece.wanted.iter().take(2).collect::<Vec<_>>(), [whole.as_str(), "aa"]);
+    let tight = parsed(&format!("{} getUser", words(63)))?;
+    assert_eq!((tight.wanted.last().map(String::as_str), tight.cut), (Some("getuser"), true));
+    let fitting = parsed(&format!("{} getUser", words(61)))?;
+    assert_eq!((fitting.wanted.get(61..), fitting.cut), (Some(&owned(&["get", "user", "getuser"])[..]), false));
+    Ok(())
+}
+
+#[test]
+fn a_phrase_that_begins_behind_the_first_64_words_is_not_applied_and_a_flag_tells() -> Result<(), Refused> {
+    let names = || ('a'..='z').flat_map(|first| ('a'..='z').map(move |second| format!("{first}{second}")));
+    let filler = |count: usize| names().take(count).collect::<Vec<_>>().join(" ");
+    let asked = |text: String| parsed(&text).map(|query| (query.phrases.len(), query.phrases_behind));
+    assert_eq!(asked(format!("{} \"x y\"", filler(62)))?, (1, 0));
+    assert_eq!(asked(format!("{} \"x y\"", filler(63)))?, (1, 0));
+    assert_eq!(asked(format!("{} \"x y\"", filler(64)))?, (0, 1));
+    assert_eq!(asked(format!("{} \"ab ac\"", filler(64)))?, (1, 0));
+    assert_eq!(asked(format!("{} \"ab ac\"", filler(65)))?, (0, 1));
+    assert_eq!(asked(format!("\"x y\" {} \"x y\"", filler(65)))?, (1, 0));
     Ok(())
 }
 
@@ -204,7 +229,7 @@ fn a_phrase_counts_once_however_often_it_is_quoted() -> Result<(), Refused> {
 }
 
 #[test]
-fn a_word_that_stands_in_phrases_again_counts_again() -> Result<(), Refused> {
+fn the_first_64_words_in_quotes_are_checked_as_phrases_and_a_flag_tells_of_the_rest() -> Result<(), Refused> {
     let named = |number: usize| {
         let mut names = ('a'..='z').flat_map(|first| ('a'..='z').map(move |second| format!("w{first}{second}")));
         names.nth(number).unwrap_or_default()
@@ -214,13 +239,15 @@ fn a_word_that_stands_in_phrases_again_counts_again() -> Result<(), Refused> {
         phrases.join(" ")
     };
     let fits = parsed(&turned(32))?;
-    assert_eq!((fits.phrases.len(), fits.wanted.len(), fits.cut), (32, 33, false));
+    assert_eq!((fits.phrases.len(), fits.wanted.len(), fits.quotes_cut), (32, 33, false));
     let long = parsed(&turned(33))?;
-    assert_eq!((long.phrases, long.wanted, long.cut), (fits.phrases, fits.wanted, true));
+    assert_eq!((long.phrases, long.wanted.len(), long.quotes_cut), (fits.phrases, 34, true));
+    assert!(!long.cut);
     let whole = format!("\"{}\"", (0..64).map(named).collect::<Vec<_>>().join(" "));
-    assert_eq!(parsed(&whole).map(|query| (query.phrases.len(), query.cut)), Ok((1, false)));
+    assert_eq!(parsed(&whole).map(|query| (query.phrases.len(), query.quotes_cut)), Ok((1, false)));
     let same = format!("\"{}\"", vec!["a"; 65].join(" "));
-    assert_eq!(parsed(&same).err(), Some(Refused::Long(65)));
+    let same = parsed(&same)?;
+    assert_eq!((same.phrases, same.quotes_cut), (vec![vec!["a".to_owned(); 64]], true));
     Ok(())
 }
 
@@ -232,7 +259,11 @@ fn every_refusal_says_what_to_write_instead() {
     assert_eq!(left, "`-\"a b\"` cannot be left out: only single words can, as -word");
     let short = Refused::Prefix("x*".to_owned()).to_string();
     assert_eq!(short, "`x*` is no prefix sift can search: write at least 2 letters or digits and end them with one *");
-    assert_eq!(Refused::Long(70).to_string(), "the query holds 70 words: keep it to 64");
+    let long = "\u{e9}".repeat(1_000);
+    for refused in [Refused::Left(format!("-{long}*")), Refused::Prefix(format!("{long}*x"))] {
+        assert!(refused.to_string().len() < 250, "{refused}");
+    }
+    assert!(Refused::Prefix(format!("{long}*x")).to_string().contains("\u{e9}\u{2026}` is no prefix"));
 }
 
 #[test]

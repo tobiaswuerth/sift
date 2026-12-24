@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::time::Duration;
 
-use sift_engine::call::Wait;
+use sift_engine::call::{Call, Searched, Wait};
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_search::answer::LACKING;
@@ -12,7 +12,7 @@ use sift_store::publish::publish;
 use sift_sync::report::Loss;
 use sift_testkit::kit::{MFA, VPN};
 
-use crate::rig::{Rig, Tested, answered, listed, read, reading, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, answered, listed, read, reading, searched, searching, settled, status, sync};
 
 fn owned_by_another(rig: &Rig) -> String {
     format!("another sift process owns the store at {}: stop it first", rig.home.store("notes").display())
@@ -28,6 +28,25 @@ fn a_collection_whose_store_another_process_holds_is_left_out_of_a_search_with_t
     let found = answered(&engine, &searching(&["wireguard"], &[], 4_000))?;
     assert_eq!(found.hits, []);
     assert_eq!(found.partial, Some(format!("notes was left out: {}", owned_by_another(&rig))));
+    Ok(())
+}
+
+#[test]
+fn what_a_collection_that_cannot_be_opened_may_hold_is_neither_refused_nor_called_absent() -> Tested {
+    let rig = Rig::new()?;
+    let notes = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &notes)?;
+    let folder = rig.folder("birds", &[("gull.md", "a gull cries")])?;
+    rig.add("birds", &folder)?;
+    let _other = Lock::hold(&rig.home.store("notes"))?;
+    let engine = rig.engine()?;
+    sync(&engine, &["birds"], Wait::Words)?;
+    let left = format!("notes was left out: {}", owned_by_another(&rig));
+    let found = answered(&engine, &searching(&["gull wireguard"], &[], 4_000))?;
+    assert_eq!((found.hits.len(), found.absent, found.partial.as_ref()), (1, Vec::new(), Some(&left)));
+    let filter = Some("year = 2020".to_owned());
+    let filtered = answered(&engine, &Call::Search(Searched { filter, ..searched(&["gull"], &[], 4_000) }))?;
+    assert_eq!((filtered.hits.len(), filtered.partial), (0, Some(format!("{left}; birds holds no field `year`"))));
     Ok(())
 }
 

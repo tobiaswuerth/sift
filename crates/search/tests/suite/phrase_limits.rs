@@ -92,6 +92,8 @@ fn only_as_many_passages_are_checked_for_a_phrase_as_the_request_allows() -> Tes
     Ok(())
 }
 
+const WHOLE_STEP: u64 = 97;
+
 #[test]
 fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested {
     let ticking = Arc::new(Ticking::default());
@@ -106,8 +108,8 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
     kit.pool.close()?;
     let alone = Pool::start(0, Arc::clone(&kit.clock))?;
     ticking.tick(Duration::from_micros(1));
-    let mut seen = BTreeSet::new();
-    for budget in 0..2500 {
+    let (mut seen, mut budget) = (BTreeSet::new(), 0_u64);
+    while budget < 2500 {
         let cold = Arc::new(Collection::open(
             Arc::<Memory>::clone(&kit.files),
             Arc::clone(&kit.clock),
@@ -125,6 +127,7 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
         assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
         assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
         seen.insert((answer.hits.len(), answer.partial.is_some()));
+        budget = budget.saturating_add(if answer.partial.is_some() { 1 } else { WHOLE_STEP });
     }
     assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
     assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
@@ -250,4 +253,23 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
         }
     }
     Ok(once)
+}
+
+#[test]
+fn a_phrase_behind_the_first_64_words_is_not_applied_and_the_answer_says_so() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.md", "zebra herd");
+    kit.sync()?;
+    let filler: Vec<String> =
+        ('a'..='z').flat_map(|one| ('a'..='c').map(move |other| format!("q{one}{other}"))).take(64).collect();
+    let behind = kit.search(&format!("zebra {} \"savanna grass\"", filler.join(" ")), 4_000)?;
+    let told = "a phrasing of more than 64 words was searched by words for its first 64, and the phrases quoted \
+                behind them were not applied; a model, where set, read it whole";
+    assert_eq!((behind.hits.len(), behind.partial.as_deref()), (1, Some(told)));
+    let cut = kit.search(&format!("zebra {}", filler.join(" ")), 4_000)?.partial.unwrap_or_default();
+    assert!(
+        cut.starts_with("a phrasing of more than 64 words was searched by words for its first 64; a model"),
+        "{cut}"
+    );
+    Ok(())
 }

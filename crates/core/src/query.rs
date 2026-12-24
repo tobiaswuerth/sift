@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::words::{base_letters, folded, ignorable, sequence, terms, written};
+use crate::words::{MOST_REPEATED, base_letters, clipped, folded, ignorable, sequence, terms, written};
 
 pub const MOST_TERMS: usize = 64;
 const LEAST_PREFIX: usize = 2;
@@ -15,6 +15,8 @@ pub struct Query {
     pub said: Vec<String>,
     pub plain: String,
     pub cut: bool,
+    pub quotes_cut: bool,
+    pub phrases_behind: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +25,6 @@ pub enum Refused {
     Unclosed,
     Left(String),
     Prefix(String),
-    Long(usize),
 }
 
 impl fmt::Display for Refused {
@@ -31,53 +32,31 @@ impl fmt::Display for Refused {
         match self {
             Self::Empty => formatter.write_str("the query holds no word to search for: give at least one word"),
             Self::Unclosed => formatter.write_str("a quote is not closed: close it, or leave it out"),
-            Self::Left(what) => write!(formatter, "`{what}` cannot be left out: only single words can, as -word"),
+            Self::Left(what) => {
+                write!(
+                    formatter,
+                    "`{}` cannot be left out: only single words can, as -word",
+                    clipped(what, MOST_REPEATED)
+                )
+            }
             Self::Prefix(prefix) => {
                 let rule = format!("write at least {LEAST_PREFIX} letters or digits and end them with one *");
-                write!(formatter, "`{prefix}` is no prefix sift can search: {rule}")
+                write!(formatter, "`{}` is no prefix sift can search: {rule}", clipped(prefix, MOST_REPEATED))
             }
-            Self::Long(count) => write!(formatter, "the query holds {count} words: keep it to {MOST_TERMS}"),
         }
     }
 }
 
 impl std::error::Error for Refused {}
 
-struct Within {
-    wanted: usize,
-    unwanted: usize,
-    phrases: usize,
-    prefixes: usize,
-    said: usize,
-}
-
 #[derive(Default)]
 struct Parsing {
     query: Query,
-    fitting: Option<Within>,
-    quoted: BTreeSet<String>,
-    repeated: usize,
+    unwanted: BTreeSet<String>,
+    quoted: usize,
 }
 
 impl Parsing {
-    const fn counted(&self) -> usize {
-        let Query { wanted, unwanted, prefixes, .. } = &self.query;
-        wanted.len().saturating_add(unwanted.len()).saturating_add(prefixes.len()).saturating_add(self.repeated)
-    }
-
-    const fn settle(&mut self) {
-        let query = &self.query;
-        if self.counted() <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty()) {
-            self.fitting = Some(Within {
-                wanted: query.wanted.len(),
-                unwanted: query.unwanted.len(),
-                phrases: query.phrases.len(),
-                prefixes: query.prefixes.len(),
-                said: query.said.len(),
-            });
-        }
-    }
-
     fn words(&mut self, text: &str) -> Result<(), Refused> {
         let mut negated = false;
         let tokens = text.split_whitespace().map(|token| token.trim_matches(ignorable));
@@ -85,10 +64,9 @@ impl Parsing {
             let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
             match left.filter(|word| !word.is_empty()) {
                 _ if token == "NOT" => negated = true,
-                Some(word) => leave_out(&mut self.query, token, word)?,
-                None => look_for(&mut self.query, token)?,
+                Some(word) => self.leave_out(token, word)?,
+                None => self.look_for(token)?,
             }
-            self.settle();
         }
         Ok(())
     }
@@ -104,43 +82,96 @@ impl Parsing {
             return Err(Refused::Left(format!("{how}\"{quoted}\"")));
         }
         let phrase = sequence(quoted);
+        let behind = self.query.cut;
         for word in written(quoted) {
-            want(&mut self.query, word);
+            self.want(word);
         }
         if !phrase.is_empty() {
             plain(&mut self.query, quoted.trim());
-            self.hold(phrase);
+            let begun = !behind && phrase.first().is_some_and(|word| self.query.wanted.contains(word));
+            if begun {
+                self.hold(phrase);
+            } else if !self.query.phrases.contains(&phrase) {
+                self.query.phrases_behind = self.query.phrases_behind.saturating_add(1);
+            }
         }
-        self.settle();
         Ok(())
     }
 
-    fn hold(&mut self, phrase: Vec<String>) {
+    fn hold(&mut self, mut phrase: Vec<String>) {
         if self.query.phrases.contains(&phrase) {
             return;
         }
-        for word in &phrase {
-            if !self.quoted.insert(word.clone()) {
-                self.repeated = self.repeated.saturating_add(1);
-            }
+        let room = MOST_TERMS.saturating_sub(self.quoted);
+        self.query.quotes_cut |= phrase.len() > room;
+        phrase.truncate(room);
+        if !phrase.is_empty() {
+            self.quoted = self.quoted.saturating_add(phrase.len());
+            self.query.phrases.push(phrase);
         }
-        self.query.phrases.push(phrase);
     }
 
-    fn cut(mut self) -> Result<Query, Refused> {
-        let count = self.counted();
-        if count <= MOST_TERMS {
-            return Ok(self.query);
+    fn leave_out(&mut self, token: &str, word: &str) -> Result<(), Refused> {
+        if word.contains('*') || written(word).count() > 1 {
+            return Err(Refused::Left(token.to_owned()));
         }
-        let fitting = self.fitting.ok_or(Refused::Long(count))?;
-        let query = &mut self.query;
-        query.wanted.truncate(fitting.wanted);
-        query.unwanted.truncate(fitting.unwanted);
-        query.phrases.truncate(fitting.phrases);
-        query.prefixes.truncate(fitting.prefixes);
-        query.said.truncate(fitting.said);
-        query.cut = true;
-        Ok(self.query)
+        let left = terms(word).pop().filter(|term| self.unwanted.insert(term.clone()));
+        self.query.unwanted.extend(left);
+        Ok(())
+    }
+
+    fn look_for(&mut self, token: &str) -> Result<(), Refused> {
+        if let Some(stem) = token.strip_suffix('*') {
+            let prefix = folded(stem);
+            let letters: Vec<char> = base_letters(&prefix).collect();
+            if letters.len() < LEAST_PREFIX || letters.iter().any(|letter| !letter.is_alphanumeric()) {
+                return Err(Refused::Prefix(token.to_owned()));
+            }
+            if !self.query.prefixes.contains(&prefix) && self.admits() {
+                self.query.prefixes.push(prefix);
+            }
+            plain(&mut self.query, stem);
+            return Ok(());
+        }
+        if token.contains('*') {
+            return Err(Refused::Prefix(token.to_owned()));
+        }
+        let mut any = false;
+        for word in written(token) {
+            self.want(word);
+            any = true;
+        }
+        if any {
+            plain(&mut self.query, token);
+        }
+        Ok(())
+    }
+
+    fn want(&mut self, word: &str) {
+        let whole = folded(word);
+        let room = self.room();
+        let mut met = BTreeSet::new();
+        let mut fresh = terms(word);
+        fresh.retain(|term| !self.query.wanted.contains(term) && met.insert(term.clone()));
+        if fresh.len() > room {
+            self.query.cut = true;
+            fresh.sort_by_key(|term| *term != whole);
+            fresh.truncate(room);
+        }
+        self.query.wanted.extend(fresh);
+        if self.query.wanted.contains(&whole) && !self.query.said.contains(&whole) {
+            self.query.said.push(whole);
+        }
+    }
+
+    const fn room(&self) -> usize {
+        MOST_TERMS.saturating_sub(self.query.wanted.len().saturating_add(self.query.prefixes.len()))
+    }
+
+    const fn admits(&mut self) -> bool {
+        let room = self.room() > 0;
+        self.query.cut |= !room;
+        room
     }
 }
 
@@ -158,42 +189,7 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
     if reading.query.wanted.is_empty() && reading.query.prefixes.is_empty() {
         return Err(Refused::Empty);
     }
-    reading.cut()
-}
-
-fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {
-    if word.contains('*') || written(word).count() > 1 {
-        return Err(Refused::Left(token.to_owned()));
-    }
-    query.unwanted.extend(terms(word).pop());
-    Ok(())
-}
-
-fn look_for(query: &mut Query, token: &str) -> Result<(), Refused> {
-    if let Some(stem) = token.strip_suffix('*') {
-        let prefix = folded(stem);
-        let letters: Vec<char> = base_letters(&prefix).collect();
-        if letters.len() < LEAST_PREFIX || letters.iter().any(|letter| !letter.is_alphanumeric()) {
-            return Err(Refused::Prefix(token.to_owned()));
-        }
-        if !query.prefixes.contains(&prefix) {
-            query.prefixes.push(prefix);
-        }
-        plain(query, stem);
-        return Ok(());
-    }
-    if token.contains('*') {
-        return Err(Refused::Prefix(token.to_owned()));
-    }
-    let mut any = false;
-    for word in written(token) {
-        want(query, word);
-        any = true;
-    }
-    if any {
-        plain(query, token);
-    }
-    Ok(())
+    Ok(reading.query)
 }
 
 fn plain(query: &mut Query, text: &str) {
@@ -201,18 +197,6 @@ fn plain(query: &mut Query, text: &str) {
         query.plain.push(' ');
     }
     query.plain.push_str(text);
-}
-
-fn want(query: &mut Query, word: &str) {
-    for term in terms(word) {
-        if !query.wanted.contains(&term) {
-            query.wanted.push(term);
-        }
-    }
-    let whole = folded(word);
-    if !query.said.contains(&whole) {
-        query.said.push(whole);
-    }
 }
 
 #[must_use]

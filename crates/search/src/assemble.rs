@@ -9,12 +9,13 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::answer::{Answer, Form, Hit, LATE, Request, total};
-use crate::around::beginning;
+use crate::around::focused;
 use crate::asked::{Asked, Pinned, Tardy};
 use crate::fields::chosen;
 use crate::spans::{Focus, Matched, Turned};
 
 const MOST_COPIES: usize = 10;
+const UNCUT_REACH: usize = 500;
 
 struct Pointed<'a> {
     at: String,
@@ -109,14 +110,14 @@ fn glimpse(
     };
     let headings = texts.under(io, span.content, span.first_line)?;
     Ok(Glimpse {
-        focus: focused(span, &lines),
+        focus: best_passage(span, &lines),
         text: lines.join("\n"),
         under: headed_under(span.first_place.as_ref(), &headings),
         fields: shown_fields(span, io, names)?,
     })
 }
 
-fn focused(span: &Matched<'_>, lines: &[String]) -> Range<usize> {
+fn best_passage(span: &Matched<'_>, lines: &[String]) -> Range<usize> {
     let offset = |number: u32, within: u32| {
         let before = lines.iter().take(at(number.saturating_sub(span.first_line)));
         total(before.map(|line| line.len().saturating_add(1))).saturating_add(at(within))
@@ -135,11 +136,15 @@ fn shown(filling: &Assembling<'_>, turned: &Turned<'_>, place: Pointed<'_>, glim
         fields: glimpse.fields,
         marked: turned.span.marked,
         cut: false,
+        focus: None,
     };
-    if hit.cost() > budget {
-        let room = hit.room(budget);
-        let around = beginning(&hit.text, &glimpse.focus, &filling.sought(&hit.phrasings), room);
-        hit.begin_at(around.min(hit.text.len().saturating_sub(room)));
+    let long = hit.cost() > budget;
+    let room = hit.room(budget);
+    let reach = if long { room.div_euclid(2) } else { UNCUT_REACH };
+    let sought = filling.sought(&hit.phrasings);
+    hit.focus = (!hit.text.is_empty()).then(|| focused(&hit.text, &glimpse.focus, &sought, reach));
+    if long {
+        hit.begin_at(glimpse.focus.start.min(hit.text.len().saturating_sub(room)));
     }
     hit
 }

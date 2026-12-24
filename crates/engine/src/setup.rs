@@ -23,7 +23,6 @@ use crate::slots::{Earlier, ModelSlots, Outfit};
 use crate::tuning::Tuning;
 
 const DRAWING_PROCESSES: usize = 1;
-const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 
 pub(crate) struct Local {
     pub(crate) collection: Arc<Collection>,
@@ -132,7 +131,7 @@ impl Setup {
         let meaning = match &self.models.encoders {
             None => Offer::Off,
             Some(slot) if scopes.iter().any(encoded) => slot.offer(reach),
-            Some(_) => Offer::Unready(UNENCODED.to_owned()),
+            Some(_) => Offer::Unencoded,
         };
         Learned { meaning, ranking: self.models.rankers.as_ref().map_or(Offer::Off, |slot| slot.offer(reach)) }
     }

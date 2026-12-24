@@ -28,7 +28,7 @@ fn a_filter_on_a_field_that_lies_in_a_damaged_segment_is_answered_with_what_is_l
     files.faults.damage(&PathBuf::from("store").join(text_name(first)), 0);
     let hurt = kit.again(&files)?;
     let answer = filtered(&hurt, "year = 2020")?;
-    let told = format!("kit holds no field `year`; kit {LACKING}");
+    let told = format!("kit is not known to hold a field `year`; kit {LACKING}");
     assert_eq!((answer.hits.len(), answer.partial.as_deref()), (0, Some(told.as_str())));
     Ok(())
 }
@@ -37,7 +37,10 @@ fn a_filter_on_a_field_that_lies_in_a_damaged_segment_is_answered_with_what_is_l
 fn a_filter_on_a_collection_that_was_never_synced_is_not_refused() -> Tested {
     let kit = Kit::new()?;
     let answer = filtered(&kit, "year = 2020")?;
-    assert_eq!((answer.hits.len(), answer.partial.as_deref()), (0, Some("kit holds no field `year`")));
+    assert_eq!(
+        (answer.hits.len(), answer.partial.as_deref()),
+        (0, Some("kit holds no field `year`; kit holds nothing yet: sync fills it"))
+    );
     kit.tree.put("b.md", "another gull");
     kit.sync()?;
     let told = "no searched collection holds the field `year` the filter names; they hold: none";

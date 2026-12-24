@@ -14,6 +14,8 @@ mod probing;
 mod meaning;
 mod rank;
 mod placed;
+mod outline;
+pub mod cut;
 pub mod read;
 mod spans;
 mod absent;
@@ -21,5 +23,6 @@ mod around;
 mod assemble;
 mod lookup;
 
+pub use crate::absent::fitted;
 pub use crate::answer::LATE;
 pub use crate::lookup::{Counted, search, search_beside, search_counted};
