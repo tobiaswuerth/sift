@@ -206,7 +206,7 @@ fn anchored_nodes_are_read_up_to_exactly_the_budget() {
         format!("---\nheld: &held [{empties}]\nkept: yes\n---\n")
     };
     assert_eq!(values(&anchored(4_095)), Ok(pairs(&[("kept", "yes")])));
-    assert_eq!(values(&anchored(4_096)), Err(Unreadable::Anchors));
+    assert_eq!(values(&anchored(4_096)), Err(Unreadable::Anchored));
 }
 
 #[test]

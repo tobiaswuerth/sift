@@ -1,5 +1,6 @@
 use crate::num::{at, thin};
 use crate::place::Place;
+use crate::words::{clipped, last_end};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -16,8 +17,10 @@ const CODE_TAG: u8 = 1;
 const ITEM_TAG: u8 = 2;
 const TABLE_TAG: u8 = 3;
 const HEADING_BASE: u8 = 10;
-const LEAST_HEADING: u8 = 1;
-const MOST_HEADING: u8 = 6;
+const HIGHEST_HEADING: u8 = 1;
+const DEEPEST_HEADING: u8 = 6;
+pub const MOST_HEADING: usize = 200;
+const HEADING_WINDOW: usize = 2 * MOST_HEADING;
 
 impl Kind {
     #[must_use]
@@ -39,7 +42,7 @@ impl Kind {
             ITEM_TAG => Some(Self::Item),
             TABLE_TAG => Some(Self::Table),
             _ => match tag.checked_sub(HEADING_BASE) {
-                Some(level) if level >= LEAST_HEADING && level <= MOST_HEADING => Some(Self::Heading(level)),
+                Some(level) if level >= HIGHEST_HEADING && level <= DEEPEST_HEADING => Some(Self::Heading(level)),
                 _ => None,
             },
         }
@@ -119,24 +122,40 @@ impl Converted {
     }
 
     #[must_use]
-    pub fn title(&self, block: &Block) -> &str {
-        let text = self.span(block.first_line, block.first_line).trim();
-        if !self.signed {
-            return text;
-        }
-        let text = text.trim_start_matches('#').trim();
-        let closed = text.trim_end_matches('#');
-        if closed.is_empty() || closed.ends_with([' ', '\t']) { closed.trim_end() } else { text }
+    pub fn title(&self, block: &Block) -> String {
+        shortened(heading(self, block))
     }
 
     #[must_use]
-    pub fn unders(&self, lines: &[u32]) -> Vec<Vec<&str>> {
-        let headings = self.blocks.iter().filter_map(|block| match block.kind {
-            Kind::Heading(level) => Some(Heading { level, line: block.first_line, title: self.title(block) }),
+    pub fn unders(&self, lines: &[u32]) -> Vec<Vec<String>> {
+        let blocks = self.blocks.iter();
+        let titled = blocks.filter_map(|block| match block.kind {
+            Kind::Heading(level) => Some((level, block.first_line, self.title(block))),
             Kind::Paragraph | Kind::Code | Kind::Item | Kind::Table => None,
         });
+        let titled: Vec<_> = titled.collect();
+        let headings = titled.iter().map(|(level, line, title)| Heading { level: *level, line: *line, title });
         paths(headings, lines)
     }
+}
+
+fn shortened(heading: &str) -> String {
+    if heading.len() <= MOST_HEADING {
+        return heading.to_owned();
+    }
+    let window = heading.get(..heading.floor_char_boundary(HEADING_WINDOW)).unwrap_or(heading);
+    clipped(heading, last_end(window, MOST_HEADING).unwrap_or_default())
+}
+
+#[must_use]
+pub fn heading<'a>(converted: &'a Converted, block: &Block) -> &'a str {
+    let text = converted.span(block.first_line, block.first_line).trim();
+    if !converted.signed {
+        return text;
+    }
+    let text = text.trim_start_matches('#').trim();
+    let closed = text.trim_end_matches('#');
+    if closed.is_empty() || closed.ends_with([' ', '\t']) { closed.trim_end() } else { text }
 }
 
 #[must_use]
@@ -152,7 +171,7 @@ pub struct Heading<'a> {
 }
 
 #[must_use]
-pub fn paths<'a>(headings: impl Iterator<Item = Heading<'a>>, lines: &[u32]) -> Vec<Vec<&'a str>> {
+pub fn paths<'a>(headings: impl Iterator<Item = Heading<'a>>, lines: &[u32]) -> Vec<Vec<String>> {
     let mut order: Vec<(u32, usize)> = lines.iter().copied().zip(0..).collect();
     order.sort_unstable();
     let mut found = Vec::with_capacity(lines.len());
@@ -162,7 +181,7 @@ pub fn paths<'a>(headings: impl Iterator<Item = Heading<'a>>, lines: &[u32]) -> 
             stack.retain(|(above, _)| *above < heading.level);
             stack.push((heading.level, heading.title));
         }
-        found.push((index, stack.iter().map(|(_, title)| *title).collect::<Vec<&str>>()));
+        found.push((index, stack.iter().map(|(_, title)| (*title).to_owned()).collect::<Vec<String>>()));
     }
     found.sort_unstable_by_key(|(index, _)| *index);
     found.into_iter().map(|(_, path)| path).collect()
@@ -188,7 +207,7 @@ pub fn told(error: impl std::fmt::Display) -> String {
 pub fn decoded(bytes: &[u8]) -> Option<String> {
     match bytes {
         [0xEF, 0xBB, 0xBF, rest @ ..] => present(std::str::from_utf8(rest)).map(str::to_owned),
-        [0xFF, 0xFE, 0x00, 0x00, ..] | [0x00, 0x00, 0xFE, 0xFF, ..] => None,
+        [0xFF, 0xFE, 0x00, 0x00, ..] => None,
         [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
         [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
         _ => present(std::str::from_utf8(bytes)).map(str::to_owned),

@@ -4,13 +4,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "starts",
-        hash: "72ed3d2df6383347b0ba5ea01b243263",
+        hash: "947c2f7da5e9423f5b13a77feea9623d",
         reason: "one entry per line of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
     },
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "blocks",
-        hash: "72ed3d2df6383347b0ba5ea01b243263",
+        hash: "947c2f7da5e9423f5b13a77feea9623d",
         reason: "one entry per block of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
     },
     Allowed {

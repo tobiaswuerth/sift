@@ -10,7 +10,7 @@ const fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
     Block { kind, first_line, last_line, place: None, marked: false }
 }
 
-fn titles(converted: &Converted) -> Vec<&str> {
+fn titles(converted: &Converted) -> Vec<String> {
     let headings = converted.blocks().iter().filter(|block| matches!(block.kind, Kind::Heading(_)));
     headings.map(|block| converted.title(block)).collect()
 }

@@ -114,8 +114,7 @@ impl Texts {
             Kind::Heading(level) => Some(Heading { level, line: mark.block.first_line, title: mark.title.as_str() }),
             Kind::Paragraph | Kind::Code | Kind::Item | Kind::Table => None,
         });
-        let found = paths(headings, lines);
-        Ok(found.into_iter().map(|path| path.into_iter().map(str::to_owned).collect()).collect())
+        Ok(paths(headings, lines))
     }
 
     pub fn passage(&self, io: Io<'_>, span: Span) -> Result<String, Failure> {

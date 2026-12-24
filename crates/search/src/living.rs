@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use sift_core::fields::normalised;
 use sift_core::words::folded;
 use sift_index::snapshot::Part;
 use sift_index::terms::Term;
@@ -86,7 +87,7 @@ fn document_fields(io: Io<'_>, part: &Part, content: u32) -> Result<BTreeSet<Fie
     for field in texts.fields(io, &content)? {
         let name = folded(field.name.trim());
         held.insert(FieldHeld { name: name.clone(), value: None });
-        held.insert(FieldHeld { name, value: Some(folded(field.value.trim())) });
+        held.insert(FieldHeld { name, value: Some(normalised(&field.value)) });
     }
     Ok(held)
 }

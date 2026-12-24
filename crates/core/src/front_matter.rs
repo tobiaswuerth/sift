@@ -1,30 +1,13 @@
 use std::collections::BTreeMap;
-use std::fmt;
 use std::sync::Arc;
 
 use saphyr_parser::{Event, Parser, ScalarStyle, ScanError};
 
-use crate::fields::{HeldFields, MOST_FIELD_NAME};
+use crate::fields::{HeldFields, MOST_FIELD_NAME, MOST_VALUE};
+pub use crate::matter::Unreadable;
+use crate::matter::{MOST_MATTER_DEPTH, MatterBudget};
 use crate::num::thin;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unreadable {
-    Syntax(String),
-    Anchors,
-    Deep,
-}
-
-impl fmt::Display for Unreadable {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Syntax(cause) => write!(shown, "its front matter is not YAML: {cause}"),
-            Self::Anchors => shown.write_str("its front matter expands anchors beyond the limit"),
-            Self::Deep => write!(shown, "its front matter is nested more than {MOST_MATTER_DEPTH} levels deep"),
-        }
-    }
-}
-
-impl std::error::Error for Unreadable {}
+use crate::words::clipped;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrontMatter {
@@ -58,12 +41,16 @@ fn fenced(text: &str) -> Option<String> {
 }
 
 const FENCES: u32 = 2;
-const MOST_ANCHOR_NODES: usize = 4096;
-const MOST_MATTER_DEPTH: usize = 64;
+const LONGEST_LETTER: usize = 4;
+const MOST_KEY: usize = MOST_FIELD_NAME + LONGEST_LETTER;
+const MOST_KEPT_VALUE: usize = MOST_VALUE + LONGEST_LETTER;
 const NULL_FORMS: [&str; 4] = ["~", "null", "Null", "NULL"];
 
+fn key_named(text: &str) -> String {
+    clipped(text.trim(), MOST_KEY)
+}
+
 fn dotted(prefix: &str, key: &str) -> String {
-    let key = key.trim();
     if prefix.is_empty() { key.to_owned() } else { format!("{prefix}.{key}") }
 }
 
@@ -75,7 +62,7 @@ fn mapping_children(name: &str, pairs: &[MatterPair]) -> Vec<MatterPending> {
     pairs
         .iter()
         .rev()
-        .filter(|pair| !pair.key.trim().is_empty())
+        .filter(|pair| !pair.key.is_empty())
         .map(|pair| MatterPending { node: Arc::clone(&pair.value), name: dotted(name, &pair.key) })
         .collect()
 }
@@ -84,8 +71,21 @@ fn syntax(error: &ScanError) -> Unreadable {
     Unreadable::Syntax(format!("{error}"))
 }
 
+struct MatterScalar {
+    key: String,
+    value: String,
+}
+
+impl MatterScalar {
+    fn of(text: &str) -> Self {
+        let key = key_named(text);
+        let value = if key.is_empty() { String::new() } else { clipped(text, MOST_KEPT_VALUE) };
+        Self { key, value }
+    }
+}
+
 enum MatterNode {
-    Scalar(String),
+    Scalar(MatterScalar),
     Sequence(Vec<Arc<Self>>),
     Mapping(Vec<MatterPair>),
 }
@@ -182,7 +182,7 @@ struct MatterReader {
     anchors: BTreeMap<usize, Arc<MatterNode>>,
     frames: Vec<MatterFrame>,
     pending: Option<String>,
-    steps: usize,
+    budget: MatterBudget,
 }
 
 fn parsed(body: &str) -> Result<MatterReader, Unreadable> {
@@ -249,12 +249,12 @@ impl MatterReader {
     fn take(&mut self) -> MatterSpot {
         let key = self.pending.take();
         let Some(frame) = self.frames.last() else {
-            return MatterSpot { name: String::new(), live: true, attach: None, store: false };
+            return MatterSpot { name: String::new(), live: self.mapped, attach: None, store: false };
         };
         match frame {
             MatterFrame::Mapping(mapping) => {
                 let key = key.unwrap_or_default();
-                let live = mapping.held.mode.live() && !key.trim().is_empty();
+                let live = mapping.held.mode.live() && !key.is_empty();
                 let name = if live { dotted(&mapping.held.path, &key) } else { String::new() };
                 MatterSpot { name, live, attach: Some(key), store: mapping.held.store }
             }
@@ -270,10 +270,10 @@ impl MatterReader {
     fn scalar(&mut self, text: &str, anchor: usize) -> Result<(), Unreadable> {
         if self.begins_key() {
             if anchor != 0 {
-                self.spend()?;
-                self.anchors.insert(anchor, Arc::new(MatterNode::Scalar(text.to_owned())));
+                self.budget.record()?;
+                self.anchors.insert(anchor, Arc::new(MatterNode::Scalar(MatterScalar::of(text))));
             }
-            self.pending = Some(text.to_owned());
+            self.pending = Some(key_named(text));
             return Ok(());
         }
         let spot = self.take();
@@ -281,8 +281,8 @@ impl MatterReader {
             self.fields.hold(&spot.name, text);
         }
         if spot.store || anchor != 0 {
-            self.spend()?;
-            let node = Arc::new(MatterNode::Scalar(text.to_owned()));
+            self.budget.record()?;
+            let node = Arc::new(MatterNode::Scalar(MatterScalar::of(text)));
             if anchor != 0 {
                 self.anchors.insert(anchor, Arc::clone(&node));
             }
@@ -320,7 +320,7 @@ impl MatterReader {
         if !finished.held.store {
             return Ok(());
         }
-        self.spend()?;
+        self.budget.record()?;
         let node = Arc::new(finished.node);
         if finished.held.anchor != 0 {
             self.anchors.insert(finished.held.anchor, Arc::clone(&node));
@@ -335,11 +335,13 @@ impl MatterReader {
         let Some(node) = self.anchors.get(&anchor).map(Arc::clone) else {
             return Err(Unreadable::Anchors);
         };
+        self.budget.spend(1)?;
         if self.begins_key() {
             let key = match &*node {
-                MatterNode::Scalar(text) => text.clone(),
+                MatterNode::Scalar(scalar) => scalar.key.clone(),
                 MatterNode::Sequence(_) | MatterNode::Mapping(_) => String::new(),
             };
+            self.budget.copy(key.len())?;
             self.pending = Some(key);
             return Ok(());
         }
@@ -356,25 +358,23 @@ impl MatterReader {
     fn expand(&mut self, node: &Arc<MatterNode>, name: &str) -> Result<(), Unreadable> {
         let mut pending = vec![MatterPending { node: Arc::clone(node), name: name.to_owned() }];
         while let Some(item) = pending.pop() {
-            self.spend()?;
+            self.budget.copy(item.name.len())?;
             if item.name.len() > MOST_FIELD_NAME {
                 self.fields.leave_out(&item.name);
                 continue;
             }
             match &*item.node {
-                MatterNode::Scalar(text) if text.trim().is_empty() => {}
-                MatterNode::Scalar(text) => self.fields.hold(&item.name, text),
-                MatterNode::Sequence(items) => pending.extend(sequence_children(&item.name, items)),
-                MatterNode::Mapping(pairs) => pending.extend(mapping_children(&item.name, pairs)),
+                MatterNode::Scalar(scalar) if scalar.value.is_empty() => {}
+                MatterNode::Scalar(scalar) => self.fields.hold(&item.name, &scalar.value),
+                MatterNode::Sequence(items) => {
+                    self.budget.spend(items.len())?;
+                    pending.extend(sequence_children(&item.name, items));
+                }
+                MatterNode::Mapping(pairs) => {
+                    self.budget.spend(pairs.len())?;
+                    pending.extend(mapping_children(&item.name, pairs));
+                }
             }
-        }
-        Ok(())
-    }
-
-    fn spend(&mut self) -> Result<(), Unreadable> {
-        self.steps = self.steps.checked_add(1).ok_or(Unreadable::Anchors)?;
-        if self.steps > MOST_ANCHOR_NODES {
-            return Err(Unreadable::Anchors);
         }
         Ok(())
     }

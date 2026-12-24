@@ -17,7 +17,7 @@ use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 use crate::wording::Wording;
 
-pub const RULES: u64 = 10;
+pub const RULES: u64 = 11;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Marking {

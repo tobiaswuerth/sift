@@ -1,7 +1,8 @@
+use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked};
+use sift_core::held::{awaited, locked, nap};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -54,4 +55,21 @@ fn awaited_hands_back_a_state_whose_holder_panicked() {
     let payload = failing.join().err().and_then(|payload| payload.downcast_ref::<&str>().copied());
     assert_eq!(payload, Some("the holder failed"));
     assert!(shared.0.is_poisoned());
+}
+
+#[test]
+fn a_nap_ends_by_itself_and_not_before_its_span() -> Tested {
+    let (rested, resting) = sync_channel(2);
+    let long = rested.clone();
+    std::thread::spawn(move || {
+        nap(Duration::from_millis(1));
+        rested.send("short")
+    });
+    std::thread::spawn(move || {
+        nap(MOST);
+        long.send("long")
+    });
+    assert_eq!(resting.recv_timeout(MOST)?, "short");
+    assert_eq!(resting.recv_timeout(Duration::from_millis(50)), Err(RecvTimeoutError::Timeout));
+    Ok(())
 }

@@ -34,6 +34,14 @@ fn a_markdown_cell_is_read_as_markdown() -> Tested<()> {
 }
 
 #[test]
+fn a_heading_longer_than_a_title_may_be_keeps_its_whole_line() -> Tested<()> {
+    let line = "ferry ".repeat(100);
+    let json = format!(r##"{{"cells":[{{"cell_type":"markdown","source":["# {line}\n","leave"]}}]}}"##);
+    assert_eq!(notebook(&json)?, [block(Kind::Heading(1), line.trim_end()), prose("leave")]);
+    Ok(())
+}
+
+#[test]
 fn a_code_cell_gives_its_source_and_then_each_output_that_has_text() -> Tested<()> {
     let json = r#"{"cells":[{"cell_type":"code","source":["total = 3\n","print(total)"],"outputs":[
         {"output_type":"stream","name":"stdout","text":["3\n","done\n"]},

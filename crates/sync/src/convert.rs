@@ -55,7 +55,7 @@ pub(crate) fn native_text(format: Format, text: &str) -> Converted {
     if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
 }
 
-fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Policy) -> Cut {
+fn words(converted: &Converted, passage: &Passage, under: &[String], policy: Policy) -> Cut {
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
     let mut counts: HashMap<String, u32> = HashMap::new();
     for term in terms(text).into_iter().chain(terms(&under.join(" "))) {
