@@ -61,8 +61,8 @@ impl Collection {
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
         let resumed = current(folder, resumed(io, folder)?)?;
         let named = resumed.manifest.names().into_iter().collect();
-        let swept: &[&str] = if resumed.anew { &["tmp"] } else { &["", "seg", "catalog", "pages", "tmp"] };
-        sweep(files.as_ref(), folder, &named, swept)?;
+        sweep(files.as_ref(), folder, &named, &["tmp"])?;
+        sweep(files.as_ref(), folder, &named, swept(&resumed.manifest))?;
         let fresh = AtomicU64::new(resumed.manifest.next);
         let snapshot = Arc::new(Snapshot::open(io, folder, resumed)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
@@ -189,7 +189,8 @@ impl<'a> Filing<'a> {
         let pending = locked(&collection.pending);
         let named = alive.iter().flat_map(|snapshot| snapshot.manifest().names());
         let named = named.chain(pending.iter().cloned()).collect();
-        sweep(collection.files.as_ref(), &collection.folder, &named, &["", "seg", "catalog", "pages"])
+        let snapshot = collection.snapshot();
+        sweep(collection.files.as_ref(), &collection.folder, &named, swept(snapshot.manifest()))
     }
 
     #[must_use]
@@ -258,6 +259,11 @@ fn tracked<T>(collection: &Collection, name: &str, act: impl FnOnce() -> Result<
             Err(failure)
         }
     }
+}
+
+const fn swept(manifest: &Manifest) -> &'static [&'static str] {
+    let names_none = manifest.segments.is_empty() && manifest.catalogs.is_empty() && manifest.pages.is_empty();
+    if manifest.lacking && names_none { &[] } else { &["", "seg", "catalog", "pages"] }
 }
 
 fn current(folder: &Path, resumed: Resumed) -> Result<Resumed, Failure> {

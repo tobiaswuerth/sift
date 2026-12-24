@@ -75,8 +75,9 @@ A read that fails on a kept handle, as after a drive went away and came back, op
 A rename or removal that Windows denies, as it does while another program holds the file, is tried again for up to
 two seconds and then fails with the advice to close that program.
 
-The sweep runs when a store is opened (of one without a usable manifest it clears `tmp/` alone), after each publish and
-when a sync has ended, failed or not, its merges included. It removes only files under `seg/`, `catalog/`, `pages/` and `tmp/` and files named `MANIFEST-*`, and spares what a
+The sweep runs when a store is opened, after each publish and when a sync has ended, failed or not, its merges
+included. Of a store that lost its manifest it clears `tmp/` alone until a state stands that names a file or lacks
+nothing. It removes only files under `seg/`, `catalog/`, `pages/` and `tmp/` and files named `MANIFEST-*`, and spares what a
 manifest still held by a reader names. After a publish it also spares what was placed but not yet published, and
 `tmp/`; it begins once the new state stands, so a sweep that fails ends the sync with its reason and takes back
 nothing that was published. When a sync has ended, what it wrote and no state names goes, drafts included; only while
