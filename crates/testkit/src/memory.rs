@@ -78,6 +78,17 @@ pub struct Memory {
     pub faults: Faults,
 }
 
+pub fn settle_move(faults: &Faults, from: &Path, to: &Path) {
+    let mut state = locked(&faults.state);
+    let moved: Vec<PathBuf> = state.settled.keys().filter(|path| path.starts_with(from)).cloned().collect();
+    state.settled.retain(|path, _| !path.starts_with(to));
+    for path in moved {
+        let place = path.strip_prefix(from).map_or_default(|rest| to.join(rest));
+        let bytes = state.settled.remove(&path).unwrap_or_default();
+        state.settled.insert(place, bytes);
+    }
+}
+
 #[must_use]
 pub fn bytes_read(faults: &Faults) -> u64 {
     locked(&faults.state).read

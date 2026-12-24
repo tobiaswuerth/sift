@@ -104,7 +104,7 @@ fn a_host_that_stalls_inside_the_tls_greeting_is_given_up_after_the_patience() -
     let found = asked(&client, &format!("https://{}/a", server.address), 0, SHORT_PATIENCE);
     latch.release();
     let cause = "it did not answer in time".to_owned();
-    assert_eq!(found.err(), Some(Unreached { hurdle: Hurdle::Network, host: server.address, cause }));
+    assert_eq!(found.err(), Some(Unreached { hurdle: Hurdle::Greeting, host: server.address, cause }));
     Ok(())
 }
 

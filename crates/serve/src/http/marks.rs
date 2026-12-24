@@ -29,8 +29,8 @@ pub(crate) fn whose(dialer: &Dialer, door: &Door, within: Duration) -> Whose {
         Err(
             Unanswered::Unreached(_)
             | Unanswered::Gone(_)
-            | Unanswered::Late(_)
-            | Unanswered::Hushed(_)
+            | Unanswered::Late
+            | Unanswered::Hushed
             | Unanswered::Unwritten(_),
         ) => Whose::Nobody,
     }

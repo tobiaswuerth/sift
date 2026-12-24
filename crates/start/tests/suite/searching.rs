@@ -35,6 +35,16 @@ fn a_program_finds_its_libraries_before_whatever_its_starter_would_find() -> Tes
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_with_the_other_mark_at_which_the_loader_parts_its_list_is_refused_too() -> Tested {
+    let folder = PathBuf::from("two;parts");
+    let beside = LibraryPath { folder: &folder, inherited: None };
+    let refused = spawn_beside(&env::current_exe()?, &child_arguments(SEEKER, SEEKS), beside).err();
+    assert_eq!(refused, Some(StartFault::Unsought { folder, parting: ";" }));
+    Ok(())
+}
+
 #[test]
 fn a_folder_that_no_search_path_can_name_is_refused_before_anything_starts() -> Tested {
     let folder = PathBuf::from(format!("two{PARTING}parts"));

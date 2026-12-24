@@ -20,13 +20,12 @@ pub fn spawn_beside(program: &Path, arguments: &[OsString], sought: LibraryPath<
     Ok(piped(Command::new(program), arguments).env(SEARCH_PATH, sought.path()?).spawn()?)
 }
 
-pub(crate) fn cut(child: &mut Child, clock: &dyn Clock) -> Result<(), StartFault> {
-    child.kill()?;
+pub(crate) fn cut(child: &mut Child, clock: &dyn Clock) {
+    child.kill().unwrap_or_default();
     let deadline = Deadline::within(clock, ENDING_PATIENCE);
-    while child.try_wait()?.is_none() && !deadline.passed(clock) {
+    while child.try_wait().is_ok_and(|ended| ended.is_none()) && !deadline.passed(clock) {
         clock.rest(NAP);
     }
-    Ok(())
 }
 
 fn folder(program: &Path) -> &Path {
@@ -74,7 +73,8 @@ fn capped(program: &Path, cap: u64) -> Result<Command, StartFault> {
     let program = absolute(program)?;
     runnable(&program)?;
     let mut command = Command::new(SHELL);
-    command.arg("-c").arg(format!("{ULIMIT} {kibibytes} || exit 1; exec \"$@\"")).arg(SHELL).arg(program);
+    let under = format!("{ULIMIT} {kibibytes} || [ \"$({ULIMIT})\" -le {kibibytes} ] || exit 1; exec \"$@\"");
+    command.arg("-c").arg(under).arg(SHELL).arg(program);
     Ok(command)
 }
 
@@ -118,6 +118,8 @@ const SPACE: u16 = 0x20;
 #[cfg(windows)]
 const END: u16 = 0;
 #[cfg(windows)]
+const ZERO_INSIDE: &str = "nul byte found in provided data";
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
@@ -144,15 +146,15 @@ struct Launch {
 
 #[cfg(windows)]
 impl Launch {
-    fn new(program: &Path, arguments: &[OsString]) -> Self {
-        let path = wide(program.as_os_str());
+    fn new(program: &Path, arguments: &[OsString]) -> io::Result<Self> {
+        let path = wide(program.as_os_str())?;
         let mut line = quoted(&path);
         for argument in arguments {
             line.push(SPACE);
-            line.extend(quoted(&wide(argument)));
+            line.extend(quoted(&wide(argument)?));
         }
-        let directory = ended(wide(folder(program).as_os_str()));
-        Self { path: ended(path), line: ended(line), folder: directory }
+        let directory = ended(wide(folder(program).as_os_str())?);
+        Ok(Self { path: ended(path), line: ended(line), folder: directory })
     }
 }
 
@@ -211,7 +213,7 @@ pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result
     let mut child = piped(Command::new(program), arguments).spawn()?;
     let Some(limit) = cap.map(capacity) else { return Ok(child) };
     if let Err(error) = native(&Planned::Capped(Capped { process: child.as_raw_handle(), limit })) {
-        child.kill()?;
+        child.kill().unwrap_or_default();
         return Err(error.into());
     }
     Ok(child)
@@ -219,7 +221,7 @@ pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result
 
 #[cfg(windows)]
 fn launch(program: &Path, arguments: &[OsString]) -> io::Result<()> {
-    native(&Planned::Detached(Launch::new(program, arguments)))
+    native(&Planned::Detached(Launch::new(program, arguments)?))
 }
 
 #[cfg(windows)]
@@ -228,13 +230,12 @@ pub fn end(child: Option<&Child>, code: u8) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-#[must_use]
-pub fn retried(first: &io::Result<()>) -> bool {
+fn retried(first: &io::Result<()>) -> bool {
     matches!(first, Err(error) if error.kind() == io::ErrorKind::PermissionDenied)
 }
 
 #[cfg(windows)]
-fn attempts(create: impl Fn(u32) -> io::Result<()>) -> io::Result<()> {
+pub fn attempts(create: impl Fn(u32) -> io::Result<()>) -> io::Result<()> {
     let first = create(APART | CREATE_BREAKAWAY_FROM_JOB);
     if retried(&first) { create(APART) } else { first }
 }
@@ -289,9 +290,10 @@ fn native(planned: &Planned) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
+fn wide(text: &std::ffi::OsStr) -> io::Result<Vec<u16>> {
     use std::os::windows::ffi::OsStrExt;
-    text.encode_wide().collect()
+    let units: Vec<u16> = text.encode_wide().collect();
+    if units.contains(&END) { Err(io::Error::new(io::ErrorKind::InvalidInput, ZERO_INSIDE)) } else { Ok(units) }
 }
 
 #[cfg(windows)]

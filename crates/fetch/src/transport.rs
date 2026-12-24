@@ -42,6 +42,7 @@ pub struct Arrival {
 pub enum Hurdle {
     Network,
     Greeting,
+    Answer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

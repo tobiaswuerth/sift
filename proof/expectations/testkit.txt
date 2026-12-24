@@ -188,6 +188,7 @@ a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
 5ed0eaa45705f837cc41e055d966dc69 src/memory.rs::refuse_a_read
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
+ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
 e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
 0681482bcb649be2ecd3489068a784e6 src/pages.rs::PageRows::keep

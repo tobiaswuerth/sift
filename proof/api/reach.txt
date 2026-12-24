@@ -31,4 +31,4 @@ crate::network::Network::connect fn connect (& self , place : & SocketAddr , mos
 crate::network::Network::places fn places (& self , address : & str) -> io :: Result < Vec < SocketAddr > >
 crate::network::SystemNetwork struct
 crate::unanswered mod
-crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed (String), Late (String), Gone (String), Foreign (String), Overlong (String)}
+crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed, Late, Gone (String), Foreign (String), Overlong (String)}

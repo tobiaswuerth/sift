@@ -7,6 +7,11 @@ pub const NO_KEY: &str = "holds no private key in PEM: give the key that belongs
 pub const OTHER_KEY: &str = "holds a key that does not belong to the certificate: give the two that were made together";
 pub const UNDATED: &str =
     "holds a certificate that does not say from when until when it is valid: give the door a new one";
+pub const UNREAD_CERTIFICATE: &str =
+    "holds a certificate that cannot be read: copy the file anew from where it was issued";
+pub const MISORDERED: &str = "holds the certificate of the key behind another one: the server's own certificate comes \
+                              first, and the key is that one's";
+pub const LOCKED_KEY: &str = "holds a key that is locked with a passphrase: give the key without one";
 pub const UNUSABLE_KEY: &str = "holds a key of a kind TLS cannot sign with: give an RSA, ECDSA or Ed25519 key";
 
 const NAME_IT: &str = ": name the certificate that vouches for it with `--certificate FILE`, its authority's or, where it \
@@ -14,6 +19,8 @@ const NAME_IT: &str = ": name the certificate that vouches for it with `--certif
 const OWN_CERTIFICATE: &str =
     ": its operator gives it a certificate of its own, issued by that authority or signed by itself without CA:TRUE";
 const NEW_CERTIFICATE: &str = ": its operator gives it a new one";
+const SERVERS_CERTIFICATE: &str = ": its operator gives it one that is made to identify a server";
+const RIGHT_CLOCK: &str = ": set the clock of this machine right, or wait until the certificate begins";
 const BY_ITS_NAME: &str = ": call it by a name its certificate holds, or have it given a certificate for this name";
 const GIVE_IT_ONE: &str = ": its operator gives a sift door a certificate and a key with `sift door`, and starts a model \
                            worker of this version with `--certificate` and `--key`";
@@ -23,16 +30,20 @@ const AGAIN: &str = ": try again";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blemish {
     Expired,
+    Early,
     Misnamed,
     Authority,
+    Aimless,
 }
 
 impl fmt::Display for Blemish {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         shown.write_str(match self {
             Self::Expired => "has expired",
+            Self::Early => "is not valid yet",
             Self::Misnamed => "is for another name",
             Self::Authority => "is a certificate authority's own, which cannot stand for a server",
+            Self::Aimless => "is not made for a server",
         })
     }
 }
@@ -95,7 +106,9 @@ impl Mistrust {
         match self {
             Self::Unvouched(_) | Self::Rootless(_) => NAME_IT,
             Self::Blemished(Blemish::Authority) => OWN_CERTIFICATE,
+            Self::Blemished(Blemish::Aimless) => SERVERS_CERTIFICATE,
             Self::Blemished(Blemish::Expired) => NEW_CERTIFICATE,
+            Self::Blemished(Blemish::Early) => RIGHT_CLOCK,
             Self::Blemished(Blemish::Misnamed) => BY_ITS_NAME,
             Self::Lapsed(Lapse::Plain) => GIVE_IT_ONE,
             Self::Lapsed(Lapse::Outdated) => UP_TO_DATE,

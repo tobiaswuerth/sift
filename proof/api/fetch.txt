@@ -38,6 +38,7 @@ crate::https::CLIENT const & str
 crate::https::Https struct
 crate::https::Https::new fn new (trusted : Trusted , client : & str) -> Self
 crate::https::Https::platform fn platform (client : & str) -> Result < Self , Unfetched >
+crate::https::Https::through fn through (dialer : Dialer , trusted : Trusted , client : & str) -> Self
 crate::https::secure fn secure () -> Result < Box < dyn Transport > , Unfetched >
 crate::libraries mod
 crate::libraries::RouteLibraries struct < 'a >
@@ -98,7 +99,7 @@ crate::transport::Download.from field u64
 crate::transport::Download.length field u64
 crate::transport::Download.patience field Duration
 crate::transport::Download.slice field Option < Slice >
-crate::transport::Hurdle enum {Network, Greeting}
+crate::transport::Hurdle enum {Network, Greeting, Answer}
 crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16), Missized { length : u64 , said : u64 }, Encoded (String)}
 crate::transport::Slice struct
 crate::transport::Slice.first field u64
@@ -111,4 +112,4 @@ crate::transport::Unreached.host field String
 crate::transport::Unreached.hurdle field Hurdle
 crate::unfetched mod
 crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }, Unparted, Garbled { cause : String }, Broken { cause : String }}
-crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Ungreeted { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}
+crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached (Unreached), Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { label : String }, Rootless (String)}

@@ -11,6 +11,12 @@ use sift_sched::pool::detach;
 use crate::fault::StartFault;
 use crate::launch::{NAP, cut, spawn};
 
+type Hearing = Arc<Mutex<Option<io::Result<Vec<u8>>>>>;
+
+struct Exited {
+    code: Option<i32>,
+}
+
 const UNPIPED: &str = "what it says cannot be read";
 
 #[derive(Clone, Copy)]
@@ -32,26 +38,46 @@ fn heard(from: impl Read, most: usize) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn consult(program: &Path, arguments: &[OsString], consulting: &Consulting<'_>) -> Result<Consulted, StartFault> {
+fn hearing(from: Option<impl Read + Send + 'static>, most: usize) -> Result<Hearing, StartFault> {
+    let output = Hearing::default();
+    let from = from.ok_or_else(|| StartFault::Failed(UNPIPED.to_owned()))?;
+    let told = Arc::clone(&output);
+    detach("sift-start-listener".to_owned(), Box::new(move || *locked(&told) = Some(heard(from, most))))?;
+    Ok(output)
+}
+
+fn attended(
+    hearing: &Hearing,
+    ended: &mut dyn FnMut() -> io::Result<Option<Exited>>,
+    consulting: &Consulting<'_>,
+) -> Result<Consulted, StartFault> {
     let Consulting { clock, deadline, most } = *consulting;
-    let mut child = spawn(program, arguments, None)?;
-    child.stdin = None;
-    let output = Arc::new(Mutex::new(None));
-    let from = child.stdout.take().ok_or_else(|| StartFault::Failed(UNPIPED.to_owned()))?;
-    let hearing = Arc::clone(&output);
-    detach("sift-start-listener".to_owned(), Box::new(move || *locked(&hearing) = Some(heard(from, most))))?;
+    let mut said: Option<Vec<u8>> = None;
     loop {
-        if let Some(ended) = child.try_wait()?
-            && let Some(output) = locked(&output).take()
+        said = said.or(locked(hearing).take().transpose()?);
+        if said.as_ref().is_some_and(|output| output.len() > most) {
+            return Err(StartFault::Wordy { most });
+        }
+        if let Some(Exited { code }) = ended()?
+            && let Some(output) = said.take()
         {
-            let output = output?;
-            let fits = output.len() <= most;
-            return if fits { Ok(Consulted { code: ended.code(), output }) } else { Err(StartFault::Wordy { most }) };
+            return Ok(Consulted { code, output });
         }
         if deadline.passed(clock) {
-            cut(&mut child, clock)?;
             return Err(StartFault::Late);
         }
         clock.rest(NAP);
     }
+}
+
+pub fn consult(program: &Path, arguments: &[OsString], consulting: &Consulting<'_>) -> Result<Consulted, StartFault> {
+    let mut child = spawn(program, arguments, None)?;
+    child.stdin = None;
+    let hearing = hearing(child.stdout.take(), consulting.most);
+    let mut ended = || Ok(child.try_wait()?.map(|status| Exited { code: status.code() }));
+    let consulted = hearing.and_then(|hearing| attended(&hearing, &mut ended, consulting));
+    if consulted.is_err() {
+        cut(&mut child, consulting.clock);
+    }
+    consulted
 }

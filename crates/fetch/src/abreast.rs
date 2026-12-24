@@ -111,6 +111,7 @@ impl<'a> LoadOrder<'a> {
         if self.whole(stage)? {
             files.erase(place)?;
             files.rename(stage, place)?;
+            files.settle(self.fetching.places.shelf)?;
             return Ok(place.to_owned());
         }
         files.erase(stage)?;
@@ -125,6 +126,7 @@ impl LoadUnderway<'_> {
         }
         let Fetching { files, transport, clock, patience, .. } = self.order.fetching;
         let place = self.stage.join(share.name());
+        self.tally.start();
         share.stage(&Staging { files, transport, clock, patience }, &place, &self.tally)?;
         let mut holding = place.ancestors().skip(1).take_while(|folder| folder.starts_with(&self.stage));
         Ok(holding.try_for_each(|folder| files.settle(folder))?)
@@ -137,8 +139,9 @@ impl LoadUnderway<'_> {
             reached.ended.get_or_insert(Err(unfetched));
         }
         if reached.left == 0 {
-            self.tally.tell(if reached.ended.is_some() { Headway::Stopped } else { Headway::Whole });
-            reached.ended.get_or_insert_with(|| self.order.placed(&self.stage, &self.place));
+            let ended = reached.ended.take().unwrap_or_else(|| self.order.placed(&self.stage, &self.place));
+            self.tally.tell(if ended.is_ok() { Headway::Whole } else { Headway::Stopped });
+            reached.ended = Some(ended);
         }
     }
 }

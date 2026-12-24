@@ -26,8 +26,10 @@ crate::identity::Sourced struct < 'a >
 crate::identity::Sourced.bytes field & 'a [u8]
 crate::identity::Sourced.file field & 'a Path
 crate::mistrust mod
-crate::mistrust::Blemish enum {Expired, Misnamed, Authority}
+crate::mistrust::Blemish enum {Expired, Early, Misnamed, Authority, Aimless}
+crate::mistrust::LOCKED_KEY const & str
 crate::mistrust::Lapse enum {Plain, Closed, Late, Outdated}
+crate::mistrust::MISORDERED const & str
 crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Unread (String), Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Lapsed (Lapse), Broken (String)}
 crate::mistrust::Mistrust::advice const fn advice (& self) -> & 'static str
 crate::mistrust::NO_AUTHORITY const & str
@@ -35,11 +37,13 @@ crate::mistrust::NO_CERTIFICATE const & str
 crate::mistrust::NO_KEY const & str
 crate::mistrust::OTHER_KEY const & str
 crate::mistrust::UNDATED const & str
+crate::mistrust::UNREAD_CERTIFICATE const & str
 crate::mistrust::UNUSABLE_KEY const & str
 crate::pem mod
 crate::pem::pem fn pem (files : & dyn Files , clock : & dyn Clock , file : & Path) -> Result < Vec < u8 > , Mistrust >
 crate::trust mod
 crate::trust::Trusted struct
+crate::trust::Trusted::among fn among (certificates : Vec < CertificateDer < 'static > > , lack : Option < String >) -> Result < Self , Mistrust >
 crate::trust::Trusted::config fn config (& self) -> Arc < ClientConfig >
 crate::trust::Trusted::platform fn platform () -> Result < Self , Mistrust >
 crate::trust::Trusted::read fn read (authority : & [u8] , file : & Path) -> Result < Self , Mistrust >

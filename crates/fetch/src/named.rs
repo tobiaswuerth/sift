@@ -80,7 +80,10 @@ pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlo
     if load.whole(bringing.files, &place, Deadline::within(bringing.clock, bringing.checking))? {
         return Ok(place);
     }
-    shelved(bringing, &[ShelvedLoad { shelf: wish.shelf, load }], onlooker).pop().unwrap_or(Ok(place))
+    shelved(bringing, &[ShelvedLoad { shelf: wish.shelf, load }], onlooker)
+        .into_iter()
+        .try_for_each(|placed| placed.map(drop))?;
+    Ok(place)
 }
 
 pub fn announce(
