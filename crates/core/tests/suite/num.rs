@@ -1,4 +1,4 @@
-use sift_core::num::rounded;
+use sift_core::num::{rounded, unit};
 
 fn exact(whole: i32, eighths: i32) -> f32 {
     f32::from(i16::try_from(whole).unwrap_or(0)) + f32::from(i16::try_from(eighths).unwrap_or(0)) / 8.0
@@ -54,4 +54,23 @@ fn rounding_agrees_with_a_model_over_every_eighth_in_range() {
 fn what_is_not_a_number_rounds_to_zero() {
     assert_eq!(rounded(f32::NAN), 0);
     assert_eq!(rounded(-f32::NAN), 0);
+}
+
+#[test]
+fn a_vector_is_of_unit_length_within_two_hundredths_of_its_square() {
+    for (vector, whole) in [
+        (vec![0.6_f32, 0.8], true),
+        (vec![1.0], true),
+        (vec![1.0, 0.125], true),
+        (vec![0.992_187_5], true),
+        (vec![1.0, 0.1875], false),
+        (vec![0.984_375], false),
+        (vec![-1.0], true),
+        (vec![0.0; 4], false),
+        (vec![2.0], false),
+        (Vec::new(), false),
+        (vec![f32::NAN], false),
+    ] {
+        assert_eq!(unit(&vector), whole, "{vector:?}");
+    }
 }

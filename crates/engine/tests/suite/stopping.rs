@@ -2,14 +2,15 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
-use sift_engine::engine::Engine;
+use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Reply, Synced};
 use sift_sched::pool::Task;
 use sift_testkit::kit::VPN;
 
-use crate::rig::{Rig, Tested, Unplugged, options, sync};
+use crate::rig::{Rig, Tested, Unplugged, options, sync, syncing};
 
 const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
@@ -79,13 +80,18 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
     let rig = Rig::new()?;
     let engine = Arc::new(stalled(&rig)?);
     let waiting = Arc::clone(&engine);
-    let waiter = std::thread::spawn(move || sync(&waiting, &[], Wait::Words).map_err(|error| error.to_string()));
+    let waiter = std::thread::spawn(move || {
+        let named = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: true };
+        [Granted::Everything, named].map(|reach| call_with(&waiting, &syncing(&["notes"], Wait::Words), &reach))
+    });
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
-    let told = waiter.join().map_err(|_error| "the waiting caller panicked")??;
-    let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
-    let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
-    assert_eq!(names, ["notes"]);
-    assert_eq!((faults, told.iter().all(Synced::stopped)), (vec![Some(STOPPED)], true));
+    for told in waiter.join().map_err(|_error| "the waiting caller panicked")? {
+        let Reply::Synced(told) = told? else { return Err("a sync is answered with its report".into()) };
+        let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
+        let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
+        assert_eq!(names, ["notes"]);
+        assert_eq!((faults, told.iter().all(Synced::stopped)), (vec![Some(STOPPED)], true));
+    }
     Ok(())
 }
 

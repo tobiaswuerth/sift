@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use sift_core::fields::FieldValue;
+use sift_core::fields::{FieldValue, normalised};
 use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin, wide};
 use sift_core::text::Converted;
@@ -97,10 +97,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
 }
 
 fn folded_fields(fields: &[FieldValue]) -> Vec<FieldValue> {
-    fields
-        .iter()
-        .map(|field| FieldValue { name: folded(field.name.trim()), value: folded(field.value.trim()) })
-        .collect()
+    fields.iter().map(|field| FieldValue { name: folded(field.name.trim()), value: normalised(&field.value) }).collect()
 }
 
 struct FieldedRows {

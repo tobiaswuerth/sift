@@ -122,7 +122,6 @@ impl Pool {
     fn tidy(&self) {
         let mut state = locked(&self.signal.state);
         state.bulk.clear();
-        state.urgent.clear();
         let spare = std::mem::take(&mut state.spare);
         drop(state);
         drop(spare);

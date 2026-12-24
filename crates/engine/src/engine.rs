@@ -17,7 +17,7 @@ use crate::far::Far;
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
-use crate::home::{Home, standing};
+use crate::home::{Home, Standing, standing};
 use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
 use crate::orders::Orders;
@@ -136,16 +136,27 @@ impl Engine {
     }
 
     fn setup(&self) -> Result<Arc<Setup>, Fault> {
-        let loaded = standing(&self.home)?;
+        let held = Arc::clone(&locked(&self.orders.live));
+        if !stale(&held, &standing(&self.home)?, self.home.clock.now()) {
+            return Ok(held);
+        }
         let mut current = locked(&self.orders.live);
-        let broken = current.local.values().any(Result::is_err);
-        let changed = current.config != loaded.config || current.fault != loaded.fault;
-        if changed || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
+        let mut loaded = standing(&self.home)?;
+        if stale(&current, &loaded, self.home.clock.now()) {
+            if loaded.fault.is_some() {
+                loaded.config.clone_from(&current.config);
+            }
             let helpers = self.orders.pool.spare();
             *current = Arc::new(Setup::build(&self.home, &outfit(&self.options, &helpers), loaded, Some(&current)));
         }
         Ok(Arc::clone(&current))
     }
+}
+
+fn stale(setup: &Setup, loaded: &Standing, now: Moment) -> bool {
+    let another = loaded.fault.is_none() && setup.config != loaded.config;
+    let broken = || setup.local.values().any(Result::is_err);
+    another || setup.fault != loaded.fault || broken() && now.since(setup.tried) >= REOPEN_AFTER
 }
 
 fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a> {

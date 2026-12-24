@@ -24,12 +24,11 @@ crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
 crate::fields::normalised fn normalised (value : & str) -> String
 crate::filter mod
+crate::filter use crate :: lexing :: Unfiltered
 crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Operand }, Marked, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
 crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}
 crate::filter::Operand enum {Written (String), Quoted (String)}
 crate::filter::Operand::exact fn exact (& self) -> Option < & str >
-crate::filter::Unfiltered struct
-crate::filter::Unfiltered.0 field String
 crate::filter::ValueKind enum {Decimal, Float, Date, Text}
 crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
 crate::filter::numeric fn numeric (text : & str) -> bool
@@ -41,10 +40,10 @@ crate::formats mod
 crate::formats::Format enum {Plain, Markdown, Records}
 crate::formats::format fn format (name : & str) -> Option < Format >
 crate::front_matter mod
+crate::front_matter use crate :: matter :: Unreadable
 crate::front_matter::FrontMatter struct
 crate::front_matter::FrontMatter.fields field HeldFields
 crate::front_matter::FrontMatter.lines field u32
-crate::front_matter::Unreadable enum {Syntax (String), Anchors, Deep}
 crate::front_matter::read fn read (text : & str) -> Result < FrontMatter , Unreadable >
 crate::hash mod
 crate::hash::ContentHash struct
@@ -71,12 +70,15 @@ crate::help::Stint type = Box < dyn FnOnce () + Send >
 crate::help::Unfinished struct
 crate::help::Unfinished.why field String
 crate::help::shared fn shared < T : Send + 'static > (helpers : & dyn Helpers , jobs : Vec < Box < dyn FnOnce () -> T + Send > > ,) -> Result < Vec < T > , Unfinished >
+crate::lexing::Unfiltered struct
+crate::lexing::Unfiltered.0 field String
 crate::looping mod
 crate::looping::unlooped fn unlooped (text : & str) -> Option < & str >
 crate::markup mod
 crate::markup::markdown fn markdown (text : & str) -> Converted
 crate::markup::plain fn plain (text : & str) -> Converted
 crate::markup::titled fn titled (title : & str , body : & str) -> Converted
+crate::matter::Unreadable enum {Syntax (String), Anchors, Anchored, Deep}
 crate::num mod
 crate::num::at fn at (value : u32) -> usize
 crate::num::far fn far (value : u64) -> usize
@@ -155,7 +157,7 @@ crate::query::Query.quotes_cut field bool
 crate::query::Query.said field Vec < String >
 crate::query::Query.unwanted field Vec < String >
 crate::query::Query.wanted field Vec < String >
-crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String)}
+crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String), Unspaced (String)}
 crate::query::holds fn holds (words : & [String] , phrase : & [String]) -> bool
 crate::query::parsed fn parsed (text : & str) -> Result < Query , Refused >
 crate::rows mod
@@ -198,8 +200,8 @@ crate::text::Converted::lines fn lines (& self) -> u32
 crate::text::Converted::span fn span (& self , first : u32 , last : u32) -> & str
 crate::text::Converted::start fn start (& self , line : u32) -> usize
 crate::text::Converted::text fn text (& self) -> & str
-crate::text::Converted::title fn title (& self , block : & Block) -> & str
-crate::text::Converted::unders fn unders (& self , lines : & [u32]) -> Vec < Vec < & str > >
+crate::text::Converted::title fn title (& self , block : & Block) -> String
+crate::text::Converted::unders fn unders (& self , lines : & [u32]) -> Vec < Vec < String > >
 crate::text::Heading struct < 'a >
 crate::text::Heading.level field u8
 crate::text::Heading.line field u32
@@ -207,10 +209,12 @@ crate::text::Heading.title field & 'a str
 crate::text::Kind enum {Heading (u8), Paragraph, Code, Item, Table}
 crate::text::Kind::of const fn of (tag : u8) -> Option < Self >
 crate::text::Kind::tag const fn tag (self) -> u8
+crate::text::MOST_HEADING const usize
 crate::text::decoded fn decoded (bytes : & [u8]) -> Option < String >
 crate::text::headed fn headed (under : & [impl AsRef < str >] , text : & str) -> String
+crate::text::heading fn heading < 'a > (converted : & 'a Converted , block : & Block) -> & 'a str
 crate::text::key fn key (read : & str) -> [u8 ; 16]
-crate::text::paths fn paths < 'a > (headings : impl Iterator < Item = Heading < 'a > > , lines : & [u32]) -> Vec < Vec < & 'a str > >
+crate::text::paths fn paths < 'a > (headings : impl Iterator < Item = Heading < 'a > > , lines : & [u32]) -> Vec < Vec < String > >
 crate::text::told fn told (error : impl std :: fmt :: Display) -> String
 crate::time mod
 crate::time::Clock trait : Send + Sync

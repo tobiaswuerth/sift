@@ -67,6 +67,7 @@ fn opening_keeps_the_store_of_a_collection_that_is_no_longer_configured_and_list
     rig.add("mail", &mail)?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
     drop(engine);
     assert_eq!(rig.home.stores()?.len(), 2);
     rig.configure(|config| drop(config.collections.remove("mail")))?;
@@ -95,6 +96,7 @@ fn a_home_that_lost_its_configuration_opens_keeps_every_store_and_says_what_to_d
     rig.add("notes", &notes)?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
     drop(engine);
     let original = rig.home.get(CONFIG)?.ok_or("a configuration")?;
     let kept = store_bytes(&rig)?;
@@ -103,7 +105,7 @@ fn a_home_that_lost_its_configuration_opens_keeps_every_store_and_says_what_to_d
     let source = notes.to_string_lossy().into_owned();
     let cut = original.get(..original.len().saturating_sub(3)).map(<[u8]>::to_vec);
     let losses: [(&str, Option<Vec<u8>>, bool); 3] =
-        [("deleted", None, true), ("emptied", Some(Vec::new()), false), ("cut", cut, true)];
+        [("deleted", None, true), ("emptied", Some(Vec::new()), true), ("cut", cut, true)];
     for (how, bytes, faulted) in losses {
         match &bytes {
             Some(bytes) => rig.home.put(CONFIG, bytes)?,
@@ -123,9 +125,8 @@ fn a_home_that_lost_its_configuration_opens_keeps_every_store_and_says_what_to_d
         let held = seen.held.first().ok_or("a held store")?;
         assert_eq!((seen.held.len(), held.name.as_str(), held.source.as_str()), (1, "notes", source.as_str()), "{how}");
         let wanted = format!(
-            "held, named by no collection: add it again under its name and source with `sift add notes {}`, or delete the folder {}",
-            notes.display(),
-            rig.home.store("notes").display()
+            "held, named by no collection: add it again under its name and source with `sift add notes {}`",
+            notes.display()
         );
         assert_eq!(held.fault.as_deref(), Some(wanted.as_str()), "{how}");
         let answered = opened.call(&Call::Collections);

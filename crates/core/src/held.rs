@@ -22,6 +22,6 @@ pub fn awaited<'a, T>(
 
 pub fn nap(most: Duration) {
     let held = Mutex::new(());
-    let rested = waited(&Condvar::new(), locked(&held), most);
+    let rested = awaited(&Condvar::new(), locked(&held), most, |()| true);
     drop(rested);
 }

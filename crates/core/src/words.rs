@@ -8,7 +8,42 @@ use crate::num::thin;
 
 const HYPHENS: [char; 2] = ['-', '\u{2010}'];
 const SOFT: char = '\u{ad}';
+const NARROW_SPACE: char = '\u{202f}';
+pub(crate) const APOSTROPHE: char = '\'';
+const APOSTROPHES: [char; 4] = ['\u{2018}', '\u{2019}', '\u{2bb}', '\u{2bc}'];
+const SPACED_MARKS: [char; 15] = [
+    '\u{37a}', '\u{fc5e}', '\u{fc5f}', '\u{fc60}', '\u{fc61}', '\u{fc62}', '\u{fc63}', '\u{fe70}', '\u{fe72}',
+    '\u{fe74}', '\u{fe76}', '\u{fe78}', '\u{fe7a}', '\u{fe7c}', '\u{fe7e}',
+];
+const MOST_JOINED: usize = 8;
 pub const MOST_REPEATED: usize = 100;
+
+struct WordCut<'a> {
+    start: usize,
+    text: &'a str,
+}
+
+fn cuts(text: &str) -> impl Iterator<Item = WordCut<'_>> {
+    text.unicode_word_indices()
+        .flat_map(|(start, joined)| parted(start, joined))
+        .filter(|word| word.text.chars().any(spoken))
+}
+
+fn parted(mut start: usize, joined: &str) -> impl Iterator<Item = WordCut<'_>> {
+    joined.split(NARROW_SPACE).map(move |text| {
+        let word = WordCut { start, text };
+        start = start.saturating_add(text.len()).saturating_add(NARROW_SPACE.len_utf8());
+        word
+    })
+}
+
+fn spoken(letter: char) -> bool {
+    letter.is_ascii_alphanumeric() || (!letter.is_ascii() && letter.is_alphanumeric() && !silent(letter))
+}
+
+fn silent(letter: char) -> bool {
+    APOSTROPHES.contains(&letter) || SPACED_MARKS.contains(&letter) || accent(letter) || ignorable(letter)
+}
 
 struct Fragment<'a> {
     text: &'a str,
@@ -16,10 +51,11 @@ struct Fragment<'a> {
 }
 
 fn fragments(text: &str) -> impl Iterator<Item = Fragment<'_>> {
-    let (mut before, mut end) = ("", 0);
-    text.unicode_word_indices().map(move |(start, word)| {
+    let (mut before, mut end, mut joined) = ("", 0, 1_usize);
+    cuts(text).map(move |WordCut { start, text: word }| {
         let gap = text.get(end..start).unwrap_or_default();
-        let continues = broken(before, gap) && word.starts_with(char::is_lowercase);
+        let continues = joined < MOST_JOINED && broken(before, gap) && word.starts_with(char::is_lowercase);
+        joined = if continues { joined.saturating_add(1) } else { 1 };
         (before, end) = (word, start.saturating_add(word.len()));
         Fragment { text: word, continues }
     })
@@ -36,11 +72,8 @@ pub fn terms(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut whole = String::new();
     for word in fragments(text) {
-        let pieces = pieces(word.text);
-        if pieces.len() > 1 {
-            found.extend(pieces);
-        }
-        let plain = folded(word.text);
+        let plain = word_folded(word.text);
+        found.extend(pieces(word.text).into_iter().filter(|piece| *piece != plain));
         found.push(plain.clone());
         if word.continues {
             whole.push_str(&plain);
@@ -57,7 +90,7 @@ pub fn unbroken(text: &str) -> Option<Vec<String>> {
     let mut whole: Vec<String> = Vec::new();
     let mut joined = false;
     for word in fragments(text) {
-        let plain = folded(word.text);
+        let plain = word_folded(word.text);
         if let Some(last) = whole.last_mut().filter(|_| word.continues) {
             last.push_str(&plain);
             joined = true;
@@ -70,7 +103,7 @@ pub fn unbroken(text: &str) -> Option<Vec<String>> {
 
 #[must_use]
 pub fn count(text: &str) -> u32 {
-    thin(text.unicode_words().count())
+    thin(cuts(text).count())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,16 +119,22 @@ pub fn sentences(text: &str) -> Vec<Sentence<'_>> {
 
 #[must_use]
 pub fn starts(text: &str) -> Vec<usize> {
-    text.unicode_word_indices().map(|(start, _)| start).collect()
+    cuts(text).map(|word| word.start).collect()
 }
 
 pub fn written(text: &str) -> impl Iterator<Item = &str> {
-    text.unicode_words()
+    cuts(text).map(|word| word.text)
+}
+
+#[must_use]
+pub(crate) fn last_end(text: &str, most: usize) -> Option<usize> {
+    let ends = cuts(text).map(|word| word.start.saturating_add(word.text.len()));
+    ends.take_while(|end| *end <= most).last()
 }
 
 #[must_use]
 pub fn sequence(text: &str) -> Vec<String> {
-    text.unicode_words().map(folded).collect()
+    written(text).map(word_folded).collect()
 }
 
 #[must_use]
@@ -171,10 +210,20 @@ pub fn folded(word: &str) -> String {
         match letter {
             'ß' => folded.push_str("ss"),
             'ς' => folded.push('σ'),
+            mark if APOSTROPHES.contains(&mark) => folded.push(APOSTROPHE),
             other => folded.push(other),
         }
     }
     folded
+}
+
+pub(crate) fn word_folded(word: &str) -> String {
+    let mut plain = folded(word);
+    plain.retain(|letter| !letter.is_whitespace());
+    if plain.starts_with(APOSTROPHE) || plain.ends_with(APOSTROPHE) {
+        return plain.trim_matches(APOSTROPHE).to_owned();
+    }
+    plain
 }
 
 const IGNORABLE: [RangeInclusive<char>; 17] = [
@@ -201,6 +250,10 @@ pub(crate) fn ignorable(letter: char) -> bool {
     IGNORABLE.iter().any(|range| range.contains(&letter))
 }
 
+pub(crate) fn seen(text: &str) -> String {
+    text.chars().filter(|letter| !ignorable(*letter)).collect()
+}
+
 #[must_use]
 pub fn forms(text: &str) -> [String; 2] {
     [text.nfc().collect(), text.nfd().collect()]
@@ -212,14 +265,14 @@ fn pieces(word: &str) -> Vec<String> {
     let mut piece = String::new();
     for (place, letter) in letters.iter().copied().enumerate() {
         if !joins(letter) || begins(&letters, place, letter) {
-            pieces.push(folded(&piece));
+            pieces.push(word_folded(&piece));
             piece.clear();
         }
         if joins(letter) {
             piece.push(letter);
         }
     }
-    pieces.push(folded(&piece));
+    pieces.push(word_folded(&piece));
     pieces.retain(|found| !found.is_empty());
     pieces
 }
@@ -230,7 +283,7 @@ fn begins(letters: &[char], place: usize, letter: char) -> bool {
     }
     let before = letters.get(..place).unwrap_or_default().iter().rev();
     let after = letters.iter().skip(place).skip(1);
-    unmarked(before).is_some_and(|before| parted(before, letter, unmarked(after)))
+    unmarked(before).is_some_and(|before| turns(before, letter, unmarked(after)))
 }
 
 fn unmarked<'a>(mut letters: impl Iterator<Item = &'a char>) -> Option<char> {
@@ -242,10 +295,10 @@ pub(crate) fn base_letters(word: &str) -> impl Iterator<Item = char> {
 }
 
 fn joins(letter: char) -> bool {
-    letter.is_alphanumeric() || is_combining_mark(letter)
+    (letter.is_alphanumeric() && !APOSTROPHES.contains(&letter)) || is_combining_mark(letter)
 }
 
-fn parted(before: char, here: char, after: Option<char>) -> bool {
+fn turns(before: char, here: char, after: Option<char>) -> bool {
     let camel = before.is_lowercase() && here.is_uppercase();
     let acronym = before.is_uppercase() && here.is_uppercase() && after.is_some_and(char::is_lowercase);
     let kind = before.is_alphabetic() != here.is_alphabetic();

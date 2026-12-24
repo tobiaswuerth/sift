@@ -391,6 +391,11 @@ caaba9da72d2e6fcdc54149197121aee tests/suite/live.rs::a_store_seals_its_first_32
 da60c24cac45dd1586216f2eafd6e177 tests/suite/live.rs::fill
 883a9c5371d791e906e43eb0800b41f0 tests/suite/live.rs::left_of
 da13f9386f354fe2d4145bd7107ffbc4 tests/suite/live.rs::record
+b8a346792d3dc73bc50f6de8b8eb66ca tests/suite/long_headings.rs::a_heading_cut_short_lends_its_passages_no_part_of_a_word
+f6bd859d89c6d0ae636b9df783ce59f6 tests/suite/long_headings.rs::indexed
+3ef72011bd4120ac6e63c50f3cde482b tests/suite/long_headings.rs::last_terms
+3aa7ccede59ddb573c26c66e4509a662 tests/suite/long_headings.rs::long_line
+4cd03704c47656a8d3a83c850d999a19 tests/suite/long_headings.rs::the_words_indexed_for_a_heading_without_end_grow_with_the_file_and_not_with_its_passages
 7b386b2eddd634925a73c2fcac376af5 tests/suite/lossless.rs::OwnTextLast::allotment
 8f5830b1363f7bea7255854135c4f46e tests/suite/lossless.rs::OwnTextLast::convert
 b58c8991602c66e7f83cfdd9d10f12ec tests/suite/lossless.rs::OwnTextLast::kind

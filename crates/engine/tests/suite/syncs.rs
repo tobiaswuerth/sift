@@ -149,6 +149,23 @@ fn a_background_sync_after_a_finished_one_shows_the_new_round_not_the_old_answer
 }
 
 #[test]
+fn a_background_sync_asked_for_while_another_runs_is_answered_at_once_and_follows_it() -> Tested {
+    let rig = Rig::new()?;
+    notes(&rig)?;
+    let gate = Gate::closed();
+    let engine = Engine::open(rig.home, gated_options(Arc::clone(&gate), 1), Arc::new(Unplugged))?;
+    let phases = |told: &[Synced]| told.iter().map(|one| (one.phase, one.added)).collect::<Vec<_>>();
+    for _ in 0..2 {
+        assert_eq!(phases(&sync(&engine, &[], Wait::Nothing)?), [(SyncPhase::Words, 0)]);
+    }
+    gate.open();
+    settled(&engine);
+    let last = status(&engine)?.collections.into_iter().next().and_then(|one| one.last).ok_or("a last sync")?;
+    assert_eq!((last.added, last.unchanged), (0, 2), "the second followed the first");
+    Ok(())
+}
+
+#[test]
 fn a_background_sync_shows_its_phase_until_it_is_done() -> Tested {
     let rig = Rig::new()?;
     notes(&rig)?;

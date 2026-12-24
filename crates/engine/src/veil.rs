@@ -1,13 +1,14 @@
-use sift_search::answer::{LATE, READ_LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME};
+use sift_search::answer::{LACKING, LATE, READ_LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME};
 
 use crate::access::Granted;
 use crate::fault::Fault;
-use crate::reply::{Described, PagesReading, PagesWaiting, Reply, Synced};
+use crate::reply::{Described, PagesReading, PagesWaiting, Reply, STOPPED_READING, STOPPED_SYNC, Synced};
 
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 const UNOPENED: &str = "its store could not be opened: `sift status` says why and what to do";
 const NOTED_AFAR: &str = "was answered with a note where it is served: whoever runs that sift can see it";
 
+const TOLD: [&str; 3] = [LACKING, STOPPED_SYNC, STOPPED_READING];
 const LATENESS: [&str; 3] = [LATE, UNMEANT_IN_TIME, UNRANKED_IN_TIME];
 
 pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
@@ -61,13 +62,19 @@ fn described(found: Described) -> Described {
         more_fields: found.more_fields,
         note: found.note,
         syncing: found.syncing,
-        fault: found.fault.map(|_| UNTOLD.to_owned()),
+        fault: found.fault.map(|fault| veiled(&fault)),
     }
 }
 
+fn veiled(fault: &str) -> String {
+    let own = TOLD.into_iter().find(|told| fault.contains(told));
+    own.unwrap_or(UNTOLD).to_owned()
+}
+
 fn waiting(pages: PagesWaiting) -> PagesWaiting {
-    let ended = matches!(pages.reading, PagesReading::Ended(_));
-    PagesWaiting { reading: if ended { PagesReading::Ended(UNTOLD.to_owned()) } else { pages.reading }, ..pages }
+    let reading =
+        if let PagesReading::Ended(why) = &pages.reading { PagesReading::Ended(veiled(why)) } else { pages.reading };
+    PagesWaiting { reading, ..pages }
 }
 
 fn synced(report: Synced) -> Synced {
@@ -93,7 +100,7 @@ fn synced(report: Synced) -> Synced {
         dropped_fields: Vec::new(),
         long_files: Vec::new(),
         note: None,
-        fault: report.fault.map(|_| UNTOLD.to_owned()),
+        fault: report.fault.map(|fault| veiled(&fault)),
         pages: waiting(report.pages),
         elapsed_ms: report.elapsed_ms,
     }

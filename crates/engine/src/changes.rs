@@ -8,9 +8,9 @@ pub fn change<T>(home: &Home, change: impl FnOnce(&mut Config) -> Result<T, Faul
     let mut config = home.read()?;
     let before: Vec<String> = config.collections.keys().cloned().collect();
     let changed = change(&mut config)?;
-    let gone: Vec<&str> =
-        before.iter().map(String::as_str).filter(|name| !config.collections.contains_key(*name)).collect();
-    tokens::release(home, &held, &gone)?;
+    let gone = before.iter().filter(|name| !config.collections.contains_key(*name));
+    let new = config.collections.keys().filter(|name| !before.contains(name));
+    tokens::release(home, &held, &gone.chain(new).map(String::as_str).collect::<Vec<_>>())?;
     home.write(&config)?;
     Ok(changed)
 }

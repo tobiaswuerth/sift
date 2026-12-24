@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use sift_core::rows::{RowSet, absent};
-use sift_core::time::spanned;
+use sift_core::rows::{RowSet, absent, overlapping};
+use sift_core::time::{millis, spanned};
 
 #[test]
 fn a_span_is_told_in_the_largest_unit_that_states_it_exactly() {
@@ -46,4 +46,27 @@ fn the_rows_a_set_lacks_come_in_order_across_its_words_and_end_at_its_size() {
         full.insert(row);
     }
     assert_eq!(absent(&full).count(), 0);
+}
+
+#[test]
+fn a_span_is_counted_in_whole_milliseconds_up_to_the_largest_number() {
+    assert_eq!(millis(Duration::from_micros(1_999)), 1);
+    assert_eq!(millis(Duration::from_secs(90)), 90_000);
+    assert_eq!(millis(Duration::MAX), u64::MAX);
+}
+
+#[test]
+fn two_row_sets_overlap_only_where_both_hold_the_same_row() {
+    let set = |rows: &[u32]| {
+        let mut set = RowSet::empty(130);
+        for row in rows {
+            set.insert(*row);
+        }
+        set
+    };
+    assert!(overlapping(&set(&[3, 129]), &set(&[4, 129])));
+    assert!(overlapping(&set(&[0]), &set(&[0, 64])));
+    assert!(!overlapping(&set(&[1, 65]), &set(&[2, 66, 129])));
+    assert!(!overlapping(&set(&[1]), &set(&[65])));
+    assert!(!overlapping(&set(&[]), &set(&[])));
 }

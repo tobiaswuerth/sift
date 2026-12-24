@@ -1,9 +1,9 @@
-use crate::words::folded;
+use crate::words::{folded, ignorable};
 
 const SPLIT: char = '=';
 const MOST_FIELDS: usize = 64;
 pub(crate) const MOST_FIELD_NAME: usize = 200;
-const MOST_VALUE: usize = 200;
+pub(crate) const MOST_VALUE: usize = 200;
 pub const DAY_MARK: char = '-';
 pub const CLOCK_MARK: char = ':';
 const TIME_MARK: char = 't';
@@ -43,7 +43,7 @@ pub struct HeldFields {
 
 impl HeldFields {
     pub fn hold(&mut self, name: &str, value: &str) {
-        let name = name.trim();
+        let name = name.trim_matches(|letter: char| letter.is_whitespace() || ignorable(letter));
         let named = !name.is_empty() && name.len() <= MOST_FIELD_NAME && !name.contains(SPLIT);
         let valued = !value.trim().is_empty() && value.len() <= MOST_VALUE;
         if named && valued && self.values.len() < MOST_FIELDS {
@@ -84,6 +84,37 @@ impl HeldFields {
 pub struct DateParts<'a> {
     pub day: &'a str,
     pub time: &'a str,
+}
+
+const BASIC_DAY: usize = 8;
+const BASIC_DAY_WIDTHS: &[usize] = &[4, 2];
+const BASIC_MINUTE: usize = 4;
+const BASIC_SECOND: usize = 6;
+const BASIC_CLOCK_WIDTHS: &[usize] = &[2, 2];
+
+impl<'a> DateParts<'a> {
+    pub(crate) fn days(self) -> impl Iterator<Item = &'a str> + Clone {
+        let basic = self.day.len() == BASIC_DAY && !self.day.contains(DAY_MARK);
+        parts(self.day, DAY_MARK, if basic { BASIC_DAY_WIDTHS } else { &[] })
+    }
+
+    pub(crate) fn clocks(self) -> impl Iterator<Item = &'a str> + Clone {
+        let basic = matches!(self.time.len(), BASIC_MINUTE | BASIC_SECOND) && !self.time.contains(CLOCK_MARK);
+        parts(self.time, CLOCK_MARK, if basic { BASIC_CLOCK_WIDTHS } else { &[] })
+    }
+}
+
+fn parts<'a>(text: &'a str, mark: char, widths: &'static [usize]) -> impl Iterator<Item = &'a str> + Clone {
+    let mut widths = widths.iter();
+    let mut rest = Some(text);
+    std::iter::from_fn(move || {
+        let whole = rest?;
+        let measured = |width: &usize| whole.split_at_checked(*width).filter(|(_, after)| !after.is_empty());
+        let cut = widths.next().map_or_else(|| whole.split_once(mark), measured);
+        let (part, after) = cut.map_or((whole, None), |(part, after)| (part, Some(after)));
+        rest = after;
+        Some(part)
+    })
 }
 
 #[must_use]

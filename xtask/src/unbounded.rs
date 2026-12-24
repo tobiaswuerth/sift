@@ -4,13 +4,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "starts",
-        hash: "72ed3d2df6383347b0ba5ea01b243263",
+        hash: "947c2f7da5e9423f5b13a77feea9623d",
         reason: "one entry per line of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
     },
     Allowed {
         place: "crates/core/src/text.rs Converted",
         kind: "blocks",
-        hash: "72ed3d2df6383347b0ba5ea01b243263",
+        hash: "947c2f7da5e9423f5b13a77feea9623d",
         reason: "one entry per block of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
     },
     Allowed {
@@ -46,7 +46,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
-        hash: "e40b64cfc1c8cc9a6ebb53ea71c37ca2",
+        hash: "ad6520b27ed5b1e2027766cb14c80e99",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
     },
     Allowed {
@@ -58,32 +58,38 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "e816f784f8f86d0e982e4c4a46ce109e",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "e816f784f8f86d0e982e4c4a46ce109e",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
         reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "e816f784f8f86d0e982e4c4a46ce109e",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "e816f784f8f86d0e982e4c4a46ce109e",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "e816f784f8f86d0e982e4c4a46ce109e",
+        hash: "e34d2c053a02db26ce29f285b828cc1a",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
+    },
+    Allowed {
+        place: "crates/engine/src/setup.rs Setup",
+        kind: "leaving",
+        hash: "84f3556ca47eb5361daea4dbe4803cda",
+        reason: "collections that left sift.toml while a sync or a reading still writes their stores, at most the names it held; one goes with the first change after its holder has ended",
     },
     Allowed {
         place: "crates/engine/src/turns.rs TurnBook",
@@ -94,7 +100,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "bcd954b713e2d62b9e8fe70c84467e10",
+        hash: "84f3556ca47eb5361daea4dbe4803cda",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

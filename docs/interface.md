@@ -41,7 +41,8 @@ One string, as agents already write searches [2602.05975]:
 - Bare words rank passages by how many of them they hold and how rare those are; by meaning the phrasing is read
   whole.
 - `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so; a prefix
-  holds two letters or digits at least, and a `*` anywhere else is refused. A prefix stands for the 64 words that
+  holds two letters or digits at least, and a `*` anywhere else is refused, as is a prefix in a script that is read
+  letter by letter (Chinese, Hiragana, Thai): its words are found without the `*`. A prefix stands for the 64 words that
   most passages hold, and all prefixes of a question together for at most 1,280 words; `partial` says when there
   were more.
 - `where` is an expression over a document's fields and marks:
@@ -51,12 +52,15 @@ One string, as agents already write searches [2602.05975]:
   exactly, at any length, and with an exponent as floating point, and meets only values that are numbers. A date
   compares part by part as numbers, and a shorter one stands for all that begin so: `day = 2024-05` meets every day
   of that month. A date is `2024-05` or `2024-05-20`, a time follows it after a `T`, or a whole day after a space,
-  and may end in a zone: `2024-05-20T08:00`, `2024-05-20 08:00:00.5 +02:00`; any other form (`20.05.2024`,
+  and may end in a zone: `2024-05-20T08:00`, `2024-05-20 08:00:00.5 +02:00`; a day with a time may be written without
+  marks, as `20240520T080000`, and is the same instant. Eight digits alone are a number beside a number and a day beside
+  a date: `day = 20240520` meets `2024-05-20` and `20240520T080000`, and `day = 2024-05-20` meets `20240520`. Any other form (`20.05.2024`,
   `May 2024`) is text. A time compares as it is written, its fraction of a second and its zone left aside:
   `day = 2024-05-20` meets `2024-05-20T00:30+02:00`, the day the document names, though that moment is still the 19th
   in UTC. Other words compare as text with text, and under `=` a `*` stands for any letters. A value in quotes,
-  single or double, is taken as written, `*` included, and compares as text with every value; inside, the quote mark
-  is written twice. A field that no searched collection holds is refused, naming the fields they do hold; of more
+  single, double or typographic (“ ”, „ “, ‘ ’, « »), is taken as written, `*` included, and compares as text with
+  every value; inside, the quote mark is written twice. An apostrophe inside a word, as in `title = don't`, is no quote
+  mark. Marks that cannot be seen count for nothing, in a filter as around the words of a question. A field that no searched collection holds is refused, naming the fields they do hold; of more
   than 20, the 20 nearest by name and how many there are. Where a searched collection lies on another engine, was
   never synced or is searched in part, `partial` names the collections that lack the field instead.
   `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
@@ -116,7 +120,7 @@ coming back as addresses; plain lines instead of JSON.
 | Part | Rule | State |
 |---|---|---|
 | One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address, its token and a mark lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
-| A home that lost its configuration | Opening a home never erases a store: a home whose `sift.toml` is missing, empty or unreadable opens, and `status` names the file at fault and what to do; a store folder no collection names is listed by `status` as held, named by no collection, with what to do: `sift add` it again under its name and source, or delete the folder | Built |
+| A home that lost its configuration | Opening a home never erases a store: a home whose `sift.toml` is missing, empty or unreadable opens, and `status` names the file at fault and what to do; an engine that runs keeps its collections, its models and the syncs under way while the file is so, and refuses calls with the same sentence until it is whole again. A store folder no collection names is listed by `status` as held, named by no collection, with what to do: `sift add` it again under its name and source, or, where the settings are sound, delete the folder. A collection that leaves the settings while its sync runs keeps its store locked until that sync ends, and one added again meanwhile goes on with it | Built |
 | A store that cannot serve | `status` lists a collection whose store cannot be opened with the reason and what to do while the others serve, and an answer of `search` or `read` only says that its store could not be opened and that `sift status` says why; a store whose folder is read-only and a `stop` during a sync each say in one sentence what happened and what to do; a caller that waits for that sync, for the start of the models or for any other answer when `sift stop` comes is told the same and starts no engine anew; a sync report and `status` name up to 100 store files left out as unusable and derived again, with the count beyond, and skipped source files are named with their reasons up to the same bound | Built |
 | Pages without text | `status` counts for each collection the documents that hold pages without text and those pages, and names up to 20 of the documents with their pages, since such a page is found by nothing it shows; the store keeps the counts, so that a call costs the same whatever the size of the collection, and only after a damaged file, until the next sync, does `status` say that the count is not whole | Built |
 | Pages not read | `status` counts in the same way the documents with pages that could not be read, under `pages_unread`, and names up to 20 of them with the number of those pages and the cause of the first. The rest of such a document is found | Built |

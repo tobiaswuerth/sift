@@ -76,7 +76,8 @@ impl WorkerAt {
             }
             _ => {
                 let masked = |(_, address): (&str, &str)| format!("{MASKED}@{address}");
-                let shown = written.split_once('@').map_or_else(|| written.to_owned(), masked);
+                let bare = || if written.contains(':') { written.to_owned() } else { MASKED.to_owned() };
+                let shown = written.split_once('@').map_or_else(bare, masked);
                 Err(Fault::Refused(format!("`{shown}` names no worker: write it as token@host:port")))
             }
         }
