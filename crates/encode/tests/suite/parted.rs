@@ -4,12 +4,15 @@ use std::os::unix::process::ExitStatusExt;
 #[cfg(windows)]
 use std::os::windows::process::ExitStatusExt;
 use std::process::ExitStatus;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sift_encode::worker::Worker;
 use sift_encode::{Attended, Encoder, Urgency, Wires};
 use sift_proto::ending::{STUCK_EXIT, UNLOADED_EXIT};
 use sift_testkit::vouched;
 
+use crate::scripted::{answer, shot};
 use crate::{SILENT, Tested, finished, greeting_then, opened, patient, ready, said};
 
 const FORSAKEN: &str = "the model worker ended itself, since its caller was gone or a run of the model was stuck: ask \
@@ -54,6 +57,46 @@ impl Attended for Unsaid {
     fn ended(&mut self) -> io::Result<Option<ExitStatus>> {
         Err(io::Error::other("no such process"))
     }
+}
+
+struct Counted {
+    looks: Arc<AtomicUsize>,
+}
+
+impl Attended for Counted {
+    fn kill(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn ended(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.looks.fetch_add(1, Ordering::SeqCst);
+        Ok(Some(left_with(0)))
+    }
+}
+
+#[test]
+fn nobody_asks_whether_a_worker_left_while_its_answers_come() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        for _ in 0..3 {
+            let asked = shot(&mut talk)?;
+            answer(&mut talk, &asked)?;
+        }
+        talk.drain()
+    })?;
+    let line = vouched::joined(&address)?;
+    let wires = Wires { to: Box::new(line.clone()), from: Box::new(line.clone()) };
+    let looks = Arc::new(AtomicUsize::new(0));
+    let child = Counted { looks: Arc::clone(&looks) };
+    let worker = Worker::attended(wires, Box::new(child), &package, &patient())?;
+    for _ in 0..3 {
+        assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk)?.len(), 1);
+    }
+    assert_eq!(looks.load(Ordering::SeqCst), 0);
+    line.cut();
+    drop(worker);
+    finished(server)?;
+    Ok(())
 }
 
 fn told(child: impl Attended + 'static) -> Result<Option<String>, Box<dyn std::error::Error>> {

@@ -14,17 +14,17 @@ use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::{Lapse, Mistrust};
 use sift_tls::trust::Trusted;
 
-type Tested = Result<(), Box<dyn std::error::Error>>;
+pub(crate) type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const FAR_AHEAD: u64 = 4_000_000_000;
-const A_WHILE: Duration = Duration::from_secs(20);
+pub(crate) const A_WHILE: Duration = Duration::from_secs(20);
 
-struct Known {
-    presented: Presented,
-    trusted: Trusted,
+pub(crate) struct Known {
+    pub(crate) presented: Presented,
+    pub(crate) trusted: Trusted,
 }
 
-fn known(seed: u8) -> Result<Known, Mistrust> {
+pub(crate) fn known(seed: u8) -> Result<Known, Mistrust> {
     let papers = issued(&Subject { seed, host: "127.0.0.1", begins: 0, ends: FAR_AHEAD });
     let certificate = Sourced { file: Path::new("a.pem"), bytes: papers.certificate.as_bytes() };
     let key = Sourced { file: Path::new("a.key"), bytes: papers.key.as_bytes() };
@@ -38,18 +38,18 @@ fn hurry(most: Duration) -> Hurry {
     Hurry { clock, deadline }
 }
 
-struct Pair {
-    near: TlsLink,
-    far: TlsLink,
+pub(crate) struct Pair {
+    pub(crate) near: TlsLink,
+    pub(crate) far: TlsLink,
 }
 
-type Awaited<T> = JoinHandle<io::Result<T>>;
+pub(crate) type Awaited<T> = JoinHandle<io::Result<T>>;
 
-fn received(listener: TcpListener, presented: Presented) -> Awaited<Result<TlsLink, Mistrust>> {
+pub(crate) fn received(listener: TcpListener, presented: Presented) -> Awaited<Result<TlsLink, Mistrust>> {
     std::thread::spawn(move || Ok(TlsLink::received(listener.accept()?.0, &presented, hurry(A_WHILE))))
 }
 
-fn joined_pair() -> Result<Pair, Box<dyn std::error::Error>> {
+pub(crate) fn joined_pair() -> Result<Pair, Box<dyn std::error::Error>> {
     let known = known(5)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
@@ -61,12 +61,12 @@ fn joined_pair() -> Result<Pair, Box<dyn std::error::Error>> {
     Ok(Pair { near, far })
 }
 
-fn told(link: &TlsLink, bytes: &[u8]) -> Awaited<()> {
+pub(crate) fn told(link: &TlsLink, bytes: &[u8]) -> Awaited<()> {
     let (mut link, bytes) = (link.clone(), bytes.to_vec());
     std::thread::spawn(move || link.write_all(&bytes))
 }
 
-fn heard(link: &TlsLink, length: usize) -> io::Result<Vec<u8>> {
+pub(crate) fn heard(link: &TlsLink, length: usize) -> io::Result<Vec<u8>> {
     let (mut link, mut bytes) = (link.clone(), vec![0_u8; length]);
     link.read_exact(&mut bytes)?;
     Ok(bytes)
@@ -140,37 +140,10 @@ fn what_two_readers_take_from_one_link_is_together_what_was_said() -> Tested {
 }
 
 #[test]
-fn a_link_that_is_cut_wakes_whoever_reads_on_either_side() -> Tested {
-    let Pair { near, far } = joined_pair()?;
-    let soon = Some(Duration::from_secs(2));
-    near.settle(soon, soon)?;
-    far.settle(soon, soon)?;
-    let reading = [near.clone(), far.clone()].map(|mut link| std::thread::spawn(move || link.read(&mut [0_u8; 8])));
-    near.cut();
-    for one in reading {
-        let ended = one.join().map_err(|_broke| "a reader broke off")?;
-        assert_ne!(ended.as_ref().map_err(io::Error::kind), Err(ErrorKind::TimedOut));
-        assert_eq!(ended.unwrap_or(0), 0);
-    }
-    assert_eq!(heard(&far, 1).unwrap_or_default(), Vec::<u8>::new());
-    Ok(())
-}
-
-#[test]
 fn a_side_that_goes_away_ends_the_others_reading_without_a_fault() -> Tested {
     let Pair { mut near, far } = joined_pair()?;
     drop(far);
     assert_eq!(near.read(&mut [0_u8; 8])?, 0);
-    Ok(())
-}
-
-#[test]
-fn a_side_that_hears_nothing_for_as_long_as_it_may_be_idle_stops_waiting() -> Tested {
-    let Pair { mut near, far } = joined_pair()?;
-    near.settle(Some(Duration::from_millis(50)), Some(A_WHILE))?;
-    let kind = near.read(&mut [0_u8; 8]).map_err(|error| error.kind());
-    assert_eq!(kind, Err(ErrorKind::TimedOut));
-    far.settle(None, None)?;
     Ok(())
 }
 

@@ -21,7 +21,6 @@ const LINK_IDLE: Duration = Duration::from_secs(60);
 const LANES: [Lane; 2] = [Lane::Urgent, Lane::Bulk];
 const ROUNDS_HELD: usize = 2;
 pub const MOST_PENDING: usize = 64;
-pub const CROWDED: &str = "the model worker has too many calls waiting: try again when it has answered some";
 
 #[derive(Clone)]
 pub struct WorkerPatience {
@@ -75,7 +74,7 @@ impl Waiting {
         let held = if batch { batches } else { self.asked.len().saturating_sub(batches) };
         let most = match self.rooms {
             Rooms::Calls => MOST_PENDING,
-            Rooms::Pages { places } => places.saturating_mul(ROUNDS_HELD).min(MOST_PENDING),
+            Rooms::Pages { places, .. } => places.saturating_mul(ROUNDS_HELD).min(MOST_PENDING),
         };
         if held >= most {
             return false;
@@ -128,7 +127,7 @@ impl Waiting {
     }
 
     fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> Option<String> {
-        let known = self.rooms != Rooms::Calls && self.underway.sign(pages, now);
+        let known = self.underway.sign(pages, self.rooms, now);
         (!known).then(|| UNASKED.to_owned())
     }
 
@@ -136,12 +135,12 @@ impl Waiting {
         if let Message::Page(PageMessage::Alive { pages }) = &answer {
             return self.sign(pages, now);
         }
-        if let Message::Ready(Model { work: ModelWork::Reads(places), .. }) = &answer {
-            self.rooms = Rooms::Pages { places: at(places.count) };
+        if let Message::Ready(Model { work: ModelWork::Reads(places), most_tokens, .. }) = &answer {
+            self.rooms = Rooms::Pages { places: at(places.count), most_tokens: *most_tokens };
         }
         let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
         match called(&answer) {
-            Some(id) if self.asked.contains_key(&id) => {
+            Some(id) if self.asked.get(&id).is_some_and(Option::is_none) => {
                 self.underway.land(id, now);
                 self.asked.insert(id, Some(answer));
                 spent
@@ -248,7 +247,7 @@ impl Link {
             return Err(WorkerFault::Ended(reason));
         }
         if !waiting.admit(id, message) {
-            return Err(WorkerFault::Refused(CROWDED.to_owned()));
+            return Err(WorkerFault::Crowded);
         }
         drop(waiting);
         self.changed.notify_all();
@@ -307,7 +306,7 @@ impl Link {
             let fault = match heard {
                 Ok(None | Some(Message::Bye)) => Some(left.unwrap_or_else(|| SILENT.to_owned())),
                 Ok(Some(answer)) => waiting.file(answer, self.patience.clock.now()),
-                Err(error) => Some(told(error)),
+                Err(error) => Some(unheard(error)),
             };
             let ended = fault.is_some();
             if let Some(reason) = fault {
@@ -373,6 +372,13 @@ const fn called(answer: &Message) -> Option<u64> {
 
 fn overdue(most: Duration) -> String {
     format!("{}: it is ended", WorkerFault::Late(most))
+}
+
+fn unheard(error: io::Error) -> String {
+    let cause = told(error);
+    format!(
+        "the link to the model worker broke off ({cause}): ask again, and run the worker by hand if it breaks off again"
+    )
 }
 
 fn untold(error: io::Error) -> String {

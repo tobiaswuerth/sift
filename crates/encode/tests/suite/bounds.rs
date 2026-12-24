@@ -117,7 +117,8 @@ fn searches_that_wait_crowd_no_batch_out_and_batches_no_search() -> Tested {
     drop(batches);
     drop(again);
     drop(worker);
-    finished(server)?;
+    let rows: Vec<_> = finished(server)?.iter().filter_map(asked_row).collect();
+    assert_eq!(rows, [1; MOST_SENT]);
     Ok(())
 }
 

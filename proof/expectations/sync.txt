@@ -65,6 +65,7 @@ b8ee3f04693592c414e3bd53b77745bc tests/suite/budget.rs::Recorded::submit
 c2f5ddc17ff161fc56d5e38c42fd0f89 tests/suite/budget.rs::Refusing::submit
 800ea62f7057a079d70cc104f417d9c4 tests/suite/budget.rs::Refusing::tokens
 6a87ba1bc8a7967f96dcd8ec066702ef tests/suite/budget.rs::a_fixed_budget_and_clock_set_how_many_rows_each_call_takes
+e87ddac9920194b3399c8241ee43bf29 tests/suite/budget.rs::a_sync_whose_batches_find_the_worker_full_of_others_waits_until_they_are_taken
 9e73234d4136e71c5ff5dbddc641762c tests/suite/budget.rs::a_timing_table_cuts_a_batch_by_its_time_not_by_count
 650650d4488e3326017af460a5168e08 tests/suite/budget.rs::an_encoder_that_refuses_a_submission_ends_the_run_with_its_reason
 e4971656af59f37073f324c35cc5a5ab tests/suite/budget.rs::recorded

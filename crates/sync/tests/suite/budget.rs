@@ -6,7 +6,7 @@ use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::{Model, Timing, TimingShape};
 use sift_sync::encode::Budget;
 use sift_testkit::clock::Still;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 
@@ -139,5 +139,20 @@ fn an_encoder_that_refuses_a_submission_ends_the_run_with_its_reason() -> Tested
     let report = encode(&kit, &encoder, EVERY)?;
     assert_eq!(report.encoded, 0);
     assert_eq!(report.meaning.as_ref().map(ToString::to_string).as_deref(), Some("the fake submit refused"));
+    Ok(())
+}
+
+#[test]
+fn a_sync_whose_batches_find_the_worker_full_of_others_waits_until_they_are_taken() -> Tested {
+    for crowded in [0..7, 1..7] {
+        let kit = Kit::timed(Arc::new(Still::default()))?;
+        crate::support::put(&kit, 0, DOCUMENTS);
+        run(&kit, plan(DOCUMENTS, Duration::from_secs(60)))?;
+        let full = Arc::new(Fake::with("full", Manner { crowded, ..Manner::default() }));
+        let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&full);
+        let report = encode(&kit, &encoder, EVERY)?;
+        assert_eq!((report.encoded, report.meaning), (u64::try_from(DOCUMENTS)?, None));
+        assert_eq!(full.encoded().rows, u64::try_from(DOCUMENTS)?);
+    }
     Ok(())
 }

@@ -19,8 +19,8 @@ use sift_testkit::worker::Serving;
 
 use crate::written::{Cut, Recorder, Written};
 use crate::{
-    RIG_DEADLINE, TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, patient, ready, remote, said,
-    within,
+    OVERLONG, RIG_DEADLINE, TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, patient, ready,
+    remote, said, within,
 };
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
@@ -139,7 +139,7 @@ fn a_damaged_answer_breaks_the_link_and_says_what_was_wrong() -> Tested {
     })?;
     let worker = joined(&address, &package)?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
-    assert_eq!(message, "a message larger than 256 MiB was announced");
+    assert_eq!(message, OVERLONG);
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(message.as_str()));
     drop(worker);
     finished(server)?;

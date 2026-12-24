@@ -91,6 +91,7 @@ crate::encoder::Fed.tokens field u64
 crate::encoder::Manner struct
 crate::encoder::Manner.aliases field BTreeMap < String , String >
 crate::encoder::Manner.closed_from field Option < u64 >
+crate::encoder::Manner.crowded field Range < u64 >
 crate::encoder::Manner.ending_at field Option < u64 >
 crate::encoder::Manner.failing_at field Option < u64 >
 crate::encoder::Manner.failing_from field Option < u64 >

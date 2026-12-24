@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -36,6 +37,7 @@ pub struct Manner {
     pub failing_at: Option<u64>,
     pub ending_at: Option<u64>,
     pub closed_from: Option<u64>,
+    pub crowded: Range<u64>,
     pub numberless: Option<String>,
     pub passing: Option<String>,
     pub hollow: Option<String>,
@@ -248,6 +250,9 @@ impl Encoder for Fake {
         let sent = self.state.sent.fetch_add(1, Ordering::SeqCst);
         if self.state.manner.closed_from.is_some_and(|from| sent >= from) {
             return Err(self.state.end(format!("the fake encoder was closed at its call {sent}")));
+        }
+        if self.state.manner.crowded.contains(&sent) {
+            return Err(WorkerFault::Crowded);
         }
         let state = Arc::clone(&self.state);
         Ok(Submitted::new(move || state.answered(&rows, urgency)))

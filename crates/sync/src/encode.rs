@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{locked, nap};
 use sift_core::num::{at, wide};
 use sift_core::time::Moment;
 use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding, unwhole};
@@ -324,6 +324,12 @@ impl Flights<'_> {
 
     fn retry(&mut self, unsent: Unsent) {
         let Unsent { batch, fault, gone } = unsent;
+        if fault == WorkerFault::Crowded {
+            if self.flight.is_empty() {
+                nap(FLIGHT_LOOK);
+            }
+            return self.again.push_front(batch);
+        }
         let tries = batch.tries.saturating_add(1);
         if !gone {
             self.run.fail(Stopped::Model(fault));

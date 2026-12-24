@@ -12,6 +12,7 @@ use crate::mistrust::Mistrust;
 use crate::trust::{Trusted, broken, mistrusted, server_name};
 
 pub const MOST_ARRIVED: usize = 16 << 10;
+const CUT_NOTICED: Duration = Duration::from_millis(250);
 
 #[derive(Clone)]
 pub struct Hurry {
@@ -84,12 +85,42 @@ impl Sealing {
     }
 }
 
+enum SocketWait {
+    Hurried(Hurry),
+    Idle(Option<Duration>),
+}
+
 struct Duplex {
     stream: TcpStream,
     sealing: Mutex<Sealing>,
     sending: Mutex<()>,
     receiving: Mutex<()>,
-    hurry: Mutex<Option<Hurry>>,
+    waiting: Mutex<SocketWait>,
+}
+
+impl Duplex {
+    fn most(&self) -> io::Result<Option<Duration>> {
+        match &*locked(&self.waiting) {
+            SocketWait::Hurried(hurry) => hurry.left(),
+            SocketWait::Idle(most) => Ok(*most),
+        }
+    }
+
+    fn arriving(&self, into: &mut [u8]) -> io::Result<usize> {
+        let mut stream = &self.stream;
+        let mut left = self.most()?.unwrap_or(Duration::MAX);
+        loop {
+            let look = left.min(CUT_NOTICED);
+            if look.is_zero() {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            stream.set_read_timeout(Some(look))?;
+            match stream.peek(&mut [0]).map_err(timely) {
+                Err(error) if error.kind() == ErrorKind::TimedOut => left = left.saturating_sub(look),
+                arrived => return arrived.and_then(|_waiting| stream.read(into)).map_err(timely),
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -112,25 +143,18 @@ impl TlsLink {
     fn greeted(stream: TcpStream, mut records: Records, hurry: Hurry) -> Result<Self, Mistrust> {
         records.complete_io(&mut Hurried { stream: &stream, hurry: &hurry }).map_err(|error| broken(&error))?;
         let sealing = Mutex::new(Sealing { records, arrived: Vec::new() });
-        let (sending, receiving, hurry) = (Mutex::new(()), Mutex::new(()), Mutex::new(Some(hurry)));
-        Ok(Self { duplex: Arc::new(Duplex { stream, sealing, sending, receiving, hurry }) })
+        let (sending, receiving, waiting) =
+            (Mutex::default(), Mutex::default(), Mutex::new(SocketWait::Hurried(hurry)));
+        Ok(Self { duplex: Arc::new(Duplex { stream, sealing, sending, receiving, waiting }) })
     }
 
     pub fn settle(&self, idle: Option<Duration>, reply: Option<Duration>) -> io::Result<()> {
-        *locked(&self.duplex.hurry) = None;
-        self.duplex.stream.set_read_timeout(idle)?;
+        *locked(&self.duplex.waiting) = SocketWait::Idle(idle);
         self.duplex.stream.set_write_timeout(reply)
     }
 
     pub fn cut(&self) {
         self.duplex.stream.shutdown(Shutdown::Both).unwrap_or_default();
-    }
-
-    fn arriving(&self, into: &mut [u8]) -> io::Result<usize> {
-        let mut stream = &self.duplex.stream;
-        let hurry = locked(&self.duplex.hurry).clone();
-        let hurried = hurry.map(|hurry| Hurried { stream, hurry: &hurry }.read(into));
-        hurried.unwrap_or_else(|| stream.read(into).map_err(timely))
     }
 }
 
@@ -143,7 +167,7 @@ impl Read for TlsLink {
             if let Some(opened) = opened {
                 return Ok(opened);
             }
-            let arrived = self.arriving(&mut piece)?;
+            let arrived = self.duplex.arriving(&mut piece)?;
             if arrived == 0 {
                 return Ok(0);
             }

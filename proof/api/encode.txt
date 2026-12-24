@@ -1,8 +1,8 @@
 crate use crate :: calls :: Greeting
 crate use crate :: checked :: { Encoding , encoding , scores , unwhole , vectors }
 crate use crate :: ends :: { Attended , Wires }
-crate use crate :: fault :: WorkerFault
-crate use crate :: link :: { CROWDED , MOST_PENDING , WorkerPatience }
+crate use crate :: fault :: { CROWDED , WorkerFault }
+crate use crate :: link :: { MOST_PENDING , WorkerPatience }
 crate use crate :: role :: { Encoder , PageReader , Ranker , Running , Submitted , Urgency }
 crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
 crate use sift_proto :: ending :: LOADING
@@ -24,8 +24,8 @@ crate::ends::Attended::kill fn kill (& mut self) -> std :: io :: Result < () >
 crate::ends::Wires struct
 crate::ends::Wires.from field Box < dyn Read + Send >
 crate::ends::Wires.to field Box < dyn Write + Send >
-crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Refused (String)}
-crate::link::CROWDED const & str
+crate::fault::CROWDED const & str
+crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Crowded, Refused (String)}
 crate::link::MOST_PENDING const usize
 crate::link::WorkerPatience struct
 crate::link::WorkerPatience.clock field Arc < dyn Clock >

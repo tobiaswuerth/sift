@@ -13,6 +13,7 @@ use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
+use crate::meaning::{fault_of, meant, working};
 use crate::rig::{
     PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, resting, searching, settled, status, sync,
 };
@@ -86,6 +87,42 @@ fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_addres
     let elsewhere = Serving::ranking(front, "tok", "r")?;
     joined(&rig, &folder, &elsewhere)?;
     assert_eq!(status(&engine)?.ranker, ModelStatus::Unloaded);
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_the_command_that_sets_it() -> Tested {
+    let kit = meant()?;
+    let (ranker, _name) = ranker_folder(&kit.rig)?;
+    kit.rig.configure(|config| {
+        config.ranker = config.model.clone();
+        config.model = ModelChoice::Package(ranker);
+    })?;
+    let engine = kit.rig.engine()?;
+    let fault = fault_of(&engine)?;
+    assert!(fault.contains(": this model ranks and does not encode: set it with `sift ranker FOLDER`"), "{fault}");
+    engine.call(&searching(&["amber"], &[], 4_000))?;
+    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
+    let encodes = "the model did not start: this model encodes and does not rank: set it with `sift model FOLDER`; sift \
+                   tries again in 30 s, or at once with `sift sync`";
+    assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(encodes.to_owned()));
+    Ok(())
+}
+
+#[test]
+fn a_ranking_model_that_cannot_start_shows_as_failed_and_a_search_says_ranking_was_left_out() -> Tested {
+    let kit = meant()?;
+    let (engine, _served) = working(&kit)?;
+    let (ranker, _name) = ranker_folder(&kit.rig)?;
+    kit.rig.configure(|config| config.ranker = ModelChoice::Package(ranker))?;
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let found = answered(&engine, &searching(&["amber"], &[], 4_000))?;
+    assert_eq!(found.partial.as_deref(), Some("ranking was left out: the model is still loading"));
+    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
+    let ModelStatus::Failed(failed) = status(&engine)?.ranker else { return Err("a failure".into()) };
+    assert!(failed.contains("a-worker-program-that-does-not-exist"), "{failed}");
     abandoned(engine);
     Ok(())
 }

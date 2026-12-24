@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::fetch::{Fetching, Places};
+use sift_fetch::fetch::{Fetching, Places, present};
 use sift_fetch::progress::Silent;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::package::{Package, Trust};
@@ -12,7 +12,8 @@ use sift_model::unfit::Unfit;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
-use sift_testkit::clock::Ticking;
+use sift_testkit::clock::{Still, Ticking};
+use sift_testkit::memory::{Memory, fail_a_read};
 
 use crate::support::{CHECKING, Meddled, PATIENCE, Stocked, Tried, fetched, listed_in, opens_at, stocked};
 
@@ -218,5 +219,24 @@ fn a_write_that_fails_keeps_the_bytes_already_held_for_the_next_run() -> Tried<(
     let refused = fetched(&stock.fetching_over(&server, &full), &stock.entry(), &mut Silent);
     assert_eq!(refused, Err(Unfetched::Stored(Failure::Refused { path: second, reason: "no room".to_owned() })));
     assert_eq!(stock.files.length(&first)?, u64::try_from(front.len())?);
+    Ok(())
+}
+
+#[test]
+fn a_package_with_a_damaged_file_counts_as_not_there_and_one_that_may_not_be_read_as_a_fault() -> Tried<()> {
+    let stock = stocked()?;
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&stock.clock);
+    let deadline = Deadline::within(clock.as_ref(), CHECKING);
+    let memory = Memory::from(clock);
+    for file in stock.entry().files {
+        memory.write(&stock.source.join(file.name), &stock.depot.bytes(file.name)?)?;
+    }
+    let judged = || present(&memory, &stock.source, Trust::Name, deadline);
+    assert_eq!(judged(), Ok(true));
+    let recipe = stock.source.join("package.json");
+    fail_a_read(&memory.faults, "package.json", Failure::Damaged(recipe.clone()));
+    assert_eq!(judged(), Ok(false));
+    fail_a_read(&memory.faults, "package.json", Failure::Denied(recipe.clone()));
+    assert_eq!(judged(), Err(Unfetched::Stored(Failure::Denied(recipe))));
     Ok(())
 }

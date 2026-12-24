@@ -75,7 +75,8 @@ fn a_line_whose_reader_greets_with_no_place_lends_none() {
         Lent::Failed(why) => why,
         Lent::Ready(_) | Lent::Loading => String::new(),
     };
-    let damaged = "a message arrived damaged: the bytes end early or hold a value out of range";
+    let damaged = "the link to the model worker broke off (a message arrived damaged: the bytes end early or hold a value \
+                   out of range): ask again, and run the worker by hand if it breaks off again";
     assert_eq!((lent.as_str(), line.started()), (damaged, 0));
 }
 

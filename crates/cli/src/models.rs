@@ -6,7 +6,7 @@ use sift_engine::changes;
 use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
-use sift_engine::model::MODEL_LOADING;
+use sift_engine::model::{MODEL_LOADING, require_kind};
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
 use sift_model::offered::Provided;
@@ -84,15 +84,8 @@ pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<Strin
 pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust) -> Result<Fitting, Fault> {
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
     let package = Package::open(home.files.as_ref(), &folder, trust, deadline)?;
-    let formula = package.formula();
-    if formula.kind == kind {
-        return Ok(Fitting { folder, width: formula.width });
-    }
-    let fitted = match kind {
-        Purpose::Embedding => "this model ranks and does not encode: set it with `sift ranker FOLDER`",
-        Purpose::Ranking => "this model encodes and does not rank: set it with `sift model FOLDER`",
-    };
-    Err(Fault::Refused(fitted.to_owned()))
+    require_kind(&package, kind)?;
+    Ok(Fitting { folder, width: package.formula().width })
 }
 
 pub(crate) const fn choice(config: &Config, kind: Purpose) -> &ModelChoice {

@@ -88,7 +88,7 @@ a59027a3ed31a7fb31dd2fea5973e1a7 src/encoder.rs::Fake::encoded
 4f2c0a0c41877c788622d9abeb759974 src/encoder.rs::Fake::model
 738e10e6319be62f5514c424f06ddc93 src/encoder.rs::Fake::new
 3b194bcaa4591e9b85522f001d9b933a src/encoder.rs::Fake::resume
-c23e777ed01466044363646380ef3738 src/encoder.rs::Fake::submit
+acce3e030af56d4e67b7edb0b386f93a src/encoder.rs::Fake::submit
 654462382b0dc05f9dab67bfef2810c7 src/encoder.rs::Fake::tokens
 7fdaebc42f03f01a28d910a07f24c9b4 src/encoder.rs::Fake::widest
 257798462dcb9b9c5ed40ea64efb3bc5 src/encoder.rs::Fake::with
@@ -435,7 +435,7 @@ b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
 c901aeba4a689cee64971ba5929ff176 tests/suite/programs.rs::put
 70871967fa3d72eeefe238e18f891fb5 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 591fba842ca4d82aedd608b63b35b5b7 tests/suite/reader.rs::a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read
-816eb236aaec280e9bd717269aeface6 tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
+d0369f154967f45b3f788941759675c8 tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
 239c901f0cce28a80fd9bf7bb1634be7 tests/suite/reader.rs::a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody
 5177a4bc80dbb2d15112b63346e2ac89 tests/suite/reader.rs::a_silent_page_gives_its_place_to_nobody_until_the_worker_is_ended
 7e034b97879c5875769ddbbe318b126c tests/suite/reader.rs::the_picture_of_a_fake_page_tells_its_file_and_its_number

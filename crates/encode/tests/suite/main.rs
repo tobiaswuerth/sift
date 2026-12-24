@@ -12,6 +12,8 @@ mod closed;
 mod parted;
 mod silent;
 mod stubborn;
+mod process;
+mod idle;
 mod routed;
 mod pages;
 mod paired_pages;
@@ -46,6 +48,8 @@ pub(crate) const TOKEN: &str = "s3cret";
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const RIG_DEADLINE: Duration = Duration::from_secs(8);
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
+pub(crate) const OVERLONG: &str = "the link to the model worker broke off (a message larger than 256 MiB was \
+                                   announced): ask again, and run the worker by hand if it breaks off again";
 
 pub(crate) struct Talk {
     pub(crate) stream: TlsLink,
@@ -367,7 +371,7 @@ fn an_answer_that_is_no_message_is_refused_with_what_was_wrong() -> Tested {
         io::Write::write_all(&mut talk.stream, &[0xff; 16]).map_err(|error| error.to_string())?;
         talk.drain()
     })?;
-    assert_eq!(refusal(&address, &package)?, "a message larger than 256 MiB was announced");
+    assert_eq!(refusal(&address, &package)?, OVERLONG);
     finished(server)?;
     Ok(())
 }

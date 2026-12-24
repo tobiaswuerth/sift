@@ -6,6 +6,7 @@ use sift_core::help::Helpers;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, RemoteWorker, Worker};
 use sift_encode::{Encoder, LOADING, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
+use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
 use sift_tls::trust::Trusted;
@@ -16,7 +17,7 @@ use crate::config::{Config, ModelChoice, WorkerAt};
 use crate::fault::Fault;
 use crate::home::Home;
 use crate::launcher::ReaderLauncher;
-use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed};
+use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed, require_kind};
 use crate::routes::{Routed, routed, supplied};
 use crate::starter::Starter;
 
@@ -92,8 +93,9 @@ impl Starting {
         WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER }
     }
 
-    fn worker(&self, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
+    fn worker(&self, kind: Purpose, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
         let (package, patience) = (self.package()?, self.patience());
+        require_kind(&package, kind)?;
         if let (Some(remote), Some(at)) = (remote, &self.worker) {
             let trusted = at.trusted(&self.home)?;
             return Ok(Routed { worker: remote.joined(&package, &trusted, &patience)?, note: None });
@@ -146,11 +148,12 @@ impl Bench<'_> {
     fn working<M: Running + ?Sized + 'static>(
         &self,
         ready: Starting,
+        kind: Purpose,
         shared: fn(Worker) -> Arc<M>,
     ) -> Arc<ModelSlot<M>> {
         let remote = ready.remote();
         self.slot(Arc::new(move || {
-            let Routed { worker, note } = ready.worker(remote.as_ref())?;
+            let Routed { worker, note } = ready.worker(kind, remote.as_ref())?;
             Ok(Stationed { model: shared(worker), note })
         }))
     }
@@ -193,12 +196,16 @@ impl ModelSlots {
                 || {
                     bench
                         .starting(&encoding)
-                        .map(|ready| bench.working::<dyn Encoder>(ready, |worker| Arc::new(worker)))
+                        .map(|ready| bench.working::<dyn Encoder>(ready, Purpose::Embedding, |worker| Arc::new(worker)))
                 },
                 |earlier| earlier.models.encoders.clone(),
             ),
             rankers: alike.filter(|earlier| ModelSite::ranking(earlier.config) == ranking).map_or_else(
-                || bench.starting(&ranking).map(|ready| bench.working::<dyn Ranker>(ready, |worker| Arc::new(worker))),
+                || {
+                    bench
+                        .starting(&ranking)
+                        .map(|ready| bench.working::<dyn Ranker>(ready, Purpose::Ranking, |worker| Arc::new(worker)))
+                },
                 |earlier| earlier.models.rankers.clone(),
             ),
             readers: alike.filter(|earlier| ModelSite::reading(earlier.config) == reading).map_or_else(
