@@ -1,31 +1,26 @@
 use std::collections::HashMap;
-use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use sift_core::filter::Filter;
-use sift_core::held::locked;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
-use sift_core::time::{Clock, Deadline};
-use sift_encode::Urgency;
+use sift_core::time::Deadline;
 use sift_index::best::{Seeking, Wanted, best_read};
 use sift_index::collection::Collection;
-use sift_index::snapshot::{Part, Snapshot};
+use sift_index::snapshot::Part;
 use sift_index::words::{List, Survey};
-use sift_sched::pool::{Job, Lost, Pool};
+use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::Scope;
+use crate::asked::Asked;
 use crate::filters::failing;
-use crate::lack::lack;
-use crate::phrases::{Checked, MOST_CHECKED, barred_outside, checked};
+use crate::phrases::{Checked, Quotes, barred_outside, checked};
 
 pub(crate) const GATHER: usize = 200;
-
-const CAPPED: &str = "more than 20,000 passages of a segment hold the words of a quoted phrase: only the 20,000 best by those words were checked for it";
+const LISTS_BETWEEN_LOOKS: usize = 64;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Candidate {
@@ -63,72 +58,6 @@ impl Gathered {
     pub(crate) const EMPTY: Self = Self { candidates: Vec::new(), whole: true, open: 0, faulted: false };
 }
 
-pub(crate) struct Pinned {
-    pub(crate) name: String,
-    pub(crate) collection: Arc<Collection>,
-    pub(crate) snapshot: Arc<Snapshot>,
-}
-
-pub(crate) struct Asked<'a> {
-    pub(crate) pool: &'a Pool,
-    pub(crate) held: Vec<Pinned>,
-    pub(crate) clock: &'a dyn Clock,
-    pub(crate) deadline: Deadline,
-    pub(crate) filter: Option<Arc<Filter>>,
-    pub(crate) survey: Arc<Survey>,
-    wounds: Mutex<Vec<Failure>>,
-}
-
-impl<'a> Asked<'a> {
-    pub(crate) fn new(
-        pool: &'a Pool,
-        scopes: &'a [Scope],
-        clock: &'a dyn Clock,
-        deadline: Deadline,
-        filter: Option<Filter>,
-    ) -> Self {
-        let held = scopes.iter().map(|scope| Pinned {
-            name: scope.name.clone(),
-            collection: Arc::clone(&scope.collection),
-            snapshot: scope.collection.snapshot(),
-        });
-        Self {
-            pool,
-            held: held.collect(),
-            clock,
-            deadline,
-            filter: filter.map(Arc::new),
-            survey: Arc::default(),
-            wounds: Mutex::default(),
-        }
-    }
-
-    pub(crate) fn wound(&self, failure: Option<&Failure>) {
-        locked(&self.wounds).extend(failure.filter(|failure| failure.unusable().is_some()).cloned());
-    }
-
-    pub(crate) fn wounded(&self) -> Vec<Failure> {
-        std::mem::take(&mut *locked(&self.wounds))
-    }
-
-    pub(crate) fn damage(&self) -> Vec<String> {
-        let noted = |pinned: &Pinned| Some(format!("{} {}", pinned.name, lack(&pinned.snapshot)?));
-        self.held.iter().filter_map(noted).collect()
-    }
-
-    pub(crate) fn late(&self) -> bool {
-        self.deadline.passed(self.clock)
-    }
-
-    pub(crate) fn urgency(&self) -> Urgency {
-        Urgency::Within(self.deadline.left(self.clock).div_f64(2.0))
-    }
-
-    pub(crate) fn part(&self, scope: u32, part: u32) -> Option<&Part> {
-        self.held.get(at(scope))?.snapshot.parts().get(at(part))
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Site {
     pub(crate) phrasing: usize,
@@ -140,7 +69,7 @@ pub(crate) type Barred = HashMap<Site, Arc<RowSet>>;
 
 pub(crate) struct ByWords {
     pub(crate) found: Vec<Gathered>,
-    pub(crate) faults: Vec<String>,
+    pub(crate) capped: bool,
     pub(crate) barred: Barred,
 }
 
@@ -168,18 +97,19 @@ struct PartPlace {
     queries: Arc<Vec<Arc<Query>>>,
 }
 
-type Loading = Vec<Job<Vec<Result<Lists, Failure>>>>;
+type PartLists = Vec<Result<Option<Lists>, Failure>>;
+type Loading = Vec<Job<PartLists>>;
 
 struct Fetched {
     portion: Portion,
     lists: Lists,
 }
 
-pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
+pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>], filter: Option<&Arc<Filter>>) -> ByWords {
     let mut placements = Vec::new();
-    let loading = prepare(asked, queries, &mut placements);
+    let loading = prepare(asked, queries, filter, &mut placements);
     let found = queries.iter().map(|_| Gathered::EMPTY).collect();
-    let (mut words, mut loaded) = (ByWords { found, faults: Vec::new(), barred: Barred::new() }, Vec::new());
+    let (mut words, mut loaded) = (ByWords { found, capped: false, barred: Barred::new() }, Vec::new());
     let answers = asked.pool.urgent(asked.deadline, loading);
     for (placement, answer) in placements.into_iter().zip(answers) {
         take_part(asked, &placement, answer, &mut words, &mut loaded);
@@ -193,7 +123,12 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
     words
 }
 
-fn prepare(asked: &Asked<'_>, queries: &[Arc<Query>], placements: &mut Vec<PartPlace>) -> Loading {
+fn prepare(
+    asked: &Asked<'_>,
+    queries: &[Arc<Query>],
+    filter: Option<&Arc<Filter>>,
+    placements: &mut Vec<PartPlace>,
+) -> Loading {
     let shared: Arc<Vec<Arc<Query>>> = Arc::new(queries.to_vec());
     let mut loading: Loading = Vec::new();
     for (scope, held) in asked.held.iter().enumerate() {
@@ -207,14 +142,13 @@ fn prepare(asked: &Asked<'_>, queries: &[Arc<Query>], placements: &mut Vec<PartP
             };
             let (collection, opened, shared) =
                 (Arc::clone(&placement.collection), placement.opened.clone(), Arc::clone(&shared));
-            let (filter, survey, deadline) = (asked.filter.clone(), Arc::clone(&asked.survey), asked.deadline);
+            let (filter, survey, deadline) = (filter.cloned(), Arc::clone(&asked.survey), asked.deadline);
             loading.push(Box::new(move || {
                 let io = collection.io(deadline);
                 let failed = filter.as_deref().map(|filter| failing(io, &opened.opened, filter));
-                shared
-                    .iter()
-                    .map(|query| lists(io, &opened, query.as_ref(), failed.as_ref(), survey.as_ref()))
-                    .collect()
+                let mut late = || deadline.passed(collection.clock());
+                let mut listing = ListReading { io, part: &opened, failed, survey: survey.as_ref(), late: &mut late };
+                shared.iter().map(|query| lists(&mut listing, query.as_ref())).collect()
             }));
             placements.push(placement);
         }
@@ -225,7 +159,7 @@ fn prepare(asked: &Asked<'_>, queries: &[Arc<Query>], placements: &mut Vec<PartP
 fn take_part(
     asked: &Asked<'_>,
     placement: &PartPlace,
-    answer: Result<Vec<Result<Lists, Failure>>, Lost>,
+    answer: Result<PartLists, Lost>,
     words: &mut ByWords,
     loaded: &mut Vec<Fetched>,
 ) {
@@ -234,7 +168,7 @@ fn take_part(
             for ((phrasing, query), result) in placement.queries.iter().enumerate().zip(each) {
                 let site = Site { phrasing, scope: placement.scope, part: placement.part };
                 match result {
-                    Ok(lists) => {
+                    Ok(Some(lists)) => {
                         words.barred.insert(site, Arc::clone(&lists.barred));
                         open(words, phrasing, lists.open);
                         let portion = Portion {
@@ -245,15 +179,15 @@ fn take_part(
                         };
                         loaded.push(Fetched { portion, lists });
                     }
-                    Err(Failure::Late(_)) => late(words, phrasing),
-                    Err(failure) => note_failure(asked, words, site, &failure),
+                    Ok(None) | Err(Failure::Late(_)) => late(words, phrasing),
+                    Err(failure) => note_unread(asked, words, site, Some(&failure)),
                 }
             }
         }
         Err(Lost::Late) => (0..placement.queries.len()).for_each(|phrasing| late(words, phrasing)),
-        Err(broke) => (0..placement.queries.len()).for_each(|phrasing| {
+        Err(Lost::Broke(_)) => (0..placement.queries.len()).for_each(|phrasing| {
             let site = Site { phrasing, scope: placement.scope, part: placement.part };
-            note_fault(asked, words, site, &broke);
+            note_unread(asked, words, site, None);
         }),
     }
 }
@@ -268,18 +202,9 @@ fn late(words: &mut ByWords, phrasing: usize) {
     gathered.whole = false;
 }
 
-fn note_failure(asked: &Asked<'_>, words: &mut ByWords, site: Site, failure: &Failure) {
-    asked.wound(Some(failure));
-    note_fault(asked, words, site, failure);
-}
-
-fn note_fault(asked: &Asked<'_>, words: &mut ByWords, site: Site, why: &dyn fmt::Display) {
+fn note_unread(asked: &Asked<'_>, words: &mut ByWords, site: Site, failure: Option<&Failure>) {
+    asked.note_unread(site.scope, failure);
     mark_fault(words, site.phrasing);
-    let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
-    let note = format!("{name} was left out: {why}");
-    if !words.faults.contains(&note) {
-        words.faults.push(note);
-    }
 }
 
 fn mark_fault(words: &mut ByWords, phrasing: usize) {
@@ -287,9 +212,7 @@ fn mark_fault(words: &mut ByWords, phrasing: usize) {
     gathered.faulted = true;
 }
 fn note_cap(words: &mut ByWords, phrasing: usize) {
-    if !words.faults.contains(&CAPPED.to_owned()) {
-        words.faults.push(CAPPED.to_owned());
-    }
+    words.capped = true;
     mark_fault(words, phrasing);
 }
 fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
@@ -308,9 +231,10 @@ fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
 fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], words: &mut ByWords) {
     let deadline = asked.deadline;
     let (mut places, mut scoring) = (Vec::new(), Vec::<Job<Result<Checked, Failure>>>::new());
-    for Fetched { portion, lists } in loaded {
-        if lists.allowed.is_some_and(|allowed| allowed > MOST_CHECKED) {
+    for Fetched { portion, mut lists } in loaded {
+        if lists.allowed.is_some_and(|allowed| allowed > asked.phrase_checks) {
             note_cap(words, portion.site.phrasing);
+            lists.allowed = Some(asked.phrase_checks);
         }
         let rarities = rarities.get(portion.site.phrasing).cloned().unwrap_or_default();
         scoring.push(scoring_job(&portion, lists, rarities, deadline, Arc::clone(&asked.survey)));
@@ -334,14 +258,15 @@ fn scoring_job(
         let weighed = lists.wanted.into_iter().zip(rarities.iter());
         let wanted: Vec<Wanted> =
             weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect();
-        let most = lists.allowed.map_or(GATHER, |allowed| at(allowed.min(MOST_CHECKED)));
+        let most = lists.allowed.map_or(GATHER, at);
         let seeking = Seeking { io: collection.io(deadline), survey: survey.as_ref() };
         let mut late = || deadline.passed(collection.clock());
         let scored = best_read(&seeking, &wanted, &lists.barred, most, &mut late)?;
         if phrases.is_empty() {
             return Ok(Checked { found: scored.found, whole: scored.whole });
         }
-        let checked = checked(collection.io(deadline), &part, &phrases, scored.found, GATHER)?;
+        let quotes = Quotes { io: collection.io(deadline), part: &part, phrases: &phrases, most: GATHER };
+        let checked = checked(&quotes, scored.found, &mut late)?;
         Ok(Checked { whole: checked.whole && scored.whole, ..checked })
     })
 }
@@ -360,41 +285,63 @@ fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Res
             }));
         }
         Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
-        Ok(Err(failure)) => note_failure(asked, words, site, &failure),
-        Err(broke) => note_fault(asked, words, site, &broke),
+        Ok(Err(failure)) => note_unread(asked, words, site, Some(&failure)),
+        Err(Lost::Broke(_)) => note_unread(asked, words, site, None),
     }
 }
 
-fn lists(
-    io: Io<'_>,
-    part: &Part,
-    query: &Query,
-    failed: Option<&Result<RowSet, Failure>>,
-    survey: &Survey,
-) -> Result<Lists, Failure> {
+struct ListReading<'a> {
+    io: Io<'a>,
+    part: &'a Part,
+    failed: Option<Result<RowSet, Failure>>,
+    survey: &'a Survey,
+    late: &'a mut dyn FnMut() -> bool,
+}
+
+struct Bounded {
+    wanted: Vec<Option<List>>,
+    held: Vec<u64>,
+}
+
+fn bounded(listing: &mut ListReading<'_>, query: &Query) -> Result<Option<Bounded>, Failure> {
+    let ListReading { io, part, survey, .. } = *listing;
+    let mut bounded = Bounded { wanted: Vec::new(), held: Vec::new() };
+    for (number, term) in query.wanted.iter().enumerate() {
+        if number > 0 && number.is_multiple_of(LISTS_BETWEEN_LOOKS) && (listing.late)() {
+            return Ok(None);
+        }
+        let list = part.opened.words.bounds(io, term, survey)?;
+        let live = match &list {
+            None => 0,
+            Some(list) if part.dead.count() == 0 => list.held,
+            Some(list) => list.live(io, &part.dead, survey)?,
+        };
+        bounded.held.push(u64::from(live));
+        bounded.wanted.push(list);
+    }
+    Ok(Some(bounded))
+}
+
+fn lists(listing: &mut ListReading<'_>, query: &Query) -> Result<Option<Lists>, Failure> {
+    let ListReading { io, part, survey, .. } = *listing;
     let opened = &part.opened;
-    let clean = part.dead.count() == 0;
     let mut barred = part.dead.as_ref().clone();
     for term in &query.unwanted {
         let list = opened.words.list_counted(io, term, survey)?;
         list.iter().flat_map(List::rows).for_each(|row| barred.insert(row));
     }
-    let (mut wanted, mut held) = (Vec::new(), Vec::new());
-    for term in &query.wanted {
-        let list = opened.words.bounds(io, term, survey)?;
-        let live = list.as_ref().map_or(Ok(0_u64), |list| {
-            if clean { Ok(u64::from(list.held)) } else { list.live(io, &part.dead, survey).map(u64::from) }
-        })?;
-        held.push(live);
-        wanted.push(list);
+    let Some(Bounded { wanted, held }) = bounded(listing, query)? else { return Ok(None) };
+    if let Some(failed) = &listing.failed {
+        barred.join(failed.as_ref().map_err(Clone::clone)?);
     }
-    if let Some(failed) = failed {
-        let failing = failed.as_ref().map_err(Clone::clone)?;
-        barred.join(failing);
+    let mut allowed = None;
+    if !query.phrases.is_empty() {
+        allowed = barred_outside(io, part, &query.phrases, &mut barred, listing.late)?;
+        if allowed.is_none() {
+            return Ok(None);
+        }
     }
-    let allowed =
-        if query.phrases.is_empty() { None } else { Some(barred_outside(io, part, &query.phrases, &mut barred)?) };
     let live = u64::from(opened.rows.count().saturating_sub(part.dead.count()));
     let open = u64::from(opened.rows.count().saturating_sub(barred.count()));
-    Ok(Lists { wanted, held, barred: Arc::new(barred), live, open, allowed })
+    Ok(Some(Lists { wanted, held, barred: Arc::new(barred), live, open, allowed }))
 }

@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use sift_core::fields::{FieldValue, PAGES_WITHOUT_TEXT, counted};
 use sift_core::num::{at, thin};
 use sift_core::place::Place;
@@ -11,8 +13,10 @@ use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Lines, LinesHeld, Refusal, Scope};
-use crate::fields::{chosen, unknown};
+use crate::answer::{Lines, LinesHeld, Refusal, Scope, check_fields};
+use crate::asked::Pinned;
+use crate::fields::chosen;
+use crate::known::Known;
 use crate::lack::{Blamed, lack, refused};
 use crate::placed::{Range, available, place_range, place_token, range};
 
@@ -38,6 +42,17 @@ struct Wished<'a> {
     first: u32,
     last: u32,
     place: Option<Place>,
+}
+
+impl Wished<'_> {
+    fn unheld(&self, pointer: &str, target: &str) -> Refusal {
+        let unranged = self.last == u32::MAX && target.contains(':');
+        if unranged {
+            Refusal::Pointer(pointer.to_owned())
+        } else {
+            Refusal::Unknown(format!("{}/{target}", self.name))
+        }
+    }
 }
 
 struct Looked {
@@ -74,24 +89,39 @@ struct PlaceSpan<'a> {
 }
 
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
-    if let Some(missing) = unknown(scopes, wanted.fields) {
-        return Err(Refusal::Request(missing));
-    }
+    check_fields(wanted.fields)?;
     let blamed = Blamed { scopes, deadline };
-    retried(|| excerpted(scopes, pointer, wanted, deadline), |lines| blamed.forsaken(&refused(lines)))
+    let attempt = || {
+        let held: Vec<Pinned> = scopes.iter().map(Pinned::of).collect();
+        refuse_unknown(&held, wanted.fields, deadline)?;
+        excerpted(&held, pointer, wanted, deadline)
+    };
+    retried(attempt, |lines| blamed.forsaken(&refused(lines)))
 }
 
-fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
+fn refuse_unknown(held: &[Pinned], fields: &[String], deadline: Deadline) -> Result<(), Refusal> {
+    let failed: RefCell<Option<Failure>> = RefCell::new(None);
+    let missed = |_: u32, failure: &Failure| {
+        failed.replace(Some(failure.clone()));
+    };
+    let known = Known { held, deadline, alone: true, missed: &missed };
+    let unknown = known.unknown(fields).filter(|_| known.decisive());
+    if let Some(failure) = failed.take() {
+        return Err(Refusal::Store(failure));
+    }
+    unknown.map_or(Ok(()), |told| Err(Refusal::Request(told)))
+}
+
+fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
     let size = wanted.size;
     let wished = pointed(pointer).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
     let target = if wished.place.is_some() { wished.base } else { wished.path };
-    let unknown = || Refusal::Unknown(format!("{}/{}", wished.name, target));
-    let scope = scopes.iter().find(|scope| scope.name == wished.name).ok_or_else(unknown)?;
-    let snapshot = scope.collection.snapshot();
-    let io = scope.collection.io(deadline);
-    let Looked { entry, place } = looked(&snapshot, io, &wished)?;
+    let unknown = || wished.unheld(pointer, target);
+    let pinned = held.iter().find(|pinned| pinned.name == wished.name).ok_or_else(unknown)?;
+    let (snapshot, io) = (&pinned.snapshot, pinned.io(deadline));
+    let Looked { entry, place } = looked(snapshot, io, &wished)?;
     let lacking_whole = entry.is_none() && snapshot.manifest().catalogs.is_empty();
-    if lacking_whole && let Some(reason) = lack(&snapshot) {
+    if lacking_whole && let Some(reason) = lack(snapshot) {
         return Err(Refusal::Lacking { pointer: format!("{}/{}", wished.name, target), reason });
     }
     let path = entry.as_ref().map_or(target, |entry| entry.path.as_str());
@@ -104,7 +134,7 @@ fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dea
     let located = placed.and_then(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
     let lacking = || {
         let told = |reason: String| Refusal::Lacking { pointer: format!("{}/{}", wished.name, path), reason };
-        hash.and_then(|_| lack(&snapshot)).map_or_else(unknown, told)
+        hash.and_then(|_| lack(snapshot)).map_or_else(unknown, told)
     };
     let (part, number) = located.ok_or_else(lacking)?;
     let texts = &part.opened.texts;
@@ -112,8 +142,8 @@ fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dea
     let marks = texts.marks(io, &content)?;
     refuse_textless(&marks, || texts.fields(io, &content), &wished, path)?;
     let range = match &place {
-        Some(place) => place_range(&marks, place)
-            .ok_or_else(|| Refusal::Place { pointer: pointer.to_owned(), available: available(&marks) })?,
+        Some(place) => within_place(&wished, place_range(&marks, place), pointer)
+            .unwrap_or_else(|| Err(Refusal::Place { pointer: pointer.to_owned(), available: available(&marks) }))?,
         None => line_range(&wished, content.lines, pointer)?,
     };
     let here = Located { name: wished.name, path, first: range.first, last: range.last };
@@ -163,6 +193,15 @@ fn refuse_textless(
     let waiting = counted(&fields()?, PAGES_WITHOUT_TEXT);
     let held = if waiting == 0 { LinesHeld::Nothing } else { LinesHeld::PagesToRead(waiting) };
     Err(Refusal::Past { pointer: format!("{}/{}", wished.name, path), held })
+}
+
+fn within_place(wished: &Wished<'_>, place: Option<Range>, pointer: &str) -> Option<Result<Range, Refusal>> {
+    let Range { first, last } = place?;
+    let asked = Range { first: wished.first.max(first), last: wished.last.min(last) };
+    if asked.first > asked.last {
+        return Some(Err(Refusal::Past { pointer: pointer.to_owned(), held: LinesHeld::Within { first, last } }));
+    }
+    Some(Ok(asked))
 }
 
 fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, Refusal> {
@@ -279,7 +318,7 @@ fn filled(here: &Located<'_>, entries: Vec<Quote>, size: usize) -> Lines {
     for line in entries {
         let number = line.number;
         let shown = displayed(line);
-        if !kept.is_empty() && taken.saturating_add(shown.len()) >= size {
+        if number > last_number && !kept.is_empty() && taken.saturating_add(shown.len()) >= size {
             rest = Some(here.at(number, here.last));
             break;
         }
@@ -302,10 +341,8 @@ fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Fa
 
 fn pointed(pointer: &str) -> Option<Wished<'_>> {
     let (name, rest) = pointer.split_once('/')?;
-    let (path, range) = match rest.rsplit_once(':') {
-        Some((path, lines)) => (path, range(lines)?),
-        None => (rest, Range { first: 1, last: u32::MAX }),
-    };
+    let ranged = rest.rsplit_once(':').and_then(|(path, lines)| Some((path, range(lines)?)));
+    let (path, range) = ranged.unwrap_or((rest, Range { first: 1, last: u32::MAX }));
     let split = path.rsplit_once('#').and_then(|(base, suffix)| Some((base, place_token(suffix)?)));
     let (base, place) = split.map_or((path, None), |(base, place)| (base, Some(place)));
     let sound = !name.is_empty() && !path.is_empty() && !base.is_empty() && range.first >= 1;

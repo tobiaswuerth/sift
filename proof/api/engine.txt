@@ -189,6 +189,7 @@ crate::reply::Described.fault field Option < String >
 crate::reply::Described.fields field Vec < Field >
 crate::reply::Described.more_fields field u64
 crate::reply::Described.name field String
+crate::reply::Described.note field Option < String >
 crate::reply::Described.numberless field u64
 crate::reply::Described.passages field u64
 crate::reply::Described.source field String

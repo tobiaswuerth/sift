@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::words::{base_letters, folded, ignorable, sequence, terms, written};
@@ -54,12 +55,19 @@ struct Within {
 struct Parsing {
     query: Query,
     fitting: Option<Within>,
+    quoted: BTreeSet<String>,
+    repeated: usize,
 }
 
 impl Parsing {
+    const fn counted(&self) -> usize {
+        let Query { wanted, unwanted, prefixes, .. } = &self.query;
+        wanted.len().saturating_add(unwanted.len()).saturating_add(prefixes.len()).saturating_add(self.repeated)
+    }
+
     const fn settle(&mut self) {
         let query = &self.query;
-        if counted(query) <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty()) {
+        if self.counted() <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty()) {
             self.fitting = Some(Within {
                 wanted: query.wanted.len(),
                 unwanted: query.unwanted.len(),
@@ -101,18 +109,31 @@ impl Parsing {
         }
         if !phrase.is_empty() {
             plain(&mut self.query, quoted.trim());
-            self.query.phrases.push(phrase);
+            self.hold(phrase);
         }
         self.settle();
         Ok(())
     }
 
+    fn hold(&mut self, phrase: Vec<String>) {
+        if self.query.phrases.contains(&phrase) {
+            return;
+        }
+        for word in &phrase {
+            if !self.quoted.insert(word.clone()) {
+                self.repeated = self.repeated.saturating_add(1);
+            }
+        }
+        self.query.phrases.push(phrase);
+    }
+
     fn cut(mut self) -> Result<Query, Refused> {
-        let query = &mut self.query;
-        if counted(query) <= MOST_TERMS {
+        let count = self.counted();
+        if count <= MOST_TERMS {
             return Ok(self.query);
         }
-        let fitting = self.fitting.ok_or_else(|| Refused::Long(counted(query)))?;
+        let fitting = self.fitting.ok_or(Refused::Long(count))?;
+        let query = &mut self.query;
         query.wanted.truncate(fitting.wanted);
         query.unwanted.truncate(fitting.unwanted);
         query.phrases.truncate(fitting.phrases);
@@ -138,10 +159,6 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
         return Err(Refused::Empty);
     }
     reading.cut()
-}
-
-const fn counted(query: &Query) -> usize {
-    query.wanted.len().saturating_add(query.unwanted.len()).saturating_add(query.prefixes.len())
 }
 
 fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {

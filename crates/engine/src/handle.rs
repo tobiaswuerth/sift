@@ -9,10 +9,10 @@ use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, Pool, alongside};
-use sift_search::answer::{Answer, Form, LACKING, Lines, Request, Scope};
+use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
-use sift_search::search;
+use sift_search::{search, search_beside};
 use sift_store::failure::Failure;
 use sift_sync::report::MOST_NAMED;
 
@@ -66,6 +66,7 @@ impl Handling<'_> {
             filter: searched.filter.clone(),
             compact: searched.compact,
             fields: searched.fields.clone(),
+            phrase_checks: PHRASE_CHECKS,
         };
         let far = self.far;
         let calls: Vec<_> = distant
@@ -80,8 +81,9 @@ impl Handling<'_> {
                 move || far.call(&distant.remote, &call, span.saturating_add(TRANSIT))
             })
             .collect();
+        let asking = if distant.is_empty() { search } else { search_beside };
         let Alongside { jobs: called, main: local } =
-            alongside(calls, || (!scopes.is_empty()).then(|| search(self.pool, &scopes, &request, deadline, &learned)));
+            alongside(calls, || (!scopes.is_empty()).then(|| asking(self.pool, &scopes, &request, deadline, &learned)));
         let mut answers = Vec::new();
         if let Some(local) = local {
             answers.push(local?);
@@ -99,6 +101,7 @@ impl Handling<'_> {
         let news = self.setup.models.news(reach);
         let notes: Vec<String> = broken_notes.chain(empty_notes).chain(news).chain(merged.partial.take()).collect();
         merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
+        merged.fit(searched.size);
         merged.steps = steps;
         Ok(merged)
     }
@@ -270,7 +273,10 @@ impl Handling<'_> {
     fn described(&self, scope: &Scope) -> Described {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
-        let listing = fields(&snapshot, MOST_FIELDS_LISTED);
+        let io = scope.collection.io(Deadline::within(self.home.clock.as_ref(), self.deadline));
+        let listing = fields(&snapshot, io, MOST_FIELDS_LISTED);
+        let unlisted = listing.as_ref().err().map(ToString::to_string);
+        let listing = listing.unwrap_or_default();
         Described {
             name: scope.name.clone(),
             source: self.setup.source(&scope.name),
@@ -280,8 +286,9 @@ impl Handling<'_> {
             numberless: parts.iter().map(|part| wide(vectorless(part).count())).sum(),
             fields: listing.fields,
             more_fields: listing.more,
+            note: listing.note,
             syncing: self.jobs.phase(&scope.name),
-            fault: lacking(&snapshot),
+            fault: lacking(&snapshot).or(unlisted),
         }
     }
 }

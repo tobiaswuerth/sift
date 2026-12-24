@@ -84,7 +84,8 @@ fn hostile_queries_are_parsed_or_refused() {
         let sound = match parsed(&text) {
             Ok(query) => {
                 let counted = query.wanted.len() + query.unwanted.len() + query.prefixes.len();
-                counted <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty())
+                counted.max(query.phrases.iter().map(Vec::len).sum()) <= MOST_TERMS
+                    && !(query.wanted.is_empty() && query.prefixes.is_empty())
             }
             Err(refusal) => !refusal.to_string().is_empty(),
         };

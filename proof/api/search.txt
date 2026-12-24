@@ -1,5 +1,5 @@
 crate use crate :: answer :: LATE
-crate use crate :: lookup :: { Counted , search , search_counted }
+crate use crate :: lookup :: { Counted , search , search_beside , search_counted }
 crate::answer mod
 crate::answer::Answer struct
 crate::answer::Answer.absent field Vec < Missing >
@@ -33,21 +33,25 @@ crate::answer::Lines.at field String
 crate::answer::Lines.fields field Vec < FieldValue >
 crate::answer::Lines.rest field Option < String >
 crate::answer::Lines.text field String
-crate::answer::LinesHeld enum {UpTo (u32), Nothing, PagesToRead (u64)}
+crate::answer::LinesHeld enum {UpTo (u32), Within { first : u32 , last : u32 }, Nothing, PagesToRead (u64)}
+crate::answer::MOST_FIELD_NAMES const usize
 crate::answer::MOST_FILTER const usize
 crate::answer::MOST_PHRASINGS const usize
 crate::answer::MOST_QUERY const usize
+crate::answer::MOST_SHOWN_FIELDS const usize
 crate::answer::MOST_SIZE const usize
 crate::answer::Missing struct
 crate::answer::Missing.nearest field Option < String >
 crate::answer::Missing.word field String
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
+crate::answer::PHRASE_CHECKS const u32
 crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
 crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request struct
 crate::answer::Request.compact field bool
 crate::answer::Request.fields field Vec < String >
 crate::answer::Request.filter field Option < String >
+crate::answer::Request.phrase_checks field u32
 crate::answer::Request.queries field Vec < String >
 crate::answer::Request.size field usize
 crate::answer::Request::one fn one (query : & str , size : usize) -> Self
@@ -68,9 +72,11 @@ crate::fields::Field.values field u64
 crate::fields::FieldList struct
 crate::fields::FieldList.fields field Vec < Field >
 crate::fields::FieldList.more field u64
+crate::fields::FieldList.note field Option < String >
+crate::fields::STILL_COUNTED const & str
 crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String]) -> Vec < FieldValue >
-crate::fields::fields fn fields (snapshot : & Snapshot , most : usize) -> FieldList
-crate::fields::holds fn holds (snapshot : & Snapshot , key : & str) -> bool
+crate::fields::fields fn fields (snapshot : & Snapshot , io : Io < '_ > , most : usize) -> Result < FieldList , Failure >
+crate::fields::holds fn holds (snapshot : & Snapshot , io : Io < '_ > , key : & str) -> Result < bool , Failure >
 crate::fields::named fn named (filter : & Filter) -> Vec < String >
 crate::lack mod
 crate::lack::lack fn lack (snapshot : & Snapshot) -> Option < String >
@@ -78,6 +84,7 @@ crate::lookup::Counted struct
 crate::lookup::Counted.answer field Answer
 crate::lookup::Counted.counts field Surveyed
 crate::lookup::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >
+crate::lookup::search_beside fn search_beside (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >
 crate::lookup::search_counted fn search_counted (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Counted , Refusal >
 crate::nearest mod
 crate::nearest::distance fn distance (one : & str , other : & str) -> usize

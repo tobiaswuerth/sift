@@ -1,3 +1,4 @@
+mod reading;
 mod answers;
 mod clustering;
 mod cutting;
@@ -42,3 +43,13 @@ mod gathering;
 mod hyphenated;
 mod blanks;
 mod rescued;
+mod quoted;
+mod buried;
+mod hurried;
+mod expansion;
+mod focus;
+mod unreadable;
+mod lacking;
+mod depth;
+mod losing;
+mod colons;

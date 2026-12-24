@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use sift_core::num::at;
 use sift_core::place::Place;
+use sift_index::rows::Keyed;
 use sift_index::snapshot::Part;
-use sift_store::failure::Failure;
 
-use crate::gather::{Asked, Candidate};
+use crate::asked::{Asked, Tardy};
+use crate::gather::Candidate;
 
 pub(crate) struct Matched<'a> {
     pub(crate) part: &'a Part,
@@ -18,7 +19,27 @@ pub(crate) struct Matched<'a> {
     pub(crate) last_place: Option<Place>,
     pub(crate) marked: bool,
     pub(crate) score: f64,
+    pub(crate) focus: Focus,
     last_row: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Focus {
+    pub(crate) first_line: u32,
+    pub(crate) from: u32,
+    pub(crate) last_line: u32,
+    pub(crate) to: u32,
+}
+
+pub(crate) struct Spanned<'a> {
+    pub(crate) matched: Vec<Matched<'a>>,
+    pub(crate) whole: bool,
+}
+
+struct ReadRow<'a> {
+    candidate: Candidate,
+    part: &'a Part,
+    keyed: Keyed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -34,23 +55,44 @@ impl Matched<'_> {
     }
 }
 
-pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Result<Vec<Matched<'a>>, Failure> {
-    let mut ordered = candidates.to_vec();
-    ordered.sort_by_key(Candidate::at);
-    let mut spans: Vec<Matched<'a>> = Vec::new();
-    for candidate in &ordered {
-        let spot = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
-        let Some((part, owner)) = spot else { continue };
-        let io = owner.collection.io(asked.deadline);
-        let Some(keyed) = part.opened.rows.entry(io, candidate.row)? else { continue };
+fn entered<'a>(asked: &'a Asked<'_>, candidate: &Candidate) -> Result<Option<ReadRow<'a>>, Tardy> {
+    let spot = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
+    let Some((part, owner)) = spot else { return Ok(None) };
+    let entry = part.opened.rows.entry(owner.io(asked.deadline), candidate.row);
+    let keyed = asked.readable(candidate.scope, entry)?.flatten();
+    Ok(keyed.map(|keyed| ReadRow { candidate: *candidate, part, keyed }))
+}
+
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Spanned<'a> {
+    let mut read = Vec::with_capacity(candidates.len());
+    let mut whole = true;
+    for candidate in candidates {
+        whole = whole && entered(asked, candidate).map(|found| read.extend(found)).is_ok();
+    }
+    read.sort_by_key(|each| each.candidate.at());
+    Spanned { matched: ranked(joined(read)), whole }
+}
+
+fn joined(read: Vec<ReadRow<'_>>) -> Vec<Matched<'_>> {
+    let mut spans: Vec<Matched<'_>> = Vec::new();
+    for ReadRow { candidate, part, keyed } in read {
         let row_span = keyed.span;
-        let joins = |existing: &&mut Matched<'a>| {
-            existing.document() == Document { scope: candidate.scope, part: candidate.part, content: row_span.content }
-                && existing.last_row.saturating_add(1) == candidate.row
+        let document = Document { scope: candidate.scope, part: candidate.part, content: row_span.content };
+        let joins = |existing: &&mut Matched<'_>| {
+            existing.document() == document && existing.last_row.saturating_add(1) == candidate.row
+        };
+        let focus = Focus {
+            first_line: row_span.first_line,
+            from: row_span.from,
+            last_line: row_span.last_line,
+            to: row_span.to,
         };
         if let Some(existing) = spans.last_mut().filter(joins) {
             widen(existing, &keyed, row_span.last_line);
-            existing.score = existing.score.max(candidate.score);
+            if candidate.score > existing.score {
+                existing.score = candidate.score;
+                existing.focus = focus;
+            }
             existing.last_row = candidate.row;
         } else {
             spans.push(Matched {
@@ -64,26 +106,31 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
                 last_place: keyed.touched.last,
                 marked: keyed.marked,
                 score: candidate.score,
+                focus,
                 last_row: candidate.row,
             });
         }
     }
+    spans
+}
+
+fn ranked(mut spans: Vec<Matched<'_>>) -> Vec<Matched<'_>> {
     spans.sort_by(|one, other| {
         let by_place = one.document().cmp(&other.document()).then(one.first_line.cmp(&other.first_line));
         other.score.total_cmp(&one.score).then(by_place)
     });
     let mut met: HashMap<Document, usize> = HashMap::new();
-    let mut ranked: Vec<(usize, Matched<'a>)> = Vec::new();
+    let mut ranked: Vec<(usize, Matched<'_>)> = Vec::new();
     for span in spans {
         let rank = met.entry(span.document()).or_default();
         ranked.push((*rank, span));
         *rank = rank.saturating_add(1);
     }
     ranked.sort_by_key(|(rank, _)| *rank);
-    Ok(ranked.into_iter().map(|(_, span)| span).collect())
+    ranked.into_iter().map(|(_, span)| span).collect()
 }
 
-fn widen(held: &mut Matched<'_>, keyed: &sift_index::rows::Keyed, last_line: u32) {
+fn widen(held: &mut Matched<'_>, keyed: &Keyed, last_line: u32) {
     held.last_line = held.last_line.max(last_line);
     held.last_place.clone_from(&keyed.touched.last);
     held.marked |= keyed.marked;

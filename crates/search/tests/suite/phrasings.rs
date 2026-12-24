@@ -13,7 +13,7 @@ fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
     search(
         &kit.pool,
         &kit.scopes(),
-        &Request { queries, size: 100_000, filter: None, compact: false, fields: Vec::new() },
+        &Request { queries, size: 100_000, ..Request::one("", 0) },
         deadline,
         &Learned::default(),
     )
@@ -24,7 +24,7 @@ fn named(hits: &[Hit]) -> Vec<(&str, &[u32])> {
 }
 
 fn request(count: usize, length: usize, size: usize) -> Request {
-    Request { queries: vec!["a".repeat(length); count], size, filter: None, compact: false, fields: Vec::new() }
+    Request { queries: vec!["a".repeat(length); count], size, ..Request::one("", 0) }
 }
 
 fn refused(request: &Request) -> bool {
@@ -87,21 +87,18 @@ fn the_number_of_phrasings_is_limited_to_one_through_twenty() {
 }
 
 #[test]
-fn a_phrasing_may_hold_sixteen_thousand_characters() {
+fn a_phrasing_may_hold_sixteen_thousand_bytes() {
     assert!(!refused(&request(1, MOST_QUERY, 10)));
     assert!(refused(&request(1, MOST_QUERY + 1, 10)));
-    let mixed = Request {
-        queries: vec!["a".to_owned(), "b".repeat(MOST_QUERY + 1)],
-        size: 10,
-        filter: None,
-        compact: false,
-        fields: Vec::new(),
-    };
+    let accented = |length: usize| Request { queries: vec!["\u{e4}".repeat(length)], ..Request::one("a", 10) };
+    assert!(!refused(&accented(MOST_QUERY / 2)));
+    assert!(refused(&accented(MOST_QUERY / 2 + 1)));
+    let mixed = Request { queries: vec!["a".to_owned(), "b".repeat(MOST_QUERY + 1)], size: 10, ..Request::one("", 0) };
     assert!(refused(&mixed));
 }
 
 #[test]
-fn an_answer_may_be_up_to_a_million_characters() {
+fn an_answer_may_be_up_to_a_million_bytes() {
     assert!(!refused(&request(1, 1, 0)));
     assert!(!refused(&request(1, 1, 1_000_000)));
     assert!(refused(&request(1, 1, 1_000_001)));
@@ -135,5 +132,5 @@ fn a_refused_request_says_what_to_change() {
     let refusal = check(&request(21, 1, 10)).err().map(|refusal| refusal.to_string());
     assert_eq!(refusal.as_deref(), Some("give between 1 and 20 phrasings, not 21"));
     let long = check(&request(1, MOST_QUERY + 1, 10)).err().map(|error| error.to_string());
-    assert_eq!(long.as_deref(), Some("a phrasing holds 16001 characters: keep each under 16000"));
+    assert_eq!(long.as_deref(), Some("a phrasing holds 16001 bytes: keep each to 16000"));
 }

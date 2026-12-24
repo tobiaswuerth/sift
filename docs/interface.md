@@ -9,12 +9,14 @@ One typed request model with three encodings, the doors: command line, HTTP and 
 |---|---|---|---|
 | `search` | Locates the spans that answer a query, by words and meaning together | `query`: one phrasing or up to 20; `where`; `collections`; `size` | Built |
 | `read` | Returns exactly the lines asked for, a document's outline, or the lines that hold a text | `pointers`: up to 20; `outline`; `find`; `size` | Built |
-| `collections` | Orients: each collection's source, size, fields with their kinds and common values (of more than 50, the 50 that most passages have, the most widely held first, and as `more_fields` how many more there are), and how far meaning is encoded | | Built |
+| `collections` | Orients: each collection's source, size, fields with their kinds and common values (of more than 50, the 50 that most passages have, the most widely held first, and as `more_fields` how many more there are), as `note` whether values of removed documents may still be counted, and how far meaning is encoded | | Built |
 | `sync` | Brings collections in line with their sources and reports what changed, counted in documents | `collections`; `wait` for words, meaning or nothing, at most 24 hours | Built |
 
 The common values of a field are summed from the 64 most frequent values each segment keeps (a value over 256 bytes
 is counted and never kept). The count of values is exact while every segment keeps all of its values; otherwise it
-is the most that any one segment counted, up to 10,000. `collections` reads no document for it.
+is the most that any one segment counted, up to 10,000. The values of removed documents are taken off while a
+segment holds at most 1,024 removed passages; past that they may still be counted until the segment is merged, so
+that no value that lives is ever hidden, and `note` says so. `collections` reads no living document for it.
 
 An agent sees these four and nothing else: sift 3 offered five tools with 40 inputs, sift 4 offers four with 14.
 Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.24660]), and the gain of a
@@ -39,7 +41,9 @@ One string, as agents already write searches [2602.05975]:
 - Bare words rank passages by how many of them they hold and how rare those are; by meaning the phrasing is read
   whole.
 - `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so; a prefix
-  holds two letters or digits at least, and a `*` anywhere else is refused.
+  holds two letters or digits at least, and a `*` anywhere else is refused. A prefix stands for the 64 words that
+  most passages hold, and all prefixes of a question together for at most 1,280 words; `partial` says when there
+  were more.
 - `where` is an expression over a document's fields and marks:
   `year >= 2024 and (tags = ml or tags = nlp) and not draft`. A field's name stands in quotes where it holds a space,
   a parenthesis, a quote mark, `<`, `>` or `!`, as in `"date created" > 2024`; a field whose name holds `=` is not
@@ -53,12 +57,14 @@ One string, as agents already write searches [2602.05975]:
   in UTC. Other words compare as text with text, and under `=` a `*` stands for any letters. A value in quotes,
   single or double, is taken as written, `*` included, and compares as text with every value; inside, the quote mark
   is written twice. A field that no searched collection holds is refused, naming the fields they do hold; of more
-  than 20, the 20 nearest by name and how many there are.
+  than 20, the 20 nearest by name and how many there are. Where a searched collection lies on another engine, was
+  never synced or is searched in part, `partial` names the collections that lack the field instead.
   `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.
-- Limits today: the first 64 words of a phrasing count as words; `OR` and `AND` are read as nothing (a real OR is
-  O3 in [scope.md](scope.md)); only single words can be left out, not quoted text.
+- Limits today: the first 64 words of a phrasing count as words, and one whose quoted texts hold more words than
+  that is refused, a text quoted twice counting once; `OR` and `AND` are read as nothing (a real OR is O3 in
+  [scope.md](scope.md)); only single words can be left out, not quoted text.
 - Every error names the input at fault and what would be valid.
 
 A document's address is `collection/path`, a record's `collection/path#key`, where the key is the record's id or,
@@ -80,7 +86,7 @@ its file again: the same id in two files is two documents.
 |---|---|---|
 | Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection whose store holds nothing yet (`sync` fills it), a collection or engine that did not answer, a collection searched in part until its next sync because a file of its store cannot be used. `absent` names query words and quoted texts no passage holds, with the nearest indexed word. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
 | Spans, not passages | Adjacent passages of a document merge into one span with its heading path; `at` is the address `read` takes | Built |
-| A stated size | `size` in characters caps the whole answer, default 4,000: at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. A span whose line is longer than the size left is cut to fit at a character boundary and the hit carries `cut`: true (as `mark`: true does for text a model read) | Measured, built |
+| A stated size | `size` in bytes caps the whole answer, default 4,000: at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. A span longer than the size left keeps as much as fits around the words that matched in its best passage, or from the beginning of that passage where only its meaning did, at a character boundary, and the hit carries `cut`: true (as `mark`: true does for text a model read) | Measured, built |
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
 | Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
@@ -98,7 +104,7 @@ coming back as addresses; plain lines instead of JSON.
 |---|---|---|
 | Tool definitions | 958 tokens for all four with cl100k_base (981 with o200k_base) [M 8]; under 1,000 | Purpose first, then limits, then one example answer: compact descriptions keep reliability [2602.14878], and a stated return shape moved success by up to 39.5 points for tools offered as code stubs [2611.19123] |
 | Server instructions | 251 characters | When to search, how to cite |
-| An answer | At most `size`; 4,000 characters are about 1,000 tokens | The caller sets the budget; nothing is cut silently |
+| An answer | At most `size`; 4,000 bytes are about 1,000 tokens of English | The caller sets the budget; nothing is cut silently |
 | Notation | JSON with short keys | Token-saving notations lose 9-14 points of accuracy [2605.29676]; a schema is tested with real calls before it changes, since success moved from 0 to 97% by schema alone [2609.34971] |
 
 ## 5. One server

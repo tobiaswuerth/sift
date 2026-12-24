@@ -11,9 +11,11 @@ use sift_index::snapshot::Part;
 use sift_index::vectors::shortened;
 
 use crate::answer::Offer;
-use crate::gather::{Asked, Barred, ByWords, Gathered, Pinned, Site};
+use crate::asked::{Asked, Pinned};
+use crate::gather::{Barred, ByWords, Gathered, Site};
 use crate::probing::{Shelf, swept};
 
+const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
 const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
 
 pub(crate) struct Meant {
@@ -53,13 +55,10 @@ pub(crate) fn meant(
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
         swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found)
     });
-    match found {
-        Ok(scanning) => {
-            let notes: Vec<String> = scanning.faults.into_iter().chain(coverage(asked, key)).collect();
-            Meant { found: scanning.found, note: (!notes.is_empty()).then(|| notes.join("; ")), encoded: turned }
-        }
-        Err(reason) => nothing(Some(format!("meaning was left out: {reason}"))),
-    }
+    found.map_or_else(
+        |_| nothing(Some(UNMEANT.to_owned())),
+        |found| Meant { found, note: coverage(asked, key), encoded: turned },
+    )
 }
 
 fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
@@ -69,7 +68,8 @@ fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
         let fits = scope.snapshot.manifest().encoder == Some(key);
         for part in scope.snapshot.parts() {
             rows = rows.saturating_add(u64::from(part.opened.rows.count().saturating_sub(part.dead.count())));
-            held = held.saturating_add(if fits { u64::from(covered(&part.vectors)) } else { 0 });
+            let reached = if fits { covered(&part.vectors) } else { 0 };
+            held = held.saturating_add(u64::from(reached.saturating_sub(part.dead.below(reached))));
         }
     }
     let percent = held.min(rows).saturating_mul(100).checked_div(rows).unwrap_or(0);

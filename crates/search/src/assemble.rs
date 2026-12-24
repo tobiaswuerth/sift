@@ -1,13 +1,18 @@
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::sync::Arc;
+
 use sift_core::fields::FieldValue;
 use sift_core::num::{at, wide};
+use sift_core::query::Query;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Answer, Form, Hit, LATE, Request};
+use crate::answer::{Answer, Form, Hit, LATE, Request, total};
+use crate::around::beginning;
+use crate::asked::{Asked, Pinned, Tardy};
 use crate::fields::chosen;
-use crate::gather::{Asked, Pinned};
-use crate::late::timely;
-use crate::spans::{Matched, Turned};
+use crate::spans::{Focus, Matched, Turned};
 
 const MOST_COPIES: usize = 10;
 
@@ -17,73 +22,126 @@ struct Pointed<'a> {
     held: &'a Pinned,
 }
 
+#[derive(Default)]
 struct Glimpse {
-    hit: Hit,
-    whole: bool,
+    text: String,
+    focus: Range<usize>,
+    under: String,
+    fields: Vec<FieldValue>,
 }
 
-pub(crate) fn filled(
-    asked: &Asked<'_>,
-    order: &[Turned<'_>],
-    size: usize,
-    request: &Request,
-) -> Result<Answer, Failure> {
+pub(crate) struct Assembling<'a> {
+    pub(crate) asked: &'a Asked<'a>,
+    pub(crate) queries: &'a [Arc<Query>],
+    pub(crate) request: &'a Request,
+}
+
+impl Assembling<'_> {
+    fn sought(&self, phrasings: &[u32]) -> BTreeSet<&str> {
+        let queries = phrasings.iter().filter_map(|phrasing| self.queries.get(at(*phrasing)));
+        queries.flat_map(|query| &query.wanted).map(String::as_str).collect()
+    }
+}
+
+pub(crate) fn filled(filling: &Assembling<'_>, order: &[Turned<'_>], size: usize) -> Answer {
+    let asked = filling.asked;
     let mut answer = Answer::default();
-    let (mut budget, form) = (size, if request.compact { Form::Bare } else { Form::Whole });
+    let mut budget = size;
     let least = asked.held.iter().map(|held| held.name.len().saturating_add(6)).min().unwrap_or(usize::MAX);
     for (number, turned) in order.iter().enumerate() {
         if budget < least {
             answer.more = answer.more.saturating_add(wide(order.len().saturating_sub(number)));
             break;
         }
-        let pointed = timely(pointer(asked, turned))?;
-        let Some(place) = pointed.value else {
-            answer.partial = answer.partial.or_else(|| (!pointed.whole).then(|| LATE.to_owned()));
-            continue;
-        };
-        let roomy = budget > place.at.len() && !asked.late();
-        let reading = if roomy && form == Form::Whole { Form::Whole } else { Form::Bare };
-        let glimpse = glimpse(asked, turned, place, reading, &request.fields)?;
-        if glimpse.whole {
-            answer.place(&mut budget, glimpse.hit, form);
-        } else {
+        let HitPlace { hit, form, late } = placing(filling, turned, budget);
+        if late {
             answer.partial = Some(LATE.to_owned());
-            answer.place(&mut budget, Hit { text: String::new(), ..glimpse.hit }, Form::Whole);
+        }
+        if let Some(hit) = hit {
+            answer.place(&mut budget, hit, form);
         }
     }
-    Ok(answer)
+    answer
+}
+
+struct HitPlace {
+    hit: Option<Hit>,
+    form: Form,
+    late: bool,
+}
+
+fn placing(filling: &Assembling<'_>, turned: &Turned<'_>, budget: usize) -> HitPlace {
+    let Assembling { asked, request, .. } = *filling;
+    let form = if request.compact { Form::Bare } else { Form::Whole };
+    let scope = turned.span.scope;
+    let place = match asked.readable(scope, pointer(asked, turned)) {
+        Ok(Some(Some(place))) => place,
+        Ok(None | Some(None)) => return HitPlace { hit: None, form, late: false },
+        Err(Tardy) => return HitPlace { hit: None, form, late: true },
+    };
+    let roomy = budget > place.at.len() && !asked.late();
+    let reading = if roomy { form } else { Form::Bare };
+    let read = asked.readable(scope, glimpse(asked, turned, &place, reading, &request.fields));
+    let timely = read.and_then(|glimpse| if asked.late() { Err(Tardy) } else { Ok(glimpse) });
+    match timely {
+        Ok(Some(glimpse)) => HitPlace { hit: Some(shown(filling, turned, place, glimpse, budget)), form, late: false },
+        unread => {
+            let pointed = shown(filling, turned, place, Glimpse::default(), budget);
+            HitPlace { hit: Some(pointed), form: Form::Whole, late: unread.is_err() }
+        }
+    }
 }
 
 fn glimpse(
     asked: &Asked<'_>,
     turned: &Turned<'_>,
-    place: Pointed<'_>,
+    place: &Pointed<'_>,
     reading: Form,
     names: &[String],
 ) -> Result<Glimpse, Failure> {
     let span = &turned.span;
     let texts = &span.part.opened.texts;
-    let io = place.held.collection.io(asked.deadline);
+    let io = place.held.io(asked.deadline);
     let lines = if reading == Form::Whole {
-        texts.lines(io, span.content, span.first_line, span.last_line)
+        texts.lines(io, span.content, span.first_line, span.last_line)?
     } else {
-        Ok(Vec::new())
+        Vec::new()
     };
-    let (read, headed) = (timely(lines)?, timely(texts.under(io, span.content, span.first_line))?);
-    let listed = timely(shown_fields(span, io, names))?;
-    let whole = !asked.late() && read.whole && headed.whole && listed.whole;
-    let (text, under) = (read.value.join("\n"), headed_under(span.first_place.as_ref(), &headed.value));
-    let hit = Hit {
+    let headings = texts.under(io, span.content, span.first_line)?;
+    Ok(Glimpse {
+        focus: focused(span, &lines),
+        text: lines.join("\n"),
+        under: headed_under(span.first_place.as_ref(), &headings),
+        fields: shown_fields(span, io, names)?,
+    })
+}
+
+fn focused(span: &Matched<'_>, lines: &[String]) -> Range<usize> {
+    let offset = |number: u32, within: u32| {
+        let before = lines.iter().take(at(number.saturating_sub(span.first_line)));
+        total(before.map(|line| line.len().saturating_add(1))).saturating_add(at(within))
+    };
+    let Focus { first_line, from, last_line, to } = span.focus;
+    offset(first_line, from)..offset(last_line, to)
+}
+
+fn shown(filling: &Assembling<'_>, turned: &Turned<'_>, place: Pointed<'_>, glimpse: Glimpse, budget: usize) -> Hit {
+    let mut hit = Hit {
         at: place.at,
-        under,
-        text,
+        under: glimpse.under,
+        text: glimpse.text,
         copies: place.copies,
         phrasings: turned.phrasings.clone(),
-        fields: listed.value,
-        marked: span.marked,
+        fields: glimpse.fields,
+        marked: turned.span.marked,
         cut: false,
     };
-    Ok(Glimpse { hit, whole })
+    if hit.cost() > budget {
+        let room = hit.room(budget);
+        let around = beginning(&hit.text, &glimpse.focus, &filling.sought(&hit.phrasings), room);
+        hit.begin_at(around.min(hit.text.len().saturating_sub(room)));
+    }
+    hit
 }
 
 fn headed_under(place: Option<&sift_core::place::Place>, headings: &[String]) -> String {
@@ -106,7 +164,7 @@ fn pointer<'a>(asked: &'a Asked<'_>, turned: &Turned<'_>) -> Result<Option<Point
     asked.survey.note_pointer();
     let span = &turned.span;
     let Some(held) = asked.held.get(at(span.scope)) else { return Ok(None) };
-    let io = held.collection.io(asked.deadline);
+    let io = held.io(asked.deadline);
     let Some(content) = span.part.opened.texts.content(io, span.content)? else { return Ok(None) };
     let paths = held.snapshot.catalog().holders(io, &content.hash, MOST_COPIES.saturating_add(1))?;
     let Some((first, copies)) = paths.split_first() else { return Ok(None) };

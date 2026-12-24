@@ -16,6 +16,9 @@ use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::memory::Memory;
 
+const IN_PART: &str =
+    "kit was searched in part, as some of its store could not be read: search again, and sync it if this stays";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -91,10 +94,7 @@ fn a_word_search_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
     let (kit, _) = stocked()?;
     kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
     let answer = kit.search("ferry", 100_000)?;
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("kit was left out: the work broke off: the fake files broke on reading `0.lex`")
-    );
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     assert_eq!(answer.hits.len(), 0);
     Ok(())
 }
@@ -106,13 +106,6 @@ fn a_meaning_search_keeps_its_hits_when_the_words_job_breaks() -> Tested {
     kit.sync()?;
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model"));
     encode(&kit, &encoder, EVERY)?;
-    let lexicon = kit
-        .files
-        .faults
-        .paths()
-        .into_iter()
-        .find(|path| path.to_string_lossy().ends_with(".lex"))
-        .ok_or("a lexicon file")?;
     let files = Arc::new(Faulting { inner: Arc::clone(&kit.files), lex_reads: Mutex::new(0) });
     let storage: Arc<dyn Files> = Arc::<Faulting>::clone(&files);
     let collection =
@@ -122,8 +115,7 @@ fn a_meaning_search_keeps_its_hits_when_the_words_job_breaks() -> Tested {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
     let answer = search(&kit.pool, &scopes, &Request::one("ferry", 100_000), deadline, &learned)?;
-    let told = format!("kit was left out: {}: the words leg was told to fail", lexicon.display());
-    assert_eq!(answer.partial.as_deref(), Some(told.as_str()));
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     assert_eq!(answer.hits.len(), 1);
     Ok(())
 }
@@ -133,12 +125,7 @@ fn a_meaning_search_whose_job_breaks_says_so_and_names_the_collection() -> Teste
     let (kit, encoder) = stocked()?;
     kit.files.faults.unwind_on_read(".vec", 0);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some(
-            "the meaning of kit is left out where it reads the work broke off: the fake files broke on reading `.vec`"
-        )
-    );
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     assert_eq!(answer.hits.len(), 1);
     Ok(())
 }
@@ -148,10 +135,7 @@ fn a_phrase_check_whose_job_breaks_says_so_and_names_the_collection() -> Tested 
     let (kit, _) = stocked()?;
     kit.files.faults.unwind_on_read("0.text", 0);
     let answer = kit.search("\"ferry alpha\"", 100_000)?;
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("kit was left out: the work broke off: the fake files broke on reading `0.text`")
-    );
+    assert_eq!(answer.partial.as_deref(), Some(IN_PART));
     assert_eq!(answer.hits.len(), 0);
     Ok(())
 }

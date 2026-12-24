@@ -205,7 +205,7 @@ pub(crate) enum Question {
         collections: Vec<String>,
         #[arg(long = "where", help = "Only documents whose fields pass, e.g. 'year >= 2024 and tags = ml'")]
         filter: Option<String>,
-        #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
+        #[arg(long, default_value_t = 4000, help = "The most bytes the answer may hold")]
         size: usize,
         #[arg(long, help = "Hits by address and heading path only, without their text")]
         compact: bool,
@@ -222,7 +222,7 @@ pub(crate) enum Question {
         outline: bool,
         #[arg(long, help = "Only the lines that hold this text, case and accents ignored")]
         find: Option<String>,
-        #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
+        #[arg(long, default_value_t = 4000, help = "The most bytes the answer may hold")]
         size: usize,
         #[arg(long, value_delimiter = ',', help = "Fields of each document to show, as NAME,NAME")]
         fields: Vec<String>,

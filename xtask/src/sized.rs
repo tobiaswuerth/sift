@@ -26,6 +26,12 @@ pub const SIZED: &[Allowed] = &[
         reason: "read lazily only for placed rows, bounded by the segment's rows in the store file: input size",
     },
     Allowed {
+        place: "crates/index/src/texts.rs Texts",
+        kind: "starts",
+        hash: "31dfe662a8fb2026560d01928c20c191",
+        reason: "one entry for each compressed frame of the segment's text file whose start a read has learned, bounded by the frames of that file: input size",
+    },
+    Allowed {
         place: "crates/index/src/vectors.rs Centred",
         kind: "starts",
         hash: "aae2177ed770aa5bb53fdcba39baa52a",

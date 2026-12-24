@@ -4,6 +4,7 @@ use std::time::Duration;
 use sift_core::query::MOST_TERMS;
 use sift_sched::pool::{Lost, alongside};
 use sift_search::answer::{Answer, Form, Hit, Lines};
+use sift_search::fields::STILL_COUNTED;
 use sift_search::read::Excerpt;
 
 use crate::access::Granted;
@@ -11,7 +12,7 @@ use crate::call::{Call, Reading};
 use crate::config::Remote;
 use crate::fault::Fault;
 use crate::reply::{Described, Reply, Synced};
-use crate::veil::said;
+use crate::veil::{noted_afar, said_afar};
 
 pub trait Far: Send + Sync {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault>;
@@ -46,8 +47,8 @@ impl Distant {
     pub(crate) fn answered(&self, called: Called, reach: &Granted) -> Answer {
         let mut answer = match settled(called) {
             Ok(Reply::Answer(answer)) => answer,
-            Ok(_) => return left_out(&self.name, &said(reach, &other())),
-            Err(fault) => return left_out(&self.name, &said(reach, &fault)),
+            Ok(_) => return left_out(&self.name, &said_afar(reach, &other())),
+            Err(fault) => return left_out(&self.name, &said_afar(reach, &fault)),
         };
         let hits = std::mem::take(&mut answer.hits).into_iter();
         answer.hits = hits
@@ -57,7 +58,7 @@ impl Distant {
             })
             .collect();
         answer.left_out = answer.left_out.iter().filter_map(|at| self.local(at)).collect();
-        answer.partial = answer.partial.map(|partial| format!("{}: {partial}", self.name));
+        answer.partial = answer.partial.map(|partial| noted_afar(reach, &self.name, &partial));
         answer
     }
 
@@ -71,9 +72,10 @@ impl Distant {
         let asked = format!("{}/{within}", self.remote.collection);
         let (size, shape, fields) = (wanted.size, wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
-        let Reply::Documents(documents) = far.call(&self.remote, &call, patience)? else { return Err(other()) };
+        let reply = far.call(&self.remote, &call, patience).map_err(|fault| Fault::Unreachable(fault.to_string()))?;
+        let Reply::Documents(documents) = reply else { return Err(other()) };
         if let Some(missed) = documents.failed.into_iter().next() {
-            return Err(Fault::Misasked(missed.reason));
+            return Err(Fault::Unreachable(missed.reason));
         }
         let nothing = || Fault::Unreachable("the remote engine read nothing".to_owned());
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;
@@ -111,7 +113,12 @@ impl Distant {
                 let found = listed.into_iter().find(|found| found.name == self.remote.collection);
                 found.map_or_else(
                     || unreachable(&"it holds no such collection"),
-                    |found| Described { name: self.name.clone(), source: place.clone(), ..found },
+                    |found| Described {
+                        name: self.name.clone(),
+                        source: place.clone(),
+                        note: found.note.as_ref().map(|_| STILL_COUNTED.to_owned()),
+                        ..found
+                    },
                 )
             }
             Ok(_) => unreachable(&other()),

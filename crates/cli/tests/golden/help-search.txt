@@ -10,7 +10,7 @@ Options:
       --home <HOME>       The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --in <COLLECTIONS>  Search only this collection
       --where <FILTER>    Only documents whose fields pass, e.g. 'year >= 2024 and tags = ml'
-      --size <SIZE>       The most characters the answer may hold [default: 4000]
+      --size <SIZE>       The most bytes the answer may hold [default: 4000]
       --compact           Hits by address and heading path only, without their text
       --fields <FIELDS>   Fields of each hit's document to show, as NAME,NAME
       --timed             Also say how long each step of the search took, in milliseconds

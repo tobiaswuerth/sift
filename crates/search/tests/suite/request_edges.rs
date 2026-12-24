@@ -7,6 +7,8 @@ use sift_search::fields::fields;
 use sift_search::search;
 use sift_testkit::kit::Kit;
 
+use crate::reading::io;
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
@@ -15,24 +17,23 @@ fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
     search(
         &kit.pool,
         &kit.scopes(),
-        &Request { queries, size: 100_000, filter: None, compact: false, fields: Vec::new() },
+        &Request { queries, size: 100_000, ..Request::one("", 0) },
         deadline,
         &Learned::default(),
     )
 }
 
 #[test]
-fn a_filter_may_hold_two_thousand_characters_and_not_one_more() {
+fn a_filter_may_hold_two_thousand_bytes_and_not_one_more() {
     let request = |length: usize| Request {
         queries: vec!["a".to_owned()],
         size: 10,
         filter: Some("y".repeat(length)),
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     assert_eq!(check(&request(MOST_FILTER)), Ok(()));
     let refusal = check(&request(MOST_FILTER + 1)).err().map(|refusal| refusal.to_string());
-    assert_eq!(refusal.as_deref(), Some("the filter holds more than 2000 characters"));
+    assert_eq!(refusal.as_deref(), Some("the filter holds more than 2000 bytes"));
 }
 
 #[test]
@@ -55,7 +56,7 @@ fn a_field_lists_at_most_ten_thousand_distinct_values() -> Tested {
     }
     kit.tree.put("data/codes.jsonl", &records);
     kit.sync()?;
-    let held = fields(&kit.collection.snapshot(), usize::MAX).fields;
+    let held = fields(&kit.collection.snapshot(), io(&kit), usize::MAX)?.fields;
     let code = held.iter().find(|field| field.name == "code").ok_or("the code field")?;
     assert_eq!(code.values, 10_000);
     Ok(())

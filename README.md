@@ -7,7 +7,7 @@ answers searches by exact words and by meaning together, citing lines, for agent
 sift setup                                # once: where sift keeps its data, GPU or processor; downloads what that needs
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
-sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
+sift search "tunnel client" vpn* -legacy  # spans that match, within --size bytes; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
 sift read notes/it/vpn.md:41-67           # exactly those lines; --outline for headings, --find TEXT for lines
 sift collections                          # what each collection holds

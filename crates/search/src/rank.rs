@@ -8,12 +8,13 @@ use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 
 use crate::answer::{LATE, Offer};
-use crate::gather::{Asked, Candidate, best_first};
+use crate::asked::{Asked, Tardy};
+use crate::gather::{Candidate, best_first};
 
 const DEPTH: usize = 20;
-const LEAST_DEPTH: usize = 5;
 const PAIRS: usize = 100;
 const WEIGHT: f64 = 1.0;
+const UNRANKED: &str = "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays";
 
 pub(crate) struct Ranked {
     pub(crate) lists: Vec<Vec<Candidate>>,
@@ -21,47 +22,42 @@ pub(crate) struct Ranked {
 }
 
 enum Unranked {
-    Model(WorkerFault),
-    Store(Failure),
+    Model,
+    Unread,
     Late,
-    Broke(String),
-}
-
-impl Unranked {
-    const fn store(&self) -> Option<&Failure> {
-        if let Self::Store(failure) = self { Some(failure) } else { None }
-    }
+    Broke,
 }
 
 impl From<Lost> for Unranked {
     fn from(lost: Lost) -> Self {
         match lost {
             Lost::Late => Self::Late,
-            Lost::Broke(why) => Self::Broke(why),
+            Lost::Broke(_) => Self::Broke,
         }
     }
 }
 
 impl fmt::Display for Unranked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Model(fault) => fault.fmt(f),
-            Self::Store(failure) => failure.fmt(f),
-            Self::Late => f.write_str(LATE),
-            Self::Broke(why) => write!(f, "the pairing broke off: {why}"),
-        }
+        let why = match self {
+            Self::Model => return f.write_str(UNRANKED),
+            Self::Unread => "a passage could not be read",
+            Self::Late => LATE,
+            Self::Broke => "the pairing broke off",
+        };
+        write!(f, "ranking was left out: {why}")
     }
 }
 
 impl From<WorkerFault> for Unranked {
-    fn from(fault: WorkerFault) -> Self {
-        Self::Model(fault)
+    fn from(_: WorkerFault) -> Self {
+        Self::Model
     }
 }
 
-impl From<Failure> for Unranked {
-    fn from(failure: Failure) -> Self {
-        Self::Store(failure)
+impl From<Tardy> for Unranked {
+    fn from(_: Tardy) -> Self {
+        Self::Late
     }
 }
 
@@ -71,7 +67,7 @@ pub(crate) fn ranked(
     queries: &[Arc<Query>],
     lists: Vec<Vec<Candidate>>,
 ) -> Ranked {
-    if queries.iter().all(|query| query.wanted.is_empty()) {
+    if lists.iter().all(Vec::is_empty) {
         return Ranked { lists, note: None };
     }
     let ranker = match ranking {
@@ -80,15 +76,11 @@ pub(crate) fn ranked(
         Offer::Ready(ranker) => ranker,
     };
     match scored(asked, ranker, queries, &lists) {
-        Ok(Some(scores)) => {
+        Ok(scores) => {
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
             Ranked { lists, note: None }
         }
-        Ok(None) => Ranked { lists, note: None },
-        Err(reason) => {
-            asked.wound(reason.store());
-            Ranked { lists, note: Some(format!("ranking was left out: {reason}")) }
-        }
+        Err(reason) => Ranked { lists, note: Some(reason.to_string()) },
     }
 }
 
@@ -97,25 +89,23 @@ fn scored(
     ranker: &Arc<dyn Ranker>,
     queries: &[Arc<Query>],
     lists: &[Vec<Candidate>],
-) -> Result<Option<Vec<Vec<f32>>>, Unranked> {
-    let depth = PAIRS.checked_div(lists.len()).unwrap_or(PAIRS).clamp(LEAST_DEPTH, DEPTH);
+) -> Result<Vec<Vec<f32>>, Unranked> {
+    let depth = PAIRS.checked_div(lists.len()).unwrap_or(PAIRS).min(DEPTH);
     let mut pairing: Vec<Job<Result<Vec<u32>, WorkerFault>>> = Vec::new();
     for (query, list) in queries.iter().zip(lists) {
         for candidate in list.iter().take(depth) {
-            let Some(passage) = passage(asked, candidate)? else { return Ok(None) };
+            let read = asked.readable(candidate.scope, passage(asked, candidate))?;
+            let passage = read.flatten().ok_or(Unranked::Unread)?;
             let (ranker, query) = (Arc::clone(ranker), Arc::clone(query));
             pairing.push(Box::new(move || ranker.pair(&query.plain, &passage)));
         }
-    }
-    if pairing.is_empty() {
-        return Ok(None);
     }
     let mut pairs: Vec<Vec<u32>> = Vec::new();
     for paired in asked.pool.urgent(asked.deadline, pairing) {
         pairs.push(paired.map_err(Unranked::from)??);
     }
     let mut scores = scores(ranker.as_ref(), pairs, asked.urgency())?.into_iter();
-    Ok(Some(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect()))
+    Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())
 }
 
 fn passage(asked: &Asked<'_>, candidate: &Candidate) -> Result<Option<String>, Failure> {

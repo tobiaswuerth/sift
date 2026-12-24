@@ -83,8 +83,7 @@ fn a_filter_past_its_deadline_answers_late_without_the_filter() -> Tested {
         queries: vec!["gull".to_owned()],
         size: 100_000,
         filter: Some("year = 2024".to_owned()),
-        compact: false,
-        fields: Vec::new(),
+        ..Request::one("", 0)
     };
     let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
     assert_eq!(answer.partial.as_deref(), Some("the deadline passed before the answer was whole"));
@@ -105,9 +104,8 @@ fn a_fields_request_checks_its_names_without_reading_a_column() -> Tested {
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 100_000,
-        filter: None,
-        compact: false,
         fields: vec!["year".to_owned()],
+        ..Request::one("", 0)
     };
     let answer = search(&kit.pool, &scopes, &request, deadline, &Learned::default())?;
     let shown: Vec<&str> =

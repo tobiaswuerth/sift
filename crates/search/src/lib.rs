@@ -1,12 +1,14 @@
 pub mod answer;
 pub mod lack;
-mod late;
+mod asked;
 mod filters;
 mod phrases;
 mod gather;
+mod living;
 mod expand;
 pub mod nearest;
 pub mod fields;
+mod known;
 mod fuse;
 mod probing;
 mod meaning;
@@ -15,9 +17,9 @@ mod placed;
 pub mod read;
 mod spans;
 mod absent;
-mod unheld;
+mod around;
 mod assemble;
 mod lookup;
 
 pub use crate::answer::LATE;
-pub use crate::lookup::{Counted, search, search_counted};
+pub use crate::lookup::{Counted, search, search_beside, search_counted};
