@@ -1,4 +1,3 @@
-use std::fmt;
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
@@ -6,46 +5,26 @@ use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_core::time::Moment;
-use sift_encode::{Encoder, WorkerFault, vectors};
+use sift_encode::{Encoder, vectors};
 use sift_index::scan::covered;
 use sift_index::snapshot::Part;
 use sift_index::vectors::shortened;
 
 use crate::answer::{Offer, UNMEANT_IN_TIME};
-use crate::asked::{Asked, Pinned, Tardy, in_time};
+use crate::asked::{Asked, Pinned, in_time};
 use crate::gather::{Barred, ByWords, Gathered, Site};
 use crate::probing::{Shelf, swept};
+use crate::unserved::{Sayings, Unserved};
 
-const UNMEANT: &str = "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays";
+const UNMEANT: Sayings = Sayings {
+    silent: "meaning was left out, as the model did not answer: the words were searched; search again, and look at `sift status` if this stays",
+    slow: UNMEANT_IN_TIME,
+    crowded: "meaning was left out, as the model is full of other calls: the words were searched; search again",
+    refused: "meaning was left out, as the model refused the question",
+};
 const UNENCODED: &str = "meaning was left out: no passage is encoded yet: sync to encode them";
 const JUST_ENCODED: &str = "meaning was left out: the first passages were encoded while this was asked: search again";
 const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
-
-enum Unmeant {
-    Silent,
-    Slow,
-}
-
-impl fmt::Display for Unmeant {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Silent => UNMEANT,
-            Self::Slow => UNMEANT_IN_TIME,
-        })
-    }
-}
-
-impl From<WorkerFault> for Unmeant {
-    fn from(fault: WorkerFault) -> Self {
-        if matches!(fault, WorkerFault::Late(_)) { Self::Slow } else { Self::Silent }
-    }
-}
-
-impl From<Tardy> for Unmeant {
-    fn from(_: Tardy) -> Self {
-        Self::Slow
-    }
-}
 
 pub(crate) struct Meant {
     pub(crate) found: Vec<Gathered>,
@@ -84,11 +63,11 @@ pub(crate) fn meant(
             let found = swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found);
             Meant { found, note: coverage(asked, key), encoded: turned, ran: true }
         }
-        Err(unmeant) => nothing(Some(unmeant.to_string())),
+        Err(unserved) => nothing(Some(unserved.told(&UNMEANT, asked.reasons))),
     }
 }
 
-fn encoded(asked: &Asked<'_>, encoder: &dyn Encoder, asked_for: &[Arc<Query>]) -> Result<Vec<Arc<Vec<f32>>>, Unmeant> {
+fn encoded(asked: &Asked<'_>, encoder: &dyn Encoder, asked_for: &[Arc<Query>]) -> Result<Vec<Arc<Vec<f32>>>, Unserved> {
     let mut tokens = Vec::with_capacity(asked_for.len());
     for query in asked_for {
         in_time(asked)?;

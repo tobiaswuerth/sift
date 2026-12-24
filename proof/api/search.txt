@@ -51,6 +51,7 @@ crate::answer::Missing.word field String
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unencoded, Unready (String), Ready (Arc < M >)}
 crate::answer::PHRASE_CHECKS const u32
 crate::answer::READ_LATE const & str
+crate::answer::Reasons enum {Told, Withheld}
 crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Past { pointer : String , held : LinesHeld }, Place { pointer : String , available : String }, Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
 crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request struct
@@ -59,6 +60,7 @@ crate::answer::Request.fields field Vec < String >
 crate::answer::Request.filter field Option < String >
 crate::answer::Request.phrase_checks field u32
 crate::answer::Request.queries field Vec < String >
+crate::answer::Request.reasons field Reasons
 crate::answer::Request.size field usize
 crate::answer::Request::one fn one (query : & str , size : usize) -> Self
 crate::answer::STEPS const [& str ; 6]

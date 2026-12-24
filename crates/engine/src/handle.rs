@@ -8,7 +8,9 @@ use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot, vectorless};
 use sift_sched::pool::{Alongside, alongside};
-use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, READ_LATE, Request, Scope, shown_pointer};
+use sift_search::answer::{
+    Answer, Form, LACKING, Lines, PHRASE_CHECKS, READ_LATE, Reasons, Request, Scope, shown_pointer,
+};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
 use sift_search::{search, search_beside, vet};
@@ -59,7 +61,7 @@ pub(crate) struct Handling<'a> {
     pub(crate) setup: Arc<Setup>,
 }
 
-fn requested(searched: &Searched) -> Request {
+fn requested(searched: &Searched, reach: &Granted) -> Request {
     Request {
         queries: searched.queries.clone(),
         size: searched.size,
@@ -67,6 +69,7 @@ fn requested(searched: &Searched) -> Request {
         compact: searched.compact,
         fields: searched.fields.clone(),
         phrase_checks: PHRASE_CHECKS,
+        reasons: if matches!(reach, Granted::Everything) { Reasons::Told } else { Reasons::Withheld },
     }
 }
 
@@ -77,7 +80,7 @@ impl Handling<'_> {
         let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes, reach);
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
-        let request = requested(searched);
+        let request = requested(searched, reach);
         if scopes.is_empty() {
             vet(&request)?;
         }

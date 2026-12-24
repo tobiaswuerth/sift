@@ -180,7 +180,7 @@ fn opened<'a>(question: &SearchCall<'a>) -> Result<Preparation<'a>, Refusal> {
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let within = AskedWithin { deadline, phrase_checks: request.phrase_checks };
+    let within = AskedWithin { deadline, phrase_checks: request.phrase_checks, reasons: request.reasons };
     Ok(Preparation { asked: Asked::new(pool, scopes, clock, &within, restriction), phrasings, started })
 }
 

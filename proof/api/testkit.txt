@@ -241,6 +241,7 @@ crate::ranker::Expiry.clock field Arc < Still >
 crate::ranker::Expiry.span field Duration
 crate::ranker::FakeRanker struct
 crate::ranker::FakeRanker::asked fn asked (& self) -> Vec < Pairing >
+crate::ranker::FakeRanker::faulty fn faulty (self , fault : WorkerFault) -> Self
 crate::ranker::FakeRanker::late const fn late (mut self) -> Self
 crate::ranker::FakeRanker::new fn new (key : & str) -> Self
 crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64

@@ -1,4 +1,3 @@
-use std::fmt;
 use std::sync::Arc;
 
 use sift_core::num::at;
@@ -8,14 +7,20 @@ use sift_encode::{Ranker, WorkerFault, scores};
 use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 
-use crate::answer::{LATE, Offer, UNRANKED_IN_TIME};
+use crate::answer::{LATE, Offer, Reasons, UNRANKED_IN_TIME};
 use crate::asked::{Asked, Tardy, in_time};
 use crate::gather::{Candidate, best_first};
+use crate::unserved::{Sayings, Unserved};
 
 const DEPTH: usize = 20;
 const PAIRS: usize = 100;
 const WEIGHT: f64 = 1.0;
-const UNRANKED: &str = "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays";
+const UNRANKED: Sayings = Sayings {
+    silent: "the hits were not ranked by the model, as it did not answer: search again, and look at `sift status` if this stays",
+    slow: UNRANKED_IN_TIME,
+    crowded: "the hits were not ranked by the model, as it is full of other calls: search again",
+    refused: "the hits were not ranked by the model, as it refused them",
+};
 
 pub(crate) struct Ranked {
     pub(crate) lists: Vec<Vec<Candidate>>,
@@ -24,8 +29,7 @@ pub(crate) struct Ranked {
 }
 
 enum Unranked {
-    Model,
-    Slow,
+    Model(Unserved),
     Unread,
     Late,
     Broke,
@@ -40,22 +44,21 @@ impl From<Lost> for Unranked {
     }
 }
 
-impl fmt::Display for Unranked {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Unranked {
+    fn told(&self, reasons: Reasons) -> String {
         let why = match self {
-            Self::Model => return f.write_str(UNRANKED),
-            Self::Slow => return f.write_str(UNRANKED_IN_TIME),
+            Self::Model(unserved) => return unserved.told(&UNRANKED, reasons),
             Self::Unread => "a passage could not be read",
             Self::Late => LATE,
             Self::Broke => "the pairing broke off",
         };
-        write!(f, "ranking was left out: {why}")
+        format!("ranking was left out: {why}")
     }
 }
 
 impl From<WorkerFault> for Unranked {
     fn from(fault: WorkerFault) -> Self {
-        if matches!(fault, WorkerFault::Late(_)) { Self::Slow } else { Self::Model }
+        Self::Model(fault.into())
     }
 }
 
@@ -84,7 +87,7 @@ pub(crate) fn ranked(
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
             Ranked { lists, note: None, ran: true }
         }
-        Err(reason) => Ranked { lists, note: Some(reason.to_string()), ran: false },
+        Err(reason) => Ranked { lists, note: Some(reason.told(asked.reasons)), ran: false },
     }
 }
 
