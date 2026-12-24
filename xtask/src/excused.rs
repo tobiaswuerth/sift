@@ -19,7 +19,7 @@ pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "crates/index",
         key: "src/collection.rs Filing::sweep",
-        hash: "c5176863a8a346246f934e535ed9511d",
+        hash: "35acd9bd2e3aa4784a0ab8c48a401221",
         mutant: "replace > with >= in Filing<'a>::sweep",
         reason: "it decides only whether references to snapshots nobody holds are dropped from the list of issued ones; a sweep skips such references either way, and nothing outside reads the list",
     },

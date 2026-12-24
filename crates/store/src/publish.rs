@@ -62,28 +62,27 @@ fn settled(io: Io<'_>, folder: &Path) -> Result<Discovery, Failure> {
 }
 
 pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let Resumed { manifest, lost, .. } = resumed(io, folder)?;
+    let Resumed { manifest, lost } = resumed(io, folder)?;
     lost.map_or(Ok(manifest), Err)
 }
 
 pub struct Resumed {
     pub manifest: Manifest,
     pub lost: Option<Failure>,
-    pub anew: bool,
 }
 
 pub fn resumed(io: Io<'_>, folder: &Path) -> Result<Resumed, Failure> {
     let Discovery { whole, unusable } = settled(io, folder)?;
     if let Some(manifest) = whole {
-        return Ok(Resumed { manifest, lost: None, anew: false });
+        return Ok(Resumed { manifest, lost: None });
     }
     let lost = unusable.map(|number| Failure::Damaged(folder.join(name(number))));
     let used = highest(io.files, folder)?;
-    let anew = lost.is_some() || used.is_some();
+    let lacking = lost.is_some() || used.is_some();
     let (number, next) = (unusable.unwrap_or(0), used.map_or(0, |used| used.saturating_add(1)));
     let format = if lost.is_some() { FORMAT } else { 0 };
-    let manifest = Manifest { number, next, format, lacking: anew, ..Manifest::default() };
-    Ok(Resumed { manifest, lost, anew })
+    let manifest = Manifest { number, next, format, lacking, ..Manifest::default() };
+    Ok(Resumed { manifest, lost })
 }
 
 fn highest(files: &dyn Files, folder: &Path) -> Result<Option<u64>, Failure> {
