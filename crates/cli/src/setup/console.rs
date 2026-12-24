@@ -3,23 +3,29 @@ use std::io::{BufRead, Read, Write};
 
 use sift_core::num::wide;
 use sift_engine::fault::Fault;
+use sift_fetch::screen::{Paint, Screen};
 use sift_serve::wire::setup::{SetupStep, led};
 
+use crate::setup::spoken::spoken;
+
 const MOST_TYPED: u64 = 4 << 10;
-const PARTS: u32 = 4;
+const PARTS: u32 = 5;
 const ENDED: &str = "the input ended before every question was answered, and nothing was changed: run `sift setup` \
                      again, or give the answers as flags, which `sift setup --help` lists";
-const WELCOME: &str = "sift setup\n\nTwo things to settle, then sift gets this machine ready.";
+const HEADER: &str = "     _  __ _\n ___(_)/ _| |_\n(_-<| |  _|  _|\n/__/|_|_|  \\__|";
+const WELCOME: &str = "Search your own files by words and by meaning.\n\
+                       Two things to settle, then sift gets this machine ready.";
 
 pub struct Console<'a> {
     pub input: &'a mut dyn BufRead,
-    pub said: &'a mut dyn Write,
+    pub said: &'a mut (dyn Write + Send),
     pub told: &'a mut dyn Write,
     pub attended: bool,
+    pub screen: Screen,
     pub invoked: &'a str,
 }
 
-fn unwritten(error: impl Display) -> Fault {
+pub(crate) fn unwritten(error: impl Display) -> Fault {
     Fault::Failed(format!("what setup has to say could not be written: {error}"))
 }
 
@@ -29,11 +35,21 @@ fn unread(error: impl Display) -> Fault {
 
 impl Console<'_> {
     pub fn open(&mut self) -> Result<(), Fault> {
-        if self.attended { self.say(WELCOME) } else { Ok(()) }
+        if !self.attended {
+            return Ok(());
+        }
+        let header = self.screen.painted(Paint::Lively, HEADER);
+        self.say(&format!("\n{header}\n\n{WELCOME}"))
     }
 
     pub(crate) fn title(&mut self, step: u32, text: &str) -> Result<(), Fault> {
-        self.say(&format!("\n{step} of {PARTS}  {text}"))
+        let step = self.screen.painted(Paint::Faint, &format!("{step} of {PARTS}"));
+        let (head, rest) = text.split_at(text.find('\n').unwrap_or(text.len()));
+        self.say(&format!("\n{step}  {}{rest}", self.screen.painted(Paint::Strong, head)))
+    }
+
+    pub(crate) fn mark(&mut self, step: u32, text: &str) -> Result<(), Fault> {
+        if self.attended { self.title(step, text) } else { Ok(()) }
     }
 
     pub(crate) fn say(&mut self, text: &str) -> Result<(), Fault> {
@@ -41,6 +57,9 @@ impl Console<'_> {
     }
 
     pub(crate) fn tell(&mut self, step: &SetupStep<'_>) -> Result<(), Fault> {
+        if let Some(sentence) = spoken(step).filter(|_| self.attended) {
+            self.say(&format!("  {sentence}"))?;
+        }
         writeln!(self.told, "{}", step.line(self.invoked)).and_then(|()| self.told.flush()).map_err(unwritten)
     }
 

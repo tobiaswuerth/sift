@@ -1,16 +1,18 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf, absolute};
 
 use sift_core::time::Deadline;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
+use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::fetch::present;
 use sift_fetch::libraries::{RouteLibraries, sweep};
-use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, shelved};
+use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, ShelvedLoad, shelved};
 use sift_fetch::progress::Onlooker;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
-use sift_model::libraries::{Libraries, ModelRoute, Needed, folder};
+use sift_model::libraries::{Libraries, ModelRoute, folder};
 use sift_model::offered::{Provided, lookup, plain};
 use sift_model::package::Trust;
 use sift_model::supplied::HERE;
@@ -18,6 +20,8 @@ use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
+
+pub type Deliveries = BTreeMap<String, Result<PathBuf, Unfetched>>;
 
 const NO_FOLDER: &str = "and no folder of that name is here";
 
@@ -78,36 +82,29 @@ impl<'a> Packages<'a> {
     }
 }
 
-fn through<T>(
+pub fn hauled(
     home: &Home,
-    shelf: &str,
+    libraries: &[RouteLibraries<'_>],
+    packages: &[&Provided],
     offering: &mut Offering<'_>,
-    act: impl FnOnce(&Bringing<'_>, &mut dyn Onlooker) -> T,
-) -> T {
-    let shelf = home.folder.join(shelf);
+) -> Deliveries {
+    let (runtimes, shelf) = (home.folder.join(RUNTIMES), home.folder.join(PACKAGES));
+    let supplied = libraries.iter().map(|load| ShelvedLoad { shelf: &runtimes, load });
+    let provided = packages.iter().map(|entry| ShelvedLoad { shelf: &shelf, load: *entry });
+    let shelvings: Vec<ShelvedLoad<'_>> = supplied.chain(provided).collect();
+    if shelvings.is_empty() {
+        return Deliveries::new();
+    }
     let bringing = Bringing {
         files: home.files.as_ref(),
         clock: home.clock.as_ref(),
-        shelf: &shelf,
         dial: offering.dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
-    act(&bringing, offering.onlooker)
-}
-
-pub fn fetched(home: &Home, entry: &Provided, offering: &mut Offering<'_>) -> Result<PathBuf, Unfetched> {
-    through(home, PACKAGES, offering, |bringing, onlooker| shelved(bringing, entry, onlooker))
-}
-
-pub(crate) fn supplied(
-    home: &Home,
-    route: ModelRoute,
-    needed: &[Needed],
-    offering: &mut Offering<'_>,
-) -> Result<PathBuf, Unfetched> {
-    let libraries = RouteLibraries::new(route, needed);
-    through(home, RUNTIMES, offering, |bringing, onlooker| shelved(bringing, &libraries, onlooker))
+    let labels = shelvings.iter().map(|shelving| shelving.load.label().to_owned());
+    labels.zip(shelved(&bringing, &shelvings, offering.onlooker)).collect()
 }
 
 pub(crate) fn tidy(home: &Home, route: ModelRoute, brought: &Path, tables: &[Libraries]) -> Result<(), Unfetched> {

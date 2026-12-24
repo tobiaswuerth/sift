@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -6,8 +7,9 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::fetch::{Fetching, Places, STAGING, fetched};
-use sift_fetch::progress::Silent;
+use sift_fetch::abreast::{LoadOrder, abreast};
+use sift_fetch::fetch::{Fetching, Load, Places, STAGING};
+use sift_fetch::progress::{Onlooker, Silent};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
@@ -146,21 +148,38 @@ impl Stocked {
     }
 }
 
+pub(crate) fn fetched(
+    fetching: &Fetching<'_>,
+    load: &dyn Load,
+    onlooker: &mut dyn Onlooker,
+) -> Result<PathBuf, Unfetched> {
+    let mut placed = abreast(&[LoadOrder { fetching: *fetching, load }], 1, onlooker);
+    placed.pop().unwrap_or_else(|| Ok(PathBuf::new()))
+}
+
 pub(crate) fn address_of(stock: &Stocked, pin: &FilePin) -> String {
     format!("{}/{}", stock.depot.entry().address(), pin.name)
 }
 
+pub(crate) fn largest_first(stock: &Stocked) -> Vec<FilePin> {
+    let mut pins = stock.depot.entry().files.to_vec();
+    pins.sort_by_key(|pin| Reverse(pin.length));
+    pins
+}
+
 pub(crate) fn whole_asks(stock: &Stocked) -> Vec<String> {
-    stock.depot.entry().files.iter().map(|pin| format!("{}@0", address_of(stock, pin))).collect()
+    largest_first(stock).iter().map(|pin| format!("{}@0", address_of(stock, pin))).collect()
 }
 
 pub(crate) fn asks_from(stock: &Stocked, broken: &FilePin, held: u64) -> Vec<String> {
-    let pins = stock.depot.entry().files.iter().skip_while(|pin| pin.name != broken.name);
-    pins.map(|pin| {
-        let from = if pin.name == broken.name { held } else { 0 };
-        format!("{}@{from}", address_of(stock, pin))
-    })
-    .collect()
+    let pins = largest_first(stock);
+    pins.iter()
+        .skip_while(|pin| pin.name != broken.name)
+        .map(|pin| {
+            let from = if pin.name == broken.name { held } else { 0 };
+            format!("{}@{from}", address_of(stock, pin))
+        })
+        .collect()
 }
 
 pub(crate) fn opens_at(stock: &Stocked, files: &dyn Files, place: &Path) -> bool {

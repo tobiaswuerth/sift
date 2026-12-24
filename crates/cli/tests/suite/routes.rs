@@ -18,9 +18,9 @@ use crate::scene::{NO_GPU, Scene, at_step, checking, defaults, last, on, states,
 use crate::wheels::{gpu, served};
 
 const LARGE: u64 = 24;
-const SMALL: u64 = 8;
+pub(crate) const SMALL: u64 = 8;
 
-fn with(gigabytes: u64) -> Result<Scene, Box<dyn std::error::Error>> {
+pub(crate) fn with(gigabytes: u64) -> Result<Scene, Box<dyn std::error::Error>> {
     Ok(Scene { gpu: Ok(gpu(gigabytes, "sm89")), ..Scene::begin()? })
 }
 
@@ -171,10 +171,11 @@ fn a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_fo
 fn libraries_that_were_brought_are_used_also_where_an_older_folder_cannot_be_erased() -> Tested {
     let scene = with(SMALL)?;
     fs::create_dir_all(scene.counter.home.folder.join("LOCK"))?;
-    let seen = scene.run(&on(Hardware::Gpu), None);
+    let seen = scene.run(&on(Hardware::Gpu), Some("\n"));
     let libraries = at_step(&seen.told, "libraries")?;
     let why = at(&libraries, "/why").as_str().unwrap_or_default().to_owned();
     assert!(why.starts_with("an older folder of libraries could not be erased: "), "{why}");
+    assert!(seen.said.contains(&format!("\n  {why}\n")), "{}", seen.said);
     assert_eq!((at(&libraries, "/state"), seen.ready), (json!("brought"), Ok(true)));
     assert_eq!(scene.counter.home.read()?.route, Some(ModelRoute::Rtx));
     Ok(())
@@ -193,8 +194,9 @@ fn a_model_that_runs_on_a_slower_route_than_the_one_set_is_told_with_the_reason_
     let start = json!({"step": "start", "package": "tiny-offered", "device": "cpu", "state": "done", "why": why});
     assert_eq!(at_step(&seen.told, "start")?, start);
     assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": ["rtx"], "next": null}));
-    let advice = "sift is not whole yet: it is set to rtx and runs on cpu, as the line above says why. Mend that and run \
-                  `sift setup` again, or stay with what runs: `sift setup --device cpu`\n";
+    let advice = "  tiny-offered runs on the processor: set to rtx, runs on cpu: the library is damaged\n\n\
+                  5 of 5  sift is not whole yet\n  It is set to rtx and runs on cpu, as the line above says why. Mend \
+                  that and run `sift setup` again, or stay with what runs: `sift setup --device cpu`\n";
     assert!(seen.said.ends_with(advice), "{}", seen.said);
     Ok(())
 }

@@ -1612,6 +1612,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "sift-cli"
 version = "0.0.0"
 dependencies = [
+ "anstyle-query",
  "clap",
  "mimalloc",
  "serde_json",
@@ -1714,6 +1715,7 @@ dependencies = [
  "sift-core",
  "sift-model",
  "sift-reach",
+ "sift-sched",
  "sift-store",
  "sift-testkit",
  "sift-tls",

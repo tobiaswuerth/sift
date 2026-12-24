@@ -49,6 +49,7 @@ sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
 sift-tls = { path = "crates/tls" }
+anstyle-query = "1.1.6"
 aws-lc-rs = "1.20.0"
 blake3 = "1.8.9"
 cfb = "=0.17.0"

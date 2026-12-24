@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use sift_core::time::Deadline;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, RUNTIMES};
-use sift_fetch::libraries::RouteLibraries;
+use sift_fetch::libraries::{RouteLibraries, labelled};
 use sift_fetch::named::CHECK_PATIENCE;
 use sift_model::gpu::Gpu;
 use sift_model::libraries::{Libraries, ModelRoute, Needed};
@@ -57,10 +57,7 @@ impl Supplies<'_> {
     }
 
     pub(crate) fn named(&self) -> String {
-        if self.route() == ModelRoute::Cpu {
-            return "ONNX Runtime".to_owned();
-        }
-        format!("the libraries of {}", self.route().word())
+        labelled(self.route().word())
     }
 
     pub(crate) fn bytes(&self) -> u64 {

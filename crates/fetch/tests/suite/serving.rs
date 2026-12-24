@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::num::wide;
-use sift_fetch::fetch::{Fetching, fetched};
+use sift_fetch::fetch::Fetching;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Hurdle, Served, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
@@ -13,7 +13,8 @@ use sift_store::files::Files;
 use sift_testkit::clock::Still;
 
 use crate::support::{
-    Meddled, PATIENCE, Stocked, Tried, address_of, asks_from, broken_after, listed_in, opens_at, replied, stocked,
+    Meddled, PATIENCE, Stocked, Tried, address_of, asks_from, broken_after, fetched, largest_first, listed_in,
+    opens_at, replied, stocked,
 };
 
 const ENDED_EARLY: &str = "the server ended its answer early";
@@ -109,7 +110,7 @@ fn an_answer_that_ends_early_keeps_the_bytes_and_names_the_end() -> Tried<()> {
 }
 
 fn first_pin(stock: &Stocked) -> Tried<FilePin> {
-    Ok(stock.entry().files.first().copied().ok_or("a package without files")?)
+    Ok(largest_first(stock).first().copied().ok_or("a package without files")?)
 }
 
 fn assert_astray(to: &'static str) -> Tried<()> {

@@ -90,6 +90,13 @@ fn local() -> Vec<Told> {
             "another sift is fetching `tiny` right now: wait for it, then run the command again",
         ),
         told(
+            Unfetched::Marred {
+                file: "tiny".to_owned(),
+                how: Marred::Broken { cause: "the work broke off".to_owned() },
+            },
+            "the fetch of `tiny` broke off (the work broke off): run the command again to go on from there",
+        ),
+        told(
             Unfetched::Rootless("no roots here".to_owned()),
             format!("no roots here: give this machine trusted certificates, {BY_HAND}"),
         ),

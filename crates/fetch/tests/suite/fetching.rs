@@ -2,7 +2,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use sift_core::time::Deadline;
-use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::Served;
 use sift_fetch::unfetched::{Marred, Unfetched};
@@ -11,7 +10,8 @@ use sift_store::files::{Draft, Files, Space};
 use sift_store::lock::Lock;
 
 use crate::support::{
-    Meddled, Tried, address_of, asks_from, broken_after, listed_in, opens_at, replied, stocked, whole_asks,
+    Meddled, Tried, address_of, asks_from, broken_after, fetched, largest_first, listed_in, opens_at, replied, stocked,
+    whole_asks,
 };
 
 pub(crate) struct Barred<'a> {
@@ -201,7 +201,7 @@ fn a_lock_that_cannot_be_made_is_reported_as_the_store_names_it() -> Tried<()> {
 #[test]
 fn a_staged_file_that_cannot_be_looked_at_stops_the_fetch_with_its_fault() -> Tried<()> {
     let stock = stocked()?;
-    let first = stock.entry().files.first().copied().ok_or("a package without files")?;
+    let first = largest_first(&stock).first().copied().ok_or("a package without files")?;
     let barred = stock.stage().join(first.name);
     let files = Barred { inner: &stock.files, shut: barred.clone(), free: u64::MAX };
     let server = Meddled::over(&stock.depot, |_| None);

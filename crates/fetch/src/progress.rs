@@ -1,23 +1,29 @@
-use std::io::Write;
+use std::sync::Mutex;
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 
 pub const TOLD_EVERY: Duration = Duration::from_secs(1);
 const NANOS_PER_SECOND: u128 = 1_000_000_000;
-const MEBIBYTE: u64 = 1 << 20;
-const TENTHS: u64 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Headway {
+    Arriving,
+    Whole,
+    Stopped,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Arrived<'a> {
-    pub file: &'a str,
+    pub load: &'a str,
     pub held: u64,
     pub length: u64,
     pub rate: u64,
-    pub whole: bool,
+    pub headway: Headway,
 }
 
-pub trait Onlooker {
+pub trait Onlooker: Send {
     fn tell(&mut self, step: &Arrived<'_>);
 }
 
@@ -27,19 +33,29 @@ impl Onlooker for Silent {
     fn tell(&mut self, _step: &Arrived<'_>) {}
 }
 
-pub(crate) struct Rate {
+pub(crate) trait Hearer: Sync {
+    fn hear(&self, step: &Arrived<'_>);
+}
+
+impl Hearer for Mutex<&mut dyn Onlooker> {
+    fn hear(&self, step: &Arrived<'_>) {
+        locked(self).tell(step);
+    }
+}
+
+struct Rate {
     began: Moment,
     told: Moment,
     arrived: u64,
 }
 
 impl Rate {
-    pub(crate) fn begin(clock: &dyn Clock) -> Self {
+    fn begin(clock: &dyn Clock) -> Self {
         let now = clock.now();
         Self { began: now, told: now, arrived: 0 }
     }
 
-    pub(crate) fn rate(&mut self, clock: &dyn Clock, arrived: u64) -> Option<u64> {
+    fn rate(&mut self, clock: &dyn Clock, arrived: u64) -> Option<u64> {
         self.arrived = self.arrived.saturating_add(arrived);
         let now = clock.now();
         if now.since(self.told) < TOLD_EVERY {
@@ -49,44 +65,51 @@ impl Rate {
         Some(self.rated(now))
     }
 
-    pub(crate) fn rated(&self, now: Moment) -> u64 {
+    fn rated(&self, now: Moment) -> u64 {
         let nanos = now.since(self.began).as_nanos().max(1);
         let rate = u128::from(self.arrived).saturating_mul(NANOS_PER_SECOND).checked_div(nanos);
         rate.map_or(u64::MAX, |rate| u64::try_from(rate).unwrap_or(u64::MAX))
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Screen {
-    Terminal,
-    Pipe,
+struct CountedBytes {
+    held: u64,
+    pace: Rate,
 }
 
-pub struct ProgressLines<W: Write> {
-    to: W,
-    screen: Screen,
+pub struct LoadTally<'a> {
+    load: &'a str,
+    length: u64,
+    clock: &'a dyn Clock,
+    counted: Mutex<CountedBytes>,
+    hearer: &'a dyn Hearer,
 }
 
-fn mebibytes(bytes: u64) -> String {
-    let tenth = (bytes % MEBIBYTE).saturating_mul(TENTHS) / MEBIBYTE;
-    format!("{}.{tenth}", bytes / MEBIBYTE)
-}
-
-impl<W: Write> ProgressLines<W> {
-    pub const fn new(to: W, screen: Screen) -> Self {
-        Self { to, screen }
+impl<'a> LoadTally<'a> {
+    pub(crate) fn begin(load: &'a str, length: u64, clock: &'a dyn Clock, hearer: &'a dyn Hearer) -> Self {
+        let counted = Mutex::new(CountedBytes { held: 0, pace: Rate::begin(clock) });
+        Self { load, length, clock, counted, hearer }
     }
-}
 
-impl<W: Write> Onlooker for ProgressLines<W> {
-    fn tell(&mut self, step: &Arrived<'_>) {
-        let Arrived { file, held, length, rate, whole } = *step;
-        let said = format!("{file}: {} of {} MiB, {} MiB/s", mebibytes(held), mebibytes(length), mebibytes(rate));
-        let written = match self.screen {
-            Screen::Terminal if whole => writeln!(self.to, "\r{said}"),
-            Screen::Terminal => write!(self.to, "\r{said}"),
-            Screen::Pipe => writeln!(self.to, "{said}"),
-        };
-        written.and_then(|()| self.to.flush()).unwrap_or_default();
+    pub(crate) fn tell(&self, headway: Headway) {
+        let counted = locked(&self.counted);
+        self.pass(counted.held, counted.pace.rated(self.clock.now()), headway);
+    }
+
+    fn pass(&self, held: u64, rate: u64, headway: Headway) {
+        self.hearer.hear(&Arrived { load: self.load, held, length: self.length, rate, headway });
+    }
+
+    pub(crate) fn hold(&self, bytes: u64) {
+        let mut counted = locked(&self.counted);
+        counted.held = counted.held.saturating_add(bytes);
+    }
+
+    pub(crate) fn arrive(&self, bytes: u64) {
+        let mut counted = locked(&self.counted);
+        counted.held = counted.held.saturating_add(bytes);
+        if let Some(rate) = counted.pace.rate(self.clock, bytes) {
+            self.pass(counted.held, rate, Headway::Arriving);
+        }
     }
 }

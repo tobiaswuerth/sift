@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use tempfile::tempdir;
 use xtask::files::git;
-use xtask::layout::{STRAY, TOP, UNLINKED, faults, staged_faults, strays, unlinked};
+use xtask::layout::{STRAY, TOP, UNHOUSED, UNLINKED, faults, staged_faults, strays, unhoused, unlinked};
 use xtask::steps::{BAR, Check, STEPS, Step, Told};
 
 use crate::{Tested, fail, failure, heard, put, real_root, repository};
@@ -26,6 +26,23 @@ fn a_new_top_folder_or_file_is_named_once_and_the_listed_ones_pass() {
     let wanted = [format!("notes {STRAY}"), format!("scratch.md {STRAY}")];
     assert_eq!(strays(&tree, TOP), wanted);
     assert_eq!(strays(&paths(&["Cargo.toml", "docs/README.md", "xtask/src/lib.rs"]), TOP), Vec::<String>::new());
+}
+
+#[test]
+fn a_crates_folder_holds_its_manifest_its_sources_and_its_tests_and_nothing_else() {
+    let own = ["crates/one/Cargo.toml", "crates/one/src/lib.rs", "crates/one/tests/suite/main.rs", "xtask/src/lib.rs"];
+    let elsewhere = ["docs/README.md", "hooks/pre-commit", "crates.md"];
+    assert_eq!(unhoused(&paths(&[own.as_slice(), &elsewhere].concat())), Vec::<String>::new());
+    let tree = paths(&[
+        "crates/one/~/sift/sift.toml",
+        "crates/one/~/sift/LOCK",
+        "crates/one/cpu/sift.toml",
+        "crates/one/src/lib.rs",
+        "crates/src",
+        "xtask/notes.txt",
+    ]);
+    let wanted = ["crates/one/cpu", "crates/one/~", "crates/src", "xtask/notes.txt"];
+    assert_eq!(unhoused(&tree), wanted.map(|entry| format!("{entry} {UNHOUSED}")));
 }
 
 #[test]
@@ -72,15 +89,17 @@ fn the_bar_reads_what_is_staged_and_the_gate_the_tree_and_the_repository_as_it_i
     put(root, "docs/README.md", "The concept.\n")?;
     put(root, "docs/unstaged.md", "Not staged.\n")?;
     put(root, "scratch/unstaged.txt", "Not staged.\n")?;
+    put(root, "crates/one/~/sift.toml", "Not staged.\n")?;
     put(root, ".gitignore", "ignored/\n")?;
     put(root, "ignored/built.txt", "Ignored, so no part of the tree.\n")?;
     stage(root, &["README.md", "docs/README.md", ".gitignore"])?;
     assert_eq!(staged_faults(root), Vec::<String>::new());
-    let whole = [format!("scratch {STRAY}"), format!("docs/unstaged.md {UNLINKED}")];
+    let whole =
+        [format!("scratch {STRAY}"), format!("crates/one/~ {UNHOUSED}"), format!("docs/unstaged.md {UNLINKED}")];
     assert_eq!(faults(root), whole);
     let tree = Step { name: "layout", check: Check::Told(Told::Layout) };
     assert_eq!(heard(|say| tree.passed(root, say)).said, whole);
-    stage(root, &["docs/unstaged.md", "scratch/unstaged.txt"])?;
+    stage(root, &["docs/unstaged.md", "scratch/unstaged.txt", "crates/one"])?;
     assert_eq!(staged_faults(root), whole);
     assert_eq!(faults(real_root()), Vec::<String>::new());
     Ok(())

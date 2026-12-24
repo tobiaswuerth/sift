@@ -3,17 +3,18 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_fetch::fetch::fetched;
-use sift_fetch::progress::{Arrived, Onlooker, ProgressLines, Screen, Silent, TOLD_EVERY};
+use sift_core::num::far;
+use sift_fetch::progress::{Arrived, Onlooker, Silent, TOLD_EVERY};
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::formula::Purpose;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
 
-use crate::support::{NAME, Tried, stocked};
+use crate::support::{NAME, Stocked, Tried, fetched, stocked};
 
 const PIECE: usize = 50_000;
+const BRISK: Duration = Duration::from_millis(400);
 
 struct Paced {
     left: usize,
@@ -35,13 +36,15 @@ impl Read for Paced {
 
 struct Trickle {
     clock: Arc<Still>,
+    step: Duration,
 }
 
 impl Transport for Trickle {
-    fn ask(&self, _asked: &Download<'_>) -> Result<Arrival, Unreached> {
-        let step = Duration::from_millis(400);
-        let body = Paced { left: 300_000, clock: Arc::clone(&self.clock), step };
-        Ok(Arrival { answered: Served::Whole, body: Box::new(body) })
+    fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached> {
+        let left = far(asked.length.saturating_sub(asked.from));
+        let body = Paced { left, clock: Arc::clone(&self.clock), step: self.step };
+        let answered = if asked.from == 0 { Served::Whole } else { Served::Part { from: asked.from } };
+        Ok(Arrival { answered, body: Box::new(body) })
     }
 }
 
@@ -52,53 +55,65 @@ struct Noted {
 
 impl Onlooker for Noted {
     fn tell(&mut self, step: &Arrived<'_>) {
-        let Arrived { file, held, length, rate, whole } = *step;
-        self.steps.push(format!("{file} {held}/{length} at {rate}, whole {whole}"));
+        let Arrived { load, held, length, rate, headway } = *step;
+        self.steps.push(format!("{load} {held}/{length} at {rate} {headway:?}"));
     }
 }
 
-#[test]
-fn the_onlooker_hears_at_most_once_a_second_and_once_when_a_file_is_whole() -> Tried<()> {
-    assert_eq!(TOLD_EVERY, Duration::from_secs(1));
-    let stock = stocked()?;
+fn sevens(stock: &Stocked) -> Tried<Depot> {
     let folder = stock.home.path().join("1111111111111111111111111111111111111111111111111111111111111111");
     std::fs::create_dir_all(&folder)?;
+    std::fs::write(folder.join("recipe"), vec![7_u8; 100_000])?;
     std::fs::write(folder.join("weights"), vec![7_u8; 300_000])?;
-    let depot = Depot::stocked(&folder, NAME, Purpose::Embedding)?;
-    let trickle = Trickle { clock: Arc::clone(&stock.clock) };
-    let fetching = stock.fetching_over(&trickle, &stock.files);
+    Ok(Depot::stocked(&folder, NAME, Purpose::Embedding)?)
+}
+
+fn heard(stock: &Stocked, depot: &Depot, step: Duration) -> Vec<String> {
+    let trickle = Trickle { clock: Arc::clone(&stock.clock), step };
     let mut noted = Noted::default();
-    let outcome = fetched(&fetching, depot.entry(), &mut noted);
+    let outcome = fetched(&stock.fetching_over(&trickle, &stock.files), depot.entry(), &mut noted);
     assert_eq!(outcome, Err(Unfetched::Marred { file: "tiny".to_owned(), how: Marred::Mismatched }));
+    noted.steps
+}
+
+#[test]
+fn the_onlooker_hears_when_a_load_begins_at_most_once_a_second_and_when_all_of_its_files_are_here() -> Tried<()> {
+    assert_eq!(TOLD_EVERY, Duration::from_secs(1));
+    let stock = stocked()?;
+    let depot = sevens(&stock)?;
     assert_eq!(
-        noted.steps,
+        heard(&stock, &depot, BRISK),
         [
-            "weights 150000/300000 at 125000, whole false",
-            "weights 300000/300000 at 125000, whole false",
-            "weights 300000/300000 at 125000, whole true",
+            "tiny 0/400000 at 0 Arriving",
+            "tiny 150000/400000 at 125000 Arriving",
+            "tiny 300000/400000 at 125000 Arriving",
+            "tiny 400000/400000 at 125000 Whole",
         ]
     );
     Ok(())
 }
 
-fn lines(screen: Screen) -> Tried<String> {
-    let mut written = Vec::new();
-    let mut shown = ProgressLines::new(&mut written, screen);
-    let half = Arrived { file: "weights", held: 1_572_864, length: 3_145_728, rate: 262_144, whole: false };
-    shown.tell(&half);
-    shown.tell(&Arrived { held: 3_145_728, rate: 10_485_760, whole: true, ..half });
-    Ok(String::from_utf8(written)?)
-}
-
 #[test]
-fn a_terminal_keeps_one_line_and_ends_it_when_the_file_is_whole() -> Tried<()> {
-    assert_eq!(lines(Screen::Terminal)?, "\rweights: 1.5 of 3.0 MiB, 0.2 MiB/s\rweights: 3.0 of 3.0 MiB, 10.0 MiB/s\n");
+fn a_piece_that_took_a_second_is_told_at_once() -> Tried<()> {
+    let stock = stocked()?;
+    let told = heard(&stock, &sevens(&stock)?, TOLD_EVERY);
+    assert_eq!(told.get(1).map(String::as_str), Some("tiny 50000/400000 at 50000 Arriving"));
+    assert_eq!(told.len(), 10, "{told:?}");
     Ok(())
 }
 
 #[test]
-fn a_pipe_gets_a_line_for_each_step() -> Tried<()> {
-    assert_eq!(lines(Screen::Pipe)?, "weights: 1.5 of 3.0 MiB, 0.2 MiB/s\nweights: 3.0 of 3.0 MiB, 10.0 MiB/s\n");
+fn what_an_earlier_fetch_left_counts_as_held_but_not_for_the_speed() -> Tried<()> {
+    let stock = stocked()?;
+    let depot = sevens(&stock)?;
+    let stage = stock.staging.join(depot.entry().hash);
+    std::fs::create_dir_all(&stage)?;
+    std::fs::write(stage.join("recipe"), vec![7_u8; 100_000])?;
+    std::fs::write(stage.join("weights.part0"), vec![7_u8; 100_000])?;
+    assert_eq!(
+        heard(&stock, &depot, BRISK),
+        ["tiny 0/400000 at 0 Arriving", "tiny 250000/400000 at 125000 Arriving", "tiny 400000/400000 at 125000 Whole",]
+    );
     Ok(())
 }
 

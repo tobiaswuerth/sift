@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, brought};
+use sift_fetch::abreast::FILES_AT_ONCE;
+use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, ShelvedLoad, Wish, brought, shelved};
 use sift_fetch::progress::Silent;
 use sift_fetch::staged::MOST_PARTS;
 use sift_fetch::transport::{Served, Transport};
@@ -68,14 +69,17 @@ fn a_package_that_is_there_is_returned_on_a_machine_without_trusted_roots() -> T
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
+        at_once: FILES_AT_ONCE,
     };
     let entries = [stock.entry()];
-    let wish = Wish { entries: &entries, name: NAME, kind: None };
+    let wish = Wish { entries: &entries, name: NAME, kind: None, shelf: &stock.packages };
     assert_eq!(brought(&bringing, &wish, &mut Silent), Ok(stock.place()));
+    let shelving = ShelvedLoad { shelf: &stock.packages, load: &stock.entry() };
+    let unasked = Unfetched::Rootless("no roots".to_owned());
+    assert_eq!(shelved(&bringing, &[shelving, shelving], &mut Silent), [Err(unasked.clone()), Err(unasked)]);
     Ok(())
 }
 

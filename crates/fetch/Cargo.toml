@@ -12,6 +12,7 @@ flate2 = { workspace = true }
 sift-core = { workspace = true }
 sift-model = { workspace = true }
 sift-reach = { workspace = true }
+sift-sched = { workspace = true }
 sift-store = { workspace = true }
 sift-tls = { workspace = true }
 

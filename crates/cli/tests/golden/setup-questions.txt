@@ -1,19 +1,30 @@
-sift setup
 
+     _  __ _
+ ___(_)/ _| |_
+(_-<| |  _|  _|
+/__/|_|_|  \__|
+
+Search your own files by words and by meaning.
 Two things to settle, then sift gets this machine ready.
 
-1 of 4  Where should sift keep its data?
+1 of 5  Where should sift keep its data?
   Its settings, its models and what it builds from your files. 500.0 GB are free at the folder proposed.
   The folder [USUAL]: 
-2 of 4  What runs the models?
+2 of 5  What runs the models?
   The processor: no NVIDIA GPU answers here: nvidia-smi lists none.
   0.1 GB to download, 0.1 GB on the disk; 500.0 GB are free.
 
-3 of 4  What is still to come
-  0.1 GB to download, 0.1 GB on the disk: ONNX Runtime, tiny-offered
+3 of 5  Downloading 0.1 GB
 
-4 of 4  Starting the models
-  Once, to see that they run, which may take minutes: tiny-offered
+4 of 5  Starting the models
+  tiny-offered runs on the processor
 
-sift is ready.
-Next: `sift add NAME FOLDER` names a folder to search, `sift sync` reads it, `sift search WORDS` asks it, and `sift mcp` connects an agent.
+5 of 5  sift is ready
+  Its data   USUAL
+  Runs on    the processor
+  Models     tiny-offered
+
+  `sift add NAME FOLDER`  names a folder to search
+  `sift sync`             reads what was added
+  `sift search WORDS`     finds by words and by meaning
+  `sift mcp`              connects an agent

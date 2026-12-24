@@ -68,7 +68,11 @@ fn a_check_names_what_would_be_downloaded_and_changes_nothing() -> Tested {
         assert_eq!((seen.ready, states(&seen.told)?), (Ok(false), whole.clone()));
         let missing = json!(["ONNX Runtime", OFFERED_NAME]);
         assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": missing, "next": null}));
-        let told = answers.map_or_default(|_| "\nNothing was changed: that is what setup would do.\n");
+        let told = answers.map_or_default(|_| {
+            "\n3 of 5  What is still to come: 0.1 GB to download, 0.1 GB on the disk\n  ONNX Runtime, tiny-offered\n\n\
+             4 of 5  Starting the models\n  tiny-offered would be started once\n\n5 of 5  Nothing was changed\n  That \
+             is what setup would do.\n"
+        });
         assert!(seen.said.ends_with(told), "{}", seen.said);
         assert!(!scene.counter.home.folder.try_exists()?);
     }
@@ -161,8 +165,8 @@ fn a_model_folder_that_is_gone_is_told_and_the_rest_is_set_up() -> Tested {
     let model = at_step(&seen.told, "model")?;
     let advice = ": set another with `sift model FOLDER`, or take `package` out of `[model]`";
     assert!(at(&model, "/why").as_str().is_some_and(|why| why.ends_with(advice)), "{model}");
-    let ended = "\nsift is not whole yet: a model it is set to use cannot be used, as its line above says. Words are \
-                 found without it.\n";
+    let ended = "\n5 of 5  sift is not whole yet\n  A model it is set to use cannot be used, as its line above says. \
+                 Words are found without it.\n";
     assert!(seen.said.ends_with(ended), "{}", seen.said);
     let missing = json!([text(&folder)]);
     let last = last(&seen.told)?;
@@ -190,9 +194,12 @@ fn an_address_that_refuses_leaves_what_came_and_the_same_call_ends_the_setup() -
     let seen = scene.run(&on(Hardware::Cpu), Some("\n"));
     let wanted = json!({"step": "ready", "ready": false, "missing": [OFFERED_NAME], "next": "sift setup"});
     assert_eq!((seen.ready, last(&seen.told)?), (Ok(false), wanted));
-    let ended = "\nsift is not whole yet: tiny-offered could not be brought, as the lines above say why. What came is \
-                 kept; `sift setup` goes on from there\n";
+    let ended = "\n5 of 5  sift is not whole yet\n  tiny-offered could not be brought, as the lines above say why. What \
+                 came is kept; `sift setup` goes on from there\n";
     assert!(seen.said.ends_with(ended), "{}", seen.said);
+    let refused = at_step(&seen.told, "download")?;
+    let told = format!("\n  tiny-offered could not be brought: {}\n", at(&refused, "/why").as_str().ok_or("why")?);
+    assert!(seen.said.contains(&told), "{}", seen.said);
     assert_eq!(scene.counter.home.read()?, kept());
     scene.serving = served;
     assert_eq!(

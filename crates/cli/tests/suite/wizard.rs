@@ -7,13 +7,16 @@ use sift_cli::arguments::{Hardware, SetupArguments};
 use sift_cli::setup::Console;
 use sift_core::num::{far, wide};
 use sift_engine::call::Call;
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::fault::Fault;
+use sift_fetch::libraries::labelled;
+use sift_fetch::screen::Screen;
 use sift_model::libraries::ModelRoute;
 use sift_testkit::golden::assert_golden;
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Tested, text};
-use crate::scene::{Scene, at_step, checking, on, states};
+use crate::scene::{Scene, at_step, checking, defaults, kept, last, on, states};
 use crate::wheels::gpu;
 
 fn equipped() -> Result<Scene, Box<dyn std::error::Error>> {
@@ -107,7 +110,7 @@ fn a_person_whose_gpu_no_longer_answers_is_told_that_the_gpu_stays_set() -> Test
     asked(&scene, "\n1\n");
     let without = Scene { gpu: Scene::begin()?.gpu, ..scene };
     let seen = asked(&without, "\n");
-    let said = "2 of 4  What runs the models?\n  The GPU, as it is set: no NVIDIA GPU answers here: nvidia-smi lists none. \
+    let said = "2 of 5  What runs the models?\n  The GPU, as it is set: no NVIDIA GPU answers here: nvidia-smi lists none. \
                 `sift setup --device cpu` takes the processor.\n  nothing to download; 500.0 GB are free.\n";
     assert!(seen.said.contains(said), "{}", seen.said);
     assert_eq!((seen.ready, without.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
@@ -140,8 +143,10 @@ fn only_what_no_flag_answers_is_asked() -> Tested {
         (SetupArguments { defaults: true, ..SetupArguments::default() }, "", [false, false]),
     ] {
         let seen = scene.run(&flags, Some(answers));
-        let shown = ["1 of 4", "2 of 4"].map(|title| seen.said.contains(title));
-        assert_eq!((seen.ready, shown), (Ok(true), questions), "{flags:?}: {}", seen.said);
+        let [folder, choice, told] = ["  The folder [", "  Your choice [", "\n1 of 5  sift keeps its data in "]
+            .map(|line| seen.said.contains(line));
+        assert_eq!((seen.ready, [folder, choice]), (Ok(true), questions), "{flags:?}: {}", seen.said);
+        assert_ne!(told, folder, "{flags:?}: {}", seen.said);
     }
     Ok(())
 }
@@ -157,8 +162,30 @@ fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Teste
     let wanted = [kept.as_slice(), &["[\"start\",\"done\"]".to_owned(), "[\"ready\",null]".to_owned()]].concat();
     let told: Vec<String> = states(&seen.told)?.iter().map(ToString::to_string).collect();
     assert_eq!((seen.ready, told), (Ok(true), wanted));
-    assert!(seen.said.contains("  nothing to download: all of it is here\n"), "{}", seen.said);
+    assert!(seen.said.contains("\n3 of 5  Nothing to download\n"), "{}", seen.said);
     assert_eq!((scene.counter.dials.get(), scene.counter.home.read()?), (dials, before));
+    Ok(())
+}
+
+#[test]
+fn a_person_who_wants_words_alone_is_told_that_no_model_starts() -> Tested {
+    let scene = Scene::begin()?;
+    scene.counter.home.write(&Config { model: ModelChoice::Without, ..kept() })?;
+    let seen = asked(&scene, "\n");
+    assert_eq!((seen.ready, seen.loads.len()), (Ok(true), 0), "{}", seen.said);
+    assert!(seen.said.contains("\n4 of 5  No model to start\n\n5 of 5  sift is ready\n"), "{}", seen.said);
+    assert!(seen.said.contains("\n  Models     none\n"), "{}", seen.said);
+    Ok(())
+}
+
+#[test]
+fn a_check_that_would_only_bring_the_libraries_names_them_and_no_next_call() -> Tested {
+    let scene = Scene::begin()?;
+    scene.counter.home.write(&Config { model: ModelChoice::Without, ..kept() })?;
+    let seen = scene.run(&checking(defaults()), None);
+    let libraries = labelled(ModelRoute::Cpu.word());
+    assert_eq!(last(&seen.told)?, json!({"step": "ready", "ready": false, "missing": [libraries], "next": null}));
+    assert_eq!((seen.ready, scene.brought(ModelRoute::Cpu)?), (Ok(false), Vec::new()));
     Ok(())
 }
 
@@ -180,8 +207,13 @@ impl Write for Broken {
     }
 }
 
-fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write, told: &mut dyn Write) -> Result<bool, Fault> {
-    let console = Console { input, said, told, attended: true, invoked: "sift" };
+fn heard(
+    scene: &Scene,
+    input: &mut dyn BufRead,
+    said: &mut (dyn Write + Send),
+    told: &mut dyn Write,
+) -> Result<bool, Fault> {
+    let console = Console { input, said, told, attended: true, screen: Screen::Lines, invoked: "sift" };
     scene.led(console, &SetupArguments::default(), &mut |call: &Call| scene.asked(call))
 }
 

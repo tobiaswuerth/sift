@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, stored_source};
+use sift_fetch::libraries::RouteLibraries;
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
 use sift_model::libraries::Libraries;
@@ -13,7 +14,7 @@ use sift_sync::folder::Folder;
 
 use crate::arguments::Hardware;
 use crate::models::{choice, fitting, held, section};
-use crate::named::{Packages, Parcel, Whereabouts, place};
+use crate::named::{Deliveries, Offering, Packages, Parcel, Whereabouts, hauled, place};
 use crate::setup::directions::{Course, Directions, GpuProbe, Supplies};
 use crate::setup::dwelling::free;
 
@@ -133,6 +134,12 @@ impl Agenda<'_> {
     pub(crate) fn awaited(&self) -> Vec<String> {
         let libraries = self.supplies().map(Supplies::named);
         libraries.chain(self.packages().map(|entry| entry.name.to_owned())).collect()
+    }
+
+    pub(crate) fn hauled(&self, home: &Home, offering: &mut Offering<'_>) -> Deliveries {
+        let libraries = self.supplies().map(|supplies| RouteLibraries::new(supplies.route(), &supplies.needed));
+        let libraries: Vec<RouteLibraries<'_>> = libraries.collect();
+        hauled(home, &libraries, &self.packages().collect::<Vec<_>>(), offering)
     }
 
     pub(crate) fn demand(&self) -> Demand {

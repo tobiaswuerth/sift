@@ -23,6 +23,7 @@ mod reads;
 mod graphics;
 mod renewed;
 mod routes;
+mod watching;
 mod hanging;
 mod secured;
 mod serving;

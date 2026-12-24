@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Transport, Unreached};
 use sift_store::failure::Failure;
@@ -14,7 +13,7 @@ use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
-use crate::support::{Stocked, Tried, broken_after, opens_at, replied, stocked};
+use crate::support::{Stocked, Tried, broken_after, fetched, opens_at, replied, stocked};
 
 const CASES: u64 = 200;
 

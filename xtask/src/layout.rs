@@ -28,17 +28,38 @@ pub const TOP: &[&str] = &[
 ];
 pub const STRAY: &str = "is no entry of the repository's top folder: remove it, or the reviewer adds it to the list \
                          in xtask/src/layout.rs";
+pub const UNHOUSED: &str = "is no entry of a crate's folder, which holds Cargo.toml, src and tests alone: remove it, \
+                            or move it into one of them";
 pub const UNLINKED: &str = "is linked from no document: link it from docs/README.md or from a document linked \
                             there, or remove it";
+const CRATE: &[&str] = &["Cargo.toml", "src", "tests"];
+const HOUSES: &[House] = &[House { within: "crates/", depth: 3 }, House { within: "xtask/", depth: 2 }];
 const ENTRANCES: &[&str] = &["docs/README.md", "README.md", "AGENTS.md"];
 const DOCS_FOLDER: &str = "docs/";
 const LINK: &str = "](";
 const ELSEWHERE: &[&str] = &["http://", "https://", "mailto:"];
 
+struct House {
+    within: &'static str,
+    depth: usize,
+}
+
 #[must_use]
 pub fn strays(paths: &[String], listed: &[&str]) -> Vec<String> {
     let tops: BTreeSet<&str> = paths.iter().map(|path| path.split('/').next().unwrap_or(path)).collect();
     tops.into_iter().filter(|top| !listed.contains(top)).map(|top| format!("{top} {STRAY}")).collect()
+}
+
+#[must_use]
+pub fn unhoused(paths: &[String]) -> Vec<String> {
+    let misplaced = |path: &String| {
+        let house = HOUSES.iter().find(|house| path.starts_with(house.within))?;
+        let parts: Vec<&str> = path.split('/').take(house.depth).collect();
+        let housed = parts.len() == house.depth && parts.last().is_some_and(|last| CRATE.contains(last));
+        (!housed).then(|| parts.join("/"))
+    };
+    let entries: BTreeSet<String> = paths.iter().filter_map(misplaced).collect();
+    entries.into_iter().map(|entry| format!("{entry} {UNHOUSED}")).collect()
 }
 
 fn resolved(from: &str, target: &str) -> Option<String> {
@@ -91,6 +112,7 @@ fn judged(root: &Path, listed: io::Result<Vec<String>>) -> Vec<String> {
         Err(error) => return vec![format!("git cannot list the files of the repository: {error}")],
     };
     let mut found = strays(&paths, TOP);
+    found.extend(unhoused(&paths));
     found.extend(unlinked(&paths, &read(root, &paths)));
     found
 }

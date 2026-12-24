@@ -13,7 +13,7 @@ use crate::wheels::{self, libraries_alone};
 #[test]
 fn a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew_on_request() -> Tested {
     let scene = Scene::begin()?;
-    assert_eq!((scene.run(&defaults(), None).ready, scene.counter.dials.get()), (Ok(true), 2));
+    assert_eq!((scene.run(&defaults(), None).ready, scene.counter.dials.get()), (Ok(true), 1));
     let pin = scene.counter.depot.entry().files.iter().find(|pin| pin.name.contains("onnx")).ok_or("a graph")?;
     let altered = scene.counter.resting_place().join(pin.name);
     let whole = fs::read(&altered)?;
@@ -21,9 +21,9 @@ fn a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew
     *bytes.last_mut().ok_or("an empty file")? ^= 1;
     fs::write(&altered, &bytes)?;
     let trusting = scene.run(&SetupArguments::default(), None);
-    assert_eq!((trusting.ready, scene.counter.dials.get()), (Ok(true), 2));
+    assert_eq!((trusting.ready, scene.counter.dials.get()), (Ok(true), 1));
     let told = scene.run(&verifying(SetupArguments::default()), None);
-    assert_eq!((told.ready, scene.counter.dials.get()), (Ok(true), 3));
+    assert_eq!((told.ready, scene.counter.dials.get()), (Ok(true), 2));
     let wanted = [
         json!(["home", "kept"]),
         json!(["libraries", "kept"]),
