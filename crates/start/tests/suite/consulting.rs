@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline, Moment};
-use sift_start::{Consulted, Consulting, StartFault, consult};
+use sift_start::{Consulted, Consulting, StartFault, await_end, consult};
 use sift_store::clock::SystemClock;
 
 use crate::Tested;
@@ -25,7 +25,6 @@ const NOWHERE: &str = "no-address";
 const FAILED: i32 = 101;
 const MUCH: usize = 64 << 10;
 const AMPLE: Duration = Duration::from_secs(5);
-const SHORT: Duration = Duration::from_millis(200);
 
 fn consulted(flag: &str, patience: Duration, most: usize) -> Result<Consulted, StartFault> {
     let clock = SystemClock::default();
@@ -109,9 +108,41 @@ fn a_program_that_hangs_is_ended_at_the_deadline() -> Tested {
 #[test]
 fn a_program_that_ends_and_leaves_another_holding_its_output_is_waited_for_no_longer_than_the_deadline() -> Tested {
     let holding = TcpListener::bind("127.0.0.1:0")?;
-    let left = format!("{LEAVES}{}", holding.local_addr()?);
-    assert_eq!(consulted(&left, SHORT, MUCH), Err(StartFault::Late));
+    let left = child_arguments(SPEAKER, &format!("{LEAVES}{}", holding.local_addr()?));
+    let clock = Attended { listener: holding, met: Mutex::default(), nanos: AtomicU64::default() };
+    let consulting = Consulting { clock: &clock, deadline: Deadline::within(&clock, AMPLE), most: MUCH };
+    assert_eq!(consult(&env::current_exe()?, &left, &consulting), Err(StartFault::Late));
     Ok(())
+}
+
+#[derive(Default)]
+struct Rested {
+    nanos: AtomicU64,
+    rests: AtomicU64,
+}
+
+impl Clock for Rested {
+    fn now(&self) -> Moment {
+        Moment::at(self.nanos.load(Ordering::SeqCst))
+    }
+
+    fn rest(&self, span: Duration) {
+        self.rests.fetch_add(1, Ordering::SeqCst);
+        self.nanos.fetch_add(Moment::default().after(span).nanos(), Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn the_end_of_a_program_is_waited_for_until_it_comes_and_for_five_seconds_at_most() {
+    let waited = |ends_at: u64| {
+        let (clock, mut looks) = (Rested::default(), 0_u64);
+        await_end(&clock, &mut || {
+            looks = looks.saturating_add(1);
+            looks < ends_at
+        });
+        (looks, clock.rests.load(Ordering::SeqCst))
+    };
+    assert_eq!([waited(1), waited(4), waited(u64::MAX)], [(1, 0), (4, 3), (501, 500)]);
 }
 
 #[test]

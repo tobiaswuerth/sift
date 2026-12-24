@@ -205,6 +205,62 @@ fn a_side_that_says_nothing_in_time_is_told_as_late_on_both_ends() -> Tested {
 }
 
 #[test]
+fn a_socket_that_would_block_is_late_whatever_the_system_calls_it() -> Tested {
+    let known = known(6)?;
+    let listener = silent()?;
+    let _calling = TcpStream::connect(listener.local_addr()?)?;
+    let (blocked, _peer) = listener.accept()?;
+    blocked.set_nonblocking(true)?;
+    let refusal = refused(TlsLink::received(blocked, &known.presented, hurry(A_WHILE)));
+    assert_eq!(refusal, Some(Mistrust::Lapsed(Lapse::Late)));
+    Ok(())
+}
+
+#[test]
+fn a_greeting_that_cannot_even_be_said_is_late() -> Tested {
+    let known = known(6)?;
+    let listener = silent()?;
+    let address = listener.local_addr()?.to_string();
+    let mut filled = TcpStream::connect(&address)?;
+    let (_deaf, _peer) = listener.accept()?;
+    filled.set_nonblocking(true)?;
+    while filled.write(&[0; MOST_ARRIVED]).is_ok() {}
+    filled.set_nonblocking(false)?;
+    let late = refused(TlsLink::joined(filled, &known.trusted, &address, hurry(Duration::from_millis(50))));
+    assert_eq!(late, Some(Mistrust::Lapsed(Lapse::Late)));
+    Ok(())
+}
+
+#[test]
+fn what_no_greeting_of_tls_begins_with_is_refused_and_a_damaged_record_ends_the_reading() -> Tested {
+    let known = known(6)?;
+    let listener = silent()?;
+    let address = listener.local_addr()?.to_string();
+    let (mut random, mut linked) = (Seeded::new(37), Vec::new());
+    for _ in 0..40 {
+        let mut hostile = TcpStream::connect(&address)?;
+        let kept = usize::try_from(random.below(300))?;
+        let noise = random.bytes(kept);
+        let opening = if random.below(2) == 0 { &[0x16, 0x03, 0x01, 0x00, 0x40][..] } else { &[] };
+        hostile.write_all(&[opening, &noise].concat())?;
+        hostile.shutdown(Shutdown::Write)?;
+        let link = TlsLink::received(listener.accept()?.0, &known.presented, hurry(A_WHILE));
+        linked.extend(link.ok().map(|_link| noise));
+    }
+    assert_eq!(linked, Vec::<Vec<u8>>::new());
+    let calling = TcpStream::connect(&address)?;
+    let mut raw = calling.try_clone()?;
+    let receiving = received(listener, known.presented);
+    let _near = TlsLink::joined(calling, &known.trusted, &address, hurry(A_WHILE))?;
+    let mut far = receiving.join().map_err(|_broke| "the far side broke off")???;
+    far.settle(Some(A_WHILE), Some(A_WHILE))?;
+    raw.write_all(&[[0x17, 0x03, 0x03, 0x00, 0x20].as_slice(), &[7; 32]].concat())?;
+    let broken = far.read(&mut [0_u8; 8]).err().map(|error| error.to_string());
+    assert_eq!(broken.as_deref(), Some("cannot decrypt peer's message"));
+    Ok(())
+}
+
+#[test]
 fn a_greeting_whose_time_is_over_before_it_begins_says_nothing_to_the_other_side() -> Tested {
     let known = known(6)?;
     let listener = silent()?;

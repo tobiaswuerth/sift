@@ -3,10 +3,11 @@ Set the model that ranks what a search found, or none
 Usage: sift ranker [OPTIONS] [PACKAGE]
 
 Arguments:
-  [PACKAGE]  The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files (none: leave ranking out)
+  [PACKAGE]  The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files
 
 Options:
       --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
       --worker <WORKER>     Run it on another machine's sift-model, over TLS, as token@host:port
       --certificate <FILE>  The certificate that vouches for that worker, in place of this machine's store: its authority's, or its own
+      --none                Leave ranking out
   -h, --help                Print help

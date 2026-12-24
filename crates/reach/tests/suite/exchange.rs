@@ -205,6 +205,25 @@ fn a_body_that_breaks_off_is_of_a_peer_that_is_gone_and_a_malformed_one_of_a_str
 }
 
 #[test]
+fn a_reading_that_breaks_off_is_an_error_and_never_an_end() -> Tested {
+    for (reply, said) in [
+        (
+            b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort".as_slice(),
+            "end of file before message length reached",
+        ),
+        (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nno count\r\n", "Invalid chunk"),
+    ] {
+        let server = answering(move || reply.to_vec())?;
+        let asking = Outgoing { address: &server.address, ..PLAIN };
+        let answered = responded(&Dialer::default(), &asking, PATIENCE, &|_peer| Ok(None));
+        let mut answered = answered.map_err(|unanswered| format!("{unanswered:?}"))?;
+        let broken = answered.read_to_end(&mut Vec::new()).map_err(|error| error.to_string());
+        assert!(broken.as_ref().is_err_and(|told| told.contains(said)), "{broken:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn an_answer_is_waited_for_from_the_moment_the_call_is_sent() -> Tested {
     let clock = Arc::new(Still::default());
     let server = Acceptor::start(move |mut stream: TcpStream| {
@@ -227,14 +246,15 @@ fn an_answer_is_waited_for_from_the_moment_the_call_is_sent() -> Tested {
 #[test]
 fn the_whole_answer_has_the_time_that_is_left_and_a_reading_goes_on_while_the_pieces_come() -> Tested {
     let clock = Arc::new(Still::default());
-    let gates: [Arc<Latch>; 2] = Default::default();
-    let (held, calls) = (gates.clone(), AtomicUsize::default());
+    let told = Arc::new(Latch::default());
+    let (held, calls) = (Arc::clone(&told), AtomicUsize::default());
     let server = Acceptor::start(move |mut stream: TcpStream| {
-        let gate = held.get(calls.fetch_add(1, Ordering::SeqCst));
         stream.read(&mut [0_u8; 4096]).unwrap_or_default();
         stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n").unwrap_or_default();
-        if gate.is_some_and(|gate| gate.closed_after(HELD)) {
-            return;
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            held.closed_after(HELD);
+        } else {
+            Latch::default().closed_after(PAUSE);
         }
         stream.write_all(b"amber").unwrap_or_default();
     })?;
@@ -245,14 +265,11 @@ fn the_whole_answer_has_the_time_that_is_left_and_a_reading_goes_on_while_the_pi
         clock.advance(PATIENT);
         answered.map_err(|unanswered| format!("{unanswered:?}"))
     };
-    let [first, second] = &gates;
     let late = overdue()?.whole(MOST).map_err(|unanswered| format!("{unanswered:?}"));
-    first.release();
+    told.release();
     assert_eq!(late, Err("Late".to_owned()));
-    let mut reading = overdue()?;
-    second.release();
     let mut read = String::new();
-    reading.read_to_string(&mut read)?;
+    overdue()?.read_to_string(&mut read)?;
     assert_eq!(read, "amber");
     Ok(())
 }
@@ -286,13 +303,13 @@ fn a_peer_that_falls_silent_is_given_up_after_the_patience_of_that_step() -> Tes
     };
     let whole = hasty(short).and_then(|answered| answered.whole(MOST)).err();
     let read = hasty(Duration::from_secs(1))
-        .map(|mut answered| answered.read_to_end(&mut Vec::new()).map_err(|error| error.to_string()));
+        .map(|mut answered| answered.read_to_end(&mut Vec::new()).map_err(|error| (error.kind(), error.to_string())));
     latch.release();
     assert!(matches!(greeting, Some(Unanswered::Hushed)), "{greeting:?}");
     assert!(matches!(ungreeted, Some(Unanswered::Hushed)), "{ungreeted:?}");
     assert!(matches!(answering, Some(Unanswered::Late)), "{answering:?}");
     assert!(matches!(whole, Some(Unanswered::Late)), "{whole:?}");
-    assert!(matches!(&read, Ok(Err(said)) if said == "it did not answer in time"), "{:?}", read.err());
+    assert_eq!(read.ok(), Some(Err((io::ErrorKind::TimedOut, "it did not answer in time".to_owned()))));
     Ok(())
 }
 

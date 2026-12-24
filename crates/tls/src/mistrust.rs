@@ -8,7 +8,7 @@ pub const OTHER_KEY: &str = "holds a key that does not belong to the certificate
 pub const UNDATED: &str =
     "holds a certificate that does not say from when until when it is valid: give the door a new one";
 pub const UNREAD_CERTIFICATE: &str =
-    "holds a certificate that cannot be read: copy the file anew from where it was issued";
+    "holds a certificate that cannot be read: copy the file anew, or have it issued anew with the server's names in it";
 pub const MISORDERED: &str = "holds the certificate of the key behind another one: the server's own certificate comes \
                               first, and the key is that one's";
 pub const LOCKED_KEY: &str = "holds a key that is locked with a passphrase: give the key without one";

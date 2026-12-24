@@ -61,6 +61,20 @@ fn a_gpu_that_is_asked_for_and_runs_no_model_is_refused_with_the_reason_and_noth
 }
 
 #[test]
+fn a_route_that_was_set_and_is_not_offered_here_gives_way_to_one_that_is_and_setup_says_so() -> Tested {
+    let scene = with(SMALL)?;
+    scene.counter.home.write(&Config { route: Some(ModelRoute::TensorRt), ..Config::default() })?;
+    let seen = scene.run(&defaults(), None);
+    let why = "tensorrt was set, and sift does not offer it for this machine: rtx runs instead";
+    let told = json!({"step": "route", "route": "rtx", "state": "set", "why": why});
+    assert_eq!((seen.ready, at_step(&seen.told, "route")?), (Ok(true), told));
+    assert_eq!(scene.counter.home.read()?.route, Some(ModelRoute::Rtx));
+    let again = at_step(&scene.run(&defaults(), None).told, "route")?;
+    assert_eq!(again, json!({"step": "route", "route": "rtx", "state": "kept"}));
+    Ok(())
+}
+
+#[test]
 fn a_check_names_the_libraries_and_the_route_and_brings_nothing() -> Tested {
     let scene = with(LARGE)?;
     let seen = scene.run(&checking(on(Hardware::Gpu)), None);

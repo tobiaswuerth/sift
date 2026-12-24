@@ -169,6 +169,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         reading(View::Outline),
         sync_call(),
         syncing(Wait::Meaning),
+        syncing(Wait::Pages),
         syncing(Wait::Nothing),
         Call::Collections,
         Call::Load(Duration::from_secs(5)),
@@ -185,10 +186,40 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
             r#"{"pointers":["docs/a.md"],"size":100,"outline":true,"find":null,"fields":[]}"#,
             r#"{"collections":[],"wait":"words","patience_s":5}"#,
             r#"{"collections":[],"wait":"meaning","patience_s":5}"#,
+            r#"{"collections":[],"wait":"pages","patience_s":5}"#,
             r#"{"collections":[],"wait":"nothing","patience_s":5}"#,
             "{}",
             r#"{"patience_s":5}"#,
             r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[],"deadline_ms":1500}"#,
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_call_is_written_with_everything_it_asks_for() -> Tested {
+    let server = Fixed::start(vec![
+        route("/v1/read", 200, r#"{"documents": []}"#),
+        route("/v1/sync", 200, r#"{"synced": []}"#),
+        route("/v1/search", 200, r#"{"hits": []}"#),
+    ])?;
+    let (year, docs) = (|| vec!["year".to_owned()], || vec!["docs".to_owned()]);
+    let filter = Some("year >= 2024".to_owned());
+    let calls = [
+        Call::Search(Searched { filter, compact: true, fields: year(), timed: true, ..searched() }),
+        Call::Read(Reading { pointers: vec!["docs/a.md".to_owned()], size: 100, shape: View::Lines, fields: year() }),
+        Call::Sync(Syncing { collections: docs(), wait: Wait::Words, patience: PATIENCE }),
+    ];
+    for call in calls {
+        far().call(&remote(&server.address, "tok"), &call, PATIENCE)?;
+    }
+    let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
+    assert_eq!(
+        bodies,
+        [
+            r#"{"query":["wireguard"],"where":"year >= 2024","collections":["docs"],"size":4000,"compact":true,"fields":["year"],"deadline_ms":null,"timed":true}"#,
+            r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":null,"fields":["year"]}"#,
+            r#"{"collections":["docs"],"wait":"words","patience_s":5}"#,
         ]
     );
     Ok(())

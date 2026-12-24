@@ -23,7 +23,7 @@ use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
 use crate::graphics::{probed, probers};
 use crate::home::{PLAIN, abode, home_folder, home_ready, housed, invoked};
 use crate::named::Offering;
-use crate::outcome::{Outcome, finish};
+use crate::outcome::{Outcome, Telling, finish};
 use crate::settle::{DEADLINE, change, serve, settings, tokens};
 use crate::setup::{Abode, Console, Dwelling, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
@@ -94,8 +94,9 @@ fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outc
 
 fn ask(home: Home, question: Question) -> Result<Outcome, Box<dyn Error>> {
     let reply = Caller::new(home, starter()?).call(&Call::from(question))?;
-    let quoting = matches!(reply, Reply::Answer(_) | Reply::Documents(_));
-    Ok(Outcome { text: shown(&reply), whole: !reply.faulted(), quoting })
+    let quoted = matches!(reply, Reply::Answer(_) | Reply::Documents(_));
+    let telling = if quoted { Telling::Quoted } else { Telling::Sifts };
+    Ok(Outcome { text: shown(&reply), whole: !reply.faulted(), telling })
 }
 
 fn provide(home: Home, invoked: &str, service: &Service) -> Result<Outcome, Box<dyn Error>> {

@@ -31,7 +31,8 @@ fn allow(place: &Path) -> std::io::Result<()> {
 }
 
 #[test]
-fn the_first_program_that_lists_a_gpu_is_believed_and_the_last_one_that_lists_none_is_named() -> Tested {
+fn the_first_program_that_lists_a_gpu_is_believed_and_else_the_first_that_is_there_is_named_with_what_it_said() -> Tested
+{
     let folder = tempfile::tempdir()?;
     let line = "Harbour RTX, 591.44, 24000, 8.9";
     let good = standing_in(folder.path(), "good", line, 0)?;
@@ -46,10 +47,11 @@ fn the_first_program_that_lists_a_gpu_is_believed_and_the_last_one_that_lists_no
     let mut wanted = gpu(0, "sm89");
     wanted.memory = 24_000 << 20;
     assert_eq!(asked(&[&gone, &good, &mute]), Ok(wanted));
-    for silent in [&failing, &mute] {
-        assert_eq!(asked(&[silent]), Err(format!("no NVIDIA GPU answers here: {} lists none", silent.display())));
-    }
-    let missing = asked(&[&mute, &gone]).err().unwrap_or_default();
+    let silent = Err(format!("no NVIDIA GPU answers here: {} lists none", mute.display()));
+    assert_eq!([asked(&[&mute]), asked(&[&mute, &failing]), asked(&[&gone, &mute])], [0; 3].map(|_| silent.clone()));
+    let failed = format!("no NVIDIA GPU answers here: {} ended with a failure: {line}", failing.display());
+    assert_eq!(asked(&[&failing, &gone]), Err(failed));
+    let missing = asked(&[&gone]).err().unwrap_or_default();
     assert!(missing.starts_with(&format!("no NVIDIA GPU answers here: {}: ", gone.display())), "{missing}");
     let nobody = "no NVIDIA GPU answers here: this system has no program to ask for one".to_owned();
     assert_eq!(asked(&[]), Err(nobody));

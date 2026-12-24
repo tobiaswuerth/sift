@@ -94,7 +94,7 @@ fn a_ranking_model_is_set_with_ranker_and_cleared_again() -> Tested {
     let folder = ranking(&kit)?;
     let set = json(&sift(&kit.home, &["ranker", &folder])?)?;
     assert_eq!(at(&set, "/ranker"), json!(folder));
-    let cleared = json(&sift(&kit.home, &["ranker"])?)?;
+    let cleared = json(&sift(&kit.home, &["ranker", "--none"])?)?;
     assert_eq!(at(&cleared, "/ranker"), json!(null));
     Ok(())
 }
@@ -126,10 +126,14 @@ fn a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears
     let folder = ranking(&kit)?;
     let set = json(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@127.0.0.1:7778"])?)?;
     assert_eq!((at(&set, "/ranker"), at(&set, "/worker")), (json!(folder), json!("127.0.0.1:7778")));
-    let cleared = json(&sift(&kit.home, &["ranker", "--worker", "secret@127.0.0.1:7778"])?)?;
+    let cleared = json(&sift(&kit.home, &["ranker", "--none"])?)?;
     assert_eq!((at(&cleared, "/ranker"), at(&cleared, "/worker")), (json!(null), json!(null)));
     let (code, said) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "nowhere"])?);
     assert_eq!(code, Some(1));
     assert_eq!(said, "sift: `redacted` names no worker: write it as token@host:port");
+    let (_, unplaced) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@nowhere"])?);
+    assert_eq!(unplaced, "sift: `nowhere` is no address: write HOST:PORT, as 127.0.0.1:7461");
+    let (_, portless) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@localhost:0"])?);
+    assert!(portless.starts_with("sift: `localhost:0` names the port 0, at which nobody answers: "), "{portless}");
     Ok(())
 }

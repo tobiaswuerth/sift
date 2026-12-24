@@ -79,8 +79,8 @@ fn settled(scene: &Scene<'_>, files: &Foldered) -> Vec<String> {
         faults.push(format!("the runs after it ended with {last:?}"));
     }
     let staged = files.memory.faults.paths().iter().filter(|path| path.starts_with(&stage)).count();
-    if last.is_ok() && staged > 0 {
-        faults.push(format!("{staged} files stay in staging after the package was placed"));
+    if wanted && staged > 0 {
+        faults.push(format!("{staged} files stay in staging after the package was placed or refused"));
     }
     faults
 }

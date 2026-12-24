@@ -113,8 +113,7 @@ impl<'a> LoadTally<'a> {
     pub(crate) fn arrive(&self, bytes: u64) {
         let mut counted = locked(&self.counted);
         counted.held = counted.held.saturating_add(bytes);
-        let pace = counted.pace.get_or_insert_with(|| Rate::begin(self.clock));
-        if let Some(rate) = pace.rate(self.clock, bytes) {
+        if let Some(rate) = counted.pace.as_mut().and_then(|pace| pace.rate(self.clock, bytes)) {
             self.pass(counted.held, rate, Headway::Arriving);
         }
     }

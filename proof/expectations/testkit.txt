@@ -107,6 +107,7 @@ e4dacd984f5c444b6910afcaf02bb0f2 src/gated.rs::Gated::holding
 a516e400050723d2e8232848387c4f9e src/gated.rs::Gated::open
 ec73630daedac8ce5f881c6b170a08d6 src/gated.rs::Gated::read
 d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
+6e326fd705485909763d1ec36c3dd6bc src/homes.rs::beside_data
 1eccf91622c6aa3549aee9eada962e5f src/homes.rs::data
 c508ca10c6bab90a561a6ff49ce2bdd9 src/homes.rs::data#2
 b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
@@ -347,6 +348,15 @@ cfb0e0e833fe4e2b902db75e147a12ae src/wire.rs::answer_with_mark
 a10ea67324ef9c108db89360bb9e4b36 src/wire.rs::heard
 cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 291cc82e6ea153ebfcdf4c0b52ec0b09 src/wire.rs::request
+43292e797391de0391477e6dd4ec6e14 src/withheld.rs::Withheld::create
+7f7ac335ca769499266f7d33951b09ba src/withheld.rs::Withheld::erase
+41666eefea77bb02eaaaa5e2e78075e5 src/withheld.rs::Withheld::length
+1ea4ccb0716ba8146a129a7e95a73df0 src/withheld.rs::Withheld::link
+2c8cc8d285828a6cabd8e2a52c1083ec src/withheld.rs::Withheld::list
+263f6632ee254c161cab85b68da72a5d src/withheld.rs::Withheld::read
+79733d529f67e86138345b7afa5812fa src/withheld.rs::Withheld::remove
+ab6270d530de2721df60e23fd89def36 src/withheld.rs::Withheld::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 src/withheld.rs::Withheld::settle
 677446d456357db2ed345e1b4d1682c7 src/worker.rs::Responder::encoded
 754c2a1bd6e5accc445a63697bd35d39 src/worker.rs::Responder::ranked
 811b3fce85492d5280db8c234d43fd42 src/worker.rs::Responder::reply
@@ -393,7 +403,7 @@ c528295eae9da52eef5801a68cc37113 tests/suite/fakes.rs::a_tree_lists_and_reads_wh
 5330cbb35a68c3d19384d65a32451d9f tests/suite/fakes.rs::behaves
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
 be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
-d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk
+c429d20131d3e681d4e599f05fe5d1f5 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk
 21e82d087fe49541ef0d3c7fdc2d35dd tests/suite/fakes.rs::the_files_in_memory_tell_the_largest_single_write_since_they_started
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails

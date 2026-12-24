@@ -38,7 +38,7 @@ impl Waited<'_> {
             }
             Unanswered::Hushed => {
                 let within = spanned(self.greeting.min(self.most));
-                Posted::Unreachable(format!("{address} did not finish the TLS greeting within {within}"))
+                Posted::Unreachable(format!("{address} did not finish the TLS greeting within {within}: try again"))
             }
             Unanswered::Gone(said) => Posted::Gone(format!("{address} broke off the call: {said}")),
             Unanswered::Foreign(said) => Posted::Foreign(format!("{address} broke off the call: {said}")),

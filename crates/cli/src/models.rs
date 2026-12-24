@@ -13,6 +13,7 @@ use sift_model::offered::Provided;
 use sift_model::package::{Package, Trust};
 use sift_serve::wire::printed::Notice;
 
+use crate::addresses::check_far;
 use crate::arguments::Elsewhere;
 use crate::named::{Packages, Parcel, Whereabouts};
 
@@ -58,6 +59,7 @@ fn found(packages: &Packages<'_>, written: &Path, kind: Purpose) -> Result<Fitti
 fn remote(home: &Home, elsewhere: Elsewhere) -> Result<Option<RemoteRun>, Fault> {
     let Elsewhere { worker: Some(written), certificate } = elsewhere else { return Ok(None) };
     let worker = WorkerAt::parse(&written)?;
+    check_far(&worker.address)?;
     let certificate = certificate.map(absolute).transpose().map_err(Fault::refused)?;
     if let Some(file) = &certificate {
         vouching(home, &PemFile { role: "`--certificate`", file })?;
@@ -104,13 +106,25 @@ pub(crate) const fn held(config: &Config, kind: Purpose) -> Option<&PathBuf> {
     choice(config, kind).package()
 }
 
-pub(crate) fn exchange(home: &Home, kind: Purpose, fitting: Option<Fitting>) -> Result<(), Fault> {
+fn run_elsewhere(config: &Config, kind: Purpose) -> Option<RemoteRun> {
+    let (worker, certificate) = match kind {
+        Purpose::Embedding => (&config.worker, &config.worker_certificate),
+        Purpose::Ranking => (&config.ranker_worker, &config.ranker_certificate),
+    };
+    worker.clone().map(|worker| RemoteRun { worker, certificate: certificate.clone() })
+}
+
+pub(crate) fn exchange(home: &Home, was: &Config, kind: Purpose, fitting: Fitting) -> Result<bool, Fault> {
     changes::change(home, |config| {
+        if choice(config, kind) != choice(was, kind) {
+            return Ok(false);
+        }
+        let remote = run_elsewhere(config, kind);
         match kind {
-            Purpose::Embedding => modelled(config, fitting, None),
-            Purpose::Ranking => ranked(config, fitting, None),
+            Purpose::Embedding => modelled(config, Some(fitting), remote),
+            Purpose::Ranking => ranked(config, Some(fitting), remote),
         };
-        Ok(())
+        Ok(true)
     })
 }
 

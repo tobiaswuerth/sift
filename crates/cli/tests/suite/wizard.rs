@@ -69,10 +69,11 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     fs::create_dir(&foreign)?;
     fs::write(foreign.join("letter.txt"), "a letter")?;
     let places = [&file, &foreign, &chosen].map(|place| text(place)).join("\n");
-    let seen = asked(&scene, &format!("~/sift\n{places}\nfast\n3\n2\n"));
+    let seen = asked(&scene, &format!("~/sift\ny\n{places}\nfast\n3\n2\n"));
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     for reason in [
         "  `~` stands for your own folder in a shell alone: write the folder out\n",
+        "  `y` is no whole path: write the folder out from the top of its disk\n",
         "  `PLACE",
         "letter.txt` is a file, not a folder: give a folder for the home\n",
         "letters holds `letter.txt` but no sift.toml, so it is no sift 4 home: give an empty or new folder\n",
@@ -83,6 +84,17 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     }
     let settings = fs::read_to_string(chosen.join("sift.toml"))?;
     assert!(settings.contains("device = \"cpu\""), "{settings}");
+    Ok(())
+}
+
+#[test]
+fn a_folder_may_be_written_in_quotes_and_a_single_mark_is_part_of_its_name() -> Tested {
+    for (mark, name) in [("\"", "in quotes"), ("'", "in single ones"), ("", "the owners'")] {
+        let scene = Scene::begin()?;
+        let place = scene.place(name);
+        let seen = asked(&scene, &format!("{mark}{}{mark}\n", text(&place)));
+        assert_eq!((seen.ready, place.join("sift.toml").is_file()), (Ok(true), true), "{}", seen.said);
+    }
     Ok(())
 }
 

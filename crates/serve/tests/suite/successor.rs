@@ -1,3 +1,4 @@
+use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,11 +13,19 @@ use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
 use sift_serve::host::Host;
 use sift_testkit::clock::{Eventful, Still};
-use sift_testkit::wire::Canned;
+use sift_testkit::listen::Acceptor;
+use sift_testkit::wire::{Canned, Fixed, Route};
 
-use crate::rig::{Engines, Rig, Tested, caller};
+use crate::rig::{Engines, MARK, Rig, Tested, caller, door_text};
 
 const REACH: Duration = Duration::from_secs(20);
+
+pub(crate) fn still_held(home: &Home) -> String {
+    let folder = home.folder.display();
+    format!(
+        "{folder} is still held, by an engine that starts or ends or by another sift command: try again in a moment"
+    )
+}
 
 #[derive(Default)]
 struct Drowsy(Still);
@@ -102,7 +111,7 @@ fn an_engine_that_has_taken_its_door_back_and_still_holds_the_home_is_ending_and
     let withdrawn = Arc::new(Mutex::new(None));
     let (kept, told) = (rig.home.clone(), Arc::clone(&withdrawn));
     let home = waited_through(&rig.home, move || *locked(&told) = Some(kept.remove(DOOR)));
-    let said = format!("the engine of {} is ending and still holds it: try again in a moment", home.folder.display());
+    let said = still_held(&home);
     assert_eq!(caller(&home, &engines).call(&Call::Status), Err(Fault::Unreachable(said)));
     assert_eq!(*locked(&withdrawn), Some(Ok(())));
     assert_eq!(engines.started(), 0);
@@ -145,17 +154,47 @@ fn a_call_that_comes_while_an_engine_without_a_door_ends_is_answered_by_a_fresh_
 }
 
 #[test]
-fn a_home_held_without_a_door_is_given_up_on_by_a_call_after_the_reach_and_by_a_stop_at_once() -> Tested {
+fn a_home_held_without_a_door_is_given_up_on_after_the_reach_by_a_call_and_by_a_stop() -> Tested {
     let rig = Rig::seeded()?;
     let _ending = rig.engine()?;
     let engines = Engines::new();
     let calling = caller(&rig.home, &engines);
-    let begun = rig.home.clock.now();
-    assert_eq!(calling.reach(&Call::Stop), Ok(None));
-    assert_eq!(rig.home.clock.now(), begun);
-    let folder = rig.home.folder.display();
-    let said = format!("the engine of {folder} is ending and still holds it: try again in a moment");
-    assert_eq!(calling.call(&Call::Status), Err(Fault::Unreachable(said)));
-    assert_eq!((rig.home.clock.now().since(begun), engines.started()), (REACH, 0));
+    let said = still_held(&rig.home);
+    for call in [Call::Stop, Call::Status] {
+        let begun = rig.home.clock.now();
+        let told = if call == Call::Stop { calling.reach(&call) } else { calling.call(&call).map(Some) };
+        assert_eq!(told, Err(Fault::Unreachable(said.clone())));
+        assert_eq!((rig.home.clock.now().since(begun), engines.started()), (REACH, 0));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_stop_that_meets_a_starting_engine_ends_it_once_its_door_is_open() -> Tested {
+    let rig = Rig::seeded()?;
+    let engine = rig.engine()?;
+    let opened = Arc::new(Mutex::new(None));
+    let told = Arc::clone(&opened);
+    let home = waited_through(&rig.home, move || *locked(&told) = Some(Host::open(&engine)));
+    let engines = Engines::new();
+    assert_eq!(caller(&home, &engines).reach(&Call::Stop), Ok(Some(Reply::Stopping)));
+    assert_eq!(engines.started(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_another_caller_opened_meanwhile_is_asked_and_none_is_started_beside_it() -> Tested {
+    let rig = Rig::seeded()?;
+    let marked = Route { path: "/v1/mark", status: 200, body: format!("{{\"mark\":\"{MARK}\"}}") };
+    let listed = Route { path: "/v1/collections", status: 200, body: "{\"collections\":[]}".to_owned() };
+    let theirs = Fixed::start(vec![marked, listed])?;
+    let (home, text) = (rig.home.clone(), door_text(&theirs.address, "t"));
+    let put = Arc::new(Mutex::new(Vec::new()));
+    let told = Arc::clone(&put);
+    let gone = Acceptor::start(move |_stream: TcpStream| locked(&told).push(home.put(DOOR, text.as_bytes())))?;
+    rig.home.put(DOOR, door_text(&gone.address, "t").as_bytes())?;
+    let engines = Engines::new();
+    assert_eq!(caller(&rig.home, &engines).call(&Call::Collections), Ok(Reply::Collections(Vec::new())));
+    assert_eq!((locked(&put).as_slice(), engines.started()), ([Ok(())].as_slice(), 0));
     Ok(())
 }

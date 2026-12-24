@@ -27,6 +27,11 @@ pub struct Console<'a> {
     pub watched_every: Duration,
 }
 
+fn unquoted(answer: &str) -> &str {
+    let within = |mark: &char| answer.strip_prefix(*mark)?.strip_suffix(*mark);
+    ['"', '\''].iter().find_map(within).unwrap_or(answer)
+}
+
 pub(crate) fn unwritten(error: impl Display) -> Fault {
     Fault::Failed(format!("what setup has to say could not be written: {error}"))
 }
@@ -76,7 +81,7 @@ impl Console<'_> {
             return Err(unread(format!("it is longer than {MOST_TYPED} bytes")));
         }
         let answer = String::from_utf8(line).map_err(unread)?;
-        let answer = answer.trim().trim_matches('"');
+        let answer = unquoted(answer.trim());
         Ok(if answer.is_empty() { usual } else { answer }.to_owned())
     }
 }

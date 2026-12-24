@@ -1,4 +1,4 @@
-use std::io::{self, Cursor, Write};
+use std::io::{self, BufRead, Cursor, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -87,6 +87,27 @@ fn params_that_are_a_list_are_an_invalid_request_and_run_nothing() -> Tested {
 }
 
 #[test]
+fn params_with_an_empty_meta_are_taken_and_one_of_the_wrong_kind_is_named() -> Tested {
+    let named = |given: Value| message(1, "tools/call", &given);
+    let version = "io.modelcontextprotocol/protocolVersion";
+    let lines = [
+        message(1, "ping", &json!({ "_meta": null, "name": null })),
+        named(json!({ "name": 5 })),
+        named(json!({ "name": "search", "_meta": { version: ["2025-06-18"] } })),
+        named(json!({ "name": "search", "_meta": 5 })),
+        message(1, "initialize", &json!({ "protocolVersion": 5 })),
+        message(1, "ping", &json!(5)),
+    ];
+    let messages = session(&lines)?;
+    assert_eq!(messages.first().and_then(|one| one.get("result")), Some(&json!({})));
+    let said: Vec<String> = messages.iter().skip(1).map(|one| at(one, "/error/message")).collect();
+    let places = ["`name` must be a text", &format!("`{version}` must be a text"), "`_meta` must be an object"];
+    let expected = [places.as_slice(), &["`protocolVersion` must be a text", "`params` must be an object"]].concat();
+    assert_eq!(said, expected.iter().map(|place| format!("Invalid Request: {place}")).collect::<Vec<_>>());
+    Ok(())
+}
+
+#[test]
 fn a_session_whose_calls_get_no_answer_after_its_input_ended_says_how_many() -> Tested {
     let silent = Canned::marked(MARK, Vec::new(), HELD_OPEN)?;
     let rig = Rig::seeded()?;
@@ -125,5 +146,37 @@ fn an_answer_that_cannot_be_written_ends_the_session_with_that_error() -> Tested
             Err((io::ErrorKind::BrokenPipe, "the client is gone".to_owned()))
         );
     }
+    Ok(())
+}
+
+struct Lasting {
+    asked: Cursor<Vec<u8>>,
+}
+
+impl Read for Lasting {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.fill_buf()?.read(buf)
+    }
+}
+
+impl BufRead for Lasting {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.asked.fill_buf()?.is_empty() {
+            self.asked = Cursor::new(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n".to_vec());
+        }
+        self.asked.fill_buf()
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.asked.consume(amount);
+    }
+}
+
+#[test]
+fn a_client_that_takes_no_answers_ends_the_session_while_its_input_goes_on() -> Tested {
+    let held = held()?;
+    let mut input = Lasting { asked: Cursor::new(format!("{}\n", called(1, "collections", &json!({}))).into_bytes()) };
+    let ended = serve(&held.caller, &mut input, Box::new(Refusing), MCP_DRAIN);
+    assert_eq!(ended.map_err(|error| error.kind()), Err(io::ErrorKind::BrokenPipe));
     Ok(())
 }

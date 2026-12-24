@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use serde_json::{Value, json};
 use sift_testkit::homes;
@@ -66,8 +66,10 @@ fn a_folder_added_with_a_remote_collection_name_is_refused() -> Tested {
     let kit = sandbox()?;
     let added = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--as", "other"])?;
     let (code, said) = refused(&added);
-    assert_eq!(code, Some(1));
-    assert!(said.starts_with("sift: give a FOLDER, or --remote HOST:PORT with --token "), "{said}");
+    assert_eq!(code, Some(2));
+    assert!(said.contains("required arguments were not provided:\n  --remote <REMOTE>"), "{said}");
+    let bare = refused(&sift(&kit.home, &["add", "notes"])?);
+    assert_eq!(bare, (Some(1), "sift: give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned()));
     Ok(())
 }
 
@@ -253,7 +255,7 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
     fs::remove_file(kit.home.join("sift.toml"))?;
     let reopened = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&reopened, "/held/0/name"), json!("notes"));
-    json(&sift(&kit.home, &["add", "notes", &notes])?)?;
+    json(&sift(&kit.home, &["add", "notes", &format!("{notes}{MAIN_SEPARATOR}")])?)?;
     let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!((at(&synced, "/synced/0/unchanged"), at(&synced, "/synced/0/added")), (json!(2), json!(0)));
     let found = json(&sift(&kit.home, &["search", "amber"])?)?;
@@ -266,7 +268,7 @@ fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_wi
     let kit = sandbox()?;
     fs::create_dir_all(&kit.home)?;
     fs::write(kit.home.join("sift.toml"), "not a configuration")?;
-    let (code, said) = refused(&sift(&kit.home, &["ranker"])?);
+    let (code, said) = refused(&sift(&kit.home, &["ranker", "--none"])?);
     let file = kit.home.join("sift.toml");
     let expected =
         format!("sift: {}: is not a sift configuration: line 1: key with no value, expected `=`", file.display());
@@ -347,5 +349,20 @@ fn a_store_in_a_read_only_folder_is_told_plainly_by_status_and_sync() -> Tested 
     quiet(&kit.home)?;
     let after = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!(at(&after, "/synced/0/state"), json!("done"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_data_folder_that_is_empty_or_no_whole_path_is_passed_over_for_the_one_in_the_users_folder() -> Tested {
+    let kit = sandbox()?;
+    let user = kit.root.join("user");
+    for named in ["", "shared"] {
+        let mut asking = command(None, &["add", "notes", &text(&kit.notes)]);
+        let home = homes::beside_data(&mut asking, &user, named);
+        let asked = asking.output()?;
+        assert!(asked.status.success(), "{asked:?}");
+        fs::remove_file(home.join("sift.toml"))?;
+    }
     Ok(())
 }

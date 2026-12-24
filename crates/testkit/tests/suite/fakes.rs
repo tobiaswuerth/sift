@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
@@ -8,8 +9,10 @@ use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::source::Source;
+use sift_testkit::latch::Latch;
 use sift_testkit::memory::{Memory, Spaced, largest_write};
 use sift_testkit::tree::Tree;
+use sift_testkit::withheld::Withheld;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -66,6 +69,13 @@ fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
     let spaced = Spaced { inner: Arc::new(Memory::from(Arc::clone(&clock))) };
     behaves(&spaced, Path::new("root"), soon)?;
     erases(&spaced, Path::new("root"))?;
+    let (inner, waiting) = (Arc::new(Memory::from(Arc::clone(&clock))), AtomicUsize::default());
+    let withheld = Withheld { inner, name: "kept", waiting, given: Latch::default() };
+    withheld.given.release();
+    behaves(&withheld, Path::new("root"), soon)?;
+    erases(&withheld, Path::new("root"))?;
+    assert_eq!(withheld.length(Path::new("root/kept")), Err(Failure::Missing("root/kept".into())));
+    assert_eq!(withheld.waiting.load(Ordering::SeqCst), 1);
     let late = Deadline::within(clock.as_ref(), Duration::ZERO);
     assert_eq!(memory.read(Path::new("root/a/two"), 0, 1, late), Err(Failure::Late("root/a/two".into())));
     assert_eq!(

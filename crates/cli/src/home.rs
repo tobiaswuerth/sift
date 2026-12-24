@@ -11,6 +11,7 @@ use sift_store::files::Files;
 use sift_sync::folder::Folder;
 
 pub(crate) const PLAIN: &str = "sift";
+const UNWRITTEN: &str = "the name of the folder is no Unicode, and sift could not write it down: give another folder";
 const READ_BY_SHELLS: &[char] = if cfg!(windows) { &[] } else { &['"', '\\', '$', '`'] };
 
 pub enum Abode {
@@ -35,6 +36,10 @@ pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Fault> {
         Abode::Named(folder) => Ok(folder),
         Abode::Usual { usual, noted } => Ok(noted?.unwrap_or(usual)),
     }
+}
+
+pub(crate) fn check_unicode(folder: &Path) -> Result<(), Fault> {
+    folder.to_str().map(drop).ok_or_else(|| Fault::refused(UNWRITTEN))
 }
 
 pub(crate) fn housed(folder: &Path) -> Home {
@@ -75,7 +80,7 @@ fn data_folder() -> Option<PathBuf> {
 #[cfg(not(windows))]
 fn data_folder() -> Option<PathBuf> {
     let shared = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"));
-    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
+    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|folder| folder.is_absolute()).or(shared)
 }
 
 pub(crate) fn home_ready(folder: &Path) -> Result<(), Fault> {

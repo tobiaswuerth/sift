@@ -7,7 +7,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
 use sift_fetch::abreast::FILES_AT_ONCE;
-use sift_fetch::fetch::present;
+use sift_fetch::fetch::{STAGING, present};
 use sift_fetch::libraries::{RouteLibraries, sweep};
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, ShelvedLoad, shelved};
 use sift_fetch::progress::{Arrived, Headway, Onlooker};
@@ -104,16 +104,40 @@ impl Onlooker for Stopwatch<'_> {
     }
 }
 
+struct Shelves {
+    runtimes: PathBuf,
+    packages: PathBuf,
+}
+
+impl Shelves {
+    fn of(home: &Home) -> Self {
+        Self { runtimes: home.folder.join(RUNTIMES), packages: home.folder.join(PACKAGES) }
+    }
+
+    fn loads<'a>(&'a self, libraries: &'a [RouteLibraries<'a>], packages: &[&'a Provided]) -> Vec<ShelvedLoad<'a>> {
+        let supplied = libraries.iter().map(|load| -> ShelvedLoad<'a> { ShelvedLoad { shelf: &self.runtimes, load } });
+        let provided = packages.iter().map(|entry| ShelvedLoad { shelf: &self.packages, load: *entry });
+        supplied.chain(provided).collect()
+    }
+}
+
+pub(crate) fn room(home: &Home, libraries: &[RouteLibraries<'_>], packages: &[&Provided]) -> Result<u64, Unfetched> {
+    let mut room = 0_u64;
+    for ShelvedLoad { shelf, load } in Shelves::of(home).loads(libraries, packages) {
+        let stage = shelf.join(STAGING).join(load.folder());
+        room = room.saturating_add(load.room(home.files.as_ref(), &stage)?);
+    }
+    Ok(room)
+}
+
 pub fn hauled(
     home: &Home,
     libraries: &[RouteLibraries<'_>],
     packages: &[&Provided],
     offering: &mut Offering<'_>,
 ) -> Deliveries {
-    let (runtimes, shelf) = (home.folder.join(RUNTIMES), home.folder.join(PACKAGES));
-    let supplied = libraries.iter().map(|load| ShelvedLoad { shelf: &runtimes, load });
-    let provided = packages.iter().map(|entry| ShelvedLoad { shelf: &shelf, load: *entry });
-    let shelvings: Vec<ShelvedLoad<'_>> = supplied.chain(provided).collect();
+    let shelves = Shelves::of(home);
+    let shelvings = shelves.loads(libraries, packages);
     if shelvings.is_empty() {
         return Deliveries::new();
     }

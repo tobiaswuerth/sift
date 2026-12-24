@@ -50,6 +50,9 @@ pub fn serve(
     let output: Output = Arc::new(Mutex::new(output));
     let flight = Arc::new(Flight::default());
     while let Some(line) = next(input)? {
+        if let Some(error) = flight.broke() {
+            return Err(error);
+        }
         let taken = taken(line);
         if let Incoming::Called { id, call } = taken {
             take_call(caller, &output, &flight, id, call)?;

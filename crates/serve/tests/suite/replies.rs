@@ -21,7 +21,7 @@ fn field(name: &str, value: &str) -> FieldValue {
     FieldValue { name: name.to_owned(), value: value.to_owned() }
 }
 
-fn hit(at: &str, phrasings: &[u32]) -> Hit {
+pub(crate) fn hit(at: &str, phrasings: &[u32]) -> Hit {
     Hit {
         at: at.to_owned(),
         under: "VPN access > Windows".to_owned(),
@@ -128,7 +128,7 @@ fn unread() -> UnreadPages {
     UnreadPages { documents: 2, pages: 4, named, whole: true, fault: None }
 }
 
-fn status() -> Status {
+pub(crate) fn status() -> Status {
     let detail = Detail {
         described: described(Some(SyncPhase::Merging), None),
         manifest: 12,

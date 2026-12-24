@@ -7,6 +7,7 @@ mod mcp;
 mod meaning;
 mod moving;
 mod named;
+mod misasked;
 mod setup;
 mod scene;
 mod wheels;

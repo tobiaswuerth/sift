@@ -113,6 +113,7 @@ crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::homes mod
 crate::homes::HOME_VARIABLE const & str
+crate::homes::beside_data fn beside_data (command : & mut Command , folder : & Path , named : & str) -> PathBuf
 crate::homes::data fn data (command : & mut Command , folder : & Path) -> PathBuf
 crate::homes::environment fn environment < 'a > (command : & 'a mut Command , home : & Path) -> & 'a mut Command
 crate::homes::of_a_user fn of_a_user < 'a > (command : & 'a mut Command , folder : & Path) -> & 'a mut Command
@@ -367,6 +368,12 @@ crate::wire::Shared struct
 crate::wire::Shared::text fn text (& self) -> String
 crate::wire::exchange fn exchange (address : & str , bytes : & [u8]) -> io :: Result < Response >
 crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
+crate::withheld mod
+crate::withheld::Withheld struct
+crate::withheld::Withheld.given field Latch
+crate::withheld::Withheld.inner field Arc < Memory >
+crate::withheld::Withheld.name field & 'static str
+crate::withheld::Withheld.waiting field AtomicUsize
 crate::worker mod
 crate::worker::Serving struct
 crate::worker::Serving::asked fn asked (& self) -> Vec < u64 >

@@ -111,6 +111,8 @@ fn the_bounds_themselves_are_accepted() -> Tested {
         ("search", "{\"query\": [\"wireguard\"], \"collections\": \"alpha\", \"deadline_ms\": null, \"size\": null}"),
         ("search", "{\"query\": \"wireguard\", \"where\": \"  \", \"fields\": \"year\", \"compact\": true}"),
         ("search", "{\"query\": \"wireguard\", \"collections\": null, \"fields\": null}"),
+        ("search", "{\"query\": \"wireguard\", \"compact\": null, \"timed\": null, \"where\": null}"),
+        ("read", "{\"pointers\": \"alpha/vpn.md\", \"outline\": null, \"find\": null}"),
         ("read", "{\"pointers\": \"alpha/vpn.md\", \"size\": 1000000}"),
         ("sync", "{\"patience_s\": 86400, \"wait\": \"nothing\", \"collections\": []}"),
         ("sync", "{\"patience_s\": 0, \"wait\": \"meaning\"}"),

@@ -8,7 +8,7 @@ use sift_engine::access::{Grant, Rights};
 use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
-use sift_engine::door::vacated;
+use sift_engine::door::{vacated, withheld};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
@@ -27,15 +27,19 @@ use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
+use crate::addresses::{check_address, check_far};
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
+use crate::home::check_unicode;
 use crate::models::{Chosen, choose};
-use crate::outcome::Outcome;
+use crate::outcome::{Outcome, Telling};
 use crate::vacancy::Vacancy;
 use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const UPKEEP: Duration = Duration::from_secs(5);
 const ADDED_ANEW: &str = "no: the name was added again meanwhile, and its store is in use";
+const NONE_STORED: &str = "there was none: the collection was never synced here";
+const NO_TOKEN: &str = "`--token` is empty: give the token that the other sift printed when it was made";
 const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 
 fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
@@ -51,26 +55,31 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
     let text = match change {
         Change::Remove { name } => {
             let kept = format!(
-                "not yet: the running engine holds the home; run `{invoked} stop`, then delete the folder or add the \
-                 name again"
+                "not yet: the running engine holds the home; run `{invoked} stop`, then delete {}, or add the name again",
+                home.store(&name).display()
             );
             remove(home, &name, &kept)?
         }
         Change::Move { name, folder } => relocate(home, &name, folder, &format!("{invoked} sync {name}"))?,
-        Change::Model { folder, elsewhere, none } => {
-            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), elsewhere }, PROVIDED)?
+        Change::Model { folder, elsewhere, none: _ } => {
+            choose(home, Chosen { kind: Purpose::Embedding, package: folder, elsewhere }, PROVIDED)?
         }
-        Change::Ranker { folder, elsewhere } => {
+        Change::Ranker { folder, elsewhere, none: _ } => {
             choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
         Change::Add(adding) => {
             let next = format!("{invoked} sync {}", adding.name);
             add(home, adding, &next)?
         }
-        Change::Door { listen, certificate, key, off } => {
-            let doorway = Doorway { listen: listen.filter(|_| !off), certificate, key };
-            let next = format!("restart `{invoked} serve` to open it");
-            changes::change(home, |config| open(home, config, doorway, &next))?
+        Change::Door { listen, certificate, key, off: _ } => {
+            let doorway = Doorway { listen, certificate, key };
+            let next = if doorway.listen.is_some() {
+                Some(format!("restart `{invoked} serve` to open it"))
+            } else {
+                let lives = withheld(home)? && home.read()?.listen.is_some();
+                lives.then(|| format!("run `{invoked} stop`: the running engine keeps its door open until it ends"))
+            };
+            changes::change(home, |config| open(home, config, doorway, next.as_deref()))?
         }
     };
     Ok(Outcome::whole(text))
@@ -83,6 +92,7 @@ pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
 }
 
 pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<dyn Error>> {
+    let telling = if matches!(command, TokenCommand::Add(_)) { Telling::Once } else { Telling::Sifts };
     let text = match command {
         TokenCommand::Add(adding) => added_token(home, adding)?,
         TokenCommand::List => sift_serve::wire::printed::token_list(&sift_engine::tokens::listed(home)?),
@@ -91,7 +101,7 @@ pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<
             sift_serve::wire::printed::token_withdrawn(&name)
         }
     };
-    Ok(Outcome::whole(text))
+    Ok(Outcome { telling, ..Outcome::whole(text) })
 }
 
 fn added_token(home: &Home, adding: TokenAdding) -> Result<String, Fault> {
@@ -112,11 +122,12 @@ fn unheld(config: &Config, name: &str) -> Result<(), Fault> {
 
 fn origin(home: &Home, adding: Adding) -> Result<Origin, Fault> {
     match (adding.folder, adding.remote, adding.token) {
-        (Some(folder), None, None) if adding.collection.is_none() && adding.certificate.is_none() => {
-            Ok(Origin::Folder(local(home, folder)?))
-        }
+        (Some(folder), None, None) => Ok(Origin::Folder(checked_folder(home, folder)?)),
         (None, Some(remote), Some(token)) => {
-            address(&remote)?;
+            check_far(&remote)?;
+            if token.is_empty() {
+                return Err(Fault::Refused(NO_TOKEN.to_owned()));
+            }
             let collection = adding.collection.unwrap_or(adding.name);
             check_name(&collection)?;
             let certificate = adding.certificate.map(absolute).transpose().map_err(Fault::refused)?;
@@ -163,6 +174,7 @@ pub fn remove(home: &Home, name: &str, kept: &str) -> Result<String, Fault> {
         known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
     })?;
     let erased = match vacated(home) {
+        Err(Failure::Owned(_)) if home.stores()?.iter().all(|store| store != name) => NONE_STORED,
         Err(Failure::Owned(_)) => kept,
         held => {
             let _lock = held?;
@@ -202,15 +214,11 @@ fn ensure_local(home: &Home, name: &str) -> Result<(), Fault> {
     }
 }
 
-fn local(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
+fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
     let folder = absolute(folder).map_err(Fault::refused)?;
+    check_unicode(&folder)?;
     Folder::present(&folder)?;
     Folder::apart(&folder, &home.folder)?;
-    Ok(folder)
-}
-
-fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
-    let folder = local(home, folder)?;
     Folder::new(folder.clone()).list("")?;
     Ok(folder)
 }
@@ -225,28 +233,20 @@ fn vacant_home(home: &Home, name: &str) -> Result<Lock, Fault> {
     }
 }
 
-fn address(given: &str) -> Result<(), Fault> {
-    let unreadable =
-        |cause: &str| Fault::Refused(format!("`{given}` is no address: write HOST:PORT, as 127.0.0.1:7461{cause}"));
-    let (_, port) = given.rsplit_once(':').filter(|(host, _)| !host.is_empty()).ok_or_else(|| unreadable(""))?;
-    port.parse::<u16>().map(drop).map_err(|error| unreadable(&format!(" ({error})")))
-}
-
 struct Doorway {
     listen: Option<String>,
     certificate: Option<PathBuf>,
     key: Option<PathBuf>,
 }
 
-fn open(home: &Home, config: &mut Config, doorway: Doorway, next: &str) -> Result<String, Fault> {
+fn open(home: &Home, config: &mut Config, doorway: Doorway, next: Option<&str>) -> Result<String, Fault> {
     if let Some(listen) = &doorway.listen {
-        address(listen)?;
+        check_address(listen)?;
     }
     config.listen = doorway.listen;
     config.certificate = doorway.certificate.map(absolute).transpose().map_err(Fault::refused)?;
     config.key = doorway.key.map(absolute).transpose().map_err(Fault::refused)?;
     check(home, config)?;
-    let next = config.listen.is_some().then_some(next);
     let speaks = config.listen.as_ref().map(|_| if config.certificate.is_some() { "TLS" } else { "plain HTTP" });
     let notice = Notice::new().with("listen", config.listen.as_deref()).with("speaks", speaks);
     Ok(notice.with("next", next).shown())

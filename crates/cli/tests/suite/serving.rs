@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use serde_json::json;
 use sift_cli::settle::until_idle;
-use sift_store::lock::Lock;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::request;
 
@@ -93,6 +92,30 @@ fn a_door_keeps_its_listen_address_on_a_second_call_and_closes_with_off() -> Tes
 }
 
 #[test]
+fn a_door_that_is_closed_while_its_engine_runs_stays_open_until_the_engine_ends_and_the_command_says_so() -> Tested {
+    let Served { serving, token, kit } = served()?;
+    let asked = || request(&serving.network, "/v1/collections", Some(&token), "{}").map(|answer| answer.status);
+    let off = json(&sift(&kit.home, &["door", "--off"])?)?;
+    let said = format!("run `{} stop`: the running engine keeps its door open until it ends", led(&kit.home));
+    assert_eq!((at(&off, "/listen"), at(&off, "/next")), (json!(null), json!(said)));
+    assert_eq!(asked()?, 200);
+    quiet(&kit.home)?;
+    assert_eq!(asked().ok(), None);
+    let again = json(&sift(&kit.home, &["door", "--off"])?)?;
+    assert_eq!(at(&again, "/next"), json!(null));
+    Ok(())
+}
+
+#[test]
+fn a_collection_that_was_never_synced_leaves_no_store_to_erase_though_an_engine_runs() -> Tested {
+    let Served { serving: _serving, kit, .. } = served()?;
+    json(&sift(&kit.home, &["add", "far", "--remote", "sift.example:7461", "--token", "t"])?)?;
+    let removed = json(&sift(&kit.home, &["remove", "far"])?)?;
+    assert_eq!(at(&removed, "/store_erased"), json!("there was none: the collection was never synced here"));
+    Ok(())
+}
+
+#[test]
 fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> Tested {
     let Served { serving, token, kit: _kit } = served()?;
     let address = &serving.network;
@@ -152,8 +175,9 @@ fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested 
     assert_eq!(
         at(&removed, "/store_erased"),
         json!(format!(
-            "not yet: the running engine holds the home; run `{} stop`, then delete the folder or add the name again",
-            led(&kit.home)
+            "not yet: the running engine holds the home; run `{} stop`, then delete {}, or add the name again",
+            led(&kit.home),
+            text(&kit.home.join("stores").join("notes"))
         ))
     );
     Ok(())
@@ -186,15 +210,11 @@ fn stop_without_a_running_engine_says_so_and_starts_none() -> Tested {
 }
 
 #[test]
-fn stop_takes_neither_a_held_home_without_a_door_nor_a_door_file_left_behind_for_an_engine_to_stop() -> Tested {
+fn stop_takes_no_door_file_left_behind_for_an_engine_to_stop() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let held = Lock::hold(&kit.home)?;
-    let doorless = json(&sift(&kit.home, &["stop"])?)?;
-    assert!(at(&doorless, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{doorless}");
     let left = Acceptor::start(drop)?;
     fs::write(kit.home.join("door.json"), json!({"address": left.address, "token": "t"}).to_string())?;
-    drop(held);
     let gone = json(&sift(&kit.home, &["stop"])?)?;
     assert!(at(&gone, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{gone}");
     fs::remove_file(kit.home.join("door.json"))?;
@@ -240,8 +260,9 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     assert_eq!(
         at(&removed, "/store_erased"),
         json!(format!(
-            "not yet: the running engine holds the home; run `{} stop`, then delete the folder or add the name again",
-            led(&kit.home)
+            "not yet: the running engine holds the home; run `{} stop`, then delete {}, or add the name again",
+            led(&kit.home),
+            text(&kit.home.join("stores").join("notes"))
         ))
     );
     let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&other)])?);

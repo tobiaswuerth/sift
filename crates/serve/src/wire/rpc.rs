@@ -1,4 +1,3 @@
-use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
@@ -25,27 +24,44 @@ fn present<'de, D: Deserializer<'de>>(given: D) -> Result<Option<Value>, D::Erro
     Value::deserialize(given).map(Some)
 }
 
-fn object<'de, Given: Deserializer<'de>, Read: DeserializeOwned>(given: Given) -> Result<Read, Given::Error> {
-    let fields = Map::<String, Value>::deserialize(given)?;
-    Read::deserialize(Value::Object(fields)).map_err(Given::Error::custom)
+fn wanted(place: &str, kind: &str) -> Fault {
+    Fault::Misasked(format!("`{place}` must be {kind}"))
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Meta {
-    #[serde(rename = "io.modelcontextprotocol/protocolVersion")]
-    version: Option<String>,
+fn object(given: Option<Value>, place: &str) -> Result<Map<String, Value>, Fault> {
+    match given {
+        None | Some(Value::Null) => Ok(Map::new()),
+        Some(Value::Object(fields)) => Ok(fields),
+        Some(Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_)) => Err(wanted(place, "an object")),
+    }
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+fn said(fields: &mut Map<String, Value>, key: &str) -> Result<Option<String>, Fault> {
+    match fields.remove(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => Err(wanted(key, "a text")),
+    }
+}
+
 struct Params {
-    #[serde(rename = "protocolVersion")]
     protocol_version: Option<String>,
     name: Option<String>,
     arguments: Option<Value>,
-    #[serde(rename = "_meta", deserialize_with = "object")]
-    meta: Meta,
+    version: Option<String>,
+}
+
+impl Params {
+    fn read(given: Option<Value>) -> Result<Self, Fault> {
+        let mut fields = object(given, "params")?;
+        let mut meta = object(fields.remove("_meta"), "_meta")?;
+        Ok(Self {
+            protocol_version: said(&mut fields, "protocolVersion")?,
+            name: said(&mut fields, "name")?,
+            arguments: fields.remove("arguments").filter(|arguments| !arguments.is_null()),
+            version: said(&mut meta, "io.modelcontextprotocol/protocolVersion")?,
+        })
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -98,18 +114,14 @@ fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
     if !(id.is_string() || id.is_number()) {
         return Err(Box::new(invalid(None, "the id is neither a string nor a number")));
     }
-    let params = match envelope.params {
-        None | Some(Value::Null) => Params::default(),
-        Some(given) => object(given)
-            .map_err(|error| Box::new(invalid(Some(&id), &format!("`params` must be an object: {error}"))))?,
-    };
+    let params = Params::read(envelope.params).map_err(|fault| Box::new(invalid(Some(&id), &fault.to_string())))?;
     Ok(RpcRequest { id: Id(id), method, params })
 }
 
 fn routed(request: RpcRequest) -> Incoming {
     let RpcRequest { id, method, params } = request;
     let unknown = |asked: &&String| *asked != LATEST && !EARLIER.contains(&asked.as_str());
-    if let Some(asked) = params.meta.version.as_ref().filter(unknown) {
+    if let Some(asked) = params.version.as_ref().filter(unknown) {
         return Incoming::Unsupported { id, asked: asked.clone() };
     }
     match method.as_str() {

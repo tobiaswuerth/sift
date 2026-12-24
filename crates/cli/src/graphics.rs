@@ -10,6 +10,7 @@ use sift_start::{Consulted, Consulting, consult};
 const QUERY: [&str; 2] = ["--query-gpu=name,driver_version,memory.total,compute_cap", "--format=csv,noheader,nounits"];
 const PROBING: Duration = Duration::from_secs(10);
 const MOST_SAID: usize = 64 << 10;
+const MOST_QUOTED: usize = 200;
 
 pub struct Prober {
     pub program: PathBuf,
@@ -38,18 +39,23 @@ fn heard(prober: &Prober, clock: &dyn Clock) -> Result<Gpu, Fault> {
     let said = consult(&prober.program, &QUERY.map(OsString::from), &consulting);
     let Consulted { code, output } = said.map_err(|fault| absent(&format!("{name}: {fault}")))?;
     let text = String::from_utf8_lossy(&output);
-    let listed = text.lines().find_map(Gpu::listed).filter(|_| code == Some(0));
-    let gpu = listed.map(|gpu| Gpu { hosted: prober.hosted, ..gpu });
-    gpu.ok_or_else(|| absent(&format!("{name} lists none")))
+    if code != Some(0) {
+        let first = text.lines().next().unwrap_or_default();
+        let first: String = first.chars().filter(|letter| !letter.is_control()).take(MOST_QUOTED).collect();
+        return Err(absent(&format!("{name} ended with a failure: {first}")));
+    }
+    let listed = text.lines().find_map(Gpu::listed).map(|gpu| Gpu { hosted: prober.hosted, ..gpu });
+    listed.ok_or_else(|| absent(&format!("{name} lists none")))
 }
 
 pub fn probed(probers: &[Prober], clock: &dyn Clock) -> Result<Gpu, Fault> {
-    let mut found = Err(absent("this system has no program to ask for one"));
-    for prober in probers {
-        found = heard(prober, clock);
-        if found.is_ok() {
-            break;
+    let (there, gone): (Vec<&Prober>, Vec<&Prober>) = probers.iter().partition(|prober| prober.program.is_file());
+    let mut why = None;
+    for prober in there.into_iter().chain(gone) {
+        match heard(prober, clock) {
+            Ok(gpu) => return Ok(gpu),
+            Err(fault) => why = why.or(Some(fault)),
         }
     }
-    found
+    Err(why.unwrap_or_else(|| absent("this system has no program to ask for one")))
 }

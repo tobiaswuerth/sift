@@ -4,11 +4,8 @@ use std::path::PathBuf;
 use std::process::{Child, Stdio};
 
 use serde_json::{Value, json};
-use sift_testkit::clock::until;
 
 use crate::rig::{Tested, at, command, json, refused, sandbox, sift, text, waited};
-
-const PATIENCE_POLLS: u32 = 8_000;
 
 struct Killing(RefCell<Vec<Child>>);
 
@@ -87,25 +84,19 @@ fn two_engines_started_in_the_same_instant_leave_one_serving() -> Tested {
         children.push(child);
     }
     let killing = Killing(RefCell::new(children));
-    waited(|| kit.home.join("door.json").is_file());
-    let stopping = json(&sift(&kit.home, &["stop"])?)?;
-    assert_eq!(at(&stopping, "/stopping"), json!(true));
     let statuses: Vec<Cell<Option<i32>>> = (0..2).map(|_| Cell::new(None)).collect();
-    let polls = Cell::new(0_u32);
-    until(|| {
-        polls.set(polls.get().saturating_add(1));
-        let mut done = true;
+    let ended = || {
         for (status, child) in statuses.iter().zip(killing.0.borrow_mut().iter_mut()) {
-            if status.get().is_some() {
-                continue;
-            }
-            match child.try_wait().ok().flatten() {
-                Some(finished) => status.set(Some(finished.code().unwrap_or(-1))),
-                None => done = false,
+            if let (None, Ok(Some(finished))) = (status.get(), child.try_wait()) {
+                status.set(Some(finished.code().unwrap_or(-1)));
             }
         }
-        done || polls.get() > PATIENCE_POLLS
-    });
+        statuses.iter().filter(|status| status.get().is_some()).count()
+    };
+    waited(|| kit.home.join("door.json").is_file() && ended() == 1);
+    let stopping = json(&sift(&kit.home, &["stop"])?)?;
+    assert_eq!(at(&stopping, "/stopping"), json!(true));
+    waited(|| ended() == 2);
     let codes: Vec<Option<i32>> = statuses.iter().map(Cell::get).collect();
     let first_won = match codes.as_slice() {
         [Some(0), Some(1)] => true,
