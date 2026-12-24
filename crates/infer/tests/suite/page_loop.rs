@@ -96,9 +96,10 @@ fn a_worker_holds_no_more_pages_than_it_has_places_and_one_taken_back_is_not_ans
     assert!(!desk.take(8, PageTask::Figure, page(2)?));
     assert_eq!(desk.turn(&mut decoder).map_err(|unread| unread.error.to_string())?, []);
     assert_eq!(desk.at_work(), [PageAtWork { id: 7, tokens: 1 }]);
-    desk.take_back(7, &mut decoder);
+    assert!(desk.take_back(7, &mut decoder));
     assert!(desk.take(8, PageTask::Figure, page(2)?));
-    desk.take_back(9, &mut decoder);
+    assert!(!desk.take_back(9, &mut decoder));
+    assert!(!desk.take_back(7, &mut decoder));
     let answers = finished(&mut desk, &mut decoder)?;
     assert_eq!((answers, decoder.freed), (vec![seen(8, &alone(2), PageEnd::Whole)], vec![0, 0]));
     Ok(())
@@ -109,7 +110,7 @@ fn a_page_taken_back_while_it_waits_is_never_shown_to_the_reader() -> Tested {
     let (mut desk, mut decoder) = (PageLoop::new(2, BOUND), Scripted::of(2));
     assert!(desk.take(1, PageTask::Page, page(4)?));
     assert!(desk.take(2, PageTask::Page, page(4)?));
-    desk.take_back(2, &mut decoder);
+    assert!(desk.take_back(2, &mut decoder));
     let answers = finished(&mut desk, &mut decoder)?;
     assert_eq!((answers, decoder.most_filled_between_steps), (vec![seen(1, &alone(4), PageEnd::Whole)], 1));
     assert_eq!(decoder.freed, [0]);

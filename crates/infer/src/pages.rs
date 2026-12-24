@@ -23,6 +23,7 @@ const LOOK_ROOM: u64 = 1 << 10;
 const HEARD_A_PLACE: usize = 2;
 const READS_NOTHING: &str = "this model reads no pages: start the worker with the package of a reading model";
 const UNLOOKED: &str = "a reading worker only looks at pages and takes them back";
+const PAGE_TAKEN_BACK: &str = "the page was taken back before it was read";
 const PLACELESS: &str = "every place of the reading worker is taken: send a page when one before it was answered";
 
 pub struct PageServing<'a> {
@@ -119,8 +120,8 @@ impl PageTable<'_> {
         match page {
             PageMessage::Look { id, task, picture } => self.seated(id, task, picture),
             PageMessage::TakeBack { id } => {
-                self.desk.take_back(id, self.decoder);
-                None
+                let held = self.desk.take_back(id, self.decoder);
+                held.then(|| Message::Refused { id, reason: PAGE_TAKEN_BACK.to_owned() })
             }
             PageMessage::Seen { .. } | PageMessage::Alive { .. } => Some(unlooked()),
         }

@@ -86,7 +86,7 @@ crate::reading::PageLoop::cleared fn cleared (& mut self , decoder : & mut dyn P
 crate::reading::PageLoop::idle fn idle (& self) -> bool
 crate::reading::PageLoop::new fn new (places : usize , most_tokens : u32) -> Self
 crate::reading::PageLoop::take fn take (& mut self , id : u64 , task : PageTask , picture : Picture) -> bool
-crate::reading::PageLoop::take_back fn take_back (& mut self , id : u64 , decoder : & mut dyn PagePlaces)
+crate::reading::PageLoop::take_back fn take_back (& mut self , id : u64 , decoder : & mut dyn PagePlaces) -> bool
 crate::reading::PageLoop::turn fn turn (& mut self , decoder : & mut dyn PagePlaces) -> Result < Vec < PageMessage > , PagesUnread >
 crate::reading::PagePlaces trait
 crate::reading::PagePlaces::fill fn fill (& mut self , place : usize , task : PageTask , picture : & Picture) -> Result < () , Breakdown >
