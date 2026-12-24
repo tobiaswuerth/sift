@@ -43,7 +43,7 @@ b70435327d636ef15fa9ae1f2cdde25b tests/suite/crashing.rs::faults_of
 4e425030545645d0cc989c47aad764f7 tests/suite/crashing.rs::joining_changes
 3fb128865ac1802dc65b3b6df6025154 tests/suite/crashing.rs::misnamed
 4b96dccad2ce997f006a82abd284fe4a tests/suite/crashing.rs::run
-5d1c3008f9c34a6bfa3180a5e00c1f4b tests/suite/crashing.rs::settled
+6ae2fe5bcbe276f68037e49c51cabfa1 tests/suite/crashing.rs::settled
 2768af5aaaadd1f68853720568da42d9 tests/suite/crashing.rs::struck
 0e91a5f2e970e1ee2bd2acdaa2b368ca tests/suite/crashing.rs::throwing_away
 d31aa10573e65dd49aa8d6ddd01d926c tests/suite/crashing.rs::withheld

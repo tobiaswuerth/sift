@@ -99,6 +99,7 @@ crate::door mod
 crate::door::DOOR const & str
 crate::door::Door struct
 crate::door::Door.address field String
+crate::door::Door.mark field Option < String >
 crate::door::Door.token field Secret
 crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::found fn found (home : & Home) -> Option < Door >

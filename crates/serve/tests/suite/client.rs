@@ -12,20 +12,16 @@ use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
 use sift_testkit::clock::Eventful;
 use sift_testkit::listen::Acceptor;
-use sift_testkit::wire::{Canned, Fixed};
+use sift_testkit::wire::{Canned, Fixed, Route};
 use tokio::net::TcpSocket;
 
-use crate::rig::{Engines, Hosted, Rig, Tested, caller, door_of};
+use crate::rig::{Engines, Hosted, MARK, Rig, Tested, caller, door_of, door_text};
 
 const HELD_OPEN: Duration = Duration::from_secs(30);
 
 fn names(reply: Reply) -> Vec<String> {
     let Reply::Collections(listed) = reply else { return Vec::new() };
     listed.into_iter().map(|one| one.name).collect()
-}
-
-fn door_text(address: &str, token: &str) -> String {
-    format!("{{\"address\":\"{address}\",\"token\":\"{token}\"}}")
 }
 
 #[test]
@@ -103,7 +99,7 @@ fn an_answer_of_another_program_is_left_before_its_body_is_waited_for() -> Teste
 fn a_door_that_promises_more_than_is_read_is_reported_and_not_replaced() -> Tested {
     let rig = Rig::seeded()?;
     let flood = b"HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: 67108865\r\n\r\n".to_vec();
-    let flooding = Canned::start(flood, Duration::ZERO)?;
+    let flooding = Canned::marked(MARK, flood, Duration::ZERO)?;
     let door = door_text(&flooding.address, "t");
     rig.home.put(DOOR, door.as_bytes())?;
     let engines = Engines::new();
@@ -116,7 +112,8 @@ fn a_door_that_promises_more_than_is_read_is_reported_and_not_replaced() -> Test
 #[test]
 fn a_door_that_refuses_the_token_is_reported_and_not_replaced() -> Tested {
     let hosted = Hosted::new()?;
-    let door = door_text(&hosted.address, "another token");
+    let kept = String::from_utf8(hosted.rig.home.get(DOOR)?.ok_or("a door file")?)?;
+    let door = kept.replace(&hosted.token, "another token");
     hosted.rig.home.put(DOOR, door.as_bytes())?;
     let engines = Engines::new();
     let refused = caller(&hosted.rig.home, &engines).call(&Call::Collections);
@@ -135,6 +132,7 @@ fn a_door_file_that_is_not_a_door_is_taken_for_no_door() -> Tested {
         "{\"address\":\"a\"}",
         "{\"address\":\"a\",\"token\":\"t\",\"x\":1}",
         "{\"address\":5,\"token\":\"t\"}",
+        "{\"address\":\"a\",\"token\":\"t\",\"mark\":5}",
     ];
     for text in junk {
         let rig = Rig::seeded()?;
@@ -149,14 +147,15 @@ fn a_door_file_that_is_not_a_door_is_taken_for_no_door() -> Tested {
 #[test]
 fn a_door_that_answers_with_an_error_is_reported_and_not_replaced() -> Tested {
     let rig = Rig::seeded()?;
-    let other = Fixed::start(Vec::new())?;
+    let shown = Route { path: "/v1/mark", status: 200, body: format!("{{\"mark\":\"{MARK}\"}}") };
+    let other = Fixed::start(vec![shown])?;
     let door = door_text(&other.address, "t");
     rig.home.put(DOOR, door.as_bytes())?;
     let engines = Engines::new();
     let answered = caller(&rig.home, &engines).call(&Call::Status);
     assert_eq!(answered, Err(Fault::Refused("no such route".to_owned())));
     assert_eq!(rig.home.get(DOOR)?, Some(door.into_bytes()));
-    assert_eq!((other.seen().len(), engines.started()), (1, 0));
+    assert_eq!((other.seen().len(), engines.started()), (2, 0));
     Ok(())
 }
 
@@ -244,7 +243,7 @@ fn reach_answers_only_a_running_engine() -> Tested {
 #[test]
 fn a_door_whose_engine_ends_before_answering_is_left_and_the_call_made_again() -> Tested {
     let rig = Rig::seeded()?;
-    let ending = Canned::start(Vec::new(), Duration::ZERO)?;
+    let ending = Canned::marked(MARK, Vec::new(), Duration::ZERO)?;
     rig.home.put(DOOR, door_text(&ending.address, "t").as_bytes())?;
     let engines = Engines::new();
     assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"]);
@@ -255,7 +254,7 @@ fn a_door_whose_engine_ends_before_answering_is_left_and_the_call_made_again() -
 #[test]
 fn a_door_whose_engine_ends_in_the_middle_of_its_answer_is_left_and_the_call_made_again() -> Tested {
     let begun = b"HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: 18\r\n\r\n{\"coll".to_vec();
-    assert_replaced(&Canned::start(begun, Duration::ZERO)?.address, "an answer that breaks off")
+    assert_replaced(&Canned::marked(MARK, begun, Duration::ZERO)?.address, "an answer that breaks off")
 }
 
 fn left_for_another(home: &Home, ended: &str) -> Result<Home, Box<dyn std::error::Error>> {

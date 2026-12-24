@@ -6,5 +6,6 @@ mod reports;
 pub(crate) mod replies;
 pub(crate) mod tools;
 pub(crate) mod rpc;
+pub(crate) mod marks;
 pub mod printed;
 pub mod setup;

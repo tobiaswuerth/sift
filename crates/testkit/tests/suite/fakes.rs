@@ -109,6 +109,24 @@ fn a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was() -> Teste
 }
 
 #[test]
+fn a_fault_set_for_a_change_that_is_past_by_then_comes_with_the_next() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    let path = Path::new("root/last");
+    for name in ["root/a", "root/b", "root/c"] {
+        memory.write(Path::new(name), b"kept")?;
+    }
+    let failed = |reason: &str| Err(Failure::Refused { path: path.to_owned(), reason: reason.to_owned() });
+    memory.faults.refuse_at(1);
+    assert_eq!(memory.write(path, b"new"), failed("the fake files refused this write"));
+    memory.write(Path::new("root/d"), b"kept")?;
+    memory.faults.crash_at(1);
+    assert_eq!(memory.write(path, b"new"), failed("the process crashed"));
+    assert!(memory.faults.crashed());
+    Ok(())
+}
+
+#[test]
 fn the_files_in_memory_tell_the_largest_single_write_since_they_started() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let memory = Memory::from(clock);

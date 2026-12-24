@@ -86,7 +86,7 @@ fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
         certificate: None,
     };
     let worker = WorkerAt::parse(&format!("{secret}@127.0.0.1:4000"))?;
-    let door = Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(secret) };
+    let door = Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(secret), mark: None };
     let mut config = Config { worker: Some(worker.clone()), ranker_worker: Some(worker.clone()), ..Config::default() };
     config.collections.insert("team".to_owned(), Origin::Remote(remote.clone()));
     let printed = [

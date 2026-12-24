@@ -182,13 +182,13 @@ fn stall(state: &Mutex<MemoryState>, path: &Path) {
 fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
     stall(state, path);
     let mut state = alive(state, path)?;
-    if state.crash_at == Some(state.changes) {
+    if state.crash_at.is_some_and(|at| at <= state.changes) {
         state.crashed = true;
         return Err(crashed(path));
     }
     let number = state.changes;
     state.changes = number.saturating_add(1);
-    if state.refuse_at == Some(number) {
+    if state.refuse_at.take_if(|at| *at <= number).is_some() {
         return Err(Failure::Refused { path: path.to_owned(), reason: "the fake files refused this write".to_owned() });
     }
     Ok(state)

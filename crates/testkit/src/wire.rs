@@ -11,6 +11,7 @@ use crate::listen::{Acceptor, Guard};
 
 const HEAD_END: &[u8] = b"\r\n\r\n";
 const WIRE_PATIENCE: Duration = Duration::from_secs(5);
+const ASKED_MARK: &str = "/v1/mark";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
@@ -183,6 +184,25 @@ impl Canned {
         })
         .map(Self)
     }
+
+    pub fn marked(mark: &str, reply: Vec<u8>, hold: Duration) -> io::Result<Self> {
+        let body = format!("{{\"mark\":\"{mark}\"}}");
+        let head = format!("HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: {}\r\n\r\n", body.len());
+        let shown = format!("{head}{body}").into_bytes();
+        Acceptor::start(move |stream| {
+            answer_with_mark(&stream, &shown, &reply, hold).ok();
+        })
+        .map(Self)
+    }
+}
+
+fn answer_with_mark(stream: &TcpStream, shown: &[u8], reply: &[u8], hold: Duration) -> io::Result<()> {
+    let marking = heard(stream)?.path == ASKED_MARK;
+    let mut out = stream;
+    out.write_all(if marking { shown } else { reply })?;
+    out.flush()?;
+    std::thread::sleep(if marking { Duration::ZERO } else { hold });
+    Ok(())
 }
 
 fn answer_late(stream: &TcpStream, reply: &[u8], hold: Duration) -> io::Result<()> {

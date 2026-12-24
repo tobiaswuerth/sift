@@ -78,9 +78,9 @@ fn plain(address: &str) -> Fault {
     ))
 }
 
-fn loopback_guard(token: String) -> Verifier {
+fn loopback_guard(token: Secret) -> Verifier {
     Arc::new(move |given: &str| {
-        if same(given, &token) {
+        if same(given, token.as_str()) {
             Ok(Granted::Everything)
         } else {
             Err(refused(HttpStatus::Unauthorized, MISSING_TOKEN))
@@ -135,14 +135,16 @@ fn networked(listening: &mut Listening, reception: Reception, network: NetworkDo
     Ok(Outward { place: Some(door.place), renewal: network.renewal })
 }
 
-fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<NetworkDoor>) -> Result<Host, Fault> {
+fn hosted(engine: &Arc<Engine>, given: Given, network: Option<NetworkDoor>) -> Result<Host, Fault> {
     let clock = Arc::clone(&engine.home().clock);
     let mut listening = Listening::begin(clock, given.waits).map_err(Fault::failed)?;
-    let door = Door { address: given.place.to_string(), token: Secret::new(token.clone()) };
+    let mark = Some(fresh()?);
+    let door = Door { address: given.place.to_string(), token: Secret::new(fresh()?), mark: mark.clone() };
     let handler = handler(engine, door.clone());
-    let local = Reception { handler: Arc::clone(&handler), guard: loopback_guard(token), presented: None };
+    let guard = loopback_guard(door.token.clone());
+    let local = Reception { handler: Arc::clone(&handler), guard, presented: None, mark };
     listening.serve(given.opening, local).map_err(Fault::failed)?;
-    let named = Reception { handler, guard: named_guard(engine), presented: None };
+    let named = Reception { handler, guard: named_guard(engine), presented: None, mark: None };
     let opened = network.map(|network| networked(&mut listening, named, network)).transpose()?.unwrap_or_default();
     Ok(Host { home: engine.home().clone(), door, network: opened.place, renewal: opened.renewal, listening })
 }
@@ -153,9 +155,8 @@ impl Host {
     }
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
-        let token = fresh()?;
         let network = network_door(engine.home(), &engine.config()?)?;
-        let host = hosted(engine, token, given, network)?;
+        let host = hosted(engine, given, network)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)
     }

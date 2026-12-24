@@ -20,7 +20,7 @@ const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collectio
 const ONLY_POST: &str = "every call is a POST of JSON";
 const MOST_BODY: usize = 1 << 20;
 
-fn error_of(raw: &[u8]) -> Result<(u16, String), Box<dyn std::error::Error>> {
+pub(crate) fn error_of(raw: &[u8]) -> Result<(u16, String), Box<dyn std::error::Error>> {
     let response = answer(raw);
     Ok((response.status, at(&json(&response.body)?, "/error")))
 }

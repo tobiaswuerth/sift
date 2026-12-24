@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::num::far;
 use sift_core::time::Clock;
 use tokio::runtime::Runtime;
-use tokio::sync::{AcquireError, Semaphore, TryAcquireError, watch};
+use tokio::sync::{AcquireError, OwnedSemaphorePermit, Semaphore, TryAcquireError, watch};
 use tokio::task::{JoinHandle, block_in_place, yield_now};
 
 use crate::arrivals::{Arrivals, Arriving, Opening};
@@ -32,7 +32,13 @@ pub(crate) struct Listening {
 struct Entrance {
     arrivals: Arc<dyn Arrivals>,
     connections: Arc<Semaphore>,
+    crowd: Arc<Semaphore>,
     connection: Connection,
+}
+
+struct Admitted {
+    admittance: Admittance,
+    held: OwnedSemaphorePermit,
 }
 
 struct Tcp(tokio::net::TcpListener);
@@ -68,11 +74,19 @@ async fn next_stream(arrivals: &dyn Arrivals, clock: &dyn Clock, pause: Duration
 }
 
 impl Entrance {
+    fn admitted(&self) -> Result<Admitted, TryAcquireError> {
+        let served = Arc::clone(&self.connections).try_acquire_owned();
+        served.map(|held| Admitted { admittance: Admittance::Open, held }).or_else(|_full| {
+            let turned = Arc::clone(&self.crowd).try_acquire_owned()?;
+            Ok(Admitted { admittance: Admittance::Crowded, held: turned })
+        })
+    }
+
     async fn admit(&self, clock: &dyn Clock) {
         let stream = next_stream(self.arrivals.as_ref(), clock, self.connection.waits.pause).await;
-        match Arc::clone(&self.connections).try_acquire_owned() {
-            Ok(held) => {
-                tokio::spawn(self.connection.clone().serve(stream, held));
+        match self.admitted() {
+            Ok(Admitted { admittance, held }) => {
+                tokio::spawn(Connection { admittance, ..self.connection.clone() }.serve(stream, held));
             }
             Err(TryAcquireError::NoPermits | TryAcquireError::Closed) => drop(stream),
         }
@@ -104,7 +118,7 @@ impl Listening {
             let _entered = runtime.enter();
             Arc::from(opening()?)
         };
-        let connections = Arc::new(Semaphore::new(far(MOST_CONNECTIONS.into())));
+        let [connections, crowd] = [(); 2].map(|()| Arc::new(Semaphore::new(far(MOST_CONNECTIONS.into()))));
         let connection = Connection {
             reception,
             admittance: Admittance::Open,
@@ -113,7 +127,7 @@ impl Listening {
             leaving: self.leaving.subscribe(),
         };
         self.connections.push(Arc::clone(&connections));
-        let entrance = Entrance { arrivals, connections, connection };
+        let entrance = Entrance { arrivals, connections, crowd, connection };
         self.accepting.push(self.accept(runtime, &entrance));
         self.entrances.push(entrance);
         Ok(())
