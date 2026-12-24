@@ -6,7 +6,7 @@ use sift_proto::readout::{Body, Readout};
 use crate::mail_build::{field, letter, paragraph, piece, read_outlook, standard};
 use crate::msg_build::{
     ADDRESS, BCC, BODY_HTML, BODY_TEXT, CC, DELIVERED, Fixed, Msg, PART_HEADER, Recipient, SENDER_ADDRESS, SENDER_NAME,
-    SENDER_SMTP, SENT, SUBJECT, SUBMITTED, TOP_HEADER, number, recipient_at, standard_msg, time,
+    SENDER_SMTP, SENT, SUBJECT, SUBMITTED, TO, TOP_HEADER, number, recipient_at, standard_msg, time,
 };
 use crate::office::Tested;
 
@@ -86,7 +86,7 @@ fn wide_text_wins_over_narrow_text_of_the_same_property() -> Tested<()> {
 }
 
 #[test]
-fn recipients_are_to_or_cc_by_their_kind_and_a_blind_copy_is_left_out() -> Tested<()> {
+fn recipients_are_told_by_their_kind_and_a_blind_copy_is_named_as_one() -> Tested<()> {
     let at = |index| recipient_at("", index);
     let cy = Recipient { name: "Cy Dunn", smtp: "cy@example.net", kind: Some(CC) };
     let hidden = Recipient { name: "Hidden Person", smtp: "hidden@example.net", kind: Some(BCC) };
@@ -102,9 +102,10 @@ fn recipients_are_to_or_cc_by_their_kind_and_a_blind_copy_is_left_out() -> Teste
     let readout = only(read_outlook(bytes)?)?;
     assert_eq!(values(&readout.fields, "to"), ["tomas@example.com", "ana@example.org"]);
     assert_eq!(values(&readout.fields, "cc"), ["cy@example.net"]);
+    assert_eq!(values(&readout.fields, "bcc"), ["hidden@example.net"]);
     let expected = "From: Mara Quill <mara@example.org>\n\
                     To: Tomas Reed <tomas@example.com>, Ana Hart <ana@example.org>\n\
-                    Cc: Cy Dunn <cy@example.net>\nDate: 2026-03-10T09:30:00 (UTC)";
+                    Cc: Cy Dunn <cy@example.net>\nBcc: Hidden Person <hidden@example.net>\nDate: 2026-03-10T09:30:00 (UTC)";
     assert_eq!(header_of(readout)?, expected);
     Ok(())
 }
@@ -250,5 +251,19 @@ fn a_message_without_any_body_gives_only_its_head() -> Tested<()> {
         vec![piece(Kind::Heading(1), "Harbor plan"), paragraph("From: Mara Quill\nDate: 2026-03-10T09:30:00 (UTC)")],
     );
     assert_eq!(only(read_outlook(bytes)?)?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_recipient_of_a_message_sent_again_keeps_its_kind() -> Tested<()> {
+    let again = |name: &'static str, kind| Recipient { name, smtp: "", kind: Some(kind | 0x9000_0000) };
+    let bytes = bare(&[])
+        .recipient("", 0, &again("Ana", TO))
+        .recipient("", 1, &again("Ben", CC))
+        .recipient("", 2, &again("Cy", BCC))
+        .build()?;
+    let readout = only(read_outlook(bytes)?)?;
+    let told = ["to", "cc", "bcc"].map(|name| values(&readout.fields, name));
+    assert_eq!(told, [vec!["Ana"], vec!["Ben"], vec!["Cy"]]);
     Ok(())
 }

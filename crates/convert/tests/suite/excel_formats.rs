@@ -19,7 +19,7 @@ fn styled_bytes(formats: &[&str], values: &[&str]) -> Tested<Vec<u8>> {
     book_with(&sheets, None, Some(&formats_xml(formats)?))
 }
 
-fn line(formats: &[&str], values: &[&str]) -> Tested<String> {
+pub(crate) fn line(formats: &[&str], values: &[&str]) -> Tested<String> {
     let blocks = convert("formats.xlsx", styled_bytes(formats, values)?)?;
     let Some(block) = blocks.first() else { return Err("a table".into()) };
     let Some(last) = block.text.lines().last() else { return Err("a line".into()) };

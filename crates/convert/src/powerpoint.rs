@@ -1,9 +1,16 @@
 mod numbers;
+mod bullets;
+mod layouts;
 mod text;
 mod shapes;
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
+use sift_core::place::Place;
+use sift_core::text::Kind;
+
+use self::layouts::{SlideLayout, SlideLayouts};
 use self::shapes::{Page, read_shapes};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
@@ -14,6 +21,7 @@ use crate::office::xml::Namespace;
 use crate::slide::Voice;
 
 const SLIDE_NOTES: &str = "notesSlide";
+const BULLETS_UNREAD: &str = "The bullets that slides take from their layout could not be read";
 const MOST_SLIDES: usize = 1 << 12;
 
 pub(crate) fn parse(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
@@ -24,15 +32,29 @@ pub(crate) fn parse(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     let mut blocks = Blocks::default();
     let mut pictures = Illustrations::default();
     let mut read = BTreeSet::new();
+    let (mut layouts, bare) = (SlideLayouts::default(), SlideLayout::default());
     for (number, id) in (1_u32..).zip(&listed) {
         let unheld = || ConvertFault::Refused(format!("the deck lists the slide `{id}`, which the file does not hold"));
         let slide = slides.part(id)?.ok_or_else(unheld)?;
         let relations = package.relations(slide)?;
-        let mut page =
-            Page { blocks: &mut blocks, pictures: &mut pictures, relations: &relations, number, voice: Voice::Slide };
+        let layout = match layouts.of_slide(&mut package, &relations) {
+            Ok(layout) => layout,
+            Err(fault) => {
+                blocks.push(Kind::Paragraph, &format!("{BULLETS_UNREAD}: {fault}"), Place::Slide(number))?;
+                Rc::default()
+            }
+        };
+        let mut page = Page {
+            blocks: &mut blocks,
+            pictures: &mut pictures,
+            relations: &relations,
+            layout: &layout,
+            number,
+            voice: Voice::Slide,
+        };
         let shown = read_part(&mut package, slide, &mut read, &mut page)?;
         if let Some(notes) = relations.first(SLIDE_NOTES)?.filter(|_| shown) {
-            page.voice = Voice::Notes;
+            (page.voice, page.layout) = (Voice::Notes, &bare);
             read_part(&mut package, notes, &mut read, &mut page)?;
         }
     }

@@ -1,4 +1,5 @@
 mod digits;
+mod language;
 mod symbol;
 mod general;
 mod spread;
@@ -43,7 +44,8 @@ impl Code {
             )));
         }
         let fourth = sections.last().filter(|_| sections.len() == MOST_SECTIONS);
-        let silent = fourth.filter(|section| section.iter().all(|symbol| matches!(symbol, Symbol::Literal(_))));
+        let wordless = |symbol: &Symbol| matches!(symbol, Symbol::Literal(_) | Symbol::Language(_));
+        let silent = fourth.filter(|section| section.iter().all(wordless));
         let silent = silent.map(|section| Branch { condition: None, pattern: Pattern::Text(section.to_vec()) });
         let mut numbers: Vec<Branch> = sections.into_iter().map(branch).collect();
         let texted = numbers.len() == MOST_SECTIONS

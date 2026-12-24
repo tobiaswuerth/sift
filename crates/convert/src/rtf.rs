@@ -16,6 +16,7 @@ use self::words::{RtfAct, RtfChange, RtfDeclared, RtfDestination, RtfMark, RtfNu
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
+use crate::raised::RunHeight;
 use crate::symbols::PicturedFont;
 
 const MOST_RTF_DEPTH: usize = 256;
@@ -116,8 +117,15 @@ pub(crate) fn read(bytes: &[u8]) -> Result<RichText, ConvertFault> {
     if !bytes.trim_ascii_start().starts_with(RTF_SIGNATURE) {
         return Err(ConvertFault::Refused(NOT_RICH.to_owned()));
     }
-    let group =
-        RtfGroup { destination: RtfDestination::Shown, hidden: false, quiet: false, font: None, skips: 1, style: None };
+    let group = RtfGroup {
+        destination: RtfDestination::Shown,
+        hidden: false,
+        quiet: false,
+        height: RunHeight::Level,
+        font: None,
+        skips: 1,
+        style: None,
+    };
     let mut reader = RtfReader {
         tokens: RtfTokens::new(bytes),
         stack: Vec::new(),
@@ -233,6 +241,7 @@ impl RtfReader<'_> {
     const fn enter(&mut self, destination: RtfDestination) {
         if let Some(entered) = destination.within(self.group.destination) {
             self.group.destination = entered;
+            self.group.height = RunHeight::Level;
         }
     }
 
@@ -253,7 +262,10 @@ impl RtfReader<'_> {
         match mark {
             RtfMark::Hidden => self.group.hidden = on,
             RtfMark::Quiet => self.group.quiet = on,
-            RtfMark::Reset => (self.group.hidden, self.group.font) = (false, None),
+            RtfMark::Height(height) => self.group.height = if on { height } else { RunHeight::Level },
+            RtfMark::Reset => {
+                (self.group.hidden, self.group.height, self.group.font) = (false, RunHeight::Level, None);
+            }
             RtfMark::Skips => self.group.skips = number.map_or(1, |skips| usize::try_from(skips).unwrap_or(0)),
             RtfMark::Page(page) => self.fonts.settle(page),
             RtfMark::Web if number.is_none_or(|from| from == 1) => self.voice.wrap(&self.group),

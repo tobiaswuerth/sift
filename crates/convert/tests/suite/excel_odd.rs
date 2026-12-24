@@ -45,3 +45,26 @@ fn excel_a_cell_of_exactly_256_kib_is_read_wherever_it_is_written() -> Tested<()
     }
     Ok(())
 }
+
+#[test]
+fn excel_a_raised_figure_leaves_the_code_of_a_sign_beside_it_whole() -> Tested<()> {
+    let body = "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData>";
+    let raised = "<r><rPr><vertAlign val=\"superscript\"/></rPr><phonetic><t>x</t></phonetic><t>2_x0041_</t></r>";
+    let strings = shared_xml(&format!("<si><r><t>10</t></r>{raised}<r><t>_x005F_x0042_</t></r></si>"));
+    let blocks = convert("raised.xlsx", book_with(&[shown("Odd", body)], Some(&strings), None)?)?;
+    assert_eq!(blocks.first().map(|block| block.text.as_str()), Some("| 10²A_x0042_ |\n| --- |"));
+    Ok(())
+}
+
+#[test]
+fn excel_a_cell_that_grows_past_its_bound_piece_by_piece_is_refused() -> Tested<()> {
+    let body = "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData>";
+    let piece = format!("<t>{}</t>", "tide".repeat(8 << 10));
+    let read = |entry: &str| convert("grown.xlsx", book_with(&[shown("Odd", body)], Some(&shared_xml(entry)), None)?);
+    for (open, close) in [("", ""), ("<r>", "</r>")] {
+        let entry = |pieces: usize| format!("<si>{open}{}{close}</si>", piece.repeat(pieces));
+        assert_eq!(read(&entry(8))?.len(), 1, "{open}");
+        assert!(read(&entry(9)).is_err_and(|refusal| refusal.to_string().contains("more than 262144 bytes")), "{open}");
+    }
+    Ok(())
+}

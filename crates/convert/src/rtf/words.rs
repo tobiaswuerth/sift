@@ -1,4 +1,5 @@
 use super::draft::{RtfEnding, RtfShape};
+use crate::raised::RunHeight;
 
 const MAC_PAGE: u32 = 10_000;
 const DOS_PAGE: u32 = 437;
@@ -44,6 +45,7 @@ impl RtfDestination {
 pub(super) enum RtfMark {
     Hidden,
     Quiet,
+    Height(RunHeight),
     Reset,
     Skips,
     Page(u32),
@@ -151,6 +153,9 @@ const RTF_KNOWN: &[RtfKnown] = &[
     RtfKnown { name: "ls", act: RtfAct::Change(RtfChange::Shape(RtfShape::Listed)) },
     RtfKnown { name: "v", act: RtfAct::Change(RtfChange::Mark(RtfMark::Hidden)) },
     RtfKnown { name: "deleted", act: RtfAct::Change(RtfChange::Mark(RtfMark::Hidden)) },
+    RtfKnown { name: "super", act: RtfAct::Change(RtfChange::Mark(RtfMark::Height(RunHeight::Raised))) },
+    RtfKnown { name: "sub", act: RtfAct::Change(RtfChange::Mark(RtfMark::Height(RunHeight::Level))) },
+    RtfKnown { name: "nosupersub", act: RtfAct::Change(RtfChange::Mark(RtfMark::Height(RunHeight::Level))) },
     RtfKnown { name: "htmlrtf", act: RtfAct::Change(RtfChange::Mark(RtfMark::Quiet)) },
     RtfKnown { name: "plain", act: RtfAct::Change(RtfChange::Mark(RtfMark::Reset)) },
     RtfKnown { name: "uc", act: RtfAct::Change(RtfChange::Mark(RtfMark::Skips)) },

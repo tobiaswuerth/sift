@@ -1,12 +1,19 @@
-use pdfium_render::prelude::{PdfFormField, PdfPage, PdfPageAnnotation, PdfPageAnnotationCommon};
+use pdfium_render::prelude::{
+    PdfFormField, PdfFormFieldCommon, PdfFormFieldOption, PdfFormFieldOptions, PdfPage, PdfPageAnnotation,
+    PdfPageAnnotationCommon, PdfPageRenderRotation,
+};
 
 use super::objects::{Sight, patch};
 use crate::blocks::too_much_text;
 use crate::fault::ConvertFault;
 use crate::legibility::shown;
 use crate::painting::Patch;
+use crate::ticks::TickBox;
 
 const MOST_FILLED: usize = 4 << 20;
+const MOST_BOXES: usize = 1 << 10;
+const MOST_OPTIONS: usize = 1 << 14;
+const NOT_TICKED: &str = "Off";
 
 struct FilledText {
     place: Patch,
@@ -28,11 +35,54 @@ pub(super) fn filled(page: &PdfPage<'_>, whole: &Sight) -> Result<Vec<String>, C
     Ok(found.iter().map(|filled| lines(&filled.typed)).filter(|text| !text.is_empty()).collect())
 }
 
+pub(super) fn boxes(page: &PdfPage<'_>, whole: &Sight) -> Vec<TickBox> {
+    if page.rotation().is_ok_and(|turn| turn != PdfPageRenderRotation::None) {
+        return Vec::new();
+    }
+    let annotations = page.annotations().iter();
+    annotations.filter_map(|annotation| tick(&annotation, whole)).take(MOST_BOXES).collect()
+}
+
+fn tick(annotation: &PdfPageAnnotation<'_>, whole: &Sight) -> Option<TickBox> {
+    let field = annotation.as_widget_annotation()?.form_field()?;
+    match field {
+        PdfFormField::Checkbox(_) | PdfFormField::RadioButton(_) => {
+            let ticked = field.appearance_stream()? != NOT_TICKED;
+            visible(annotation, whole).map(|place| TickBox { place, ticked })
+        }
+        PdfFormField::PushButton(_)
+        | PdfFormField::Text(_)
+        | PdfFormField::ComboBox(_)
+        | PdfFormField::ListBox(_)
+        | PdfFormField::Signature(_)
+        | PdfFormField::Unknown(_) => None,
+    }
+}
+
+fn chosen(options: &PdfFormFieldOptions<'_>) -> Option<String> {
+    let mut said = String::new();
+    for option in options.iter().take(MOST_OPTIONS).filter(PdfFormFieldOption::is_set) {
+        if !said.is_empty() {
+            said.push_str(", ");
+        }
+        said.push_str(option.label().map_or("", String::as_str));
+        if said.len() > MOST_FILLED {
+            break;
+        }
+    }
+    Some(said).filter(|said| !said.is_empty())
+}
+
 fn seen(annotation: &PdfPageAnnotation<'_>, whole: &Sight) -> Option<FilledText> {
+    let place = visible(annotation, whole)?;
+    typed(annotation).map(|typed| FilledText { place, typed })
+}
+
+fn visible(annotation: &PdfPageAnnotation<'_>, whole: &Sight) -> Option<Patch> {
     let place = annotation.bounds().map_or(None, |bounds| Some(whole.clip.shared(&patch(&bounds))))?;
     let hidden = annotation.is_hidden() || annotation.is_printable_but_not_viewable();
     let visible = !hidden && place.left < place.right && place.bottom < place.top;
-    if visible { typed(annotation).map(|typed| FilledText { place, typed }) } else { None }
+    visible.then_some(place)
 }
 
 fn lines(typed: &str) -> String {
@@ -48,7 +98,7 @@ fn typed(annotation: &PdfPageAnnotation<'_>) -> Option<String> {
         PdfFormField::Text(field) if field.is_password() => None,
         PdfFormField::Text(field) => field.value(),
         PdfFormField::ComboBox(field) => field.value(),
-        PdfFormField::ListBox(field) => field.value(),
+        PdfFormField::ListBox(field) => chosen(field.options()),
         PdfFormField::PushButton(_)
         | PdfFormField::Checkbox(_)
         | PdfFormField::RadioButton(_)

@@ -11,6 +11,7 @@ pub(super) enum Effect {
     Cell,
     Line,
     Picture,
+    Raised,
     Flows,
 }
 
@@ -46,6 +47,7 @@ const KNOWN: &[Shaped] = &[
     Shaped { name: "th", effect: Effect::Cell },
     Shaped { name: "br", effect: Effect::Line },
     Shaped { name: "img", effect: Effect::Picture },
+    Shaped { name: "sup", effect: Effect::Raised },
     Shaped { name: "p", effect: Effect::Paragraph },
     Shaped { name: "div", effect: Effect::Break },
     Shaped { name: "section", effect: Effect::Break },

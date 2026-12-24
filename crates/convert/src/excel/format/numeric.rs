@@ -280,6 +280,7 @@ fn printed(index: usize, step: &Visit<'_>) -> Option<Printed> {
         | Symbol::Meridiem(_)
         | Symbol::Elapsed { .. }
         | Symbol::Condition(_)
+        | Symbol::Language(_)
         | Symbol::Break => None,
     }
 }
@@ -333,6 +334,7 @@ fn figure(symbol: &Symbol) -> Option<u32> {
         | Symbol::Meridiem(_)
         | Symbol::Elapsed { .. }
         | Symbol::Condition(_)
+        | Symbol::Language(_)
         | Symbol::Break => None,
     }
 }

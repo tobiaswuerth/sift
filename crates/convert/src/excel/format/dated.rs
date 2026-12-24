@@ -1,6 +1,5 @@
-use sift_core::num::far;
-
 use super::digits::Digits;
+use super::language::DateWords;
 use super::symbol::{Halves, Placeholder, Symbol};
 use crate::excel::calendar::{Day, Epoch, day};
 use crate::excel::reference::RADIX;
@@ -10,24 +9,8 @@ const SECONDS_PER_HOUR: u128 = 3_600;
 const SECONDS_PER_MINUTE: u128 = 60;
 const HOURS_PER_HALF_DAY: u128 = 12;
 const MOST_SUBSECOND_FIGURES: usize = 3;
-const SHORT_NAME: usize = 3;
 const CENTURY: u64 = 100;
 const PADDED: usize = 2;
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Component {
@@ -48,8 +31,9 @@ enum TimePart {
     Elapsed { letter: char, count: usize },
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Dated {
+    words: &'static DateWords,
     components: Vec<Component>,
     places: usize,
     twelve: bool,
@@ -76,9 +60,28 @@ impl Dated {
                 format!("{:02}", stamp.day.year.checked_rem(CENTURY).unwrap_or(0))
             }
             Component::Year(_) => format!("{:04}", stamp.day.year),
-            Component::Month(count) => month(stamp.day.month, *count),
-            Component::Date(count) => date(&stamp.day, *count),
+            Component::Month(count) => self.month(stamp.day.month, *count),
+            Component::Date(count) => self.date(&stamp.day, *count),
             Component::Time(clock) => self.time(clock, stamp),
+        }
+    }
+
+    fn month(&self, number: u64, count: usize) -> String {
+        match count {
+            1 => number.to_string(),
+            2 => format!("{number:02}"),
+            3 => self.words.short_month(number).to_owned(),
+            4 => self.words.month(number).to_owned(),
+            _ => self.words.month(number).chars().take(1).collect(),
+        }
+    }
+
+    fn date(&self, day: &Day, count: usize) -> String {
+        match count {
+            1 => day.date.to_string(),
+            2 => format!("{:02}", day.date),
+            3 => self.words.short_weekday(day.weekday).to_owned(),
+            _ => self.words.weekday(day.weekday).to_owned(),
         }
     }
 
@@ -107,7 +110,7 @@ impl Dated {
     }
 }
 
-pub(super) fn dated(symbols: &[Symbol]) -> Dated {
+pub(super) fn dated(symbols: &[Symbol], words: &'static DateWords) -> Dated {
     let mut components: Vec<Component> = Vec::new();
     for (index, symbol) in symbols.iter().enumerate() {
         let after_second = matches!(components.last(), Some(Component::Time(TimePart::Second(_))));
@@ -134,6 +137,7 @@ pub(super) fn dated(symbols: &[Symbol]) -> Dated {
             | Symbol::General
             | Symbol::Exponent { .. }
             | Symbol::Condition(_)
+            | Symbol::Language(_)
             | Symbol::Break => spelled(symbol).map(Component::Literal),
         };
         components.extend(component);
@@ -143,7 +147,7 @@ pub(super) fn dated(symbols: &[Symbol]) -> Dated {
     };
     let places = components.iter().filter_map(subsecond).max().unwrap_or(0);
     let twelve = components.iter().any(|component| matches!(component, Component::Time(TimePart::Meridiem(_))));
-    Dated { components, places, twelve }
+    Dated { words, components, places, twelve }
 }
 
 fn lettered(symbols: &[Symbol], index: usize, letter: char, count: usize) -> Component {
@@ -178,6 +182,7 @@ const fn unit(symbol: &Symbol) -> Option<char> {
         | Symbol::Exponent { .. }
         | Symbol::Meridiem(_)
         | Symbol::Condition(_)
+        | Symbol::Language(_)
         | Symbol::Break => None,
     }
 }
@@ -197,6 +202,7 @@ fn spelled(symbol: &Symbol) -> Option<String> {
         | Symbol::Meridiem(_)
         | Symbol::Elapsed { .. }
         | Symbol::Condition(_)
+        | Symbol::Language(_)
         | Symbol::Break => None,
     }
 }
@@ -214,27 +220,6 @@ fn daytime(value: &Digits, epoch: Epoch, places: usize) -> Option<Daytime> {
         units,
         per_second,
     })
-}
-
-fn month(number: u64, count: usize) -> String {
-    let name = MONTHS.get(far(number.saturating_sub(1))).copied().unwrap_or_default();
-    match count {
-        1 => number.to_string(),
-        2 => format!("{number:02}"),
-        3 => name.get(..SHORT_NAME).unwrap_or(name).to_owned(),
-        4 => name.to_owned(),
-        _ => name.chars().take(1).collect(),
-    }
-}
-
-fn date(day: &Day, count: usize) -> String {
-    let name = WEEKDAYS.get(far(day.weekday)).copied().unwrap_or_default();
-    match count {
-        1 => day.date.to_string(),
-        2 => format!("{:02}", day.date),
-        3 => name.get(..SHORT_NAME).unwrap_or(name).to_owned(),
-        _ => name.to_owned(),
-    }
 }
 
 fn minutes(seconds: u128) -> u128 {

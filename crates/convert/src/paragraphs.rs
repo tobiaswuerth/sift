@@ -114,18 +114,29 @@ impl PageSetting<'_> {
     }
 }
 
-pub(crate) fn printed_lines(text: &str, letters: &[PrintedLetter]) -> Vec<Option<PrintedLine>> {
-    let mut rest = letters;
-    let mut place = |sign: char| {
-        let at = rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
-        let (_, from) = rest.split_at_checked(at)?;
+pub(crate) struct LetterTrail<'a> {
+    rest: &'a [PrintedLetter],
+}
+
+impl<'a> LetterTrail<'a> {
+    pub(crate) const fn of(letters: &'a [PrintedLetter]) -> Self {
+        Self { rest: letters }
+    }
+
+    pub(crate) fn find(&mut self, sign: char) -> Option<LinePlace> {
+        let at = self.rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
+        let (_, from) = self.rest.split_at_checked(at)?;
         let (found, after) = from.split_first()?;
-        rest = after;
+        self.rest = after;
         Some(found.place)
-    };
+    }
+}
+
+pub(crate) fn printed_lines(text: &str, letters: &[PrintedLetter]) -> Vec<Option<PrintedLine>> {
+    let mut trail = LetterTrail::of(letters);
     text.lines()
         .map(|line| {
-            let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(&mut place);
+            let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(|sign| trail.find(sign));
             let first = found.next().flatten();
             let right = found.flatten().map(|letter| letter.left).reduce(f32::max);
             first.map(|begun| PrintedLine { place: begun, right: right.unwrap_or(begun.left) })

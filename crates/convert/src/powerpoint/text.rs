@@ -1,18 +1,23 @@
 use std::io::Read;
-use std::mem;
 
-use super::numbers::{SlideNumbers, SlideScheme};
+use super::bullets::{BulletLevels, SlideBullet, read_bullet};
+use super::numbers::SlideNumbers;
 use crate::fault::ConvertFault;
 use crate::numbers::led;
 use crate::office::xml::{Events, Namespace};
+use crate::raised::RunHeight;
 use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, span};
 
-#[derive(Default)]
 pub(super) struct SlideLine {
     pub(super) text: String,
     pub(super) bullet: bool,
-    level: usize,
-    scheme: Option<SlideScheme>,
+}
+
+#[derive(Default)]
+struct WrittenLine {
+    text: String,
+    level: Option<usize>,
+    bullet: Option<SlideBullet>,
 }
 
 pub(super) fn tables<R: Read>(events: &mut Events<R>) -> Result<Vec<String>, ConvertFault> {
@@ -54,7 +59,7 @@ fn cell_text<R: Read>(events: &mut Events<R>) -> Result<String, ConvertFault> {
     let mut text = String::new();
     while let Some(child) = events.child()? {
         if child.is(Namespace::Drawing, "txBody") {
-            lines(events, &mut |line| {
+            lines(events, BulletLevels::default(), &mut |line| {
                 append(&mut text, line.text.trim());
                 Ok(())
             })?;
@@ -74,14 +79,15 @@ fn append(text: &mut String, said: &str) {
 
 pub(super) fn lines<R: Read>(
     events: &mut Events<R>,
+    usual: BulletLevels,
     found: &mut dyn FnMut(SlideLine) -> Result<(), ConvertFault>,
 ) -> Result<(), ConvertFault> {
-    let mut numbers = SlideNumbers::default();
+    let (mut usual, mut numbers) = (usual, SlideNumbers::default());
     while let Some(child) = events.child()? {
         if child.is(Namespace::Drawing, "p") {
-            let mut line = line(events)?;
-            number(&mut line, &mut numbers);
-            found(line)?;
+            found(numbered(line(events)?, &usual, &mut numbers))?;
+        } else if child.is(Namespace::Drawing, "lstStyle") {
+            usual = BulletLevels::read(events)?.over(&usual);
         } else {
             events.skip()?;
         }
@@ -89,23 +95,30 @@ pub(super) fn lines<R: Read>(
     Ok(())
 }
 
-fn number(line: &mut SlideLine, numbers: &mut SlideNumbers) {
-    if line.scheme.is_some() && line.text.trim().is_empty() {
-        return;
+fn numbered(line: WrittenLine, usual: &BulletLevels, numbers: &mut SlideNumbers) -> SlideLine {
+    let WrittenLine { text, level, bullet: own } = line;
+    let place = level.unwrap_or(0);
+    let shown = own.as_ref().or_else(|| usual.at(place));
+    let (bullet, scheme) = match shown {
+        Some(SlideBullet::Counted(scheme)) => (true, Some(scheme.clone())),
+        Some(SlideBullet::Sign) => (true, None),
+        Some(SlideBullet::Absent) => (false, None),
+        None => (level.is_some(), None),
+    };
+    if scheme.is_some() && text.trim().is_empty() {
+        return SlideLine { text, bullet };
     }
-    let label = numbers.count(line.level, line.scheme.take());
-    line.text = led(label, mem::take(&mut line.text));
+    SlideLine { text: led(numbers.count(place, scheme), text), bullet }
 }
 
-fn line<R: Read>(events: &mut Events<R>) -> Result<SlideLine, ConvertFault> {
-    let mut line = SlideLine::default();
+fn line<R: Read>(events: &mut Events<R>) -> Result<WrittenLine, ConvertFault> {
+    let mut line = WrittenLine::default();
     while let Some(child) = events.child()? {
         match child.name() {
             "pPr" if child.space() == Namespace::Drawing => {
                 let level = child.attribute(Namespace::Unbound, "lvl");
-                line.bullet = level.is_some();
-                line.level = level.map_or(0, |level| level.trim().parse().unwrap_or(0));
-                read_bullet(events, &mut line)?;
+                line.level = level.map(|level| level.trim().parse().unwrap_or(0));
+                line.bullet = read_bullet(events)?;
             }
             "r" | "fld" if child.space() == Namespace::Drawing => read_run(events, &mut line.text)?,
             "br" if child.space() == Namespace::Drawing => {
@@ -118,29 +131,23 @@ fn line<R: Read>(events: &mut Events<R>) -> Result<SlideLine, ConvertFault> {
     Ok(line)
 }
 
-fn read_bullet<R: Read>(events: &mut Events<R>, line: &mut SlideLine) -> Result<(), ConvertFault> {
+fn read_run<R: Read>(events: &mut Events<R>, text: &mut String) -> Result<(), ConvertFault> {
+    let mut height = RunHeight::Level;
     while let Some(child) = events.child()? {
-        match child.name() {
-            "buChar" if child.space() == Namespace::Drawing => line.bullet = true,
-            "buAutoNum" if child.space() == Namespace::Drawing => {
-                line.bullet = true;
-                line.scheme = Some(SlideScheme::of(&child));
-            }
-            "buNone" if child.space() == Namespace::Drawing => line.bullet = false,
-            _ => {}
+        if child.is(Namespace::Drawing, "t") {
+            let said = events.passage()?;
+            text.push_str(&height.written(text, &said));
+            continue;
+        }
+        if child.is(Namespace::Drawing, "rPr") {
+            let above = child.attribute(Namespace::Unbound, "baseline").is_some_and(is_above);
+            height = if above { RunHeight::Raised } else { RunHeight::Level };
         }
         events.skip()?;
     }
     Ok(())
 }
 
-fn read_run<R: Read>(events: &mut Events<R>, text: &mut String) -> Result<(), ConvertFault> {
-    while let Some(child) = events.child()? {
-        if child.is(Namespace::Drawing, "t") {
-            text.push_str(&events.passage()?);
-        } else {
-            events.skip()?;
-        }
-    }
-    Ok(())
+fn is_above(baseline: &str) -> bool {
+    baseline.trim().starts_with(|first: char| matches!(first, '1'..='9'))
 }

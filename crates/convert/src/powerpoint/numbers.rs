@@ -1,8 +1,9 @@
 use crate::numbers::{NumberForm, NumberStyle, whole};
 use crate::office::xml::{Namespace, Tag};
 
-const SLIDE_LEVELS: usize = 9;
+pub(super) const SLIDE_LEVELS: usize = 9;
 const FIRST_NUMBER: u32 = 1;
+const LONGEST_SCHEME: usize = 32;
 
 struct CountedForm {
     begins: &'static str,
@@ -35,7 +36,8 @@ pub(super) struct SlideNumbers {
 impl SlideScheme {
     pub(super) fn of(bullet: &Tag) -> Self {
         let named = |name: &str| bullet.attribute(Namespace::Unbound, name).unwrap_or_default();
-        Self { kind: named("type").to_owned(), start: whole(named("startAt")).unwrap_or(FIRST_NUMBER) }
+        let kind = Some(named("type")).filter(|kind| kind.len() <= LONGEST_SCHEME).unwrap_or_default();
+        Self { kind: kind.to_owned(), start: whole(named("startAt")).unwrap_or(FIRST_NUMBER) }
     }
 
     fn written(&self, number: u32) -> String {
