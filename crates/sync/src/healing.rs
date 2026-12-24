@@ -8,7 +8,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::noting::accounted;
-use crate::run::{Run, kept_prefixes};
+use crate::run::{Run, file_of, kept_prefixes};
 
 pub(crate) struct Healing<'a> {
     pub(crate) run: &'a Run,
@@ -46,6 +46,7 @@ impl Healing<'_> {
         };
         let Some(seat) = self.before.place(self.io, content)? else { return Ok(false) };
         let Some(part) = self.before.parts().get(at(seat.part)) else { return Ok(false) };
-        accounted(self.io, self.before, part, seat.content)
+        let kind = self.run.plan.converter.as_ref().and_then(|converter| converter.kind(file_of(entry)));
+        accounted(self.io, self.before, part, seat.content, kind.as_ref())
     }
 }

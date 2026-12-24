@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use sift_core::hash::ContentHash;
@@ -75,18 +75,32 @@ impl PageSpan {
 impl PagedDocument {
     #[must_use]
     pub fn awaiting(self, to_read: &[PageToRead], kept: &[PageRecord]) -> Self {
-        let whole = kept.iter().filter(|record| record.key.part == 0);
-        let known: BTreeMap<u32, &PageOutcome> = whole.map(|record| (record.key.page, &record.outcome)).collect();
-        let mut noted = Self { waiting: Vec::new(), read: 0, cut: 0, refused: 0, ..self };
+        let mut waiting = Vec::new();
         for page in to_read {
-            match known.get(&page.number) {
-                Some(PageOutcome::Read { end: PageEnd::Whole, .. }) => noted.read = noted.read.saturating_add(1),
-                Some(PageOutcome::Read { .. }) => noted.cut = noted.cut.saturating_add(1),
-                Some(PageOutcome::Refused { .. }) => noted.refused = noted.refused.saturating_add(1),
-                None => await_page(&mut noted.waiting, *page),
-            }
+            await_page(&mut waiting, *page);
         }
-        noted
+        let asked: BTreeSet<u32> = to_read.iter().map(|page| page.number).collect();
+        let known = outcomes(kept).into_iter().filter(|(page, _)| asked.contains(page)).collect();
+        Self { waiting, ..self }.told(&known)
+    }
+
+    #[must_use]
+    pub fn advanced(self, records: &[PageRecord]) -> Self {
+        self.told(&outcomes(records))
+    }
+
+    fn told(self, known: &Outcomes<'_>) -> Self {
+        let waiting = self.waiting.iter().flat_map(|span| left_of(*span, known)).collect();
+        let mut told = Self { waiting, read: 0, cut: 0, refused: 0, ..self };
+        for outcome in known.values() {
+            let count = match outcome {
+                PageOutcome::Read { end: PageEnd::Whole, .. } => &mut told.read,
+                PageOutcome::Read { end: PageEnd::AtBound | PageEnd::InLoop, .. } => &mut told.cut,
+                PageOutcome::Refused { .. } => &mut told.refused,
+            };
+            *count = count.saturating_add(1);
+        }
+        told
     }
 
     #[must_use]
@@ -94,12 +108,33 @@ impl PagedDocument {
         PageTotals {
             textless: PageSum::of(self.without),
             unread: PageSum::of(self.unread),
-            waiting: self.waiting.iter().fold(0, |waiting, span| waiting.saturating_add(span.count())),
+            waiting: PageSum::of(self.waiting.iter().map(PageSpan::count).fold(0, u64::saturating_add)),
             read: self.read,
             cut: self.cut,
             refused: self.refused,
         }
     }
+}
+
+type Outcomes<'a> = BTreeMap<u32, &'a PageOutcome>;
+
+fn outcomes(records: &[PageRecord]) -> Outcomes<'_> {
+    let whole = records.iter().filter(|record| record.key.part == 0);
+    whole.map(|record| (record.key.page, &record.outcome)).collect()
+}
+
+fn left_of(span: PageSpan, known: &Outcomes<'_>) -> Vec<PageSpan> {
+    let (mut left, mut next) = (Vec::new(), Some(span.first));
+    for page in known.range(span.first..=span.last).map(|(page, _)| *page) {
+        left.extend(next.filter(|first| *first < page).map(|first| PageSpan {
+            first,
+            last: page.saturating_sub(1),
+            ..span
+        }));
+        next = page.checked_add(1);
+    }
+    left.extend(next.filter(|first| *first <= span.last).map(|first| PageSpan { first, ..span }));
+    left
 }
 
 fn await_page(waiting: &mut Vec<PageSpan>, page: PageToRead) {

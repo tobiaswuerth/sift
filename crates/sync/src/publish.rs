@@ -6,6 +6,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_core::rows::RowSet;
+use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::snapshot::Snapshot;
 use sift_store::catalog::{Catalog, Entry, State};
@@ -18,7 +19,7 @@ use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dea
 use crate::changes::{Changes, Round};
 use crate::claims::Claimed;
 use crate::healing::Healing;
-use crate::paging::{PageBook, layer};
+use crate::paging::{PageBook, ReadPages, layer};
 use crate::run::{Run, file_of};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 
@@ -62,8 +63,8 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     manifest.lacking = manifest.lacking && !healed;
     let touched = publishing.touched()?;
     publishing.bury(&touched, &after, &mut manifest)?;
-    let paging = PageBook { run, io: publishing.io, before: &publishing.before, after: &after };
-    paging.enter(&publishing.fresh, &touched, &mut manifest)?;
+    let paging = PageBook { collection: &run.collection, io: publishing.io, before: &publishing.before, after: &after };
+    paging.enter(run.notes.take(&publishing.fresh), &touched, &mut manifest)?;
     if healed {
         paging.recount(&mut manifest)?;
     }
@@ -75,6 +76,17 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     *gained = gained.plus(Changes { passages, ..changes });
     drop(gained);
     run.collection.files().sweep()
+}
+
+pub(crate) fn publish_pages(collection: &Collection, read: &ReadPages) -> Result<(), Failure> {
+    let turn = collection.turn();
+    let before = turn.snapshot();
+    let mut manifest = before.manifest().clone();
+    let paging = PageBook { collection, io: collection.working(), before: &before, after: before.catalog() };
+    paging.keep(read, &mut manifest)?;
+    paging.fold(Round::Final, &mut manifest)?;
+    turn.publish(manifest)?;
+    collection.files().sweep()
 }
 
 enum Entered {
@@ -206,7 +218,7 @@ impl<'a> Publishing<'a> {
         &self,
         enter: impl FnOnce(&mut LayerWriter<'_>) -> Result<(), Failure>,
     ) -> Result<Option<Layered>, Failure> {
-        layer(self.run, catalog_name, |files, name| {
+        layer(&self.run.collection, catalog_name, |files, name| {
             let spools = files.spools(name, LAYER_SPOOLS);
             let mut writer = LayerWriter::begin(files.draft(name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
             enter(&mut writer)?;

@@ -197,7 +197,7 @@ impl Run {
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
-            if self.before.manifest().lacking && !accounted(io, &snapshot, part, number)? {
+            if self.before.manifest().lacking && !accounted(io, &snapshot, part, number, kind)? {
                 return Ok(false);
             }
             match part.opened.rows.rows_of(io, number)?.next() {

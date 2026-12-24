@@ -10,7 +10,7 @@ pub struct PageSum {
 pub struct PageTotals {
     pub textless: PageSum,
     pub unread: PageSum,
-    pub waiting: u64,
+    pub waiting: PageSum,
     pub read: u64,
     pub cut: u64,
     pub refused: u64,
@@ -43,7 +43,7 @@ impl PageTotals {
         Self {
             textless: self.textless.plus(other.textless, times),
             unread: self.unread.plus(other.unread, times),
-            waiting: self.waiting.saturating_add(other.waiting.saturating_mul(times)),
+            waiting: self.waiting.plus(other.waiting, times),
             read: self.read.saturating_add(other.read.saturating_mul(times)),
             cut: self.cut.saturating_add(other.cut.saturating_mul(times)),
             refused: self.refused.saturating_add(other.refused.saturating_mul(times)),
@@ -55,7 +55,7 @@ impl PageTotals {
         Self {
             textless: self.textless.minus(other.textless, times),
             unread: self.unread.minus(other.unread, times),
-            waiting: self.waiting.saturating_sub(other.waiting.saturating_mul(times)),
+            waiting: self.waiting.minus(other.waiting, times),
             read: self.read.saturating_sub(other.read.saturating_mul(times)),
             cut: self.cut.saturating_sub(other.cut.saturating_mul(times)),
             refused: self.refused.saturating_sub(other.refused.saturating_mul(times)),
@@ -65,14 +65,21 @@ impl PageTotals {
 
 pub(crate) fn write_totals(writer: &mut Writer, totals: &PageTotals) {
     let PageTotals { textless, unread, waiting, read, cut, refused } = *totals;
-    for count in [textless.documents, textless.pages, unread.documents, unread.pages, waiting, read, cut, refused] {
+    for sum in [textless, unread, waiting] {
+        writer.number(sum.documents);
+        writer.number(sum.pages);
+    }
+    for count in [read, cut, refused] {
         writer.number(count);
     }
 }
 
+fn read_sum(reader: &mut Reader<'_>) -> Result<PageSum, Damaged> {
+    Ok(PageSum { documents: reader.number()?, pages: reader.number()? })
+}
+
 pub(crate) fn read_totals(reader: &mut Reader<'_>) -> Result<PageTotals, Damaged> {
-    let textless = PageSum { documents: reader.number()?, pages: reader.number()? };
-    let unread = PageSum { documents: reader.number()?, pages: reader.number()? };
-    let (waiting, read, cut) = (reader.number()?, reader.number()?, reader.number()?);
-    Ok(PageTotals { textless, unread, waiting, read, cut, refused: reader.number()? })
+    let (textless, unread, waiting) = (read_sum(reader)?, read_sum(reader)?, read_sum(reader)?);
+    let (read, cut, refused) = (reader.number()?, reader.number()?, reader.number()?);
+    Ok(PageTotals { textless, unread, waiting, read, cut, refused })
 }

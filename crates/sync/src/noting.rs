@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+use sift_convert::ConverterKind;
 use sift_core::fields::{FieldValue, PAGES, PAGES_UNREAD, PAGES_WITHOUT_TEXT, UNREAD_CAUSE, counted};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
@@ -21,9 +22,10 @@ pub(crate) struct PageNotes {
     held: Mutex<HashMap<ContentHash, NotedPages>>,
 }
 
-fn paged(content: ContentHash, fields: &[FieldValue]) -> Option<PagedDocument> {
+fn paged(content: ContentHash, fields: &[FieldValue], kind: Option<&ConverterKind>) -> Option<PagedDocument> {
     let [pages, without, unread] = [PAGES, PAGES_WITHOUT_TEXT, PAGES_UNREAD].map(|name| counted(fields, name));
-    if pages.max(without).max(unread) == 0 {
+    let converted = if kind.is_some() { pages } else { 0 };
+    if converted.max(without).max(unread) == 0 {
         return None;
     }
     let cause = fields.iter().find(|field| field.name == UNREAD_CAUSE).filter(|_| unread > 0);
@@ -32,8 +34,14 @@ fn paged(content: ContentHash, fields: &[FieldValue]) -> Option<PagedDocument> {
 }
 
 impl PageNotes {
-    pub(crate) fn note(&self, content: ContentHash, fields: &[FieldValue], to_read: Vec<PageToRead>) {
-        if let Some(document) = paged(content, fields) {
+    pub(crate) fn note(
+        &self,
+        content: ContentHash,
+        fields: &[FieldValue],
+        to_read: Vec<PageToRead>,
+        kind: Option<&ConverterKind>,
+    ) {
+        if let Some(document) = paged(content, fields, kind) {
             locked(&self.held).insert(content, NotedPages { document, to_read });
         }
     }
@@ -44,12 +52,18 @@ impl PageNotes {
     }
 }
 
-pub(crate) fn accounted(io: Io<'_>, snapshot: &Snapshot, part: &Part, number: u32) -> Result<bool, Failure> {
+pub(crate) fn accounted(
+    io: Io<'_>,
+    snapshot: &Snapshot,
+    part: &Part,
+    number: u32,
+    kind: Option<&ConverterKind>,
+) -> Result<bool, Failure> {
     let texts = &part.opened.texts;
     let Some(content) = texts.content(io, number)?.filter(|content| !content.fields.is_empty()) else {
         return Ok(true);
     };
-    if paged(content.hash, &texts.fields(io, &content)?).is_none() {
+    if paged(content.hash, &texts.fields(io, &content)?, kind).is_none() {
         return Ok(true);
     }
     let Some(document) = snapshot.pages().document(io, &content.hash)? else { return Ok(false) };

@@ -90,7 +90,7 @@ owner · 🖥 needs the GPU
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | holds picture regions, the page that is mostly a picture, and pictures inside office files |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | holds the engine's side of the reader as its first part |
 | [#586](../../../issues/586) | 🔧 | The store keeps page records, and a sync notes the pages that wait | the index's part and the blocks of #491 are in |
-| [#587](../../../issues/587) | 🔧 | Waiting pages are drawn and read in the background |  |
+| [#587](../../../issues/587) | 🔧 | Waiting pages are drawn and read in the background | the errand is built and tested against fakes; the engine starts it with #283 |
 | [#588](../../../issues/588) | 🔧 | What a model read takes its place in the document and is found |  |
 
 ### 8 Hardening

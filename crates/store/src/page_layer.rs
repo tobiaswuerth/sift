@@ -5,17 +5,21 @@ use sift_core::wire::Writer;
 use crate::container::{Imprint, Packer};
 use crate::failure::Failure;
 use crate::files::Draft;
+use crate::hashed::{HashSections, Holding};
 use crate::layer::HELD_AT_ONCE;
-use crate::records::{KeptPage, PageRecord, PagedDocument};
+use crate::records::{KeptPage, PageOutcome, PageRecord, PagedDocument};
 use crate::section::Grain;
 use crate::sieving::Sieving;
+use crate::sorting::Sorting;
 use crate::spool::Spool;
 use crate::table::TableWriter;
 
-pub const PAGE_SPOOLS: [&str; 6] = ["documents", "document-blocks", "pages", "page-blocks", "texts", "probes"];
+pub const PAGE_SPOOLS: [&str; 8] =
+    ["documents", "document-blocks", "pages", "page-blocks", "texts", "probes", "pictures", "picture-blocks"];
 pub(crate) const PAGE_COUNTS: &str = "counts";
 pub(crate) const PAGE_TEXTS: &str = "texts";
 pub(crate) const PAGE_CONTENTS: &str = "contents";
+pub(crate) const PICTURES: HashSections = HashSections { held: "pictures", heads: "picture-blocks" };
 
 pub struct PageLayerWriter<'a> {
     packer: Packer,
@@ -23,20 +27,24 @@ pub struct PageLayerWriter<'a> {
     pages: TableWriter<'a>,
     texts: Spool<'a>,
     contents: Sieving<'a>,
+    pictures: Sorting<'a>,
+    picture_blocks: Spool<'a>,
     last: Option<ContentHash>,
     deadline: Deadline,
 }
 
 impl<'a> PageLayerWriter<'a> {
-    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 6], deadline: Deadline) -> Result<Self, Failure> {
+    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 8], deadline: Deadline) -> Result<Self, Failure> {
         let packer = Packer::begin(draft, PAGE_COUNTS)?;
-        let [documents, document_blocks, pages, page_blocks, texts, probes] = spools;
+        let [documents, document_blocks, pages, page_blocks, texts, probes, pictures, picture_blocks] = spools;
         Ok(Self {
             packer,
             documents: TableWriter::new(documents, document_blocks),
             pages: TableWriter::new(pages, page_blocks),
             texts,
             contents: Sieving::new(probes),
+            pictures: Sorting::new(pictures, HELD_AT_ONCE),
+            picture_blocks,
             last: None,
             deadline,
         })
@@ -58,6 +66,9 @@ impl<'a> PageLayerWriter<'a> {
             self.contents.add(&content)?;
             self.last = Some(content);
         }
+        if let PageOutcome::Read { picture, .. } = &record.outcome {
+            self.pictures.add(Holding { content: *picture, ordinal: self.pages.block() })?;
+        }
         let start = self.texts.written();
         self.texts.append(packed)?;
         self.pages.add(&KeptPage { record, text: start..self.texts.written() })
@@ -75,6 +86,7 @@ impl<'a> PageLayerWriter<'a> {
         self.texts.pour(packer, deadline)?;
         packer.section(PAGE_CONTENTS)?;
         packer.write(&self.contents.sieve(HELD_AT_ONCE, deadline)?)?;
+        self.pictures.index(packer, self.picture_blocks, &PICTURES, deadline)?;
         self.packer.finish()
     }
 }

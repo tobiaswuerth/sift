@@ -16,6 +16,22 @@ impl std::fmt::Display for Shortfall {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PagesHeard {
+    pub read: u64,
+    pub at_work: u64,
+    pub tokens: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PagesReport {
+    pub read: u64,
+    pub cut: u64,
+    pub refused: u64,
+    pub left: Option<String>,
+    pub ended: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Skipped {
     pub path: String,

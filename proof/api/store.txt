@@ -177,9 +177,9 @@ crate::manifest::pages_name fn pages_name (id : u64) -> String
 crate::manifest::text_name fn text_name (id : u64) -> String
 crate::manifest::vector_name fn vector_name (id : u64 , part : u64) -> String
 crate::page_layer mod
-crate::page_layer::PAGE_SPOOLS const [& str ; 6]
+crate::page_layer::PAGE_SPOOLS const [& str ; 8]
 crate::page_layer::PageLayerWriter struct < 'a >
-crate::page_layer::PageLayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 6] , deadline : Deadline) -> Result < Self , Failure >
+crate::page_layer::PageLayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 8] , deadline : Deadline) -> Result < Self , Failure >
 crate::page_layer::PageLayerWriter::entered const fn entered (& self) -> u64
 crate::page_layer::PageLayerWriter::finish fn finish (mut self) -> Result < Imprint , Failure >
 crate::page_layer::PageLayerWriter::keep fn keep (& mut self , record : PageRecord , packed : & [u8]) -> Result < () , Failure >
@@ -195,6 +195,11 @@ crate::pages::Pages::records fn records (& self , io : Io < '_ > , content : & C
 crate::pages::Pages::rows fn rows (& self) -> Vec < u64 >
 crate::pages::Pages::text fn text (& self , io : Io < '_ > , key : & PageKey) -> Result < Option < Vec < u8 > > , Failure >
 crate::pages::Pages::without fn without (& self , lost : u64) -> Self
+crate::pages::PictureText struct
+crate::pages::PictureText.end field PageEnd
+crate::pages::PictureText.packed field Vec < u8 >
+crate::pages::pictured fn pictured (pages : & Pages , io : Io < '_ > , picture : & ContentHash) -> Result < Option < PictureText > , Failure >
+crate::pages::shortest fn shortest (pages : & Pages , io : Io < '_ > , most : usize , passed : & dyn Fn (& ContentHash) -> bool ,) -> Result < Vec < PagedDocument > , Failure >
 crate::patience mod
 crate::patience::LONGEST_DENIAL const Duration
 crate::patience::held_elsewhere const fn held_elsewhere (_error : & io :: Error) -> bool
@@ -234,6 +239,7 @@ crate::records::PagedDocument.refused field u64
 crate::records::PagedDocument.unread field u64
 crate::records::PagedDocument.waiting field Vec < PageSpan >
 crate::records::PagedDocument.without field u64
+crate::records::PagedDocument::advanced fn advanced (self , records : & [PageRecord]) -> Self
 crate::records::PagedDocument::awaiting fn awaiting (self , to_read : & [PageToRead] , kept : & [PageRecord]) -> Self
 crate::records::PagedDocument::totals fn totals (& self) -> PageTotals
 crate::records::ReadBy struct
@@ -290,6 +296,6 @@ crate::totals::PageTotals.read field u64
 crate::totals::PageTotals.refused field u64
 crate::totals::PageTotals.textless field PageSum
 crate::totals::PageTotals.unread field PageSum
-crate::totals::PageTotals.waiting field u64
+crate::totals::PageTotals.waiting field PageSum
 crate::totals::PageTotals::minus const fn minus (self , other : Self , times : u64) -> Self
 crate::totals::PageTotals::plus const fn plus (self , other : Self , times : u64) -> Self

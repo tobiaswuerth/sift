@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::Converter;
+use sift_convert::{ConvertFault, Converter, PageDrawer};
 use sift_core::passages::Policy;
-use sift_encode::Encoder;
+use sift_encode::{Encoder, PageReader};
 
 use crate::promise::Promised;
 
@@ -18,6 +18,20 @@ pub struct Plan {
     pub converter: Option<Arc<dyn Converter>>,
     pub encoder: Option<Arc<dyn Promised<dyn Encoder>>>,
     pub dimensions: Option<u32>,
+}
+
+pub type OpenDrawer = dyn Fn() -> Result<Box<dyn PageDrawer>, ConvertFault> + Send + Sync;
+
+#[derive(Clone)]
+pub struct Drawers {
+    pub open: Arc<OpenDrawer>,
+    pub count: usize,
+}
+
+#[derive(Clone)]
+pub struct ReadingPlan {
+    pub reader: Arc<dyn Promised<dyn PageReader>>,
+    pub drawers: Drawers,
 }
 
 const QUEUED_FOLDS: u64 = 2;

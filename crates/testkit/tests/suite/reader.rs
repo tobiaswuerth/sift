@@ -4,8 +4,9 @@ use std::time::Duration;
 use sift_core::page::PageTask;
 use sift_encode::{PageReader, Running, WorkerPatience};
 use sift_proto::reading::ReadingPlaces;
+use sift_sync::promise::{Lent, Promised};
 use sift_testkit::clock::Still;
-use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, whole};
+use sift_testkit::reader::{PageLot, ReaderFake, ReaderLine, page_name, pictured, whole};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -61,4 +62,16 @@ fn a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody() -> Tested {
     assert_eq!(again.finish()?, whole("marl"));
     assert_eq!(fake.asked(3), [1, 2, 1].map(|number| page_name("quay.pdf", number)));
     Ok(())
+}
+
+#[test]
+fn a_line_whose_reader_greets_with_no_place_lends_none() {
+    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
+    let line = ReaderLine::of(ReaderFake::with(ReadingPlaces { count: 0, ..PLACES }), patience);
+    let lent = match line.lent(Duration::ZERO) {
+        Lent::Failed(why) => why,
+        Lent::Ready(_) | Lent::Loading => String::new(),
+    };
+    let damaged = "a message arrived damaged: the bytes end early or hold a value out of range";
+    assert_eq!((lent.as_str(), line.started()), (damaged, 0));
 }

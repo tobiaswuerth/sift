@@ -52,6 +52,19 @@ proved and builds it anew in the model worker on TensorRT.
 | Model | Chosen by a screen like the one for the embedding model [M 2]: accuracy on public page benchmarks and on pages of the owner's kind, pages a second on TensorRT, licence. Candidates: LightOnOCR-3, dots.ocr [2512.02498], models with speculative or parallel decoding [2609.03181, 2603.15206], compact converters [2503.11576] | Required, not run |
 | Speed | Pages are decoded side by side and a finished page frees its slot at once, as ocr-layers does; decoding several tokens a step doubled speed without loss in two studies [2609.03181, 2603.15206]; attending to 5% of the picture tokens a step kept 98% of the accuracy [2605.17447] | Proposed |
 | Place | The same worker and scheduling as the embedding model: bulk work that yields to searches and leaves the GPU when idle ([engine.md](engine.md)) | Required |
+| Reading the pages that wait | An errand after the words of a sync are found: convert workers draw the pages, eight to a request, and the reading model reads as many side by side as it says it has places. Documents with the fewest waiting pages come first. At most 64 MiB of pictures wait for the model; drawing waits beyond that. No picture touches the disk | Built against a fake reader; no model yet |
+| One picture, one reading | Pages that show the same picture share one reading, in one errand and across syncs; a page of one colour is known to be empty and asks for none | Built |
+
+What goes wrong with a page costs that page alone, and the page says why:
+
+| What happens | What follows |
+|---|---|
+| A page cannot be drawn, or the model refuses its picture | It is refused with the reason. What a model refused is tried again by another model once that reads anyway |
+| The file is refused as a whole (a password) | All its waiting pages are refused with that reason |
+| The convert worker ends or is silent at a page | A new one draws that page once more; at the second time the page is refused and the ones behind it are drawn. After eight such pages of one file the rest of its pages are refused |
+| The reading model ends or is silent | The pages it held are drawn and read again by a new one. A page that was there three times, the third time alone, is refused, if the new model reads a blank page; if it ends at that too, the reading stops and no page is blamed |
+| The file changed or is gone since the sync | Another file with the same bytes is taken; without one its pages go on waiting, and the next sync sees the file as it is now |
+| The errand is called back, or the process is killed | A recall stores what was read at once, lets the pages at the model finish and stores those too. A kill loses what was read since the last store, at most thirty seconds; no page that was stored is read again |
 
 ## 4. Order
 

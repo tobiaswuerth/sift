@@ -1,15 +1,21 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
+use sift_core::num::far;
+use sift_core::page::PageEnd;
 use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
 use crate::failure::Failure;
 use crate::files::Io;
+use crate::hashed::HashIndex;
 use crate::manifest::{Layered, pages_name};
-use crate::page_layer::{PAGE_CONTENTS, PAGE_COUNTS, PAGE_TEXTS, PageLayerWriter};
-use crate::records::{KeptPage, PageKey, PageRecord, PagedDocument};
+use crate::page_layer::{PAGE_CONTENTS, PAGE_COUNTS, PAGE_TEXTS, PICTURES, PageLayerWriter};
+use crate::records::{KeptPage, PageKey, PageOutcome, PageRecord, PagedDocument};
 use crate::sieve::{Probe, SieveSection};
 use crate::stack::{LayerMark, Sortable, Stacked, Strand, due, merge_newest, stacked};
 use crate::table::{RowTable, Rowed};
@@ -21,11 +27,23 @@ struct PageLayer {
     documents: RowTable<PagedDocument>,
     pages: RowTable<KeptPage>,
     contents: SieveSection,
+    pictures: HashIndex,
+}
+
+struct ShownText {
+    end: PageEnd,
+    text: Range<u64>,
 }
 
 struct Layed<'a, R> {
     row: R,
     layer: &'a PageLayer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PictureText {
+    pub end: PageEnd,
+    pub packed: Vec<u8>,
 }
 
 #[derive(Clone, Default)]
@@ -44,7 +62,8 @@ impl Stacked for PageLayer {
         let rows = rows(&counts).map_err(|Damaged| container.damaged())?;
         let (documents, pages) = (RowTable::open(io, &container)?, RowTable::open(io, &container)?);
         let contents = SieveSection::of(&container, PAGE_CONTENTS)?;
-        Ok(Self { id, rows, container, documents, pages, contents })
+        let pictures = HashIndex::open(io, &container, &PICTURES)?;
+        Ok(Self { id, rows, container, documents, pages, contents, pictures })
     }
 
     fn mark(&self) -> LayerMark {
@@ -60,6 +79,16 @@ impl PageLayer {
     const fn pages(&self) -> &RowTable<KeptPage> {
         &self.pages
     }
+
+    fn shown(&self, io: Io<'_>, block: usize, picture: &ContentHash) -> Result<PictureText, Failure> {
+        let rows = self.pages.block(io, &self.container, block)?.unwrap_or_default();
+        let shown = rows.into_iter().find_map(|KeptPage { record, text }| match record.outcome {
+            PageOutcome::Read { picture: seen, end } if seen == *picture => Some(ShownText { end, text }),
+            PageOutcome::Read { .. } | PageOutcome::Refused { .. } => None,
+        });
+        let ShownText { end, text } = shown.ok_or_else(|| self.container.damaged())?;
+        Ok(PictureText { end, packed: self.container.read(io, PAGE_TEXTS, text)? })
+    }
 }
 
 impl<R: Sortable> Sortable for Layed<'_, R> {
@@ -72,7 +101,8 @@ impl<R: Sortable> Sortable for Layed<'_, R> {
 
 fn rows(counts: &[u8]) -> Result<u64, Damaged> {
     let mut reader = Reader::new(counts);
-    reader.number()?.checked_add(reader.number()?).ok_or(Damaged)
+    let rows = reader.number()?.checked_add(reader.number()?).ok_or(Damaged)?;
+    if reader.is_empty() { Ok(rows) } else { Err(Damaged) }
 }
 
 type RowsOf<R> = fn(&PageLayer) -> &RowTable<R>;
@@ -202,4 +232,33 @@ impl Pages {
 struct Upheld {
     content: Option<ContentHash>,
     held: bool,
+}
+
+pub fn pictured(pages: &Pages, io: Io<'_>, picture: &ContentHash) -> Result<Option<PictureText>, Failure> {
+    for layer in pages.layers.iter().rev() {
+        if let Some(block) = layer.pictures.any(io, &layer.container, picture)? {
+            return layer.shown(io, far(block), picture).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+pub fn shortest(
+    pages: &Pages,
+    io: Io<'_>,
+    most: usize,
+    passed: &dyn Fn(&ContentHash) -> bool,
+) -> Result<Vec<PagedDocument>, Failure> {
+    let mut shortest = BTreeMap::new();
+    merge(io, &pages.layers, PageLayer::documents, &ContentHash::default(), &mut |Layed { row, layer }| {
+        let waiting = row.totals().waiting.pages;
+        if waiting > 0 && !passed(&row.content) {
+            shortest.insert((waiting, Reverse(layer.id), row.content), row);
+        }
+        if shortest.len() > most {
+            shortest.pop_last();
+        }
+        Ok(true)
+    })?;
+    Ok(shortest.into_values().collect())
 }

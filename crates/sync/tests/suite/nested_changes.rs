@@ -34,7 +34,7 @@ fn a_second_sync_of_unchanged_files_converts_nothing_and_counts_every_document_u
 }
 
 #[test]
-fn an_inner_document_of_which_only_the_pages_to_read_changed_is_unchanged() -> Tested {
+fn an_inner_document_of_which_only_the_pages_to_read_changed_is_stored_anew() -> Tested {
     let (fake, kit) = rig()?;
     pack(&fake, &kit, three());
     kit.sync()?;
@@ -43,15 +43,21 @@ fn an_inner_document_of_which_only_the_pages_to_read_changed_is_unchanged() -> T
     nest(&fake, "pack.aa", vec![outer("granite outer"), scanned, inner("b", "quartz second")]);
     kit.tree.put("pack.aa", "other bytes of the pack");
     let report = kit.sync()?;
-    assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.failures), (0, 1, 0, 2, 0));
+    assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.failures), (0, 2, 0, 1, 0));
     Ok(())
 }
 
 #[test]
-fn the_content_of_an_inner_document_is_its_fields_its_body_and_its_own_bytes_and_not_its_name() -> Tested {
+fn the_content_of_an_inner_document_is_its_fields_its_body_its_own_bytes_and_its_waiting_pages_and_not_its_name()
+-> Tested {
     let (fake, kit) = rig()?;
     let own = ContentHash::of(b"the bytes of a");
-    let named = Readout { fields: vec![field("author", "Ada")], source: Some(own), ..inner("a", "basalt first") };
+    let named = Readout {
+        fields: vec![field("author", "Ada")],
+        to_read: vec![PageToRead { number: 2, cause: ReadingCause::Unseen }],
+        source: Some(own),
+        ..inner("a", "basalt first")
+    };
     pack(&fake, &kit, vec![outer("granite outer"), named]);
     kit.sync()?;
     let mut hashed = Writer::default();
@@ -68,6 +74,9 @@ fn the_content_of_an_inner_document_is_its_fields_its_body_and_its_own_bytes_and
     hashed.byte(0);
     hashed.byte(1);
     hashed.raw(own.bytes());
+    hashed.number(1);
+    hashed.number(2);
+    hashed.byte(ReadingCause::Unseen.tag());
     let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), "pack.aa#a")?;
     let held = entry.and_then(|entry| entry.state.content().copied());
     assert_eq!(held, Some(ContentHash::of(&hashed.finish())));

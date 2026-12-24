@@ -72,14 +72,37 @@ impl HashIndex {
         container: &Container,
         content: &ContentHash,
     ) -> Result<Vec<u64>, Failure> {
-        let first = self.heads.partition_point(|head| head.first < *content).saturating_sub(1);
         let mut ordinals = Vec::new();
-        for head in self.heads.iter().skip(first).take_while(|head| head.first <= *content) {
-            let bytes = container.read(io, self.held, head.range.clone())?;
-            ordinals.extend(matching(&bytes, content).map_err(|Damaged| container.damaged())?);
+        for head in self.holding(content) {
+            ordinals.extend(self.matching(io, container, head, content)?);
         }
         ordinals.sort_unstable();
         Ok(ordinals)
+    }
+
+    pub(crate) fn any(&self, io: Io<'_>, container: &Container, content: &ContentHash) -> Result<Option<u64>, Failure> {
+        for head in self.holding(content) {
+            if let Some(ordinal) = self.matching(io, container, head, content)?.pop() {
+                return Ok(Some(ordinal));
+            }
+        }
+        Ok(None)
+    }
+
+    fn holding(&self, content: &ContentHash) -> impl Iterator<Item = &Hashed> {
+        let first = self.heads.partition_point(|head| head.first < *content).saturating_sub(1);
+        self.heads.iter().skip(first).take_while(|head| head.first <= *content)
+    }
+
+    fn matching(
+        &self,
+        io: Io<'_>,
+        container: &Container,
+        head: &Hashed,
+        content: &ContentHash,
+    ) -> Result<Vec<u64>, Failure> {
+        let bytes = container.read(io, self.held, head.range.clone())?;
+        matching(&bytes, content).map_err(|Damaged| container.damaged())
     }
 }
 

@@ -12,6 +12,7 @@ use sift_core::wire::Writer;
 use sift_index::segment::Derived;
 use sift_proto::block::Piece;
 use sift_proto::message::Sent;
+use sift_proto::page::write_to_read;
 use sift_proto::readout::{Body, Readout, write_content};
 use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
@@ -23,6 +24,7 @@ use crate::convert::{Format, drafted_as, format, native_content, native_text};
 use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, note_turns, of_record, owner, resend, skip};
 use crate::seal::gather;
+use crate::source::Source;
 use crate::standing::{Settled, failed, settled, unsettled, vanished};
 use crate::trials::{conversion, passes, trial};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, asked, held, weight_of};
@@ -59,6 +61,10 @@ pub(crate) fn escaped(id: &str) -> String {
     id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
 }
 
+pub(crate) fn unescaped(id: &str) -> String {
+    id.replace("%23", "#").replace("%3A", ":").replace("%25", "%")
+}
+
 pub(crate) fn lodging(run: &Run, owner: Owner, address: &str) -> Lodging {
     let known = located(run, address);
     if known.as_ref().is_some_and(|known| of_record(&known.entry) == (owner == Owner::FILE)) {
@@ -92,7 +98,9 @@ pub(crate) fn read_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: Ve
 pub(crate) fn convert(run: &Run, converting: Converting, emit: &mut Emit<Work>) {
     let Converting { fetch, content, sent, mut read } = converting;
     let end = turned(&mut read, |unfolding| asked(&fetch, &sent, unfolding));
-    let end = rewritten(run, &fetch, &sent).map_or(end, Err);
+    let changed =
+        if matches!(sent, Sent::Path { .. }) { rewritten(run.source.as_ref(), &fetch.path, fetch.stamp) } else { None };
+    let end = changed.map_or(end, Err);
     let ready = given(run, &fetch, &mut read);
     if end != Ok(TurnEnd::Paused) {
         return unfold(run, &fetch, content, Unfolded { read, ready, fault: end.err() }, emit);
@@ -104,12 +112,9 @@ pub(crate) fn convert(run: &Run, converting: Converting, emit: &mut Emit<Work>) 
     resend(run, emit, Word::Turn(Box::new(Converting { fetch, content, sent, read })), weight);
 }
 
-fn rewritten(run: &Run, fetch: &Fetch, sent: &Sent) -> Option<ConvertFault> {
-    if matches!(sent, Sent::Bytes(_)) {
-        return None;
-    }
-    match run.source.read(&fetch.path, 0, 0) {
-        Ok(seen) if seen.stamp == fetch.stamp => None,
+pub(crate) fn rewritten(source: &dyn Source, path: &str, stamp: Stamp) -> Option<ConvertFault> {
+    match source.read(path, 0, 0) {
+        Ok(seen) if seen.stamp == stamp => None,
         Ok(_) => Some(ConvertFault::Changed(FILE_CHANGED.to_owned())),
         Err(failure) => Some(ConvertFault::Changed(failure.to_string())),
     }
@@ -153,7 +158,7 @@ fn laid_out(run: &Run, address: &str, blocks: &[Piece], of_file: Told) -> Laid {
 }
 
 fn draft(run: &Run, content: ContentHash, kind: Option<&ConverterKind>, laid: Laid) -> Derived {
-    run.notes.note(content, laid.fields.values(), laid.to_read);
+    run.notes.note(content, laid.fields.values(), laid.to_read, kind);
     drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, kind.map(conversion))
 }
 
@@ -304,6 +309,7 @@ fn summed(readout: &Readout) -> ContentHash {
     writer.number(1);
     writer.text("");
     write_content(&mut writer, readout);
+    write_to_read(&mut writer, &readout.to_read);
     let content = ContentHash::of(&writer.finish());
     let Body::Raw(_) = readout.body else { return content };
     format(&readout.name).map_or(content, |format| native_content(format, content))
