@@ -4,19 +4,19 @@ use crate::html_text::prose;
 use crate::office::{Files, Tested, convert};
 
 const EXTENSIONS: &[Expected] = &[
-    Expected { extension: "rtf", name: "rich-text", version: 9, nests: false },
-    Expected { extension: "ipynb", name: "notebook", version: 8, nests: false },
-    Expected { extension: "mhtml", name: "saved-page", version: 9, nests: false },
-    Expected { extension: "mht", name: "saved-page", version: 9, nests: false },
-    Expected { extension: "odt", name: "open-text", version: 16, nests: true },
-    Expected { extension: "ott", name: "open-text", version: 16, nests: true },
-    Expected { extension: "fodt", name: "open-text", version: 16, nests: true },
-    Expected { extension: "ods", name: "open-sheet", version: 16, nests: true },
-    Expected { extension: "ots", name: "open-sheet", version: 16, nests: true },
-    Expected { extension: "fods", name: "open-sheet", version: 16, nests: true },
-    Expected { extension: "odp", name: "open-deck", version: 16, nests: true },
-    Expected { extension: "otp", name: "open-deck", version: 16, nests: true },
-    Expected { extension: "fodp", name: "open-deck", version: 16, nests: true },
+    Expected { extension: "rtf", name: "rich-text", version: 10, nests: false },
+    Expected { extension: "ipynb", name: "notebook", version: 9, nests: false },
+    Expected { extension: "mhtml", name: "saved-page", version: 10, nests: false },
+    Expected { extension: "mht", name: "saved-page", version: 10, nests: false },
+    Expected { extension: "odt", name: "open-text", version: 17, nests: true },
+    Expected { extension: "ott", name: "open-text", version: 17, nests: true },
+    Expected { extension: "fodt", name: "open-text", version: 17, nests: true },
+    Expected { extension: "ods", name: "open-sheet", version: 17, nests: true },
+    Expected { extension: "ots", name: "open-sheet", version: 17, nests: true },
+    Expected { extension: "fods", name: "open-sheet", version: 17, nests: true },
+    Expected { extension: "odp", name: "open-deck", version: 17, nests: true },
+    Expected { extension: "otp", name: "open-deck", version: 17, nests: true },
+    Expected { extension: "fodp", name: "open-deck", version: 17, nests: true },
 ];
 const OPEN_TEXT: &str = concat!(
     "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",

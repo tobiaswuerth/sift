@@ -6,7 +6,7 @@ use crate::office::xml::{Events, Namespace, Tag};
 use crate::symbols::symbol;
 use crate::table::span;
 
-use super::items::{Attachment, Item, NoteKind, NoteMark, Paragraph};
+use super::items::{Attachment, Item, NoteKind, NoteMark, Paragraph, ParagraphMark};
 use super::merges::{RowDraft, Square, TableDraft, Vertical};
 use super::story::{Rules, SECTION, passed_over};
 use super::styles::{ParagraphFormat, Visibility};
@@ -42,8 +42,19 @@ pub(super) fn read_items<R: Read>(
     rules: Rules<'_>,
     found: &mut impl FnMut(Item) -> Result<(), ConvertFault>,
 ) -> Result<(), ConvertFault> {
+    let mut joined = None;
+    read_blocks(events, rules, &mut joined, found)?;
+    joined.map_or(Ok(()), |paragraph| found(numbered(paragraph, rules)))
+}
+
+fn read_blocks<R: Read>(
+    events: &mut Events<R>,
+    rules: Rules<'_>,
+    joined: &mut Option<Paragraph>,
+    found: &mut impl FnMut(Item) -> Result<(), ConvertFault>,
+) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
-        read_block(events, rules, &child, found)?;
+        read_block(events, rules, &child, joined, found)?;
     }
     Ok(())
 }
@@ -62,14 +73,22 @@ fn read_block<R: Read>(
     events: &mut Events<R>,
     rules: Rules<'_>,
     child: &Tag,
+    joined: &mut Option<Paragraph>,
     found: &mut impl FnMut(Item) -> Result<(), ConvertFault>,
 ) -> Result<(), ConvertFault> {
     if child.is(Namespace::Word, "p") {
-        let mut paragraph = Paragraph::new();
+        let mut paragraph = joined.take().map_or_else(Paragraph::new, Paragraph::joined);
         read_inline(events, rules, &mut paragraph, Visibility::Shown)?;
-        return found(Item::Paragraph(paragraph));
+        if paragraph.mark == ParagraphMark::Removed && !paragraph.closes {
+            *joined = Some(paragraph);
+            return Ok(());
+        }
+        return found(numbered(paragraph, rules));
     }
     if child.is(Namespace::Word, "tbl") {
+        if let Some(paragraph) = joined.take() {
+            found(numbered(paragraph, rules))?;
+        }
         let mut table = TableDraft::default();
         read_rows(events, rules, &mut table)?;
         return found(Item::Table(table.finish()));
@@ -77,7 +96,15 @@ fn read_block<R: Read>(
     if passed_over(child) {
         return events.skip();
     }
-    read_items(events, rules, found)
+    read_blocks(events, rules, joined, found)
+}
+
+fn numbered(mut paragraph: Paragraph, rules: Rules<'_>) -> Item {
+    let counts = rules.counts && (paragraph.mark == ParagraphMark::Shown || paragraph.shows());
+    if let Some(place) = paragraph.place.filter(|_| counts) {
+        paragraph.lead(rules.numbering.label(place, rules.listed()));
+    }
+    Item::Paragraph(paragraph)
 }
 
 fn read_inline<R: Read>(
@@ -134,6 +161,8 @@ fn read_properties<R: Read>(
         } else if child.is(Namespace::Word, SECTION) {
             paragraph.closes = rules.explicit();
             events.skip()?;
+        } else if child.is(Namespace::Word, "rPr") {
+            paragraph.mark = read_paragraph_mark(events)?;
         } else {
             own.read(events, &child)?;
         }
@@ -141,8 +170,25 @@ fn read_properties<R: Read>(
     paragraph.sight = rules.styles.sight(style.as_deref()).unwrap_or(Visibility::Shown);
     let format = rules.styles.format(style.as_deref(), own);
     paragraph.kind = format.kind();
+    paragraph.place = format.place();
+    if paragraph.sight == Visibility::Hidden && paragraph.mark == ParagraphMark::Shown {
+        paragraph.mark = ParagraphMark::Hidden;
+    }
     paragraph.before = rules.explicit() && format.breaks_before();
     Ok(())
+}
+
+fn read_paragraph_mark<R: Read>(events: &mut Events<R>) -> Result<ParagraphMark, ConvertFault> {
+    let mut mark = ParagraphMark::Shown;
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Word, "del") || child.is(Namespace::Word, "moveFrom") {
+            mark = ParagraphMark::Removed;
+        } else if child.is(Namespace::Word, "vanish") && mark == ParagraphMark::Shown {
+            mark = if Visibility::of(&child) == Visibility::Hidden { ParagraphMark::Hidden } else { mark };
+        }
+        events.skip()?;
+    }
+    Ok(mark)
 }
 
 fn read_mark<R: Read>(
@@ -239,7 +285,7 @@ fn read_cells<R: Read>(events: &mut Events<R>, rules: Rules<'_>, row: &mut RowDr
     while let Some(child) = events.child()? {
         if child.is(Namespace::Word, "tc") {
             rules.budget.take()?;
-            read_cell(events, rules, row)?;
+            read_cell(events, Rules { counts: rules.counts && !row.deleted, ..rules }, row)?;
         } else if child.is(Namespace::Word, "trPr") {
             read_row_properties(events, row)?;
         } else if passed_over(&child) {
@@ -272,13 +318,15 @@ fn read_cell<R: Read>(events: &mut Events<R>, rules: Rules<'_>, row: &mut RowDra
         items.push(item);
         Ok(())
     };
+    let mut joined = None;
     while let Some(child) = events.child()? {
         if child.is(Namespace::Word, "tcPr") {
             read_square(events, &mut square)?;
         } else {
-            read_block(events, rules, &child, &mut keep)?;
+            read_block(events, rules, &child, &mut joined, &mut keep)?;
         }
     }
+    joined.map_or(Ok(()), |paragraph| keep(numbered(paragraph, rules)))?;
     let absorbed = items.len();
     row.add(square, items);
     rules.budget.release(absorbed);

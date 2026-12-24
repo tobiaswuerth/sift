@@ -173,7 +173,7 @@ impl RtfReader<'_> {
 
     fn settle(&mut self) {
         let page = self.fonts.page(self.group.font);
-        let pictured = self.fonts.pictured(self.group.font).filter(|_| self.group.destination.is_shown());
+        let pictured = self.fonts.pictured(self.group.font).filter(|_| self.group.destination.is_drawn());
         let run = match pictured {
             Some(font) => self.pending.drawn(font),
             None => self.pending.drained(page),
@@ -268,7 +268,7 @@ impl RtfReader<'_> {
             (RtfNumbered::Font, _) => self.group.font = Some(number),
             (RtfNumbered::Style, RtfDestination::Styles) => self.group.style = Some(number),
             (RtfNumbered::Style, _) => {
-                if let Some(level) = self.voice.level(number) {
+                if let Some(level) = self.voice.styles.level(number) {
                     self.voice.shape(&self.group, RtfShape::Heading(level));
                 }
             }

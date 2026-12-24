@@ -130,6 +130,12 @@ impl<'a> Began<'a> {
         !last.contains('=') || last.ends_with(['"', '\''])
     }
 
+    pub(super) fn declared(&self, property: &str) -> Option<&'a str> {
+        let declared = self.attribute("style")?.split(';').filter_map(|declared| declared.split_once(':'));
+        let (_, value) = declared.rev().find(|(name, _)| name.trim().eq_ignore_ascii_case(property))?;
+        value.split('!').next().map(str::trim)
+    }
+
     pub(super) fn attribute(&self, wanted: &str) -> Option<&'a str> {
         let mut rest = self.attributes.trim_start();
         while !rest.is_empty() {

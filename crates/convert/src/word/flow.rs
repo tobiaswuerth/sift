@@ -35,6 +35,10 @@ impl<'n> Flow<'n> {
         }
     }
 
+    pub(super) fn note(&mut self, text: &str) -> Result<(), ConvertFault> {
+        self.add(Kind::Paragraph, text, self.page)
+    }
+
     pub(super) fn finish(self, package: Archive<'_>) -> Illustrated<'_> {
         Illustrated { blocks: self.blocks.finish(), pictures: self.pictures, package: Some(package) }
     }

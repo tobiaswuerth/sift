@@ -36,6 +36,7 @@ pub(super) enum RtfAside {
 pub(super) struct RtfDraft {
     blocks: Blocks,
     text: String,
+    pub(super) number: Option<String>,
     level: Option<u8>,
     listed: bool,
     tabled: bool,
@@ -47,6 +48,10 @@ pub(super) struct RtfDraft {
 
 impl RtfDraft {
     pub(super) fn write(&mut self, text: &str) {
+        if let Some(number) = self.number.take_if(|_| !text.trim().is_empty()) {
+            self.text.push_str(&number);
+            self.text.push(' ');
+        }
         self.text.push_str(text);
     }
 
@@ -68,6 +73,7 @@ impl RtfDraft {
     }
 
     pub(super) fn end(&mut self, ending: RtfEnding) -> Result<(), ConvertFault> {
+        self.number = None;
         match ending {
             RtfEnding::Paragraph if self.tabled => {
                 describe(&mut self.text, &mut self.pictured);

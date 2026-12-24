@@ -30,7 +30,7 @@ pub(super) struct RowDraft {
     squares: Vec<Square>,
     turns: u32,
     attachments: Vec<Attachment>,
-    deleted: bool,
+    pub(super) deleted: bool,
     skipped: usize,
 }
 

@@ -8,6 +8,8 @@ use crate::fault::ConvertFault;
 use crate::office::package::{OfficeFile, Relations};
 use crate::office::xml::{Events, Namespace, Tag};
 
+use super::numbering::{ListPlace, figure};
+
 const STYLE_PART: &str = "styles";
 const PARAGRAPH_STYLE: &str = "paragraph";
 const CHARACTER_STYLE: &str = "character";
@@ -15,7 +17,7 @@ const TITLE_STYLE: &str = "title";
 const HEADING_STYLE: &str = "heading";
 const HEADING_LEVELS: u8 = 6;
 const OUTLINE_LEVELS: u8 = 10;
-const NO_LIST: &str = "0";
+const NO_LIST: u32 = 0;
 const MOST_STYLES: usize = 1 << 16;
 const MOST_BASES: usize = 16;
 
@@ -28,7 +30,8 @@ enum Outline {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ParagraphFormat {
     outline: Option<Outline>,
-    listed: Option<bool>,
+    list: Option<u32>,
+    level: Option<u32>,
     before: Option<bool>,
 }
 
@@ -41,8 +44,7 @@ impl ParagraphFormat {
                 self.before = Some(child.on(Namespace::Word, "val"));
             }
             "numPr" if child.space() == Namespace::Word => {
-                self.listed = listed(events)?;
-                return Ok(());
+                return self.enlist(events);
             }
             _ => {}
         }
@@ -52,9 +54,26 @@ impl ParagraphFormat {
     pub(super) fn kind(self) -> Kind {
         match self.outline {
             Some(Outline::Heading(level)) => Kind::Heading(level),
-            _ if self.listed == Some(true) => Kind::Item,
+            _ if self.place().is_some() => Kind::Item,
             _ => Kind::Paragraph,
         }
+    }
+
+    pub(super) fn place(self) -> Option<ListPlace> {
+        let list = self.list.filter(|list| *list != NO_LIST)?;
+        Some(ListPlace { list, level: self.level.unwrap_or(0) })
+    }
+
+    fn enlist<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
+        while let Some(child) = events.child()? {
+            if child.is(Namespace::Word, "numId") {
+                self.list = figure(&child, "val");
+            } else if child.is(Namespace::Word, "ilvl") {
+                self.level = figure(&child, "val");
+            }
+            events.skip()?;
+        }
+        Ok(())
     }
 
     pub(super) fn breaks_before(self) -> bool {
@@ -64,7 +83,8 @@ impl ParagraphFormat {
     fn under(self, base: Self) -> Self {
         Self {
             outline: self.outline.or(base.outline),
-            listed: self.listed.or(base.listed),
+            list: self.list.or(base.list),
+            level: self.level.or_else(|| base.level.filter(|_| self.list.is_none())),
             before: self.before.or(base.before),
         }
     }
@@ -74,17 +94,6 @@ fn outline(value: Option<&str>) -> Option<Outline> {
     let written = value?.trim();
     let level = (0..OUTLINE_LEVELS).find(|level| written == level.to_string())?;
     Some(level.checked_add(1).filter(|level| *level <= HEADING_LEVELS).map_or(Outline::Body, Outline::Heading))
-}
-
-fn listed<R: Read>(events: &mut Events<R>) -> Result<Option<bool>, ConvertFault> {
-    let mut listed = None;
-    while let Some(child) = events.child()? {
-        if child.is(Namespace::Word, "numId") {
-            listed = child.attribute(Namespace::Word, "val").map(|number| number.trim() != NO_LIST);
-        }
-        events.skip()?;
-    }
-    Ok(listed)
 }
 
 fn named(name: &str) -> Option<Outline> {

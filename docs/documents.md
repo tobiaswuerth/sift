@@ -305,6 +305,19 @@ replacement character. The small reading above East Asian words (ruby) is left o
 a Word file may hold 524,288 parts at once (rows, cells, paragraphs, pictures and page breaks). Not read are drawings
 made by SmartArt and the headers and footers of a Word file.
 
+The number a program puts before a heading or an entry of a list stands before its words: "7.3 Termination", "a) in
+summer". In a Word file it is counted as Word counts it: lists of one scheme count on, a level begins anew behind each
+higher one unless it says otherwise, an empty paragraph counts and shows nothing, one that was deleted, moved away or
+hidden does not count, and a level that was passed over shows its first number. Two paragraphs that a deleted mark joins
+are one, as Word shows them, with the number and the style of the mark that stays. OpenDocument is counted alike, its
+headings by the outline of the file; a number the file tells itself is taken as it is told. A rich text gives the number
+its writer put beside the paragraph, a slide counts within each text, and a web page within each ordered list, by the
+letters or numerals its `type` or `style` names; an entry of a list that counts down without a first number has none. A
+bullet gives nothing. Letters, Roman numerals and figures are written as such, every other form in figures. When the
+numbers of a Word file cannot be read, a note says so and the text is read without them. Not read are a bullet or number
+that a slide takes from its layout, a separator other than a point that only OpenDocument's newer form of a level names,
+and counters that a style sheet of a web page keeps.
+
 A label merged over many rows of a sheet stands again at the head of every block its rows are cut into, in short past
 128 bytes and at most eight of them, so that each passage names what it belongs to. The formats of a spreadsheet that
 look different in each language show a date as year-month-day and a time as hours and minutes.

@@ -4,11 +4,13 @@ use sift_proto::block::Piece;
 use super::elements::OpenElements;
 use super::entities::plain;
 use super::grid::Said;
+use super::lists::ListNumbers;
 use super::markup::Began;
 use super::nesting::Nesting;
 use super::shapes::{Effect, effect, is_void};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::numbers::led;
 
 const BOXES: [&str; 3] = ["svg", "select", "iframe"];
 const DIALOG: &str = "dialog";
@@ -21,6 +23,7 @@ pub(super) struct Webpage {
     gap: bool,
     kind: Option<Kind>,
     elements: OpenElements,
+    lists: ListNumbers,
     title: String,
     tables: Nesting,
 }
@@ -90,6 +93,7 @@ impl Webpage {
             }
             Effect::Skip | Effect::Flows => {}
         }
+        self.lists.enter(element);
         Ok(())
     }
 
@@ -97,7 +101,7 @@ impl Webpage {
         if !self.elements.close(name) {
             return Ok(());
         }
-        match effect(name) {
+        let done = match effect(name) {
             Effect::Table if self.tables.is_open() => self.unlay(),
             Effect::Cell => {
                 self.end()?;
@@ -111,7 +115,9 @@ impl Webpage {
                 Ok(())
             }
             Effect::Table | Effect::Skip | Effect::Picture | Effect::Flows => Ok(()),
-        }
+        };
+        self.lists.leave(name);
+        done
     }
 
     pub(super) fn finish(mut self) -> Result<Vec<Piece>, ConvertFault> {
@@ -124,11 +130,12 @@ impl Webpage {
 
     fn end(&mut self) -> Result<(), ConvertFault> {
         self.gap = false;
-        let said = Said { kind: self.kind.take(), text: std::mem::take(&mut self.text) };
-        if said.text.trim().is_empty() {
+        let (kind, text) = (self.kind.take(), std::mem::take(&mut self.text));
+        if text.trim().is_empty() {
             return Ok(());
         }
-        let given = self.tables.give(vec![said])?;
+        let text = led(self.lists.owed(kind).map(|number| format!("{number}.")), text);
+        let given = self.tables.give(vec![Said { kind, text }])?;
         self.show(given)
     }
 
@@ -204,11 +211,8 @@ fn hidden(element: &Began<'_>) -> bool {
     if ALWAYS_SHOWN.iter().any(|name| element.name.eq_ignore_ascii_case(name)) {
         return false;
     }
-    let style = element.attribute("style").unwrap_or_default();
     let hides = |property: &str, values: &[&str]| {
-        let declared = style.split(';').filter_map(|declared| declared.split_once(':'));
-        let last = declared.rev().find(|(name, _)| name.trim().eq_ignore_ascii_case(property));
-        let value = last.map_or("", |(_, value)| value.split('!').next().unwrap_or_default().trim());
+        let value = element.declared(property).unwrap_or_default();
         values.iter().any(|hiding| value.eq_ignore_ascii_case(hiding))
     };
     let shut = element.name.eq_ignore_ascii_case(DIALOG) && element.attribute("open").is_none();

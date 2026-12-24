@@ -30,7 +30,8 @@ const ASIDE_COST: usize = 48;
 pub(super) struct Inline {
     pub(super) text: String,
     pub(super) asides: Vec<OpenAside>,
-    veiled: bool,
+    pub(super) veiled: bool,
+    pub(super) numbered: bool,
 }
 
 impl Inline {
@@ -43,7 +44,7 @@ impl Inline {
         inline.read(events, styles, held)?;
         if inline.veiled {
             held.release(inline.weight());
-            return Ok(Self::default());
+            return Ok(Self { veiled: true, ..Self::default() });
         }
         Ok(inline)
     }
@@ -87,6 +88,16 @@ impl Inline {
         Ok(())
     }
 
+    fn number(&mut self, told: &str, held: &HeldText) -> Result<(), ConvertFault> {
+        let told = told.trim();
+        if told.is_empty() {
+            return Ok(());
+        }
+        self.numbered = true;
+        self.write(told, held)?;
+        self.write(" ", held)
+    }
+
     fn enter<R: Read>(
         &mut self,
         events: &mut Events<R>,
@@ -97,6 +108,9 @@ impl Inline {
         if passed_over(element, styles) {
             self.veiled = self.veiled || element.is(Namespace::OpenText, "hidden-paragraph") && concealed(element);
             return events.skip();
+        }
+        if element.is(Namespace::OpenText, "number") {
+            return self.number(&events.text()?, held);
         }
         if let Some(sign) = sign(element) {
             self.write(&sign, held)?;
