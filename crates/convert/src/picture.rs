@@ -12,6 +12,7 @@ mod gif_file;
 mod webp_frame;
 mod webp_file;
 mod tiff_weight;
+mod tiff_source;
 mod tiff_file;
 mod bmp_head;
 mod bmp_runs;

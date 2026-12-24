@@ -29,13 +29,13 @@ pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
     let main = package.main()?;
     let workbook = workbook::read(&mut package, &main)?;
     let links = package.relations(&main)?;
-    let strings = shared::read(&mut package, links.parts(SHARED_STRINGS).next())?;
-    let styles = styles::read(&mut package, links.parts(STYLES).next())?;
+    let strings = shared::read(&mut package, links.first(SHARED_STRINGS)?)?;
+    let styles = styles::read(&mut package, links.first(STYLES)?)?;
     let book = Book { strings: &strings, styles: &styles, epoch: workbook.epoch };
     let mut blocks = Blocks::default();
     let mut read = BTreeSet::new();
     for tab in workbook.tabs.iter().filter(|tab| !tab.hidden) {
-        let part = links.part(&tab.link).ok_or_else(|| {
+        let part = links.part(&tab.link)?.ok_or_else(|| {
             ConvertFault::Refused(format!(
                 "the workbook names the sheet `{}` without a relationship to its part",
                 tab.name

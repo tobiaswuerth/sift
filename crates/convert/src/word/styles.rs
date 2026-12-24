@@ -122,7 +122,7 @@ pub(super) struct ParagraphStyles {
 impl ParagraphStyles {
     pub(super) fn read(package: &mut OfficeFile<'_>, relations: &Relations) -> Result<Self, ConvertFault> {
         let mut table = Self::default();
-        let Some(path) = relations.parts(STYLE_PART).next() else { return Ok(table) };
+        let Some(path) = relations.first(STYLE_PART)? else { return Ok(table) };
         let Some(mut events) = package.find(path)? else { return Ok(table) };
         events.root()?;
         while let Some(child) = events.child()? {

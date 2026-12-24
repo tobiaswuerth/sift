@@ -3,13 +3,13 @@ use std::rc::Rc;
 
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
+use crate::symbols::symbol;
 use crate::table::span;
 
 use super::items::{Attachment, Item, NoteKind, NoteMark, Paragraph};
 use super::merges::{RowDraft, Square, TableDraft, Vertical};
 use super::story::{Rules, SECTION, passed_over};
 use super::styles::{ParagraphFormat, Visibility};
-use super::symbols::symbol;
 
 const PAGE_BREAK: &str = "page";
 const MERGE_START: &str = "restart";

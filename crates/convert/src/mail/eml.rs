@@ -10,7 +10,7 @@ use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, extension, leaf, suffixed, tell_apart};
-use crate::mail::notes::{FILE_NAME, MailNotes, PARTY_NAME, SUBJECT_LINE, unread_note};
+use crate::mail::notes::{FILE_NAME, MailNotes, PARTY_NAME, SUBJECT_LINE, broken_note, unread_note};
 use crate::mail::shown::{EnclosureRules, ShownParts, large_or_unread};
 use crate::plain;
 
@@ -83,7 +83,12 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
         ..Letter::default()
     };
     let wanted = EnclosureRules { read: wanted, shown: &shown(&message) };
-    let BodyRead { pieces, of_others } = body(&message)?;
+    let BodyRead { pieces, of_others } = match body(&message) {
+        Err(fault) if enclosures(&message).next().is_some() => {
+            BodyRead { pieces: vec![broken_note(&fault)], of_others: false }
+        }
+        read => read?,
+    };
     let listed = enclosures(&message).filter(|part| !(of_others && is_other_text(part)));
     letter.enclosed =
         (1_usize..).zip(listed).map(|(number, part)| enclosure(number, &part, &wanted, &mut notes)).collect();

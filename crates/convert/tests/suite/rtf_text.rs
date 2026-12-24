@@ -25,7 +25,7 @@ fn nested(groups: usize) -> Vec<u8> {
 #[test]
 fn a_name_ending_in_rtf_in_any_case_is_read_as_rich_text() {
     let kinds = ["note.rtf", "NOTE.RTF", "note.rtf.bak"].map(sift_convert::kind);
-    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 8, nests: false });
+    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 9, nests: false });
     assert_eq!(kinds, [rich.clone(), rich, None]);
 }
 
@@ -229,5 +229,103 @@ fn a_file_with_more_paragraphs_than_the_converter_returns_is_refused() -> Tested
     let body = joined(0..=MOST_BLOCKS, |_| r"a\par ".to_owned());
     let said = refused(format!("{{\\rtf1 {body}}}").into_bytes())?;
     assert_eq!(said, "the file holds more blocks than the converter returns");
+    Ok(())
+}
+
+#[test]
+fn a_paragraph_of_rich_text_longer_than_a_block_is_cut_at_the_ends_of_its_lines() -> Tested<()> {
+    let line = "tide ".repeat(20);
+    let read = rich(&format!("{}\\par after", format!("{line}\\line ").repeat(12_000)))?;
+    let (last, cut) = read.split_last().ok_or("blocks")?;
+    assert_eq!((last, cut.len()), (&prose("after"), 3));
+    assert_eq!(cut.iter().map(|piece| piece.text.lines().count()).sum::<usize>(), 12_000);
+    Ok(())
+}
+
+const SIGN_FONTS: &str = "{\\fonttbl{\\f0 Calibri;}{\\f3\\fnil\\fcharset2{\\*\\panose 05}Symbol;}\
+                          {\\f4\\fcharset2 Wingdings{\\*\\falt Symbol};}{\\f5\\fcharset2 Harbour;}{\\f6 Webdings;}}\\f0 ";
+
+#[test]
+fn letters_in_a_font_of_signs_are_read_as_the_signs_they_show() -> Tested<()> {
+    let cases = [
+        (r"Dose {\f3\'b3} 5 {\f3 m}g\par", "Dose ≥ 5 μg"),
+        (r"Dose {\f3\u-3917\'b3} 5 mg\par", "Dose ≥ 5 mg"),
+        (r"{\f4\'fc} done {\f4 Z}\par", "✓ done \u{fffd}"),
+        (r"{\f5 ok} {\f6 x} {\f0\'b3}\par", "ok \u{fffd} ³"),
+        (r"{\f0\u-3917\'b3}\par", "\u{f0b3}"),
+        (r"Yes{\f4  }no\par", "Yes no"),
+        (r"Fare {\f3\'a0}5\par", "Fare €5"),
+    ];
+    for (body, shown) in cases {
+        assert_eq!(rich(&format!("{SIGN_FONTS}{body}"))?, [prose(shown)], "{body}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_field_that_inserts_a_sign_shows_it_once() -> Tested<()> {
+    let field = |instruction: &str, result: &str| {
+        format!("{SIGN_FONTS}Dose {{\\field{{\\*\\fldinst {instruction}}}{{\\fldrslt{result}}}}} 5\\par")
+    };
+    let cases = [
+        (field(r#"{SYMBOL 179 \\f "Symbol" \\s 11}"#, r"\f3\fs22"), "Dose ≥ 5"),
+        (field(r#" symbol 0xB3 \\f "Symbol""#, r"{\f3\fs22}"), "Dose ≥ 5"),
+        (field(r#"SYMBOL 179 \\f "Symbol""#, r" {\f3\'b3}"), "Dose ≥ 5"),
+        (field(r"SYMBOL 65", ""), "Dose A 5"),
+        (field(r"SYMBOL 183 \\f Symbol \\s 10", ""), "Dose • 5"),
+        (
+            format!(r#"{SIGN_FONTS}a {{\f4{{\field{{\*\fldinst SYMBOL 179 \\f "Symbol"}}{{\fldrslt}}}}}} b\par"#),
+            "a ≥ b",
+        ),
+        (field(r#"SYMBOL 40 \\f "Wingdings 2" \\s 9"#, ""), "Dose \u{fffd} 5"),
+        (field(&format!(r#"SYMBOL 179 \\f "Symbol" {{{}}}{{x}}"#, "a".repeat(2000)), ""), "Dose ≥ 5"),
+        (field("PAGE 7", ""), "Dose  5"),
+        (field("SYMBOL", ""), "Dose  5"),
+        (format!(r#"{SIGN_FONTS}a{{\v{{\field{{\*\fldinst SYMBOL 179 \\f "Symbol"}}{{\fldrslt}}}}}}b\par"#), "ab"),
+    ];
+    for (body, shown) in cases {
+        assert_eq!(rich(&body)?, [prose(shown)], "{body}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_smiley_in_a_web_page_kept_as_rich_text_leaves_the_markup_around_it_whole() -> Tested<()> {
+    let body = concat!(
+        r"\ansi\fromhtml1{\fonttbl{\f0 Calibri;}{\f3\fcharset2 Wingdings;}}\f0 {\*\htmltag64 <p>}Fine ",
+        r"{\*\htmltag148 <span style='font-family:Wingdings'>}\htmlrtf {\f3 \htmlrtf0 J",
+        r"{\*\htmltag148 <i style='display:none'>}secret{\*\htmltag156 </i></span>}\htmlrtf }\htmlrtf0  next",
+        r"{\*\htmltag72 </p>}",
+    );
+    assert_eq!(rich(body)?, [prose("Fine ☺ next")]);
+    Ok(())
+}
+
+#[test]
+fn signs_in_a_footnote_are_read_and_a_field_of_a_kept_web_page_adds_none() -> Tested<()> {
+    let sign = r#"{\field{\*\fldinst SYMBOL 179 \\f "Symbol"}{\fldrslt}}"#;
+    let noted = format!(r"{SIGN_FONTS}Dose{{\footnote at {{\f3\'a3}} 5 {sign}}}\par");
+    assert_eq!(rich(&noted)?, [prose("Dose"), prose("at ≤ 5 ≥")]);
+    let kept = concat!(
+        r"\ansi\fromhtml1{\fonttbl{\f0 Calibri;}}\f0 {\*\htmltag64 <p>}Dose ",
+        r#"{\field{\*\fldinst SYMBOL 179 \\f "Symbol"}{\fldrslt here}}{\*\htmltag72 </p>}"#,
+    );
+    assert_eq!(rich(kept)?, [prose("Dose here")]);
+    Ok(())
+}
+
+#[test]
+fn the_usual_font_may_be_one_of_signs_and_a_font_named_anew_is_what_it_is_named_last() -> Tested<()> {
+    assert_eq!(rich(r"\deff3{\fonttbl{\f0 Calibri;}{\f3 Symbol;}}m {\f0 m}\par")?, [prose("μ m")]);
+    assert_eq!(rich(r"{\fonttbl{\f3 Symbol;}{\f3 Calibri;}}{\f3 m}\par")?, [prose("m")]);
+    assert_eq!(rich(r"{\fonttbl{\f3}}Symbol;{\f3 m}\par")?, [prose("Symbol;m")]);
+    Ok(())
+}
+
+#[test]
+fn a_font_table_of_very_many_fonts_of_signs_keeps_the_first_4096() -> Tested<()> {
+    let fonts = joined(1..=5000, |font| format!(r"\f{font} Symbol;"));
+    let read = rich(&format!(r"{{\fonttbl{fonts}}}{{\f4096 m}}{{\f4097 m}}\par"))?;
+    assert_eq!(read, [prose("μm")]);
     Ok(())
 }

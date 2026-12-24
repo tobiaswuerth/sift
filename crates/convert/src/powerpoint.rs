@@ -25,12 +25,12 @@ pub(crate) fn parse(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     let mut read = BTreeSet::new();
     for (number, id) in (1_u32..).zip(&listed) {
         let unheld = || ConvertFault::Refused(format!("the deck lists the slide `{id}`, which the file does not hold"));
-        let slide = slides.part(id).ok_or_else(unheld)?;
+        let slide = slides.part(id)?.ok_or_else(unheld)?;
         let relations = package.relations(slide)?;
         let mut page =
             Page { blocks: &mut blocks, pictures: &mut pictures, relations: &relations, number, voice: Voice::Slide };
         let shown = read_part(&mut package, slide, &mut read, &mut page)?;
-        if let Some(notes) = relations.parts(SLIDE_NOTES).next().filter(|_| shown) {
+        if let Some(notes) = relations.first(SLIDE_NOTES)?.filter(|_| shown) {
             page.voice = Voice::Notes;
             read_part(&mut package, notes, &mut read, &mut page)?;
         }

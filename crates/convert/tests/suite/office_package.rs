@@ -213,6 +213,20 @@ fn references_outside_or_above_the_archive_are_refused() -> Tested<()> {
 }
 
 #[test]
+fn an_odd_reference_that_nothing_asks_for_costs_nothing() -> Tested<()> {
+    for target in ["mailto:mara@example.org", "..\\custom\\item1.xml", "../../../outside.xml"] {
+        let odd = format!("<Relationship Id=\"odd\" Type=\"http://example.org/other\" Target=\"{target}\"/>");
+        let body = format!("{}{odd}", slide_relation("slides/slide1.xml"));
+        assert_eq!(
+            convert("talk.pptx", deck_with_rels(&body)?)?,
+            convert("talk.pptx", deck_with_rels(&slide_relation("slides/slide1.xml"))?)?,
+            "{target}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn references_from_the_root_and_with_empty_and_dot_components_resolve() -> Tested<()> {
     for target in ["./slides//slide1.xml", "/ppt/slides/slide1.xml", "../ppt/slides/./slide1.xml"] {
         assert_eq!(convert("talk.pptx", deck_with_rels(&slide_relation(target))?)?, seen(), "{target}");

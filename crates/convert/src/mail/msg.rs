@@ -15,7 +15,7 @@ use crate::mail::letter::{
 };
 use crate::mail::message_pages::MessagePages;
 use crate::mail::named::{NamedIds, NamedProperty};
-use crate::mail::notes::{FILE_NAME, ITEM_DETAIL, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE};
+use crate::mail::notes::{FILE_NAME, ITEM_DETAIL, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE, broken_note};
 use crate::mail::packed::unpacked;
 use crate::mail::shown::{EnclosureRules, ShownParts, large_or_unread};
 use crate::mail::signed::{is_signed, opened};
@@ -128,15 +128,21 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     let entries = properties.get(header..).unwrap_or_default();
     let item = OutlookItem { outlook: &mut outlook, names: NamedIds::default(), within, fixed: entries };
     letter.details = item.read();
-    let body = outlook.body(within)?;
+    let body = outlook.body(within);
+    let unsaid = !body.as_ref().is_ok_and(|body| !body.is_empty());
+    let body = body_beside(&attachments, body)?;
     let class = outlook.text(within, MESSAGE_CLASS)?.unwrap_or_default();
-    let sealed = attachments.first().filter(|_| body.is_empty() && is_signed(&class));
+    let sealed = attachments.first().filter(|_| unsaid && is_signed(&class));
     let sealed = sealed.map_or(Ok(None), |storage| outlook.held.property(storage, ATTACHED_DATA, BINARY))?;
     letter.body = outlook.notes.finish().into_iter().chain(body).collect();
     Ok(match sealed {
         Some(sealed) => opened(letter, &sealed, wanted.read),
         None => letter,
     })
+}
+
+fn body_beside(attachments: &[String], body: Result<Vec<Piece>, ConvertFault>) -> Result<Vec<Piece>, ConvertFault> {
+    body.or_else(|fault| if attachments.is_empty() { Err(fault) } else { Ok(vec![broken_note(&fault)]) })
 }
 
 impl OutlookItem<'_, '_> {

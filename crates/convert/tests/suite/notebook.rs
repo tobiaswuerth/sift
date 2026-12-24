@@ -202,3 +202,23 @@ fn a_notebook_that_begins_with_a_byte_order_mark_is_read() -> Tested<()> {
     assert_eq!(notebook(json)?, [prose("harbor")]);
     Ok(())
 }
+
+#[test]
+fn numbers_that_are_none_where_a_program_of_python_wrote_them_do_not_cost_the_notebook() -> Tested<()> {
+    let of = |value: &str, words: &str| {
+        format!(
+            r#"{{"cells":[{{"cell_type":"markdown","source":"{words}"}}],"metadata":{{"a":{value},"b":[{value},1]}}}}"#
+        )
+    };
+    let read = |json: String| notebook(&json);
+    for value in ["NaN", "Infinity", "-Infinity"] {
+        assert_eq!(read(of(value, "Tides"))?, [prose("Tides")], "{value}");
+    }
+    let quoted = r#"a NaN, \"-Infinity\" and \\"#;
+    assert_eq!(read(of("NaN", quoted))?, [prose("a NaN, \"-Infinity\" and \\")]);
+    for broken in ["Nan", "-NaN", "NaNs", "infinity"] {
+        let refusal = read(of(broken, "Tides")).err().map(|fault| fault.to_string());
+        assert_eq!(refusal.as_deref().and_then(|told| told.split(": ").next()), Some(UNREAD), "{broken}");
+    }
+    Ok(())
+}

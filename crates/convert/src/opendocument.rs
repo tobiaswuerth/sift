@@ -62,7 +62,7 @@ fn flat(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
 }
 
 fn packed(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
-    let mut archive = Archive::open(input)?;
+    let mut archive = Archive::package(input)?;
     if matches!(locked(&mut archive), Ok(true)) {
         return Err(ConvertFault::Refused(LOCKED.to_owned()));
     }

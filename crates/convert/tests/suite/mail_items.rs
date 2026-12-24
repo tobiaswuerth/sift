@@ -5,7 +5,9 @@ use sift_testkit::seeded::Seeded;
 use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
 use crate::mail_hostile::hostile;
 use crate::mail_msg::bare;
-use crate::msg_build::{EMBEDDED_HEADER, Msg, SUBJECT, TOP_HEADER, embedded_at, named, number, standard_msg, time};
+use crate::msg_build::{
+    EMBEDDED_HEADER, Msg, Recipient, SUBJECT, TOP_HEADER, embedded_at, named, number, standard_msg, time,
+};
 use crate::office::Tested;
 
 const ROUNDS: usize = 200;
@@ -303,5 +305,18 @@ fn a_hostile_zone_or_list_of_names_leaves_the_appointment_to_be_read() -> Tested
         let read = read_outlook(msg.build()?)?;
         assert_eq!(read.first().and_then(|own| own.fields.first()), Some(&field("subject", "Tour")), "{round}");
     }
+    Ok(())
+}
+
+#[test]
+fn the_times_of_a_meeting_come_before_the_many_who_are_asked_to_it() -> Tested<()> {
+    let guest = Recipient { name: "Mara", smtp: "mara@example.org", kind: Some(1) };
+    let asked =
+        (0..40).fold(appointment(JANUARY, JANUARY + 3_600), |meeting, index| meeting.recipient("", index, &guest));
+    let read = read_outlook(asked.build()?)?;
+    let names: Vec<&str> = read.iter().flat_map(|one| &one.fields).map(|field| field.name.as_str()).collect();
+    let before: Vec<&str> = names.iter().copied().take_while(|name| *name != "to").collect();
+    assert_eq!(before, ["start", "end"]);
+    assert_eq!(names.iter().filter(|name| **name == "to").count(), 32);
     Ok(())
 }

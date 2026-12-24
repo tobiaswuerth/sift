@@ -1,11 +1,13 @@
 use sift_convert::Unfolding;
 use sift_proto::inside::ReadTerms;
-use sift_proto::message::{Message, Sent};
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_testkit::converter::readouts_of;
 
 use crate::mail_build::{attached, headed, mixed};
 use crate::office::{Tested, answers_to, gathered, hear};
+use crate::office_pictures::photograph;
+use crate::pdf_kit::{real_library, told_back, wanted};
 use crate::tarred_kit::{BLOCK, gzip, long_name, plain, tar};
 use crate::zipped::{archive, listing, raw};
 
@@ -105,6 +107,36 @@ fn a_tar_that_passes_over_a_large_file_gives_a_sign_of_life_at_every_sixteen_meb
     assert_eq!(signs(&pack)?, 3);
     let read = gathered(answers(&pack, ReadTerms::default())?)?;
     assert_eq!(read, [listing("", &["a.txt"]), raw("a.txt", b"Alder")]);
+    Ok(())
+}
+
+#[test]
+fn a_tar_that_passes_over_many_smaller_files_gives_a_sign_of_life_as_often() -> Tested<()> {
+    let clip = vec![0; PASSED_AT_ONCE / 4];
+    for (count, expected) in [(4, 1), (5, 2), (9, 3)] {
+        let named: Vec<String> = (0..count).map(|number| format!("clip{number}.mkv")).collect();
+        let entries: Vec<(&str, &[u8])> = named.iter().map(|name| (name.as_str(), clip.as_slice())).collect();
+        let bytes = plain(&[&[("a.txt", b"Alder".as_slice())], entries.as_slice()].concat());
+        assert_eq!(signs(&Pack { name: "pack.tar", bytes })?, expected, "{count}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_picture_behind_large_files_of_a_tar_is_drawn_with_signs_of_life_on_the_way() -> Tested<()> {
+    let film = vec![0; PASSED_AT_ONCE * 3];
+    let bytes = plain(&[("film.mkv", &film), ("quay.bmp", &photograph()?)]);
+    let call = Ticket { id: 7, urgent: false, budget_ms: 0 };
+    let asked = Message::Draw {
+        call,
+        name: "pack.tar".to_owned(),
+        sent: Sent::Bytes(bytes),
+        wanted: wanted("quay.bmp", &[1], 100),
+    };
+    let told = told_back(&mut real_library(), &[asked])?;
+    let (last, signs) = told.split_last().ok_or("answers")?;
+    assert!(matches!(last, Message::Drawn { id: 7, .. }), "{last:?}");
+    assert!(signs.len() >= 2 && signs.iter().all(|sign| matches!(sign, Message::Reading { id: 7, .. })), "{signs:?}");
     Ok(())
 }
 

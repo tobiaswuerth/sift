@@ -200,3 +200,19 @@ fn word_tables_start_on_the_page_of_their_first_row_and_count_nested_marks() -> 
     assert_eq!(convert("plan.docx", word(&body)?)?, expected);
     Ok(())
 }
+
+#[test]
+fn word_cells_that_cross_a_page_side_by_side_cross_it_once() -> Tested<()> {
+    let split = format!("<w:tc><w:p><w:r><w:t>one</w:t></w:r><w:r>{MARK}<w:t>two</w:t></w:r></w:p></w:tc>");
+    let long = format!("<w:tc>{0}{0}</w:tc>", format!("<w:p><w:r>{MARK}<w:t>three</w:t></w:r></w:p>"));
+    let after = |cells: &str| -> Tested<Option<Place>> {
+        let body = format!("<w:tbl><w:tr>{cells}</w:tr></w:tbl>{}", paragraph("After"));
+        Ok(pages(&convert("plan.docx", word(&body)?)?).into_iter().last().flatten())
+    };
+    assert_eq!(after(&split)?, Some(Place::Page(2)));
+    assert_eq!(after(&split.repeat(3))?, Some(Place::Page(2)));
+    assert_eq!(after(&format!("{split}{long}{split}"))?, Some(Place::Page(3)));
+    let inner = format!("<w:tc><w:tbl>{}</w:tbl></w:tc>", format!("<w:tr>{split}{split}</w:tr>").repeat(3));
+    assert_eq!(after(&format!("{split}{inner}"))?, Some(Place::Page(4)));
+    Ok(())
+}

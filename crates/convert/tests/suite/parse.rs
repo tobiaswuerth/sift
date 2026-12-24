@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, GivePage, Readers, Tour, kind, serve, serve_by};
+use sift_convert::{ConvertFault, DrawAsked, GivePage, Readers, Tour, kind, serve, serve_by};
 use sift_core::fields::FieldValue;
 use sift_core::page::PageView;
 use sift_core::text::Kind;
@@ -24,7 +24,7 @@ fn told(message: &Message) -> Result<Vec<u8>, Box<dyn std::error::Error + Send +
 
 #[test]
 fn a_plain_kind_reads_under_its_extension_and_other_kinds_are_not_its() {
-    assert_eq!(kind("note.log").map(|kind| (kind.name, kind.version)), Some(("plain".to_owned(), 2)));
+    assert_eq!(kind("note.log").map(|kind| (kind.name, kind.version)), Some(("plain".to_owned(), 3)));
     assert_eq!(kind("NOTE.LOG").map(|kind| kind.name), Some("plain".to_owned()));
     assert_eq!(kind("note.txt"), None);
     assert_eq!(kind("note"), None);
@@ -92,8 +92,8 @@ fn blocks_beyond_the_size_limit_are_refused_by_the_parser() -> Tested {
     let too_long = "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(usize::MAX) + 1);
     let request = Message::Convert {
         call: Ticket { id: 3, urgent: false, budget_ms: 0 },
-        name: "long.log".to_owned(),
-        sent: Sent::Bytes(too_long.into_bytes()),
+        name: "long.html".to_owned(),
+        sent: Sent::Bytes(format!("<table><tr><td>a<td>b<tr><td>c<td>{too_long}").into_bytes()),
         terms: ReadTerms::default(),
     };
     let mut from = Cursor::new(told(&request)?);
@@ -215,19 +215,15 @@ impl Readers for Brittle {
         }
     }
 
-    fn draw(
-        &mut self,
-        name: &str,
-        _sent: &Sent,
-        wanted: &PagesWanted,
-        give: &mut GivePage<'_>,
-    ) -> Result<(), ConvertFault> {
+    fn draw(&mut self, asked: DrawAsked<'_>, give: &mut GivePage<'_>) -> Result<(), ConvertFault> {
+        let DrawAsked { name, wanted, alive, .. } = asked;
         for view in &wanted.pages {
             if name == "text.pdf" && view.page == 2 {
                 std::panic::resume_unwind(Box::new("page 2 is no page"));
             }
             if give(view, Err(ConvertFault::Refused(name.to_owned()))).is_break() {
                 self.broken_off.push(view.page);
+                alive();
                 break;
             }
         }
@@ -248,6 +244,47 @@ fn a_long_reason_for_a_page_not_drawn_is_cut_to_1024_bytes() -> Tested {
         serve_by(&mut Cursor::new(told(&asked)?), &mut to, &mut Brittle::default())?;
         let answer = receive(&mut Cursor::new(to))?;
         assert_eq!(answer, Some(Message::Undrawn { id: 1, number: 1, part: 0, reason: kept }));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_block_beyond_the_size_limit_that_a_reader_gives_all_the_same_is_refused() -> Tested {
+    let longest = usize::try_from(MOST_BLOCK_BYTES).unwrap_or(usize::MAX);
+    for (length, refused) in [(longest, false), (longest + 1, true)] {
+        let asked = Message::Convert {
+            call: Ticket { id: 5, urgent: false, budget_ms: 0 },
+            name: "n".repeat(length),
+            sent: Sent::Bytes(Vec::new()),
+            terms: ReadTerms::default(),
+        };
+        let mut to = Vec::new();
+        serve_by(&mut Cursor::new(told(&asked)?), &mut to, &mut Brittle::default())?;
+        let expected = Message::Refused { id: 5, reason: OVERSIZE.to_owned() };
+        assert_eq!(receive(&mut Cursor::new(to))? == Some(expected), refused, "{length}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_refusal_that_quotes_its_file_at_length_is_cut_like_every_other_reason() -> Tested {
+    let long = "n".repeat(100_000);
+    for (name, page) in [
+        ("long.docx", crate::office::word(&format!("<w:p><w:r><w:t>&{long};</w:t></w:r></w:p>"))?),
+        ("long.zip", long.into_bytes()),
+    ] {
+        let asked = Message::Convert {
+            call: Ticket { id: 2, urgent: false, budget_ms: 0 },
+            name: name.to_owned(),
+            sent: Sent::Bytes(page),
+            terms: ReadTerms::default(),
+        };
+        let mut to = Vec::new();
+        serve(&mut Cursor::new(told(&asked)?), &mut to)?;
+        let Some(Message::Refused { id: 2, reason }) = receive(&mut Cursor::new(to))? else {
+            return Err("a refusal".into());
+        };
+        assert!((1..=1024).contains(&reason.len()), "{name}: {} bytes", reason.len());
     }
     Ok(())
 }

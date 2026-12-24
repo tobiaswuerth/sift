@@ -85,10 +85,11 @@ the documents that left it. A document inside is known by its fields, its text a
 pictures without text in one archive are two contents, the same picture under two names is one.
 
 That holds also where a file inside ends the convert worker or outlasts it. The worker tells each file inside as soon
-as it has read it, with its place in the file that holds it, and says which one it begins and when it is back. Each
-has the seconds one file may take (`seconds_a_file`). If the worker stops inside, a new one goes on behind the file
-it was at: that file alone is left out, by its place and not by its name, and told with its reason, and nothing is
-read twice. At most 8 files are left out of one file this way.
+as it has read it, with its place in the file that holds it, and says which one it begins and when it is back. Each has
+the seconds one file may take (`seconds_a_file`); what a tar passes over counts as work, told every 16 MiB, also while
+a page is looked for that is to be drawn. If the worker stops inside, a new one goes on behind the file it was at: that
+file alone is left out, by its place and not by its name, and told with its reason, and nothing is read twice. At most
+8 files are left out of one file this way.
 
 A file that holds others is read in turns of ten times those seconds. When a turn is over the worker begins no
 further file: what was read is indexed, the files that wait for the worker are read, and the archive goes on behind
@@ -96,12 +97,13 @@ its place in the same sync, for as many turns as it needs. So the load of the ma
 takes, never what the store holds of it. The sync report names each file that took more than one turn, with their
 number, as `long_files`. A turn in which nothing was read leaves out the file the worker stood at.
 
-An archive ends early where it is damaged in the middle, where a ninth file stops the worker, where it holds more
-than 4,096 documents or 128 MiB of their text (pictures that wait for a model are no such document and have a limit of
-their own, 65,536), and where its own directory or its unpacking outlasts the seconds of
-one file. What was read of it stays, the file is told with the reason, and what an earlier sync read of the rest
-leaves the collection. If the worker could only not be reached, that stays too, and the next sync reads the file
-again. A file is refused whole only where nothing of it was read. The file's own row is written last: if the sync is
+An archive ends early where it is damaged in the middle, where a ninth file stops the worker, where it holds more than
+4,096 documents or 128 MiB of their text (pictures that wait for a model are no such document and have a limit of their
+own, 65,536), and where its own directory or its unpacking outlasts the seconds of one file. What was read of it stays,
+the file is told with the reason, and what an earlier sync read of the rest leaves the collection. If the worker could
+only not be reached, that stays too, and the next sync reads the file again. How much an archive unpacks to bounds
+nothing by itself: each file inside may be 64 MiB. A file is refused whole only where nothing of it was read. So is a
+zip of more than 65,536 entries, before anything in it is read. The file's own row is written last: if the sync is
 killed between two turns, what is published of the turns before is found, and the next sync reads the archive anew.
 When the limit that stopped a file inside is raised, the next sync reads the whole file again.
 
@@ -118,7 +120,7 @@ to its end keeps it, and its failure says so.
 A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
 by a password (PDF, OpenDocument), with the advice to save it without one; a web page, a saved page or a rich text
 in a character set sift does not read, with the set named; a PDF none of whose pages can be loaded; a sheet whose
-merged ranges overlap; a file whose text is larger than the worker returns (one block 1 MiB, one file 64 MiB),
+merged ranges overlap; a file whose text is larger than the worker returns (one table 1 MiB, one file 64 MiB),
 which is refused while it is read, before the text is held.
 
 A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subject, a name or an address in a set that
@@ -243,15 +245,15 @@ than 384 MiB:
 What is not read is refused by its name, with the advice to save the picture as PNG: a TIFF with a palette, of the
 Group 3 fax, with a JPEG stored in the old way, with its colours apart or in fractions, or with bits that run from
 right to left; a JPEG of 12 bits, without loss, in layers or packed by arithmetic. Pictures of the HEIC family are not
-read. A page of a TIFF that cannot be read is named beside those that can. A TIFF is refused before its pages are read
-when it has more than 20,000 of them, copies and masks counted, or describes them with more than 67,108,864 numbers.
-What a header does not say is bounded before it is unpacked too: the tiles of a TIFF count with what reaches beyond the
-picture, its strips or tiles may hold no more packed data than 384 MiB together, the tables they share counted once for
-each, and one of them no JPEG larger than itself; a WebP frame lies within its canvas, a JPEG has one frame, and the
-colour profile of a PNG is not unpacked. A JPEG in several scans goes over its pixels once for each scan and colour,
-and a few bytes make a scan: it is refused when that comes to more than 2,147,483,648 pixels, the strips of a TIFF
-counted together, which is about seven seconds of work. A usual progressive picture of 44 million pixels comes to a
-third of it.
+read. A page of a TIFF that cannot be read is named beside those that can, also where it is the first. A TIFF is
+refused before its pages are read when it has more than 20,000 of them, copies and masks counted, or describes them
+with more than 67,108,864 numbers. What a header does not say is bounded before it is unpacked too: the tiles of a TIFF
+count with what reaches beyond the picture, its strips or tiles may hold no more packed data than 384 MiB together, the
+tables they share counted once for each, and one of them no JPEG larger than itself; a WebP frame lies within its
+canvas, a JPEG has one frame, and the colour profile of a PNG is not unpacked. A JPEG in several scans goes over its
+pixels once for each scan and colour, and a few bytes make a scan: it is refused when that comes to more than
+2,147,483,648 pixels, the strips of a TIFF counted together, which is about seven seconds of work. A usual progressive
+picture of 44 million pixels comes to a third of it.
 The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module, are given these bounds before
 they start, and may use the wide instructions a processor says it has; bitmaps are read by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
 its 512. A decoder that breaks on a file ends the reading of that file or page alone: the files beside it in an archive
@@ -286,21 +288,22 @@ an output is text, since it is no heading of the notebook. The attachments of a 
 they are not read. A value of another type than the format gives it is passed over where the notebook shows an output
 or an attachment; the source of a cell must be a text or its lines.
 
-A web page is read as a browser reads it, also where its tags are not closed: a hidden entry, cell or paragraph ends
-where a browser ends it, a cell spans as many columns and rows as it says up to 16,384, a number that is none counts as
-one, and the root and the body of a page are never taken for hidden, since many pages hide them until a script has run.
-A table that only arranges a page is read cell by cell, as headings, lists, paragraphs and tables: one of a single
-column or row, and one whose cells hold a heading, a list, several paragraphs or a table of their own. A table that
-begins with header cells is one whatever its cells hold, and so is one whose first 65 rows, or first 64 KiB, show
-nothing of the kind; what stands in a cell of it is told in one line. Tables inside each other are read so to a depth
-of 32.
+A web page is read as a browser reads it, also where its tags are not closed: a hidden part ends with the block
+around it, or where the next entry, cell or block begins as a browser has it, a cell spans as many columns and rows as
+it says up to 16,384, a number that is none counts as one, and the root and the body of a page are never taken for
+hidden, since many pages hide them until a script has run. A table that only arranges a page is read cell by cell, as
+headings, lists, paragraphs and tables: one of a single column or row, and one whose cells hold a heading, a list,
+several paragraphs or a table of their own. A table with header cells before the first such cell is one whatever its
+cells hold, and so is one whose first 65 rows, or first 64 KiB, show nothing of the kind; what stands in a cell of it
+is told in one line. Tables inside each other are read so to a depth of 32. A dialog that is not open, and what stands
+for a frame or a list of suggestions, is left out.
 
 What a Word or OpenDocument file hides by a named style is left out like what a run hides itself, and the nearest word
-counts. A section of a Word file begins a page as its own mark says. A sign set from the fonts Symbol and Wingdings
-is the letter it shows; one that has none, or stands in another font of signs, is the replacement character. The small
-reading above East Asian words (ruby) is left out. A table, a text box or the notes of a Word file may hold 524,288
-parts at once (rows, cells, paragraphs, pictures and page breaks). Not read are drawings made by SmartArt and the
-headers and footers of a Word file.
+counts. A section of a Word file begins a page as its own mark says. A sign set from the fonts Symbol and Wingdings, in
+a Word file or a rich text, is the letter it shows; one that has none, or stands in another font of signs, is the
+replacement character. The small reading above East Asian words (ruby) is left out. A table, a text box or the notes of
+a Word file may hold 524,288 parts at once (rows, cells, paragraphs, pictures and page breaks). Not read are drawings
+made by SmartArt and the headers and footers of a Word file.
 
 A label merged over many rows of a sheet stands again at the head of every block its rows are cut into, in short past
 128 bytes and at most eight of them, so that each passage names what it belongs to. The formats of a spreadsheet that
@@ -315,6 +318,15 @@ summer time included, so that a filter by day finds it on the day its people see
 they are told in UTC. A line that tells a time in UTC says so, the date of a mail too; the field holds the time alone.
 The fields are `start`, `end` and `place`; those of a contact are `name`, `company`, `email` and `address`. Details that
 cannot be read are left out with a note, and the message is read.
+
+An entry of an archive whose name leaves the archive's folder (`../x.txt`, `/x.txt`) is refused alone; the names of a
+zip that differ only in case are two files, and of two with one name the later stands, as an unpacker leaves it; in an
+office file both refuse it, since a program may show either. What follows a packed file and is none itself (zeros, a
+signature) is passed over. A mail whose text cannot be read keeps its attachments and says so in the place of the text;
+without attachments it is refused. A paragraph or a code block longer than 512 KiB is cut at the ends of its lines, or
+between two words of a longer line. A notebook whose numbers are none (NaN, Infinity) is read with those left empty. A
+text under a number format that shows no text is left out, as Excel leaves it. A cell may be as long as Excel lets it
+be, however it is written (256 KiB), and one that says no number where it should is shown as it is written.
 
 A field holds at most 1 KiB. A longer subject, place or address, or a longer title or author of a PDF, stands in the
 text and in no field. A field holds no control characters.

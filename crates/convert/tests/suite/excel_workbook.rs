@@ -6,6 +6,8 @@ use crate::excel::{at, book, book_with, column, packaged, shared_xml, shown, sty
 use crate::office::{Files, Tested, convert, rooted};
 use crate::open_kit::{boxed, grid, line, spreadsheet};
 
+const MOST_CELL: usize = 256 << 10;
+
 fn refused(bytes: Vec<u8>) -> Tested<String> {
     let refusal = convert("book.xlsx", bytes).err().ok_or("a refusal")?;
     Ok(refusal.to_string())
@@ -128,21 +130,18 @@ fn excel_bad_references_are_refused() -> Tested<()> {
 #[test]
 fn excel_bad_cell_values_are_refused() -> Tested<()> {
     let cases = [
-        ("<sheetData><row r=\"1\"><c r=\"A1\"><v>abc</v></c></row></sheetData>", "number cell"),
-        ("<sheetData><row r=\"1\"><c r=\"A1\"><v>NaN</v></c></row></sheetData>", "number cell"),
         ("<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>x</v></c></row></sheetData>", "shared text"),
         ("<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData>", "does not hold"),
-        ("<sheetData><row r=\"1\"><c r=\"A1\" t=\"b\"><v>maybe</v></c></row></sheetData>", "boolean cell"),
     ];
     for (body, said) in cases {
         assert_body_refusal(body, said)?;
     }
-    let huge = "x".repeat(65_537);
+    let huge = "x".repeat(MOST_CELL + 1);
     let body =
         format!("<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>{huge}</t></is></c></row></sheetData>");
-    assert_body_refusal(&body, "more than 65536")?;
+    assert_body_refusal(&body, "more than 262144")?;
     let formula = format!("<sheetData><row r=\"1\"><c r=\"A1\" t=\"str\"><v>{huge}</v></c></row></sheetData>");
-    assert_body_refusal(&formula, "the cell A1 of sheet `Sheet` holds more than 65536 bytes")?;
+    assert_body_refusal(&formula, "the cell A1 of sheet `Sheet` holds more than 262144 bytes")?;
     let styled = "<sheetData><row r=\"1\"><c r=\"A1\" s=\"9\"><v>1</v></c></row></sheetData>";
     assert_body_refusal(styled, "names the style `9`, which the workbook does not define")?;
     Ok(())
@@ -232,7 +231,7 @@ fn excel_shared_string_bounds_and_phonetics_work() -> Tested<()> {
     let blocks = convert("words.xlsx", bytes)?;
     let Some(block) = blocks.first() else { return Err("a table".into()) };
     assert_eq!(block.text, "| Harbor |\n| --- |");
-    let big = format!("<si><t>{}</t></si>", "x".repeat(65_537));
+    let big = format!("<si><t>{}</t></si>", "x".repeat(MOST_CELL + 1));
     let big_bytes = book_with(&[shown("Sheet", "<sheetData/>")], Some(&shared_xml(&big)), None)?;
     assert!(refused(big_bytes)?.contains("shared string holds more than"));
     let many = format!("<si><t>{}</t></si>", "x".repeat(65_536)).repeat(1_025);
@@ -285,7 +284,6 @@ fn excel_bounds_on_cells_and_merges_are_enforced() -> Tested<()> {
     assert_body_refusal(&cells, "more than 16384 cells in row 1")?;
     let merges = [
         ("<mergeCells><mergeCell/></mergeCells>", "has no reference"),
-        ("<mergeCells><mergeCell ref=\"A1\"/></mergeCells>", "is not a range"),
         ("<mergeCells><mergeCell ref=\"A?:B2\"/></mergeCells>", "cannot read"),
         (
             "<mergeCells><mergeCell ref=\"A1:B2\"/><mergeCell ref=\"B2:C3\"/></mergeCells>",

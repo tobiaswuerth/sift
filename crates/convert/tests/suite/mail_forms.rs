@@ -1,10 +1,10 @@
 use std::slice::from_ref;
 
-use sift_proto::readout::Readout;
+use sift_proto::readout::{Body, Readout};
 
 use crate::mail_build::{attached, base64, eml, headed, inlined, mixed, paragraph, read_mail, read_outlook, standard};
 use crate::mail_parts::item;
-use crate::msg_build::{BODY_TEXT, Msg, TOP_HEADER, standard_msg, texts};
+use crate::msg_build::{BODY_RICH, BODY_TEXT, Msg, TOP_HEADER, standard_msg, texts};
 use crate::office::{Tested, joined};
 use crate::picture_kit::{inner_picture, unhexed};
 use crate::picture_samples::PNG;
@@ -120,7 +120,13 @@ fn a_signed_outlook_message_shows_the_text_and_the_attachments_that_were_signed(
     let signed = format!("Content-Type: multipart/signed; boundary=out\r\n\r\n{signed}--out--\r\n").into_bytes();
     let read = read_outlook(wordless(SIGNED_CLASS).attachment("", 0, &texts("smime.p7m", &signed)).build()?)?;
     let words = vec![paragraph(WORDS), item("plan.txt"), item("smime.p7s")];
-    assert_eq!(read, vec![standard("", words), raw("plan.txt", b"Plan\n")]);
+    assert_eq!(read, vec![standard("", words.clone()), raw("plan.txt", b"Plan\n")]);
+    let damaged = wordless(SIGNED_CLASS).binary("", BODY_RICH, b"short");
+    let unread = "The text of this message cannot be read (holds a rich text body that cannot be unpacked): open the \
+                  message in a mail program to read it";
+    let opened = read_outlook(damaged.attachment("", 0, &texts("smime.p7m", &signed)).build()?)?;
+    let words = [vec![paragraph(unread)], words].concat();
+    assert_eq!(opened, vec![standard("", words), raw("plan.txt", b"Plan\n")]);
     let sealed = wordless("IPM.Note.SMIME").attachment("", 0, &texts("smime.p7m", b"sealed")).build()?;
     assert_eq!(read_outlook(sealed)?, vec![standard("", vec![item("smime.p7m")])]);
     let report = "REPORT.IPM.Note.SMIME.MultipartSigned.NDR";
@@ -139,5 +145,46 @@ fn a_signed_outlook_message_shows_the_text_and_the_attachments_that_were_signed(
     let note = "The signed text cannot be read (is not a message that can be read): open the message in a mail program to \
                 read it";
     assert_eq!(read_outlook(broken)?, vec![standard("", vec![paragraph(note), item("smime.p7m")])]);
+    Ok(())
+}
+
+#[test]
+fn a_plain_text_of_a_mail_without_a_blank_line_is_read_however_long() -> Tested<()> {
+    let lines = 24_000_usize;
+    let long = format!("{}\r\n", "tide ".repeat(10)).repeat(lines);
+    let read = read_mail(eml(&headed(&[]), &long))?;
+    let Some(Body::Blocks(pieces)) = read.first().map(|one| &one.body) else { return Err("blocks".into()) };
+    let told: usize =
+        pieces.iter().filter(|piece| piece.text.contains("tide")).map(|piece| piece.text.lines().count()).sum();
+    assert_eq!(told, lines);
+    Ok(())
+}
+
+#[test]
+fn a_mail_whose_web_text_cannot_be_read_says_so_and_keeps_its_attachments() -> Tested<()> {
+    let wide = format!("<table><tr><td>a<td>b<tr><td>c<td>{}</table>", "x".repeat((1 << 20) + 1));
+    let web = format!("Content-Type: text/html\r\n\r\n{wide}\r\n");
+    let read =
+        read_mail(mixed("outer", &headed(&[]), "", &[web, attached("tides.txt", "text/plain", b"High at six\n")]))?;
+    let told = "The text of this message cannot be read (the converter produced blocks beyond the size limit: split the \
+                file): open the message in a mail program to read it";
+    let Some(Body::Blocks(pieces)) = read.first().map(|one| &one.body) else { return Err("blocks".into()) };
+    assert_eq!(pieces.iter().filter(|piece| piece.text == told).count(), 1);
+    assert_eq!(read.last(), Some(&raw("tides.txt", b"High at six\n")));
+    Ok(())
+}
+
+#[test]
+fn a_mail_to_very_many_is_read_with_every_one_of_them() -> Tested<()> {
+    let crowd = |name: &str| {
+        let listed = joined(0..10_000, |number| format!("Mara Quay <{name}.{number:05}@harbor.example.org>,\r\n "));
+        listed.trim_end_matches([',', '\r', '\n', ' ']).to_owned()
+    };
+    let read = read_mail(eml(&headed(&[("To", &crowd("to")), ("Cc", &crowd("cc"))]), WORDS))?;
+    let Some(Body::Blocks(pieces)) = read.first().map(|one| &one.body) else { return Err("blocks".into()) };
+    let told = |name: &str| -> usize { pieces.iter().map(|piece| piece.text.matches(name).count()).sum() };
+    assert_eq!((told("<to."), told("<cc.")), (10_000, 10_000));
+    assert!(pieces.iter().all(|piece| piece.text.len() <= 512 << 10), "a block of the head is too long");
+    assert_eq!(pieces.last().map(|piece| piece.text.as_str()), Some(WORDS));
     Ok(())
 }

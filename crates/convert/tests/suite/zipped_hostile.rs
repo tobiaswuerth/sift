@@ -13,6 +13,35 @@ pub(crate) fn replaced(mut bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn directory(count: u32) -> Tested<Vec<u8>> {
+    let mut bytes = b"PK\x03\x04\x14\0".to_vec();
+    bytes.resize(30, 0);
+    let begun = u64::try_from(bytes.len())?;
+    for number in 0..count {
+        let mut entry = b"PK\x01\x02\x14\0\x14\0".to_vec();
+        entry.resize(46, 0);
+        let entry = patched(entry, 28, &8_u16.to_le_bytes())?;
+        bytes.extend(entry);
+        bytes.extend(format!("{number:08}").bytes());
+    }
+    let size = u64::try_from(bytes.len())?.saturating_sub(begun);
+    let end = u64::try_from(bytes.len())?;
+    bytes.extend(b"PK\x06\x06");
+    for field in [44_u64, 0x2d_002d, 0, u64::from(count), u64::from(count), size, begun] {
+        bytes.extend(field.to_le_bytes());
+    }
+    let wide = bytes.split_off(usize::try_from(end)?);
+    let wide = [wide.get(..16).unwrap_or_default(), wide.get(20..).unwrap_or_default()].concat();
+    bytes.extend(wide);
+    bytes.extend(b"PK\x06\x07\0\0\0\0");
+    bytes.extend(end.to_le_bytes());
+    bytes.extend(1_u32.to_le_bytes());
+    bytes.extend(b"PK\x05\x06\0\0\0\0");
+    bytes.extend([0xff; 12]);
+    bytes.extend([0; 2]);
+    Ok(bytes)
+}
+
 pub(crate) fn first_at(bytes: &[u8], pattern: &[u8]) -> Tested<usize> {
     Ok(bytes.windows(pattern.len()).position(|part| part == pattern).ok_or("the pattern")?)
 }
@@ -50,33 +79,65 @@ fn a_damaged_zip_inside_is_refused_alone_and_the_other_files_are_read() -> Teste
 }
 
 #[test]
-fn an_archive_naming_an_entry_twice_is_refused() -> Tested<()> {
-    let bytes = archive(&[("a.txX", b"One\n"), ("a.txt", b"Two\n")])?;
-    let reason = refusal(replaced(bytes, b"a.txX", b"a.txt"))?;
-    assert_eq!(reason, "the archive names one entry twice");
+fn of_an_entry_that_an_archive_names_twice_the_later_one_stands_as_an_unpacker_leaves_it() -> Tested<()> {
+    let bytes = archive(&[("a.txX", b"One\n"), ("b.txt", b"B\n"), ("a.txt", b"Two\n")])?;
+    let expected = vec![listing("", &["a.txt", "b.txt"]), raw("a.txt", b"Two\n"), raw("b.txt", b"B\n")];
+    assert_eq!(read(replaced(bytes, b"a.txX", b"a.txt"))?, expected);
     Ok(())
 }
 
 #[test]
-fn an_archive_naming_an_entry_twice_in_different_case_is_refused() -> Tested<()> {
-    let reason = refusal(archive(&[("Notes.txt", b"One\n"), ("notes.TXT", b"Two\n")])?)?;
-    assert_eq!(reason, "the archive names one entry twice");
+fn names_that_differ_only_in_case_are_two_files() -> Tested<()> {
+    let bytes = archive(&[("notes.TXT", b"Two\n"), ("Notes.txt", b"One\n"), ("a.txt", b"A\n")])?;
+    let expected = vec![
+        listing("", &["a.txt", "Notes.txt", "notes.TXT"]),
+        raw("a.txt", b"A\n"),
+        raw("Notes.txt", b"One\n"),
+        raw("notes.TXT", b"Two\n"),
+    ];
+    assert_eq!(read(bytes)?, expected);
     Ok(())
 }
 
 #[test]
-fn an_archive_with_an_entry_outside_its_folder_is_refused() -> Tested<()> {
-    let reason = refusal(archive(&[("kept.txt", b"Kept\n"), ("../x.txt", b"Out\n")])?)?;
-    assert_eq!(reason, "the archive holds an entry outside its folder: `../x.txt`");
+fn an_entry_outside_the_folder_of_an_archive_is_refused_alone() -> Tested<()> {
+    let bytes = archive(&[("../x.txt", b"Out\n"), ("/abs.txt", b"Out\n"), ("kept.txt", b"Kept\n")])?;
+    let outside = |name: &str| refused(name, &format!("the archive holds an entry outside its folder: `{name}`"));
+    let expected = vec![
+        listing("", &["../x.txt", "/abs.txt", "kept.txt"]),
+        outside("../x.txt"),
+        outside("/abs.txt"),
+        raw("kept.txt", b"Kept\n"),
+    ];
+    assert_eq!(read(bytes)?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_name_with_a_colon_is_a_name_like_any_other() -> Tested<()> {
+    let bytes = archive(&[("2026-03-10T09:30:00.txt", b"Log\n")])?;
+    assert_eq!(read(bytes)?, [listing("", &["2026-03-10T09:30:00.txt"]), raw("2026-03-10T09:30:00.txt", b"Log\n")]);
+    Ok(())
+}
+
+#[test]
+fn an_archive_of_more_entries_than_files_are_read_at_once_is_read_for_what_it_holds() -> Tested<()> {
+    let mut names: Vec<String> = (0..5000).map(|index| format!("n{index:04}.bin")).collect();
+    names.push("notes.txt".to_owned());
+    let entries: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), b"x".as_slice())).collect();
+    let listed: Vec<&str> = names.iter().map(String::as_str).collect();
+    assert_eq!(read(archive(&entries)?)?, [listing("", &listed), raw("notes.txt", b"x")]);
     Ok(())
 }
 
 #[test]
 fn an_archive_with_too_many_entries_is_refused() -> Tested<()> {
-    let names: Vec<String> = (0..4097).map(|index| format!("n{index}.bin")).collect();
-    let entries: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), b"".as_slice())).collect();
-    let reason = refusal(archive(&entries)?)?;
-    assert_eq!(reason, "the archive holds 4097 entries, more than the converter reads");
+    let most = 65_536_u32;
+    for (count, refused) in [(most, false), (most + 1, true)] {
+        let reason = read(directory(count)?).err().map(|fault| fault.to_string());
+        let expected = format!("the archive holds {count} entries, more than the converter reads");
+        assert_eq!(reason, refused.then_some(expected), "{count}");
+    }
     Ok(())
 }
 

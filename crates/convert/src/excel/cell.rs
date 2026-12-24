@@ -53,9 +53,9 @@ pub(super) fn shown<R: Read>(
         "s" => value.map(|value| shared(&value, book, address)).transpose()?.map(|text| code.text(text)),
         "inlineStr" => contained.inline.map(|text| code.text(&text)),
         "str" => value.map(|value| code.text(&unescaped(&value))),
-        "b" => value.map(|value| boolean(&value, address)).transpose()?,
+        "b" => value.map(|value| boolean(&value)),
         "e" | "d" => value,
-        _ => value.map(|value| figure(&value, code, book.epoch, address)).transpose()?,
+        _ => value.map(|value| figure(&value, code, book.epoch)),
     };
     Ok(text.filter(|text| !text.trim().is_empty()))
 }
@@ -96,25 +96,15 @@ fn shared<'b>(value: &str, book: &Book<'b>, address: &Address<'_>) -> Result<&'b
     })
 }
 
-fn boolean(value: &str, address: &Address<'_>) -> Result<String, ConvertFault> {
+fn boolean(value: &str) -> String {
     match value.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" => Ok(SHOWN_TRUE.to_owned()),
-        "0" | "false" => Ok(SHOWN_FALSE.to_owned()),
-        _ => Err(ConvertFault::Refused(format!(
-            "the boolean {address} holds `{value}`, which the converter cannot read"
-        ))),
+        "1" | "true" => SHOWN_TRUE.to_owned(),
+        "0" | "false" => SHOWN_FALSE.to_owned(),
+        _ => value.trim().to_owned(),
     }
 }
 
-fn figure(value: &str, code: &Code, epoch: Epoch, address: &Address<'_>) -> Result<String, ConvertFault> {
-    let unreadable = |reason: &str| {
-        ConvertFault::Refused(format!(
-            "the number {address} holds `{value}`, which the converter cannot read: {reason}"
-        ))
-    };
-    let number = value.trim().parse::<f64>().map_err(|error| unreadable(&error.to_string()))?;
-    if !number.is_finite() {
-        return Err(unreadable("it is no finite number"));
-    }
-    Ok(code.number(number, epoch))
+fn figure(value: &str, code: &Code, epoch: Epoch) -> String {
+    let number = value.trim().parse().unwrap_or(f64::NAN);
+    if number.is_finite() { code.number(number, epoch) } else { value.trim().to_owned() }
 }

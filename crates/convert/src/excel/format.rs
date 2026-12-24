@@ -42,11 +42,14 @@ impl Code {
                 "the number format `{code}` holds more than {MOST_SECTIONS} sections, which Excel does not write"
             )));
         }
+        let fourth = sections.last().filter(|_| sections.len() == MOST_SECTIONS);
+        let silent = fourth.filter(|section| section.iter().all(|symbol| matches!(symbol, Symbol::Literal(_))));
+        let silent = silent.map(|section| Branch { condition: None, pattern: Pattern::Text(section.to_vec()) });
         let mut numbers: Vec<Branch> = sections.into_iter().map(branch).collect();
         let texted = numbers.len() == MOST_SECTIONS
             || numbers.last().is_some_and(|last| matches!(last.pattern, Pattern::Text(_)));
         let text = if texted { numbers.pop() } else { None };
-        Ok(Self { numbers, text })
+        Ok(Self { numbers, text: silent.or(text) })
     }
 
     pub(super) fn number(&self, value: f64, epoch: Epoch) -> String {

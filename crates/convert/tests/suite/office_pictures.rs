@@ -130,11 +130,11 @@ fn office_files_nest_and_are_read_anew_when_the_reader_of_pictures_changes() {
     let told = |name: &str| sift_convert::kind(name).map(|kind| (kind.name, kind.version, kind.nests));
     let picture = sift_convert::kind("a.png").map_or(0, |kind| kind.version);
     let expected = |name: &str, own: u64| Some((name.to_owned(), own.saturating_add(picture), true));
-    assert_eq!(told("a.docx"), expected("word", 5));
-    assert_eq!(told("a.pptx"), expected("powerpoint", 4));
-    assert_eq!(told("a.odt"), expected("open-text", 9));
-    assert_eq!(told("a.ods"), expected("open-sheet", 9));
-    assert_eq!(told("a.odp"), expected("open-deck", 9));
+    assert_eq!(told("a.docx"), expected("word", 6));
+    assert_eq!(told("a.pptx"), expected("powerpoint", 5));
+    assert_eq!(told("a.odt"), expected("open-text", 10));
+    assert_eq!(told("a.ods"), expected("open-sheet", 10));
+    assert_eq!(told("a.odp"), expected("open-deck", 10));
 }
 
 #[test]
@@ -142,6 +142,16 @@ fn a_picture_of_an_office_file_is_read_from_200_pixels_on_each_side() -> Tested<
     let own = [blocks("", ferries())];
     for (width, height) in [(SIDE.saturating_sub(1), SIDE), (SIDE, SIDE.saturating_sub(1)), (1, 1)] {
         assert_eq!(seen("a.docx", in_word(&picture_of(width, height)?)?)?, own, "{width} x {height}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_picture_whose_reference_leads_out_of_the_file_costs_nothing_but_itself() -> Tested<()> {
+    let body = format!("<w:p><w:r><w:t>Ferries leave at dawn.</w:t></w:r>{}</w:p>", drawing("rId1"));
+    for target in ["../../media/image1.bmp", "..\\media\\image1.bmp"] {
+        let bytes = Docx::new(&body).link("image", target).zipped()?;
+        assert_eq!(seen("a.docx", bytes)?, [blocks("", ferries())], "{target}");
     }
     Ok(())
 }

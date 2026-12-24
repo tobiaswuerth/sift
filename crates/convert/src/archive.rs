@@ -8,16 +8,15 @@ use zip::read::{ZipArchive, ZipFile, ZipReadOptions};
 use crate::fault::ConvertFault;
 use crate::input::Input;
 
-const MOST_ENTRIES: usize = 1 << 12;
+const MOST_ENTRIES: usize = 1 << 16;
 const MOST_UNPACKED: u64 = 512 << 20;
 
 pub(crate) struct Archive<'a> {
     inner: ZipArchive<Input<'a>>,
-    names: BTreeMap<String, ListedEntry>,
+    names: BTreeMap<String, BTreeMap<String, usize>>,
     spent: Rc<Cell<u64>>,
 }
 
-#[derive(Clone)]
 pub(crate) struct ListedEntry {
     pub(crate) name: String,
     index: usize,
@@ -38,26 +37,30 @@ impl<'a> Archive<'a> {
                 archive.len()
             )));
         }
-        let twice = || ConvertFault::Refused("the archive names one entry twice".to_owned());
-        if archive.has_duplicate_names() {
-            return Err(twice());
-        }
-        if let Some(name) = archive.file_names_raw().find(|name| !enclosed(name)) {
-            let shown = String::from_utf8_lossy(name);
-            return Err(ConvertFault::Refused(format!("the archive holds an entry outside its folder: `{shown}`")));
-        }
-        let mut names = BTreeMap::new();
+        let mut names: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
         for (index, written) in archive.file_names().enumerate() {
             let name = written.map_err(unread)?.into_owned();
-            if names.insert(name.to_ascii_lowercase(), ListedEntry { name, index }).is_some() {
+            if names.entry(name.to_ascii_lowercase()).or_default().insert(name, index).is_some() {
                 return Err(twice());
             }
         }
         Ok(Self { inner: archive, names, spent: Rc::new(Cell::new(0)) })
     }
 
+    pub(crate) fn package(input: Input<'a>) -> Result<Self, ConvertFault> {
+        let archive = Self::open(input)?;
+        if archive.inner.has_duplicate_names() || archive.names.len() < archive.inner.len() {
+            return Err(twice());
+        }
+        let astray = archive.names.values().flat_map(BTreeMap::keys).find(|name| !enclosed(name));
+        astray.map_or(Ok(()), |name| Err(outside(name)))?;
+        Ok(archive)
+    }
+
     pub(crate) fn listed(&self) -> Vec<ListedEntry> {
-        self.names.values().filter(|listed| !listed.name.ends_with(['/', '\\'])).cloned().collect()
+        let entries =
+            self.names.values().flatten().map(|(name, index)| ListedEntry { name: name.clone(), index: *index });
+        entries.filter(|listed| !listed.name.ends_with(['/', '\\'])).collect()
     }
 
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
@@ -66,12 +69,18 @@ impl<'a> Archive<'a> {
     }
 
     pub(crate) fn find(&self, name: &str) -> Option<ListedEntry> {
-        self.names.get(&name.to_ascii_lowercase()).cloned()
+        let (name, index) = self.names.get(&name.to_ascii_lowercase())?.first_key_value()?;
+        Some(ListedEntry { name: name.clone(), index: *index })
     }
 
-    pub(crate) fn held(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
+    pub(crate) fn alone(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
+        self.spent = Rc::default();
+        self.held(listed)
+    }
+
+    fn held(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
         let name = &listed.name;
-        let options = ZipReadOptions::new().enforce_header_consistency(true);
+        let options = ZipReadOptions::new().enforce_header_consistency(!self.inner.has_duplicate_names());
         let file = self
             .inner
             .by_index_with_options(listed.index, options)
@@ -113,12 +122,15 @@ fn overrun() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "the archive entry unpacks beyond the size limit")
 }
 
-pub(crate) fn enclosed(name: &[u8]) -> bool {
-    if name.is_empty() || name.first().is_some_and(|byte| matches!(byte, b'/' | b'\\')) {
-        return false;
-    }
-    if name.contains(&b'\0') {
-        return false;
-    }
-    name.split(|byte| matches!(byte, b'/' | b'\\')).all(|part| part != b".." && !part.contains(&b':'))
+fn twice() -> ConvertFault {
+    ConvertFault::Refused("the archive names one entry twice".to_owned())
+}
+
+pub(crate) fn outside(name: &str) -> ConvertFault {
+    ConvertFault::Refused(format!("the archive holds an entry outside its folder: `{name}`"))
+}
+
+pub(crate) fn enclosed(name: &str) -> bool {
+    let rooted = name.is_empty() || name.starts_with(['/', '\\']);
+    !rooted && !name.contains('\0') && name.split(['/', '\\']).all(|part| part != "..")
 }

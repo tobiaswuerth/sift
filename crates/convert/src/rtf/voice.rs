@@ -4,7 +4,9 @@ use std::mem;
 use super::draft::{RtfAside, RtfDraft, RtfEnding, RtfShape};
 use super::words::RtfDestination;
 use crate::fault::ConvertFault;
+use crate::symbols::of_field;
 
+const MOST_INSTRUCTION: usize = 1 << 10;
 const RTF_HEADING: &str = "heading ";
 const RTF_LEVEL_RADIX: u32 = 10;
 const RTF_DESCRIPTION: &str = "wzDescription";
@@ -21,10 +23,9 @@ pub(super) struct RtfGroup {
 
 impl RtfGroup {
     pub(super) fn silent(&self) -> bool {
-        let wordless =
-            [RtfDestination::Skipped, RtfDestination::Fonts, RtfDestination::Picture, RtfDestination::Property];
-        wordless.contains(&self.destination)
-            || (self.hidden && matches!(self.destination, RtfDestination::Shown | RtfDestination::Note))
+        let wordless = [RtfDestination::Skipped, RtfDestination::Picture, RtfDestination::Property];
+        let hideable = [RtfDestination::Shown, RtfDestination::Note, RtfDestination::Instruction];
+        wordless.contains(&self.destination) || (self.hidden && hideable.contains(&self.destination))
     }
 }
 
@@ -37,6 +38,24 @@ struct RtfProperty {
 impl RtfProperty {
     fn describes(&self) -> bool {
         self.name.trim() == RTF_DESCRIPTION
+    }
+}
+
+#[derive(Default)]
+struct RtfField {
+    instruction: String,
+    owed: Option<char>,
+}
+
+impl RtfField {
+    fn instruct(&mut self, text: &str) {
+        if self.instruction.len() < MOST_INSTRUCTION {
+            self.instruction.push_str(text);
+        }
+    }
+
+    fn close(&mut self) {
+        self.owed = of_field(&mem::take(&mut self.instruction));
     }
 }
 
@@ -67,13 +86,18 @@ pub(super) struct RtfVoice {
     note: String,
     property: RtfProperty,
     styles: RtfStyles,
+    field: RtfField,
     begun: bool,
 }
 
 impl RtfVoice {
     pub(super) fn say(&mut self, group: &RtfGroup, text: &str) {
+        if group.silent() {
+            return;
+        }
         match group.destination {
             RtfDestination::Styles => self.styles.named.push_str(text),
+            RtfDestination::Instruction => self.field.instruct(text),
             RtfDestination::PropertyName => self.property.name.push_str(text),
             RtfDestination::PropertyValue if self.property.describes() => self.property.value.push_str(text),
             RtfDestination::PropertyValue
@@ -81,7 +105,6 @@ impl RtfVoice {
             | RtfDestination::Fonts
             | RtfDestination::Picture
             | RtfDestination::Property => {}
-            RtfDestination::Note | RtfDestination::Shown if group.hidden => {}
             RtfDestination::Note => {
                 self.begin(text);
                 self.note.push_str(text);
@@ -92,7 +115,10 @@ impl RtfVoice {
     }
 
     fn begin(&mut self, text: &str) {
-        self.begun = self.begun || !text.trim().is_empty();
+        if !text.trim().is_empty() {
+            self.begun = true;
+            self.field.owed = None;
+        }
     }
 
     fn show(&mut self, group: &RtfGroup, text: &str) {
@@ -121,6 +147,7 @@ impl RtfVoice {
             RtfDestination::Skipped
             | RtfDestination::Fonts
             | RtfDestination::Styles
+            | RtfDestination::Instruction
             | RtfDestination::Picture
             | RtfDestination::Property
             | RtfDestination::PropertyName => false,
@@ -137,6 +164,7 @@ impl RtfVoice {
                 RtfDestination::Skipped
                 | RtfDestination::Fonts
                 | RtfDestination::Styles
+                | RtfDestination::Instruction
                 | RtfDestination::Picture
                 | RtfDestination::Property
                 | RtfDestination::PropertyName
@@ -154,6 +182,14 @@ impl RtfVoice {
     }
 
     pub(super) fn shut(&mut self, closed: &RtfGroup, outer: &RtfGroup) {
+        if closed.destination.is_shown()
+            && let Some(sign) = self.field.owed.take().filter(|_| self.web.is_none())
+        {
+            self.say(closed, sign.encode_utf8(&mut [0; 4]));
+        }
+        if closed.destination == RtfDestination::Instruction && outer.destination != RtfDestination::Instruction {
+            self.field.close();
+        }
         if closed.destination == RtfDestination::Styles {
             self.styles.close(closed.style);
         }

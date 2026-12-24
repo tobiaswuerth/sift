@@ -1,5 +1,6 @@
 use std::iter::repeat_n;
 
+use sift_proto::message::Message;
 use sift_proto::page::DrawnPage;
 
 use crate::office::Tested;
@@ -93,6 +94,30 @@ fn a_tiff_may_describe_its_pages_with_so_many_numbers_and_no_more() -> Tested<()
         let four = |numbers: u64| layout.chained(&[], 4, &[described(numbers), described(0)]);
         assert_eq!(told(four(16_777_214)?).as_deref(), Some(NO_WIDTH));
         assert_eq!(told(four(16_777_215)?).as_deref(), Some(TOO_MANY));
+    }
+    Ok(())
+}
+
+#[test]
+fn in_each_layout_a_page_behind_one_that_cannot_be_described_is_drawn() -> Tested<()> {
+    for layout in [LITTLE, BIG, LARGE] {
+        let shades = layout.head.len().saturating_add(layout.word);
+        let first = shades.saturating_add(4);
+        let second = first.saturating_add(layout.directory(&[described(0)], 0)?.len());
+        let one = |tag: u16, value: u64| Entry { tag, numbers: 1, value };
+        let shape = [one(256, 2), one(257, 1), one(258, 8), one(259, 1), one(262, 1)];
+        let place = [one(273, u64::try_from(shades)?), one(277, 1), one(278, 1), one(279, 2)];
+        let file = [
+            layout.head.to_vec(),
+            layout.number(u64::try_from(first)?, layout.word),
+            vec![7, 200, 0, 0],
+            layout.directory(&[described(0)], second)?,
+            layout.directory(&[shape.as_slice(), place.as_slice()].concat(), 0)?,
+        ];
+        let drawn = answers("a.tif", file.concat(), &[1, 2], 100)?;
+        let [broken, Message::Drawn { page, .. }] = drawn.as_slice() else { return Err("a page".into()) };
+        assert_eq!(broken, &undrawn(1, NO_WIDTH));
+        assert_eq!((page.number, page.pixels.as_slice()), (2, &[7, 7, 7, 200, 200, 200][..]));
     }
     Ok(())
 }

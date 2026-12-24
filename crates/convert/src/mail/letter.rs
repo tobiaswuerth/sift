@@ -4,6 +4,7 @@ use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
+use crate::blocks::fitted;
 use crate::calendar::{DAY, FROM_1601, HOUR, MINUTE, civil};
 use crate::fields::field;
 
@@ -63,7 +64,7 @@ impl Letter {
         let date = self.sent.and_then(dated);
         let single = [field("subject", &self.subject), date.as_deref().and_then(|date| field("date", date))];
         let details = self.details.iter().filter_map(|detail| field(detail.field, &detail.value));
-        single.into_iter().flatten().chain(parties).chain(details).collect()
+        single.into_iter().flatten().chain(details).chain(parties).collect()
     }
 
     pub(crate) fn blocks(&self) -> Vec<Piece> {
@@ -76,7 +77,7 @@ impl Letter {
         let details = self.details.iter().map(LetterDetail::shown);
         let heading: Vec<String> = lines.into_iter().flatten().chain(details).collect();
         let mut blocks: Vec<Piece> = said(Kind::Heading(1), &self.subject).into_iter().collect();
-        blocks.extend(said(Kind::Paragraph, &heading.join("\n")));
+        blocks.extend(said(Kind::Paragraph, &heading.join("\n")).into_iter().flat_map(fitted));
         blocks.extend(self.body.iter().cloned());
         blocks.extend(self.enclosed.iter().filter_map(|enclosure| said(Kind::Item, &enclosure.name)));
         blocks
