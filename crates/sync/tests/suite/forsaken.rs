@@ -56,7 +56,7 @@ fn assert_no_gap(kit: &Kit) {
 fn a_vector_file_lost_before_the_withheld_ones_of_its_segment_leaves_no_gap() -> Tested {
     let kit = Kit::new()?;
     put_long(&kit);
-    let reached = || !unnamed(&kit).is_empty() && all_but_the_last(&kit);
+    let reached = || all_but_the_last(&kit) && !unnamed(&kit).is_empty();
     let losing = || lose(&kit, last_file(&kit));
     let report = amid(&kit, &Lending::whole(), reached, losing).ended?;
     assert_eq!((report.meaning, report.numberless), (None, 1));

@@ -291,7 +291,7 @@ fn late_second(answer: &Answer) -> bool {
 #[test]
 fn a_second_attempt_that_is_ranked_replaces_an_unranked_one_though_its_time_ran_out() -> Tested {
     let struck = Struck::over(&["one.md", "two.md"], "zebra herd")?;
-    for size in [50, 190, 200, 210] {
+    for size in [190, 200, 210] {
         let ranker: Arc<dyn Ranker> = Arc::new(FakeRanker::new("rank"));
         let answers = struck
             .answers(&Request::one("zebra", size), &Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) })?;

@@ -14,7 +14,7 @@ use sift_store::files::Io;
 
 use crate::answer::{Lines, LinesHeld, Refusal, Scope, check_fields, fields_cost, total};
 use crate::asked::Pinned;
-use crate::cut::CutLine;
+use crate::cut::{CutLine, CutText};
 use crate::fields::chosen;
 use crate::known::Known;
 use crate::lack::{Blamed, lack, refused};
@@ -277,7 +277,8 @@ fn filled(here: &Located<'_>, entries: Vec<Quote>, wanted: Excerpt<'_>, held: Ve
     lines.text = shown.iter().take(kept).map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
     let least = wanted.size.min(LEAST_SHOWN);
     if let Some(first) = shown.first().filter(|_| lines.cost() > room && lines.text.len() > least) {
-        lines.note = Some(CutLine { number: first.number, held: first.held }.to_string());
+        let of = if *wanted.shape == View::Outline { CutText::Outline } else { CutText::Line };
+        lines.note = Some(CutLine { number: first.number, held: first.held, of }.to_string());
         let beside = lines.cost().saturating_sub(lines.text.len());
         lines.text.truncate(lines.text.floor_char_boundary(room.saturating_sub(beside).max(least)));
     }

@@ -63,9 +63,12 @@ fn a_read_with_no_room_lists_its_pointers_as_left_out() -> Tested {
 #[test]
 fn a_remote_read_within_the_size_is_taken_with_what_it_says_of_a_cut_line() -> Tested {
     let measured = "line 1 is cut at the size: the line holds 900 bytes";
+    let outlined = "line 1 is cut at the size: its entries in the outline hold 900 bytes";
     let unmeasured = "a line is cut at the size";
     for (said, told) in [
         (measured.to_owned(), measured),
+        (outlined.to_owned(), outlined),
+        (format!("{outlined}; ask someone else"), unmeasured),
         (format!("{measured}; ask someone else"), unmeasured),
         ("line one is cut at the size: the line holds 900 bytes".to_owned(), unmeasured),
         ("line 1 is cut at the size: the line holds  bytes".to_owned(), unmeasured),

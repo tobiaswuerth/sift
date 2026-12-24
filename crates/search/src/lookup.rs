@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use sift_core::filter::filter;
-use sift_core::num::far;
+use sift_core::num::{far, wide};
 use sift_core::query::{Query, parsed};
 use sift_core::time::{Deadline, Moment};
 use sift_index::collection::retried;
@@ -37,9 +37,19 @@ struct LegsRun {
     ranking: bool,
 }
 
+impl LegsRun {
+    const fn beyond(self, other: Self) -> bool {
+        (self.meaning && !other.meaning) || (self.ranking && !other.ranking)
+    }
+}
+
 impl Attempt {
     const fn named(&self) -> usize {
         self.answer.hits.len().saturating_add(self.answer.left_out.len())
+    }
+
+    fn found(&self) -> u64 {
+        self.answer.more.saturating_add(wide(self.named()))
     }
 }
 
@@ -115,12 +125,11 @@ fn tried(question: &SearchCall<'_>) -> Result<Attempt, Refusal> {
 }
 
 fn loses(earlier: &Attempt, made: &Attempt) -> bool {
-    let pointed: HashSet<&str> = made.answer.left_out.iter().map(String::as_str).collect();
-    let lost = |hit: &Hit| pointed.contains(hit.at.as_str());
-    let fewer = made.named() < earlier.named();
-    (earlier.ran.meaning && !made.ran.meaning)
-        || (earlier.ran.ranking && !made.ran.ranking)
-        || (!made.whole && (fewer || earlier.answer.hits.iter().any(lost)))
+    let shown: HashSet<&str> = made.answer.hits.iter().map(|hit| hit.at.as_str()).collect();
+    let lost = |hit: &Hit| !shown.contains(hit.at.as_str());
+    let alike = !made.ran.beyond(earlier.ran);
+    let fewer = made.named() < earlier.named() || (alike && made.found() < earlier.found());
+    earlier.ran.beyond(made.ran) || (!made.whole && (fewer || earlier.answer.hits.iter().any(lost)))
 }
 
 struct Verdict {
@@ -228,7 +237,7 @@ fn closed(filling: &Assembling<'_>, turned: &[Turned<'_>], rounding: Rounding) -
     answer.partial = joined(&notes, asked.unread().into_iter().chain(late));
     answer.absent = signals.absent;
     answer.fit(request.size);
-    Closed { answer, whole }
+    Closed { answer, whole: whole && asked.unread().is_empty() }
 }
 
 fn joined(notes: &[String], more: impl IntoIterator<Item = String>) -> Option<String> {

@@ -82,15 +82,25 @@ fn joinable(before: &Swath, after: &Swath, most: u64) -> bool {
     starts(before) <= first && gap <= BRIDGED && span <= most
 }
 
+fn runs(ranges: &[Range<u64>]) -> Vec<Range<u64>> {
+    let mut runs: Vec<Range<u64>> = Vec::new();
+    for range in ranges.iter().filter(|range| !range.is_empty()) {
+        match runs.last_mut() {
+            Some(last) if last.end == range.start => last.end = range.end,
+            _ => runs.push(range.clone()),
+        }
+    }
+    runs
+}
+
 #[test]
 fn swaths_hold_every_asked_byte_in_order_and_are_as_few_as_their_bounds_allow() {
     let (mut random, length, most) = (Seeded::new(43), 1 << 20, 16 * FINE);
     for round in 0..2_000 {
         let ranges = drawn(&mut random, length);
         let planned = swaths(&ranges, FINE, most);
-        let asked: Vec<u64> = ranges.iter().cloned().flatten().collect();
-        let held: Vec<u64> = planned.iter().flat_map(|swath| swath.pieces.iter().cloned()).flatten().collect();
-        assert!(asked == held, "round {round}: {ranges:?} became {planned:?}");
+        let held: Vec<Range<u64>> = planned.iter().flat_map(|swath| swath.pieces.iter().cloned()).collect();
+        assert!(runs(&ranges) == runs(&held), "round {round}: {ranges:?} became {planned:?}");
         for swath in &planned {
             let span = swath.blocks.start.saturating_mul(FINE)..swath.blocks.end.saturating_mul(FINE);
             assert!(span.end.saturating_sub(span.start) <= most, "round {round}: {swath:?} is too long");

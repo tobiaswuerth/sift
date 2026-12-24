@@ -61,7 +61,7 @@ fn the_entries_an_outline_has_for_one_line_are_given_together_or_cut_at_the_size
     assert_eq!((one.text.as_str(), one.rest.as_deref(), one.note), (first, Some("kit/scan.pdf:5-5"), None));
     let cut = outlined(&kit, HELD, 10)?;
     assert_eq!((cut.text.as_str(), cut.rest.as_deref()), ("1-3 p1\n1-5", Some("kit/scan.pdf:5-5")));
-    assert_eq!(cut.note.as_deref(), Some("line 1 is cut at the size: the line holds 19 bytes"));
+    assert_eq!(cut.note.as_deref(), Some("line 1 is cut at the size: its entries in the outline hold 19 bytes"));
     Ok(())
 }
 

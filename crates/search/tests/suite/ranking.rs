@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_encode::{Encoder, Ranker};
+use sift_encode::{Encoder, Ranker, Urgency};
 use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
 use sift_search::search;
 use sift_store::files::Files;
@@ -287,5 +287,19 @@ fn two_passages_of_equal_fused_score_are_ordered_by_the_ranker() -> Tested {
         with(&kit, FakeRanker::with("rank", Taste { liked: Some("omega".to_owned()), ..Taste::default() }))?;
     assert_eq!((places(&answer), answer.partial), (["b", "a"].map(String::from).to_vec(), None));
     assert_eq!(fake.ranked(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_ranking_is_asked_for_within_half_of_the_time_that_is_left() -> Tested {
+    let clock = Arc::new(Still::default());
+    let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &trio())?;
+    for left in [Duration::from_secs(10), Duration::from_millis(300)] {
+        let (fake, ranker) = pair(FakeRanker::new("rank"));
+        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+        let deadline = Deadline::within(clock.as_ref(), left);
+        search(&kit.pool, &kit.scopes(), &Request::one("ferry", 100_000), deadline, &learned)?;
+        assert_eq!(fake.urged(), [Urgency::Within(left / 2)]);
+    }
     Ok(())
 }

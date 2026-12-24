@@ -214,17 +214,18 @@ fn spelled(mut number: usize) -> String {
 fn a_quoted_phrase_is_not_named_absent_when_the_query_has_a_hit() -> Tested {
     let kit = Kit::new()?;
     let mut rows = String::new();
-    for number in 0..20_000 {
+    for number in 0..1_200 {
         writeln!(rows, "{{\"id\": \"r{number:05}\", \"text\": \"{} beta alpha\"}}", spelled(number))?;
     }
     writeln!(rows, "{{\"id\": \"z\", \"text\": \"alpha beta zzz\"}}")?;
     kit.tree.put("rows.jsonl", &rows);
-    big_segment(&kit, 20_002)?;
-    let answer = kit.search("\"alpha beta\" zzz", 1_000_000)?;
+    big_segment(&kit, 1_202)?;
+    let answer = checking(&kit, "\"alpha beta\" zzz", 1_200)?;
     assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["kit/rows.jsonl#z:1-1"]);
     assert_eq!(answer.absent, []);
     let said = answer.partial.unwrap_or_default();
-    assert!(said.starts_with("more than 20,000 passages of a segment") && !said.contains("deadline"), "{said}");
+    assert!(said.starts_with("more than 1,200 passages of a segment") && !said.contains("deadline"), "{said}");
+    assert_eq!(Request::one("", 0).phrase_checks, 20_000);
     Ok(())
 }
 

@@ -236,6 +236,7 @@ crate::ranker::FakeRanker::asked fn asked (& self) -> Vec < Pairing >
 crate::ranker::FakeRanker::late const fn late (mut self) -> Self
 crate::ranker::FakeRanker::new fn new (key : & str) -> Self
 crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64
+crate::ranker::FakeRanker::urged fn urged (& self) -> Vec < Urgency >
 crate::ranker::FakeRanker::with fn with (key : & str , taste : Taste) -> Self
 crate::ranker::Pairing struct
 crate::ranker::Pairing.passage field String

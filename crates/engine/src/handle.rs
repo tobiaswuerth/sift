@@ -37,7 +37,7 @@ use crate::setup::{Scoped, Setup};
 use crate::slots::Tending;
 use crate::tokens;
 use crate::vectorless::without_vector;
-use crate::veil::said;
+use crate::veil::{said, unopened};
 use crate::waiting::SyncWait;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
@@ -101,7 +101,7 @@ impl Handling<'_> {
         answers.extend(distant.iter().zip(called).map(|(distant, called)| distant.answered(called, reach)));
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
         let broken_notes =
-            broken.iter().map(|broken| format!("{} was left out: {}", broken.name, said(reach, &broken.fault)));
+            broken.iter().map(|broken| format!("{} was left out: {}", broken.name, said(reach, &unopened())));
         let news = self.setup.models.news(reach);
         let notes: Vec<String> = broken_notes.chain(news).chain(merged.partial.take()).collect();
         if !broken.is_empty() {
@@ -147,8 +147,8 @@ impl Handling<'_> {
 
     fn lines(&self, scoped: &Scoped, pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Fault> {
         let within = |name: &str| pointer.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'));
-        if let Some(broken) = scoped.broken.iter().find(|broken| within(&broken.name)) {
-            return Err(broken.fault.clone());
+        if scoped.broken.iter().any(|broken| within(&broken.name)) {
+            return Err(unopened());
         }
         let clock = self.home.clock.as_ref();
         if deadline.passed(clock) {

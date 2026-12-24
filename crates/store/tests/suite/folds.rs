@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::path::PathBuf;
 
 use sift_core::num::wide;
@@ -52,9 +53,8 @@ fn random_layers(seeded: &mut Seeded) -> Vec<Vec<Entry>> {
     layers
 }
 
-#[test]
-fn a_fold_of_all_layers_drops_what_is_gone_and_a_fold_of_the_newest_keeps_it() -> Tested {
-    for seed in 0..4 {
+fn assert_each_fold_agrees_with_the_model(seeds: Range<u64>) -> Tested {
+    for seed in seeds {
         let (desk, mut seeded) = (Desk::new(), Seeded::new(seed));
         let layers = random_layers(&mut seeded);
         let mut named = Vec::new();
@@ -75,6 +75,16 @@ fn a_fold_of_all_layers_drops_what_is_gone_and_a_fold_of_the_newest_keeps_it() -
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_fold_of_all_layers_drops_what_is_gone_and_a_fold_of_the_newest_keeps_it() -> Tested {
+    assert_each_fold_agrees_with_the_model(0..2)
+}
+
+#[test]
+fn folds_of_other_layers_drop_and_keep_what_is_gone_in_the_same_way() -> Tested {
+    assert_each_fold_agrees_with_the_model(2..4)
 }
 
 #[test]

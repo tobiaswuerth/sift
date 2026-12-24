@@ -216,9 +216,10 @@ c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
 4f2c0a0c41877c788622d9abeb759974 src/ranker.rs::FakeRanker::model
 7ab1c113fbc91dd05da8b9cda14fb646 src/ranker.rs::FakeRanker::new
 22ad04f8620b3a61c5f663224b50141f src/ranker.rs::FakeRanker::pair
-d91c7ccaa7e4411d1906aa0f44fe2cf9 src/ranker.rs::FakeRanker::rank
+df70e47e6d92c6cbab0df7ef60425db5 src/ranker.rs::FakeRanker::rank
 8fe2530fd90dec459c34a58c858c1c08 src/ranker.rs::FakeRanker::ranked
-b35478f4ecf7995f2b54a423c1f1b72d src/ranker.rs::FakeRanker::with
+c513aab9e220ba56672fd61719e732ff src/ranker.rs::FakeRanker::urged
+7459574dc14f6033ba137927fc7b4c43 src/ranker.rs::FakeRanker::with
 ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
 8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
 eccec684ffdc68325384eab0e488bfad src/reader.rs::Desk::answer

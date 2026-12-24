@@ -152,10 +152,9 @@ fn overlay(model: &mut PageRows, newer: &PageRows) {
     newer.pages.values().for_each(|page| model.keep(page.record.clone(), &page.packed));
 }
 
-#[test]
-fn any_order_of_writes_folds_and_reopenings_gives_the_rows_of_a_plain_map() -> Tested {
-    let mut seeded = Seeded::new(586);
-    for round in 0..4 {
+fn assert_any_order_gives_the_rows_of_a_plain_map(seed: u64) -> Tested {
+    let mut seeded = Seeded::new(seed);
+    for round in 0..2 {
         let (shelf, mut model, mut named) = (Shelf::new(), PageRows::default(), Vec::new());
         for id in 1..=14 {
             let pages = shelf.open(&named)?;
@@ -179,6 +178,16 @@ fn any_order_of_writes_folds_and_reopenings_gives_the_rows_of_a_plain_map() -> T
         }
     }
     Ok(())
+}
+
+#[test]
+fn any_order_of_writes_folds_and_reopenings_gives_the_rows_of_a_plain_map() -> Tested {
+    assert_any_order_gives_the_rows_of_a_plain_map(586)
+}
+
+#[test]
+fn another_order_of_writes_folds_and_reopenings_gives_the_rows_of_a_plain_map_too() -> Tested {
+    assert_any_order_gives_the_rows_of_a_plain_map(587)
 }
 
 #[test]
