@@ -1,5 +1,5 @@
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::message::Sent;
-use sift_proto::page::{PageToRead, ReadingCause};
 use sift_proto::readout::Readout;
 
 use crate::office::Tested;

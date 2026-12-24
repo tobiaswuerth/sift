@@ -17,6 +17,7 @@ mod lexicon;
 mod listing;
 mod merging;
 mod opening;
+mod page_loss;
 mod passages;
 mod pending;
 mod places;

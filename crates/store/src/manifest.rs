@@ -5,6 +5,7 @@ use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::container::Imprint;
+use crate::totals::{PageTotals, read_totals, write_totals};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attached {
@@ -53,11 +54,13 @@ pub struct Manifest {
     pub segments: Vec<Segment>,
     pub catalogs: Vec<Layered>,
     pub documents: u64,
+    pub pages: Vec<Layered>,
+    pub totals: PageTotals,
     pub format: u64,
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 14;
+pub const FORMAT: u64 = 15;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -115,6 +118,22 @@ fn segmented(reader: &mut Reader<'_>) -> Result<Segment, Damaged> {
     Ok(Segment { id, rows, text, lex, dead, parts, rules, converts })
 }
 
+fn write_layers(writer: &mut Writer, layers: &[Layered]) {
+    writer.number(wide(layers.len()));
+    for layer in layers {
+        writer.number(layer.id);
+        imprint(writer, layer.imprint);
+    }
+}
+
+fn read_layers(reader: &mut Reader<'_>) -> Result<Vec<Layered>, Damaged> {
+    let mut layers = Vec::new();
+    for _ in 0..reader.number()? {
+        layers.push(Layered { id: reader.number()?, imprint: imprinted(reader)? });
+    }
+    Ok(layers)
+}
+
 impl Manifest {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
@@ -127,12 +146,10 @@ impl Manifest {
         writer.bytes(self.encoder.as_ref().map_or(&[][..], |encoder| encoder.bytes().as_slice()));
         writer.number(wide(self.segments.len()));
         self.segments.iter().for_each(|held| segment(&mut writer, held));
-        writer.number(wide(self.catalogs.len()));
-        for layer in &self.catalogs {
-            writer.number(layer.id);
-            imprint(&mut writer, layer.imprint);
-        }
+        write_layers(&mut writer, &self.catalogs);
         writer.number(self.documents);
+        write_layers(&mut writer, &self.pages);
+        write_totals(&mut writer, &self.totals);
         writer.byte(u8::from(self.lacking));
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
@@ -161,13 +178,10 @@ impl Manifest {
         for _ in 0..reader.number()? {
             segments.push(segmented(reader)?);
         }
-        let mut catalogs = Vec::new();
-        for _ in 0..reader.number()? {
-            catalogs.push(Layered { id: reader.number()?, imprint: imprinted(reader)? });
-        }
-        let documents = reader.number()?;
+        let (catalogs, documents) = (read_layers(reader)?, reader.number()?);
+        let (pages, totals) = (read_layers(reader)?, read_totals(reader)?);
         let lacking = reader.byte()? != 0;
-        let manifest = Self { encoder, segments, catalogs, documents, lacking, ..self };
+        let manifest = Self { encoder, segments, catalogs, documents, pages, totals, lacking, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 
@@ -181,6 +195,7 @@ impl Manifest {
             names.extend(segment.parts.iter().map(|part| vector_name(segment.id, part.id)));
         }
         names.extend(self.catalogs.iter().map(|layer| catalog_name(layer.id)));
+        names.extend(self.pages.iter().map(|layer| pages_name(layer.id)));
         names
     }
 }
@@ -222,4 +237,9 @@ pub fn holds_vectors_of(id: u64, path: &Path) -> bool {
 #[must_use]
 pub fn catalog_name(id: u64) -> String {
     format!("catalog/{id}")
+}
+
+#[must_use]
+pub fn pages_name(id: u64) -> String {
+    format!("pages/{id}")
 }

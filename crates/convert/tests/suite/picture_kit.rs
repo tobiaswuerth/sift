@@ -1,7 +1,8 @@
 use std::iter::successors;
 
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::message::{Message, Sent};
-use sift_proto::page::{DrawnPage, PageToRead, ReadingCause};
+use sift_proto::page::DrawnPage;
 use sift_proto::readout::{Body, Readout};
 
 use crate::office::{Tested, read_sent};

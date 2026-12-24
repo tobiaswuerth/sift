@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
+use sift_core::page::PageEnd;
 use sift_core::wire::Damaged;
 use sift_encode::reader::PageWorker;
 use sift_encode::{Greeting, Wires, WorkerPatience};
 use sift_proto::message::{Message, Model, ModelWork, Timing};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageEnd, PageMessage, PageText, ReadingPlaces};
+use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_proto::stream::{receive, send};
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);

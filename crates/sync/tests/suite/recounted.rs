@@ -25,7 +25,7 @@ pub(crate) const fn told(report: &Report) -> Told {
     Told { added, changed, removed, unchanged }
 }
 
-fn aged(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn aged(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
     let current = kit.collection.snapshot().manifest().clone();
     let segments: Vec<Segment> =
         current.segments.iter().map(|segment| Segment { rules: 0, ..segment.clone() }).collect();

@@ -1,10 +1,9 @@
 use sift_core::hash::ContentHash;
+use sift_core::page::{PageEnd, PageTask};
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::message::{Message, Model, ModelWork, Timing};
 use sift_proto::page::{MOST_PIXELS, Picture};
-use sift_proto::reading::{
-    MOST_PAGE_TEXT, MOST_PLACES, PageAtWork, PageEnd, PageMessage, PageTask, PageText, ReadingPlaces,
-};
+use sift_proto::reading::{MOST_PAGE_TEXT, MOST_PLACES, PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

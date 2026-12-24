@@ -1,5 +1,6 @@
 pub mod num;
 pub mod wire;
+pub mod page;
 pub mod place;
 pub mod words;
 pub mod fields;

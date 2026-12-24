@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
+use std::time::Duration;
 
 use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::pem::PemObject;
@@ -12,6 +13,7 @@ use crate::papers::Papers;
 
 const ASKED_END: &[u8] = b"\r\n\r\n";
 const MOST_ASKED: usize = 64 << 10;
+const REST_PATIENCE: Duration = Duration::from_secs(5);
 
 fn presented(papers: &Papers) -> io::Result<Arc<ServerConfig>> {
     let chain: Result<Vec<CertificateDer<'static>>, _> =
@@ -42,7 +44,14 @@ fn answer(config: &Arc<ServerConfig>, stream: TcpStream, reply: &dyn Fn(&str) ->
     let asked = head(&mut secured)?;
     secured.write_all(&reply(&asked))?;
     secured.conn.send_close_notify();
-    secured.flush()
+    secured.flush()?;
+    hear_out(&mut secured.sock)
+}
+
+fn hear_out(stream: &mut TcpStream) -> io::Result<()> {
+    stream.shutdown(Shutdown::Write)?;
+    stream.set_read_timeout(Some(REST_PATIENCE))?;
+    io::copy(stream, &mut io::sink()).map(|_| ())
 }
 
 pub fn secure_host(papers: &Papers, reply: impl Fn(&str) -> Vec<u8> + Send + Sync + 'static) -> io::Result<Acceptor> {

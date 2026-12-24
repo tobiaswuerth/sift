@@ -41,3 +41,9 @@ fn a_request_without_an_end_is_heard_up_to_its_bound() -> Tried<()> {
     assert_eq!(heard_of(&vec![b'a'; 64 << 10])?, 64 << 10);
     Ok(())
 }
+
+#[test]
+fn a_request_far_beyond_the_bound_is_answered_all_the_same() -> Tried<()> {
+    assert_eq!(heard_of(&vec![b'a'; 4 << 20])?, 64 << 10);
+    Ok(())
+}

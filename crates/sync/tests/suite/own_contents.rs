@@ -1,5 +1,5 @@
 use sift_core::hash::ContentHash;
-use sift_proto::page::{PageToRead, ReadingCause};
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::readout::{Body, Readout};
 use sift_testkit::converter::nest;
 use sift_testkit::kit::Kit;

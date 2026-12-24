@@ -21,7 +21,6 @@ crate::catalog::Catalog::scan fn scan (& self , io : Io < '_ > , from : & str , 
 crate::catalog::Catalog::walk fn walk (& self , io : Io < '_ > , from : & str , visit : & mut dyn FnMut (Position) -> bool) -> Result < () , Failure >
 crate::catalog::Layer struct
 crate::catalog::Layer::id const fn id (& self) -> u64
-crate::catalog::Layer::open fn open (io : Io < '_ > , folder : & Path , id : u64) -> Result < Self , Failure >
 crate::catalog::Layer::rows const fn rows (& self) -> u64
 crate::catalog::Position struct
 crate::catalog::Position.entry field Entry
@@ -151,8 +150,10 @@ crate::manifest::Manifest.format field u64
 crate::manifest::Manifest.lacking field bool
 crate::manifest::Manifest.next field u64
 crate::manifest::Manifest.number field u64
+crate::manifest::Manifest.pages field Vec < Layered >
 crate::manifest::Manifest.segments field Vec < Segment >
 crate::manifest::Manifest.source field String
+crate::manifest::Manifest.totals field PageTotals
 crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
 crate::manifest::Manifest::names fn names (& self) -> Vec < String >
@@ -170,8 +171,28 @@ crate::manifest::dead_name fn dead_name (id : u64 , version : u64) -> String
 crate::manifest::holds_vectors_of fn holds_vectors_of (id : u64 , path : & Path) -> bool
 crate::manifest::lex_name fn lex_name (id : u64) -> String
 crate::manifest::name fn name (number : u64) -> String
+crate::manifest::pages_name fn pages_name (id : u64) -> String
 crate::manifest::text_name fn text_name (id : u64) -> String
 crate::manifest::vector_name fn vector_name (id : u64 , part : u64) -> String
+crate::page_layer mod
+crate::page_layer::PAGE_SPOOLS const [& str ; 6]
+crate::page_layer::PageLayerWriter struct < 'a >
+crate::page_layer::PageLayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 6] , deadline : Deadline) -> Result < Self , Failure >
+crate::page_layer::PageLayerWriter::entered const fn entered (& self) -> u64
+crate::page_layer::PageLayerWriter::finish fn finish (mut self) -> Result < Imprint , Failure >
+crate::page_layer::PageLayerWriter::keep fn keep (& mut self , record : PageRecord , packed : & [u8]) -> Result < () , Failure >
+crate::page_layer::PageLayerWriter::note fn note (& mut self , document : & PagedDocument) -> Result < () , Failure >
+crate::pages mod
+crate::pages::Pages struct
+crate::pages::Pages::document fn document (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < PagedDocument > , Failure >
+crate::pages::Pages::documents fn documents (& self , io : Io < '_ > , visit : & mut dyn FnMut (PagedDocument) -> Result < bool , Failure > ,) -> Result < () , Failure >
+crate::pages::Pages::due fn due (& self) -> Option < usize >
+crate::pages::Pages::fold fn fold (& self , io : Io < '_ > , from : usize , held : & mut dyn FnMut (& ContentHash) -> Result < bool , Failure > , writer : & mut PageLayerWriter < '_ > ,) -> Result < () , Failure >
+crate::pages::Pages::open fn open (io : Io < '_ > , folder : & Path , named : & [Layered] , known : & Self) -> Result < Self , Failure >
+crate::pages::Pages::records fn records (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < PageRecord > , Failure >
+crate::pages::Pages::rows fn rows (& self) -> Vec < u64 >
+crate::pages::Pages::text fn text (& self , io : Io < '_ > , key : & PageKey) -> Result < Option < Vec < u8 > > , Failure >
+crate::pages::Pages::without fn without (& self , lost : u64) -> Self
 crate::patience mod
 crate::patience::LONGEST_DENIAL const Duration
 crate::patience::held_elsewhere const fn held_elsewhere (_error : & io :: Error) -> bool
@@ -187,6 +208,36 @@ crate::publish::place fn place (files : & dyn Files , folder : & Path , name : &
 crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name : & str) -> Result < () , Failure >
 crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & 'a Path , manifest : & Manifest) -> Result < Linked < 'a > , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
+crate::records mod
+crate::records::PageKey struct
+crate::records::PageKey.content field ContentHash
+crate::records::PageKey.page field u32
+crate::records::PageKey.part field u32
+crate::records::PageOutcome enum {Read { picture : ContentHash , end : PageEnd }, Refused { reason : String }}
+crate::records::PageRecord struct
+crate::records::PageRecord.by field ReadBy
+crate::records::PageRecord.key field PageKey
+crate::records::PageRecord.outcome field PageOutcome
+crate::records::PageSpan struct
+crate::records::PageSpan.cause field ReadingCause
+crate::records::PageSpan.first field u32
+crate::records::PageSpan.last field u32
+crate::records::PagedDocument struct
+crate::records::PagedDocument.cause field String
+crate::records::PagedDocument.content field ContentHash
+crate::records::PagedDocument.cut field u64
+crate::records::PagedDocument.pages field u64
+crate::records::PagedDocument.read field u64
+crate::records::PagedDocument.refused field u64
+crate::records::PagedDocument.unread field u64
+crate::records::PagedDocument.waiting field Vec < PageSpan >
+crate::records::PagedDocument.without field u64
+crate::records::PagedDocument::awaiting fn awaiting (self , to_read : & [PageToRead] , kept : & [PageRecord]) -> Self
+crate::records::PagedDocument::totals fn totals (& self) -> PageTotals
+crate::records::ReadBy struct
+crate::records::ReadBy.longest field u16
+crate::records::ReadBy.model field ContentHash
+crate::records::ReadBy.task field PageTask
 crate::section::BLOCK const u64
 crate::section::FINE const u64
 crate::section::Grain enum {Coarse, Fine}
@@ -226,3 +277,17 @@ crate::swaths::Swath struct
 crate::swaths::Swath.blocks field Range < u64 >
 crate::swaths::Swath.pieces field Vec < Range < u64 > >
 crate::swaths::swaths fn swaths (ranges : & [Range < u64 >] , block : u64 , most : u64) -> Vec < Swath >
+crate::totals mod
+crate::totals::PageSum struct
+crate::totals::PageSum.documents field u64
+crate::totals::PageSum.pages field u64
+crate::totals::PageSum::of const fn of (pages : u64) -> Self
+crate::totals::PageTotals struct
+crate::totals::PageTotals.cut field u64
+crate::totals::PageTotals.read field u64
+crate::totals::PageTotals.refused field u64
+crate::totals::PageTotals.textless field PageSum
+crate::totals::PageTotals.unread field PageSum
+crate::totals::PageTotals.waiting field u64
+crate::totals::PageTotals::minus const fn minus (self , other : Self , times : u64) -> Self
+crate::totals::PageTotals::plus const fn plus (self , other : Self , times : u64) -> Self

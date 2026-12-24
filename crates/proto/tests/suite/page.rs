@@ -1,6 +1,7 @@
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::message::{Message, Sent, Ticket};
-use sift_proto::page::{DrawnPage, MOST_PAGES, MOST_PIXELS, PageToRead, PagesWanted, ReadingCause};
+use sift_proto::page::{DrawnPage, MOST_PAGES, MOST_PIXELS, PagesWanted};
 use sift_proto::readout::{Readout, sound};
 use sift_testkit::seeded::Seeded;
 

@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 
 use sift_core::num::thin;
-use sift_proto::page::ReadingCause;
+use sift_core::page::ReadingCause;
 
 pub(crate) const LINE_END_HYPHEN: char = '\u{2}';
 const HARDLY_ANY: u32 = 200;

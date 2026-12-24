@@ -6,6 +6,9 @@ use std::time::Duration;
 use sift_convert::ConvertFault;
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
+use sift_store::manifest::Manifest;
+use sift_store::records::PagedDocument;
+use sift_store::totals::PageTotals;
 use sift_sync::merge::merges;
 use sift_testkit::converter::{ConverterFake, nest, pass, stop_on, tell_last, turn_after};
 use sift_testkit::kit::Kit;
@@ -15,6 +18,7 @@ use sift_testkit::tree::Leaf;
 
 use crate::lossless::lines;
 use crate::nested::{Tested, inner, outer, rig};
+use crate::paged::{assert_pages_add_up, paged, scan};
 use crate::refused::reopened;
 
 const SEEDS: u64 = 8;
@@ -74,10 +78,17 @@ impl World {
         if let Some(equal) = equal.filter(|_| self.seeded.below(2) == 0) {
             return Pack { late, ..equal };
         }
-        let own = outer(&self.text());
-        let within = INSIDE.iter().take(count).map(|name| inner(name, &self.text()));
-        let holds = std::iter::once(own).chain(within).collect();
+        let texts: Vec<Readout> = std::iter::once(outer(&self.text()))
+            .chain(INSIDE.iter().take(count).map(|name| inner(name, &self.text())))
+            .collect();
+        let holds = texts.into_iter().map(|readout| self.scanned(readout)).collect();
         Pack { bytes: format!("bytes {}", self.seeded.draw()), holds, late }
+    }
+
+    fn scanned(&mut self, readout: Readout) -> Readout {
+        let pages = u32::try_from(self.seeded.below(6)).unwrap_or(0);
+        let waiting: Vec<u32> = (1..=pages).filter(|_| self.seeded.below(2) == 0).collect();
+        if pages > 0 { scan(readout, pages, &waiting) } else { readout }
     }
 
     fn place(&mut self, path: &'static str, pack: Pack) {
@@ -118,6 +129,8 @@ struct Standing {
     entries: Vec<Entry>,
     documents: u64,
     live: u32,
+    totals: PageTotals,
+    pages: BTreeMap<String, PagedDocument>,
     found: Vec<Vec<String>>,
     left: Vec<PathBuf>,
 }
@@ -140,7 +153,8 @@ fn standing(kit: &Kit) -> Result<Standing, Box<dyn std::error::Error>> {
     let named: Vec<PathBuf> =
         snapshot.manifest().names().iter().map(|name| kit.collection.folder().join(name)).collect();
     let left = kit.files.faults.paths().into_iter().filter(|path| !named.contains(path)).collect();
-    Ok(Standing { entries, documents: snapshot.manifest().documents, live, found, left })
+    let Manifest { documents, totals, .. } = *snapshot.manifest();
+    Ok(Standing { entries, documents, live, totals, pages: paged(kit)?, found, left })
 }
 
 fn broken_off(world: &mut World, kit: Kit) -> Result<Kit, Box<dyn std::error::Error>> {
@@ -174,7 +188,7 @@ fn assert_counts_add_up(kit: &Kit, drawn: &str) -> Tested {
     let before = documents();
     let report = kit.synced(Duration::ZERO)?;
     assert_eq!(before.saturating_add(report.added), documents().saturating_add(report.removed), "{drawn}");
-    Ok(())
+    assert_pages_add_up(kit, drawn)
 }
 
 fn assert_outage_costs_nothing(world: &World, kit: &Kit, drawn: &str) -> Tested {

@@ -5,8 +5,9 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::time::Deadline;
 
-use crate::entries::{Holding, order};
+use crate::container::Packer;
 use crate::failure::Failure;
+use crate::hashed::{HASHED, HashSections, Holding, contents_block, counted, order};
 use crate::spool::{Spool, Spooled};
 
 const HASH: usize = 32;
@@ -83,11 +84,7 @@ impl<'a> Sorting<'a> {
         Ok(Merging { spooled: self.spool.spooled()?, tapes, piece: wide(piece).saturating_mul(wide(STORED)), deadline })
     }
 
-    pub(crate) fn merge(
-        self,
-        deadline: Deadline,
-        take: &mut dyn FnMut(Holding) -> Result<(), Failure>,
-    ) -> Result<(), Failure> {
+    fn merge(self, deadline: Deadline, take: &mut dyn FnMut(Holding) -> Result<(), Failure>) -> Result<(), Failure> {
         let mut merging = self.merging(deadline)?;
         let mut fronts = BinaryHeap::new();
         for number in 0..merging.tapes.len() {
@@ -99,4 +96,33 @@ impl<'a> Sorting<'a> {
         }
         merging.spooled.close()
     }
+
+    pub(crate) fn index(
+        self,
+        packer: &mut Packer,
+        mut heads: Spool<'_>,
+        sections: &HashSections,
+        deadline: Deadline,
+    ) -> Result<(), Failure> {
+        packer.section(sections.held)?;
+        let (mut open, mut entered) = (Vec::new(), 0_u64);
+        self.merge(deadline, &mut |holding| {
+            entered = entered.saturating_add(1);
+            open.push(holding);
+            if open.len() == HASHED { group(&mut open, packer, &mut heads) } else { Ok(()) }
+        })?;
+        if !open.is_empty() {
+            group(&mut open, packer, &mut heads)?;
+        }
+        packer.section(sections.heads)?;
+        packer.write(&counted(entered, HASHED))?;
+        heads.pour(packer, deadline)
+    }
+}
+
+fn group(open: &mut Vec<Holding>, packer: &mut Packer, heads: &mut Spool<'_>) -> Result<(), Failure> {
+    let block = contents_block(open, packer.written());
+    open.clear();
+    packer.write(&block.bytes)?;
+    heads.append(&block.head)
 }

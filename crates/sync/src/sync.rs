@@ -13,6 +13,7 @@ use sift_store::failure::Failure;
 
 use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::changes::Changes;
+use crate::changes::Round;
 use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::folding::{Flying, begin_folds, flying};
@@ -20,7 +21,7 @@ use crate::merge::{Fold, joins};
 use crate::numberless::Numberless;
 use crate::pass::{Pass, Stopped, ending, held, numberless, release, restarts};
 use crate::plan::Plan;
-use crate::publish::{Round, changed, publish};
+use crate::publish::{changed, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
 use crate::run::{Ended, Failed, Run, ask_work, encoding_stopped, quiet, viewed};
 use crate::source::Source;

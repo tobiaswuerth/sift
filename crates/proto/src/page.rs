@@ -1,4 +1,5 @@
 use sift_core::num::wide;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::block::read_listed;
@@ -6,21 +7,6 @@ use crate::block::read_listed;
 pub const MOST_PAGES: u32 = 20_000;
 pub const MOST_PIXELS: u32 = 1 << 22;
 pub const PIXEL_BYTES: u32 = 3;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ReadingCause {
-    Wordless,
-    Unseen,
-    Garbled,
-    Pictured,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PageToRead {
-    pub number: u32,
-    pub cause: ReadingCause,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PagesWanted {
@@ -64,32 +50,6 @@ impl Picture {
     #[must_use]
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
-    }
-}
-
-const CAUSE_WORDLESS: u8 = 0;
-const CAUSE_UNSEEN: u8 = 1;
-const CAUSE_GARBLED: u8 = 2;
-const CAUSE_PICTURED: u8 = 3;
-
-impl ReadingCause {
-    const fn tag(self) -> u8 {
-        match self {
-            Self::Wordless => CAUSE_WORDLESS,
-            Self::Unseen => CAUSE_UNSEEN,
-            Self::Garbled => CAUSE_GARBLED,
-            Self::Pictured => CAUSE_PICTURED,
-        }
-    }
-
-    const fn of(tag: u8) -> Result<Self, Damaged> {
-        match tag {
-            CAUSE_WORDLESS => Ok(Self::Wordless),
-            CAUSE_UNSEEN => Ok(Self::Unseen),
-            CAUSE_GARBLED => Ok(Self::Garbled),
-            CAUSE_PICTURED => Ok(Self::Pictured),
-            _ => Err(Damaged),
-        }
     }
 }
 

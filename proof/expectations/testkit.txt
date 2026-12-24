@@ -172,6 +172,12 @@ a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
+0681482bcb649be2ecd3489068a784e6 src/pages.rs::PageRows::keep
+d4412173deeed80d63d44ade2dd5e832 src/pages.rs::PageRows::note
+eaf895df5c35c4c00a503237fb097a81 src/pages.rs::page_layer
+653414d442fabb798e4b62a596ca0925 src/pages.rs::page_read
+478a2043b32c9ac8a41bd1620f0924f3 src/pages.rs::page_writer
+5f082d10a7ab48e376ac2d34ccf0cd8c src/pages.rs::put_pages
 cd64ba8b52e53abc4d5d17bc7ec5bb37 src/papers.rs::armoured
 5e6301e5627a08d372875b2028c199ba src/papers.rs::authority
 b7d7b351ba72bbb4396ca66ed756e999 src/papers.rs::based
@@ -224,8 +230,9 @@ dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
 733290e235eba163bdbadd6bb55745c4 src/runtime.rs::opened
 652abf9aae69c2e3a65eedff023af068 src/runtime.rs::refuse_loud
 63bc91221c0c3a21a39e92a3c5f0a76f src/runtime.rs::shared
-1032b2e0bb8feeaf1a592cf022325a29 src/secure.rs::answer
+02e23497f15467cf72bbfe0ecea3df80 src/secure.rs::answer
 3a1135829123fd8761b30970804e07e3 src/secure.rs::head
+fd299ed263f7c94657a7d42ab51df1d3 src/secure.rs::hear_out
 a5e104a4689ddf3d4ec2df33b3e6a8e7 src/secure.rs::presented
 717c6c29a17a7f1b791fc2f5f99bc1e1 src/secure.rs::secure_host
 c7a64980f88ea7005c840fdbf715090f src/seeded.rs::Seeded::below
@@ -361,6 +368,7 @@ c901aeba4a689cee64971ba5929ff176 tests/suite/programs.rs::put
 ca1fe1d0eafb6997c8f593a3a10f580e tests/suite/runtime.rs::a_missing_runtime_library_names_the_environment_variable
 b33ebb5b7e8e68d0e43bc9f6a5afdfcb tests/suite/runtime.rs::a_runtime_library_that_cannot_load_names_the_path_and_cause
 0c2150d150b91deaacc9d0f52d089b04 tests/suite/runtime.rs::a_runtime_that_would_send_telemetry_is_not_opened
+e633504578eda8af382cf2f8d3bf1994 tests/suite/secure.rs::a_request_far_beyond_the_bound_is_answered_all_the_same
 0dac3fb6325df61a7c56cd33a155dc14 tests/suite/secure.rs::a_request_that_ends_without_a_blank_line_is_heard_as_far_as_it_goes
 8f08e0099c0acb63c6a5511d8328e456 tests/suite/secure.rs::a_request_without_an_end_is_heard_up_to_its_bound
 44715b2ecbe8d0e8addccbede3b1dc06 tests/suite/secure.rs::heard_of

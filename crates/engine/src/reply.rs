@@ -124,16 +124,6 @@ pub struct PageCount<D> {
 pub type Textless = PageCount<TextlessDocument>;
 pub type UnreadPages = PageCount<UnreadDocument>;
 
-impl<D> PageCount<D> {
-    pub(crate) fn note(&mut self, document: D, pages: u64) {
-        self.documents = self.documents.saturating_add(1);
-        self.pages = self.pages.saturating_add(pages);
-        if self.named.len() < MOST_DOCUMENTS_NAMED {
-            self.named.push(document);
-        }
-    }
-}
-
 pub const MOST_WITHOUT_VECTOR_NAMED: usize = 20;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

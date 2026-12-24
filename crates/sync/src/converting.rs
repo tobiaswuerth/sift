@@ -1,13 +1,15 @@
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, FILE_CHANGED, TurnEnd};
+use sift_convert::{ConvertFault, ConverterKind, FILE_CHANGED, TurnEnd};
 use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
+use sift_core::page::PageToRead;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
+use sift_index::segment::Derived;
 use sift_proto::block::Piece;
 use sift_proto::message::Sent;
 use sift_proto::readout::{Body, Readout, write_content};
@@ -39,6 +41,12 @@ struct Unfolded {
 struct Laid {
     converted: Converted,
     fields: HeldFields,
+    to_read: Vec<PageToRead>,
+}
+
+struct Told {
+    fields: Vec<FieldValue>,
+    to_read: Vec<PageToRead>,
 }
 
 pub(crate) enum Lodging {
@@ -123,12 +131,14 @@ fn native(run: &Run, path: &str, format: Format, bytes: &[u8]) -> Result<Laid, C
         skip(run, path.to_owned(), fault.to_string());
         FrontMatter::default()
     });
-    Ok(told(run, path, Laid { converted: native_text(format, &text), fields: front.fields }))
+    Ok(told(run, path, Laid { converted: native_text(format, &text), fields: front.fields, to_read: Vec::new() }))
 }
 
 fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault> {
     match readout.body {
-        Body::Blocks(blocks) => Ok(laid_out(run, address, &blocks, &readout.fields)),
+        Body::Blocks(blocks) => {
+            Ok(laid_out(run, address, &blocks, Told { fields: readout.fields, to_read: readout.to_read }))
+        }
         Body::Raw(bytes) => match format(&readout.name) {
             Some(Format::Records) | None => Err(ConvertFault::Refused(INSIDE_UNREAD.to_owned())),
             Some(read) => native(run, address, read, &bytes),
@@ -137,8 +147,14 @@ fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault
     }
 }
 
-fn laid_out(run: &Run, address: &str, blocks: &[Piece], fields: &[FieldValue]) -> Laid {
-    told(run, address, Laid { converted: sift_convert::converted(blocks), fields: kept(fields) })
+fn laid_out(run: &Run, address: &str, blocks: &[Piece], of_file: Told) -> Laid {
+    let Told { fields, to_read } = of_file;
+    told(run, address, Laid { converted: sift_convert::converted(blocks), fields: kept(&fields), to_read })
+}
+
+fn draft(run: &Run, content: ContentHash, kind: Option<&ConverterKind>, laid: Laid) -> Derived {
+    run.notes.note(content, laid.fields.values(), laid.to_read);
+    drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, kind.map(conversion))
 }
 
 fn told(run: &Run, address: &str, laid: Laid) -> Laid {
@@ -159,8 +175,7 @@ fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, Conv
         Ok(laid) => laid,
         Err(fault) => return fail_conversion(run, &fetch, &content, &[fault]),
     };
-    let derived = fetch.target.kind().map(conversion);
-    let draft = Some(drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
+    let draft = Some(draft(run, content, fetch.target.kind(), laid));
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
 }
 
@@ -171,8 +186,8 @@ fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, em
     let empty = || fault.is_none().then(|| Readout::of(Vec::new()));
     let sound = !matches!(fault, Some(ConvertFault::Changed(_)));
     let own = match read.unfolding.own().filter(|_| sound).or_else(empty) {
-        Some(Readout { body: Body::Blocks(blocks), fields, .. }) => {
-            whole(run, fetch, content, laid_out(run, &fetch.path, &blocks, &fields))
+        Some(Readout { body: Body::Blocks(blocks), fields, to_read, .. }) => {
+            whole(run, fetch, content, laid_out(run, &fetch.path, &blocks, Told { fields, to_read }))
         }
         _ if told => Ready { entry: without_text(run, fetch, fault.as_ref()), draft: None },
         _ => return fail_conversion(run, fetch, &content, &faults),
@@ -193,9 +208,7 @@ fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, unfolded: Unfolded, em
 fn whole(run: &Run, fetch: &Fetch, content: ContentHash, laid: Laid) -> Ready {
     let kind = fetch.target.kind();
     let fresh = !fetch.target.nests() || run.claim(&content, kind);
-    let derived = kind.map(conversion);
-    let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
-    Ready { entry: read_entry(fetch, content), draft }
+    Ready { entry: read_entry(fetch, content), draft: fresh.then(|| draft(run, content, kind, laid)) }
 }
 
 fn without_text(run: &Run, fetch: &Fetch, fault: Option<&ConvertFault>) -> Entry {
@@ -271,10 +284,7 @@ fn inside(run: &Run, fetch: &Fetch, read: &mut LongRead, readout: Readout) -> Op
         }
     };
     let kind = fetch.target.kind();
-    let derived = kind.map(conversion);
-    let draft = run
-        .claim(&content, kind)
-        .then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
+    let draft = run.claim(&content, kind).then(|| draft(run, content, kind, laid));
     Some(Ready { entry: held(address, RECORD, content), draft })
 }
 

@@ -18,7 +18,8 @@ mod bmp_runs;
 mod bmp_file;
 
 use sift_core::num::thin;
-use sift_proto::page::{DrawnPage, PageToRead, PagesWanted, ReadingCause};
+use sift_core::page::{PageToRead, ReadingCause};
+use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
 use crate::drawing::{GivePage, give_each};

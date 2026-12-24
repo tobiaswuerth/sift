@@ -1,5 +1,5 @@
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_proto::message::Sent;
-use sift_proto::page::{PageToRead, ReadingCause};
 
 use crate::office::Tested;
 use crate::pdf_kit::{Pdf, Sheet, assembled, content, page_dictionary, read_pdf, stream};

@@ -20,6 +20,7 @@ use crate::claims::Claims;
 use crate::gaps::Gaps;
 use crate::marks::Marks;
 use crate::merge::Fold;
+use crate::noting::{PageNotes, accounted};
 use crate::pass::Pass;
 use crate::plan::{MOST_FOLDS, Plan, STEADY_FOLDS, THREADS_A_FOLD};
 use crate::promise::Promised;
@@ -101,6 +102,7 @@ pub(crate) struct Run {
     marks: Mutex<Marks>,
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
+    pub(crate) notes: PageNotes,
     pub(crate) gaps: Gaps,
     failed: Mutex<Failed>,
     skipped: Mutex<BTreeSet<Skipped>>,
@@ -152,6 +154,7 @@ impl Run {
             marks: Mutex::new(Marks::new(&rows)),
             kept: Mutex::default(),
             claims: Claims::default(),
+            notes: PageNotes::default(),
             gaps: Gaps::default(),
             failed: Mutex::default(),
             skipped: Mutex::default(),
@@ -192,6 +195,9 @@ impl Run {
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
+            if self.before.manifest().lacking && !accounted(io, &snapshot, part, number)? {
+                return Ok(false);
+            }
             match part.opened.rows.rows_of(io, number)?.next() {
                 Some(row) => resting.rest(part, row),
                 None => resting.rest_on(*content),

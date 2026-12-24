@@ -31,6 +31,7 @@ fn a_document_with_pages_that_could_not_be_read_is_named_with_their_number_and_t
         ("torn.md", TORN),
         ("both.md", SCANNED_AND_TORN),
         ("bare.md", UNEXPLAINED),
+        ("one.md", "---\npages_unread: 1\n---\n"),
         ("scanned.md", "---\npages: 3\npages_without_text: 3\n---\n"),
         ("zero.md", "---\npages: 3\npages_unread: 0\nunread_cause: none\n---\n\nzero\n"),
         ("plain.md", "amber\n"),
@@ -38,9 +39,10 @@ fn a_document_with_pages_that_could_not_be_read_is_named_with_their_number_and_t
     let named = vec![
         document("bare.md", 6, 6, ""),
         document("both.md", 7, 3, "it is damp"),
+        document("one.md", 1, 1, ""),
         document("torn.md", 5, 2, "the page is torn"),
     ];
-    assert_eq!(detail.unread, UnreadPages { documents: 3, pages: 11, named, whole: true, fault: None });
+    assert_eq!(detail.unread, UnreadPages { documents: 4, pages: 12, named, whole: true, fault: None });
     assert_eq!((detail.textless.documents, detail.textless.pages), (2, 7));
     Ok(())
 }

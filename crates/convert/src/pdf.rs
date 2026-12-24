@@ -11,9 +11,10 @@ use pdfium_render::prelude::{
 };
 use sift_core::fields::FieldValue;
 use sift_core::num::thin;
+use sift_core::page::{PageToRead, ReadingCause};
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::page::{DrawnPage, MOST_PAGES, PageToRead, PagesWanted, ReadingCause};
+use sift_proto::page::{DrawnPage, MOST_PAGES, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 
 use crate::blocks::Blocks;

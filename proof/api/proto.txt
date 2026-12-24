@@ -49,9 +49,6 @@ crate::page::DrawnPage.width field u32
 crate::page::MOST_PAGES const u32
 crate::page::MOST_PIXELS const u32
 crate::page::PIXEL_BYTES const u32
-crate::page::PageToRead struct
-crate::page::PageToRead.cause field ReadingCause
-crate::page::PageToRead.number field u32
 crate::page::PagesWanted struct
 crate::page::PagesWanted.longest field u16
 crate::page::PagesWanted.pages field Vec < u32 >
@@ -61,7 +58,6 @@ crate::page::Picture::height const fn height (& self) -> u32
 crate::page::Picture::new fn new (width : u32 , height : u32 , pixels : Vec < u8 >) -> Result < Self , Damaged >
 crate::page::Picture::pixels fn pixels (& self) -> & [u8]
 crate::page::Picture::width const fn width (& self) -> u32
-crate::page::ReadingCause enum {Wordless, Unseen, Garbled, Pictured}
 crate::page::read_page fn read_page (reader : & mut Reader < '_ >) -> Result < DrawnPage , Damaged >
 crate::page::read_request fn read_request (reader : & mut Reader < '_ >) -> Result < PagesWanted , Damaged >
 crate::page::read_to_read fn read_to_read (reader : & mut Reader < '_ >) -> Result < Vec < PageToRead > , Damaged >
@@ -75,9 +71,7 @@ crate::reading::MOST_PLACES const u32
 crate::reading::PageAtWork struct
 crate::reading::PageAtWork.id field u64
 crate::reading::PageAtWork.tokens field u32
-crate::reading::PageEnd enum {Whole, AtBound, InLoop}
 crate::reading::PageMessage enum {Look { id : u64 , task : PageTask , picture : Picture }, Seen { id : u64 , seen : PageText }, Alive { pages : Vec < PageAtWork > }, TakeBack { id : u64 }}
-crate::reading::PageTask enum {Page}
 crate::reading::PageText struct
 crate::reading::PageText.end field PageEnd
 crate::reading::PageText.text field String

@@ -328,6 +328,9 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
         return None;
     }
     let fresh = run.claim(&content, None);
+    if fresh {
+        run.notes.note(content, &record.fields, Vec::new());
+    }
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })
 }

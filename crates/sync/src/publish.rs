@@ -15,8 +15,9 @@ use sift_store::files::Io;
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
-use crate::changes::Changes;
+use crate::changes::{Changes, Round};
 use crate::claims::Claimed;
+use crate::paging::{PageBook, layer};
 use crate::run::{Run, file_of};
 use crate::standing::{Settled, UNSETTLED, failed, settled, unsettled};
 
@@ -25,12 +26,6 @@ pub(crate) fn changed(run: &Run) -> Changes {
     let met = run.counts.unchanged.load(Ordering::Relaxed).saturating_add(own.unchanged);
     let met_again = run.earlier.added.saturating_add(run.earlier.changed);
     Changes { unchanged: met.saturating_sub(met_again), ..run.earlier.plus(own) }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Round {
-    Midway,
-    Final,
 }
 
 struct Publishing<'a> {
@@ -62,7 +57,14 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<(), Failure> {
     manifest.segments.append(&mut publishing.sealed);
     let changes = publishing.count(&mut manifest)?;
     let after = publishing.catalogue(&mut manifest)?;
-    publishing.bury(&after, &mut manifest)?;
+    let touched = publishing.touched()?;
+    publishing.bury(&touched, &after, &mut manifest)?;
+    let paging = PageBook { run, io: publishing.io, before: &publishing.before, after: &after };
+    paging.enter(&publishing.fresh, &touched, &mut manifest)?;
+    if healed {
+        paging.recount(&mut manifest)?;
+    }
+    paging.fold(round, &mut manifest)?;
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
     run.unpublished.fetch_sub(sealed, Ordering::SeqCst);
@@ -201,19 +203,12 @@ impl<'a> Publishing<'a> {
         &self,
         enter: impl FnOnce(&mut LayerWriter<'_>) -> Result<(), Failure>,
     ) -> Result<Option<Layered>, Failure> {
-        let (id, files) = (self.run.collection.fresh(), self.run.collection.files());
-        let name = catalog_name(id);
-        let spools = files.spools(&name, LAYER_SPOOLS);
-        let mut writer = LayerWriter::begin(files.draft(&name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
-        enter(&mut writer)?;
-        if writer.entered() == 0 {
-            drop(writer);
-            files.scrap(&name)?;
-            return Ok(None);
-        }
-        let imprint = writer.finish()?;
-        files.promote(&name)?;
-        Ok(Some(Layered { id, imprint }))
+        layer(self.run, catalog_name, |files, name| {
+            let spools = files.spools(name, LAYER_SPOOLS);
+            let mut writer = LayerWriter::begin(files.draft(name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
+            enter(&mut writer)?;
+            if writer.entered() > 0 { writer.finish().map(Some) } else { Ok(None) }
+        })
     }
 
     fn touched(&self) -> Result<BTreeSet<ContentHash>, Failure> {
@@ -257,10 +252,10 @@ impl<'a> Publishing<'a> {
         Ok(())
     }
 
-    fn bury(&self, after: &Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
+    fn bury(&self, touched: &BTreeSet<ContentHash>, after: &Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
         let mut dead: BTreeMap<u32, RowSet> = BTreeMap::new();
-        for content in self.touched()? {
-            self.bury_content(&mut dead, &content, after)?;
+        for content in touched {
+            self.bury_content(&mut dead, content, after)?;
         }
         let collection = &self.run.collection;
         for (number, rows) in dead {

@@ -174,6 +174,19 @@ crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
 crate::memory::refuse_a_read fn refuse_a_read (faults : & Faults , name : & str)
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
+crate::pages mod
+crate::pages::PackedPage struct
+crate::pages::PackedPage.packed field Vec < u8 >
+crate::pages::PackedPage.record field PageRecord
+crate::pages::PageRows struct
+crate::pages::PageRows.documents field BTreeMap < ContentHash , PagedDocument >
+crate::pages::PageRows.pages field BTreeMap < PageKey , PackedPage >
+crate::pages::PageRows::keep fn keep (& mut self , record : PageRecord , packed : & [u8])
+crate::pages::PageRows::note fn note (& mut self , document : PagedDocument)
+crate::pages::page_layer fn page_layer (files : & dyn Files , folder : & Path , id : u64 , imprint : Imprint) -> Result < Layered , Failure >
+crate::pages::page_read fn page_read (content : ContentHash , page : u32 , end : PageEnd) -> PageRecord
+crate::pages::page_writer fn page_writer < 'a > (files : & 'a dyn Files , folder : & Path , id : u64 , deadline : Deadline ,) -> Result < PageLayerWriter < 'a > , Failure >
+crate::pages::put_pages fn put_pages (files : & dyn Files , folder : & Path , id : u64 , rows : & PageRows , deadline : Deadline ,) -> Result < Layered , Failure >
 crate::papers mod
 crate::papers::Papers struct
 crate::papers::Papers.certificate field String

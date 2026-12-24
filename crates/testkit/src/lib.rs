@@ -11,6 +11,7 @@ pub mod ranker;
 pub mod memory;
 pub mod catalogs;
 pub mod imprints;
+pub mod pages;
 pub mod tree;
 pub mod gated;
 pub mod kit;
