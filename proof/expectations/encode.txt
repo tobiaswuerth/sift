@@ -129,7 +129,11 @@ f6ae3c878aafcd6387e9b9960bc37543 tests/suite/parted.rs::a_worker_that_ended_itse
 390c8b83f3d5e582558592b1c08c0551 tests/suite/process.rs::a_process_that_stays_is_ended_by_the_kill_and_its_end_is_told_only_then
 f5047ac12054bb045b3d4285423b6cbb tests/suite/process.rs::child
 d09fa9f8c783f6f6175f1b9ed8e495e3 tests/suite/process.rs::staying_child
-eea1c128614776723ee2ff3df2c9931c tests/suite/reading_programs.rs::a_program_is_started_as_a_reader_of_pages_and_says_why_it_is_none
+40b1f9dd848a53bc31e350e1d68814a3 tests/suite/reading_programs.rs::Lectern::files
+be60d49a5dfabd97afcd0ed24b50761f tests/suite/reading_programs.rs::Lectern::model
+20fab461dd725a4494e28653d8fe327a tests/suite/reading_programs.rs::Lectern::new
+56023aba2baf7e5a83934c3a20680b61 tests/suite/reading_programs.rs::a_reader_of_pages_that_cannot_start_says_why
+ba8c6128bd8b03d266a95c6325e9d8f6 tests/suite/reading_programs.rs::program
 4f2c0a0c41877c788622d9abeb759974 tests/suite/roles.rs::Skewed::model
 051b0d68cc73e135628985ca7481c324 tests/suite/roles.rs::Skewed::submit
 568084d7b0c716a15458a5ed5609092b tests/suite/roles.rs::Skewed::tokens

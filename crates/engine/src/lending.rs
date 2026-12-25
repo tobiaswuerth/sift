@@ -22,7 +22,7 @@ pub(crate) type Lender<M> = Arc<dyn Fn() -> Lending<M> + Send + Sync>;
 pub(crate) trait Borrower: Send + Sync {
     fn overtaken(&self) -> bool;
 
-    fn hear_note(&self, _note: Option<String>) {}
+    fn hear_note(&self, note: Option<String>);
 }
 
 pub(crate) struct Borrowed<M: ?Sized> {

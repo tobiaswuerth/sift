@@ -9,6 +9,7 @@ use sift_core::time::Deadline;
 use sift_model::formula::Formula;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
+use sift_model::reading_folder::ReadingFolder;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_reach::dial::Dialer;
@@ -44,14 +45,14 @@ impl Program {
         Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None }
     }
 
-    fn arguments(&self, folder: &Path) -> Vec<OsString> {
+    fn arguments(&self, run: WorkerLoad<'_>) -> Vec<OsString> {
         let mut arguments: Vec<OsString> =
-            vec!["--package".into(), folder.as_os_str().to_owned(), "--device".into(), self.route.word().into()];
-        if let Some(runtime) = &self.runtime {
-            arguments.extend([OsString::from("--runtime"), runtime.as_os_str().to_owned()]);
-        }
-        if let Some(libraries) = &self.libraries {
-            arguments.extend([OsString::from("--libraries"), libraries.as_os_str().to_owned()]);
+            vec!["--package".into(), run.package().as_os_str().to_owned(), "--device".into(), self.route.word().into()];
+        let layout = run.layout().map(|folder| ("--layout", folder));
+        let runtime = self.runtime.as_deref().map(|folder| ("--runtime", folder));
+        let libraries = self.libraries.as_deref().map(|folder| ("--libraries", folder));
+        for (option, folder) in layout.into_iter().chain(runtime).chain(libraries) {
+            arguments.extend([option.into(), folder.as_os_str().to_owned()]);
         }
         arguments
     }
@@ -60,8 +61,8 @@ impl Program {
         self.libraries.as_ref().map(|folder| LibraryPath { folder, inherited: self.searched.as_deref() })
     }
 
-    pub(crate) fn launched(&self, folder: &Path) -> Result<Launched, WorkerFault> {
-        let arguments = self.arguments(folder);
+    pub(crate) fn launched(&self, run: WorkerLoad<'_>) -> Result<Launched, WorkerFault> {
+        let arguments = self.arguments(run);
         let started = self.beside().map_or_else(
             || spawn(&self.path, &arguments, None),
             |searched| spawn_beside(&self.path, &arguments, searched),
@@ -70,6 +71,28 @@ impl Program {
         let pipes = child.stdin.take().zip(child.stdout.take());
         let (to, from) = pipes.ok_or_else(|| WorkerFault::Ended(SILENT.to_owned()))?;
         Ok(Launched { wires: Wires { to: Box::new(to), from: Box::new(from) }, child: Box::new(child) })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum WorkerLoad<'a> {
+    Alone(&'a Path),
+    Reading(&'a ReadingFolder),
+}
+
+impl<'a> WorkerLoad<'a> {
+    fn package(self) -> &'a Path {
+        match self {
+            Self::Alone(folder) => folder,
+            Self::Reading(model) => model.reader(),
+        }
+    }
+
+    fn layout(self) -> Option<&'a Path> {
+        match self {
+            Self::Alone(_) => None,
+            Self::Reading(model) => Some(model.layout()),
+        }
     }
 }
 
@@ -93,7 +116,7 @@ impl Worker {
         folder: &Path,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let Launched { wires, child } = program.launched(folder)?;
+        let Launched { wires, child } = program.launched(WorkerLoad::Alone(folder))?;
         Self::attended(wires, child, package, patience)
     }
 

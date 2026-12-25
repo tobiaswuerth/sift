@@ -164,9 +164,13 @@ pub(crate) fn stated(files: &dyn Files, folder: &Path, deadline: Deadline) -> Re
     within(files, &folder.join(RECIPE_FILE), MOST_RECIPE, deadline)?.ok_or_else(larger)
 }
 
-pub(crate) fn of_kind(files: &dyn Files, folder: &Path, kind: &str, deadline: Deadline) -> Result<bool, Unfit> {
+pub(crate) fn kind_stated(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<String, Unfit> {
     let parsed = json::parsed(&stated(files, folder, deadline)?, fault)?;
-    Ok(parsed.get("kind").and_then(serde_json::Value::as_str) == Some(kind))
+    Ok(parsed.get("kind").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned())
+}
+
+pub(crate) fn of_kind(files: &dyn Files, folder: &Path, kind: &str, deadline: Deadline) -> Result<bool, Unfit> {
+    Ok(kind_stated(files, folder, deadline)? == kind)
 }
 
 fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sift_encode::worker::Program;
 use sift_encode::{PageReader, WorkerFault, WorkerPatience};
-use sift_model::package::Package;
+use sift_model::reading_folder::ReadingFolder;
 use sift_proto::reading::ReadingPlaces;
 use sift_store::files::Files;
 
@@ -28,10 +28,10 @@ pub fn one_by_one() -> ReaderFake {
 pub fn started(
     fake: Arc<ReaderFake>,
     count: Arc<AtomicUsize>,
-) -> impl Fn(&Program, &Package, &Path, &WorkerPatience) -> Result<Arc<dyn PageReader>, WorkerFault> + Send + Sync {
-    move |_, package, _, patience| {
+) -> impl Fn(&Program, &ReadingFolder, &WorkerPatience) -> Result<Arc<dyn PageReader>, WorkerFault> + Send + Sync {
+    move |_, model, patience| {
         count.fetch_add(1, Ordering::SeqCst);
-        fake.become_model(package.name());
+        fake.become_model(model.name());
         let worker = fake.worker(patience).map_err(|error| WorkerFault::Ended(error.to_string()))?;
         let reader: Arc<dyn PageReader> = Arc::new(worker);
         Ok(reader)

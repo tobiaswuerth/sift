@@ -19,6 +19,7 @@ pub mod reading_recipe;
 pub mod reading_package;
 pub mod layout_recipe;
 pub mod layout_package;
+pub mod reading_folder;
 pub mod offered;
 pub mod provided;
 pub mod gpu;

@@ -10,7 +10,6 @@ use sift_engine::reply::{ModelPages, ModelStatus, PagesReading, PagesWaiting, Sy
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::reader::{PageLot, whole};
-use sift_testkit::tiny::TinyModel;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{Tested, listed, refusing, status, sync};
@@ -223,7 +222,7 @@ fn another_reading_model_set_meanwhile_reads_what_is_left() -> Tested {
     assert_eq!(scans.fake.asked(1).len(), 1);
     scans.lot("a.bmp", PageLot::Read(whole(&text_of("a.bmp"))))?;
     scans.lot("b.bmp", PageLot::Refused)?;
-    let other = scans.reader_of(TinyModel::Qwen3Wide)?;
+    let other = scans.reader_of("other")?;
     status(&engine)?;
     scans.fake.end();
     waits(&engine, "scans", |pages| *pages == DONE);

@@ -9,6 +9,7 @@ use sift_encode::{Encoder, LOADING, PageReader, Ranker, Running, WorkerFault, Wo
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
+use sift_model::reading_folder::ReadingFolder;
 use sift_tls::trust::Trusted;
 
 use crate::access::Granted;
@@ -104,8 +105,10 @@ impl Starting {
     }
 
     fn reader(&self, launcher: &dyn ReaderLauncher) -> Result<Stationed<dyn PageReader>, Fault> {
-        let (package, patience) = (self.package()?, self.patience());
-        let launch = |program: &Program| launcher.launch(program, &package, &self.folder, &patience);
+        let (files, patience) = (self.home.files.as_ref(), self.patience());
+        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
+        let model = ReadingFolder::open(files, &self.folder, Trust::Name, deadline)?;
+        let launch = |program: &Program| launcher.launch(program, &model, &patience);
         let Routed { worker, note } = self.launched(&launch)?;
         Ok(Stationed { model: worker, note })
     }

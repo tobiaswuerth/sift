@@ -1,0 +1,109 @@
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use sift_core::hash::ContentHash;
+use sift_core::time::Deadline;
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+
+use crate::formula::RECIPE_FILE;
+use crate::layout_package::LayoutPackage;
+use crate::layout_recipe::LAYOUT_KIND;
+use crate::package::{Trust, kind_stated, of_file};
+use crate::reading_package::ReadingPackage;
+use crate::reading_recipe::READING_KIND;
+use crate::unfit::Unfit;
+
+const ONE_ITSELF: &str = "is one package itself";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadingFolder {
+    name: ContentHash,
+    reader: PathBuf,
+    layout: PathBuf,
+}
+
+struct PackageLying {
+    name: String,
+    kind: String,
+}
+
+enum PartAmiss<'a> {
+    Lacking(&'a str),
+    Doubled { kind: &'a str, one: &'a str, other: &'a str },
+}
+
+impl fmt::Display for PartAmiss<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Lacking(kind) => write!(formatter, "lacks a {kind} package"),
+            Self::Doubled { kind, one, other } => {
+                write!(formatter, "holds two {kind} packages, `{one}` and `{other}`")
+            }
+        }
+    }
+}
+
+fn lying(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Vec<PackageLying>, Unfit> {
+    let mut found = Vec::new();
+    for name in files.list(folder)? {
+        match kind_stated(files, &folder.join(&name), deadline) {
+            Ok(kind) => found.push(PackageLying { name, kind }),
+            Err(unfit) if stray(&name, &unfit) => {}
+            Err(unfit) => return placed(&name, Err(unfit)),
+        }
+    }
+    Ok(found)
+}
+
+fn sole<'a>(lying: &'a [PackageLying], kind: &'a str) -> Result<&'a str, PartAmiss<'a>> {
+    let mut found = lying.iter().filter(|package| package.kind == kind).map(|package| package.name.as_str());
+    match (found.next(), found.next()) {
+        (Some(one), None) => Ok(one),
+        (Some(one), Some(other)) => Err(PartAmiss::Doubled { kind, one, other }),
+        (None, _) => Err(PartAmiss::Lacking(kind)),
+    }
+}
+
+fn stray(name: &str, unfit: &Unfit) -> bool {
+    matches!(unfit, Unfit::Unreadable(Failure::Missing(_))) || ContentHash::parsed(name).is_none()
+}
+
+fn placed<T>(name: &str, read: Result<T, Unfit>) -> Result<T, Unfit> {
+    read.map_err(|unfit| {
+        let Unfit::Part { file, .. } = &unfit else { return unfit };
+        of_file(&format!("{name}/{file}"), unfit)
+    })
+}
+
+impl ReadingFolder {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+        let unwhole = |what: String| Unfit::Unwhole { folder: folder.to_owned(), what };
+        let lying = lying(files, folder, deadline)?;
+        let (reader, layout) = match (sole(&lying, READING_KIND), sole(&lying, LAYOUT_KIND)) {
+            (Ok(reader), Ok(layout)) => (reader, layout),
+            _ if files.length(&folder.join(RECIPE_FILE)).is_ok() => return Err(unwhole(ONE_ITSELF.to_owned())),
+            (Err(one), Err(other)) => return Err(unwhole(format!("{one} and {other}"))),
+            (Err(amiss), Ok(_)) | (Ok(_), Err(amiss)) => return Err(unwhole(amiss.to_string())),
+        };
+        let [reads, lays] = [reader, layout].map(|name| folder.join(name));
+        let name = placed(reader, ReadingPackage::open(files, &reads, trust, deadline))?.name();
+        placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?;
+        Ok(Self { name, reader: reads, layout: lays })
+    }
+
+    #[must_use]
+    pub const fn name(&self) -> ContentHash {
+        self.name
+    }
+
+    #[must_use]
+    pub fn reader(&self) -> &Path {
+        &self.reader
+    }
+
+    #[must_use]
+    pub fn layout(&self) -> &Path {
+        &self.layout
+    }
+}

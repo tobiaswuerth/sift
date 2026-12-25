@@ -297,6 +297,11 @@ crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged
 crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
+crate::reading_models mod
+crate::reading_models::lay_stubs fn lay_stubs (files : & dyn Files , folder : & Path , word : & str) -> Result < () , Box < dyn Error > >
+crate::reading_models::layout_stub fn layout_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
+crate::reading_models::pack_both fn pack_both (folder : & Path) -> Result < () , Box < dyn Error > >
+crate::reading_models::reader_stub fn reader_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::recited mod
 crate::recited::PromptToken struct
 crate::recited::PromptToken.place field [u32 ; 3]
@@ -316,7 +321,7 @@ crate::scan mod
 crate::scan::copy_folder fn copy_folder (files : & dyn Files , folder : & Path) -> Result < () , Box < dyn Error > >
 crate::scan::one_by_one fn one_by_one () -> ReaderFake
 crate::scan::scanned fn scanned (file : & str) -> Result < Vec < u8 > , Box < dyn Error > >
-crate::scan::started fn started (fake : Arc < ReaderFake > , count : Arc < AtomicUsize > ,) -> impl Fn (& Program , & Package , & Path , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync
+crate::scan::started fn started (fake : Arc < ReaderFake > , count : Arc < AtomicUsize > ,) -> impl Fn (& Program , & ReadingFolder , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync
 crate::secure mod
 crate::secure::secure_host fn secure_host (papers : & Papers , reply : impl Fn (& str) -> Vec < u8 > + Send + Sync + 'static) -> io :: Result < Acceptor >
 crate::seeded mod

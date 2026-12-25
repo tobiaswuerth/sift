@@ -33,7 +33,7 @@ crate::link::WorkerPatience.most field Duration
 crate::reader mod
 crate::reader::PageWorker struct
 crate::reader::PageWorker::attended fn attended (wires : Wires , greeting : & Greeting < '_ > , patience : & WorkerPatience) -> Result < Self , WorkerFault >
-crate::reader::PageWorker::start fn start (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
+crate::reader::PageWorker::start fn start (program : & Program , model : & ReadingFolder , patience : & WorkerPatience) -> Result < Self , WorkerFault >
 crate::role::Encoder trait : Running
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
