@@ -59,7 +59,6 @@ pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_C
 pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;
-pub use crate::page_parts::{FOOTER_BEGIN, HEADER_END};
 pub use crate::pdf::PdfLibrary;
 pub use crate::role::{Allotment, Converter, ConverterKind, PageDrawer, TurnEnd};
 pub use crate::tour::Tour;

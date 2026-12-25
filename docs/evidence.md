@@ -944,6 +944,19 @@ ten pages a second is measured apart (#221).
   reader's package and the layout model's, serves pages through both: the regions of every waiting page are
   found in one batch and read in their order, a table, a chart and a formula each with its own prompt, while
   pictures wait for the describing model. That runs on the processor so far.
+- **A page's text by its lines** (2026-12-25). The fast part chosen for every page is two small networks of
+  Pleias-OCR (MIT, 28 M parameters in all its parts): a detector of 0.9 MB that marks where lines run, and a
+  recogniser of 11 MB for Latin, Cyrillic and Greek that reads one line. Their package holds the published graphs
+  byte for byte, beside the letters and a reference: the word that the networks read of a line which sift draws by
+  a fixed rule. What lies between the networks is sift's own code. Against the original on 24 readings of 23
+  public pages: the boxes of all 3,966 lines are equal; the strips cut for the recogniser are at most one tone
+  off, one of 3,970 a pixel wider; from the original's own answers all 3,970 lines come out to the letter; and the
+  original's recogniser reads 3,968 of the 3,970 strips as it reads its own. The lines are then given to the
+  regions of the layout model, in rows and columns, and the page is written as Markdown: headings by the level of
+  their number, tables as rows of cells (as HTML only where cells are merged), formulas between dollar signs, a
+  picture as its place alone, and the headers and footers set apart by the two signs that let a header that
+  repeats stand once in its document. What is no running text (tables, charts, formulas that stand alone) still
+  goes to the reader. In the worker, the networks run on the processor so far; how fast is not measured.
 - **Both reading models on their engines in the worker** (2026-12-25). The engine command builds the layout
   network's engine as it builds the reader's five: one engine for one to eight pages, in 91 s, 74 MB. Given
   `--device tensorrt`, the worker takes for each model the first set of engines under its package that opens,

@@ -140,6 +140,10 @@ pub(crate) fn listed<'a>(config: &'a Value, key: &str) -> Result<&'a [Value], Un
     found.as_array().map(Vec::as_slice).ok_or_else(|| other(key, found, "a list"))
 }
 
+pub(crate) fn word_at<'a>(config: &'a Value, pointer: &str) -> Option<&'a str> {
+    config.pointer(pointer).and_then(Value::as_str)
+}
+
 pub(crate) fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
     let named = pointer.trim_start_matches('/').replace('/', ".");
     let found = config.pointer(pointer).filter(|value| !value.is_null()).ok_or_else(|| lacking(&named))?;

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use sift_convert::{FOOTER_BEGIN, FigureRead, FileRead, HEADER_END, PageRead, woven};
-use sift_core::page::{PageEnd, ReadingCause};
+use sift_convert::{FigureRead, FileRead, PageRead, woven};
+use sift_core::page::{FOOTER_BEGIN, HEADER_END, PageEnd, ReadingCause};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;

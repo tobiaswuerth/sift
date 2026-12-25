@@ -88,6 +88,8 @@ crate::num::unit fn unit (vector : & [f32]) -> bool
 crate::num::wide fn wide (value : usize) -> u64
 crate::page mod
 crate::page::AREA_PARTS const u8
+crate::page::FOOTER_BEGIN const char
+crate::page::HEADER_END const char
 crate::page::PageArea struct
 crate::page::PageArea::WHOLE const Self
 crate::page::PageArea::bottom const fn bottom (self) -> u8

@@ -10,7 +10,7 @@ use sift_model::reading_folder::ReadingFolder;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_testkit::programs::MODEL_WORKER;
-use sift_testkit::reading_models::lay_stubs;
+use sift_testkit::reading_models::{lay_stubs, lines_stub};
 use sift_testkit::runtime::library;
 
 use crate::{Tested, patient, said};
@@ -52,5 +52,8 @@ fn a_reader_of_pages_that_cannot_start_says_why() -> Tested {
     assert!(missing.contains("definitely-not-a-program-sift") && missing.contains("could not be reached"), "{missing}");
     let torn = started(MODEL_WORKER.found()?)?;
     assert!(torn.contains("layout.onnx"), "{torn}");
+    lines_stub(&lectern.files(), lectern.folder.path(), "one")?;
+    let lined = said(PageWorker::start(&program(MODEL_WORKER.found()?)?, &lectern.model()?, &patient()));
+    assert_eq!(lined.map(|refusal| refusal.contains("detector.onnx")), Some(true));
     Ok(())
 }

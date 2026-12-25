@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::formula::{bounded, fault, field, file, object, quoted, refuse_repeats, require_recipe_kind};
+use crate::formula::{bounded, fault, field, file, object, quoted, recipe_of, refuse_repeats};
 use crate::json;
 use crate::unfit::Unfit;
 
@@ -72,8 +72,7 @@ fn labels(map: &Map<String, Value>) -> Result<Vec<String>, Unfit> {
 impl LayoutRecipe {
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed = json::parsed(bytes, fault)?;
-        let map = object(&parsed, "the recipe", &LAYOUT_KEYS)?;
-        require_recipe_kind(map, LAYOUT_KIND, "a layout model's")?;
+        let map = recipe_of(&parsed, &LAYOUT_KEYS, LAYOUT_KIND, "a layout model's")?;
         let recipe = Self {
             side: bounded(map, "side", MOST_PAGE_SIDE)?,
             queries: bounded(map, "queries", MOST_CANDIDATES)?,

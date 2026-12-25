@@ -11,6 +11,77 @@ crate::journal::Journal::new fn new (log : WorkerLog , clock : Arc < dyn Clock >
 crate::journal::LINES_A_SPAN const u32
 crate::journal::LINE_SPAN const Duration
 crate::journal::WorkerLog type = Arc < Mutex < Box < dyn Write + Send > > >
+crate::line_reader mod
+crate::line_reader::LinesReader struct
+crate::line_reader::LinesReader::checked fn checked (mut self , package : & LinesPackage) -> Result < Self , Breakdown >
+crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & LinesPackage) -> Result < Self , Breakdown >
+crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
+crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
+crate::lines mod
+crate::lines::detected mod
+crate::lines::detected::DetectorMaps struct < 'a >
+crate::lines::detected::DetectorMaps.dist field & 'a [f32]
+crate::lines::detected::DetectorMaps.seg field & 'a [f32]
+crate::lines::detected::TextLine struct
+crate::lines::detected::TextLine.bounds field [f64 ; 4]
+crate::lines::detected::TextLine.corners field [[f64 ; 2] ; 4]
+crate::lines::detected::closer_plan fn closer_plan (page : & GreyPage , sheet : & DetectorSheet , maps : & DetectorMaps < '_ >) -> Option < SheetPlan >
+crate::lines::detected::text_lines fn text_lines (page : & GreyPage , sheet : & DetectorSheet , maps : & DetectorMaps < '_ >) -> Vec < TextLine >
+crate::lines::grey mod
+crate::lines::grey::GreyPage struct
+crate::lines::grey::GreyPage::bytes fn bytes (& self) -> & [u8]
+crate::lines::grey::GreyPage::height const fn height (& self) -> usize
+crate::lines::grey::GreyPage::of fn of (raster : & Raster < '_ >) -> Self
+crate::lines::grey::GreyPage::width const fn width (& self) -> usize
+crate::lines::letters mod
+crate::lines::letters::LineAlphabet struct
+crate::lines::letters::LineAlphabet::new const fn new (signs : Vec < String >) -> Self
+crate::lines::letters::LineAlphabet::read fn read (& self , width : usize , frames : & LineFrames < '_ >) -> LineRead
+crate::lines::letters::LineFrames struct < 'a >
+crate::lines::letters::LineFrames.classes field & 'a [i64]
+crate::lines::letters::LineFrames.sure field & 'a [f32]
+crate::lines::letters::LineRead struct
+crate::lines::letters::LineRead.sure field f32
+crate::lines::letters::LineRead.text field String
+crate::lines::letters::surest fn surest (lines : usize , strips : & [LineStrip] , reads : Vec < LineRead >) -> Vec < String >
+crate::lines::page_text mod
+crate::lines::page_text::PageWriting struct
+crate::lines::page_text::PageWriting.pictures field Vec < usize >
+crate::lines::page_text::PageWriting.text field String
+crate::lines::page_text::RegionSaid struct < 'a >
+crate::lines::page_text::RegionSaid.corners field [f32 ; CORNER_NUMBERS]
+crate::lines::page_text::RegionSaid.label field & 'a str
+crate::lines::page_text::RegionSaid.text field & 'a str
+crate::lines::page_text::every_region fn every_region (regions : & [PageRegion] , mut texts : Vec < RegionText >) -> Vec < RegionText >
+crate::lines::page_text::page_text fn page_text (regions : & [RegionSaid < '_ >]) -> PageWriting
+crate::lines::page_text::standing fn standing (regions : Vec < PageRegion > , labels : & [String]) -> Vec < PageRegion >
+crate::lines::region_texts mod
+crate::lines::region_texts::RegionText struct
+crate::lines::region_texts::RegionText.region field Option < usize >
+crate::lines::region_texts::RegionText.text field String
+crate::lines::region_texts::region_texts fn region_texts (regions : & [PageRegion] , lines : & [TextLine] , texts : & [String]) -> Vec < RegionText >
+crate::lines::sheet mod
+crate::lines::sheet::DetectorSheet struct
+crate::lines::sheet::DetectorSheet.ink field Vec < f32 >
+crate::lines::sheet::DetectorSheet.plan field SheetPlan
+crate::lines::sheet::DetectorSheet.scale field f64
+crate::lines::sheet::DetectorSheet::laid fn laid (page : & GreyPage , plan : SheetPlan) -> Self
+crate::lines::sheet::Print enum {Usual, Dense}
+crate::lines::sheet::SheetPlan struct
+crate::lines::sheet::SheetPlan.print field Print
+crate::lines::sheet::SheetPlan.size field SheetSize
+crate::lines::sheet::SheetPlan::usual fn usual (page : & GreyPage) -> Self
+crate::lines::sheet::SheetSize struct
+crate::lines::sheet::SheetSize.height field usize
+crate::lines::sheet::SheetSize.width field usize
+crate::lines::strips mod
+crate::lines::strips::LineStrip struct
+crate::lines::strips::LineStrip.bytes field Vec < u8 >
+crate::lines::strips::LineStrip.line field usize
+crate::lines::strips::LineStrip.width field usize
+crate::lines::strips::STRIP_HEIGHT const usize
+crate::lines::strips::line_strips fn line_strips (page : & GreyPage , lines : & [TextLine]) -> Vec < LineStrip >
+crate::lines::strips::strips_ink fn strips_ink (strips : & [LineStrip] , width : usize) -> Vec < f32 >
 crate::listening mod
 crate::listening use crate :: journal :: WorkerLog
 crate::listening use crate :: seats :: { MOST_ARRIVALS , MOST_CALLERS , MOST_UNGREETED }
@@ -91,7 +162,7 @@ crate::pack::package::PackRequest.to field & 'a Path
 crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
-crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
+crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }, Engineless}
 crate::page_regions mod
 crate::page_regions::CORNER_NUMBERS const usize
 crate::page_regions::PageAnswer struct < 'a >
@@ -109,6 +180,7 @@ crate::page_regions::PageRegion.corners field [f32 ; CORNER_NUMBERS]
 crate::page_regions::PageRegion.kind field usize
 crate::page_regions::PageRegion.rank field usize
 crate::page_regions::PageRegion.sure field f32
+crate::page_regions::PageRegion::label fn label < 'a > (& self , labels : & 'a [String]) -> & 'a str
 crate::page_regions::USUAL_LEAST_SURE const f32
 crate::page_regions::page_regions fn page_regions (answer : & PageAnswer < '_ > , asked : & PageFrame) -> Vec < PageRegion >
 crate::pages mod
@@ -260,6 +332,7 @@ crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAs
 crate::regions::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::scans mod
 crate::scans::ScanReader struct
+crate::scans::ScanReader::lined fn lined (mut self , lines : LinesReader) -> Self
 crate::scans::ScanReader::new fn new (outliner : PageOutliner , reader : RegionReader , labels : Vec < String > , sizes : ScanSizes) -> Self
 crate::scans::ScanSizes struct
 crate::scans::ScanSizes.places field usize
@@ -335,6 +408,22 @@ crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : &
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >
+crate::session::lining mod
+crate::session::lining::FramesRead struct
+crate::session::lining::FramesRead.classes field Vec < i64 >
+crate::session::lining::FramesRead.frames field usize
+crate::session::lining::FramesRead.sure field Vec < f32 >
+crate::session::lining::Lining struct
+crate::session::lining::Lining::frames fn frames (& mut self , strips : & PictureFed < '_ > , widths : & [i64] , classes : usize) -> Result < FramesRead , Breakdown >
+crate::session::lining::Lining::open fn open (runtime : & Runtime , pieces : & LinesPieces , route : ReaderRoute) -> Result < Self , Breakdown >
+crate::session::lining::Lining::spots fn spots (& mut self , sheet : & PictureFed < '_ >) -> Result < SpotsFound , Breakdown >
+crate::session::lining::PictureFed struct < 'a >
+crate::session::lining::PictureFed.height field usize
+crate::session::lining::PictureFed.ink field & 'a [f32]
+crate::session::lining::PictureFed.width field usize
+crate::session::lining::SpotsFound struct
+crate::session::lining::SpotsFound.dist field Vec < f32 >
+crate::session::lining::SpotsFound.seg field Vec < f32 >
 crate::session::outlining mod
 crate::session::outlining::LAYOUT_PAGES const u32
 crate::session::outlining::LAYOUT_PART const & str

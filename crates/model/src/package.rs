@@ -125,6 +125,16 @@ pub(crate) fn named_by_contents(
     Ok(hashing.done())
 }
 
+pub(crate) fn named_by_recipe(
+    files: &dyn Files,
+    folder: &Path,
+    listed: impl Fn(&[u8]) -> Result<Vec<String>, Unfit>,
+    deadline: Deadline,
+) -> Result<ContentHash, Unfit> {
+    let names = listed(&stated(files, folder, deadline)?)?;
+    named_by_contents(files, folder, &names.iter().map(String::as_str).collect::<Vec<&str>>(), deadline)
+}
+
 pub(crate) fn of_file(file: &str, unfit: Unfit) -> Unfit {
     if let Unfit::Part { what, .. } = &unfit { Unfit::part(file, what) } else { unfit }
 }

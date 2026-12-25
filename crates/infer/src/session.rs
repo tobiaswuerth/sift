@@ -31,6 +31,7 @@ pub mod seating;
 pub mod decoding;
 pub mod reseating;
 pub mod outlining;
+pub mod lining;
 mod scanning;
 pub mod rungs;
 mod bare;
