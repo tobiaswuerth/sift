@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_convert::Converter;
@@ -8,7 +8,7 @@ use sift_index::collection::Collection;
 use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_sync::source::Source;
-use sift_sync::{Plan, ROOMS, watched};
+use sift_sync::{Heard, Plan, ROOMS, watched};
 use sift_testkit::clock::until;
 use sift_testkit::converter::ConverterFake;
 use sift_testkit::gated::Gated;
@@ -29,6 +29,7 @@ const STAYS: &str = "slate stays";
 const LARGE: usize = 80;
 const MOST_ROUNDS: usize = 20;
 const BEFORE: usize = 15;
+const CONVERTING: &str = "convert";
 
 struct Seen {
     segments: usize,
@@ -66,22 +67,45 @@ fn segments_due_twice() -> Result<Arc<Rig>, Box<dyn std::error::Error>> {
     Ok(rig)
 }
 
-fn left_while_a_moved_text_waits(rig: &Rig, buried: &str, enough: fn(&Seen) -> bool) -> Result<usize, Failure> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LateFile {
+    ClaimsFirst,
+    ComesLast,
+}
+
+fn converted(heard: &Heard) -> u64 {
+    let Heard::Stages(stages) = heard else { return 0 };
+    stages.iter().filter(|stage| stage.name == CONVERTING).map(|stage| stage.tally.units).sum()
+}
+
+fn left_while_a_moved_text_waits(
+    rig: &Rig,
+    buried: &str,
+    late: LateFile,
+    enough: fn(&Seen) -> bool,
+) -> Result<usize, Failure> {
     let fake = Arc::new(ConverterFake::new());
     fake.supporting("aa", "alpha", 1);
     fake.hold();
     rig.tree.put("docs/zz.aa", "the bytes of an archive");
     rig.tree.put(LATE, &lines(&[MOVED, "marl new"]));
-    let source = Arc::new(Gated::holding(Arc::clone(&rig.tree), buried));
-    let (gate, collection) = (Arc::clone(&source), Arc::clone(&rig.collection));
+    let arriving = Arc::new(Gated::holding(Arc::clone(&rig.tree), LATE));
+    if late == LateFile::ClaimsFirst {
+        arriving.open();
+    }
+    let source = Arc::new(Gated::over(Arc::<Gated>::clone(&arriving), buried));
+    let claimed = Arc::new(AtomicU64::new(0));
+    let (gate, collection, seen) = (Arc::clone(&source), Arc::clone(&rig.collection), Arc::clone(&claimed));
     let merging = move || {
+        await_in_time(|| late == LateFile::ComesLast || seen.load(Ordering::SeqCst) > 0);
         gate.open();
         await_in_time(|| dead(&collection) == 1);
         Ok(())
     };
     rig.files.arm(".lex", 0, Box::new(merging));
     let rounds = AtomicUsize::new(0);
-    let hear = |_| {
+    let hear = |heard| {
+        claimed.fetch_max(converted(&heard), Ordering::SeqCst);
         rounds.fetch_add(1, Ordering::SeqCst);
     };
     let converter: Option<Arc<dyn Converter>> = Some(Arc::<ConverterFake>::clone(&fake));
@@ -96,6 +120,7 @@ fn left_while_a_moved_text_waits(rig: &Rig, buried: &str, enough: fn(&Seen) -> b
             enough(&Seen { segments: segments(), rounds: rounds.load(Ordering::SeqCst).saturating_sub(begun) })
         });
         let left = segments();
+        arriving.open();
         fake.release();
         running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
         Ok(left)
@@ -111,8 +136,20 @@ fn found(rig: &Rig, word: &str) -> Result<Vec<String>, Box<dyn std::error::Error
 fn a_moved_text_that_died_while_its_segment_was_merged_is_not_dropped_by_the_next_merge() -> Tested {
     let rig = segments_due_twice()?;
     rig.tree.put(OLD, &lines(&[STAYS]));
-    let left = left_while_a_moved_text_waits(&rig, OLD, |seen| seen.segments == 1 || seen.rounds > MOST_ROUNDS)?;
+    let left = left_while_a_moved_text_waits(&rig, OLD, LateFile::ClaimsFirst, |seen| {
+        seen.segments == 1 || seen.rounds > MOST_ROUNDS
+    })?;
     assert_eq!((left, found(&rig, "basalt")?), (8, vec!["kit/docs/late.jsonl#1:1-1".to_owned()]));
+    assert_eq!(found(&rig, "marl")?, ["kit/docs/late.jsonl#2:1-1"]);
+    Ok(())
+}
+
+#[test]
+fn a_moved_text_that_a_merge_dropped_before_its_new_file_was_read_is_written_anew() -> Tested {
+    let rig = segments_due_twice()?;
+    rig.tree.put(OLD, &lines(&[STAYS]));
+    let left = left_while_a_moved_text_waits(&rig, OLD, LateFile::ComesLast, |seen| seen.segments == 1)?;
+    assert_eq!((left, found(&rig, "basalt")?), (1, vec!["kit/docs/late.jsonl#1:1-1".to_owned()]));
     assert_eq!(found(&rig, "marl")?, ["kit/docs/late.jsonl#2:1-1"]);
     Ok(())
 }
@@ -121,7 +158,7 @@ fn a_moved_text_that_died_while_its_segment_was_merged_is_not_dropped_by_the_nex
 fn a_text_that_died_unclaimed_keeps_no_segment_from_the_next_merge_though_another_text_is_claimed() -> Tested {
     let rig = segments_due_twice()?;
     rig.tree.put(OTHER, &lines(&[STAYS]));
-    let left = left_while_a_moved_text_waits(&rig, OTHER, |seen| seen.segments == 1)?;
+    let left = left_while_a_moved_text_waits(&rig, OTHER, LateFile::ClaimsFirst, |seen| seen.segments == 1)?;
     assert_eq!((left, found(&rig, "basalt")?), (1, vec!["kit/docs/late.jsonl#1:1-1".to_owned()]));
     assert_eq!(found(&rig, "tuff")?, Vec::<String>::new());
     Ok(())
