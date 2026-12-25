@@ -3,6 +3,7 @@ use std::path::Path;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::describing_package::DescribingPackage;
+use sift_model::engines::ENGINE_PLAN;
 use sift_model::package::{Package, Trust};
 use sift_model::reading_package::ReadingPackage;
 use sift_model::rung::Rung;
@@ -17,7 +18,6 @@ use crate::session::Runtime;
 use crate::trial::{BATCH_RUNS, EngineTrying, SEATS_RUNS, SeatsAsked, TrialFault, UsualMemory, rows_run, seats_run};
 
 const ENGINE_CONTEXT: &str = "context.onnx";
-const ENGINE_PLAN: &str = "engine.plan";
 
 pub struct PackageTrial<'a> {
     pub runtime: &'a Runtime,

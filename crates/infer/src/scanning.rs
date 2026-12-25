@@ -12,13 +12,15 @@ use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces, accompanied};
 use sift_infer::reader_engines::{DESCRIBING_ROWS, READING_ROWS};
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
+use sift_infer::session::Runtime;
 use sift_infer::session::rungs::first_rung;
+use sift_infer::session::sparing::GpuRoom;
 use sift_infer::session::staffing::Staffing;
-use sift_infer::session::{FreeMemory, Runtime};
 use sift_model::describing_package::DescribingPackage;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
+use sift_model::needs::usual_need;
 use sift_model::package::{Device, Trust};
 use sift_model::reading_folder::joined_names;
 use sift_model::reading_package::ReadingPackage;
@@ -46,7 +48,7 @@ pub(crate) struct ScanPreparing {
     pub(crate) library: PathBuf,
     pub(crate) route: ModelRoute,
     pub(crate) staffing: Staffing,
-    pub(crate) room: FreeMemory,
+    pub(crate) room: GpuRoom,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -88,6 +90,11 @@ impl ScanPreparing {
         Ok(Some(LinesReady { reader, name: package.name() }))
     }
 
+    fn after_describer(&self, files: &Disk, deadline: Deadline) -> u64 {
+        let later = [&self.layout, &self.reader].into_iter();
+        later.map(|folder| usual_need(files, folder, deadline).unwrap_or(0)).fold(0, u64::saturating_add)
+    }
+
     fn described(
         &self,
         runtime: &Runtime,
@@ -101,7 +108,8 @@ impl ScanPreparing {
         let package = DescribingPackage::open(files, folder, Trust::Contents, deadline)?;
         let on_engines = self.route == ModelRoute::TensorRt;
         let reader = if on_engines {
-            first_rung(runtime, folder, |rung| describing_on_engines(runtime, &package, rung))?
+            let sparing = runtime.roomed(self.room.beside(self.after_describer(files, deadline)));
+            first_rung(&sparing, folder, |rung| describing_on_engines(runtime, &package, rung))?
         } else {
             describing_reader(runtime, &package, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))?
         };
@@ -138,7 +146,7 @@ impl ScanPreparing {
     }
 
     pub(crate) fn ready(&self) -> LoadedPlaces {
-        let runtime = self.staffing.staff(&Runtime::open(&self.library)?).roomed(Arc::clone(&self.room));
+        let runtime = self.staffing.staff(&Runtime::open(&self.library)?).roomed(self.room.clone());
         let files = Disk::from(Arc::clone(&self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), SCAN_PATIENCE);
         if !ReadingPackage::is_one(&files, &self.reader, deadline)? {

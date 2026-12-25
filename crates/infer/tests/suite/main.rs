@@ -68,6 +68,7 @@ mod staged;
 mod soundness;
 mod measured;
 mod staffing;
+mod spared;
 mod tether;
 mod farewell;
 mod vigil;

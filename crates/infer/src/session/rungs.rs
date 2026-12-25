@@ -6,6 +6,7 @@ use sift_model::rung::{Rung, roomy};
 use sift_model::trial::EngineTrial;
 
 use super::scanning::{ENGINES, contexts};
+use super::sparing::GpuRoom;
 use super::{Breakdown, CONTEXT_FILE, EngineRefusal, Runtime};
 
 const RUNG_PATIENCE: Duration = Duration::from_secs(10);
@@ -41,9 +42,10 @@ pub fn first_rung<T>(
     }
     let mut refused = Vec::new();
     let mut ordered = Vec::with_capacity(rungs.len());
-    let free = runtime.room.as_ref().filter(|_| !rungs.is_empty()).and_then(|room| room()).unwrap_or(u64::MAX);
+    let found = runtime.room.as_ref().filter(|_| !rungs.is_empty()).and_then(GpuRoom::found);
+    let beside = found.map_or(u64::MAX, |found| found.beside);
     for rung in rungs {
-        match lacking(runtime, &rung, free) {
+        match lacking(runtime, &rung, beside) {
             Ok(needs) => ordered.push((needs, rung)),
             Err(failure) => refused.push(EngineRefusal { path: rung, failure }),
         }

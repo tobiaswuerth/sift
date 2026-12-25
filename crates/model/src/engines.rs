@@ -6,6 +6,7 @@ use sift_store::files::Files;
 use crate::rung::ENGINE_RECORD;
 
 pub const PACKAGE_ENGINES: &str = "engines";
+pub const ENGINE_PLAN: &str = "engine.plan";
 const NAMELESS: &str = "gpu";
 
 #[must_use]
@@ -24,7 +25,7 @@ fn built_for(folder: &str, device: &str) -> bool {
     version.is_some_and(|version| version.split('.').all(numbered))
 }
 
-fn sized(rung: &str) -> bool {
+pub(crate) fn sized(rung: &str) -> bool {
     rung.split_once('x').is_some_and(|(rows, tokens)| numbered(rows) && numbered(tokens))
 }
 

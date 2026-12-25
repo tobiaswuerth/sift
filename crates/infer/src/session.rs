@@ -25,6 +25,7 @@ use crate::session::padding::{Bounds, Shapes, padded, require_sound};
 use crate::session::plugged::Plugged;
 use crate::session::providers::RTX_PLUGIN;
 use crate::session::seating::SeatFault;
+use crate::session::sparing::GpuRoom;
 use crate::session::vectors::finite;
 
 pub mod padding;
@@ -36,6 +37,7 @@ pub mod reseating;
 pub mod outlining;
 pub mod lining;
 mod scanning;
+pub mod sparing;
 pub mod rungs;
 pub mod staffing;
 mod providers;
@@ -179,7 +181,7 @@ pub struct Runtime {
     plugin: PathBuf,
     plugged: Plugged,
     threads: usize,
-    room: Option<FreeMemory>,
+    room: Option<GpuRoom>,
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
 }
@@ -214,7 +216,7 @@ impl Runtime {
     }
 
     #[must_use]
-    pub fn roomed(&self, room: FreeMemory) -> Self {
+    pub fn roomed(&self, room: GpuRoom) -> Self {
         Self { room: Some(room), ..self.clone() }
     }
 

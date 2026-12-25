@@ -27,3 +27,20 @@ fn a_worker_is_told_its_route_and_finds_the_libraries_of_its_folder_first() -> T
     assert!(beside.starts_with(&own) && beside.contains("providers_tensorrt"), "{beside}");
     Ok(())
 }
+
+#[test]
+fn a_worker_takes_the_bytes_it_is_told_to_leave_free() -> Tested {
+    let (root, package) = opened(None)?;
+    let folder = package_folder(&root, &package);
+    let bare = tempfile::tempdir()?;
+    let started = |spare: u64| {
+        let runtime = Some(bare.path().to_owned());
+        let program = Program { runtime, spare, ..Program::new(MODEL_WORKER.found()?) };
+        let refused = Worker::start(&program, &package, &folder, &patient()).err();
+        Ok::<_, Box<dyn std::error::Error>>(refused.ok_or("a worker that has no library")?.to_string())
+    };
+    let alone = started(0)?;
+    assert!(alone.contains("the runtime library "), "{alone}");
+    assert_eq!([started(1)?, started(u64::MAX)?], [alone.clone(), alone]);
+    Ok(())
+}

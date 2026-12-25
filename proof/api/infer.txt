@@ -444,6 +444,7 @@ crate::regions::SeatedParts struct
 crate::regions::SeatedParts.prompts field SeatPrompts
 crate::regions::SeatedParts.settings field ReaderSettings
 crate::regions::SeatedParts.tokens field Tokens
+crate::regions::reading_parts fn reading_parts (package : & ReadingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
 crate::room mod
 crate::room::GpuAsked struct
@@ -485,7 +486,7 @@ crate::session::Runtime struct
 crate::session::Runtime::engine fn engine (& self , package : & Package , context : & Path) -> Result < Session , Breakdown >
 crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
 crate::session::Runtime::provided fn provided (& self , folder : & Path) -> Self
-crate::session::Runtime::roomed fn roomed (& self , room : FreeMemory) -> Self
+crate::session::Runtime::roomed fn roomed (& self , room : GpuRoom) -> Self
 crate::session::Runtime::session fn session (& self , package : & Package , route : ModelRoute) -> Result < Session , Breakdown >
 crate::session::Runtime::staffed fn staffed (& self , threads : usize) -> Self
 crate::session::Session struct
@@ -612,6 +613,11 @@ crate::session::rungs mod
 crate::session::rungs::first_rung fn first_rung < T > (runtime : & Runtime , package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown > ,) -> Result < T , Breakdown >
 crate::session::seating mod
 crate::session::seating::SeatFault enum {Full { came : usize , free : usize }, Midway { at : usize }, Unfolded { room : usize }}
+crate::session::sparing mod
+crate::session::sparing::GpuRoom struct
+crate::session::sparing::GpuRoom.free field FreeMemory
+crate::session::sparing::GpuRoom.spared field u64
+crate::session::sparing::GpuRoom::beside fn beside (& self , more : u64) -> Self
 crate::session::staffing mod
 crate::session::staffing::Staffing struct
 crate::session::staffing::Staffing.most field Option < NonZeroU32 >

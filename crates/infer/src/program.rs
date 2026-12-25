@@ -18,8 +18,9 @@ use sift_infer::loaded::Loaded;
 use sift_infer::page_door::{ReadingService, ReadyPlaces};
 use sift_infer::pages::PageServing;
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
+use sift_infer::session::sparing::GpuRoom;
 use sift_infer::session::staffing::Staffing;
-use sift_infer::session::{Breakdown, FreeMemory, Runtime, check_provider};
+use sift_infer::session::{Breakdown, Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
@@ -107,6 +108,13 @@ pub(crate) struct WorkerArguments {
         help = "The most threads the model takes on the processor (default: one for each core)"
     )]
     pub(crate) threads: Option<NonZeroU32>,
+    #[arg(
+        long,
+        value_name = "BYTES",
+        default_value_t = 0,
+        help = "Take an engine that leaves this much of the GPU's memory free for other models; where none does, the smallest"
+    )]
+    pub(crate) spare: u64,
     #[arg(long, global = true, help = "The folder holding ONNX Runtime (default: the program's own folder)")]
     pub(crate) runtime: Option<PathBuf>,
 }
@@ -221,10 +229,11 @@ fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     Ok(announce(&bringing, &wish, &mut board, &mut io::stdout().lock())?)
 }
 
-fn room(located: &RuntimePlace, clock: &Arc<dyn Clock>) -> FreeMemory {
-    located.gpu.clone().room(Arc::clone(clock), |fault| {
+fn room(located: &RuntimePlace, clock: &Arc<dyn Clock>, spared: u64) -> GpuRoom {
+    let free = located.gpu.clone().room(Arc::clone(clock), |fault| {
         drop(writeln!(io::stderr(), "sift-model: {UNKNOWN_ROOM}: {fault}"));
-    })
+    });
+    GpuRoom { free, spared }
 }
 
 struct Preparing<'a> {
@@ -232,13 +241,14 @@ struct Preparing<'a> {
     located: &'a RuntimePlace,
     route: ModelRoute,
     staffing: Staffing,
+    spared: u64,
     clock: &'a Arc<dyn Clock>,
 }
 
 impl Preparing<'_> {
     fn runtime(&self) -> Result<Runtime, Breakdown> {
         let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers);
-        let room = room(self.located, self.clock);
+        let room = room(self.located, self.clock, self.spared);
         Ok(self.staffing.staff(&runtime).roomed(room))
     }
 
@@ -339,23 +349,24 @@ fn worker(
 ) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, route) = (arguments.token.clone(), arguments.device.into());
-    let staffing = Staffing { most: arguments.threads };
+    let (staffing, spared) = (Staffing { most: arguments.threads }, arguments.spare);
     let door = door(arguments, &clock, ending)?;
     if let Some(layout) = arguments.layout.clone() {
         let (reader, library) = (folder.to_owned(), located.library.clone());
         let (lines, describer) = (arguments.lines.clone(), arguments.describer.clone());
-        let room = room(located, &clock);
+        let room = room(located, &clock, spared);
         let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, room, clock };
         return scan_worker(scans, door, token, ending);
     }
     if let Some(door) = door {
-        let served = door.serve(|| Preparing { folder, located, route, staffing, clock: &clock }.runnable());
+        let served = door.serve(|| Preparing { folder, located, route, staffing, spared, clock: &clock }.runnable());
         return served.map_err(untied);
     }
     let (folder, located) = (folder.to_owned(), located.clone());
     let (loading, serving) = (Arc::clone(&clock), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
-    let load = move || Preparing { folder: &folder, located: &located, route, staffing, clock: &loading }.runnable();
+    let load =
+        move || Preparing { folder: &folder, located: &located, route, staffing, spared, clock: &loading }.runnable();
     let served = attended(io::stdin(), &clock, cutting, load, move |held: &mut Runnable, calls| {
         let Runnable { model, described } = held;
         ModelServing { model, described, clock: &serving, journal: None }.serve(&token, calls, &mut io::stdout().lock())

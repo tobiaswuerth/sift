@@ -13,7 +13,7 @@ use sift_infer::patches::Raster;
 use sift_infer::prompting::ReadingAsk;
 use sift_infer::reader_files::processor_files;
 use sift_infer::reading::PageLoop;
-use sift_infer::regions::{ReaderBatching, RegionReader, seated};
+use sift_infer::regions::{ReaderBatching, RegionReader, reading_parts, seated};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_model::describing_package::DescribingPackage;
 use sift_model::package::Device;
@@ -23,7 +23,6 @@ use sift_proto::message::Message;
 use sift_proto::page::Picture;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
-use sift_testkit::tiny_describer::describer_tokenizer;
 
 use crate::Tested;
 use crate::binary::{hello, run};
@@ -181,16 +180,24 @@ fn a_page_taken_back_while_its_pictures_wait_leaves_no_description_in_the_page_a
 
 fn led(
     bench: &DescriberBench,
-    mut outliner: PageOutliner,
+    outliner: PageOutliner,
     labels: [&str; 3],
     page: &Picture,
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    led_by(describer(bench)?, outliner, page, |kind| labels.get(kind) == Some(&"image"))
+}
+
+fn led_by(
+    mut by: RegionReader,
+    mut outliner: PageOutliner,
+    page: &Picture,
+    wanted: impl Fn(usize) -> bool,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let (height, width) = (usize::try_from(page.height())?, usize::try_from(page.width())?);
     let found = outliner.regions(&[Raster { height, width, pixels: page.pixels() }])?;
-    let mut picturing = describer(bench)?;
     let mut first = Vec::new();
-    for region in found.iter().flatten().filter(|region| labels.get(region.kind) == Some(&"image")) {
-        let mut alone = Alone { reader: &mut picturing, page, labels, most: DESCRIBED };
+    for region in found.iter().flatten().filter(|region| wanted(region.kind)) {
+        let mut alone = Alone { reader: &mut by, page, labels: LABELS, most: DESCRIBED };
         first.extend(alone.asked(region, ReadingAsk::Text)?.text.split_whitespace().next().map(str::to_owned));
     }
     first.sort();
@@ -198,16 +205,28 @@ fn led(
     Ok(first)
 }
 
-fn marking(bench: &DescriberBench, led: &[String]) -> Result<RegionReader, Box<dyn std::error::Error>> {
+fn marked(tokenizer: &[u8], led: &[String], most: u32) -> Result<Tokens, Box<dyn std::error::Error>> {
     let mark = |told: String, (side, word): (usize, &String)| {
         told.replace(&format!("\"{word}\":"), &format!("\"{MARKED}{side})\":"))
     };
-    let told = led.iter().enumerate().fold(describer_tokenizer(), mark);
+    let told = led.iter().enumerate().fold(String::from_utf8_lossy(tokenizer).into_owned(), mark);
+    Ok(Tokens::load(told.as_bytes(), most)?)
+}
+
+fn marking(bench: &DescriberBench, led: &[String]) -> Result<RegionReader, Box<dyn std::error::Error>> {
     let mut parts = describing_parts(&bench.package, ReaderBatching::whole(8))?;
-    parts.tokens = Tokens::load(told.as_bytes(), bench.package.recipe().most_words)?;
+    parts.tokens = marked(bench.package.tokenizer(), led, bench.package.recipe().most_words)?;
     let files = bench.package.files(Device::Cpu);
     let runtime = sift_testkit::runtime::shared()?;
     Ok(seated(runtime, &processor_files(&files), parts)?.bounded(DESCRIBED))
+}
+
+fn marking_reader(models: &Models, led: &[String]) -> Result<RegionReader, Box<dyn std::error::Error>> {
+    let package = &models.reading.package;
+    let mut parts = reading_parts(package, ReaderBatching::whole(8))?;
+    parts.tokens = marked(package.tokenizer(), led, package.recipe().most_words)?;
+    let runtime = sift_testkit::runtime::shared()?;
+    Ok(seated(runtime, &processor_files(&package.files(Device::Cpu)), parts)?)
 }
 
 fn ruled(back: PageBack) -> PageBack {
@@ -338,5 +357,32 @@ fn a_describer_with_two_seats_needs_fewer_turns_for_a_page_s_pictures_than_one_w
         needed.push(turns(scans.described(describer(&bench)?, seats), &picture)?);
     }
     assert_eq!(needed, [3, 2]);
+    Ok(())
+}
+
+#[test]
+fn what_the_reader_writes_is_kept_as_it_wrote_it_also_where_it_looks_like_a_block_of_the_describer() -> Tested {
+    let (models, bench) = (Models::new()?, describer_bench()?);
+    let pages = [page(1)?];
+    let picture = pages.first().ok_or("no page")?;
+    let read = |kind: usize| LABELS.get(kind) != Some(&"image");
+    let led = led_by(models.reader()?.bounded(6), models.outliner()?, picture, read)?;
+    let labels = LABELS.map(str::to_owned).to_vec();
+    let scans = ScanReader::new(models.outliner()?, marking_reader(&models, &led)?, labels, SIZES);
+    let seen = read_through(scans.described(describer(&bench)?, 2), &pages, SIZES.places)?;
+    let (height, width) = (usize::try_from(picture.height())?, usize::try_from(picture.width())?);
+    let found = models.outliner()?.regions(&[Raster { height, width, pixels: picture.pixels() }])?;
+    let (mut reader, mut picturing) = (marking_reader(&models, &led)?.bounded(6), describer(&bench)?);
+    let (mut wanted, mut marked) = (Vec::new(), 0_usize);
+    for region in found.iter().flatten() {
+        let shown = LABELS.get(region.kind) == Some(&"image");
+        let (by, most) = if shown { (&mut picturing, DESCRIBED) } else { (&mut reader, 6) };
+        let back = Alone { reader: by, page: picture, labels: LABELS, most }.asked(region, ReadingAsk::Text)?;
+        marked = marked.saturating_add(usize::from(!shown && back.text.starts_with(MARKED)));
+        wanted.push(if shown { ruled(back) } else { back });
+    }
+    let page = text_of(&seen, 1).ok_or("no page came back")?;
+    assert_eq!(page, page_of(wanted));
+    assert_eq!((marked, page.text.contains(MARKED)), (2, true));
     Ok(())
 }

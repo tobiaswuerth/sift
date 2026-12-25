@@ -14,15 +14,18 @@ use sift_model::reading_folder::ReadingFolder;
 use sift_tls::trust::Trusted;
 
 use crate::access::Granted;
+use crate::account::{GpuAccount, GpuShare, GpuSharer};
 use crate::certificate::{PemFile, vouching};
 use crate::config::{Config, ModelChoice, WorkerAt};
 use crate::fault::Fault;
 use crate::home::Home;
 use crate::launcher::ReaderLauncher;
 use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed, require_kind};
+use crate::reply::ModelStatus;
 use crate::routes::{Routed, routed, supplied};
 use crate::starter::Starter;
 
+const RECKONING: Duration = Duration::from_secs(10);
 const WORKER_ANSWER: Duration = LOADING.saturating_add(Duration::from_mins(1));
 
 pub(crate) struct Outfit<'a> {
@@ -80,6 +83,8 @@ struct Starting {
     program: Program,
     folder: PathBuf,
     worker: Option<RemoteAt>,
+    share: GpuShare,
+    account: Arc<GpuAccount>,
 }
 
 impl Starting {
@@ -127,13 +132,15 @@ impl Starting {
         let set = self.program.route;
         let named = self.program.runtime.clone();
         let runtime = named.map_or_else(|| supplied(&self.home, ModelRoute::Cpu), |folder| Ok(Some(folder)))?;
+        let deadline = Deadline::within(self.home.clock.as_ref(), RECKONING);
+        let spare = self.account.spared(self.home.files.as_ref(), self.share, deadline);
         routed(set, &|route| {
             let own = route == ModelRoute::Cpu && self.program.runtime.is_some();
             let libraries = if own { None } else { supplied(&self.home, route)? };
             if route != set && route != ModelRoute::Cpu && libraries.is_none() {
                 return Ok(None);
             }
-            Ok(Some(launch(&Program { route, runtime: runtime.clone(), libraries, ..self.program.clone() })?))
+            Ok(Some(launch(&Program { route, runtime: runtime.clone(), libraries, spare, ..self.program.clone() })?))
         })
     }
 }
@@ -142,15 +149,18 @@ struct Bench<'a> {
     home: &'a Home,
     outfit: &'a Outfit<'a>,
     program: Program,
+    account: Arc<GpuAccount>,
 }
 
 impl Bench<'_> {
-    fn starting(&self, site: &ModelSite<'_>) -> Option<Starting> {
+    fn starting(&self, site: &ModelSite<'_>, share: GpuShare) -> Option<Starting> {
         site.model.package().map(|folder| Starting {
             home: self.home.clone(),
             program: self.program.clone(),
             folder: folder.clone(),
             worker: site.remote(),
+            share,
+            account: Arc::clone(&self.account),
         })
     }
 
@@ -187,6 +197,18 @@ pub(crate) struct ModelSlots {
     pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
     pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
     pub(crate) readers: Option<Arc<ModelSlot<dyn PageReader>>>,
+    account: Arc<GpuAccount>,
+}
+
+fn sharer<M: Running + ?Sized + 'static>(
+    site: &ModelSite<'_>,
+    route: ModelRoute,
+    slot: Option<&Arc<ModelSlot<M>>>,
+) -> Option<GpuSharer> {
+    let folder = site.model.package().filter(|_| route == ModelRoute::TensorRt && site.worker.is_none())?;
+    let held = Arc::downgrade(slot?);
+    let loaded = move || held.upgrade().is_none_or(|kept| matches!(kept.status(), ModelStatus::Ready { .. }));
+    Some(GpuSharer { folder: folder.clone(), loaded: Box::new(loaded) })
 }
 
 #[derive(Clone, Copy)]
@@ -200,16 +222,18 @@ impl ModelSlots {
         let route = config.route.unwrap_or_default();
         let (runtime, threads) = (config.runtime.clone(), config.threads);
         let program = Program { runtime, route, threads, ..outfit.program.clone() };
-        let bench = Bench { home, outfit, program };
+        let account = before.map_or_default(|earlier| Arc::clone(&earlier.models.account));
+        let bench = Bench { home, outfit, program, account: Arc::clone(&account) };
         let run_by = |held: &Config| (held.runtime.clone(), held.route, held.threads);
         let alike = before.filter(|earlier| run_by(earlier.config) == run_by(config));
         let (encoding, ranking) = (ModelSite::encoding(config), ModelSite::ranking(config));
         let reading = ModelSite::reading(config);
-        Self {
+        let slots = Self {
+            account,
             encoders: alike.filter(|earlier| ModelSite::encoding(earlier.config) == encoding).map_or_else(
                 || {
                     bench
-                        .starting(&encoding)
+                        .starting(&encoding, GpuShare::Embedding)
                         .map(|ready| bench.working::<dyn Encoder>(ready, Purpose::Embedding, |worker| Arc::new(worker)))
                 },
                 |earlier| earlier.models.encoders.clone(),
@@ -217,16 +241,20 @@ impl ModelSlots {
             rankers: alike.filter(|earlier| ModelSite::ranking(earlier.config) == ranking).map_or_else(
                 || {
                     bench
-                        .starting(&ranking)
+                        .starting(&ranking, GpuShare::Ranking)
                         .map(|ready| bench.working::<dyn Ranker>(ready, Purpose::Ranking, |worker| Arc::new(worker)))
                 },
                 |earlier| earlier.models.rankers.clone(),
             ),
             readers: alike.filter(|earlier| ModelSite::reading(earlier.config) == reading).map_or_else(
-                || bench.starting(&reading).map(|ready| bench.reading(ready)),
+                || bench.starting(&reading, GpuShare::Reading).map(|ready| bench.reading(ready)),
                 |earlier| earlier.models.readers.clone(),
             ),
-        }
+        };
+        slots.account.settle(GpuShare::Embedding, sharer(&encoding, route, slots.encoders.as_ref()));
+        slots.account.settle(GpuShare::Ranking, sharer(&ranking, route, slots.rankers.as_ref()));
+        slots.account.settle(GpuShare::Reading, sharer(&reading, route, slots.readers.as_ref()));
+        slots
     }
 
     pub(crate) fn tend(&self, tending: Tending) {
