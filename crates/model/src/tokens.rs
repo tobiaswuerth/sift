@@ -39,6 +39,20 @@ impl Tokens {
         Ok(encoded.get_ids().to_vec())
     }
 
+    pub fn plain_ids(&self, text: &str) -> Result<Vec<u32>, Unfit> {
+        let encoded = self.inner.encode(text, false).map_err(unfit)?;
+        Ok(encoded.get_ids().to_vec())
+    }
+
+    #[must_use]
+    pub fn id_of(&self, token: &str) -> Option<u32> {
+        self.inner.token_to_id(token)
+    }
+
+    pub fn text(&self, ids: &[u32]) -> Result<String, Unfit> {
+        self.inner.decode(ids, true).map_err(unfit)
+    }
+
     pub fn pair(&self, first: &str, second: &str) -> Result<Vec<u32>, Unfit> {
         let encoded = self.inner.encode((first, second), true).map_err(unfit)?;
         Ok(encoded.get_ids().to_vec())

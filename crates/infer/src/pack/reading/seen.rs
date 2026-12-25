@@ -1,11 +1,14 @@
+use crate::pack::PackFault;
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
-    SliceSpan, binary, concat_values, range_values, reshaped, scalar_i64, shape_of, shape_part, shape_scalar,
-    sliced_span, unsqueeze, vector_i64,
+    SliceSpan, binary, concat_values, range_values, reshaped, scalar_f32, scalar_i64, shape_of, shape_part,
+    shape_scalar, sliced_span, unsqueeze, vector_i64,
 };
 use crate::session::decoding::{AT_INPUT, REAL_INPUT};
 
 const TO_THE_END: i64 = i64::MAX;
+const SHUT_SINGLE: f32 = -1.0e30;
+const SHUT_IN_HALF: f32 = -60_000.0;
 
 pub(crate) struct ReaderLengths {
     pub(crate) rows: String,
@@ -85,4 +88,9 @@ pub(crate) fn reader_seen(builder: &mut Builder, lengths: &ReaderLengths) -> Rea
         key_written: reshaped(builder, &written, &across),
         value_written: reshaped(builder, &written, &down),
     }
+}
+
+pub(crate) fn shut(builder: &mut Builder) -> Result<String, PackFault> {
+    let floor = if builder.precision().is_half() { SHUT_IN_HALF } else { SHUT_SINGLE };
+    scalar_f32(builder, "shut_value", floor)
 }

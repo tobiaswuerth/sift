@@ -1,11 +1,11 @@
 use std::iter::repeat_n;
 
-use sift_model::published_reader::ReaderShape;
+use sift_model::published_reader::{ReaderShape, SightShape};
 
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
-    binary, cast_float, cast_half, concat_values, gathered, sliced_last, transposed, unary, unsqueeze, vector_i64,
-    vector_wide,
+    binary, cast_float, cast_half, concat_values, gathered, reshaped, sliced_last, transposed, unary, unsqueeze,
+    vector_i64, vector_wide,
 };
 use crate::pack::precision::narrowed;
 
@@ -15,30 +15,48 @@ pub(crate) struct ReaderTurns {
     width: usize,
 }
 
-fn rate(turn: usize, shape: &ReaderShape) -> f32 {
+fn rate(turn: usize, span: usize, theta: f64) -> f32 {
     let step = f64::from(u32::try_from(turn.saturating_mul(2)).unwrap_or(u32::MAX));
-    let width = f64::from(u32::try_from(shape.head_dim).unwrap_or(u32::MAX));
-    narrowed(shape.theta.powf(step / width).recip())
+    let width = f64::from(u32::try_from(span).unwrap_or(u32::MAX));
+    narrowed(theta.powf(step / width).recip())
+}
+
+fn turns_of(builder: &mut Builder, angles: &str, width: usize) -> ReaderTurns {
+    let angles = unsqueeze(builder, angles, &[1]);
+    let (cos, sin) = (unary(builder, "Cos", &angles), unary(builder, "Sin", &angles));
+    if builder.precision().is_half() {
+        let (cos, sin) = (cast_half(builder, &cos), cast_half(builder, &sin));
+        return ReaderTurns { cos, sin, width };
+    }
+    ReaderTurns { cos, sin, width }
+}
+
+pub(crate) fn sight_turns(builder: &mut Builder, places: &str, shape: &SightShape) -> ReaderTurns {
+    let head = shape.hidden.checked_div(shape.heads).unwrap_or(0);
+    let span = head.div_euclid(2);
+    let rates: Vec<f32> = (0..span.div_euclid(2)).map(|turn| rate(turn, span, shape.theta)).collect();
+    let numbers = cast_float(builder, places);
+    let numbers = unsqueeze(builder, &numbers, &[-1]);
+    let rates = vector_wide(builder, "sight_rates", &rates);
+    let angles = binary(builder, "Mul", &numbers, &rates);
+    let by_patch = vector_i64(builder, "by_patch", &[0, 0, -1]);
+    let angles = reshaped(builder, &angles, &by_patch);
+    turns_of(builder, &angles, head)
 }
 
 pub(crate) fn reader_turns(builder: &mut Builder, positions: &str, shape: &ReaderShape) -> ReaderTurns {
     let sections = shape.sections();
     let numbered = sections.iter().zip(0_i64..).flat_map(|(count, section)| repeat_n(section, *count));
     let section_of: Vec<i64> = numbered.collect();
-    let rates: Vec<f32> = (0..shape.head_dim.div_euclid(2)).map(|turn| rate(turn, shape)).collect();
+    let rates: Vec<f32> =
+        (0..shape.head_dim.div_euclid(2)).map(|turn| rate(turn, shape.head_dim, shape.theta)).collect();
     let by_token = transposed(builder, positions, &[1, 2, 0]);
     let numbers = cast_float(builder, &by_token);
     let picks = vector_i64(builder, "section_of", &section_of);
     let per_turn = gathered(builder, &numbers, &picks, 2);
     let rates = vector_wide(builder, "turn_rates", &rates);
     let angles = binary(builder, "Mul", &per_turn, &rates);
-    let angles = unsqueeze(builder, &angles, &[1]);
-    let (cos, sin) = (unary(builder, "Cos", &angles), unary(builder, "Sin", &angles));
-    if builder.precision().is_half() {
-        let (cos, sin) = (cast_half(builder, &cos), cast_half(builder, &sin));
-        return ReaderTurns { cos, sin, width: shape.head_dim };
-    }
-    ReaderTurns { cos, sin, width: shape.head_dim }
+    turns_of(builder, &angles, shape.head_dim)
 }
 
 pub(crate) fn turned_by(builder: &mut Builder, input: &str, turns: &ReaderTurns) -> String {

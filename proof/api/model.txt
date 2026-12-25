@@ -228,8 +228,18 @@ crate::published_reader::ReaderShape.heads field usize
 crate::published_reader::ReaderShape.hidden field usize
 crate::published_reader::ReaderShape.kv_heads field usize
 crate::published_reader::ReaderShape.layers field usize
+crate::published_reader::ReaderShape.sight field SightShape
 crate::published_reader::ReaderShape.theta field f64
 crate::published_reader::ReaderShape::sections const fn sections (& self) -> [usize ; 3]
+crate::published_reader::SightShape struct
+crate::published_reader::SightShape.eps field f32
+crate::published_reader::SightShape.heads field usize
+crate::published_reader::SightShape.hidden field usize
+crate::published_reader::SightShape.layers field usize
+crate::published_reader::SightShape.merge field usize
+crate::published_reader::SightShape.patch field usize
+crate::published_reader::SightShape.side field usize
+crate::published_reader::SightShape.theta field f64
 crate::reference mod
 crate::reference::Case struct
 crate::reference::Case.ids field Vec < u32 >
@@ -262,9 +272,12 @@ crate::supplied::supplied fn supplied (route : ModelRoute) -> Option < & 'static
 crate::tokens mod
 crate::tokens::Tokens struct
 crate::tokens::Tokens::highest fn highest (& self) -> Option < u32 >
+crate::tokens::Tokens::id_of fn id_of (& self , token : & str) -> Option < u32 >
 crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
+crate::tokens::Tokens::plain_ids fn plain_ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
+crate::tokens::Tokens::text fn text (& self , ids : & [u32]) -> Result < String , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
 crate::unfit mod
 crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}

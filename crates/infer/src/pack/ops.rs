@@ -8,6 +8,8 @@ use crate::pack::weights::STREAM_DIVISOR;
 const CAST_FLOAT: i64 = 1;
 const CAST_HALF: i64 = 10;
 const NORM_SCALE: f32 = STREAM_DIVISOR * STREAM_DIVISOR;
+const GELU_CUBE: f32 = 0.044_715;
+const GELU_RISE: f32 = 0.797_884_6;
 
 fn integers(name: &str, values: Vec<i64>) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Ints(values) }
@@ -217,6 +219,24 @@ pub(crate) fn gelu_erf_wide(builder: &mut Builder, input: &str) -> String {
     let half = scalar_wide(builder, "gelu_half", 0.5);
     let halved = binary(builder, "Mul", input, &half);
     binary(builder, "Mul", &halved, &plus)
+}
+
+pub(crate) fn gelu_tanh(builder: &mut Builder, input: &str) -> String {
+    precise(builder, [input], |builder, [wide]| {
+        let squared = binary(builder, "Mul", &wide, &wide);
+        let cubed = binary(builder, "Mul", &squared, &wide);
+        let share = scalar_wide(builder, "gelu_cube", GELU_CUBE);
+        let bent = binary(builder, "Mul", &cubed, &share);
+        let inner = binary(builder, "Add", &wide, &bent);
+        let rise = scalar_wide(builder, "gelu_rise", GELU_RISE);
+        let risen = binary(builder, "Mul", &inner, &rise);
+        let curved = unary(builder, "Tanh", &risen);
+        let one = scalar_wide(builder, "gelu_one", 1.0);
+        let plus = binary(builder, "Add", &one, &curved);
+        let half = scalar_wide(builder, "gelu_half", 0.5);
+        let halved = binary(builder, "Mul", &wide, &half);
+        binary(builder, "Mul", &halved, &plus)
+    })
 }
 
 pub(crate) fn silu(builder: &mut Builder, input: &str) -> String {

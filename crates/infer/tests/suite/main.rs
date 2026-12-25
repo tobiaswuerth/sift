@@ -7,6 +7,8 @@ mod engine;
 mod engine_kept;
 mod rungs;
 mod reading_decoder;
+mod reading_sight;
+mod reading_regions;
 mod fetch;
 mod golden;
 mod graph;

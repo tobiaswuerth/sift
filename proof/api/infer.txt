@@ -1,3 +1,9 @@
+crate::fitting mod
+crate::fitting::PixelBounds struct
+crate::fitting::PixelBounds.least field usize
+crate::fitting::PixelBounds.most field usize
+crate::fitting::fitted fn fitted (height : usize , width : usize , block : usize , bounds : PixelBounds) -> Option < [usize ; 2] >
+crate::fitting::resampled fn resampled (raster : & Raster < '_ > , height : usize , width : usize) -> Vec < u8 >
 crate::inbox::QUEUED const usize
 crate::journal mod
 crate::journal::Journal struct
@@ -86,6 +92,7 @@ crate::pack::reader_parts::ReaderGraphs struct
 crate::pack::reader_parts::ReaderGraphs.blank field PathBuf
 crate::pack::reader_parts::ReaderGraphs.decoder field PathBuf
 crate::pack::reader_parts::ReaderGraphs.join field PathBuf
+crate::pack::reader_parts::ReaderGraphs.sight field PathBuf
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
 crate::pages mod
 crate::pages::PageServing struct < 'a >
@@ -94,6 +101,64 @@ crate::pages::PageServing.decoder field & 'a mut dyn PagePlaces
 crate::pages::PageServing.described field & 'a Model
 crate::pages::PageServing.journal field Option < & 'a Journal >
 crate::pages::PageServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
+crate::patches mod
+crate::patches::PLACE_AXES const usize
+crate::patches::PatchBatch struct
+crate::patches::PatchBatch.blocks field Vec < usize >
+crate::patches::PatchBatch.patches field usize
+crate::patches::PatchBatch.places field Vec < i64 >
+crate::patches::PatchBatch.real field Vec < i64 >
+crate::patches::PatchBatch.shares field Vec < f32 >
+crate::patches::PatchBatch.taps field Vec < i64 >
+crate::patches::PatchBatch.values field Vec < f32 >
+crate::patches::PatchBatch::of fn of (pictures : & [Patched] , grid : PatchGrid) -> Self
+crate::patches::PatchGrid struct
+crate::patches::PatchGrid.merge field usize
+crate::patches::PatchGrid.patch field usize
+crate::patches::PatchGrid.side field usize
+crate::patches::Patched struct
+crate::patches::Patched.columns field usize
+crate::patches::Patched.places field Vec < i64 >
+crate::patches::Patched.rows field usize
+crate::patches::Patched.shares field Vec < f32 >
+crate::patches::Patched.taps field Vec < i64 >
+crate::patches::Patched.values field Vec < f32 >
+crate::patches::Patched::count const fn count (& self) -> usize
+crate::patches::Patched::cut fn cut (raster : & Raster < '_ > , grid : PatchGrid) -> Option < Self >
+crate::patches::RASTER_COLOURS const usize
+crate::patches::Raster struct < 'a >
+crate::patches::Raster.height field usize
+crate::patches::Raster.pixels field & 'a [u8]
+crate::patches::Raster.width field usize
+crate::patches::TAPS_EACH const usize
+crate::prompting mod
+crate::prompting::MOST_ROWS_WRITING const usize
+crate::prompting::MOST_WORDS_A_ROW const usize
+crate::prompting::PLACE_NUMBERS const usize
+crate::prompting::PromptBatch struct
+crate::prompting::PromptBatch.features field Vec < f32 >
+crate::prompting::PromptBatch.ids field Vec < i64 >
+crate::prompting::PromptBatch.pictured field Vec < i64 >
+crate::prompting::PromptBatch.positions field Vec < i64 >
+crate::prompting::PromptBatch.real field Vec < i64 >
+crate::prompting::PromptBatch.tokens field usize
+crate::prompting::PromptBatch::of fn of (rows : & [PromptRow] , seen : & [Vec < f32 >] , hidden : usize) -> Self
+crate::prompting::PromptRow struct
+crate::prompting::PromptRow.ids field Vec < i64 >
+crate::prompting::PromptRow.next field i64
+crate::prompting::PromptRow.pictured field Vec < i64 >
+crate::prompting::PromptRow.places field Vec < [i64 ; PLACE_NUMBERS] >
+crate::prompting::ReaderPrompt struct
+crate::prompting::ReaderPrompt::of fn of (tokens : & Tokens , ask : ReadingAsk) -> Result < Self , Unfit >
+crate::prompting::ReaderPrompt::row fn row (& self , blocks : [usize ; 2]) -> PromptRow
+crate::prompting::ReadingAsk enum {Text, Table, Formula, Chart}
+crate::prompting::RowsWriting struct
+crate::prompting::RowsWriting::begin fn begin (rows : & [PromptRow] , end : i64) -> Self
+crate::prompting::RowsWriting::done fn done (& self) -> bool
+crate::prompting::RowsWriting::note fn note (& mut self , chosen : & [i64])
+crate::prompting::RowsWriting::step fn step (& mut self , hidden : usize) -> PromptBatch
+crate::prompting::RowsWriting::words fn words (self) -> Vec < Vec < u32 > >
+crate::prompting::end_token fn end_token (tokens : & Tokens) -> Result < i64 , Unfit >
 crate::reading mod
 crate::reading::PageLoop struct
 crate::reading::PageLoop::at_work fn at_work (& self) -> Vec < PageAtWork >
@@ -111,6 +176,20 @@ crate::reading::PageStep enum {Piece (String), End}
 crate::reading::PagesUnread struct
 crate::reading::PagesUnread.error field Breakdown
 crate::reading::PagesUnread.ids field Vec < u64 >
+crate::regions mod
+crate::regions::ReaderSettings struct
+crate::regions::ReaderSettings.bounds field PixelBounds
+crate::regions::ReaderSettings.grid field PatchGrid
+crate::regions::ReaderSettings.hidden field usize
+crate::regions::ReaderSettings.layers field usize
+crate::regions::ReaderSettings.most_tokens field usize
+crate::regions::ReaderSettings.room field usize
+crate::regions::RegionAsked struct < 'a >
+crate::regions::RegionAsked.ask field ReadingAsk
+crate::regions::RegionAsked.raster field Raster < 'a >
+crate::regions::RegionReader struct
+crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
+crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
 crate::seats::MOST_UNGREETED const usize
@@ -124,7 +203,7 @@ crate::serve::ModelServing.journal field Option < & 'a Journal >
 crate::serve::ModelServing.model field & 'a Loaded
 crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
 crate::session::EngineRefusal struct
 crate::session::EngineRefusal.failure field Breakdown
@@ -158,6 +237,7 @@ crate::session::decoding::ReaderFiles struct < 'a >
 crate::session::decoding::ReaderFiles.blank field & 'a Path
 crate::session::decoding::ReaderFiles.decoder field & 'a Path
 crate::session::decoding::ReaderFiles.join field & 'a Path
+crate::session::decoding::ReaderFiles.sight field & 'a Path
 crate::session::decoding::TokensFed struct < 'a >
 crate::session::decoding::TokensFed.features field & 'a [f32]
 crate::session::decoding::TokensFed.ids field & 'a [i64]
@@ -165,6 +245,10 @@ crate::session::decoding::TokensFed.pictured field & 'a [i64]
 crate::session::decoding::TokensFed.positions field & 'a [i64]
 crate::session::decoding::TokensFed.real field & 'a [i64]
 crate::session::decoding::TokensFed.tokens field usize
+crate::session::decoding::TokensFed::of fn of (batch : & 'a PromptBatch) -> Self
+crate::session::decoding::Viewing struct
+crate::session::decoding::Viewing::look fn look (& mut self , batch : & PatchBatch) -> Result < Vec < Vec < f32 > > , Breakdown >
+crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : & Path) -> Result < Self , Breakdown >
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >

@@ -6,13 +6,11 @@ use crate::pack::ops::{
     SliceSpan, binary, chosen, concat_values, linear, precise, reshaped, rms_norm, scalar_f32, shared_out, silu,
     sliced_last, sliced_span, transposed, vector_i64,
 };
-use crate::pack::reading::seen::{ReaderLengths, ReaderSeen};
+use crate::pack::reading::seen::{ReaderLengths, ReaderSeen, shut};
 use crate::pack::reading::turns::{ReaderTurns, turned_by};
 use crate::pack::shapes::{grouped, headed, joined, ungrouped};
 use crate::session::decoding::cache_name;
 
-const SHUT_SINGLE: f32 = -1.0e30;
-const SHUT_IN_HALF: f32 = -60_000.0;
 const TO_THE_LAST: i64 = i64::MAX;
 
 pub(crate) struct ReaderLayer<'a> {
@@ -94,8 +92,7 @@ impl ReaderLayer<'_> {
         let last = vector_i64(builder, "the_rest", &[-1]);
         let by_token = concat_values(builder, &[front, self.lengths.tokens.clone(), last], 0);
         let spread = reshaped(builder, &scores, &by_token);
-        let floor = if builder.precision().is_half() { SHUT_IN_HALF } else { SHUT_SINGLE };
-        let shut = scalar_f32(builder, "shut_value", floor)?;
+        let shut = shut(builder)?;
         let masked = chosen(builder, &self.seen.seen, &spread, &shut);
         let weights = precise(builder, [&masked], |builder, [wide]| shared_out(builder, &wide));
         let flat = vector_i64(builder, "folded", &[0, shared_wide, -1]);
