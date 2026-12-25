@@ -5,7 +5,6 @@ use sift_model::package::Device;
 use sift_model::published_layout::BOX_NUMBERS;
 use sift_model::unfit::Unfit;
 
-use crate::hands::by_hands;
 use crate::page_regions::{PageAnswer, PageFrame, PageRegion, USUAL_LEAST_SURE, page_regions};
 use crate::patches::Raster;
 use crate::session::decoding::ReaderRoute;
@@ -15,7 +14,6 @@ use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 use crate::stretching::stretched;
 
-const PAGE_HANDS: &str = "sift-model-pages";
 const REFERENCE_FOUND: usize = 8;
 const CENTRE_NUMBERS: usize = 2;
 
@@ -91,10 +89,10 @@ impl PageOutliner {
 
     fn batch_regions(&mut self, pages: &[Raster<'_>]) -> Result<Vec<Vec<PageRegion>>, Breakdown> {
         let side = usize::try_from(self.side).unwrap_or(usize::MAX);
-        let all = |_: usize, group: &[Raster<'_>]| -> Vec<Vec<f32>> {
-            group.iter().map(|page| stretched(page, side).pixels).collect()
-        };
-        let pixels = by_hands(PAGE_HANDS, pages, self.hands, all)?.concat();
+        let mut pixels = Vec::new();
+        for page in pages {
+            pixels.extend(stretched(page, side, self.hands)?.pixels);
+        }
         let outlines = self.outline(&pixels)?;
         let (rows, square) = (self.queries.max(1), self.queries.saturating_mul(self.queries).max(1));
         let scored = outlines.logits.chunks(rows.saturating_mul(self.kinds.max(1)));

@@ -6,7 +6,7 @@ use sift_model::lines_package::{LinesPackage, LinesPieces, LinesReference};
 use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
 
-use crate::hands::by_hands;
+use crate::hands::{by_hands, hands_for};
 use crate::lines::detected::{DetectorMaps, TextLine, closer_plan, text_lines};
 use crate::lines::grey::GreyPage;
 use crate::lines::letters::{LineAlphabet, LineFrames, LineRead, surest};
@@ -60,17 +60,12 @@ fn batched(widths: &[usize]) -> Vec<Vec<usize>> {
     batches
 }
 
-#[must_use]
-pub fn line_hands(lines: usize, hands: usize) -> usize {
-    hands.min(lines.div_ceil(LEAST_LINES_A_HAND)).max(1)
-}
-
 fn cut_strips(page: &GreyPage, lines: &[TextLine], hands: usize) -> Result<Vec<LineStrip>, Breakdown> {
     let cut = |first: usize, group: &[TextLine]| -> Vec<LineStrip> {
         let placed = |strip: LineStrip| LineStrip { line: strip.line.saturating_add(first), ..strip };
         line_strips(page, group).into_iter().map(placed).collect()
     };
-    by_hands(LINE_HANDS, lines, line_hands(lines.len(), hands), cut)
+    by_hands(LINE_HANDS, lines, hands_for(lines.len(), LEAST_LINES_A_HAND, hands), cut)
 }
 
 fn reading_with(runtime: &Runtime, lining: Lining, package: &LinesPackage) -> LinesReader {
@@ -110,10 +105,10 @@ impl LinesReader {
     }
 
     fn found(&mut self, page: &GreyPage) -> Result<Vec<TextLine>, Breakdown> {
-        let mut sheet = DetectorSheet::laid(page, SheetPlan::usual(page));
+        let mut sheet = DetectorSheet::laid(page, SheetPlan::usual(page), self.hands)?;
         let mut spots = self.spots(&sheet)?;
         if let Some(plan) = closer_plan(page, &sheet, &DetectorMaps { seg: &spots.seg, dist: &spots.dist }) {
-            sheet = DetectorSheet::laid(page, plan);
+            sheet = DetectorSheet::laid(page, plan, self.hands)?;
             spots = self.spots(&sheet)?;
         }
         Ok(text_lines(page, &sheet, &DetectorMaps { seg: &spots.seg, dist: &spots.dist }))

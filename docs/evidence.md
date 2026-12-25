@@ -980,13 +980,14 @@ ten pages a second is measured apart (#221).
   no sign differs, the shares agree within 0.00002, and the answers take 7 MB instead of 6,166. How much faster a
   page is on a GPU is to be measured.
 - **Sift's own steps on a page** (2026-12-25), on the same 24 pictures, each step the best of five runs, with other
-  work on the machine; every value is the same to the bit before and after. Scaling a page for the layout network
-  takes 8 ms instead of 24: each row of the page is read once, and not once for every row that needs it. The strips
-  of a page are cut on several threads, one for every 16 lines and never more than `runtime.threads` allows: 8 ms
-  instead of 52 on the page of 230 lines with 32 threads allowed, 12 with eight. A path of its own for strips that
-  lie level brought no more than a shorter form of the usual one and was left out. What remains on that page besides
-  the strips is some 47 ms on one core: the two sheets for the detector 17, the numbers for the recogniser 13, the
-  scaling 9.
+  work on the machine and 32 threads allowed; every value is the same to the bit before and after. Scaling a page
+  for the layout network takes 4.5 ms instead of 24: each row of the page is read once by a thread, and not once for
+  every row that needs it. The strips of a page of 230 lines take 7 to 10 ms instead of 52, the two sheets for its
+  detector 5 instead of 13. A thread more is taken for every 16 lines, 128 rows of a sheet and 100 rows of the scaled
+  page, and never more than `runtime.threads` allows. A path of its own for strips that lie level brought no more than
+  a shorter form of the usual one and was left out. Of 109 ms on that page some 45 are left, the largest part the
+  numbers for the recogniser. The strips of several pages in one batch of the recogniser would save little: 322 runs
+  for the 24 pictures one by one, 300 with four together, since the batches are full already.
 - **The describer's package** (2026-12-25). `sift-model pack` makes a package of the kind `describing` from the
   published folder of LightOnOCR-3-1B, the model chosen for charts, figures and hard pages. Its decoder is written
   by the reader's own writer, which now also knows norms on queries and keys and a head that is the table of

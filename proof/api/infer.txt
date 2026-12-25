@@ -55,6 +55,7 @@ crate::fitting::fitted fn fitted (height : usize , width : usize , block : usize
 crate::fitting::resampled fn resampled (raster : & Raster < '_ > , height : usize , width : usize) -> Vec < u8 >
 crate::hands mod
 crate::hands::by_hands fn by_hands < T : Sync , R : Send > (name : & str , items : & [T] , hands : usize , work : impl Fn (usize , & [T]) -> Vec < R > + Sync ,) -> Result < Vec < R > , Breakdown >
+crate::hands::hands_for fn hands_for (count : usize , least_each : usize , hands : usize) -> usize
 crate::hands::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::inbox::QUEUED const usize
 crate::journal mod
@@ -70,7 +71,6 @@ crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & Lin
 crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime , package : & LinesPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
 crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
-crate::line_reader::line_hands fn line_hands (lines : usize , hands : usize) -> usize
 crate::lines mod
 crate::lines::described mod
 crate::lines::described::described fn described (written : & str) -> Option < String >
@@ -122,7 +122,7 @@ crate::lines::sheet::DetectorSheet struct
 crate::lines::sheet::DetectorSheet.ink field Vec < f32 >
 crate::lines::sheet::DetectorSheet.plan field SheetPlan
 crate::lines::sheet::DetectorSheet.scale field f64
-crate::lines::sheet::DetectorSheet::laid fn laid (page : & GreyPage , plan : SheetPlan) -> Self
+crate::lines::sheet::DetectorSheet::laid fn laid (page : & GreyPage , plan : SheetPlan , hands : usize) -> Result < Self , Breakdown >
 crate::lines::sheet::LONGEST_SHEET_SIDE const usize
 crate::lines::sheet::Print enum {Usual, Dense}
 crate::lines::sheet::SHEET_LONG const usize
@@ -628,7 +628,7 @@ crate::stretching mod
 crate::stretching::StretchedPage struct
 crate::stretching::StretchedPage.pixels field Vec < f32 >
 crate::stretching::StretchedPage.rows_crossed field usize
-crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> StretchedPage
+crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize , hands : usize) -> Result < StretchedPage , Breakdown >
 crate::tether mod
 crate::tether use sift_proto :: ending :: { LOADING , STUCK_EXIT , UNLOADED_EXIT }
 crate::tether::CutOff struct < 'a >
