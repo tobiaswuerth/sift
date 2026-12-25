@@ -319,6 +319,7 @@ crate::runtime::refuse_loud fn refuse_loud (telemetry : Option < & OsStr >) -> R
 crate::runtime::shared fn shared () -> Result < & 'static Runtime , Unopened >
 crate::scan mod
 crate::scan::copy_folder fn copy_folder (files : & dyn Files , folder : & Path) -> Result < () , Box < dyn Error > >
+crate::scan::half_black fn half_black () -> Result < Vec < u8 > , Box < dyn Error > >
 crate::scan::one_by_one fn one_by_one () -> ReaderFake
 crate::scan::scanned fn scanned (file : & str) -> Result < Vec < u8 > , Box < dyn Error > >
 crate::scan::started fn started (fake : Arc < ReaderFake > , count : Arc < AtomicUsize > ,) -> impl Fn (& Program , & ReadingFolder , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync
@@ -346,6 +347,7 @@ crate::stall::Stall::end fn end (& self)
 crate::stall::Stall::met fn met (& self) -> bool
 crate::stuck mod
 crate::stuck::stuck_on fn stuck_on (package : & Path , word : & str) -> Result < PathBuf , Box < dyn Error > >
+crate::stuck::stuck_on_black fn stuck_on_black (layout : & Path) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny mod
 crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Wide, ModernBert, Ranker}
 crate::tiny::WIDE const usize

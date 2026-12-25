@@ -76,13 +76,21 @@ pub(crate) const REFUSED: &str = "sift-model: it could not end itself and breaks
 
 pub(crate) const ENDING: WayOut = WayOut { leave: |_code| Err(io::Error::other("refused")), last: cut };
 
-fn cut() -> ! {
+pub(crate) fn cut() -> ! {
     std::panic::resume_unwind(Box::new(CUT))
 }
 
-struct Left<Outcome> {
-    outcome: Result<io::Result<Outcome>, String>,
-    log: String,
+pub(crate) struct Left<Outcome> {
+    pub(crate) outcome: Result<io::Result<Outcome>, String>,
+    pub(crate) log: String,
+}
+
+pub(crate) fn caught<Outcome>(ending: WayOut, run: impl FnOnce(CutOff<'_>) -> io::Result<Outcome>) -> Left<Outcome> {
+    let mut log = Vec::new();
+    let cutting = CutOff { log: &mut log, ending };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(cutting)))
+        .map_err(|how| how.downcast_ref::<&str>().copied().unwrap_or("another end").to_owned());
+    Left { outcome, log: String::from_utf8_lossy(&log).into_owned() }
 }
 
 fn left<Outcome: Send + 'static>(
@@ -90,14 +98,10 @@ fn left<Outcome: Send + 'static>(
     clock: &Arc<dyn Clock>,
     work: impl FnOnce(Tethered) -> Outcome + Send + 'static,
 ) -> Left<Outcome> {
-    let mut log = Vec::new();
-    let cutting = CutOff { log: &mut log, ending: ENDING };
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tethered(input, clock, cutting, work)))
-        .map_err(|how| how.downcast_ref::<&str>().copied().unwrap_or("another end").to_owned());
-    Left { outcome, log: String::from_utf8_lossy(&log).into_owned() }
+    caught(ENDING, |cutting| tethered(input, clock, cutting, work))
 }
 
-struct Open;
+pub(crate) struct Open;
 
 impl Read for Open {
     fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {

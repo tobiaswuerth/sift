@@ -17,6 +17,8 @@ const MOST_A_LOOK: Duration = Duration::from_mins(1);
 const UNLOADED: &str = "the model was not loaded";
 const PIECES_AHEAD: usize = 4;
 const PIECE_BYTES: usize = 64 << 10;
+const WHOLE_EXIT: u8 = 0;
+const FAULTY_EXIT: u8 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Attendance {
@@ -26,6 +28,7 @@ enum Attendance {
     Attended,
     Running,
     Parted,
+    Closing,
     Finished,
 }
 
@@ -36,7 +39,7 @@ impl Attendance {
             Self::Loading => Some(LOADING),
             Self::Forsaken => Some(FORSAKEN_LOAD),
             Self::Running => Some(RUNNING),
-            Self::Parted => Some(PARTING),
+            Self::Parted | Self::Closing => Some(PARTING),
             Self::Attended | Self::Finished => None,
         }
     }
@@ -66,17 +69,19 @@ impl Attending {
 
 struct Tether {
     reached: Mutex<Attending>,
+    fault: Mutex<Option<String>>,
     clock: Arc<dyn Clock>,
 }
 
 impl Tether {
     fn begin(clock: &Arc<dyn Clock>, attendance: Attendance) -> Arc<Self> {
         let reached = Mutex::new(Attending::begin(attendance, clock.now()));
-        Arc::new(Self { reached, clock: Arc::clone(clock) })
+        Arc::new(Self { reached, fault: Mutex::default(), clock: Arc::clone(clock) })
     }
 
     fn reach(&self, attendance: Attendance) {
-        self.pass(attendance, |now| now != Attendance::Finished);
+        let last = attendance == Attendance::Finished;
+        self.pass(attendance, |now| now != Attendance::Finished && (last || now != Attendance::Closing));
     }
 
     fn forsake(&self) {
@@ -88,6 +93,11 @@ impl Tether {
         if from(reached.attendance) {
             *reached = Attending::begin(next, self.clock.now());
         }
+    }
+
+    fn close(&self, served: &io::Result<()>) {
+        *locked(&self.fault) = served.as_ref().err().map(ToString::to_string);
+        self.reach(Attendance::Closing);
     }
 
     fn end(&self) -> Attendance {
@@ -182,6 +192,16 @@ impl CutOff<'_> {
 
     fn cut(mut self, code: u8, said: &str, most: Duration) -> ! {
         self.say(&format!("{said} within {}: the program ends without it", spanned(most)));
+        self.leave(code)
+    }
+
+    fn close(mut self, fault: Option<String>) -> ! {
+        let Some(said) = fault else { self.leave(WHOLE_EXIT) };
+        self.say(&said);
+        self.leave(FAULTY_EXIT)
+    }
+
+    fn leave(mut self, code: u8) -> ! {
         if let Err(error) = (self.ending.leave)(code) {
             self.say(&format!("it could not end itself and breaks off: {error}"));
         }
@@ -234,7 +254,11 @@ impl Watch {
             Attendance::Packing => cutting.cut(STUCK_EXIT, "the model was not packed", PACKING),
             Attendance::Loading => cutting.cut(UNLOADED_EXIT, UNLOADED, LOADING),
             Attendance::Running => cutting.cut(STUCK_EXIT, "a run of the model did not come to an end", RUNNING),
-            Attendance::Forsaken | Attendance::Attended | Attendance::Parted | Attendance::Finished => {}
+            Attendance::Forsaken
+            | Attendance::Attended
+            | Attendance::Parted
+            | Attendance::Closing
+            | Attendance::Finished => {}
         }
     }
 }
@@ -270,8 +294,29 @@ pub fn tethered<Outcome: Send + 'static>(
         Attendance::Parted => {
             cutting.cut(STUCK_EXIT, "the caller is gone and the model did not come to an end", PARTING)
         }
+        Attendance::Closing => {
+            let fault = locked(&tether.fault).take();
+            cutting.close(fault)
+        }
         Attendance::Packing | Attendance::Attended | Attendance::Running | Attendance::Finished => {
             told.try_recv().map_err(|error| io::Error::other(format!("the model's thread broke off: {error}")))
         }
     }
+}
+
+pub fn attended<Held, Fault: From<io::Error> + Send + 'static>(
+    input: impl Read + Send + 'static,
+    clock: &Arc<dyn Clock>,
+    cutting: CutOff<'_>,
+    load: impl FnOnce() -> Result<Held, Fault> + Send + 'static,
+    serve: impl FnOnce(&mut Held, Tethered) -> io::Result<()> + Send + 'static,
+) -> io::Result<Result<(), Fault>> {
+    tethered(input, clock, cutting, move |calls| {
+        let tether = Arc::clone(&calls.tether);
+        let mut held = load()?;
+        let served = serve(&mut held, calls);
+        tether.close(&served);
+        drop(held);
+        Ok(served?)
+    })
 }
