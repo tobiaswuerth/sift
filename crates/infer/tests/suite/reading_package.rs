@@ -109,3 +109,21 @@ fn the_pack_command_packs_a_reader_without_a_width_and_tells_an_embedding_model_
     assert_eq!(String::from_utf8_lossy(&refused.stderr), said);
     Ok(())
 }
+
+#[test]
+fn the_engine_route_without_its_libraries_says_that_the_runtime_lacks_it() -> Tested {
+    let bench = bench()?;
+    let graphs = &bench.half;
+    let files = sift_infer::session::decoding::ReaderFiles {
+        decoder: &graphs.decoder,
+        join: &graphs.join,
+        blank: &graphs.blank,
+        sight: &graphs.sight,
+        route: sift_infer::session::decoding::ReaderRoute::Engine,
+    };
+    let runtime = sift_testkit::runtime::shared()?;
+    let opened = sift_infer::session::decoding::Decoding::open(runtime, &files, READER_LAYERS, 8);
+    let said = opened.err().map(|fault| fault.to_string());
+    assert_eq!(said.as_deref(), Some("the runtime failed: TensorRT execution provider is not enabled in this build."));
+    Ok(())
+}

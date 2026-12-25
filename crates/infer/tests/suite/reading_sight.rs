@@ -1,5 +1,5 @@
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
-use sift_infer::session::decoding::Viewing;
+use sift_infer::session::decoding::{ReaderRoute, Viewing};
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::sighted::{PictureGiven, sighted};
 use sift_testkit::tiny_reader::{SIGHT_MERGE, SIGHT_PATCH, SIGHT_SIDE};
@@ -44,7 +44,7 @@ fn apart(left: &[f32], right: &[f32]) -> f32 {
 
 fn seen(graph: &std::path::Path, shots: &[Shot]) -> Result<Vec<Vec<f32>>, Box<dyn std::error::Error>> {
     let cut: Vec<Patched> = shots.iter().filter_map(Shot::cut).collect();
-    let mut viewing = Viewing::open(sift_testkit::runtime::shared()?, graph)?;
+    let mut viewing = Viewing::open(sift_testkit::runtime::shared()?, graph, ReaderRoute::Processor)?;
     Ok(viewing.look(&PatchBatch::of(&cut, GRID))?)
 }
 

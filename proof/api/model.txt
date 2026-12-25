@@ -5,7 +5,7 @@ crate::context::ContextModel.hardware field String
 crate::context::ContextModel.inputs field Vec < ValueInfo >
 crate::context::ContextModel.model field String
 crate::context::ContextModel.name field String
-crate::context::ContextModel.output field ValueInfo
+crate::context::ContextModel.outputs field Vec < ValueInfo >
 crate::context::ContextModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32

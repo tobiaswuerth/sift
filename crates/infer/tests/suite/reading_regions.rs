@@ -4,7 +4,7 @@ use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowsWriting, end_token,
 };
 use sift_infer::regions::{ReaderSettings, RegionAsked, RegionReader};
-use sift_infer::session::decoding::ReaderFiles;
+use sift_infer::session::decoding::{ReaderFiles, ReaderRoute};
 use sift_model::tokens::Tokens;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::sighted::{PictureGiven, sighted};
@@ -218,8 +218,13 @@ fn reference(bench: &Bench, tokens: &Tokens, region: &Region) -> Result<String, 
 fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() -> Tested {
     let bench = bench()?;
     let graphs = &bench.single;
-    let files =
-        ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank, sight: &graphs.sight };
+    let files = ReaderFiles {
+        decoder: &graphs.decoder,
+        join: &graphs.join,
+        blank: &graphs.blank,
+        sight: &graphs.sight,
+        route: ReaderRoute::Processor,
+    };
     let settings = ReaderSettings {
         grid: GRID,
         bounds: TINY,

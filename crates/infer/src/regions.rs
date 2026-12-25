@@ -5,7 +5,7 @@ use sift_model::tokens::Tokens;
 use crate::fitting::{PixelBounds, fitted, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowsWriting, end_token};
-use crate::session::decoding::{Decoding, ReaderFiles, TokensFed, Viewing};
+use crate::session::decoding::{Decoding, ReaderFiles, ReaderRoute, TokensFed, Viewing};
 use crate::session::{Breakdown, Runtime};
 
 pub const REFERENCE_WORDS: usize = 16;
@@ -40,7 +40,7 @@ impl RegionReader {
         tokens: Tokens,
         settings: ReaderSettings,
     ) -> Result<Self, Breakdown> {
-        let viewing = Viewing::open(runtime, files.sight)?;
+        let viewing = Viewing::open(runtime, files.sight, files.route)?;
         let decoding = Decoding::open(runtime, files, settings.layers, settings.room)?;
         Ok(Self { viewing, decoding, tokens, settings })
     }
@@ -58,8 +58,13 @@ impl RegionReader {
         };
         let tokens = Tokens::load(package.tokenizer(), recipe.most_words).map_err(Breakdown::Unrecorded)?;
         let pieces = package.files(device);
-        let files =
-            ReaderFiles { decoder: &pieces.decoder, join: &pieces.join, blank: &pieces.blank, sight: &pieces.sight };
+        let files = ReaderFiles {
+            decoder: &pieces.decoder,
+            join: &pieces.join,
+            blank: &pieces.blank,
+            sight: &pieces.sight,
+            route: ReaderRoute::Processor,
+        };
         Self::open(runtime, &files, tokens, settings)
     }
 
