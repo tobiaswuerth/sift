@@ -67,8 +67,11 @@ fn a_stored_body_and_a_body_of_literals_give_their_text() -> Tested<()> {
 }
 
 #[test]
-fn a_stored_body_shorter_than_its_stated_size_is_refused() -> Tested<()> {
+fn a_stored_body_shorter_than_its_stated_size_or_with_a_sum_is_refused() -> Tested<()> {
     assert_eq!(refusal(rich(&framed(STORED, ROOMY, b"{\\rtf1 Tide}")?))?, UNPACKABLE);
+    let mut summed = stored(b"{\\rtf1 Tide}")?;
+    summed.splice(12..13, [1]);
+    assert_eq!(refusal(rich(&summed))?, UNPACKABLE);
     Ok(())
 }
 

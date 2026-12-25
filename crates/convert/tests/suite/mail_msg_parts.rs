@@ -57,19 +57,23 @@ fn attachments_are_named_by_the_long_name_then_the_short_name_then_the_shown_nam
         Attachment { short: Some("NOTES~1.TXT"), shown: Some("notes"), data: Some(b"Two\n"), ..Attachment::default() };
     let shown = Attachment { shown: Some("plain.txt"), data: Some(b"Three\n"), ..Attachment::default() };
     let empty = Attachment { long: Some(""), short: Some("tail.txt"), data: Some(b"Four\n"), ..Attachment::default() };
+    let folder =
+        Attachment { long: Some("reports/"), short: Some("last.txt"), data: Some(b"Five\n"), ..Attachment::default() };
     let bytes = standard_msg("", TOP_HEADER)
         .attachment("", 0, &full)
         .attachment("", 1, &short)
         .attachment("", 2, &shown)
         .attachment("", 3, &empty)
+        .attachment("", 4, &folder)
         .build()?;
-    let listed = ["Quarterly report.txt", "NOTES~1.TXT", "plain.txt", "tail.txt"];
+    let listed = ["Quarterly report.txt", "NOTES~1.TXT", "plain.txt", "tail.txt", "last.txt"];
     let expected = vec![
         outer_msg(&listed),
         raw("Quarterly report.txt", b"One\n"),
         raw("NOTES~1.TXT", b"Two\n"),
         raw("plain.txt", b"Three\n"),
         raw("tail.txt", b"Four\n"),
+        raw("last.txt", b"Five\n"),
     ];
     assert_eq!(read_outlook(bytes)?, expected);
     Ok(())

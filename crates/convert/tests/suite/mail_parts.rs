@@ -244,3 +244,10 @@ fn the_same_message_by_path_gives_the_readouts_it_gives_as_bytes() -> Tested<()>
     assert_eq!(by_path.len(), 3);
     Ok(())
 }
+
+#[test]
+fn names_that_begin_with_a_point_are_told_apart_behind_it() -> Tested<()> {
+    let bytes = with(&[".profile", ".profile"].map(|name| attached(name, "application/x", b"One\n")));
+    assert_eq!(read_mail(bytes)?, [outer(&[".profile", ".profile (2)"])]);
+    Ok(())
+}

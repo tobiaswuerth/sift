@@ -200,6 +200,7 @@ fn an_outlook_message_tells_by_its_page_or_by_a_mark_which_pictures_it_shows() -
     assert_eq!(of("", &[hidden(1)], &small)?, listed);
     assert_eq!(of(other, &[number(FLAGS, 3), hidden(0)], &small)?, read(&small));
     assert_eq!(of("", &[], &small)?, read(&small));
+    assert_eq!(of("", &[number(FLAGS, 3)], &small)?, read(&small));
     assert_eq!(of(LOGO, &[hidden(0)], &small)?, read(&small));
     assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(0)], &small)?, read(&small));
     assert_eq!(of("logo@HARBOR.example", &[], &small)?, listed);
@@ -221,6 +222,7 @@ fn the_page_of_an_outlook_message_names_its_pictures_however_it_is_stored() -> T
     assert_eq!(with(|message, held| message.binary("", BODY_HTML, held), &paired)?, listed);
     let as_text = |message: Msg, held: &[u8]| message.put("", "__substg1.0_1013001F", held.to_vec());
     assert_eq!(with(as_text, &paired)?, listed);
+    assert_eq!(with(as_text, &[paired.as_slice(), b"\0"].concat())?, listed);
     assert_eq!(with(|message, _| message, &[])?, told(&["logo.png"], &[inner_picture("logo.png", &small)]));
     Ok(())
 }

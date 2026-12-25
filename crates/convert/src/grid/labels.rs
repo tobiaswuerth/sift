@@ -33,15 +33,16 @@ impl Labels {
 
     pub(super) fn go_on(&mut self, rows: &[Shown], merges: &Merges) {
         let Some(last) = rows.last().map(|shown| shown.row) else { return };
+        let goes_on = |area: &Area| area.last.row > last;
         for shown in rows {
-            let below = merges.anchored(shown.row).iter().filter(|area| area.last.row > last);
+            let below = merges.anchored(shown.row).iter().filter(|area| goes_on(area));
             let labels = below.filter_map(|area| {
                 let datum = shown.values.iter().find(|datum| datum.column == area.first.column)?;
                 Some(MergedLabel { area: *area, text: shortened(&datum.text) })
             });
             self.held.extend(labels);
         }
-        self.held.retain(|label| label.area.last.row > last && !label.text.is_empty());
+        self.held.retain(|label| goes_on(&label.area) && !label.text.is_empty());
         self.held.sort_by_key(|label| label.area.first.column);
         self.held.truncate(MOST_LABELS);
     }

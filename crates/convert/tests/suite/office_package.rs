@@ -192,6 +192,11 @@ fn relationships_with_too_many_entries_are_refused() -> Tested<()> {
         write!(&mut body, "<Relationship Id=\"r{index}\" Type=\"{SLIDE_RELATION}\" Target=\"s/{index}.xml\"/>")?;
     }
     assert_eq!(refusal(deck_with_rels(&body)?)?, "the file names more references than the converter reads");
+    let mut most = slide_relation("slides/slide1.xml");
+    for index in 2..=65_536 {
+        write!(&mut most, "<Relationship Id=\"r{index}\" Target=\"s.xml\"/>")?;
+    }
+    assert_eq!(convert("talk.pptx", deck_with_rels(&most)?)?, seen());
     Ok(())
 }
 

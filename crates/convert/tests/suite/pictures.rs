@@ -78,7 +78,8 @@ fn a_picture_without_colour_and_one_for_print_are_drawn_in_their_shades() -> Tes
 fn what_a_picture_holds_decides_its_format_and_not_its_name() -> Tested<()> {
     let page = picture("a.jpg", unhexed(PNG)?, 100)?;
     assert_eq!(corners(&page)?, vec![RED, GREEN, BLUE, BLACK]);
-    for bytes in [Vec::new(), b"Harbor lights".to_vec(), vec![0; 64]] {
+    let sound = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0".to_vec();
+    for bytes in [Vec::new(), b"Harbor lights".to_vec(), vec![0; 64], sound] {
         let told = seen("a.png", bytes.clone()).err().map(|fault| fault.to_string());
         assert_eq!(told.as_deref(), Some(UNKNOWN));
         assert_eq!(answers("a.png", bytes, &[1], 100)?, unanswered(UNKNOWN));

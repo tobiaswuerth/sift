@@ -54,6 +54,7 @@ fn a_paragraph_ends_at_par_at_sect_at_an_escaped_line_end_and_at_the_end() -> Te
 #[test]
 fn line_ends_and_null_bytes_in_the_source_are_ignored() -> Tested<()> {
     assert_eq!(rich(" Har\r\nbour\n lan\0terns\\par")?, vec![prose("Harbour lanterns")]);
+    assert_eq!(rich(" One\\par-x\\par")?, ["One", "-x"].map(prose));
     Ok(())
 }
 

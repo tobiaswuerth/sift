@@ -62,6 +62,10 @@ fn of_many_pages_that_cannot_be_loaded_the_first_are_named_and_all_are_counted()
          whole"
     );
     assert_eq!(texts(&read).first().copied(), Some(note.as_str()));
+    let ten: Vec<usize> = (2..2_usize.saturating_add(NAMED_PAGES)).collect();
+    let all = one(holed(&ten, 12))?;
+    let told = texts(&all).first().map(|said| said.contains("(page 2, 3, 4, 5, 6, 7, 8, 9, 10, 11: the PDF library"));
+    assert_eq!(told, Some(true));
     Ok(())
 }
 

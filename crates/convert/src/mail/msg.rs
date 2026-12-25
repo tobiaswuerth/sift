@@ -269,7 +269,7 @@ impl Outlook<'_> {
             match self.text(storage, *id)? {
                 Ok(text) if fits(&text) => return Ok(Ok(text)),
                 Ok(_) => {}
-                Err(set) => unread = unread.or(Some(set)),
+                Err(set) => unread = Some(set),
             }
         }
         Ok(unread.map_or_else(|| Ok(String::new()), Err))

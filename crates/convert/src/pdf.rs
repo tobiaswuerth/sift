@@ -31,7 +31,7 @@ use crate::captions::{lines_above, tracts_above};
 use crate::drawing::{GivePage, give_each};
 use crate::fault::ConvertFault;
 use crate::fields::{field, legible};
-use crate::legibility::{Doubt, LINE_END_HYPHEN, LetterCount, PageLetter, no_writing, sampled, shown};
+use crate::legibility::{LINE_END_HYPHEN, LetterCount, PageLetter, no_writing, sampled, shown};
 use crate::outline::{Titled, Tract, sectioned};
 use crate::pages::{LostPage, TOO_MANY_PAGES, counted, gap};
 use crate::paragraphs::{LinePlace, PrintedLetter, parted, printed_lines};
@@ -219,9 +219,9 @@ fn read_page(page: &PdfPage<'_>, known: &mut KnownPictures) -> Result<ReadPage, 
     let letters: Vec<PdfPageTextChar<'_>> = chars.iter().collect();
     let doubt = doubted(&letters, &seen);
     let mut count = LetterCount::among(letters.len());
-    let set = doubt.any() || seen.len() <= MOST_SET_TEXT;
-    let printed = if set { printed(&letters, &bounds, &doubt, &mut count) } else { Vec::new() };
-    let cause = cause(page, &if doubt.any() { count } else { LetterCount::of(&seen) })?;
+    let set = doubt || seen.len() <= MOST_SET_TEXT;
+    let printed = if set { printed(&letters, &bounds, doubt.then_some(&mut count)) } else { Vec::new() };
+    let cause = cause(page, &if doubt { count } else { LetterCount::of(&seen) })?;
     let boxes = if seen.len() > MOST_SET_TEXT { Vec::new() } else { boxes(page, &whole) };
     let lines = printed_lines(&seen, &printed);
     let seen = ticked(seen, &printed, &boxes);
@@ -246,12 +246,10 @@ fn cause(page: &PdfPage<'_>, letters: &LetterCount) -> Result<Option<ReadingCaus
     }
 }
 
-fn doubted(letters: &[PdfPageTextChar<'_>], seen: &str) -> Doubt {
-    let cropped = letters.len() > seen.chars().count().saturating_mul(2);
-    Doubt {
-        garbled: cropped || sampled(letters).flatten().any(garbled),
-        unseen: cropped || sampled(letters).filter_map(<[_]>::first).any(unseen),
-    }
+fn doubted(letters: &[PdfPageTextChar<'_>], seen: &str) -> bool {
+    letters.len() > seen.chars().count().saturating_mul(2)
+        || sampled(letters).flatten().any(garbled)
+        || sampled(letters).filter_map(<[_]>::first).any(unseen)
 }
 
 fn garbled(letter: &PdfPageTextChar<'_>) -> bool {
@@ -274,8 +272,7 @@ fn draws(page: &PdfPage<'_>) -> bool {
 fn printed(
     letters: &[PdfPageTextChar<'_>],
     bounds: &PdfRect,
-    doubt: &Doubt,
-    count: &mut LetterCount,
+    mut doubted: Option<&mut LetterCount>,
 ) -> Vec<PrintedLetter> {
     let mut printed = |letter: &PdfPageTextChar<'_>| {
         let sign = sign(letter);
@@ -286,9 +283,9 @@ fn printed(
             if !bounds.contains(left, baseline) {
                 return None;
             }
-            if doubt.any() {
-                let unseen = doubt.unseen && !count.surely_unseen() && unseen(letter);
-                count.add(&PageLetter { garbled: doubt.garbled && garbled(letter), unseen });
+            if let Some(count) = doubted.as_deref_mut() {
+                let unseen = !count.surely_unseen() && unseen(letter);
+                count.add(&PageLetter { garbled: garbled(letter), unseen });
             }
             sign.map(|sign| PrintedLetter { sign, place: LinePlace { left: left.value, baseline: baseline.value } })
         })

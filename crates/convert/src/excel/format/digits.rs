@@ -96,7 +96,7 @@ impl Digits {
         let length = i32::try_from(self.figures.len()).unwrap_or(i32::MAX);
         let places = self.point.saturating_sub(length);
         let product = whole.checked_mul(factor)?;
-        if places >= 0 {
+        if places.is_positive() {
             return product.checked_mul(u128::from(RADIX).checked_pow(places.unsigned_abs())?);
         }
         let down = u128::from(RADIX).checked_pow(places.unsigned_abs());

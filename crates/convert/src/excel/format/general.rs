@@ -28,11 +28,8 @@ fn fixed(magnitude: &Digits) -> Option<Digits> {
     if exponent > LARGEST_FIXED {
         return None;
     }
-    if exponent >= 0 {
-        return Some(magnitude.rounded(WIDEST_PLACES.saturating_sub(exponent).max(0)));
-    }
     if exponent >= SMALLEST_ROUNDED {
-        return Some(magnitude.rounded(WIDEST_PLACES));
+        return Some(magnitude.rounded(WIDEST_PLACES.saturating_sub(exponent.max(0)).max(0)));
     }
     let near = magnitude.rounded(CHECKED_PLACES);
     (exponent >= SMALLEST_FIXED && near.rounded(WIDEST_PLACES) == near).then_some(near)

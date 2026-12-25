@@ -172,3 +172,14 @@ fn word_note_collections_beyond_the_limit_are_refused() -> Tested<()> {
     assert_eq!(refusal.to_string(), "the file holds more notes than the converter reads");
     Ok(())
 }
+
+#[test]
+fn a_mark_of_a_new_page_inside_a_note_turns_no_page() -> Tested<()> {
+    let mark = "<w:lastRenderedPageBreak/>";
+    let next = format!("<w:p><w:r>{mark}<w:t>Next</w:t></w:r></w:p>");
+    let small = format!("<w:footnote w:id=\"1\"><w:p><w:r>{mark}<w:t>Small print</w:t></w:r></w:p></w:footnote>");
+    let body = format!("{}{next}", noted("Opening day.", &reference("footnote", "1")));
+    let expected = [(1, "Opening day."), (1, "Small print"), (2, "Next")];
+    assert_eq!(with_notes(&body, &small, "")?, expected.map(|(page, text)| placed(page, Kind::Paragraph, text)));
+    Ok(())
+}

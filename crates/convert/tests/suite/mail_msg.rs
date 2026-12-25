@@ -137,6 +137,8 @@ fn a_recipient_without_an_address_gives_its_name() -> Tested<()> {
 
 #[test]
 fn the_date_is_the_submit_time_and_without_it_the_delivery_time() -> Tested<()> {
+    let first = only(read_outlook(bare(&[time(SUBMITTED, 0)]).build()?)?)?;
+    assert_eq!(values(&first.fields, "date"), ["1970-01-01T00:00:00"]);
     let both = bare(&[time(DELIVERED, DELIVERED_AT), time(SUBMITTED, SENT)]).build()?;
     let delivery = bare(&[time(DELIVERED, DELIVERED_AT)]).build()?;
     let submit = only(read_outlook(both)?)?;
