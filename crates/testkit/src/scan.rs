@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sift_encode::worker::Program;
 use sift_encode::{PageReader, WorkerFault, WorkerPatience};
 use sift_model::reading_folder::ReadingFolder;
-use sift_proto::reading::ReadingPlaces;
+use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
 use sift_store::files::Files;
 
 use crate::reader::{ReaderFake, pictured};
@@ -18,7 +18,7 @@ const HEAD_BYTES: u32 = 54;
 const DESCRIBED_BYTES: u32 = 40;
 const ROW_PADDING: [u8; 3] = [0; 3];
 const PIXEL_BITS: u16 = 24;
-const ONE_PLACE: ReadingPlaces = ReadingPlaces { count: 1, longest: 1_540 };
+const ONE_PLACE: ReadingPlaces = ReadingPlaces { count: 1, longest: SCAN_LONGEST };
 
 #[must_use]
 pub fn one_by_one() -> ReaderFake {

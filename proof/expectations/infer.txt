@@ -283,7 +283,7 @@ fc0f915c9c8e5756b657bafdb928e153 tests/suite/page_scans.rs::ask_of
 949663ebd929ef2fd0564ecd8c01979e tests/suite/page_scans.rs::page
 edafa33ea64a7cc8f34d22bda7ecedcb tests/suite/page_scans.rs::span
 6eb9eb699f10c42314a9859a790f493d tests/suite/page_scans.rs::text_of
-e41a450dd6a17dcef86dee68eac9a812 tests/suite/page_scans.rs::the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_small_to_hold_a_region
+2cb5bc32d04fa19357f5c30c88824346 tests/suite/page_scans.rs::the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_small_to_hold_a_region
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/page_serving.rs::Closing::flush
 319428867d11025ed6d26811d7e4dfd3 tests/suite/page_serving.rs::Closing::write
 c1aa7e03ee8d0c2fefd38dab2ad2453e tests/suite/page_serving.rs::Reading::ended

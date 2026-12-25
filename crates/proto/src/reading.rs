@@ -7,6 +7,7 @@ use crate::page::{Picture, read_picture, write_picture};
 
 pub const MOST_PAGE_TEXT: u64 = 256 << 10;
 pub const MOST_PLACES: u32 = 64;
+pub const SCAN_LONGEST: u16 = 16_384;
 
 const KIND_LOOK: u8 = 0;
 const KIND_SEEN: u8 = 1;
@@ -17,6 +18,13 @@ const KIND_TAKE_BACK: u8 = 3;
 pub struct PageText {
     pub text: String,
     pub end: PageEnd,
+}
+
+impl PageText {
+    #[must_use]
+    pub fn lettered(&self) -> bool {
+        self.text.contains(char::is_alphanumeric)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

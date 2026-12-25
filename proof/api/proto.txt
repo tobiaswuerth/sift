@@ -83,9 +83,11 @@ crate::reading::PageMessage enum {Look { id : u64 , task : PageTask , picture : 
 crate::reading::PageText struct
 crate::reading::PageText.end field PageEnd
 crate::reading::PageText.text field String
+crate::reading::PageText::lettered fn lettered (& self) -> bool
 crate::reading::ReadingPlaces struct
 crate::reading::ReadingPlaces.count field u32
 crate::reading::ReadingPlaces.longest field u16
+crate::reading::SCAN_LONGEST const u16
 crate::readout mod
 crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String), Unread (String)}
 crate::readout::MOST_RAW const u64

@@ -3,6 +3,7 @@ use std::iter::repeat_n;
 use sift_convert::kind;
 use sift_core::num::{at, far, wide};
 use sift_proto::message::{Message, Sent};
+use sift_proto::reading::SCAN_LONGEST;
 use sift_testkit::seeded::Seeded;
 
 use crate::mail_build::{attached, headed, mixed};
@@ -34,7 +35,7 @@ pub(crate) fn four_corners() -> Bitmap {
 fn each_ending_of_a_picture_is_one_kind() {
     for name in ["a.png", "a.jpg", "a.jpeg", "a.gif", "a.webp", "a.tif", "a.tiff", "a.bmp", "A.PNG"] {
         let found = kind(name).map(|kind| (kind.name, kind.version, kind.nests));
-        assert_eq!(found, Some(("picture".to_owned(), 6, false)), "{name}");
+        assert_eq!(found, Some(("picture".to_owned(), 7, false)), "{name}");
     }
     assert_eq!(kind("a.heic"), None);
 }
@@ -156,17 +157,16 @@ fn a_picture_is_made_smaller_to_the_longest_side_asked_for_and_never_larger() ->
 }
 
 #[test]
-fn a_picture_too_narrow_or_too_large_at_the_size_asked_for_is_not_drawn() -> Tested<()> {
+fn a_picture_too_narrow_at_the_size_asked_for_is_not_drawn_and_a_larger_one_shrinks_to_4194304_pixels() -> Tested<()> {
     let line = Bitmap::plain(200, 1, 24, vec![0; 600]).bytes()?;
     let narrow = "is less than one pixel wide at the size asked for";
     assert_eq!(answers("a.bmp", line.clone(), &[1], 99)?, vec![undrawn(1, narrow)]);
     assert_eq!(answers("a.bmp", line.clone(), &[1], 0)?, vec![undrawn(1, narrow)]);
     assert_eq!(picture("a.bmp", line.clone(), 100)?.pixels.len(), 300);
     assert_eq!(picture("a.bmp", line, 200)?.pixels.len(), 600);
-    let beyond = "holds more than 4,194,304 pixels at the size asked for: ask for a shorter longest side";
-    let square = Bitmap::plain(2049, 2049, 1, vec![0; 260 * 2049]).bytes()?;
-    assert_eq!(answers("a.bmp", square.clone(), &[1], 2049)?, vec![undrawn(1, beyond)]);
-    assert_eq!(picture("a.bmp", square, 2048)?.pixels.len(), 12_582_912);
+    let scan = Bitmap::plain(1760, 2432, 1, vec![0; 220 * 2432]).bytes()?;
+    let page = picture("a.bmp", scan, SCAN_LONGEST)?;
+    assert_eq!((page.width, page.height), (1742, 2407));
     Ok(())
 }
 

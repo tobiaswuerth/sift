@@ -3,7 +3,7 @@ use std::sync::Arc;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::page::PageEnd;
-use sift_proto::reading::PageText;
+use sift_proto::reading::{PageText, SCAN_LONGEST};
 use sift_store::totals::{PageSum, PageTotals};
 use sift_sync::PagesReport;
 use sift_testkit::converter::nest;
@@ -13,7 +13,7 @@ use sift_testkit::reader::PageLot;
 
 use crate::nested::{Tested, inner, outer};
 use crate::paged::{assert_pages_add_up, scan};
-use crate::reading_rig::{LONGEST, pages_of, reading_rig, texts_of};
+use crate::reading_rig::{pages_of, reading_rig, texts_of};
 
 fn read(pages: u64) -> PagesReport {
     PagesReport { read: pages, ..PagesReport::default() }
@@ -80,7 +80,7 @@ fn the_shortest_documents_are_read_first_in_windows_of_eight_pages_at_the_side_t
     let calls = rig.drawer.calls();
     let asked: Vec<(&str, usize)> = calls.iter().map(|call| (call.name.as_str(), call.pages.len())).collect();
     assert_eq!(asked, [("short.aa", 2), ("middle.aa", 8), ("long.aa", 8), ("long.aa", 8), ("long.aa", 3)]);
-    assert_eq!(calls.iter().map(|call| call.longest).collect::<Vec<u16>>(), [LONGEST; 5]);
+    assert_eq!(calls.iter().map(|call| call.longest).collect::<Vec<u16>>(), [SCAN_LONGEST; 5]);
     assert_eq!((rig.drawer.opened(), rig.line.started()), (1, 1));
     Ok(())
 }

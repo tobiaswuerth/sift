@@ -1,7 +1,7 @@
 use sift_core::num::at;
 use sift_proto::page::MOST_PIXELS;
 
-use crate::drawing::{TOO_MANY_PIXELS, TOO_NARROW};
+use crate::drawing::{TOO_NARROW, largest};
 use crate::fault::ConvertFault;
 
 const MOST_SIDE: u32 = 1 << 20;
@@ -43,19 +43,20 @@ impl PictureSize {
     }
 
     pub(crate) fn fitted(self, longest: u16) -> Result<Self, ConvertFault> {
-        let (longer, longest) = (u64::from(self.width.max(self.height)), u64::from(longest));
+        let longer = self.width.max(self.height);
+        let most = u16::try_from(longer).map_or(longest, |longer| longer.min(longest));
+        let side = largest(most, |side| self.shrunk(side).pixels() <= u64::from(MOST_PIXELS));
+        let fitted = self.shrunk(side);
+        if fitted.pixels() == 0 { Err(ConvertFault::Refused(TOO_NARROW.to_owned())) } else { Ok(fitted) }
+    }
+
+    fn shrunk(self, longest: u16) -> Self {
+        let longer = u64::from(self.width.max(self.height));
         let shown = |side: u32| {
-            let twice = u64::from(side).saturating_mul(longest.min(longer)).saturating_mul(2).saturating_add(longer);
+            let twice = u64::from(side).saturating_mul(u64::from(longest)).saturating_mul(2).saturating_add(longer);
             u32::try_from(twice.checked_div(longer.saturating_mul(2)).unwrap_or(0)).unwrap_or(side)
         };
-        let fitted = Self { width: shown(self.width), height: shown(self.height) };
-        if fitted.pixels() == 0 {
-            return Err(ConvertFault::Refused(TOO_NARROW.to_owned()));
-        }
-        if fitted.pixels() > u64::from(MOST_PIXELS) {
-            return Err(ConvertFault::Refused(TOO_MANY_PIXELS.to_owned()));
-        }
-        Ok(fitted)
+        Self { width: shown(self.width), height: shown(self.height) }
     }
 }
 

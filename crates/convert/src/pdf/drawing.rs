@@ -7,7 +7,7 @@ use sift_proto::page::DrawnPage;
 
 use super::objects::{Sight, dot, place, visit_page, whole};
 use super::reasons::reason;
-use crate::drawing::{fitting, packed};
+use crate::drawing::{fitting, largest, packed};
 use crate::fault::ConvertFault;
 use crate::painting::{Contour, Patch};
 
@@ -36,7 +36,7 @@ fn undrawn(error: &PdfiumError) -> ConvertFault {
 }
 
 fn shown(page: &PdfPage<'_>, view: &PageView, longest: u16) -> Result<DrawnPage, ConvertFault> {
-    fitting(page.width().value, page.height().value, longest)?;
+    let longest = fitting(page.width().value, page.height().value, longest)?;
     if times_painted(page).map_err(|error| undrawn(&error))? > MOST_TIMES_PAINTED {
         return Err(ConvertFault::Refused(OVERPAINTED.to_owned()));
     }
@@ -52,7 +52,7 @@ fn cut(area: &Patch) -> PdfRect {
 
 fn sharp(page: &PdfPage<'_>, longest: u16) -> u16 {
     let wanted = page.width().value.max(page.height().value) * FIGURE_DOTS / POINTS_AN_INCH;
-    (1..=longest).rev().find(|side| f32::from(*side) <= wanted).unwrap_or(1)
+    largest(longest, |side| f32::from(side) <= wanted).max(1)
 }
 
 fn setting(page: &PdfPage<'_>, longest: u16) -> PdfRenderConfig {

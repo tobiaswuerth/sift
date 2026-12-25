@@ -11,7 +11,7 @@ use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_model::package::Device;
 use sift_proto::message::{Message, ModelWork};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageMessage, ReadingPlaces};
+use sift_proto::reading::{PageMessage, ReadingPlaces, SCAN_LONGEST};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
@@ -224,7 +224,7 @@ fn the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_sma
     let (mut to, mut from) = (child.stdin.take().ok_or("stdin")?, child.stdout.take().ok_or("stdout")?);
     send(&mut to, &hello(""))?;
     let Some(Message::Ready(described)) = receive(&mut from)? else { return Err("the worker was not ready".into()) };
-    assert_eq!(described.work, ModelWork::Reads(ReadingPlaces { count: 8, longest: 16_384 }));
+    assert_eq!(described.work, ModelWork::Reads(ReadingPlaces { count: 8, longest: SCAN_LONGEST }));
     assert_eq!(described.front, models.reading.package.name());
     send(&mut to, &look)?;
     let mut answered = Vec::new();
