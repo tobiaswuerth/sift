@@ -10,7 +10,7 @@ use crate::tree::Tree;
 const LONGEST_HOLD: Duration = Duration::from_secs(20);
 
 pub struct Gated {
-    tree: Arc<Tree>,
+    source: Arc<dyn Source>,
     held: String,
     opened: Latch,
 }
@@ -18,7 +18,12 @@ pub struct Gated {
 impl Gated {
     #[must_use]
     pub fn holding(tree: Arc<Tree>, held: &str) -> Self {
-        Self { tree, held: held.to_owned(), opened: Latch::default() }
+        Self::over(tree, held)
+    }
+
+    #[must_use]
+    pub fn over(source: Arc<dyn Source>, held: &str) -> Self {
+        Self { source, held: held.to_owned(), opened: Latch::default() }
     }
 
     pub fn open(&self) {
@@ -28,13 +33,13 @@ impl Gated {
 
 impl Source for Gated {
     fn list(&self, folder: &str) -> Result<Listing, Failure> {
-        self.tree.list(folder)
+        self.source.list(folder)
     }
 
     fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
         if path == self.held {
             self.opened.closed_after(LONGEST_HOLD);
         }
-        self.tree.read(path, from, most)
+        self.source.read(path, from, most)
     }
 }

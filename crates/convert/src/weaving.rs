@@ -70,7 +70,8 @@ fn beside(held: Vec<Piece>, figures: &[FigureRead], number: u32) -> Vec<Piece> {
 
 fn described(figure: &FigureRead, number: u32) -> Vec<Piece> {
     let PageParts { header, body, footer } = parts(&figure.text, figure.end);
-    [header, body, footer].iter().flat_map(|part| blocks(part, number)).map(unheaded).collect()
+    let read: Vec<Piece> = [header, body, footer].iter().flat_map(|part| blocks(part, number)).map(unheaded).collect();
+    if read.iter().any(lettered) { read } else { Vec::new() }
 }
 
 fn unheaded(piece: Piece) -> Piece {
@@ -97,7 +98,7 @@ fn together(held: Vec<Piece>, read: &PageRead, before: Option<&PageRead>, number
     let mut seen = seen(&parts(&read.text, read.end), &earlier, number);
     let replaced = matches!(read.cause, ReadingCause::Unseen | ReadingCause::Garbled)
         && read.end == PageEnd::Whole
-        && seen.iter().any(lettered);
+        && !seen.is_empty();
     let stays = |piece: &Piece| !piece.marked && (!replaced || matches!(piece.kind, Kind::Heading(_)));
     let mut page = Vec::new();
     for piece in held.into_iter().filter(stays) {
@@ -110,8 +111,8 @@ fn together(held: Vec<Piece>, read: &PageRead, before: Option<&PageRead>, number
     page
 }
 
-fn lettered(block: &SeenBlock) -> bool {
-    block.piece.text.contains(char::is_alphanumeric)
+fn lettered(piece: &Piece) -> bool {
+    piece.text.contains(char::is_alphanumeric)
 }
 
 fn fresh(block: SeenBlock) -> Option<Piece> {
@@ -129,7 +130,9 @@ fn same(seen: &VecDeque<SeenBlock>, piece: &Piece) -> Option<usize> {
 fn seen(page: &PageParts, before: &PageParts, number: u32) -> VecDeque<SeenBlock> {
     let body = blocks(&page.body, number).into_iter().map(|piece| SeenBlock { piece, standing: BlockStanding::Body });
     let header = running(&page.header, &before.header, number);
-    header.into_iter().chain(body).chain(running(&page.footer, &before.footer, number)).collect()
+    let seen: VecDeque<SeenBlock> =
+        header.into_iter().chain(body).chain(running(&page.footer, &before.footer, number)).collect();
+    if seen.iter().any(|block| lettered(&block.piece)) { seen } else { VecDeque::new() }
 }
 
 fn running(part: &str, before: &str, number: u32) -> Vec<SeenBlock> {

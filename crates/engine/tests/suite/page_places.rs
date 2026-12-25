@@ -41,6 +41,23 @@ fn what_a_model_read_of_a_scan_is_found_at_its_page_with_the_mark_once_the_wait_
 }
 
 #[test]
+fn a_scan_in_which_the_model_found_only_a_picture_is_read_and_gives_no_passage() -> Tested {
+    let scans = Scans::new()?;
+    scans.collection("scans", &["a.bmp", "b.bmp"])?;
+    scans.lot("a.bmp", PageLot::Read(whole("![]()")))?;
+    scans.reader()?;
+    let engine = scans.engine()?;
+    let synced = only(&engine, "scans", Wait::Pages)?;
+    assert_eq!((synced.pages, synced.fault), (DONE, None));
+    let seen = detail(&engine, "scans")?;
+    assert_eq!((seen.described.documents, seen.described.passages, seen.pages.read), (2, 1, 2));
+    assert_eq!(found(&engine, "text")?.len(), 1);
+    assert_eq!(only(&engine, "scans", Wait::Pages)?.pages, DONE);
+    assert_eq!(scans.fake.asked(2).len(), 2);
+    Ok(())
+}
+
+#[test]
 fn a_long_reading_pauses_after_its_turn_so_that_what_was_read_so_far_is_found() -> Tested {
     let scans = Scans::new()?;
     scans.collection("scans", &["a.bmp", "b.bmp", "c.bmp"])?;

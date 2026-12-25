@@ -100,19 +100,28 @@ fn a_page_read_in_part_or_read_as_empty_takes_no_text_away() {
 }
 
 #[test]
-fn a_page_read_without_a_letter_or_a_digit_takes_no_text_away_and_one_with_either_does() {
+fn a_page_read_without_a_letter_or_a_digit_changes_nothing_and_one_with_either_takes_the_place_of_hidden_text() {
     let file = || vec![held("hidden words of the scan", 7)];
     for cause in [ReadingCause::Unseen, ReadingCause::Garbled] {
         for mute in ["![]()", "![]()\n\n![]()", "\u{2}![]()\u{3}", "- . . .", "\u{2014}"] {
-            let pieces = woven(file(), &one(7, read(cause, mute)));
-            assert_eq!(pieces.first(), file().first(), "{cause:?} {mute}");
-            assert!(pieces.len() > 1 && pieces.iter().skip(1).all(|piece| piece.marked), "{cause:?} {mute}");
+            assert_eq!(woven(file(), &one(7, read(cause, mute))), file(), "{cause:?} {mute}");
+            assert_eq!(woven(Vec::new(), &one(7, read(cause, mute))), [], "{cause:?} {mute}");
         }
         for told in ["![a quay in fog]()", "12", "Harbor report\u{2}![]()", "\u{6f22}"] {
             let pieces = woven(file(), &one(7, read(cause, told)));
             assert!(!pieces.is_empty() && pieces.iter().all(|piece| piece.marked), "{cause:?} {told}");
         }
     }
+}
+
+#[test]
+fn a_figure_read_without_a_letter_or_a_digit_leaves_no_block_and_a_picture_beside_words_keeps_its_place() {
+    let file = || vec![held("first", 4), held("second", 4)];
+    for mute in ["![]()", "\u{2014}\n\n![]()"] {
+        assert_eq!(woven(file(), &figured(4, vec![figure(1, mute)])), file(), "{mute}");
+    }
+    let expected = [marked(Kind::Paragraph, "the quay", 4), marked(Kind::Paragraph, "![]()", 4)];
+    assert_eq!(woven(Vec::new(), &one(4, read(ReadingCause::Wordless, "the quay\n\n![]()"))), expected);
 }
 
 #[test]
