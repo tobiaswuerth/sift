@@ -205,6 +205,24 @@ fn float_values(precision: Precision, purpose: &str, values: &[f32]) -> Result<F
     Ok(Floats { element: Element::Float16, bytes })
 }
 
+pub(crate) struct OutputNode<'a> {
+    pub(crate) operator: &'a str,
+    pub(crate) inputs: &'a [&'a str],
+    pub(crate) attributes: Vec<Attribute>,
+}
+
+pub(crate) fn write_output(builder: &mut Builder, node: OutputNode<'_>, name: &str) {
+    let node = Node {
+        name: name.to_owned(),
+        operator: node.operator.to_owned(),
+        inputs: node.inputs.iter().map(|input| (*input).to_owned()).collect(),
+        outputs: vec![name.to_owned()],
+        attributes: node.attributes,
+        domain: String::new(),
+    };
+    builder.nodes.push(node);
+}
+
 pub(crate) fn output_at(builder: &mut Builder, input: &str, name: &str) -> String {
     let node = Node {
         name: name.to_owned(),

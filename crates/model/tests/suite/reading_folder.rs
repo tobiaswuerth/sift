@@ -144,13 +144,13 @@ fn a_part_that_cannot_be_used_is_named_with_its_package() -> Tested {
     lay_stubs(&files, folder, "one")?;
     let model = files.opened(folder, Trust::Contents)?;
     let (reader, layout) = (named(model.reader()), named(model.layout()));
-    exchange(&files, &model.reader().join("cpu/join.onnx"), b"")?;
-    let empty = format!("the package file `{reader}/cpu/join.onnx` cannot be used, as it is empty: ");
+    exchange(&files, &model.reader().join("cpu/fold.onnx"), b"")?;
+    let empty = format!("the package file `{reader}/cpu/fold.onnx` cannot be used, as it is empty: ");
     assert!(refusal(&files, folder).starts_with(&empty), "{}", refusal(&files, folder));
-    exchange(&files, &model.reader().join("cpu/join.onnx"), b"other")?;
+    exchange(&files, &model.reader().join("cpu/fold.onnx"), b"other")?;
     let changed = format!("the package folder is named {reader} but its contents hash to ");
     assert!(refusal(&files, folder).starts_with(&changed), "{}", refusal(&files, folder));
-    exchange(&files, &model.reader().join("cpu/join.onnx"), b"one")?;
+    exchange(&files, &model.reader().join("cpu/fold.onnx"), b"one")?;
     exchange(&files, &model.layout().join("cpu/layout.onnx"), b"other")?;
     assert_eq!(files.opened(folder, Trust::Name)?, model);
     let altered = format!("the package folder is named {layout} but its contents hash to ");

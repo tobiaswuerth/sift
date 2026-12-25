@@ -29,7 +29,8 @@ fn reader_parts(folder: &str) -> ReaderParts {
     let named = |name: &str| format!("{folder}/{name}");
     ReaderParts {
         decoder: named("decoder.onnx"),
-        join: named("join.onnx"),
+        fold: named("fold.onnx"),
+        seat: named("seat.onnx"),
         blank: named("blank.onnx"),
         stack: named("stack.onnx"),
         weights: named("weights.safetensors"),

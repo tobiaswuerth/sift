@@ -3,7 +3,7 @@ use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowsWriting, end_token,
 };
-use sift_infer::regions::{ReaderBatching, ReaderSettings, RegionAsked, RegionReader, work_groups};
+use sift_infer::regions::{ReaderBatching, ReaderSettings, ReadingSeats, RegionAsked, RegionReader, work_groups};
 use sift_infer::session::Breakdown;
 use sift_model::tokens::Tokens;
 use sift_sched::pool::Lost;
@@ -155,35 +155,40 @@ fn prompts_of_different_lengths_are_padded_on_the_left_and_carry_their_features(
 #[test]
 fn writing_keeps_each_rows_words_until_its_end_token_and_moves_every_place_on() -> Tested {
     let prompt = ReaderPrompt::of(&tokens()?, ReadingAsk::Text)?;
-    let mut writing = RowsWriting::begin(&[prompt.row([1, 2]), prompt.row([1, 1])], 2);
-    writing.note(&[21, 2]);
+    let mut writing = RowsWriting::seats(2, 2, MOST_WORDS_A_ROW);
+    writing.seat(0, &prompt.row([1, 2]));
+    writing.seat(1, &prompt.row([1, 1]));
+    writing.note_at(&[0, 1], &[21, 2]);
     assert!(!writing.done());
     let step = writing.step(2);
     assert_eq!((step.tokens, step.ids.clone(), step.real.clone()), (1, vec![21, 2], vec![1, 1]));
     assert_eq!(step.positions, [11, 10, 11, 10, 11, 10]);
     assert_eq!((step.features.len(), step.pictured), (4, vec![0, 0]));
-    writing.note(&[22, 23]);
+    writing.note_at(&[0, 1], &[22, 23]);
     assert_eq!(writing.step(2).positions, [12, 11, 12, 11, 12, 11]);
-    writing.note(&[2, 24]);
+    writing.note_at(&[0, 1], &[2, 24]);
     assert!(writing.done());
-    assert_eq!(writing.words(), [vec![21, 22], vec![]]);
+    assert_eq!([writing.taken(0), writing.taken(1)], [vec![21, 22], vec![]]);
     Ok(())
 }
 
 #[test]
 fn writing_keeps_no_more_rows_than_its_most_and_ends_a_row_at_its_most_words() -> Tested {
     let prompt = ReaderPrompt::of(&tokens()?, ReadingAsk::Text)?;
-    let rows = vec![prompt.row([1, 1]); MOST_ROWS_WRITING.saturating_add(1)];
-    let mut writing = RowsWriting::begin(&rows, 2);
+    let mut writing = RowsWriting::seats(MOST_ROWS_WRITING.saturating_add(1), 2, MOST_WORDS_A_ROW);
+    let all: Vec<usize> = (0..=MOST_ROWS_WRITING).collect();
+    for row in &all {
+        writing.seat(*row, &prompt.row([1, 1]));
+    }
     assert_eq!(writing.step(1).ids.len(), MOST_ROWS_WRITING);
-    for _ in 0..MOST_WORDS_A_ROW {
-        writing.note(&[21; MOST_ROWS_WRITING]);
+    for _ in 1..MOST_WORDS_A_ROW {
+        writing.note_at(&all, &[21; MOST_ROWS_WRITING]);
     }
     assert!(!writing.done());
-    writing.note(&[21; MOST_ROWS_WRITING]);
+    writing.note_at(&all, &[21; MOST_ROWS_WRITING]);
     assert!(writing.done());
-    let words = writing.words();
-    assert_eq!((words.len(), words.first().map(Vec::len)), (MOST_ROWS_WRITING, Some(MOST_WORDS_A_ROW)));
+    writing.note_at(&all, &[21; MOST_ROWS_WRITING]);
+    assert_eq!((writing.rested().len(), writing.taken(0).len()), (MOST_ROWS_WRITING, MOST_WORDS_A_ROW));
     Ok(())
 }
 
@@ -279,4 +284,63 @@ fn the_regions_of_a_batch_are_shared_out_so_that_no_hand_prepares_more_than_its_
     let unprepared = Breakdown::Unprepared(Lost::Broke(String::from("a fault of its own")));
     let said = "the reader's pictures could not be prepared: the work broke off: a fault of its own";
     assert_eq!(unprepared.to_string(), said);
+}
+
+fn reader_with(bench: &Bench, batching: ReaderBatching) -> Result<RegionReader, Box<dyn std::error::Error>> {
+    let settings = ReaderSettings {
+        grid: GRID,
+        bounds: TINY,
+        hidden: READER_HIDDEN,
+        layers: READER_LAYERS,
+        most_tokens: MOST_WORDS,
+        batching,
+    };
+    let files = processor_files(&bench.single);
+    Ok(RegionReader::open(sift_testkit::runtime::shared()?, &files, tokens()?, settings)?)
+}
+
+#[test]
+fn a_region_seated_beside_others_at_work_reads_as_it_does_alone() -> Tested {
+    let bench = bench()?;
+    let few = ReaderBatching { rows: 3, sight_rows: 2, prompt_rows: 2, room: 2, hands: 1 };
+    let (mut reader, mut alone) = (reader_with(&bench, few)?, reader_with(&bench, ReaderBatching::whole(3))?);
+    let regions = [
+        Region { height: 5, width: 7, ask: ReadingAsk::Text },
+        Region { height: 30, width: 44, ask: ReadingAsk::Table },
+        Region { height: 8, width: 12, ask: ReadingAsk::Chart },
+        Region { height: 4, width: 4, ask: ReadingAsk::Formula },
+        Region { height: 22, width: 9, ask: ReadingAsk::Text },
+        Region { height: 6, width: 6, ask: ReadingAsk::Text },
+    ];
+    let held: Vec<Vec<u8>> = regions.iter().map(|region| pixels(region.height, region.width)).collect();
+    let asked: Vec<RegionAsked<'_>> = regions
+        .iter()
+        .zip(&held)
+        .map(|(region, pixels)| RegionAsked {
+            raster: Raster { height: region.height, width: region.width, pixels },
+            ask: region.ask,
+        })
+        .collect();
+    let end = end_token(&tokens()?)?;
+    let mut seats = ReadingSeats::begin(&mut reader, 3, end)?;
+    assert_eq!((seats.free(), seats.idle()), (3, true));
+    let (mut read, mut waiting, mut beside) = (Vec::new(), asked.as_slice(), 0);
+    while !waiting.is_empty() || !seats.idle() {
+        let (now, later) = waiting.split_at(waiting.len().min(seats.free()).min(1));
+        beside = beside.max(3_usize.saturating_sub(seats.free()).saturating_add(now.len()));
+        read.extend(seats.turn(&mut reader, now)?);
+        waiting = later;
+    }
+    read.sort_by_key(|done| done.ticket);
+    let written: Vec<Vec<u32>> = read.iter().map(|done| done.words.clone()).collect();
+    assert_eq!(written, alone.words(&asked)?);
+    assert_eq!(beside, 3);
+    let shares: Vec<usize> = read.iter().map(|done| done.sure.len()).collect();
+    let noted: Vec<usize> =
+        written.iter().map(|words| words.len().saturating_add(usize::from(words.len() < MOST_WORDS))).collect();
+    assert_eq!(shares, noted);
+    let mut full = ReadingSeats::begin(&mut reader, 1, end)?;
+    let refused = full.turn(&mut reader, asked.get(..2).unwrap_or_default()).err().map(|fault| fault.to_string());
+    assert_eq!(refused.as_deref(), Some("the reader was given 2 regions for 1 free seats"));
+    Ok(())
 }

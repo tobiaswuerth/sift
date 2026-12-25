@@ -18,7 +18,8 @@ fn parts(folder: &str) -> ReaderParts {
     let named = |name: &str| format!("{folder}/{name}");
     ReaderParts {
         decoder: named("decoder.onnx"),
-        join: named("join.onnx"),
+        fold: named("fold.onnx"),
+        seat: named("seat.onnx"),
         blank: named("blank.onnx"),
         stack: named("stack.onnx"),
         weights: named("weights.safetensors"),
@@ -53,11 +54,11 @@ fn recipe() -> ReadingRecipe {
 const WRITTEN: &str = "{\"kind\":\"reading\",\"vocabulary\":40,\"most_words\":64,\"layers\":2,\"hidden\":32,\"kv_heads\":2,\"head_dim\":16,\
     \"patch\":2,\
     \"merge\":2,\"side\":3,\"least_pixels\":16,\"most_pixels\":4096,\"files\":{\"tokenizer\":\"tokenizer.json\",\
-    \"reference\":\"reference.json\",\"gpu\":{\"decoder\":\"gpu/decoder.onnx\",\"join\":\"gpu/join.onnx\",\
-    \"blank\":\"gpu/blank.onnx\",\"stack\":\"gpu/stack.onnx\",\
+    \"reference\":\"reference.json\",\"gpu\":{\"decoder\":\"gpu/decoder.onnx\",\"fold\":\"gpu/fold.onnx\",\
+    \"seat\":\"gpu/seat.onnx\",\"blank\":\"gpu/blank.onnx\",\"stack\":\"gpu/stack.onnx\",\
     \"weights\":\"gpu/weights.safetensors\",\"sight\":\"gpu/sight/sight.onnx\",\
     \"sight_weights\":\"gpu/sight/weights.safetensors\"},\"cpu\":{\"decoder\":\"cpu/decoder.onnx\",\
-    \"join\":\"cpu/join.onnx\",\"blank\":\"cpu/blank.onnx\",\"stack\":\"cpu/stack.onnx\",\
+    \"fold\":\"cpu/fold.onnx\",\"seat\":\"cpu/seat.onnx\",\"blank\":\"cpu/blank.onnx\",\"stack\":\"cpu/stack.onnx\",\
     \"weights\":\"cpu/weights.safetensors\",\
     \"sight\":\"cpu/sight/sight.onnx\",\"sight_weights\":\"cpu/sight/weights.safetensors\"}}}";
 
@@ -66,7 +67,7 @@ fn a_reading_recipe_is_written_and_read_back_as_it_was() -> Tested {
     let recipe = recipe();
     assert_eq!(recipe.text(), WRITTEN);
     assert_eq!(ReadingRecipe::read(WRITTEN.as_bytes())?, recipe);
-    assert_eq!(recipe.listed().len(), 16);
+    assert_eq!(recipe.listed().len(), 18);
     Ok(())
 }
 
@@ -82,8 +83,8 @@ fn a_recipe_that_is_no_reading_recipe_is_refused_with_what_is_wrong() {
             WRITTEN.replace("\"layers\":2", "\"layers\":2,\"depth\":3"),
             "has the key `depth` in the recipe, which sift does not know",
         ),
-        (WRITTEN.replace("cpu/join.onnx", "../join.onnx"), ""),
-        (WRITTEN.replace("cpu/join.onnx", "cpu/blank.onnx"), "names the file `cpu/blank.onnx` twice"),
+        (WRITTEN.replace("cpu/fold.onnx", "../fold.onnx"), ""),
+        (WRITTEN.replace("cpu/fold.onnx", "cpu/blank.onnx"), "names the file `cpu/blank.onnx` twice"),
         (
             WRITTEN.replace("\"least_pixels\":16", "\"least_pixels\":8192"),
             "has `least_pixels` of 8192, more than its `most_pixels` of 4096",
@@ -202,14 +203,14 @@ fn a_reading_package_opens_under_the_name_of_its_contents_and_names_its_files() 
     assert_eq!(package.files(Device::Cpu).sight, folder.join("cpu/sight/sight.onnx"));
     assert_eq!(package.files(Device::Gpu).decoder, folder.join("gpu/decoder.onnx"));
     let cpu = package.files(Device::Cpu);
-    assert_eq!((cpu.join, cpu.blank), (folder.join("cpu/join.onnx"), folder.join("cpu/blank.onnx")));
+    assert_eq!((cpu.fold, cpu.blank), (folder.join("cpu/fold.onnx"), folder.join("cpu/blank.onnx")));
     Ok(())
 }
 
 #[test]
 fn a_reading_package_that_was_altered_is_empty_in_a_part_or_unpacked_is_refused() -> Tested {
     let shelf = Shelf::new();
-    let other = Change { file: "gpu/join.onnx", bytes: b"other" };
+    let other = Change { file: "gpu/fold.onnx", bytes: b"other" };
     let folder = shelf.packed("altered", [None, Some(&other)])?;
     let altered = ReadingPackage::open(&shelf.memory, &folder, Trust::Contents, shelf.deadline());
     assert!(matches!(altered, Err(Unfit::Altered { .. })));

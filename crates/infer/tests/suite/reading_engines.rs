@@ -22,7 +22,7 @@ fn built(folder: &Path, builder: &Path, rows: Option<&str>) -> Result<std::proce
 }
 
 #[test]
-fn the_engine_command_builds_the_five_engines_of_a_reading_package_under_its_rung() -> Tested {
+fn the_engine_command_builds_the_six_engines_of_a_reading_package_under_its_rung() -> Tested {
     let bench = bench()?;
     let folder = folder_of(&bench)?;
     let tools = tempfile::tempdir()?;
@@ -45,6 +45,8 @@ fn the_engine_command_builds_the_five_engines_of_a_reading_package_under_its_run
     Ok(())
 }
 
+const ROOM: u32 = 16;
+
 fn block(name: &str, rows: u32, length: u32) -> String {
     let layer = |number: u32| format!("{name}k{number}:{rows}x2x16x{length},{name}v{number}:{rows}x2x{length}x16");
     format!("{},{}", layer(0), layer(1))
@@ -61,7 +63,17 @@ fn seen(rows: u32, patches: u32) -> String {
 }
 
 fn decoding(rows: u32, tokens: u32, old: u32) -> String {
-    format!("{},{},{}", fed(rows, tokens, old.saturating_add(tokens)), block("o", rows, old), block("r", rows, 64))
+    format!("{},{},{}", fed(rows, tokens, old.saturating_add(tokens)), block("o", rows, old), block("r", rows, ROOM))
+}
+
+fn folding(sizes: [u32; 2], counts: [u32; 2]) -> String {
+    let ([rows, old], [padding, dropped]) = (sizes, counts);
+    format!("{},{},padding_old:{padding},dropped:{dropped}", block("o", rows, old), block("r", rows, ROOM))
+}
+
+fn seating(held: [u32; 2], fresh: [u32; 2], padding: u32) -> String {
+    let ([rows, old], [seats, tokens]) = (held, fresh);
+    format!("{},{},padding_fresh:{padding},seats_taken:{seats}x1", block("o", rows, old), block("f", seats, tokens))
 }
 
 struct Call {
@@ -85,13 +97,9 @@ fn expected_calls() -> String {
             shapes: [decoding(1, 1, 1), decoding(64, 1, 512), decoding(64, 1, 4416)],
         },
         Call {
-            part: "join",
-            graph: "join.onnx",
-            shapes: [
-                both(block("o", 1, 1), block("r", 1, 64)),
-                both(block("o", 64, 512), block("r", 64, 64)),
-                both(block("o", 64, 4416), block("r", 64, 64)),
-            ],
+            part: "fold",
+            graph: "fold.onnx",
+            shapes: [folding([1, 1], [1, 1]), folding([64, 512], [1, 1]), folding([64, 4416], [320, 4416])],
         },
         Call {
             part: "stack",
@@ -100,6 +108,15 @@ fn expected_calls() -> String {
                 both(block("o", 1, 1), block("f", 1, 1)),
                 both(block("o", 32, 256), block("f", 8, 256)),
                 both(block("o", 64, 320), block("f", 8, 320)),
+            ],
+        },
+        Call {
+            part: "seat",
+            graph: "seat.onnx",
+            shapes: [
+                seating([1, 1], [1, 1], 1),
+                seating([64, 512], [8, 256], 256),
+                seating([64, 4416], [64, 320], 4416),
             ],
         },
     ];
@@ -140,7 +157,7 @@ fn the_boxes_of_a_reader_s_engines_follow_from_its_recipe() -> Tested {
         prompt_rows: 8,
         prompt: 320,
         held: 4416,
-        room: 64,
+        room: 16,
         pictures: 4,
         patches: 1024,
         block: 4,
@@ -151,6 +168,6 @@ fn the_boxes_of_a_reader_s_engines_follow_from_its_recipe() -> Tested {
     assert_eq!((large.prompt, large.held, large.patches), (1344, 5440, 5120));
     assert_eq!(large.rung(), Rung { rows: 4, tokens: 1344 });
     let folders = ENGINE_PARTS.map(EnginePart::folder);
-    assert_eq!(folders, ["sight", "prompt", "step", "join", "stack"]);
+    assert_eq!(folders, ["sight", "prompt", "step", "fold", "stack", "seat"]);
     Ok(())
 }

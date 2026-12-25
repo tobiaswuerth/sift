@@ -22,11 +22,14 @@ use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
 use crate::session::batches::{Produced, Rejoined, cut};
 use crate::session::padding::{Bounds, Shapes, padded, require_sound};
 use crate::session::plugged::Plugged;
+use crate::session::seating::SeatFault;
 
 pub mod padding;
 pub mod batches;
 pub mod plugged;
+pub mod seating;
 pub mod decoding;
+pub mod reseating;
 pub mod outlining;
 mod scanning;
 pub mod rungs;
@@ -91,6 +94,7 @@ pub enum Breakdown {
     Picture { width: usize, height: usize },
     Misread { word: usize },
     Mislaid { place: usize },
+    Seating(SeatFault),
     Unprepared(Lost),
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),

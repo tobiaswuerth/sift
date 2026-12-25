@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed};
+use sift_infer::session::Breakdown;
+use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, WordsChosen};
+use sift_infer::session::reseating::{SeatsFilled, begin, fold, reseat};
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_store::disk::Disk;
@@ -41,6 +43,13 @@ pub(crate) fn opened_reader(folder: &Path) -> Result<ReadingPackage, Box<dyn std
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(60));
     Ok(ReadingPackage::open(&Disk::from(Arc::clone(&clock)), folder, Trust::Contents, deadline)?)
+}
+
+fn prompted(decoding: &mut Decoding, fed: &TokensFed<'_>) -> Result<WordsChosen, Breakdown> {
+    let rows = fed.ids.len().checked_div(fed.tokens).unwrap_or(0);
+    begin(decoding, rows)?;
+    let seats: Vec<usize> = (0..rows).collect();
+    reseat(decoding, &SeatsFilled { seats: &seats, idle: &[], fed })
 }
 
 const fn word(id: u32, place: u32) -> PromptToken {
@@ -98,7 +107,8 @@ pub(crate) fn processor_files(graphs: &ReaderPieces) -> ReaderFiles<'_> {
     ReaderFiles {
         decoder: &graphs.decoder,
         prompter: None,
-        join: &graphs.join,
+        fold: &graphs.fold,
+        seat: &graphs.seat,
         stack: &graphs.stack,
         blank: &graphs.blank,
         sight: &graphs.sight,
@@ -132,11 +142,14 @@ fn written_in(
             batch.push(Some(token));
         }
     }
-    let mut chosen = decoding.prompt(&batch.fed(longest, &batch.places.concat()))?;
+    let mut chosen = prompted(&mut decoding, &batch.fed(longest, &batch.places.concat()))?;
     let mut words: Vec<Vec<u32>> = chosen.ids.iter().map(|id| vec![u32::try_from(*id).unwrap_or(u32::MAX)]).collect();
     let mut places: Vec<u32> =
         prompts.iter().map(|prompt| prompt.iter().flat_map(|token| token.place).max().unwrap_or(0)).collect();
-    for _ in 1..WORDS {
+    for written in 1..WORDS {
+        if written > 1 && written.saturating_sub(1).checked_rem(sizes.room) == Some(0) {
+            fold(&mut decoding, &[])?;
+        }
         let mut step = Batch::default();
         for (id, place) in chosen.ids.iter().zip(places.iter_mut()) {
             *place = place.saturating_add(1);
@@ -209,9 +222,58 @@ fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_mi
     let mut decoding = Decoding::open(runtime, &processor_files(graphs), sizes)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));
-    let said = decoding.prompt(&batch.fed(1, &batch.places.concat())).err().map(|error| error.to_string());
+    let said = prompted(&mut decoding, &batch.fed(1, &batch.places.concat())).err().map(|error| error.to_string());
     assert_eq!(said.as_deref(), Some(MISSING));
     Ok(())
 }
 
 const MISSING: &str = "the graph answered a shape sift cannot read: no output ok2";
+
+#[test]
+fn rows_are_not_seated_anew_between_two_joins_while_a_row_is_at_work() -> Tested {
+    let bench = bench()?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 8 };
+    let mut decoding = Decoding::open(runtime, &processor_files(&bench.single), sizes)?;
+    let mut batch = Batch::default();
+    batch.push(Some(&word(5, 0)));
+    let places = batch.places.concat();
+    let fed = batch.fed(1, &places);
+    begin(&mut decoding, 2)?;
+    reseat(&mut decoding, &SeatsFilled { seats: &[0], idle: &[1], fed: &fed })?;
+    let mut step = Batch::default();
+    step.push(Some(&word(7, 1)));
+    step.push(Some(&word(7, 1)));
+    decoding.step(&step.fed(1, &step.places.concat()))?;
+    let midway = reseat(&mut decoding, &SeatsFilled { seats: &[1], idle: &[], fed: &fed });
+    let said = midway.err().map(|fault| fault.to_string());
+    let wanted = "the reader's rows were to be seated anew after 1 steps, between two joins of its words";
+    assert_eq!(said.as_deref(), Some(wanted));
+    let rested = reseat(&mut decoding, &SeatsFilled { seats: &[1], idle: &[0], fed: &fed })?;
+    assert_eq!(rested.ids.len(), 1);
+    let beyond = reseat(&mut decoding, &SeatsFilled { seats: &[9], idle: &[0, 1], fed: &fed });
+    assert!(matches!(beyond, Err(Breakdown::Runtime(_))), "a seat that is no row is the runtime's to refuse");
+    Ok(())
+}
+
+#[test]
+fn a_word_is_not_written_while_the_newest_words_wait_to_be_joined_to_the_older_ones() -> Tested {
+    let bench = bench()?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 1, prompt_rows: 8 };
+    let mut decoding = Decoding::open(runtime, &processor_files(&bench.single), sizes)?;
+    let mut batch = Batch::default();
+    batch.push(Some(&word(5, 0)));
+    let first = prompted(&mut decoding, &batch.fed(1, &batch.places.concat()))?;
+    let mut step = Batch::default();
+    step.push(Some(&word(7, 1)));
+    let places = step.places.concat();
+    let second = decoding.step(&step.fed(1, &places))?;
+    let unfolded = decoding.step(&step.fed(1, &places)).err().map(|fault| fault.to_string());
+    let wanted = "the reader was to write on while its 1 newest words were not joined to the older ones";
+    assert_eq!(unfolded.as_deref(), Some(wanted));
+    fold(&mut decoding, &[])?;
+    let third = decoding.step(&step.fed(1, &places))?;
+    assert_eq!([first.ids.len(), second.ids.len(), third.ids.len()], [1, 1, 1]);
+    Ok(())
+}

@@ -14,7 +14,8 @@ use crate::pack::PackFault;
 use crate::pack::kinds::{KIND_REFERENCE, PackageKind};
 use crate::pack::package::{PACK_RECIPE, PACK_TOKENIZER};
 use crate::pack::precision::Precision;
-use crate::pack::reading::{blanked, joined, sight, stacked, written};
+use crate::pack::reading::reseat::{folded, seated};
+use crate::pack::reading::{blanked, sight, stacked, written};
 use crate::pack::weights::WeightWriter;
 use crate::regions::{ReaderBatching, RegionReader};
 use crate::session::Runtime;
@@ -30,7 +31,8 @@ fn parts(folder: &str) -> ReaderParts {
     let named = |name: &str| format!("{folder}/{name}");
     ReaderParts {
         decoder: named("decoder.onnx"),
-        join: named("join.onnx"),
+        fold: named("fold.onnx"),
+        seat: named("seat.onnx"),
         blank: named("blank.onnx"),
         stack: named("stack.onnx"),
         weights: named("weights.safetensors"),
@@ -51,7 +53,8 @@ impl ReaderMaking<'_> {
         let shape = &self.published.shape;
         let decoder = written(shape, self.layout, precision)?;
         self.files.write(&folder.join(&names.decoder), &decoder.graph)?;
-        self.files.write(&folder.join(&names.join), &joined(shape, self.layout, precision)?.graph)?;
+        self.files.write(&folder.join(&names.fold), &folded(shape, self.layout, precision)?.graph)?;
+        self.files.write(&folder.join(&names.seat), &seated(shape, self.layout, precision)?.graph)?;
         self.files.write(&folder.join(&names.blank), &blanked(shape, self.layout, precision)?.graph)?;
         self.files.write(&folder.join(&names.stack), &stacked(shape, self.layout, precision)?.graph)?;
         let source = self.published.weights();

@@ -21,7 +21,7 @@ const READING_KEYS: [&str; 13] = [
     "files",
 ];
 const READER_FILE_KEYS: [&str; 4] = ["tokenizer", "reference", "gpu", "cpu"];
-const PART_KEYS: [&str; 7] = ["decoder", "join", "blank", "stack", "weights", "sight", "sight_weights"];
+const PART_KEYS: [&str; 8] = ["decoder", "fold", "seat", "blank", "stack", "weights", "sight", "sight_weights"];
 const MOST_READER_WORDS: u64 = 1 << 24;
 const MOST_WRITTEN: u64 = 1 << 16;
 const MOST_READER_DEPTH: u64 = 256;
@@ -33,7 +33,8 @@ const MOST_PICTURE_AREA: u64 = 1 << 28;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderParts {
     pub decoder: String,
-    pub join: String,
+    pub fold: String,
+    pub seat: String,
     pub blank: String,
     pub stack: String,
     pub weights: String,
@@ -43,8 +44,10 @@ pub struct ReaderParts {
 
 impl ReaderParts {
     #[must_use]
-    pub fn all(&self) -> [&str; 7] {
-        [&self.decoder, &self.join, &self.blank, &self.stack, &self.weights, &self.sight, &self.sight_weights]
+    pub fn all(&self) -> [&str; 8] {
+        let graphs = [&self.decoder, &self.fold, &self.seat, &self.blank, &self.stack];
+        let [decoder, fold, seat, blank, stack] = graphs.map(String::as_str);
+        [decoder, fold, seat, blank, stack, &self.weights, &self.sight, &self.sight_weights]
     }
 
     fn text(&self) -> String {
@@ -56,7 +59,8 @@ impl ReaderParts {
         let inner = object(field(map, key)?, &format!("`{key}`"), &PART_KEYS)?;
         Ok(Self {
             decoder: file(inner, "decoder")?,
-            join: file(inner, "join")?,
+            fold: file(inner, "fold")?,
+            seat: file(inner, "seat")?,
             blank: file(inner, "blank")?,
             stack: file(inner, "stack")?,
             weights: file(inner, "weights")?,
