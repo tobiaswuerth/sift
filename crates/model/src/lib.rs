@@ -14,6 +14,8 @@ pub mod published_reader;
 pub mod weights;
 pub mod reference;
 pub mod package;
+pub mod reading_recipe;
+pub mod reading_package;
 pub mod offered;
 pub mod provided;
 pub mod gpu;

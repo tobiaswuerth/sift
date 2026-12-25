@@ -83,6 +83,16 @@ fn config() -> String {
     )
 }
 
+pub const SIGHT_LEAST: usize = 16;
+pub const SIGHT_MOST: usize = 4096;
+
+fn picturing() -> String {
+    format!(
+        "{{\"min_pixels\": {SIGHT_LEAST}, \"max_pixels\": {SIGHT_MOST}, \"image_mean\": [0.5, 0.5, 0.5], \
+         \"image_std\": [0.5, 0.5, 0.5], \"patch_size\": {SIGHT_PATCH}, \"merge_size\": {SIGHT_MERGE}}}"
+    )
+}
+
 fn make_linear(maker: &mut Maker, part: &str, rows: usize, columns: usize) -> Made {
     maker.matrix(&format!("{part}.weight"), rows, columns)?;
     maker.bias(&format!("{part}.bias"), rows)
@@ -145,6 +155,7 @@ pub fn published(folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
     fs::create_dir_all(folder)?;
     fs::write(folder.join("tokenizer.json"), reader_tokenizer())?;
     fs::write(folder.join("config.json"), config())?;
+    fs::write(folder.join("preprocessor_config.json"), picturing())?;
     let maker = made()?;
     save(&folder.join("model.safetensors"), &maker.held)?;
     let held = maker.held.into_iter().map(|(name, weight)| (name, weight.values)).collect();

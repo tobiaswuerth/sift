@@ -87,6 +87,7 @@ pub enum Breakdown {
     Long { tokens: usize, most: usize },
     Unknown { id: u32, known: u32 },
     Picture { width: usize, height: usize },
+    Misread { word: usize },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),
     Unranked,

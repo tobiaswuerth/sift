@@ -1,5 +1,13 @@
-use sift_infer::pack::{PackedReader, ReaderGraphs};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
 use sift_infer::session::decoding::{Decoding, ReaderFiles, TokensFed};
+use sift_model::package::{Device, Trust};
+use sift_model::reading_package::{ReaderPieces, ReadingPackage};
+use sift_store::disk::Disk;
+use sift_testkit::clock::Still;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, TinyReader, published};
 
@@ -7,8 +15,9 @@ use crate::Tested;
 
 pub(crate) struct Bench {
     pub(crate) reader: TinyReader,
-    pub(crate) single: ReaderGraphs,
-    pub(crate) half: ReaderGraphs,
+    pub(crate) single: ReaderPieces,
+    pub(crate) half: ReaderPieces,
+    pub(crate) package: ReadingPackage,
     _kept: tempfile::TempDir,
 }
 
@@ -16,8 +25,16 @@ pub(crate) fn bench() -> Result<Bench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
     let reader = published(&source)?;
-    let packed = PackedReader::pack(&source, &kept.path().join("packed"))?;
-    Ok(Bench { reader, single: packed.single, half: packed.half, _kept: kept })
+    let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 1, sift_testkit::runtime::shared()?)?;
+    let package = opened_reader(&packed.path)?;
+    let (single, half) = (package.files(Device::Cpu), package.files(Device::Gpu));
+    Ok(Bench { reader, single, half, package, _kept: kept })
+}
+
+pub(crate) fn opened_reader(folder: &Path) -> Result<ReadingPackage, Box<dyn std::error::Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(60));
+    Ok(ReadingPackage::open(&Disk::from(Arc::clone(&clock)), folder, Trust::Contents, deadline)?)
 }
 
 const fn word(id: u32, place: u32) -> PromptToken {
@@ -72,7 +89,7 @@ impl Batch {
 }
 
 pub(crate) fn written(
-    graphs: &ReaderGraphs,
+    graphs: &ReaderPieces,
     prompts: &[Vec<PromptToken>],
     room: usize,
 ) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {

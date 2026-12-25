@@ -55,7 +55,6 @@ crate::pack mod
 crate::pack use engine :: { BuiltEngine , EngineWanted }
 crate::pack use package :: PackRequest
 crate::pack use precision :: { halved , narrowed }
-crate::pack use reader_parts :: { PackedReader , ReaderGraphs }
 crate::pack use unbuilt :: BuilderFault
 crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unused (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
 crate::pack::PackedPackage struct
@@ -83,16 +82,6 @@ crate::pack::package::PackRequest.to field & 'a Path
 crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
-crate::pack::reader_parts::PackedReader struct
-crate::pack::reader_parts::PackedReader.half field ReaderGraphs
-crate::pack::reader_parts::PackedReader.shape field ReaderShape
-crate::pack::reader_parts::PackedReader.single field ReaderGraphs
-crate::pack::reader_parts::PackedReader::pack fn pack (from : & Path , to : & Path) -> Result < Self , PackFault >
-crate::pack::reader_parts::ReaderGraphs struct
-crate::pack::reader_parts::ReaderGraphs.blank field PathBuf
-crate::pack::reader_parts::ReaderGraphs.decoder field PathBuf
-crate::pack::reader_parts::ReaderGraphs.join field PathBuf
-crate::pack::reader_parts::ReaderGraphs.sight field PathBuf
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
 crate::pages mod
 crate::pages::PageServing struct < 'a >
@@ -177,6 +166,7 @@ crate::reading::PagesUnread struct
 crate::reading::PagesUnread.error field Breakdown
 crate::reading::PagesUnread.ids field Vec < u64 >
 crate::regions mod
+crate::regions::REFERENCE_WORDS const usize
 crate::regions::ReaderSettings struct
 crate::regions::ReaderSettings.bounds field PixelBounds
 crate::regions::ReaderSettings.grid field PatchGrid
@@ -188,8 +178,12 @@ crate::regions::RegionAsked struct < 'a >
 crate::regions::RegionAsked.ask field ReadingAsk
 crate::regions::RegionAsked.raster field Raster < 'a >
 crate::regions::RegionReader struct
+crate::regions::RegionReader::checked fn checked (mut self , reference : & ReadingReference) -> Result < Self , Breakdown >
+crate::regions::RegionReader::of fn of (runtime : & Runtime , package : & ReadingPackage , device : Device , room : usize) -> Result < Self , Breakdown >
 crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
+crate::regions::RegionReader::reference_words fn reference_words (& mut self , reference : & ReadingReference) -> Result < Vec < u32 > , Breakdown >
+crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < Vec < u32 > > , Breakdown >
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
 crate::seats::MOST_UNGREETED const usize
@@ -203,7 +197,7 @@ crate::serve::ModelServing.journal field Option < & 'a Journal >
 crate::serve::ModelServing.model field & 'a Loaded
 crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
 crate::session::EngineRefusal struct
 crate::session::EngineRefusal.failure field Breakdown

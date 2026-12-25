@@ -870,3 +870,8 @@ ten pages a second is measured apart (#221).
   public benchmark, read in one batch with up to 48 tokens each, come out to the letter as the text the
   original model writes for them. The original was run with its fast preprocessor, which resamples with another
   library; the text was the same.
+- **The reader as a package** (2026-12-25). The worker program's pack command writes the published reader
+  into one package named by its contents: the graphs of both precisions with their weights, the tokenizer, and
+  a reference of sixteen tokens that the reader writes for a picture drawn by a fixed rule. For the published
+  model that is 5.1 GB, written in under four minutes on the processor; the command opens the package again
+  by its contents and reads the reference anew before it reports it.

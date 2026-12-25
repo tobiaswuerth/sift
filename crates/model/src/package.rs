@@ -13,7 +13,7 @@ use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
 use crate::weights::Layout;
 
-const MOST_RECIPE: u64 = 64 << 10;
+pub(crate) const MOST_RECIPE: u64 = 64 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
@@ -71,12 +71,7 @@ impl Package {
 
     pub fn identity(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ContentHash, Unfit> {
         let formula = formula(files, folder, deadline)?;
-        let mut hashing = Hashing::default();
-        hashing.add(hashed(files, &folder.join(RECIPE_FILE), deadline)?.bytes());
-        for file in listed(&formula) {
-            hashing.add(hashed(files, &folder.join(file), deadline)?.bytes());
-        }
-        Ok(hashing.done())
+        named_by_contents(files, folder, &listed(&formula), deadline)
     }
 
     #[must_use]
@@ -122,12 +117,30 @@ pub(crate) fn listed(formula: &Formula) -> [&str; 6] {
     [&files.tokenizer, &files.reference, &files.gpu.graph, &files.gpu.weights, &files.cpu.graph, &files.cpu.weights]
 }
 
-fn named(folder: &Path) -> Result<ContentHash, Unfit> {
+pub(crate) fn named_by_contents(
+    files: &dyn Files,
+    folder: &Path,
+    listed: &[&str],
+    deadline: Deadline,
+) -> Result<ContentHash, Unfit> {
+    let mut hashing = Hashing::default();
+    hashing.add(hashed(files, &folder.join(RECIPE_FILE), deadline)?.bytes());
+    for file in listed {
+        hashing.add(hashed(files, &folder.join(file), deadline)?.bytes());
+    }
+    Ok(hashing.done())
+}
+
+pub(crate) fn of_file(file: &str, unfit: Unfit) -> Unfit {
+    if let Unfit::Part { what, .. } = &unfit { Unfit::part(file, what) } else { unfit }
+}
+
+pub(crate) fn named(folder: &Path) -> Result<ContentHash, Unfit> {
     let text = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
     ContentHash::parsed(&text).ok_or(Unfit::Name(text))
 }
 
-fn unpacked(files: &dyn Files, folder: &Path) -> Option<Unfit> {
+pub(crate) fn unpacked(files: &dyn Files, folder: &Path) -> Option<Unfit> {
     let recipe = files.length(&folder.join(RECIPE_FILE));
     matches!(recipe, Err(Failure::Missing(_))).then(|| Unfit::Unpacked(folder.to_owned()))
 }
@@ -138,7 +151,13 @@ fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formu
     Formula::read(&within(files, &path, MOST_RECIPE, deadline)?.ok_or_else(larger)?)
 }
 
-fn bounded(files: &dyn Files, folder: &Path, file: &str, most: u64, deadline: Deadline) -> Result<Vec<u8>, Unfit> {
+pub(crate) fn bounded(
+    files: &dyn Files,
+    folder: &Path,
+    file: &str,
+    most: u64,
+    deadline: Deadline,
+) -> Result<Vec<u8>, Unfit> {
     let larger = || Unfit::part(file, format!("is larger than {} MiB", most >> 20));
     within(files, &folder.join(file), most, deadline)?.ok_or_else(larger)
 }
@@ -146,8 +165,7 @@ fn bounded(files: &dyn Files, folder: &Path, file: &str, most: u64, deadline: De
 fn reference(files: &dyn Files, folder: &Path, formula: &Formula, deadline: Deadline) -> Result<Reference, Unfit> {
     let file = formula.files.reference.as_str();
     let bytes = bounded(files, folder, file, MOST_REFERENCE_BYTES, deadline)?;
-    let named = |unfit: Unfit| if let Unfit::Part { what, .. } = &unfit { Unfit::part(file, what) } else { unfit };
-    let reference = Reference::read(&bytes).map_err(named)?;
+    let reference = Reference::read(&bytes).map_err(|unfit| of_file(file, unfit))?;
     let graph = reference.width();
     if formula.kind == Purpose::Ranking && graph != 1 {
         let what = format!("is of the kind ranking, but the graph answers with {graph} values");

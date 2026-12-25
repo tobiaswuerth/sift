@@ -132,7 +132,7 @@ fn a_reader_whose_position_grid_is_not_the_one_its_settings_give_is_not_packed()
     sift_testkit::tiny_reader::published(&source)?;
     let settings = std::fs::read_to_string(source.join("config.json"))?;
     std::fs::write(source.join("config.json"), settings.replace("\"image_size\": 6", "\"image_size\": 8"))?;
-    let packed = sift_infer::pack::PackedReader::pack(&source, &kept.path().join("packed"));
+    let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 1, sift_testkit::runtime::shared()?);
     let said = packed.err().map(|fault| fault.to_string());
     let wanted = "the model's config.json gives a position grid of 4 by 4, where the weights hold 9 positions: name a \
                   folder holding a whole model";

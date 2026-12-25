@@ -24,6 +24,9 @@ const SIGHT_TURN_GRAIN: usize = 4;
 const MOST_PATCH: u64 = 64;
 const MOST_MERGE: u64 = 8;
 const MOST_PICTURE: u64 = 4096;
+const PICTURING_FILE: &str = "preprocessor_config.json";
+const PICTURE_MIDDLE: f64 = 0.5;
+const MOST_PIXEL_COUNT: u64 = 1 << 28;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SightShape {
@@ -35,6 +38,8 @@ pub struct SightShape {
     pub merge: usize,
     pub eps: f32,
     pub theta: f64,
+    pub least_pixels: usize,
+    pub most_pixels: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,7 +75,18 @@ impl PublishedReader {
         let config = source.read(CONFIG_FILE, MOST_SETTINGS)?;
         let tokenizer = source.read(TOKENIZER_FILE, MOST_TOKENIZER)?;
         let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
-        Ok(Self { folder: folder.to_owned(), shape: shape(&parsed)?, tokenizer })
+        let picturing = source.read(PICTURING_FILE, MOST_SETTINGS)?;
+        let stated =
+            json(&picturing).map_err(|error| Unfit::Extra { name: PICTURING_FILE, reason: error.to_string() })?;
+        let mut shape = shape(&parsed)?;
+        picture_bounds(&stated, &mut shape.sight)?;
+        Ok(Self { folder: folder.to_owned(), shape, tokenizer })
+    }
+
+    pub fn is_one(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<bool, Unfit> {
+        let config = ModelFolder { files, folder, deadline }.read(CONFIG_FILE, MOST_SETTINGS)?;
+        let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
+        Ok(parsed.get("model_type").and_then(Value::as_str) == Some(READER_FAMILY))
     }
 
     #[must_use]
@@ -134,5 +150,52 @@ fn sight(config: &Value) -> Result<SightShape, Unfit> {
     let eps = small(vision, "layer_norm_eps")?;
     let side = picture.div_euclid(patch);
     let Sizes { layers, hidden, heads } = sizes;
-    Ok(SightShape { layers, hidden, heads, patch, side, merge, eps, theta: SIGHT_THETA })
+    Ok(SightShape {
+        layers,
+        hidden,
+        heads,
+        patch,
+        side,
+        merge,
+        eps,
+        theta: SIGHT_THETA,
+        least_pixels: 0,
+        most_pixels: 0,
+    })
+}
+
+const fn picturing(what: String) -> Unfit {
+    Unfit::Setting { name: PICTURING_FILE, what }
+}
+
+fn pixel_count(stated: &Value, key: &str) -> Result<usize, Unfit> {
+    let found = stated.get(key).ok_or_else(|| picturing(format!("lacks `{key}`")))?;
+    let count = found.as_u64().filter(|count| (1..=MOST_PIXEL_COUNT).contains(count));
+    let count = count
+        .ok_or_else(|| picturing(format!("has a `{key}` that is no whole number from 1 to {MOST_PIXEL_COUNT}")))?;
+    Ok(usize::try_from(count).unwrap_or(usize::MAX))
+}
+
+fn picture_bounds(stated: &Value, sight: &mut SightShape) -> Result<(), Unfit> {
+    let (least, most) = (pixel_count(stated, "min_pixels")?, pixel_count(stated, "max_pixels")?);
+    if least > most {
+        return Err(picturing(format!("has a `min_pixels` of {least}, more than its `max_pixels` of {most}")));
+    }
+    let middle = |one: &Value| one.as_f64().is_some_and(|value| (value - PICTURE_MIDDLE).abs() < f64::EPSILON);
+    for key in ["image_mean", "image_std"] {
+        let listed = stated.get(key).and_then(Value::as_array);
+        if !listed.is_some_and(|list| !list.is_empty() && list.iter().all(middle)) {
+            let built = "which the picture side's graph builds in";
+            return Err(picturing(format!("has an `{key}` other than {PICTURE_MIDDLE} for every colour, {built}")));
+        }
+    }
+    for (key, wanted) in [("patch_size", sight.patch), ("merge_size", sight.merge)] {
+        let found = stated.get(key).and_then(Value::as_u64);
+        if !found.is_some_and(|found| u64::try_from(wanted).is_ok_and(|wanted| wanted == found)) {
+            let found = found.map_or_else(|| String::from("none"), |found| found.to_string());
+            return Err(picturing(format!("has a `{key}` of {found}, where the model's settings say {wanted}")));
+        }
+    }
+    (sight.least_pixels, sight.most_pixels) = (least, most);
+    Ok(())
 }
