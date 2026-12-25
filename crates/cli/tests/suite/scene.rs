@@ -150,7 +150,7 @@ impl Scene {
         self.folder.path().join(name)
     }
 
-    fn housed(&self, folder: &Path) -> Home {
+    pub(crate) fn housed(&self, folder: &Path) -> Home {
         let Home { files, clock, .. } = &self.counter.home;
         Home::new(folder, Arc::new(Roomy { inner: Arc::clone(files), free: self.free }), Arc::clone(clock))
     }
