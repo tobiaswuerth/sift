@@ -1,3 +1,4 @@
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ use sift_model::reading_folder::ReadingFolder;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::memory::Memory;
+use sift_testkit::pdfium;
 use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
 use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{copy_folder, one_by_one, scanned, started};
@@ -101,6 +103,22 @@ impl Scans {
     pub(crate) fn engine_with(&self, chosen: Options) -> Result<Engine, Box<dyn Error>> {
         Ok(Engine::open(self.rig.home.clone(), chosen, Arc::new(Unplugged))?)
     }
+}
+
+pub(crate) fn drawing_pdf(scans: &Scans) -> Result<Options, Box<dyn Error>> {
+    let mut chosen = scans.options()?;
+    let program = scans.rig.dir.path().join(chosen.converter.file_name().ok_or("a program")?);
+    fs::copy(&chosen.converter, &program)?;
+    let library = pdfium::library().ok_or("PDFIUM_DYLIB_PATH names no library")?;
+    fs::copy(&library, program.with_file_name(format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")))?;
+    chosen.converter = program;
+    Ok(chosen)
+}
+
+pub(crate) fn pdf_of(objects: Vec<String>) -> String {
+    let numbered =
+        (1..).zip(objects).map(|(number, object): (u32, String)| format!("{number} 0 obj\n{object}\nendobj\n"));
+    format!("%PDF-1.4\n{}trailer\n<< /Root 1 0 R >>\n%%EOF\n", numbered.collect::<Vec<_>>().concat())
 }
 
 pub(crate) fn only(engine: &Engine, name: &str, wait: Wait) -> Result<Synced, Box<dyn Error>> {

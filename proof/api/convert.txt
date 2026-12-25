@@ -4,6 +4,7 @@ crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters 
 crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
+crate use crate :: page_parts :: { FOOTER_BEGIN , HEADER_END }
 crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Allotment , Converter , ConverterKind , PageDrawer , TurnEnd }
 crate use crate :: tour :: Tour
@@ -34,6 +35,8 @@ crate::fault::ConvertFault::root fn root (& self) -> & Self
 crate::fault::FILE_CHANGED const & str
 crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
 crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
+crate::page_parts::FOOTER_BEGIN const char
+crate::page_parts::HEADER_END const char
 crate::pdf::PdfLibrary struct
 crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
 crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString > , file : & str) -> Self

@@ -428,4 +428,9 @@ By the owner unless marked otherwise.
   the parts by the kind each package states, and a folder that lacks a part or holds two of a kind is refused with
   what is amiss. A kind sift does not know is passed over, so that a folder with a later part serves an older sift
   (#283).
+- 2026-12-25: on a page that a model read, printed page numbers are left out; headers and footers are kept, placed
+  first and last on the page; within one document a header or footer that says the same as on the page before is
+  dropped. By the reviewer: this holds only for what a model read, a page that holds text keeps every word of the
+  file; "the same" means the same words, so a header with a date or a number that changes stays; the worker marks
+  the headers and footers in the page's text by two control signs (#282).
 - Not checked at the moment: macOS; will be added later to GitHub CI.
