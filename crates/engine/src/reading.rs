@@ -64,6 +64,7 @@ struct PagesBorrower {
     local: Arc<Local>,
     began: Moment,
     paused: Arc<AtomicBool>,
+    stepped: Arc<Mutex<Option<String>>>,
 }
 
 impl Borrower for PagesBorrower {
@@ -74,6 +75,10 @@ impl Borrower for PagesBorrower {
         let paused = jobs.stopped() || !jobs.quiet(Duration::ZERO) || turn_over();
         self.paused.fetch_or(paused, Ordering::SeqCst);
         paused
+    }
+
+    fn hear_note(&self, note: Option<String>) {
+        *locked(&self.stepped) = note;
     }
 }
 
@@ -166,22 +171,24 @@ impl Readings {
         let collection: &Collection = &pages.local.collection;
         let (live, name) = (Arc::clone(&self.orders.live), pages.name.clone());
         let lender: Lender<dyn PageReader> = Arc::new(move || lending(&locked(&live), &name));
-        let paused = Arc::new(AtomicBool::new(false));
+        let (paused, stepped) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(None)));
         let borrower = PagesBorrower {
             readings: Arc::clone(self),
             local: Arc::clone(&pages.local),
             began: self.clock.now(),
             paused: Arc::clone(&paused),
+            stepped: Arc::clone(&stepped),
         };
         let loan = Borrowed::from(Arc::clone(&lender), Box::new(borrower));
         let plan = ReadingPlan { reader: Arc::new(loan), drawers: pages.drawers.clone() };
         let hear = |heard: PagesHeard| self.update(|book| book.settle(&pages.name, PagesTurn::Underway(heard)));
         let read = PagesErrand { collection, source: &pages.folder, plan: &plan, hear: &hear }.read();
         let anew = matches!(lender(), Lending::Slot(slot) if !Arc::ptr_eq(&slot, &pages.slot));
+        let over = |why| PagesTurn::over(why, locked(&stepped).take());
         match read {
-            Ok(PagesReport { ended: None, left, .. }) => PagesTurn::Over(left),
+            Ok(PagesReport { ended: None, left, .. }) => over(left),
             Ok(_) if anew || paused.load(Ordering::SeqCst) => PagesTurn::Due,
-            Ok(PagesReport { ended, .. }) => PagesTurn::Over(ended),
+            Ok(PagesReport { ended, .. }) => over(ended),
             Err(failure) => ended(&failure.to_string()),
         }
     }

@@ -9,6 +9,7 @@ Commands:
   move         Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup
   model        Set the embedding model that encodes passages for search by meaning
   ranker       Set the model that ranks what a search found, or none
+  reader       Set the model that reads scans, pictures and figures, or none
   door         Open a network door to this home for other machines, answered with its named tokens
   collections  List the collections
   sync         Bring collections in line with their sources and report changes counted in documents

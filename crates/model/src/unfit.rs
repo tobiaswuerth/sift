@@ -32,6 +32,7 @@ pub enum Unfit {
     Name(String),
     Unpacked(PathBuf),
     Altered { named: String, found: String },
+    Unwhole { folder: PathBuf, what: String },
     Unlisted { name: String, kind: &'static str, known: String },
     WrongKind { name: String, wanted: &'static str, found: &'static str },
     Entry { name: String, what: String },
@@ -67,6 +68,7 @@ impl Unfit {
             | Self::Name(_)
             | Self::Unpacked(_)
             | Self::Altered { .. }
+            | Self::Unwhole { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
             | Self::Entry { .. }
@@ -106,6 +108,7 @@ impl Unfit {
             | Self::Name(_)
             | Self::Unpacked(_)
             | Self::Altered { .. }
+            | Self::Unwhole { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
             | Self::Entry { .. }
@@ -138,6 +141,12 @@ impl Unfit {
                 formatter,
                 "the package folder is named {named} but its contents hash to {found}: it was changed or damaged \
                  after it was built, so fetch or build it again"
+            )),
+            Self::Unwhole { folder, what } => Some(write!(
+                formatter,
+                "`{}` holds no whole reading model, as it {what}: name one folder in which its packages lie side by \
+                 side, one of the kind reading and one of the kind layout, each as `sift-model pack` wrote it",
+                folder.display()
             )),
             Self::Record(what) => Some(write!(
                 formatter,
@@ -189,6 +198,7 @@ impl Unfit {
             | Self::Name(_)
             | Self::Unpacked(_)
             | Self::Altered { .. }
+            | Self::Unwhole { .. }
             | Self::Record(_) => None,
         }
     }

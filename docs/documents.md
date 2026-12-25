@@ -1,12 +1,13 @@
 # Documents
 
-How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
-sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
-the convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks,
-web pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the
-mark for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive, a mail or an
-office file are found and can be drawn for it. Not built: the reading model, so scans, pictures and formulas are not
-read yet. Marks as in [README.md](README.md).
+How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18: sift
+reads them itself, because it serves synchronized team folders as well as curated collections. Built so far: the
+convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks, web
+pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the mark
+for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive, a mail or an office
+file are found, drawn and read by the reading model that `sift reader` sets. Not built: the description of a picture;
+and no reading model is provided by name yet, so scans wait until a folder of its packages is set. Marks as in
+[README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -52,7 +53,7 @@ proved and builds it anew in the model worker on TensorRT.
 | Model | Chosen by a screen like the one for the embedding model [M 2]: accuracy on public page benchmarks and on pages of the owner's kind, pages a second on TensorRT, licence. Candidates: LightOnOCR-3, dots.ocr [2512.02498], models with speculative or parallel decoding [2609.03181, 2603.15206], compact converters [2503.11576] | Required, not run |
 | Speed | Pages are decoded side by side and a finished page frees its slot at once, as ocr-layers does; decoding several tokens a step doubled speed without loss in two studies [2609.03181, 2603.15206]; attending to 5% of the picture tokens a step kept 98% of the accuracy [2605.17447] | Proposed |
 | Place | The same worker and scheduling as the embedding model: bulk work that yields to searches and leaves the GPU when idle ([engine.md](engine.md)) | Required |
-| Reading the pages that wait | An errand after the words of a sync are found: convert workers draw the pages, eight to a request, and the reading model reads as many side by side as it says it has places. Documents with the fewest waiting pages come first. At most 64 MiB of pictures wait for the model; drawing waits beyond that. No picture touches the disk | Built against a fake reader; no model yet |
+| Reading the pages that wait | An errand after the words of a sync are found: convert workers draw the pages, eight to a request, and the reading model reads as many side by side as it says it has places. Documents with the fewest waiting pages come first. At most 64 MiB of pictures wait for the model; drawing waits beyond that. No picture touches the disk | Built (#222, #283) |
 | One picture, one reading | Pages and figures that show the same picture share one reading, in one errand and across syncs; a page of one colour is known to be empty and asks for none | Built |
 | A newer drawing | Each page record names the version of the drawing (`DRAWING_VERSION`: the versions of the readers of PDF and of pictures together) and the part of the page it was drawn from. When a sync reads a file anew since its reader has a new version, the pages of an older drawing wait again, inside other files too: they are drawn anew, and the model is asked only where the picture is not known to it, so what was refused or drawn wrongly is mended and the rest costs a drawing. Until then, and where a page can be drawn no more, the text of the page stays in the document, and that of a figure where the new reader finds the figure at the same place; a text never stands at another figure. A page that another model had read is read by the one that serves now | Built |
 | Figures on pages with text | They wait, are drawn and read like pages, after the whole pages of their file and with a task of their own; what was read stands at its place among the paragraphs, its headings as plain text | Built against a fake reader |

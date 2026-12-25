@@ -317,6 +317,12 @@ crate::published_reader::SightShape.most_pixels field usize
 crate::published_reader::SightShape.patch field usize
 crate::published_reader::SightShape.side field usize
 crate::published_reader::SightShape.theta field f64
+crate::reading_folder mod
+crate::reading_folder::ReadingFolder struct
+crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
+crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
+crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path
 crate::reading_package mod
 crate::reading_package::ReaderPieces struct
 crate::reading_package::ReaderPieces.blank field PathBuf
@@ -415,7 +421,7 @@ crate::tokens::Tokens::plain_ids fn plain_ids (& self , text : & str) -> Result 
 crate::tokens::Tokens::text fn text (& self , ids : & [u32]) -> Result < String , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
 crate::unfit mod
-crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unwhole { folder : PathBuf , what : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct

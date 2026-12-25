@@ -7,6 +7,16 @@ pub(crate) enum PagesTurn {
     Due,
     Underway(PagesHeard),
     Over(Option<String>),
+    Stepped { why: Option<String>, note: String },
+}
+
+impl PagesTurn {
+    pub(crate) fn over(why: Option<String>, stepped: Option<String>) -> Self {
+        match stepped {
+            Some(note) => Self::Stepped { why, note },
+            None => Self::Over(why),
+        }
+    }
 }
 
 #[derive(Default)]

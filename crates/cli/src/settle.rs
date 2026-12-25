@@ -30,7 +30,7 @@ use sift_sync::source::Source;
 use crate::addresses::{check_address, check_far};
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
 use crate::home::check_unicode;
-use crate::models::{Chosen, choose};
+use crate::models::{Chosen, choose, choose_reader};
 use crate::outcome::{Outcome, Telling};
 use crate::vacancy::Vacancy;
 use crate::words::say;
@@ -70,6 +70,7 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         Change::Ranker { folder, elsewhere, none: _ } => {
             choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
+        Change::Reader { folder, none: _ } => choose_reader(home, folder)?,
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")

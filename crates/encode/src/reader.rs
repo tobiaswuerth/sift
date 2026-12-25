@@ -1,10 +1,9 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_core::page::PageTask;
-use sift_model::package::Package;
+use sift_model::reading_folder::ReadingFolder;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
@@ -15,7 +14,7 @@ use crate::ends::{Behind, Ends, Wires};
 use crate::fault::WorkerFault;
 use crate::link::{Receipt, WorkerPatience};
 use crate::role::{Forthcoming, PageReader, Running, Submitted, Urgency};
-use crate::worker::{Launched, Program};
+use crate::worker::{Launched, Program, WorkerLoad};
 
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 const AT_ONCE: Urgency = Urgency::Within(Duration::ZERO);
@@ -29,15 +28,10 @@ pub struct PageWorker {
 }
 
 impl PageWorker {
-    pub fn start(
-        program: &Program,
-        package: &Package,
-        folder: &Path,
-        patience: &WorkerPatience,
-    ) -> Result<Self, WorkerFault> {
-        let Launched { wires, child } = program.launched(folder)?;
+    pub fn start(program: &Program, model: &ReadingFolder, patience: &WorkerPatience) -> Result<Self, WorkerFault> {
+        let Launched { wires, child } = program.launched(WorkerLoad::Reading(model))?;
         let behind = Behind { child: Some(child), remote: None };
-        let greeting = Greeting { model: package.name(), token: "", allowance: None };
+        let greeting = Greeting { model: model.name(), token: "", allowance: None };
         Self::greeted(&greeting, Ends::open(wires, behind, patience.clone(), &detach)?)
     }
 

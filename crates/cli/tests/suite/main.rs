@@ -5,6 +5,7 @@ mod help;
 mod homes;
 mod mcp;
 mod meaning;
+mod reading;
 mod moving;
 mod named;
 mod misasked;

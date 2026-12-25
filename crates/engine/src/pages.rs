@@ -56,7 +56,11 @@ pub(crate) fn pages_waiting(totals: &PageTotals, turn: Option<PagesTurn>, reader
             PagesReading::Underway { at_work, tokens }
         }
         (_, Some(PagesTurn::Due)) if pages > 0 => PagesReading::Next,
-        (_, Some(PagesTurn::Over(Some(why)))) if pages > 0 || totals.to_place.pages > 0 => PagesReading::Ended(why),
+        (_, Some(PagesTurn::Over(Some(why)) | PagesTurn::Stepped { why: Some(why), .. }))
+            if pages > 0 || totals.to_place.pages > 0 =>
+        {
+            PagesReading::Ended(why)
+        }
         _ => PagesReading::Idle,
     };
     PagesWaiting { documents, pages, reading }

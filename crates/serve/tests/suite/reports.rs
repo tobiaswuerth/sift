@@ -10,8 +10,8 @@ use sift_serve::host::DoorWaits;
 use sift_serve::wire::printed::shown;
 use sift_testkit::programs::CONVERT_WORKER;
 use sift_testkit::reader::{PageLot, ReaderFake, whole};
-use sift_testkit::scan::{copy_folder, one_by_one, scanned, started};
-use sift_testkit::tiny::{TinyModel, packaged};
+use sift_testkit::reading_models::lay_stubs;
+use sift_testkit::scan::{one_by_one, scanned, started};
 
 use crate::far::sync_call;
 use crate::replies::{assert_round, synced};
@@ -68,8 +68,8 @@ fn a_scan_is_read_behind_the_sync_of_a_caller_that_waits_for_its_pages() -> Test
     let folder = rig.folder("scans", &[("note.md", "amber cedar")])?;
     fs::write(folder.join("a.bmp"), scanned("a.bmp")?)?;
     fake.page("a.bmp", 1, PageLot::Read(whole("The text of the scan")))?;
-    let package = packaged(rig.dir.path(), TinyModel::Qwen3)?;
-    copy_folder(rig.files.as_ref(), &package)?;
+    let package = rig.dir.path().join("reader");
+    lay_stubs(rig.files.as_ref(), &package, "one")?;
     let mut config = folders(&[("scans", &folder)]);
     config.reader = ModelChoice::Package(package);
     rig.home.write(&config)?;

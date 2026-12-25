@@ -6,19 +6,22 @@ use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Clock;
+use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, Options};
 use sift_engine::home::Home;
 use sift_engine::reply::{Detail, PagesWaiting, Synced};
+use sift_model::package::Trust;
+use sift_model::reading_folder::ReadingFolder;
+use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::memory::Memory;
 use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
+use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{copy_folder, one_by_one, scanned, started};
-use sift_testkit::tiny::{TinyModel, packaged};
 
-use crate::rig::{Rig, Unplugged, converter_program, options, status, sync};
+use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, options, status, sync};
 
 pub(crate) struct Scans {
     pub(crate) rig: Rig,
@@ -72,13 +75,16 @@ impl Scans {
     }
 
     pub(crate) fn reader(&self) -> Result<ContentHash, Box<dyn Error>> {
-        self.reader_of(TinyModel::Qwen3)
+        self.reader_of("one")
     }
 
-    pub(crate) fn reader_of(&self, model: TinyModel) -> Result<ContentHash, Box<dyn Error>> {
-        let folder = packaged(&self.rig.dir.path().join(format!("{model:?}")), model)?;
+    pub(crate) fn reader_of(&self, model: &str) -> Result<ContentHash, Box<dyn Error>> {
+        let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.rig.clock);
+        let (files, folder) = (Disk::from(Arc::clone(&clock)), self.rig.dir.path().join("readers").join(model));
+        lay_stubs(&files, &folder, model)?;
         self.rig.configure(|config| config.reader = ModelChoice::Package(folder.clone()))?;
-        self.rig.name_of(&folder)
+        let deadline = Deadline::within(clock.as_ref(), PATIENCE);
+        Ok(ReadingFolder::open(&files, &folder, Trust::Contents, deadline)?.name())
     }
 
     pub(crate) fn options(&self) -> Result<Options, Box<dyn Error>> {

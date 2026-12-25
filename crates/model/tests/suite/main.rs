@@ -16,6 +16,7 @@ mod published_reader;
 mod reading_package;
 mod published_layout;
 mod layout_package;
+mod reading_folder;
 mod pooling;
 mod compared;
 mod turning;

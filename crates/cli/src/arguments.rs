@@ -185,6 +185,16 @@ pub(crate) enum Change {
         #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Leave ranking out")]
         none: bool,
     },
+    #[command(about = "Set the model that reads scans, pictures and figures, or none")]
+    Reader {
+        #[arg(
+            required_unless_present = "none",
+            help = "The folder in which the reading model's packages lie side by side: one of the kind reading and one of the kind layout"
+        )]
+        folder: Option<PathBuf>,
+        #[arg(long, conflicts_with = "folder", help = "Read no scan or picture: such pages wait and are counted")]
+        none: bool,
+    },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {
         #[arg(required_unless_present = "off", help = "The address to listen on, as host:port")]

@@ -51,6 +51,7 @@ mod unread;
 mod scans;
 mod page_turns;
 mod page_ends;
+mod page_routes;
 mod page_places;
 mod unwinding;
 mod unsettled;

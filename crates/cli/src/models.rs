@@ -9,13 +9,23 @@ use sift_engine::home::Home;
 use sift_engine::model::{MODEL_LOADING, require_kind};
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
+use sift_model::layout_package::LayoutPackage;
 use sift_model::offered::Provided;
 use sift_model::package::{Package, Trust};
+use sift_model::reading_folder::ReadingFolder;
+use sift_model::reading_package::ReadingPackage;
 use sift_serve::wire::printed::Notice;
 
 use crate::addresses::check_far;
 use crate::arguments::Elsewhere;
 use crate::named::{Packages, Parcel, Whereabouts};
+
+const READS_NO_PAGES: &str = "this model encodes and reads no pages: set it with `sift model FOLDER`";
+const ONLY_RANKS: &str = "this model ranks and reads no pages: set it with `sift ranker FOLDER`";
+const WHOLE_READER: &str =
+    "this folder holds a reading model, which neither encodes nor ranks: set it with `sift reader FOLDER`";
+const PART_OF_A_READER: &str = "this package is one part of a reading model and neither encodes nor ranks: set the \
+                                folder in which all its parts lie with `sift reader FOLDER`";
 
 pub struct Chosen {
     pub kind: Purpose,
@@ -83,9 +93,41 @@ pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<Strin
 
 pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust) -> Result<Fitting, Fault> {
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-    let package = Package::open(home.files.as_ref(), &folder, trust, deadline)?;
+    let package = Package::open(home.files.as_ref(), &folder, trust, deadline)
+        .map_err(|unfit| sent_to_reader(home, &folder, deadline).unwrap_or_else(|| unfit.into()))?;
     require_kind(&package, kind)?;
     Ok(Fitting { folder, width: package.formula().width })
+}
+
+fn sent_to_reader(home: &Home, folder: &Path, deadline: Deadline) -> Option<Fault> {
+    let files = home.files.as_ref();
+    let kinds = [ReadingPackage::is_one, LayoutPackage::is_one];
+    let part = kinds.iter().any(|is_one| matches!(is_one(files, folder, deadline), Ok(true)));
+    let whole = || ReadingFolder::open(files, folder, Trust::Name, deadline).is_ok();
+    let said = if part { Some(PART_OF_A_READER) } else { whole().then_some(WHOLE_READER) };
+    said.map(|said| Fault::Refused(said.to_owned()))
+}
+
+fn no_reader(home: &Home, folder: &Path, deadline: Deadline) -> Option<Fault> {
+    let opened = Package::open(home.files.as_ref(), folder, Trust::Name, deadline);
+    let of = |kind: Purpose| matches!(&opened, Ok(package) if package.formula().kind == kind);
+    let said = [(Purpose::Embedding, READS_NO_PAGES), (Purpose::Ranking, ONLY_RANKS)];
+    said.into_iter().find(|(kind, _)| of(*kind)).map(|(_, said)| Fault::Refused(said.to_owned()))
+}
+
+pub fn choose_reader(home: &Home, folder: Option<PathBuf>) -> Result<String, Fault> {
+    let folder = folder.map(absolute).transpose().map_err(Fault::refused)?;
+    home.read()?;
+    if let Some(folder) = &folder {
+        let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
+        ReadingFolder::open(home.files.as_ref(), folder, Trust::Contents, deadline)
+            .map_err(|unfit| no_reader(home, folder, deadline).unwrap_or_else(|| unfit.into()))?;
+    }
+    changes::change(home, |config| {
+        let shown = folder.as_ref().map(|folder| folder.to_string_lossy().into_owned());
+        config.reader = folder.clone().map_or(ModelChoice::Without, ModelChoice::Package);
+        Ok(Notice::new().with("reader", shown.as_deref()).shown())
+    })
 }
 
 pub(crate) const fn choice(config: &Config, kind: Purpose) -> &ModelChoice {

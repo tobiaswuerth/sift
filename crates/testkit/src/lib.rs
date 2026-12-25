@@ -15,6 +15,7 @@ pub mod lingering;
 pub mod ranker;
 pub mod stall;
 pub mod memory;
+pub mod reading_models;
 pub mod withheld;
 pub mod catalogs;
 pub mod imprints;

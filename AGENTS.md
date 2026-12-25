@@ -423,4 +423,9 @@ By the owner unless marked otherwise.
   embedding engine is 32 rows: it is as fast as one of 64 and holds 3.6 GB less. By the reviewer: an engine built
   without a size is that one, and for the ranking model the one of 20 pairs. The reader's decoder is written by
   the packer in a form of sift's own, whose measurements are in `docs/evidence.md` (#221, #222, #566).
+- 2026-12-25, by the reviewer: a reading model is one folder that holds its packages side by side, one of each kind
+  it needs (`reading` and `layout` today, one for describing pictures later). A user names that folder, sift finds
+  the parts by the kind each package states, and a folder that lacks a part or holds two of a kind is refused with
+  what is amiss. A kind sift does not know is passed over, so that a folder with a later part serves an older sift
+  (#283).
 - Not checked at the moment: macOS; will be added later to GitHub CI.

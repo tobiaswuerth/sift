@@ -331,6 +331,15 @@ bc0e116dac69e4ffd792963e98d4d529 src/reader.rs::shown_as
 ef5137f531b99f64890aaf24fdf1ab12 src/reader.rs::sign_idle
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
 7b68a2e288721433056796654f214045 src/reader.rs::whole
+e861f71deb8f071b2189380706a1c6cc src/reading_models.rs::lay_stubs
+5518394758486bce443ec823af7d8eff src/reading_models.rs::layout_recipe
+6c095848919d3d09061b54fc2565638d src/reading_models.rs::layout_stub
+57e88dec4612dc9b20146adae8d71200 src/reading_models.rs::pack_both
+e78afd9d91bfed53fc506d1d075c164a src/reading_models.rs::placed
+2c66579f0f96cdd264c43e5a29b8c95b src/reading_models.rs::reader_parts
+1adea380ecd1f4b93541021fe7cfb910 src/reading_models.rs::reader_stub
+77b74bac75eacfde598bce1de68aa50f src/reading_models.rs::reading_recipe
+ef4d73071c8fbf69e82fbcd6a4fd23d2 src/reading_models.rs::told
 aa82ea56a718d4d88b519d6de0226a52 src/recited.rs::applied
 44eaec69b356ee83619035a17add4256 src/recited.rs::dot
 fbbe038a1cccc331ba850dc69987318a src/recited.rs::heads_placed
@@ -354,7 +363,7 @@ dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
 f3091a9e9ca9a2af91b4d13954cec6e3 src/scan.rs::copy_folder
 b96566ee458919f028b2c4591a761091 src/scan.rs::one_by_one
 299019660178740594a3823f4b5f6367 src/scan.rs::scanned
-35a4f5766334413d7edb2a5920be2d4c src/scan.rs::started
+7f2e50b23a7d39abff0703dfacaac50f src/scan.rs::started
 02e23497f15467cf72bbfe0ecea3df80 src/secure.rs::answer
 3a1135829123fd8761b30970804e07e3 src/secure.rs::head
 fd299ed263f7c94657a7d42ab51df1d3 src/secure.rs::hear_out

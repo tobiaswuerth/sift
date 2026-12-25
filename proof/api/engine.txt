@@ -180,8 +180,8 @@ crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Re
 crate::json mod
 crate::launcher mod
 crate::launcher::ReaderLauncher trait : Send + Sync
-crate::launcher::ReaderLauncher::launch fn launch (& self , program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
-crate::launcher::start_reader fn start_reader (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
+crate::launcher::ReaderLauncher::launch fn launch (& self , program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
+crate::launcher::start_reader fn start_reader (program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
 crate::model mod
 crate::model::Anew enum {Failed, Stepped}
 crate::model::MODEL_LOADING const Duration
