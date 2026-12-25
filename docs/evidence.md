@@ -674,13 +674,14 @@ real worker and converter programs and the sync crash and crash-merge loops also
 
 ## 15. Model licences
 
-Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen model; the reading model follows #221.
+Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen model. The four reading models were
+chosen on 2026-12-24 and 25 (section 17); their pages are read in the same way before their packages are published.
 
 | Model | Revision | Licence | Converted weights passed on | Notices and attribution | Limits |
 |---|---|---|---|---|---|
 | MongoDB/voyage-4-nano (embedding) | 587d8d6dcaec029a9779c2098d6af020e4a07c01 | Apache-2.0 | Yes | LICENSE.txt and NOTICE.txt; Copyright (c) 2026 MongoDB, Inc.; builds upon Qwen 3, Copyright (c) 2024-2025 Alibaba Cloud, Apache-2.0 | None beyond Apache-2.0 |
 | Horizon-Labs/multilingual-reranker-base (ranking) | c042e782046f935509a3caf6d70867c3d758427c | Apache-2.0 | Yes | LICENSE and NOTICE; Copyright 2026 Horizon Labs; fine-tuned from jhu-clsp/mmBERT-base, MIT, Copyright (c) the mmBERT authors (Johns Hopkins University CLSP), with the MIT notice | None beyond Apache-2.0 and the MIT notice for mmBERT-derived files |
-| Reading model | not yet chosen (#221) | | | | |
+| The reading models: PaddleOCR-VL-1.8 and its layout model, Pleias-OCR, LightOnOCR-3-1B | to be pinned with the upload | to be read before the upload; the screen noted MIT for Pleias-OCR and Apache-2.0 for LightOnOCR-3 | | | |
 
 Both allow the project to publish the converted package with the licence and notices beside it. A model added later is
 read the same way before it is published; one that does not allow it is reported to the owner with the alternative of
@@ -1022,3 +1023,10 @@ ten pages a second is measured apart (#221).
   yet, and that is the next measurement. A fault that no test of the gate can see was found in that run: the
   reader let go of its sessions before the values that live in their memory on the GPU, and the worker died at
   its end; the values now go first.
+- **Through the engine on the GPU (2026-12-25, one run each, the machine a third busy).** The reading worker with
+  its four models is ready about 30 seconds after its start and holds 22.8 to 24.1 GB of the GPU's memory. Sixteen
+  pages of a kind, drawn from a PDF, read and stored: plain text 12.7 pages a second (5.5 before the line model
+  chose its letters inside its graph), small print of about 290 lines 3.2 (1.05), maths with four display formulas
+  and a chart 2.8 (2.8: its formulas go to the reading model, whose steps bound it). The describing model passes
+  its doubled load check on TensorRT in half precision and wrote of a drawing what it shows; `sift reader` built
+  the line model's two engines in 71 seconds. A run on a quiet machine, three times each, is owed (#224).

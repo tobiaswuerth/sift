@@ -424,7 +424,7 @@ By the owner unless marked otherwise.
   without a size is that one, and for the ranking model the one of 20 pairs. The reader's decoder is written by
   the packer in a form of sift's own, whose measurements are in `docs/evidence.md` (#221, #222, #566).
 - 2026-12-25, by the reviewer: a reading model is one folder that holds its packages side by side, one of each kind
-  it needs (`reading` and `layout` today, one for describing pictures later). A user names that folder, sift finds
+  it needs (`reading` and `layout` at first; the kinds of today stand below). A user names that folder, sift finds
   the parts by the kind each package states, and a folder that lacks a part or holds two of a kind is refused with
   what is amiss. A kind sift does not know is passed over, so that a folder with a later part serves an older sift
   (#283).
@@ -433,4 +433,18 @@ By the owner unless marked otherwise.
   dropped. By the reviewer: this holds only for what a model read, a page that holds text keeps every word of the
   file; "the same" means the same words, so a header with a date or a number that changes stays; the worker marks
   the headers and footers in the page's text by two control signs (#282).
+- 2026-12-25, evening: pictures are described by LightOnOCR-3-1B, which the owner chose over its smaller sibling.
+  By the reviewer: a reading model's folder holds four kinds of package today: `layout` (the regions of a page),
+  `lines` (two small networks that read text line by line), `reading` (tables, charts and formulas, many side by
+  side) and `describing` (pictures); what the describing model writes stands in a page by one rule, as words,
+  rows of cells and `![what a picture shows]()`. A load proves each of them against a reference it carries, the
+  reading and the describing model twice, the second time seated beside the first at work (#222, #282, #283).
+- 2026-12-25, evening: the ten seconds a test has stay as they are; no limit is raised to make a bar pass. While
+  several sessions write at once, one of them runs every bar: the others check narrowly, measure the lines of
+  what they changed and hand over a patch with its commit text, and the pieces that are ready land together with
+  one run of the bar.
+- 2026-12-25, evening, by the reviewer: the models of one engine share one account of the GPU's memory: a worker
+  is told at its start what to leave free for the models that are set and not loaded yet. An engine and a
+  reading worker on two machines each take the other for gone after thirty seconds of silence, and a worker that
+  runs other packages than the engine's folder holds is refused, since a page is not read again (#566, #283).
 - Not checked at the moment: macOS; will be added later to GitHub CI.
