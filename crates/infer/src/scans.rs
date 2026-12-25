@@ -8,11 +8,12 @@ use crate::page_regions::PageRegion;
 use crate::patches::{RASTER_COLOURS, Raster};
 use crate::prompting::ReadingAsk;
 use crate::reading::{PagePlaces, PageStep};
-use crate::regions::{RegionAsked, RegionReader};
+use crate::regions::{ReadingSeats, RegionAsked, RegionReader};
 use crate::session::Breakdown;
 
 const PICTURE_KINDS: [&str; 4] = ["image", "header_image", "footer_image", "seal"];
 const FORMULA_KINDS: [&str; 2] = ["display_formula", "inline_formula"];
+const PAGE_NUMBER: &str = "number";
 const LEAST_REGION_SIDE: usize = 4;
 const REGION_BREAK: &str = "\n\n";
 
@@ -23,9 +24,22 @@ struct RegionCut {
     pixels: Vec<u8>,
 }
 
+struct RegionWaiting {
+    place: usize,
+    index: usize,
+    cut: RegionCut,
+}
+
+struct SeatedRegion {
+    ticket: usize,
+    place: usize,
+    index: usize,
+}
+
 struct ScanAtPlace {
     picture: Picture,
-    waiting: Option<VecDeque<RegionCut>>,
+    texts: Option<Vec<Option<String>>>,
+    given: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +55,9 @@ pub struct ScanReader {
     labels: Vec<String>,
     rows: usize,
     places: Vec<Option<ScanAtPlace>>,
+    pool: VecDeque<RegionWaiting>,
+    seats: Option<ReadingSeats>,
+    seated: Vec<SeatedRegion>,
 }
 
 fn far(side: u32) -> usize {
@@ -52,7 +69,7 @@ fn raster(picture: &Picture) -> Raster<'_> {
 }
 
 fn ask_for(label: &str) -> Option<ReadingAsk> {
-    if PICTURE_KINDS.contains(&label) {
+    if PICTURE_KINDS.contains(&label) || label == PAGE_NUMBER {
         return None;
     }
     let ask = match label {
@@ -90,10 +107,11 @@ impl ScanReader {
     #[must_use]
     pub fn new(outliner: PageOutliner, reader: RegionReader, labels: Vec<String>, sizes: ScanSizes) -> Self {
         let places = (0..sizes.places).map(|_| None).collect();
-        Self { outliner, reader: reader.bounded(sizes.region_words), labels, rows: sizes.rows.max(1), places }
+        let (reader, rows) = (reader.bounded(sizes.region_words), sizes.rows.max(1));
+        Self { outliner, reader, labels, rows, places, pool: VecDeque::new(), seats: None, seated: Vec::new() }
     }
 
-    fn cuts(&self, page: &Raster<'_>, regions: &[PageRegion]) -> VecDeque<RegionCut> {
+    fn cuts(&self, page: &Raster<'_>, regions: &[PageRegion]) -> Vec<RegionCut> {
         let asked = |region: &PageRegion| {
             let label = self.labels.get(region.kind).map_or("", String::as_str);
             ask_for(label).and_then(|ask| cut(page, region, ask))
@@ -104,7 +122,7 @@ impl ScanReader {
     fn outline_new(&mut self, at_work: &[usize]) -> Result<(), Breakdown> {
         let unseen = |place: &usize| {
             let held = self.places.get(*place).and_then(Option::as_ref);
-            held.filter(|scan| scan.waiting.is_none()).map(|_| *place)
+            held.filter(|scan| scan.texts.is_none()).map(|_| *place)
         };
         let fresh: Vec<usize> = at_work.iter().filter_map(unseen).collect();
         let pages: Vec<Raster<'_>> = fresh
@@ -113,53 +131,86 @@ impl ScanReader {
             .map(|scan| raster(&scan.picture))
             .collect();
         let found = self.outliner.regions(&pages)?;
-        let cuts: Vec<VecDeque<RegionCut>> =
+        let cuts: Vec<Vec<RegionCut>> =
             pages.iter().zip(&found).map(|(page, regions)| self.cuts(page, regions)).collect();
-        for (place, waiting) in fresh.into_iter().zip(cuts) {
+        for (place, cut) in fresh.into_iter().zip(cuts) {
             let Some(Some(scan)) = self.places.get_mut(place) else { continue };
-            scan.waiting = Some(waiting);
+            scan.texts = Some(vec![None; cut.len()]);
+            let waiting = cut.into_iter().enumerate().map(|(index, cut)| RegionWaiting { place, index, cut });
+            self.pool.extend(waiting);
         }
         Ok(())
+    }
+
+    fn read_on(&mut self) -> Result<(), Breakdown> {
+        if self.pool.is_empty() && self.seated.is_empty() {
+            return Ok(());
+        }
+        let mut seats = match self.seats.take() {
+            Some(held) => held,
+            None => ReadingSeats::of(&mut self.reader, self.rows)?,
+        };
+        let fresh: Vec<RegionWaiting> = self.pool.drain(..seats.free().min(self.pool.len())).collect();
+        let first = seats.fed();
+        let tickets = fresh.iter().enumerate().map(|(offset, waiting)| SeatedRegion {
+            ticket: first.saturating_add(offset),
+            place: waiting.place,
+            index: waiting.index,
+        });
+        self.seated.extend(tickets);
+        let asked: Vec<RegionAsked<'_>> = fresh
+            .iter()
+            .map(|waiting| RegionAsked {
+                raster: Raster { height: waiting.cut.height, width: waiting.cut.width, pixels: &waiting.cut.pixels },
+                ask: waiting.cut.ask,
+            })
+            .collect();
+        for done in seats.turn(&mut self.reader, &asked)? {
+            let Some(at) = self.seated.iter().position(|seated| seated.ticket == done.ticket) else { continue };
+            let SeatedRegion { place, index, .. } = self.seated.swap_remove(at);
+            let text = self.reader.worded(&done.words)?;
+            let texts = self.places.get_mut(place).and_then(Option::as_mut).and_then(|scan| scan.texts.as_mut());
+            let Some(held) = texts.and_then(|texts| texts.get_mut(index)) else { continue };
+            *held = Some(text);
+        }
+        self.seats = Some(seats);
+        Ok(())
+    }
+
+    fn give(&mut self, place: usize) -> PageStep {
+        let Some(Some(scan)) = self.places.get_mut(place) else { return PageStep::End };
+        let Some(texts) = scan.texts.as_mut() else { return PageStep::End };
+        if scan.given == texts.len() {
+            return PageStep::End;
+        }
+        let mut piece = String::new();
+        while let Some(text) = texts.get_mut(scan.given).and_then(Option::take) {
+            piece.push_str(&text);
+            piece.push_str(REGION_BREAK);
+            scan.given = scan.given.saturating_add(1);
+        }
+        PageStep::Piece(piece)
     }
 }
 
 impl PagePlaces for ScanReader {
     fn fill(&mut self, place: usize, _task: PageTask, picture: &Picture) -> Result<(), Breakdown> {
         let Some(held) = self.places.get_mut(place) else { return Err(Breakdown::Empty) };
-        *held = Some(ScanAtPlace { picture: picture.clone(), waiting: None });
+        *held = Some(ScanAtPlace { picture: picture.clone(), texts: None, given: 0 });
         Ok(())
     }
 
     fn step(&mut self, at_work: &[usize]) -> Result<Vec<PageStep>, Breakdown> {
         self.outline_new(at_work)?;
-        let mut taken: Vec<RegionCut> = Vec::new();
-        let mut shares = Vec::with_capacity(at_work.len());
-        for place in at_work {
-            let waiting = self.places.get_mut(*place).and_then(Option::as_mut).and_then(|scan| scan.waiting.as_mut());
-            let left = waiting.as_ref().map_or(0, |held| held.len());
-            let room = self.rows.saturating_sub(taken.len()).min(left);
-            taken.extend(waiting.into_iter().flat_map(|held| held.drain(..room)));
-            shares.push((left > 0).then_some(room));
-        }
-        let asked: Vec<RegionAsked<'_>> = taken
-            .iter()
-            .map(|cut| RegionAsked {
-                raster: Raster { height: cut.height, width: cut.width, pixels: &cut.pixels },
-                ask: cut.ask,
-            })
-            .collect();
-        let mut texts = self.reader.read(&asked)?.into_iter();
-        let mut piece = |count: usize| {
-            let read: Vec<String> = texts.by_ref().take(count).collect();
-            PageStep::Piece(read.iter().flat_map(|text| [text.as_str(), REGION_BREAK]).collect())
-        };
-        let stepped = shares.into_iter().map(|share| share.map_or(PageStep::End, &mut piece));
-        Ok(stepped.collect())
+        self.read_on()?;
+        Ok(at_work.iter().map(|place| self.give(*place)).collect())
     }
 
     fn free(&mut self, place: usize) {
         let Some(held) = self.places.get_mut(place) else { return };
         *held = None;
+        self.pool.retain(|waiting| waiting.place != place);
+        self.seated.retain(|seated| seated.place != place);
     }
 
     fn taken_a_turn(&self) -> usize {

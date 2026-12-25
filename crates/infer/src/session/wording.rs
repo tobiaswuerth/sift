@@ -1,11 +1,32 @@
 use std::fmt;
 use std::path::Path;
 
+use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, EngineRefusal};
 
 impl fmt::Display for EngineRefusal {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(shown, "{}: {}", self.path.display(), self.failure)
+    }
+}
+
+impl fmt::Display for SeatFault {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Full { came, free } => write!(shown, "the reader was given {came} regions for {free} free seats"),
+            Self::Midway { at } => {
+                write!(
+                    shown,
+                    "the reader's rows were to be seated anew after {at} steps, between two joins of its words"
+                )
+            }
+            Self::Unfolded { room } => {
+                write!(
+                    shown,
+                    "the reader was to write on while its {room} newest words were not joined to the older ones"
+                )
+            }
+        }
     }
 }
 
@@ -44,6 +65,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Length
         | Breakdown::Misread { .. }
         | Breakdown::Mislaid { .. }
+        | Breakdown::Seating(_)
         | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_) => Ok(()),
@@ -62,6 +84,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
             write!(shown, "the reference check failed at box {place} of what the layout model finds")
         }
         Breakdown::Length => write!(shown, "the graph answered a vector that is not of length one"),
+        Breakdown::Seating(fault) => write!(shown, "{fault}"),
         Breakdown::Reference { cosine, bound } => {
             write!(shown, "the reference check found cosine {cosine:.4}, below the required {bound:.4}")
         }
@@ -98,6 +121,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Length
         | Breakdown::Misread { .. }
         | Breakdown::Mislaid { .. }
+        | Breakdown::Seating(_)
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }

@@ -15,7 +15,7 @@ use crate::binary::{hello, run};
 use crate::layout_package::layout_bench;
 use crate::reading_decoder::bench;
 
-const READER_PARTS: [&str; 5] = ["sight", "prompt", "step", "join", "stack"];
+const READER_PARTS: [&str; 6] = ["sight", "prompt", "step", "fold", "stack", "seat"];
 const PAGES: usize = 9;
 const TALL: usize = 40;
 const WIDE: usize = 30;

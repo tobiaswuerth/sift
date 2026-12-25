@@ -26,8 +26,12 @@ const WIDE: u32 = 96;
 const TALL: u32 = 80;
 const REGION_WORDS: usize = 6;
 const OWN_END: i32 = 70;
-const LABEL_SETS: [[&str; 3]; 3] =
-    [["table", "text", "image"], ["chart", "text", "inline_formula"], ["text", "seal", "display_formula"]];
+const LABEL_SETS: [[&str; 3]; 4] = [
+    ["table", "text", "image"],
+    ["chart", "text", "inline_formula"],
+    ["text", "seal", "display_formula"],
+    ["number", "text", "footer"],
+];
 const SIZES: ScanSizes = ScanSizes { places: 3, rows: 4, region_words: REGION_WORDS };
 
 fn page(seed: u64) -> Result<Picture, Box<dyn std::error::Error>> {
@@ -89,7 +93,7 @@ fn ask_of(label: &str) -> Option<ReadingAsk> {
         "table" => Some(ReadingAsk::Table),
         "chart" => Some(ReadingAsk::Chart),
         "display_formula" | "inline_formula" => Some(ReadingAsk::Formula),
-        "image" | "seal" => None,
+        "image" | "seal" | "number" => None,
         _ => Some(ReadingAsk::Text),
     }
 }
@@ -159,6 +163,38 @@ fn a_page_comes_back_as_its_regions_read_one_by_one_in_their_order_whoever_sits_
     kinds.sort_unstable();
     kinds.dedup();
     assert_eq!(kinds, [0, 2]);
+    Ok(())
+}
+
+#[test]
+fn a_page_taken_back_while_its_regions_wait_and_are_read_leaves_no_word_in_the_page_after_it() -> Tested {
+    let models = Models::new()?;
+    let labels = LABEL_SETS.get(1).copied().unwrap_or_default();
+    let pages = [page(5)?, page(6)?, page(7)?, page(8)?];
+    let mut alone = Vec::new();
+    for picture in &pages {
+        alone.push(text_of(&models.scanned(std::slice::from_ref(picture), labels)?, 1));
+    }
+    let slow = ReaderBatching { room: 2, ..ReaderBatching::whole(8) };
+    let reader = RegionReader::of(sift_testkit::runtime::shared()?, &models.reading.package, Device::Cpu, slow)?;
+    let sizes = ScanSizes { rows: 1, ..SIZES };
+    let mut scans = ScanReader::new(models.outliner()?, reader, labels.map(str::to_owned).to_vec(), sizes);
+    let mut desk = PageLoop::new(sizes.places, 64);
+    for (id, picture) in (1_u64..).zip(pages.iter().take(3)) {
+        assert!(desk.take(id, PageTask::Page, picture.clone()), "page {id} finds no place to wait");
+    }
+    let mut seen = desk.turn(&mut scans).map_err(|unread| unread.error)?;
+    assert_eq!((seen.len(), desk.take_back(1, &mut scans)), (0, true));
+    assert!(desk.take(4, PageTask::Page, page(8)?), "the place taken back is free again");
+    for _ in 0..256 {
+        seen.extend(desk.turn(&mut scans).map_err(|unread| unread.error)?);
+        if desk.idle() {
+            break;
+        }
+    }
+    let read = [1, 2, 3, 4].map(|id| text_of(&seen, id));
+    let mut wanted = alone.into_iter();
+    assert_eq!(read, [None, wanted.nth(1).flatten(), wanted.next().flatten(), wanted.next().flatten()]);
     Ok(())
 }
 

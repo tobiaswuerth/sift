@@ -14,8 +14,9 @@ use crate::pack::engine::{
     ENGINES_FOLDER, EngineWanted, PartAsked, build_part, folder_name,
 };
 use crate::pack::place::PackingPlace;
+use crate::pack::reading::reseat::{fold_signals, seat_signals};
 use crate::pack::reading::sight::sight_signals;
-use crate::pack::reading::{GraphSignals, ReaderDims, decoder_signals, join_signals, stack_signals};
+use crate::pack::reading::{GraphSignals, ReaderDims, decoder_signals, stack_signals};
 use crate::pack::{BuilderFault, PackFault};
 use crate::reader_engines::{ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, reading_rows};
 
@@ -43,8 +44,9 @@ fn graph_of(part: EnginePart, pieces: &ReaderPieces) -> PathBuf {
     match part {
         EnginePart::Sight => pieces.sight.clone(),
         EnginePart::Prompt | EnginePart::Step => pieces.decoder.clone(),
-        EnginePart::Join => pieces.join.clone(),
+        EnginePart::Fold => pieces.fold.clone(),
         EnginePart::Stack => pieces.stack.clone(),
+        EnginePart::Seat => pieces.seat.clone(),
     }
 }
 
@@ -59,8 +61,9 @@ fn signals_of(part: EnginePart, recipe: &ReadingRecipe) -> GraphSignals {
     match part {
         EnginePart::Sight => sight_signals(side(recipe.patch), side(recipe.hidden)),
         EnginePart::Prompt | EnginePart::Step => decoder_signals(dims, Element::Float16),
-        EnginePart::Join => join_signals(dims, Element::Float16),
+        EnginePart::Fold => fold_signals(dims, Element::Float16),
         EnginePart::Stack => stack_signals(dims, Element::Float16),
+        EnginePart::Seat => seat_signals(dims, Element::Float16),
     }
 }
 
@@ -74,23 +77,39 @@ impl PartBox {
         let most = match self.part {
             EnginePart::Sight => self.boxes.pictures,
             EnginePart::Prompt | EnginePart::Stack => self.boxes.prompt_rows,
-            EnginePart::Step | EnginePart::Join => self.boxes.rows,
+            EnginePart::Step | EnginePart::Fold | EnginePart::Seat => self.boxes.rows,
         };
         cornered(corner, [1, most, most])
     }
 
     fn tokens(&self, corner: Corner) -> u32 {
         match self.part {
-            EnginePart::Prompt | EnginePart::Stack => cornered(corner, [1, USUAL_PROMPT, self.boxes.prompt]),
-            EnginePart::Sight | EnginePart::Step | EnginePart::Join => 1,
+            EnginePart::Prompt | EnginePart::Stack | EnginePart::Seat => {
+                cornered(corner, [1, USUAL_PROMPT, self.boxes.prompt])
+            }
+            EnginePart::Sight | EnginePart::Step | EnginePart::Fold => 1,
         }
     }
 
     fn old(&self, corner: Corner) -> u32 {
         match self.part {
-            EnginePart::Step | EnginePart::Join => cornered(corner, [1, USUAL_HELD, self.boxes.held]),
+            EnginePart::Step | EnginePart::Fold | EnginePart::Seat => {
+                cornered(corner, [1, USUAL_HELD, self.boxes.held])
+            }
             EnginePart::Sight | EnginePart::Prompt | EnginePart::Stack => 1,
         }
+    }
+
+    fn refill_side(&self, name: &str, corner: Corner) -> Option<u32> {
+        let boxes = &self.boxes;
+        let sizes = match name {
+            "fresh" => [1, boxes.prompt_rows, boxes.rows],
+            "padding_old" => [1, 1, boxes.prompt],
+            "dropped" => [1, 1, boxes.held],
+            "padding_fresh" => [1, self.old(corner).saturating_sub(self.tokens(corner)), boxes.held],
+            _ => return None,
+        };
+        Some(cornered(corner, sizes))
     }
 
     fn side(&self, name: &str, corner: Corner) -> u32 {
@@ -102,7 +121,7 @@ impl PartBox {
             "tokens" => self.tokens(corner),
             "old" => self.old(corner),
             "held" => self.old(corner).saturating_add(self.tokens(corner)),
-            _ => boxes.room,
+            other => self.refill_side(other, corner).unwrap_or(boxes.room),
         }
     }
 

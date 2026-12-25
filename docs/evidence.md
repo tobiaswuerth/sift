@@ -905,6 +905,20 @@ ten pages a second is measured apart (#221).
   a step of 64 rows goes from 3.8 ms to 4.8 ms after about six seconds of the loop. The runtime's replay of
   recorded GPU work holds the full clock at 2.8 ms a step, but it is right only while every shape and every
   place in memory stays as it was recorded, and the reader's shapes change with each step: it is not used.
+- **Seats that are filled again** (2026-12-25, by hand; rough, other builds ran beside it). A batch that runs
+  until its longest region ends leaves most rows idle: on three public pages (82 regions, 5,916 words) 15 to 41%
+  of the 64 rows were at work, and the steps were two thirds of the time. Now a region that has ended gives its
+  seat to the next one waiting, of whatever page, each time the newest words are joined to the older ones (every
+  16 steps); a simulation over a stream of 300 pages keeps 88% of the seats busy that way, 96% with a refill at
+  every step and 67% at every 64. Measured on a stream of 24 pages, every word through the reader: 0.9 pages a
+  second against 0.28 before, the same text in both rounds, and the GPU's memory level at 16.5 GB. The join
+  became two engines, so that a reader has six. A fold puts zeros in front, cuts the columns no row needs any
+  more on the left and appends the newest words; a seat writes the fresh prompts over the rows that ended. One
+  graph of both either reserved 7.6 GB of working memory for its largest shape or, written straight to its
+  output, gave wrong values for the rows it was to keep under TensorRT 10.16 (for one of the two layouts of the
+  caches, from a length of 40 on; the same file is exact on the processor, and no builder setting changed it).
+  Each of the two engines agrees with a plain computation to the last bit at three sizes; the fold reserves
+  0.2 GB, the seat nothing.
 - **The layout network as a package** (2026-12-25). The model that finds a page's regions (a backbone of
   convolutions, an encoder over three scales, a decoder of six layers that samples those scales, two heads
   for the reading order and one for the page's turn and warp) is written by the packer part by part from the

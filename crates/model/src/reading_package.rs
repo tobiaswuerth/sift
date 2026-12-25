@@ -83,7 +83,8 @@ impl ReadingReference {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReaderPieces {
     pub decoder: PathBuf,
-    pub join: PathBuf,
+    pub fold: PathBuf,
+    pub seat: PathBuf,
     pub blank: PathBuf,
     pub stack: PathBuf,
     pub sight: PathBuf,
@@ -157,7 +158,8 @@ impl ReadingPackage {
         let held = |name: &str| self.folder.join(name);
         ReaderPieces {
             decoder: held(&parts.decoder),
-            join: held(&parts.join),
+            fold: held(&parts.fold),
+            seat: held(&parts.seat),
             blank: held(&parts.blank),
             stack: held(&parts.stack),
             sight: held(&parts.sight),

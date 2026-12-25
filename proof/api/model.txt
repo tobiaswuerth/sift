@@ -327,7 +327,8 @@ crate::reading_package mod
 crate::reading_package::ReaderPieces struct
 crate::reading_package::ReaderPieces.blank field PathBuf
 crate::reading_package::ReaderPieces.decoder field PathBuf
-crate::reading_package::ReaderPieces.join field PathBuf
+crate::reading_package::ReaderPieces.fold field PathBuf
+crate::reading_package::ReaderPieces.seat field PathBuf
 crate::reading_package::ReaderPieces.sight field PathBuf
 crate::reading_package::ReaderPieces.stack field PathBuf
 crate::reading_package::ReadingPackage struct
@@ -359,12 +360,13 @@ crate::reading_recipe::ReaderNames.tokenizer field String
 crate::reading_recipe::ReaderParts struct
 crate::reading_recipe::ReaderParts.blank field String
 crate::reading_recipe::ReaderParts.decoder field String
-crate::reading_recipe::ReaderParts.join field String
+crate::reading_recipe::ReaderParts.fold field String
+crate::reading_recipe::ReaderParts.seat field String
 crate::reading_recipe::ReaderParts.sight field String
 crate::reading_recipe::ReaderParts.sight_weights field String
 crate::reading_recipe::ReaderParts.stack field String
 crate::reading_recipe::ReaderParts.weights field String
-crate::reading_recipe::ReaderParts::all fn all (& self) -> [& str ; 7]
+crate::reading_recipe::ReaderParts::all fn all (& self) -> [& str ; 8]
 crate::reading_recipe::ReadingRecipe struct
 crate::reading_recipe::ReadingRecipe.files field ReaderNames
 crate::reading_recipe::ReadingRecipe.head_dim field u32

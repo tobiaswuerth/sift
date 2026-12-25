@@ -9,6 +9,7 @@ use sift_model::formula::TOKEN_INPUT;
 
 use crate::patches::{PLACE_AXES, PatchBatch, TAPS_EACH};
 use crate::prompting::{PLACE_NUMBERS, PromptBatch};
+use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, CPU_PLAN, Runtime, TENSORRT_PLAN, fault, listed, planned};
 
 pub(crate) const FEATURES_INPUT: &str = "features";
@@ -24,6 +25,8 @@ pub(crate) const PATCHES_INPUT: &str = "patches";
 pub(crate) const TAPS_INPUT: &str = "taps";
 pub(crate) const SHARES_INPUT: &str = "shares";
 pub(crate) const PLACES_INPUT: &str = "places";
+pub(crate) const PADDING_OLD_INPUT: &str = "padding_old";
+pub(crate) const DROPPED_INPUT: &str = "dropped";
 const CACHE_PARTS: [&str; 2] = ["k", "v"];
 const ANSWERS: [&str; 2] = [CHOSEN_OUTPUT, SURE_OUTPUT];
 
@@ -40,7 +43,8 @@ pub enum ReaderRoute {
 pub struct ReaderFiles<'a> {
     pub decoder: &'a Path,
     pub prompter: Option<&'a Path>,
-    pub join: &'a Path,
+    pub fold: &'a Path,
+    pub seat: &'a Path,
     pub stack: &'a Path,
     pub blank: &'a Path,
     pub sight: &'a Path,
@@ -84,29 +88,31 @@ pub struct DecodingSizes {
 }
 
 pub struct Decoding {
-    old: Vec<DynValue>,
-    recent: Vec<DynValue>,
+    pub(super) old: Vec<DynValue>,
+    pub(super) recent: Vec<DynValue>,
     decoder: Inner,
     prompter: Option<Inner>,
-    join: Inner,
+    fold: Inner,
+    pub(super) seat: Inner,
     stack: Inner,
     blank: Inner,
-    sizes: DecodingSizes,
-    real: Vec<Vec<i64>>,
-    at: usize,
-    place: MemoryInfo<'static>,
-    processor: MemoryInfo<'static>,
+    pub(super) sizes: DecodingSizes,
+    pub(super) valid: Vec<usize>,
+    pub(super) length: usize,
+    pub(super) at: usize,
+    pub(super) place: MemoryInfo<'static>,
+    pub(super) processor: MemoryInfo<'static>,
 }
 
 #[derive(Clone, Copy)]
-struct RowSpan {
-    first: usize,
-    count: usize,
+pub(super) struct RowSpan {
+    pub(super) first: usize,
+    pub(super) count: usize,
 }
 
-struct BlankCaches {
-    old: Vec<DynValue>,
-    recent: Vec<DynValue>,
+pub(super) struct BlankCaches {
+    pub(super) old: Vec<DynValue>,
+    pub(super) recent: Vec<DynValue>,
 }
 
 struct HeldCaches<'a> {
@@ -115,16 +121,15 @@ struct HeldCaches<'a> {
     layers: usize,
 }
 
-struct CallMade {
-    chosen: WordsChosen,
-    caches: Vec<DynValue>,
+pub(super) struct CallMade {
+    pub(super) chosen: WordsChosen,
+    pub(super) caches: Vec<DynValue>,
 }
 
-struct CachePair<'a> {
-    first: &'a [DynValue],
-    second: &'a [DynValue],
-    block: &'a str,
-    layers: usize,
+#[derive(Clone, Copy)]
+pub(super) struct FoldSpans {
+    pub(super) padding: usize,
+    pub(super) dropped: usize,
 }
 
 #[derive(Default)]
@@ -139,7 +144,7 @@ impl<'v> GivenValues<'v> {
         self.values.push(value.into());
     }
 
-    fn lend(&mut self, wanted: Vec<String>, held: &'v [DynValue]) {
+    pub(super) fn lend(&mut self, wanted: Vec<String>, held: &'v [DynValue]) {
         self.names.extend(wanted.into_iter().map(Cow::Owned));
         self.values.extend(held.iter().map(SessionInputValue::from));
     }
@@ -149,7 +154,7 @@ impl<'v> GivenValues<'v> {
         session.run(paired).map_err(fault)
     }
 
-    fn run_bound(self, session: &mut Inner, wanted: &WantedOutputs<'_>) -> Result<Vec<DynValue>, Breakdown> {
+    pub(super) fn run_bound(self, session: &mut Inner, wanted: &WantedOutputs<'_>) -> Result<Vec<DynValue>, Breakdown> {
         let mut binding = session.create_binding().map_err(fault)?;
         for (name, value) in self.names.iter().zip(&self.values) {
             binding.bind_input(name.as_ref(), value).map_err(fault)?;
@@ -165,11 +170,11 @@ impl<'v> GivenValues<'v> {
     }
 }
 
-struct WantedOutputs<'a> {
-    read: &'a [&'a str],
-    kept: &'a [String],
-    processor: &'a MemoryInfo<'static>,
-    place: &'a MemoryInfo<'static>,
+pub(super) struct WantedOutputs<'a> {
+    pub(super) read: &'a [&'a str],
+    pub(super) kept: &'a [String],
+    pub(super) processor: &'a MemoryInfo<'static>,
+    pub(super) place: &'a MemoryInfo<'static>,
 }
 
 pub(super) fn opened(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Inner, Breakdown> {
@@ -189,7 +194,7 @@ fn memory(route: ReaderRoute) -> Result<MemoryInfo<'static>, Breakdown> {
     MemoryInfo::new(device, 0, AllocatorType::Device, MemoryType::Default).map_err(fault)
 }
 
-fn names(block: &str, ending: &str, layers: usize) -> Vec<String> {
+pub(super) fn names(block: &str, ending: &str, layers: usize) -> Vec<String> {
     let pair = |number: usize| CACHE_PARTS.map(|part| format!("{}{ending}", cache_name(block, part, number)));
     (0..layers).flat_map(pair).collect()
 }
@@ -245,17 +250,19 @@ fn decoded<'v>(
     Ok(CallMade { chosen, caches: answered.collect() })
 }
 
-fn paired(
+pub(super) fn tally(count: usize) -> Result<Tensor<i64>, Breakdown> {
+    Tensor::from_array(([count], vec![0_i64; count])).map_err(fault)
+}
+
+pub(super) fn kept(
     session: &mut Inner,
-    pair: &CachePair<'_>,
+    given: GivenValues<'_>,
+    layers: usize,
     places: [&MemoryInfo<'static>; 2],
 ) -> Result<Vec<DynValue>, Breakdown> {
     let [processor, place] = places;
-    let mut given = GivenValues::default();
-    given.lend(names("o", "", pair.layers), pair.first);
-    given.lend(names(pair.block, "", pair.layers), pair.second);
-    let kept = names("o", "_out", pair.layers);
-    given.run_bound(session, &WantedOutputs { read: &[], kept: &kept, processor, place })
+    let caches = names("o", "_out", layers);
+    given.run_bound(session, &WantedOutputs { read: &[], kept: &caches, processor, place })
 }
 
 impl Decoding {
@@ -264,36 +271,39 @@ impl Decoding {
         let (place, processor) = (memory(route)?, memory(ReaderRoute::Processor)?);
         let decoder = opened(runtime, files.decoder, route)?;
         let prompter = files.prompter.map(|graph| opened(runtime, graph, route)).transpose()?;
-        let (join, stack) = (opened(runtime, files.join, route)?, opened(runtime, files.stack, route)?);
+        let (fold, stack) = (opened(runtime, files.fold, route)?, opened(runtime, files.stack, route)?);
+        let seat = opened(runtime, files.seat, route)?;
         let blank = opened(runtime, files.blank, ReaderRoute::Processor)?;
-        let (old, recent, real) = (Vec::new(), Vec::new(), Vec::new());
-        Ok(Self { decoder, prompter, join, stack, blank, sizes, old, recent, real, at: 0, place, processor })
-    }
-
-    pub fn prompt(&mut self, fed: &TokensFed<'_>) -> Result<WordsChosen, Breakdown> {
-        let rows = fed.ids.len().checked_div(fed.tokens).unwrap_or(0);
-        let each = self.sizes.prompt_rows.clamp(1, rows.max(1));
-        let mut chosen = WordsChosen { ids: Vec::with_capacity(rows), sure: Vec::with_capacity(rows) };
-        let mut gathered: Vec<DynValue> = Vec::new();
-        for first in (0..rows).step_by(each) {
-            let span = RowSpan { first, count: each.min(rows.saturating_sub(first)) };
-            let made = self.prompt_part(fed, span)?;
-            chosen.ids.extend(made.chosen.ids);
-            chosen.sure.extend(made.chosen.sure);
-            gathered = if gathered.is_empty() { made.caches } else { self.stacked(&gathered, &made.caches)? };
-        }
-        self.old = gathered;
-        self.recent = self.blanked(rows)?.recent;
-        self.real = fed.real.chunks(fed.tokens.max(1)).map(<[i64]>::to_vec).collect();
-        self.at = 0;
-        Ok(chosen)
+        let (old, recent, valid) = (Vec::new(), Vec::new(), Vec::new());
+        let (length, at) = (0, 0);
+        Ok(Self {
+            old,
+            recent,
+            decoder,
+            prompter,
+            fold,
+            seat,
+            stack,
+            blank,
+            sizes,
+            valid,
+            length,
+            at,
+            place,
+            processor,
+        })
     }
 
     pub fn step(&mut self, fed: &TokensFed<'_>) -> Result<WordsChosen, Breakdown> {
-        if self.at == self.sizes.room {
-            self.fold_recent()?;
+        if self.at >= self.sizes.room {
+            return Err(Breakdown::Seating(SeatFault::Unfolded { room: self.sizes.room }));
         }
-        let given = fed_rows(fed, RowSpan { first: 0, count: self.real.len() }, &self.real, self.at)?;
+        let masked = |valid: &usize| {
+            let dead = std::iter::repeat_n(0_i64, self.length.saturating_sub(*valid));
+            dead.chain(std::iter::repeat_n(1, (*valid).min(self.length))).collect::<Vec<i64>>()
+        };
+        let real: Vec<Vec<i64>> = self.valid.iter().map(masked).collect();
+        let given = fed_rows(fed, RowSpan { first: 0, count: real.len() }, &real, self.at)?;
         let blocks = names("r", "_out", self.sizes.layers);
         let wanted = WantedOutputs { read: &ANSWERS, kept: &blocks, processor: &self.processor, place: &self.place };
         let held = HeldCaches { old: &self.old, recent: &self.recent, layers: self.sizes.layers };
@@ -303,7 +313,7 @@ impl Decoding {
         Ok(made.chosen)
     }
 
-    fn prompt_part(&mut self, fed: &TokensFed<'_>, span: RowSpan) -> Result<CallMade, Breakdown> {
+    pub(super) fn prompt_part(&mut self, fed: &TokensFed<'_>, span: RowSpan) -> Result<CallMade, Breakdown> {
         let blank = self.blanked(span.count)?;
         let given = fed_rows(fed, span, &vec![vec![0_i64]; span.count], 0)?;
         let blocks = names("f", "", self.sizes.layers);
@@ -312,7 +322,7 @@ impl Decoding {
         decoded(self.prompter.as_mut().unwrap_or(&mut self.decoder), given, &held, &wanted)
     }
 
-    fn blanked(&mut self, rows: usize) -> Result<BlankCaches, Breakdown> {
+    pub(super) fn blanked(&mut self, rows: usize) -> Result<BlankCaches, Breakdown> {
         let (wanted_rows, wanted_room) =
             ([i64::try_from(rows).unwrap_or(0)], [i64::try_from(self.sizes.room).unwrap_or(0)]);
         let rows_given = TensorRef::from_array_view(([1_usize], wanted_rows.as_slice())).map_err(fault)?;
@@ -324,15 +334,20 @@ impl Decoding {
         Ok(BlankCaches { old, recent })
     }
 
-    fn stacked(&mut self, gathered: &[DynValue], fresh: &[DynValue]) -> Result<Vec<DynValue>, Breakdown> {
-        let pair = CachePair { first: gathered, second: fresh, block: "f", layers: self.sizes.layers };
-        paired(&mut self.stack, &pair, [&self.processor, &self.place])
+    pub(super) fn stacked(&mut self, gathered: &[DynValue], fresh: &[DynValue]) -> Result<Vec<DynValue>, Breakdown> {
+        let mut given = GivenValues::default();
+        given.lend(names("o", "", self.sizes.layers), gathered);
+        given.lend(names("f", "", self.sizes.layers), fresh);
+        kept(&mut self.stack, given, self.sizes.layers, [&self.processor, &self.place])
     }
 
-    fn fold_recent(&mut self) -> Result<(), Breakdown> {
-        let pair = CachePair { first: &self.old, second: &self.recent, block: "r", layers: self.sizes.layers };
-        self.old = paired(&mut self.join, &pair, [&self.processor, &self.place])?;
-        self.real.iter_mut().for_each(|row| row.extend(std::iter::repeat_n(1, self.sizes.room)));
+    pub(super) fn fold_recent(&mut self, spans: FoldSpans) -> Result<(), Breakdown> {
+        let mut given = GivenValues::default();
+        given.lend(names("o", "", self.sizes.layers), &self.old);
+        given.lend(names("r", "", self.sizes.layers), &self.recent);
+        given.give(PADDING_OLD_INPUT, tally(spans.padding)?);
+        given.give(DROPPED_INPUT, tally(spans.dropped)?);
+        self.old = kept(&mut self.fold, given, self.sizes.layers, [&self.processor, &self.place])?;
         self.at = 0;
         Ok(())
     }

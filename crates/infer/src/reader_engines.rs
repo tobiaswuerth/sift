@@ -4,7 +4,7 @@ use sift_model::rung::Rung;
 const USUAL_PROMPT_ROWS: u32 = 8;
 pub const READING_RUNGS: [u32; 4] = [1, 2, 4, USUAL_PROMPT_ROWS];
 pub const READING_ROWS: u32 = 64;
-pub const READING_ROOM: u32 = 64;
+pub const READING_ROOM: u32 = 16;
 pub const READING_PICTURES: u32 = 4;
 pub const PROMPT_WORDS: u32 = 64;
 
@@ -13,12 +13,13 @@ pub enum EnginePart {
     Sight,
     Prompt,
     Step,
-    Join,
+    Fold,
     Stack,
+    Seat,
 }
 
-pub const ENGINE_PARTS: [EnginePart; 5] =
-    [EnginePart::Sight, EnginePart::Prompt, EnginePart::Step, EnginePart::Join, EnginePart::Stack];
+pub const ENGINE_PARTS: [EnginePart; 6] =
+    [EnginePart::Sight, EnginePart::Prompt, EnginePart::Step, EnginePart::Fold, EnginePart::Stack, EnginePart::Seat];
 
 impl EnginePart {
     #[must_use]
@@ -27,8 +28,9 @@ impl EnginePart {
             Self::Sight => "sight",
             Self::Prompt => "prompt",
             Self::Step => "step",
-            Self::Join => "join",
+            Self::Fold => "fold",
             Self::Stack => "stack",
+            Self::Seat => "seat",
         }
     }
 }

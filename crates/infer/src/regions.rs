@@ -11,7 +11,9 @@ use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowsWriting, end_token};
 use crate::reader_engines::{EnginePart, ReaderBoxes};
 use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, Viewing, WordsChosen};
+use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
 use crate::session::rungs::{context_of, engine_rung};
+use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, Runtime};
 
 pub const REFERENCE_WORDS: usize = 16;
@@ -133,7 +135,8 @@ impl RegionReader {
         let files = ReaderFiles {
             decoder: &pieces.decoder,
             prompter: None,
-            join: &pieces.join,
+            fold: &pieces.fold,
+            seat: &pieces.seat,
             stack: &pieces.stack,
             blank: &pieces.blank,
             sight: &pieces.sight,
@@ -160,12 +163,13 @@ impl RegionReader {
         let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
         let part = |part: EnginePart| context_of(rung, part.folder());
         let (decoder, prompter, sight) = (part(EnginePart::Step), part(EnginePart::Prompt), part(EnginePart::Sight));
-        let (join, stack) = (part(EnginePart::Join), part(EnginePart::Stack));
+        let (fold, stack, seat) = (part(EnginePart::Fold), part(EnginePart::Stack), part(EnginePart::Seat));
         let blank = package.files(Device::Gpu).blank;
         let files = ReaderFiles {
             decoder: &decoder,
             prompter: Some(&prompter),
-            join: &join,
+            fold: &fold,
+            seat: &seat,
             stack: &stack,
             blank: &blank,
             sight: &sight,
@@ -183,13 +187,19 @@ impl RegionReader {
     pub fn reread(&mut self, reference: &ReadingReference) -> Result<ReadingReference, Breakdown> {
         let pixels = reference.pixels();
         let raster = Raster { height: wide(reference.height), width: wide(reference.width), pixels: &pixels };
+        let asked = [RegionAsked { raster, ask: ReadingAsk::Text }];
         let most = self.settings.most_tokens;
         self.settings.most_tokens = REFERENCE_WORDS;
-        let mut sure = Vec::with_capacity(REFERENCE_WORDS);
-        let mut hear = |chosen: &WordsChosen| sure.extend(chosen.sure.first().map(|share| f64::from(*share)));
-        let written = self.batch_words(&[RegionAsked { raster, ask: ReadingAsk::Text }], NO_END, &mut hear);
+        let read = ReadingSeats::begin(self, 1, NO_END).and_then(|mut seats| {
+            let mut read = seats.turn(self, &asked)?;
+            while read.is_empty() && !seats.idle() {
+                read = seats.turn(self, &[])?;
+            }
+            Ok(read)
+        });
         self.settings.most_tokens = most;
-        let words = written?.into_iter().next().unwrap_or_default();
+        let RegionRead { words, sure, .. } = read?.into_iter().next().unwrap_or_default();
+        let sure = sure.into_iter().map(f64::from).collect();
         Ok(ReadingReference { height: reference.height, width: reference.width, words, sure })
     }
 
@@ -200,24 +210,28 @@ impl RegionReader {
 
     pub fn read(&mut self, regions: &[RegionAsked<'_>]) -> Result<Vec<String>, Breakdown> {
         let words = self.words(regions)?;
-        words.iter().map(|ids| self.tokens.text(ids).map_err(Breakdown::Unrecorded)).collect()
+        words.iter().map(|ids| self.worded(ids)).collect()
+    }
+
+    pub fn worded(&self, words: &[u32]) -> Result<String, Breakdown> {
+        self.tokens.text(words).map_err(Breakdown::Unrecorded)
     }
 
     pub fn words(&mut self, regions: &[RegionAsked<'_>]) -> Result<Vec<Vec<u32>>, Breakdown> {
-        let end = end_token(&self.tokens).map_err(Breakdown::Unrecorded)?;
-        let mut words = Vec::with_capacity(regions.len());
-        for batch in regions.chunks(self.settings.batching.rows.clamp(1, MOST_ROWS_WRITING)) {
-            words.extend(self.batch_words(batch, end, &mut |_| ())?);
+        let rows = self.settings.batching.rows.min(regions.len());
+        let mut seats = ReadingSeats::of(self, rows)?;
+        let mut read: Vec<RegionRead> = Vec::with_capacity(regions.len());
+        let mut waiting = regions;
+        while !waiting.is_empty() || !seats.idle() {
+            let (now, later) = waiting.split_at(seats.free().min(waiting.len()));
+            read.extend(seats.turn(self, now)?);
+            waiting = later;
         }
-        Ok(words)
+        read.sort_by_key(|done| done.ticket);
+        Ok(read.into_iter().map(|done| done.words).collect())
     }
 
-    fn batch_words(
-        &mut self,
-        regions: &[RegionAsked<'_>],
-        end: i64,
-        hear: &mut dyn FnMut(&WordsChosen),
-    ) -> Result<Vec<Vec<u32>>, Breakdown> {
+    fn prompted(&mut self, regions: &[RegionAsked<'_>]) -> Result<PromptsMade, Breakdown> {
         let cut = prepared(regions, &self.settings)?;
         let mut seen = Vec::with_capacity(cut.len());
         for part in cut.chunks(self.settings.batching.sight_rows.max(1)) {
@@ -230,33 +244,107 @@ impl RegionReader {
         };
         let rows: Vec<PromptRow> =
             regions.iter().zip(&cut).map(|(region, patches)| row(region, patches)).collect::<Result<_, Breakdown>>()?;
-        self.written(&rows, &seen, &mut WritingEnd { end, hear })
-    }
-
-    fn written(
-        &mut self,
-        rows: &[PromptRow],
-        seen: &[Vec<f32>],
-        ending: &mut WritingEnd<'_>,
-    ) -> Result<Vec<Vec<u32>>, Breakdown> {
-        let prompt = PromptBatch::of(rows, seen, self.settings.hidden);
-        let mut writing = RowsWriting::begin(rows, ending.end);
-        let first = self.decoding.prompt(&TokensFed::of(&prompt))?;
-        (ending.hear)(&first);
-        writing.note(&first.ids);
-        let mut written = 1;
-        while written < self.settings.most_tokens && !writing.done() {
-            let step = writing.step(self.settings.hidden);
-            let chosen = self.decoding.step(&TokensFed::of(&step))?;
-            (ending.hear)(&chosen);
-            writing.note(&chosen.ids);
-            written = written.saturating_add(1);
-        }
-        Ok(writing.words())
+        let batch = PromptBatch::of(&rows, &seen, self.settings.hidden);
+        Ok(PromptsMade { rows, batch })
     }
 }
 
-struct WritingEnd<'a> {
-    end: i64,
-    hear: &'a mut dyn FnMut(&WordsChosen),
+struct PromptsMade {
+    rows: Vec<PromptRow>,
+    batch: PromptBatch,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RegionRead {
+    pub ticket: usize,
+    pub words: Vec<u32>,
+    pub sure: Vec<f32>,
+}
+
+pub struct ReadingSeats {
+    writing: RowsWriting,
+    tickets: Vec<Option<usize>>,
+    sure: Vec<Vec<f32>>,
+    fed: usize,
+}
+
+impl ReadingSeats {
+    pub fn begin(reader: &mut RegionReader, count: usize, end: i64) -> Result<Self, Breakdown> {
+        let count = count.clamp(1, MOST_ROWS_WRITING);
+        begin(&mut reader.decoding, count)?;
+        let writing = RowsWriting::seats(count, end, reader.settings.most_tokens);
+        Ok(Self { writing, tickets: vec![None; count], sure: vec![Vec::new(); count], fed: 0 })
+    }
+
+    pub fn of(reader: &mut RegionReader, count: usize) -> Result<Self, Breakdown> {
+        let end = end_token(&reader.tokens).map_err(Breakdown::Unrecorded)?;
+        Self::begin(reader, count, end)
+    }
+
+    #[must_use]
+    pub fn free(&self) -> usize {
+        self.tickets.iter().filter(|ticket| ticket.is_none()).count()
+    }
+
+    #[must_use]
+    pub const fn fed(&self) -> usize {
+        self.fed
+    }
+
+    #[must_use]
+    pub fn idle(&self) -> bool {
+        self.tickets.iter().all(Option::is_none)
+    }
+
+    fn hear(&mut self, rows: &[usize], chosen: &WordsChosen) {
+        let rested = self.writing.rested();
+        for (row, share) in rows.iter().zip(&chosen.sure).filter(|(row, _)| !rested.contains(row)) {
+            let Some(held) = self.sure.get_mut(*row) else { continue };
+            held.push(*share);
+        }
+        self.writing.note_at(rows, &chosen.ids);
+    }
+
+    fn seat(&mut self, reader: &mut RegionReader, fresh: &[RegionAsked<'_>]) -> Result<(), Breakdown> {
+        let open: Vec<usize> =
+            self.tickets.iter().enumerate().filter(|(_, held)| held.is_none()).map(|(row, _)| row).collect();
+        if fresh.len() > open.len() {
+            return Err(Breakdown::Seating(SeatFault::Full { came: fresh.len(), free: open.len() }));
+        }
+        let (taken, idle) = open.split_at(fresh.len());
+        if fresh.is_empty() {
+            return fold(&mut reader.decoding, idle);
+        }
+        let made = reader.prompted(fresh)?;
+        let filled = SeatsFilled { seats: taken, idle, fed: &TokensFed::of(&made.batch) };
+        let first = reseat(&mut reader.decoding, &filled)?;
+        for (row, prompt) in taken.iter().zip(&made.rows) {
+            self.writing.seat(*row, prompt);
+            let (Some(ticket), Some(sure)) = (self.tickets.get_mut(*row), self.sure.get_mut(*row)) else { continue };
+            *ticket = Some(self.fed);
+            sure.clear();
+            self.fed = self.fed.saturating_add(1);
+        }
+        self.hear(taken, &first);
+        Ok(())
+    }
+
+    pub fn turn(&mut self, reader: &mut RegionReader, fresh: &[RegionAsked<'_>]) -> Result<Vec<RegionRead>, Breakdown> {
+        self.seat(reader, fresh)?;
+        let all: Vec<usize> = (0..self.tickets.len()).collect();
+        let mut steps = 0;
+        while steps < reader.settings.batching.room.max(1) && !self.writing.done() {
+            let step = self.writing.step(reader.settings.hidden);
+            let chosen = reader.decoding.step(&TokensFed::of(&step))?;
+            self.hear(&all, &chosen);
+            steps = steps.saturating_add(1);
+        }
+        let mut read = Vec::new();
+        for row in self.writing.rested() {
+            let Some(ticket) = self.tickets.get_mut(row).and_then(Option::take) else { continue };
+            let sure = self.sure.get_mut(row).map_or_else(Vec::new, std::mem::take);
+            read.push(RegionRead { ticket, words: self.writing.taken(row), sure });
+        }
+        Ok(read)
+    }
 }

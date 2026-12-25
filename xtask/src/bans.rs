@@ -42,8 +42,12 @@ const JSON: &[&str] = &[
 pub const STDIO_OWNERS: &[&str] =
     &["crates/cli/src/", "crates/convert/src/main.rs", "crates/infer/src/main.rs", "crates/infer/src/program.rs"];
 
-const RUNTIME_SEAM: &[&str] =
-    &["crates/infer/src/session.rs", "crates/infer/src/session/decoding.rs", "crates/infer/src/session/outlining.rs"];
+const RUNTIME_SEAM: &[&str] = &[
+    "crates/infer/src/session.rs",
+    "crates/infer/src/session/decoding.rs",
+    "crates/infer/src/session/outlining.rs",
+    "crates/infer/src/session/reseating.rs",
+];
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!", within: "crates/", owners: &[], instead: CHECKED },

@@ -21,6 +21,7 @@ mod turns;
 mod seen;
 mod layer;
 pub(crate) mod sight;
+pub(crate) mod reseat;
 
 use layer::ReaderLayer;
 use seen::{CacheNames, reader_lengths, reader_seen};
@@ -117,13 +118,6 @@ pub(crate) fn decoder_signals(dims: ReaderDims, element: Element) -> GraphSignal
     GraphSignals { inputs: inputs(dims, element), outputs: outputs(dims, element) }
 }
 
-pub(crate) fn join_signals(dims: ReaderDims, element: Element) -> GraphSignals {
-    let caches = CacheShapes { shape: dims, element, rows: ROWS_SIDE };
-    let mut given = caches.block("o", "", "old");
-    given.extend(caches.block("r", "", "recent"));
-    GraphSignals { inputs: given, outputs: caches.block("o", "_out", "joined") }
-}
-
 pub(crate) fn stack_signals(dims: ReaderDims, element: Element) -> GraphSignals {
     let sized = |rows: &'static str| CacheShapes { shape: dims, element, rows };
     let mut given = sized("gathered").block("o", "", "tokens");
@@ -182,35 +176,17 @@ pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision
     builder.finish(signals.inputs, signals.outputs)
 }
 
-struct Joining {
-    other: &'static str,
-    key_axis: i64,
-    value_axis: i64,
-}
-
-const ALONG_LENGTH: Joining = Joining { other: "r", key_axis: 3, value_axis: 2 };
-const ALONG_ROWS: Joining = Joining { other: "f", key_axis: 0, value_axis: 0 };
-
-fn concatenated(layers: usize, layout: &Layout, precision: Precision, joining: &Joining) -> Builder {
+pub(crate) fn stacked(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let mut builder = Builder::new(layout.narrowed(|_| false), precision);
-    for number in 0..layers {
-        let both = |part: &str| [cache_name("o", part, number), cache_name(joining.other, part, number)];
-        let keys = concat_values(&mut builder, &both("k"), joining.key_axis);
-        let values = concat_values(&mut builder, &both("v"), joining.value_axis);
+    for number in 0..shape.layers {
+        let both = |part: &str| [cache_name("o", part, number), cache_name("f", part, number)];
+        let keys = concat_values(&mut builder, &both("k"), 0);
+        let values = concat_values(&mut builder, &both("v"), 0);
         output_at(&mut builder, &keys, &format!("{}_out", cache_name("o", "k", number)));
         output_at(&mut builder, &values, &format!("{}_out", cache_name("o", "v", number)));
     }
-    builder
-}
-
-pub(crate) fn joined(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
-    let signals = join_signals(ReaderDims::of(shape), precision.element());
-    concatenated(shape.layers, layout, precision, &ALONG_LENGTH).finish(signals.inputs, signals.outputs)
-}
-
-pub(crate) fn stacked(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let signals = stack_signals(ReaderDims::of(shape), precision.element());
-    concatenated(shape.layers, layout, precision, &ALONG_ROWS).finish(signals.inputs, signals.outputs)
+    builder.finish(signals.inputs, signals.outputs)
 }
 
 pub(crate) fn blanked(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
