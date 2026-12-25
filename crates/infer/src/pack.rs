@@ -32,7 +32,7 @@ mod place;
 mod package;
 mod engine;
 
-pub use engine::BuiltEngine;
+pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
 pub use precision::{halved, narrowed};
 pub use unbuilt::BuilderFault;
@@ -202,18 +202,25 @@ pub fn build_package(
 }
 
 pub fn engine(package: &Path, builder: &Path) -> Result<BuiltEngine, PackFault> {
+    engine_wanted(&EngineWanted { package, builder, rows: None })
+}
+
+pub fn engine_at(package: &Path, builder: &Path, rows: u32) -> Result<BuiltEngine, PackFault> {
+    engine_wanted(&EngineWanted { package, builder, rows: Some(rows) })
+}
+
+fn engine_wanted(wanted: &EngineWanted<'_>) -> Result<BuiltEngine, PackFault> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), ENGINE_PATIENCE);
-    build_engine(&files, clock.as_ref(), deadline, package, builder)
+    build_engine(&files, clock.as_ref(), deadline, wanted)
 }
 
 pub fn build_engine(
     files: &dyn Files,
     clock: &dyn Clock,
     deadline: Deadline,
-    package: &Path,
-    builder: &Path,
+    wanted: &EngineWanted<'_>,
 ) -> Result<BuiltEngine, PackFault> {
-    engine::build(files, clock, deadline, package, builder)
+    engine::build(files, clock, deadline, wanted)
 }

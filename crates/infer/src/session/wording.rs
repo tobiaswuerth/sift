@@ -35,7 +35,8 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Score { .. }
         | Breakdown::Number
         | Breakdown::Length
-        | Breakdown::Engines { .. } => Ok(()),
+        | Breakdown::Engines { .. }
+        | Breakdown::Unrecorded(_) => Ok(()),
     }
 }
 
@@ -56,6 +57,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Engines { .. }
+        | Breakdown::Unrecorded(_)
         | Breakdown::Unranked
         | Breakdown::Unembedded => Ok(()),
     }
@@ -67,6 +69,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
             write!(shown, "the runtime library {} cannot be loaded: {cause}", path.display())
         }
         Breakdown::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
+        Breakdown::Unrecorded(unfit) => write!(shown, "{unfit}"),
         Breakdown::Runtime(_)
         | Breakdown::Empty
         | Breakdown::Shape(_)

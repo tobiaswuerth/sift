@@ -12,6 +12,7 @@ use sift_core::time::Clock;
 use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
+use sift_model::unfit::Unfit;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::files::Files;
@@ -85,6 +86,7 @@ pub enum Breakdown {
     Long { tokens: usize, most: usize },
     Unknown { id: u32, known: u32 },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
+    Unrecorded(Unfit),
     Unranked,
     Unembedded,
 }
@@ -124,6 +126,7 @@ struct RoutePlan {
     threads: bool,
     shapes: Shapes,
     tuned: Compiler,
+    rows: Option<u32>,
 }
 
 const TENSORRT_PLAN: RoutePlan = RoutePlan {
@@ -133,6 +136,7 @@ const TENSORRT_PLAN: RoutePlan = RoutePlan {
     threads: false,
     shapes: Shapes::Exact,
     tuned: Compiler::TensorRt,
+    rows: None,
 };
 
 const RTX_PLAN: RoutePlan = RoutePlan {
@@ -142,6 +146,7 @@ const RTX_PLAN: RoutePlan = RoutePlan {
     threads: false,
     shapes: Shapes::Laddered,
     tuned: Compiler::Rtx,
+    rows: None,
 };
 
 const CPU_PLAN: RoutePlan = RoutePlan {
@@ -151,6 +156,7 @@ const CPU_PLAN: RoutePlan = RoutePlan {
     threads: true,
     shapes: Shapes::Exact,
     tuned: Compiler::TensorRt,
+    rows: None,
 };
 
 #[derive(Clone)]
@@ -160,6 +166,7 @@ pub struct Runtime {
     plugged: Plugged,
     threads: usize,
     files: Arc<dyn Files>,
+    clock: Arc<dyn Clock>,
 }
 
 impl Runtime {
@@ -168,9 +175,9 @@ impl Runtime {
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
         let environment = builder.with_name(ENVIRONMENT).with_telemetry(false).build().map_err(fault)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-        let files: Arc<dyn Files> = Arc::new(Disk::from(clock));
+        let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
         let plugin = library.with_file_name(RTX_PLUGIN);
-        Ok(Self { environment, plugin, plugged: Plugged::default(), threads: DEFAULT_THREADS, files })
+        Ok(Self { environment, plugin, plugged: Plugged::default(), threads: DEFAULT_THREADS, files, clock })
     }
 
     #[must_use]
@@ -270,7 +277,7 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
         most: at(formula.longest_row()),
         fewest: at(fewest_tokens(formula)),
         known: formula.vocabulary,
-        rows: at(formula.most_rows()),
+        rows: at(plan.rows.unwrap_or_else(|| formula.most_rows())),
         area: usual_area(formula, plan.tuned),
         shapes: plan.shapes,
     };

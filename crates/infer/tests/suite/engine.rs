@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
+use sift_infer::pack::EngineWanted;
 use sift_model::context::ContextModel;
 use sift_model::onnx::{Dimension, Element, Flaw, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package};
@@ -128,6 +129,11 @@ pub(crate) fn change_mode(root: &Path, mode: &str) -> Tested {
     Ok(())
 }
 
+pub(crate) fn whole_box(package: &Package) -> String {
+    let formula = package.formula();
+    format!("{}x{}", formula.most_rows(), formula.longest_row())
+}
+
 pub(crate) fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
     cache.output.path().join(package.name().to_string())
 }
@@ -196,7 +202,7 @@ fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_con
         .output()?;
     assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
-    let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1");
+    let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join(whole_box(&cache.package));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", expected.display()));
     assert_eq!(std::fs::read(expected.join(ENGINE_FILE))?, b"engine bytes");
     assert_eq!(std::fs::read(expected.join(CONTEXT_FILE))?, expected_context(&cache.package)?);
@@ -235,9 +241,9 @@ fn a_slow_builder_is_ended_at_the_deadline_and_leaves_no_building_folder() -> Te
     let clock: Arc<SystemClock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), WAIT);
-    let said = sift_infer::pack::build_engine(&files, clock.as_ref(), deadline, &folder, &builder)
-        .err()
-        .map(|fault| fault.to_string());
+    let wanted = EngineWanted { package: &folder, builder: &builder, rows: None };
+    let said =
+        sift_infer::pack::build_engine(&files, clock.as_ref(), deadline, &wanted).err().map(|fault| fault.to_string());
     let expected = format!("the builder `{}` did not finish within its deadline: it was ended", builder.display());
     assert_eq!(said.as_deref(), Some(expected.as_str()));
     assert!(!folder.join("engines").join(".building").join("0").exists());
@@ -287,7 +293,8 @@ fn a_builder_that_omits_capability_or_version_or_names_an_odd_device_is_handled(
     }
     change_mode(tools.path(), "odd-device")?;
     let built = sift_infer::pack::engine(&folder, &builder)?;
-    assert_eq!(built.folder, folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1"));
+    let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join(whole_box(&cache.package));
+    assert_eq!(built.folder, expected);
     assert_eq!(built.device, "---((NVIDIA))!!  GeForce---RTX   4090  ---");
     assert_eq!(built.version, "10.16.1");
     Ok(())
@@ -303,9 +310,9 @@ fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
     let faulty = Faulty { inner: &files, refused: Step::Length };
-    let said = sift_infer::pack::build_engine(&faulty, clock.as_ref(), deadline, &folder, &builder)
-        .err()
-        .map(|fault| fault.to_string());
+    let wanted = EngineWanted { package: &folder, builder: &builder, rows: None };
+    let said =
+        sift_infer::pack::build_engine(&faulty, clock.as_ref(), deadline, &wanted).err().map(|fault| fault.to_string());
     let engine = folder.join("engines").join(".building").join("0").join(ENGINE_FILE);
     let expected = sift_infer::pack::PackFault::Unreadable(Failure::Denied(engine)).to_string();
     assert_eq!(said.as_deref(), Some(expected.as_str()));

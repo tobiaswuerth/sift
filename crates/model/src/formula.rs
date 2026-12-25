@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
-use sift_core::num::{far, thin};
 
+use crate::json;
 use crate::unfit::{Unfit, piece};
 
 pub const TOKEN_INPUT: &str = "input_ids";
@@ -91,7 +91,7 @@ impl Formula {
     }
 
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
-        let parsed: Value = serde_json::from_slice(bytes).map_err(|error| fault(format!("is not JSON ({error})")))?;
+        let parsed = json::parsed(bytes, fault)?;
         let map = object(&parsed, "the recipe", FORMULA_KEYS)?;
         let kind = kind(map)?;
         let width = bounded(map, "width", MOST_WIDTH)?;
@@ -166,14 +166,11 @@ fn fault(what: impl Into<String>) -> Unfit {
 }
 
 fn object<'a>(value: &'a Value, place: &str, keys: &[&str]) -> Result<&'a Map<String, Value>, Unfit> {
-    let map = value.as_object().ok_or_else(|| fault(format!("holds {place} as something other than a JSON object")))?;
-    let unknown = map.keys().find(|key| !keys.contains(&key.as_str()));
-    unknown
-        .map_or(Ok(map), |key| Err(fault(format!("has the key `{}` in {place}, which sift does not know", piece(key)))))
+    json::object(value, place, keys, fault)
 }
 
 fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Unfit> {
-    map.get(key).ok_or_else(|| fault(format!("lacks `{key}`")))
+    json::field(map, key, fault)
 }
 
 fn text(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
@@ -182,11 +179,7 @@ fn text(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
 }
 
 fn bounded(map: &Map<String, Value>, key: &str, most: u64) -> Result<u32, Unfit> {
-    let found = field(map, key)?.as_u64().ok_or_else(|| fault(format!("has a `{key}` that is not a whole number")))?;
-    if !(1..=most).contains(&found) {
-        return Err(fault(format!("has a `{key}` of {found}, which must lie between 1 and {most}")));
-    }
-    Ok(thin(far(found)))
+    json::bounded(map, key, most, fault)
 }
 
 fn kind(map: &Map<String, Value>) -> Result<Purpose, Unfit> {

@@ -6,6 +6,7 @@ use sift_model::context::ContextModel;
 use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
+use sift_model::rung::{ENGINE_RECORD, Rung, rungs};
 use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -42,6 +43,12 @@ pub struct BuiltEngine {
     pub version: String,
 }
 
+pub struct EngineWanted<'a> {
+    pub package: &'a Path,
+    pub builder: &'a Path,
+    pub rows: Option<u32>,
+}
+
 struct Building<'a> {
     files: &'a dyn Files,
     clock: &'a dyn Clock,
@@ -50,6 +57,7 @@ struct Building<'a> {
     builder: &'a Path,
     engines: &'a Path,
     temporary: &'a Path,
+    rung: Rung,
 }
 
 struct DeviceReport {
@@ -62,33 +70,48 @@ pub(crate) fn build(
     files: &dyn Files,
     clock: &dyn Clock,
     deadline: Deadline,
-    package_folder: &Path,
-    builder: &Path,
+    wanted: &EngineWanted<'_>,
 ) -> Result<BuiltEngine, PackFault> {
-    let package = Package::open(files, package_folder, Trust::Contents, deadline)?;
-    let engines = package_folder.join(ENGINES_FOLDER);
+    let package = Package::open(files, wanted.package, Trust::Contents, deadline)?;
+    let rung = rung_of(package.formula(), wanted.rows)?;
+    let engines = wanted.package.join(ENGINES_FOLDER);
     let place = PackingPlace::begin(files, &engines.join(BUILDING_FOLDER))?;
     place.run(|temporary| {
         files.write(&temporary.join(MARKER_FILE), &[])?;
-        attempt(&Building { files, clock, deadline, package: &package, builder, engines: &engines, temporary })
+        let builder = wanted.builder;
+        attempt(&Building { files, clock, deadline, package: &package, builder, engines: &engines, temporary, rung })
     })
+}
+
+fn rung_of(formula: &Formula, rows: Option<u32>) -> Result<Rung, PackFault> {
+    let tokens = formula.longest_row();
+    let Some(asked) = rows else { return Ok(Rung { rows: formula.most_rows(), tokens }) };
+    let offered = rungs(formula.kind);
+    if offered.contains(&asked) {
+        return Ok(Rung { rows: asked, tokens });
+    }
+    let offered = offered.iter().map(ToString::to_string).collect::<Vec<String>>().join(", ");
+    Err(BuilderFault::Rungless { asked, offered }.into())
 }
 
 fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let package = building.package;
     let graph = package.files(PackageDevice::Gpu).graph;
     let temporary_engine = building.temporary.join(ENGINE_FILE);
-    let arguments = arguments(&graph, &temporary_engine, package.formula());
+    let arguments = arguments(&graph, &temporary_engine, package.formula(), building.rung);
     let program = building.builder.display().to_string();
     let output = run_builder(building, &arguments)?;
     let report = reported(&output, &program)?;
     require_engine(building.files, &temporary_engine)?;
     let drafted = building.temporary.join(CONTEXT_DRAFT);
     building.files.write(&drafted, &context_bytes(package, &report)?)?;
-    let folder = building.engines.join(folder_name(&report.device, &report.version));
+    let noted = building.temporary.join(ENGINE_RECORD);
+    building.files.write(&noted, building.rung.written().as_bytes())?;
+    let folder = building.engines.join(folder_name(&report.device, &report.version)).join(building.rung.folder());
     let (engine, context) = (folder.join(ENGINE_FILE), folder.join(ENGINE_CONTEXT_FILE));
     building.files.rename(&temporary_engine, &engine)?;
     building.files.rename(&drafted, &context)?;
+    building.files.rename(&noted, &folder.join(ENGINE_RECORD))?;
     Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
 }
 
@@ -100,8 +123,8 @@ fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
     }
 }
 
-fn arguments(graph: &Path, engine: &Path, formula: &Formula) -> Vec<OsString> {
-    let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt);
+fn arguments(graph: &Path, engine: &Path, formula: &Formula, rung: Rung) -> Vec<OsString> {
+    let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt).narrowed(rung.rows);
     let shapes = |dimensions: Dimensions| dimensions.written(TOKEN_INPUT, MASK_INPUT);
     let listed = [
         format!("--onnx={}", graph.display()),
