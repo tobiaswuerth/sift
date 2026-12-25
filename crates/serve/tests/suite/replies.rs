@@ -66,6 +66,7 @@ pub(crate) fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         passages: 6,
         encoded: 7,
         restarts: 9,
+        retaken: 10,
         numberless: 10,
         numberless_files: vec![skipped("d.md")],
         failed: vec![skipped("a.bin"), skipped("b.bin")],
@@ -297,12 +298,13 @@ fn a_sync_report_with_no_failures_omits_the_count_and_the_skipped_list() -> Test
 
 #[test]
 fn a_sync_report_counts_the_new_starts_of_the_model_and_omits_a_count_of_none() -> Tested {
-    let renewed = Synced { restarts: 2, ..synced(SyncPhase::Done, None) };
+    let renewed = Synced { restarts: 2, retaken: 3, ..synced(SyncPhase::Done, None) };
     let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![renewed])))?;
     assert_eq!(printed.pointer("/synced/0/restarts"), Some(&json!(2)));
-    let calm = Synced { restarts: 0, ..synced(SyncPhase::Done, None) };
+    assert_eq!(printed.pointer("/synced/0/retaken"), Some(&json!(3)));
+    let calm = Synced { restarts: 0, retaken: 0, ..synced(SyncPhase::Done, None) };
     let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![calm])))?;
-    assert_eq!(quiet.pointer("/synced/0/restarts"), None);
+    assert_eq!([quiet.pointer("/synced/0/restarts"), quiet.pointer("/synced/0/retaken")], [None, None]);
     Ok(())
 }
 

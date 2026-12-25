@@ -1,4 +1,7 @@
 use std::cmp::Reverse;
+use std::sync::Arc;
+
+use sift_core::time::{Clock, Deadline};
 
 use crate::session::Breakdown;
 use crate::session::padding::Bounds;
@@ -6,6 +9,12 @@ use crate::session::padding::Bounds;
 pub struct Produced {
     pub width: usize,
     pub values: Vec<f32>,
+}
+
+#[derive(Clone)]
+pub struct CallDue {
+    pub clock: Arc<dyn Clock>,
+    pub until: Deadline,
 }
 
 pub struct Rejoined {
@@ -35,6 +44,26 @@ pub fn cut(lengths: &[usize], bounds: Bounds) -> Vec<Vec<usize>> {
         rest = later;
     }
     batches
+}
+
+pub struct BatchedCall<'a> {
+    pub lengths: &'a [usize],
+    pub bounds: Bounds,
+    pub due: Option<CallDue>,
+}
+
+impl BatchedCall<'_> {
+    pub fn run(&self, mut run: impl FnMut(&[usize]) -> Result<Produced, Breakdown>) -> Result<Produced, Breakdown> {
+        let mut rejoined = Rejoined::of(self.lengths.len());
+        for batch in cut(self.lengths, self.bounds) {
+            if self.due.as_ref().is_some_and(|due| due.until.passed(due.clock.as_ref())) {
+                return Err(Breakdown::Overdue);
+            }
+            let Produced { width, values } = run(&batch)?;
+            rejoined.place(&batch, width, &values)?;
+        }
+        rejoined.whole()
+    }
 }
 
 impl Rejoined {

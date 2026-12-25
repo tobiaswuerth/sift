@@ -9,7 +9,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::page::{PageEnd, PageTask};
 use sift_core::time::Clock;
-use sift_infer::page_door::{READER_TURN, ReadingService, ReadyPlaces, SharedPlaces};
+use sift_infer::page_door::{READER_TURN, ReadingService, ReadyPlaces, SharedPlaces, accompanied};
 use sift_infer::reading::{PagePlaces, PageStep};
 use sift_infer::session::Breakdown;
 use sift_infer::tether::{LOADING, RUNNING};
@@ -109,6 +109,12 @@ fn read_page(address: &str, id: u64, length: u32) -> Result<Vec<Message>, Box<dy
 
 fn failed(id: u64, reason: &str) -> Message {
     Message::Failed { id, reason: reason.to_owned() }
+}
+
+#[test]
+fn a_reading_worker_says_which_models_it_runs_beside_the_two_it_needs() {
+    let told = [&[][..], &["a line model"], &["a line model", "a describing model"]].map(accompanied);
+    assert_eq!(told, ["", ", with a line model", ", with a line model and a describing model"]);
 }
 
 #[test]

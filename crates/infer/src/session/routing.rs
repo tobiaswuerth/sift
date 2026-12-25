@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_model::package::{Device as PackageDevice, Package};
-use sift_model::rung::Rung;
+use sift_model::rung::{Rung, roomy};
+use sift_model::trial::EngineTrial;
 use sift_model::unfit::Unfit;
 
 use super::scanning::{contexts, engines_folder, kernels_folder};
@@ -41,10 +42,17 @@ fn try_graphs(
 
 pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let folder = engines_folder(package);
-    let graphs = contexts(&folder)?.into_iter().map(|graph| GraphPlace { graph, record: None });
-    let tried = try_graphs(graphs, |place| open_engine(runtime, package, place));
+    let mut held = contexts(&folder)?;
+    held.sort_by_key(|graph| sized(runtime, package, graph).map_or(u32::MAX, |rung| rung.turn(package.formula().kind)));
+    let free = runtime.room.as_ref().filter(|_| !held.is_empty()).and_then(|room| room());
+    let graphs = held.into_iter().map(|graph| GraphPlace { graph, record: None });
+    let tried = try_graphs(graphs, |place| open_engine(runtime, package, place, free));
     let rejection = Breakdown::Engines { folder, refused: tried.refused };
     tried.session.ok_or(rejection)
+}
+
+pub(super) fn engine_at(runtime: &Runtime, package: &Package, context: &Path) -> Result<Session, Breakdown> {
+    open_engine(runtime, package, &GraphPlace { graph: context.to_owned(), record: None }, None)
 }
 
 pub(super) fn rtx(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
@@ -64,14 +72,28 @@ pub(super) fn cpu(runtime: &Runtime, package: &Package) -> Result<Session, Break
     settled(tried)
 }
 
-fn open_engine(runtime: &Runtime, package: &Package, place: &GraphPlace) -> Result<Session, Breakdown> {
+fn sized(runtime: &Runtime, package: &Package, graph: &Path) -> Result<Rung, Breakdown> {
     let deadline = Deadline::within(runtime.clock.as_ref(), RECORD_PATIENCE);
-    let rung = Rung::beside(runtime.files.as_ref(), &place.graph, deadline).map_err(Breakdown::Unrecorded)?;
+    let rung = Rung::beside(runtime.files.as_ref(), graph, deadline).map_err(Breakdown::Unrecorded)?;
     let longest = package.formula().longest_row();
     if rung.tokens < longest {
         let what = format!("says rows of {} tokens, where a row of this model holds up to {longest}", rung.tokens);
         return Err(Breakdown::Unrecorded(Unfit::Record(what)));
     }
+    Ok(rung)
+}
+
+fn open_engine(
+    runtime: &Runtime,
+    package: &Package,
+    place: &GraphPlace,
+    free: Option<u64>,
+) -> Result<Session, Breakdown> {
+    let rung = sized(runtime, package, &place.graph)?;
+    let deadline = Deadline::within(runtime.clock.as_ref(), RECORD_PATIENCE);
+    let trial = EngineTrial::beside(runtime.files.as_ref(), &place.graph, deadline).map_err(Breakdown::Unrecorded)?;
+    let needs = trial.map_or_else(|| rung.needs(package.formula().kind), EngineTrial::needs);
+    free.map_or(Ok(()), |free| roomy(needs, free)).map_err(Breakdown::Roomless)?;
     open_on(runtime, package, RoutePlan { rows: Some(rung.rows), ..TENSORRT_PLAN }, place)
 }
 

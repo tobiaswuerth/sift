@@ -5,7 +5,7 @@ use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
-use crate::drawn_line::{DRAWN_HEIGHT, DRAWN_WIDTH, drawn_line};
+use crate::drawn_line::{ReferencePage, WordPlace};
 use crate::formula::{fault, listing, object, quoted, texts};
 use crate::json;
 use crate::lines_recipe::{LINES_KIND, LinesRecipe};
@@ -18,17 +18,12 @@ pub const CLASSES_BESIDE_SIGNS: u32 = 2;
 pub(crate) const MOST_LETTERS_FILE: u64 = 4 << 20;
 const MOST_LINES_REFERENCE: u64 = 64 << 10;
 const MOST_REFERENCE_LINES: usize = 64;
+const WORD_ON_A_PAGE: WordPlace = WordPlace { height: 512, width: 768, top: 120, left: 96, dot: 3 };
 const LINES_REFERENCE_KEYS: [&str; 1] = ["lines"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LinesReference {
     pub lines: Vec<String>,
-}
-
-pub struct ReferencePage {
-    pub height: usize,
-    pub width: usize,
-    pub pixels: Vec<u8>,
 }
 
 impl LinesReference {
@@ -46,7 +41,7 @@ impl LinesReference {
 
     #[must_use]
     pub fn page() -> ReferencePage {
-        ReferencePage { height: DRAWN_HEIGHT, width: DRAWN_WIDTH, pixels: drawn_line() }
+        WORD_ON_A_PAGE.drawn()
     }
 }
 

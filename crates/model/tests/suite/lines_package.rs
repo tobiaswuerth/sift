@@ -3,6 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::describing_package::DescribingPackage;
+use sift_model::drawn_line::ReferencePage;
 use sift_model::lines_package::{LinesPackage, LinesReference};
 use sift_model::lines_recipe::LinesRecipe;
 use sift_model::package::Trust;
@@ -117,6 +119,21 @@ fn the_page_that_proves_a_line_model_shows_one_word_in_block_letters() {
     let inked = |ink: u8| page.pixels.iter().map(|tone| usize::from(*tone == ink)).sum::<usize>();
     let dots = wanted.iter().flat_map(|row| row.chars()).filter(|dot| *dot == '#').count();
     assert_eq!((inked(20), inked(250)), (dots * 27, 1_179_648 - dots * 27));
+}
+
+#[test]
+fn the_picture_that_proves_a_describer_shows_the_same_word_twice_as_large() {
+    let (line, picture) = (LinesReference::page(), DescribingPackage::picture());
+    assert_eq!((picture.height, picture.width, picture.pixels.len()), (84, 308, 77_616));
+    let tone =
+        |page: &ReferencePage, [row, column]: [usize; 2]| page.pixels.get((row * page.width + column) * 3).copied();
+    for dot in (0..7).flat_map(|row| (0..42).map(move |column| [row, column])) {
+        let [row, column] = dot;
+        let large = tone(&picture, [21 + 6 * row + 5, 28 + 6 * column + 5]);
+        assert_eq!(large, tone(&line, [120 + 3 * row, 96 + 3 * column]), "the dot {dot:?}");
+    }
+    let edges = [[20, 28], [21, 27], [63, 28], [21, 280]].map(|place| tone(&picture, place));
+    assert_eq!((tone(&picture, [21, 28]), edges), (Some(20), [Some(250); 4]));
 }
 
 #[test]

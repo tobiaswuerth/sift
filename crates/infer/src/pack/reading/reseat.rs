@@ -1,5 +1,5 @@
 use sift_model::onnx::{Dimension, Element, ValueInfo};
-use sift_model::published_reader::ReaderShape;
+use sift_model::published_reader::DecoderShape;
 use sift_model::weights::Layout;
 
 use super::{CacheShapes, GraphSignals, ROWS_SIDE, ReaderDims, named};
@@ -56,7 +56,7 @@ fn counted(graph: &mut Builder, input: &str) -> String {
 }
 
 impl CacheFilling {
-    fn of(builder: &mut Builder, shape: &ReaderShape, rows: &str, padding: &str) -> Result<Self, PackFault> {
+    fn of(builder: &mut Builder, shape: &DecoderShape, rows: &str, padding: &str) -> Result<Self, PackFault> {
         let whole = |size: usize| i64::try_from(size).unwrap_or(i64::MAX);
         Ok(Self {
             nothing: scalar_f32(builder, "nothing", 0.0)?,
@@ -76,7 +76,7 @@ impl CacheFilling {
     }
 }
 
-pub(crate) fn folded(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
+pub(crate) fn folded(shape: &DecoderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let mut builder = Builder::new(layout.narrowed(|_| false), precision);
     let filling = CacheFilling::of(&mut builder, shape, &cache_name("o", "k", 0), PADDING_OLD_INPUT)?;
     let far = vector_i64(&mut builder, "far", &[i64::MAX]);
@@ -97,7 +97,7 @@ pub(crate) fn folded(shape: &ReaderShape, layout: &Layout, precision: Precision)
     builder.finish(signals.inputs, signals.outputs)
 }
 
-pub(crate) fn seated(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
+pub(crate) fn seated(shape: &DecoderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let mut builder = Builder::new(layout.narrowed(|_| false), precision);
     let filling = CacheFilling::of(&mut builder, shape, &cache_name("f", "k", 0), PADDING_FRESH_INPUT)?;
     let zeros = CACHE_LENGTHS.map(|length| filling.zeros(&mut builder, length.axis));

@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use sift_core::held::{locked, nap};
@@ -17,7 +18,7 @@ use sift_store::files::Io;
 
 use crate::control::{accompanied, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out, take_over};
-use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall};
+use crate::pass::{Pass, Stopped, count_restart, finished, heed_recall, restarts};
 use crate::plan::WORD_COUNT;
 use crate::work::{Chunk, Work};
 
@@ -32,6 +33,13 @@ const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
 pub const BATCH_TRIES: u32 = 3;
+const BORNE_ENDS: u64 = 5;
+const BATCHES_AN_END: u64 = 20;
+
+#[must_use]
+pub fn borne_ends(batches: u64) -> u64 {
+    BORNE_ENDS.max(batches / BATCHES_AN_END)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
@@ -184,6 +192,7 @@ impl Batch {
 struct Pace {
     budget: Budget,
     freed: Moment,
+    settled: u64,
 }
 
 struct Flights<'a> {
@@ -198,7 +207,7 @@ struct Flights<'a> {
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     let encoded = unbroken(|| {
         let Some(encoder) = awaited(run) else { return };
-        let pace = Pace { budget: Budget::fresh(), freed: Moment::default() };
+        let pace = Pace { budget: Budget::fresh(), freed: Moment::default(), settled: 0 };
         let mut flights = Flights { run, chain, encoder, flight: VecDeque::new(), again: VecDeque::new(), pace };
         while !run.stopped() {
             flights.turn();
@@ -238,7 +247,17 @@ impl Flights<'_> {
         self.settle(one);
     }
 
+    fn restless(&self) -> Option<Stopped> {
+        let (ends, batches) = (restarts(self.run).saturating_add(1), self.pace.settled);
+        let fault = self.encoder.broken().filter(|_| ends > borne_ends(batches))?;
+        Some(Stopped::Restless { fault, ends, batches })
+    }
+
     fn renewed(&mut self) -> bool {
+        if let Some(restless) = self.restless() {
+            self.run.fail(restless);
+            return false;
+        }
         let ended = || {
             heed_recall(self.run);
             self.run.stopped()
@@ -311,10 +330,13 @@ impl Flights<'_> {
         let without =
             deposit(self.run, sent_to.as_ref(), JudgedRows { units: batch.lease.units(), places: &places, judged });
         let now = self.run.collection.clock().now();
-        self.pace = Pace { budget: Budget::tuned(area, now.since(started.max(self.pace.freed))), freed: now };
+        let budget = Budget::tuned(area, now.since(started.max(self.pace.freed)));
+        self.pace = Pace { budget, freed: now, settled: self.pace.settled.saturating_add(1) };
         if batch.doubted.is_empty() && !without.is_empty() {
             return self.again.push_back(Batch { doubted: without, ..batch });
         }
+        let mended = batch.doubted.len().saturating_sub(without.len());
+        self.run.retaken.fetch_add(wide(mended), Ordering::SeqCst);
         let mut left_out = without.iter().filter_map(|place| batch.chunk(*place));
         match left_out.try_for_each(|chunk| leave_out(self.run, sent_to.as_ref(), chunk)) {
             Ok(()) => batch.lease.finish(Vec::new()),

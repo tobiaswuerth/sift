@@ -1,4 +1,4 @@
-use sift_model::published_reader::ReaderShape;
+use sift_model::published_reader::DecoderShape;
 
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at};
@@ -14,7 +14,8 @@ use crate::session::decoding::cache_name;
 const TO_THE_LAST: i64 = i64::MAX;
 
 pub(crate) struct ReaderLayer<'a> {
-    pub(crate) shape: &'a ReaderShape,
+    pub(crate) shape: &'a DecoderShape,
+    pub(crate) asks_normed: bool,
     pub(crate) turns: &'a ReaderTurns,
     pub(crate) seen: &'a ReaderSeen,
     pub(crate) lengths: &'a ReaderLengths,
@@ -67,16 +68,26 @@ impl ReaderLayer<'_> {
         let v_weight = builder.weight_body(&named("self_attn.v_proj"))?;
         let query = linear(builder, &inner, &q_weight);
         let query = headed(builder, &query, heads, dim);
+        let query = self.even(builder, query, &named("self_attn.q_norm"))?;
         let query = turned_by(builder, &query, self.turns);
         let size = f32::from(u16::try_from(dim).unwrap_or(u16::MAX));
         let scale = scalar_f32(builder, "attention_scale", size.sqrt().recip())?;
         let query = binary(builder, "Mul", &query, &scale);
         let key = linear(builder, &inner, &k_weight);
         let key = headed(builder, &key, shared, dim);
+        let key = self.even(builder, key, &named("self_attn.k_norm"))?;
         let key = turned_by(builder, &key, self.turns);
         let value = linear(builder, &inner, &v_weight);
         let value = headed(builder, &value, shared, dim);
         Ok(Readied { query, key: transposed(builder, &key, &[0, 1, 3, 2]), value })
+    }
+
+    fn even(&self, builder: &mut Builder, input: String, part: &str) -> Result<String, PackFault> {
+        if !self.asks_normed {
+            return Ok(input);
+        }
+        let weight = builder.weight_body(part)?;
+        Ok(rms_norm(builder, &input, &weight, self.shape.eps))
     }
 
     fn heard(&self, builder: &mut Builder, asked: &Readied, number: usize) -> Result<String, PackFault> {

@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{self, Cursor, Read};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -21,7 +21,7 @@ use sift_testkit::tiny::TinyModel;
 use tempfile::TempDir;
 
 use crate::Tested;
-use crate::rig::model;
+use crate::rig::{WIDTH, model};
 use crate::serve::{TOKEN, call, described, encoded, hello, refusal, vectors};
 use crate::tether::Watched;
 
@@ -208,6 +208,50 @@ fn a_call_whose_time_passed_before_its_turn_came_is_refused_while_another_runs_a
         &encoded(&[hello(), asked(Ticket { id: 5, urgent: false, budget_ms: 5 })])?,
     )?;
     assert_eq!(vectors(answered.get(1)).map(|(id, _, _)| id), Some(5));
+    Ok(())
+}
+
+struct Leaping {
+    still: Still,
+    looks: AtomicU64,
+    leaps_at: u64,
+}
+
+impl Clock for Leaping {
+    fn now(&self) -> Moment {
+        if self.looks.fetch_add(1, Ordering::SeqCst) == self.leaps_at {
+            self.still.advance(Duration::from_secs(1));
+        }
+        self.still.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.still.rest(span);
+    }
+}
+
+#[test]
+fn a_call_whose_time_passes_while_the_model_works_on_it_is_refused_and_the_next_one_answered() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let long = vec![[1, 5, 2].repeat(21); 40];
+    let late = "the time given to this call passed while the model worked on it: ask again, ask for less, or give it \
+                more time";
+    let mut told = Vec::new();
+    for leaps_at in 1..16 {
+        let clock: Arc<dyn Clock> = Arc::new(Leaping { still: Still::default(), looks: AtomicU64::new(0), leaps_at });
+        let hurried = Ticket { id: 4, urgent: true, budget_ms: 500 };
+        let wire = encoded(&[hello(), Message::Encode { call: hurried, rows: long.clone() }])?;
+        let mut output = Vec::new();
+        let described = described(&package);
+        let serving = ModelServing { model: &loaded, described: &described, clock: &clock, journal: None };
+        serving.serve(TOKEN, Cursor::new(wire), &mut output)?;
+        let mut from = output.as_slice();
+        assert!(matches!(receive(&mut from)?, Some(Message::Ready(_))));
+        let first = receive(&mut from)?;
+        told.push(refusal(first.as_ref()).map_or_else(|| "answered".to_owned(), |(_, reason)| reason.to_owned()));
+        assert_eq!(loaded.embed(&[vec![1, 5, 2]])?.len(), WIDTH);
+    }
+    assert!(told.contains(&late.to_owned()) && told.last().is_some_and(|last| last == "answered"), "{told:?}");
     Ok(())
 }
 

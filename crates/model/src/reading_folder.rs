@@ -6,6 +6,8 @@ use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+use crate::describing_package::DescribingPackage;
+use crate::describing_recipe::DESCRIBING_KIND;
 use crate::formula::RECIPE_FILE;
 use crate::layout_package::LayoutPackage;
 use crate::layout_recipe::LAYOUT_KIND;
@@ -24,6 +26,7 @@ pub struct ReadingFolder {
     reader: PathBuf,
     layout: PathBuf,
     lines: Option<PathBuf>,
+    describer: Option<PathBuf>,
 }
 
 struct PackageLying {
@@ -68,6 +71,14 @@ fn sole<'a>(lying: &'a [PackageLying], kind: &'a str) -> Result<&'a str, PartAmi
     }
 }
 
+fn sole_if_any<'a>(lying: &'a [PackageLying], kind: &'a str) -> Result<Option<&'a str>, PartAmiss<'a>> {
+    match sole(lying, kind) {
+        Ok(found) => Ok(Some(found)),
+        Err(PartAmiss::Lacking(_)) => Ok(None),
+        Err(amiss @ PartAmiss::Doubled { .. }) => Err(amiss),
+    }
+}
+
 fn stray(name: &str, unfit: &Unfit) -> bool {
     matches!(unfit, Unfit::Unreadable(Failure::Missing(_))) || ContentHash::parsed(name).is_none()
 }
@@ -92,15 +103,16 @@ impl ReadingFolder {
         let [reads, lays] = [reader, layout].map(|name| folder.join(name));
         let name = placed(reader, ReadingPackage::open(files, &reads, trust, deadline))?.name();
         placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?;
-        let lined = match sole(&lying, LINES_KIND) {
-            Ok(found) => Some(found),
-            Err(PartAmiss::Lacking(_)) => None,
-            Err(amiss) => return Err(unwhole(amiss.to_string())),
-        };
-        if let Some(found) = lined {
+        let beside = |kind| sole_if_any(&lying, kind).map_err(|amiss| unwhole(amiss.to_string()));
+        let (lines, describer) = (beside(LINES_KIND)?, beside(DESCRIBING_KIND)?);
+        if let Some(found) = lines {
             placed(found, LinesPackage::open(files, &folder.join(found), trust, deadline))?;
         }
-        Ok(Self { name, reader: reads, layout: lays, lines: lined.map(|found| folder.join(found)) })
+        if let Some(found) = describer {
+            placed(found, DescribingPackage::open(files, &folder.join(found), trust, deadline))?;
+        }
+        let [lines, describer] = [lines, describer].map(|found| found.map(|part| folder.join(part)));
+        Ok(Self { name, reader: reads, layout: lays, lines, describer })
     }
 
     #[must_use]
@@ -121,5 +133,10 @@ impl ReadingFolder {
     #[must_use]
     pub fn lines(&self) -> Option<&Path> {
         self.lines.as_deref()
+    }
+
+    #[must_use]
+    pub fn describer(&self) -> Option<&Path> {
+        self.describer.as_deref()
     }
 }

@@ -58,37 +58,37 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "280b877e6a6df8e01c724816a97b3aea",
+        hash: "81041977ac9f461b8af7c2a3bce9acc8",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
@@ -239,7 +239,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "ef1a24252817922b0964540a2210f998",
+        hash: "3e2e86d4f11aa92ff04dba61165e7819",
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {

@@ -78,6 +78,7 @@ pub fn completed(done: Option<Synced>, later: Synced) -> Synced {
         phase: later.phase,
         encoded: done.encoded.saturating_add(later.encoded),
         restarts: done.restarts.saturating_add(later.restarts),
+        retaken: done.retaken.saturating_add(later.retaken),
         numberless: done.numberless.saturating_add(later.numberless),
         numberless_files,
         note: both(done.note, later.note),

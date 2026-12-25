@@ -107,3 +107,18 @@ fn a_tokenizer_that_keeps_the_end_of_a_long_text_is_unfit_and_one_that_keeps_the
     assert_eq!(cut("Left")?.as_deref(), Some(said));
     Ok(())
 }
+
+#[test]
+fn a_model_that_leaves_no_room_beside_the_tokens_of_the_tokenizer_itself_is_unfit() -> Tested {
+    let said = |most: u32| loaded(most).err().map_or_default(|unfit| unfit.to_string());
+    let reason = "it adds 2 tokens of its own to a text, and the model takes no more than 2 in all";
+    assert!(said(2).contains(reason), "{}", said(2));
+    assert!(said(1).ends_with("no more than 1 in all") && said(0).ends_with("no more than 0 in all"), "{}", said(1));
+    let narrow = loaded(3)?;
+    assert_eq!(narrow.ids("cedar amber")?.len(), 3);
+    let paired = narrow.pair("cedar", "amber").err().map_or_default(|unfit| unfit.to_string());
+    let wanted = "it adds 3 tokens of its own to a pair of texts, and the model takes no more than 3 in all";
+    assert!(paired.contains(wanted), "{paired}");
+    assert_eq!(loaded(4)?.pair("cedar", "amber cobalt")?.len(), 4);
+    Ok(())
+}

@@ -21,9 +21,7 @@ crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
 crate::arguments::SetupArguments.device field Option < Hardware >
 crate::graphics mod
-crate::graphics::Prober struct
-crate::graphics::Prober.hosted field bool
-crate::graphics::Prober.program field PathBuf
+crate::graphics use sift_start :: Prober
 crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
 crate::graphics::probers fn probers () -> Vec < Prober >
 crate::home::Abode enum {Named (PathBuf), Usual { usual : PathBuf , noted : Result < Option < PathBuf > , Fault > }}

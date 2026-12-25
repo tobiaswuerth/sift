@@ -38,7 +38,7 @@ const SIZES: ScanSizes = ScanSizes { places: 3, rows: 4, region_words: 6 };
 const READ_OF_PAPER: &str = "word35 word35 word35 word35 word35 word35";
 const READ_OF_NOISE: &str = "word33 word35 word33 word33 word33 word33";
 const NOISE: [[usize; 2]; 2] = [[52, 130], [470, 562]];
-const DRAWN: [LinePut<'static>; 5] = [
+pub(crate) const DRAWN: [LinePut<'static>; 5] = [
     LinePut { text: "cab d", left: 90, top: 240 },
     LinePut { text: "dab", left: 90, top: 300 },
     LinePut { text: "a-b", left: 480, top: 260 },
@@ -46,14 +46,15 @@ const DRAWN: [LinePut<'static>; 5] = [
     LinePut { text: "d-a", left: 90, top: 760 },
 ];
 
-struct LinedModels {
-    layout: LayoutBench,
+pub(crate) struct LinedModels {
+    pub(crate) layout: LayoutBench,
     reading: Bench,
     lines: LinesBench,
 }
 
 struct WorkerRead {
     weights: ContentHash,
+    device: String,
     texts: Vec<String>,
 }
 
@@ -61,11 +62,11 @@ fn pictured(pixels: Vec<u8>) -> Result<Picture, Box<dyn std::error::Error>> {
     Ok(Picture::new(u32::try_from(WIDE)?, u32::try_from(TALL)?, pixels)?)
 }
 
-fn drawn(lines: &[LinePut<'_>]) -> Result<Picture, Box<dyn std::error::Error>> {
+pub(crate) fn drawn(lines: &[LinePut<'_>]) -> Result<Picture, Box<dyn std::error::Error>> {
     pictured(lined_page(TALL, WIDE, lines))
 }
 
-fn drawn_beside_noise() -> Result<Picture, Box<dyn std::error::Error>> {
+pub(crate) fn drawn_beside_noise() -> Result<Picture, Box<dyn std::error::Error>> {
     let mut seeded = Seeded::new(5);
     let mut pixels = lined_page(TALL, WIDE, &DRAWN);
     let [rows, columns] = NOISE.map(|[from, to]| from..to);
@@ -89,7 +90,7 @@ fn told(answers: Vec<PageMessage>) -> Vec<String> {
 }
 
 impl LinedModels {
-    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn new() -> Result<Self, Box<dyn std::error::Error>> {
         Self::of(layout_bench(PLAN_SIDE, CellScores::Varied)?)
     }
 
@@ -132,15 +133,27 @@ impl LinedModels {
         }
         send(&mut to, &Message::Bye)?;
         child.wait()?;
-        Ok(WorkerRead { weights: described.weights, texts: told(answers) })
+        Ok(WorkerRead { weights: described.weights, device: described.device, texts: told(answers) })
     }
 
     fn scanned(&self, pages: &[Picture], labels: [&str; 3]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        self.scanned_with(pages, labels, None)
+    }
+
+    pub(crate) fn scanned_with(
+        &self,
+        pages: &[Picture],
+        labels: [&str; 3],
+        describer: Option<RegionReader>,
+    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let runtime = sift_testkit::runtime::shared()?;
         let outliner = PageOutliner::of(runtime, &self.layout.package, Device::Cpu)?;
         let reader = RegionReader::of(runtime, &self.reading.package, Device::Cpu, ReaderBatching::whole(8))?;
         let labels = labels.map(str::to_owned).to_vec();
         let mut scans = ScanReader::new(outliner, reader, labels, SIZES).lined(self.lines.reader()?);
+        if let Some(describer) = describer {
+            scans = scans.described(describer, 2);
+        }
         let mut desk = PageLoop::new(SIZES.places, 64);
         for (id, picture) in (1_u64..).zip(pages) {
             assert!(desk.take(id, PageTask::Page, picture.clone()), "page {id} finds no place to wait");
@@ -198,6 +211,7 @@ fn the_worker_program_given_the_line_model_reads_pages_by_their_lines() -> Teste
         hashing.add(name.bytes());
     }
     assert_eq!(read.weights, hashing.done());
+    assert!(read.device.ends_with(", with a line model"), "{}", read.device);
     Ok(())
 }
 

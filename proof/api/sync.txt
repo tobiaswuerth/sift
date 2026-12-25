@@ -42,6 +42,7 @@ crate::encode::Budget::admits fn admits (& self , rows : usize , longest : u64) 
 crate::encode::Budget::fresh const fn fresh () -> Self
 crate::encode::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
 crate::encode::MEANING_STAGES const [& str ; 3]
+crate::encode::borne_ends fn borne_ends (batches : u64) -> u64
 crate::fold::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
 crate::fold::Fold::segments fn segments (& self) -> & [u64]
 crate::folder mod
@@ -85,7 +86,7 @@ crate::numberless::PieceRange.first field u32
 crate::numberless::PieceRange.least field u32
 crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bool
 crate::pass mod
-crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Numberless}
+crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Restless { fault : WorkerFault , ends : u64 , batches : u64 }, Numberless}
 crate::plan mod
 crate::plan::Drawers struct
 crate::plan::Drawers.count field usize
@@ -168,6 +169,7 @@ crate::report::Report.numberless_files field Vec < Skipped >
 crate::report::Report.passages field u64
 crate::report::Report.removed field u64
 crate::report::Report.restarts field u64
+crate::report::Report.retaken field u64
 crate::report::Report.skipped field u64
 crate::report::Report.skipped_files field Vec < Skipped >
 crate::report::Report.stages field Vec < StageReport >

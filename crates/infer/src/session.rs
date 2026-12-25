@@ -7,9 +7,10 @@ use ort::ep::{CPU, CUDA, ExecutionProviderDispatch, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
-use sift_core::num::{at, unit};
+use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
+use sift_model::gpu::Misfit;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::unfit::Unfit;
@@ -19,10 +20,12 @@ use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
-use crate::session::batches::{Produced, Rejoined, cut};
+use crate::session::batches::{BatchedCall, CallDue, Produced, cut};
 use crate::session::padding::{Bounds, Shapes, padded, require_sound};
 use crate::session::plugged::Plugged;
+use crate::session::providers::RTX_PLUGIN;
 use crate::session::seating::SeatFault;
+use crate::session::vectors::finite;
 
 pub mod padding;
 pub mod batches;
@@ -35,6 +38,7 @@ pub mod lining;
 mod scanning;
 pub mod rungs;
 pub mod staffing;
+mod providers;
 mod bare;
 mod routing;
 mod vectors;
@@ -42,6 +46,8 @@ mod verify;
 mod wording;
 
 pub(crate) use bare::bare;
+pub use providers::check_provider;
+pub(crate) use vectors::{meaningless, scoreless, unsound};
 pub(crate) use verify::{answers, verify};
 
 #[derive(Clone, Copy)]
@@ -65,15 +71,6 @@ const CONTEXT_PATH: &str = "ep.context_file_path";
 const CONTEXT_EMBED: &str = "ep.context_embed_mode";
 const CONTEXT_ON: &str = "1";
 const CONTEXT_EXTERNAL: &str = "0";
-
-const RTX_PLUGIN: &str = if cfg!(windows) {
-    "onnxruntime_providers_nv_tensorrt_rtx.dll"
-} else {
-    "libonnxruntime_providers_nv_tensorrt_rtx.so"
-};
-const TENSORRT_PROVIDER: &str =
-    if cfg!(windows) { "onnxruntime_providers_tensorrt.dll" } else { "libonnxruntime_providers_tensorrt.so" };
-const NOT_THERE: &str = "it is not there: `sift setup` brings the libraries of a route";
 
 #[derive(Debug)]
 pub struct EngineRefusal {
@@ -100,8 +97,10 @@ pub enum Breakdown {
     Unprepared(Lost),
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),
+    Roomless(Misfit),
     Unranked,
     Unembedded,
+    Overdue,
 }
 
 impl std::error::Error for Breakdown {}
@@ -110,7 +109,7 @@ impl Breakdown {
     #[must_use]
     pub const fn harmless(&self) -> bool {
         let asked = matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Picture { .. });
-        asked || matches!(self, Self::Unranked | Self::Unembedded)
+        asked || matches!(self, Self::Unranked | Self::Unembedded | Self::Overdue)
     }
 }
 
@@ -172,12 +171,15 @@ const CPU_PLAN: RoutePlan = RoutePlan {
     rows: None,
 };
 
+pub type FreeMemory = Arc<dyn Fn() -> Option<u64> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
     plugin: PathBuf,
     plugged: Plugged,
     threads: usize,
+    room: Option<FreeMemory>,
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
 }
@@ -190,7 +192,15 @@ impl Runtime {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
         let plugin = library.with_file_name(RTX_PLUGIN);
-        Ok(Self { environment, plugin, plugged: Plugged::default(), threads: DEFAULT_THREADS, files, clock })
+        Ok(Self {
+            environment,
+            plugin,
+            plugged: Plugged::default(),
+            threads: DEFAULT_THREADS,
+            room: None,
+            files,
+            clock,
+        })
     }
 
     #[must_use]
@@ -203,6 +213,15 @@ impl Runtime {
         Self { plugin: folder.join(RTX_PLUGIN), ..self.clone() }
     }
 
+    #[must_use]
+    pub fn roomed(&self, room: FreeMemory) -> Self {
+        Self { room: Some(room), ..self.clone() }
+    }
+
+    pub fn engine(&self, package: &Package, context: &Path) -> Result<Session, Breakdown> {
+        routing::engine_at(self, package, context)
+    }
+
     pub fn session(&self, package: &Package, route: ModelRoute) -> Result<Session, Breakdown> {
         match route {
             ModelRoute::TensorRt => routing::tensorrt(self, package),
@@ -210,16 +229,6 @@ impl Runtime {
             ModelRoute::Cpu => routing::cpu(self, package),
         }
     }
-}
-
-pub fn check_provider(route: ModelRoute, folder: &Path) -> Result<(), Breakdown> {
-    let provider = match route {
-        ModelRoute::TensorRt => TENSORRT_PROVIDER,
-        ModelRoute::Rtx => RTX_PLUGIN,
-        ModelRoute::Cpu => return Ok(()),
-    };
-    let path = folder.join(provider);
-    if path.is_file() { Ok(()) } else { Err(Breakdown::Library { path, cause: NOT_THERE.to_owned() }) }
 }
 
 fn planned(runtime: &Runtime, plan: RoutePlan) -> Result<SessionBuilder, Breakdown> {
@@ -298,7 +307,7 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
         area: usual_area(formula, plan.tuned),
         shapes: plan.shapes,
     };
-    Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds })
+    Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds, due: None })
 }
 
 pub struct Session {
@@ -306,28 +315,18 @@ pub struct Session {
     output: String,
     route: ModelRoute,
     bounds: Bounds,
-}
-
-fn finite(values: &[f32]) -> bool {
-    values.iter().all(|value| value.is_finite())
-}
-
-pub(crate) fn meaningless(vectors: &[Vec<f32>]) -> bool {
-    !vectors.is_empty() && !vectors.iter().any(|vector| unit(vector))
-}
-
-pub(crate) fn scoreless(scores: &[f32]) -> bool {
-    !scores.is_empty() && !scores.iter().any(|score| score.is_finite())
-}
-
-pub(crate) fn unsound(vectors: &[Vec<f32>]) -> Breakdown {
-    if vectors.iter().all(|vector| finite(vector)) { Breakdown::Length } else { Breakdown::Number }
+    pub(crate) due: Option<CallDue>,
 }
 
 impl Session {
     #[must_use]
     pub const fn route(&self) -> ModelRoute {
         self.route
+    }
+
+    #[must_use]
+    pub const fn rows(&self) -> usize {
+        self.bounds.rows
     }
 
     #[must_use]
@@ -368,13 +367,10 @@ impl Session {
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
         require_sound(rows, self.bounds)?;
         let lengths: Vec<usize> = rows.iter().map(Vec::len).collect();
-        let mut rejoined = Rejoined::of(rows.len());
-        for batch in cut(&lengths, self.bounds) {
+        BatchedCall { lengths: &lengths, bounds: self.bounds, due: self.due.clone() }.run(|batch| {
             let picked: Vec<Vec<u32>> = batch.iter().filter_map(|at| rows.get(*at).cloned()).collect();
-            let Produced { width, values } = self.run_batch(&picked)?;
-            rejoined.place(&batch, width, &values)?;
-        }
-        rejoined.whole()
+            self.run_batch(&picked)
+        })
     }
 
     fn run_batch(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {

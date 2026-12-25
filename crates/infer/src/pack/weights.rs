@@ -20,6 +20,7 @@ const HALF_MANTISSA_SHIFT: u32 = 13;
 const HALF_TO_SINGLE_BIAS: u32 = 112 << 23;
 const MLP_DIVISOR: f32 = 8.0;
 pub(crate) const STREAM_DIVISOR: f32 = MLP_DIVISOR * MLP_DIVISOR;
+const BODY_PREFIXES: [&str; 2] = ["language_model.model.", "model."];
 const EMBEDDING_WEIGHT: &str = "embed_tokens.weight";
 
 struct Divided {
@@ -34,7 +35,8 @@ const DIVIDED: [Divided; 3] = [
 ];
 
 pub(crate) fn prefix_of(layout: &Layout) -> &'static str {
-    if layout.tensors().iter().any(|tensor| tensor.name.starts_with("model.")) { "model." } else { "" }
+    let held = |prefix: &&&str| layout.tensors().iter().any(|tensor| tensor.name.starts_with(**prefix));
+    BODY_PREFIXES.iter().find(held).copied().unwrap_or_default()
 }
 
 pub(crate) struct WeightEntry {
@@ -155,7 +157,7 @@ fn halves(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
 }
 
 fn divisor(name: &str) -> f32 {
-    let base = name.strip_prefix("model.").unwrap_or(name);
+    let base = BODY_PREFIXES.iter().find_map(|prefix| name.strip_prefix(prefix)).unwrap_or(name);
     if base == EMBEDDING_WEIGHT {
         return STREAM_DIVISOR;
     }

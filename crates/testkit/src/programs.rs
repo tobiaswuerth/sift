@@ -1,7 +1,9 @@
 use std::error::Error;
 use std::fmt;
+use std::fs;
 use std::path::{Path, PathBuf};
 
+const SCRIPT_ENDING: &str = if cfg!(windows) { ".cmd" } else { "" };
 const REACH: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,4 +49,32 @@ impl Companion {
             ),
         })
     }
+}
+
+#[cfg(windows)]
+fn script(says: &str, code: u8) -> String {
+    format!("@echo {says}\r\n@exit /b {code}\r\n")
+}
+
+#[cfg(unix)]
+fn script(says: &str, code: u8) -> String {
+    format!("#!/bin/sh\necho '{says}'\nexit {code}\n")
+}
+
+pub fn standing_in(folder: &Path, name: &str, says: &str, code: u8) -> Result<PathBuf, std::io::Error> {
+    let place = folder.join(format!("{name}{SCRIPT_ENDING}"));
+    fs::write(&place, script(says, code))?;
+    allow(&place)?;
+    Ok(place)
+}
+
+#[cfg(unix)]
+fn allow(place: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(place, fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn allow(place: &Path) -> std::io::Result<()> {
+    fs::metadata(place).map(drop)
 }

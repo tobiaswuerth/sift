@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_encode::{Encoder, Running};
 use sift_store::failure::Failure;
+use sift_sync::encode::borne_ends;
 use sift_sync::promise::{Lent, Promised};
 use sift_sync::{Plan, Report, watched};
 use sift_testkit::encoder::{Fake, Manner, times};
@@ -127,6 +128,35 @@ fn a_batch_that_fails_three_times_ends_the_round_with_what_it_has_and_the_next_s
     assert_eq!((report.meaning.as_deref(), report.restarts, line.started()), (Some(said), 2, 3));
     let (held, all) = (vectors(&kit), rows(&kit));
     assert!(held > 0 && held < all, "the failed round kept {held} of {all}");
+    let working: Arc<dyn Encoder> = whole();
+    let again = encoded_sync(&kit, &working, EVERY)?;
+    assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 0, all));
+    Ok(())
+}
+
+#[test]
+fn a_sync_bears_five_ends_of_its_model_and_a_long_one_an_end_in_twenty_batches() {
+    assert_eq!([0, 6, 119].map(borne_ends), [5; 3]);
+    assert_eq!([120, 139, 140, 20_000].map(borne_ends), [6, 6, 7, 1_000]);
+}
+
+fn restless(ends: usize) -> Arc<Line> {
+    Line::of((0..ends).map(|_| Ok(ending_at(1))).chain([Ok(whole())]).collect())
+}
+
+#[test]
+fn a_model_that_ends_again_and_again_over_other_batches_stops_the_round_and_says_how_often() -> Tested {
+    let (borne, kit) = (many()?, many()?);
+    let bearable = synced(&borne, &restless(5))?;
+    assert_eq!((bearable.meaning, bearable.restarts, vectors(&borne)), (None, 5, rows(&borne)));
+    let line = restless(6);
+    let report = synced(&kit, &line)?;
+    let said = "the model ended 6 times within 6 batches, though none of them failed for good: something is wrong with the \
+                model or with what it runs on; what is encoded is kept and the next sync goes on from there (the fake \
+                encoder ended at call 1)";
+    assert_eq!((report.meaning.as_deref(), report.restarts, line.started()), (Some(said), 5, 6));
+    let (held, all) = (vectors(&kit), rows(&kit));
+    assert!(held > 0 && held < all, "the stopped round kept {held} of {all}");
     let working: Arc<dyn Encoder> = whole();
     let again = encoded_sync(&kit, &working, EVERY)?;
     assert_eq!((again.meaning, again.restarts, vectors(&kit)), (None, 0, all));

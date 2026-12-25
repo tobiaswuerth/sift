@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use sift_infer::reader_engines::{ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, reading_rows};
+use sift_infer::reader_engines::{ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, rows_among};
 use sift_model::package::Device;
 use sift_model::reading_recipe::ReadingRecipe;
 use sift_model::rung::Rung;
@@ -143,7 +143,8 @@ fn a_reading_package_is_built_for_the_rows_it_offers_only() -> Tested {
     let small = built(&folder, &builder, Some("2"))?;
     assert_eq!(small.status.code(), Some(0), "{}", String::from_utf8_lossy(&small.stderr));
     assert!(String::from_utf8_lossy(&small.stdout).trim_end().ends_with("2x320"));
-    assert_eq!((reading_rows(None), reading_rows(Some(3)), reading_rows(Some(2))), (Some(8), None, Some(2)));
+    let chosen = [None, Some(3), Some(2)].map(|asked| rows_among(&READING_RUNGS, asked));
+    assert_eq!(chosen, [Some(8), None, Some(2)]);
     assert_eq!(READING_RUNGS, [1, 2, 4, 8]);
     Ok(())
 }

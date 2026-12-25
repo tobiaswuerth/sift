@@ -118,11 +118,6 @@ fn a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_
 }
 
 #[test]
-fn the_engine_sends_no_more_calls_ahead_than_the_model_worker_holds() {
-    assert_eq!(sift_encode::MOST_SENT, sift_infer::serve::QUEUED);
-}
-
-#[test]
 fn a_listener_told_to_hang_up_takes_each_caller_and_lets_it_go() -> Tested {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?;

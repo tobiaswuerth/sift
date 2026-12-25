@@ -56,6 +56,19 @@ fn a_worker_that_fails_one_batch_is_started_anew_and_the_sync_ends_done_with_eve
 }
 
 #[test]
+fn a_sync_tells_how_many_passages_got_their_vector_only_at_the_second_try() -> Tested {
+    let faulty = faulty(Manner { passing: Some("fjord".to_owned()), ..Manner::default() })?;
+    let synced = sync(&faulty.engine, &[], Wait::Meaning)?;
+    let told = synced.first().map(|one| (one.fault.clone(), one.encoded, one.numberless, one.retaken, one.restarts));
+    assert_eq!(told, Some((None, 3, 0, 1, 0)));
+    let reach = scoped(&["notes"], Rights { sync: true });
+    let again = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach)?;
+    let Reply::Synced(calm) = again else { return Err(format!("a sync was answered with {again:?}").into()) };
+    assert_eq!(calm.first().map(|one| (one.encoded, one.retaken)), Some((0, 0)));
+    Ok(())
+}
+
+#[test]
 fn a_worker_that_fails_the_same_batch_every_time_ends_the_sync_after_three_tries_and_shows_as_failed() -> Tested {
     let faulty = faulty(Manner { failing_from: Some(0), ..Manner::default() })?;
     let synced = sync(&faulty.engine, &[], Wait::Meaning)?;

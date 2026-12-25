@@ -247,6 +247,7 @@ crate::programs::Companion::found fn found (& self) -> Result < PathBuf , Unbuil
 crate::programs::Companion::located fn located (& self , named : Option < & Path > , tests : & Path) -> Result < PathBuf , Unbuilt >
 crate::programs::MODEL_WORKER const Companion
 crate::programs::Unbuilt struct
+crate::programs::standing_in fn standing_in (folder : & Path , name : & str , says : & str , code : u8) -> Result < PathBuf , std :: io :: Error >
 crate::ranker mod
 crate::ranker::Expiry struct
 crate::ranker::Expiry.clock field Arc < Still >
@@ -302,6 +303,8 @@ crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
 crate::reading_models mod
+crate::reading_models::describer_stub fn describer_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
+crate::reading_models::describing_recipe fn describing_recipe () -> DescribingRecipe
 crate::reading_models::lay_stubs fn lay_stubs (files : & dyn Files , folder : & Path , word : & str) -> Result < () , Box < dyn Error > >
 crate::reading_models::layout_stub fn layout_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::reading_models::lines_recipe fn lines_recipe () -> LinesRecipe
@@ -313,6 +316,7 @@ crate::recited::PromptToken struct
 crate::recited::PromptToken.place field [u32 ; 3]
 crate::recited::PromptToken.sight field TokenSight
 crate::recited::TokenSight enum {Word (u32), Picture (Vec < f32 >)}
+crate::recited::next_share fn next_share (reader : & TinyReader , tokens : & [PromptToken]) -> f32
 crate::recited::next_word fn next_word (reader : & TinyReader , tokens : & [PromptToken]) -> Option < u32 >
 crate::recited::recited fn recited (reader : & TinyReader , prompt : & [PromptToken] , count : usize) -> Vec < u32 >
 crate::reference mod
@@ -363,6 +367,21 @@ crate::tiny::packaged_long fn packaged_long (to : & Path , places : u32) -> Resu
 crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
+crate::tiny_describer mod
+crate::tiny_describer::TOWER_BASE const f32
+crate::tiny_describer::TOWER_HEADS const usize
+crate::tiny_describer::TOWER_HIDDEN const usize
+crate::tiny_describer::TOWER_INNER const usize
+crate::tiny_describer::TOWER_LAYERS const usize
+crate::tiny_describer::TOWER_LONGEST const usize
+crate::tiny_describer::TOWER_MERGE const usize
+crate::tiny_describer::TOWER_MIDDLE const [f32 ; 3]
+crate::tiny_describer::TOWER_PATCH const usize
+crate::tiny_describer::TOWER_SPREAD const [f32 ; 3]
+crate::tiny_describer::describer_config fn describer_config () -> String
+crate::tiny_describer::describer_processing fn describer_processing () -> String
+crate::tiny_describer::describer_tokenizer fn describer_tokenizer () -> String
+crate::tiny_describer::published_describer fn published_describer (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tiny_layout mod
 crate::tiny_layout::CellScores enum {Varied, Alike}
 crate::tiny_layout::PLAN_BOX_NUMBERS const usize
@@ -412,6 +431,7 @@ crate::tiny_lines::TONES_A_CLASS const f32
 crate::tiny_lines::lined_page fn lined_page (height : usize , width : usize , lines : & [LinePut < '_ >]) -> Vec < u8 >
 crate::tiny_lines::published_lines fn published_lines (folder : & Path , reach : f32) -> Result < () , Box < dyn Error > >
 crate::tiny_reader mod
+crate::tiny_reader::DESCRIBER_EPS const f32
 crate::tiny_reader::READER_EPS const f32
 crate::tiny_reader::READER_HEAD const usize
 crate::tiny_reader::READER_HEADS const usize
@@ -439,6 +459,8 @@ crate::tiny_reader::TinyReader struct
 crate::tiny_reader::TinyReader::weight fn weight (& self , name : & str) -> & [f32]
 crate::tiny_reader::published fn published (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tiny_reader::reader_tokenizer fn reader_tokenizer () -> String
+crate::towered mod
+crate::towered::towered fn towered (reader : & TinyReader , picture : & PictureGiven < '_ >) -> Vec < Vec < f32 > >
 crate::tree mod
 crate::tree::Leaf struct
 crate::tree::Tree struct

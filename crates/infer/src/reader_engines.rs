@@ -1,3 +1,4 @@
+use sift_model::describing_recipe::DescribingRecipe;
 use sift_model::reading_recipe::ReadingRecipe;
 use sift_model::rung::Rung;
 
@@ -7,6 +8,11 @@ pub const READING_ROWS: u32 = 64;
 pub const READING_ROOM: u32 = 16;
 pub const READING_PICTURES: u32 = 4;
 pub const PROMPT_WORDS: u32 = 64;
+const USUAL_DESCRIBED_ROWS: u32 = 2;
+pub const DESCRIBING_RUNGS: [u32; 2] = [1, USUAL_DESCRIBED_ROWS];
+pub const DESCRIBING_ROWS: u32 = 4;
+pub const DESCRIBING_PICTURES: u32 = 1;
+pub const DESCRIBED_MOST: u32 = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnginePart {
@@ -67,12 +73,30 @@ impl ReaderBoxes {
     }
 
     #[must_use]
+    pub fn describing(recipe: &DescribingRecipe, prompt_rows: u32) -> Self {
+        let side = recipe.longest.div_ceil(recipe.patch.saturating_mul(recipe.merge).max(1));
+        let block = recipe.merge.saturating_mul(recipe.merge).max(1);
+        let blocks = side.saturating_mul(side);
+        let prompt = blocks.saturating_add(side).saturating_add(PROMPT_WORDS);
+        Self {
+            rows: DESCRIBING_ROWS,
+            prompt_rows,
+            prompt,
+            held: prompt.saturating_add(recipe.most_words.min(DESCRIBED_MOST)),
+            room: READING_ROOM,
+            pictures: DESCRIBING_PICTURES,
+            patches: blocks.saturating_mul(block),
+            block,
+        }
+    }
+
+    #[must_use]
     pub const fn rung(&self) -> Rung {
         Rung { rows: self.prompt_rows, tokens: self.prompt }
     }
 }
 
 #[must_use]
-pub fn reading_rows(asked: Option<u32>) -> Option<u32> {
-    asked.map_or(Some(USUAL_PROMPT_ROWS), |rows| READING_RUNGS.contains(&rows).then_some(rows))
+pub fn rows_among(rungs: &[u32], asked: Option<u32>) -> Option<u32> {
+    asked.map_or_else(|| rungs.last().copied(), |rows| rungs.contains(&rows).then_some(rows))
 }

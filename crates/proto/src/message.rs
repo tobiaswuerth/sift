@@ -13,6 +13,7 @@ pub use crate::timing::{MOST_TIMING_SHAPES, Timing, TimingShape};
 use crate::timing::{read_timing, write_timing};
 
 pub const VERSION: u32 = 10;
+pub const CALLS_AHEAD: usize = 8;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;

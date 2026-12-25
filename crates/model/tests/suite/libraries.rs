@@ -211,3 +211,9 @@ fn a_folder_of_libraries_is_named_anew_where_an_address_a_name_a_length_or_a_dig
     }
     assert_eq!(folder(ModelRoute::Rtx, &needed(WHEEL.address, ENGINE)), one);
 }
+
+#[test]
+fn a_route_with_engines_of_a_size_says_the_size_beside_its_name() {
+    let said = [ModelRoute::TensorRt, ModelRoute::Rtx, ModelRoute::Cpu].map(|route| route.sized(16));
+    assert_eq!(said, ["tensorrt, 16 rows at once", "rtx", "cpu"]);
+}

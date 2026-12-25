@@ -77,6 +77,14 @@ impl ModelRoute {
         FASTEST_FIRST.into_iter().find(|route| route.word() == word)
     }
 
+    #[must_use]
+    pub fn sized(self, rows: usize) -> String {
+        match self {
+            Self::TensorRt => format!("{}, {rows} rows at once", self.word()),
+            Self::Rtx | Self::Cpu => self.word().to_owned(),
+        }
+    }
+
     pub fn slower(self) -> impl Iterator<Item = Self> {
         FASTEST_FIRST.into_iter().skip_while(move |route| *route != self).skip(1)
     }

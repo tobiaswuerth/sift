@@ -4,9 +4,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::describing_package::DescribingPackage;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::lines_package::LinesPackage;
 use sift_model::onnx::Flaw;
+use sift_model::published_describer::PublishedDescriber;
 use sift_model::published_layout::PublishedLayout;
 use sift_model::published_lines::PublishedLines;
 use sift_model::published_reader::PublishedReader;
@@ -18,6 +20,7 @@ use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+use crate::pack::drawing::PartsSource;
 use crate::pack::output::PROJECTION_WEIGHT;
 use crate::pack::place::MOST_AT_ONCE;
 use crate::session::{Breakdown, Runtime};
@@ -40,9 +43,11 @@ mod unbuilt;
 mod place;
 mod package;
 mod kinds;
+mod drawing;
 mod reader_parts;
 mod layout_parts;
 mod lines_parts;
+mod describer_parts;
 mod engine;
 mod reader_engine;
 mod layout_engine;
@@ -220,14 +225,20 @@ pub fn build_package(
 ) -> Result<PackedPackage, PackFault> {
     if PublishedReader::is_one(files, request.from, deadline)? {
         let published = PublishedReader::open(files, request.from, deadline)?;
-        let layout = Layout::read(files, &published.weights(), deadline)?;
-        let making = reader_parts::ReaderMaking { files, deadline, published: &published, layout: &layout };
+        let source = PartsSource::read(files, published.weights(), deadline)?;
+        let making = reader_parts::ReaderMaking { source, published: &published };
         return kinds::assemble_kind(files, &making, request);
     }
     if PublishedLayout::is_one(files, request.from, deadline)? {
         let published = PublishedLayout::open(files, request.from, deadline)?;
         let layout = Layout::read(files, &published.weights(), deadline)?;
         let making = layout_parts::LayoutMaking { files, deadline, published: &published, layout: &layout };
+        return kinds::assemble_kind(files, &making, request);
+    }
+    if PublishedDescriber::is_one(files, request.from, deadline)? {
+        let published = PublishedDescriber::open(files, request.from, deadline)?;
+        let source = PartsSource::read(files, published.weights(), deadline)?;
+        let making = describer_parts::DescriberMaking { source, published: &published };
         return kinds::assemble_kind(files, &making, request);
     }
     if PublishedLines::is_one(files, request.from, deadline)? {
@@ -263,10 +274,13 @@ pub fn build_engine(
     wanted: &EngineWanted<'_>,
 ) -> Result<BuiltEngine, PackFault> {
     if ReadingPackage::is_one(files, wanted.package, deadline)? {
-        return reader_engine::build_reader(files, clock, deadline, wanted);
+        return reader_engine::build_seated(files, clock, deadline, wanted, reader_engine::PictureSide::Tapped);
     }
     if LayoutPackage::is_one(files, wanted.package, deadline)? {
         return layout_engine::build_layout(files, clock, deadline, wanted);
+    }
+    if DescribingPackage::is_one(files, wanted.package, deadline)? {
+        return reader_engine::build_seated(files, clock, deadline, wanted, reader_engine::PictureSide::Towered);
     }
     if LinesPackage::is_one(files, wanted.package, deadline)? {
         return lines_engine::build_lines(files, clock, deadline, wanted);

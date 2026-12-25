@@ -8,6 +8,8 @@ pub mod tiny;
 pub mod tiny_reader;
 pub mod recited;
 pub mod sighted;
+pub mod tiny_describer;
+pub mod towered;
 pub mod tiny_layout;
 pub mod laid;
 pub mod tiny_lines;

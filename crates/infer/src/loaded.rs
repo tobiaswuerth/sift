@@ -7,6 +7,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_proto::message::Timing;
 
+use crate::session::batches::CallDue;
 use crate::session::{Breakdown, Runtime, Session, meaningless, scoreless};
 use crate::tether::Vigil;
 use crate::timing::{Largest, measured};
@@ -24,22 +25,30 @@ pub struct Loaded {
     turns: Arc<Turns>,
     makings: Arc<Makings>,
     vigil: Option<Arc<Vigil>>,
+    due: Option<CallDue>,
     ranks: bool,
+    device: String,
     most_rows: u32,
     most_tokens: u32,
+}
+
+pub(crate) fn hurried(model: &Loaded, due: CallDue) -> Loaded {
+    Loaded { due: Some(due), ..model.clone() }
 }
 
 impl Loaded {
     pub fn load(package: &Package, runtime: &Runtime, route: ModelRoute) -> Result<Self, Breakdown> {
         let session = runtime.session(package, route)?;
-        let formula = package.formula();
+        let (formula, device) = (package.formula(), route.sized(session.rows()));
         let makings = Makings { package: package.clone(), runtime: runtime.clone(), route };
         Ok(Self {
             seat: Arc::new(Mutex::new(Some(session))),
             turns: Arc::default(),
             makings: Arc::new(makings),
             vigil: None,
+            due: None,
             ranks: formula.kind == Purpose::Ranking,
+            device,
             most_rows: formula.most_rows(),
             most_tokens: formula.most_tokens,
         })
@@ -63,6 +72,7 @@ impl Loaded {
             Some(session) => session,
             None => self.makings.runtime.session(&self.makings.package, self.makings.route)?,
         };
+        session.due.clone_from(&self.due);
         let answered = call(&mut session);
         if answered.as_ref().err().is_none_or(Breakdown::harmless) {
             *seat = Some(session);
@@ -72,8 +82,8 @@ impl Loaded {
     }
 
     #[must_use]
-    pub fn device(&self) -> &'static str {
-        self.makings.route.word()
+    pub fn device(&self) -> &str {
+        &self.device
     }
 
     #[must_use]

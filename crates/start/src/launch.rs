@@ -11,6 +11,8 @@ use crate::searched::{LibraryPath, SEARCH_PATH};
 
 pub(crate) const NAP: Duration = Duration::from_millis(10);
 const ENDING_PATIENCE: Duration = Duration::from_secs(5);
+pub const GPU_ORDER: &str = "CUDA_DEVICE_ORDER";
+pub const AS_THE_DRIVER_LISTS: &str = "PCI_BUS_ID";
 
 pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
     Ok(launch(&absolute(program)?, arguments)?)
@@ -87,7 +89,8 @@ fn capped(program: &Path, cap: u64) -> Result<Command, StartFault> {
 
 #[cfg(not(windows))]
 fn piped(mut command: Command, arguments: &[OsString]) -> Command {
-    command.args(arguments).env(RUNTIME_TELEMETRY, TURNED_OFF).stdin(Stdio::piped()).stdout(Stdio::piped());
+    command.args(arguments).env(RUNTIME_TELEMETRY, TURNED_OFF).env(GPU_ORDER, AS_THE_DRIVER_LISTS);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
     command
 }
 
@@ -211,7 +214,7 @@ fn capacity(bytes: u64) -> usize {
 
 #[cfg(windows)]
 fn piped(mut command: Command, arguments: &[OsString]) -> Command {
-    command.args(arguments).stdin(Stdio::piped()).stdout(Stdio::piped());
+    command.args(arguments).env(GPU_ORDER, AS_THE_DRIVER_LISTS).stdin(Stdio::piped()).stdout(Stdio::piped());
     command
 }
 

@@ -34,37 +34,49 @@ const LABEL_SETS: [[&str; 3]; 4] = [
     ["text", "seal", "display_formula"],
     ["number", "text", "footer"],
 ];
-const SIZES: ScanSizes = ScanSizes { places: 3, rows: 4, region_words: REGION_WORDS };
+pub(crate) const SIZES: ScanSizes = ScanSizes { places: 3, rows: 4, region_words: REGION_WORDS };
 const THIN_WIDE: u32 = 4096;
 const THIN_TALL: u32 = 12;
 
-fn page(seed: u64) -> Result<Picture, Box<dyn std::error::Error>> {
+pub(crate) fn page(seed: u64) -> Result<Picture, Box<dyn std::error::Error>> {
     let mut seeded = Seeded::new(seed);
     let count = WIDE.saturating_mul(TALL).saturating_mul(3);
     let pixels = (0..count).map(|_| u8::try_from(seeded.below(256)).unwrap_or(0)).collect();
     Ok(Picture::new(WIDE, TALL, pixels)?)
 }
 
-struct Models {
+pub(crate) struct Models {
     layout: LayoutBench,
     reading: Bench,
 }
 
 impl Models {
-    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn new() -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self { layout: layout_bench(PLAN_SIDE, CellScores::Varied)?, reading: bench()? })
     }
 
-    fn outliner(&self) -> Result<PageOutliner, Box<dyn std::error::Error>> {
+    pub(crate) fn folders(&self) -> [std::path::PathBuf; 2] {
+        [self.reading.folder(), self.layout.folder()]
+    }
+
+    pub(crate) const fn names(&self) -> [sift_core::hash::ContentHash; 2] {
+        [self.reading.package.name(), self.layout.package.name()]
+    }
+
+    pub(crate) fn outliner(&self) -> Result<PageOutliner, Box<dyn std::error::Error>> {
         Ok(PageOutliner::of(sift_testkit::runtime::shared()?, &self.layout.package, Device::Cpu)?)
     }
 
-    fn reader(&self) -> Result<RegionReader, Box<dyn std::error::Error>> {
+    pub(crate) fn reader(&self) -> Result<RegionReader, Box<dyn std::error::Error>> {
         let batching = ReaderBatching::whole(8);
         Ok(RegionReader::of(sift_testkit::runtime::shared()?, &self.reading.package, Device::Cpu, batching)?)
     }
 
-    fn scanned(&self, pages: &[Picture], labels: [&str; 3]) -> Result<Vec<PageMessage>, Box<dyn std::error::Error>> {
+    pub(crate) fn scanned(
+        &self,
+        pages: &[Picture],
+        labels: [&str; 3],
+    ) -> Result<Vec<PageMessage>, Box<dyn std::error::Error>> {
         self.scanned_at(pages, labels, SIZES)
     }
 
@@ -75,20 +87,27 @@ impl Models {
         sizes: ScanSizes,
     ) -> Result<Vec<PageMessage>, Box<dyn std::error::Error>> {
         let labels = labels.map(str::to_owned).to_vec();
-        let mut scans = ScanReader::new(self.outliner()?, self.reader()?, labels, sizes);
-        let mut desk = PageLoop::new(sizes.places, 64);
-        for (id, picture) in (1_u64..).zip(pages) {
-            assert!(desk.take(id, PageTask::Page, picture.clone()), "page {id} finds no place to wait");
-        }
-        let mut seen = Vec::new();
-        for _ in 0..64 {
-            seen.extend(desk.turn(&mut scans).map_err(|unread| unread.error)?);
-            if desk.idle() {
-                break;
-            }
-        }
-        Ok(seen)
+        read_through(ScanReader::new(self.outliner()?, self.reader()?, labels, sizes), pages, sizes.places)
     }
+}
+
+pub(crate) fn read_through(
+    mut scans: ScanReader,
+    pages: &[Picture],
+    places: usize,
+) -> Result<Vec<PageMessage>, Box<dyn std::error::Error>> {
+    let mut desk = PageLoop::new(places, 64);
+    for (id, picture) in (1_u64..).zip(pages) {
+        assert!(desk.take(id, PageTask::Page, picture.clone()), "page {id} finds no place to wait");
+    }
+    let mut seen = Vec::new();
+    for _ in 0..64 {
+        seen.extend(desk.turn(&mut scans).map_err(|unread| unread.error)?);
+        if desk.idle() {
+            break;
+        }
+    }
+    Ok(seen)
 }
 
 fn span(corners: &[f32], first: usize, most: usize) -> [usize; 2] {
@@ -111,22 +130,30 @@ fn ask_of(label: &str) -> Option<ReadingAsk> {
     }
 }
 
-struct Alone<'a> {
-    reader: &'a mut RegionReader,
-    page: &'a Picture,
-    labels: [&'a str; 3],
-    most: usize,
+pub(crate) struct Alone<'a> {
+    pub(crate) reader: &'a mut RegionReader,
+    pub(crate) page: &'a Picture,
+    pub(crate) labels: [&'a str; 3],
+    pub(crate) most: usize,
 }
 
 impl Alone<'_> {
-    fn read(&mut self, region: &PageRegion) -> Result<PageBack, Box<dyn std::error::Error>> {
+    pub(crate) fn read(&mut self, region: &PageRegion) -> Result<PageBack, Box<dyn std::error::Error>> {
         let unread = PageBack { text: String::new(), end: PageEnd::Whole };
         let Some(ask) = ask_of(self.labels.get(region.kind).copied().unwrap_or("")) else { return Ok(unread) };
+        self.asked(region, ask)
+    }
+
+    pub(crate) fn asked(
+        &mut self,
+        region: &PageRegion,
+        ask: ReadingAsk,
+    ) -> Result<PageBack, Box<dyn std::error::Error>> {
         let (wide, tall) = (usize::try_from(self.page.width())?, usize::try_from(self.page.height())?);
         let ([left, right], [top, bottom]) = (span(&region.corners, 0, wide), span(&region.corners, 1, tall));
         let (width, height) = (right.saturating_sub(left), bottom.saturating_sub(top));
         if width < 4 || height < 4 || !self.reader.takes(height, width) {
-            return Ok(unread);
+            return Ok(PageBack { text: String::new(), end: PageEnd::Whole });
         }
         let lines = self.page.pixels().chunks(wide.saturating_mul(3)).skip(top).take(height);
         let cut = |line: &[u8]| {
@@ -141,18 +168,18 @@ impl Alone<'_> {
     }
 }
 
-fn page_of(regions: Vec<PageBack>) -> PageBack {
+pub(crate) fn page_of(regions: Vec<PageBack>) -> PageBack {
     let end = regions.iter().map(|region| region.end).find(|end| *end != PageEnd::Whole).unwrap_or(PageEnd::Whole);
     PageBack { text: regions.into_iter().map(|region| region.text).collect(), end }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct PageBack {
-    text: String,
-    end: PageEnd,
+pub(crate) struct PageBack {
+    pub(crate) text: String,
+    pub(crate) end: PageEnd,
 }
 
-fn text_of(answers: &[PageMessage], wanted: u64) -> Option<PageBack> {
+pub(crate) fn text_of(answers: &[PageMessage], wanted: u64) -> Option<PageBack> {
     answers.iter().find_map(|message| match message {
         PageMessage::Seen { id, seen } if *id == wanted => Some(PageBack { text: seen.text.clone(), end: seen.end }),
         PageMessage::Seen { .. }

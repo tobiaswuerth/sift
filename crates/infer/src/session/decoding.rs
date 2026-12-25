@@ -375,10 +375,11 @@ impl Viewing {
         let mut given = GivenValues::default();
         let values = batch.values.as_slice();
         given.give(PATCHES_INPUT, TensorRef::from_array_view(([rows, patches, pixels], values)).map_err(fault)?);
-        let taps = batch.taps.as_slice();
-        given.give(TAPS_INPUT, TensorRef::from_array_view(([rows, patches, TAPS_EACH], taps)).map_err(fault)?);
-        let shares = batch.shares.as_slice();
-        given.give(SHARES_INPUT, TensorRef::from_array_view(([rows, patches, TAPS_EACH], shares)).map_err(fault)?);
+        if !batch.taps.is_empty() {
+            let tapped = [rows, patches, TAPS_EACH];
+            given.give(TAPS_INPUT, TensorRef::from_array_view((tapped, batch.taps.as_slice())).map_err(fault)?);
+            given.give(SHARES_INPUT, TensorRef::from_array_view((tapped, batch.shares.as_slice())).map_err(fault)?);
+        }
         let places = batch.places.as_slice();
         given.give(PLACES_INPUT, TensorRef::from_array_view(([rows, patches, PLACE_AXES], places)).map_err(fault)?);
         given.give(REAL_INPUT, TensorRef::from_array_view(([rows, patches], batch.real.as_slice())).map_err(fault)?);

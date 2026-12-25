@@ -1,3 +1,4 @@
+use sift_infer::asking::PictureSizing;
 use sift_infer::fitting::{PixelBounds, fitted, resampled};
 use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
@@ -156,7 +157,7 @@ fn prompts_of_different_lengths_are_padded_on_the_left_and_carry_their_features(
 #[test]
 fn writing_keeps_each_rows_words_until_its_end_token_and_moves_every_place_on() -> Tested {
     let prompt = ReaderPrompt::of(&tokens()?, ReadingAsk::Text)?;
-    let mut writing = RowsWriting::seats(2, 2, MOST_WORDS_A_ROW);
+    let mut writing = RowsWriting::seats(2, &[2], MOST_WORDS_A_ROW);
     writing.seat(0, &prompt.row([1, 2]));
     writing.seat(1, &prompt.row([1, 1]));
     writing.note_at(&[0, 1], &[21, 2]);
@@ -177,7 +178,7 @@ fn writing_keeps_each_rows_words_until_its_end_token_and_moves_every_place_on() 
 #[test]
 fn writing_keeps_no_more_rows_than_its_most_and_ends_a_row_at_its_most_words() -> Tested {
     let prompt = ReaderPrompt::of(&tokens()?, ReadingAsk::Text)?;
-    let mut writing = RowsWriting::seats(MOST_ROWS_WRITING.saturating_add(1), 2, MOST_WORDS_A_ROW);
+    let mut writing = RowsWriting::seats(MOST_ROWS_WRITING.saturating_add(1), &[2], MOST_WORDS_A_ROW);
     let all: Vec<usize> = (0..=MOST_ROWS_WRITING).collect();
     for row in &all {
         writing.seat(*row, &prompt.row([1, 1]));
@@ -229,7 +230,7 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
     let files = processor_files(&bench.single);
     let settings = |batching: ReaderBatching| ReaderSettings {
         grid: GRID,
-        bounds: TINY,
+        sizing: PictureSizing::Within(TINY),
         hidden: READER_HIDDEN,
         layers: READER_LAYERS,
         most_tokens: MOST_WORDS,
@@ -295,7 +296,7 @@ pub(crate) fn reader_on(
 ) -> Result<RegionReader, Box<dyn std::error::Error>> {
     let settings = ReaderSettings {
         grid: GRID,
-        bounds: TINY,
+        sizing: PictureSizing::Within(TINY),
         hidden: READER_HIDDEN,
         layers: READER_LAYERS,
         most_tokens: MOST_WORDS,
@@ -331,7 +332,7 @@ fn a_region_seated_beside_others_at_work_reads_as_it_does_alone() -> Tested {
         })
         .collect();
     let end = end_token(&tokens()?)?;
-    let mut seats = ReadingSeats::begin(&mut reader, 3, end)?;
+    let mut seats = ReadingSeats::begin(&mut reader, 3, &[end])?;
     assert_eq!((seats.free(), seats.idle()), (3, true));
     let (mut read, mut waiting, mut beside) = (Vec::new(), asked.as_slice(), 0);
     while !waiting.is_empty() || !seats.idle() {
@@ -348,7 +349,7 @@ fn a_region_seated_beside_others_at_work_reads_as_it_does_alone() -> Tested {
     let noted: Vec<usize> =
         written.iter().map(|words| words.len().saturating_add(usize::from(words.len() < MOST_WORDS))).collect();
     assert_eq!(shares, noted);
-    let mut full = ReadingSeats::begin(&mut reader, 1, end)?;
+    let mut full = ReadingSeats::begin(&mut reader, 1, &[end])?;
     let refused = full.turn(&mut reader, asked.get(..2).unwrap_or_default()).err().map(|fault| fault.to_string());
     assert_eq!(refused.as_deref(), Some("the reader was given 2 regions for 1 free seats"));
     Ok(())

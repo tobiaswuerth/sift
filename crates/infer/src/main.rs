@@ -4,12 +4,16 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::Parser;
+use sift_infer::room::GpuAsked;
 use sift_infer::tether::WayOut;
 
+mod place;
 mod scanning;
+mod engines;
 mod program;
 
-use crate::program::{WorkerArguments, located, run, tell};
+use crate::place::WorkerSurroundings;
+use crate::program::{WorkerArguments, run, tell};
 
 fn main() -> ExitCode {
     let arguments = WorkerArguments::parse();
@@ -30,8 +34,16 @@ fn main() -> ExitCode {
     #[cfg(windows)]
     let ending = WayOut { leave: |code| sift_start::end(None, code), last: std::process::abort };
     let paths = env::var_os(sift_start::SEARCH_PATH).unwrap_or_default();
-    let searched: Vec<_> = env::split_paths(&paths).collect();
-    let located = silenced.and_then(|()| located(&arguments, env::current_exe(), &searched));
+    let searched = env::split_paths(&paths).collect();
+    let gpu = GpuAsked {
+        drivers: sift_start::probers(env::var_os("SystemRoot").map(Into::into)),
+        visible: env::var_os("CUDA_VISIBLE_DEVICES").map(|named| named.to_string_lossy().into_owned()),
+        ordered: env::var_os(sift_start::GPU_ORDER).is_some_and(|order| order == sift_start::AS_THE_DRIVER_LISTS),
+    };
+    let (runtime, libraries) = (arguments.runtime.as_deref(), arguments.libraries.as_deref());
+    let located = silenced
+        .and_then(|()| env::current_exe())
+        .and_then(|program| WorkerSurroundings { program, searched, gpu }.located(runtime, libraries));
     let outcome: Result<(), Box<dyn Error>> =
         located.map_err(Into::into).and_then(|located| run(&arguments, &located, ending));
     match outcome {

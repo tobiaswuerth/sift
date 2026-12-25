@@ -4,7 +4,7 @@ crate use crate :: ends :: { Attended , Wires }
 crate use crate :: fault :: { CROWDED , WorkerFault }
 crate use crate :: link :: { MOST_PENDING , WorkerPatience }
 crate use crate :: role :: { Encoder , PageReader , Ranker , Running , Submitted , Urgency }
-crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
+crate use crate :: underway :: MOST_BATCHES
 crate use sift_proto :: ending :: LOADING
 crate::calls::Greeting struct < 'a >
 crate::calls::Greeting.allowance field Option < u64 >
@@ -56,7 +56,6 @@ crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer ,
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::role::Urgency::shared fn shared (self , parts : usize) -> Self
 crate::underway::MOST_BATCHES const usize
-crate::underway::MOST_SENT const usize
 crate::worker mod
 crate::worker::Program struct
 crate::worker::Program.libraries field Option < PathBuf >

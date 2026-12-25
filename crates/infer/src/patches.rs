@@ -78,6 +78,10 @@ impl Patched {
                 self.values.extend(dots.step_by(RASTER_COLOURS).take(grid.patch).map(|byte| f32::from(*byte)));
             }
         }
+        self.places.extend([row, column].map(|number| i64::try_from(number).unwrap_or(0)));
+        if grid.side == 0 {
+            return;
+        }
         let (down, along) = (axis_taps(row, self.rows, grid.side), axis_taps(column, self.columns, grid.side));
         for (line, line_share) in [(down.near, 1.0 - down.part), (down.far, down.part)] {
             for (dot, dot_share) in [(along.near, 1.0 - along.part), (along.far, along.part)] {
@@ -86,7 +90,6 @@ impl Patched {
                 self.shares.push(line_share * dot_share);
             }
         }
-        self.places.extend([row, column].map(|number| i64::try_from(number).unwrap_or(0)));
     }
 }
 
@@ -121,12 +124,13 @@ impl PatchBatch {
         let most = pictures.iter().map(Patched::count).max().unwrap_or(0);
         let pixels = grid.patch.saturating_mul(grid.patch).saturating_mul(RASTER_COLOURS);
         let merged = grid.merge.saturating_mul(grid.merge).max(1);
+        let taps = if grid.side == 0 { 0 } else { TAPS_EACH };
         let mut batch = Self { patches: most, ..Self::default() };
         for picture in pictures {
             batch.blocks.push(picture.count().div_euclid(merged));
             pad(&mut batch.values, &picture.values, pixels, most);
-            pad(&mut batch.taps, &picture.taps, TAPS_EACH, most);
-            pad(&mut batch.shares, &picture.shares, TAPS_EACH, most);
+            pad(&mut batch.taps, &picture.taps, taps, most);
+            pad(&mut batch.shares, &picture.shares, taps, most);
             pad(&mut batch.places, &picture.places, PLACE_AXES, most);
             pad(&mut batch.real, &vec![1; picture.count()], 1, most);
         }

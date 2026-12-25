@@ -17,7 +17,7 @@ pub struct PictureGiven<'a> {
     pub pixels: &'a [u8],
 }
 
-fn count(value: usize) -> f32 {
+pub(crate) fn count(value: usize) -> f32 {
     f32::from(u16::try_from(value).unwrap_or(u16::MAX))
 }
 

@@ -269,3 +269,18 @@ fn a_reading_package_with_too_large_a_recipe_or_a_tokenizer_beyond_its_words_is_
     assert!(crowded.contains("lists 4097 `words`, more than 4096"), "{crowded}");
     Ok(())
 }
+
+#[test]
+fn a_reading_is_cut_at_the_model_s_own_end_with_the_shares_of_what_stays() {
+    let read = ReadingReference {
+        height: 4,
+        width: 6,
+        words: vec![7, 9, 3, 8, 1, 5],
+        sure: vec![0.9, 0.8, 0.7, 0.6, 0.5, 0.4],
+    };
+    let cut = read.until(&[1, 3]);
+    assert_eq!((cut.words.as_slice(), cut.sure.as_slice()), ([7, 9].as_slice(), [0.9, 0.8].as_slice()));
+    assert_eq!((cut.height, cut.width), (4, 6));
+    assert_eq!(read.until(&[2]), read);
+    assert_eq!(read.until(&[7]).words, Vec::<u32>::new());
+}

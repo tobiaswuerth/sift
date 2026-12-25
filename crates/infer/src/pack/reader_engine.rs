@@ -2,10 +2,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::describing_package::DescribingPackage;
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
-use sift_model::reading_recipe::ReadingRecipe;
 use sift_store::files::Files;
 
 use crate::pack::engine::{
@@ -15,9 +15,10 @@ use crate::pack::engine::{
 use crate::pack::place::PackingPlace;
 use crate::pack::reading::reseat::{fold_signals, seat_signals};
 use crate::pack::reading::sight::sight_signals;
+use crate::pack::reading::tower::tower_signals;
 use crate::pack::reading::{GraphSignals, ReaderDims, decoder_signals, stack_signals};
 use crate::pack::{BuilderFault, PackFault};
-use crate::reader_engines::{ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, reading_rows};
+use crate::reader_engines::{DESCRIBING_RUNGS, ENGINE_PARTS, EnginePart, READING_RUNGS, ReaderBoxes, rows_among};
 
 const USUAL_HELD: u32 = 512;
 const USUAL_PROMPT: u32 = 256;
@@ -49,16 +50,81 @@ fn graph_of(part: EnginePart, pieces: &ReaderPieces) -> PathBuf {
     }
 }
 
-fn signals_of(part: EnginePart, recipe: &ReadingRecipe) -> GraphSignals {
-    let side = |value: u32| usize::try_from(value).unwrap_or(usize::MAX);
-    let dims = ReaderDims {
-        layers: side(recipe.layers),
-        hidden: side(recipe.hidden),
-        kv_heads: side(recipe.kv_heads),
-        head_dim: side(recipe.head_dim),
-    };
+#[derive(Clone, Copy)]
+pub(crate) enum PictureSide {
+    Tapped,
+    Towered,
+}
+
+struct EngineModel {
+    pieces: ReaderPieces,
+    dims: ReaderDims,
+    patch: usize,
+    side: PictureSide,
+}
+
+impl EngineModel {
+    fn of(pieces: ReaderPieces, sizes: [u32; 5], side: PictureSide) -> Self {
+        let [layers, hidden, kv_heads, head_dim, patch] = sizes.map(|size| usize::try_from(size).unwrap_or(usize::MAX));
+        Self { pieces, dims: ReaderDims { layers, hidden, kv_heads, head_dim }, patch, side }
+    }
+}
+
+enum SeatedPackage {
+    Reading(ReadingPackage),
+    Describing(DescribingPackage),
+}
+
+impl SeatedPackage {
+    fn open(job: &EngineJob<'_>, side: PictureSide) -> Result<Self, PackFault> {
+        let EngineJob { files, deadline, wanted, .. } = *job;
+        Ok(match side {
+            PictureSide::Tapped => {
+                Self::Reading(ReadingPackage::open(files, wanted.package, Trust::Contents, deadline)?)
+            }
+            PictureSide::Towered => {
+                Self::Describing(DescribingPackage::open(files, wanted.package, Trust::Contents, deadline)?)
+            }
+        })
+    }
+
+    fn model(&self) -> EngineModel {
+        match self {
+            Self::Reading(package) => {
+                let recipe = package.recipe();
+                let sizes = [recipe.layers, recipe.hidden, recipe.kv_heads, recipe.head_dim, recipe.patch];
+                EngineModel::of(package.files(PackageDevice::Gpu), sizes, PictureSide::Tapped)
+            }
+            Self::Describing(package) => {
+                let recipe = package.recipe();
+                let sizes = [recipe.layers, recipe.hidden, recipe.kv_heads, recipe.head_dim, recipe.patch];
+                EngineModel::of(package.files(PackageDevice::Gpu), sizes, PictureSide::Towered)
+            }
+        }
+    }
+
+    const fn rungs(&self) -> &'static [u32] {
+        match self {
+            Self::Reading(_) => &READING_RUNGS,
+            Self::Describing(_) => &DESCRIBING_RUNGS,
+        }
+    }
+
+    fn boxes(&self, prompt_rows: u32) -> ReaderBoxes {
+        match self {
+            Self::Reading(package) => ReaderBoxes::of(package.recipe(), prompt_rows),
+            Self::Describing(package) => ReaderBoxes::describing(package.recipe(), prompt_rows),
+        }
+    }
+}
+
+fn signals_of(part: EnginePart, model: &EngineModel) -> GraphSignals {
+    let dims = model.dims;
     match part {
-        EnginePart::Sight => sight_signals(side(recipe.patch), side(recipe.hidden)),
+        EnginePart::Sight => match model.side {
+            PictureSide::Tapped => sight_signals(model.patch, dims.hidden),
+            PictureSide::Towered => tower_signals(model.patch, dims.hidden),
+        },
         EnginePart::Prompt | EnginePart::Step => decoder_signals(dims, Element::Float16),
         EnginePart::Fold => fold_signals(dims, Element::Float16),
         EnginePart::Stack => stack_signals(dims, Element::Float16),
@@ -154,16 +220,16 @@ impl PartBox {
 struct ReaderEngines<'a> {
     files: &'a dyn Files,
     run: &'a BuilderRun<'a>,
-    package: &'a ReadingPackage,
+    model: &'a EngineModel,
     temporary: &'a Path,
     boxes: ReaderBoxes,
 }
 
 impl ReaderEngines<'_> {
     fn part(&self, part: EnginePart) -> Result<DeviceReport, PackFault> {
-        let graph = graph_of(part, &self.package.files(PackageDevice::Gpu));
+        let graph = graph_of(part, &self.model.pieces);
         let engine = self.temporary.join(part.folder()).join(ENGINE_FILE);
-        let signals = signals_of(part, self.package.recipe());
+        let signals = signals_of(part, self.model);
         let arguments = PartBox { part, boxes: self.boxes }.arguments(&graph, &engine, &signals.inputs);
         let asked = PartAsked { name: part.folder(), graph: &graph, signals, arguments };
         build_part(self.files, self.run, self.temporary, asked)
@@ -179,22 +245,41 @@ impl ReaderEngines<'_> {
     }
 }
 
-pub(crate) fn build_reader(
+#[derive(Clone, Copy)]
+struct EngineJob<'a> {
+    files: &'a dyn Files,
+    clock: &'a dyn Clock,
+    deadline: Deadline,
+    wanted: &'a EngineWanted<'a>,
+}
+
+impl EngineJob<'_> {
+    fn rows(&self, rungs: &[u32]) -> Result<u32, PackFault> {
+        let offered = || rungs.iter().map(ToString::to_string).collect::<Vec<String>>().join(", ");
+        let none = || BuilderFault::Rungless { asked: self.wanted.rows.unwrap_or(0), offered: offered() };
+        rows_among(rungs, self.wanted.rows).ok_or_else(|| none().into())
+    }
+
+    fn build(&self, model: &EngineModel, boxes: ReaderBoxes) -> Result<BuiltEngine, PackFault> {
+        let Self { files, clock, deadline, wanted } = *self;
+        let engines = wanted.package.join(ENGINES_FOLDER);
+        let place = PackingPlace::begin(files, &engines.join(BUILDING_FOLDER))?;
+        place.run(|temporary| {
+            let run = BuilderRun { clock, deadline, builder: wanted.builder };
+            ReaderEngines { files, run: &run, model, temporary, boxes }.built(&engines)
+        })
+    }
+}
+
+pub(crate) fn build_seated(
     files: &dyn Files,
     clock: &dyn Clock,
     deadline: Deadline,
     wanted: &EngineWanted<'_>,
+    side: PictureSide,
 ) -> Result<BuiltEngine, PackFault> {
-    let package = ReadingPackage::open(files, wanted.package, Trust::Contents, deadline)?;
-    let Some(prompt_rows) = reading_rows(wanted.rows) else {
-        let offered = READING_RUNGS.iter().map(ToString::to_string).collect::<Vec<String>>().join(", ");
-        return Err(BuilderFault::Rungless { asked: wanted.rows.unwrap_or(0), offered }.into());
-    };
-    let boxes = ReaderBoxes::of(package.recipe(), prompt_rows);
-    let engines = wanted.package.join(ENGINES_FOLDER);
-    let place = PackingPlace::begin(files, &engines.join(BUILDING_FOLDER))?;
-    place.run(|temporary| {
-        let run = BuilderRun { clock, deadline, builder: wanted.builder };
-        ReaderEngines { files, run: &run, package: &package, temporary, boxes }.built(&engines)
-    })
+    let job = EngineJob { files, clock, deadline, wanted };
+    let package = SeatedPackage::open(&job, side)?;
+    let prompt_rows = job.rows(package.rungs())?;
+    job.build(&package.model(), package.boxes(prompt_rows))
 }

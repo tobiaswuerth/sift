@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_engine::fault::Fault;
 use sift_model::gpu::Gpu;
+pub use sift_start::Prober;
 use sift_start::{Consulted, Consulting, consult};
 
 const QUERY: [&str; 2] = ["--query-gpu=name,driver_version,memory.total,compute_cap", "--format=csv,noheader,nounits"];
@@ -12,22 +13,10 @@ const PROBING: Duration = Duration::from_secs(10);
 const MOST_SAID: usize = 64 << 10;
 const MOST_QUOTED: usize = 200;
 
-pub struct Prober {
-    pub program: PathBuf,
-    pub hosted: bool,
-}
-
-#[cfg(windows)]
+#[must_use]
 pub fn probers() -> Vec<Prober> {
     let named = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|system| system.is_absolute());
-    let system = named.unwrap_or_else(|| PathBuf::from("C:\\Windows"));
-    vec![Prober { program: system.join("System32").join("nvidia-smi.exe"), hosted: false }]
-}
-
-#[cfg(not(windows))]
-pub fn probers() -> Vec<Prober> {
-    let hosted = Prober { program: PathBuf::from("/usr/lib/wsl/lib/nvidia-smi"), hosted: true };
-    vec![hosted, Prober { program: PathBuf::from("/usr/bin/nvidia-smi"), hosted: false }]
+    sift_start::probers(named.or_else(|| Some(PathBuf::from("C:\\Windows"))))
 }
 
 fn absent(why: &str) -> Fault {

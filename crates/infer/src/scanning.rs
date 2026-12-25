@@ -5,15 +5,17 @@ use std::time::Duration;
 
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::time::{Clock, Deadline};
+use sift_infer::describer::{describing_on_engines, describing_reader};
 use sift_infer::line_reader::LinesReader;
 use sift_infer::outlines::PageOutliner;
-use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces};
-use sift_infer::reader_engines::READING_ROWS;
+use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces, accompanied};
+use sift_infer::reader_engines::{DESCRIBING_ROWS, READING_ROWS};
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_infer::session::Runtime;
 use sift_infer::session::rungs::first_rung;
 use sift_infer::session::staffing::Staffing;
+use sift_model::describing_package::DescribingPackage;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
@@ -27,15 +29,19 @@ const SCAN_PATIENCE: Duration = Duration::from_mins(10);
 const SCAN_PLACES: u32 = 8;
 const SCAN_ROWS: u32 = 8;
 const SCAN_ROOM: usize = 8;
+const LINE_MODEL: &str = "a line model";
+const DESCRIBING_MODEL: &str = "a describing model";
 const NOT_A_READER: &str = "--layout goes with the package of a reading model, and the package given is none";
 const NO_RTX_READING: &str = "a reading model runs on TensorRT or on the processor: give one of them as --device";
 const NOT_A_LAYOUT: &str = "the folder given as --layout holds no package of a layout model";
 const NO_LINES: &str = "the folder given as --lines holds no package of a line model";
+const NO_DESCRIBER: &str = "the folder given as --describer holds no package of a describing model";
 
 pub(crate) struct ScanPreparing {
     pub(crate) reader: PathBuf,
     pub(crate) layout: PathBuf,
     pub(crate) lines: Option<PathBuf>,
+    pub(crate) describer: Option<PathBuf>,
     pub(crate) library: PathBuf,
     pub(crate) route: ModelRoute,
     pub(crate) staffing: Staffing,
@@ -51,6 +57,12 @@ struct NetworksReady {
 struct LinesReady {
     reader: LinesReader,
     name: ContentHash,
+}
+
+struct DescriberReady {
+    reader: RegionReader,
+    name: ContentHash,
+    rows: u32,
 }
 
 fn joined(parts: &[ContentHash]) -> ContentHash {
@@ -78,6 +90,27 @@ impl ScanPreparing {
         };
         let reader = reader.checked(&package)?;
         Ok(Some(LinesReady { reader, name: package.name() }))
+    }
+
+    fn described(
+        &self,
+        runtime: &Runtime,
+        files: &Disk,
+        deadline: Deadline,
+    ) -> Result<Option<DescriberReady>, LoadFault> {
+        let Some(folder) = &self.describer else { return Ok(None) };
+        if !DescribingPackage::is_one(files, folder, deadline)? {
+            return Err(odd(NO_DESCRIBER).into());
+        }
+        let package = DescribingPackage::open(files, folder, Trust::Contents, deadline)?;
+        let on_engines = self.route == ModelRoute::TensorRt;
+        let reader = if on_engines {
+            first_rung(folder, |rung| describing_on_engines(runtime, &package, rung))?
+        } else {
+            describing_reader(runtime, &package, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))?
+        };
+        let rows = if on_engines { DESCRIBING_ROWS } else { SCAN_ROWS };
+        Ok(Some(DescriberReady { reader: reader.checked(package.reference())?, name: package.name(), rows }))
     }
 
     fn networks(
@@ -121,6 +154,7 @@ impl ScanPreparing {
         let reading = ReadingPackage::open(&files, &self.reader, Trust::Contents, deadline)?;
         let layout = LayoutPackage::open(&files, &self.layout, Trust::Contents, deadline)?;
         let lines = self.lined(&runtime, &files, deadline)?;
+        let pictures = self.described(&runtime, &files, deadline)?;
         let NetworksReady { outliner, reader, rows } = self.networks(&runtime, &reading, &layout)?;
         let recipe = reading.recipe();
         let sizes = ScanSizes {
@@ -129,10 +163,16 @@ impl ScanPreparing {
             region_words: usize::try_from(recipe.most_words)?,
         };
         let mut scans = ScanReader::new(outliner, reader, layout.recipe().labels.clone(), sizes);
-        let mut parts = vec![reading.name(), layout.name()];
+        let (mut parts, mut beside) = (vec![reading.name(), layout.name()], Vec::new());
         if let Some(lines) = lines {
             parts.push(lines.name);
+            beside.push(LINE_MODEL);
             scans = scans.lined(lines.reader);
+        }
+        if let Some(pictures) = pictures {
+            parts.push(pictures.name);
+            beside.push(DESCRIBING_MODEL);
+            scans = scans.described(pictures.reader, usize::try_from(pictures.rows)?);
         }
         let described = Model {
             front: reading.name(),
@@ -141,7 +181,7 @@ impl ScanPreparing {
             most_tokens: recipe.most_words,
             most_rows: rows,
             work: ModelWork::Reads(ReadingPlaces { count: SCAN_PLACES, longest: SCAN_LONGEST }),
-            device: self.staffing.told(self.route, self.route.word(), &runtime),
+            device: self.staffing.told(self.route, self.route.word(), &runtime) + &accompanied(&beside),
             timing: Timing::default(),
         };
         Ok(ReadyPlaces { places: Box::new(scans), described })

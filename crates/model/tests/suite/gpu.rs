@@ -1,4 +1,4 @@
-use sift_model::gpu::{Gpu, Misfit, gigabytes};
+use sift_model::gpu::{FreeListed, Gpu, Misfit, free_listed, gigabytes};
 use sift_model::libraries::{Libraries, ModelRoute};
 use sift_model::supplied::LIBRARIES;
 
@@ -89,4 +89,14 @@ fn a_size_is_told_in_tenths_of_a_gigabyte_rounded_up() {
         [0, 1, 100_000_000, 100_000_001, 2_098_000_000].map(gigabytes),
         ["0.0 GB", "0.1 GB", "0.1 GB", "0.2 GB", "2.1 GB"]
     );
+}
+
+#[test]
+fn the_driver_lists_the_free_memory_and_the_mark_of_each_card_in_its_order() {
+    let card = |free: Option<u64>, mark: &str| FreeListed { free, mark: mark.to_owned() };
+    let two = "3072, GPU-1a2b\r\n24000, GPU-3c4d\r\n";
+    assert_eq!(free_listed(two), [card(Some(3 << 30), "GPU-1a2b"), card(Some(24_000 << 20), "GPU-3c4d")]);
+    let odd = "[N/A], GPU-1a2b\n-1, b\n 0 , c\n18446744073709551615, d\nno card\n";
+    assert_eq!(free_listed(odd), [card(None, "GPU-1a2b"), card(None, "b"), card(Some(0), "c"), card(None, "d")]);
+    assert_eq!(free_listed(""), []);
 }

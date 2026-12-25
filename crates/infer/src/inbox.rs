@@ -7,13 +7,13 @@ use sift_core::held::{awaited, locked};
 use sift_core::num::at;
 use sift_core::time::{Clock, Deadline};
 use sift_proto::bounds::most_call;
-use sift_proto::message::{Message, Model, Ticket};
+use sift_proto::message::{CALLS_AHEAD, Message, Model, Ticket};
 use sift_proto::stream::receive_within;
 
 use crate::session::Breakdown;
 use crate::turns::{CallerLine, RunTurn};
 
-pub const QUEUED: usize = 8;
+pub const QUEUED: usize = CALLS_AHEAD;
 const INBOX_LOOK: Duration = Duration::from_mins(15);
 const UNHEARD_BYTES: u64 = 64 << 10;
 const OVERRUN: &str = "ahead of their answers: use the same sift on both ends";

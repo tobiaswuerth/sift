@@ -1,6 +1,7 @@
 use std::iter::repeat_n;
 
-use sift_model::published_reader::{ReaderShape, SightShape};
+use sift_model::published_describer::TowerShape;
+use sift_model::published_reader::{DecoderShape, SightShape};
 
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
@@ -44,7 +45,23 @@ pub(crate) fn sight_turns(builder: &mut Builder, places: &str, shape: &SightShap
     turns_of(builder, &angles, head)
 }
 
-pub(crate) fn reader_turns(builder: &mut Builder, positions: &str, shape: &ReaderShape) -> ReaderTurns {
+pub(crate) fn tower_turns(builder: &mut Builder, places: &str, shape: &TowerShape) -> ReaderTurns {
+    let head = shape.hidden.checked_div(shape.heads).unwrap_or(0);
+    let each = head.div_euclid(4);
+    let by_axis = |axis: usize| (0..each).map(move |turn| turn.saturating_mul(2).saturating_add(axis));
+    let rates: Vec<f32> = [0, 1].into_iter().flat_map(by_axis).map(|turn| rate(turn, head, shape.theta)).collect();
+    let numbers = cast_float(builder, places);
+    let numbers = unsqueeze(builder, &numbers, &[-1]);
+    let rates = vector_wide(builder, "tower_rates", &rates);
+    let two_rows = vector_i64(builder, "two_rows", &[2, -1]);
+    let rates = reshaped(builder, &rates, &two_rows);
+    let angles = binary(builder, "Mul", &numbers, &rates);
+    let by_patch = vector_i64(builder, "by_patch", &[0, 0, -1]);
+    let angles = reshaped(builder, &angles, &by_patch);
+    turns_of(builder, &angles, head)
+}
+
+pub(crate) fn reader_turns(builder: &mut Builder, positions: &str, shape: &DecoderShape) -> ReaderTurns {
     let sections = shape.sections();
     let numbered = sections.iter().zip(0_i64..).flat_map(|(count, section)| repeat_n(section, *count));
     let section_of: Vec<i64> = numbered.collect();

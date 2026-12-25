@@ -68,6 +68,14 @@ pub fn fitted(height: usize, width: usize, block: usize, bounds: PixelBounds) ->
     Some(within(tall, wide, block, bounds).map(|side| usize::try_from(side).unwrap_or(usize::MAX)))
 }
 
+#[must_use]
+pub fn edged(height: usize, width: usize, block: usize, longest: usize) -> Option<[usize; 2]> {
+    let ratio = (real(height.max(width)) / real(longest.max(1))).max(1.0);
+    let blocks = |side: usize| usize::try_from(whole(real(side) / ratio)).unwrap_or(0).div_ceil(block.max(1));
+    let sides = [height, width].map(|side| blocks(side).saturating_mul(block));
+    sides.iter().all(|side| *side > 0).then_some(sides)
+}
+
 fn real(value: usize) -> f64 {
     f64::from(u32::try_from(value).unwrap_or(u32::MAX))
 }

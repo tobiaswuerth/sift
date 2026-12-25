@@ -359,6 +359,7 @@ fn apply(job: &mut SyncJob, report: &Report) {
     count(&mut job.synced, report);
     job.synced.encoded = report.encoded;
     job.synced.restarts = report.restarts;
+    job.synced.retaken = report.retaken;
     job.synced.numberless = report.numberless;
     job.synced.numberless_files.clone_from(&report.numberless_files);
     job.stages.clone_from(&report.stages);

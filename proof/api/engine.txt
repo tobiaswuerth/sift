@@ -311,6 +311,7 @@ crate::reply::Synced.passages field u64
 crate::reply::Synced.phase field SyncPhase
 crate::reply::Synced.removed field u64
 crate::reply::Synced.restarts field u64
+crate::reply::Synced.retaken field u64
 crate::reply::Synced.skipped field u64
 crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
