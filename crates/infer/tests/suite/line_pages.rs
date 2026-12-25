@@ -21,8 +21,13 @@ fn strip_of(bytes: &[u8]) -> GreyPage {
     toned(1, bytes.len(), |_, column| bytes.get(column).copied().unwrap_or(0))
 }
 
+pub(crate) fn sheet_of(page: &GreyPage, plan: SheetPlan) -> DetectorSheet {
+    let unlaid = DetectorSheet { plan, scale: 0.0, ink: Vec::new() };
+    DetectorSheet::laid(page, plan, 1).unwrap_or(unlaid)
+}
+
 fn tones(page: &GreyPage, height: usize, width: usize) -> Vec<f32> {
-    let sheet = DetectorSheet::laid(page, plan(height, width, Print::Usual));
+    let sheet = sheet_of(page, plan(height, width, Print::Usual));
     sheet.ink.iter().map(|ink| ((1.0 - ink) * 255.0).round()).collect()
 }
 
@@ -61,7 +66,7 @@ fn a_page_is_laid_upright_unless_it_is_clearly_wider_than_high() {
 #[test]
 fn a_page_laid_smaller_is_averaged_by_area_and_the_rest_of_the_sheet_is_white() {
     let page = toned(4, 4, |row, column| if row < 2 && column < 2 { 204 } else { 255 });
-    let sheet = DetectorSheet::laid(&page, plan(2, 3, Print::Usual));
+    let sheet = sheet_of(&page, plan(2, 3, Print::Usual));
     assert_eq!(
         sheet.ink,
         [0.2, 0.0, 0.0, 0.0, 0.0, 0.0].map(|ink: f32| if ink > 0.0 { 1.0 - 204.0 / 255.0 } else { 0.0 })
@@ -92,13 +97,28 @@ fn a_page_of_any_size_keeps_its_one_tone_and_reaches_a_side_of_the_sheet() -> Te
     for _ in 0..60 {
         let mut side = |most: u64| usize::try_from(seeded.below(most).saturating_add(1));
         let [height, width, tall, wide] = [side(40)?, side(40)?, side(50)?, side(50)?];
-        let sheet = DetectorSheet::laid(&toned(height, width, |_, _| 204), plan(tall, wide, Print::Usual));
+        let sheet = sheet_of(&toned(height, width, |_, _| 204), plan(tall, wide, Print::Usual));
         let inked: Vec<bool> = sheet.ink.iter().map(|ink| (*ink - 0.2).abs() < 1e-6).collect();
         let columns = inked.iter().take(wide).filter(|cell| **cell).count();
         let rows = inked.iter().step_by(wide).filter(|cell| **cell).count();
         let laid = (0..tall).flat_map(|row| (0..wide).map(move |column| row < rows && column < columns));
         assert_eq!(inked, laid.collect::<Vec<bool>>());
         assert!(rows.saturating_add(1) >= tall || columns.saturating_add(1) >= wide, "{rows} of {tall}, {columns}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sheet_laid_by_several_hands_is_the_one_a_single_hand_lays() -> Tested {
+    let mut seeded = Seeded::new(43);
+    let page = toned(700, 90, |row, column| u8::try_from((row * 7 + column * 13).rem_euclid(251)).unwrap_or(0));
+    for _ in 0..8 {
+        let [height, width] = [seeded.below(900) + 1, seeded.below(120) + 1].map(usize::try_from);
+        let plan = plan(height?, width?, Print::Usual);
+        let alone = DetectorSheet::laid(&page, plan, 1)?;
+        for hands in [2, 3, 8] {
+            assert_eq!(DetectorSheet::laid(&page, plan, hands)?, alone);
+        }
     }
     Ok(())
 }

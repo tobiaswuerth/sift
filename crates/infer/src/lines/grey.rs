@@ -1,6 +1,8 @@
 use crate::fitting::whole;
+use crate::hands::{by_hands, hands_for};
 use crate::lines::spans::{AxisSpan, floored, measure, spans};
 use crate::patches::{RASTER_COLOURS, Raster};
+use crate::session::Breakdown;
 
 const RED_SHARE: u32 = 9_798;
 const GREEN_SHARE: u32 = 19_235;
@@ -9,6 +11,8 @@ const GREY_BITS: u32 = 15;
 const HALF_GREY: u32 = 1 << (GREY_BITS - 1);
 const TONES: usize = 1 << u8::BITS;
 const COUNTED_BESIDE: usize = 4;
+const SHEET_HANDS: &str = "sift-model-sheets";
+const LEAST_SHEET_ROWS: usize = 128;
 const MIDDLE_SHARE: f64 = 0.5;
 const BRIGHT_SHARE: f64 = 0.95;
 const LEAST_DIM_BRIGHT: f64 = 40.0;
@@ -127,14 +131,19 @@ impl GreyPage {
         }
     }
 
-    pub(super) fn resized(&self, height: usize, width: usize) -> Self {
-        let [down, across] = spans([self.height, self.width], [height, width]);
-        let mut bytes = Vec::with_capacity(height.saturating_mul(width));
-        let mut gathered = vec![0.0_f64; self.width];
-        for rows in &down {
-            self.gather(rows, &mut gathered);
-            bytes.extend(across.iter().map(|span| mixed(&gathered, span)));
-        }
-        Self { height, width, bytes }
+    pub(super) fn resized(&self, sides: [usize; 2], hands: usize) -> Result<Self, Breakdown> {
+        let [height, width] = sides;
+        let [down, across] = spans([self.height, self.width], sides);
+        let laid = |_: usize, group: &[AxisSpan]| -> Vec<u8> {
+            let mut gathered = vec![0.0_f64; self.width];
+            let mut bytes = Vec::with_capacity(group.len().saturating_mul(width));
+            for rows in group {
+                self.gather(rows, &mut gathered);
+                bytes.extend(across.iter().map(|span| mixed(&gathered, span)));
+            }
+            bytes
+        };
+        let bytes = by_hands(SHEET_HANDS, &down, hands_for(height, LEAST_SHEET_ROWS, hands), laid)?;
+        Ok(Self { height, width, bytes })
     }
 }

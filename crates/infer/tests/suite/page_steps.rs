@@ -2,6 +2,8 @@ use sift_infer::page_regions::{PageAnswer, PageFrame, PageRegion, USUAL_LEAST_SU
 use sift_infer::patches::Raster;
 use sift_infer::stretching::stretched;
 
+use crate::Tested;
+
 const QUERIES: usize = 4;
 const KINDS: usize = 3;
 const BOX: [f32; 10] = [0.5, 0.5, 0.25, 0.25, 0.75, 0.25, 0.75, 0.75, 0.25, 0.75];
@@ -11,47 +13,66 @@ fn bytes(values: &[f32]) -> Vec<u8> {
 }
 
 #[test]
-fn a_page_of_the_network_s_own_size_keeps_its_bytes_colour_by_colour() {
+fn a_page_of_the_network_s_own_size_keeps_its_bytes_colour_by_colour() -> Tested {
     let pixels: Vec<u8> = (0_u8..48).map(|at| at.wrapping_mul(37).wrapping_add(11)).collect();
-    let made = stretched(&Raster { height: 4, width: 4, pixels: &pixels }, 4).pixels;
+    let made = stretched(&Raster { height: 4, width: 4, pixels: &pixels }, 4, 1)?.pixels;
     let colour = |first: usize| pixels.iter().skip(first).step_by(3).map(|byte| f32::from(*byte)).collect::<Vec<f32>>();
     assert_eq!(made, [colour(0), colour(1), colour(2)].concat());
+    Ok(())
 }
 
 #[test]
-fn a_small_page_is_stretched_with_four_taps_and_its_edges_held() {
+fn a_small_page_is_stretched_with_four_taps_and_its_edges_held() -> Tested {
     let pixels = [0, 10, 255, 100, 20, 0, 200, 30, 255, 250, 40, 0, 50, 90, 0, 150, 80, 255, 250, 70, 0, 255, 60, 255];
     let page = Raster { height: 2, width: 4, pixels: &pixels };
     let wanted = [
         8.0, 150.0, 244.0, 38.0, 182.0, 250.0, 67.0, 214.0, 255.0, 5.0, 21.0, 37.0, 50.0, 50.0, 50.0, 95.0, 79.0, 63.0,
         229.0, 128.0, 26.0, 128.0, 128.0, 128.0, 26.0, 128.0, 229.0,
     ];
-    assert_eq!(stretched(&page, 3).pixels, wanted);
+    assert_eq!(stretched(&page, 3, 1)?.pixels, wanted);
     let red = [
         0.0, 56.0, 149.0, 221.0, 253.0, 0.0, 65.0, 159.0, 228.0, 253.0, 19.0, 86.0, 182.0, 244.0, 254.0, 40.0, 107.0,
         204.0, 255.0, 255.0, 49.0, 117.0, 215.0, 255.0, 255.0,
     ];
-    assert_eq!(stretched(&page, 5).pixels.get(..25), Some(red.as_slice()));
+    assert_eq!(stretched(&page, 5, 1)?.pixels.get(..25), Some(red.as_slice()));
+    Ok(())
 }
 
 #[test]
-fn a_page_of_one_colour_stays_that_colour_and_a_page_without_pixels_is_dark() {
+fn a_page_of_one_colour_stays_that_colour_and_a_page_without_pixels_is_dark() -> Tested {
     let pixels: Vec<u8> = (0..35).flat_map(|_| [10, 200, 37]).collect();
-    let made = stretched(&Raster { height: 7, width: 5, pixels: &pixels }, 6).pixels;
+    let made = stretched(&Raster { height: 7, width: 5, pixels: &pixels }, 6, 1)?.pixels;
     let wanted: Vec<f32> = [10.0, 200.0, 37.0].iter().flat_map(|colour| [*colour; 36]).collect();
     assert_eq!(made, wanted);
-    assert_eq!(stretched(&Raster { height: 0, width: 0, pixels: &[] }, 2).pixels, [0.0; 12]);
+    assert_eq!(stretched(&Raster { height: 0, width: 0, pixels: &[] }, 2, 1)?.pixels, [0.0; 12]);
     assert_eq!(bytes(&made).len(), 108);
+    Ok(())
 }
 
 #[test]
-fn each_row_of_a_page_is_read_once_however_many_taps_reach_it() {
+fn each_row_of_a_page_is_read_once_however_many_taps_reach_it() -> Tested {
     let pixels: Vec<u8> = (0_u8..=255).cycle().take(12 * 5 * 3).collect();
-    let read = |height: usize, side: usize| {
+    let read = |height: usize, side: usize, hands: usize| {
         let pixels = pixels.get(..height * 5 * 3).unwrap_or_default();
-        stretched(&Raster { height, width: 5, pixels }, side).rows_crossed
+        stretched(&Raster { height, width: 5, pixels }, side, hands).map(|page| page.rows_crossed)
     };
-    assert_eq!([read(12, 4), read(12, 12), read(2, 5), read(12, 2)], [12, 12, 2, 8]);
+    assert_eq!([read(12, 4, 1)?, read(12, 12, 1)?, read(2, 5, 1)?, read(12, 2, 1)?], [12, 12, 2, 8]);
+    assert_eq!([read(12, 200, 1)?, read(12, 200, 2)?, read(12, 100, 2)?], [12, 16, 12]);
+    Ok(())
+}
+
+#[test]
+fn a_page_scaled_by_several_hands_is_the_one_a_single_hand_makes() -> Tested {
+    let pixels: Vec<u8> = (0_u8..=250).cycle().take(90 * 41 * 3).collect();
+    let page = Raster { height: 90, width: 41, pixels: &pixels };
+    for side in [1, 100, 101, 320] {
+        let alone = stretched(&page, side, 1)?.pixels;
+        assert_eq!(alone.len(), side * side * 3);
+        for hands in [2, 3, 8] {
+            assert_eq!(stretched(&page, side, hands)?.pixels, alone);
+        }
+    }
+    Ok(())
 }
 
 fn set(values: &mut [f32], at: usize, to: f32) {

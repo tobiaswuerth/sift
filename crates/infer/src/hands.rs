@@ -10,6 +10,11 @@ pub fn work_groups(count: usize, hands: usize) -> Vec<usize> {
     sizes.filter(|size| *size > 0).collect()
 }
 
+#[must_use]
+pub fn hands_for(count: usize, least_each: usize, hands: usize) -> usize {
+    hands.min(count.div_ceil(least_each.max(1))).max(1)
+}
+
 pub fn by_hands<T: Sync, R: Send>(
     name: &str,
     items: &[T],

@@ -1,11 +1,11 @@
 use sift_infer::lines::detected::{DetectorMaps, TextLine, text_lines};
 use sift_infer::lines::grey::GreyPage;
-use sift_infer::lines::sheet::{DetectorSheet, Print};
+use sift_infer::lines::sheet::Print;
 use sift_infer::lines::strips::{LineStrip, STRIP_HEIGHT, line_strips, strips_ink};
 use sift_testkit::seeded::Seeded;
 
 use crate::Tested;
-use crate::line_pages::{plan, toned};
+use crate::line_pages::{plan, sheet_of, toned};
 
 const PAGE_HEIGHT: usize = 1000;
 const PAGE_WIDTH: usize = 200;
@@ -27,7 +27,7 @@ fn pieces(page: &GreyPage, print: Print) -> Vec<[f64; 2]> {
     let (rows, columns) = (page.height().div_euclid(2), page.width().div_euclid(2));
     let printed = |row: usize| if row == rows.div_euclid(5).saturating_mul(2) { 5.0 } else { -5.0 };
     let seg: Vec<f32> = (0..rows).flat_map(|row| vec![printed(row); columns]).collect();
-    let sheet = DetectorSheet::laid(page, plan(page.height(), page.width(), print));
+    let sheet = sheet_of(page, plan(page.height(), page.width(), print));
     let maps = DetectorMaps { seg: &seg, dist: &[1.0_f32].repeat(seg.len().saturating_mul(2)) };
     text_lines(page, &sheet, &maps).iter().map(|line| line.bounds).map(|[left, _, right, _]| [left, right]).collect()
 }

@@ -1,5 +1,4 @@
-use sift_infer::hands::by_hands;
-use sift_infer::line_reader::line_hands;
+use sift_infer::hands::{by_hands, hands_for};
 use sift_infer::session::Breakdown;
 use sift_sched::pool::Lost;
 
@@ -36,6 +35,6 @@ fn a_hand_that_breaks_off_is_told_and_no_half_of_the_work_is_given() {
 #[test]
 fn a_hand_more_is_taken_for_every_sixteen_lines_and_never_more_than_there_are() {
     let taken = [[0, 8], [1, 8], [16, 8], [17, 8], [231, 8], [231, 64], [231, 1]]
-        .map(|[lines, hands]| line_hands(lines, hands));
+        .map(|[lines, hands]| hands_for(lines, 16, hands));
     assert_eq!(taken, [1, 1, 1, 2, 8, 15, 1]);
 }

@@ -4,7 +4,7 @@ use sift_infer::lines::sheet::{DetectorSheet, Print, SheetPlan};
 use sift_testkit::seeded::Seeded;
 
 use crate::Tested;
-use crate::line_pages::{plan, toned};
+use crate::line_pages::{plan, sheet_of, toned};
 
 const SURE: f32 = 5.0;
 const NOTHING: f32 = -5.0;
@@ -42,7 +42,7 @@ impl Grid {
 
     fn lines_on(&self, page: &GreyPage, print: Print) -> Vec<TextLine> {
         let size = plan(self.height.saturating_mul(2), self.width.saturating_mul(2), print);
-        text_lines(page, &DetectorSheet::laid(page, size), &self.maps())
+        text_lines(page, &sheet_of(page, size), &self.maps())
     }
 
     fn lines(&self) -> Vec<TextLine> {
@@ -66,7 +66,7 @@ fn corners(grid: &Grid) -> Vec<[[f64; 2]; 4]> {
 fn closer(page: &GreyPage, count: usize, reach: [f32; 2]) -> Option<SheetPlan> {
     let grid = Grid::new(20, 60).block(0..count.div_euclid(50), 0..50, reach);
     let rest = grid.block(19..20, 0..count.rem_euclid(50), reach);
-    closer_plan(page, &DetectorSheet::laid(page, SheetPlan::usual(page)), &rest.maps())
+    closer_plan(page, &sheet_of(page, SheetPlan::usual(page)), &rest.maps())
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn small_print_gets_a_closer_look_at_the_size_it_needs() {
 fn a_page_already_looked_at_closer_is_not_laid_again() {
     let page = blank(2010, 1500);
     let grid = Grid::new(20, 60).block(0..2, 0..50, [2.0, 2.0]);
-    let again = |plan: SheetPlan| closer_plan(&page, &DetectorSheet::laid(&page, plan), &grid.maps());
+    let again = |plan: SheetPlan| closer_plan(&page, &sheet_of(&page, plan), &grid.maps());
     let closer = again(SheetPlan::usual(&page));
     assert_eq!((closer, closer.and_then(again)), (Some(plan(2560, 1920, Print::Dense)), None));
 }
@@ -95,13 +95,13 @@ fn the_height_of_print_is_the_middle_of_all_its_cells() {
     let page = blank(2010, 1500);
     let mixed = |low: usize, high: usize| {
         let grid = Grid::new(4, 60).block(0..1, 0..low, [2.0, 2.0]).block(2..3, 0..high, [4.0, 4.0]);
-        closer_plan(&page, &DetectorSheet::laid(&page, SheetPlan::usual(&page)), &grid.maps()).map(|plan| plan.print)
+        closer_plan(&page, &sheet_of(&page, SheetPlan::usual(&page)), &grid.maps()).map(|plan| plan.print)
     };
     assert_eq!(mixed(30, 31), None);
     assert_eq!(mixed(31, 30), Some(Print::Dense));
     assert_eq!(mixed(30, 30), None);
     let grid = Grid::new(4, 60).block(0..1, 0..30, [2.0, 2.0]).block(2..3, 0..30, [2.75, 2.75]);
-    let even = closer_plan(&page, &DetectorSheet::laid(&page, SheetPlan::usual(&page)), &grid.maps());
+    let even = closer_plan(&page, &sheet_of(&page, SheetPlan::usual(&page)), &grid.maps());
     assert_eq!(even.map(|plan| plan.print), Some(Print::Usual));
 }
 
