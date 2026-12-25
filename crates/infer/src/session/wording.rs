@@ -43,6 +43,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Number
         | Breakdown::Length
         | Breakdown::Misread { .. }
+        | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_) => Ok(()),
     }
@@ -68,6 +69,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }
+        | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_)
         | Breakdown::Unranked
@@ -82,6 +84,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         }
         Breakdown::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
         Breakdown::Unrecorded(unfit) => write!(shown, "{unfit}"),
+        Breakdown::Unprepared(lost) => write!(shown, "the reader's pictures could not be prepared: {lost}"),
         Breakdown::Runtime(_)
         | Breakdown::Empty
         | Breakdown::Shape(_)

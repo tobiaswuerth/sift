@@ -13,6 +13,7 @@ use sift_model::formula::{MASK_INPUT, TOKEN_INPUT};
 use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_model::unfit::Unfit;
+use sift_sched::pool::Lost;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::files::Files;
@@ -87,6 +88,7 @@ pub enum Breakdown {
     Unknown { id: u32, known: u32 },
     Picture { width: usize, height: usize },
     Misread { word: usize },
+    Unprepared(Lost),
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),
     Unranked,
