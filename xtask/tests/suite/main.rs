@@ -98,7 +98,7 @@ fn unreadable(path: &Path) -> io::Result<Unreadable> {
 #[cfg(unix)]
 fn unreadable(path: &Path) -> io::Result<Unreadable> {
     use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(0))?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000))?;
     Ok(Unreadable { held: None })
 }
 
