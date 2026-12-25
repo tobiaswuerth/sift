@@ -25,7 +25,6 @@ use crate::rig::runtime_folder;
 const WIDE: u32 = 96;
 const TALL: u32 = 80;
 const REGION_WORDS: usize = 6;
-const OWN_END: i32 = 70;
 const LABEL_SETS: [[&str; 3]; 4] = [
     ["table", "text", "image"],
     ["chart", "text", "inline_formula"],
@@ -237,8 +236,7 @@ fn the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_sma
         }
     }
     send(&mut to, &Message::Bye)?;
-    let ended = child.wait()?.code();
-    assert!([Some(0), Some(OWN_END)].contains(&ended), "the worker ended with {ended:?}");
+    assert_eq!(child.wait()?.code(), Some(0));
     drop(to);
     let wanted = PageBack { text: String::new(), end: PageEnd::Whole };
     assert_eq!(text_of(&answered, 7), Some(wanted));

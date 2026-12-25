@@ -168,9 +168,12 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   inside of: it ends itself with the exit code 70, or 71 where the model was not loaded in time, which the system
   takes for an end and not for a crash, so that no dump of its memory is written and no report is made. The engine
   reads the code and says which of the two it was. Only where the system refuses that does the process break off as a
-  crash. The end of the input is heard whatever is waiting: the engine sends a worker at most eight calls ahead of
-  their answers, the worker holds as many and drops a caller that sends more, and what waits beyond that waits in the
-  engine, where a search that gives up takes its call back.
+  crash. A worker whose calls are all answered closes its model first; where that takes longer than a second it leaves
+  without, says nothing of it and ends as sound, or, where its calls ended in a fault, says that fault. This holds
+  alike for a worker that embeds, one that ranks and one that reads pages. The end of the input is heard whatever is
+  waiting: the engine sends a worker at most eight calls ahead of their answers, the worker holds as many and drops a
+  caller that sends more, and what waits beyond that waits in the engine, where a search that gives up takes its call
+  back.
 - Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
   not interrupted.
 - A damaged file costs only its segment: the search, the read or the sync that meets it leaves it out and goes

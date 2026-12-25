@@ -410,6 +410,7 @@ crate::tether::Watch::keep fn keep (self , cutting : CutOff < '_ >)
 crate::tether::WayOut struct
 crate::tether::WayOut.last field fn () -> !
 crate::tether::WayOut.leave field fn (u8) -> io :: Result < () >
+crate::tether::attended fn attended < Held , Fault : From < io :: Error > + Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , load : impl FnOnce () -> Result < Held , Fault > + Send + 'static , serve : impl FnOnce (& mut Held , Tethered) -> io :: Result < () > + Send + 'static ,) -> io :: Result < Result < () , Fault > >
 crate::tether::tethered fn tethered < Outcome : Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered) -> Outcome + Send + 'static ,) -> io :: Result < Outcome >
 crate::timing mod
 crate::timing::Largest struct

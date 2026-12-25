@@ -4,14 +4,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
+use sift_model::layout_package::LayoutPackage;
 use sift_model::onnx::{
     GRAPH_INITIALIZER, GRAPH_INPUT, GRAPH_NAME, GRAPH_NODE, GRAPH_OUTPUT, NODE_ATTRIBUTE, NODE_INPUT, NODE_NAME,
     NODE_OPERATOR, NODE_OUTPUT,
 };
-use sift_model::package::Package;
+use sift_model::package::{Device, Package, Trust};
 use sift_model::protobuf::Emitter;
+use sift_model::unfit::Unfit;
 use sift_store::disk::Disk;
+use sift_store::files::Files;
 
 use crate::clock::Still;
 use crate::tiny::id;
@@ -33,8 +37,18 @@ const VALUE_TYPE: u32 = 2;
 const TYPE_OF_TENSOR: u32 = 1;
 const TENSOR_ELEMENT: u32 = 1;
 const TENSOR_SHAPE: u32 = 2;
+const REAL: u64 = 1;
 const WHOLE: u64 = 7;
 const TRUTH: u64 = 9;
+const BLACK_PIXEL: f32 = 0.0;
+
+type NameOfContents = fn(&dyn Files, &Path, Deadline) -> Result<ContentHash, Unfit>;
+
+struct StuckOn<'a> {
+    input: &'a str,
+    element: u64,
+    value: &'a [u8],
+}
 
 struct Computation<'a> {
     operator: &'a str,
@@ -92,15 +106,15 @@ fn round() -> Emitter {
     setting
 }
 
-fn endless(word: u32) -> Vec<u8> {
+fn endless(on: &StuckOn<'_>) -> Vec<u8> {
     let mut wanted = Emitter::default();
-    wanted.natural(CONSTANT_TYPE, WHOLE);
-    wanted.text(CONSTANT_LABEL, "stuck_word");
-    wanted.bytes(CONSTANT_BYTES, &i64::from(word).to_le_bytes());
+    wanted.natural(CONSTANT_TYPE, on.element);
+    wanted.text(CONSTANT_LABEL, "stuck_value");
+    wanted.bytes(CONSTANT_BYTES, on.value);
     let steps = [
         Computation {
             operator: "Equal",
-            takes: &["input_ids", "stuck_word"],
+            takes: &[on.input, "stuck_value"],
             gives: &["stuck_same"],
             settings: Vec::new(),
         },
@@ -139,15 +153,28 @@ fn endless(word: u32) -> Vec<u8> {
     model.finish()
 }
 
-pub fn stuck_on(package: &Path, word: &str) -> Result<PathBuf, Box<dyn Error>> {
-    let graph = package.join(CPU_GRAPH);
-    let mut bytes = fs::read(&graph)?;
-    bytes.extend(endless(id(word).ok_or("a word of the vocabulary")?));
-    fs::write(&graph, bytes)?;
+fn hung(package: &Path, graph: &Path, on: &StuckOn<'_>, naming: NameOfContents) -> Result<PathBuf, Box<dyn Error>> {
+    let mut bytes = fs::read(graph)?;
+    bytes.extend(endless(on));
+    fs::write(graph, bytes)?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), NAMING);
-    let name = Package::identity(&Disk::from(clock), package, deadline)?;
+    let name = naming(&Disk::from(clock), package, deadline)?;
     let renamed = package.with_file_name(name.to_string());
     fs::rename(package, &renamed)?;
     Ok(renamed)
+}
+
+pub fn stuck_on(package: &Path, word: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let value = i64::from(id(word).ok_or("a word of the vocabulary")?).to_le_bytes();
+    let on = StuckOn { input: "input_ids", element: WHOLE, value: &value };
+    hung(package, &package.join(CPU_GRAPH), &on, Package::identity)
+}
+
+pub fn stuck_on_black(layout: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), NAMING);
+    let held = LayoutPackage::open(&Disk::from(clock), layout, Trust::Contents, deadline)?;
+    let on = StuckOn { input: "pixels", element: REAL, value: &BLACK_PIXEL.to_le_bytes() };
+    hung(layout, &held.files(Device::Cpu).graph, &on, LayoutPackage::identity)
 }

@@ -1,20 +1,31 @@
 use std::fs;
 use std::io::Read;
-use std::path::Path;
-use std::process::{Child, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStderr, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use sift_core::time::{Clock, Deadline};
+use sift_model::package::Trust;
+use sift_model::reading_folder::ReadingFolder;
 use sift_sched::pool::alongside;
-use sift_testkit::stuck::stuck_on;
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
+use sift_testkit::reading_models::pack_both;
+use sift_testkit::scan::half_black;
+use sift_testkit::stuck::{stuck_on, stuck_on_black};
+use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::wire::request;
 
 use crate::meaning::modelled;
-use crate::rig::{Tested, at, command, json, sift, text, waited};
+use crate::rig::{Tested, at, command, configure_runtime, hits, json, sandbox, sift, text, waited, worker};
 
 const PARTED: &str = "sift-model: the caller is gone and the model did not come to an end within 1 s: the program ends \
                       without it";
 
 const SEARCHES: usize = 12;
+const NAMING: Duration = Duration::from_mins(1);
 
 struct Killed(Child);
 
@@ -25,30 +36,94 @@ impl Drop for Killed {
     }
 }
 
+struct Serving {
+    door: PathBuf,
+    engine: Killed,
+    log: ChildStderr,
+}
+
+impl Serving {
+    fn begin(home: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let door = home.join("door.json");
+        let mut serving = command(Some(home), &["serve", "--deadline", "300"]);
+        let mut engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?);
+        let log = engine.0.stderr.take().ok_or("a log")?;
+        waited(|| door.is_file());
+        Ok(Self { door, engine, log })
+    }
+
+    fn search(&self, query: &str) -> Result<Value, Box<dyn std::error::Error>> {
+        let door: Value = serde_json::from_slice(&fs::read(&self.door)?)?;
+        let (address, token) = (at(&door, "/address"), at(&door, "/token"));
+        let address = address.as_str().ok_or("an address")?;
+        let answer = request(address, "/v1/search", token.as_str(), &json!({ "query": query }).to_string())?;
+        Ok(serde_json::from_slice(&answer.body)?)
+    }
+
+    fn assert_worker_ends_after_the_kill(self) -> Tested {
+        let Self { door, engine, mut log } = self;
+        drop(engine);
+        let mut told = String::new();
+        log.read_to_string(&mut told)?;
+        assert!(told.lines().any(|line| line == PARTED), "{told}");
+        Ok(fs::remove_file(door)?)
+    }
+}
+
 #[test]
 fn a_model_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed_however_many_searches_wait() -> Tested
 {
     let (kit, model) = modelled()?;
     let stuck = stuck_on(Path::new(&model), "quartz")?;
     json(&sift(&kit.home, &["model", &text(&stuck)])?)?;
-    let mut serving = command(Some(&kit.home), &["serve", "--deadline", "300"]);
-    let mut engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?);
-    let mut log = engine.0.stderr.take().ok_or("a log")?;
-    waited(|| kit.home.join("door.json").is_file());
+    let serving = Serving::begin(&kit.home)?;
     let synced = json(&sift(&kit.home, &["sync"])?)?;
     assert_eq!(at(&synced, "/synced/0/fault"), json!(null), "{synced}");
     assert_eq!(at(&synced, "/synced/0/encoded"), at(&synced, "/synced/0/passages"));
-    let door: Value = serde_json::from_slice(&fs::read(kit.home.join("door.json"))?)?;
-    let (address, token) = (at(&door, "/address"), at(&door, "/token"));
-    let search = || request(address.as_str()?, "/v1/search", token.as_str(), "{\"query\": \"quartz\"}").ok();
+    let search = || serving.search("quartz").ok();
     for searched in alongside("sift-search", vec![search; SEARCHES], |_refused| ()).jobs {
-        let answer: Value = serde_json::from_slice(&searched?.ok_or("an answer")?.body)?;
+        let answer = searched?.ok_or("an answer")?;
         assert!(at(&answer, "/partial").as_str().is_some_and(|lacks| lacks.contains("meaning")), "{answer}");
     }
-    drop(engine);
-    let mut told = String::new();
-    log.read_to_string(&mut told)?;
-    assert!(told.lines().any(|line| line == PARTED), "{told}");
-    fs::remove_file(kit.home.join("door.json"))?;
-    Ok(())
+    serving.assert_worker_ends_after_the_kill()
+}
+
+#[test]
+fn a_ranking_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed() -> Tested {
+    worker()?;
+    let kit = sandbox()?;
+    configure_runtime(&kit.home)?;
+    json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
+    json(&sift(&kit.home, &["ranker", &text(&stuck_on(&packaged(&kit.root, TinyModel::Ranker)?, "quartz")?)])?)?;
+    let serving = Serving::begin(&kit.home)?;
+    json(&sift(&kit.home, &["sync"])?)?;
+    waited(|| serving.search("basalt").is_ok_and(|found| at(&found, "/partial") == json!(null)));
+    let found = serving.search("basalt quartz")?;
+    assert_eq!(hits(&found).len(), 1, "{found}");
+    assert!(at(&found, "/partial").as_str().is_some_and(|lacks| lacks.contains("rank")), "{found}");
+    serving.assert_worker_ends_after_the_kill()
+}
+
+#[test]
+fn a_reading_worker_whose_page_never_ends_is_gone_soon_after_its_engine_was_killed() -> Tested {
+    worker()?;
+    let kit = sandbox()?;
+    configure_runtime(&kit.home)?;
+    let (scans, folder) = (kit.root.join("scans"), kit.root.join("reader"));
+    fs::create_dir_all(&scans)?;
+    fs::write(scans.join("half.bmp"), half_black()?)?;
+    json(&sift(&kit.home, &["add", "scans", &text(&scans)])?)?;
+    pack_both(&folder)?;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let deadline = Deadline::within(clock.as_ref(), NAMING);
+    let model = ReadingFolder::open(&Disk::from(Arc::clone(&clock)), &folder, Trust::Contents, deadline)?;
+    stuck_on_black(model.layout())?;
+    json(&sift(&kit.home, &["reader", &text(&folder)])?)?;
+    let serving = Serving::begin(&kit.home)?;
+    json(&sift(&kit.home, &["sync"])?)?;
+    waited(|| {
+        let status = sift(&kit.home, &["status"]).ok().and_then(|output| json(&output).ok());
+        status.is_some_and(|status| at(&status, "/collections/0/pages/at_work") == json!(1))
+    });
+    serving.assert_worker_ends_after_the_kill()
 }

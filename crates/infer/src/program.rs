@@ -17,7 +17,7 @@ use sift_infer::loaded::Loaded;
 use sift_infer::pages::PageServing;
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::{Runtime, check_provider};
-use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
+use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::offered;
@@ -340,23 +340,32 @@ fn worker(
         let served = door.serve(|| Preparing { folder, located, route, clock: &clock }.runnable());
         return served.map_err(untied);
     }
-    let (folder, located, ticking) = (folder.to_owned(), located.clone(), Arc::clone(&clock));
+    let (folder, located) = (folder.to_owned(), located.clone());
+    let (loading, serving) = (Arc::clone(&clock), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
-    if let Some(layout) = arguments.layout.clone() {
-        let served = tethered(io::stdin(), &clock, cutting, move |calls| {
-            let preparing =
-                ScanPreparing { reader: &folder, layout: &layout, library: &located.library, route, clock: &ticking };
-            let ScanServing { mut scans, described } = preparing.ready()?;
-            let serving = PageServing { decoder: &mut scans, described: &described, clock: &ticking, journal: None };
-            Ok(serving.serve(&token, calls, &mut io::stdout().lock())?)
-        })?;
-        return served.map_err(untied);
-    }
-    let served = tethered(io::stdin(), &clock, cutting, move |calls| {
-        let preparing = Preparing { folder: &folder, located: &located, route, clock: &ticking };
-        let Runnable { model, described } = preparing.runnable()?;
-        let serving = ModelServing { model: &model, described: &described, clock: &ticking, journal: None };
-        Ok(serving.serve(&token, calls, &mut io::stdout().lock())?)
-    })?;
+    let served = if let Some(layout) = arguments.layout.clone() {
+        let load = move || {
+            ScanPreparing { reader: &folder, layout: &layout, library: &located.library, route, clock: &loading }
+                .ready()
+        };
+        attended(io::stdin(), &clock, cutting, load, move |held: &mut ScanServing, calls| {
+            let ScanServing { scans, described } = held;
+            PageServing { decoder: scans, described, clock: &serving, journal: None }.serve(
+                &token,
+                calls,
+                &mut io::stdout().lock(),
+            )
+        })?
+    } else {
+        let load = move || Preparing { folder: &folder, located: &located, route, clock: &loading }.runnable();
+        attended(io::stdin(), &clock, cutting, load, move |held: &mut Runnable, calls| {
+            let Runnable { model, described } = held;
+            ModelServing { model, described, clock: &serving, journal: None }.serve(
+                &token,
+                calls,
+                &mut io::stdout().lock(),
+            )
+        })?
+    };
     served.map_err(untied)
 }
