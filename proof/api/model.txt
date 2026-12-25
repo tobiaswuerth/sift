@@ -40,6 +40,7 @@ crate::drawn_line::ReferencePage.height field usize
 crate::drawn_line::ReferencePage.pixels field Vec < u8 >
 crate::drawn_line::ReferencePage.width field usize
 crate::engines mod
+crate::engines::ENGINE_PLAN const & str
 crate::engines::PACKAGE_ENGINES const & str
 crate::engines::gpu_folder fn gpu_folder (device : & str) -> String
 crate::engines::has_engine fn has_engine (files : & dyn Files , package : & Path , device : & str) -> Result < bool , Failure >
@@ -209,6 +210,8 @@ crate::lines_recipe::LinesRecipe.strip field u32
 crate::lines_recipe::LinesRecipe::listed fn listed (& self) -> [& str ; 4]
 crate::lines_recipe::LinesRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::lines_recipe::LinesRecipe::text fn text (& self) -> String
+crate::needs mod
+crate::needs::usual_need fn usual_need (files : & dyn Files , package : & Path , deadline : Deadline) -> Result < u64 , Unfit >
 crate::offered mod
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str

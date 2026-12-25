@@ -166,6 +166,7 @@ f45903112b32e355a2ac9224cfd557af tests/suite/roles.rs::checked_vectors_refuse_a_
 6d68e8b1337e17516738306f6dbc1950 tests/suite/roles.rs::model
 10755f3f72a1da3f366d4521ca394e27 tests/suite/roles.rs::rows_without_a_token_or_longer_than_the_model_takes_are_refused_before_they_are_sent
 2cc4ece9f2055a26bf30612ecad69373 tests/suite/routed.rs::a_worker_is_told_its_route_and_finds_the_libraries_of_its_folder_first
+6042eff19d9aa32a25f6782ecbb37c53 tests/suite/routed.rs::a_worker_takes_the_bytes_it_is_told_to_leave_free
 547e42117eb49c53a4b3f9bd02ee99a3 tests/suite/scripted.rs::answer
 69c4f73db9cfc64ba3e2f7d09c803d15 tests/suite/scripted.rs::shot
 714cd4ae30404d8c209c14b34359bcbc tests/suite/silent.rs::Hearing::shot

@@ -20,6 +20,7 @@ pub mod published_describer;
 pub mod weights;
 pub mod reference;
 pub mod package;
+pub mod needs;
 pub mod reading_recipe;
 pub mod reading_package;
 pub mod drawn_line;

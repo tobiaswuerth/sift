@@ -5,6 +5,7 @@ mod reader;
 mod parts;
 mod formula;
 mod rung;
+mod needs;
 mod trial;
 mod weights;
 mod reference;

@@ -76,16 +76,18 @@ fn wide(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-fn settings_of(package: &ReadingPackage, batching: ReaderBatching) -> ReaderSettings {
+pub fn reading_parts(package: &ReadingPackage, batching: ReaderBatching) -> Result<SeatedParts, Breakdown> {
     let recipe = package.recipe();
-    ReaderSettings {
+    let tokens = Tokens::load(package.tokenizer(), recipe.most_words).map_err(Breakdown::Unrecorded)?;
+    let settings = ReaderSettings {
         grid: PatchGrid { patch: wide(recipe.patch), merge: wide(recipe.merge), side: wide(recipe.side) },
         sizing: PictureSizing::Within(PixelBounds { least: wide(recipe.least_pixels), most: wide(recipe.most_pixels) }),
         hidden: wide(recipe.hidden),
         layers: wide(recipe.layers),
         most_tokens: wide(recipe.most_words),
         batching,
-    }
+    };
+    Ok(SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
 }
 
 fn cut(raster: &Raster<'_>, grid: PatchGrid, sizing: PictureSizing) -> Result<Patched, Breakdown> {
@@ -171,17 +173,14 @@ impl RegionReader {
         device: Device,
         batching: ReaderBatching,
     ) -> Result<Self, Breakdown> {
-        let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
-        Self::open(runtime, &processor_files(&package.files(device)), tokens, settings_of(package, batching))
+        seated(runtime, &processor_files(&package.files(device)), reading_parts(package, batching)?)
     }
 
     pub fn on_engines(runtime: &Runtime, package: &ReadingPackage, rung: &Path) -> Result<Self, Breakdown> {
         let blank = package.files(Device::Gpu).blank;
         let opening = RungOpening { runtime, rung, blank: &blank };
         let boxes = opening.boxes(|rows| ReaderBoxes::of(package.recipe(), rows))?;
-        let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
-        let settings = settings_of(package, ReaderBatching::on_engines(&boxes, runtime));
-        opening.opened(SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
+        opening.opened(reading_parts(package, ReaderBatching::on_engines(&boxes, runtime))?)
     }
 
     #[must_use]

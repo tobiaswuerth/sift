@@ -8,6 +8,7 @@ use sift_model::trial::EngineTrial;
 use sift_model::unfit::Unfit;
 
 use super::scanning::{contexts, engines_folder, kernels_folder};
+use super::sparing::{GpuRoom, RoomFound};
 use super::{
     Breakdown, CONTEXT_FILE, CPU_PLAN, EngineRefusal, RTX_PLAN, RoutePlan, Runtime, Session, Shaping, TENSORRT_PLAN,
     commit, fault, session_builder,
@@ -40,13 +41,20 @@ fn try_graphs(
     Attempted { session: None, refused }
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum EngineTurn {
+    Usual(u32),
+    Crowding(u64),
+    Unsized,
+}
+
 pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let folder = engines_folder(package);
     let mut held = contexts(&folder)?;
-    held.sort_by_key(|graph| sized(runtime, package, graph).map_or(u32::MAX, |rung| rung.turn(package.formula().kind)));
-    let free = runtime.room.as_ref().filter(|_| !held.is_empty()).and_then(|room| room());
+    let found = runtime.room.as_ref().filter(|_| !held.is_empty()).and_then(GpuRoom::found);
+    held.sort_by_cached_key(|graph| turn(runtime, package, graph, found).unwrap_or(EngineTurn::Unsized));
     let graphs = held.into_iter().map(|graph| GraphPlace { graph, record: None });
-    let tried = try_graphs(graphs, |place| open_engine(runtime, package, place, free));
+    let tried = try_graphs(graphs, |place| open_engine(runtime, package, place, found.map(|found| found.free)));
     let rejection = Breakdown::Engines { folder, refused: tried.refused };
     tried.session.ok_or(rejection)
 }
@@ -83,6 +91,19 @@ fn sized(runtime: &Runtime, package: &Package, graph: &Path) -> Result<Rung, Bre
     Ok(rung)
 }
 
+fn needed(runtime: &Runtime, package: &Package, graph: &Path, rung: Rung) -> Result<u64, Breakdown> {
+    let deadline = Deadline::within(runtime.clock.as_ref(), RECORD_PATIENCE);
+    let trial = EngineTrial::beside(runtime.files.as_ref(), graph, deadline).map_err(Breakdown::Unrecorded)?;
+    Ok(trial.map_or_else(|| rung.needs(package.formula().kind), EngineTrial::needs))
+}
+
+fn turn(runtime: &Runtime, package: &Package, graph: &Path, found: Option<RoomFound>) -> Result<EngineTurn, Breakdown> {
+    let rung = sized(runtime, package, graph)?;
+    let needs = needed(runtime, package, graph, rung)?;
+    let crowds = found.is_some_and(|found| found.crowded(needs));
+    Ok(if crowds { EngineTurn::Crowding(needs) } else { EngineTurn::Usual(rung.turn(package.formula().kind)) })
+}
+
 fn open_engine(
     runtime: &Runtime,
     package: &Package,
@@ -90,9 +111,7 @@ fn open_engine(
     free: Option<u64>,
 ) -> Result<Session, Breakdown> {
     let rung = sized(runtime, package, &place.graph)?;
-    let deadline = Deadline::within(runtime.clock.as_ref(), RECORD_PATIENCE);
-    let trial = EngineTrial::beside(runtime.files.as_ref(), &place.graph, deadline).map_err(Breakdown::Unrecorded)?;
-    let needs = trial.map_or_else(|| rung.needs(package.formula().kind), EngineTrial::needs);
+    let needs = needed(runtime, package, &place.graph, rung)?;
     free.map_or(Ok(()), |free| roomy(needs, free)).map_err(Breakdown::Roomless)?;
     open_on(runtime, package, RoutePlan { rows: Some(rung.rows), ..TENSORRT_PLAN }, place)
 }

@@ -12,6 +12,14 @@ crate::access::Rights struct
 crate::access::Rights.sync field bool
 crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fault >
 crate::access::Rights::words fn words (self) -> Vec < & 'static str >
+crate::account mod
+crate::account::GpuAccount struct
+crate::account::GpuAccount::settle fn settle (& self , share : GpuShare , sharer : Option < GpuSharer >)
+crate::account::GpuAccount::spared fn spared (& self , files : & dyn Files , asking : GpuShare , deadline : Deadline) -> u64
+crate::account::GpuShare enum {Embedding, Ranking, Reading}
+crate::account::GpuSharer struct
+crate::account::GpuSharer.folder field PathBuf
+crate::account::GpuSharer.loaded field Box < dyn Fn () -> bool + Send + Sync >
 crate::calendar mod
 crate::calendar::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::calendar::machine_calendar fn machine_calendar () -> Calendar

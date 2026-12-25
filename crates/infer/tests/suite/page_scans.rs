@@ -51,7 +51,7 @@ pub(crate) fn page(seed: u64) -> Result<Picture, Box<dyn std::error::Error>> {
 
 pub(crate) struct Models {
     layout: LayoutBench,
-    reading: Bench,
+    pub(crate) reading: Bench,
 }
 
 impl Models {

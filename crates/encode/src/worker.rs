@@ -39,12 +39,13 @@ pub struct Program {
     pub libraries: Option<PathBuf>,
     pub searched: Option<OsString>,
     pub threads: Option<NonZeroU32>,
+    pub spare: u64,
 }
 
 impl Program {
     #[must_use]
     pub const fn new(path: PathBuf) -> Self {
-        Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None, threads: None }
+        Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None, threads: None, spare: 0 }
     }
 
     fn arguments(&self, run: WorkerLoad<'_>) -> Vec<OsString> {
@@ -56,6 +57,9 @@ impl Program {
             arguments.extend([option.into(), folder.as_os_str().to_owned()]);
         }
         arguments.extend(self.threads.into_iter().flat_map(|most| ["--threads".into(), most.to_string().into()]));
+        if self.spare > 0 {
+            arguments.extend(["--spare".into(), self.spare.to_string().into()]);
+        }
         arguments
     }
 

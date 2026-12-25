@@ -8,6 +8,7 @@ use sift_infer::patches::Raster;
 use sift_infer::regions::RegionReader;
 use sift_infer::session::Breakdown;
 use sift_infer::session::rungs::first_rung;
+use sift_infer::session::sparing::GpuRoom;
 use sift_model::package::Device;
 use sift_model::trial::EngineTrial;
 use sift_testkit::seeded::Seeded;
@@ -78,8 +79,9 @@ fn the_set_of_engines_that_fits_by_its_trial_comes_first_and_where_none_fits_the
         std::fs::write(rungs.get(at).ok_or("a rung")?.join("trial.json"), trial.written())
             .map_err(Box::<dyn Error>::from)
     };
-    let order = |free: Option<u64>| -> Result<Vec<String>, Box<dyn Error>> {
-        let runtime = sift_testkit::runtime::shared()?.roomed(Arc::new(move || free));
+    let beside = |free: Option<u64>, spared: u64| -> Result<Vec<String>, Box<dyn Error>> {
+        let room = GpuRoom { free: Arc::new(move || free), spared };
+        let runtime = sift_testkit::runtime::shared()?.roomed(room);
         let tried = RefCell::new(Vec::new());
         let refused = first_rung(&runtime, home.path(), |found| {
             tried.borrow_mut().extend(found.file_name().map(|name| name.to_string_lossy().into_owned()));
@@ -88,6 +90,7 @@ fn the_set_of_engines_that_fits_by_its_trial_comes_first_and_where_none_fits_the
         let Err(Breakdown::Engines { .. }) = refused else { return Err("every set was refused".into()) };
         Ok(tried.into_inner())
     };
+    let order = |free: Option<u64>| beside(free, 0);
     noted(0, 9_000)?;
     noted(1, 10_000)?;
     noted(2, 12_000)?;
@@ -97,6 +100,9 @@ fn the_set_of_engines_that_fits_by_its_trial_comes_first_and_where_none_fits_the
     assert_eq!(tight.last().map(String::as_str), Some("8x64"));
     assert_eq!(order(Some(10_024 << 20))?, ["1x64", "4x64", "8x64"]);
     assert_eq!(order(Some(1 << 20))?, ["1x64", "4x64", "8x64"]);
+    assert_eq!(beside(Some(14_024 << 20), 1_000 << 20)?, all);
+    assert_eq!(beside(Some(14_024 << 20), 1_001 << 20)?, tight);
+    assert_eq!(beside(Some(14_024 << 20), u64::MAX)?, ["1x64", "4x64", "8x64"]);
     std::fs::write(rungs.first().ok_or("a rung")?.join("trial.json"), "{}")?;
     assert_eq!(order(Some(1 << 20))?, ["4x64", "8x64"]);
     std::fs::remove_file(rungs.last().ok_or("a rung")?.join("trial.json"))?;
