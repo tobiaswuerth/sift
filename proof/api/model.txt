@@ -225,7 +225,7 @@ crate::reference::Reference::new fn new (width : u32 , cases : Vec < Case >) -> 
 crate::reference::Reference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reference::Reference::width const fn width (& self) -> u32
 crate::rung mod
-crate::rung::EMBEDDING_RUNGS const [u32 ; 5]
+crate::rung::EMBEDDING_RUNGS const [u32 ; 4]
 crate::rung::ENGINE_RECORD const & str
 crate::rung::RANKING_RUNGS const [u32 ; 2]
 crate::rung::Rung struct
@@ -236,6 +236,7 @@ crate::rung::Rung::folder fn folder (self) -> String
 crate::rung::Rung::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::rung::Rung::written fn written (self) -> String
 crate::rung::rungs const fn rungs (kind : Purpose) -> & 'static [u32]
+crate::rung::usual const fn usual (kind : Purpose) -> u32
 crate::supplied mod
 crate::supplied::CPU_SPEED const u64
 crate::supplied::HERE const System

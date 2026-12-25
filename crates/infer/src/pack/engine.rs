@@ -6,7 +6,7 @@ use sift_model::context::ContextModel;
 use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
-use sift_model::rung::{ENGINE_RECORD, Rung, rungs};
+use sift_model::rung::{ENGINE_RECORD, Rung, rungs, usual};
 use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -85,7 +85,7 @@ pub(crate) fn build(
 
 fn rung_of(formula: &Formula, rows: Option<u32>) -> Result<Rung, PackFault> {
     let tokens = formula.longest_row();
-    let Some(asked) = rows else { return Ok(Rung { rows: formula.most_rows(), tokens }) };
+    let Some(asked) = rows else { return Ok(Rung { rows: usual(formula.kind), tokens }) };
     let offered = rungs(formula.kind);
     if offered.contains(&asked) {
         return Ok(Rung { rows: asked, tokens });

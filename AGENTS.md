@@ -419,4 +419,8 @@ By the owner unless marked otherwise.
   built last, until the choice by free memory is built. The ranking model has two rungs: 20 pairs, one phrasing,
   and 100, a whole call. Since two clean builds of an engine agree within 2%, none is built a second time for
   speed (#566).
+- 2026-12-25: the reading model describes every picture of a document, and no setting turns that off. The largest
+  embedding engine is 32 rows: it is as fast as one of 64 and holds 3.6 GB less. By the reviewer: an engine built
+  without a size is that one, and for the ranking model the one of 20 pairs. The reader's decoder is written by
+  the packer in a form of sift's own, whose measurements are in `docs/evidence.md` (#221, #222, #566).
 - Not checked at the moment: macOS; will be added later to GitHub CI.

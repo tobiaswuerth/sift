@@ -279,15 +279,16 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     in turn, on a quiet machine). On engines built at a rung (2026-12-25, three runs each, in turn, quiet) the
     sync took 62.7, 62.9 and 63.9 s at 16 rows with 3.6 GB of the GPU in use, 56.7, 57.0 and 57.0 s at 32 rows
     with 5.4 GB, and 56.6, 56.5 and 56.7 s at 64 rows with 9.0 GB. So 32 rows are as fast as 64 and hold 3.6 GB
-    less; 16 rows are 11% slower, since short rows then fill a batch to a quarter of the tuned area. Not
-    measured yet: a second kind of GPU.
+    less; 16 rows are 11% slower, since short rows then fill a batch to a quarter of the tuned area. The ladder
+    therefore ends at 32 rows, and an engine built without a size is that one. Not measured yet: a second kind
+    of GPU.
   - **The shape of the ranking engine** (2026-12-24, measured the same way): it holds 0.62 GB and 12 KB a token:
     0.74 GB at 20 rows of 512 tokens, 1.22 GB at 100 rows. The 20 pairs of one phrasing take 11 ms at 384 tokens
     and 15 to 16 ms at 512, alike from 16 rows up and whatever the tuning. Its best call holds 5,000 to 7,000
     tokens: one call of 100 pairs of 384 tokens takes 80 ms, five calls of 20 take 56 ms. Through sift
     (2026-12-25, five phrasings, 100 pairs of about 270 tokens, three rounds in turn, quiet) the ranking step
     took 48.1, 49.5 and 49.0 ms on an engine of 20 rows and 48.2, 48.4 and 49.6 ms on one of 100 rows, and the
-    engine of 20 rows held 0.5 GB less.
+    engine of 20 rows held 0.5 GB less: it is the one built where no size is asked for.
 
 ## 7. The engine end to end
 
@@ -813,3 +814,27 @@ ten pages a second is measured apart (#221).
   the reader's picture side at 8 regions 1.3 GB and 159 regions a second; its decoder at 32 regions 5.0 GB as
   exported and 2.0 GB with the half-precision caches. So the reading networks need about 5 GB together at the
   smallest sizes that keep their speed, where the generous sizes of the first run held 20 GB.
+- **The reader's decoder in a form of sift's own** (2026-12-25, quiet GPU, half precision; a step writes one token
+  for every region in flight). Profiled layer by layer, a step is some 460 operations of about 8 µs each and the
+  reading of weights and caches: nothing computes for long, so the number of operations and the bytes of cache
+  that move decide its speed. The exported graph repeated each layer's keys and values for every query head (two
+  key-value heads serve sixteen), which copies eight times the cache at every step; it handed the caches back
+  whole and turned the keys before each product. Written with the query heads of a group folded into positions,
+  the caches in three blocks (an old one that is only read, a recent one of 64 tokens into which a step writes
+  its token, and the call's own tokens), token ids going in and the chosen id coming out, a step takes 2.9 ms at
+  256 held tokens and 4.0 ms at 1,024 with 64 regions in flight, and 3.9 and 5.8 ms with 128 (the engine alone,
+  from TensorRT's own builder), where the exported graph took 4.2 and 15.3 ms with 32. The recent block joins the
+  old one every 64 steps, in 1.5 ms for 32 regions of 1,024 tokens. One graph serves the prompt and the steps: a
+  prompt of 512 tokens for 32 regions takes 95 ms. Through ONNX Runtime, with every cache bound on the GPU, a
+  whole loop (a prompt of 185 tokens, 600 tokens written, nine joins; the middle of three rounds) writes 5,200
+  tokens a second with 32 regions in flight, 9,800 with 64 and 13,800 with 128; the runtime adds about 1 ms a
+  step for the 150 tensors it binds. An average table of 418 tokens thus costs about 43 ms with 64 regions in
+  flight, where it cost 126 ms. Each form was checked token for token against the published model on three
+  regions: 96 of 96 on the CPU and, in full precision, on the GPU with its joins; in half precision, in a graph
+  that takes no care for it, 91 of 96. Tried and dropped: one cache of fixed size that each step rewrites (3.5 ms
+  with 32 regions: the rewriting is half the step); every layer's cache stacked into one tensor (4.8 ms with 64:
+  TensorRT copies each slice); and TensorRT's own layers for transformers (10.16): its fused attention does not
+  build with a mask where query heads and key-value heads differ in number, and copies the cache before it reads
+  it (5.0 ms with 64 regions of 1,024 tokens), and its write into a cache in place, 5 µs by itself, makes every
+  reader of that cache take a copy. Not measured yet: the graph as the packer writes it, the second reader in
+  this form, and regions of mixed lengths.
