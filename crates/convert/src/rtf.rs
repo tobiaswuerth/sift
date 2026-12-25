@@ -142,7 +142,9 @@ pub(crate) fn read(bytes: &[u8]) -> Result<RichText, ConvertFault> {
             reader.step(token)?;
         }
     }
-    reader.settle();
+    while !reader.stack.is_empty() {
+        reader.step(RtfToken::Close)?;
+    }
     let pieces = match reader.voice.web {
         Some(web) => html::read(&web)?,
         None => reader.voice.draft.finish()?,

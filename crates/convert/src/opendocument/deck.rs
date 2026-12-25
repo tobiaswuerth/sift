@@ -16,6 +16,7 @@ use crate::office::xml::{Events, Namespace, Tag};
 use crate::slide::{NOTES_PREFIX, Voice};
 
 const SLIDE_FURNITURE: &[&str] = &["page-number", "date-time", "header", "footer", "page"];
+const HOLDS_SHAPES: [&str; 2] = ["g", "a"];
 
 #[derive(Clone, Copy)]
 enum SlideStanding {
@@ -66,7 +67,7 @@ impl OpenSlide<'_> {
                 self.read_as(events, styles, Voice::Notes)?;
                 continue;
             }
-            if child.is(Namespace::OpenDrawing, "g") {
+            if HOLDS_SHAPES.iter().any(|name| child.is(Namespace::OpenDrawing, name)) {
                 self.read_as(events, styles, self.voice)?;
                 continue;
             }

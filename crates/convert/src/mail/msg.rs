@@ -15,7 +15,9 @@ use crate::mail::letter::{
 };
 use crate::mail::message_pages::MessagePages;
 use crate::mail::named::{NamedIds, NamedProperty};
-use crate::mail::notes::{FILE_NAME, ITEM_DETAIL, MailNotes, PARTY_ADDRESS, PARTY_NAME, SUBJECT_LINE, broken_note};
+use crate::mail::notes::{
+    FILE_NAME, ITEM_DETAIL, ITEM_WHOLE, MailNotes, PARTY_ADDRESS, PARTY_NAME, PICTURES_SHOWN, SUBJECT_LINE, broken_note,
+};
 use crate::mail::packed::unpacked;
 use crate::mail::shown::{EnclosureRules, ShownParts, large_or_unread};
 use crate::mail::signed::{is_signed, opened};
@@ -122,7 +124,7 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
         }
     }
     let attachments = outlook.held.storages(within, ATTACHMENT)?;
-    let shown = if attachments.is_empty() { ShownParts::default() } else { outlook.held.shown(within)? };
+    let shown = shown_beside(&attachments, &mut outlook, within);
     let wanted = EnclosureRules { read: wanted, shown: &shown };
     for (number, storage) in (1_usize..).zip(&attachments) {
         letter.enclosed.push(outlook.enclosure(number, storage, &wanted)?);
@@ -144,6 +146,14 @@ pub(crate) fn parse(bytes: &[u8], within: &str, wanted: fn(&str) -> bool) -> Res
     })
 }
 
+fn shown_beside(attachments: &[String], outlook: &mut Outlook<'_>, within: &str) -> ShownParts {
+    if attachments.is_empty() {
+        return ShownParts::default();
+    }
+    let shown = outlook.held.shown(within);
+    outlook.notes.kept(PICTURES_SHOWN, shown)
+}
+
 fn body_beside(attachments: &[String], body: Result<Vec<Piece>, ConvertFault>) -> Result<Vec<Piece>, ConvertFault> {
     body.or_else(|fault| if attachments.is_empty() { Err(fault) } else { Ok(vec![broken_note(&fault)]) })
 }
@@ -152,16 +162,16 @@ impl OutlookItem<'_, '_> {
     fn read(mut self) -> Vec<LetterDetail> {
         let class = self.outlook.text(self.within, MESSAGE_CLASS);
         let wanted = class.map(|class| class.map_or(&[][..], |class| items::details(&class)));
-        let wanted = self.outlook.notes.kept(wanted);
+        let wanted = self.outlook.notes.kept(ITEM_WHOLE, wanted);
         if wanted.is_empty() {
             return Vec::new();
         }
         let names = self.outlook.held.names();
-        self.names = self.outlook.notes.kept(names);
+        self.names = self.outlook.notes.kept(ITEM_WHOLE, names);
         let mut details = Vec::new();
         for ItemDetail { field, label, source } in wanted {
             let read = self.value(*source);
-            let DetailText { text: value, in_utc } = self.outlook.notes.kept(read);
+            let DetailText { text: value, in_utc } = self.outlook.notes.kept(ITEM_WHOLE, read);
             if !value.is_empty() {
                 details.push(LetterDetail { field, label, value, in_utc });
             }
@@ -190,7 +200,7 @@ impl OutlookItem<'_, '_> {
         let mut local = None;
         for id in self.names.ids(&[zone]) {
             let definition = self.outlook.held.property(self.within, id, BINARY);
-            let definition = self.outlook.notes.kept(definition).unwrap_or_default();
+            let definition = self.outlook.notes.kept(ITEM_WHOLE, definition).unwrap_or_default();
             local = ItemZone::read(&definition).and_then(|rules| rules.local(seconds));
         }
         DetailText { text: dated(local.unwrap_or(seconds)).unwrap_or_default(), in_utc: local.is_none() }
@@ -289,7 +299,7 @@ impl Outlook<'_> {
     fn body(&mut self, storage: &str) -> Result<Vec<Piece>, ConvertFault> {
         let mut search = BodySearch::default();
         for form in [Self::plain, Self::web, Self::rich] {
-            let found = form(self, storage)?;
+            let found = form(self, storage).unwrap_or_else(BodyForm::Broken);
             if let Some(pieces) = search.take(found) {
                 return Ok(pieces);
             }

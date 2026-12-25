@@ -1,12 +1,22 @@
+use sift_core::text::Kind;
+use sift_proto::block::Piece;
+
+use crate::html_text::{block, prose};
 use crate::office::Tested;
 use crate::tarred_kit::{NO_ARCHIVE, Runs, file, gzip, header, octal, plain, read_as, refusal_of, sparse};
-use crate::zipped::{listing, raw, refused};
+use crate::zipped::{blocks, listing, raw, refused};
 
 const MOST_INSIDE: usize = 64 << 20;
 const MOST_NAME: usize = 1 << 10;
+const MOST_NAMES: usize = 1 << 16;
 const TOO_LARGE: &str = "is larger than 64 MiB: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
+
+fn left_out(names: &[&str], further: u32) -> Vec<Piece> {
+    let rest = prose(&format!("Further names that this list leaves out: {further}"));
+    names.iter().map(|name| block(Kind::Item, name)).chain([rest]).collect()
+}
 
 fn names(count: usize) -> Vec<String> {
     (0..count).map(|index| format!("note{index}.txt")).collect()
@@ -124,5 +134,36 @@ fn more_than_4096_readouts_refuse_the_whole_file() -> Tested<()> {
 #[test]
 fn exactly_4096_readouts_are_read() -> Tested<()> {
     assert_eq!(read_as("pack.tar", counted(4095))?.len(), 4096);
+    Ok(())
+}
+
+#[test]
+fn a_list_of_65536_names_is_whole_and_a_longer_one_counts_the_rest_while_the_files_are_read() -> Tested<()> {
+    let held = |others: usize| {
+        let members = [file("x.bin", b"").repeat(others), file("kept.txt", b"Kept\n")];
+        read_as("pack.tar", crate::tarred_kit::tar(&members))
+    };
+    let whole: Vec<&str> = [vec!["x.bin"; MOST_NAMES - 1], vec!["kept.txt"]].concat();
+    assert_eq!(held(MOST_NAMES - 1)?, vec![listing("", &whole), raw("kept.txt", b"Kept\n")]);
+    let cut = blocks("", left_out(&"x.bin ".repeat(MOST_NAMES).split_whitespace().collect::<Vec<&str>>(), 1));
+    assert_eq!(held(MOST_NAMES)?, vec![cut, raw("kept.txt", b"Kept\n")]);
+    Ok(())
+}
+
+#[test]
+fn a_list_ends_where_its_names_would_take_more_text_than_one_file_gives() -> Tested<()> {
+    let long = "n".repeat((64 << 10) - 1);
+    let filled = [crate::tarred_kit::long_name(&long), file("cut", b"")].concat().repeat(1 << 10);
+    let members = [filled, file("y", b""), file("kept.txt", b"Kept\n")];
+    let names = vec![long.as_str(); 1 << 10];
+    let cut = blocks("", left_out(&names, 2));
+    assert_eq!(read_as("pack.tar", crate::tarred_kit::tar(&members))?, vec![cut, raw("kept.txt", b"Kept\n")]);
+    Ok(())
+}
+
+#[test]
+fn a_name_is_listed_without_the_blanks_around_it_and_one_of_blanks_alone_is_not() -> Tested<()> {
+    let members = [file(" quay.bin ", b""), file("  ", b""), file("tide.bin", b"")];
+    assert_eq!(read_as("pack.tar", crate::tarred_kit::tar(&members))?, [listing("", &["quay.bin", "tide.bin"])]);
     Ok(())
 }

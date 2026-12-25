@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use sift_core::num::far;
 
+use crate::codepage;
 use crate::fault::ConvertFault;
 
 const TAR_BLOCK: usize = 512;
@@ -13,6 +14,7 @@ const TAR_KIND: usize = 156;
 const TAR_PREFIX: Range<usize> = 345..500;
 const MOST_TAR_NAME: u64 = 64 << 10;
 const PASSED_AT_ONCE: u64 = 16 << 20;
+const HEADS_AT_ONCE: u32 = 1 << 15;
 const OCTAL: u64 = 8;
 const DECIMAL: u64 = 10;
 const BYTE: u64 = 256;
@@ -25,6 +27,7 @@ pub(crate) struct Tar<R> {
     noted: Noted,
     owed: u64,
     silent: u64,
+    heads: u32,
     ended: bool,
 }
 
@@ -59,7 +62,7 @@ fn torn(reason: impl std::fmt::Display) -> ConvertFault {
 
 fn text(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(bytes.get(..end).unwrap_or(bytes)).into_owned()
+    codepage::unstated(bytes.get(..end).unwrap_or(bytes))
 }
 
 fn number(field: &[u8], base: u64) -> Option<u64> {
@@ -128,7 +131,7 @@ fn tidy(name: &str) -> &str {
 
 impl<R: Read> Tar<R> {
     pub(crate) fn new(source: R) -> Self {
-        Self { source, noted: Noted::default(), owed: 0, silent: 0, ended: false }
+        Self { source, noted: Noted::default(), owed: 0, silent: 0, heads: 0, ended: false }
     }
 
     pub(crate) fn step(&mut self) -> Result<TarStep, ConvertFault> {
@@ -144,10 +147,15 @@ impl<R: Read> Tar<R> {
             if self.ended {
                 return self.drained();
             }
+            if self.heads >= HEADS_AT_ONCE {
+                self.heads = 0;
+                return Ok(TarStep::Passing);
+            }
             let Some(head) = self.head()? else {
                 self.ended = true;
                 continue;
             };
+            self.heads = self.heads.saturating_add(1);
             let size = head.get(TAR_SIZE).and_then(sized).ok_or_else(|| torn("an entry states no size"))?;
             match kind(&head) {
                 TarKind::File => return Ok(TarStep::Entry(self.filed(&head, size))),

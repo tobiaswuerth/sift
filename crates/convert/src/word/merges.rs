@@ -100,10 +100,11 @@ pub(super) struct TableDraft {
 
 impl TableDraft {
     pub(super) fn push(&mut self, draft: RowDraft) {
+        let mut column = draft.skipped;
         if draft.deleted {
+            draft.squares.iter().for_each(|square| column = self.forget(square, column));
             return;
         }
-        let mut column = draft.skipped;
         let mut cells = Vec::new();
         if column > 0 && !draft.squares.is_empty() {
             self.release(0, column);
@@ -125,21 +126,32 @@ impl TableDraft {
     }
 
     fn settle(&mut self, square: Square, column: usize, cells: &mut Vec<Cell>) {
-        if square.vertical == Vertical::Continue {
-            self.lengthen(column);
+        if square.vertical == Vertical::Continue && self.goes_on(column) {
             return;
         }
         self.release(column, column.saturating_add(square.cell.wide));
-        if square.vertical == Vertical::Restart {
+        if square.vertical != Vertical::Alone {
             self.anchors.insert(column, Anchor { row: self.rows.len(), cell: cells.len() });
         }
         cells.push(square.cell);
     }
 
-    fn lengthen(&mut self, column: usize) {
-        let Some(anchor) = self.anchors.get(&column) else { return };
-        let Some(cell) = self.rows.get_mut(anchor.row).and_then(|row| row.cells.get_mut(anchor.cell)) else { return };
-        cell.tall = cell.tall.saturating_add(1);
+    fn forget(&mut self, square: &Square, column: usize) -> usize {
+        let end = column.saturating_add(square.cell.wide);
+        if square.vertical != Vertical::Continue {
+            self.release(column, end);
+        }
+        end
+    }
+
+    fn goes_on(&mut self, column: usize) -> bool {
+        let Some((first, anchor)) = self.anchors.range(..=column).next_back() else { return false };
+        let held = self.rows.get_mut(anchor.row).and_then(|row| row.cells.get_mut(anchor.cell));
+        let Some(cell) = held.filter(|cell| first.saturating_add(cell.wide) > column) else { return false };
+        if *first == column {
+            cell.tall = cell.tall.saturating_add(1);
+        }
+        true
     }
 
     fn release(&mut self, from: usize, to: usize) {

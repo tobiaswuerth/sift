@@ -8,7 +8,8 @@ pub(super) const SUBJECT_LINE: &str = "subject";
 pub(super) const PARTY_NAME: &str = "name of a sender or recipient";
 pub(super) const PARTY_ADDRESS: &str = "address of a sender or recipient";
 pub(super) const ITEM_DETAIL: &str = "place, name or address";
-const ITEM_WHOLE: &str = "times, place, name or address of this item";
+pub(super) const ITEM_WHOLE: &str = "times, place, name or address of this item";
+pub(super) const PICTURES_SHOWN: &str = "list of the pictures that the text of this message shows";
 pub(super) const FILE_NAME: &str = "name of an attachment";
 
 #[derive(Default)]
@@ -32,12 +33,12 @@ impl MailNotes {
         })
     }
 
-    pub(super) fn kept<T: Default>(&mut self, read: Result<T, ConvertFault>) -> T {
+    pub(super) fn kept<T: Default>(&mut self, what: &'static str, read: Result<T, ConvertFault>) -> T {
         read.unwrap_or_else(|fault| {
-            if !self.told.contains(&ITEM_WHOLE) {
-                self.told.push(ITEM_WHOLE);
+            if !self.told.contains(&what) {
+                self.told.push(what);
                 self.pieces.push(noted(&format!(
-                    "The {ITEM_WHOLE} cannot be read ({fault}): open the message in a mail program to read it"
+                    "The {what} cannot be read ({fault}): open the message in a mail program to read it"
                 )));
             }
             T::default()

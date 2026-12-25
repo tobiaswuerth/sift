@@ -4,21 +4,20 @@ use std::io::Read;
 use sift_core::formats::{Format, format};
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_core::text::Kind;
-use sift_proto::block::Piece;
 use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::Message;
 use sift_proto::readout::{Body, MOST_READ_NAME, Readout};
 
 use crate::archive::{Archive, ListedEntry, enclosed, outside};
-use crate::blocks::Blocks;
 use crate::fault::{ConvertFault, guarded};
 use crate::gzip;
 use crate::input::Input;
 use crate::kind::{Drawable, Holder, OfficeFamily, ReaderKind, Sole, kind, single, spec};
+use crate::listing::NameList;
 use crate::mail::letter::{Enclosed, Letter};
 use crate::mail::{eml, msg};
 use crate::office::illustrations::Illustrated;
+use crate::office::package::unheld;
 use crate::pdf::PdfLibrary;
 use crate::picture;
 use crate::tar::{Tar, TarStep};
@@ -133,7 +132,7 @@ impl Nest<'_, '_> {
     fn unfold(&mut self, holder: Holder, under: &Enclosing<'_>, input: Input<'_>) -> Result<(), ConvertFault> {
         match holder {
             Holder::Office(office) => self.illustrate(office, under, input, None)?,
-            Holder::Zip => self.unzip(under, Archive::open(input)?)?,
+            Holder::Zip => self.unzip(under, Archive::open(input)?),
             Holder::Tar => self.untar(under, Tar::new(input))?,
             Holder::Gzip => self.gunzip(under, input)?,
             Holder::Eml => self.post(under, eml::parse(&input.whole()?, wanted)?, &[]),
@@ -153,7 +152,8 @@ impl Nest<'_, '_> {
         source: Option<ContentHash>,
     ) -> Result<(), ConvertFault> {
         if self.sought.is_some() {
-            return self.unzip(under, Archive::open(input)?);
+            self.unzip(under, Archive::open(input)?);
+            return Ok(());
         }
         let Illustrated { blocks, pictures, package } = guarded(|| office.read(input))?;
         self.tour.introduce(under, Readout { source, ..Readout::of(blocks) });
@@ -174,10 +174,13 @@ impl Nest<'_, '_> {
         Ok(())
     }
 
-    fn unzip(&mut self, under: &Enclosing<'_>, mut archive: Archive<'_>) -> Result<(), ConvertFault> {
+    fn unzip(&mut self, under: &Enclosing<'_>, mut archive: Archive<'_>) {
         let entries = archive.listed();
-        let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
-        self.tour.introduce(under, Readout::of(listed(&names)?));
+        let mut listing = NameList::default();
+        for entry in &entries {
+            listing.add(&entry.name);
+        }
+        self.tour.introduce(under, Readout::of(listing.finish()));
         for (step, entry) in (1..).zip(entries) {
             let inner = under.inner(step, &entry.name);
             if !self.enters(&inner) {
@@ -190,11 +193,10 @@ impl Nest<'_, '_> {
             }
             self.tour.return_to(under);
         }
-        Ok(())
     }
 
     fn untar(&mut self, under: &Enclosing<'_>, mut tar: Tar<impl Read>) -> Result<(), ConvertFault> {
-        let (mut listing, mut step) = (Blocks::default(), 0_u32);
+        let (mut listing, mut step) = (NameList::default(), 0_u32);
         while !self.found() {
             let entry = match tar.step()? {
                 TarStep::Entry(entry) => entry,
@@ -205,7 +207,7 @@ impl Nest<'_, '_> {
                 TarStep::End => break,
             };
             step = step.saturating_add(1);
-            listing.add(Kind::Item, &entry.name)?;
+            listing.add(&entry.name);
             let inner = under.inner(step, &entry.name);
             let entered = self.enters(&inner);
             let held = tar.held(entry.size, if entered { MOST_INSIDE } else { 0 })?;
@@ -237,7 +239,9 @@ impl Nest<'_, '_> {
             }
             self.tour.return_to(under);
         }
-        self.tour.describe(under, Readout::of(listed(&[name])?));
+        let mut listing = NameList::default();
+        listing.add(&name);
+        self.tour.describe(under, Readout::of(listing.finish()));
         Ok(())
     }
 
@@ -302,10 +306,6 @@ fn too_deep() -> ConvertFault {
     ConvertFault::Refused(TOO_DEEP.to_owned())
 }
 
-fn unheld(part: &str) -> ConvertFault {
-    ConvertFault::Refused(format!("the office file names `{part}`, which it does not hold"))
-}
-
 fn is_of(path: &str, family: &str) -> bool {
     kind(path).is_some_and(|kind| kind.name == family)
 }
@@ -313,14 +313,6 @@ fn is_of(path: &str, family: &str) -> bool {
 fn wanted(path: &str) -> bool {
     let read = spec(path).is_some() || matches!(format(path), Some(Format::Plain | Format::Markdown));
     read && wide(path.len()) <= MOST_READ_NAME
-}
-
-fn listed(names: &[String]) -> Result<Vec<Piece>, ConvertFault> {
-    let mut listing = Blocks::default();
-    for name in names {
-        listing.add(Kind::Item, name)?;
-    }
-    Ok(listing.finish())
 }
 
 fn unpacked(archive: &mut Archive<'_>, listed: &ListedEntry) -> Result<Vec<u8>, ConvertFault> {

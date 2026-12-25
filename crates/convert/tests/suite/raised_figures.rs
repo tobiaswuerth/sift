@@ -1,6 +1,6 @@
 use crate::excel::{book_with, shared_xml, shown as sheet};
 use crate::html_text::page;
-use crate::office::{Files, Tested, convert, deck, joined, shown, word};
+use crate::office::{Docx, Files, Tested, convert, deck, joined, shown, styles, word};
 use crate::office_lost::named;
 use crate::open_kit::{content, text_document, words};
 use crate::rtf_text::rich;
@@ -198,5 +198,28 @@ fn an_open_document_raises_what_its_nearest_style_raises() -> Tested<()> {
         Files::new().with("content.xml", &content(&own.concat(), &body)).with("styles.xml", &styles).zipped()?;
     let read: Vec<String> = convert("notes.odt", bytes)?.into_iter().map(|piece| piece.text).collect();
     assert_eq!(read, ["10²5", "1025", "10²³⁴5", "1025", "10²5"]);
+    Ok(())
+}
+
+#[test]
+fn a_figure_that_a_named_word_style_raises_stands_apart_too() -> Tested<()> {
+    let look = |id: &str, rest: &str| {
+        format!("<w:style w:type=\"character\" w:styleId=\"{id}\"><w:name w:val=\"{id}\"/>{rest}</w:style>")
+    };
+    let high = "<w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr>";
+    let table = styles(&[look("Mark", high), look("Small", "<w:basedOn w:val=\"Mark\"/>")].concat());
+    let told = |own: &str| {
+        let body = format!(
+            "<w:p><w:r><w:t>5,000</w:t></w:r><w:r><w:rPr>{own}</w:rPr><w:t>1</w:t></w:r><w:r><w:t>2</w:t></w:r></w:p>"
+        );
+        let read = convert("plan.docx", Docx::new(&body).linked("styles", "styles.xml", &table).zipped()?)?;
+        Tested::Ok(read.into_iter().map(|piece| piece.text).collect::<Vec<String>>())
+    };
+    let lowered = "<w:rStyle w:val=\"Mark\"/><w:vertAlign w:val=\"baseline\"/>";
+    let forms = ["<w:rStyle w:val=\"Mark\"/>", "<w:rStyle w:val=\"Small\"/>", lowered, "<w:rStyle w:val=\"None\"/>"];
+    let expected = ["5,000¹2", "5,000¹2", "5,00012", "5,00012"];
+    for (own, shown) in forms.into_iter().zip(expected) {
+        assert_eq!(told(own)?, [shown], "{own}");
+    }
     Ok(())
 }

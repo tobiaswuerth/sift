@@ -4,7 +4,7 @@ use crate::fault::ConvertFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-const MOST_MERGES: usize = 1 << 16;
+const MOST_MERGES: usize = 1 << 18;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Area {
