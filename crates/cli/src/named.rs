@@ -75,7 +75,8 @@ impl<'a> Packages<'a> {
     }
 
     pub(crate) fn held(&self, folder: &Path) -> Result<Whereabouts<'a>, Fault> {
-        let entry = self.entries.iter().find(|entry| Folder::same(&place(self.home, entry), folder));
+        let moved = |entry: &Provided| !folder.exists() && folder.ends_with(Path::new(PACKAGES).join(entry.hash));
+        let entry = self.entries.iter().find(|entry| Folder::same(&place(self.home, entry), folder) || moved(entry));
         entry.map_or_else(|| Ok(Whereabouts::Folder(folder.to_owned())), |entry| self.offered(entry))
     }
 

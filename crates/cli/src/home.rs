@@ -112,7 +112,7 @@ fn blocked_file(folder: &Path, blocker: &Path) -> Fault {
     ))
 }
 
-fn quoted(folder: &Path) -> String {
+pub(crate) fn quoted(folder: &Path) -> String {
     let written = folder.to_string_lossy();
     let closing = if cfg!(windows) && written.ends_with('\\') { "\\" } else { "" };
     let letters =

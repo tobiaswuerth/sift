@@ -21,6 +21,8 @@ pub enum SetupStep<'a> {
     Home {
         folder: &'a str,
         state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
     },
     Libraries {
         route: &'a str,

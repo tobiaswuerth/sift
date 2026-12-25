@@ -120,8 +120,8 @@ impl<'a, 'b> Walk<'a, 'b> {
                 SetupState::Set
             }
         };
-        let folder = self.around.home.folder.to_string_lossy();
-        self.around.console.tell(&SetupStep::Home { folder: &folder, state })
+        let (folder, why) = (self.around.home.folder.to_string_lossy(), self.around.dwelling.left.as_deref());
+        self.around.console.tell(&SetupStep::Home { folder: &folder, state, why })
     }
 
     fn supply(&mut self, supplies: &Supplies<'_>) -> Result<bool, Fault> {
