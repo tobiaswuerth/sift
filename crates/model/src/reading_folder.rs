@@ -9,6 +9,8 @@ use sift_store::files::Files;
 use crate::formula::RECIPE_FILE;
 use crate::layout_package::LayoutPackage;
 use crate::layout_recipe::LAYOUT_KIND;
+use crate::lines_package::LinesPackage;
+use crate::lines_recipe::LINES_KIND;
 use crate::package::{Trust, kind_stated, of_file};
 use crate::reading_package::ReadingPackage;
 use crate::reading_recipe::READING_KIND;
@@ -21,6 +23,7 @@ pub struct ReadingFolder {
     name: ContentHash,
     reader: PathBuf,
     layout: PathBuf,
+    lines: Option<PathBuf>,
 }
 
 struct PackageLying {
@@ -89,7 +92,15 @@ impl ReadingFolder {
         let [reads, lays] = [reader, layout].map(|name| folder.join(name));
         let name = placed(reader, ReadingPackage::open(files, &reads, trust, deadline))?.name();
         placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?;
-        Ok(Self { name, reader: reads, layout: lays })
+        let lined = match sole(&lying, LINES_KIND) {
+            Ok(found) => Some(found),
+            Err(PartAmiss::Lacking(_)) => None,
+            Err(amiss) => return Err(unwhole(amiss.to_string())),
+        };
+        if let Some(found) = lined {
+            placed(found, LinesPackage::open(files, &folder.join(found), trust, deadline))?;
+        }
+        Ok(Self { name, reader: reads, layout: lays, lines: lined.map(|found| folder.join(found)) })
     }
 
     #[must_use]
@@ -105,5 +116,10 @@ impl ReadingFolder {
     #[must_use]
     pub fn layout(&self) -> &Path {
         &self.layout
+    }
+
+    #[must_use]
+    pub fn lines(&self) -> Option<&Path> {
+        self.lines.as_deref()
     }
 }

@@ -1,6 +1,6 @@
 use std::fs;
 
-use sift_convert::{FOOTER_BEGIN, HEADER_END};
+use sift_core::page::{FOOTER_BEGIN, HEADER_END};
 use sift_engine::call::Wait;
 use sift_engine::reply::PagesWaiting;
 use sift_testkit::reader::{PageLot, whole};

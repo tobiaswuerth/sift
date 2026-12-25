@@ -80,6 +80,12 @@ pub(crate) struct WorkerArguments {
         help = "The folder of the layout model's package, with which a reading model finds a page's regions"
     )]
     pub(crate) layout: Option<PathBuf>,
+    #[arg(
+        long,
+        requires = "layout",
+        help = "The folder of the line model's package, which reads the text of a page line by line in place of the reading model"
+    )]
+    pub(crate) lines: Option<PathBuf>,
     #[arg(long, default_value = "", help = "The token a caller must present")]
     pub(crate) token: String,
     #[arg(long, requires_all = ["package", "token", "certificate", "key"], help = "Answer other machines on this address (host:port), over TLS, instead of the caller that started it")]
@@ -344,9 +350,17 @@ fn worker(
     let (loading, serving) = (Arc::clone(&clock), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
     let served = if let Some(layout) = arguments.layout.clone() {
+        let lines = arguments.lines.clone();
         let load = move || {
-            ScanPreparing { reader: &folder, layout: &layout, library: &located.library, route, clock: &loading }
-                .ready()
+            let preparing = ScanPreparing {
+                reader: &folder,
+                layout: &layout,
+                lines: lines.as_deref(),
+                library: &located.library,
+                route,
+                clock: &loading,
+            };
+            preparing.ready()
         };
         attended(io::stdin(), &clock, cutting, load, move |held: &mut ScanServing, calls| {
             let ScanServing { scans, described } = held;

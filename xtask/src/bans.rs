@@ -45,6 +45,7 @@ pub const STDIO_OWNERS: &[&str] =
 const RUNTIME_SEAM: &[&str] = &[
     "crates/infer/src/session.rs",
     "crates/infer/src/session/decoding.rs",
+    "crates/infer/src/session/lining.rs",
     "crates/infer/src/session/outlining.rs",
     "crates/infer/src/session/reseating.rs",
 ];

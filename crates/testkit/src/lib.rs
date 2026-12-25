@@ -10,6 +10,7 @@ pub mod recited;
 pub mod sighted;
 pub mod tiny_layout;
 pub mod laid;
+pub mod tiny_lines;
 pub mod encoder;
 pub mod lingering;
 pub mod ranker;

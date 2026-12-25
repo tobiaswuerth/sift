@@ -10,11 +10,17 @@ pub enum BuilderFault {
     Failed { program: String, code: Option<i32>, said: String },
     Unreported { program: String, missing: String },
     Rungless { asked: u32, offered: String },
+    Engineless,
 }
 
 impl fmt::Display for BuilderFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Engineless => write!(
+                shown,
+                "a line model runs on the processor and needs no engine: build one for the reader's package and for \
+                 the layout model's"
+            ),
             Self::Missing(path) => write!(shown, "the builder wrote no engine file at {}", path.display()),
             Self::Unstarted { program, cause } => write!(shown, "the builder `{program}` could not run: {cause}"),
             Self::Late(program) => {

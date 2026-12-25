@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::formula::{bounded, fault, field, file, object, quoted, refuse_repeats, require_recipe_kind};
+use crate::formula::{bounded, fault, field, file, object, quoted, recipe_of, refuse_repeats};
 use crate::json;
 use crate::unfit::Unfit;
 
@@ -97,8 +97,7 @@ pub struct ReadingRecipe {
 impl ReadingRecipe {
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed = json::parsed(bytes, fault)?;
-        let map = object(&parsed, "the recipe", &READING_KEYS)?;
-        require_recipe_kind(map, READING_KIND, "a reading model's")?;
+        let map = recipe_of(&parsed, &READING_KEYS, READING_KIND, "a reading model's")?;
         let names = object(field(map, "files")?, "`files`", &READER_FILE_KEYS)?;
         let files = ReaderNames {
             tokenizer: file(names, "tokenizer")?,

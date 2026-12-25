@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sift_core::time::Clock;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
-use sift_testkit::reading_models::{lay_stubs, layout_stub, pack_both, reader_stub};
+use sift_testkit::reading_models::{lay_stubs, layout_stub, lines_stub, pack_both, reader_stub};
 use sift_testkit::scan::scanned;
 use sift_testkit::tiny::{TinyModel, packaged};
 
@@ -103,13 +103,13 @@ fn a_model_that_reads_no_pages_and_a_part_of_one_that_does_are_sent_to_the_comma
         assert_eq!(refused(&sift(&kit.home, &["reader", &folder])?), expected);
     }
     let shelf = kit.root.join("reader");
-    let parts = [reader_stub(&files(), &shelf, "one")?, layout_stub(&files(), &shelf, "one")?];
+    let stubs = [reader_stub, layout_stub, lines_stub];
+    let parts = stubs.iter().map(|stub| stub(&files(), &shelf, "one")).collect::<Result<Vec<PathBuf>, _>>()?;
     let said = "sift: this package is one part of a reading model and neither encodes nor ranks: set the folder in \
                 which all its parts lie with `sift reader FOLDER`";
     let whole = "sift: this folder holds a reading model, which neither encodes nor ranks: set it with `sift reader \
                  FOLDER`";
-    let [reader, layout] = &parts;
-    for (given, advice) in [(reader, said), (layout, said), (&shelf, whole)] {
+    for (given, advice) in parts.iter().map(|part| (part, said)).chain([(&shelf, whole)]) {
         for command in ["model", "ranker"] {
             let expected = (Some(1), hinted(advice, &kit.home));
             assert_eq!(refused(&sift(&kit.home, &[command, &text(given)])?), expected);

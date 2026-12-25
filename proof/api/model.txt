@@ -125,6 +125,44 @@ crate::libraries::Wheel.address field & 'static str
 crate::libraries::Wheel.length field u64
 crate::libraries::Wheel.libraries field & 'static [Library]
 crate::libraries::folder fn folder (route : ModelRoute , needed : & [Needed]) -> String
+crate::lines_package mod
+crate::lines_package::CLASSES_BESIDE_SIGNS const u32
+crate::lines_package::LinesPackage struct
+crate::lines_package::LinesPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::lines_package::LinesPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::lines_package::LinesPackage::letters fn letters (& self) -> & [String]
+crate::lines_package::LinesPackage::name const fn name (& self) -> ContentHash
+crate::lines_package::LinesPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::lines_package::LinesPackage::pieces fn pieces (& self) -> LinesPieces
+crate::lines_package::LinesPackage::recipe const fn recipe (& self) -> & LinesRecipe
+crate::lines_package::LinesPackage::reference const fn reference (& self) -> & LinesReference
+crate::lines_package::LinesPieces struct
+crate::lines_package::LinesPieces.detector field PathBuf
+crate::lines_package::LinesPieces.recogniser field PathBuf
+crate::lines_package::LinesReference struct
+crate::lines_package::LinesReference.lines field Vec < String >
+crate::lines_package::LinesReference::page fn page () -> ReferencePage
+crate::lines_package::LinesReference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::lines_package::LinesReference::text fn text (& self) -> String
+crate::lines_package::ReferencePage struct
+crate::lines_package::ReferencePage.height field usize
+crate::lines_package::ReferencePage.pixels field Vec < u8 >
+crate::lines_package::ReferencePage.width field usize
+crate::lines_package::letters_text fn letters_text (letters : & [String]) -> String
+crate::lines_recipe mod
+crate::lines_recipe::LINES_KIND const & str
+crate::lines_recipe::LinesNames struct
+crate::lines_recipe::LinesNames.detector field String
+crate::lines_recipe::LinesNames.letters field String
+crate::lines_recipe::LinesNames.recogniser field String
+crate::lines_recipe::LinesNames.reference field String
+crate::lines_recipe::LinesRecipe struct
+crate::lines_recipe::LinesRecipe.classes field u32
+crate::lines_recipe::LinesRecipe.files field LinesNames
+crate::lines_recipe::LinesRecipe.strip field u32
+crate::lines_recipe::LinesRecipe::listed fn listed (& self) -> [& str ; 4]
+crate::lines_recipe::LinesRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::lines_recipe::LinesRecipe::text fn text (& self) -> String
 crate::offered mod
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str
@@ -288,6 +326,13 @@ crate::published_layout::StageShape.layers field usize
 crate::published_layout::StageShape.light field bool
 crate::published_layout::StageShape.middle field usize
 crate::published_layout::StageShape.output field usize
+crate::published_lines mod
+crate::published_lines::PublishedLines struct
+crate::published_lines::PublishedLines::detector fn detector (& self) -> PathBuf
+crate::published_lines::PublishedLines::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::published_lines::PublishedLines::letters fn letters (& self) -> & [String]
+crate::published_lines::PublishedLines::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::published_lines::PublishedLines::recogniser fn recogniser (& self) -> PathBuf
 crate::published_reader mod
 crate::published_reader::PublishedReader struct
 crate::published_reader::PublishedReader.folder field PathBuf
@@ -320,6 +365,7 @@ crate::published_reader::SightShape.theta field f64
 crate::reading_folder mod
 crate::reading_folder::ReadingFolder struct
 crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
+crate::reading_folder::ReadingFolder::lines fn lines (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
 crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path

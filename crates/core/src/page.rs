@@ -19,6 +19,8 @@ const TASKS: [PageTask; 2] = [PageTask::Page, PageTask::Figure];
 const ENDS: [PageEnd; 3] = [PageEnd::Whole, PageEnd::AtBound, PageEnd::InLoop];
 
 pub const AREA_PARTS: u8 = 128;
+pub const HEADER_END: char = '\u{2}';
+pub const FOOTER_BEGIN: char = '\u{3}';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageArea {

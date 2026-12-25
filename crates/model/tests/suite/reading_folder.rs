@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
-use sift_testkit::reading_models::{lay_stubs, layout_stub, reader_stub};
+use sift_testkit::reading_models::{lay_stubs, layout_stub, lines_stub, reader_stub};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -135,6 +135,24 @@ fn a_folder_without_every_part_or_with_two_of_a_kind_is_refused_with_what_is_ami
     lay_stubs(&files, double, "one")?;
     reader_stub(&files, double, "two")?;
     assert!(refusal(&files, double).contains("as it holds two reading packages, `"), "{}", refusal(&files, double));
+    Ok(())
+}
+
+#[test]
+fn a_line_model_beside_the_two_parts_is_found_and_none_is_asked_for() -> Tested {
+    let (files, folder) = (Lying::new(), Path::new("reading"));
+    lay_stubs(&files, folder, "one")?;
+    let slower = files.opened(folder, Trust::Contents)?;
+    assert_eq!(slower.lines(), None);
+    let lines = lines_stub(&files, folder, "one")?;
+    let model = files.opened(folder, Trust::Contents)?;
+    assert_eq!(model.lines(), Some(lines.as_path()));
+    assert_eq!((model.name(), model.reader(), model.layout()), (slower.name(), slower.reader(), slower.layout()));
+    exchange(&files, &lines.join("letters.json"), b"[]")?;
+    let torn = format!("the package file `{}/letters.json` cannot be used, as it holds 0 letters", named(&lines));
+    assert!(refusal(&files, folder).starts_with(&torn), "{}", refusal(&files, folder));
+    lines_stub(&files, folder, "two")?;
+    assert!(refusal(&files, folder).contains("as it holds two lines packages, `"), "{}", refusal(&files, folder));
     Ok(())
 }
 

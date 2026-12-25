@@ -49,9 +49,10 @@ impl Program {
         let mut arguments: Vec<OsString> =
             vec!["--package".into(), run.package().as_os_str().to_owned(), "--device".into(), self.route.word().into()];
         let layout = run.layout().map(|folder| ("--layout", folder));
+        let lines = run.lines().map(|folder| ("--lines", folder));
         let runtime = self.runtime.as_deref().map(|folder| ("--runtime", folder));
         let libraries = self.libraries.as_deref().map(|folder| ("--libraries", folder));
-        for (option, folder) in layout.into_iter().chain(runtime).chain(libraries) {
+        for (option, folder) in layout.into_iter().chain(lines).chain(runtime).chain(libraries) {
             arguments.extend([option.into(), folder.as_os_str().to_owned()]);
         }
         arguments
@@ -92,6 +93,13 @@ impl<'a> WorkerLoad<'a> {
         match self {
             Self::Alone(_) => None,
             Self::Reading(model) => Some(model.layout()),
+        }
+    }
+
+    fn lines(self) -> Option<&'a Path> {
+        match self {
+            Self::Alone(_) => None,
+            Self::Reading(model) => model.lines(),
         }
     }
 }

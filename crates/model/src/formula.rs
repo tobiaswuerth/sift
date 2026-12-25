@@ -165,12 +165,23 @@ pub(crate) fn refuse_repeats(names: &[&str]) -> Result<(), Unfit> {
     twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
 }
 
-pub(crate) fn require_recipe_kind(map: &Map<String, Value>, kind: &str, whose: &str) -> Result<(), Unfit> {
+fn require_recipe_kind(map: &Map<String, Value>, kind: &str, whose: &str) -> Result<(), Unfit> {
     let found = text(map, "kind")?;
     if found == kind {
         return Ok(());
     }
     Err(fault(format!("has the kind `{}`, where {whose} is `{kind}`", piece(&found))))
+}
+
+pub(crate) fn recipe_of<'a>(
+    parsed: &'a Value,
+    keys: &[&str],
+    kind: &str,
+    whose: &str,
+) -> Result<&'a Map<String, Value>, Unfit> {
+    let map = object(parsed, "the recipe", keys)?;
+    require_recipe_kind(map, kind, whose)?;
+    Ok(map)
 }
 
 pub(crate) fn listing<'a>(map: &'a Map<String, Value>, key: &str, most: usize) -> Result<&'a [Value], Unfit> {
@@ -179,6 +190,10 @@ pub(crate) fn listing<'a>(map: &'a Map<String, Value>, key: &str, most: usize) -
         return Err(fault(format!("lists {} `{key}`, more than {most}", found.len())));
     }
     Ok(found)
+}
+
+pub(crate) fn texts(listed: &[Value]) -> Option<Vec<String>> {
+    listed.iter().map(|text| text.as_str().map(str::to_owned)).collect()
 }
 
 pub(crate) fn fault(what: impl Into<String>) -> Unfit {

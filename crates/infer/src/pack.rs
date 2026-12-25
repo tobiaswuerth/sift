@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::layout_package::LayoutPackage;
+use sift_model::lines_package::LinesPackage;
 use sift_model::onnx::Flaw;
 use sift_model::published_layout::PublishedLayout;
+use sift_model::published_lines::PublishedLines;
 use sift_model::published_reader::PublishedReader;
 use sift_model::reading_package::ReadingPackage;
 use sift_model::unfit::Unfit;
@@ -40,6 +42,7 @@ mod package;
 mod kinds;
 mod reader_parts;
 mod layout_parts;
+mod lines_parts;
 mod engine;
 mod reader_engine;
 mod layout_engine;
@@ -226,6 +229,14 @@ pub fn build_package(
         let making = layout_parts::LayoutMaking { files, deadline, published: &published, layout: &layout };
         return kinds::assemble_kind(files, &making, request);
     }
+    if PublishedLines::is_one(files, request.from, deadline)? {
+        let published = PublishedLines::open(files, request.from, deadline)?;
+        return kinds::assemble_kind(
+            files,
+            &lines_parts::LinesMaking { files, deadline, published: &published },
+            request,
+        );
+    }
     package::assemble(files, deadline, request)
 }
 
@@ -255,6 +266,9 @@ pub fn build_engine(
     }
     if LayoutPackage::is_one(files, wanted.package, deadline)? {
         return layout_engine::build_layout(files, clock, deadline, wanted);
+    }
+    if LinesPackage::is_one(files, wanted.package, deadline)? {
+        return Err(BuilderFault::Engineless.into());
     }
     engine::build(files, clock, deadline, wanted)
 }

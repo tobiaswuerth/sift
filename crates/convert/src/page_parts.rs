@@ -1,5 +1,5 @@
-pub const HEADER_END: char = '\u{2}';
-pub const FOOTER_BEGIN: char = '\u{3}';
+use sift_core::page::{FOOTER_BEGIN, HEADER_END};
+
 const EMPTY_LINE: &str = "\n\n";
 
 #[derive(Default)]

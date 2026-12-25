@@ -8,6 +8,8 @@ use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_model::layout_package::{LayoutPackage, LayoutReference};
 use sift_model::layout_recipe::{LayoutNames, LayoutParts, LayoutRecipe};
+use sift_model::lines_package::{LinesPackage, LinesReference, letters_text};
+use sift_model::lines_recipe::{LinesNames, LinesRecipe};
 use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::reading_recipe::{ReaderNames, ReaderParts, ReadingRecipe};
 use sift_model::unfit::Unfit;
@@ -16,6 +18,7 @@ use sift_store::files::Files;
 use crate::clock::Still;
 use crate::memory::Memory;
 use crate::tiny_layout::{CellScores, PLAN_SIDE, published_layout};
+use crate::tiny_lines::TINY_LETTERS;
 use crate::tiny_reader::{published, reader_tokenizer};
 
 const NAMING_PATIENCE: Duration = Duration::from_secs(60);
@@ -66,6 +69,13 @@ fn layout_recipe() -> LayoutRecipe {
     LayoutRecipe { side: 64, queries: 6, labels: vec!["text".to_owned()], files }
 }
 
+#[must_use]
+pub fn lines_recipe() -> LinesRecipe {
+    let [letters, reference, detector, recogniser] =
+        ["letters.json", "reference.json", "detector.onnx", "recogniser.onnx"].map(str::to_owned);
+    LinesRecipe { strip: 64, classes: 8, files: LinesNames { letters, reference, detector, recogniser } }
+}
+
 fn told(listed: &[&str], word: &str) -> BTreeMap<String, String> {
     listed.iter().map(|file| ((*file).to_owned(), word.to_owned())).collect()
 }
@@ -98,6 +108,15 @@ pub fn layout_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
     held.insert(recipe.files.reference.clone(), LayoutReference { found: Vec::new() }.text());
     held.insert(RECIPE.to_owned(), recipe.text());
     placed(files, shelf, &held, LayoutPackage::identity)
+}
+
+pub fn lines_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
+    let recipe = lines_recipe();
+    let mut held = told(&recipe.listed(), word);
+    held.insert(recipe.files.letters.clone(), letters_text(&TINY_LETTERS.map(str::to_owned)));
+    held.insert(recipe.files.reference.clone(), LinesReference { lines: vec!["cab".to_owned()] }.text());
+    held.insert(RECIPE.to_owned(), recipe.text());
+    placed(files, shelf, &held, LinesPackage::identity)
 }
 
 pub fn lay_stubs(files: &dyn Files, folder: &Path, word: &str) -> Result<(), Box<dyn Error>> {

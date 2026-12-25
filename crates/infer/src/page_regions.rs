@@ -29,6 +29,13 @@ pub struct PageRegion {
     pub rank: usize,
 }
 
+impl PageRegion {
+    #[must_use]
+    pub fn label<'a>(&self, labels: &'a [String]) -> &'a str {
+        labels.get(self.kind).map_or("", String::as_str)
+    }
+}
+
 struct KeptPair {
     query: usize,
     kind: usize,
