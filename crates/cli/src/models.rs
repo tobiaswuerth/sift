@@ -11,6 +11,7 @@ use sift_model::describing_package::DescribingPackage;
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
 use sift_model::layout_package::LayoutPackage;
+use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
 use sift_model::offered::Provided;
 use sift_model::package::{Package, Trust};
@@ -20,6 +21,7 @@ use sift_serve::wire::printed::Notice;
 
 use crate::addresses::check_far;
 use crate::arguments::Elsewhere;
+use crate::engines::{EngineMaker, make_ready};
 use crate::named::{Packages, Parcel, Whereabouts};
 
 const READS_NO_PAGES: &str = "this model encodes and reads no pages: set it with `sift model FOLDER`";
@@ -117,22 +119,31 @@ fn no_reader(home: &Home, folder: &Path, deadline: Deadline) -> Option<Fault> {
     said.into_iter().find(|(kind, _)| of(*kind)).map(|(_, said)| Fault::Refused(said.to_owned()))
 }
 
-pub fn choose_reader(home: &Home, folder: Option<PathBuf>, elsewhere: Elsewhere) -> Result<String, Fault> {
+pub fn choose_reader(
+    home: &Home,
+    folder: Option<PathBuf>,
+    elsewhere: Elsewhere,
+    maker: &mut EngineMaker<'_>,
+) -> Result<String, Fault> {
     let folder = folder.map(absolute).transpose().map_err(Fault::refused)?;
     let remote = remote(home, elsewhere)?;
-    home.read()?;
-    if let Some(folder) = &folder {
+    let on_engines = home.read()?.route == Some(ModelRoute::TensorRt) && remote.is_none();
+    let engines = if let Some(folder) = &folder {
         let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-        ReadingFolder::open(home.files.as_ref(), folder, Trust::Contents, deadline)
+        let model = ReadingFolder::open(home.files.as_ref(), folder, Trust::Contents, deadline)
             .map_err(|unfit| no_reader(home, folder, deadline).unwrap_or_else(|| unfit.into()))?;
-    }
+        on_engines.then(|| make_ready(home, &model, maker)).transpose()?
+    } else {
+        None
+    };
     changes::change(home, |config| {
         let shown = folder.as_ref().map(|folder| folder.to_string_lossy().into_owned());
         let (worker, certificate) = remote.map(|run| (run.worker, run.certificate)).unzip();
         let address = worker.as_ref().map(|worker| worker.address.clone());
         config.reader = folder.map_or(ModelChoice::Without, ModelChoice::Package);
         (config.reader_worker, config.reader_certificate) = (worker, certificate.flatten());
-        Ok(Notice::new().with("reader", shown.as_deref()).with("worker", address.as_deref()).shown())
+        let notice = Notice::new().with("reader", shown.as_deref()).with("worker", address.as_deref());
+        Ok(engines.iter().fold(notice, |notice, built| notice.with("engines", Some(built))).shown())
     })
 }
 

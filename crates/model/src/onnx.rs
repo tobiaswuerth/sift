@@ -4,7 +4,7 @@ use std::fmt;
 use crate::protobuf::Emitter;
 
 const MODEL_IR_VERSION: u32 = 1;
-const MODEL_GRAPH: u32 = 7;
+pub(crate) const MODEL_GRAPH: u32 = 7;
 const MODEL_OPSET_IMPORT: u32 = 8;
 
 const OPSET_DOMAIN: u32 = 1;
@@ -49,15 +49,15 @@ const EXTERNAL_LOCATION_KEY: &str = "location";
 const EXTERNAL_OFFSET_KEY: &str = "offset";
 const EXTERNAL_LENGTH_KEY: &str = "length";
 
-const VALUE_INFO_NAME: u32 = 1;
-const VALUE_INFO_TYPE: u32 = 2;
+pub(crate) const VALUE_INFO_NAME: u32 = 1;
+pub(crate) const VALUE_INFO_TYPE: u32 = 2;
 
-const TYPE_TENSOR: u32 = 1;
+pub(crate) const TYPE_TENSOR: u32 = 1;
 const TYPE_TENSOR_ELEMENT: u32 = 1;
-const TYPE_TENSOR_SHAPE: u32 = 2;
+pub(crate) const TYPE_TENSOR_SHAPE: u32 = 2;
 
-const SHAPE_DIMENSION: u32 = 1;
-const DIMENSION_VALUE: u32 = 1;
+pub(crate) const SHAPE_DIMENSION: u32 = 1;
+pub(crate) const DIMENSION_VALUE: u32 = 1;
 const DIMENSION_PARAM: u32 = 2;
 
 const DATA_TYPE_FLOAT: u64 = 1;
@@ -203,7 +203,7 @@ pub struct Node {
 }
 
 impl Node {
-    fn encoded(&self) -> Emitter {
+    pub(crate) fn encoded(&self) -> Emitter {
         let mut writer = Emitter::default();
         self.inputs.iter().for_each(|input| writer.text(NODE_INPUT, input));
         self.outputs.iter().for_each(|output| writer.text(NODE_OUTPUT, output));

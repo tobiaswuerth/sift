@@ -12,9 +12,9 @@ use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces, accompanied};
 use sift_infer::reader_engines::{DESCRIBING_ROWS, READING_ROWS};
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
-use sift_infer::session::Runtime;
 use sift_infer::session::rungs::first_rung;
 use sift_infer::session::staffing::Staffing;
+use sift_infer::session::{FreeMemory, Runtime};
 use sift_model::describing_package::DescribingPackage;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
@@ -45,6 +45,7 @@ pub(crate) struct ScanPreparing {
     pub(crate) library: PathBuf,
     pub(crate) route: ModelRoute,
     pub(crate) staffing: Staffing,
+    pub(crate) room: FreeMemory,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -85,7 +86,9 @@ impl ScanPreparing {
         }
         let package = LinesPackage::open(files, folder, Trust::Contents, deadline)?;
         let reader = match self.route {
-            ModelRoute::TensorRt => first_rung(folder, |rung| LinesReader::on_engines(runtime, &package, rung))?,
+            ModelRoute::TensorRt => {
+                first_rung(runtime, folder, |rung| LinesReader::on_engines(runtime, &package, rung))?
+            }
             ModelRoute::Cpu | ModelRoute::Rtx => LinesReader::of(runtime, &package)?,
         };
         let reader = reader.checked(&package)?;
@@ -105,7 +108,7 @@ impl ScanPreparing {
         let package = DescribingPackage::open(files, folder, Trust::Contents, deadline)?;
         let on_engines = self.route == ModelRoute::TensorRt;
         let reader = if on_engines {
-            first_rung(folder, |rung| describing_on_engines(runtime, &package, rung))?
+            first_rung(runtime, folder, |rung| describing_on_engines(runtime, &package, rung))?
         } else {
             describing_reader(runtime, &package, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))?
         };
@@ -125,12 +128,12 @@ impl ScanPreparing {
             ModelRoute::Rtx => return Err(odd(NO_RTX_READING).into()),
         };
         let outliner = if on_engines {
-            first_rung(&self.layout, |rung| PageOutliner::on_engine(runtime, layout, rung))
+            first_rung(runtime, &self.layout, |rung| PageOutliner::on_engine(runtime, layout, rung))
         } else {
             PageOutliner::of(runtime, layout, Device::Cpu)
         };
         let reader = if on_engines {
-            first_rung(&self.reader, |rung| RegionReader::on_engines(runtime, reading, rung))
+            first_rung(runtime, &self.reader, |rung| RegionReader::on_engines(runtime, reading, rung))
         } else {
             RegionReader::of(runtime, reading, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))
         };
@@ -142,7 +145,7 @@ impl ScanPreparing {
     }
 
     pub(crate) fn ready(&self) -> LoadedPlaces {
-        let runtime = self.staffing.staff(&Runtime::open(&self.library)?);
+        let runtime = self.staffing.staff(&Runtime::open(&self.library)?).roomed(Arc::clone(&self.room));
         let files = Disk::from(Arc::clone(&self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), SCAN_PATIENCE);
         if !ReadingPackage::is_one(&files, &self.reader, deadline)? {

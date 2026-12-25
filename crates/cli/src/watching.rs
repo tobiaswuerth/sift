@@ -1,14 +1,21 @@
+use std::io::{self, IsTerminal, Write};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::Duration;
 
+use anstyle_query::windows::enable_ansi_colors;
+use anstyle_query::{no_color, term_supports_color};
 use sift_core::time::Clock;
-use sift_engine::fault::Fault;
+use sift_fetch::screen::Screen;
 use sift_sched::pool::alongside;
-
-use crate::setup::console::{Console, unwritten};
 
 pub const WATCHED_EVERY: Duration = Duration::from_millis(200);
 const CLEARED: &str = "\r\u{1b}[K";
+
+pub(crate) fn screen(shown: &impl IsTerminal) -> Screen {
+    let drawing = term_supports_color() && enable_ansi_colors().unwrap_or(true);
+    let drawn = if no_color() { Screen::Drawn } else { Screen::Coloured };
+    if shown.is_terminal() && drawing { drawn } else { Screen::Lines }
+}
 
 fn passed(so_far: Duration, usual: Option<Duration>) -> String {
     let seconds = so_far.as_secs();
@@ -19,29 +26,31 @@ fn passed(so_far: Duration, usual: Option<Duration>) -> String {
     }
 }
 
+pub struct Look<'a> {
+    pub said: &'a mut (dyn Write + Send),
+    pub every: Option<Duration>,
+}
+
 pub(crate) fn watched<T>(
-    console: &mut Console<'_>,
+    look: Look<'_>,
     clock: &dyn Clock,
     usual: Option<Duration>,
     act: impl FnOnce() -> T,
-) -> Result<T, Fault> {
-    if !console.attended || !console.screen.drawn() {
-        return Ok(act());
-    }
+) -> io::Result<T> {
+    let Look { said, every: Some(every) } = look else { return Ok(act()) };
     let began = clock.now();
     let (acting, ended) = sync_channel::<()>(0);
-    let (said, every) = (&mut *console.said, console.watched_every);
-    let look = move || {
+    let looking = move || {
         while ended.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
             write!(said, "{CLEARED}  {}", passed(clock.now().since(began), usual))?;
             said.flush()?;
         }
         write!(said, "{CLEARED}")
     };
-    let watched = alongside("sift-setup-look", vec![look], |_refused| {
+    let watched = alongside("sift-setup-look", vec![looking], |_refused| {
         let _acting = acting;
         act()
     });
-    watched.jobs.into_iter().try_for_each(|shown| shown.map_err(unwritten)?.map_err(unwritten))?;
+    watched.jobs.into_iter().try_for_each(|shown| shown.map_err(io::Error::other)?)?;
     Ok(watched.main)
 }

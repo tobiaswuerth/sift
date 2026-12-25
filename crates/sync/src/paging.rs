@@ -80,7 +80,7 @@ impl PageBook<'_> {
             let content = noted.document.content;
             let mut records = pages.records(self.io, &content)?;
             records.retain(|record| record.drawing.version == drawing);
-            let row = noted.document.awaiting(&noted.to_read, &records);
+            let row = PagedDocument { drawing, ..noted.document }.awaiting(&noted.to_read, &records);
             if pages.document(self.io, &content)?.as_ref() != Some(&row) {
                 rows.insert(content, row);
             }
@@ -175,11 +175,8 @@ fn advanced(pages: &Pages, io: Io<'_>, read: &FreshPages<'_>) -> Result<PagedRow
         let Some(row) = pages.document(io, &content)? else { continue };
         let first = PageKey { content, page: 0, part: 0 };
         let last = PageKey { content, page: u32::MAX, part: u32::MAX };
-        let fresh: Vec<PageRecord> =
-            read.range::<PageKey, _>(first..=last).map(|(_, page)| page.record.clone()).collect();
         let mut records = pages.records(io, &content)?;
-        records.retain(|record| fresh.first().is_some_and(|now| now.drawing.version == record.drawing.version));
-        records.extend(fresh);
+        records.extend(read.range::<PageKey, _>(first..=last).map(|(_, page)| page.record.clone()));
         rows.insert(content, row.advanced(&records));
     }
     Ok(rows)

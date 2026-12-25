@@ -5,12 +5,19 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::describing_recipe::{DESCRIBING_KIND, DescribingRecipe};
-use crate::drawn_line::{ReferencePage, WordPlace};
+use crate::drawn_line::{ReferencePage, WordsPlace};
 use crate::package::{Device, Trust, named_as, named_by_recipe, of_kind, require_same_name, stated};
 use crate::reading_package::{ReaderPieces, ReaderSpeech, ReadingReference, WordsKnown};
 use crate::unfit::Unfit;
 
-const WORD_IN_A_PICTURE: WordPlace = WordPlace { height: 84, width: 308, top: 21, left: 28, dot: 6 };
+const WORDS_IN_A_PICTURE: WordsPlace = WordsPlace {
+    height: 308,
+    width: 336,
+    top: 33,
+    left: 53,
+    dot: 3,
+    lines: &["HARBOUR HOUR", "ROAR AURA BAR", "ABHOR HURRAH", "BOAR RUB OUR", "ARBOUR HUB", "HOAR BARB OAR"],
+};
 
 #[derive(Clone)]
 pub struct DescribingPackage {
@@ -49,7 +56,7 @@ impl DescribingPackage {
 
     #[must_use]
     pub fn picture() -> ReferencePage {
-        WORD_IN_A_PICTURE.drawn()
+        WORDS_IN_A_PICTURE.drawn()
     }
 
     #[must_use]

@@ -205,7 +205,7 @@ fn a_check_that_would_only_bring_the_libraries_names_them_and_no_next_call() -> 
     Ok(())
 }
 
-struct Broken;
+pub(crate) struct Broken;
 
 impl Read for Broken {
     fn read(&mut self, _into: &mut [u8]) -> io::Result<usize> {

@@ -18,6 +18,7 @@ crate::describer::PictureDescriber::of fn of (runtime : & Runtime , package : & 
 crate::describer::PictureDescriber::reread fn reread (& mut self) -> Result < ReadingReference , Breakdown >
 crate::describer::PictureDescriber::written fn written (& mut self , picture : & Raster < '_ > , ends : & [i64] , most : usize) -> Result < DescriptionRead , Breakdown >
 crate::describer::describing_on_engines fn describing_on_engines (runtime : & Runtime , package : & DescribingPackage , rung : & Path ,) -> Result < RegionReader , Breakdown >
+crate::describer::describing_parts fn describing_parts (package : & DescribingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::describer::describing_reader fn describing_reader (runtime : & Runtime , package : & DescribingPackage , device : Device , batching : ReaderBatching ,) -> Result < RegionReader , Breakdown >
 crate::describing mod
 crate::describing::DESCRIBED_WORDS const usize
@@ -67,6 +68,9 @@ crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime ,
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
 crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
 crate::lines mod
+crate::lines::described mod
+crate::lines::described::described fn described (written : & str) -> Option < String >
+crate::lines::described::described_text fn described_text (written : & str) -> String
 crate::lines::detected mod
 crate::lines::detected::DetectorMaps struct < 'a >
 crate::lines::detected::DetectorMaps.dist field & 'a [f32]
@@ -224,6 +228,16 @@ crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
+crate::package_trial mod
+crate::package_trial::PackageTrial struct < 'a >
+crate::package_trial::PackageTrial.clock field & 'a dyn Clock
+crate::package_trial::PackageTrial.engine field & 'a Path
+crate::package_trial::PackageTrial.files field & 'a dyn Files
+crate::package_trial::PackageTrial.free field & 'a dyn Fn () -> Result < u64 , StartFault >
+crate::package_trial::PackageTrial.opening field Deadline
+crate::package_trial::PackageTrial.package field & 'a Path
+crate::package_trial::PackageTrial.runtime field & 'a Runtime
+crate::package_trial::PackageTrial::note fn note (& self , shown : & mut dyn Write) -> Result < () , TrialFault >
 crate::page_door mod
 crate::page_door::LoadFault type = Box < dyn Error + Send + Sync >
 crate::page_door::LoadedPlaces type = Result < ReadyPlaces , LoadFault >
@@ -593,7 +607,7 @@ crate::session::reseating::begin fn begin (decoding : & mut Decoding , seats : u
 crate::session::reseating::fold fn fold (decoding : & mut Decoding , idle : & [usize]) -> Result < () , Breakdown >
 crate::session::reseating::reseat fn reseat (decoding : & mut Decoding , filled : & SeatsFilled < '_ >) -> Result < WordsChosen , Breakdown >
 crate::session::rungs mod
-crate::session::rungs::first_rung fn first_rung < T > (package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown >) -> Result < T , Breakdown >
+crate::session::rungs::first_rung fn first_rung < T > (runtime : & Runtime , package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown > ,) -> Result < T , Breakdown >
 crate::session::seating mod
 crate::session::seating::SeatFault enum {Full { came : usize , free : usize }, Midway { at : usize }, Unfolded { room : usize }}
 crate::session::staffing mod
@@ -633,15 +647,26 @@ crate::timing::Largest.rows field u32
 crate::timing::Largest.tokens field u32
 crate::timing::measured fn measured (largest : Largest , clock : & dyn Clock , mut run : impl FnMut (& [Vec < u32 >]) -> Result < () , Breakdown > ,) -> Result < Timing , Breakdown >
 crate::trial mod
+crate::trial::BATCH_RUNS const u32
 crate::trial::EngineTrying struct < 'a >
 crate::trial::EngineTrying.clock field & 'a dyn Clock
 crate::trial::EngineTrying.files field & 'a dyn Files
-crate::trial::EngineTrying.formula field & 'a Formula
 crate::trial::EngineTrying.free field & 'a dyn Fn () -> Result < u64 , StartFault >
-crate::trial::EngineTrying.reckoned field u64
-crate::trial::EngineTrying::note fn note (& self , engine : & Path , open : impl FnOnce () -> Result < Session , Breakdown > , shown : & mut dyn Write ,) -> Result < () , TrialFault >
-crate::trial::EngineTrying::tried fn tried (& self , open : impl FnOnce () -> Result < Session , Breakdown >) -> Result < EngineTrial , TrialFault >
-crate::trial::TrialFault enum {Driver (StartFault), Session (Breakdown), Unlike { held : u64 , reckoned : u64 }, Unwritten (Failure), Unsaid (io :: Error), Unended (Option < i32 >), Unreadable (Unfit)}
+crate::trial::EngineTrying.runs field u32
+crate::trial::EngineTrying.usual field UsualMemory
+crate::trial::EngineTrying::note fn note < R > (& self , engine : & Path , open : impl FnOnce () -> Result < R , Breakdown > , shown : & mut dyn Write ,) -> Result < () , TrialFault > where R : FnMut () -> Result < u64 , Breakdown > ,
+crate::trial::EngineTrying::tried fn tried < R > (& self , open : impl FnOnce () -> Result < R , Breakdown >) -> Result < EngineTrial , TrialFault > where R : FnMut () -> Result < u64 , Breakdown > ,
+crate::trial::FILLED_WORDS const u32
+crate::trial::SEATS_RUNS const u32
+crate::trial::SeatsAsked struct
+crate::trial::SeatsAsked.rows field u32
+crate::trial::SeatsAsked.side field u32
+crate::trial::SeatsAsked::of_describer const fn of_describer (recipe : & DescribingRecipe) -> Self
+crate::trial::SeatsAsked::of_reader const fn of_reader (recipe : & ReadingRecipe) -> Self
+crate::trial::TrialFault enum {Driver (StartFault), Session (Breakdown), Unlike { held : u64 , usual : UsualMemory }, Unfit (Unfit), Lacking (Failure), Unwritten (Failure), Unsaid (io :: Error), Unended (Option < i32 >), Unreadable (Unfit)}
+crate::trial::UsualMemory enum {About (u64), AtLeast (u64)}
+crate::trial::rows_run fn rows_run (mut session : Session , formula : & Formula) -> impl FnMut () -> Result < u64 , Breakdown > + use < >
+crate::trial::seats_run fn seats_run (reader : RegionReader , asked : SeatsAsked) -> impl FnMut () -> Result < u64 , Breakdown >
 crate::trial::trial_told fn trial_told (consulted : Result < Consulted , StartFault >) -> Result < EngineTrial , TrialFault >
 crate::turns::CallerLine struct
 crate::turns::CallerLine::join fn join (& self , call : & Ticket , until : Deadline)

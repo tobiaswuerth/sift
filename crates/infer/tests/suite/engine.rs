@@ -3,9 +3,10 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_infer::pack::EngineWanted;
 use sift_model::context::ContextModel;
+use sift_model::engines::has_engine;
 use sift_model::onnx::{Dimension, Element, Flaw, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package};
 use sift_store::clock::SystemClock;
@@ -191,6 +192,21 @@ fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
 }
 
 #[test]
+fn a_file_that_lies_among_the_engines_is_passed_over() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let (files, package) = (Disk::from(clock), tempfile::tempdir()?);
+    let built = package.path().join("engines").join("a-gpu-10.16.1");
+    std::fs::create_dir_all(built.join("8x64"))?;
+    for stray in ["notes", "8x", "x64", "8x64.old"] {
+        std::fs::write(built.join(stray), "left here by a person")?;
+    }
+    assert!(!has_engine(&files, package.path(), "A GPU")?);
+    std::fs::write(built.join("8x64").join("engine.json"), "{}")?;
+    assert!(has_engine(&files, package.path(), "A GPU")?);
+    Ok(())
+}
+
+#[test]
 fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_context() -> Tested {
     let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
@@ -207,6 +223,11 @@ fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_con
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join(whole_box(&cache.package));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", expected.display()));
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files = Disk::from(clock);
+    let known =
+        ["NVIDIA GeForce RTX 4090", "NVIDIA GeForce RTX 4080"].map(|device| has_engine(&files, &folder, device));
+    assert_eq!(known, [Ok(true), Ok(false)]);
     assert_eq!(std::fs::read(expected.join(ENGINE_FILE))?, b"engine bytes");
     assert_eq!(std::fs::read(expected.join(CONTEXT_FILE))?, expected_context(&cache.package)?);
     let args = std::fs::read_to_string(tools.path().join("args.txt"))?;

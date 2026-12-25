@@ -119,7 +119,7 @@ fn detector(reach: f32) -> Graph {
             floats("reach", &[1], &[reach]),
         ],
         inputs: vec![value("x", Element::Float, sheet)],
-        outputs: vec![plane("seg", 1), plane("dist", 2)],
+        outputs: vec![plane("seg", 1), plane("dist", 2), plane("level", 2)],
     }
 }
 

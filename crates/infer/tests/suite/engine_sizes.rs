@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use sift_core::time::Clock;
 use sift_infer::engine_sizes::{EngineBench, GpuBench, Ladder};
-use sift_infer::pack::{PackFault, engine_at};
+use sift_infer::pack::{PackFault, engine, engine_at};
 use sift_infer::room::GpuAsked;
 use sift_infer::trial::TrialFault;
 use sift_model::formula::Purpose;
+use sift_model::package::Device;
 use sift_model::rung::Rung;
 use sift_model::trial::{EngineTrial, TRIAL_RECORD};
 use sift_start::{Prober, SEARCH_PATH, StartFault};
@@ -26,7 +27,9 @@ use sift_testkit::programs::standing_in;
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
+use crate::describing_model::describer_bench;
 use crate::engine::compile;
+use crate::reading_decoder::bench;
 use crate::rig::runtime_folder;
 use crate::routes::TENSORRT_PROVIDER;
 
@@ -226,14 +229,18 @@ fn a_trial_or_a_climb_on_a_machine_that_cannot_run_the_engine_ends_with_the_reas
     let advice = "cannot be loaded: it is not there: `sift setup` brings the libraries of a route";
     let blind = "sift-model: the driver does not say how much of the GPU's memory is free: `CUDA_VISIBLE_DEVICES` \
                  shows the runtime no GPU\n";
+    let on_output = |asked: &[&OsStr], reason: &str| {
+        let builds = asked.first() == Some(&OsStr::new("engine"));
+        if builds { reason.replacen("sift-model: ", "", 1) } else { String::new() }
+    };
     for asked in [trial.as_slice(), climb.as_slice()] {
         let (shown, absent, code) = run(asked, tools.path())?;
         assert!(absent.contains(advice), "{absent}");
-        assert_eq!((shown.as_str(), code), ("", Some(1)));
+        assert_eq!((shown, code), (on_output(asked, &absent), Some(1)));
     }
     fs::write(tools.path().join(TENSORRT_PROVIDER), b"no library")?;
     for asked in [trial.as_slice(), climb.as_slice()] {
-        assert_eq!(run(asked, tools.path())?, (String::new(), blind.to_owned(), Some(1)));
+        assert_eq!(run(asked, tools.path())?, (on_output(asked, blind), blind.to_owned(), Some(1)));
     }
     assert!(!engine.join(TRIAL_RECORD).exists());
     let (_, said, _) =
@@ -241,6 +248,28 @@ fn a_trial_or_a_climb_on_a_machine_that_cannot_run_the_engine_ends_with_the_reas
     let all = "sift-model: every size of the engine is tried, since the driver does not say what memory is free: \
                `CUDA_VISIBLE_DEVICES` shows the runtime no GPU\n";
     assert!(said.starts_with(all), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_trial_of_a_reader_s_engines_asks_the_gpu_first_and_misses_none_of_its_parts() -> Tested {
+    let (reading, describing) = (bench()?, describer_bench()?);
+    let packages = [reading.package.files(Device::Gpu).decoder, describing.package.files(Device::Gpu).decoder];
+    let tools = tempfile::tempdir()?;
+    let builder = compile(tools.path(), "ok")?;
+    fs::write(tools.path().join(TENSORRT_PROVIDER), b"no library")?;
+    for decoder in packages {
+        let folder = decoder.parent().and_then(Path::parent).ok_or("a package folder")?;
+        let built = engine(folder, &builder)?.folder;
+        let asked = ["trial", "--package"].map(OsStr::new).into_iter();
+        let asked: Vec<&OsStr> = asked.chain([folder.as_os_str(), OsStr::new("--engine"), built.as_os_str()]).collect();
+        let (_, blind, code) = run(&asked, tools.path())?;
+        assert!(blind.contains("`CUDA_VISIBLE_DEVICES` shows the runtime no GPU") && code == Some(1), "{blind}");
+        fs::remove_file(built.join("fold").join("engine.plan"))?;
+        let (_, lacking, _) = run(&asked, tools.path())?;
+        assert!(lacking.contains("engine.plan"), "{lacking}");
+        assert!(!built.join(TRIAL_RECORD).exists());
+    }
     Ok(())
 }
 

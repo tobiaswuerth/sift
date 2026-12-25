@@ -129,7 +129,7 @@ impl PictureDescriber {
     }
 }
 
-fn seated_parts(package: &DescribingPackage, batching: ReaderBatching) -> Result<SeatedParts, Breakdown> {
+pub fn describing_parts(package: &DescribingPackage, batching: ReaderBatching) -> Result<SeatedParts, Breakdown> {
     let recipe = package.recipe();
     let tokens = Tokens::load(package.tokenizer(), recipe.most_words).map_err(Breakdown::Unrecorded)?;
     let prompt = DescriberPrompt::of(&tokens).map_err(Breakdown::Unrecorded)?;
@@ -150,7 +150,7 @@ pub fn describing_reader(
     device: Device,
     batching: ReaderBatching,
 ) -> Result<RegionReader, Breakdown> {
-    seated(runtime, &processor_files(&package.files(device)), seated_parts(package, batching)?)
+    seated(runtime, &processor_files(&package.files(device)), describing_parts(package, batching)?)
 }
 
 pub fn describing_on_engines(
@@ -161,5 +161,5 @@ pub fn describing_on_engines(
     let blank = package.files(Device::Gpu).blank;
     let opening = RungOpening { runtime, rung, blank: &blank };
     let boxes = opening.boxes(|rows| ReaderBoxes::describing(package.recipe(), rows))?;
-    opening.opened(seated_parts(package, ReaderBatching::on_engines(&boxes))?)
+    opening.opened(describing_parts(package, ReaderBatching::on_engines(&boxes))?)
 }

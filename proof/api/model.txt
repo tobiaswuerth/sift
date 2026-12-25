@@ -39,6 +39,10 @@ crate::drawn_line::ReferencePage struct
 crate::drawn_line::ReferencePage.height field usize
 crate::drawn_line::ReferencePage.pixels field Vec < u8 >
 crate::drawn_line::ReferencePage.width field usize
+crate::engines mod
+crate::engines::PACKAGE_ENGINES const & str
+crate::engines::gpu_folder fn gpu_folder (device : & str) -> String
+crate::engines::has_engine fn has_engine (files : & dyn Files , package : & Path , device : & str) -> Result < bool , Failure >
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::EMBEDDING_TOKENS const u32
@@ -85,6 +89,15 @@ crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
 crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }, Room { free : u64 , needs : u64 , beside : u64 }}
 crate::gpu::free_listed fn free_listed (said : & str) -> Vec < FreeListed >
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
+crate::grafted mod
+crate::grafted::Graft struct < 'a >
+crate::grafted::Graft.kept field & 'a [& 'a str]
+crate::grafted::Graft.nodes field & 'a [Node]
+crate::grafted::Graft.outputs field & 'a [ValueInfo]
+crate::grafted::PublishedNetwork struct < 'a >
+crate::grafted::PublishedNetwork::grafted fn grafted (& self , graft : & Graft < '_ >) -> Result < Vec < u8 > , Unfit >
+crate::grafted::PublishedNetwork::last_side fn last_side (& self , output : & str) -> Result < Option < u64 > , Unfit >
+crate::grafted::PublishedNetwork::read fn read (name : & 'a str , bytes : & 'a [u8]) -> Result < Self , Unfit >
 crate::layout_package mod
 crate::layout_package::BOUNDS_NUMBERS const usize
 crate::layout_package::LAYOUT_BOX_SLACK const f64
@@ -289,12 +302,20 @@ crate::package::Trust enum {Name, Contents}
 crate::protobuf mod
 crate::protobuf::Emitter struct
 crate::protobuf::Emitter::bytes fn bytes (& mut self , number : u32 , payload : & [u8])
+crate::protobuf::Emitter::field fn field (& mut self , field : & MessageField < '_ >)
 crate::protobuf::Emitter::finish fn finish (self) -> Vec < u8 >
 crate::protobuf::Emitter::integer fn integer (& mut self , number : u32 , value : i64)
 crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner : & Self)
 crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
 crate::protobuf::Emitter::text fn text (& mut self , number : u32 , text : & str)
 crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
+crate::protobuf::MessageField struct < 'a >
+crate::protobuf::MessageField.body field & 'a [u8]
+crate::protobuf::MessageField.number field u64
+crate::protobuf::MessageField.whole field & 'a [u8]
+crate::protobuf::MessageField::is fn is (& self , number : u32) -> bool
+crate::protobuf::MessageField::natural fn natural (& self) -> Option < u64 >
+crate::protobuf::fields fn fields (message : & [u8]) -> Option < Vec < MessageField < '_ > > >
 crate::provided mod
 crate::provided::PROVIDED const & [Provided]
 crate::published mod
@@ -433,7 +454,11 @@ crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
 crate::reading_folder::ReadingFolder::lines fn lines (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
 crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::reading_folder::ReadingFolder::parts fn parts (& self) -> Vec < ReadingPart < '_ > >
 crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path
+crate::reading_folder::ReadingPart struct < 'a >
+crate::reading_folder::ReadingPart.folder field & 'a Path
+crate::reading_folder::ReadingPart.kind field & 'static str
 crate::reading_package mod
 crate::reading_package::ReaderPieces struct
 crate::reading_package::ReaderPieces.blank field PathBuf

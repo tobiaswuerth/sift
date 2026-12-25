@@ -6,12 +6,14 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::line_reader::LinesReader;
 use sift_infer::lines::region_texts::RegionText;
+use sift_infer::pack::pack;
 use sift_infer::page_regions::PageRegion;
 use sift_infer::patches::Raster;
 use sift_infer::session::decoding::ReaderRoute;
 use sift_infer::session::lining::{Lining, PictureFed};
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::Trust;
+use sift_model::protobuf::fields;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::tiny_lines::{
@@ -62,16 +64,75 @@ const fn region([left, top, right, bottom]: [f32; 4], rank: usize) -> PageRegion
     PageRegion { kind: 0, sure: 0.9, corners: [left, top, right, top, right, bottom, left, bottom], rank }
 }
 
+struct GraphHeld {
+    nodes: Vec<Vec<u8>>,
+    others: Vec<Vec<u8>>,
+    outputs: Vec<String>,
+}
+
+fn graph_held(bytes: &[u8]) -> Result<GraphHeld, Box<dyn std::error::Error>> {
+    let within = |message: &[u8], number: u32| -> Option<Vec<Vec<u8>>> {
+        Some(fields(message)?.into_iter().filter(|field| field.is(number)).map(|field| field.body.to_vec()).collect())
+    };
+    let graph = within(bytes, 7).ok_or("a torn model")?.concat();
+    let outputs = within(&graph, 12).ok_or("a torn graph")?;
+    let name = |output: &Vec<u8>| within(output, 1).map(|name| String::from_utf8_lossy(&name.concat()).into_owned());
+    let beside = fields(&graph).ok_or("a torn graph")?;
+    let others = beside.iter().filter(|field| !field.is(1) && !field.is(12)).map(|field| field.whole.to_vec());
+    Ok(GraphHeld {
+        nodes: within(&graph, 1).ok_or("a torn graph")?,
+        others: others.collect(),
+        outputs: outputs.iter().filter_map(name).collect(),
+    })
+}
+
 #[test]
-fn a_packed_line_model_holds_the_published_graphs_byte_for_byte_and_its_letters() -> Tested {
+fn a_packed_line_model_holds_the_published_graphs_node_for_node_and_gives_only_what_is_read() -> Tested {
     let bench = lines_bench()?;
-    let published = |name: &str| fs::read(bench.kept.path().join("published/onnx").join(name));
+    let published = |name: &str| graph_held(&fs::read(bench.kept.path().join("published/onnx").join(name))?);
     let pieces = bench.package.pieces();
-    assert_eq!(fs::read(&pieces.detector)?, published("det.onnx")?);
-    assert_eq!(fs::read(&pieces.recogniser)?, published("rec.onnx")?);
+    let (detector, given) = (graph_held(&fs::read(&pieces.detector)?)?, published("det.onnx")?);
+    assert_eq!((&detector.nodes, &detector.others), (&given.nodes, &given.others));
+    assert_eq!((detector.outputs, given.outputs.len()), (vec!["seg".to_owned(), "dist".to_owned()], 3));
+    let (recogniser, told) = (graph_held(&fs::read(&pieces.recogniser)?)?, published("rec.onnx")?);
+    assert_eq!((recogniser.nodes.get(..told.nodes.len()), &recogniser.others), (Some(&told.nodes[..]), &told.others));
+    assert_eq!((recogniser.nodes.len() - told.nodes.len(), told.outputs), (3, vec!["lg".to_owned(), "ln".to_owned()]));
+    assert_eq!(recogniser.outputs, ["chosen", "sure"]);
     assert_eq!(bench.package.letters(), TINY_LETTERS);
     let recipe = bench.package.recipe();
     assert_eq!((recipe.strip, usize::try_from(recipe.classes)?), (64, TINY_CLASSES));
+    Ok(())
+}
+
+#[test]
+fn a_published_line_model_whose_networks_do_not_fit_is_not_packed_and_told_why() -> Tested {
+    let kept = tempfile::tempdir()?;
+    let source = kept.path().join("published");
+    published_lines(&source, LINE_REACH)?;
+    let graphs = source.join("onnx");
+    let refused = |file: &str, bytes: &[u8]| -> Result<String, Box<dyn std::error::Error>> {
+        let whole = fs::read(graphs.join(file))?;
+        fs::write(graphs.join(file), bytes)?;
+        let packed = pack(&source, &kept.path().join("packed"), 1, sift_testkit::runtime::shared()?);
+        fs::write(graphs.join(file), whole)?;
+        Ok(packed.err().map_or_else(String::new, |fault| fault.to_string()))
+    };
+    let detector = fs::read(graphs.join("det.onnx"))?;
+    let recogniser = fs::read(graphs.join("rec.onnx"))?;
+    let mut torn = detector.clone();
+    torn.pop();
+    let fewer = "{\"other\":[],\"base\":[\"a\"]}";
+    let cases: [(&str, &[u8], &str); 5] = [
+        ("det.onnx", &torn, "`detector.onnx` cannot be used, as it is no network that sift"),
+        ("det.onnx", b"", "`detector.onnx` cannot be used, as it is no network that sift"),
+        ("rec.onnx", &detector, "`recogniser.onnx` cannot be used, as it gives no output `lg`: use another release"),
+        ("det.onnx", &recogniser, "`detector.onnx` cannot be used, as it gives no output `seg`: use another release"),
+        ("vocabs.json", fewer.as_bytes(), "as it tells 8 classes apart, where the model's letters make 3"),
+    ];
+    for (file, bytes, what) in cases {
+        let said = refused(file, bytes)?;
+        assert!(said.contains(what), "{file}: {said}");
+    }
     Ok(())
 }
 
@@ -178,6 +239,16 @@ fn a_line_model_that_reads_nothing_of_the_drawn_line_is_not_packed() -> Tested {
 }
 
 #[test]
+fn a_package_of_before_whose_recogniser_gives_every_number_is_refused_and_not_misread() -> Tested {
+    let bench = lines_bench()?;
+    fs::write(&bench.package.pieces().recogniser, fs::read(bench.kept.path().join("published/onnx/rec.onnx"))?)?;
+    let read = LinesReader::of(sift_testkit::runtime::shared()?, &bench.package)?.checked(&bench.package);
+    let said = read.err().map_or_else(String::new, |breakdown| breakdown.to_string());
+    assert!(said.ends_with("as one that this version packs does: pack the line model anew"), "{said}");
+    Ok(())
+}
+
+#[test]
 fn a_line_model_whose_recipe_does_not_fit_its_networks_is_refused() -> Tested {
     let bench = lines_bench()?;
     let higher = exchanged(&bench, "package.json", "\"strip\":64", "\"strip\":48")?;
@@ -187,11 +258,11 @@ fn a_line_model_whose_recipe_does_not_fit_its_networks_is_refused() -> Tested {
                 cuts 64";
     assert_eq!(refused.as_deref(), Some(high));
     exchanged(&bench, "package.json", "\"strip\":48", "\"strip\":64")?;
-    fs::write(bench.package.pieces().detector.with_file_name("letters.json"), "[\"a\"]")?;
-    let fewer = exchanged(&bench, "package.json", "\"classes\":8", "\"classes\":3")?;
+    fs::write(bench.package.pieces().detector.with_file_name("letters.json"), "[\"a\",\"b\",\"c\",\" \",\"-\"]")?;
+    let fewer = exchanged(&bench, "package.json", "\"classes\":8", "\"classes\":7")?;
     let read = LinesReader::of(sift_testkit::runtime::shared()?, &fewer)?.checked(&fewer);
-    let odd = "the graph answered a shape sift cannot read: the recogniser tells 8 classes apart, where its package \
-               names 3";
+    let odd =
+        "the graph answered a shape sift cannot read: the recogniser chose the class 7, where its package names 7";
     assert_eq!(read.err().map(|breakdown| breakdown.to_string()).as_deref(), Some(odd));
     Ok(())
 }

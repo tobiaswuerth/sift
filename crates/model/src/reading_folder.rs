@@ -29,6 +29,12 @@ pub struct ReadingFolder {
     describer: Option<PathBuf>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadingPart<'a> {
+    pub kind: &'static str,
+    pub folder: &'a Path,
+}
+
 struct PackageLying {
     name: String,
     kind: String,
@@ -128,6 +134,15 @@ impl ReadingFolder {
     #[must_use]
     pub fn layout(&self) -> &Path {
         &self.layout
+    }
+
+    #[must_use]
+    pub fn parts(&self) -> Vec<ReadingPart<'_>> {
+        let part = |kind, folder| ReadingPart { kind, folder };
+        let needed = [part(READING_KIND, self.reader()), part(LAYOUT_KIND, self.layout())];
+        let lines = self.lines().map(|folder| part(LINES_KIND, folder));
+        let describer = self.describer().map(|folder| part(DESCRIBING_KIND, folder));
+        needed.into_iter().chain(lines).chain(describer).collect()
     }
 
     #[must_use]

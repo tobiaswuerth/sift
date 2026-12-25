@@ -194,6 +194,14 @@ pub(crate) enum Change {
         folder: Option<PathBuf>,
         #[command(flatten)]
         elsewhere: Elsewhere,
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires = "folder",
+            conflicts_with = "worker",
+            help = "TensorRT's own engine builder, the program trtexec, with which a GPU's engines are built where they are missing (default: the one beside the route's libraries or on the search path)"
+        )]
+        builder: Option<PathBuf>,
         #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Read no scan or picture: such pages wait and are counted")]
         none: bool,
     },

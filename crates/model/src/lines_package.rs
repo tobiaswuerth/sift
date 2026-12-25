@@ -5,7 +5,7 @@ use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
-use crate::drawn_line::{ReferencePage, WordPlace};
+use crate::drawn_line::{ReferencePage, WordsPlace};
 use crate::formula::{fault, listing, object, quoted, texts};
 use crate::json;
 use crate::lines_recipe::{LINES_KIND, LinesRecipe};
@@ -18,7 +18,8 @@ pub const CLASSES_BESIDE_SIGNS: u32 = 2;
 pub(crate) const MOST_LETTERS_FILE: u64 = 4 << 20;
 const MOST_LINES_REFERENCE: u64 = 64 << 10;
 const MOST_REFERENCE_LINES: usize = 64;
-const WORD_ON_A_PAGE: WordPlace = WordPlace { height: 512, width: 768, top: 120, left: 96, dot: 3 };
+const WORD_ON_A_PAGE: WordsPlace =
+    WordsPlace { height: 512, width: 768, top: 120, left: 96, dot: 3, lines: &["HARBOUR"] };
 const LINES_REFERENCE_KEYS: [&str; 1] = ["lines"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -25,6 +25,7 @@ mod line_package;
 mod describing_model;
 mod describing_seats;
 mod describing_engines;
+mod described_text;
 mod line_scans;
 mod line_engines;
 mod page_scans;

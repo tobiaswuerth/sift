@@ -3,7 +3,7 @@ use sift_model::unfit::Unfit;
 
 use crate::prompting::{PLACE_NUMBERS, PromptRow};
 
-pub const DESCRIBED_WORDS: usize = 28;
+pub const DESCRIBED_WORDS: usize = 52;
 const DESCRIBER_OPENING: &str = "<|im_start|>system<|im_end|>\n<|im_start|>user\n";
 const DESCRIBER_CLOSING: &str = "grounding\n<|im_end|>\n<|im_start|>assistant\n";
 const PICTURE_PART: &str = "<|image_pad|>";

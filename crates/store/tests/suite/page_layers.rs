@@ -95,6 +95,7 @@ fn random_document(seeded: &mut Seeded) -> PagedDocument {
     }
     PagedDocument {
         content: content(seeded.below(CONTENTS)),
+        drawing: seeded.draw(),
         pages: seeded.draw(),
         without: seeded.below(500),
         unread: seeded.below(3),

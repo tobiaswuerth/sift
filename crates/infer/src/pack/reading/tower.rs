@@ -4,7 +4,8 @@ use sift_model::weights::Layout;
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, output_at};
 use crate::pack::ops::{
-    binary, cast_half, gelu_erf, linear, reshaped, rms_norm, silu, transposed, vector_i64, vector_wide, widened,
+    binary, cast_half, gelu_erf, linear, reshaped, rms_norm, silu, stream_eps, transposed, vector_i64, vector_wide,
+    widened,
 };
 use crate::pack::precision::Precision;
 use crate::pack::reading::GraphSignals;
@@ -69,7 +70,8 @@ fn fed(builder: &mut Builder, after: &str, layer: &str) -> Result<String, PackFa
 fn projected(builder: &mut Builder, states: &str, shape: &DescriberShape) -> Result<String, PackFault> {
     let (merge, hidden) = (shape.tower.merge, shape.tower.hidden);
     let corners = merge.saturating_mul(merge);
-    let normed = evened(builder, states, &format!("{PROJECTION}.norm"), shape.decoder.eps)?;
+    let eps = stream_eps(builder, shape.decoder.eps)?;
+    let normed = evened(builder, states, &format!("{PROJECTION}.norm"), eps)?;
     let by_corner = vector_i64(builder, "by_corner", &[0, -1, whole(corners), whole(hidden)]);
     let blocks = reshaped(builder, &normed, &by_corner);
     let by_value = transposed(builder, &blocks, &[0, 1, 3, 2]);
@@ -94,7 +96,8 @@ pub(crate) fn tower_written(shape: &DescriberShape, layout: &Layout, precision: 
     let mut builder = Builder::new(layout, precision);
     let embedded = patches_embedded(&mut builder, tower)?;
     let turns = tower_turns(&mut builder, PLACES_INPUT, tower);
-    let sizes = LayerSizes { layers: tower.layers, hidden: tower.hidden, heads: tower.heads, eps: tower.eps };
+    let eps = stream_eps(&builder, tower.eps)?;
+    let sizes = LayerSizes { layers: tower.layers, hidden: tower.hidden, heads: tower.heads, eps };
     let states = attended(&mut builder, embedded, &turns, &sizes, &TOWER_LAYER)?;
     let features = projected(&mut builder, &states, shape)?;
     output_at(&mut builder, &features, FEATURES_INPUT);

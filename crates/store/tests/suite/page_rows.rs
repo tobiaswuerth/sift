@@ -42,6 +42,19 @@ fn pages_that_follow_one_another_for_one_cause_wait_as_one_span() {
 }
 
 #[test]
+fn what_was_read_of_an_earlier_drawing_than_the_document_was_noted_by_does_not_count_and_all_since_does() {
+    let pages = asked(&[1, 2, 3, 4].map(|number| (number, ReadingCause::Unseen)));
+    let drawn = |page, version| {
+        let earlier = read(page, PageEnd::Whole);
+        PageRecord { drawing: PageDrawing { version, ..earlier.drawing }, ..earlier }
+    };
+    let noted = PagedDocument { drawing: 5, ..document() }.awaiting(&pages, &[]);
+    let told = noted.advanced(&[drawn(1, 4), drawn(2, 5), drawn(3, 6)]);
+    assert_eq!((told.read, told.drawing), (2, 5));
+    assert_eq!(told.waiting, [span(1, 1, ReadingCause::Unseen), span(4, 4, ReadingCause::Unseen)]);
+}
+
+#[test]
 fn a_page_that_was_read_or_refused_waits_no_more_and_a_part_of_a_page_says_nothing_of_the_page() {
     let pages = asked(&[1, 2, 3, 4, 5, 6].map(|number| (number, ReadingCause::Unseen)));
     let part = |page| PageRecord { key: PageKey { content: content(1), page, part: 1 }, ..read(page, PageEnd::Whole) };

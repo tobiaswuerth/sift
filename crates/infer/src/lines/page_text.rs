@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use sift_core::page::{FOOTER_BEGIN, HEADER_END};
 
+use crate::lines::described::described;
 use crate::lines::formulas::{bare, with_dollars};
 use crate::lines::reader_tables::{charted_table, marked_table};
 use crate::lines::region_texts::{PageBounds, RegionText};
@@ -173,10 +174,14 @@ fn tabled(text: &str) -> String {
 
 fn unread(region: &RegionSaid<'_>) -> bool {
     let form = manner(region.label).form;
-    form == RegionForm::Picture || (form == RegionForm::Chart && !worded(region.text))
+    let wordless = form == RegionForm::Chart && !worded(region.text);
+    (form == RegionForm::Picture && described(region.text).is_none_or(|said| said.is_empty())) || wordless
 }
 
 fn pictured(region: &RegionSaid<'_>) -> String {
+    if let Some(said) = described(region.text) {
+        return if said.is_empty() { PICTURE_PLACE.to_owned() } else { said };
+    }
     if !unread(region) {
         return tabled(region.text);
     }

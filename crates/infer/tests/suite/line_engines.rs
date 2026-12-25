@@ -32,7 +32,7 @@ fn the_engine_command_builds_a_line_model_s_two_engines_for_every_sheet_and_stri
     let rung = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join("64x8192");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", rung.display()));
     assert_eq!(std::fs::read_to_string(rung.join("engine.json"))?, LINE_RECORD);
-    for (part, [given, told]) in LINE_PARTS.into_iter().zip([["height", "dist"], ["strips", "ink"]]) {
+    for (part, [given, told]) in LINE_PARTS.into_iter().zip([["height", "dist"], ["strips", "chosen"]]) {
         let held = rung.join(part);
         assert_eq!(std::fs::read(held.join("engine.plan"))?, b"engine bytes", "{part}");
         let context = std::fs::read(held.join("context.onnx"))?;
@@ -88,7 +88,10 @@ fn a_reading_worker_on_the_engine_route_wants_the_line_model_s_engines_too() -> 
     let asked = ["--layout", beside, "--lines", letters, "--device", "tensorrt"];
     let none = run(&reader, &asked, &[hello("")])?;
     let engines = lettered.join("engines");
-    let nowhere = format!("sift-model: no engine context lies under {}\n", engines.display());
+    let nowhere = format!(
+        "sift-model: no engine lies under {}: `sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package\n",
+        engines.display()
+    );
     assert_eq!((none.code, none.errors), (Some(1), nowhere));
     rung_at(&lettered, "64x8192", LINE_RECORD, &LINE_PARTS)?;
     let refused = run(&reader, &asked, &[hello("")])?;

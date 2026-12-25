@@ -20,6 +20,17 @@ crate::arguments::SetupArguments.caution field Caution
 crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
 crate::arguments::SetupArguments.device field Option < Hardware >
+crate::engines mod
+crate::engines::EngineAsked struct < 'a >
+crate::engines::EngineAsked.builder field & 'a Path
+crate::engines::EngineAsked.package field & 'a Path
+crate::engines::EngineMaker struct < 'a >
+crate::engines::EngineMaker.build field & 'a dyn Fn (& EngineAsked < '_ >) -> Result < () , Fault >
+crate::engines::EngineMaker.builder field & 'a dyn Fn () -> Result < PathBuf , Fault >
+crate::engines::EngineMaker.look field Look < 'a >
+crate::engines::EngineMaker.probe field & 'a dyn Fn () -> Result < Gpu , Fault >
+crate::engines::found_builder fn found_builder (home : & Home , named : Option < & Path > , searched : & [PathBuf]) -> Result < PathBuf , Fault >
+crate::engines::run_builder fn run_builder (program : & Path , asked : & EngineAsked < '_ > , clock : & dyn Clock) -> Result < () , Fault >
 crate::graphics mod
 crate::graphics use sift_start :: Prober
 crate::graphics::probed fn probed (probers : & [Prober] , clock : & dyn Clock) -> Result < Gpu , Fault >
@@ -31,7 +42,7 @@ crate::models::Chosen.elsewhere field Elsewhere
 crate::models::Chosen.kind field Purpose
 crate::models::Chosen.package field Option < PathBuf >
 crate::models::choose fn choose (home : & Home , chosen : Chosen , entries : & [Provided]) -> Result < String , Fault >
-crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf > , elsewhere : Elsewhere) -> Result < String , Fault >
+crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf > , elsewhere : Elsewhere , maker : & mut EngineMaker < '_ > ,) -> Result < String , Fault >
 crate::named mod
 crate::named::Deliveries type = BTreeMap < String , Delivery >
 crate::named::Delivery struct
@@ -68,7 +79,7 @@ crate::setup use crate :: setup :: console :: Console
 crate::setup use crate :: setup :: directions :: GpuProbe
 crate::setup use crate :: setup :: dwelling :: { Dwelling , Housing }
 crate::setup use crate :: setup :: surroundings :: { Asking , Surroundings }
-crate::setup use crate :: setup :: watching :: WATCHED_EVERY
+crate::setup use crate :: watching :: WATCHED_EVERY
 crate::setup::console::Console struct < 'a >
 crate::setup::console::Console.attended field bool
 crate::setup::console::Console.input field & 'a mut dyn BufRead
@@ -95,7 +106,11 @@ crate::setup::surroundings::Surroundings.home field & 'a Home
 crate::setup::surroundings::Surroundings.housing field Housing < 'a >
 crate::setup::surroundings::Surroundings.offering field Offering < 'a >
 crate::setup::surroundings::Surroundings.probe field GpuProbe < 'a >
-crate::setup::watching::WATCHED_EVERY const Duration
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
 crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart
+crate::watching mod
+crate::watching::Look struct < 'a >
+crate::watching::Look.every field Option < Duration >
+crate::watching::Look.said field & 'a mut (dyn Write + Send)
+crate::watching::WATCHED_EVERY const Duration

@@ -4,15 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anstyle_query::windows::enable_ansi_colors;
-use anstyle_query::{no_color, term_supports_color};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_fetch::board::Board;
 use sift_fetch::https::secure;
-use sift_fetch::screen::Screen;
 use sift_model::provided::PROVIDED;
 use sift_model::supplied::LIBRARIES;
 use sift_serve::client::Caller;
@@ -28,6 +25,7 @@ use crate::settle::{DEADLINE, change, serve, settings, tokens};
 use crate::setup::{Abode, Console, Dwelling, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
 use crate::stop::stop;
+use crate::watching::screen;
 
 #[must_use]
 pub fn run(arguments: Arguments) -> bool {
@@ -62,12 +60,6 @@ fn established(given: Option<PathBuf>, flags: &SetupArguments) -> bool {
         let invoked = if let Abode::Named(folder) = &abode { invoked(folder) } else { PLAIN.to_owned() };
         finish(establish(abode, &invoked, flags), &invoked)
     })
-}
-
-fn screen(shown: &impl IsTerminal) -> Screen {
-    let drawing = term_supports_color() && enable_ansi_colors().unwrap_or(true);
-    let drawn = if no_color() { Screen::Drawn } else { Screen::Coloured };
-    if shown.is_terminal() && drawing { drawn } else { Screen::Lines }
 }
 
 fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outcome, Box<dyn Error>> {

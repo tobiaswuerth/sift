@@ -19,6 +19,7 @@ pub const TOWER_BASE: f32 = 50.0;
 pub const TOWER_MIDDLE: [f32; 3] = [0.5, 0.4, 0.3];
 pub const TOWER_SPREAD: [f32; 3] = [0.2, 0.3, 0.4];
 const DESCRIBER_SEED: u64 = 29;
+const LOUDER: f32 = 300_000.0;
 const TOWER_SIDE: &str = "model.vision_encoder";
 const DESCRIBER_SPECIALS: [&str; 7] =
     ["<unk>", "<|endoftext|>", "<|im_start|>", "<|im_end|>", "<|image_pad|>", "<|vision_pad|>", "<|vision_end|>"];
@@ -77,11 +78,28 @@ fn make_tower(maker: &mut Maker) -> Made {
     maker.matrix("model.vision_projection.linear_2.weight", READER_HIDDEN, READER_HIDDEN)
 }
 
+fn make_loud_tower(maker: &mut Maker) -> Made {
+    make_tower(maker)?;
+    let last =
+        format!("{TOWER_SIDE}.transformer.layers.{}.feed_forward.down_proj.weight", TOWER_LAYERS.saturating_sub(1));
+    let weight = maker.held.get_mut(&last).ok_or("the picture side lacks its last way down")?;
+    weight.values.iter_mut().for_each(|value| *value *= LOUDER);
+    Ok(())
+}
+
 pub fn published_describer(folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
+    publish(folder, make_tower)
+}
+
+pub fn published_loud_describer(folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
+    publish(folder, make_loud_tower)
+}
+
+fn publish(folder: &Path, seeing: fn(&mut Maker) -> Made) -> Result<TinyReader, Box<dyn Error>> {
     let texts = BTreeMap::from([
         ("tokenizer.json", describer_tokenizer()),
         ("config.json", describer_config()),
         ("processor_config.json", describer_processing()),
     ]);
-    TinyMaking { seed: DESCRIBER_SEED, manner: TinyManner::DESCRIBER, texts, seeing: make_tower }.publish(folder)
+    TinyMaking { seed: DESCRIBER_SEED, manner: TinyManner::DESCRIBER, texts, seeing }.publish(folder)
 }

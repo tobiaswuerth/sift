@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::path::{PathBuf, absolute};
+use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,11 +28,14 @@ use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
 use crate::addresses::{check_address, check_far};
-use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
+use crate::arguments::{Adding, Change, Elsewhere, TokenAdding, TokenCommand};
+use crate::engines::{EngineMaker, found_builder, run_builder};
+use crate::graphics::{probed, probers};
 use crate::home::check_unicode;
 use crate::models::{Chosen, choose, choose_reader};
 use crate::outcome::{Outcome, Telling};
 use crate::vacancy::Vacancy;
+use crate::watching::{Look, WATCHED_EVERY, screen};
 use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
@@ -45,10 +48,12 @@ const NONE_STORED: &str = "there was none: the collection was never synced here"
 const NO_TOKEN: &str = "`--token` is empty: give the token that the other sift printed when it was made";
 const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 
+fn beside(name: &str) -> std::io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+}
+
 fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
-    let exe = std::env::current_exe()?;
-    let program = exe.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    let converter = exe.with_file_name(format!("sift-convert{}", std::env::consts::EXE_SUFFIX));
+    let (program, converter) = (beside("sift-model")?, beside("sift-convert")?);
     let program = Program { searched: std::env::var_os(SEARCH_PATH), ..Program::new(program) };
     let (starter, launcher) = (threaded(), Arc::new(start_reader));
     Ok(Options { program, converter, deadline, threads: cores(), starter, launcher, calendar: machine_calendar() })
@@ -70,7 +75,9 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         Change::Ranker { folder, elsewhere, none: _ } => {
             choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
-        Change::Reader { folder, elsewhere, none: _ } => choose_reader(home, folder, elsewhere)?,
+        Change::Reader { folder, elsewhere, builder, none: _ } => {
+            set_reader(home, folder, elsewhere, builder.as_deref())?
+        }
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")
@@ -85,6 +92,24 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         }
     };
     Ok(Outcome::whole(text))
+}
+
+fn set_reader(
+    home: &Home,
+    folder: Option<PathBuf>,
+    elsewhere: Elsewhere,
+    builder: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let (program, clock, said) = (beside("sift-model")?, home.clock.as_ref(), &mut std::io::stderr());
+    let searched: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    let every = screen(said).drawn().then_some(WATCHED_EVERY);
+    let mut maker = EngineMaker {
+        probe: &|| probed(&probers(), clock),
+        builder: &|| found_builder(home, builder, &searched),
+        build: &|asked| run_builder(&program, asked, clock),
+        look: Look { said, every },
+    };
+    Ok(choose_reader(home, folder, elsewhere, &mut maker)?)
 }
 
 pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {

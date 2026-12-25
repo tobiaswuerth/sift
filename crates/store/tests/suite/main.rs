@@ -2,6 +2,7 @@ mod catalog;
 mod catalog_lookups;
 mod trials;
 mod container;
+mod footers;
 mod disk;
 mod folds;
 mod forged;
