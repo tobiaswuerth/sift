@@ -270,11 +270,6 @@ crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
 crate::reader mod
 crate::reader::FIGURE_AS_A_PAGE const & str
-crate::reader::Following enum {Fails (String), Loads}
-crate::reader::LineRecall struct
-crate::reader::LineRecall::begin fn begin (& self , why : & str)
-crate::reader::LineRecall::end fn end (& self)
-crate::reader::LineRecall::heeded fn heeded (& self) -> bool
 crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
 crate::reader::ReaderFake struct
 crate::reader::ReaderFake::asked fn asked (& self , count : usize) -> Vec < String >
@@ -287,15 +282,8 @@ crate::reader::ReaderFake::sign fn sign (& self , tokens : u32)
 crate::reader::ReaderFake::stranger fn stranger (& self , lot : PageLot)
 crate::reader::ReaderFake::with fn with (places : ReadingPlaces) -> Self
 crate::reader::ReaderFake::worker fn worker (& self , patience : & WorkerPatience) -> Result < PageWorker , Box < dyn Error > >
-crate::reader::ReaderLine struct
-crate::reader::ReaderLine::fake const fn fake (& self) -> & ReaderFake
-crate::reader::ReaderLine::leave fn leave (& self)
-crate::reader::ReaderLine::of fn of (fake : ReaderFake , patience : WorkerPatience) -> Self
-crate::reader::ReaderLine::plan fn plan (& self , from : u64 , following : Following)
-crate::reader::ReaderLine::put_off fn put_off (& self) -> u64
-crate::reader::ReaderLine::recall const fn recall (& self) -> & LineRecall
-crate::reader::ReaderLine::started fn started (& self) -> u64
 crate::reader::STRANGER const & str
+crate::reader::become_folder fn become_folder (fake : & ReaderFake , folder : & ReadingFolder)
 crate::reader::describe_figure fn describe_figure (fake : & ReaderFake , name : String , lot : PageLot)
 crate::reader::figure_name fn figure_name (file : & str , number : u32 , part : u32) -> String
 crate::reader::page_name fn page_name (file : & str , number : u32) -> String
@@ -303,8 +291,23 @@ crate::reader::pictured fn pictured (file : & str , number : u32) -> Result < Pi
 crate::reader::reading_model fn reading_model () -> ContentHash
 crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged >
 crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
+crate::reader::sign_was_heard fn sign_was_heard (fake : & ReaderFake) -> bool
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
+crate::reader_line mod
+crate::reader_line::Following enum {Fails (String), Loads}
+crate::reader_line::LineRecall struct
+crate::reader_line::LineRecall::begin fn begin (& self , why : & str)
+crate::reader_line::LineRecall::end fn end (& self)
+crate::reader_line::LineRecall::heeded fn heeded (& self) -> bool
+crate::reader_line::ReaderLine struct
+crate::reader_line::ReaderLine::fake const fn fake (& self) -> & ReaderFake
+crate::reader_line::ReaderLine::leave fn leave (& self)
+crate::reader_line::ReaderLine::of fn of (fake : ReaderFake , patience : WorkerPatience) -> Self
+crate::reader_line::ReaderLine::plan fn plan (& self , from : u64 , following : Following)
+crate::reader_line::ReaderLine::put_off fn put_off (& self) -> u64
+crate::reader_line::ReaderLine::recall const fn recall (& self) -> & LineRecall
+crate::reader_line::ReaderLine::started fn started (& self) -> u64
 crate::reading_models mod
 crate::reading_models::describer_stub fn describer_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::reading_models::describing_recipe fn describing_recipe () -> DescribingRecipe

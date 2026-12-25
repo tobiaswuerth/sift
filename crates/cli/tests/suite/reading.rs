@@ -70,7 +70,7 @@ fn a_folder_that_holds_no_whole_reading_model_is_refused_with_what_it_lacks_and_
     let cases = [
         (&blind, "lacks a layout package"),
         (&mute, "lacks a reading package"),
-        (&kit.root.join("absent"), "lacks a reading package and lacks a layout package"),
+        (&kit.root.join("absent"), "is gone or holds nothing (a drive that is not connected can leave it so)"),
         (&lone, "is one package itself"),
     ];
     for (given, what) in cases {

@@ -7,6 +7,7 @@ use std::time::Duration;
 use sift_core::held::nap;
 use sift_core::time::{Clock, Deadline};
 use sift_proto::message::{Message, Model};
+use sift_proto::reading::MOST_SILENT;
 use sift_proto::stream::send;
 use sift_sched::pool::spawned;
 use sift_tls::duplex::{Hurry, TlsLink};
@@ -32,6 +33,7 @@ const FULL: &str = "the model worker answers as many callers as it can: ask agai
 pub struct CallerPatience {
     pub greeting: Duration,
     pub idle: Duration,
+    pub silent: Duration,
     pub reply: Duration,
 }
 
@@ -43,7 +45,7 @@ impl CallerPatience {
 
 impl Default for CallerPatience {
     fn default() -> Self {
-        Self { greeting: GREETING_WAIT, idle: CALLER_IDLE, reply: REPLY_WAIT }
+        Self { greeting: GREETING_WAIT, idle: CALLER_IDLE, silent: MOST_SILENT, reply: REPLY_WAIT }
     }
 }
 

@@ -11,6 +11,7 @@ pub mod timing;
 mod turns;
 pub mod loaded;
 pub mod reading;
+pub mod hands;
 pub mod describing;
 pub mod reader_files;
 pub mod asking;

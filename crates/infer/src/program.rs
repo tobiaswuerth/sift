@@ -16,7 +16,7 @@ use sift_fetch::screen::Screen;
 use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
 use sift_infer::page_door::{ReadingService, ReadyPlaces};
-use sift_infer::pages::{IDLE_SIGN, PageServing};
+use sift_infer::pages::PageServing;
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::staffing::Staffing;
 use sift_infer::session::{Breakdown, FreeMemory, Runtime, check_provider};
@@ -28,6 +28,7 @@ use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Message, Model, ModelWork};
+use sift_proto::reading::SIGN_EVERY;
 use sift_proto::stream::send;
 use sift_sched::pool::spawned;
 use sift_store::clock::SystemClock;
@@ -318,14 +319,14 @@ fn scan_worker(
     if let Some(door) = door {
         return door.serve(|| ReadingService::load(Box::new(move || scans.ready()))).map_err(untied);
     }
-    let (clock, serving) = (Arc::clone(&scans.clock), Arc::clone(&scans.clock));
+    let clock = Arc::clone(&scans.clock);
     let cutting = CutOff { log: &mut io::stderr(), ending };
     let load = move || scans.ready();
     let served = attended(io::stdin(), &clock, cutting, load, move |held: &mut ReadyPlaces, calls| {
         let ReadyPlaces { places, described } = held;
         let decoder = places.as_mut();
-        let reading = PageServing { decoder, described, clock: &serving, journal: None, idle_sign: IDLE_SIGN };
-        reading.serve(&token, calls, &mut io::stdout().lock())
+        let reading = PageServing { decoder, described, journal: None, sign_every: SIGN_EVERY };
+        reading.serve(&token, calls, &mut io::stdout())
     })?;
     served.map_err(untied)
 }

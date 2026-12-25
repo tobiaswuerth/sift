@@ -4,11 +4,11 @@ use sift_model::package::Device;
 use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
-use sift_sched::pool::{Alongside, alongside, cores};
 
 pub use crate::asking::REFERENCE_WORDS;
 use crate::asking::{PictureSizing, SeatPrompts};
 use crate::fitting::{PixelBounds, resampled};
+use crate::hands::by_hands;
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReadingAsk, RowWritten, RowsWriting};
 use crate::reader_engines::{EnginePart, ReaderBoxes};
@@ -17,6 +17,7 @@ use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
 use crate::session::rungs::{context_of, engine_rung};
 use crate::session::seating::SeatFault;
+use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 
 const PICTURE_HANDS: &str = "sift-model-pictures";
@@ -42,13 +43,13 @@ impl ReaderBatching {
     }
 
     #[must_use]
-    pub fn on_engines(boxes: &ReaderBoxes) -> Self {
+    pub fn on_engines(boxes: &ReaderBoxes, runtime: &Runtime) -> Self {
         Self {
             rows: wide(boxes.rows),
             sight_rows: wide(boxes.pictures),
             prompt_rows: wide(boxes.prompt_rows),
             room: wide(boxes.room),
-            hands: cores(),
+            hands: threads(runtime),
         }
     }
 }
@@ -87,14 +88,6 @@ fn settings_of(package: &ReadingPackage, batching: ReaderBatching) -> ReaderSett
     }
 }
 
-#[must_use]
-pub fn work_groups(count: usize, hands: usize) -> Vec<usize> {
-    let groups = hands.clamp(1, count.max(1));
-    let (each, over) = (count.div_euclid(groups), count.rem_euclid(groups));
-    let sizes = (0..groups).map(|group| each.saturating_add(usize::from(group < over)));
-    sizes.filter(|size| *size > 0).collect()
-}
-
 fn cut(raster: &Raster<'_>, grid: PatchGrid, sizing: PictureSizing) -> Result<Patched, Breakdown> {
     let unfit = || Breakdown::Picture { width: raster.width, height: raster.height };
     let block = grid.patch.saturating_mul(grid.merge);
@@ -105,22 +98,10 @@ fn cut(raster: &Raster<'_>, grid: PatchGrid, sizing: PictureSizing) -> Result<Pa
 
 fn prepared(regions: &[RegionAsked<'_>], settings: &ReaderSettings) -> Result<Vec<Patched>, Breakdown> {
     let (grid, sizing) = (settings.grid, settings.sizing);
-    let all = |group: &[RegionAsked<'_>]| -> Result<Vec<Patched>, Breakdown> {
+    let all = |_: usize, group: &[RegionAsked<'_>]| -> Vec<Result<Patched, Breakdown>> {
         group.iter().map(|region| cut(&region.raster, grid, sizing)).collect()
     };
-    let mut sizes = work_groups(regions.len(), settings.batching.hands).into_iter();
-    let (own, mut left) = regions.split_at(sizes.next().unwrap_or(0).min(regions.len()));
-    let shared = sizes.map(|size| {
-        let (group, rest) = left.split_at(size.min(left.len()));
-        left = rest;
-        move || all(group)
-    });
-    let Alongside { jobs, main } = alongside(PICTURE_HANDS, shared.collect(), |_refused| all(own));
-    let mut cut = main?;
-    for group in jobs {
-        cut.extend(group.map_err(Breakdown::Unprepared)??);
-    }
-    Ok(cut)
+    by_hands(PICTURE_HANDS, regions, settings.batching.hands, all)?.into_iter().collect()
 }
 
 pub struct SeatedParts {
@@ -199,7 +180,7 @@ impl RegionReader {
         let opening = RungOpening { runtime, rung, blank: &blank };
         let boxes = opening.boxes(|rows| ReaderBoxes::of(package.recipe(), rows))?;
         let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
-        let settings = settings_of(package, ReaderBatching::on_engines(&boxes));
+        let settings = settings_of(package, ReaderBatching::on_engines(&boxes, runtime));
         opening.opened(SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
     }
 

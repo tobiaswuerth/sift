@@ -456,9 +456,11 @@ crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
 crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_folder::ReadingFolder::parts fn parts (& self) -> Vec < ReadingPart < '_ > >
 crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path
+crate::reading_folder::ReadingFolder::weights const fn weights (& self) -> ContentHash
 crate::reading_folder::ReadingPart struct < 'a >
 crate::reading_folder::ReadingPart.folder field & 'a Path
 crate::reading_folder::ReadingPart.kind field & 'static str
+crate::reading_folder::joined_names fn joined_names (names : & [ContentHash]) -> ContentHash
 crate::reading_package mod
 crate::reading_package::ReaderPieces struct
 crate::reading_package::ReaderPieces.blank field PathBuf

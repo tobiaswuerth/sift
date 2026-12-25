@@ -1,4 +1,4 @@
-ae3d953ed97b8c51b828119bd016d96b golden/frames.txt
+a51d228784b2da64bef8f1400dc06b59 golden/frames.txt
 0485558f56892bf6ce1f995f50304fc4 tests/suite/blocks.rs::a_block_count_beyond_the_bound_is_refused
 98b538e52f27cab4afb83260549e9d2c tests/suite/blocks.rs::a_block_length_beyond_the_bound_is_refused
 4b0ceafd5689d3f5f8645db67dba5d88 tests/suite/blocks.rs::a_framed_readout_without_blocks_is_read
@@ -19,7 +19,7 @@ afeda41216b70fd1f67554fe24bf48e1 tests/suite/frames.rs::called
 81f98f5f3f63033cc2e81959c7e01905 tests/suite/frames.rs::each_message_keeps_its_bytes_and_is_read_from_them
 027939c458c9f23accc6019d7c3b8438 tests/suite/frames.rs::every
 825a4e8677c04cfcf4dfb5e62809e4ac tests/suite/frames.rs::every_kind
-8143ab6562249e1096024450585bd140 tests/suite/frames.rs::paged
+079eb5557ee9c8ab3a4444d46c47c1d4 tests/suite/frames.rs::paged
 bc29fcf83e46e5ddbbf2b182ac944bcf tests/suite/frames.rs::ready
 78d5f1b7517af2ee1dd04cc066e46c56 tests/suite/frames.rs::the_bounds_and_the_ends_that_two_programs_share_keep_their_values
 e2750c5a64a0ee35b08a56ee8de68bce tests/suite/hostile.rs::a_frame_announcing_exactly_the_limit_is_read_for_its_body_not_refused_for_size
@@ -104,13 +104,13 @@ dba5df0a59ed4b96e9fd005b07f618a3 tests/suite/reading.rs::a_picture_holds_three_b
 5495c8c29610c637fab936e0b65f2a7e tests/suite/reading.rs::an_unknown_kind_task_or_end_is_refused
 b4bf169b9417d0f575b4a583605a8116 tests/suite/reading.rs::decoded
 2db91858679f24e2ead0ab49d35b4722 tests/suite/reading.rs::every_message_about_a_page_survives_the_wire
-db08206c6ce7dd47f656273629ca872a tests/suite/reading.rs::hostile
+8fb600c799f83c5fc6678b7d6df3f01a tests/suite/reading.rs::hostile
 845bc8cb8110636c1560ef272dfac20d tests/suite/reading.rs::hostile_messages_about_pages_are_read_or_refused
 e283b9c9febd30650f8c6861973ceca7 tests/suite/reading.rs::looked
 ef84a077e4d20aeecc75c47904a4c8fc tests/suite/reading.rs::reader
 be7b9982c1e885ca38fa64f0e7104ff5 tests/suite/reading.rs::seen
-3da341c50179bb7fefb70788c68196a2 tests/suite/reading.rs::valid
-d51cf79c0f75a42387e8f28cea81aeb1 tests/suite/reading.rs::within_bounds
+822915fe694d4d5a7c971bfa116d0fa3 tests/suite/reading.rs::valid
+e4734b188dfff274c8b8af3514059518 tests/suite/reading.rs::within_bounds
 31bf6dbb7be21714bc4a79957b8d320b tests/suite/readout.rs::a_field_count_beyond_the_bound_is_refused_and_one_of_the_bound_is_read
 066e497d53167cc470288489c73dda2c tests/suite/readout.rs::a_name_beyond_the_bound_is_refused_and_one_of_the_bound_is_read
 51614b4a3e6d87e1cf9606978f150dbf tests/suite/readout.rs::a_reader_refuses_more_pieces_or_pages_in_one_message_than_sound_allows

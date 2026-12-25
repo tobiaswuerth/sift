@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::hash::{ContentHash, Hashing};
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::describer::{describing_on_engines, describing_reader};
 use sift_infer::line_reader::LinesReader;
@@ -20,6 +20,7 @@ use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
 use sift_model::package::{Device, Trust};
+use sift_model::reading_folder::joined_names;
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Model, ModelWork, Timing};
 use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
@@ -64,14 +65,6 @@ struct DescriberReady {
     reader: RegionReader,
     name: ContentHash,
     rows: u32,
-}
-
-fn joined(parts: &[ContentHash]) -> ContentHash {
-    let mut hashing = Hashing::default();
-    for part in parts {
-        hashing.add(part.bytes());
-    }
-    hashing.done()
 }
 
 fn odd(what: &str) -> io::Error {
@@ -179,7 +172,7 @@ impl ScanPreparing {
         }
         let described = Model {
             front: reading.name(),
-            weights: joined(&parts),
+            weights: joined_names(&parts),
             width: 0,
             most_tokens: recipe.most_words,
             most_rows: rows,

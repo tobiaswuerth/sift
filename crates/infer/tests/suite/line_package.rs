@@ -206,6 +206,8 @@ fn a_page_with_more_lines_than_one_batch_takes_keeps_every_line_at_its_place() -
     let page = Raster { height: TALL, width: WIDE, pixels: &pixels };
     let halves = [region([0.0, 0.0, 380.0, 1024.0], 0), region([380.0, 0.0, 768.0, 1024.0], 1)];
     let read = bench.reader()?.texts(&page, &halves)?;
+    let staffed = sift_testkit::runtime::shared()?.staffed(5);
+    assert_eq!(LinesReader::of(&staffed, &bench.package)?.texts(&page, &halves)?, read);
     let column = |from: usize| (from..from + 38).map(numbered).collect::<Vec<&str>>().join("\n");
     let said: Vec<&str> = read.iter().map(|region| region.text.as_str()).collect();
     assert_eq!(said, [column(0), column(38)]);

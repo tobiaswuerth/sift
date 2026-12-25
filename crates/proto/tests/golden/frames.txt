@@ -1,5 +1,5 @@
-hello: 01 0a 03 6b 65 79 01 07
-hello of a remote engine: 01 0a 00 00
+hello: 01 0b 03 6b 65 79 01 07
+hello of a remote engine: 01 0b 00 00
 ready to embed: 02 7b 08 ac 1c b9 99 a8 95 f2 ef 69 c6 ba 74 64 d8 b2 9e 29 54 c3 9a 27 db 52 29 67 d7 6a b2 a7 a3 3e dc 5c 4a 5d f8 c7 9e f4 f8 db dc 37 3c d2 1c a0 41 cc f3 9f e5 69 32 50 d0 04 09 20 94 dc 4a 80 03 80 04 40 00 03 63 70 75 01 01 04 e8 07
 ready to rank: 02 7b 08 ac 1c b9 99 a8 95 f2 ef 69 c6 ba 74 64 d8 b2 9e 29 54 c3 9a 27 db 52 29 67 d7 6a b2 a7 a3 3e dc 5c 4a 5d f8 c7 9e f4 f8 db dc 37 3c d2 1c a0 41 cc f3 9f e5 69 32 50 d0 04 09 20 94 dc 4a 80 03 80 04 40 01 03 63 70 75 01 01 04 e8 07
 ready to read: 02 7b 08 ac 1c b9 99 a8 95 f2 ef 69 c6 ba 74 64 d8 b2 9e 29 54 c3 9a 27 db 52 29 67 d7 6a b2 a7 a3 3e dc 5c 4a 5d f8 c7 9e f4 f8 db dc 37 3c d2 1c a0 41 cc f3 9f e5 69 32 50 d0 04 09 20 94 dc 4a 80 03 80 04 40 02 03 84 0c 03 63 70 75 01 01 04 e8 07
@@ -26,3 +26,4 @@ seen to a bound: 11 01 0f 01 04 71 75 61 79
 seen in a loop: 11 01 0f 02 04 71 75 61 79
 alive: 11 02 01 0e ac 02
 take back: 11 03 0e
+heard: 11 04

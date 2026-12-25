@@ -10,7 +10,8 @@ use sift_sync::PagesReport;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::drawer::{DrawLot, late};
 use sift_testkit::pages::{PageRows, page_read};
-use sift_testkit::reader::{Following, PageLot, whole};
+use sift_testkit::reader::{PageLot, whole};
+use sift_testkit::reader_line::Following;
 
 use crate::nested::Tested;
 use crate::paged::{add_layer, row};

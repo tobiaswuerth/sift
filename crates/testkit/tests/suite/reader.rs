@@ -7,9 +7,9 @@ use sift_proto::reading::ReadingPlaces;
 use sift_sync::promise::{Lent, Promised};
 use sift_testkit::clock::Still;
 use sift_testkit::reader::{
-    FIGURE_AS_A_PAGE, PageLot, ReaderFake, ReaderLine, describe_figure, figure_name, page_name, pictured, shown_as,
-    whole,
+    FIGURE_AS_A_PAGE, PageLot, ReaderFake, describe_figure, figure_name, page_name, pictured, shown_as, whole,
 };
+use sift_testkit::reader_line::ReaderLine;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 

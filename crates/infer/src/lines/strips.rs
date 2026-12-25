@@ -111,9 +111,12 @@ const fn share(place: i64) -> i64 {
 
 fn mixed(line: &[u8], along: i64) -> i64 {
     let (column, right) = (usize::try_from(along >> PLACE_BITS).unwrap_or(0), share(along));
-    let last = line.last().copied().unwrap_or(0);
-    let [first, next] = [column, column.saturating_add(1)].map(|at| i64::from(line.get(at).copied().unwrap_or(last)));
-    first.saturating_mul(WHOLE_SHARE.saturating_sub(right)).saturating_add(next.saturating_mul(right))
+    let [first, next] = match line.get(column..column.saturating_add(2)) {
+        Some([first, next]) => [*first, *next],
+        _ => [line.last().copied().unwrap_or(0); 2],
+    };
+    let left = i64::from(first).saturating_mul(WHOLE_SHARE.saturating_sub(right));
+    left.saturating_add(i64::from(next).saturating_mul(right))
 }
 
 impl<'a> RowPair<'a> {

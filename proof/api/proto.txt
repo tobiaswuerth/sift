@@ -77,10 +77,11 @@ crate::page::write_to_read fn write_to_read (writer : & mut Writer , pages : & [
 crate::reading mod
 crate::reading::MOST_PAGE_TEXT const u64
 crate::reading::MOST_PLACES const u32
+crate::reading::MOST_SILENT const Duration
 crate::reading::PageAtWork struct
 crate::reading::PageAtWork.id field u64
 crate::reading::PageAtWork.tokens field u32
-crate::reading::PageMessage enum {Look { id : u64 , task : PageTask , picture : Picture }, Seen { id : u64 , seen : PageText }, Alive { pages : Vec < PageAtWork > }, TakeBack { id : u64 }}
+crate::reading::PageMessage enum {Look { id : u64 , task : PageTask , picture : Picture }, Seen { id : u64 , seen : PageText }, Alive { pages : Vec < PageAtWork > }, TakeBack { id : u64 }, Heard}
 crate::reading::PageText struct
 crate::reading::PageText.end field PageEnd
 crate::reading::PageText.text field String
@@ -89,6 +90,7 @@ crate::reading::ReadingPlaces struct
 crate::reading::ReadingPlaces.count field u32
 crate::reading::ReadingPlaces.longest field u16
 crate::reading::SCAN_LONGEST const u16
+crate::reading::SIGN_EVERY const Duration
 crate::readout mod
 crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String), Unread (String)}
 crate::readout::MOST_RAW const u64

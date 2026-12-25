@@ -1,9 +1,9 @@
 use std::io::{self, BufWriter, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{awaited, locked};
 use sift_core::time::Clock;
 use sift_infer::journal::Journal;
 use sift_infer::listening::{CallerPatience, CallerService, ModelDoor, ModelReception, Runnable, WorkerLog};
@@ -25,11 +25,21 @@ const BRIEF: Duration = Duration::from_millis(50);
 const ALERT: [u8; 7] = [21, 3, 3, 0, 2, 2, 50];
 
 #[derive(Clone, Default)]
-pub(crate) struct Told(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Told {
+    said: Arc<Mutex<Vec<u8>>>,
+    grown: Arc<Condvar>,
+}
+
+const DROPPED: &str = "sift-model: a caller was dropped: ";
+
+fn drops(said: &[u8]) -> usize {
+    String::from_utf8_lossy(said).matches(DROPPED).count()
+}
 
 impl Write for Told {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        locked(&self.0).extend_from_slice(buf);
+        locked(&self.said).extend_from_slice(buf);
+        self.grown.notify_all();
         Ok(buf.len())
     }
 
@@ -44,11 +54,19 @@ impl Told {
     }
 
     pub(crate) fn text(&self) -> String {
-        String::from_utf8_lossy(&locked(&self.0)).into_owned()
+        String::from_utf8_lossy(&locked(&self.said)).into_owned()
     }
 
     pub(crate) fn dropped(&self) -> usize {
-        self.text().matches("sift-model: a caller was dropped: ").count()
+        drops(&locked(&self.said))
+    }
+
+    pub(crate) fn await_dropped(&self, wanted: usize, most: Duration) -> Result<(), String> {
+        let dropped = drops(&awaited(&self.grown, locked(&self.said), most, |said| drops(said) < wanted));
+        if dropped < wanted {
+            return Err(format!("{dropped} callers were dropped after {most:?}, not {wanted}: {}", self.text()));
+        }
+        Ok(())
     }
 }
 
@@ -238,7 +256,7 @@ fn calls_queued_before_the_goodbye_are_all_answered() -> Tested {
 
 #[test]
 fn a_caller_has_five_seconds_to_greet_a_quarter_of_an_hour_to_ask_and_thirty_seconds_to_take_an_answer() {
-    let CallerPatience { greeting, idle, reply } = CallerPatience::default();
+    let CallerPatience { greeting, idle, reply, .. } = CallerPatience::default();
     let times = [Duration::from_secs(5), Duration::from_mins(15), Duration::from_secs(30)];
     assert_eq!([greeting, idle, reply], times);
 }

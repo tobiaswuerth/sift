@@ -218,7 +218,7 @@ pub const TUNABLES: &[Tunable] = &[
     Tunable {
         table: "runtime",
         key: "threads",
-        about: "The most threads each model takes on the processor; none gives it one for each core",
+        about: "The most threads each model takes on the processor, also for the pictures it prepares there for a GPU; none gives it one for each core",
         stated: |config| config.threads.map(|threads| Stated::Number(u64::from(threads.get()))),
         put: Put::Number(NumberSlot::Threads(|config| &mut config.threads)),
     },

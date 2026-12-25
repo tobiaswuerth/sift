@@ -11,6 +11,7 @@ use sift_infer::reading::PageLoop;
 use sift_infer::regions::{ReaderBatching, RegionAsked, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_model::package::Device;
+use sift_model::reading_folder::joined_names;
 use sift_proto::message::{Message, ModelWork};
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageMessage, ReadingPlaces, SCAN_LONGEST};
@@ -183,12 +184,9 @@ pub(crate) struct PageBack {
 }
 
 pub(crate) fn text_of(answers: &[PageMessage], wanted: u64) -> Option<PageBack> {
-    answers.iter().find_map(|message| match message {
-        PageMessage::Seen { id, seen } if *id == wanted => Some(PageBack { text: seen.text.clone(), end: seen.end }),
-        PageMessage::Seen { .. }
-        | PageMessage::Look { .. }
-        | PageMessage::TakeBack { .. }
-        | PageMessage::Alive { .. } => None,
+    answers.iter().find_map(|message| {
+        let PageMessage::Seen { id, seen } = message else { return None };
+        (*id == wanted).then(|| PageBack { text: seen.text.clone(), end: seen.end })
     })
 }
 
@@ -335,7 +333,8 @@ fn assert_reads(
     send(to, &hello(token))?;
     let Some(Message::Ready(described)) = receive(&mut from)? else { return Err("the worker was not ready".into()) };
     assert_eq!(described.work, ModelWork::Reads(ReadingPlaces { count: 8, longest: SCAN_LONGEST }));
-    assert_eq!(described.front, models.reading.package.name());
+    let names = [models.reading.package.name(), models.layout.package.name()];
+    assert_eq!((described.front, described.weights), (names[0], joined_names(&names)));
     let picture = Picture::new(3, 3, vec![200; 27])?;
     send(to, &Message::Page(PageMessage::Look { id: 7, task: PageTask::Page, picture }))?;
     let mut answered = Vec::new();

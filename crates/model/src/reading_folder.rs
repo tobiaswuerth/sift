@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, Hashing};
 use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -19,14 +19,25 @@ use crate::reading_recipe::READING_KIND;
 use crate::unfit::Unfit;
 
 const ONE_ITSELF: &str = "is one package itself";
+const GONE_OR_BARE: &str = "is gone or holds nothing (a drive that is not connected can leave it so)";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingFolder {
     name: ContentHash,
+    weights: ContentHash,
     reader: PathBuf,
     layout: PathBuf,
     lines: Option<PathBuf>,
     describer: Option<PathBuf>,
+}
+
+#[must_use]
+pub fn joined_names(names: &[ContentHash]) -> ContentHash {
+    let mut hashing = Hashing::default();
+    for name in names {
+        hashing.add(name.bytes());
+    }
+    hashing.done()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +111,9 @@ impl ReadingFolder {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
         let unwhole = |what: String| Unfit::Unwhole { folder: folder.to_owned(), what };
         let lying = lying(files, folder, deadline)?;
+        if files.list(folder)?.is_empty() {
+            return Err(unwhole(GONE_OR_BARE.to_owned()));
+        }
         let (reader, layout) = match (sole(&lying, READING_KIND), sole(&lying, LAYOUT_KIND)) {
             (Ok(reader), Ok(layout)) => (reader, layout),
             _ if files.length(&folder.join(RECIPE_FILE)).is_ok() => return Err(unwhole(ONE_ITSELF.to_owned())),
@@ -108,22 +122,27 @@ impl ReadingFolder {
         };
         let [reads, lays] = [reader, layout].map(|name| folder.join(name));
         let name = placed(reader, ReadingPackage::open(files, &reads, trust, deadline))?.name();
-        placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?;
+        let mut names = vec![name, placed(layout, LayoutPackage::open(files, &lays, trust, deadline))?.name()];
         let beside = |kind| sole_if_any(&lying, kind).map_err(|amiss| unwhole(amiss.to_string()));
         let (lines, describer) = (beside(LINES_KIND)?, beside(DESCRIBING_KIND)?);
         if let Some(found) = lines {
-            placed(found, LinesPackage::open(files, &folder.join(found), trust, deadline))?;
+            names.push(placed(found, LinesPackage::open(files, &folder.join(found), trust, deadline))?.name());
         }
         if let Some(found) = describer {
-            placed(found, DescribingPackage::open(files, &folder.join(found), trust, deadline))?;
+            names.push(placed(found, DescribingPackage::open(files, &folder.join(found), trust, deadline))?.name());
         }
         let [lines, describer] = [lines, describer].map(|found| found.map(|part| folder.join(part)));
-        Ok(Self { name, reader: reads, layout: lays, lines, describer })
+        Ok(Self { name, weights: joined_names(&names), reader: reads, layout: lays, lines, describer })
     }
 
     #[must_use]
     pub const fn name(&self) -> ContentHash {
         self.name
+    }
+
+    #[must_use]
+    pub const fn weights(&self) -> ContentHash {
+        self.weights
     }
 
     #[must_use]

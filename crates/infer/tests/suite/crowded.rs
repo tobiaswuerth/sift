@@ -26,7 +26,7 @@ use crate::serve::{described, failure, hello};
 use crate::session::{embedding_reference, placed, recipe, runtime};
 use crate::tether::{A_NIGHT, Watched};
 
-const PATIENT: Duration = Duration::from_secs(20);
+const PATIENT: Duration = Duration::from_secs(5);
 
 #[test]
 fn as_many_callers_are_answered_as_may_wait_to_greet() {
@@ -67,9 +67,12 @@ fn callers_that_were_hung_up_on_and_have_left_keep_no_new_one_out() -> Tested {
     for _ in 0..MOST_ARRIVALS {
         waiting.push_back(TcpStream::connect(address)?);
     }
-    for _ in 0..MOST_UNGREETED {
+    for left in 1..=MOST_UNGREETED {
+        listening.clock.advance(LINE_SPAN);
         waiting.push_back(TcpStream::connect(address)?);
-        assert!(gone_at_once(&waiting.pop_front().ok_or("the oldest")?)?);
+        let hung_up = gone_at_once(&waiting.pop_front().ok_or("the oldest")?)?;
+        assert!(hung_up, "caller {left} waited {PATIENT:?} to be hung up on: {}", listening.told.text());
+        listening.told.await_dropped(left, PATIENT)?;
     }
     let answers = converse(address, &[hello(), Message::Bye])?;
     assert!(matches!(answers.as_slice(), [Message::Ready(_)]), "{answers:?}");

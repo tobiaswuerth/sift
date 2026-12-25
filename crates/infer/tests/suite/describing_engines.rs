@@ -76,9 +76,9 @@ fn the_boxes_of_a_describer_s_engines_follow_from_its_recipe() -> Tested {
     assert_eq!(ReaderBoxes::describing(&short, 1).held, 3244);
     let odd = DescribingRecipe { longest: 1550, ..published };
     assert_eq!(ReaderBoxes::describing(&odd, 1).patches, 56 * 56 * 4);
-    let seated = ReaderBatching::on_engines(&large);
+    let seated = ReaderBatching::on_engines(&large, &sift_testkit::runtime::shared()?.staffed(3));
     assert_eq!([seated.rows, seated.sight_rows, seated.prompt_rows, seated.room], [4, 1, 2, 16]);
-    assert!(seated.hands >= 1);
+    assert_eq!(seated.hands, 3);
     let asked = [None, Some(1), Some(2), Some(3)].map(|rows| rows_among(&DESCRIBING_RUNGS, rows));
     assert_eq!(asked, [Some(2), Some(1), Some(2), None]);
     Ok(())
