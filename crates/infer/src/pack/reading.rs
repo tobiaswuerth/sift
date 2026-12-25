@@ -27,6 +27,7 @@ use seen::{CacheNames, reader_lengths, reader_seen};
 use turns::reader_turns;
 
 const HEAD_WEIGHT: &str = "lm_head.weight";
+const ROWS_SIDE: &str = "rows";
 
 fn named(name: &str) -> Dimension {
     Dimension::Named(name.to_owned())
@@ -36,20 +37,40 @@ fn fixed(size: usize) -> Dimension {
     Dimension::Fixed(u64::try_from(size).unwrap_or(u64::MAX))
 }
 
-struct CacheShapes<'a> {
-    shape: &'a ReaderShape,
-    element: Element,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReaderDims {
+    pub(crate) layers: usize,
+    pub(crate) hidden: usize,
+    pub(crate) kv_heads: usize,
+    pub(crate) head_dim: usize,
 }
 
-impl CacheShapes<'_> {
+impl ReaderDims {
+    pub(crate) const fn of(shape: &ReaderShape) -> Self {
+        Self { layers: shape.layers, hidden: shape.hidden, kv_heads: shape.kv_heads, head_dim: shape.head_dim }
+    }
+}
+
+pub(crate) struct GraphSignals {
+    pub(crate) inputs: Vec<ValueInfo>,
+    pub(crate) outputs: Vec<ValueInfo>,
+}
+
+struct CacheShapes {
+    shape: ReaderDims,
+    element: Element,
+    rows: &'static str,
+}
+
+impl CacheShapes {
     fn keys(&self, name: String, length: &str) -> ValueInfo {
         let (shared, dim) = (fixed(self.shape.kv_heads), fixed(self.shape.head_dim));
-        ValueInfo { name, element: self.element, shape: vec![named("rows"), shared, dim, named(length)] }
+        ValueInfo { name, element: self.element, shape: vec![named(self.rows), shared, dim, named(length)] }
     }
 
     fn values(&self, name: String, length: &str) -> ValueInfo {
         let (shared, dim) = (fixed(self.shape.kv_heads), fixed(self.shape.head_dim));
-        ValueInfo { name, element: self.element, shape: vec![named("rows"), shared, named(length), dim] }
+        ValueInfo { name, element: self.element, shape: vec![named(self.rows), shared, named(length), dim] }
     }
 
     fn block(&self, block: &str, ending: &str, length: &str) -> Vec<ValueInfo> {
@@ -61,8 +82,8 @@ impl CacheShapes<'_> {
     }
 }
 
-fn inputs(shape: &ReaderShape, element: Element) -> Vec<ValueInfo> {
-    let caches = CacheShapes { shape, element };
+fn inputs(shape: ReaderDims, element: Element) -> Vec<ValueInfo> {
+    let caches = CacheShapes { shape, element, rows: ROWS_SIDE };
     let int =
         |name: &str, sides: Vec<Dimension>| ValueInfo { name: name.to_owned(), element: Element::Int64, shape: sides };
     let features = vec![named("rows"), named("tokens"), fixed(shape.hidden)];
@@ -79,8 +100,8 @@ fn inputs(shape: &ReaderShape, element: Element) -> Vec<ValueInfo> {
     all
 }
 
-fn outputs(shape: &ReaderShape, element: Element) -> Vec<ValueInfo> {
-    let caches = CacheShapes { shape, element };
+fn outputs(shape: ReaderDims, element: Element) -> Vec<ValueInfo> {
+    let caches = CacheShapes { shape, element, rows: ROWS_SIDE };
     let one = |name: &str, kind: Element| ValueInfo {
         name: name.to_owned(),
         element: kind,
@@ -90,6 +111,24 @@ fn outputs(shape: &ReaderShape, element: Element) -> Vec<ValueInfo> {
     all.extend(caches.block("f", "", "tokens"));
     all.extend(caches.block("r", "_out", "recent"));
     all
+}
+
+pub(crate) fn decoder_signals(dims: ReaderDims, element: Element) -> GraphSignals {
+    GraphSignals { inputs: inputs(dims, element), outputs: outputs(dims, element) }
+}
+
+pub(crate) fn join_signals(dims: ReaderDims, element: Element) -> GraphSignals {
+    let caches = CacheShapes { shape: dims, element, rows: ROWS_SIDE };
+    let mut given = caches.block("o", "", "old");
+    given.extend(caches.block("r", "", "recent"));
+    GraphSignals { inputs: given, outputs: caches.block("o", "_out", "joined") }
+}
+
+pub(crate) fn stack_signals(dims: ReaderDims, element: Element) -> GraphSignals {
+    let sized = |rows: &'static str| CacheShapes { shape: dims, element, rows };
+    let mut given = sized("gathered").block("o", "", "tokens");
+    given.extend(sized(ROWS_SIDE).block("f", "", "tokens"));
+    GraphSignals { inputs: given, outputs: sized("stacked").block("o", "_out", "tokens") }
 }
 
 fn worded(builder: &mut Builder) -> Result<String, PackFault> {
@@ -139,22 +178,39 @@ pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision
         states = layer.written(&mut builder, &states, number)?;
     }
     write_head(&mut builder, &states, eps)?;
-    let element = precision.element();
-    builder.finish(inputs(shape, element), outputs(shape, element))
+    let signals = decoder_signals(ReaderDims::of(shape), precision.element());
+    builder.finish(signals.inputs, signals.outputs)
 }
 
-pub(crate) fn joined(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
+struct Joining {
+    other: &'static str,
+    key_axis: i64,
+    value_axis: i64,
+}
+
+const ALONG_LENGTH: Joining = Joining { other: "r", key_axis: 3, value_axis: 2 };
+const ALONG_ROWS: Joining = Joining { other: "f", key_axis: 0, value_axis: 0 };
+
+fn concatenated(layers: usize, layout: &Layout, precision: Precision, joining: &Joining) -> Builder {
     let mut builder = Builder::new(layout.narrowed(|_| false), precision);
-    for number in 0..shape.layers {
-        let keys = concat_values(&mut builder, &[cache_name("o", "k", number), cache_name("r", "k", number)], 3);
-        let values = concat_values(&mut builder, &[cache_name("o", "v", number), cache_name("r", "v", number)], 2);
+    for number in 0..layers {
+        let both = |part: &str| [cache_name("o", part, number), cache_name(joining.other, part, number)];
+        let keys = concat_values(&mut builder, &both("k"), joining.key_axis);
+        let values = concat_values(&mut builder, &both("v"), joining.value_axis);
         output_at(&mut builder, &keys, &format!("{}_out", cache_name("o", "k", number)));
         output_at(&mut builder, &values, &format!("{}_out", cache_name("o", "v", number)));
     }
-    let caches = CacheShapes { shape, element: precision.element() };
-    let mut given = caches.block("o", "", "old");
-    given.extend(caches.block("r", "", "recent"));
-    builder.finish(given, caches.block("o", "_out", "joined"))
+    builder
+}
+
+pub(crate) fn joined(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
+    let signals = join_signals(ReaderDims::of(shape), precision.element());
+    concatenated(shape.layers, layout, precision, &ALONG_LENGTH).finish(signals.inputs, signals.outputs)
+}
+
+pub(crate) fn stacked(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
+    let signals = stack_signals(ReaderDims::of(shape), precision.element());
+    concatenated(shape.layers, layout, precision, &ALONG_ROWS).finish(signals.inputs, signals.outputs)
 }
 
 pub(crate) fn blanked(shape: &ReaderShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
@@ -174,7 +230,7 @@ pub(crate) fn blanked(shape: &ReaderShape, layout: &Layout, precision: Precision
             output_at(&mut builder, &values, &cache_name(block, "v", number));
         }
     }
-    let caches = CacheShapes { shape, element: precision.element() };
+    let caches = CacheShapes { shape: ReaderDims::of(shape), element: precision.element(), rows: ROWS_SIDE };
     let count =
         |name: &str| ValueInfo { name: name.to_owned(), element: Element::Int64, shape: vec![Dimension::Fixed(1)] };
     let mut made = caches.block("o", "", "old");

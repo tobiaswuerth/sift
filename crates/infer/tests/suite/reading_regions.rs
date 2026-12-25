@@ -3,15 +3,14 @@ use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowsWriting, end_token,
 };
-use sift_infer::regions::{ReaderSettings, RegionAsked, RegionReader};
-use sift_infer::session::decoding::{ReaderFiles, ReaderRoute};
+use sift_infer::regions::{ReaderBatching, ReaderSettings, RegionAsked, RegionReader};
 use sift_model::tokens::Tokens;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::sighted::{PictureGiven, sighted};
 use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, SIGHT_MERGE, SIGHT_PATCH, SIGHT_SIDE, reader_tokenizer};
 
 use crate::Tested;
-use crate::reading_decoder::{Bench, bench};
+use crate::reading_decoder::{Bench, bench, processor_files};
 
 const PUBLISHED: PixelBounds = PixelBounds { least: 112_896, most: 1_003_520 };
 const TINY: PixelBounds = PixelBounds { least: 16, most: 4096 };
@@ -217,23 +216,19 @@ fn reference(bench: &Bench, tokens: &Tokens, region: &Region) -> Result<String, 
 #[test]
 fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() -> Tested {
     let bench = bench()?;
-    let graphs = &bench.single;
-    let files = ReaderFiles {
-        decoder: &graphs.decoder,
-        join: &graphs.join,
-        blank: &graphs.blank,
-        sight: &graphs.sight,
-        route: ReaderRoute::Processor,
-    };
-    let settings = ReaderSettings {
+    let files = processor_files(&bench.single);
+    let settings = |batching: ReaderBatching| ReaderSettings {
         grid: GRID,
         bounds: TINY,
         hidden: READER_HIDDEN,
         layers: READER_LAYERS,
-        room: 3,
         most_tokens: MOST_WORDS,
+        batching,
     };
-    let mut reader = RegionReader::open(sift_testkit::runtime::shared()?, &files, tokens()?, settings)?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let mut reader = RegionReader::open(runtime, &files, tokens()?, settings(ReaderBatching::whole(3)))?;
+    let parts = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 1, room: 3 };
+    let mut by_parts = RegionReader::open(runtime, &files, tokens()?, settings(parts))?;
     let regions = [
         Region { height: 8, width: 12, ask: ReadingAsk::Text },
         Region { height: 5, width: 7, ask: ReadingAsk::Table },
@@ -252,6 +247,7 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
     let wanted: Vec<String> =
         regions.iter().map(|region| reference(&bench, &tokens, region)).collect::<Result<_, _>>()?;
     assert_eq!(reader.read(&asked)?, wanted);
+    assert_eq!(by_parts.read(&asked)?, wanted);
     assert_eq!(reader.read(&[])?, Vec::<String>::new());
     let crowd = MOST_ROWS_WRITING.saturating_add(3);
     let many: Vec<RegionAsked<'_>> =

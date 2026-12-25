@@ -23,6 +23,7 @@ const ENGINE_FILE: &str = "engine.plan";
 const CONTEXT_FILE: &str = "context.onnx";
 const FAKE: &str = r#"
 use std::fs;
+use std::io::Write;
 use std::thread;
 use std::time::Duration;
 fn main() {
@@ -31,6 +32,8 @@ fn main() {
     let folder = exe.parent().expect("a folder");
     let mode = fs::read_to_string(folder.join("mode.txt")).unwrap_or_default();
     fs::write(folder.join("args.txt"), args.join("\n")).expect("args");
+    let mut calls = fs::OpenOptions::new().create(true).append(true).open(folder.join("calls.txt")).expect("calls");
+    writeln!(calls, "{}\n", args.join("\n")).expect("a call");
     match mode.trim() {
         "slow" => loop { thread::sleep(Duration::from_millis(50)); },
         "fail" => std::process::exit(7),

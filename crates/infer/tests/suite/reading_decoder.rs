@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::session::decoding::{Decoding, ReaderFiles, ReaderRoute, TokensFed};
+use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed};
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_store::disk::Disk;
@@ -88,20 +88,33 @@ impl Batch {
     }
 }
 
+pub(crate) fn processor_files(graphs: &ReaderPieces) -> ReaderFiles<'_> {
+    ReaderFiles {
+        decoder: &graphs.decoder,
+        prompter: None,
+        join: &graphs.join,
+        stack: &graphs.stack,
+        blank: &graphs.blank,
+        sight: &graphs.sight,
+        route: ReaderRoute::Processor,
+    }
+}
+
 pub(crate) fn written(
     graphs: &ReaderPieces,
     prompts: &[Vec<PromptToken>],
     room: usize,
 ) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
+    written_in(graphs, prompts, DecodingSizes { layers: READER_LAYERS, room, prompt_rows: usize::MAX })
+}
+
+fn written_in(
+    graphs: &ReaderPieces,
+    prompts: &[Vec<PromptToken>],
+    sizes: DecodingSizes,
+) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
     let runtime = sift_testkit::runtime::shared()?;
-    let files = ReaderFiles {
-        decoder: &graphs.decoder,
-        join: &graphs.join,
-        blank: &graphs.blank,
-        sight: &graphs.sight,
-        route: ReaderRoute::Processor,
-    };
-    let mut decoding = Decoding::open(runtime, &files, READER_LAYERS, room)?;
+    let mut decoding = Decoding::open(runtime, &processor_files(graphs), sizes)?;
     let longest = prompts.iter().map(Vec::len).max().unwrap_or(0);
     let mut batch = Batch::default();
     for prompt in prompts {
@@ -166,18 +179,28 @@ fn the_room_of_the_recent_block_changes_no_word() -> Tested {
 }
 
 #[test]
+fn a_prompt_taken_a_few_rows_at_a_time_and_stacked_writes_what_one_taken_whole_writes() -> Tested {
+    let bench = bench()?;
+    let wanted = recited_all(&bench);
+    for prompt_rows in [1, 2] {
+        for graphs in [&bench.single, &bench.half] {
+            let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows };
+            let whole = written(graphs, &prompts(), 3)?;
+            assert_eq!(written_in(graphs, &prompts(), sizes)?, whole, "parts of {prompt_rows}");
+        }
+        let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows };
+        assert_eq!(written_in(&bench.single, &prompts(), sizes)?, wanted, "parts of {prompt_rows}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_missing() -> Tested {
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
     let graphs = &bench.single;
-    let files = ReaderFiles {
-        decoder: &graphs.decoder,
-        join: &graphs.join,
-        blank: &graphs.blank,
-        sight: &graphs.sight,
-        route: ReaderRoute::Processor,
-    };
-    let mut decoding = Decoding::open(runtime, &files, READER_LAYERS.saturating_add(1), 3)?;
+    let sizes = DecodingSizes { layers: READER_LAYERS.saturating_add(1), room: 3, prompt_rows: 8 };
+    let mut decoding = Decoding::open(runtime, &processor_files(graphs), sizes)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));
     let said = decoding.prompt(&batch.fed(1, &batch.places.concat())).err().map(|error| error.to_string());

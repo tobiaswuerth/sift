@@ -7,12 +7,14 @@ use crate::json;
 use crate::unfit::{Unfit, piece};
 
 pub const READING_KIND: &str = "reading";
-const READING_KEYS: [&str; 11] = [
+const READING_KEYS: [&str; 13] = [
     "kind",
     "vocabulary",
     "most_words",
     "layers",
     "hidden",
+    "kv_heads",
+    "head_dim",
     "patch",
     "merge",
     "side",
@@ -21,7 +23,7 @@ const READING_KEYS: [&str; 11] = [
     "files",
 ];
 const READER_FILE_KEYS: [&str; 4] = ["tokenizer", "reference", "gpu", "cpu"];
-const PART_KEYS: [&str; 6] = ["decoder", "join", "blank", "weights", "sight", "sight_weights"];
+const PART_KEYS: [&str; 7] = ["decoder", "join", "blank", "stack", "weights", "sight", "sight_weights"];
 const MOST_READER_WORDS: u64 = 1 << 24;
 const MOST_WRITTEN: u64 = 1 << 16;
 const MOST_READER_DEPTH: u64 = 256;
@@ -35,6 +37,7 @@ pub struct ReaderParts {
     pub decoder: String,
     pub join: String,
     pub blank: String,
+    pub stack: String,
     pub weights: String,
     pub sight: String,
     pub sight_weights: String,
@@ -42,8 +45,8 @@ pub struct ReaderParts {
 
 impl ReaderParts {
     #[must_use]
-    pub fn all(&self) -> [&str; 6] {
-        [&self.decoder, &self.join, &self.blank, &self.weights, &self.sight, &self.sight_weights]
+    pub fn all(&self) -> [&str; 7] {
+        [&self.decoder, &self.join, &self.blank, &self.stack, &self.weights, &self.sight, &self.sight_weights]
     }
 
     fn text(&self) -> String {
@@ -57,6 +60,7 @@ impl ReaderParts {
             decoder: file(inner, "decoder")?,
             join: file(inner, "join")?,
             blank: file(inner, "blank")?,
+            stack: file(inner, "stack")?,
             weights: file(inner, "weights")?,
             sight: file(inner, "sight")?,
             sight_weights: file(inner, "sight_weights")?,
@@ -78,6 +82,8 @@ pub struct ReadingRecipe {
     pub most_words: u32,
     pub layers: u32,
     pub hidden: u32,
+    pub kv_heads: u32,
+    pub head_dim: u32,
     pub patch: u32,
     pub merge: u32,
     pub side: u32,
@@ -107,6 +113,8 @@ impl ReadingRecipe {
             most_words: bounded(map, "most_words", MOST_WRITTEN)?,
             layers: bounded(map, "layers", MOST_READER_DEPTH)?,
             hidden: bounded(map, "hidden", MOST_READER_WIDTH)?,
+            kv_heads: bounded(map, "kv_heads", MOST_READER_DEPTH)?,
+            head_dim: bounded(map, "head_dim", MOST_READER_WIDTH)?,
             patch: bounded(map, "patch", MOST_PATCH_SIDE)?,
             merge: bounded(map, "merge", MOST_PATCH_SIDE)?,
             side: bounded(map, "side", MOST_GRID_SIDE)?,
@@ -150,6 +158,8 @@ impl ReadingRecipe {
             self.most_words,
             self.layers,
             self.hidden,
+            self.kv_heads,
+            self.head_dim,
             self.patch,
             self.merge,
             self.side,

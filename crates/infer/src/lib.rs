@@ -2,6 +2,7 @@ mod profile;
 pub mod patches;
 pub mod fitting;
 pub mod prompting;
+pub mod reader_engines;
 pub mod session;
 pub mod tether;
 pub mod timing;

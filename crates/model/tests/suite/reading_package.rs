@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::package::{Device, Trust};
-use sift_model::reading_package::{ReadingPackage, ReadingReference};
+use sift_model::reading_package::{ReadingPackage, ReadingReference, SURE_SLACK};
 use sift_model::reading_recipe::{ReaderNames, ReaderParts, ReadingRecipe};
 use sift_model::unfit::Unfit;
 use sift_store::files::Files;
@@ -20,6 +20,7 @@ fn parts(folder: &str) -> ReaderParts {
         decoder: named("decoder.onnx"),
         join: named("join.onnx"),
         blank: named("blank.onnx"),
+        stack: named("stack.onnx"),
         weights: named("weights.safetensors"),
         sight: named("sight/sight.onnx"),
         sight_weights: named("sight/weights.safetensors"),
@@ -38,6 +39,8 @@ fn recipe() -> ReadingRecipe {
         most_words: 64,
         layers: 2,
         hidden: 32,
+        kv_heads: 2,
+        head_dim: 16,
         patch: 2,
         merge: 2,
         side: 3,
@@ -47,12 +50,15 @@ fn recipe() -> ReadingRecipe {
     }
 }
 
-const WRITTEN: &str = "{\"kind\":\"reading\",\"vocabulary\":40,\"most_words\":64,\"layers\":2,\"hidden\":32,\"patch\":2,\
+const WRITTEN: &str = "{\"kind\":\"reading\",\"vocabulary\":40,\"most_words\":64,\"layers\":2,\"hidden\":32,\"kv_heads\":2,\"head_dim\":16,\
+    \"patch\":2,\
     \"merge\":2,\"side\":3,\"least_pixels\":16,\"most_pixels\":4096,\"files\":{\"tokenizer\":\"tokenizer.json\",\
     \"reference\":\"reference.json\",\"gpu\":{\"decoder\":\"gpu/decoder.onnx\",\"join\":\"gpu/join.onnx\",\
-    \"blank\":\"gpu/blank.onnx\",\"weights\":\"gpu/weights.safetensors\",\"sight\":\"gpu/sight/sight.onnx\",\
+    \"blank\":\"gpu/blank.onnx\",\"stack\":\"gpu/stack.onnx\",\
+    \"weights\":\"gpu/weights.safetensors\",\"sight\":\"gpu/sight/sight.onnx\",\
     \"sight_weights\":\"gpu/sight/weights.safetensors\"},\"cpu\":{\"decoder\":\"cpu/decoder.onnx\",\
-    \"join\":\"cpu/join.onnx\",\"blank\":\"cpu/blank.onnx\",\"weights\":\"cpu/weights.safetensors\",\
+    \"join\":\"cpu/join.onnx\",\"blank\":\"cpu/blank.onnx\",\"stack\":\"cpu/stack.onnx\",\
+    \"weights\":\"cpu/weights.safetensors\",\
     \"sight\":\"cpu/sight/sight.onnx\",\"sight_weights\":\"cpu/sight/weights.safetensors\"}}}";
 
 #[test]
@@ -60,7 +66,7 @@ fn a_reading_recipe_is_written_and_read_back_as_it_was() -> Tested {
     let recipe = recipe();
     assert_eq!(recipe.text(), WRITTEN);
     assert_eq!(ReadingRecipe::read(WRITTEN.as_bytes())?, recipe);
-    assert_eq!(recipe.listed().len(), 14);
+    assert_eq!(recipe.listed().len(), 16);
     Ok(())
 }
 
@@ -93,16 +99,45 @@ fn a_recipe_that_is_no_reading_recipe_is_refused_with_what_is_wrong() {
 
 #[test]
 fn a_reference_is_read_back_and_draws_its_picture_by_a_fixed_rule() -> Tested {
-    let reference = ReadingReference { height: 2, width: 3, words: vec![7, 12, 9] };
-    assert_eq!(reference.text(), "{\"height\":2,\"width\":3,\"words\":[7,12,9]}");
-    assert_eq!(ReadingReference::read(reference.text().as_bytes())?, reference);
+    let reference = ReadingReference { height: 2, width: 3, words: vec![7, 12, 9], sure: vec![0.9312, 0.5, 1.0] };
+    let written = "{\"height\":2,\"width\":3,\"words\":[7,12,9],\"sure\":[0.9312,0.5000,1.0000]}";
+    assert_eq!(reference.text(), written);
+    assert_eq!(ReadingReference::read(written.as_bytes())?, reference);
     assert_eq!(reference.pixels(), [11, 48, 85, 122, 159, 196, 233, 19, 56, 93, 130, 167, 204, 241, 27, 64, 101, 138]);
     let refused = |text: &str| ReadingReference::read(text.as_bytes()).err().map(|unfit| unfit.to_string());
-    let said = refused("{\"height\":2,\"width\":3,\"words\":[7,-1]}").unwrap_or_default();
+    let said = refused("{\"height\":2,\"width\":3,\"words\":[7,-1],\"sure\":[0.5,0.5]}").unwrap_or_default();
     assert!(said.contains("has a word that is not a whole number"), "{said}");
-    let listless = refused("{\"height\":2,\"width\":3,\"words\":7}").unwrap_or_default();
+    let listless = refused("{\"height\":2,\"width\":3,\"words\":7,\"sure\":[]}").unwrap_or_default();
     assert!(listless.contains("has `words` that are not a list"), "{listless}");
+    for share in ["1.5", "-0.1", "\"high\""] {
+        let odd =
+            refused(&format!("{{\"height\":2,\"width\":3,\"words\":[7],\"sure\":[{share}]}}")).unwrap_or_default();
+        assert!(odd.contains("has in `sure` what is no share between 0 and 1"), "{odd}");
+    }
+    let uneven = refused("{\"height\":2,\"width\":3,\"words\":[7,9],\"sure\":[0.5]}").unwrap_or_default();
+    assert!(uneven.contains("lists 1 `sure` for 2 `words`"), "{uneven}");
     Ok(())
+}
+
+#[test]
+fn two_readings_agree_while_their_shares_are_near_and_until_a_word_parts_them() {
+    let read = |words: &[u32], sure: &[f64]| ReadingReference {
+        height: 2,
+        width: 3,
+        words: words.to_vec(),
+        sure: sure.to_vec(),
+    };
+    let reference = read(&[7, 12, 9, 4], &[0.95, 0.40, 0.80, 0.70]);
+    assert_eq!(reference.unlike(&reference), None);
+    assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, 0.429, 0.771, 0.70])), None);
+    assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, 0.44, 0.80, 0.70])), Some(1));
+    assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, 0.40, 0.76, 0.70])), Some(2));
+    assert_eq!(reference.unlike(&read(&[7, 13, 2, 2], &[0.95, 0.41, 0.10, 0.10])), None);
+    assert_eq!(reference.unlike(&read(&[8, 12, 9, 4], &[0.10, 0.40, 0.80, 0.70])), Some(0));
+    assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, f64::NAN, 0.80, 0.70])), Some(1));
+    assert_eq!(reference.unlike(&read(&[7, 12, 9], &[0.95, 0.40, 0.80])), Some(3));
+    assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, 0.40, 0.80])), Some(4));
+    assert_eq!(SURE_SLACK.to_bits(), 0.03_f64.to_bits());
 }
 
 struct Shelf {
@@ -129,7 +164,8 @@ impl Shelf {
                 (changed, Some(change)) if changed == change.file => change.bytes.to_vec(),
                 ("tokenizer.json", _) => reader_tokenizer().into_bytes(),
                 ("reference.json", _) => {
-                    ReadingReference { height: 8, width: 12, words: vec![7, 12] }.text().into_bytes()
+                    let (words, sure) = (vec![7, 12], vec![0.9, 0.4]);
+                    ReadingReference { height: 8, width: 12, words, sure }.text().into_bytes()
                 }
                 (other, _) => other.as_bytes().to_vec(),
             };

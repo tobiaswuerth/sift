@@ -10,6 +10,7 @@ mod reading_decoder;
 mod reading_sight;
 mod reading_regions;
 mod reading_package;
+mod reading_engines;
 mod fetch;
 mod golden;
 mod graph;

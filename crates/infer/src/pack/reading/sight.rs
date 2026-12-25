@@ -10,6 +10,7 @@ use crate::pack::ops::{
     scalar_f32, scalar_i64, scalar_wide, shared_out, transposed, unsqueeze, vector_i64, widened,
 };
 use crate::pack::precision::Precision;
+use crate::pack::reading::GraphSignals;
 use crate::pack::reading::seen::shut;
 use crate::pack::reading::turns::{ReaderTurns, sight_turns, turned_by};
 use crate::pack::shapes::{headed, joined};
@@ -134,12 +135,12 @@ fn projected(builder: &mut Builder, states: &str, shape: &SightShape) -> Result<
     Ok(widened(builder, &fallen))
 }
 
-fn inputs(shape: &SightShape) -> Vec<ValueInfo> {
+fn inputs(patch: usize) -> Vec<ValueInfo> {
     let grid = |last: usize| {
         let last = Dimension::Fixed(u64::try_from(last).unwrap_or(u64::MAX));
         vec![Dimension::Named("rows".to_owned()), Dimension::Named("patches".to_owned()), last]
     };
-    let pixels = shape.patch.saturating_mul(shape.patch).saturating_mul(RASTER_COLOURS);
+    let pixels = patch.saturating_mul(patch).saturating_mul(RASTER_COLOURS);
     let given = |name: &str, element: Element, sides: Vec<Dimension>| ValueInfo {
         name: name.to_owned(),
         element,
@@ -173,8 +174,13 @@ pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision
     }
     let features = projected(&mut builder, &states, sight)?;
     output_at(&mut builder, &features, FEATURES_INPUT);
-    let width = Dimension::Fixed(u64::try_from(shape.hidden).unwrap_or(u64::MAX));
+    let signals = sight_signals(sight.patch, shape.hidden);
+    builder.finish(signals.inputs, signals.outputs)
+}
+
+pub(crate) fn sight_signals(patch: usize, hidden: usize) -> GraphSignals {
+    let width = Dimension::Fixed(u64::try_from(hidden).unwrap_or(u64::MAX));
     let sides = vec![Dimension::Named("rows".to_owned()), Dimension::Named("blocks".to_owned()), width];
     let made = ValueInfo { name: FEATURES_INPUT.to_owned(), element: Element::Float, shape: sides };
-    builder.finish(inputs(sight), vec![made])
+    GraphSignals { inputs: inputs(patch), outputs: vec![made] }
 }

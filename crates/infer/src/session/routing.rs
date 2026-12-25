@@ -78,7 +78,6 @@ fn open_engine(runtime: &Runtime, package: &Package, place: &GraphPlace) -> Resu
 fn open_on(runtime: &Runtime, package: &Package, plan: RoutePlan, place: &GraphPlace) -> Result<Session, Breakdown> {
     let kernels = kernels_folder(package);
     let shaping = Shaping {
-        threads: runtime.threads,
         record: place.record.as_deref(),
         kernels: &kernels,
         profile: profile(package.formula(), Compiler::Rtx),

@@ -17,15 +17,15 @@ use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
 
 pub(crate) const ENGINES_FOLDER: &str = "engines";
-const BUILDING_FOLDER: &str = ".building";
-const MARKER_FILE: &str = ".marker";
-const ENGINE_FILE: &str = "engine.plan";
-const ENGINE_CONTEXT_FILE: &str = "context.onnx";
+pub(crate) const BUILDING_FOLDER: &str = ".building";
+pub(crate) const MARKER_FILE: &str = ".marker";
+pub(crate) const ENGINE_FILE: &str = "engine.plan";
+pub(crate) const ENGINE_CONTEXT_FILE: &str = "context.onnx";
 const CONTEXT_DRAFT: &str = "context.new";
 const MOST_QUOTED_LINES: usize = 5;
 const MOST_QUOTED_LETTERS: usize = 1 << 10;
 const MOST_REPORTED: usize = 16 << 20;
-const BUILDER_LEVEL: &str = "3";
+pub(crate) const BUILDER_LEVEL: &str = "3";
 const BANNER: &str = "[TensorRT v";
 const DEVICE_PREFIX: &str = "Selected Device: ";
 const CAPABILITY_PREFIX: &str = "Compute Capability: ";
@@ -60,10 +60,16 @@ struct Building<'a> {
     rung: Rung,
 }
 
-struct DeviceReport {
-    device: String,
-    hardware: String,
-    version: String,
+pub(crate) struct DeviceReport {
+    pub(crate) device: String,
+    pub(crate) hardware: String,
+    pub(crate) version: String,
+}
+
+pub(crate) struct BuilderRun<'a> {
+    pub(crate) clock: &'a dyn Clock,
+    pub(crate) deadline: Deadline,
+    pub(crate) builder: &'a Path,
 }
 
 pub(crate) fn build(
@@ -100,7 +106,8 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let temporary_engine = building.temporary.join(ENGINE_FILE);
     let arguments = arguments(&graph, &temporary_engine, package.formula(), building.rung);
     let program = building.builder.display().to_string();
-    let output = run_builder(building, &arguments)?;
+    let run = BuilderRun { clock: building.clock, deadline: building.deadline, builder: building.builder };
+    let output = consulted(&run, &arguments)?;
     let report = reported(&output, &program)?;
     require_engine(building.files, &temporary_engine)?;
     let drafted = building.temporary.join(CONTEXT_DRAFT);
@@ -115,7 +122,7 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
 }
 
-fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
+pub(crate) fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
     match files.length(engine) {
         Ok(length) if length > 0 => Ok(()),
         Ok(_) | Err(Failure::Missing(_)) => Err(BuilderFault::Missing(engine.to_owned()).into()),
@@ -139,10 +146,10 @@ fn arguments(graph: &Path, engine: &Path, formula: &Formula, rung: Rung) -> Vec<
     listed.into_iter().map(OsString::from).collect()
 }
 
-fn run_builder(building: &Building<'_>, arguments: &[OsString]) -> Result<String, PackFault> {
-    let program = building.builder.display().to_string();
-    let consulting = Consulting { clock: building.clock, deadline: building.deadline, most: MOST_REPORTED };
-    match consult(building.builder, arguments, &consulting) {
+pub(crate) fn consulted(run: &BuilderRun<'_>, arguments: &[OsString]) -> Result<String, PackFault> {
+    let program = run.builder.display().to_string();
+    let consulting = Consulting { clock: run.clock, deadline: run.deadline, most: MOST_REPORTED };
+    match consult(run.builder, arguments, &consulting) {
         Ok(Consulted { code: Some(0), output }) => Ok(String::from_utf8_lossy(&output).into_owned()),
         Ok(Consulted { code, output }) => {
             let said = last_words(&String::from_utf8_lossy(&output));
@@ -161,7 +168,7 @@ fn last_words(output: &str) -> String {
     quoted.chars().skip(beyond).collect()
 }
 
-fn reported(output: &str, program: &str) -> Result<DeviceReport, PackFault> {
+pub(crate) fn reported(output: &str, program: &str) -> Result<DeviceReport, PackFault> {
     let version = version_of(output, program)?;
     let device = piece(output, DEVICE_PREFIX).filter(|found| !found.is_empty());
     let Some(device) = device else { return Err(missing(program, "the GPU name")) };
@@ -199,7 +206,7 @@ fn missing(program: &str, what: &str) -> PackFault {
     BuilderFault::Unreported { program: program.to_owned(), missing: what.to_owned() }.into()
 }
 
-fn folder_name(device: &str, version: &str) -> String {
+pub(crate) fn folder_name(device: &str, version: &str) -> String {
     let mut slug = String::new();
     for letter in device.chars() {
         if letter.is_ascii_alphanumeric() {

@@ -13,10 +13,10 @@ use crate::pack::package::{
 };
 use crate::pack::place::PackingPlace;
 use crate::pack::precision::Precision;
-use crate::pack::reading::{blanked, joined, sight, written};
+use crate::pack::reading::{blanked, joined, sight, stacked, written};
 use crate::pack::weights::WeightWriter;
 use crate::pack::{PackFault, PackedPackage};
-use crate::regions::RegionReader;
+use crate::regions::{ReaderBatching, RegionReader};
 use crate::session::Runtime;
 
 const READER_REFERENCE: &str = "reference.json";
@@ -33,6 +33,7 @@ fn parts(folder: &str) -> ReaderParts {
         decoder: named("decoder.onnx"),
         join: named("join.onnx"),
         blank: named("blank.onnx"),
+        stack: named("stack.onnx"),
         weights: named("weights.safetensors"),
         sight: named("sight/sight.onnx"),
         sight_weights: named("sight/weights.safetensors"),
@@ -53,6 +54,7 @@ impl ReaderMaking<'_> {
         self.files.write(&folder.join(&names.decoder), &decoder.graph)?;
         self.files.write(&folder.join(&names.join), &joined(shape, self.layout, precision)?.graph)?;
         self.files.write(&folder.join(&names.blank), &blanked(shape, self.layout, precision)?.graph)?;
+        self.files.write(&folder.join(&names.stack), &stacked(shape, self.layout, precision)?.graph)?;
         let source = self.published.weights();
         let writer = WeightWriter::new(self.files, self.deadline, &source);
         writer.store(&decoder.layout, &decoder.weights, &folder.join(&names.weights))?;
@@ -79,6 +81,8 @@ impl ReaderMaking<'_> {
             most_words: READER_MOST_WORDS,
             layers: thin(shape.layers),
             hidden: thin(shape.hidden),
+            kv_heads: thin(shape.kv_heads),
+            head_dim: thin(shape.head_dim),
             patch: thin(shape.sight.patch),
             merge: thin(shape.sight.merge),
             side: thin(shape.sight.side),
@@ -86,16 +90,17 @@ impl ReaderMaking<'_> {
             most_pixels: thin(shape.sight.most_pixels),
             files: names,
         };
-        let unread = ReadingReference { height: REFERENCE_HEIGHT, width: REFERENCE_WIDTH, words: Vec::new() };
+        let (height, width) = (REFERENCE_HEIGHT, REFERENCE_WIDTH);
+        let unread = ReadingReference { height, width, words: Vec::new(), sure: Vec::new() };
         self.files.write(&folder.join(READER_REFERENCE), unread.text().as_bytes())?;
         Ok(self.files.write(&folder.join(PACK_RECIPE), recipe.text().as_bytes())?)
     }
 
     fn record(&self, folder: &Path, runtime: &Runtime) -> Result<(), PackFault> {
         let package = ReadingPackage::open(self.files, folder, Trust::Name, self.deadline)?;
-        let mut reader = RegionReader::of(runtime, &package, PackageDevice::Cpu, REFERENCE_ROOM)?;
-        let words = reader.reference_words(package.reference())?;
-        let reference = ReadingReference { height: REFERENCE_HEIGHT, width: REFERENCE_WIDTH, words };
+        let batching = ReaderBatching::whole(REFERENCE_ROOM);
+        let mut reader = RegionReader::of(runtime, &package, PackageDevice::Cpu, batching)?;
+        let reference = reader.reread(package.reference())?;
         let path = folder.join(READER_REFERENCE);
         self.files.remove(&path)?;
         Ok(self.files.write(&path, reference.text().as_bytes())?)
@@ -108,7 +113,8 @@ impl ReaderMaking<'_> {
         };
         let prove = |named: &Path| {
             let package = ReadingPackage::open(self.files, named, Trust::Contents, self.deadline)?;
-            RegionReader::of(runtime, &package, PackageDevice::Cpu, REFERENCE_ROOM)?.checked(package.reference())?;
+            let batching = ReaderBatching::whole(REFERENCE_ROOM);
+            RegionReader::of(runtime, &package, PackageDevice::Cpu, batching)?.checked(package.reference())?;
             Ok(())
         };
         let held = |folder: &Path| ReadingPackage::identity(self.files, folder, self.deadline);
