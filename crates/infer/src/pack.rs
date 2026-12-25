@@ -46,6 +46,7 @@ mod lines_parts;
 mod engine;
 mod reader_engine;
 mod layout_engine;
+mod lines_engine;
 
 pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
@@ -268,7 +269,7 @@ pub fn build_engine(
         return layout_engine::build_layout(files, clock, deadline, wanted);
     }
     if LinesPackage::is_one(files, wanted.package, deadline)? {
-        return Err(BuilderFault::Engineless.into());
+        return lines_engine::build_lines(files, clock, deadline, wanted);
     }
     engine::build(files, clock, deadline, wanted)
 }

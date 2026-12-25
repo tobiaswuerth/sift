@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use sift_core::page::PageTask;
+use sift_core::page::{PageEnd, PageTask};
 use sift_proto::page::Picture;
 
 use crate::line_reader::LinesReader;
@@ -10,7 +10,7 @@ use crate::page_regions::PageRegion;
 use crate::patches::{RASTER_COLOURS, Raster};
 use crate::prompting::ReadingAsk;
 use crate::reading::{PagePlaces, PageStep};
-use crate::regions::{ReadingSeats, RegionAsked, RegionReader};
+use crate::regions::{ReadingSeats, RegionAsked, RegionRead, RegionReader};
 use crate::session::Breakdown;
 
 const PICTURE_KINDS: [&str; 4] = ["image", "header_image", "footer_image", "seal"];
@@ -49,6 +49,7 @@ struct ScanAtPlace {
     lined: Vec<LinedRegion>,
     texts: Option<Vec<Option<String>>>,
     given: usize,
+    end: PageEnd,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,11 +100,11 @@ fn edge(corners: &[f32], first: usize, most: usize) -> [usize; 2] {
     [whole(low), whole(high)]
 }
 
-fn cut(page: &Raster<'_>, region: &PageRegion, ask: ReadingAsk) -> Option<RegionCut> {
+fn cut(page: &Raster<'_>, region: &PageRegion, ask: ReadingAsk, reader: &RegionReader) -> Option<RegionCut> {
     let [left, right] = edge(&region.corners, 0, page.width);
     let [top, bottom] = edge(&region.corners, 1, page.height);
     let (width, height) = (right.saturating_sub(left), bottom.saturating_sub(top));
-    if width < LEAST_REGION_SIDE || height < LEAST_REGION_SIDE {
+    if width < LEAST_REGION_SIDE || height < LEAST_REGION_SIDE || !reader.takes(height, width) {
         return None;
     }
     let stride = page.width.saturating_mul(RASTER_COLOURS);
@@ -113,17 +114,24 @@ fn cut(page: &Raster<'_>, region: &PageRegion, ask: ReadingAsk) -> Option<Region
     Some(RegionCut { ask, height, width, pixels })
 }
 
-fn by_the_reader(page: &Raster<'_>, regions: &[PageRegion], labels: &[String]) -> ScanOutlined {
-    let asked = |region: &PageRegion| ask_for(region.label(labels)).and_then(|ask| cut(page, region, ask));
+struct RegionAsking<'a> {
+    labels: &'a [String],
+    reader: &'a RegionReader,
+}
+
+fn by_the_reader(page: &Raster<'_>, regions: &[PageRegion], asking: &RegionAsking<'_>) -> ScanOutlined {
+    let RegionAsking { labels, reader } = *asking;
+    let asked = |region: &PageRegion| ask_for(region.label(labels)).and_then(|ask| cut(page, region, ask, reader));
     let cuts: VecDeque<RegionCut> = regions.iter().filter_map(asked).collect();
     ScanOutlined { lined: Vec::new(), texts: vec![None; cuts.len()], cuts }
 }
 
-fn beside_lines(page: &Raster<'_>, lined: Vec<LinedRegion>, labels: &[String]) -> ScanOutlined {
+fn beside_lines(page: &Raster<'_>, lined: Vec<LinedRegion>, asking: &RegionAsking<'_>) -> ScanOutlined {
+    let RegionAsking { labels, reader } = *asking;
     let (mut texts, mut cuts) = (Vec::with_capacity(lined.len()), VecDeque::new());
     for LinedRegion { region, text } in &lined {
         let ask = ask_for(region.label(labels)).filter(|ask| *ask != ReadingAsk::Text);
-        let cut = ask.and_then(|ask| cut(page, region, ask));
+        let cut = ask.and_then(|ask| cut(page, region, ask, reader));
         texts.push(cut.is_none().then(|| text.clone()));
         cuts.extend(cut);
     }
@@ -158,10 +166,11 @@ impl ScanReader {
             .collect();
         let found = self.outliner.regions(&pages)?;
         let mut outlined = Vec::with_capacity(pages.len());
+        let asking = RegionAsking { labels: &self.labels, reader: &self.reader };
         for (page, regions) in pages.iter().zip(found) {
             outlined.push(match self.lines.as_mut() {
-                Some(lines) => beside_lines(page, lined_regions(lines, page, regions, &self.labels)?, &self.labels),
-                None => by_the_reader(page, &regions, &self.labels),
+                Some(lines) => beside_lines(page, lined_regions(lines, page, regions, &self.labels)?, &asking),
+                None => by_the_reader(page, &regions, &asking),
             });
         }
         for (place, ScanOutlined { lined, texts, cuts }) in fresh.into_iter().zip(outlined) {
@@ -198,22 +207,30 @@ impl ScanReader {
             })
             .collect();
         for done in seats.turn(&mut self.reader, &asked)? {
-            let Some(at) = self.seated.iter().position(|seated| seated.ticket == done.ticket) else { continue };
-            let SeatedRegion { place, index, .. } = self.seated.swap_remove(at);
-            let text = self.reader.worded(&done.words)?;
-            let texts = self.places.get_mut(place).and_then(Option::as_mut).and_then(|scan| scan.texts.as_mut());
-            let Some(held) = texts.and_then(|texts| texts.get_mut(index)) else { continue };
-            *held = Some(text);
+            self.keep(&done)?;
         }
         self.seats = Some(seats);
         Ok(())
     }
 
+    fn keep(&mut self, done: &RegionRead) -> Result<(), Breakdown> {
+        let Some(at) = self.seated.iter().position(|seated| seated.ticket == done.ticket) else { return Ok(()) };
+        let SeatedRegion { place, index, .. } = self.seated.swap_remove(at);
+        let text = self.reader.worded(&done.words)?;
+        let Some(scan) = self.places.get_mut(place).and_then(Option::as_mut) else { return Ok(()) };
+        if !done.whole {
+            scan.end = PageEnd::AtBound;
+        }
+        let Some(held) = scan.texts.as_mut().and_then(|texts| texts.get_mut(index)) else { return Ok(()) };
+        *held = Some(text);
+        Ok(())
+    }
+
     fn give(&mut self, place: usize) -> PageStep {
-        let Some(Some(scan)) = self.places.get_mut(place) else { return PageStep::End };
-        let Some(texts) = scan.texts.as_mut() else { return PageStep::End };
+        let Some(Some(scan)) = self.places.get_mut(place) else { return PageStep::End(PageEnd::Whole) };
+        let Some(texts) = scan.texts.as_mut() else { return PageStep::End(PageEnd::Whole) };
         if scan.given == texts.len() {
-            return PageStep::End;
+            return PageStep::End(scan.end);
         }
         if !scan.lined.is_empty() {
             if texts.iter().any(Option::is_none) {
@@ -238,7 +255,8 @@ impl ScanReader {
 impl PagePlaces for ScanReader {
     fn fill(&mut self, place: usize, _task: PageTask, picture: &Picture) -> Result<(), Breakdown> {
         let Some(held) = self.places.get_mut(place) else { return Err(Breakdown::Empty) };
-        *held = Some(ScanAtPlace { picture: picture.clone(), lined: Vec::new(), texts: None, given: 0 });
+        let end = PageEnd::Whole;
+        *held = Some(ScanAtPlace { picture: picture.clone(), lined: Vec::new(), texts: None, given: 0, end });
         Ok(())
     }
 

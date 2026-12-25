@@ -396,6 +396,7 @@ crate::reading_package::ReadingReference::read fn read (bytes : & [u8]) -> Resul
 crate::reading_package::ReadingReference::text fn text (& self) -> String
 crate::reading_package::ReadingReference::unlike fn unlike (& self , read : & Self) -> Option < usize >
 crate::reading_package::SURE_SLACK const f64
+crate::reading_package::TIE_SHARE const f64
 crate::reading_recipe mod
 crate::reading_recipe::READING_KIND const & str
 crate::reading_recipe::ReaderNames struct

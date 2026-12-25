@@ -17,6 +17,7 @@ use crate::unfit::Unfit;
 const MOST_READING_REFERENCE: u64 = 1 << 20;
 const REFERENCE_KEYS: [&str; 4] = ["height", "width", "words", "sure"];
 pub const SURE_SLACK: f64 = 0.03;
+pub const TIE_SHARE: f64 = 0.53;
 const MOST_REFERENCE_SIDE: u64 = 4096;
 const MOST_REFERENCE_WORDS: usize = 4096;
 const PIXEL_STEP: usize = 37;
@@ -24,7 +25,7 @@ const PIXEL_START: usize = 11;
 const PIXEL_SPAN: usize = 251;
 const PIXEL_COLOURS: usize = 3;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReadingReference {
     pub height: u32,
     pub width: u32,
@@ -65,7 +66,7 @@ impl ReadingReference {
                 return Some(place);
             }
             if word != other {
-                return None;
+                return (sure.max(*found) >= TIE_SHARE).then_some(place);
             }
         }
         None

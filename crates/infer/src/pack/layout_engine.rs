@@ -3,12 +3,12 @@ use std::ffi::OsString;
 use sift_core::time::{Clock, Deadline};
 use sift_model::layout_package::LayoutPackage;
 use sift_model::package::{Device as PackageDevice, Trust};
-use sift_model::rung::{ENGINE_RECORD, Rung};
+use sift_model::rung::Rung;
 use sift_store::files::Files;
 
 use crate::pack::engine::{
-    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, ENGINE_CONTEXT_FILE, ENGINE_FILE, ENGINES_FOLDER,
-    EngineWanted, PartAsked, build_part, folder_name,
+    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, ENGINE_FILE, ENGINES_FOLDER, EngineWanted, PartAsked,
+    RungMade, build_part, settle,
 };
 use crate::pack::layout::{LayoutSizes, layout_signals};
 use crate::pack::place::PackingPlace;
@@ -55,15 +55,7 @@ pub(crate) fn build_layout(
         let arguments: Vec<OsString> = listed.into_iter().map(OsString::from).collect();
         let asked = PartAsked { name: LAYOUT_PART, graph: &graph, signals: layout_signals(&sizes), arguments };
         let report = build_part(files, &run, temporary, asked)?;
-        let folder = engines.join(folder_name(&report.device, &report.version)).join(rung.folder());
-        let held = folder.join(LAYOUT_PART);
-        for file in [ENGINE_FILE, ENGINE_CONTEXT_FILE] {
-            files.rename(&made.join(file), &held.join(file))?;
-        }
-        let noted = temporary.join(ENGINE_RECORD);
-        files.write(&noted, rung.written().as_bytes())?;
-        files.rename(&noted, &folder.join(ENGINE_RECORD))?;
-        let (engine, context) = (held.join(ENGINE_FILE), held.join(ENGINE_CONTEXT_FILE));
-        Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
+        let parts = [LAYOUT_PART];
+        settle(files, report, &RungMade { engines: &engines, temporary, parts: &parts, shown: LAYOUT_PART, rung })
     })
 }

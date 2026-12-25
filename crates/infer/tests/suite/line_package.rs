@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -49,6 +49,10 @@ fn lines_bench_of(reach: f32) -> Result<LinesBench, Box<dyn std::error::Error>> 
 }
 
 impl LinesBench {
+    pub(crate) fn folder(&self) -> PathBuf {
+        self.package.pieces().detector.with_file_name("")
+    }
+
     pub(crate) fn reader(&self) -> Result<LinesReader, Box<dyn std::error::Error>> {
         Ok(LinesReader::of(sift_testkit::runtime::shared()?, &self.package)?)
     }
@@ -123,17 +127,6 @@ fn a_frame_between_two_letters_is_told_with_half_the_confidence() -> Tested {
     let sure: Vec<f32> = read.sure.iter().map(|sure| (sure * 1000.0).round()).collect();
     assert_eq!((read.frames, sure), (3, vec![1000.0, 500.0, 1000.0]));
     assert_eq!([read.classes.first(), read.classes.last()], [Some(&3), Some(&6)]);
-    Ok(())
-}
-
-#[test]
-fn an_engine_of_a_line_model_is_refused_since_it_needs_none() -> Tested {
-    let bench = lines_bench()?;
-    let folder = bench.package.pieces().detector.with_file_name("");
-    let built = sift_infer::pack::engine(&folder, Path::new("no-builder")).err().map(|fault| fault.to_string());
-    let said = "a line model runs on the processor and needs no engine: build one for the reader's package and for \
-                the layout model's";
-    assert_eq!(built.as_deref(), Some(said));
     Ok(())
 }
 

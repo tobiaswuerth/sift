@@ -81,7 +81,7 @@ fn told(answers: Vec<PageMessage>) -> Vec<String> {
     let mut texts = BTreeMap::new();
     for answer in answers {
         let PageMessage::Seen { id, seen } = answer else { continue };
-        if seen.end == PageEnd::Whole {
+        if seen.end != PageEnd::InLoop {
             texts.insert(id, seen.text);
         }
     }

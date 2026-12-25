@@ -15,6 +15,7 @@ crate::line_reader mod
 crate::line_reader::LinesReader struct
 crate::line_reader::LinesReader::checked fn checked (mut self , package : & LinesPackage) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & LinesPackage) -> Result < Self , Breakdown >
+crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime , package : & LinesPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
 crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
 crate::lines mod
@@ -66,7 +67,10 @@ crate::lines::sheet::DetectorSheet.ink field Vec < f32 >
 crate::lines::sheet::DetectorSheet.plan field SheetPlan
 crate::lines::sheet::DetectorSheet.scale field f64
 crate::lines::sheet::DetectorSheet::laid fn laid (page : & GreyPage , plan : SheetPlan) -> Self
+crate::lines::sheet::LONGEST_SHEET_SIDE const usize
 crate::lines::sheet::Print enum {Usual, Dense}
+crate::lines::sheet::SHEET_LONG const usize
+crate::lines::sheet::SHEET_SHORT const usize
 crate::lines::sheet::SheetPlan struct
 crate::lines::sheet::SheetPlan.print field Print
 crate::lines::sheet::SheetPlan.size field SheetSize
@@ -171,7 +175,7 @@ crate::pack::package::PackRequest.to field & 'a Path
 crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
-crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }, Engineless}
+crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
 crate::page_door mod
 crate::page_door::LoadFault type = Box < dyn Error + Send + Sync >
 crate::page_door::LoadedPlaces type = Result < ReadyPlaces , LoadFault >
@@ -263,6 +267,9 @@ crate::prompting::ReaderPrompt struct
 crate::prompting::ReaderPrompt::of fn of (tokens : & Tokens , ask : ReadingAsk) -> Result < Self , Unfit >
 crate::prompting::ReaderPrompt::row fn row (& self , blocks : [usize ; 2]) -> PromptRow
 crate::prompting::ReadingAsk enum {Text, Table, Formula, Chart}
+crate::prompting::RowWritten struct
+crate::prompting::RowWritten.whole field bool
+crate::prompting::RowWritten.words field Vec < u32 >
 crate::prompting::RowsWriting struct
 crate::prompting::RowsWriting::done fn done (& self) -> bool
 crate::prompting::RowsWriting::note_at fn note_at (& mut self , rows : & [usize] , chosen : & [i64])
@@ -270,7 +277,7 @@ crate::prompting::RowsWriting::rested fn rested (& self) -> Vec < usize >
 crate::prompting::RowsWriting::seat fn seat (& mut self , row : usize , prompt : & PromptRow)
 crate::prompting::RowsWriting::seats fn seats (count : usize , end : i64 , most : usize) -> Self
 crate::prompting::RowsWriting::step fn step (& mut self , hidden : usize) -> PromptBatch
-crate::prompting::RowsWriting::taken fn taken (& mut self , row : usize) -> Vec < u32 >
+crate::prompting::RowsWriting::taken fn taken (& mut self , row : usize) -> RowWritten
 crate::prompting::end_token fn end_token (tokens : & Tokens) -> Result < i64 , Unfit >
 crate::reader_engines mod
 crate::reader_engines::ENGINE_PARTS const [EnginePart ; 6]
@@ -307,7 +314,7 @@ crate::reading::PagePlaces::fill fn fill (& mut self , place : usize , task : Pa
 crate::reading::PagePlaces::free fn free (& mut self , place : usize)
 crate::reading::PagePlaces::step fn step (& mut self , at_work : & [usize]) -> Result < Vec < PageStep > , Breakdown >
 crate::reading::PagePlaces::taken_a_turn fn taken_a_turn (& self) -> usize
-crate::reading::PageStep enum {Piece (String), End}
+crate::reading::PageStep enum {Piece (String), End (PageEnd)}
 crate::reading::PagesUnread struct
 crate::reading::PagesUnread.error field Breakdown
 crate::reading::PagesUnread.ids field Vec < u64 >
@@ -340,6 +347,7 @@ crate::regions::RegionAsked.raster field Raster < 'a >
 crate::regions::RegionRead struct
 crate::regions::RegionRead.sure field Vec < f32 >
 crate::regions::RegionRead.ticket field usize
+crate::regions::RegionRead.whole field bool
 crate::regions::RegionRead.words field Vec < u32 >
 crate::regions::RegionReader struct
 crate::regions::RegionReader::bounded fn bounded (mut self , most_words : usize) -> Self
@@ -349,6 +357,7 @@ crate::regions::RegionReader::on_engines fn on_engines (runtime : & Runtime , pa
 crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
 crate::regions::RegionReader::reread fn reread (& mut self , reference : & ReadingReference) -> Result < ReadingReference , Breakdown >
+crate::regions::RegionReader::takes fn takes (& self , height : usize , width : usize) -> bool
 crate::regions::RegionReader::worded fn worded (& self , words : & [u32]) -> Result < String , Breakdown >
 crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < Vec < u32 > > , Breakdown >
 crate::regions::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >

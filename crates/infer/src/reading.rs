@@ -11,7 +11,7 @@ use crate::session::Breakdown;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageStep {
     Piece(String),
-    End,
+    End(PageEnd),
 }
 
 pub trait PagePlaces {
@@ -140,7 +140,7 @@ impl PageLoop {
         let held = self.places.get_mut(place)?;
         let page = held.as_mut()?;
         let end = match written {
-            PageStep::End => Some(PageEnd::Whole),
+            PageStep::End(end) => Some(end),
             PageStep::Piece(piece) => {
                 page.text.push_str(&piece);
                 page.tokens = page.tokens.saturating_add(1);

@@ -1,8 +1,9 @@
 use crate::lines::grey::GreyPage;
 use crate::lines::spans::{floored, measure};
 
-const SHEET_LONG: usize = 1024;
-const SHEET_SHORT: usize = 768;
+pub const SHEET_LONG: usize = 1024;
+pub const SHEET_SHORT: usize = 768;
+pub const LONGEST_SHEET_SIDE: usize = 2560;
 const LANDSCAPE: f64 = 1.15;
 const FULL_TONE: f32 = 255.0;
 

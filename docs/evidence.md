@@ -919,6 +919,21 @@ ten pages a second is measured apart (#221).
   caches, from a length of 40 on; the same file is exact on the processor, and no builder setting changed it).
   Each of the two engines agrees with a plain computation to the last bit at three sizes; the fold reserves
   0.2 GB, the seat nothing.
+- **What a load proves** (2026-12-25). The reference region is read twice at every load and at packing, the
+  second time seated beside the first while that still writes, and the two readings must agree: so a fold and a
+  seat that keep rows are proven on the user's own GPU, where one region read alone proved neither. A seat graph
+  written by hand that zeroes the rows it keeps is refused at the very word where the damage begins. A word that
+  differs from the reference passes only where both readings held less than 0.53 of it; before, any other word
+  passed whose share was near the reference's. On the real engines the reader passes the doubled check and reads
+  the three public pages as before.
+- **The line networks on engines** (2026-12-25, by hand; rough, other builds ran beside it). `sift-model engine`
+  builds the two engines of a line package in under a minute: the published graphs as they are, in 32 bits, the
+  detector for sheets from 32 to 2,560 pixels a side, the recogniser for 1 to 64 strips up to 8,192 pixels wide.
+  A sheet takes 1 to 2 ms on the GPU and sixteen strips of 512 pixels as long; the recogniser's engine reserves
+  770 MiB. Through the engine, 48 scanned pages that differ come back in 28 s with the start of the worker, where
+  three take 12 s: about three pages a second, against 0.9 with every word through the reader. One of the three
+  public pages, a dictionary in small print, loses words to the line recogniser that the reader had right: the
+  count belongs to #224.
 - **The layout network as a package** (2026-12-25). The model that finds a page's regions (a backbone of
   convolutions, an encoder over three scales, a decoder of six layers that samples those scales, two heads
   for the reading order and one for the page's turn and warp) is written by the packer part by part from the

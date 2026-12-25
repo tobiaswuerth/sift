@@ -21,7 +21,7 @@ const TALL: usize = 40;
 const WIDE: usize = 30;
 const PAGE_BYTES: usize = TALL * WIDE * 3;
 
-fn rung_at(package: &Path, name: &str, record: &str, parts: &[&str]) -> Result<PathBuf, std::io::Error> {
+pub(crate) fn rung_at(package: &Path, name: &str, record: &str, parts: &[&str]) -> Result<PathBuf, std::io::Error> {
     let rung = package.join("engines").join("a-gpu-1.0").join(name);
     for part in parts {
         std::fs::create_dir_all(rung.join(part))?;
@@ -59,9 +59,10 @@ fn the_first_rung_that_opens_is_taken_and_every_rung_is_tried_once() -> Tested {
     Ok(())
 }
 
-const UNRECORDED: &str =
+pub(crate) const UNRECORDED: &str =
     "the record beside this engine cannot be used, as it is missing: build the engine again with `sift-model engine`";
-const NO_ENGINES_HERE: &str = "the runtime failed: TensorRT execution provider is not enabled in this build.";
+pub(crate) const NO_ENGINES_HERE: &str =
+    "the runtime failed: TensorRT execution provider is not enabled in this build.";
 
 #[test]
 fn a_layout_engine_is_taken_only_under_a_record_that_says_the_model_s_side() -> Tested {

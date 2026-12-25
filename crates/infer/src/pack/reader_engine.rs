@@ -6,12 +6,11 @@ use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_model::reading_recipe::ReadingRecipe;
-use sift_model::rung::ENGINE_RECORD;
 use sift_store::files::Files;
 
 use crate::pack::engine::{
-    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, DeviceReport, ENGINE_CONTEXT_FILE, ENGINE_FILE,
-    ENGINES_FOLDER, EngineWanted, PartAsked, build_part, folder_name,
+    BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, DeviceReport, ENGINE_FILE, ENGINES_FOLDER, EngineWanted,
+    PartAsked, RungMade, build_part, settle,
 };
 use crate::pack::place::PackingPlace;
 use crate::pack::reading::reseat::{fold_signals, seat_signals};
@@ -173,19 +172,10 @@ impl ReaderEngines<'_> {
     fn built(&self, engines: &Path) -> Result<BuiltEngine, PackFault> {
         let mut reports = ENGINE_PARTS.iter().map(|part| self.part(*part)).collect::<Result<Vec<_>, _>>()?;
         let Some(report) = reports.pop() else { return Err(BuilderFault::Missing(engines.to_owned()).into()) };
-        let rung = self.boxes.rung();
-        let folder = engines.join(folder_name(&report.device, &report.version)).join(rung.folder());
-        let moved = ENGINE_PARTS.iter().flat_map(|part| [ENGINE_FILE, ENGINE_CONTEXT_FILE].map(|file| (part, file)));
-        for (part, file) in moved {
-            let made = self.temporary.join(part.folder()).join(file);
-            self.files.rename(&made, &folder.join(part.folder()).join(file))?;
-        }
-        let noted = self.temporary.join(ENGINE_RECORD);
-        self.files.write(&noted, rung.written().as_bytes())?;
-        self.files.rename(&noted, &folder.join(ENGINE_RECORD))?;
-        let held = folder.join(EnginePart::Step.folder());
-        let (engine, context) = (held.join(ENGINE_FILE), held.join(ENGINE_CONTEXT_FILE));
-        Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
+        let parts = ENGINE_PARTS.map(EnginePart::folder);
+        let shown = EnginePart::Step.folder();
+        let made = RungMade { engines, temporary: self.temporary, parts: &parts, shown, rung: self.boxes.rung() };
+        settle(self.files, report, &made)
     }
 }
 

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::package::{Device, Trust};
-use sift_model::reading_package::{ReadingPackage, ReadingReference, SURE_SLACK};
+use sift_model::reading_package::{ReadingPackage, ReadingReference, SURE_SLACK, TIE_SHARE};
 use sift_model::reading_recipe::{ReaderNames, ReaderParts, ReadingRecipe};
 use sift_model::unfit::Unfit;
 use sift_store::files::Files;
@@ -139,6 +139,24 @@ fn two_readings_agree_while_their_shares_are_near_and_until_a_word_parts_them() 
     assert_eq!(reference.unlike(&read(&[7, 12, 9], &[0.95, 0.40, 0.80])), Some(3));
     assert_eq!(reference.unlike(&read(&[7, 12, 9, 4], &[0.95, 0.40, 0.80])), Some(4));
     assert_eq!(SURE_SLACK.to_bits(), 0.03_f64.to_bits());
+}
+
+#[test]
+fn a_word_that_differs_passes_only_where_both_readings_were_all_but_tied() {
+    let read = |words: &[u32], sure: &[f64]| ReadingReference {
+        height: 2,
+        width: 3,
+        words: words.to_vec(),
+        sure: sure.to_vec(),
+    };
+    let reference = read(&[7, 12, 9, 4], &[0.95, 0.40, 0.80, 0.70]);
+    assert_eq!(reference.unlike(&read(&[8, 12, 9, 4], &[0.95, 0.40, 0.80, 0.70])), Some(0));
+    let tied = read(&[7, 12], &[0.52, 0.53]);
+    assert_eq!(tied.unlike(&read(&[8, 12], &[0.52, 0.53])), None);
+    assert_eq!(tied.unlike(&read(&[7, 13], &[0.52, 0.53])), Some(1));
+    assert_eq!(tied.unlike(&read(&[8, 12], &[0.535, 0.53])), Some(0));
+    assert_eq!(read(&[7], &[0.535]).unlike(&read(&[8], &[0.52])), Some(0));
+    assert_eq!(TIE_SHARE.to_bits(), 0.53_f64.to_bits());
 }
 
 struct Shelf {
