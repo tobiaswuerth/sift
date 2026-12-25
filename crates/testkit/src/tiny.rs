@@ -145,7 +145,7 @@ fn embeds(folder: &Path, width: usize) -> Made {
     Ok(())
 }
 
-fn save(path: &Path, held: &BTreeMap<String, Weight>) -> Made {
+pub(crate) fn save(path: &Path, held: &BTreeMap<String, Weight>) -> Made {
     let mut header = String::from("{");
     let mut offset = 0_u64;
     let mut data = Vec::new();
@@ -207,14 +207,14 @@ fn config(kind: TinyModel) -> String {
     }
 }
 
-struct Weight {
-    sides: Vec<u64>,
-    values: Vec<f32>,
+pub(crate) struct Weight {
+    pub(crate) sides: Vec<u64>,
+    pub(crate) values: Vec<f32>,
 }
 
-struct Maker {
-    seeded: Seeded,
-    held: BTreeMap<String, Weight>,
+pub(crate) struct Maker {
+    pub(crate) seeded: Seeded,
+    pub(crate) held: BTreeMap<String, Weight>,
 }
 
 impl Maker {
@@ -233,11 +233,11 @@ impl Maker {
         Ok(())
     }
 
-    fn matrix(&mut self, name: &str, rows: usize, columns: usize) -> Made {
+    pub(crate) fn matrix(&mut self, name: &str, rows: usize, columns: usize) -> Made {
         self.put(name, &[rows, columns], 0.0, 0.4)
     }
 
-    fn scale(&mut self, name: &str, length: usize) -> Made {
+    pub(crate) fn scale(&mut self, name: &str, length: usize) -> Made {
         self.put(name, &[length], 1.0, 0.2)
     }
 

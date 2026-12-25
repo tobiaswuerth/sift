@@ -250,6 +250,38 @@ pub(crate) fn sliced_last(builder: &mut Builder, input: &str, start: i64, end: i
     builder.operator("Slice", &[input, &starts, &ends, &axes, &steps], Vec::new())
 }
 
+pub(crate) fn vector_wide(builder: &mut Builder, purpose: &str, values: &[f32]) -> String {
+    let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
+    vector_bytes(builder, purpose, Element::Float, values.len(), bytes)
+}
+
+pub(crate) fn gathered(builder: &mut Builder, input: &str, picks: &str, axis: i64) -> String {
+    builder.operator("Gather", &[input, picks], vec![integer("axis", axis)])
+}
+
+pub(crate) fn shared_out(builder: &mut Builder, input: &str) -> String {
+    builder.operator("Softmax", &[input], vec![integer("axis", -1)])
+}
+
+pub(crate) fn best_place(builder: &mut Builder, input: &str) -> String {
+    builder.operator("ArgMax", &[input], vec![integer("axis", -1), integer("keepdims", 0)])
+}
+
+pub(crate) fn reduce_max(builder: &mut Builder, input: &str) -> String {
+    builder.operator("ReduceMax", &[input], vec![integers("axes", vec![-1]), integer("keepdims", 0)])
+}
+
+pub(crate) struct SliceSpan<'a> {
+    pub(crate) from: &'a str,
+    pub(crate) until: &'a str,
+    pub(crate) axis: i64,
+}
+
+pub(crate) fn sliced_span(builder: &mut Builder, input: &str, span: &SliceSpan<'_>) -> String {
+    let axes = vector_i64(builder, "slice_axes", &[span.axis]);
+    builder.operator("Slice", &[input, span.from, span.until, &axes], Vec::new())
+}
+
 pub(crate) fn sliced_until(builder: &mut Builder, input: &str, until: &str) -> String {
     let starts = vector_i64(builder, "slice_start", &[0]);
     let axes = vector_i64(builder, "slice_axes", &[0]);

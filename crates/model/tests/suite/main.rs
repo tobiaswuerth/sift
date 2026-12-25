@@ -12,6 +12,7 @@ mod offered;
 mod gpu;
 mod libraries;
 mod published;
+mod published_reader;
 mod pooling;
 mod compared;
 mod turning;

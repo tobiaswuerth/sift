@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,904 lines in eighteen crates, 5,593 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,914 lines in eighteen crates, 5,602 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -82,8 +82,8 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the three chosen are timed on the GPU: the fast pipeline with the layout network needs 9.6 ms a page; the reader's decoder in a form of sift's own writes 9,800 tokens a second with 64 regions in flight and no longer slows with length, so an average table costs about 43 ms where it cost 126; the owner's word: every picture is described; owed: the second reader in that form, the processor's share of a page, the quality of the joined design |
-| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); the worker's loop around a reading model is in, tested with a scripted one; the decoder's form is measured (#221): three blocks of cache and one graph for prompt and steps; owed: the packer writes it, the package kind, the sessions with their caches on the GPU |
+| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the three chosen are timed on the GPU: the fast pipeline with the layout network needs 9.6 ms a page; the reader's decoder in a form of sift's own writes 9,800 tokens a second with 64 regions in flight and no longer slows with length, so an average table costs about 43 ms where it cost 126; the owner's word: every picture is described; as the packer writes it the decoder gives the published model's tokens in half precision (96 of 96); after six seconds the driver halves the GPU's clock under this load, which is open; owed: the second reader in that form, the processor's share of a page, the quality of the joined design |
+| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); the worker's loop around a reading model is in, tested with a scripted one; the decoder's form is measured (#221); the packer writes the decoder, its join and its empty caches from the published weights, held in the gate against a second decoder in plain code, and a session runs prompt, steps and joins on the CPU; owed: the picture side, the package kind, the sessions with their caches on the GPU, tokens to text |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements of the cut |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | figures on pages with text and pictures inside office files are found, drawn and read; what needs the model waits for #221 and #222: the smallest figure, a chart's prompt, tables, the run on the GPU |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | the engine reads waiting pages behind a sync; the command, the package and the reader on another machine wait for the model's choice |

@@ -10,6 +10,7 @@ mod wrapping;
 mod source;
 pub mod tokens;
 pub mod published;
+pub mod published_reader;
 pub mod weights;
 pub mod reference;
 pub mod package;

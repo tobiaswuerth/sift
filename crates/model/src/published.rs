@@ -18,7 +18,7 @@ use crate::wrapping::{
 
 const MOST_MODEL_LAYERS: u64 = 1024;
 const MOST_HIDDEN: u64 = 1 << 16;
-const MOST_HEADS: u64 = 1024;
+pub(crate) const MOST_HEADS: u64 = 1024;
 const MOST_HEAD_WIDTH: usize = 1024;
 const DECODER_BIASES: [&str; 1] = ["attention_bias"];
 const ENCODER_BIASES: [&str; 3] = ["attention_bias", "mlp_bias", "norm_bias"];
@@ -28,8 +28,8 @@ const WAY_FLAGS: &str = "pooling_mode_";
 const WAY_WORD: &str = "pooling_mode";
 const ACTIVATION: &str = "gelu";
 const DECODER_ACTIVATION: &str = "silu";
-const CONFIG_FILE: &str = "config.json";
-const TOKENIZER_FILE: &str = "tokenizer.json";
+pub(crate) const CONFIG_FILE: &str = "config.json";
+pub(crate) const TOKENIZER_FILE: &str = "tokenizer.json";
 const FULL_ATTENTION: &str = "full_attention";
 const SLIDING_ATTENTION: &str = "sliding_attention";
 
@@ -100,7 +100,7 @@ fn settings(source: &ModelFolder<'_>, name: &'static str) -> Result<Value, Unfit
     source.optional(name)?.map_or(Ok(Value::Null), read)
 }
 
-fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
+pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
     serde_json::from_slice(bytes)
 }
 
@@ -121,7 +121,7 @@ fn whole(config: &Value, key: &str) -> Result<u64, Unfit> {
     found.as_u64().ok_or_else(|| other(key, found, "a whole number without quotes or a point"))
 }
 
-fn needed(config: &Value, key: &str, most: u64) -> Result<usize, Unfit> {
+pub(crate) fn needed(config: &Value, key: &str, most: u64) -> Result<usize, Unfit> {
     let found = whole(config, key)?;
     if (1..=most).contains(&found) {
         return Ok(far(found));
@@ -134,7 +134,7 @@ fn listed<'a>(config: &'a Value, key: &str) -> Result<&'a [Value], Unfit> {
     found.as_array().map(Vec::as_slice).ok_or_else(|| other(key, found, "a list"))
 }
 
-fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
+pub(crate) fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
     let named = pointer.trim_start_matches('/').replace('/', ".");
     let found = config.pointer(pointer).filter(|value| !value.is_null()).ok_or_else(|| lacking(&named))?;
     let base = found.as_f64().ok_or_else(|| other(&named, found, "a number without quotes"))?;
@@ -144,12 +144,12 @@ fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
     Err(Unfit::Config(format!("has a `{named}` of {base}, where a number from {LEAST_TURNING_BASE} on can be run")))
 }
 
-fn switched_on(config: &Value, key: &str) -> bool {
+pub(crate) fn switched_on(config: &Value, key: &str) -> bool {
     let off = |value: &Value| value.as_bool() == Some(false) || value.as_u64() == Some(0);
     stated(config, key).is_some_and(|value| !off(value))
 }
 
-fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
+pub(crate) fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
     let found = config.get(key).ok_or_else(|| lacking(key))?;
     let parsed = found.as_number().map(|number| number.to_string().parse::<f32>());
     match parsed {
@@ -158,7 +158,7 @@ fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
     }
 }
 
-fn require(config: &Value, key: &str, written: &str) -> Result<(), Unfit> {
+pub(crate) fn require(config: &Value, key: &str, written: &str) -> Result<(), Unfit> {
     match config.get(key) {
         Some(found) if found.as_str() != Some(written) => {
             let shown = piece(&found.to_string());
@@ -168,17 +168,17 @@ fn require(config: &Value, key: &str, written: &str) -> Result<(), Unfit> {
     }
 }
 
-fn refuse_biases(config: &Value, keys: &[&str]) -> Result<(), Unfit> {
+pub(crate) fn refuse_biases(config: &Value, keys: &[&str]) -> Result<(), Unfit> {
     let Some(key) = keys.iter().find(|key| switched_on(config, key)) else { return Ok(()) };
     Err(Unfit::Config(format!("sets `{key}`, where sift writes a model without such biases alone")))
 }
 
-struct KeyedSize<'a> {
-    key: &'a str,
-    size: usize,
+pub(crate) struct KeyedSize<'a> {
+    pub(crate) key: &'a str,
+    pub(crate) size: usize,
 }
 
-fn require_divisor(whole: &KeyedSize<'_>, by: &KeyedSize<'_>) -> Result<(), Unfit> {
+pub(crate) fn require_divisor(whole: &KeyedSize<'_>, by: &KeyedSize<'_>) -> Result<(), Unfit> {
     if whole.size.is_multiple_of(by.size) {
         return Ok(());
     }
@@ -204,13 +204,13 @@ fn turned_plainly(config: &Value) -> Result<(), Unfit> {
     })
 }
 
-struct Sizes {
-    layers: usize,
-    hidden: usize,
-    heads: usize,
+pub(crate) struct Sizes {
+    pub(crate) layers: usize,
+    pub(crate) hidden: usize,
+    pub(crate) heads: usize,
 }
 
-fn sizes(config: &Value) -> Result<Sizes, Unfit> {
+pub(crate) fn sizes(config: &Value) -> Result<Sizes, Unfit> {
     let layers = needed(config, "num_hidden_layers", MOST_MODEL_LAYERS)?;
     let hidden = needed(config, "hidden_size", MOST_HIDDEN)?;
     let heads = needed(config, "num_attention_heads", MOST_HEADS)?;

@@ -184,6 +184,10 @@ b825b8f98594f0568535c84b5bc1e61e tests/suite/published.rs::prompts_that_sift_wou
 83485bb739969845f412d6a10b13d1cb tests/suite/published.rs::ranker
 df79cdd48e232074f67e7b1bed086d7b tests/suite/published.rs::the_weights_lie_in_the_models_folder
 abe08f06344fe6d5a7d9ae9bd51416b5 tests/suite/published.rs::with
+bdd5db5e25ddac5f3c3b94ac1d0c8732 tests/suite/published_reader.rs::a_model_that_is_no_reader_sift_writes_is_refused_with_what_is_wrong
+3a6842f5ff6155578c78c5cc882ab11a tests/suite/published_reader.rs::a_published_reader_gives_the_shape_of_its_decoder_and_where_its_weights_lie
+9cb1c093b8f9d5bffd43f372d0c6e799 tests/suite/published_reader.rs::opened
+02a091813847d0f4c694a31b92dff017 tests/suite/published_reader.rs::refused
 366dd01c0f92634b1b02bd16459c089c tests/suite/reader.rs::fields
 87d447605128e25104ff40577e17fca6 tests/suite/reader.rs::inner
 12a4b85d47aa7eb778850a040a3ba537 tests/suite/reader.rs::messages

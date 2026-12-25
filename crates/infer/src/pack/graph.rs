@@ -108,7 +108,7 @@ impl Builder {
         output
     }
 
-    pub(crate) fn finish(self, inputs: Vec<ValueInfo>, output: ValueInfo) -> Result<Built, PackFault> {
+    pub(crate) fn finish(self, inputs: Vec<ValueInfo>, outputs: Vec<ValueInfo>) -> Result<Built, PackFault> {
         refuse_biases(&self.layout, &self.needed)?;
         refuse_leftovers(&self.layout, &self.needed)?;
         let planned = planned(&self.layout, &self.needed, self.precision)?;
@@ -125,8 +125,7 @@ impl Builder {
             });
         }
         tensors.sort_by(|left, right| left.name.cmp(&right.name));
-        let graph =
-            Graph { name: PACK_GRAPH_NAME.to_owned(), nodes: self.nodes, tensors, inputs, outputs: vec![output] };
+        let graph = Graph { name: PACK_GRAPH_NAME.to_owned(), nodes: self.nodes, tensors, inputs, outputs };
         let model = NetworkModel {
             ir_version: PACK_IR,
             opsets: vec![Opset { domain: String::new(), version: PACK_OPSET }],

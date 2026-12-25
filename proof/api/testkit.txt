@@ -289,6 +289,13 @@ crate::reader::shown_as fn shown_as (name : & str) -> Result < Picture , Damaged
 crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
+crate::recited mod
+crate::recited::PromptToken struct
+crate::recited::PromptToken.place field [u32 ; 3]
+crate::recited::PromptToken.sight field TokenSight
+crate::recited::TokenSight enum {Word (u32), Picture (Vec < f32 >)}
+crate::recited::next_word fn next_word (reader : & TinyReader , tokens : & [PromptToken]) -> Option < u32 >
+crate::recited::recited fn recited (reader : & TinyReader , prompt : & [PromptToken] , count : usize) -> Vec < u32 >
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
 crate::runtime mod
@@ -329,6 +336,20 @@ crate::tiny::packaged_long fn packaged_long (to : & Path , places : u32) -> Resu
 crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
+crate::tiny_reader mod
+crate::tiny_reader::READER_EPS const f32
+crate::tiny_reader::READER_HEAD const usize
+crate::tiny_reader::READER_HEADS const usize
+crate::tiny_reader::READER_HIDDEN const usize
+crate::tiny_reader::READER_INNER const usize
+crate::tiny_reader::READER_LAYERS const usize
+crate::tiny_reader::READER_SECTIONS const [usize ; 3]
+crate::tiny_reader::READER_SHARED const usize
+crate::tiny_reader::READER_THETA const f32
+crate::tiny_reader::READER_WORDS const usize
+crate::tiny_reader::TinyReader struct
+crate::tiny_reader::TinyReader::weight fn weight (& self , name : & str) -> & [f32]
+crate::tiny_reader::published fn published (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tree mod
 crate::tree::Leaf struct
 crate::tree::Tree struct

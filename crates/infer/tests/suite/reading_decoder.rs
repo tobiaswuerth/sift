@@ -1,0 +1,159 @@
+use sift_infer::pack::{PackedReader, ReaderGraphs};
+use sift_infer::session::decoding::{Decoding, ReaderFiles, TokensFed};
+use sift_testkit::recited::{PromptToken, TokenSight, recited};
+use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, TinyReader, published};
+
+use crate::Tested;
+
+struct Bench {
+    reader: TinyReader,
+    single: ReaderGraphs,
+    half: ReaderGraphs,
+    _kept: tempfile::TempDir,
+}
+
+fn bench() -> Result<Bench, Box<dyn std::error::Error>> {
+    let kept = tempfile::tempdir()?;
+    let source = kept.path().join("published");
+    let reader = published(&source)?;
+    let packed = PackedReader::pack(&source, &kept.path().join("packed"))?;
+    Ok(Bench { reader, single: packed.single, half: packed.half, _kept: kept })
+}
+
+const fn word(id: u32, place: u32) -> PromptToken {
+    PromptToken { sight: TokenSight::Word(id), place: [place; 3] }
+}
+
+fn prompts() -> Vec<Vec<PromptToken>> {
+    let picture: Vec<f32> = (0_u16..).take(READER_HIDDEN).map(|at| f32::from(at % 7) / 5.0 - 0.6).collect();
+    let pictured = PromptToken { sight: TokenSight::Picture(picture), place: [1, 4, 2] };
+    vec![
+        vec![word(5, 0), word(9, 1), word(3, 2), word(17, 3)],
+        vec![word(8, 0), pictured, word(21, 2)],
+        vec![word(30, 0)],
+    ]
+}
+
+#[derive(Default)]
+struct Batch {
+    ids: Vec<i64>,
+    features: Vec<f32>,
+    pictured: Vec<i64>,
+    real: Vec<i64>,
+    places: [Vec<i64>; 3],
+}
+
+impl Batch {
+    fn push(&mut self, token: Option<&PromptToken>) {
+        let blank = vec![0.0; READER_HIDDEN];
+        let (id, features, pictured) = match token.map(|token| &token.sight) {
+            Some(TokenSight::Word(id)) => (i64::from(*id), blank, 0),
+            Some(TokenSight::Picture(features)) => (0, features.clone(), 1),
+            None => (0, blank, 0),
+        };
+        self.ids.push(id);
+        self.features.extend(features);
+        self.pictured.push(pictured);
+        self.real.push(i64::from(token.is_some()));
+        let place = token.map_or([0; 3], |token| token.place);
+        self.places.iter_mut().zip(place).for_each(|(numbers, number)| numbers.push(i64::from(number)));
+    }
+
+    fn fed<'a>(&'a self, tokens: usize, positions: &'a [i64]) -> TokensFed<'a> {
+        TokensFed {
+            tokens,
+            ids: &self.ids,
+            features: &self.features,
+            pictured: &self.pictured,
+            positions,
+            real: &self.real,
+        }
+    }
+}
+
+fn written(
+    graphs: &ReaderGraphs,
+    prompts: &[Vec<PromptToken>],
+    room: usize,
+) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
+    let runtime = sift_testkit::runtime::shared()?;
+    let files = ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank };
+    let mut decoding = Decoding::open(runtime, &files, READER_LAYERS, room)?;
+    let longest = prompts.iter().map(Vec::len).max().unwrap_or(0);
+    let mut batch = Batch::default();
+    for prompt in prompts {
+        let padding = longest.saturating_sub(prompt.len());
+        for _ in 0..padding {
+            batch.push(None);
+        }
+        for token in prompt {
+            batch.push(Some(token));
+        }
+    }
+    let mut chosen = decoding.prompt(&batch.fed(longest, &batch.places.concat()))?;
+    let mut words: Vec<Vec<u32>> = chosen.ids.iter().map(|id| vec![u32::try_from(*id).unwrap_or(u32::MAX)]).collect();
+    let mut places: Vec<u32> =
+        prompts.iter().map(|prompt| prompt.iter().flat_map(|token| token.place).max().unwrap_or(0)).collect();
+    for _ in 1..WORDS {
+        let mut step = Batch::default();
+        for (id, place) in chosen.ids.iter().zip(places.iter_mut()) {
+            *place = place.saturating_add(1);
+            step.push(Some(&word(u32::try_from(*id).unwrap_or(u32::MAX), *place)));
+        }
+        chosen = decoding.step(&step.fed(1, &step.places.concat()))?;
+        words.iter_mut().zip(&chosen.ids).for_each(|(row, id)| row.push(u32::try_from(*id).unwrap_or(u32::MAX)));
+    }
+    Ok(words)
+}
+
+const WORDS: usize = 9;
+
+fn recited_all(bench: &Bench) -> Vec<Vec<u32>> {
+    prompts().iter().map(|prompt| recited(&bench.reader, prompt, WORDS)).collect()
+}
+
+#[test]
+fn the_packed_decoder_writes_what_the_reference_decoder_writes_for_rows_of_different_lengths() -> Tested {
+    let bench = bench()?;
+    assert_eq!(written(&bench.single, &prompts(), 3)?, recited_all(&bench));
+    Ok(())
+}
+
+const FIRM_WORDS: [usize; 3] = [9, 5, 9];
+
+fn firm(rows: Vec<Vec<u32>>) -> Vec<Vec<u32>> {
+    rows.into_iter().zip(FIRM_WORDS).map(|(row, firm)| row.into_iter().take(firm).collect()).collect()
+}
+
+#[test]
+fn the_half_precision_decoder_writes_the_same_words_until_two_words_all_but_tie() -> Tested {
+    let bench = bench()?;
+    assert_eq!(firm(written(&bench.half, &prompts(), 3)?), firm(recited_all(&bench)));
+    Ok(())
+}
+
+#[test]
+fn the_room_of_the_recent_block_changes_no_word() -> Tested {
+    let bench = bench()?;
+    let wanted = recited_all(&bench);
+    for room in [1, 2, 5, 16] {
+        assert_eq!(written(&bench.single, &prompts(), room)?, wanted, "a recent block of {room}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_missing() -> Tested {
+    let bench = bench()?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let graphs = &bench.single;
+    let files = ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank };
+    let mut decoding = Decoding::open(runtime, &files, READER_LAYERS.saturating_add(1), 3)?;
+    let mut batch = Batch::default();
+    batch.push(Some(&word(5, 0)));
+    let said = decoding.prompt(&batch.fed(1, &batch.places.concat())).err().map(|error| error.to_string());
+    assert_eq!(said.as_deref(), Some(MISSING));
+    Ok(())
+}
+
+const MISSING: &str = "the graph answered a shape sift cannot read: no output ok2";

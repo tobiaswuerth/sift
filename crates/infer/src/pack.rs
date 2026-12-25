@@ -27,6 +27,8 @@ mod output;
 mod reference;
 mod decoder;
 mod encoder;
+mod reading;
+mod reader_parts;
 mod unbuilt;
 mod place;
 mod package;
@@ -35,9 +37,10 @@ mod engine;
 pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
 pub use precision::{halved, narrowed};
+pub use reader_parts::{PackedReader, ReaderGraphs};
 pub use unbuilt::BuilderFault;
 
-const PACK_PATIENCE: Duration = Duration::from_mins(30);
+pub(crate) const PACK_PATIENCE: Duration = Duration::from_mins(30);
 const ENGINE_PATIENCE: Duration = Duration::from_mins(30);
 
 #[derive(Debug)]
