@@ -113,7 +113,7 @@ fn a_width_the_model_cannot_keep_is_refused() -> Tested {
     );
     assert_eq!(
         width_refusal(TinyModel::ModernBert, 0)?,
-        "a package of this model keeps between 1 and 16 dimensions, not 0"
+        "a package of this model keeps between 1 and 16 dimensions: name how many it shall keep"
     );
     Ok(())
 }

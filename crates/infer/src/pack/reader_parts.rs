@@ -1,85 +1,139 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 
-use sift_core::time::{Clock, Deadline};
-use sift_model::published_reader::{PublishedReader, ReaderShape};
+use sift_core::time::Deadline;
+use sift_model::package::{Device as PackageDevice, Trust};
+use sift_model::published_reader::PublishedReader;
+use sift_model::reading_package::{ReadingPackage, ReadingReference};
+use sift_model::reading_recipe::{ReaderNames, ReaderParts, ReadingRecipe};
 use sift_model::weights::Layout;
-use sift_store::clock::SystemClock;
-use sift_store::disk::Disk;
 use sift_store::files::Files;
 
+use crate::pack::package::{
+    Installing, MadePackage, MakingSteps, PACK_RECIPE, PACK_STAGING, PACK_TOKENIZER, PackRequest, install, make_named,
+};
+use crate::pack::place::PackingPlace;
 use crate::pack::precision::Precision;
 use crate::pack::reading::{blanked, joined, sight, written};
-use crate::pack::weights::{WEIGHT_FILE, WeightWriter};
-use crate::pack::{PACK_PATIENCE, PackFault};
+use crate::pack::weights::WeightWriter;
+use crate::pack::{PackFault, PackedPackage};
+use crate::regions::RegionReader;
+use crate::session::Runtime;
 
+const READER_REFERENCE: &str = "reference.json";
+const READER_MOST_WORDS: u32 = 4096;
+const REFERENCE_HEIGHT: u32 = 48;
+const REFERENCE_WIDTH: u32 = 160;
+const REFERENCE_ROOM: usize = 8;
 const SINGLE_FOLDER: &str = "graphs.cpu";
 const HALF_FOLDER: &str = "graphs.gpu";
-const DECODER_GRAPH: &str = "decoder.onnx";
-const JOIN_GRAPH: &str = "join.onnx";
-const BLANK_GRAPH: &str = "blank.onnx";
-const SIGHT_FOLDER: &str = "sight";
-const SIGHT_GRAPH: &str = "sight.onnx";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReaderGraphs {
-    pub decoder: PathBuf,
-    pub join: PathBuf,
-    pub blank: PathBuf,
-    pub sight: PathBuf,
+fn parts(folder: &str) -> ReaderParts {
+    let named = |name: &str| format!("{folder}/{name}");
+    ReaderParts {
+        decoder: named("decoder.onnx"),
+        join: named("join.onnx"),
+        blank: named("blank.onnx"),
+        weights: named("weights.safetensors"),
+        sight: named("sight/sight.onnx"),
+        sight_weights: named("sight/weights.safetensors"),
+    }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct PackedReader {
-    pub shape: ReaderShape,
-    pub single: ReaderGraphs,
-    pub half: ReaderGraphs,
-}
-
-struct ReaderDrafting<'a> {
+struct ReaderMaking<'a> {
     files: &'a dyn Files,
     deadline: Deadline,
     published: &'a PublishedReader,
     layout: &'a Layout,
 }
 
-impl ReaderDrafting<'_> {
-    fn drawn(&self, folder: &Path, precision: Precision) -> Result<ReaderGraphs, PackFault> {
+impl ReaderMaking<'_> {
+    fn draw(&self, folder: &Path, names: &ReaderParts, precision: Precision) -> Result<u32, PackFault> {
         let shape = &self.published.shape;
-        let graphs = ReaderGraphs {
-            decoder: folder.join(DECODER_GRAPH),
-            join: folder.join(JOIN_GRAPH),
-            blank: folder.join(BLANK_GRAPH),
-            sight: folder.join(SIGHT_FOLDER).join(SIGHT_GRAPH),
-        };
         let decoder = written(shape, self.layout, precision)?;
-        self.files.write(&graphs.decoder, &decoder.graph)?;
-        self.files.write(&graphs.join, &joined(shape, self.layout, precision)?.graph)?;
-        self.files.write(&graphs.blank, &blanked(shape, self.layout, precision)?.graph)?;
+        self.files.write(&folder.join(&names.decoder), &decoder.graph)?;
+        self.files.write(&folder.join(&names.join), &joined(shape, self.layout, precision)?.graph)?;
+        self.files.write(&folder.join(&names.blank), &blanked(shape, self.layout, precision)?.graph)?;
         let source = self.published.weights();
         let writer = WeightWriter::new(self.files, self.deadline, &source);
-        writer.store(&decoder.layout, &decoder.weights, &folder.join(WEIGHT_FILE))?;
+        writer.store(&decoder.layout, &decoder.weights, &folder.join(&names.weights))?;
         let seeing = sight::written(shape, self.layout, precision)?;
-        self.files.write(&graphs.sight, &seeing.graph)?;
-        writer.store(&seeing.layout, &seeing.weights, &folder.join(SIGHT_FOLDER).join(WEIGHT_FILE))?;
-        Ok(graphs)
+        self.files.write(&folder.join(&names.sight), &seeing.graph)?;
+        writer.store(&seeing.layout, &seeing.weights, &folder.join(&names.sight_weights))?;
+        Ok(decoder.vocabulary)
+    }
+
+    fn place(&self, folder: &Path) -> Result<(), PackFault> {
+        let names = ReaderNames {
+            tokenizer: PACK_TOKENIZER.to_owned(),
+            reference: READER_REFERENCE.to_owned(),
+            gpu: parts(HALF_FOLDER),
+            cpu: parts(SINGLE_FOLDER),
+        };
+        self.files.write(&folder.join(&names.tokenizer), &self.published.tokenizer)?;
+        let vocabulary = self.draw(folder, &names.cpu, Precision::Single)?;
+        self.draw(folder, &names.gpu, Precision::Half)?;
+        let shape = &self.published.shape;
+        let thin = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+        let recipe = ReadingRecipe {
+            vocabulary,
+            most_words: READER_MOST_WORDS,
+            layers: thin(shape.layers),
+            hidden: thin(shape.hidden),
+            patch: thin(shape.sight.patch),
+            merge: thin(shape.sight.merge),
+            side: thin(shape.sight.side),
+            least_pixels: thin(shape.sight.least_pixels),
+            most_pixels: thin(shape.sight.most_pixels),
+            files: names,
+        };
+        let unread = ReadingReference { height: REFERENCE_HEIGHT, width: REFERENCE_WIDTH, words: Vec::new() };
+        self.files.write(&folder.join(READER_REFERENCE), unread.text().as_bytes())?;
+        Ok(self.files.write(&folder.join(PACK_RECIPE), recipe.text().as_bytes())?)
+    }
+
+    fn record(&self, folder: &Path, runtime: &Runtime) -> Result<(), PackFault> {
+        let package = ReadingPackage::open(self.files, folder, Trust::Name, self.deadline)?;
+        let mut reader = RegionReader::of(runtime, &package, PackageDevice::Cpu, REFERENCE_ROOM)?;
+        let words = reader.reference_words(package.reference())?;
+        let reference = ReadingReference { height: REFERENCE_HEIGHT, width: REFERENCE_WIDTH, words };
+        let path = folder.join(READER_REFERENCE);
+        self.files.remove(&path)?;
+        Ok(self.files.write(&path, reference.text().as_bytes())?)
+    }
+
+    fn made(&self, stage: &Path, runtime: &Runtime) -> Result<MadePackage, PackFault> {
+        let fill = |folder: &Path| {
+            self.place(folder)?;
+            self.record(folder, runtime)
+        };
+        let prove = |named: &Path| {
+            let package = ReadingPackage::open(self.files, named, Trust::Contents, self.deadline)?;
+            RegionReader::of(runtime, &package, PackageDevice::Cpu, REFERENCE_ROOM)?.checked(package.reference())?;
+            Ok(())
+        };
+        let held = |folder: &Path| ReadingPackage::identity(self.files, folder, self.deadline);
+        make_named(self.files, stage, &MakingSteps { fill: &fill, held: &held, prove: &prove })
     }
 }
 
-impl PackedReader {
-    pub fn pack(from: &Path, to: &Path) -> Result<Self, PackFault> {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-        let files = Disk::from(Arc::clone(&clock));
-        let deadline = Deadline::within(clock.as_ref(), PACK_PATIENCE);
-        assemble_reader(&files, deadline, from, to)
-    }
-}
-
-fn assemble_reader(files: &dyn Files, deadline: Deadline, from: &Path, to: &Path) -> Result<PackedReader, PackFault> {
-    let published = PublishedReader::open(files, from, deadline)?;
+pub(crate) fn assemble_reader(
+    files: &dyn Files,
+    deadline: Deadline,
+    request: &PackRequest<'_>,
+) -> Result<PackedPackage, PackFault> {
+    let published = PublishedReader::open(files, request.from, deadline)?;
     let layout = Layout::read(files, &published.weights(), deadline)?;
-    let drawing = ReaderDrafting { files, deadline, published: &published, layout: &layout };
-    let single = drawing.drawn(&to.join(SINGLE_FOLDER), Precision::Single)?;
-    let half = drawing.drawn(&to.join(HALF_FOLDER), Precision::Half)?;
-    Ok(PackedReader { shape: published.shape.clone(), single, half })
+    let making = ReaderMaking { files, deadline, published: &published, layout: &layout };
+    let place = PackingPlace::begin(files, &request.to.join(PACK_STAGING))?;
+    let path = place.run(|stage| {
+        let made = making.made(stage, request.runtime)?;
+        let package = ReadingPackage::open(files, &made.folder, Trust::Name, deadline)?;
+        let mut names = package.recipe().listed();
+        names.push(PACK_RECIPE);
+        let target = request.to.join(made.name.to_string());
+        let held = |folder: &Path| ReadingPackage::identity(files, folder, deadline);
+        install(&Installing { files, names: &names, held: &held }, &made, &target)?;
+        Ok(target)
+    })?;
+    Ok(PackedPackage { path, verdict: String::from("passed") })
 }

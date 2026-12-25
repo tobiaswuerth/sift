@@ -357,7 +357,8 @@ b576f73bc34adeb25811a0886587c387 src/tiny_reader.rs::TinyReader::weight
 720ab7dbe25ac1d2b120fc75e3d15f9c src/tiny_reader.rs::make_linear
 769bd9ce66877248e91c55426d854ae0 src/tiny_reader.rs::make_norm
 ee45d4a730227544bce709d59b5fb4ac src/tiny_reader.rs::make_sight
-fe631cc282acc4ae43704712e0b8f16b src/tiny_reader.rs::published
+162e88d03c9c63ba7896ea3b8b406540 src/tiny_reader.rs::picturing
+273e30c7be1c6888fdacadb7ef7c9ffb src/tiny_reader.rs::published
 62a4905326430df3a2911a995036ccda src/tiny_reader.rs::reader_tokenizer
 f01cae7ac009c101f73ed468ed711647 src/tree.rs::Tree::breaks
 c381ab6a7fe8a553955c03ddb070744e src/tree.rs::Tree::exchange

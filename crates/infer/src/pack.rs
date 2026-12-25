@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::onnx::Flaw;
+use sift_model::published_reader::PublishedReader;
 use sift_model::unfit::Unfit;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -28,19 +29,18 @@ mod reference;
 mod decoder;
 mod encoder;
 mod reading;
-mod reader_parts;
 mod unbuilt;
 mod place;
 mod package;
+mod reader_parts;
 mod engine;
 
 pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
 pub use precision::{halved, narrowed};
-pub use reader_parts::{PackedReader, ReaderGraphs};
 pub use unbuilt::BuilderFault;
 
-pub(crate) const PACK_PATIENCE: Duration = Duration::from_mins(30);
+const PACK_PATIENCE: Duration = Duration::from_mins(30);
 const ENGINE_PATIENCE: Duration = Duration::from_mins(30);
 
 #[derive(Debug)]
@@ -81,6 +81,10 @@ impl PackFault {
                 write!(shown, "the weight `{name}` is stored as {kind}, which a 32-bit package cannot hold")
             }
             Self::WeightExtent(name) => write!(shown, "the weight `{name}` is too large to hold in a package"),
+            Self::Width { asked: 0, available } => {
+                let range = format!("between 1 and {available} dimensions");
+                write!(shown, "a package of this model keeps {range}: name how many it shall keep")
+            }
             Self::Width { asked, available } => {
                 write!(shown, "a package of this model keeps between 1 and {available} dimensions, not {asked}")
             }
@@ -201,6 +205,9 @@ pub fn build_package(
     deadline: Deadline,
     request: &PackRequest<'_>,
 ) -> Result<PackedPackage, PackFault> {
+    if PublishedReader::is_one(files, request.from, deadline)? {
+        return reader_parts::assemble_reader(files, deadline, request);
+    }
     package::assemble(files, deadline, request)
 }
 

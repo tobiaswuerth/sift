@@ -135,7 +135,7 @@ impl Formula {
     }
 }
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     Value::from(text).to_string()
 }
 
@@ -161,24 +161,24 @@ impl Names {
     }
 }
 
-fn fault(what: impl Into<String>) -> Unfit {
+pub(crate) fn fault(what: impl Into<String>) -> Unfit {
     Unfit::part(RECIPE_FILE, what)
 }
 
-fn object<'a>(value: &'a Value, place: &str, keys: &[&str]) -> Result<&'a Map<String, Value>, Unfit> {
+pub(crate) fn object<'a>(value: &'a Value, place: &str, keys: &[&str]) -> Result<&'a Map<String, Value>, Unfit> {
     json::object(value, place, keys, fault)
 }
 
-fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Unfit> {
+pub(crate) fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Unfit> {
     json::field(map, key, fault)
 }
 
-fn text(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+pub(crate) fn text(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
     let found = field(map, key)?;
     found.as_str().map(str::to_owned).ok_or_else(|| fault(format!("has a `{key}` that is not text")))
 }
 
-fn bounded(map: &Map<String, Value>, key: &str, most: u64) -> Result<u32, Unfit> {
+pub(crate) fn bounded(map: &Map<String, Value>, key: &str, most: u64) -> Result<u32, Unfit> {
     json::bounded(map, key, most, fault)
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn relative(name: &str) -> bool {
     (1..=MOST_LETTERS).contains(&name.len()) && letters && steps
 }
 
-fn file(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+pub(crate) fn file(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
     let found = text(map, key)?;
     if relative(&found) { Ok(found) } else { Err(Unfit::Outside(piece(&found))) }
 }

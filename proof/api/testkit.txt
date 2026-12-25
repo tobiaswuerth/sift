@@ -361,7 +361,9 @@ crate::tiny_reader::SIGHT_HIDDEN const usize
 crate::tiny_reader::SIGHT_INNER const usize
 crate::tiny_reader::SIGHT_JOIN_EPS const f32
 crate::tiny_reader::SIGHT_LAYERS const usize
+crate::tiny_reader::SIGHT_LEAST const usize
 crate::tiny_reader::SIGHT_MERGE const usize
+crate::tiny_reader::SIGHT_MOST const usize
 crate::tiny_reader::SIGHT_PATCH const usize
 crate::tiny_reader::SIGHT_SIDE const usize
 crate::tiny_reader::TinyReader struct

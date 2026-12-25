@@ -133,8 +133,8 @@ pub(crate) struct PackArguments {
     pub(crate) from: PathBuf,
     #[arg(long, help = "The folder to write the package under its hash into")]
     pub(crate) to: PathBuf,
-    #[arg(long, help = "The number of dimensions the package keeps")]
-    pub(crate) width: u32,
+    #[arg(long, help = "The number of dimensions the package keeps: an embedding model needs it")]
+    pub(crate) width: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -208,7 +208,7 @@ fn pack_model(pack: &PackArguments, located: &RuntimePlace, ending: WayOut) -> R
     let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
     drop(watching);
     let runtime = Runtime::open(&located.library)?;
-    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, &runtime)?;
+    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width.unwrap_or(0), &runtime)?;
     drop(vigil);
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", packed.path.display())?;

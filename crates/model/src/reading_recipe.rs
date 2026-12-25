@@ -1,0 +1,163 @@
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value};
+
+use crate::formula::{bounded, fault, field, file, object, quoted, text};
+use crate::json;
+use crate::unfit::{Unfit, piece};
+
+pub const READING_KIND: &str = "reading";
+const READING_KEYS: [&str; 11] = [
+    "kind",
+    "vocabulary",
+    "most_words",
+    "layers",
+    "hidden",
+    "patch",
+    "merge",
+    "side",
+    "least_pixels",
+    "most_pixels",
+    "files",
+];
+const READER_FILE_KEYS: [&str; 4] = ["tokenizer", "reference", "gpu", "cpu"];
+const PART_KEYS: [&str; 6] = ["decoder", "join", "blank", "weights", "sight", "sight_weights"];
+const MOST_READER_WORDS: u64 = 1 << 24;
+const MOST_WRITTEN: u64 = 1 << 16;
+const MOST_READER_DEPTH: u64 = 256;
+const MOST_READER_WIDTH: u64 = 1 << 14;
+const MOST_PATCH_SIDE: u64 = 64;
+const MOST_GRID_SIDE: u64 = 1 << 10;
+const MOST_PICTURE_AREA: u64 = 1 << 28;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaderParts {
+    pub decoder: String,
+    pub join: String,
+    pub blank: String,
+    pub weights: String,
+    pub sight: String,
+    pub sight_weights: String,
+}
+
+impl ReaderParts {
+    #[must_use]
+    pub fn all(&self) -> [&str; 6] {
+        [&self.decoder, &self.join, &self.blank, &self.weights, &self.sight, &self.sight_weights]
+    }
+
+    fn text(&self) -> String {
+        let named = PART_KEYS.iter().zip(self.all()).map(|(key, name)| format!("{}:{}", quoted(key), quoted(name)));
+        format!("{{{}}}", named.collect::<Vec<String>>().join(","))
+    }
+
+    fn read(map: &Map<String, Value>, key: &str) -> Result<Self, Unfit> {
+        let inner = object(field(map, key)?, &format!("`{key}`"), &PART_KEYS)?;
+        Ok(Self {
+            decoder: file(inner, "decoder")?,
+            join: file(inner, "join")?,
+            blank: file(inner, "blank")?,
+            weights: file(inner, "weights")?,
+            sight: file(inner, "sight")?,
+            sight_weights: file(inner, "sight_weights")?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaderNames {
+    pub tokenizer: String,
+    pub reference: String,
+    pub gpu: ReaderParts,
+    pub cpu: ReaderParts,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadingRecipe {
+    pub vocabulary: u32,
+    pub most_words: u32,
+    pub layers: u32,
+    pub hidden: u32,
+    pub patch: u32,
+    pub merge: u32,
+    pub side: u32,
+    pub least_pixels: u32,
+    pub most_pixels: u32,
+    pub files: ReaderNames,
+}
+
+impl ReadingRecipe {
+    pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
+        let parsed = json::parsed(bytes, fault)?;
+        let map = object(&parsed, "the recipe", &READING_KEYS)?;
+        let kind = text(map, "kind")?;
+        if kind != READING_KIND {
+            let found = piece(&kind);
+            return Err(fault(format!("has the kind `{found}`, where a reading model's is `{READING_KIND}`")));
+        }
+        let names = object(field(map, "files")?, "`files`", &READER_FILE_KEYS)?;
+        let files = ReaderNames {
+            tokenizer: file(names, "tokenizer")?,
+            reference: file(names, "reference")?,
+            gpu: ReaderParts::read(names, "gpu")?,
+            cpu: ReaderParts::read(names, "cpu")?,
+        };
+        let recipe = Self {
+            vocabulary: bounded(map, "vocabulary", MOST_READER_WORDS)?,
+            most_words: bounded(map, "most_words", MOST_WRITTEN)?,
+            layers: bounded(map, "layers", MOST_READER_DEPTH)?,
+            hidden: bounded(map, "hidden", MOST_READER_WIDTH)?,
+            patch: bounded(map, "patch", MOST_PATCH_SIDE)?,
+            merge: bounded(map, "merge", MOST_PATCH_SIDE)?,
+            side: bounded(map, "side", MOST_GRID_SIDE)?,
+            least_pixels: bounded(map, "least_pixels", MOST_PICTURE_AREA)?,
+            most_pixels: bounded(map, "most_pixels", MOST_PICTURE_AREA)?,
+            files,
+        };
+        recipe.sound()?;
+        Ok(recipe)
+    }
+
+    fn sound(&self) -> Result<(), Unfit> {
+        if self.least_pixels > self.most_pixels {
+            let (least, most) = (self.least_pixels, self.most_pixels);
+            return Err(fault(format!("has `least_pixels` of {least}, more than its `most_pixels` of {most}")));
+        }
+        let mut seen = BTreeSet::new();
+        let twice = self.listed().into_iter().find(|name| !seen.insert(*name));
+        twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
+    }
+
+    #[must_use]
+    pub fn listed(&self) -> Vec<&str> {
+        let files = &self.files;
+        let own = [files.tokenizer.as_str(), files.reference.as_str()];
+        own.into_iter().chain(files.gpu.all()).chain(files.cpu.all()).collect()
+    }
+
+    #[must_use]
+    pub fn text(&self) -> String {
+        let files = &self.files;
+        let names = format!(
+            "{{\"tokenizer\":{},\"reference\":{},\"gpu\":{},\"cpu\":{}}}",
+            quoted(&files.tokenizer),
+            quoted(&files.reference),
+            files.gpu.text(),
+            files.cpu.text()
+        );
+        let numbers = [
+            self.vocabulary,
+            self.most_words,
+            self.layers,
+            self.hidden,
+            self.patch,
+            self.merge,
+            self.side,
+            self.least_pixels,
+            self.most_pixels,
+        ];
+        let keyed = READING_KEYS.iter().skip(1).zip(numbers).map(|(key, number)| format!("{}:{number}", quoted(key)));
+        let stated = keyed.collect::<Vec<String>>().join(",");
+        format!("{{\"kind\":{},{stated},\"files\":{names}}}", quoted(READING_KIND))
+    }
+}

@@ -22,11 +22,11 @@ use crate::pack::weights::WeightWriter;
 use crate::pack::{PackFault, PackedPackage, decoder, encoder, reference};
 use crate::session::{Breakdown, Runtime, bare, verify};
 
-const PACK_STAGING: &str = ".staging";
+pub(crate) const PACK_STAGING: &str = ".staging";
 const UNNAMED: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-const PACK_TOKENIZER: &str = "tokenizer.json";
+pub(crate) const PACK_TOKENIZER: &str = "tokenizer.json";
 const PACK_REFERENCE: &str = "reference.bin";
-const PACK_RECIPE: &str = "package.json";
+pub(crate) const PACK_RECIPE: &str = "package.json";
 const PACK_CPU_GRAPH: &str = "graphs.cpu/model.onnx";
 const PACK_CPU_WEIGHTS: &str = "graphs.cpu/weights.safetensors";
 const PACK_GPU_GRAPH: &str = "graphs.gpu/model.onnx";
@@ -53,9 +53,31 @@ struct Making<'a> {
     width: u32,
 }
 
-struct MadePackage {
-    folder: PathBuf,
-    name: ContentHash,
+pub(crate) struct MadePackage {
+    pub(crate) folder: PathBuf,
+    pub(crate) name: ContentHash,
+}
+
+pub(crate) struct MakingSteps<'a> {
+    pub(crate) fill: &'a dyn Fn(&Path) -> Result<(), PackFault>,
+    pub(crate) held: &'a dyn Fn(&Path) -> Result<ContentHash, Unfit>,
+    pub(crate) prove: &'a dyn Fn(&Path) -> Result<(), PackFault>,
+}
+
+pub(crate) fn make_named(files: &dyn Files, stage: &Path, steps: &MakingSteps<'_>) -> Result<MadePackage, PackFault> {
+    let folder = stage.join(UNNAMED);
+    (steps.fill)(&folder)?;
+    let name = (steps.held)(&folder)?;
+    let named = stage.join(name.to_string());
+    files.rename(&folder, &named)?;
+    (steps.prove)(&named)?;
+    Ok(MadePackage { folder: named, name })
+}
+
+pub(crate) struct Installing<'a> {
+    pub(crate) files: &'a dyn Files,
+    pub(crate) names: &'a [&'a str],
+    pub(crate) held: &'a dyn Fn(&Path) -> Result<ContentHash, Unfit>,
 }
 
 pub(crate) fn assemble(
@@ -78,7 +100,8 @@ pub(crate) fn assemble(
     let path = place.run(|stage| {
         let made = making.made(stage, request.runtime)?;
         let target = request.to.join(made.name.to_string());
-        install(files, deadline, &made, &target)?;
+        let held = |folder: &Path| Package::identity(files, folder, deadline);
+        install(&Installing { files, names: &PACK_FILES, held: &held }, &made, &target)?;
         Ok(target)
     })?;
     Ok(PackedPackage { path, verdict: String::from("passed") })
@@ -86,17 +109,20 @@ pub(crate) fn assemble(
 
 impl Making<'_> {
     fn made(&self, stage: &Path, runtime: &Runtime) -> Result<MadePackage, PackFault> {
-        let folder = stage.join(UNNAMED);
-        self.place(&folder)?;
-        self.record(&folder, runtime)?;
-        let name = Package::identity(self.files, &folder, self.deadline)?;
-        let named = stage.join(name.to_string());
-        self.files.rename(&folder, &named)?;
-        let package = Package::open(self.files, &named, Trust::Contents, self.deadline)?;
-        let halved = bare(runtime, &package, PackageDevice::Gpu).and_then(|mut session| verify(&mut session, &package));
-        halved.map_err(unlike)?;
-        runtime.session(&package, ModelRoute::Cpu)?;
-        Ok(MadePackage { folder: named, name })
+        let fill = |folder: &Path| {
+            self.place(folder)?;
+            self.record(folder, runtime)
+        };
+        let prove = |named: &Path| {
+            let package = Package::open(self.files, named, Trust::Contents, self.deadline)?;
+            let halved =
+                bare(runtime, &package, PackageDevice::Gpu).and_then(|mut session| verify(&mut session, &package));
+            halved.map_err(unlike)?;
+            runtime.session(&package, ModelRoute::Cpu)?;
+            Ok(())
+        };
+        let held = |folder: &Path| Package::identity(self.files, folder, self.deadline);
+        make_named(self.files, stage, &MakingSteps { fill: &fill, held: &held, prove: &prove })
     }
 
     fn record(&self, folder: &Path, runtime: &Runtime) -> Result<(), PackFault> {
@@ -144,24 +170,25 @@ fn uncompared(unfit: Unfit) -> Option<Failure> {
     if matches!(failure, Failure::Missing(_)) { None } else { Some(failure) }
 }
 
-fn holds(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &Path) -> Result<bool, PackFault> {
-    match Package::identity(files, target, deadline) {
+fn holds(installing: &Installing<'_>, made: &MadePackage, target: &Path) -> Result<bool, PackFault> {
+    match (installing.held)(target) {
         Ok(held) => Ok(held == made.name),
         Err(unfit) => uncompared(unfit).map_or(Ok(false), |failure| Err(failure.into())),
     }
 }
 
-fn install(files: &dyn Files, deadline: Deadline, made: &MadePackage, target: &Path) -> Result<(), PackFault> {
+pub(crate) fn install(installing: &Installing<'_>, made: &MadePackage, target: &Path) -> Result<(), PackFault> {
+    let files = installing.files;
     if files.list(target)?.is_empty() {
         let Err(refused) = files.rename(&made.folder, target) else { return Ok(()) };
         if matches!(files.length(target), Err(Failure::Missing(_))) {
             return Err(refused.into());
         }
     }
-    if holds(files, deadline, made, target)? {
+    if holds(installing, made, target)? {
         return Ok(());
     }
-    for file in PACK_FILES {
+    for file in installing.names {
         files.rename(&made.folder.join(file), &target.join(file))?;
     }
     Ok(())

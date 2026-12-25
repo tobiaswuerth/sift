@@ -42,6 +42,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Score { .. }
         | Breakdown::Number
         | Breakdown::Length
+        | Breakdown::Misread { .. }
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_) => Ok(()),
     }
@@ -52,6 +53,9 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         Breakdown::Runtime(cause) => write!(shown, "the runtime failed: {cause}"),
         Breakdown::Shape(found) => write!(shown, "the graph answered a shape sift cannot read: {found}"),
         Breakdown::Number => write!(shown, "the graph answered a value that is not a number"),
+        Breakdown::Misread { word } => {
+            write!(shown, "the reference check found another word at place {word} of what the reader writes")
+        }
         Breakdown::Length => write!(shown, "the graph answered a vector that is not of length one"),
         Breakdown::Reference { cosine, bound } => {
             write!(shown, "the reference check found cosine {cosine:.4}, below the required {bound:.4}")
@@ -85,6 +89,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Score { .. }
         | Breakdown::Number
         | Breakdown::Length
+        | Breakdown::Misread { .. }
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }
