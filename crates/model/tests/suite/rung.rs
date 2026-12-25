@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use sift_model::formula::Purpose;
-use sift_model::rung::{ENGINE_RECORD, Rung, rungs};
+use sift_model::rung::{ENGINE_RECORD, Rung, rungs, usual};
 use sift_model::unfit::Unfit;
 use sift_store::files::Files;
 use sift_testkit::memory::refuse_a_read;
@@ -25,9 +25,10 @@ fn a_rung_is_written_and_read_back_as_it_was() -> Tested {
 }
 
 #[test]
-fn each_kind_of_model_has_its_rungs_and_the_top_one_is_the_most_rows_of_a_call() {
-    assert_eq!(rungs(Purpose::Embedding), [4, 8, 16, 32, 64]);
+fn each_kind_of_model_has_its_rungs_and_the_one_an_engine_is_built_at_unasked() {
+    assert_eq!(rungs(Purpose::Embedding), [4, 8, 16, 32]);
     assert_eq!(rungs(Purpose::Ranking), [20, 100]);
+    assert_eq!([usual(Purpose::Embedding), usual(Purpose::Ranking)], [32, 20]);
 }
 
 #[test]

@@ -131,7 +131,7 @@ pub(crate) fn change_mode(root: &Path, mode: &str) -> Tested {
 
 pub(crate) fn whole_box(package: &Package) -> String {
     let formula = package.formula();
-    format!("{}x{}", formula.most_rows(), formula.longest_row())
+    format!("{}x{}", sift_model::rung::usual(formula.kind), formula.longest_row())
 }
 
 pub(crate) fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
@@ -170,8 +170,8 @@ fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
     let most = formula.longest_row();
     let smallest = most.min(8);
     let (rows, optimal_rows, optimal) = match formula.kind {
-        sift_model::formula::Purpose::Ranking => (100, 20, most.min(384).max(smallest)),
-        sift_model::formula::Purpose::Embedding => (64, 16, most.min(256).max(smallest)),
+        sift_model::formula::Purpose::Ranking => (20, 20, most.min(384).max(smallest)),
+        sift_model::formula::Purpose::Embedding => (32, 16, most.min(256).max(smallest)),
     };
     let graph = package.files(PackageDevice::Gpu).graph;
     let engine = folder.join("engines").join(".building").join("0").join(ENGINE_FILE);
@@ -342,6 +342,6 @@ fn an_engine_for_embedding_takes_rows_of_at_most_4096_tokens_whatever_the_model_
     sift_infer::pack::engine(&folder, &compile(tools.path(), "ok")?)?;
     let given = std::fs::read_to_string(tools.path().join("args.txt"))?;
     let largest: Vec<&str> = given.lines().filter(|line| line.starts_with("--maxShapes=")).collect();
-    assert_eq!(largest, ["--maxShapes=input_ids:64x4096,attention_mask:64x4096"]);
+    assert_eq!(largest, ["--maxShapes=input_ids:32x4096,attention_mask:32x4096"]);
     Ok(())
 }

@@ -38,19 +38,19 @@ fn an_engine_of_a_lower_rung_takes_fewer_rows_and_says_so_beside_itself() -> Tes
 }
 
 #[test]
-fn an_engine_built_without_a_rung_is_the_top_one_and_a_number_that_is_no_rung_is_refused() -> Tested {
+fn an_engine_built_without_a_rung_is_the_usual_one_and_a_number_that_is_no_rung_is_refused() -> Tested {
     let package = crate::recorded::made_in(QWEN, 512)?;
     let folder = package.output.path().join(package.package.name().to_string());
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
     let built = sift_infer::pack::engine(&folder, &builder)?;
-    assert_eq!(std::fs::read_to_string(built.folder.join(RECORD))?, r#"{"rows":64,"tokens":512}"#);
+    assert_eq!(std::fs::read_to_string(built.folder.join(RECORD))?, r#"{"rows":32,"tokens":512}"#);
     std::fs::remove_file(tools.path().join("args.txt"))?;
     let said = sift_infer::pack::engine_at(&folder, &builder, 5).err().map(|fault| fault.to_string());
-    let wanted = "an engine of 5 rows is no size sift builds for this model: choose one of 4, 8, 16, 32, 64";
+    let wanted = "an engine of 5 rows is no size sift builds for this model: choose one of 4, 8, 16, 32";
     assert_eq!(said.as_deref(), Some(wanted));
     assert!(!tools.path().join("args.txt").exists(), "the builder was started");
-    assert_eq!(std::fs::read_to_string(built.folder.join(RECORD))?, r#"{"rows":64,"tokens":512}"#);
+    assert_eq!(std::fs::read_to_string(built.folder.join(RECORD))?, r#"{"rows":32,"tokens":512}"#);
     Ok(())
 }
 
@@ -80,6 +80,10 @@ fn a_ranking_engine_has_the_rung_of_one_phrasing_beside_the_whole_call() -> Test
     let said = sift_infer::pack::engine_at(&folder, &builder, 16).err().map(|fault| fault.to_string());
     let refused = "an engine of 16 rows is no size sift builds for this model: choose one of 20, 100";
     assert_eq!(said.as_deref(), Some(refused));
+    let unasked = sift_infer::pack::engine(&folder, &builder)?;
+    assert_eq!(unasked.folder, built.folder);
+    let whole = sift_infer::pack::engine_at(&folder, &builder, 100)?;
+    assert_eq!(std::fs::read_to_string(whole.folder.join(RECORD))?, r#"{"rows":100,"tokens":512}"#);
     Ok(())
 }
 
