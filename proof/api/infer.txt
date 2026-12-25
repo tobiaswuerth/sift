@@ -55,6 +55,7 @@ crate::outlines mod
 crate::outlines::PageOutliner struct
 crate::outlines::PageOutliner::checked fn checked (mut self , reference : & LayoutReference) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::of fn of (runtime : & Runtime , package : & LayoutPackage , device : Device) -> Result < Self , Breakdown >
+crate::outlines::PageOutliner::on_engine fn on_engine (runtime : & Runtime , package : & LayoutPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::outline fn outline (& mut self , pixels : & [f32]) -> Result < Outlines , Breakdown >
 crate::outlines::PageOutliner::regions fn regions (& mut self , pages : & [Raster < '_ >]) -> Result < Vec < Vec < PageRegion > > , Breakdown >
 crate::outlines::PageOutliner::reread fn reread (& mut self) -> Result < LayoutReference , Breakdown >
@@ -237,6 +238,7 @@ crate::regions::RegionReader struct
 crate::regions::RegionReader::bounded fn bounded (mut self , most_words : usize) -> Self
 crate::regions::RegionReader::checked fn checked (mut self , reference : & ReadingReference) -> Result < Self , Breakdown >
 crate::regions::RegionReader::of fn of (runtime : & Runtime , package : & ReadingPackage , device : Device , batching : ReaderBatching ,) -> Result < Self , Breakdown >
+crate::regions::RegionReader::on_engines fn on_engines (runtime : & Runtime , package : & ReadingPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
 crate::regions::RegionReader::reread fn reread (& mut self , reference : & ReadingReference) -> Result < ReadingReference , Breakdown >
@@ -320,6 +322,8 @@ crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >
 crate::session::outlining mod
+crate::session::outlining::LAYOUT_PAGES const u32
+crate::session::outlining::LAYOUT_PART const & str
 crate::session::outlining::OUTLINE_COLOURS const usize
 crate::session::outlining::Outlines struct
 crate::session::outlining::Outlines.boxes field Vec < f32 >
@@ -357,6 +361,8 @@ crate::session::padding::rung const fn rung (rows : usize) -> usize
 crate::session::plugged mod
 crate::session::plugged::Plugged struct
 crate::session::plugged::Plugged::once fn once (& self , plug : impl FnOnce () -> Result < () , Breakdown >) -> Result < () , Breakdown >
+crate::session::rungs mod
+crate::session::rungs::first_rung fn first_rung < T > (package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown >) -> Result < T , Breakdown >
 crate::stretching mod
 crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> Vec < f32 >
 crate::tether mod

@@ -930,3 +930,12 @@ ten pages a second is measured apart (#221).
   reader's package and the layout model's, serves pages through both: the regions of every waiting page are
   found in one batch and read in their order, a table, a chart and a formula each with its own prompt, while
   pictures wait for the describing model. That runs on the processor so far.
+- **Both reading models on their engines in the worker** (2026-12-25). The engine command builds the layout
+  network's engine as it builds the reader's five: one engine for one to eight pages, in 91 s, 74 MB. Given
+  `--device tensorrt`, the worker takes for each model the first set of engines under its package that opens,
+  holds both to their reference checks and reads pages through them: ready after 9 s, and three pages of a
+  public set come back whole with the same text in every round, a chart as the table of its points and the
+  formulas as LaTeX. Three pages take 11 s so far, where the bar asks for ten a second: the parts are not timed
+  yet, and that is the next measurement. A fault that no test of the gate can see was found in that run: the
+  reader let go of its sessions before the values that live in their memory on the GPU, and the worker died at
+  its end; the values now go first.

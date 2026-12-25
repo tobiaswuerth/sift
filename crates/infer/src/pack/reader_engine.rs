@@ -2,7 +2,6 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use sift_core::time::{Clock, Deadline};
-use sift_model::context::ContextModel;
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
@@ -12,7 +11,7 @@ use sift_store::files::Files;
 
 use crate::pack::engine::{
     BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, DeviceReport, ENGINE_CONTEXT_FILE, ENGINE_FILE,
-    ENGINES_FOLDER, EngineWanted, MARKER_FILE, consulted, folder_name, reported, require_engine,
+    ENGINES_FOLDER, EngineWanted, PartAsked, build_part, folder_name,
 };
 use crate::pack::place::PackingPlace;
 use crate::pack::reading::sight::sight_signals;
@@ -144,26 +143,12 @@ struct ReaderEngines<'a> {
 
 impl ReaderEngines<'_> {
     fn part(&self, part: EnginePart) -> Result<DeviceReport, PackFault> {
-        let folder = self.temporary.join(part.folder());
         let graph = graph_of(part, &self.package.files(PackageDevice::Gpu));
-        let engine = folder.join(ENGINE_FILE);
-        self.files.write(&folder.join(MARKER_FILE), &[])?;
-        let GraphSignals { inputs, outputs } = signals_of(part, self.package.recipe());
-        let sized = PartBox { part, boxes: self.boxes };
-        let output = consulted(self.run, &sized.arguments(&graph, &engine, &inputs))?;
-        let report = reported(&output, &self.run.builder.display().to_string())?;
-        require_engine(self.files, &engine)?;
-        let model = graph.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let context = ContextModel {
-            name: part.folder().to_owned(),
-            inputs,
-            outputs,
-            engine: ENGINE_FILE.to_owned(),
-            hardware: report.hardware.clone(),
-            model,
-        };
-        self.files.write(&folder.join(ENGINE_CONTEXT_FILE), &context.encoded()?)?;
-        Ok(report)
+        let engine = self.temporary.join(part.folder()).join(ENGINE_FILE);
+        let signals = signals_of(part, self.package.recipe());
+        let arguments = PartBox { part, boxes: self.boxes }.arguments(&graph, &engine, &signals.inputs);
+        let asked = PartAsked { name: part.folder(), graph: &graph, signals, arguments };
+        build_part(self.files, self.run, self.temporary, asked)
     }
 
     fn built(&self, engines: &Path) -> Result<BuiltEngine, PackFault> {

@@ -13,6 +13,8 @@ pub(crate) const RELATIVE_OUTPUT: &str = "relative_order";
 pub(crate) const SUCCESSOR_OUTPUT: &str = "successor_order";
 pub(crate) const WARP_OUTPUT: &str = "warp";
 pub const OUTLINE_COLOURS: usize = 3;
+pub const LAYOUT_PART: &str = "layout";
+pub const LAYOUT_PAGES: u32 = 8;
 
 pub struct PagesGiven<'a> {
     pub side: usize,

@@ -84,14 +84,14 @@ pub struct DecodingSizes {
 }
 
 pub struct Decoding {
+    old: Vec<DynValue>,
+    recent: Vec<DynValue>,
     decoder: Inner,
     prompter: Option<Inner>,
     join: Inner,
     stack: Inner,
     blank: Inner,
     sizes: DecodingSizes,
-    old: Vec<DynValue>,
-    recent: Vec<DynValue>,
     real: Vec<Vec<i64>>,
     at: usize,
     place: MemoryInfo<'static>,

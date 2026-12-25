@@ -13,6 +13,7 @@ use sift_store::files::Files;
 
 use crate::pack::graph::PACK_GRAPH_NAME;
 use crate::pack::place::PackingPlace;
+use crate::pack::reading::GraphSignals;
 use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
 
@@ -250,4 +251,36 @@ fn context_bytes(package: &Package, report: &DeviceReport) -> Result<Vec<u8>, Pa
         model,
     };
     Ok(context.encoded()?)
+}
+
+pub(crate) struct PartAsked<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) graph: &'a Path,
+    pub(crate) signals: GraphSignals,
+    pub(crate) arguments: Vec<OsString>,
+}
+
+pub(crate) fn build_part(
+    files: &dyn Files,
+    run: &BuilderRun<'_>,
+    temporary: &Path,
+    asked: PartAsked<'_>,
+) -> Result<DeviceReport, PackFault> {
+    let folder = temporary.join(asked.name);
+    files.write(&folder.join(MARKER_FILE), &[])?;
+    let output = consulted(run, &asked.arguments)?;
+    let report = reported(&output, &run.builder.display().to_string())?;
+    require_engine(files, &folder.join(ENGINE_FILE))?;
+    let model = asked.graph.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let GraphSignals { inputs, outputs } = asked.signals;
+    let context = ContextModel {
+        name: asked.name.to_owned(),
+        inputs,
+        outputs,
+        engine: ENGINE_FILE.to_owned(),
+        hardware: report.hardware.clone(),
+        model,
+    };
+    files.write(&folder.join(ENGINE_CONTEXT_FILE), &context.encoded()?)?;
+    Ok(report)
 }

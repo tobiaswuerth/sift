@@ -177,3 +177,39 @@ fn the_pack_command_packs_a_layout_model_and_packing_it_again_gives_the_same_pac
     assert_eq!(package.name().to_string().len(), 64);
     Ok(())
 }
+
+#[test]
+fn the_engine_command_builds_a_layout_package_s_engine_for_one_to_eight_pages() -> Tested {
+    let bench = layout_bench(PLAN_SIDE, CellScores::Varied)?;
+    let folder = bench.folder();
+    let tools = tempfile::tempdir()?;
+    let builder = crate::engine::compile(tools.path(), "ok")?;
+    let built = |rows: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+        command.arg("engine").arg("--package").arg(&folder).arg("--builder").arg(&builder);
+        command.args(rows.map(|rows| ["--rows", rows]).into_iter().flatten()).output()
+    };
+    let ran = built(None)?;
+    assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
+    let rung = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1").join("8x64");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", rung.display()));
+    assert_eq!(std::fs::read_to_string(rung.join("engine.json"))?, "{\"rows\":8,\"tokens\":64}");
+    let held = rung.join("layout");
+    assert_eq!(std::fs::read(held.join("engine.plan"))?, b"engine bytes");
+    let context = std::fs::read(held.join("context.onnx"))?;
+    let text = String::from_utf8_lossy(&context);
+    assert!(text.contains("EPContext") && text.contains("engine.plan") && text.contains("pixels"), "{text}");
+    let calls = std::fs::read_to_string(tools.path().join("calls.txt"))?;
+    let said = calls.replace(&folder.display().to_string(), "PACKAGE").replace('\\', "/");
+    let shapes = "--minShapes=pixels:1x3x64x64\n--optShapes=pixels:4x3x64x64\n--maxShapes=pixels:8x3x64x64\n";
+    assert!(
+        said.contains("--onnx=PACKAGE/graphs.gpu/layout.onnx\n--stronglyTyped\n") && said.contains(shapes),
+        "{said}"
+    );
+    assert_eq!(said.matches("--onnx=").count(), 1);
+    let refused = built(Some("3"))?;
+    let none = "sift-model: an engine of 3 rows is no size sift builds for this model: choose one of 8\n";
+    assert_eq!((refused.status.code(), String::from_utf8_lossy(&refused.stderr).as_ref()), (Some(1), none));
+    assert_eq!(built(Some("8"))?.status.code(), Some(0));
+    Ok(())
+}

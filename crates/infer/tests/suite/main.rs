@@ -11,6 +11,7 @@ mod reading_sight;
 mod reading_regions;
 mod reading_package;
 mod reading_engines;
+mod reading_rungs;
 mod layout_package;
 mod page_steps;
 mod page_scans;

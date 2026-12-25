@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::layout_package::LayoutPackage;
 use sift_model::onnx::Flaw;
 use sift_model::published_layout::PublishedLayout;
 use sift_model::published_reader::PublishedReader;
@@ -41,6 +42,7 @@ mod reader_parts;
 mod layout_parts;
 mod engine;
 mod reader_engine;
+mod layout_engine;
 
 pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
@@ -250,6 +252,9 @@ pub fn build_engine(
 ) -> Result<BuiltEngine, PackFault> {
     if ReadingPackage::is_one(files, wanted.package, deadline)? {
         return reader_engine::build_reader(files, clock, deadline, wanted);
+    }
+    if LayoutPackage::is_one(files, wanted.package, deadline)? {
+        return layout_engine::build_layout(files, clock, deadline, wanted);
     }
     engine::build(files, clock, deadline, wanted)
 }

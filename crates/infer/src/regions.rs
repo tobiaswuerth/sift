@@ -1,12 +1,17 @@
+use std::path::Path;
+
 use sift_model::package::Device;
 use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::tokens::Tokens;
-use sift_sched::pool::{Alongside, alongside};
+use sift_model::unfit::Unfit;
+use sift_sched::pool::{Alongside, alongside, cores};
 
 use crate::fitting::{PixelBounds, fitted, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
 use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowsWriting, end_token};
+use crate::reader_engines::{EnginePart, ReaderBoxes};
 use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, Viewing, WordsChosen};
+use crate::session::rungs::{context_of, engine_rung};
 use crate::session::{Breakdown, Runtime};
 
 pub const REFERENCE_WORDS: usize = 16;
@@ -133,6 +138,38 @@ impl RegionReader {
             blank: &pieces.blank,
             sight: &pieces.sight,
             route: ReaderRoute::Processor,
+        };
+        Self::open(runtime, &files, tokens, settings_of(package, batching))
+    }
+
+    pub fn on_engines(runtime: &Runtime, package: &ReadingPackage, rung: &Path) -> Result<Self, Breakdown> {
+        let held = engine_rung(runtime, rung)?;
+        let boxes = ReaderBoxes::of(package.recipe(), held.rows);
+        if held.tokens < boxes.prompt {
+            let what =
+                format!("says prompts of {} tokens, where one of this model has up to {}", held.tokens, boxes.prompt);
+            return Err(Breakdown::Unrecorded(Unfit::Record(what)));
+        }
+        let batching = ReaderBatching {
+            rows: wide(boxes.rows),
+            sight_rows: wide(boxes.pictures),
+            prompt_rows: wide(boxes.prompt_rows),
+            room: wide(boxes.room),
+            hands: cores(),
+        };
+        let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
+        let part = |part: EnginePart| context_of(rung, part.folder());
+        let (decoder, prompter, sight) = (part(EnginePart::Step), part(EnginePart::Prompt), part(EnginePart::Sight));
+        let (join, stack) = (part(EnginePart::Join), part(EnginePart::Stack));
+        let blank = package.files(Device::Gpu).blank;
+        let files = ReaderFiles {
+            decoder: &decoder,
+            prompter: Some(&prompter),
+            join: &join,
+            stack: &stack,
+            blank: &blank,
+            sight: &sight,
+            route: ReaderRoute::Engine,
         };
         Self::open(runtime, &files, tokens, settings_of(package, batching))
     }
