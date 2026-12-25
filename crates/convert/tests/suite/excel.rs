@@ -215,7 +215,7 @@ fn excel_sheets_become_placed_tables_and_hidden_sheets_are_left_out() -> Tested<
 #[test]
 fn excel_kind_reads_under_its_extension() {
     let excel = sift_convert::kind("book.XLSX").map(|kind| (kind.name, kind.version));
-    assert_eq!(excel, Some(("excel".to_owned(), 6)));
+    assert_eq!(excel, Some(("excel".to_owned(), 7)));
     assert_eq!(sift_convert::kind("book.xlsx.bak"), None);
 }
 

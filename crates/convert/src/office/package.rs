@@ -132,8 +132,12 @@ impl<'a> OfficeFile<'a> {
     }
 
     pub(crate) fn part(&mut self, part: &str) -> Result<PartEvents<'_, 'a>, ConvertFault> {
-        let missing = || ConvertFault::Refused(format!("the office file names `{part}`, which it does not hold"));
-        self.find(part)?.ok_or_else(missing)
+        self.find(part)?.ok_or_else(|| unheld(part))
+    }
+
+    pub(crate) fn uncounted_part(&mut self, part: &str) -> Result<PartEvents<'_, 'a>, ConvertFault> {
+        let listed = self.archive.find(part).ok_or_else(|| unheld(part))?;
+        self.archive.alone(&listed).map(Events::new)
     }
 
     fn read_relations(&mut self, path: &str, folder: &str) -> Result<Relations, ConvertFault> {
@@ -148,6 +152,10 @@ impl<'a> OfficeFile<'a> {
         }
         Ok(relations)
     }
+}
+
+pub(crate) fn unheld(part: &str) -> ConvertFault {
+    ConvertFault::Refused(format!("the office file names `{part}`, which it does not hold"))
 }
 
 pub(crate) fn within(folder: &str, target: &str) -> Option<String> {

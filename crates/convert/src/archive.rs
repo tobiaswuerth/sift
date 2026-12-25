@@ -65,7 +65,8 @@ impl<'a> Archive<'a> {
 
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
         let Some(listed) = self.find(name) else { return Ok(None) };
-        self.held(&listed).map(Some)
+        let spent = Rc::clone(&self.spent);
+        self.held(&listed, spent).map(Some)
     }
 
     pub(crate) fn find(&self, name: &str) -> Option<ListedEntry> {
@@ -74,11 +75,10 @@ impl<'a> Archive<'a> {
     }
 
     pub(crate) fn alone(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
-        self.spent = Rc::default();
-        self.held(listed)
+        self.held(listed, Rc::default())
     }
 
-    fn held(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
+    fn held(&mut self, listed: &ListedEntry, spent: Rc<Cell<u64>>) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
         let name = &listed.name;
         let options = ZipReadOptions::new().enforce_header_consistency(!self.inner.has_duplicate_names());
         let file = self
@@ -90,7 +90,7 @@ impl<'a> Archive<'a> {
                 "the archive entry `{name}` unpacks to a size larger than the converter reads"
             )));
         }
-        Ok(ArchiveEntry { file, spent: Rc::clone(&self.spent) })
+        Ok(ArchiveEntry { file, spent })
     }
 }
 

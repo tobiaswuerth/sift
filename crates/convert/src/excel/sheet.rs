@@ -44,8 +44,8 @@ pub(super) fn read(
     book: &Book<'_>,
     blocks: &mut Blocks,
 ) -> Result<(), ConvertFault> {
-    let outline = outline(package, part, name)?;
-    let mut events = worksheet(package, part, name)?;
+    let outline = outline(worksheet(package.uncounted_part(part)?, name)?, name)?;
+    let mut events = worksheet(package.part(part)?, name)?;
     let mut stream = Stream {
         name,
         book,
@@ -66,20 +66,14 @@ pub(super) fn read(
     stream.finish()
 }
 
-fn worksheet<'p, 'a>(
-    package: &'p mut OfficeFile<'a>,
-    part: &str,
-    name: &str,
-) -> Result<PartEvents<'p, 'a>, ConvertFault> {
-    let mut events = package.part(part)?;
+fn worksheet<'p, 'a>(mut events: PartEvents<'p, 'a>, name: &str) -> Result<PartEvents<'p, 'a>, ConvertFault> {
     if events.root()?.is(Namespace::Sheet, "worksheet") {
         return Ok(events);
     }
     Err(ConvertFault::Refused(format!("the workbook's sheet `{name}` is not a worksheet")))
 }
 
-fn outline(package: &mut OfficeFile<'_>, part: &str, name: &str) -> Result<Covering, ConvertFault> {
-    let mut events = worksheet(package, part, name)?;
+fn outline(mut events: PartEvents<'_, '_>, name: &str) -> Result<Covering, ConvertFault> {
     let mut outline = Covering::default();
     while let Some(child) = events.child()? {
         if child.is(Namespace::Sheet, "cols") {

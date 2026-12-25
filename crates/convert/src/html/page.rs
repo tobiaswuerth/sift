@@ -150,6 +150,9 @@ impl Webpage {
 
     pub(super) fn entitle(&mut self, said: &str) -> Result<(), ConvertFault> {
         self.end()?;
+        if !self.title.is_empty() {
+            return Ok(());
+        }
         let mut title = ShownLine::default();
         title.say(said, None);
         let title = title.finish();

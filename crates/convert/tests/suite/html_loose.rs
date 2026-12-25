@@ -147,3 +147,15 @@ fn a_page_that_ends_in_an_open_quote_keeps_what_its_other_tags_say() -> Tested<(
         ("<i x=\">\"<b title=\"a > b\">shown</b>", &["shown"]),
     ])
 }
+
+#[test]
+fn only_the_first_title_that_says_something_names_the_page() -> Tested<()> {
+    let first = [block(Kind::Heading(1), "Harbour"), prose("a"), prose("b")];
+    assert_eq!(page("<title>Harbour</title><p>a</p><title>Mail</title><p>b</p>")?, first);
+    assert_eq!(page("<title> </title><title>Harbour</title><p>a</p><title>Harbour</title><p>b</p>")?, first);
+    assert_eq!(
+        page("<title>Harbour</title>a<title>Mail</title><h1>Mail</h1>")?,
+        [block(Kind::Heading(1), "Harbour"), prose("a"), block(Kind::Heading(1), "Mail")]
+    );
+    Ok(())
+}

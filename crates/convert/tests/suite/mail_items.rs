@@ -14,6 +14,8 @@ const ROUNDS: usize = 200;
 const DAY_AND_TIME: usize = 19;
 pub(crate) const CLASS: u16 = 0x001A;
 const COMPANY: u16 = 0x3A16;
+const JOB: u16 = 0x3A17;
+const PHONES: [u16; 8] = [0x3A08, 0x3A1B, 0x3A57, 0x3A1C, 0x3A09, 0x3A2F, 0x3A1A, 0x3A1F];
 const CONTACT_NAME: u16 = 0x3001;
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const APPOINTMENTS: u16 = 6;
@@ -219,12 +221,18 @@ fn a_zone_that_cannot_be_followed_leaves_the_start_in_utc() -> Tested<()> {
 }
 
 #[test]
-fn a_contact_gives_its_name_company_and_addresses() -> Tested<()> {
+fn a_contact_gives_its_name_job_company_phones_and_addresses() -> Tested<()> {
+    let numbered = PHONES
+        .iter()
+        .zip(1_u32..)
+        .fold(Msg::new(), |msg, (id, number)| msg.wide("", *id, &format!("+41 44 555 01 0{number}")));
     let msg = bare(&[])
         .with(known())
         .wide("", CLASS, "IPM.Contact")
         .wide("", CONTACT_NAME, "Mara Quill")
         .wide("", COMPANY, "Example Harbor Works")
+        .wide("", JOB, "Harbor master")
+        .with(numbered)
         .wide("", FIRST_ADDRESS, "/o=Example/cn=Recipients/cn=mara")
         .wide("", FIRST_SHOWN, "mara@example.org")
         .wide("", SECOND_ADDRESS, "quill@example.com")
@@ -232,9 +240,18 @@ fn a_contact_gives_its_name_company_and_addresses() -> Tested<()> {
         .wide("", HOME, "9 Mill Lane");
     let expected = [
         "Name: Mara Quill",
+        "Job: Harbor master",
         "Company: Example Harbor Works",
         "Email: mara@example.org",
         "Email: quill@example.com",
+        "Phone: +41 44 555 01 01",
+        "Phone: +41 44 555 01 02",
+        "Phone: +41 44 555 01 03",
+        "Phone: +41 44 555 01 04",
+        "Phone: +41 44 555 01 05",
+        "Phone: +41 44 555 01 06",
+        "Phone: +41 44 555 01 07",
+        "Phone: +41 44 555 01 08",
         "Address: 4 Pier Road, Northvale  01234",
         "Address: 9 Mill Lane",
     ];

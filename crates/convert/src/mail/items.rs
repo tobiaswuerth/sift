@@ -27,6 +27,15 @@ struct ItemForm {
 
 const CONTACT_NAME: u16 = 0x3001;
 const CONTACT_COMPANY: u16 = 0x3A16;
+const CONTACT_JOB: u16 = 0x3A17;
+const WORK_PHONE: u16 = 0x3A08;
+const SECOND_WORK_PHONE: u16 = 0x3A1B;
+const COMPANY_PHONE: u16 = 0x3A57;
+const MOBILE_PHONE: u16 = 0x3A1C;
+const HOME_PHONE: u16 = 0x3A09;
+const SECOND_HOME_PHONE: u16 = 0x3A2F;
+const FIRST_PHONE: u16 = 0x3A1A;
+const OTHER_PHONE: u16 = 0x3A1F;
 const APPOINTMENT_START: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x820D };
 const APPOINTMENT_START_ZONE: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x825E };
 const APPOINTMENT_END: NamedProperty = NamedProperty { set: APPOINTMENT_SET, number: 0x820E };
@@ -63,6 +72,7 @@ const ITEM_FORMS: &[ItemForm] = &[
         classes: &["ipm.contact"],
         details: &[
             ItemDetail { field: "name", label: "Name", source: ItemSource::Own(CONTACT_NAME) },
+            ItemDetail { field: "job", label: "Job", source: ItemSource::Own(CONTACT_JOB) },
             ItemDetail { field: "company", label: "Company", source: ItemSource::Own(CONTACT_COMPANY) },
             ItemDetail {
                 field: "email",
@@ -79,6 +89,14 @@ const ITEM_FORMS: &[ItemForm] = &[
                 label: "Email",
                 source: ItemSource::Mailbox { address: THIRD_MAILBOX, shown: THIRD_MAILBOX_SHOWN },
             },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(WORK_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(SECOND_WORK_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(COMPANY_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(MOBILE_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(HOME_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(SECOND_HOME_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(FIRST_PHONE) },
+            ItemDetail { field: "phone", label: "Phone", source: ItemSource::Own(OTHER_PHONE) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(WORK_ADDRESS) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(HOME_ADDRESS) },
             ItemDetail { field: "address", label: "Address", source: ItemSource::Named(OTHER_ADDRESS) },

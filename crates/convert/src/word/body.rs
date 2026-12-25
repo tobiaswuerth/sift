@@ -11,7 +11,7 @@ use super::form::read_field;
 use super::items::{Attachment, Item, NoteKind, NoteMark, Paragraph, ParagraphMark};
 use super::merges::{RowDraft, Square, TableDraft, Vertical};
 use super::story::{Rules, SECTION, passed_over};
-use super::styles::{ParagraphFormat, Visibility};
+use super::styles::{ParagraphFormat, RunLook, Visibility};
 
 const PAGE_BREAK: &str = "page";
 const MERGE_START: &str = "restart";
@@ -148,18 +148,17 @@ fn read_run_look<R: Read>(
     rules: Rules<'_>,
     paragraph: &mut Paragraph,
 ) -> Result<Visibility, ConvertFault> {
-    let (mut own, mut styled) = (None, None);
+    let (mut own, mut styled) = (RunLook::default(), RunLook::default());
     while let Some(child) = events.child()? {
-        if child.is(Namespace::Word, "vanish") {
-            own = Some(Visibility::of(&child));
-        } else if child.is(Namespace::Word, "rStyle") {
-            styled = rules.styles.sight(child.attribute(Namespace::Word, "val"));
-        } else if child.is(Namespace::Word, "vertAlign") {
-            paragraph.height = RunHeight::of(child.attribute(Namespace::Word, "val"));
+        own.note(&child);
+        if child.is(Namespace::Word, "rStyle") {
+            styled = rules.styles.look(child.attribute(Namespace::Word, "val"));
         }
         events.skip()?;
     }
-    Ok(own.or(styled).unwrap_or(paragraph.sight))
+    let look = own.under(styled);
+    paragraph.height = look.height.unwrap_or_default();
+    Ok(look.sight.unwrap_or(paragraph.sight))
 }
 
 fn read_properties<R: Read>(
@@ -182,7 +181,7 @@ fn read_properties<R: Read>(
             own.read(events, &child)?;
         }
     }
-    paragraph.sight = rules.styles.sight(style.as_deref()).unwrap_or(Visibility::Shown);
+    paragraph.sight = rules.styles.look(style.as_deref()).sight.unwrap_or(Visibility::Shown);
     let format = rules.styles.format(style.as_deref(), own);
     paragraph.kind = format.kind();
     paragraph.place = format.place();

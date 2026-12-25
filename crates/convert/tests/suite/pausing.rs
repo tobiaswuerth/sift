@@ -8,10 +8,11 @@ use crate::mail_build::{attached, headed, mixed};
 use crate::office::{Tested, answers_to, gathered, hear};
 use crate::office_pictures::photograph;
 use crate::pdf_kit::{real_library, told_back, wanted};
-use crate::tarred_kit::{BLOCK, gzip, long_name, plain, tar};
+use crate::tarred_kit::{BLOCK, file, gzip, long_name, plain, tar};
 use crate::zipped::{archive, listing, raw};
 
 const PASSED_AT_ONCE: usize = 16 << 20;
+const HEADS_AT_ONCE: usize = 1 << 15;
 const MOST_TEXT: usize = 64 << 20;
 const LONG_NAME: usize = 64 << 10;
 
@@ -123,6 +124,16 @@ fn a_tar_that_passes_over_many_smaller_files_gives_a_sign_of_life_as_often() -> 
 }
 
 #[test]
+fn a_tar_of_very_many_empty_files_gives_a_sign_of_life_after_every_32768_of_them() -> Tested<()> {
+    let cases = [(HEADS_AT_ONCE - 1, 0), (HEADS_AT_ONCE, 1), (HEADS_AT_ONCE * 2 - 1, 1), (HEADS_AT_ONCE * 2, 2)];
+    for (count, expected) in cases {
+        let bytes = tar(&[file("x.bin", b"").repeat(count)]);
+        assert_eq!(signs(&Pack { name: "pack.tar", bytes })?, expected, "{count}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_picture_behind_large_files_of_a_tar_is_drawn_with_signs_of_life_on_the_way() -> Tested<()> {
     let film = vec![0; PASSED_AT_ONCE * 3];
     let bytes = plain(&[("film.mkv", &film), ("quay.bmp", &photograph()?)]);
@@ -141,7 +152,7 @@ fn a_picture_behind_large_files_of_a_tar_is_drawn_with_signs_of_life_on_the_way(
 }
 
 #[test]
-fn the_names_of_a_tar_are_refused_as_soon_as_they_are_too_long_together() -> Tested<()> {
+fn a_tar_whose_names_are_too_long_together_for_one_list_is_read_on_to_its_end() -> Tested<()> {
     let named = |number: usize| {
         let name = format!("{number:04}{}", "n".repeat(LONG_NAME.saturating_sub(5)));
         [long_name(&name), plain(&[("n", b"")]).get(..BLOCK).unwrap_or_default().to_vec()].concat()
@@ -152,7 +163,7 @@ fn the_names_of_a_tar_are_refused_as_soon_as_they_are_too_long_together() -> Tes
     bytes.truncate(members.concat().len());
     bytes.extend_from_slice(b"no header");
     let told = answers(&Pack { name: "pack.tar", bytes }, ReadTerms::default())?;
-    let reason = "the file holds more text than the converter returns".to_owned();
+    let reason = "the file is not a readable archive: a header does not add up".to_owned();
     assert_eq!(told.last(), Some(&Message::Refused { id: 1, reason }));
     Ok(())
 }

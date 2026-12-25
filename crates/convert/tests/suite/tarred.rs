@@ -118,9 +118,19 @@ fn a_pax_header_with_unreadable_records_refuses_the_archive_and_one_without_reco
 }
 
 #[test]
-fn a_name_outside_utf8_is_read_lossily() -> Tested<()> {
-    let members = [member(b'0', b"caf\xe9.txt", b"Menu\n")];
-    assert_eq!(read_tar(&members)?, lone("caf\u{fffd}.txt", b"Menu\n"));
+fn names_outside_utf8_are_read_as_western_ones_and_stay_apart() -> Tested<()> {
+    let members = [
+        member(b'0', b"M\xfcller.txt", b"Menu\n"),
+        member(b'0', b"M\xf6ller.txt", b"Tide\n"),
+        file("Grüße.txt", b"Quay\n"),
+    ];
+    let expected = [
+        listing("", &["Müller.txt", "Möller.txt", "Grüße.txt"]),
+        raw("Müller.txt", b"Menu\n"),
+        raw("Möller.txt", b"Tide\n"),
+        raw("Grüße.txt", b"Quay\n"),
+    ];
+    assert_eq!(read_tar(&members)?, expected);
     Ok(())
 }
 

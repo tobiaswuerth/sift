@@ -137,9 +137,9 @@ fn open_rows_with_more_text_than_a_block_carries_are_refused() -> Tested<()> {
 
 #[test]
 fn open_sheets_merge_no_more_ranges_than_the_converter_reads() -> Tested<()> {
-    let merged = line(&cell_with("table:number-columns-spanned=\"2\"", "m"));
-    let expected = "the sheet `S` merges more than 65536 ranges, more than the converter reads";
-    assert_eq!(refused(&merged.repeat(65_537))?, expected);
+    let merged = cell_with("table:number-columns-spanned=\"2\"", "m");
+    let expected = "the sheet `S` merges more than 262144 ranges, more than the converter reads";
+    assert_eq!(refused(&row_with("table:number-rows-repeated=\"262145\"", &merged))?, expected);
     Ok(())
 }
 

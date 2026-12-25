@@ -122,3 +122,16 @@ fn open_slides_leave_out_what_a_viewer_does_not_see() -> Tested<()> {
     assert_eq!(slideshow(&styles, &body)?, vec![on_slide(1, Kind::Paragraph, "seen")]);
     Ok(())
 }
+
+#[test]
+fn a_linked_title_is_a_heading_and_a_linked_footer_is_left_out() -> Tested<()> {
+    let linked = |inner: &str| format!("<draw:a xlink:href=\"https://example.org/\">{inner}</draw:a>");
+    let body = [
+        linked(&frame("title", &words("Harbor plan"))),
+        linked(&frame("footer", &words("Example Works"))),
+        linked(&frame("outline", &words("amber"))),
+    ];
+    let expected = [on_slide(1, Kind::Heading(1), "Harbor plan"), on_slide(1, Kind::Paragraph, "amber")];
+    assert_eq!(slideshow("", &page(&body.concat()))?, expected);
+    Ok(())
+}

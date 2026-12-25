@@ -7,6 +7,7 @@ use sift_core::text::Kind;
 use crate::fault::ConvertFault;
 use crate::office::package::{OfficeFile, Relations};
 use crate::office::xml::{Events, Namespace, Tag};
+use crate::raised::RunHeight;
 
 use super::numbering::{ListPlace, figure};
 
@@ -116,10 +117,30 @@ impl Visibility {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct RunLook {
+    pub(super) sight: Option<Visibility>,
+    pub(super) height: Option<RunHeight>,
+}
+
+impl RunLook {
+    pub(super) fn note(&mut self, child: &Tag) {
+        if child.is(Namespace::Word, "vanish") {
+            self.sight = Some(Visibility::of(child));
+        } else if child.is(Namespace::Word, "vertAlign") {
+            self.height = Some(RunHeight::of(child.attribute(Namespace::Word, "val")));
+        }
+    }
+
+    pub(super) fn under(self, base: Self) -> Self {
+        Self { sight: self.sight.or(base.sight), height: self.height.or(base.height) }
+    }
+}
+
 #[derive(Default)]
 struct Style {
     format: ParagraphFormat,
-    sight: Option<Visibility>,
+    look: RunLook,
     based: Option<String>,
 }
 
@@ -151,8 +172,8 @@ impl ParagraphStyles {
         self.chain(style).fold(own, |format, base| format.under(base.format))
     }
 
-    pub(super) fn sight(&self, style: Option<&str>) -> Option<Visibility> {
-        self.chain(style).find_map(|style| style.sight)
+    pub(super) fn look(&self, style: Option<&str>) -> RunLook {
+        self.chain(style).fold(RunLook::default(), |look, base| look.under(base.look))
     }
 
     fn chain(&self, style: Option<&str>) -> impl Iterator<Item = &Style> {
@@ -182,7 +203,7 @@ fn style<R: Read>(events: &mut Events<R>) -> Result<Style, ConvertFault> {
                 continue;
             }
             "rPr" if child.space() == Namespace::Word => {
-                style.sight = told_sight(events)?;
+                style.look = told_look(events)?;
                 continue;
             }
             _ => {}
@@ -193,15 +214,13 @@ fn style<R: Read>(events: &mut Events<R>) -> Result<Style, ConvertFault> {
     Ok(style)
 }
 
-fn told_sight<R: Read>(events: &mut Events<R>) -> Result<Option<Visibility>, ConvertFault> {
-    let mut told = None;
+fn told_look<R: Read>(events: &mut Events<R>) -> Result<RunLook, ConvertFault> {
+    let mut look = RunLook::default();
     while let Some(child) = events.child()? {
-        if child.is(Namespace::Word, "vanish") {
-            told = Some(Visibility::of(&child));
-        }
+        look.note(&child);
         events.skip()?;
     }
-    Ok(told)
+    Ok(look)
 }
 
 fn read_format<R: Read>(events: &mut Events<R>, format: &mut ParagraphFormat) -> Result<(), ConvertFault> {

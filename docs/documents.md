@@ -17,7 +17,7 @@ read yet. Marks as in [README.md](README.md).
 | Pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tif`, `.tiff`, `.bmp`) | A page without text until a model has read it; each page of a TIFF is one | Page |
 | Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes; each picture the text shows is a document of its own | Page where known, slide; a picture by its path inside the file, after the file's address |
 | Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
-| Mail (`.eml`, `.msg`) | Sender, recipients (a blind copy, which only the sender's own copy tells, as `bcc`), day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
+| Mail (`.eml`, `.msg`) | Sender, recipients (a blind copy, which only the sender's own copy tells, as `bcc`), day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, job, company, phones and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
 | Notebooks (`.ipynb`) | Each cell in order: Markdown as written, but for the marks of its headings, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
@@ -104,9 +104,11 @@ own, 65,536), and where its own directory or its unpacking outlasts the seconds 
 the file is told with the reason, and what an earlier sync read of the rest leaves the collection. If the worker could
 only not be reached, that stays too, and the next sync reads the file again. How much an archive unpacks to bounds
 nothing by itself: each file inside may be 64 MiB. A file is refused whole only where nothing of it was read. So is a
-zip of more than 65,536 entries, before anything in it is read. The file's own row is written last: if the sync is
-killed between two turns, what is published of the turns before is found, and the next sync reads the archive anew.
-When the limit that stopped a file inside is raised, the next sync reads the whole file again.
+zip of more than 65,536 entries, before anything in it is read, since its directory is held whole. A tar may hold any
+number: its list ends after 65,536 names or 64 MiB of them and says how many it leaves out, while the files behind are
+read. The file's own row is written last: if the sync is killed between two turns, what is published of the turns
+before is found, and the next sync reads the archive anew. When the limit that stopped a file inside is raised, the
+next sync reads the whole file again.
 
 A family of files that is switched off is named to the worker, which passes its files over without opening them.
 
@@ -118,11 +120,11 @@ stays the same, so the next sync reads the file again. What sift finds is what a
 file that was read and refused, alone or inside another, loses its earlier text; one that could not be opened or read
 to its end keeps it, and its failure says so.
 
-A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
-by a password (PDF, OpenDocument), with the advice to save it without one; a web page, a saved page or a rich text
-in a character set sift does not read, with the set named; a PDF none of whose pages can be loaded; a sheet whose
-merged ranges overlap; a file whose text is larger than the worker returns (one table 1 MiB, one file 64 MiB),
-which is refused while it is read, before the text is held.
+A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected by a
+password (PDF, OpenDocument), with the advice to save it without one; a web page, a saved page or a rich text in a
+character set sift does not read, with the set named; a PDF none of whose pages can be loaded; a sheet whose merged
+ranges overlap or are more than 262,144; a file whose text is larger than the worker returns (one table 1 MiB, one file
+64 MiB), which is refused while it is read, before the text is held.
 
 A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subject, a name or an address in a set that
 is not read is left out and a note names the set, while the other fields, texts and attachments are read. A message
@@ -147,11 +149,11 @@ Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean),
 read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW, and a
 Japanese text that shifts half-width letters in (ISO-2022-JP, pages 50220 to 50222); English text in one of them is. A
 web page that is valid UTF-8 is read as such whatever it states, else in the set it states. A text that states no set,
-in a web page, a mail, an Outlook file or a log (`.log`), and one that states UTF-8 are judged by their letters: UTF-8
-unless they hold more broken sequences than sound letters of it, else Western; a byte-order mark decides for UTF-16.
-Bytes a code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web
-standard and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters of
-the Windows page that goes with them, as browsers do.
+in a web page, a mail, an Outlook file, a log (`.log`) or the names of a tar, and one that states UTF-8 are judged by
+their letters: UTF-8 unless they hold more broken sequences than sound letters of it, else Western; a byte-order mark
+decides for UTF-16. Bytes a code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U)
+follows the web standard and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F
+the letters of the Windows page that goes with them, as browsers do.
 
 A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the page's
 lines and than the distances beside it, and at an indented line after a finished sentence; never after a line that
@@ -328,7 +330,8 @@ and counters that a style sheet of a web page keeps.
 A raised figure does not join the number before it: "3x10⁻⁹", "5,000¹". It is written as the raised sign where Unicode
 has one, in web pages, mail, Word, PowerPoint, Excel, OpenDocument and rich text. A single 2, 3 or 4 after one to three
 letters stays a plain figure, "120 m2", since that is how a unit is typed in a search. Other raised letters and all
-lowered ones are written as they are, and so is what only a named style or a shift upwards raises.
+lowered ones are written as they are, and so is what is raised only by a style sheet of a web page, by the look of a
+whole paragraph, list or cell, or by a shift upwards.
 
 A label merged over many rows of a sheet stands again at the head of every block its rows are cut into, in short past
 128 bytes and at most eight of them, so that each passage names what it belongs to. The formats of a spreadsheet that
@@ -349,8 +352,8 @@ chosen.
 The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
 summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed
 they are told in UTC. A line that tells a time in UTC says so, the date of a mail too; the field holds the time alone.
-The fields are `start`, `end` and `place`; those of a contact are `name`, `company`, `email` and `address`. Details that
-cannot be read are left out with a note, and the message is read.
+The fields are `start`, `end` and `place`; those of a contact are `name`, `job`, `company`, `email`, `phone` and
+`address`. Details that cannot be read are left out with a note, and the message is read.
 
 An entry of an archive whose name leaves the archive's folder (`../x.txt`, `/x.txt`) is refused alone; the names of a
 zip that differ only in case are two files, and of two with one name the later stands, as an unpacker leaves it; in an
@@ -364,9 +367,10 @@ be, however it is written (256 KiB), and one that says no number where it should
 A field holds at most 1 KiB. A longer subject, place or address, or a longer title or author of a PDF, stands in the
 text and in no field. A field holds no control characters.
 
-A file that holds others is read anew when the reader of anything it may hold changes, also where the sync that
-began with the new reader did not reach it: its row names the versions it was read under. A value under a merged
-cell is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it. The name of a sheet
+A file that holds others is read anew when the reader of anything it may hold changes, also where the sync that began
+with the new reader did not reach it: its row names the versions it was read under. A value under a merged cell is left
+out, in Excel and OpenDocument alike, as the spreadsheet program does not show it. In a table of Word a cell that goes
+on from none above it, since the first row of the merge was deleted, begins the merge itself. The name of a sheet
 stands with every piece of its tables: past 200 bytes it is cut, with a mark (Excel allows 31 characters).
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: pictures are read

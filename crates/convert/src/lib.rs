@@ -6,6 +6,7 @@ mod versions;
 mod role;
 mod layout;
 mod blocks;
+mod listing;
 mod terminal;
 mod plain;
 mod fields;

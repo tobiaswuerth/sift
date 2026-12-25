@@ -11,10 +11,12 @@ use crate::msg_build::{
     closing, flagged, framed, named, packed, rich_checksum, spoken, stored,
 };
 use crate::office::Tested;
+use crate::zipped_hostile::{first_at, patched};
 
 const TEXT: &[u8] = b"{\\rtf1 Tide}";
 const CHECKSUM_AT: usize = 12;
 const LETTER_AT: usize = 24;
+const ENTRY_SIZE_AT: usize = 120;
 const SPECIFIED_SUM: u32 = 0xA7C7_C5F1;
 const SPECIFIED_BODY: &[u8] = b"\x03\x00\x0a\x00rcpg125B2\x0a\xf3 hel\x09\x00 bw\x05\xb0ld}\x0a\x80\x0f\xa0";
 
@@ -142,5 +144,34 @@ fn a_damaged_rich_body_beside_a_web_body_without_words_is_noted_and_does_not_ref
 fn a_damaged_rich_body_that_is_the_only_body_refuses_the_message() -> Tested<()> {
     let unreadable = stored(b"plain words")?;
     assert_eq!([refusal(b"short")?, refusal(&unreadable)?], [UNPACKABLE, NOT_RICH]);
+    Ok(())
+}
+
+fn cut_page(msg: Msg) -> Tested<Vec<u8>> {
+    let whole = msg.binary("", BODY_HTML, b"<p>Web words.</p>").build()?;
+    let entry: Vec<u8> = "__substg1.0_10130102".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let size = first_at(&whole, &entry)?.saturating_add(ENTRY_SIZE_AT);
+    patched(whole, size, &(1_u64 << 20).to_le_bytes())
+}
+
+fn shown_unknown() -> Piece {
+    paragraph(
+        "The list of the pictures that the text of this message shows cannot be read (is not an Outlook message that \
+         can be read: Found reference to sector 9, but FAT has only 4 entries): open the message in a mail \
+         program to read it",
+    )
+}
+
+#[test]
+fn a_web_body_that_is_cut_costs_neither_the_plain_body_nor_the_attachments() -> Tested<()> {
+    let read = read_outlook(cut_page(harbour(Msg::new().wide("", BODY_TEXT, "Plain words.")))?)?;
+    assert_eq!(read, harbour_read(vec![shown_unknown(), paragraph("Plain words.")]));
+    Ok(())
+}
+
+#[test]
+fn a_web_body_that_is_cut_leaves_the_rich_body_to_be_read() -> Tested<()> {
+    let read = read_outlook(cut_page(harbour(Msg::new().binary("", BODY_RICH, &stored(TEXT)?)))?)?;
+    assert_eq!(read, harbour_read(vec![shown_unknown(), paragraph("Tide")]));
     Ok(())
 }

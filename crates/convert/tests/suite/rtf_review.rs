@@ -132,3 +132,13 @@ fn a_byte_of_an_unread_code_page_in_the_markup_of_a_wrapped_page_refuses_it_and_
     assert_eq!(rich(r"\ansicpg1361{\*\htmltag64 <p>\'d0\'65}Plain English\par")?, vec![prose("Plain English")]);
     Ok(())
 }
+
+#[test]
+fn a_file_that_ends_inside_its_groups_keeps_the_note_and_the_text_it_had_begun() -> Tested<()> {
+    let read = |body: &str| convert("note.rtf", body.as_bytes().to_vec());
+    assert_eq!(read(r"{\rtf1 Body{\footnote Tides {\i turn")?, [prose("Body"), prose("Tides turn")]);
+    assert_eq!(read(r"{\rtf1 Body{\footnote Tides")?, [prose("Body"), prose("Tides")]);
+    assert_eq!(read(r"{\rtf1 Body {\b text")?, [prose("Body text")]);
+    assert_eq!(read(r"{\rtf1 Body{\v{\footnote Tides")?, [prose("Body")]);
+    Ok(())
+}
