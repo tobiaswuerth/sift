@@ -237,7 +237,7 @@ fn context_bytes(package: &Package, report: &DeviceReport) -> Result<Vec<u8>, Pa
     let context = ContextModel {
         name: PACK_GRAPH_NAME.to_owned(),
         inputs,
-        output,
+        outputs: vec![output],
         engine: ENGINE_FILE.to_owned(),
         hardware: report.hardware.clone(),
         model,

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::session::decoding::{Decoding, ReaderFiles, TokensFed};
+use sift_infer::session::decoding::{Decoding, ReaderFiles, ReaderRoute, TokensFed};
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_store::disk::Disk;
@@ -94,8 +94,13 @@ pub(crate) fn written(
     room: usize,
 ) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
     let runtime = sift_testkit::runtime::shared()?;
-    let files =
-        ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank, sight: &graphs.sight };
+    let files = ReaderFiles {
+        decoder: &graphs.decoder,
+        join: &graphs.join,
+        blank: &graphs.blank,
+        sight: &graphs.sight,
+        route: ReaderRoute::Processor,
+    };
     let mut decoding = Decoding::open(runtime, &files, READER_LAYERS, room)?;
     let longest = prompts.iter().map(Vec::len).max().unwrap_or(0);
     let mut batch = Batch::default();
@@ -165,8 +170,13 @@ fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_mi
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
     let graphs = &bench.single;
-    let files =
-        ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank, sight: &graphs.sight };
+    let files = ReaderFiles {
+        decoder: &graphs.decoder,
+        join: &graphs.join,
+        blank: &graphs.blank,
+        sight: &graphs.sight,
+        route: ReaderRoute::Processor,
+    };
     let mut decoding = Decoding::open(runtime, &files, READER_LAYERS.saturating_add(1), 3)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));

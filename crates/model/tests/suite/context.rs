@@ -30,7 +30,7 @@ fn reference() -> ContextModel {
     ContextModel {
         name: String::from("voyage"),
         inputs,
-        output,
+        outputs: vec![output],
         engine: String::from("voyage-strong+lite.engine"),
         hardware: String::from("89"),
         model: String::from("voyage-mixed.onnx"),
@@ -57,7 +57,9 @@ fn the_context_model_bytes_equal_the_binding_reference_golden() -> Tested {
 #[test]
 fn a_context_model_whose_signals_share_a_name_is_refused_as_a_graph_is() {
     let mut twice = reference();
-    twice.output.name = String::from("input_ids");
+    if let Some(output) = twice.outputs.first_mut() {
+        output.name = String::from("input_ids");
+    }
     assert_eq!(twice.encoded(), Err(Flaw::Repeated(String::from("input_ids"))));
 }
 
@@ -97,5 +99,18 @@ fn check_graph(written: &[u8]) -> Tested {
     assert_eq!(unsigned(engine, 20)?, 3);
     assert_eq!(messages(&graph, 11)?.len(), 2);
     assert_eq!(messages(&graph, 12)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_context_model_names_every_output_of_its_engine() -> Tested {
+    let mut two = reference();
+    let mut second = two.outputs.first().cloned().ok_or("an output")?;
+    second.name = String::from("second");
+    two.outputs.push(second);
+    let written = two.encoded()?;
+    let text = String::from_utf8_lossy(&written);
+    assert_eq!(text.matches("second").count(), 2);
+    assert!(written.len() > reference().encoded()?.len());
     Ok(())
 }

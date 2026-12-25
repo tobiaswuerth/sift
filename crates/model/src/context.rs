@@ -11,7 +11,7 @@ const TENSORRT_SOURCE: &str = "TensorrtExecutionProvider";
 pub struct ContextModel {
     pub name: String,
     pub inputs: Vec<ValueInfo>,
-    pub output: ValueInfo,
+    pub outputs: Vec<ValueInfo>,
     pub engine: String,
     pub hardware: String,
     pub model: String,
@@ -23,7 +23,7 @@ impl ContextModel {
             name: self.name.clone(),
             operator: String::from(EPCONTEXT_OPERATOR),
             inputs: self.inputs.iter().map(|input| input.name.clone()).collect(),
-            outputs: vec![self.output.name.clone()],
+            outputs: self.outputs.iter().map(|output| output.name.clone()).collect(),
             attributes: self.attributes().into(),
             domain: String::from(CONTEXT_PROVIDER_DOMAIN),
         };
@@ -32,7 +32,7 @@ impl ContextModel {
             nodes: vec![node],
             tensors: Vec::new(),
             inputs: self.inputs.clone(),
-            outputs: vec![self.output.clone()],
+            outputs: self.outputs.clone(),
         };
         let opsets = vec![
             Opset { domain: String::new(), version: CONTEXT_OPSET_VERSION },

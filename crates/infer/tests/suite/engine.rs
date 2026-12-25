@@ -157,7 +157,7 @@ fn expected_context(package: &Package) -> Result<Vec<u8>, Flaw> {
     ContextModel {
         name: String::from("sift"),
         inputs,
-        output,
+        outputs: vec![output],
         engine: String::from(ENGINE_FILE),
         hardware: String::from("89"),
         model: String::from("model.onnx"),

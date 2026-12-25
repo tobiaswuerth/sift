@@ -231,7 +231,9 @@ crate::session::decoding::ReaderFiles struct < 'a >
 crate::session::decoding::ReaderFiles.blank field & 'a Path
 crate::session::decoding::ReaderFiles.decoder field & 'a Path
 crate::session::decoding::ReaderFiles.join field & 'a Path
+crate::session::decoding::ReaderFiles.route field ReaderRoute
 crate::session::decoding::ReaderFiles.sight field & 'a Path
+crate::session::decoding::ReaderRoute enum {Processor, Engine}
 crate::session::decoding::TokensFed struct < 'a >
 crate::session::decoding::TokensFed.features field & 'a [f32]
 crate::session::decoding::TokensFed.ids field & 'a [i64]
@@ -242,7 +244,7 @@ crate::session::decoding::TokensFed.tokens field usize
 crate::session::decoding::TokensFed::of fn of (batch : & 'a PromptBatch) -> Self
 crate::session::decoding::Viewing struct
 crate::session::decoding::Viewing::look fn look (& mut self , batch : & PatchBatch) -> Result < Vec < Vec < f32 > > , Breakdown >
-crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : & Path) -> Result < Self , Breakdown >
+crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : & Path , route : ReaderRoute) -> Result < Self , Breakdown >
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >

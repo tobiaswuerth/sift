@@ -1,14 +1,16 @@
 use std::borrow::Cow;
 use std::path::Path;
 
+use ort::ep::{CUDA, TensorRT};
+use ort::memory::{AllocationDevice, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::{Session as Inner, SessionInputValue};
-use ort::value::{DynValue, TensorRef};
+use ort::value::{DynValue, Tensor, TensorRef};
 
 use sift_model::formula::TOKEN_INPUT;
 
 use crate::patches::{PLACE_AXES, PatchBatch, TAPS_EACH};
 use crate::prompting::{PLACE_NUMBERS, PromptBatch};
-use crate::session::{Breakdown, CPU_PLAN, Runtime, fault};
+use crate::session::{Breakdown, CPU_PLAN, Runtime, TENSORRT_PLAN, fault};
 
 pub(crate) const FEATURES_INPUT: &str = "features";
 pub(crate) const PICTURED_INPUT: &str = "pictured";
@@ -29,11 +31,18 @@ pub(crate) fn cache_name(block: &str, part: &str, number: usize) -> String {
     format!("{block}{part}{number}")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReaderRoute {
+    Processor,
+    Engine,
+}
+
 pub struct ReaderFiles<'a> {
     pub decoder: &'a Path,
     pub join: &'a Path,
     pub blank: &'a Path,
     pub sight: &'a Path,
+    pub route: ReaderRoute,
 }
 
 pub struct TokensFed<'a> {
@@ -75,6 +84,8 @@ pub struct Decoding {
     recent: Vec<DynValue>,
     real: Vec<Vec<i64>>,
     at: usize,
+    place: MemoryInfo<'static>,
+    processor: MemoryInfo<'static>,
 }
 
 #[derive(Default)]
@@ -98,13 +109,53 @@ impl<'v> GivenValues<'v> {
         let paired: Vec<_> = self.names.into_iter().zip(self.values).collect();
         session.run(paired).map_err(fault)
     }
+
+    fn run_bound(self, session: &mut Inner, wanted: &WantedOutputs<'_>) -> Result<Vec<DynValue>, Breakdown> {
+        let mut binding = session.create_binding().map_err(fault)?;
+        for (name, value) in self.names.iter().zip(&self.values) {
+            binding.bind_input(name.as_ref(), value).map_err(fault)?;
+        }
+        let read = wanted.read.iter().map(|name| ((*name).to_owned(), wanted.processor));
+        let kept = wanted.kept.iter().map(|name| (name.clone(), wanted.place));
+        let bound: Vec<_> = read.chain(kept).collect();
+        for (name, memory) in &bound {
+            binding.bind_output_to_device(name.as_str(), memory).map_err(fault)?;
+        }
+        let mut outputs = session.run_binding(&binding).map_err(fault)?;
+        bound.iter().map(|(name, _)| one(&mut outputs, name)).collect()
+    }
 }
 
-fn opened(runtime: &Runtime, graph: &Path) -> Result<Inner, Breakdown> {
+struct WantedOutputs<'a> {
+    read: &'a [&'a str],
+    kept: &'a [String],
+    processor: &'a MemoryInfo<'static>,
+    place: &'a MemoryInfo<'static>,
+}
+
+fn opened(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Inner, Breakdown> {
     let builder = Inner::builder(&runtime.environment).map_err(fault)?;
-    let builder = builder.with_optimization_level(CPU_PLAN.optimisation).map_err(fault)?;
-    let mut builder = builder.with_intra_threads(runtime.threads).map_err(fault)?;
+    let mut builder = match route {
+        ReaderRoute::Processor => {
+            let builder = builder.with_optimization_level(CPU_PLAN.optimisation).map_err(fault)?;
+            builder.with_intra_threads(runtime.threads).map_err(fault)?
+        }
+        ReaderRoute::Engine => {
+            let builder = builder.with_optimization_level(TENSORRT_PLAN.optimisation).map_err(fault)?;
+            let providers =
+                [TensorRT::default().build().error_on_failure(), CUDA::default().build().error_on_failure()];
+            builder.with_execution_providers(providers).map_err(fault)?
+        }
+    };
     builder.commit_from_file(graph).map_err(fault)
+}
+
+fn memory(route: ReaderRoute) -> Result<MemoryInfo<'static>, Breakdown> {
+    let device = match route {
+        ReaderRoute::Processor => AllocationDevice::CPU,
+        ReaderRoute::Engine => AllocationDevice::CUDA,
+    };
+    MemoryInfo::new(device, 0, AllocatorType::Device, MemoryType::Default).map_err(fault)
 }
 
 fn names(block: &str, ending: &str, layers: usize) -> Vec<String> {
@@ -122,9 +173,12 @@ fn taken(outputs: &mut ort::session::SessionOutputs<'_>, wanted: &[String]) -> R
 
 impl Decoding {
     pub fn open(runtime: &Runtime, files: &ReaderFiles<'_>, layers: usize, room: usize) -> Result<Self, Breakdown> {
-        let (decoder, join) = (opened(runtime, files.decoder)?, opened(runtime, files.join)?);
-        let blank = opened(runtime, files.blank)?;
-        Ok(Self { decoder, join, blank, layers, room, old: Vec::new(), recent: Vec::new(), real: Vec::new(), at: 0 })
+        let route = files.route;
+        let (place, processor) = (memory(route)?, memory(ReaderRoute::Processor)?);
+        let (decoder, join) = (opened(runtime, files.decoder, route)?, opened(runtime, files.join, route)?);
+        let blank = opened(runtime, files.blank, ReaderRoute::Processor)?;
+        let (old, recent, real) = (Vec::new(), Vec::new(), Vec::new());
+        Ok(Self { decoder, join, blank, layers, room, old, recent, real, at: 0, place, processor })
     }
 
     pub fn prompt(&mut self, fed: &TokensFed<'_>) -> Result<WordsChosen, Breakdown> {
@@ -157,10 +211,9 @@ impl Decoding {
         let mut given = GivenValues::default();
         given.lend(names("o", "", self.layers), &self.old);
         given.lend(names("r", "", self.layers), &self.recent);
-        let mut joined = given.run(&mut self.join)?;
-        let old = taken(&mut joined, &names("o", "_out", self.layers))?;
-        drop(joined);
-        self.old = old;
+        let kept = names("o", "_out", self.layers);
+        let wanted = WantedOutputs { read: &[], kept: &kept, processor: &self.processor, place: &self.place };
+        self.old = given.run_bound(&mut self.join, &wanted)?;
         self.real.iter_mut().for_each(|row| row.extend(std::iter::repeat_n(1, self.room)));
         self.at = 0;
         Ok(())
@@ -176,20 +229,23 @@ impl Decoding {
         let width = fed.features.len().checked_div(fed.ids.len()).unwrap_or(0);
         let at = [i64::try_from(self.at).unwrap_or(0)];
         let mut given = GivenValues::default();
-        given.give(TOKEN_INPUT, TensorRef::from_array_view((grid, fed.ids)).map_err(fault)?);
-        given.give(FEATURES_INPUT, TensorRef::from_array_view(([rows, tokens, width], fed.features)).map_err(fault)?);
-        given.give(PICTURED_INPUT, TensorRef::from_array_view((grid, fed.pictured)).map_err(fault)?);
-        let placed = TensorRef::from_array_view(([PLACE_NUMBERS, rows, tokens], fed.positions)).map_err(fault)?;
+        given.give(TOKEN_INPUT, Tensor::from_array((grid, fed.ids.to_vec())).map_err(fault)?);
+        let features = Tensor::from_array(([rows, tokens, width], fed.features.to_vec())).map_err(fault)?;
+        given.give(FEATURES_INPUT, features);
+        given.give(PICTURED_INPUT, Tensor::from_array((grid, fed.pictured.to_vec())).map_err(fault)?);
+        let placed = Tensor::from_array(([PLACE_NUMBERS, rows, tokens], fed.positions.to_vec())).map_err(fault)?;
         given.give(POSITIONS_INPUT, placed);
-        given.give(REAL_INPUT, TensorRef::from_array_view(([rows, held], real.as_slice())).map_err(fault)?);
-        given.give(AT_INPUT, TensorRef::from_array_view(([1_usize], at.as_slice())).map_err(fault)?);
+        given.give(REAL_INPUT, Tensor::from_array(([rows, held], real)).map_err(fault)?);
+        given.give(AT_INPUT, Tensor::from_array(([1_usize], at.to_vec())).map_err(fault)?);
         given.lend(names("o", "", self.layers), &self.old);
         given.lend(names("r", "", self.layers), &self.recent);
-        let mut outputs = given.run(&mut self.decoder)?;
-        let chosen = read_chosen(&mut outputs)?;
         let ending = if kept == "r" { "_out" } else { "" };
-        let caches = taken(&mut outputs, &names(kept, ending, self.layers))?;
-        drop(outputs);
+        let blocks = names(kept, ending, self.layers);
+        let answers = [CHOSEN_OUTPUT, SURE_OUTPUT];
+        let wanted = WantedOutputs { read: &answers, kept: &blocks, processor: &self.processor, place: &self.place };
+        let mut answered = given.run_bound(&mut self.decoder, &wanted)?.into_iter();
+        let chosen = read_chosen(answered.next(), answered.next())?;
+        let caches: Vec<DynValue> = answered.collect();
         if kept == "r" {
             self.recent = caches;
         } else {
@@ -199,8 +255,8 @@ impl Decoding {
     }
 }
 
-fn read_chosen(outputs: &mut ort::session::SessionOutputs<'_>) -> Result<WordsChosen, Breakdown> {
-    let (ids, sure) = (one(outputs, CHOSEN_OUTPUT)?, one(outputs, SURE_OUTPUT)?);
+fn read_chosen(ids: Option<DynValue>, sure: Option<DynValue>) -> Result<WordsChosen, Breakdown> {
+    let (Some(ids), Some(sure)) = (ids, sure) else { return Err(Breakdown::Shape(String::from("no word chosen"))) };
     let ids = ids.try_extract_tensor::<i64>().map_err(fault)?.1.to_vec();
     let sure = sure.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec();
     Ok(WordsChosen { ids, sure })
@@ -211,8 +267,8 @@ pub struct Viewing {
 }
 
 impl Viewing {
-    pub fn open(runtime: &Runtime, graph: &Path) -> Result<Self, Breakdown> {
-        Ok(Self { sight: opened(runtime, graph)? })
+    pub fn open(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Self, Breakdown> {
+        Ok(Self { sight: opened(runtime, graph, route)? })
     }
 
     pub fn look(&mut self, batch: &PatchBatch) -> Result<Vec<Vec<f32>>, Breakdown> {
