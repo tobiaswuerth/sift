@@ -14,6 +14,7 @@ use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce
 use sift_fetch::screen::Screen;
 use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
+use sift_infer::pages::PageServing;
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::{Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
@@ -22,6 +23,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::offered;
 use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
+use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
 use sift_sched::pool::{cores, spawned};
@@ -32,7 +34,11 @@ use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::Mistrust;
 use sift_tls::pem::pem;
 
+use crate::scanning::{ScanPreparing, ScanServing};
+
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
+const NEEDS_LAYOUT: &str =
+    "a reading model finds a page's regions with its layout model: give --layout FOLDER, the package of that model";
 
 #[cfg(windows)]
 const fn library_name() -> &'static str {
@@ -68,6 +74,12 @@ pub(crate) struct WorkerArguments {
     pub(crate) command: Option<PackCommand>,
     #[arg(long, help = "The folder of the model package")]
     pub(crate) package: Option<PathBuf>,
+    #[arg(
+        long,
+        requires = "package",
+        help = "The folder of the layout model's package, with which a reading model finds a page's regions"
+    )]
+    pub(crate) layout: Option<PathBuf>,
     #[arg(long, default_value = "", help = "The token a caller must present")]
     pub(crate) token: String,
     #[arg(long, requires_all = ["package", "token", "certificate", "key"], help = "Answer other machines on this address (host:port), over TLS, instead of the caller that started it")]
@@ -256,7 +268,11 @@ impl Preparing<'_> {
         let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers).staffed(cores());
         let files = Disk::from(Arc::clone(self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
-        let package = Package::open(&files, self.folder, Trust::Contents, deadline)?;
+        let package = Package::open(&files, self.folder, Trust::Contents, deadline).map_err(|unfit| {
+            let reads = ReadingPackage::is_one(&files, self.folder, deadline);
+            let lone = io::Error::new(io::ErrorKind::InvalidInput, NEEDS_LAYOUT);
+            if matches!(reads, Ok(true)) { Box::<dyn Error + Send + Sync>::from(lone) } else { unfit.into() }
+        })?;
         let model = Loaded::load(&package, &runtime, self.route)?;
         let timing = model.measure(self.clock.as_ref())?;
         let formula = package.formula();
@@ -326,6 +342,16 @@ fn worker(
     }
     let (folder, located, ticking) = (folder.to_owned(), located.clone(), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
+    if let Some(layout) = arguments.layout.clone() {
+        let served = tethered(io::stdin(), &clock, cutting, move |calls| {
+            let preparing =
+                ScanPreparing { reader: &folder, layout: &layout, library: &located.library, clock: &ticking };
+            let ScanServing { mut scans, described } = preparing.ready()?;
+            let serving = PageServing { decoder: &mut scans, described: &described, clock: &ticking, journal: None };
+            Ok(serving.serve(&token, calls, &mut io::stdout().lock())?)
+        })?;
+        return served.map_err(untied);
+    }
     let served = tethered(io::stdin(), &clock, cutting, move |calls| {
         let preparing = Preparing { folder: &folder, located: &located, route, clock: &ticking };
         let Runnable { model, described } = preparing.runnable()?;

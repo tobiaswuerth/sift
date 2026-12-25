@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use sift_infer::tether::WayOut;
 
+mod scanning;
 mod program;
 
 use crate::program::{WorkerArguments, located, run, tell};

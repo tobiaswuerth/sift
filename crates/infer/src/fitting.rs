@@ -72,7 +72,7 @@ fn real(value: usize) -> f64 {
     f64::from(u32::try_from(value).unwrap_or(u32::MAX))
 }
 
-fn whole(value: f64) -> i64 {
+pub(crate) fn whole(value: f64) -> i64 {
     let bits = value.abs().to_bits();
     let exponent = (bits >> WIDE_MANTISSA) & WIDE_EXPONENT_MASK;
     let Some(above) = exponent.checked_sub(WIDE_EXPONENT_BIAS) else { return 0 };

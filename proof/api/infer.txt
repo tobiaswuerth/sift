@@ -56,6 +56,7 @@ crate::outlines::PageOutliner struct
 crate::outlines::PageOutliner::checked fn checked (mut self , reference : & LayoutReference) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::of fn of (runtime : & Runtime , package : & LayoutPackage , device : Device) -> Result < Self , Breakdown >
 crate::outlines::PageOutliner::outline fn outline (& mut self , pixels : & [f32]) -> Result < Outlines , Breakdown >
+crate::outlines::PageOutliner::regions fn regions (& mut self , pages : & [Raster < '_ >]) -> Result < Vec < Vec < PageRegion > > , Breakdown >
 crate::outlines::PageOutliner::reread fn reread (& mut self) -> Result < LayoutReference , Breakdown >
 crate::outlines::candidates fn candidates (outlines : & Outlines , kinds : usize) -> Vec < LayoutCandidate >
 crate::pack mod
@@ -90,6 +91,25 @@ crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
+crate::page_regions mod
+crate::page_regions::CORNER_NUMBERS const usize
+crate::page_regions::PageAnswer struct < 'a >
+crate::page_regions::PageAnswer.boxes field & 'a [f32]
+crate::page_regions::PageAnswer.logits field & 'a [f32]
+crate::page_regions::PageAnswer.relative field & 'a [f32]
+crate::page_regions::PageAnswer.successor field & 'a [f32]
+crate::page_regions::PageFrame struct
+crate::page_regions::PageFrame.height field usize
+crate::page_regions::PageFrame.kinds field usize
+crate::page_regions::PageFrame.least_sure field f32
+crate::page_regions::PageFrame.width field usize
+crate::page_regions::PageRegion struct
+crate::page_regions::PageRegion.corners field [f32 ; CORNER_NUMBERS]
+crate::page_regions::PageRegion.kind field usize
+crate::page_regions::PageRegion.rank field usize
+crate::page_regions::PageRegion.sure field f32
+crate::page_regions::USUAL_LEAST_SURE const f32
+crate::page_regions::page_regions fn page_regions (answer : & PageAnswer < '_ > , asked : & PageFrame) -> Vec < PageRegion >
 crate::pages mod
 crate::pages::PageServing struct < 'a >
 crate::pages::PageServing.clock field & 'a Arc < dyn Clock >
@@ -189,6 +209,7 @@ crate::reading::PagePlaces trait
 crate::reading::PagePlaces::fill fn fill (& mut self , place : usize , task : PageTask , picture : & Picture) -> Result < () , Breakdown >
 crate::reading::PagePlaces::free fn free (& mut self , place : usize)
 crate::reading::PagePlaces::step fn step (& mut self , at_work : & [usize]) -> Result < Vec < PageStep > , Breakdown >
+crate::reading::PagePlaces::taken_a_turn fn taken_a_turn (& self) -> usize
 crate::reading::PageStep enum {Piece (String), End}
 crate::reading::PagesUnread struct
 crate::reading::PagesUnread.error field Breakdown
@@ -213,6 +234,7 @@ crate::regions::RegionAsked struct < 'a >
 crate::regions::RegionAsked.ask field ReadingAsk
 crate::regions::RegionAsked.raster field Raster < 'a >
 crate::regions::RegionReader struct
+crate::regions::RegionReader::bounded fn bounded (mut self , most_words : usize) -> Self
 crate::regions::RegionReader::checked fn checked (mut self , reference : & ReadingReference) -> Result < Self , Breakdown >
 crate::regions::RegionReader::of fn of (runtime : & Runtime , package : & ReadingPackage , device : Device , batching : ReaderBatching ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
@@ -220,6 +242,13 @@ crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAske
 crate::regions::RegionReader::reread fn reread (& mut self , reference : & ReadingReference) -> Result < ReadingReference , Breakdown >
 crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < Vec < u32 > > , Breakdown >
 crate::regions::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
+crate::scans mod
+crate::scans::ScanReader struct
+crate::scans::ScanReader::new fn new (outliner : PageOutliner , reader : RegionReader , labels : Vec < String > , sizes : ScanSizes) -> Self
+crate::scans::ScanSizes struct
+crate::scans::ScanSizes.places field usize
+crate::scans::ScanSizes.region_words field usize
+crate::scans::ScanSizes.rows field usize
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
 crate::seats::MOST_UNGREETED const usize
@@ -328,6 +357,8 @@ crate::session::padding::rung const fn rung (rows : usize) -> usize
 crate::session::plugged mod
 crate::session::plugged::Plugged struct
 crate::session::plugged::Plugged::once fn once (& self , plug : impl FnOnce () -> Result < () , Breakdown >) -> Result < () , Breakdown >
+crate::stretching mod
+crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> Vec < f32 >
 crate::tether mod
 crate::tether use sift_proto :: ending :: { LOADING , STUCK_EXIT , UNLOADED_EXIT }
 crate::tether::CutOff struct < 'a >

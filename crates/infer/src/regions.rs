@@ -137,6 +137,12 @@ impl RegionReader {
         Self::open(runtime, &files, tokens, settings_of(package, batching))
     }
 
+    #[must_use]
+    pub fn bounded(mut self, most_words: usize) -> Self {
+        self.settings.most_tokens = self.settings.most_tokens.min(most_words);
+        self
+    }
+
     pub fn reread(&mut self, reference: &ReadingReference) -> Result<ReadingReference, Breakdown> {
         let pixels = reference.pixels();
         let raster = Raster { height: wide(reference.height), width: wide(reference.width), pixels: &pixels };

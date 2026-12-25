@@ -21,6 +21,12 @@ pub(crate) struct Bench {
     _kept: tempfile::TempDir,
 }
 
+impl Bench {
+    pub(crate) fn folder(&self) -> std::path::PathBuf {
+        self.single.decoder.ancestors().nth(2).map_or_else(std::path::PathBuf::new, Path::to_path_buf)
+    }
+}
+
 pub(crate) fn bench() -> Result<Bench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");

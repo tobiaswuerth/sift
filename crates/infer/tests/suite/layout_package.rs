@@ -24,9 +24,9 @@ const HALF_SLACK: f32 = 1.0e-2;
 const WIDE_SIDE: usize = 416;
 const WARP_VALUES: usize = 5;
 
-struct LayoutBench {
-    model: TinyLayout,
-    package: LayoutPackage,
+pub(crate) struct LayoutBench {
+    pub(crate) model: TinyLayout,
+    pub(crate) package: LayoutPackage,
     _kept: tempfile::TempDir,
 }
 
@@ -36,7 +36,13 @@ fn opened_layout(folder: &Path) -> Result<LayoutPackage, Box<dyn std::error::Err
     Ok(LayoutPackage::open(&Disk::from(Arc::clone(&clock)), folder, Trust::Contents, deadline)?)
 }
 
-fn layout_bench(side: usize, scores: CellScores) -> Result<LayoutBench, Box<dyn std::error::Error>> {
+impl LayoutBench {
+    pub(crate) fn folder(&self) -> std::path::PathBuf {
+        self.package.files(Device::Cpu).graph.ancestors().nth(2).map_or_else(std::path::PathBuf::new, Path::to_path_buf)
+    }
+}
+
+pub(crate) fn layout_bench(side: usize, scores: CellScores) -> Result<LayoutBench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
     let model = published_layout(&source, side, scores)?;
