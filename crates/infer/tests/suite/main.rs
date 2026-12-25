@@ -6,6 +6,7 @@ mod embed;
 mod engine;
 mod engine_kept;
 mod rungs;
+mod reading_decoder;
 mod fetch;
 mod golden;
 mod graph;

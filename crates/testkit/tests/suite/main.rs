@@ -9,6 +9,7 @@ mod ranker;
 mod reader;
 mod runtime;
 mod tiny;
+mod recited;
 mod papers;
 mod secure;
 mod depot;

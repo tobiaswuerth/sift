@@ -49,6 +49,7 @@ crate::pack mod
 crate::pack use engine :: { BuiltEngine , EngineWanted }
 crate::pack use package :: PackRequest
 crate::pack use precision :: { halved , narrowed }
+crate::pack use reader_parts :: { PackedReader , ReaderGraphs }
 crate::pack use unbuilt :: BuilderFault
 crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unused (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
 crate::pack::PackedPackage struct
@@ -76,6 +77,15 @@ crate::pack::package::PackRequest.to field & 'a Path
 crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
+crate::pack::reader_parts::PackedReader struct
+crate::pack::reader_parts::PackedReader.half field ReaderGraphs
+crate::pack::reader_parts::PackedReader.shape field ReaderShape
+crate::pack::reader_parts::PackedReader.single field ReaderGraphs
+crate::pack::reader_parts::PackedReader::pack fn pack (from : & Path , to : & Path) -> Result < Self , PackFault >
+crate::pack::reader_parts::ReaderGraphs struct
+crate::pack::reader_parts::ReaderGraphs.blank field PathBuf
+crate::pack::reader_parts::ReaderGraphs.decoder field PathBuf
+crate::pack::reader_parts::ReaderGraphs.join field PathBuf
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
 crate::pages mod
 crate::pages::PageServing struct < 'a >
@@ -139,6 +149,25 @@ crate::session::batches::Rejoined::place fn place (& mut self , batch : & [usize
 crate::session::batches::Rejoined::whole fn whole (self) -> Result < Produced , Breakdown >
 crate::session::batches::cut fn cut (lengths : & [usize] , bounds : Bounds) -> Vec < Vec < usize > >
 crate::session::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
+crate::session::decoding mod
+crate::session::decoding::Decoding struct
+crate::session::decoding::Decoding::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , layers : usize , room : usize) -> Result < Self , Breakdown >
+crate::session::decoding::Decoding::prompt fn prompt (& mut self , fed : & TokensFed < '_ >) -> Result < WordsChosen , Breakdown >
+crate::session::decoding::Decoding::step fn step (& mut self , fed : & TokensFed < '_ >) -> Result < WordsChosen , Breakdown >
+crate::session::decoding::ReaderFiles struct < 'a >
+crate::session::decoding::ReaderFiles.blank field & 'a Path
+crate::session::decoding::ReaderFiles.decoder field & 'a Path
+crate::session::decoding::ReaderFiles.join field & 'a Path
+crate::session::decoding::TokensFed struct < 'a >
+crate::session::decoding::TokensFed.features field & 'a [f32]
+crate::session::decoding::TokensFed.ids field & 'a [i64]
+crate::session::decoding::TokensFed.pictured field & 'a [i64]
+crate::session::decoding::TokensFed.positions field & 'a [i64]
+crate::session::decoding::TokensFed.real field & 'a [i64]
+crate::session::decoding::TokensFed.tokens field usize
+crate::session::decoding::WordsChosen struct
+crate::session::decoding::WordsChosen.ids field Vec < i64 >
+crate::session::decoding::WordsChosen.sure field Vec < f32 >
 crate::session::padding mod
 crate::session::padding::Bounds struct
 crate::session::padding::Bounds.area field usize

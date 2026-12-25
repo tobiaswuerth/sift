@@ -213,6 +213,12 @@ impl Layout {
     }
 
     #[must_use]
+    pub fn narrowed(&self, kept: impl Fn(&str) -> bool) -> Self {
+        let tensors = self.tensors.iter().filter(|tensor| kept(&tensor.name)).cloned().collect();
+        Self { tensors, start: self.start, file: self.file.clone() }
+    }
+
+    #[must_use]
     pub fn tensors(&self) -> &[Recorded] {
         &self.tensors
     }

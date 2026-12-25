@@ -836,5 +836,20 @@ ten pages a second is measured apart (#221).
   TensorRT copies each slice); and TensorRT's own layers for transformers (10.16): its fused attention does not
   build with a mask where query heads and key-value heads differ in number, and copies the cache before it reads
   it (5.0 ms with 64 regions of 1,024 tokens), and its write into a cache in place, 5 µs by itself, makes every
-  reader of that cache take a copy. Not measured yet: the graph as the packer writes it, the second reader in
-  this form, and regions of mixed lengths.
+  reader of that cache take a copy.
+- **The same decoder as the packer writes it** (2026-12-25). Written node by node in the operators the packer
+  uses, in half precision with the packer's care (the stream of states divided by 64, each norm and the
+  attention's softmax computed in single precision), the decoder gives the published model's tokens on the three
+  regions, 96 of 96, through an engine built with strict types and loaded as sift loads its engines. ONNX
+  Runtime's own TensorRT build, which does not keep a graph's types, gives 82 of 96: an engine for the reader is
+  built by TensorRT's builder, as the others are. On that route a whole loop writes 12,700 to 13,800 tokens a
+  second with 64 regions in flight and 18,300 to 18,800 with 128, for about six seconds; then the graphics driver
+  of the reference machine halves the GPU's clock under this load (2,565 to about 1,320 MHz, 230 W to 130 W, no
+  throttle reason shown) and the loop writes 10,100 to 10,600 and 15,100 tokens a second. Pinning the program to
+  the fast or the slow cores, a high priority and buffers made once change nothing in that. Open: whether a
+  setting of the driver holds the clock, whether the other networks of a sync do so by their load, and whether
+  earlier measurements on the GPU ran at the lower clock. In the gate the packer's own graphs are held against a
+  second decoder written in plain code for a tiny model: the same words for rows of different lengths, with a
+  picture among the tokens, across joins and for every size of the recent block; in half precision the same
+  words until two of them all but tie. Not measured yet: the packer's graph of the published model on the GPU,
+  the second reader in this form, and regions of mixed lengths.

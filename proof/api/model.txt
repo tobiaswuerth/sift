@@ -214,6 +214,22 @@ crate::published::Shape.layers field usize
 crate::published::Shape.theta_full field f64
 crate::published::Shape.theta_near field f64
 crate::published::Shape.window field usize
+crate::published_reader mod
+crate::published_reader::PublishedReader struct
+crate::published_reader::PublishedReader.folder field PathBuf
+crate::published_reader::PublishedReader.shape field ReaderShape
+crate::published_reader::PublishedReader.tokenizer field Vec < u8 >
+crate::published_reader::PublishedReader::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::published_reader::PublishedReader::weights fn weights (& self) -> PathBuf
+crate::published_reader::ReaderShape struct
+crate::published_reader::ReaderShape.eps field f32
+crate::published_reader::ReaderShape.head_dim field usize
+crate::published_reader::ReaderShape.heads field usize
+crate::published_reader::ReaderShape.hidden field usize
+crate::published_reader::ReaderShape.kv_heads field usize
+crate::published_reader::ReaderShape.layers field usize
+crate::published_reader::ReaderShape.theta field f64
+crate::published_reader::ReaderShape::sections const fn sections (& self) -> [usize ; 3]
 crate::reference mod
 crate::reference::Case struct
 crate::reference::Case.ids field Vec < u32 >
@@ -255,6 +271,7 @@ crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String)
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct
+crate::weights::Layout::narrowed fn narrowed (& self , kept : impl Fn (& str) -> bool) -> Self
 crate::weights::Layout::read fn read (files : & dyn Files , path : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::weights::Layout::tensor fn tensor (& self , name : & str) -> Option < & Recorded >
 crate::weights::Layout::tensors fn tensors (& self) -> & [Recorded]

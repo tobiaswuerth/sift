@@ -27,6 +27,7 @@ const JSON: &[&str] = &[
     "crates/engine/src/json/",
     "crates/serve/src/wire/",
     "crates/model/src/published.rs",
+    "crates/model/src/published_reader.rs",
     "crates/model/src/formula.rs",
     "crates/model/src/json.rs",
     "crates/model/src/weights.rs",
@@ -34,6 +35,8 @@ const JSON: &[&str] = &[
 
 pub const STDIO_OWNERS: &[&str] =
     &["crates/cli/src/", "crates/convert/src/main.rs", "crates/infer/src/main.rs", "crates/infer/src/program.rs"];
+
+const RUNTIME_SEAM: &[&str] = &["crates/infer/src/session.rs", "crates/infer/src/session/decoding.rs"];
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!", within: "crates/", owners: &[], instead: CHECKED },
@@ -96,7 +99,7 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "mzstd", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
     Ban { pattern: "tokenizers", within: "crates/", owners: &["crates/model/src/tokens.rs"], instead: CONTAINED },
     Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },
-    Ban { pattern: "ort", within: "crates/", owners: &["crates/infer/src/session.rs"], instead: CONTAINED },
+    Ban { pattern: "ort", within: "crates/", owners: RUNTIME_SEAM, instead: CONTAINED },
     Ban {
         pattern: "unicode_segmentation",
         within: "crates/",

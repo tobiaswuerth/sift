@@ -101,5 +101,5 @@ pub(crate) fn written(
     let pooled = pooling::mean_states(&mut builder, &states, MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
     let inputs = vec![graph::tokens_input(TOKEN_INPUT), graph::tokens_input(MASK_INPUT)];
-    builder.finish(inputs, output)
+    builder.finish(inputs, vec![output])
 }

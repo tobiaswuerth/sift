@@ -5,6 +5,8 @@ pub mod converter;
 pub mod runtime;
 pub mod seeded;
 pub mod tiny;
+pub mod tiny_reader;
+pub mod recited;
 pub mod encoder;
 pub mod lingering;
 pub mod ranker;

@@ -25,6 +25,7 @@ use crate::session::plugged::Plugged;
 pub mod padding;
 pub mod batches;
 pub mod plugged;
+pub mod decoding;
 mod scanning;
 mod bare;
 mod routing;
