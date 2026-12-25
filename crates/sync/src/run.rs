@@ -50,6 +50,7 @@ pub(crate) struct Pending {
 pub(crate) struct Tallies {
     pub(crate) unchanged: AtomicU64,
     pub(crate) skipped: AtomicU64,
+    pub(crate) met: AtomicU64,
 }
 
 #[derive(Clone, Default)]
@@ -296,6 +297,10 @@ pub(crate) fn done_work(run: &Run, emit: &mut Emit<Work>) {
     if run.worded.fetch_sub(1, Ordering::SeqCst) == 1 {
         emit.rouse();
     }
+}
+
+pub(crate) fn anything_met(run: &Run) -> bool {
+    run.counts.met.load(Ordering::Relaxed) > 0 || locked(&run.failed).count > 0
 }
 
 pub(crate) fn quiet(run: &Run) -> bool {

@@ -83,6 +83,7 @@ fn a_document_that_two_files_hold_is_read_from_the_one_that_did_not_change() -> 
 #[test]
 fn a_document_that_no_file_holds_any_more_is_left() -> Tested {
     let rig = scanned(9)?;
+    rig.kit.tree.put("left.bin", "");
     rig.kit.tree.remove("a.aa");
     rig.kit.sync()?;
     assert_eq!((rig.waiting(), rig.read()?, rig.line.started()), (0, PagesReport::default(), 0));

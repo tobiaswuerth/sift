@@ -88,6 +88,7 @@ fn a_figure_is_kept_by_its_part_and_its_task_and_what_a_bound_left_out_is_counte
     assert_eq!((totals().waiting, totals().to_place), (NONE, sum(1, 2)));
     rig.kit.sync()?;
     assert_eq!((text(&rig, "a.aa")?.as_str(), totals().to_place), ("~ first\n\namber\n\n~ second", NONE));
+    rig.kit.tree.put("left.bin", "");
     rig.kit.tree.remove("a.aa");
     rig.kit.sync()?;
     assert_eq!((totals().left_out, totals().read), (NONE, 0));

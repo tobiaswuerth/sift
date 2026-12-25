@@ -113,6 +113,7 @@ fn a_deleted_file_removes_the_file_and_all_its_inner_documents() -> Tested {
     let (fake, kit) = rig()?;
     pack(&fake, &kit, three());
     kit.sync()?;
+    kit.tree.put("left.bin", "");
     kit.tree.remove("pack.aa");
     let report = kit.sync()?;
     assert_eq!((report.added, report.removed, report.unchanged, report.failures), (0, 3, 0, 0));

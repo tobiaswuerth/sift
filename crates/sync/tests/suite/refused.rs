@@ -137,6 +137,7 @@ fn what_is_refused_inside_a_file_is_told_by_every_sync_and_the_file_is_converted
         assert_eq!(counted(&again), Counted { added: 0, changed: 0, removed: 0, unchanged: 2 });
     }
     assert_eq!(fake.calls(), ["pack.aa"]);
+    kit.tree.put("left.bin", "");
     kit.tree.remove("pack.aa");
     let gone = kit.sync()?;
     assert_told(&gone, &[]);

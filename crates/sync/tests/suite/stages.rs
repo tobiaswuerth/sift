@@ -76,7 +76,7 @@ impl Source for Huge {
     }
 }
 
-fn reason(result: Result<Report, Failure>) -> String {
+pub(crate) fn reason(result: Result<Report, Failure>) -> String {
     result.err().map_or_else(String::new, |failure| failure.to_string())
 }
 
@@ -347,6 +347,7 @@ fn a_file_touched_without_a_change_of_text_changes_nothing() -> Tested {
 #[test]
 fn a_catalog_folded_down_to_nothing_leaves_an_empty_store() -> Tested {
     let kit = Kit::new()?;
+    kit.tree.put("left.bin", "");
     for name in ["a.txt", "b.txt"] {
         kit.tree.put(name, &format!("note {name}"));
         kit.sync()?;

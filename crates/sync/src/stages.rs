@@ -25,9 +25,9 @@ use crate::records::record;
 use crate::run::{Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::{Extract, Listed};
-use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_unread, spared, unchanged};
+use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_folder, fail_unread, spared, unchanged};
 use crate::trials::{conversion, stands};
-use crate::within::{RECORD, escaped};
+use crate::within::{RECORD, below, escaped};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
 pub(crate) const MOST_FILE: u64 = 64 << 20;
@@ -109,10 +109,6 @@ fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
     Some(FetchKind::Converted { name: name.to_owned(), kind, converter: Arc::clone(converter) })
 }
 
-fn below(folder: &str, name: &str) -> String {
-    if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
-}
-
 fn depth(folder: &str) -> usize {
     folder.bytes().filter(|byte| *byte == b'/').count().saturating_add(usize::from(!folder.is_empty()))
 }
@@ -130,8 +126,7 @@ fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
         let listing = match run.source.list(&folder) {
             Ok(listing) => listing,
             Err(failure) => {
-                run.keep_under(&below(&folder, ""));
-                fail_unread(run, folder, &failure.to_string());
+                fail_folder(run, folder, &failure);
                 continue;
             }
         };
@@ -146,6 +141,7 @@ fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
             }
         }
         if !listing.files.is_empty() {
+            run.counts.met.fetch_add(1, Ordering::Relaxed);
             send(run, emit, Word::Listed { folder, files: listing.files }, 1);
         }
     }

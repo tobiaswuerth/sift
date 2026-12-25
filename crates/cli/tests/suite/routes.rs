@@ -187,6 +187,28 @@ fn a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_fo
 }
 
 #[test]
+fn a_folder_of_an_older_sift_that_an_engine_held_is_swept_by_a_later_setup_that_brings_nothing() -> Tested {
+    let scene = with(SMALL)?;
+    scene.run(&on(Hardware::Gpu), None);
+    let runtimes = scene.counter.home.folder.join(RUNTIMES);
+    let (older, own) = (runtimes.join(format!("rtx-{}", "1".repeat(64))), runtimes.join("notes"));
+    for folder in [&older, &own] {
+        fs::create_dir_all(folder)?;
+    }
+    let lies = || Ok::<_, std::io::Error>([older.try_exists()?, own.try_exists()?]);
+    let held = Lock::hold(&scene.counter.home.folder)?;
+    assert_eq!((scene.run(&on(Hardware::Gpu), None).ready, lies()?), (Ok(true), [true, true]));
+    drop(held);
+    scene.run(&checking(on(Hardware::Gpu)), None);
+    assert_eq!(lies()?, [true, true]);
+    let dials = scene.counter.dials.get();
+    let seen = scene.run(&on(Hardware::Gpu), None);
+    assert_eq!((seen.ready, scene.counter.dials.get(), lies()?), (Ok(true), dials, [false, true]));
+    assert_eq!((scene.brought(ModelRoute::Cpu)?.len(), scene.brought(ModelRoute::Rtx)?.len()), (1, 1));
+    Ok(())
+}
+
+#[test]
 fn libraries_that_were_brought_are_used_also_where_an_older_folder_cannot_be_erased() -> Tested {
     let scene = with(SMALL)?;
     fs::create_dir_all(scene.counter.home.folder.join("LOCK"))?;
