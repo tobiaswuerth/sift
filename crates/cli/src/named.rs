@@ -159,15 +159,21 @@ pub fn hauled(
         .collect()
 }
 
-pub(crate) fn tidy(home: &Home, route: ModelRoute, brought: &Path, tables: &[Libraries]) -> Result<(), Unfetched> {
+pub(crate) fn tidy(
+    home: &Home,
+    route: ModelRoute,
+    brought: Option<&Path>,
+    tables: &[Libraries],
+) -> Result<(), Unfetched> {
     let _held = match Lock::hold(&home.folder) {
         Ok(held) => held,
         Err(Failure::Owned(_)) => return Ok(()),
         Err(failure) => return Err(failure.into()),
     };
-    let others = tables.iter().filter(|libraries| libraries.system == HERE && libraries.route != route);
-    let folders = others.flat_map(|libraries| libraries.kinds().into_iter().map(|kind| folder(libraries.route, &kind)));
-    let made = brought.file_name().map(|name| name.to_string_lossy().into_owned());
+    let stays = |libraries: &&Libraries| brought.is_none() || libraries.route != route;
+    let named = tables.iter().filter(|libraries| libraries.system == HERE).filter(stays);
+    let folders = named.flat_map(|libraries| libraries.kinds().into_iter().map(|kind| folder(libraries.route, &kind)));
+    let made = brought.and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned());
     let kept: Vec<String> = folders.chain(made).collect();
     sweep(home.files.as_ref(), &home.folder.join(RUNTIMES), &kept)
 }

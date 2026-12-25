@@ -18,3 +18,7 @@ pub(crate) fn file_of(entry: &Entry) -> &str {
     let within = entry.path.rsplit_once('#').filter(|_| of_record(entry));
     within.map_or(entry.path.as_str(), |(file, _)| file)
 }
+
+pub(crate) fn below(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
+}

@@ -104,6 +104,7 @@ fn a_sync_of_a_folder_that_cannot_be_listed_changes_nothing() -> Tested {
 #[test]
 fn layers_that_fold_to_nothing_leave_a_catalog_without_layers() -> Tested {
     let kit = Kit::new()?;
+    kit.tree.put("left.bin", "");
     for name in ["a.md", "b.md"] {
         kit.tree.put(name, &format!("# {name}\n\nonly {}", name.len()));
         kit.sync()?;
