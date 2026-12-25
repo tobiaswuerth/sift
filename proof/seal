@@ -110,7 +110,7 @@ d2eb5d6828b4e3fe26728545354091cb xtask/tests/suite/layout.rs
 e816216f379064e617b5d6256dfca50d xtask/tests/suite/levels.rs
 f4dc305dcbbfe61aaf75a2ff14ab88b0 xtask/tests/suite/lookups.rs
 a8770e55ddd47be8a8ad130d425ee932 xtask/tests/suite/machines.rs
-e2d2fa7bc6f62562a184ea0b23452d5b xtask/tests/suite/main.rs
+6b02f7b1755e9e5956fb11513f149625 xtask/tests/suite/main.rs
 e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 4a900b3080f89bb0a0ca53ca3326a562 xtask/tests/suite/names.rs
