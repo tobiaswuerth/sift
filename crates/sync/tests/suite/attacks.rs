@@ -113,35 +113,48 @@ fn a_folder_that_contains_itself_is_bounded() -> Tested {
     Ok(())
 }
 
-#[test]
-fn a_folder_listed_twice_is_listed_once() -> Tested {
-    struct Twice {
-        tree: Arc<Tree>,
-        listed: AtomicUsize,
-    }
-    impl Source for Twice {
-        fn list(&self, folder: &str) -> Result<Listing, Failure> {
-            if folder == "docs" {
-                self.listed.fetch_add(1, Ordering::SeqCst);
-            }
-            let mut listing = self.tree.list(folder)?;
-            if folder.is_empty() {
-                listing.folders = vec!["docs".to_owned(), "docs".to_owned()];
-            }
-            Ok(listing)
-        }
+struct Echoing {
+    tree: Arc<Tree>,
+    times: usize,
+    listed: AtomicUsize,
+}
 
-        fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
-            self.tree.read(path, from, most)
+impl Source for Echoing {
+    fn list(&self, folder: &str) -> Result<Listing, Failure> {
+        if folder == "docs" {
+            self.listed.fetch_add(1, Ordering::SeqCst);
         }
+        let mut listing = self.tree.list(folder)?;
+        if folder.is_empty() {
+            listing.folders = vec!["docs".to_owned(); self.times];
+        }
+        Ok(listing)
     }
+
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Extract, Failure> {
+        self.tree.read(path, from, most)
+    }
+}
+
+fn listings_of_a_folder_named(times: usize) -> Result<[u64; 3], Box<dyn std::error::Error>> {
     let kit = sift_testkit::kit::Kit::new()?;
     kit.tree.put("docs/one.txt", "granite note");
-    let source = Arc::new(Twice { tree: Arc::clone(&kit.tree), listed: AtomicUsize::new(0) });
+    let source = Arc::new(Echoing { tree: Arc::clone(&kit.tree), times, listed: AtomicUsize::new(0) });
     let owned = Arc::clone(&source);
     let shared: Arc<dyn Source> = owned;
     let report = sync(&kit.pool, &kit.collection, shared, plan(3, Duration::from_secs(60)))?;
-    assert_eq!((report.added, report.failures, source.listed.load(Ordering::SeqCst)), (1, 0, 1));
+    Ok([report.added, report.failures, u64::try_from(source.listed.load(Ordering::SeqCst))?])
+}
+
+#[test]
+fn a_folder_listed_twice_is_listed_once() -> Tested {
+    assert_eq!(listings_of_a_folder_named(2)?, [1, 0, 1]);
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_its_parent_names_five_times_is_listed_once() -> Tested {
+    assert_eq!(listings_of_a_folder_named(5)?, [1, 0, 1]);
     Ok(())
 }
 
