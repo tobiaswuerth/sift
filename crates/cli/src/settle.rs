@@ -70,7 +70,7 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
         Change::Ranker { folder, elsewhere, none: _ } => {
             choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
         }
-        Change::Reader { folder, none: _ } => choose_reader(home, folder)?,
+        Change::Reader { folder, elsewhere, none: _ } => choose_reader(home, folder, elsewhere)?,
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")

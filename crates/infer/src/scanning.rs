@@ -1,6 +1,5 @@
-use std::error::Error;
 use std::io;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,6 +7,7 @@ use sift_core::hash::{ContentHash, Hashing};
 use sift_core::time::{Clock, Deadline};
 use sift_infer::line_reader::LinesReader;
 use sift_infer::outlines::PageOutliner;
+use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces};
 use sift_infer::reader_engines::READING_ROWS;
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
@@ -32,16 +32,14 @@ const NO_RTX_READING: &str = "a reading model runs on TensorRT or on the process
 const NOT_A_LAYOUT: &str = "the folder given as --layout holds no package of a layout model";
 const NO_LINES: &str = "the folder given as --lines holds no package of a line model";
 
-pub(crate) struct ScanPreparing<'a> {
-    pub(crate) reader: &'a Path,
-    pub(crate) layout: &'a Path,
-    pub(crate) lines: Option<&'a Path>,
-    pub(crate) library: &'a Path,
+pub(crate) struct ScanPreparing {
+    pub(crate) reader: PathBuf,
+    pub(crate) layout: PathBuf,
+    pub(crate) lines: Option<PathBuf>,
+    pub(crate) library: PathBuf,
     pub(crate) route: ModelRoute,
-    pub(crate) clock: &'a Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
 }
-
-type ScanFault = Box<dyn Error + Send + Sync>;
 
 struct NetworksReady {
     outliner: PageOutliner,
@@ -52,11 +50,6 @@ struct NetworksReady {
 struct LinesReady {
     reader: LinesReader,
     name: ContentHash,
-}
-
-pub(crate) struct ScanServing {
-    pub(crate) scans: ScanReader,
-    pub(crate) described: Model,
 }
 
 fn joined(parts: &[ContentHash]) -> ContentHash {
@@ -71,9 +64,9 @@ fn odd(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, what)
 }
 
-impl ScanPreparing<'_> {
-    fn lined(&self, runtime: &Runtime, files: &Disk, deadline: Deadline) -> Result<Option<LinesReady>, ScanFault> {
-        let Some(folder) = self.lines else { return Ok(None) };
+impl ScanPreparing {
+    fn lined(&self, runtime: &Runtime, files: &Disk, deadline: Deadline) -> Result<Option<LinesReady>, LoadFault> {
+        let Some(folder) = &self.lines else { return Ok(None) };
         if !LinesPackage::is_one(files, folder, deadline)? {
             return Err(odd(NO_LINES).into());
         }
@@ -87,19 +80,19 @@ impl ScanPreparing<'_> {
         runtime: &Runtime,
         reading: &ReadingPackage,
         layout: &LayoutPackage,
-    ) -> Result<NetworksReady, ScanFault> {
+    ) -> Result<NetworksReady, LoadFault> {
         let on_engines = match self.route {
             ModelRoute::TensorRt => true,
             ModelRoute::Cpu => false,
             ModelRoute::Rtx => return Err(odd(NO_RTX_READING).into()),
         };
         let outliner = if on_engines {
-            first_rung(self.layout, |rung| PageOutliner::on_engine(runtime, layout, rung))
+            first_rung(&self.layout, |rung| PageOutliner::on_engine(runtime, layout, rung))
         } else {
             PageOutliner::of(runtime, layout, Device::Cpu)
         };
         let reader = if on_engines {
-            first_rung(self.reader, |rung| RegionReader::on_engines(runtime, reading, rung))
+            first_rung(&self.reader, |rung| RegionReader::on_engines(runtime, reading, rung))
         } else {
             RegionReader::of(runtime, reading, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))
         };
@@ -110,18 +103,18 @@ impl ScanPreparing<'_> {
         })
     }
 
-    pub(crate) fn ready(&self) -> Result<ScanServing, ScanFault> {
-        let runtime = Runtime::open(self.library)?.staffed(cores());
-        let files = Disk::from(Arc::clone(self.clock));
+    pub(crate) fn ready(&self) -> LoadedPlaces {
+        let runtime = Runtime::open(&self.library)?.staffed(cores());
+        let files = Disk::from(Arc::clone(&self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), SCAN_PATIENCE);
-        if !ReadingPackage::is_one(&files, self.reader, deadline)? {
+        if !ReadingPackage::is_one(&files, &self.reader, deadline)? {
             return Err(odd(NOT_A_READER).into());
         }
-        if !LayoutPackage::is_one(&files, self.layout, deadline)? {
+        if !LayoutPackage::is_one(&files, &self.layout, deadline)? {
             return Err(odd(NOT_A_LAYOUT).into());
         }
-        let reading = ReadingPackage::open(&files, self.reader, Trust::Contents, deadline)?;
-        let layout = LayoutPackage::open(&files, self.layout, Trust::Contents, deadline)?;
+        let reading = ReadingPackage::open(&files, &self.reader, Trust::Contents, deadline)?;
+        let layout = LayoutPackage::open(&files, &self.layout, Trust::Contents, deadline)?;
         let lines = self.lined(&runtime, &files, deadline)?;
         let NetworksReady { outliner, reader, rows } = self.networks(&runtime, &reading, &layout)?;
         let recipe = reading.recipe();
@@ -146,6 +139,6 @@ impl ScanPreparing<'_> {
             device: self.route.word().to_owned(),
             timing: Timing::default(),
         };
-        Ok(ScanServing { scans, described })
+        Ok(ReadyPlaces { places: Box::new(scans), described })
     }
 }

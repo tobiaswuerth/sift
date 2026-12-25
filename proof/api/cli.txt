@@ -33,7 +33,7 @@ crate::models::Chosen.elsewhere field Elsewhere
 crate::models::Chosen.kind field Purpose
 crate::models::Chosen.package field Option < PathBuf >
 crate::models::choose fn choose (home : & Home , chosen : Chosen , entries : & [Provided]) -> Result < String , Fault >
-crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf >) -> Result < String , Fault >
+crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf > , elsewhere : Elsewhere) -> Result < String , Fault >
 crate::named mod
 crate::named::Deliveries type = BTreeMap < String , Delivery >
 crate::named::Delivery struct

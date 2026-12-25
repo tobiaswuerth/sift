@@ -14,7 +14,8 @@ use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce
 use sift_fetch::screen::Screen;
 use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
-use sift_infer::pages::PageServing;
+use sift_infer::page_door::{ReadingService, ReadyPlaces};
+use sift_infer::pages::{IDLE_SIGN, PageServing};
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::{Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
@@ -34,7 +35,7 @@ use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::Mistrust;
 use sift_tls::pem::pem;
 
-use crate::scanning::{ScanPreparing, ScanServing};
+use crate::scanning::ScanPreparing;
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
 const NEEDS_LAYOUT: &str =
@@ -334,6 +335,27 @@ fn door(
     Ok(Some(ModelDoor { listener, token, presented, clock: Arc::clone(clock), log, ending }))
 }
 
+fn scan_worker(
+    scans: ScanPreparing,
+    door: Option<ModelDoor>,
+    token: String,
+    ending: WayOut,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(door) = door {
+        return door.serve(|| ReadingService::load(Box::new(move || scans.ready()))).map_err(untied);
+    }
+    let (clock, serving) = (Arc::clone(&scans.clock), Arc::clone(&scans.clock));
+    let cutting = CutOff { log: &mut io::stderr(), ending };
+    let load = move || scans.ready();
+    let served = attended(io::stdin(), &clock, cutting, load, move |held: &mut ReadyPlaces, calls| {
+        let ReadyPlaces { places, described } = held;
+        let decoder = places.as_mut();
+        let reading = PageServing { decoder, described, clock: &serving, journal: None, idle_sign: IDLE_SIGN };
+        reading.serve(&token, calls, &mut io::stdout().lock())
+    })?;
+    served.map_err(untied)
+}
+
 fn worker(
     arguments: &WorkerArguments,
     folder: &Path,
@@ -342,44 +364,23 @@ fn worker(
 ) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, route) = (arguments.token.clone(), arguments.device.into());
-    if let Some(door) = door(arguments, &clock, ending)? {
+    let door = door(arguments, &clock, ending)?;
+    if let Some(layout) = arguments.layout.clone() {
+        let (reader, library) = (folder.to_owned(), located.library.clone());
+        let scans = ScanPreparing { reader, layout, lines: arguments.lines.clone(), library, route, clock };
+        return scan_worker(scans, door, token, ending);
+    }
+    if let Some(door) = door {
         let served = door.serve(|| Preparing { folder, located, route, clock: &clock }.runnable());
         return served.map_err(untied);
     }
     let (folder, located) = (folder.to_owned(), located.clone());
     let (loading, serving) = (Arc::clone(&clock), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
-    let served = if let Some(layout) = arguments.layout.clone() {
-        let lines = arguments.lines.clone();
-        let load = move || {
-            let preparing = ScanPreparing {
-                reader: &folder,
-                layout: &layout,
-                lines: lines.as_deref(),
-                library: &located.library,
-                route,
-                clock: &loading,
-            };
-            preparing.ready()
-        };
-        attended(io::stdin(), &clock, cutting, load, move |held: &mut ScanServing, calls| {
-            let ScanServing { scans, described } = held;
-            PageServing { decoder: scans, described, clock: &serving, journal: None }.serve(
-                &token,
-                calls,
-                &mut io::stdout().lock(),
-            )
-        })?
-    } else {
-        let load = move || Preparing { folder: &folder, located: &located, route, clock: &loading }.runnable();
-        attended(io::stdin(), &clock, cutting, load, move |held: &mut Runnable, calls| {
-            let Runnable { model, described } = held;
-            ModelServing { model, described, clock: &serving, journal: None }.serve(
-                &token,
-                calls,
-                &mut io::stdout().lock(),
-            )
-        })?
-    };
+    let load = move || Preparing { folder: &folder, located: &located, route, clock: &loading }.runnable();
+    let served = attended(io::stdin(), &clock, cutting, load, move |held: &mut Runnable, calls| {
+        let Runnable { model, described } = held;
+        ModelServing { model, described, clock: &serving, journal: None }.serve(&token, calls, &mut io::stdout().lock())
+    })?;
     served.map_err(untied)
 }

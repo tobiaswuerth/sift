@@ -19,6 +19,7 @@ use crate::serve::{greeted, unanswered};
 
 const ALIVE_EVERY: Duration = Duration::from_secs(1);
 const LOOK_WAIT: Duration = Duration::from_mins(15);
+pub const IDLE_SIGN: Duration = Duration::from_mins(1);
 const LOOK_ROOM: u64 = 1 << 10;
 const HEARD_A_PLACE: usize = 2;
 const READS_NOTHING: &str = "this model reads no pages: start the worker with the package of a reading model";
@@ -31,6 +32,7 @@ pub struct PageServing<'a> {
     pub described: &'a Model,
     pub clock: &'a Arc<dyn Clock>,
     pub journal: Option<&'a Journal>,
+    pub idle_sign: Duration,
 }
 
 #[derive(Default)]
@@ -91,12 +93,13 @@ impl PageInbox {
         asked
     }
 
-    fn awaited_more(&self) -> io::Result<Option<Vec<Message>>> {
-        let mut held = locked(&self.held);
-        while held.quiet() {
-            held = awaited(&self.changed, held, LOOK_WAIT, |held| held.quiet());
-        }
+    fn awaited_more(&self, most: Duration) -> io::Result<Option<Vec<Message>>> {
+        let held = awaited(&self.changed, locked(&self.held), most, |held| held.quiet());
+        let quiet = held.quiet();
         drop(held);
+        if quiet {
+            return Ok(Some(Vec::new()));
+        }
         self.so_far().map(|asked| Some(asked).filter(|asked| !asked.is_empty()))
     }
 
@@ -111,6 +114,7 @@ struct PageTable<'a> {
     longest: u32,
     decoder: &'a mut dyn PagePlaces,
     journal: Option<&'a Journal>,
+    idle_sign: Duration,
 }
 
 impl PageTable<'_> {
@@ -149,11 +153,13 @@ impl PageTable<'_> {
     fn read_each(&mut self, heard: &PageInbox, clock: &dyn Clock, to: &mut dyn Write) -> io::Result<()> {
         let mut alive = Deadline::within(clock, ALIVE_EVERY);
         loop {
-            let asked = if self.desk.idle() { heard.awaited_more()? } else { Some(heard.so_far()?) };
+            let idle = self.desk.idle();
+            let asked = if idle { heard.awaited_more(self.idle_sign)? } else { Some(heard.so_far()?) };
             let Some(asked) = asked else { return Ok(()) };
+            let still_here = idle && asked.is_empty();
             let refused: Vec<Message> = asked.into_iter().filter_map(|asked| self.taken(asked)).collect();
             refused.iter().chain(&self.turned()).try_for_each(|answer| send(to, answer))?;
-            if !self.desk.idle() && alive.passed(clock) {
+            if still_here || (!self.desk.idle() && alive.passed(clock)) {
                 send(to, &Message::Page(PageMessage::Alive { pages: self.desk.at_work() }))?;
                 alive = Deadline::within(clock, ALIVE_EVERY);
             }
@@ -166,7 +172,7 @@ impl PageServing<'_> {
         if greeted(token, &mut from, to)? { self.answer(from, to) } else { Ok(()) }
     }
 
-    fn answer(self, from: impl Read + Send + 'static, to: &mut dyn Write) -> io::Result<()> {
+    pub(crate) fn answer(self, from: impl Read + Send + 'static, to: &mut dyn Write) -> io::Result<()> {
         let ModelWork::Reads(places) = self.described.work else {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, READS_NOTHING));
         };
@@ -178,9 +184,9 @@ impl PageServing<'_> {
         let running = spawned("sift-model-pages", move || hearing.hear(from))?;
         drop(running);
         let desk = PageLoop::new(count, self.described.most_tokens);
-        let mut table =
-            PageTable { desk, longest: u32::from(places.longest), decoder: self.decoder, journal: self.journal };
-        let done = table.read_each(&heard, self.clock.as_ref(), to);
+        let Self { decoder, clock, journal, idle_sign, .. } = self;
+        let mut table = PageTable { desk, longest: u32::from(places.longest), decoder, journal, idle_sign };
+        let done = table.read_each(&heard, clock.as_ref(), to);
         table.desk.cleared(table.decoder);
         heard.leave();
         done

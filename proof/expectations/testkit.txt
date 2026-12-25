@@ -104,6 +104,11 @@ bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken
 654f86cbf2957f6764005566f85fc984 src/encoder.rs::times
 20c26813f9fc24e28260bd48d764465e src/encoder.rs::vector
+b4d9ee29b24ac36e83eee33c5fab3af2 src/far_reader.rs::CutLink::drop
+00bf5ece0d3756824c8f7fdf83fb6284 src/far_reader.rs::CutLink::flush
+890b63214500490e26be71cb68d5611c src/far_reader.rs::CutLink::write
+cff87dab97f03863c99d1a99cbd6443f src/far_reader.rs::answer
+1fd3cd285590962840ffc21e97aee4d4 src/far_reader.rs::listening
 e4dacd984f5c444b6910afcaf02bb0f2 src/gated.rs::Gated::holding
 8ba827714f76106e5c4848bb7fd913e4 src/gated.rs::Gated::list
 a516e400050723d2e8232848387c4f9e src/gated.rs::Gated::open
@@ -306,7 +311,7 @@ f379aa3ceb0c6034a1401a5e060ab352 src/reader.rs::ReaderFake::become_model
 c8db3205d45c59d31d52ee07850ff8af src/reader.rs::ReaderFake::sign
 279744952c8998d91ead8b6996067415 src/reader.rs::ReaderFake::stranger
 0293efe63ddab04c011252f1c2fc2d4f src/reader.rs::ReaderFake::with
-7a0996726d35ed582bd7974bdf9627c5 src/reader.rs::ReaderFake::worker
+e754034040cd5937d381dce09a816e93 src/reader.rs::ReaderFake::worker
 eacc692d524c3542dcc753e4a6e6f421 src/reader.rs::ReaderLine::fake
 f6b487cf24cdedc669ccf8a3ad1a7692 src/reader.rs::ReaderLine::heeded
 ef150eba5e9cad3ede48a77b96207254 src/reader.rs::ReaderLine::leave
@@ -317,10 +322,12 @@ e3cf7a64ac689964f21dc12c3fbde54f src/reader.rs::ReaderLine::plan
 2859a2423f211170d8b43b981968e26c src/reader.rs::ReaderLine::recall
 dde1bf8cc29b7f4ed74a2055f881265f src/reader.rs::ReaderLine::recalled
 fb57fa5a5b05f2ed24c11133b57389cd src/reader.rs::ReaderLine::started
-17c12d844f5b246c95d1230836297dc3 src/reader.rs::attend
+76ee97a325b863561461a19316a5613a src/reader.rs::attend
+7a0709b06dac09903b916dd9893e1b0e src/reader.rs::attend_caller
 5e55a915aa3b4d061839fdf48acf04a3 src/reader.rs::describe_figure
 6133f4832030a7427ad8d47e5a9f976e src/reader.rs::described
 e56f3718039ee5b6e85e7742b478199b src/reader.rs::figure_name
+764dd5915086c6d0fb4dc79bf541cd5d src/reader.rs::open
 f5f49c430e9e13f5b75bf838e7c0a7ca src/reader.rs::page_name
 e08725df2a884150683de44c7c245135 src/reader.rs::pictured
 86d7567b100a6ed439a6354e9eb446de src/reader.rs::reading_model

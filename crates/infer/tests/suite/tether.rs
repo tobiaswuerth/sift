@@ -37,8 +37,12 @@ impl Watched {
         self.looks.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn turned(&self, span: Duration) -> bool {
+    pub(crate) fn turn(&self, span: Duration) {
         *locked(&self.ahead) = span;
+    }
+
+    pub(crate) fn turned(&self, span: Duration) -> bool {
+        self.turn(span);
         until(|| locked(&self.ahead).is_zero());
         self.slept(Duration::ZERO)
     }

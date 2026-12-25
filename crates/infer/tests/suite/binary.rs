@@ -281,7 +281,7 @@ fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_
     Ok(())
 }
 
-struct Worker(Child);
+pub(crate) struct Worker(pub(crate) Child);
 
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -335,6 +335,10 @@ fn a_worker_says_why_it_cannot_listen_before_it_looks_for_its_model_and_ends_wit
         assert!(ran.errors.starts_with("sift-model: ") && ran.errors.contains(why), "{why}: {}", ran.errors);
         assert_eq!(ran.errors.contains("no package"), why == "no package", "{}", ran.errors);
     }
+    let sound = ["--listen", "127.0.0.1:0", "--token", "t", "--certificate", &shown, "--key", &proof];
+    let ran = run(&absent, &[sound.as_slice(), &["--layout", "no layout"]].concat(), &[])?;
+    assert_eq!(ran.code, Some(1), "{}", ran.errors);
+    assert!(ran.errors.starts_with("sift-model: ") && ran.errors.contains("no package"), "{}", ran.errors);
     Ok(())
 }
 

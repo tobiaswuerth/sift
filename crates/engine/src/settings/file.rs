@@ -195,6 +195,8 @@ fn check_workers(config: &Config) -> Result<(), Fault> {
         "model"
     } else if alone(&config.ranker_certificate, &config.ranker_worker) {
         "ranker"
+    } else if alone(&config.reader_certificate, &config.reader_worker) {
+        "reader"
     } else {
         return Ok(());
     };

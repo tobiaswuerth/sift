@@ -47,19 +47,57 @@ impl Default for CallerPatience {
     }
 }
 
+pub struct CallerAt<'a> {
+    pub link: &'a TlsLink,
+    pub clock: &'a Arc<dyn Clock>,
+    pub patience: &'a CallerPatience,
+    pub journal: &'a Journal,
+}
+
+pub trait CallerService: Send + Sync {
+    fn watch(&mut self, vigil: Vigil);
+    fn device(&self) -> &str;
+    fn attend(&self, caller: &CallerAt<'_>) -> io::Result<()>;
+}
+
 pub struct Runnable {
     pub model: Loaded,
     pub described: Model,
 }
 
+impl CallerService for Runnable {
+    fn watch(&mut self, vigil: Vigil) {
+        self.model = self.model.clone().watched(vigil);
+    }
+
+    fn device(&self) -> &str {
+        &self.described.device
+    }
+
+    fn attend(&self, caller: &CallerAt<'_>) -> io::Result<()> {
+        caller.patience.settle(caller.link)?;
+        let Self { model, described } = self;
+        let serving = ModelServing { model, described, clock: caller.clock, journal: Some(caller.journal) };
+        serving.answer(caller.link.clone(), &mut caller.link.clone())
+    }
+}
+
 #[derive(Clone)]
 pub struct ModelReception {
-    pub ready: Arc<OnceLock<Runnable>>,
+    pub ready: Arc<OnceLock<Box<dyn CallerService>>>,
     pub token: String,
     pub presented: Presented,
     pub clock: Arc<dyn Clock>,
     pub patience: CallerPatience,
     pub journal: Journal,
+}
+
+struct HangUp<'a>(&'a TlsLink);
+
+impl Drop for HangUp<'_> {
+    fn drop(&mut self) {
+        self.0.cut();
+    }
 }
 
 impl ModelReception {
@@ -68,8 +106,9 @@ impl ModelReception {
         let deadline = Deadline::within(self.clock.as_ref(), self.patience.greeting);
         let hurry = Hurry { clock: Arc::clone(&self.clock), deadline };
         let link = TlsLink::received(stream, &self.presented, hurry).map_err(io::Error::other)?;
+        let leaving = HangUp(&link);
         let answered = self.answer(&link, seat);
-        link.cut();
+        drop(leaving);
         answered
     }
 
@@ -79,16 +118,14 @@ impl ModelReception {
             self.journal.note_caller("a caller was refused: it named another protocol version or a wrong token");
             return Ok(());
         }
-        let Some(Runnable { model, described }) = self.ready.get() else {
+        let Some(service) = self.ready.get() else {
             return send(&mut talking, &Message::Failed { id: 0, reason: LOADING_STILL.to_owned() });
         };
         if !seat.greet() {
             self.journal.note_caller(&format!("a caller was turned away: {MOST_CALLERS} are here already"));
             return send(&mut talking, &Message::Failed { id: 0, reason: FULL.to_owned() });
         }
-        self.patience.settle(link)?;
-        let serving = ModelServing { model, described, clock: &self.clock, journal: Some(&self.journal) };
-        serving.answer(link.clone(), &mut talking)
+        service.attend(&CallerAt { link, clock: &self.clock, patience: &self.patience, journal: &self.journal })
     }
 
     fn admit(&self, stream: TcpStream, seats: &Arc<CallerSeats>) -> io::Result<()> {
@@ -133,7 +170,11 @@ pub struct ModelDoor {
 }
 
 impl ModelDoor {
-    pub fn serve<Fault: From<io::Error>>(self, load: impl FnOnce() -> Result<Runnable, Fault>) -> Result<(), Fault> {
+    pub fn serve<Fault, Service>(self, load: impl FnOnce() -> Result<Service, Fault>) -> Result<(), Fault>
+    where
+        Fault: From<io::Error>,
+        Service: CallerService + 'static,
+    {
         let Self { listener, token, presented, clock, log, ending } = self;
         let (address, vigil) = (listener.local_addr()?, Vigil::begin(&clock));
         let journal = Journal::new(log, Arc::clone(&clock));
@@ -149,9 +190,10 @@ impl ModelDoor {
             drop(telling);
         })?;
         drop(receiving);
-        let Runnable { model, described } = load()?;
-        let device = described.device.clone();
-        ready.get_or_init(|| Runnable { model: model.watched(vigil), described });
+        let mut service = load()?;
+        let device = service.device().to_owned();
+        service.watch(vigil);
+        ready.get_or_init(|| Box::new(service));
         journal.note(&format!("answering on {address} with {device}"))?;
         while matches!(ended.recv_timeout(DOOR_LOOK), Err(RecvTimeoutError::Timeout)) {}
         Ok(())

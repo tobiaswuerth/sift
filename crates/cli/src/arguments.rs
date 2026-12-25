@@ -192,7 +192,9 @@ pub(crate) enum Change {
             help = "The folder in which the reading model's packages lie side by side: one of the kind reading and one of the kind layout"
         )]
         folder: Option<PathBuf>,
-        #[arg(long, conflicts_with = "folder", help = "Read no scan or picture: such pages wait and are counted")]
+        #[command(flatten)]
+        elsewhere: Elsewhere,
+        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Read no scan or picture: such pages wait and are counted")]
         none: bool,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]

@@ -19,7 +19,8 @@ pub const MOST_TOKEN: usize = 1 << 10;
 const REFUSED: &str = "the greeting names another protocol version or a wrong token: use the same sift on both ends \
                        and the token the worker was started with";
 const OVERDUE: &str = "the time given to this call had passed before its turn came: ask again, or give it more time";
-const BROKEN: &str = "the model failed on this call: the log of the model worker on its own machine says why";
+pub(crate) const BROKEN: &str =
+    "the model failed on this call: the log of the model worker on its own machine says why";
 
 #[derive(Clone, Copy)]
 pub struct ModelServing<'a> {

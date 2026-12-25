@@ -172,6 +172,7 @@ fn a_certificate_that_vouches_for_no_worker_is_refused() -> Tested {
     assert_refused(&[
         (b"[model]\nworker_certificate = \"worker.pem\"\n", &alone("model")),
         (b"[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
+        (b"[reader]\nworker_certificate = \"worker.pem\"\n", &alone("reader")),
         (b"[model]\nworker = \"t@h:1\"\n[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
     ])
 }
