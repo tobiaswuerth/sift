@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_core::time::Deadline;
-use sift_infer::pack::{BuiltEngine, PackFault, build_engine};
+use sift_infer::pack::{BuiltEngine, EngineWanted, PackFault, build_engine};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::lock::Lock;
@@ -11,7 +11,7 @@ use sift_testkit::tiny::TinyModel;
 use tempfile::TempDir;
 
 use crate::Tested;
-use crate::engine::{change_mode, compile, folder_of};
+use crate::engine::{change_mode, compile, folder_of, whole_box};
 use crate::faulty::{Faulty, Step};
 use crate::rig::{OPEN_WAIT, Packed, packed};
 
@@ -20,7 +20,7 @@ const CONTEXT_FILE: &str = "context.onnx";
 const OLD: &[u8] = b"an engine built before";
 
 struct Yard {
-    _cache: Packed,
+    cache: Packed,
     tools: TempDir,
     builder: PathBuf,
     package: PathBuf,
@@ -32,7 +32,7 @@ impl Yard {
         let package = folder_of(&cache.package, &cache);
         let tools = tempfile::tempdir()?;
         let builder = compile(tools.path(), mode)?;
-        Ok(Self { _cache: cache, tools, builder, package })
+        Ok(Self { cache, tools, builder, package })
     }
 
     fn refusal(&self) -> Result<String, Box<dyn std::error::Error>> {
@@ -45,7 +45,8 @@ impl Yard {
         let disk = Disk::from(Arc::clone(&clock));
         let files = Faulty { inner: &disk, refused };
         let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-        build_engine(&files, clock.as_ref(), deadline, &self.package, &self.builder)
+        let wanted = EngineWanted { package: &self.package, builder: &self.builder, rows: None };
+        build_engine(&files, clock.as_ref(), deadline, &wanted)
     }
 
     fn refusal_where(&self, refused: Step) -> Result<String, Box<dyn std::error::Error>> {
@@ -57,7 +58,8 @@ impl Yard {
     }
 
     fn old_engine(&self) -> Result<PathBuf, Box<dyn std::error::Error>> {
-        let folder = self.package.join("engines").join("nvidia-geforce-rtx-4090-10.16.1");
+        let gpu = self.package.join("engines").join("nvidia-geforce-rtx-4090-10.16.1");
+        let folder = gpu.join(whole_box(&self.cache.package));
         fs::create_dir_all(&folder)?;
         fs::write(folder.join(ENGINE_FILE), OLD)?;
         fs::write(folder.join(CONTEXT_FILE), OLD)?;
@@ -140,6 +142,7 @@ fn a_builder_that_says_too_much_is_told_as_that() -> Tested {
 fn a_gpu_whose_name_holds_no_letter_gets_a_folder_all_the_same() -> Tested {
     let yard = Yard::with("nameless")?;
     let built = sift_infer::pack::engine(&yard.package, &yard.builder)?;
-    assert_eq!(built.folder, yard.package.join("engines").join("gpu-10.16.1"));
+    let expected = yard.package.join("engines").join("gpu-10.16.1").join(whole_box(&yard.cache.package));
+    assert_eq!(built.folder, expected);
     Ok(())
 }

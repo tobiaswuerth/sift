@@ -34,6 +34,13 @@ pub(crate) struct Profile {
     pub(crate) largest: Dimensions,
 }
 
+impl Profile {
+    pub(crate) fn narrowed(self, rows: u32) -> Self {
+        let optimal = Dimensions { rows: self.optimal.rows.min(rows), ..self.optimal };
+        Self { optimal, largest: Dimensions { rows, ..self.largest }, ..self }
+    }
+}
+
 pub(crate) fn fewest_tokens(formula: &Formula) -> u32 {
     formula.longest_row().min(SMALLEST_TOKENS)
 }

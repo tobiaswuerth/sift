@@ -9,6 +9,7 @@ pub enum BuilderFault {
     Wordy { program: String, most: usize },
     Failed { program: String, code: Option<i32>, said: String },
     Unreported { program: String, missing: String },
+    Rungless { asked: u32, offered: String },
 }
 
 impl fmt::Display for BuilderFault {
@@ -32,6 +33,12 @@ impl fmt::Display for BuilderFault {
             }
             Self::Unreported { program, missing } => {
                 write!(shown, "the builder `{program}` did not report {missing}")
+            }
+            Self::Rungless { asked, offered } => {
+                write!(
+                    shown,
+                    "an engine of {asked} rows is no size sift builds for this model: choose one of {offered}"
+                )
             }
         }
     }

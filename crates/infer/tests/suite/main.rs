@@ -5,6 +5,7 @@ mod faulty;
 mod embed;
 mod engine;
 mod engine_kept;
+mod rungs;
 mod fetch;
 mod golden;
 mod graph;

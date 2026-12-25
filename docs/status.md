@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,613 lines in eighteen crates, 5,546 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,688 lines in eighteen crates, 5,586 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -62,7 +62,7 @@ owner · 🖥 needs the GPU
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.2 GB held in a sync, 15.6 before, at the same speed); measured cleanly, speed is flat from 16 rows up (2.4 GB) and a first table's speeds were wrong; left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory, the first search's ranking shape |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the RTX route in a sync is mended (270 to 1,070 passages a second, the worker's memory 6 to 0.6 GiB); the engine's shape is measured over 372 builds and its rows hold 4,096 tokens (8.2 GB held in a sync, 15.6 before, at the same speed); the worker runs a call in batches of its engine's tuned size (a sync 8.5% faster); an engine is built at a rung and says its size beside itself: in a sync 32 rows are as fast as 64 with 3.6 GB less, 16 rows 11% slower, and a ranking engine of 20 rows ranks as fast as one of 100 with 0.5 GB less; left: the rung by free memory, a command to calibrate, the check at a reload, one account of GPU memory |
 
 ### 3 Ranking and 4 A build that finishes
 

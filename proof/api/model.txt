@@ -224,6 +224,18 @@ crate::reference::Reference::cases fn cases (& self) -> & [Case]
 crate::reference::Reference::new fn new (width : u32 , cases : Vec < Case >) -> Result < Self , Unfit >
 crate::reference::Reference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reference::Reference::width const fn width (& self) -> u32
+crate::rung mod
+crate::rung::EMBEDDING_RUNGS const [u32 ; 5]
+crate::rung::ENGINE_RECORD const & str
+crate::rung::RANKING_RUNGS const [u32 ; 2]
+crate::rung::Rung struct
+crate::rung::Rung.rows field u32
+crate::rung::Rung.tokens field u32
+crate::rung::Rung::beside fn beside (files : & dyn Files , context : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::rung::Rung::folder fn folder (self) -> String
+crate::rung::Rung::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::rung::Rung::written fn written (self) -> String
+crate::rung::rungs const fn rungs (kind : Purpose) -> & 'static [u32]
 crate::supplied mod
 crate::supplied::CPU_SPEED const u64
 crate::supplied::HERE const System
@@ -238,7 +250,7 @@ crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Se
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
 crate::unfit mod
-crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct

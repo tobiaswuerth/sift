@@ -414,4 +414,9 @@ By the owner unless marked otherwise.
   engine's build; the rung by free memory, each built engine measured and built once more if it came out slow; a
   command to calibrate; a check at every reload that steps down; one account of GPU memory across the models
   (#566).
+- 2026-12-25, by the reviewer: an engine says its size in a record beside it and lies in a folder named by that
+  size; one without its record is refused. Where engines of several rungs lie side by side a worker takes the one
+  built last, until the choice by free memory is built. The ranking model has two rungs: 20 pairs, one phrasing,
+  and 100, a whole call. Since two clean builds of an engine agree within 2%, none is built a second time for
+  speed (#566).
 - Not checked at the moment: macOS; will be added later to GitHub CI.

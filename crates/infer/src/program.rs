@@ -115,6 +115,8 @@ pub(crate) struct EngineArguments {
     pub(crate) package: PathBuf,
     #[arg(long, help = "The TensorRT command-line builder, such as trtexec")]
     pub(crate) builder: PathBuf,
+    #[arg(long, help = "The most rows the engine takes at once; fewer rows hold less of the GPU's memory")]
+    pub(crate) rows: Option<u32>,
 }
 
 #[derive(Args)]
@@ -215,7 +217,11 @@ fn pack_model(pack: &PackArguments, located: &RuntimePlace, ending: WayOut) -> R
 }
 
 fn run_engine(engine: &EngineArguments) -> Result<(), Box<dyn Error>> {
-    let built = sift_infer::pack::engine(&engine.package, &engine.builder)?;
+    let (package, builder) = (engine.package.as_path(), engine.builder.as_path());
+    let built = match engine.rows {
+        Some(rows) => sift_infer::pack::engine_at(package, builder, rows)?,
+        None => sift_infer::pack::engine(package, builder)?,
+    };
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", built.folder.display())?;
     Ok(())
