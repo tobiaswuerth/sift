@@ -112,6 +112,19 @@ fn lcov_lines_are_kept_for_measured_files_only_and_any_program_covers_them() {
 }
 
 #[test]
+fn a_count_below_zero_that_the_profile_wrapped_is_no_proof_that_a_line_ran() {
+    let mut lines = Lines::new();
+    let text = "SF:/work/crates/one/src/a.rs\nDA:3,18446744073709551615\nDA:4,9223372036854775808\nDA:5,9223372036854775807\nend_of_record\n";
+    fold(&mut lines, text, Path::new("/work"), &[]);
+    let wanted = Lines::from([("crates/one/src/a.rs".to_owned(), BTreeMap::from([(3, false), (4, false), (5, true)]))]);
+    assert_eq!(lines, wanted);
+    let proven = "SF:/work/crates/one/src/a.rs\nDA:3,1\nDA:5,18446744073709551615\nend_of_record\n";
+    fold(&mut lines, proven, Path::new("/work"), &[]);
+    let later = Lines::from([("crates/one/src/a.rs".to_owned(), BTreeMap::from([(3, true), (4, false), (5, true)]))]);
+    assert_eq!(lines, later);
+}
+
+#[test]
 fn missing_lines_are_named_compressed_in_ranges() {
     let mut lines = Lines::new();
     let first = BTreeMap::from([

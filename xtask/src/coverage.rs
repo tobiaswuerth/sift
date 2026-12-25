@@ -13,6 +13,7 @@ const STEM: &str = "sift-";
 const SPLIT: &str = "splits";
 const WHOLE_ONES: &str = "--failure-mode=all";
 const LIST: &str = "list";
+const MOST_REAL_COUNT: u64 = i64::MAX.unsigned_abs();
 const RUSTC_SILENT: &str = "rustc did not say where its sysroot and host are: the coverage tools are found there";
 const TOOLS_ABSENT: &str = "llvm-cov and llvm-profdata are not in the toolchain: rustup component add llvm-tools";
 pub const CUT_SHORT: &str = "is no whole profile and is left out: the process that wrote it was ended meanwhile";
@@ -191,7 +192,7 @@ pub fn fold(lines: &mut Lines, text: &str, root: &Path, packages: &[&str]) {
         } else if let Some(entry) = line.strip_prefix("DA:") {
             if let (Some(file), Some(found)) = (current.as_ref(), counted(entry)) {
                 let seen = lines.entry(file.clone()).or_default().entry(found.number).or_insert(false);
-                *seen = *seen || found.count > 0;
+                *seen = *seen || (1..=MOST_REAL_COUNT).contains(&found.count);
             }
         } else if line == "end_of_record" {
             current = None;

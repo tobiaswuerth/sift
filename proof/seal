@@ -25,7 +25,7 @@ a61be5c409b258aa122c8ad45142b475 xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 8c100110f8a464c2134727ddcbd2a2e5 xtask/src/complexity.rs
 c6e0199557cf45db7272dc0e2b40467f xtask/src/configs.rs
-47613ba6eb34f103cacfd4a4cbb70eed xtask/src/coverage.rs
+2cfd16a7e50c3c5515b177631886602d xtask/src/coverage.rs
 aab20a75f6bf8db76e25a7f835f7c633 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
@@ -88,7 +88,7 @@ d6ccfefd9b3300f677371d49d4ce9403 xtask/tests/suite/children.rs
 8870476aa30a8193c9e58cceea9dfdea xtask/tests/suite/comments.rs
 bfac82de00c003b54a2c7478bca01229 xtask/tests/suite/complexity.rs
 7387bce241bc38db100b00b7801cb9c6 xtask/tests/suite/configs.rs
-01f97efbad197c571b4636241e9afd09 xtask/tests/suite/coverage.rs
+5801f5f1b5b26a92e9682a913665095c xtask/tests/suite/coverage.rs
 c1db969abeb27fd230ba050c99b63003 xtask/tests/suite/debt.rs
 08c09f6064a240d1c1e4fc158d3be0dd xtask/tests/suite/docnames.rs
 84b11f03697d1b4a431a50995677e69b xtask/tests/suite/duplicates.rs
