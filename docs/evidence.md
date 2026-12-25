@@ -920,3 +920,13 @@ ten pages a second is measured apart (#221).
   and 0.05 in its score. Packing the published model takes four seconds on the processor. In the gate a small
   model of the same build is held against a second implementation in plain code, in both precisions, and on a
   page wide enough that the cells at its border are no place to start a box from.
+- **A page through both models** (2026-12-25). Before the layout network a page is stretched to the network's
+  square as the original does it, with four taps and no smoothing: against the original's bytes one of three
+  pages is identical and the other two differ in under 100 of 1.9 million bytes, by one; that takes 25 ms a
+  page on one thread, whatever the page's size. After it, what is kept is ordered as the original orders it: on
+  the three pages the same 15, 63 and 5 regions, each of the same kind and at the same place in the reading
+  order, in 0.05 ms a page. The layout network's engine, built by hand, takes 4.3 ms for one page and 1.9 ms a
+  page from eight at once, 535 pages a second; nothing is gained beyond eight. The worker program, given the
+  reader's package and the layout model's, serves pages through both: the regions of every waiting page are
+  found in one batch and read in their order, a table, a chart and a formula each with its own prompt, while
+  pictures wait for the describing model. That runs on the processor so far.

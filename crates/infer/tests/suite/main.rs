@@ -12,6 +12,8 @@ mod reading_regions;
 mod reading_package;
 mod reading_engines;
 mod layout_package;
+mod page_steps;
+mod page_scans;
 mod fetch;
 mod golden;
 mod graph;

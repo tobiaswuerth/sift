@@ -18,6 +18,9 @@ pub trait PagePlaces {
     fn fill(&mut self, place: usize, task: PageTask, picture: &Picture) -> Result<(), Breakdown>;
     fn step(&mut self, at_work: &[usize]) -> Result<Vec<PageStep>, Breakdown>;
     fn free(&mut self, place: usize);
+    fn taken_a_turn(&self) -> usize {
+        1
+    }
 }
 
 #[derive(Debug)]
@@ -122,11 +125,13 @@ impl PageLoop {
     }
 
     fn seat(&mut self, decoder: &mut dyn PagePlaces) -> Result<(), PagesUnread> {
-        let empty = self.places.iter_mut().enumerate().find(|(_, held)| held.is_none());
-        let Some((free, place)) = empty else { return Ok(()) };
-        let Some(PageWaiting { id, task, picture }) = self.waiting.pop_front() else { return Ok(()) };
-        decoder.fill(free, task, &picture).map_err(|error| PagesUnread { ids: vec![id], error })?;
-        *place = Some(PageAtPlace { id, text: String::new(), tokens: 0 });
+        for _ in 0..decoder.taken_a_turn().clamp(1, self.places.len().max(1)) {
+            let empty = self.places.iter_mut().enumerate().find(|(_, held)| held.is_none());
+            let Some((free, place)) = empty else { return Ok(()) };
+            let Some(PageWaiting { id, task, picture }) = self.waiting.pop_front() else { return Ok(()) };
+            decoder.fill(free, task, &picture).map_err(|error| PagesUnread { ids: vec![id], error })?;
+            *place = Some(PageAtPlace { id, text: String::new(), tokens: 0 });
+        }
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 mod profile;
 pub mod patches;
 pub mod fitting;
+pub mod stretching;
 pub mod prompting;
 pub mod reader_engines;
 pub mod session;
@@ -10,7 +11,10 @@ mod turns;
 pub mod loaded;
 pub mod reading;
 pub mod regions;
+mod reading_order;
+pub mod page_regions;
 pub mod outlines;
+pub mod scans;
 pub mod journal;
 mod inbox;
 pub mod serve;
