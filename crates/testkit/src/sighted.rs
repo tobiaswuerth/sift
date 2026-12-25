@@ -50,7 +50,7 @@ fn erf(value: f32) -> f32 {
     series.mul_add(-(-value * value).exp(), 1.0).copysign(value)
 }
 
-fn gelu_erf(value: f32) -> f32 {
+pub(crate) fn gelu_erf(value: f32) -> f32 {
     0.5 * value * (1.0 + erf(value * std::f32::consts::FRAC_1_SQRT_2))
 }
 

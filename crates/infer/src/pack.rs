@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::onnx::Flaw;
+use sift_model::published_layout::PublishedLayout;
 use sift_model::published_reader::PublishedReader;
 use sift_model::reading_package::ReadingPackage;
 use sift_model::unfit::Unfit;
+use sift_model::weights::Layout;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
@@ -30,10 +32,13 @@ mod reference;
 mod decoder;
 mod encoder;
 mod reading;
+mod layout;
 mod unbuilt;
 mod place;
 mod package;
+mod kinds;
 mod reader_parts;
+mod layout_parts;
 mod engine;
 mod reader_engine;
 
@@ -208,7 +213,16 @@ pub fn build_package(
     request: &PackRequest<'_>,
 ) -> Result<PackedPackage, PackFault> {
     if PublishedReader::is_one(files, request.from, deadline)? {
-        return reader_parts::assemble_reader(files, deadline, request);
+        let published = PublishedReader::open(files, request.from, deadline)?;
+        let layout = Layout::read(files, &published.weights(), deadline)?;
+        let making = reader_parts::ReaderMaking { files, deadline, published: &published, layout: &layout };
+        return kinds::assemble_kind(files, &making, request);
+    }
+    if PublishedLayout::is_one(files, request.from, deadline)? {
+        let published = PublishedLayout::open(files, request.from, deadline)?;
+        let layout = Layout::read(files, &published.weights(), deadline)?;
+        let making = layout_parts::LayoutMaking { files, deadline, published: &published, layout: &layout };
+        return kinds::assemble_kind(files, &making, request);
     }
     package::assemble(files, deadline, request)
 }

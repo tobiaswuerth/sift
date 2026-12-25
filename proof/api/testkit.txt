@@ -153,6 +153,14 @@ crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
 crate::kit::nameless fn nameless () -> Result < Kit , Box < dyn Error > >
 crate::kit::synced_from fn synced_from (kit : & Kit , source : Arc < dyn Source > , every : Duration) -> Result < Report , Failure >
 crate::kit::synced_in_order fn synced_in_order (kit : & Kit , source : Arc < dyn Source >) -> Result < Report , Box < dyn Error > >
+crate::laid mod
+crate::laid::LaidOut struct
+crate::laid::LaidOut.boxes field Vec < f32 >
+crate::laid::LaidOut.logits field Vec < f32 >
+crate::laid::LaidOut.relative field Vec < f32 >
+crate::laid::LaidOut.successor field Vec < f32 >
+crate::laid::LaidOut.warp field Vec < f32 >
+crate::laid::laid_out fn laid_out (model : & TinyLayout , picture : & [f32]) -> LaidOut
 crate::latch mod
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
@@ -342,6 +350,41 @@ crate::tiny::packaged_long fn packaged_long (to : & Path , places : u32) -> Resu
 crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
+crate::tiny_layout mod
+crate::tiny_layout::CellScores enum {Varied, Alike}
+crate::tiny_layout::PLAN_BOX_NUMBERS const usize
+crate::tiny_layout::PLAN_CLASSES const usize
+crate::tiny_layout::PLAN_CSP_REPEATS const usize
+crate::tiny_layout::PLAN_DAMPING const f32
+crate::tiny_layout::PLAN_FUSION_STEPS const usize
+crate::tiny_layout::PLAN_HEADS const usize
+crate::tiny_layout::PLAN_HIDDEN const usize
+crate::tiny_layout::PLAN_INNER const usize
+crate::tiny_layout::PLAN_LAYERS const usize
+crate::tiny_layout::PLAN_POINTER const usize
+crate::tiny_layout::PLAN_POINTS const usize
+crate::tiny_layout::PLAN_QUERIES const usize
+crate::tiny_layout::PLAN_SIDE const usize
+crate::tiny_layout::PLAN_STAGES const [TinyStage ; 4]
+crate::tiny_layout::PLAN_STEM const [usize ; 3]
+crate::tiny_layout::PLAN_STRIDES const [usize ; 3]
+crate::tiny_layout::PLAN_WARP_BINS const usize
+crate::tiny_layout::PLAN_WARP_WIDTH const usize
+crate::tiny_layout::TinyLayout struct
+crate::tiny_layout::TinyLayout::side const fn side (& self) -> usize
+crate::tiny_layout::TinyLayout::weight fn weight (& self , name : & str) -> & [f32]
+crate::tiny_layout::TinyStage struct
+crate::tiny_layout::TinyStage.blocks field usize
+crate::tiny_layout::TinyStage.downsample field bool
+crate::tiny_layout::TinyStage.input field usize
+crate::tiny_layout::TinyStage.kernel field usize
+crate::tiny_layout::TinyStage.layers field usize
+crate::tiny_layout::TinyStage.light field bool
+crate::tiny_layout::TinyStage.middle field usize
+crate::tiny_layout::TinyStage.output field usize
+crate::tiny_layout::layout_config fn layout_config () -> String
+crate::tiny_layout::layout_picturing fn layout_picturing (side : usize) -> String
+crate::tiny_layout::published_layout fn published_layout (folder : & Path , side : usize , scores : CellScores) -> Result < TinyLayout , Box < dyn Error > >
 crate::tiny_reader mod
 crate::tiny_reader::READER_EPS const f32
 crate::tiny_reader::READER_HEAD const usize

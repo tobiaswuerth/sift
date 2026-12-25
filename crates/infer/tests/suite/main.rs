@@ -11,6 +11,7 @@ mod reading_sight;
 mod reading_regions;
 mod reading_package;
 mod reading_engines;
+mod layout_package;
 mod fetch;
 mod golden;
 mod graph;

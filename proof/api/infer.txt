@@ -51,6 +51,13 @@ crate::loaded::Loaded::measure fn measure (& self , clock : & dyn Clock) -> Resu
 crate::loaded::Loaded::most_rows const fn most_rows (& self) -> u32
 crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::loaded::Loaded::watched fn watched (self , vigil : Vigil) -> Self
+crate::outlines mod
+crate::outlines::PageOutliner struct
+crate::outlines::PageOutliner::checked fn checked (mut self , reference : & LayoutReference) -> Result < Self , Breakdown >
+crate::outlines::PageOutliner::of fn of (runtime : & Runtime , package : & LayoutPackage , device : Device) -> Result < Self , Breakdown >
+crate::outlines::PageOutliner::outline fn outline (& mut self , pixels : & [f32]) -> Result < Outlines , Breakdown >
+crate::outlines::PageOutliner::reread fn reread (& mut self) -> Result < LayoutReference , Breakdown >
+crate::outlines::candidates fn candidates (outlines : & Outlines , kinds : usize) -> Vec < LayoutCandidate >
 crate::pack mod
 crate::pack use engine :: { BuiltEngine , EngineWanted }
 crate::pack use package :: PackRequest
@@ -226,7 +233,7 @@ crate::serve::ModelServing.journal field Option < & 'a Journal >
 crate::serve::ModelServing.model field & 'a Loaded
 crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Unprepared (Lost), Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Mislaid { place : usize }, Unprepared (Lost), Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
 crate::session::EngineRefusal struct
 crate::session::EngineRefusal.failure field Breakdown
@@ -283,6 +290,21 @@ crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : &
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >
+crate::session::outlining mod
+crate::session::outlining::OUTLINE_COLOURS const usize
+crate::session::outlining::Outlines struct
+crate::session::outlining::Outlines.boxes field Vec < f32 >
+crate::session::outlining::Outlines.logits field Vec < f32 >
+crate::session::outlining::Outlines.pages field usize
+crate::session::outlining::Outlines.relative field Vec < f32 >
+crate::session::outlining::Outlines.successor field Vec < f32 >
+crate::session::outlining::Outlines.warp field Vec < f32 >
+crate::session::outlining::Outlining struct
+crate::session::outlining::Outlining::open fn open (runtime : & Runtime , graph : & Path , route : ReaderRoute) -> Result < Self , Breakdown >
+crate::session::outlining::Outlining::outline fn outline (& mut self , given : & PagesGiven < '_ >) -> Result < Outlines , Breakdown >
+crate::session::outlining::PagesGiven struct < 'a >
+crate::session::outlining::PagesGiven.pixels field & 'a [f32]
+crate::session::outlining::PagesGiven.side field usize
 crate::session::padding mod
 crate::session::padding::Bounds struct
 crate::session::padding::Bounds.area field usize

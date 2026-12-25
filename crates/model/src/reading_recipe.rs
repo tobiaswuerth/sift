@@ -1,10 +1,8 @@
-use std::collections::BTreeSet;
-
 use serde_json::{Map, Value};
 
-use crate::formula::{bounded, fault, field, file, object, quoted, text};
+use crate::formula::{bounded, fault, field, file, object, quoted, refuse_repeats, require_recipe_kind};
 use crate::json;
-use crate::unfit::{Unfit, piece};
+use crate::unfit::Unfit;
 
 pub const READING_KIND: &str = "reading";
 const READING_KEYS: [&str; 13] = [
@@ -96,11 +94,7 @@ impl ReadingRecipe {
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed = json::parsed(bytes, fault)?;
         let map = object(&parsed, "the recipe", &READING_KEYS)?;
-        let kind = text(map, "kind")?;
-        if kind != READING_KIND {
-            let found = piece(&kind);
-            return Err(fault(format!("has the kind `{found}`, where a reading model's is `{READING_KIND}`")));
-        }
+        require_recipe_kind(map, READING_KIND, "a reading model's")?;
         let names = object(field(map, "files")?, "`files`", &READER_FILE_KEYS)?;
         let files = ReaderNames {
             tokenizer: file(names, "tokenizer")?,
@@ -131,9 +125,7 @@ impl ReadingRecipe {
             let (least, most) = (self.least_pixels, self.most_pixels);
             return Err(fault(format!("has `least_pixels` of {least}, more than its `most_pixels` of {most}")));
         }
-        let mut seen = BTreeSet::new();
-        let twice = self.listed().into_iter().find(|name| !seen.insert(*name));
-        twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
+        refuse_repeats(&self.listed())
     }
 
     #[must_use]

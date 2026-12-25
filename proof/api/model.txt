@@ -49,6 +49,45 @@ crate::gpu::Gpu.name field String
 crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
 crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }}
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
+crate::layout_package mod
+crate::layout_package::BOUNDS_NUMBERS const usize
+crate::layout_package::LAYOUT_BOX_SLACK const f64
+crate::layout_package::LAYOUT_SURE_SLACK const f64
+crate::layout_package::LayoutCandidate struct
+crate::layout_package::LayoutCandidate.bounds field [f64 ; BOUNDS_NUMBERS]
+crate::layout_package::LayoutCandidate.kind field u32
+crate::layout_package::LayoutCandidate.sure field f64
+crate::layout_package::LayoutPackage struct
+crate::layout_package::LayoutPackage::files fn files (& self , device : Device) -> Pieces
+crate::layout_package::LayoutPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::layout_package::LayoutPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::layout_package::LayoutPackage::name const fn name (& self) -> ContentHash
+crate::layout_package::LayoutPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::layout_package::LayoutPackage::recipe const fn recipe (& self) -> & LayoutRecipe
+crate::layout_package::LayoutPackage::reference const fn reference (& self) -> & LayoutReference
+crate::layout_package::LayoutReference struct
+crate::layout_package::LayoutReference.found field Vec < LayoutCandidate >
+crate::layout_package::LayoutReference::pixels fn pixels (side : u32) -> Vec < u8 >
+crate::layout_package::LayoutReference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::layout_package::LayoutReference::text fn text (& self) -> String
+crate::layout_package::LayoutReference::unlike fn unlike (& self , seen : & [LayoutCandidate]) -> Option < usize >
+crate::layout_recipe mod
+crate::layout_recipe::LAYOUT_KIND const & str
+crate::layout_recipe::LayoutNames struct
+crate::layout_recipe::LayoutNames.cpu field LayoutParts
+crate::layout_recipe::LayoutNames.gpu field LayoutParts
+crate::layout_recipe::LayoutNames.reference field String
+crate::layout_recipe::LayoutParts struct
+crate::layout_recipe::LayoutParts.graph field String
+crate::layout_recipe::LayoutParts.weights field String
+crate::layout_recipe::LayoutRecipe struct
+crate::layout_recipe::LayoutRecipe.files field LayoutNames
+crate::layout_recipe::LayoutRecipe.labels field Vec < String >
+crate::layout_recipe::LayoutRecipe.queries field u32
+crate::layout_recipe::LayoutRecipe.side field u32
+crate::layout_recipe::LayoutRecipe::listed fn listed (& self) -> Vec < & str >
+crate::layout_recipe::LayoutRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::layout_recipe::LayoutRecipe::text fn text (& self) -> String
 crate::libraries mod
 crate::libraries::Libraries struct
 crate::libraries::Libraries.generations field & 'static [& 'static str]
@@ -214,6 +253,41 @@ crate::published::Shape.layers field usize
 crate::published::Shape.theta_full field f64
 crate::published::Shape.theta_near field f64
 crate::published::Shape.window field usize
+crate::published_layout mod
+crate::published_layout::BOX_NUMBERS const usize
+crate::published_layout::LAYOUT_LEVELS const usize
+crate::published_layout::LayoutShape struct
+crate::published_layout::LayoutShape.damping field f32
+crate::published_layout::LayoutShape.decoder_inner field usize
+crate::published_layout::LayoutShape.fusion_steps field usize
+crate::published_layout::LayoutShape.heads field usize
+crate::published_layout::LayoutShape.hidden field usize
+crate::published_layout::LayoutShape.inner field usize
+crate::published_layout::LayoutShape.labels field Vec < String >
+crate::published_layout::LayoutShape.layers field usize
+crate::published_layout::LayoutShape.pointer field usize
+crate::published_layout::LayoutShape.points field usize
+crate::published_layout::LayoutShape.queries field usize
+crate::published_layout::LayoutShape.side field usize
+crate::published_layout::LayoutShape.stages field Vec < StageShape >
+crate::published_layout::LayoutShape.stem field Vec < usize >
+crate::published_layout::LayoutShape.strides field Vec < usize >
+crate::published_layout::LayoutShape.warp_bins field usize
+crate::published_layout::PublishedLayout struct
+crate::published_layout::PublishedLayout.folder field PathBuf
+crate::published_layout::PublishedLayout.shape field LayoutShape
+crate::published_layout::PublishedLayout::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::published_layout::PublishedLayout::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::published_layout::PublishedLayout::weights fn weights (& self) -> PathBuf
+crate::published_layout::StageShape struct
+crate::published_layout::StageShape.blocks field usize
+crate::published_layout::StageShape.downsample field bool
+crate::published_layout::StageShape.input field usize
+crate::published_layout::StageShape.kernel field usize
+crate::published_layout::StageShape.layers field usize
+crate::published_layout::StageShape.light field bool
+crate::published_layout::StageShape.middle field usize
+crate::published_layout::StageShape.output field usize
 crate::published_reader mod
 crate::published_reader::PublishedReader struct
 crate::published_reader::PublishedReader.folder field PathBuf

@@ -5,8 +5,8 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::published::{
-    CONFIG_FILE, KeyedSize, MOST_HEADS, Sizes, TOKENIZER_FILE, json, needed, refuse_biases, require, require_divisor,
-    sizes, small, switched_on, turn,
+    CONFIG_FILE, KeyedSize, MOST_HEADS, Sizes, TOKENIZER_FILE, is_family, json, needed, refuse_biases, require,
+    require_divisor, sizes, small, switched_on, turn,
 };
 use crate::source::{MOST_SETTINGS, ModelFolder};
 use crate::tokens::MOST_TOKENIZER;
@@ -24,7 +24,7 @@ const SIGHT_TURN_GRAIN: usize = 4;
 const MOST_PATCH: u64 = 64;
 const MOST_MERGE: u64 = 8;
 const MOST_PICTURE: u64 = 4096;
-const PICTURING_FILE: &str = "preprocessor_config.json";
+pub(crate) const PICTURING_FILE: &str = "preprocessor_config.json";
 const PICTURE_MIDDLE: f64 = 0.5;
 const MOST_PIXEL_COUNT: u64 = 1 << 28;
 
@@ -84,9 +84,7 @@ impl PublishedReader {
     }
 
     pub fn is_one(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<bool, Unfit> {
-        let config = ModelFolder { files, folder, deadline }.read(CONFIG_FILE, MOST_SETTINGS)?;
-        let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
-        Ok(parsed.get("model_type").and_then(Value::as_str) == Some(READER_FAMILY))
+        is_family(&ModelFolder { files, folder, deadline }, READER_FAMILY)
     }
 
     #[must_use]

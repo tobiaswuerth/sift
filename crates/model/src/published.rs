@@ -100,6 +100,12 @@ fn settings(source: &ModelFolder<'_>, name: &'static str) -> Result<Value, Unfit
     source.optional(name)?.map_or(Ok(Value::Null), read)
 }
 
+pub(crate) fn is_family(source: &ModelFolder<'_>, family: &str) -> Result<bool, Unfit> {
+    let config = source.read(CONFIG_FILE, MOST_SETTINGS)?;
+    let parsed = json(&config).map_err(|error| Unfit::Config(format!("is not JSON: {error}")))?;
+    Ok(parsed.get("model_type").and_then(Value::as_str) == Some(family))
+}
+
 pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
     serde_json::from_slice(bytes)
 }
@@ -129,7 +135,7 @@ pub(crate) fn needed(config: &Value, key: &str, most: u64) -> Result<usize, Unfi
     Err(Unfit::Config(format!("has a `{key}` of {found}, where 1 to {most} can be run")))
 }
 
-fn listed<'a>(config: &'a Value, key: &str) -> Result<&'a [Value], Unfit> {
+pub(crate) fn listed<'a>(config: &'a Value, key: &str) -> Result<&'a [Value], Unfit> {
     let found = stated(config, key).ok_or_else(|| lacking(key))?;
     found.as_array().map(Vec::as_slice).ok_or_else(|| other(key, found, "a list"))
 }

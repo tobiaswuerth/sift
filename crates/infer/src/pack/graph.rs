@@ -136,6 +136,25 @@ impl Builder {
     }
 }
 
+pub(crate) fn paired(
+    builder: &mut Builder,
+    operator: &str,
+    inputs: &[&str],
+    attributes: Vec<Attribute>,
+) -> [String; 2] {
+    let outputs = [fresh_name(&mut builder.counter, "step"), fresh_name(&mut builder.counter, "step")];
+    let node = Node {
+        name: outputs.first().cloned().unwrap_or_default(),
+        operator: operator.to_owned(),
+        inputs: inputs.iter().map(|input| (*input).to_owned()).collect(),
+        outputs: outputs.to_vec(),
+        attributes,
+        domain: String::new(),
+    };
+    builder.nodes.push(node);
+    outputs
+}
+
 pub(crate) fn integer(name: &str, value: i64) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Int(value) }
 }

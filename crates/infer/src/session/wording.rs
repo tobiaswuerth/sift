@@ -43,6 +43,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Number
         | Breakdown::Length
         | Breakdown::Misread { .. }
+        | Breakdown::Mislaid { .. }
         | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_) => Ok(()),
@@ -56,6 +57,9 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         Breakdown::Number => write!(shown, "the graph answered a value that is not a number"),
         Breakdown::Misread { word } => {
             write!(shown, "the reference check failed at place {word} of what the reader writes")
+        }
+        Breakdown::Mislaid { place } => {
+            write!(shown, "the reference check failed at box {place} of what the layout model finds")
         }
         Breakdown::Length => write!(shown, "the graph answered a vector that is not of length one"),
         Breakdown::Reference { cosine, bound } => {
@@ -93,6 +97,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Number
         | Breakdown::Length
         | Breakdown::Misread { .. }
+        | Breakdown::Mislaid { .. }
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }
