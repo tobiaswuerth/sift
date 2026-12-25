@@ -9,7 +9,7 @@ use sift_core::time::Clock;
 use sift_core::wire::Reader;
 use sift_encode::{PageReader, WorkerPatience};
 use sift_index::frames::restored;
-use sift_proto::reading::ReadingPlaces;
+use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
 use sift_store::clock::SystemClock;
 use sift_store::records::{PageOutcome, PageRecord};
 use sift_sync::promise::Promised;
@@ -27,7 +27,6 @@ use crate::nested::{Tested, outer};
 use crate::paged::scan;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
-pub(crate) const LONGEST: u16 = 1540;
 
 pub(crate) struct ReadingRig {
     pub(crate) kit: Kit,
@@ -49,7 +48,7 @@ impl ReadingRig {
         let mut kit = Kit::timed(clock)?;
         let held: Arc<dyn Converter> = Arc::<ConverterFake>::clone(&converter);
         kit.converter = Some(held);
-        let fake = ReaderFake::with(ReadingPlaces { count: places, longest: LONGEST });
+        let fake = ReaderFake::with(ReadingPlaces { count: places, longest: SCAN_LONGEST });
         let line = Arc::new(ReaderLine::of(fake, WorkerPatience { clock: patience, most: PATIENCE }));
         let (drawer, heard) = (Arc::new(DrawerFake::default()), Mutex::default());
         Ok(Self { kit, converter, drawer, line, heard, side_by_side: 1 })

@@ -8,8 +8,6 @@ use crate::fault::ConvertFault;
 
 const ROW_STEP: usize = 4;
 pub(crate) const TOO_NARROW: &str = "is less than one pixel wide at the size asked for";
-pub(crate) const TOO_MANY_PIXELS: &str =
-    "holds more than 4,194,304 pixels at the size asked for: ask for a shorter longest side";
 
 pub type GivePage<'a> = dyn FnMut(&PageView, Result<DrawnPage, ConvertFault>) -> ControlFlow<()> + 'a;
 
@@ -25,16 +23,15 @@ pub(crate) fn give_each(
     }
 }
 
-pub(crate) fn fitting(width: f32, height: f32, longest: u16) -> Result<(), ConvertFault> {
-    let longest = f32::from(longest);
-    let shortest = (width.min(height) * (longest / width.max(height))).round();
-    if shortest < 1.0 {
-        return Err(ConvertFault::Refused(TOO_NARROW.to_owned()));
-    }
-    if f64::from(shortest) * f64::from(longest) > f64::from(MOST_PIXELS) {
-        return Err(ConvertFault::Refused(TOO_MANY_PIXELS.to_owned()));
-    }
-    Ok(())
+pub(crate) fn largest(longest: u16, fits: impl Fn(u16) -> bool) -> u16 {
+    (1..=longest).rev().find(|side| fits(*side)).unwrap_or(0)
+}
+
+pub(crate) fn fitting(width: f32, height: f32, longest: u16) -> Result<u16, ConvertFault> {
+    let shortest = |side: u16| (width.min(height) * (f32::from(side) / width.max(height))).round();
+    let pixels = |side: u16| f64::from(shortest(side)) * f64::from(side);
+    let side = largest(longest, |side| pixels(side) <= f64::from(MOST_PIXELS));
+    if shortest(side) < 1.0 { Err(ConvertFault::Refused(TOO_NARROW.to_owned())) } else { Ok(side) }
 }
 
 pub(crate) fn packed(view: &PageView, width: u32, height: u32, padded: &[u8]) -> DrawnPage {

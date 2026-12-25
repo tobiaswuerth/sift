@@ -17,7 +17,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Model, ModelWork, Timing};
-use sift_proto::reading::ReadingPlaces;
+use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
 use sift_sched::pool::cores;
 use sift_store::disk::Disk;
 
@@ -25,7 +25,6 @@ const SCAN_PATIENCE: Duration = Duration::from_mins(10);
 const SCAN_PLACES: u32 = 8;
 const SCAN_ROWS: u32 = 8;
 const SCAN_ROOM: usize = 8;
-const SCAN_LONGEST: u16 = 16_384;
 const NOT_A_READER: &str = "--layout goes with the package of a reading model, and the package given is none";
 const NO_RTX_READING: &str = "a reading model runs on TensorRT or on the processor: give one of them as --device";
 const NOT_A_LAYOUT: &str = "the folder given as --layout holds no package of a layout model";
