@@ -83,7 +83,7 @@ fn an_engine_without_a_usable_record_of_its_size_is_refused_with_the_way_out() -
             "every engine context under {} was refused: {}: the record beside this engine cannot be used, as it \
              {what}: build the engine again with `sift-model engine`",
             fixture.folder.join("engines").display(),
-            context.display()
+            Path::new("a-gpu").join("context.onnx").display()
         );
         assert_eq!(said, wanted);
         fs::write(&record, b"again")?;
@@ -124,7 +124,13 @@ fn the_engine_of_the_usual_size_is_tried_first_and_one_that_does_not_fit_the_fre
     let told = Arc::clone(&free);
     let asking = runtime()?.roomed(alone(move || Some(told.load(Ordering::SeqCst)).filter(|bytes| *bytes < u64::MAX)));
     let none = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
-    assert_eq!(refusals(&none), [(32, true), (16, true), (4, true), (64, true)], "{none}");
+    let smallest = Rung { rows: 4, tokens: fixture.package.formula().longest_row() }.fits(Purpose::Embedding, 0);
+    let cramped = format!(
+        "no engine under {} fits this GPU now: of the smallest one, {}",
+        fixture.folder.join("engines").display(),
+        smallest.err().ok_or("the smallest engine needs memory")?
+    );
+    assert_eq!((none.as_str(), none.matches(" are free").count()), (cramped.as_str(), 1));
     free.store(needs(16).saturating_add(GIBIBYTE), Ordering::SeqCst);
     let scarce = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
     assert_eq!(refusals(&scarce), [(32, true), (16, false), (4, false), (64, true)], "{scarce}");
@@ -142,7 +148,8 @@ fn one_engine_is_opened_by_its_name_whatever_memory_is_free() -> Tested {
     let refused = mute.session(&fixture.package, ModelRoute::TensorRt).err().ok_or("a refusal")?.to_string();
     let full = runtime()?.roomed(alone(|| Some(0)));
     let named = full.engine(&fixture.package, &context).err().ok_or("no GPU runs this")?.to_string();
-    assert!(refused.ends_with(&format!("{}: {named}", context.display())), "{refused} | {named}");
+    let listed = format!(" was refused: {}: {named}", Path::new("a-gpu").join("context.onnx").display());
+    assert!(refused.ends_with(&listed), "{refused} | {named}");
     let gone = full.engine(&fixture.package, Path::new("no-such-engine/context.onnx")).err().ok_or("no engine")?;
     assert!(gone.to_string().contains("the record beside this engine cannot be used, as it is missing"), "{gone}");
     Ok(())

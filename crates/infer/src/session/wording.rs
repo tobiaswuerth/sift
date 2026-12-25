@@ -1,17 +1,13 @@
 use std::fmt;
 use std::path::Path;
 
+use sift_model::gpu::Misfit;
+
 use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, EngineRefusal};
 
 const BUILDS_ENGINES: &str =
     "`sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package";
-
-impl fmt::Display for EngineRefusal {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(shown, "{}: {}", self.path.display(), self.failure)
-    }
-}
 
 impl fmt::Display for SeatFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -146,9 +142,24 @@ fn engines_said(folder: &Path, refused: &[EngineRefusal]) -> String {
     if refused.is_empty() {
         return format!("no engine lies under {}: {BUILDS_ENGINES}", folder.display());
     }
-    format!("every engine context under {} was refused: {}", folder.display(), joined(refused))
+    if let Some(smallest) = tightest(refused) {
+        return format!("no engine under {} fits this GPU now: of the smallest one, {smallest}", folder.display());
+    }
+    let listed: Vec<String> = refused.iter().map(|refusal| refusal_said(folder, refusal)).collect();
+    format!("every engine context under {} was refused: {}", folder.display(), listed.join("; "))
 }
 
-fn joined<T: fmt::Display>(items: &[T]) -> String {
-    items.iter().map(ToString::to_string).collect::<Vec<String>>().join("; ")
+fn refusal_said(folder: &Path, refusal: &EngineRefusal) -> String {
+    let named = refusal.path.strip_prefix(folder).unwrap_or(&refusal.path);
+    format!("{}: {}", named.display(), refusal.failure)
+}
+
+const fn room_needed(refusal: &EngineRefusal) -> Option<u64> {
+    let Breakdown::Roomless(Misfit::Room { needs, .. }) = &refusal.failure else { return None };
+    Some(*needs)
+}
+
+fn tightest(refused: &[EngineRefusal]) -> Option<&Breakdown> {
+    let rooms = refused.iter().map(|refusal| Some((room_needed(refusal)?, &refusal.failure)));
+    rooms.collect::<Option<Vec<_>>>()?.into_iter().min_by_key(|(needs, _)| *needs).map(|(_, failure)| failure)
 }

@@ -4,6 +4,7 @@ use sift_infer::session::sparing::GpuRoom;
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::rung::Rung;
+use sift_model::trial::EngineTrial;
 use sift_proto::message::Message;
 use sift_testkit::tiny::TinyModel;
 
@@ -41,6 +42,29 @@ fn an_engine_that_leaves_room_for_the_other_models_comes_first_and_where_none_do
     assert_eq!([tried(free)?, tried(u64::MAX)?], [smallest, smallest]);
     let full = alone(|| None).beside(u64::MAX).beside(1);
     assert_eq!(full.spared, u64::MAX);
+    Ok(())
+}
+
+#[test]
+fn where_no_engine_fits_the_free_memory_one_sentence_says_what_the_smallest_needs() -> Tested {
+    let fixture = embedding()?;
+    [16, 4, 32].into_iter().try_for_each(|rows| sized_at(&fixture, rows))?;
+    let noted = |rows: u32, mebibytes: u32| {
+        let trial = EngineTrial { mebibytes, tokens_a_second: 1 };
+        std::fs::write(fixture.folder.join(format!("engines/a-gpu/{rows}-rows/trial.json")), trial.written())
+    };
+    [(16, 3_000), (4, 2_000), (32, 5_000)].into_iter().try_for_each(|(rows, mebibytes)| noted(rows, mebibytes))?;
+    let short = runtime()?.roomed(alone(|| Some(3_000 << 20)));
+    let said = refusal(short.session(&fixture.package, ModelRoute::TensorRt))?;
+    let wanted = format!(
+        "no engine under {} fits this GPU now: of the smallest one, it needs 2.1 GB of the GPU's memory with 1.1 GB \
+         left free beside it, and 3.1 GB are free",
+        fixture.folder.join("engines").display()
+    );
+    assert_eq!(said, wanted);
+    let roomier = runtime()?.roomed(alone(|| Some(3_024 << 20)));
+    let mixed = refusal(roomier.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&mixed), [(32, true), (16, true), (4, false)], "{mixed}");
     Ok(())
 }
 
