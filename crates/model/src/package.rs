@@ -51,10 +51,10 @@ impl Package {
         let formula = formula(files, folder, deadline)?;
         refuse_empty_files(files, folder, &listed(&formula))?;
         let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
+        let reference = reference(files, folder, &formula, deadline)?;
         if let Some(unknown) = Tokens::load(&tokenizer, formula.most_tokens)?.token_beyond(formula.vocabulary) {
             return Err(Unfit::part(&formula.files.tokenizer, unknown));
         }
-        let reference = reference(files, folder, &formula, deadline)?;
         let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
         let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
         if trust == Trust::Contents {

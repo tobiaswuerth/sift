@@ -2,10 +2,15 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_infer::session::check_provider;
+use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
+use sift_model::rung::Rung;
+use sift_model::trial::EngineTrial;
 use sift_proto::message::Message;
 use sift_start::SEARCH_PATH;
 use sift_testkit::runtime::library;
@@ -22,9 +27,25 @@ const RTX_PROVIDER: &str = "onnxruntime_providers_nv_tensorrt_rtx.dll";
 #[cfg(unix)]
 const RTX_PROVIDER: &str = "libonnxruntime_providers_nv_tensorrt_rtx.so";
 #[cfg(windows)]
-const TENSORRT_PROVIDER: &str = "onnxruntime_providers_tensorrt.dll";
+pub(crate) const TENSORRT_PROVIDER: &str = "onnxruntime_providers_tensorrt.dll";
 #[cfg(unix)]
-const TENSORRT_PROVIDER: &str = "libonnxruntime_providers_tensorrt.so";
+pub(crate) const TENSORRT_PROVIDER: &str = "libonnxruntime_providers_tensorrt.so";
+
+const GIBIBYTE: u64 = 1 << 30;
+
+fn sized_at(fixture: &Fixture, rows: u32) -> Tested {
+    let context = context_at(fixture, &format!("a-gpu/{rows}-rows"))?;
+    let tokens = fixture.package.formula().longest_row();
+    let record = Rung { rows, tokens }.written();
+    Ok(fs::write(context.with_file_name("engine.json"), record)?)
+}
+
+fn refusals(said: &str) -> Vec<(u32, bool)> {
+    let engines = said.split("-rows").map(|before| before.rsplit(['/', '\\']).next().unwrap_or_default());
+    let named = engines.filter_map(|rows| rows.parse().ok());
+    let reasons = said.split("-rows").skip(1).map(|after| after.contains("it needs "));
+    named.zip(reasons).collect()
+}
 
 fn context_at(fixture: &Fixture, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let at = fixture.folder.join("engines").join(name);
@@ -88,6 +109,61 @@ fn the_tensorrt_route_tries_every_engine_built_for_it_the_newest_first_and_says_
     let first_at = said.find("first-context").ok_or("the older context is not named")?;
     assert!(second_at < first_at, "{said}");
     assert!(!said.contains("rtx"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn the_engine_of_the_usual_size_is_tried_first_and_one_that_does_not_fit_the_free_memory_not_at_all() -> Tested {
+    let fixture = embedding()?;
+    [4, 32, 64, 16].into_iter().try_for_each(|rows| sized_at(&fixture, rows))?;
+    let needs = |rows: u32| Rung { rows, tokens: fixture.package.formula().longest_row() }.needs(Purpose::Embedding);
+    let unasked = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&unasked), [(32, false), (16, false), (4, false), (64, false)], "{unasked}");
+    let free = Arc::new(AtomicU64::new(0));
+    let told = Arc::clone(&free);
+    let asking =
+        runtime()?.roomed(Arc::new(move || Some(told.load(Ordering::SeqCst)).filter(|bytes| *bytes < u64::MAX)));
+    let none = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&none), [(32, true), (16, true), (4, true), (64, true)], "{none}");
+    free.store(needs(16).saturating_add(GIBIBYTE), Ordering::SeqCst);
+    let scarce = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&scarce), [(32, true), (16, false), (4, false), (64, true)], "{scarce}");
+    free.store(u64::MAX, Ordering::SeqCst);
+    let mute = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&mute), refusals(&unasked), "{mute}");
+    Ok(())
+}
+
+#[test]
+fn one_engine_is_opened_by_its_name_whatever_memory_is_free() -> Tested {
+    let fixture = embedding()?;
+    let context = context_at(&fixture, "a-gpu")?;
+    let mute = runtime()?.roomed(Arc::new(|| None));
+    let refused = mute.session(&fixture.package, ModelRoute::TensorRt).err().ok_or("a refusal")?.to_string();
+    let full = runtime()?.roomed(Arc::new(|| Some(0)));
+    let named = full.engine(&fixture.package, &context).err().ok_or("no GPU runs this")?.to_string();
+    assert!(refused.ends_with(&format!("{}: {named}", context.display())), "{refused} | {named}");
+    let gone = full.engine(&fixture.package, Path::new("no-such-engine/context.onnx")).err().ok_or("no engine")?;
+    assert!(gone.to_string().contains("the record beside this engine cannot be used, as it is missing"), "{gone}");
+    Ok(())
+}
+
+#[test]
+fn what_an_engine_was_measured_at_counts_for_its_room_and_not_what_was_reckoned() -> Tested {
+    let fixture = embedding()?;
+    [4, 32, 16].into_iter().try_for_each(|rows| sized_at(&fixture, rows))?;
+    let noted = |rows: u32, mebibytes: u32| {
+        let trial = EngineTrial { mebibytes, tokens_a_second: 1 };
+        fs::write(fixture.folder.join(format!("engines/a-gpu/{rows}-rows/trial.json")), trial.written())
+    };
+    noted(32, 1_024)?;
+    noted(4, 1_025)?;
+    let asking = runtime()?.roomed(Arc::new(|| Some(2 * GIBIBYTE)));
+    let said = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert_eq!(refusals(&said), [(32, false), (16, true), (4, true)], "{said}");
+    fs::write(fixture.folder.join("engines/a-gpu/32-rows/trial.json"), "{}")?;
+    let odd = refusal(asking.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(odd.contains("the record beside this engine cannot be used, as it lacks `mebibytes`"), "{odd}");
     Ok(())
 }
 

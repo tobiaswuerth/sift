@@ -29,6 +29,7 @@ const JSON: &[&str] = &[
     "crates/model/src/published.rs",
     "crates/model/src/published_reader.rs",
     "crates/model/src/published_layout.rs",
+    "crates/model/src/published_describer.rs",
     "crates/model/src/reading_recipe.rs",
     "crates/model/src/reading_package.rs",
     "crates/model/src/layout_recipe.rs",

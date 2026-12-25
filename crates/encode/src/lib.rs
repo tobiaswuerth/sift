@@ -16,4 +16,4 @@ pub use crate::ends::{Attended, Wires};
 pub use crate::fault::{CROWDED, WorkerFault};
 pub use crate::link::{MOST_PENDING, WorkerPatience};
 pub use crate::role::{Encoder, PageReader, Ranker, Running, Submitted, Urgency};
-pub use crate::underway::{MOST_BATCHES, MOST_SENT};
+pub use crate::underway::MOST_BATCHES;

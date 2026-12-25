@@ -19,7 +19,7 @@ use sift_infer::page_door::{ReadingService, ReadyPlaces};
 use sift_infer::pages::{IDLE_SIGN, PageServing};
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::staffing::Staffing;
-use sift_infer::session::{Runtime, check_provider};
+use sift_infer::session::{Breakdown, Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
@@ -30,28 +30,20 @@ use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
 use sift_sched::pool::spawned;
-use sift_start::SEARCH_PATH;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_tls::identity::{Presented, Sourced};
 use sift_tls::mistrust::Mistrust;
 use sift_tls::pem::pem;
 
+use crate::engines::{EngineArguments, TrialArguments, run_engine, try_engine};
+use crate::place::RuntimePlace;
 use crate::scanning::ScanPreparing;
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
+const UNKNOWN_ROOM: &str = "every size of the engine is tried, since the driver does not say what memory is free";
 const NEEDS_LAYOUT: &str =
     "a reading model finds a page's regions with its layout model: give --layout FOLDER, the package of that model";
-
-#[cfg(windows)]
-const fn library_name() -> &'static str {
-    "onnxruntime.dll"
-}
-
-#[cfg(not(windows))]
-const fn library_name() -> &'static str {
-    "libonnxruntime.so.1.32.0"
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum RouteChoice {
@@ -89,6 +81,8 @@ pub(crate) struct WorkerArguments {
         help = "The folder of the line model's package, which reads the text of a page line by line in place of the reading model"
     )]
     pub(crate) lines: Option<PathBuf>,
+    #[arg(long, requires = "layout", help = "The folder of the describing model's package, which describes pictures")]
+    pub(crate) describer: Option<PathBuf>,
     #[arg(long, default_value = "", help = "The token a caller must present")]
     pub(crate) token: String,
     #[arg(long, requires_all = ["package", "token", "certificate", "key"], help = "Answer other machines on this address (host:port), over TLS, instead of the caller that started it")]
@@ -124,6 +118,8 @@ pub(crate) enum PackCommand {
     Entry(EntryArguments),
     #[command(about = "Build the TensorRT engine of a package under engines/")]
     Engine(EngineArguments),
+    #[command(about = "Load one engine of a package, and note beside it what memory it holds and how fast it is")]
+    Trial(TrialArguments),
     #[command(about = "Fetch a package that sift provides, by its name, and print the folder it lies in")]
     Fetch(FetchArguments),
 }
@@ -134,16 +130,6 @@ pub(crate) struct FetchArguments {
     pub(crate) name: String,
     #[arg(long, help = "The folder to put the package into, under its hash")]
     pub(crate) to: PathBuf,
-}
-
-#[derive(Args)]
-pub(crate) struct EngineArguments {
-    #[arg(long, help = "The package folder, named by the hash of its contents")]
-    pub(crate) package: PathBuf,
-    #[arg(long, help = "The TensorRT command-line builder, such as trtexec")]
-    pub(crate) builder: PathBuf,
-    #[arg(long, help = "The most rows the engine takes at once; fewer rows hold less of the GPU's memory")]
-    pub(crate) rows: Option<u32>,
 }
 
 #[derive(Args)]
@@ -164,36 +150,6 @@ pub(crate) struct PackArguments {
     pub(crate) width: Option<u32>,
 }
 
-#[derive(Clone)]
-pub(crate) struct RuntimePlace {
-    library: PathBuf,
-    providers: PathBuf,
-}
-
-pub(crate) fn located(
-    arguments: &WorkerArguments,
-    exe: io::Result<PathBuf>,
-    searched: &[PathBuf],
-) -> io::Result<RuntimePlace> {
-    let own = if let Some(folder) = &arguments.runtime {
-        folder.clone()
-    } else {
-        let here = PathBuf::from(".");
-        exe?.parent().map_or(here, Path::to_path_buf)
-    };
-    let Some(folder) = &arguments.libraries else {
-        return Ok(RuntimePlace { library: own.join(library_name()), providers: own });
-    };
-    if !searched.contains(folder) {
-        let folder = folder.display();
-        let unsought = format!("the system does not search {folder} for libraries: put it into {SEARCH_PATH} first");
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, unsought));
-    }
-    let brought = folder.join(library_name());
-    let library = if brought.is_file() { brought } else { own.join(library_name()) };
-    Ok(RuntimePlace { library, providers: folder.clone() })
-}
-
 pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
     if arguments.command.is_some() && (arguments.package.is_some() || !arguments.token.is_empty()) {
         let twofold = "a command runs no model: give --package, --listen and --token without one";
@@ -203,18 +159,23 @@ pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: W
         let long = format!("the token has {} bytes: give one of at most {MOST_TOKEN}", arguments.token.len());
         return Err(io::Error::new(io::ErrorKind::InvalidInput, long).into());
     }
-    match &arguments.command {
-        Some(PackCommand::Entry(entry)) => print_entry(entry),
-        Some(PackCommand::Pack(pack)) => pack_model(pack, located, ending),
-        Some(PackCommand::Engine(engine)) => run_engine(engine),
-        Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
-        None => {
-            let Some(folder) = &arguments.package else {
-                let missing = "give --package FOLDER to run a model or the pack subcommand";
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
-            };
-            worker(arguments, folder, located, ending)
-        }
+    if let Some(command) = &arguments.command {
+        return obey(command, located, ending);
+    }
+    let Some(folder) = &arguments.package else {
+        let missing = "give --package FOLDER to run a model or the pack subcommand";
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
+    };
+    worker(arguments, folder, located, ending)
+}
+
+fn obey(command: &PackCommand, located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
+    match command {
+        PackCommand::Entry(entry) => print_entry(entry),
+        PackCommand::Pack(pack) => pack_model(pack, located, ending),
+        PackCommand::Engine(engine) => run_engine(engine, located, &mut io::stdout().lock()),
+        PackCommand::Trial(trial) => try_engine(trial, located, &mut io::stdout().lock()),
+        PackCommand::Fetch(fetch) => fetch_package(fetch),
     }
 }
 
@@ -243,17 +204,6 @@ fn pack_model(pack: &PackArguments, located: &RuntimePlace, ending: WayOut) -> R
     Ok(())
 }
 
-fn run_engine(engine: &EngineArguments) -> Result<(), Box<dyn Error>> {
-    let (package, builder) = (engine.package.as_path(), engine.builder.as_path());
-    let built = match engine.rows {
-        Some(rows) => sift_infer::pack::engine_at(package, builder, rows)?,
-        None => sift_infer::pack::engine(package, builder)?,
-    };
-    let mut shown = io::stdout().lock();
-    writeln!(shown, "{}", built.folder.display())?;
-    Ok(())
-}
-
 fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
@@ -279,9 +229,17 @@ struct Preparing<'a> {
 }
 
 impl Preparing<'_> {
+    fn runtime(&self) -> Result<Runtime, Breakdown> {
+        let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers);
+        let room = self.located.gpu.clone().room(Arc::clone(self.clock), |fault| {
+            drop(writeln!(io::stderr(), "sift-model: {UNKNOWN_ROOM}: {fault}"));
+        });
+        Ok(self.staffing.staff(&runtime).roomed(room))
+    }
+
     fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
         check_provider(self.route, &self.located.providers)?;
-        let runtime = self.staffing.staff(&Runtime::open(&self.located.library)?.provided(&self.located.providers));
+        let runtime = self.runtime()?;
         let files = Disk::from(Arc::clone(self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
         let package = Package::open(&files, self.folder, Trust::Contents, deadline).map_err(|unfit| {
@@ -377,7 +335,8 @@ fn worker(
     let door = door(arguments, &clock, ending)?;
     if let Some(layout) = arguments.layout.clone() {
         let (reader, library) = (folder.to_owned(), located.library.clone());
-        let scans = ScanPreparing { reader, layout, lines: arguments.lines.clone(), library, route, staffing, clock };
+        let (lines, describer) = (arguments.lines.clone(), arguments.describer.clone());
+        let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, clock };
         return scan_worker(scans, door, token, ending);
     }
     if let Some(door) = door {

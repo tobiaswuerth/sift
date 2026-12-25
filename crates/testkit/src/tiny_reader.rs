@@ -14,6 +14,7 @@ pub const READER_HEAD: usize = 16;
 pub const READER_INNER: usize = 48;
 pub const READER_WORDS: usize = 40;
 pub const READER_EPS: f32 = 1.0e-5;
+pub const DESCRIBER_EPS: f32 = 1.0e-2;
 pub const READER_THETA: f32 = 100.0;
 pub const READER_SECTIONS: [usize; 3] = [2, 3, 3];
 pub const SIGHT_LAYERS: usize = 2;
@@ -31,11 +32,35 @@ const READER_SEED: u64 = 11;
 const SIGHT: &str = "visual.vision_model";
 const UNUSED_PLACES: usize = 4;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TinyManner {
+    pub(crate) body: &'static str,
+    pub(crate) head: &'static str,
+    pub(crate) asks_normed: bool,
+    pub(crate) eps: f32,
+}
+
+impl TinyManner {
+    pub(crate) const READER: Self = Self { body: "model", head: "lm_head", asks_normed: false, eps: READER_EPS };
+    pub(crate) const DESCRIBER: Self = Self {
+        body: "language_model.model",
+        head: "language_model.model.embed_tokens",
+        asks_normed: true,
+        eps: DESCRIBER_EPS,
+    };
+}
+
 pub struct TinyReader {
     held: BTreeMap<String, Vec<f32>>,
+    pub(crate) manner: TinyManner,
 }
 
 impl TinyReader {
+    pub(crate) fn of(maker: Maker, manner: TinyManner) -> Self {
+        let held = maker.held.into_iter().map(|(name, weight)| (name, weight.values)).collect();
+        Self { held, manner }
+    }
+
     #[must_use]
     pub fn weight(&self, name: &str) -> &[f32] {
         self.held.get(name).map_or(&[], Vec::as_slice)
@@ -48,9 +73,12 @@ const READER_PLAIN: [&str; 8] = ["User", ":", "OCR", "Assistant", "Table", "Reco
 
 #[must_use]
 pub fn reader_tokenizer() -> String {
-    let filler =
-        (READER_SPECIALS.len().saturating_add(READER_PLAIN.len())..READER_WORDS).map(|place| format!("word{place}"));
-    let words = READER_SPECIALS.iter().chain(&READER_PLAIN).map(|word| (*word).to_owned()).chain(filler);
+    worded_tokenizer(&READER_SPECIALS, &READER_PLAIN)
+}
+
+pub(crate) fn worded_tokenizer(specials: &[&str], plain: &[&str]) -> String {
+    let filler = (specials.len().saturating_add(plain.len())..READER_WORDS).map(|place| format!("word{place}"));
+    let words = specials.iter().chain(plain).map(|word| (*word).to_owned()).chain(filler);
     let vocab: Vec<String> = words.enumerate().map(|(place, word)| format!("\"{word}\": {place}")).collect();
     let added = |(place, word): (usize, &&str)| {
         format!(
@@ -58,7 +86,7 @@ pub fn reader_tokenizer() -> String {
              \"rstrip\": false, \"normalized\": false, \"special\": true}}"
         )
     };
-    let specials: Vec<String> = READER_SPECIALS.iter().enumerate().map(added).collect();
+    let specials: Vec<String> = specials.iter().enumerate().map(added).collect();
     format!(
         "{{\"version\": \"1.0\", \"truncation\": null, \"padding\": null, \"added_tokens\": [{}], \
          \"normalizer\": null, \"pre_tokenizer\": {{\"type\": \"Whitespace\"}}, \"post_processor\": null, \
@@ -128,36 +156,58 @@ fn make_sight(maker: &mut Maker) -> Made {
     make_linear(maker, "mlp_AR.linear_2", READER_HIDDEN, joined)
 }
 
-fn made() -> Result<Maker, Box<dyn Error>> {
-    let mut maker = Maker { seeded: Seeded::new(READER_SEED), held: BTreeMap::new() };
+fn make_decoder(maker: &mut Maker, manner: &TinyManner) -> Made {
+    let TinyManner { body, head, asks_normed, .. } = *manner;
     let queried = READER_HEADS.saturating_mul(READER_HEAD);
     let shared = READER_SHARED.saturating_mul(READER_HEAD);
-    maker.matrix("model.embed_tokens.weight", READER_WORDS, READER_HIDDEN)?;
+    maker.matrix(&format!("{body}.embed_tokens.weight"), READER_WORDS, READER_HIDDEN)?;
     for number in 0..READER_LAYERS {
-        let named = |name: &str| format!("model.layers.{number}.{name}.weight");
+        let named = |name: &str| format!("{body}.layers.{number}.{name}.weight");
         maker.scale(&named("input_layernorm"), READER_HIDDEN)?;
         maker.matrix(&named("self_attn.q_proj"), queried, READER_HIDDEN)?;
         maker.matrix(&named("self_attn.k_proj"), shared, READER_HIDDEN)?;
         maker.matrix(&named("self_attn.v_proj"), shared, READER_HIDDEN)?;
         maker.matrix(&named("self_attn.o_proj"), READER_HIDDEN, queried)?;
+        if asks_normed {
+            maker.scale(&named("self_attn.q_norm"), READER_HEAD)?;
+            maker.scale(&named("self_attn.k_norm"), READER_HEAD)?;
+        }
         maker.scale(&named("post_attention_layernorm"), READER_HIDDEN)?;
         maker.matrix(&named("mlp.gate_proj"), READER_INNER, READER_HIDDEN)?;
         maker.matrix(&named("mlp.up_proj"), READER_INNER, READER_HIDDEN)?;
         maker.matrix(&named("mlp.down_proj"), READER_HIDDEN, READER_INNER)?;
     }
-    maker.scale("model.norm.weight", READER_HIDDEN)?;
-    maker.matrix("lm_head.weight", READER_WORDS, READER_HIDDEN)?;
-    make_sight(&mut maker)?;
-    Ok(maker)
+    maker.scale(&format!("{body}.norm.weight"), READER_HIDDEN)?;
+    if !head.starts_with(body) {
+        maker.matrix(&format!("{head}.weight"), READER_WORDS, READER_HIDDEN)?;
+    }
+    Ok(())
+}
+
+pub(crate) struct TinyMaking {
+    pub(crate) seed: u64,
+    pub(crate) manner: TinyManner,
+    pub(crate) texts: BTreeMap<&'static str, String>,
+    pub(crate) seeing: fn(&mut Maker) -> Made,
+}
+
+impl TinyMaking {
+    pub(crate) fn publish(self, folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
+        fs::create_dir_all(folder)?;
+        self.texts.iter().try_for_each(|(file, text)| fs::write(folder.join(file), text))?;
+        let mut maker = Maker { seeded: Seeded::new(self.seed), held: BTreeMap::new() };
+        make_decoder(&mut maker, &self.manner)?;
+        (self.seeing)(&mut maker)?;
+        save(&folder.join("model.safetensors"), &maker.held)?;
+        Ok(TinyReader::of(maker, self.manner))
+    }
 }
 
 pub fn published(folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
-    fs::create_dir_all(folder)?;
-    fs::write(folder.join("tokenizer.json"), reader_tokenizer())?;
-    fs::write(folder.join("config.json"), config())?;
-    fs::write(folder.join("preprocessor_config.json"), picturing())?;
-    let maker = made()?;
-    save(&folder.join("model.safetensors"), &maker.held)?;
-    let held = maker.held.into_iter().map(|(name, weight)| (name, weight.values)).collect();
-    Ok(TinyReader { held })
+    let texts = BTreeMap::from([
+        ("tokenizer.json", reader_tokenizer()),
+        ("config.json", config()),
+        ("preprocessor_config.json", picturing()),
+    ]);
+    TinyMaking { seed: READER_SEED, manner: TinyManner::READER, texts, seeing: make_sight }.publish(folder)
 }

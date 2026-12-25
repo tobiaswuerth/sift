@@ -36,6 +36,7 @@ pub(crate) struct Pass {
     life: AtomicU8,
     pub(crate) encoded: AtomicU64,
     restarts: AtomicU64,
+    pub(crate) retaken: AtomicU64,
     pub(crate) dimensions: Option<u32>,
 }
 
@@ -73,6 +74,7 @@ pub enum Stopped {
     Store(Failure),
     Broken(String),
     Tried { fault: WorkerFault, tries: u32 },
+    Restless { fault: WorkerFault, ends: u64, batches: u64 },
     Numberless,
 }
 
@@ -92,6 +94,12 @@ impl fmt::Display for Stopped {
                 shown,
                 "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
                  kept and the next sync goes on from there ({fault})"
+            ),
+            Self::Restless { fault, ends, batches } => write!(
+                shown,
+                "the model ended {ends} times within {batches} batches, though none of them failed for good: something is \
+                 wrong with the model or with what it runs on; what is encoded is kept and the next sync goes on from \
+                 there ({fault})"
             ),
         }
     }
@@ -115,6 +123,7 @@ impl Pass {
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
             restarts: AtomicU64::new(0),
+            retaken: AtomicU64::new(0),
             dimensions,
         }
     }

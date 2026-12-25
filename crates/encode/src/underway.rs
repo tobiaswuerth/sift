@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use sift_core::time::Moment;
+use sift_proto::message::CALLS_AHEAD;
 use sift_proto::reading::PageAtWork;
 
 pub const MOST_BATCHES: usize = 2;
-pub const MOST_SENT: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lane {
@@ -47,10 +47,10 @@ impl Underway {
         let sent = self.calls.len();
         match rooms {
             Rooms::Pages { places, .. } => sent < places,
-            Rooms::Calls if lane == Lane::Urgent => sent < MOST_SENT,
+            Rooms::Calls if lane == Lane::Urgent => sent < CALLS_AHEAD,
             Rooms::Calls => {
                 let batches = self.calls.values().filter(|call| call.lane == Lane::Bulk).count();
-                sent < MOST_SENT && batches < MOST_BATCHES
+                sent < CALLS_AHEAD && batches < MOST_BATCHES
             }
         }
     }

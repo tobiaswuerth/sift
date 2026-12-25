@@ -1,8 +1,9 @@
 crate use crate :: consulting :: { Consulted , Consulting , consult }
+crate use crate :: drivers :: { Prober , probers }
 crate use crate :: fault :: StartFault
+crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , await_end , spawn , spawn_beside , start }
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { attempts , end }
-crate use crate :: launch :: { await_end , spawn , spawn_beside , start }
 crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
 crate::consulting::Consulted struct
 crate::consulting::Consulted.code field Option < i32 >
@@ -12,7 +13,14 @@ crate::consulting::Consulting.clock field & 'a dyn Clock
 crate::consulting::Consulting.deadline field Deadline
 crate::consulting::Consulting.most field usize
 crate::consulting::consult fn consult (program : & Path , arguments : & [OsString] , consulting : & Consulting < '_ >) -> Result < Consulted , StartFault >
+crate::drivers::Prober struct
+crate::drivers::Prober.hosted field bool
+crate::drivers::Prober.program field PathBuf
+crate::drivers::probers fn probers (_system : Option < PathBuf >) -> Vec < Prober >
+crate::drivers::probers fn probers (system : Option < PathBuf >) -> Vec < Prober >
 crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Unsought { folder : PathBuf , parting : & 'static str }}
+crate::launch::AS_THE_DRIVER_LISTS const & str
+crate::launch::GPU_ORDER const & str
 crate::launch::RUNTIME_TELEMETRY const & str
 crate::launch::TURNED_OFF const & str
 crate::launch::attempts fn attempts (create : impl Fn (u32) -> io :: Result < () >) -> io :: Result < () >

@@ -64,11 +64,11 @@ fn a_published_reader_gives_the_shape_of_its_decoder_and_where_its_weights_lie()
         sight,
     };
     assert_eq!(reader.shape, wanted);
-    assert_eq!(reader.shape.sections(), [16, 24, 24]);
+    assert_eq!(reader.shape.decoder().sections(), [16, 24, 24]);
     assert_eq!(reader.weights(), Path::new("model").join("model.safetensors"));
     assert_eq!(reader.tokenizer, b"{}");
     let small = ReaderShape { head_dim: 16, ..wanted };
-    assert_eq!(small.sections(), [2, 3, 3]);
+    assert_eq!(small.decoder().sections(), [2, 3, 3]);
     Ok(())
 }
 

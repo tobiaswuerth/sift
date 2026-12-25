@@ -90,6 +90,7 @@ fn synced(report: Synced) -> Synced {
         passages: report.passages,
         encoded: report.encoded,
         restarts: report.restarts,
+        retaken: report.retaken,
         numberless: report.numberless,
         numberless_files: Vec::new(),
         failed: Vec::new(),

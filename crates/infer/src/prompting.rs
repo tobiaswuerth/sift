@@ -7,6 +7,7 @@ const ANSWER_OPENING: &str = "\nAssistant:\n";
 const PICTURE_TOKEN: &str = "<|IMAGE_PLACEHOLDER|>";
 const END_TOKEN: &str = "</s>";
 pub const PLACE_NUMBERS: usize = 3;
+const NO_WORD: i64 = -1;
 pub const MOST_ROWS_WRITING: usize = 256;
 pub const MOST_WORDS_A_ROW: usize = 16_384;
 
@@ -143,17 +144,21 @@ pub struct RowWritten {
 }
 
 pub struct RowsWriting {
-    end: i64,
+    ends: Vec<i64>,
     most: usize,
     rows: Vec<SeatWriting>,
 }
 
-fn hear(seat: &mut SeatWriting, word: i64, end: i64, most: usize) {
+fn rest_word(ends: &[i64]) -> i64 {
+    ends.first().copied().unwrap_or(NO_WORD)
+}
+
+fn hear(seat: &mut SeatWriting, word: i64, ends: &[i64], most: usize) {
     seat.last = word;
     if seat.ended {
         return;
     }
-    if word == end {
+    if ends.contains(&word) {
         (seat.ended, seat.whole) = (true, true);
         return;
     }
@@ -163,20 +168,21 @@ fn hear(seat: &mut SeatWriting, word: i64, end: i64, most: usize) {
 
 impl RowsWriting {
     #[must_use]
-    pub fn seats(count: usize, end: i64, most: usize) -> Self {
-        let empty = SeatWriting { next: 0, last: end, ended: true, whole: false, words: Vec::new() };
-        Self { end, most: most.min(MOST_WORDS_A_ROW), rows: vec![empty; count.min(MOST_ROWS_WRITING)] }
+    pub fn seats(count: usize, ends: &[i64], most: usize) -> Self {
+        let empty = SeatWriting { next: 0, last: rest_word(ends), ended: true, whole: false, words: Vec::new() };
+        Self { ends: ends.to_vec(), most: most.min(MOST_WORDS_A_ROW), rows: vec![empty; count.min(MOST_ROWS_WRITING)] }
     }
 
     pub fn seat(&mut self, row: usize, prompt: &PromptRow) {
         let Some(seat) = self.rows.get_mut(row) else { return };
-        *seat = SeatWriting { next: prompt.next, last: self.end, ended: false, whole: false, words: Vec::new() };
+        let last = rest_word(&self.ends);
+        *seat = SeatWriting { next: prompt.next, last, ended: false, whole: false, words: Vec::new() };
     }
 
     pub fn note_at(&mut self, rows: &[usize], chosen: &[i64]) {
         for (row, word) in rows.iter().zip(chosen) {
             let Some(seat) = self.rows.get_mut(*row) else { continue };
-            hear(seat, *word, self.end, self.most);
+            hear(seat, *word, &self.ends, self.most);
         }
     }
 

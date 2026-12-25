@@ -7,6 +7,38 @@ crate::context::ContextModel.model field String
 crate::context::ContextModel.name field String
 crate::context::ContextModel.outputs field Vec < ValueInfo >
 crate::context::ContextModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
+crate::describing_package mod
+crate::describing_package::DescribingPackage struct
+crate::describing_package::DescribingPackage::files fn files (& self , device : Device) -> ReaderPieces
+crate::describing_package::DescribingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::describing_package::DescribingPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::describing_package::DescribingPackage::name const fn name (& self) -> ContentHash
+crate::describing_package::DescribingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::describing_package::DescribingPackage::picture fn picture () -> ReferencePage
+crate::describing_package::DescribingPackage::recipe const fn recipe (& self) -> & DescribingRecipe
+crate::describing_package::DescribingPackage::reference const fn reference (& self) -> & ReadingReference
+crate::describing_package::DescribingPackage::tokenizer fn tokenizer (& self) -> & [u8]
+crate::describing_recipe mod
+crate::describing_recipe::DESCRIBING_KIND const & str
+crate::describing_recipe::DescribingRecipe struct
+crate::describing_recipe::DescribingRecipe.files field ReaderNames
+crate::describing_recipe::DescribingRecipe.head_dim field u32
+crate::describing_recipe::DescribingRecipe.hidden field u32
+crate::describing_recipe::DescribingRecipe.kv_heads field u32
+crate::describing_recipe::DescribingRecipe.layers field u32
+crate::describing_recipe::DescribingRecipe.longest field u32
+crate::describing_recipe::DescribingRecipe.merge field u32
+crate::describing_recipe::DescribingRecipe.most_words field u32
+crate::describing_recipe::DescribingRecipe.patch field u32
+crate::describing_recipe::DescribingRecipe.vocabulary field u32
+crate::describing_recipe::DescribingRecipe::listed fn listed (& self) -> Vec < & str >
+crate::describing_recipe::DescribingRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::describing_recipe::DescribingRecipe::text fn text (& self) -> String
+crate::drawn_line mod
+crate::drawn_line::ReferencePage struct
+crate::drawn_line::ReferencePage.height field usize
+crate::drawn_line::ReferencePage.pixels field Vec < u8 >
+crate::drawn_line::ReferencePage.width field usize
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::EMBEDDING_TOKENS const u32
@@ -40,6 +72,9 @@ crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
 crate::formula::TOKEN_INPUT const & str
 crate::gpu mod
+crate::gpu::FreeListed struct
+crate::gpu::FreeListed.free field Option < u64 >
+crate::gpu::FreeListed.mark field String
 crate::gpu::Gpu struct
 crate::gpu::Gpu.driver field String
 crate::gpu::Gpu.generation field String
@@ -47,7 +82,8 @@ crate::gpu::Gpu.hosted field bool
 crate::gpu::Gpu.memory field u64
 crate::gpu::Gpu.name field String
 crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
-crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }}
+crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }, Room { free : u64 , needs : u64 , beside : u64 }}
+crate::gpu::free_listed fn free_listed (said : & str) -> Vec < FreeListed >
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
 crate::layout_package mod
 crate::layout_package::BOUNDS_NUMBERS const usize
@@ -112,6 +148,7 @@ crate::libraries::Library.packed field u64
 crate::libraries::Library.packing field Packing
 crate::libraries::ModelRoute enum {TensorRt, Rtx, # [default] Cpu}
 crate::libraries::ModelRoute::named fn named (word : & str) -> Option < Self >
+crate::libraries::ModelRoute::sized fn sized (self , rows : usize) -> String
 crate::libraries::ModelRoute::slower fn slower (self) -> impl Iterator < Item = Self >
 crate::libraries::ModelRoute::word const fn word (self) -> & 'static str
 crate::libraries::Needed struct
@@ -144,10 +181,6 @@ crate::lines_package::LinesReference.lines field Vec < String >
 crate::lines_package::LinesReference::page fn page () -> ReferencePage
 crate::lines_package::LinesReference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::lines_package::LinesReference::text fn text (& self) -> String
-crate::lines_package::ReferencePage struct
-crate::lines_package::ReferencePage.height field usize
-crate::lines_package::ReferencePage.pixels field Vec < u8 >
-crate::lines_package::ReferencePage.width field usize
 crate::lines_package::letters_text fn letters_text (letters : & [String]) -> String
 crate::lines_recipe mod
 crate::lines_recipe::LINES_KIND const & str
@@ -291,6 +324,28 @@ crate::published::Shape.layers field usize
 crate::published::Shape.theta_full field f64
 crate::published::Shape.theta_near field f64
 crate::published::Shape.window field usize
+crate::published_describer mod
+crate::published_describer::DescriberShape struct
+crate::published_describer::DescriberShape.decoder field DecoderShape
+crate::published_describer::DescriberShape.tower field TowerShape
+crate::published_describer::PublishedDescriber struct
+crate::published_describer::PublishedDescriber.folder field PathBuf
+crate::published_describer::PublishedDescriber.shape field DescriberShape
+crate::published_describer::PublishedDescriber.tokenizer field Vec < u8 >
+crate::published_describer::PublishedDescriber::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
+crate::published_describer::PublishedDescriber::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::published_describer::PublishedDescriber::weights fn weights (& self) -> PathBuf
+crate::published_describer::TowerShape struct
+crate::published_describer::TowerShape.eps field f32
+crate::published_describer::TowerShape.heads field usize
+crate::published_describer::TowerShape.hidden field usize
+crate::published_describer::TowerShape.layers field usize
+crate::published_describer::TowerShape.longest field usize
+crate::published_describer::TowerShape.merge field usize
+crate::published_describer::TowerShape.middle field [f32 ; TOWER_COLOURS]
+crate::published_describer::TowerShape.patch field usize
+crate::published_describer::TowerShape.spread field [f32 ; TOWER_COLOURS]
+crate::published_describer::TowerShape.theta field f64
 crate::published_layout mod
 crate::published_layout::BOX_NUMBERS const usize
 crate::published_layout::LAYOUT_LEVELS const usize
@@ -334,6 +389,15 @@ crate::published_lines::PublishedLines::letters fn letters (& self) -> & [String
 crate::published_lines::PublishedLines::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published_lines::PublishedLines::recogniser fn recogniser (& self) -> PathBuf
 crate::published_reader mod
+crate::published_reader::DecoderShape struct
+crate::published_reader::DecoderShape.eps field f32
+crate::published_reader::DecoderShape.head_dim field usize
+crate::published_reader::DecoderShape.heads field usize
+crate::published_reader::DecoderShape.hidden field usize
+crate::published_reader::DecoderShape.kv_heads field usize
+crate::published_reader::DecoderShape.layers field usize
+crate::published_reader::DecoderShape.theta field f64
+crate::published_reader::DecoderShape::sections const fn sections (& self) -> [usize ; 3]
 crate::published_reader::PublishedReader struct
 crate::published_reader::PublishedReader.folder field PathBuf
 crate::published_reader::PublishedReader.shape field ReaderShape
@@ -350,7 +414,7 @@ crate::published_reader::ReaderShape.kv_heads field usize
 crate::published_reader::ReaderShape.layers field usize
 crate::published_reader::ReaderShape.sight field SightShape
 crate::published_reader::ReaderShape.theta field f64
-crate::published_reader::ReaderShape::sections const fn sections (& self) -> [usize ; 3]
+crate::published_reader::ReaderShape::decoder const fn decoder (& self) -> DecoderShape
 crate::published_reader::SightShape struct
 crate::published_reader::SightShape.eps field f32
 crate::published_reader::SightShape.heads field usize
@@ -364,6 +428,7 @@ crate::published_reader::SightShape.side field usize
 crate::published_reader::SightShape.theta field f64
 crate::reading_folder mod
 crate::reading_folder::ReadingFolder struct
+crate::reading_folder::ReadingFolder::describer fn describer (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
 crate::reading_folder::ReadingFolder::lines fn lines (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
@@ -395,6 +460,7 @@ crate::reading_package::ReadingReference::pixels fn pixels (& self) -> Vec < u8 
 crate::reading_package::ReadingReference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reading_package::ReadingReference::text fn text (& self) -> String
 crate::reading_package::ReadingReference::unlike fn unlike (& self , read : & Self) -> Option < usize >
+crate::reading_package::ReadingReference::until fn until (& self , ends : & [i64]) -> Self
 crate::reading_package::SURE_SLACK const f64
 crate::reading_package::TIE_SHARE const f64
 crate::reading_recipe mod
@@ -448,9 +514,13 @@ crate::rung::Rung struct
 crate::rung::Rung.rows field u32
 crate::rung::Rung.tokens field u32
 crate::rung::Rung::beside fn beside (files : & dyn Files , context : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::rung::Rung::fits fn fits (self , kind : Purpose , free : u64) -> Result < () , Misfit >
 crate::rung::Rung::folder fn folder (self) -> String
+crate::rung::Rung::needs fn needs (self , kind : Purpose) -> u64
 crate::rung::Rung::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::rung::Rung::turn const fn turn (self , kind : Purpose) -> u32
 crate::rung::Rung::written fn written (self) -> String
+crate::rung::roomy const fn roomy (needs : u64 , free : u64) -> Result < () , Misfit >
 crate::rung::rungs const fn rungs (kind : Purpose) -> & 'static [u32]
 crate::rung::usual const fn usual (kind : Purpose) -> u32
 crate::supplied mod
@@ -469,6 +539,16 @@ crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) ->
 crate::tokens::Tokens::plain_ids fn plain_ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::text fn text (& self , ids : & [u32]) -> Result < String , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
+crate::trial mod
+crate::trial::EngineTrial struct
+crate::trial::EngineTrial.mebibytes field u32
+crate::trial::EngineTrial.tokens_a_second field u32
+crate::trial::EngineTrial::beside fn beside (files : & dyn Files , context : & Path , deadline : Deadline) -> Result < Option < Self > , Unfit >
+crate::trial::EngineTrial::measured fn measured (held : u64 , tokens_a_second : u32) -> Self
+crate::trial::EngineTrial::needs fn needs (self) -> u64
+crate::trial::EngineTrial::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::trial::EngineTrial::written fn written (self) -> String
+crate::trial::TRIAL_RECORD const & str
 crate::unfit mod
 crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unwhole { folder : PathBuf , what : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self

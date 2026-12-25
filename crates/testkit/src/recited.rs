@@ -1,6 +1,5 @@
 use crate::tiny_reader::{
-    READER_EPS, READER_HEAD, READER_HEADS, READER_HIDDEN, READER_LAYERS, READER_SECTIONS, READER_SHARED, READER_THETA,
-    TinyReader,
+    READER_HEAD, READER_HEADS, READER_HIDDEN, READER_LAYERS, READER_SECTIONS, READER_SHARED, READER_THETA, TinyReader,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -27,10 +26,14 @@ pub(crate) fn applied(weight: &[f32], input: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn normed(input: &[f32], scale: &[f32]) -> Vec<f32> {
+fn normed(reader: &TinyReader, input: &[f32], scale: &[f32]) -> Vec<f32> {
+    normed_by(input, scale, reader.manner.eps)
+}
+
+pub(crate) fn normed_by(input: &[f32], scale: &[f32], eps: f32) -> Vec<f32> {
     let squares: f32 = input.iter().map(|value| value * value).sum();
     let count = f32::from(u16::try_from(input.len()).unwrap_or(u16::MAX));
-    let root = (squares / count + READER_EPS).sqrt();
+    let root = (squares / count + eps).sqrt();
     input.iter().zip(scale).map(|(value, scale)| value / root * scale).collect()
 }
 
@@ -57,8 +60,9 @@ pub(crate) fn placed(head: &[f32], turned: &Angles) -> Vec<f32> {
     front.chain(back).collect()
 }
 
-fn heads_placed(flat: &[f32], turned: &Angles) -> Vec<Vec<f32>> {
-    flat.as_chunks::<READER_HEAD>().0.iter().map(|head| placed(head, turned)).collect()
+fn heads_placed(reader: &TinyReader, flat: &[f32], scale: Option<&[f32]>, turned: &Angles) -> Vec<Vec<f32>> {
+    let even = |head: &[f32]| scale.map_or_else(|| head.to_vec(), |scale| normed(reader, head, scale));
+    flat.as_chunks::<READER_HEAD>().0.iter().map(|head| placed(&even(head), turned)).collect()
 }
 
 pub(crate) fn dot(left: &[f32], right: &[f32]) -> f32 {
@@ -95,24 +99,32 @@ fn heard_by(query: &[f32], heard: &Recalled, group: usize) -> Vec<f32> {
     out
 }
 
-fn silu(value: f32) -> f32 {
+pub(crate) fn silu(value: f32) -> f32 {
     value / (1.0 + (-value).exp())
 }
 
 fn layered(reader: &TinyReader, number: usize, states: &[Vec<f32>], turns: &[Angles]) -> Vec<Vec<f32>> {
-    let named = |name: &str| reader.weight(&format!("model.layers.{number}.{name}.weight"));
+    let named = |name: &str| reader.weight(&format!("{}.layers.{number}.{name}.weight", reader.manner.body));
+    let scale = |name: &str| reader.manner.asks_normed.then(|| named(name));
     let group = READER_HEADS.div_euclid(READER_SHARED);
     let mut heard = Recalled { keys: Vec::new(), values: Vec::new() };
     let mut out = Vec::new();
     for (state, turned) in states.iter().zip(turns) {
-        let inner = normed(state, named("input_layernorm"));
-        let query = heads_placed(&applied(named("self_attn.q_proj"), &inner), turned).concat();
-        heard.keys.push(heads_placed(&applied(named("self_attn.k_proj"), &inner), turned));
+        let inner = normed(reader, state, named("input_layernorm"));
+        let query =
+            heads_placed(reader, &applied(named("self_attn.q_proj"), &inner), scale("self_attn.q_norm"), turned)
+                .concat();
+        heard.keys.push(heads_placed(
+            reader,
+            &applied(named("self_attn.k_proj"), &inner),
+            scale("self_attn.k_norm"),
+            turned,
+        ));
         let value = applied(named("self_attn.v_proj"), &inner);
         heard.values.push(value.as_chunks::<READER_HEAD>().0.iter().map(|head| head.to_vec()).collect());
         let spoken = applied(named("self_attn.o_proj"), &heard_by(&query, &heard, group));
         let summed: Vec<f32> = state.iter().zip(&spoken).map(|(state, spoken)| state + spoken).collect();
-        let after = normed(&summed, named("post_attention_layernorm"));
+        let after = normed(reader, &summed, named("post_attention_layernorm"));
         let gate = applied(named("mlp.gate_proj"), &after);
         let up = applied(named("mlp.up_proj"), &after);
         let both: Vec<f32> = gate.iter().zip(&up).map(|(gate, up)| silu(*gate) * up).collect();
@@ -126,24 +138,33 @@ fn worded(reader: &TinyReader, sight: &TokenSight) -> Vec<f32> {
     match sight {
         TokenSight::Picture(features) => features.clone(),
         TokenSight::Word(id) => {
-            let table = reader.weight("model.embed_tokens.weight");
+            let table = reader.weight(&format!("{}.embed_tokens.weight", reader.manner.body));
             let row = usize::try_from(*id).unwrap_or(usize::MAX);
             table.as_chunks::<READER_HIDDEN>().0.get(row).map_or_else(Vec::new, |row| row.to_vec())
         }
     }
 }
 
-#[must_use]
-pub fn next_word(reader: &TinyReader, tokens: &[PromptToken]) -> Option<u32> {
+fn scored(reader: &TinyReader, tokens: &[PromptToken]) -> Option<Vec<f32>> {
     let turns: Vec<Angles> = tokens.iter().map(|token| turning(token.place)).collect();
     let mut states: Vec<Vec<f32>> = tokens.iter().map(|token| worded(reader, &token.sight)).collect();
     for number in 0..READER_LAYERS {
         states = layered(reader, number, &states, &turns);
     }
-    let last = normed(states.last()?, reader.weight("model.norm.weight"));
-    let scores = applied(reader.weight("lm_head.weight"), &last);
+    let last = normed(reader, states.last()?, reader.weight(&format!("{}.norm.weight", reader.manner.body)));
+    Some(applied(reader.weight(&format!("{}.weight", reader.manner.head)), &last))
+}
+
+#[must_use]
+pub fn next_word(reader: &TinyReader, tokens: &[PromptToken]) -> Option<u32> {
+    let scores = scored(reader, tokens)?;
     let best = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     scores.iter().position(|score| *score >= best).and_then(|word| u32::try_from(word).ok())
+}
+
+#[must_use]
+pub fn next_share(reader: &TinyReader, tokens: &[PromptToken]) -> f32 {
+    scored(reader, tokens).map_or(0.0, |scores| shared_out(&scores).into_iter().fold(0.0, f32::max))
 }
 
 #[must_use]

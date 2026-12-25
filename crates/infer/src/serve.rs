@@ -10,8 +10,9 @@ use sift_sched::pool::spawned;
 pub use crate::inbox::QUEUED;
 use crate::inbox::{Calls, HeardCall, Judge, NextCall, WorkerCall};
 use crate::journal::Journal;
-use crate::loaded::Loaded;
+use crate::loaded::{Loaded, hurried};
 use crate::session::Breakdown;
+use crate::session::batches::CallDue;
 use crate::turns::RunTurn;
 
 const MOST_GREETING: u64 = 4 << 10;
@@ -86,12 +87,13 @@ impl ModelServing<'_> {
     }
 
     fn answered(self, asked: &WorkerCall, turn: RunTurn) -> Message {
-        let WorkerCall { call, ranks, rows, .. } = asked;
+        let WorkerCall { call, ranks, rows, until } = asked;
+        let model = hurried(self.model, CallDue { clock: Arc::clone(self.clock), until: *until });
         let (id, width) = (call.id, self.described.width);
         let answered = if *ranks {
-            self.model.score(rows).map(|values| Message::Scores { id, values })
+            model.score(rows).map(|values| Message::Scores { id, values })
         } else {
-            self.model.embed(rows).map(|values| Message::Vectors { id, width, values })
+            model.embed(rows).map(|values| Message::Vectors { id, width, values })
         };
         drop(turn);
         answered.unwrap_or_else(|error| unanswered(self.journal, &error)(id))

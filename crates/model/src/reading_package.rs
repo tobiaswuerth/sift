@@ -10,7 +10,7 @@ use crate::package::{
     Device, Trust, bounded, named_as, named_by_contents, of_file, of_kind, refuse_empty_files, require_same_name,
     stated,
 };
-use crate::reading_recipe::{READING_KIND, ReaderParts, ReadingRecipe};
+use crate::reading_recipe::{READING_KIND, ReaderNames, ReaderParts, ReadingRecipe};
 use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
 
@@ -52,6 +52,14 @@ impl ReadingReference {
         let sure: Vec<String> = self.sure.iter().map(|share| format!("{share:.4}")).collect();
         let sizes = format!("\"height\":{},\"width\":{}", self.height, self.width);
         format!("{{{sizes},\"words\":[{}],\"sure\":[{}]}}", words.join(","), sure.join(","))
+    }
+
+    #[must_use]
+    pub fn until(&self, ends: &[i64]) -> Self {
+        let ended = |word: &u32| ends.contains(&i64::from(*word));
+        let kept = self.words.iter().position(ended).unwrap_or(self.words.len());
+        let sure = self.sure.iter().take(kept).copied().collect();
+        Self { height: self.height, width: self.width, words: self.words.iter().take(kept).copied().collect(), sure }
     }
 
     #[must_use]
@@ -100,6 +108,50 @@ pub struct ReadingPackage {
     reference: ReadingReference,
 }
 
+#[derive(Clone)]
+pub(crate) struct ReaderSpeech {
+    pub(crate) tokenizer: Vec<u8>,
+    pub(crate) reference: ReadingReference,
+}
+
+pub(crate) struct WordsKnown {
+    pub(crate) most: u32,
+    pub(crate) vocabulary: u32,
+}
+
+impl ReaderSpeech {
+    pub(crate) fn open(
+        files: &dyn Files,
+        folder: &Path,
+        names: &ReaderNames,
+        known: &WordsKnown,
+        deadline: Deadline,
+    ) -> Result<Self, Unfit> {
+        refuse_empty_files(files, folder, &names.listed())?;
+        let tokenizer = bounded(files, folder, &names.tokenizer, MOST_TOKENIZER, deadline)?;
+        if let Some(unknown) = Tokens::load(&tokenizer, known.most)?.token_beyond(known.vocabulary) {
+            return Err(Unfit::part(&names.tokenizer, unknown));
+        }
+        let held = bounded(files, folder, &names.reference, MOST_READING_REFERENCE, deadline)?;
+        let reference = ReadingReference::read(&held).map_err(|unfit| of_file(&names.reference, unfit))?;
+        Ok(Self { tokenizer, reference })
+    }
+}
+
+impl ReaderPieces {
+    pub(crate) fn of(folder: &Path, parts: &ReaderParts) -> Self {
+        let held = |name: &str| folder.join(name);
+        Self {
+            decoder: held(&parts.decoder),
+            fold: held(&parts.fold),
+            seat: held(&parts.seat),
+            blank: held(&parts.blank),
+            stack: held(&parts.stack),
+            sight: held(&parts.sight),
+        }
+    }
+}
+
 fn recipe(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ReadingRecipe, Unfit> {
     ReadingRecipe::read(&stated(files, folder, deadline)?)
 }
@@ -108,13 +160,8 @@ impl ReadingPackage {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
         let name = named_as(files, folder)?;
         let recipe = recipe(files, folder, deadline)?;
-        refuse_empty_files(files, folder, &recipe.listed())?;
-        let tokenizer = bounded(files, folder, &recipe.files.tokenizer, MOST_TOKENIZER, deadline)?;
-        if let Some(unknown) = Tokens::load(&tokenizer, recipe.most_words)?.token_beyond(recipe.vocabulary) {
-            return Err(Unfit::part(&recipe.files.tokenizer, unknown));
-        }
-        let held = bounded(files, folder, &recipe.files.reference, MOST_READING_REFERENCE, deadline)?;
-        let reference = ReadingReference::read(&held).map_err(|unfit| of_file(&recipe.files.reference, unfit))?;
+        let known = WordsKnown { most: recipe.most_words, vocabulary: recipe.vocabulary };
+        let ReaderSpeech { tokenizer, reference } = ReaderSpeech::open(files, folder, &recipe.files, &known, deadline)?;
         if trust == Trust::Contents {
             require_same_name(name, Self::identity(files, folder, deadline)?)?;
         }
@@ -156,14 +203,6 @@ impl ReadingPackage {
             Device::Gpu => &self.recipe.files.gpu,
             Device::Cpu => &self.recipe.files.cpu,
         };
-        let held = |name: &str| self.folder.join(name);
-        ReaderPieces {
-            decoder: held(&parts.decoder),
-            fold: held(&parts.fold),
-            seat: held(&parts.seat),
-            blank: held(&parts.blank),
-            stack: held(&parts.stack),
-            sight: held(&parts.sight),
-        }
+        ReaderPieces::of(&self.folder, parts)
     }
 }

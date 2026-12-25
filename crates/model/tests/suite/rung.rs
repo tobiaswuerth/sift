@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use sift_model::formula::Purpose;
+use sift_model::gpu::Misfit;
 use sift_model::rung::{ENGINE_RECORD, Rung, rungs, usual};
 use sift_model::unfit::Unfit;
 use sift_store::files::Files;
@@ -71,4 +72,48 @@ fn the_record_is_read_from_beside_the_context_and_a_missing_or_overlong_one_is_r
     let unreadable = Rung::beside(&rig.memory, context, rig.deadline());
     assert!(matches!(unreadable, Err(Unfit::Unreadable(_))), "{unreadable:?}");
     Ok(())
+}
+
+const fn near(needs: u64, tenths_of_gibibytes: u64) -> bool {
+    let measured = tenths_of_gibibytes.saturating_mul(1 << 30).div_euclid(10).saturating_add(1 << 29);
+    needs.abs_diff(measured) <= 70_000_000
+}
+
+#[test]
+fn what_an_engine_needs_is_what_was_measured_of_it_and_half_a_gigabyte_for_its_worker() {
+    let needs = |kind: Purpose, rows: u32, tokens: u32| Rung { rows, tokens }.needs(kind);
+    for (rows, measured) in [(4, 11), (8, 15), (16, 24), (32, 42), (64, 77)] {
+        let needed = needs(Purpose::Embedding, rows, 4_096);
+        assert!(near(needed, measured), "{rows} rows need {needed}");
+    }
+    for (rows, measured) in [(20, 7), (100, 12)] {
+        let needed = needs(Purpose::Ranking, rows, 512);
+        assert!(near(needed, measured), "{rows} pairs need {needed}");
+    }
+    assert_eq!(needs(Purpose::Embedding, u32::MAX, u32::MAX), u64::MAX);
+}
+
+#[test]
+fn an_engine_fits_what_is_free_only_with_a_gigabyte_left_beside_it() {
+    let rung = Rung { rows: 32, tokens: 4_096 };
+    let least = rung.needs(Purpose::Embedding).saturating_add(1 << 30);
+    assert_eq!(rung.fits(Purpose::Embedding, least), Ok(()));
+    let short = least.saturating_sub(1);
+    let refused = rung.fits(Purpose::Embedding, short).err();
+    let needs = rung.needs(Purpose::Embedding);
+    assert_eq!(refused, Some(Misfit::Room { free: short, needs, beside: 1 << 30 }));
+    let said = refused.map(|misfit| misfit.to_string());
+    let wanted = "it needs 5.1 GB of the GPU's memory with 1.1 GB left free beside it, and 6.1 GB are free";
+    assert_eq!(said.as_deref(), Some(wanted));
+    assert_eq!(rung.fits(Purpose::Embedding, 0), Err(Misfit::Room { free: 0, needs, beside: 1 << 30 }));
+}
+
+#[test]
+fn the_usual_size_has_the_first_turn_then_the_smaller_ones_and_a_larger_one_only_after_them() {
+    let ordered = |kind: Purpose, mut rows: Vec<u32>| {
+        rows.sort_by_key(|rows| Rung { rows: *rows, tokens: 512 }.turn(kind));
+        rows
+    };
+    assert_eq!(ordered(Purpose::Embedding, vec![64, 4, 33, 32, 8, 16]), [32, 16, 8, 4, 33, 64]);
+    assert_eq!(ordered(Purpose::Ranking, vec![100, 4, 20]), [20, 4, 100]);
 }

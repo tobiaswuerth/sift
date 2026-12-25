@@ -56,6 +56,10 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         }
         Breakdown::Unranked => shown.write_str("this model embeds and does not rank"),
         Breakdown::Unembedded => shown.write_str("this model ranks and does not embed"),
+        Breakdown::Overdue => shown.write_str(
+            "the time given to this call passed while the model worked on it: ask again, ask for less, or give it more \
+             time",
+        ),
         Breakdown::Library { .. }
         | Breakdown::Runtime(_)
         | Breakdown::Shape(_)
@@ -68,7 +72,8 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         | Breakdown::Seating(_)
         | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
-        | Breakdown::Unrecorded(_) => Ok(()),
+        | Breakdown::Unrecorded(_)
+        | Breakdown::Roomless(_) => Ok(()),
     }
 }
 
@@ -99,8 +104,10 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Unprepared(_)
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_)
+        | Breakdown::Roomless(_)
         | Breakdown::Unranked
-        | Breakdown::Unembedded => Ok(()),
+        | Breakdown::Unembedded
+        | Breakdown::Overdue => Ok(()),
     }
 }
 
@@ -111,6 +118,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         }
         Breakdown::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
         Breakdown::Unrecorded(unfit) => write!(shown, "{unfit}"),
+        Breakdown::Roomless(misfit) => write!(shown, "{misfit}"),
         Breakdown::Unprepared(lost) => write!(shown, "the reader's pictures could not be prepared: {lost}"),
         Breakdown::Runtime(_)
         | Breakdown::Empty
@@ -126,7 +134,8 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Unknown { .. }
         | Breakdown::Picture { .. }
         | Breakdown::Unranked
-        | Breakdown::Unembedded => Ok(()),
+        | Breakdown::Unembedded
+        | Breakdown::Overdue => Ok(()),
     }
 }
 

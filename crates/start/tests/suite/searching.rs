@@ -2,7 +2,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use sift_start::{LibraryPath, SEARCH_PATH, StartFault, spawn_beside};
+use sift_start::{AS_THE_DRIVER_LISTS, GPU_ORDER, LibraryPath, SEARCH_PATH, StartFault, spawn, spawn_beside};
 
 use crate::Tested;
 use crate::orphans::{after, child_arguments};
@@ -15,6 +15,7 @@ const PARTING: &str = if cfg!(windows) { ";" } else { ":" };
 fn seeking_child() -> Tested {
     if let Some(wanted) = after(SEEKS) {
         assert_eq!(env::var(SEARCH_PATH)?, wanted);
+        assert_eq!(env::var(GPU_ORDER)?, AS_THE_DRIVER_LISTS);
     }
     Ok(())
 }
@@ -32,6 +33,15 @@ fn a_program_finds_its_libraries_before_whatever_its_starter_would_find() -> Tes
     let wanted = format!("the-libraries{PARTING}{}", inherited.to_string_lossy());
     assert_eq!((searches(Some(&inherited), &wanted)?, searches(Some(&inherited), "the-libraries")?), (true, false));
     assert_eq!((searches(None, "the-libraries")?, searches(Some(OsStr::new("")), "the-libraries")?), (true, true));
+    Ok(())
+}
+
+#[test]
+fn every_program_that_is_started_counts_the_gpus_as_the_driver_lists_them() -> Tested {
+    let inherited = env::var(SEARCH_PATH).unwrap_or_default();
+    let arguments = child_arguments(SEEKER, &format!("{SEEKS}{inherited}"));
+    let ended = spawn(&env::current_exe()?, &arguments, None)?.wait_with_output()?;
+    assert_eq!(ended.status.code(), Some(0), "{}", String::from_utf8_lossy(&ended.stdout));
     Ok(())
 }
 

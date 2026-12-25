@@ -205,7 +205,7 @@ const TURNING_RULES: [&str; 5] = [
     "/rope_scaling/type",
 ];
 
-fn turned_plainly(config: &Value) -> Result<(), Unfit> {
+pub(crate) fn turned_plainly(config: &Value) -> Result<(), Unfit> {
     let rules = TURNING_RULES.iter().filter_map(|pointer| config.pointer(pointer).and_then(Value::as_str));
     let other = rules.into_iter().find(|rule| *rule != TURNED_PLAINLY);
     other.map_or(Ok(()), |rule| {
@@ -240,7 +240,7 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
     let sizes = sizes(config)?;
     turned_plainly(config)?;
     match family {
-        Family::Qwen3 => decoder(config, &sizes),
+        Family::Qwen3 => both_ways(config, &sizes),
         Family::ModernBert => encoder(config, &sizes),
     }
 }
@@ -264,10 +264,14 @@ fn refuse_windows(config: &Value) -> Result<(), Unfit> {
     Err(Unfit::Config(String::from("reads through a sliding window, where sift writes full attention alone")))
 }
 
-fn decoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
+fn both_ways(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
     if config.get("use_bidirectional_attention").and_then(Value::as_bool) != Some(true) {
         return Err(Unfit::Causal);
     }
+    decoder(config, sizes)
+}
+
+pub(crate) fn decoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
     require(config, "hidden_act", DECODER_ACTIVATION)?;
     refuse_biases(config, &DECODER_BIASES)?;
     refuse_windows(config)?;

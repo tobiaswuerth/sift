@@ -5,9 +5,9 @@ reads them itself, because it serves synchronized team folders as well as curate
 convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks, web
 pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the mark
 for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive, a mail or an office
-file are found, drawn and read by the reading model that `sift reader` sets. Not built: the description of a picture;
-and no reading model is provided by name yet, so scans wait until a folder of its packages is set. Marks as in
-[README.md](README.md).
+file are found, drawn and read by the reading model that `sift reader` sets. A picture is
+described where the folder of the reading model holds a describing model. No reading model is provided by name yet, so
+scans wait until a folder of its packages is set. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 

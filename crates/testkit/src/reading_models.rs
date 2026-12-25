@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
+use sift_model::describing_package::DescribingPackage;
+use sift_model::describing_recipe::DescribingRecipe;
 use sift_model::layout_package::{LayoutPackage, LayoutReference};
 use sift_model::layout_recipe::{LayoutNames, LayoutParts, LayoutRecipe};
 use sift_model::lines_package::{LinesPackage, LinesReference, letters_text};
@@ -17,6 +19,7 @@ use sift_store::files::Files;
 
 use crate::clock::Still;
 use crate::memory::Memory;
+use crate::tiny_describer::describer_tokenizer;
 use crate::tiny_layout::{CellScores, PLAN_SIDE, published_layout};
 use crate::tiny_lines::TINY_LETTERS;
 use crate::tiny_reader::{published, reader_tokenizer};
@@ -92,14 +95,42 @@ fn placed(files: &dyn Files, shelf: &Path, held: &BTreeMap<String, String>, iden
     Ok(folder)
 }
 
+fn filled(
+    told: BTreeMap<String, String>,
+    names: &ReaderNames,
+    tokenizer: String,
+    recipe: String,
+) -> BTreeMap<String, String> {
+    let mut held = told;
+    let reference = ReadingReference { height: 8, width: 12, words: vec![7, 12], sure: vec![0.9, 0.4] };
+    held.insert(names.tokenizer.clone(), tokenizer);
+    held.insert(names.reference.clone(), reference.text());
+    held.insert(RECIPE.to_owned(), recipe);
+    held
+}
+
 pub fn reader_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
     let recipe = reading_recipe();
-    let mut held = told(&recipe.listed(), word);
-    let reference = ReadingReference { height: 8, width: 12, words: vec![7, 12], sure: vec![0.9, 0.4] };
-    held.insert(recipe.files.tokenizer.clone(), reader_tokenizer());
-    held.insert(recipe.files.reference.clone(), reference.text());
-    held.insert(RECIPE.to_owned(), recipe.text());
-    placed(files, shelf, &held, ReadingPackage::identity)
+    let told = told(&recipe.listed(), word);
+    placed(files, shelf, &filled(told, &recipe.files, reader_tokenizer(), recipe.text()), ReadingPackage::identity)
+}
+
+#[must_use]
+pub fn describing_recipe() -> DescribingRecipe {
+    let ReadingRecipe { vocabulary, most_words, layers, hidden, kv_heads, head_dim, patch, merge, files, .. } =
+        reading_recipe();
+    DescribingRecipe { vocabulary, most_words, layers, hidden, kv_heads, head_dim, patch, merge, longest: 24, files }
+}
+
+pub fn describer_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
+    let recipe = describing_recipe();
+    let told = told(&recipe.listed(), word);
+    placed(
+        files,
+        shelf,
+        &filled(told, &recipe.files, describer_tokenizer(), recipe.text()),
+        DescribingPackage::identity,
+    )
 }
 
 pub fn layout_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {

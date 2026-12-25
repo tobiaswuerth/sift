@@ -6,20 +6,19 @@ use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 use sift_sched::pool::{Alongside, alongside, cores};
 
-use crate::fitting::{PixelBounds, fitted, resampled};
+pub use crate::asking::REFERENCE_WORDS;
+use crate::asking::{PictureSizing, SeatPrompts};
+use crate::fitting::{PixelBounds, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
-use crate::prompting::{
-    MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowWritten, RowsWriting, end_token,
-};
+use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReadingAsk, RowWritten, RowsWriting};
 use crate::reader_engines::{EnginePart, ReaderBoxes};
+use crate::reader_files::processor_files;
 use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, Viewing, WordsChosen};
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
 use crate::session::rungs::{context_of, engine_rung};
 use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, Runtime};
 
-pub const REFERENCE_WORDS: usize = 16;
-const NO_END: i64 = -1;
 const PICTURE_HANDS: &str = "sift-model-pictures";
 
 pub struct RegionAsked<'a> {
@@ -41,12 +40,23 @@ impl ReaderBatching {
     pub const fn whole(room: usize) -> Self {
         Self { rows: MOST_ROWS_WRITING, sight_rows: MOST_ROWS_WRITING, prompt_rows: MOST_ROWS_WRITING, room, hands: 1 }
     }
+
+    #[must_use]
+    pub fn on_engines(boxes: &ReaderBoxes) -> Self {
+        Self {
+            rows: wide(boxes.rows),
+            sight_rows: wide(boxes.pictures),
+            prompt_rows: wide(boxes.prompt_rows),
+            room: wide(boxes.room),
+            hands: cores(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReaderSettings {
     pub grid: PatchGrid,
-    pub bounds: PixelBounds,
+    pub sizing: PictureSizing,
     pub hidden: usize,
     pub layers: usize,
     pub most_tokens: usize,
@@ -58,6 +68,7 @@ pub struct RegionReader {
     decoding: Decoding,
     tokens: Tokens,
     settings: ReaderSettings,
+    asking: SeatPrompts,
 }
 
 fn wide(value: u32) -> usize {
@@ -68,7 +79,7 @@ fn settings_of(package: &ReadingPackage, batching: ReaderBatching) -> ReaderSett
     let recipe = package.recipe();
     ReaderSettings {
         grid: PatchGrid { patch: wide(recipe.patch), merge: wide(recipe.merge), side: wide(recipe.side) },
-        bounds: PixelBounds { least: wide(recipe.least_pixels), most: wide(recipe.most_pixels) },
+        sizing: PictureSizing::Within(PixelBounds { least: wide(recipe.least_pixels), most: wide(recipe.most_pixels) }),
         hidden: wide(recipe.hidden),
         layers: wide(recipe.layers),
         most_tokens: wide(recipe.most_words),
@@ -84,18 +95,18 @@ pub fn work_groups(count: usize, hands: usize) -> Vec<usize> {
     sizes.filter(|size| *size > 0).collect()
 }
 
-fn cut(raster: &Raster<'_>, grid: PatchGrid, bounds: PixelBounds) -> Result<Patched, Breakdown> {
+fn cut(raster: &Raster<'_>, grid: PatchGrid, sizing: PictureSizing) -> Result<Patched, Breakdown> {
     let unfit = || Breakdown::Picture { width: raster.width, height: raster.height };
     let block = grid.patch.saturating_mul(grid.merge);
-    let [height, width] = fitted(raster.height, raster.width, block, bounds).ok_or_else(unfit)?;
+    let [height, width] = sizing.sides(raster.height, raster.width, block).ok_or_else(unfit)?;
     let pixels = resampled(raster, height, width);
     Patched::cut(&Raster { height, width, pixels: &pixels }, grid).ok_or_else(unfit)
 }
 
 fn prepared(regions: &[RegionAsked<'_>], settings: &ReaderSettings) -> Result<Vec<Patched>, Breakdown> {
-    let (grid, bounds) = (settings.grid, settings.bounds);
+    let (grid, sizing) = (settings.grid, settings.sizing);
     let all = |group: &[RegionAsked<'_>]| -> Result<Vec<Patched>, Breakdown> {
-        group.iter().map(|region| cut(&region.raster, grid, bounds)).collect()
+        group.iter().map(|region| cut(&region.raster, grid, sizing)).collect()
     };
     let mut sizes = work_groups(regions.len(), settings.batching.hands).into_iter();
     let (own, mut left) = regions.split_at(sizes.next().unwrap_or(0).min(regions.len()));
@@ -112,6 +123,57 @@ fn prepared(regions: &[RegionAsked<'_>], settings: &ReaderSettings) -> Result<Ve
     Ok(cut)
 }
 
+pub struct SeatedParts {
+    pub tokens: Tokens,
+    pub settings: ReaderSettings,
+    pub prompts: SeatPrompts,
+}
+
+pub fn seated(runtime: &Runtime, files: &ReaderFiles<'_>, parts: SeatedParts) -> Result<RegionReader, Breakdown> {
+    let SeatedParts { tokens, settings, prompts } = parts;
+    let viewing = Viewing::open(runtime, files.sight, files.route)?;
+    let batching = settings.batching;
+    let sizes = DecodingSizes { layers: settings.layers, room: batching.room, prompt_rows: batching.prompt_rows };
+    let decoding = Decoding::open(runtime, files, sizes)?;
+    Ok(RegionReader { viewing, decoding, tokens, settings, asking: prompts })
+}
+
+pub struct RungOpening<'a> {
+    pub runtime: &'a Runtime,
+    pub rung: &'a Path,
+    pub blank: &'a Path,
+}
+
+impl RungOpening<'_> {
+    pub fn boxes(&self, sized: impl Fn(u32) -> ReaderBoxes) -> Result<ReaderBoxes, Breakdown> {
+        let held = engine_rung(self.runtime, self.rung)?;
+        let boxes = sized(held.rows);
+        if held.tokens < boxes.prompt {
+            let what =
+                format!("says prompts of {} tokens, where one of this model has up to {}", held.tokens, boxes.prompt);
+            return Err(Breakdown::Unrecorded(Unfit::Record(what)));
+        }
+        Ok(boxes)
+    }
+
+    pub fn opened(&self, parts: SeatedParts) -> Result<RegionReader, Breakdown> {
+        let part = |part: EnginePart| context_of(self.rung, part.folder());
+        let (decoder, prompter, sight) = (part(EnginePart::Step), part(EnginePart::Prompt), part(EnginePart::Sight));
+        let (fold, stack, seat) = (part(EnginePart::Fold), part(EnginePart::Stack), part(EnginePart::Seat));
+        let files = ReaderFiles {
+            decoder: &decoder,
+            prompter: Some(&prompter),
+            fold: &fold,
+            seat: &seat,
+            stack: &stack,
+            blank: self.blank,
+            sight: &sight,
+            route: ReaderRoute::Engine,
+        };
+        seated(self.runtime, &files, parts)
+    }
+}
+
 impl RegionReader {
     pub fn open(
         runtime: &Runtime,
@@ -119,11 +181,7 @@ impl RegionReader {
         tokens: Tokens,
         settings: ReaderSettings,
     ) -> Result<Self, Breakdown> {
-        let viewing = Viewing::open(runtime, files.sight, files.route)?;
-        let batching = settings.batching;
-        let sizes = DecodingSizes { layers: settings.layers, room: batching.room, prompt_rows: batching.prompt_rows };
-        let decoding = Decoding::open(runtime, files, sizes)?;
-        Ok(Self { viewing, decoding, tokens, settings })
+        seated(runtime, files, SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
     }
 
     pub fn of(
@@ -133,51 +191,16 @@ impl RegionReader {
         batching: ReaderBatching,
     ) -> Result<Self, Breakdown> {
         let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
-        let pieces = package.files(device);
-        let files = ReaderFiles {
-            decoder: &pieces.decoder,
-            prompter: None,
-            fold: &pieces.fold,
-            seat: &pieces.seat,
-            stack: &pieces.stack,
-            blank: &pieces.blank,
-            sight: &pieces.sight,
-            route: ReaderRoute::Processor,
-        };
-        Self::open(runtime, &files, tokens, settings_of(package, batching))
+        Self::open(runtime, &processor_files(&package.files(device)), tokens, settings_of(package, batching))
     }
 
     pub fn on_engines(runtime: &Runtime, package: &ReadingPackage, rung: &Path) -> Result<Self, Breakdown> {
-        let held = engine_rung(runtime, rung)?;
-        let boxes = ReaderBoxes::of(package.recipe(), held.rows);
-        if held.tokens < boxes.prompt {
-            let what =
-                format!("says prompts of {} tokens, where one of this model has up to {}", held.tokens, boxes.prompt);
-            return Err(Breakdown::Unrecorded(Unfit::Record(what)));
-        }
-        let batching = ReaderBatching {
-            rows: wide(boxes.rows),
-            sight_rows: wide(boxes.pictures),
-            prompt_rows: wide(boxes.prompt_rows),
-            room: wide(boxes.room),
-            hands: cores(),
-        };
-        let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
-        let part = |part: EnginePart| context_of(rung, part.folder());
-        let (decoder, prompter, sight) = (part(EnginePart::Step), part(EnginePart::Prompt), part(EnginePart::Sight));
-        let (fold, stack, seat) = (part(EnginePart::Fold), part(EnginePart::Stack), part(EnginePart::Seat));
         let blank = package.files(Device::Gpu).blank;
-        let files = ReaderFiles {
-            decoder: &decoder,
-            prompter: Some(&prompter),
-            fold: &fold,
-            seat: &seat,
-            stack: &stack,
-            blank: &blank,
-            sight: &sight,
-            route: ReaderRoute::Engine,
-        };
-        Self::open(runtime, &files, tokens, settings_of(package, batching))
+        let opening = RungOpening { runtime, rung, blank: &blank };
+        let boxes = opening.boxes(|rows| ReaderBoxes::of(package.recipe(), rows))?;
+        let tokens = Tokens::load(package.tokenizer(), package.recipe().most_words).map_err(Breakdown::Unrecorded)?;
+        let settings = settings_of(package, ReaderBatching::on_engines(&boxes));
+        opening.opened(SeatedParts { tokens, settings, prompts: SeatPrompts::Reader })
     }
 
     #[must_use]
@@ -187,12 +210,12 @@ impl RegionReader {
     }
 
     pub fn reread(&mut self, reference: &ReadingReference) -> Result<ReadingReference, Breakdown> {
-        let pixels = reference.pixels();
+        let (pixels, kept) = (self.asking.shown(reference), self.asking.reference_words());
         let raster = Raster { height: wide(reference.height), width: wide(reference.width), pixels: &pixels };
         let asked = [RegionAsked { raster, ask: ReadingAsk::Text }];
         let most = self.settings.most_tokens;
-        self.settings.most_tokens = self.settings.batching.room.saturating_add(REFERENCE_WORDS).saturating_add(1);
-        let read = ReadingSeats::begin(self, 2, NO_END).and_then(|mut seats| {
+        self.settings.most_tokens = self.settings.batching.room.saturating_add(kept).saturating_add(1);
+        let read = ReadingSeats::begin(self, 2, &[]).and_then(|mut seats| {
             let mut read = seats.turn(self, &asked)?;
             read.extend(seats.turn(self, &asked)?);
             while !seats.idle() {
@@ -208,11 +231,12 @@ impl RegionReader {
             sure: done.sure.into_iter().map(f64::from).collect(),
         });
         let (mut alone, beside) = (readings.next().unwrap_or_default(), readings.next().unwrap_or_default());
-        if let Some(word) = alone.unlike(&beside) {
+        let ends = self.asking.ends(&self.tokens).map_err(Breakdown::Unrecorded)?;
+        if let Some(word) = alone.until(&ends).unlike(&beside.until(&ends)) {
             return Err(Breakdown::Misread { word });
         }
-        alone.words.truncate(REFERENCE_WORDS);
-        alone.sure.truncate(REFERENCE_WORDS);
+        alone.words.truncate(kept);
+        alone.sure.truncate(kept);
         Ok(alone)
     }
 
@@ -229,7 +253,7 @@ impl RegionReader {
     #[must_use]
     pub fn takes(&self, height: usize, width: usize) -> bool {
         let block = self.settings.grid.patch.saturating_mul(self.settings.grid.merge);
-        fitted(height, width, block, self.settings.bounds).is_some()
+        self.settings.sizing.sides(height, width, block).is_some()
     }
 
     pub fn worded(&self, words: &[u32]) -> Result<String, Breakdown> {
@@ -259,12 +283,13 @@ fn prompts_of(reader: &mut RegionReader, regions: &[RegionAsked<'_>]) -> Result<
         seen.extend(reader.viewing.look(&PatchBatch::of(part, settings.grid))?);
     }
     let merge = settings.grid.merge.max(1);
-    let row = |region: &RegionAsked<'_>, patches: &Patched| {
-        let prompt = ReaderPrompt::of(&reader.tokens, region.ask).map_err(Breakdown::Unrecorded)?;
-        Ok(prompt.row([patches.rows.div_euclid(merge), patches.columns.div_euclid(merge)]))
-    };
+    let (asking, tokens) = (&reader.asking, &reader.tokens);
+    let blocks = |patches: &Patched| [patches.rows.div_euclid(merge), patches.columns.div_euclid(merge)];
+    let row = |(region, patches): (&RegionAsked<'_>, &Patched)| asking.row(tokens, region.ask, blocks(patches));
     let rows: Vec<PromptRow> =
-        regions.iter().zip(&cut).map(|(region, patches)| row(region, patches)).collect::<Result<_, Breakdown>>()?;
+        regions.iter().zip(&cut).map(row).collect::<Result<_, Unfit>>().map_err(Breakdown::Unrecorded)?;
+    let laid = |(features, patches): (Vec<f32>, &Patched)| asking.laid(features, blocks(patches)[1], settings.hidden);
+    let seen: Vec<Vec<f32>> = seen.into_iter().zip(&cut).map(laid).collect();
     let batch = PromptBatch::of(&rows, &seen, settings.hidden);
     Ok(PromptsMade { rows, batch })
 }
@@ -290,16 +315,16 @@ pub struct ReadingSeats {
 }
 
 impl ReadingSeats {
-    pub fn begin(reader: &mut RegionReader, count: usize, end: i64) -> Result<Self, Breakdown> {
+    pub fn begin(reader: &mut RegionReader, count: usize, ends: &[i64]) -> Result<Self, Breakdown> {
         let count = count.clamp(1, MOST_ROWS_WRITING);
         begin(&mut reader.decoding, count)?;
-        let writing = RowsWriting::seats(count, end, reader.settings.most_tokens);
+        let writing = RowsWriting::seats(count, ends, reader.settings.most_tokens);
         Ok(Self { writing, tickets: vec![None; count], sure: vec![Vec::new(); count], fed: 0 })
     }
 
     pub fn of(reader: &mut RegionReader, count: usize) -> Result<Self, Breakdown> {
-        let end = end_token(&reader.tokens).map_err(Breakdown::Unrecorded)?;
-        Self::begin(reader, count, end)
+        let ends = reader.asking.ends(&reader.tokens).map_err(Breakdown::Unrecorded)?;
+        Self::begin(reader, count, &ends)
     }
 
     #[must_use]

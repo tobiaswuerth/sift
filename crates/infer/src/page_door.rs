@@ -26,6 +26,11 @@ pub type LoadFault = Box<dyn Error + Send + Sync>;
 pub type LoadedPlaces = Result<ReadyPlaces, LoadFault>;
 pub type PlacesLoader = Box<dyn Fn() -> LoadedPlaces + Send + Sync>;
 
+#[must_use]
+pub fn accompanied(beside: &[&str]) -> String {
+    if beside.is_empty() { String::new() } else { format!(", with {}", beside.join(" and ")) }
+}
+
 pub struct ReadyPlaces {
     pub places: SharedPlaces,
     pub described: Model,

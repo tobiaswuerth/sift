@@ -151,6 +151,8 @@ pub(crate) struct SyncReportBody {
     #[serde(skip_serializing_if = "empty")]
     pub(crate) restarts: u64,
     #[serde(skip_serializing_if = "empty")]
+    pub(crate) retaken: u64,
+    #[serde(skip_serializing_if = "empty")]
     pub(crate) numberless: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) numberless_files: Vec<SkippedBody>,

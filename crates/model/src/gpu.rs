@@ -21,6 +21,7 @@ pub enum Misfit {
     Generation(String),
     Driver { has: String, needs: &'static str },
     Memory { has: u64, needs: u64 },
+    Room { free: u64, needs: u64, beside: u64 },
 }
 
 fn shown(tenths: u64) -> String {
@@ -37,6 +38,22 @@ fn whole(digits: &str) -> Option<u64> {
         value.checked_mul(u64::from(BASE_TEN))?.checked_add(u64::from(digit.to_digit(BASE_TEN)?))
     };
     digits.chars().try_fold(0, grown).filter(|_| !digits.is_empty())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreeListed {
+    pub free: Option<u64>,
+    pub mark: String,
+}
+
+#[must_use]
+pub fn free_listed(said: &str) -> Vec<FreeListed> {
+    let card = |line: &str| {
+        let (free, mark) = line.split_once(',')?;
+        let free = whole(free.trim()).and_then(|units| units.checked_mul(MEMORY_UNIT));
+        Some(FreeListed { free, mark: mark.trim().to_owned() })
+    };
+    said.lines().filter_map(card).collect()
 }
 
 fn generation(capability: &str) -> Option<String> {
@@ -86,6 +103,13 @@ impl fmt::Display for Misfit {
             }
             Self::Memory { has, needs } => {
                 write!(to, "the GPU has {} of memory, and it needs {}", shown(has / TENTH), gigabytes(*needs))
+            }
+            Self::Room { free, needs, beside } => {
+                let (needs, beside, free) = (gigabytes(*needs), gigabytes(*beside), shown(free / TENTH));
+                write!(
+                    to,
+                    "it needs {needs} of the GPU's memory with {beside} left free beside it, and {free} are free"
+                )
             }
         }
     }

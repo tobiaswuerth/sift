@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sift_core::time::Clock;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
-use sift_testkit::reading_models::{lay_stubs, layout_stub, lines_stub, pack_both, reader_stub};
+use sift_testkit::reading_models::{describer_stub, lay_stubs, layout_stub, lines_stub, pack_both, reader_stub};
 use sift_testkit::scan::scanned;
 use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::vouched::papers_in;
@@ -104,7 +104,7 @@ fn a_model_that_reads_no_pages_and_a_part_of_one_that_does_are_sent_to_the_comma
         assert_eq!(refused(&sift(&kit.home, &["reader", &folder])?), expected);
     }
     let shelf = kit.root.join("reader");
-    let stubs = [reader_stub, layout_stub, lines_stub];
+    let stubs = [reader_stub, layout_stub, lines_stub, describer_stub];
     let parts = stubs.iter().map(|stub| stub(&files(), &shelf, "one")).collect::<Result<Vec<PathBuf>, _>>()?;
     let said = "sift: this package is one part of a reading model and neither encodes nor ranks: set the folder in \
                 which all its parts lie with `sift reader FOLDER`";

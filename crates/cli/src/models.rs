@@ -7,6 +7,7 @@ use sift_engine::config::{Config, ModelChoice, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::{MODEL_LOADING, require_kind};
+use sift_model::describing_package::DescribingPackage;
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
 use sift_model::layout_package::LayoutPackage;
@@ -102,7 +103,7 @@ pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust)
 
 fn sent_to_reader(home: &Home, folder: &Path, deadline: Deadline) -> Option<Fault> {
     let files = home.files.as_ref();
-    let kinds = [ReadingPackage::is_one, LayoutPackage::is_one, LinesPackage::is_one];
+    let kinds = [ReadingPackage::is_one, LayoutPackage::is_one, LinesPackage::is_one, DescribingPackage::is_one];
     let part = kinds.iter().any(|is_one| matches!(is_one(files, folder, deadline), Ok(true)));
     let whole = || ReadingFolder::open(files, folder, Trust::Name, deadline).is_ok();
     let said = if part { Some(PART_OF_A_READER) } else { whole().then_some(WHOLE_READER) };

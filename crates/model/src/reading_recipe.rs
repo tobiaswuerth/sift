@@ -22,11 +22,11 @@ const READING_KEYS: [&str; 13] = [
 ];
 const READER_FILE_KEYS: [&str; 4] = ["tokenizer", "reference", "gpu", "cpu"];
 const PART_KEYS: [&str; 8] = ["decoder", "fold", "seat", "blank", "stack", "weights", "sight", "sight_weights"];
-const MOST_READER_WORDS: u64 = 1 << 24;
-const MOST_WRITTEN: u64 = 1 << 16;
-const MOST_READER_DEPTH: u64 = 256;
-const MOST_READER_WIDTH: u64 = 1 << 14;
-const MOST_PATCH_SIDE: u64 = 64;
+pub(crate) const MOST_READER_WORDS: u64 = 1 << 24;
+pub(crate) const MOST_WRITTEN: u64 = 1 << 16;
+pub(crate) const MOST_READER_DEPTH: u64 = 256;
+pub(crate) const MOST_READER_WIDTH: u64 = 1 << 14;
+pub(crate) const MOST_PATCH_SIDE: u64 = 64;
 const MOST_GRID_SIDE: u64 = 1 << 10;
 const MOST_PICTURE_AREA: u64 = 1 << 28;
 
@@ -78,6 +78,33 @@ pub struct ReaderNames {
     pub cpu: ReaderParts,
 }
 
+impl ReaderNames {
+    pub(crate) fn read(value: &Value) -> Result<Self, Unfit> {
+        let names = object(value, "`files`", &READER_FILE_KEYS)?;
+        Ok(Self {
+            tokenizer: file(names, "tokenizer")?,
+            reference: file(names, "reference")?,
+            gpu: ReaderParts::read(names, "gpu")?,
+            cpu: ReaderParts::read(names, "cpu")?,
+        })
+    }
+
+    pub(crate) fn listed(&self) -> Vec<&str> {
+        let own = [self.tokenizer.as_str(), self.reference.as_str()];
+        own.into_iter().chain(self.gpu.all()).chain(self.cpu.all()).collect()
+    }
+
+    pub(crate) fn text(&self) -> String {
+        format!(
+            "{{\"tokenizer\":{},\"reference\":{},\"gpu\":{},\"cpu\":{}}}",
+            quoted(&self.tokenizer),
+            quoted(&self.reference),
+            self.gpu.text(),
+            self.cpu.text()
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingRecipe {
     pub vocabulary: u32,
@@ -98,13 +125,7 @@ impl ReadingRecipe {
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed = json::parsed(bytes, fault)?;
         let map = recipe_of(&parsed, &READING_KEYS, READING_KIND, "a reading model's")?;
-        let names = object(field(map, "files")?, "`files`", &READER_FILE_KEYS)?;
-        let files = ReaderNames {
-            tokenizer: file(names, "tokenizer")?,
-            reference: file(names, "reference")?,
-            gpu: ReaderParts::read(names, "gpu")?,
-            cpu: ReaderParts::read(names, "cpu")?,
-        };
+        let files = ReaderNames::read(field(map, "files")?)?;
         let recipe = Self {
             vocabulary: bounded(map, "vocabulary", MOST_READER_WORDS)?,
             most_words: bounded(map, "most_words", MOST_WRITTEN)?,
@@ -133,21 +154,11 @@ impl ReadingRecipe {
 
     #[must_use]
     pub fn listed(&self) -> Vec<&str> {
-        let files = &self.files;
-        let own = [files.tokenizer.as_str(), files.reference.as_str()];
-        own.into_iter().chain(files.gpu.all()).chain(files.cpu.all()).collect()
+        self.files.listed()
     }
 
     #[must_use]
     pub fn text(&self) -> String {
-        let files = &self.files;
-        let names = format!(
-            "{{\"tokenizer\":{},\"reference\":{},\"gpu\":{},\"cpu\":{}}}",
-            quoted(&files.tokenizer),
-            quoted(&files.reference),
-            files.gpu.text(),
-            files.cpu.text()
-        );
         let numbers = [
             self.vocabulary,
             self.most_words,
@@ -163,6 +174,6 @@ impl ReadingRecipe {
         ];
         let keyed = READING_KEYS.iter().skip(1).zip(numbers).map(|(key, number)| format!("{}:{number}", quoted(key)));
         let stated = keyed.collect::<Vec<String>>().join(",");
-        format!("{{\"kind\":{},{stated},\"files\":{names}}}", quoted(READING_KIND))
+        format!("{{\"kind\":{},{stated},\"files\":{}}}", quoted(READING_KIND), self.files.text())
     }
 }

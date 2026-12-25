@@ -10,7 +10,7 @@ use sift_model::package::{Device, Trust};
 use sift_model::reading_package::{ReaderPieces, ReadingPackage};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
-use sift_testkit::recited::{PromptToken, TokenSight, recited};
+use sift_testkit::recited::{PromptToken, TokenSight, next_share, recited};
 use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, TinyReader, published};
 
 use crate::Tested;
@@ -171,6 +171,25 @@ fn recited_all(bench: &Bench) -> Vec<Vec<u32>> {
 fn the_packed_decoder_writes_what_the_reference_decoder_writes_for_rows_of_different_lengths() -> Tested {
     let bench = bench()?;
     assert_eq!(written(&bench.single, &prompts(), 3)?, recited_all(&bench));
+    Ok(())
+}
+
+#[test]
+fn the_packed_decoder_is_as_sure_of_its_first_words_as_the_reference_in_both_precisions() -> Tested {
+    let bench = bench()?;
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 3, prompt_rows: 1 };
+    for (graphs, near) in [(&bench.single, 1.0e-5), (&bench.half, 2.0e-3)] {
+        let mut decoding = Decoding::open(sift_testkit::runtime::shared()?, &processor_files(graphs), sizes)?;
+        for prompt in prompts() {
+            let mut batch = Batch::default();
+            for token in &prompt {
+                batch.push(Some(token));
+            }
+            let chosen = prompted(&mut decoding, &batch.fed(prompt.len(), &batch.places.concat()))?;
+            let (wanted, sure) = (next_share(&bench.reader, &prompt), chosen.sure.first().copied().unwrap_or(0.0));
+            assert!((sure - wanted).abs() < near, "sure by {sure}, where the reference is by {wanted}");
+        }
+    }
     Ok(())
 }
 

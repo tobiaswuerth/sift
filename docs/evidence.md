@@ -972,6 +972,18 @@ ten pages a second is measured apart (#221).
   picture as its place alone, and the headers and footers set apart by the two signs that let a header that
   repeats stand once in its document. What is no running text (tables, charts, formulas that stand alone) still
   goes to the reader. In the worker, the networks run on the processor so far; how fast is not measured.
+- **The describer's package** (2026-12-25). `sift-model pack` makes a package of the kind `describing` from the
+  published folder of LightOnOCR-3-1B, the model chosen for charts, figures and hard pages. Its decoder is written
+  by the reader's own writer, which now also knows norms on queries and keys and a head that is the table of
+  words; so the seats, the folds and the engines' signals of the reader serve it unchanged. Its picture side is
+  written anew: the layers are shared with the reader's, the places, the colours' mean and spread and the merging
+  of four patches are its own. A picture is shrunk only where its longer edge is over 1,540 pixels and never
+  enlarged, so the longest prompt holds 3,095 tokens. Both sides agree with a plain calculation of the same model
+  in tiny, in 32 and in 16 bits. With the published weights, on the processor, on three figures cut from public
+  pages, the package writes the words of the graphs that were exported from the original: in 32 bits all 240
+  compared, in 16 bits all 144 of two of the figures, each as sure as there within 0.004.
+  Nothing calls it yet but the packer, which proves a package by a word that sift draws and the model reads; how
+  fast it is, and how many pictures fit a GPU side by side, is not measured.
 - **Both reading models on their engines in the worker** (2026-12-25). The engine command builds the layout
   network's engine as it builds the reader's five: one engine for one to eight pages, in 91 s, 74 MB. Given
   `--device tensorrt`, the worker takes for each model the first set of engines under its package that opens,

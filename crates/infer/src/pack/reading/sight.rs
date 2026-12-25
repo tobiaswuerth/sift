@@ -6,14 +6,13 @@ use sift_model::weights::Layout;
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, output_at};
 use crate::pack::ops::{
-    binary, cast_half, chosen, gathered, gelu_erf, gelu_tanh, layer_norm, linear, precise, reduce_sum, reshaped,
-    scalar_f32, scalar_i64, scalar_wide, shared_out, transposed, unsqueeze, vector_i64, widened,
+    binary, cast_half, gathered, gelu_erf, gelu_tanh, layer_norm, linear, reduce_sum, reshaped, scalar_wide, unsqueeze,
+    vector_i64, widened,
 };
 use crate::pack::precision::Precision;
 use crate::pack::reading::GraphSignals;
-use crate::pack::reading::seen::shut;
-use crate::pack::reading::turns::{ReaderTurns, sight_turns, turned_by};
-use crate::pack::shapes::{headed, joined};
+use crate::pack::reading::attending::{LayerManner, LayerSizes, attended, whole};
+use crate::pack::reading::turns::sight_turns;
 use crate::patches::{PLACE_AXES, RASTER_COLOURS, TAPS_EACH};
 use crate::session::decoding::{FEATURES_INPUT, PATCHES_INPUT, PLACES_INPUT, REAL_INPUT, SHARES_INPUT, TAPS_INPUT};
 
@@ -29,9 +28,16 @@ const USED: [&str; 5] = [
     "mlp_AR.",
 ];
 
-fn whole(value: usize) -> i64 {
-    i64::try_from(value).unwrap_or(i64::MAX)
-}
+const SIGHT_LAYER: LayerManner = LayerManner {
+    layers: "visual.vision_model.encoder.layers",
+    before: "layer_norm1",
+    attention: "self_attn",
+    spoken: "out_proj",
+    after: "layer_norm2",
+    project: biased,
+    even: evened,
+    feed: fed,
+};
 
 fn biased(builder: &mut Builder, input: &str, part: &str) -> Result<String, PackFault> {
     let weight = builder.weight_plain(&format!("{part}.weight"))?;
@@ -77,50 +83,10 @@ fn places_embedded(builder: &mut Builder, shape: &SightShape) -> Result<String, 
     Ok(reduce_sum(builder, &weighed, &[2], 0))
 }
 
-struct SightLayer<'a> {
-    shape: &'a SightShape,
-    turns: &'a ReaderTurns,
-    seen: &'a str,
-}
-
-impl SightLayer<'_> {
-    fn headed(&self, builder: &mut Builder, input: &str, part: &str) -> Result<String, PackFault> {
-        let flat = biased(builder, input, part)?;
-        let head = self.shape.hidden.checked_div(self.shape.heads).unwrap_or(0);
-        Ok(headed(builder, &flat, self.shape.heads, head))
-    }
-
-    fn heard(&self, builder: &mut Builder, inner: &str, part: &str) -> Result<String, PackFault> {
-        let query = self.headed(builder, inner, &format!("{part}.q_proj"))?;
-        let query = turned_by(builder, &query, self.turns);
-        let key = self.headed(builder, inner, &format!("{part}.k_proj"))?;
-        let key = turned_by(builder, &key, self.turns);
-        let value = self.headed(builder, inner, &format!("{part}.v_proj"))?;
-        let head = self.shape.hidden.checked_div(self.shape.heads).unwrap_or(0);
-        let size = f32::from(u16::try_from(head).unwrap_or(u16::MAX));
-        let scale = scalar_f32(builder, "attention_scale", size.sqrt().recip())?;
-        let query = binary(builder, "Mul", &query, &scale);
-        let key = transposed(builder, &key, &[0, 1, 3, 2]);
-        let scores = binary(builder, "MatMul", &query, &key);
-        let shut = shut(builder)?;
-        let masked = chosen(builder, self.seen, &scores, &shut);
-        let weights = precise(builder, [&masked], |builder, [wide]| shared_out(builder, &wide));
-        let mixed = binary(builder, "MatMul", &weights, &value);
-        let flat = joined(builder, &mixed, self.shape.hidden);
-        biased(builder, &flat, &format!("{part}.out_proj"))
-    }
-
-    fn written(&self, builder: &mut Builder, states: &str, number: usize) -> Result<String, PackFault> {
-        let part = |name: &str| format!("{TOWER}.encoder.layers.{number}.{name}");
-        let inner = evened(builder, states, &part("layer_norm1"), self.shape.eps)?;
-        let spoken = self.heard(builder, &inner, &part("self_attn"))?;
-        let summed = binary(builder, "Add", states, &spoken);
-        let after = evened(builder, &summed, &part("layer_norm2"), self.shape.eps)?;
-        let risen = biased(builder, &after, &part("mlp.fc1"))?;
-        let risen = gelu_tanh(builder, &risen);
-        let fallen = biased(builder, &risen, &part("mlp.fc2"))?;
-        Ok(binary(builder, "Add", &summed, &fallen))
-    }
+fn fed(builder: &mut Builder, after: &str, layer: &str) -> Result<String, PackFault> {
+    let risen = biased(builder, after, &format!("{layer}.mlp.fc1"))?;
+    let risen = gelu_tanh(builder, &risen);
+    biased(builder, &risen, &format!("{layer}.mlp.fc2"))
 }
 
 fn projected(builder: &mut Builder, states: &str, shape: &SightShape) -> Result<String, PackFault> {
@@ -163,15 +129,10 @@ pub(crate) fn written(shape: &ReaderShape, layout: &Layout, precision: Precision
     let mut builder = Builder::new(layout, precision);
     let patches = patches_embedded(&mut builder, sight)?;
     let places = places_embedded(&mut builder, sight)?;
-    let mut states = binary(&mut builder, "Add", &patches, &places);
+    let embedded = binary(&mut builder, "Add", &patches, &places);
     let turns = sight_turns(&mut builder, PLACES_INPUT, sight);
-    let zero = scalar_i64(&mut builder, "zero", 0);
-    let real = binary(&mut builder, "Greater", REAL_INPUT, &zero);
-    let seen = unsqueeze(&mut builder, &real, &[1, 2]);
-    let layer = SightLayer { shape: sight, turns: &turns, seen: &seen };
-    for number in 0..sight.layers {
-        states = layer.written(&mut builder, &states, number)?;
-    }
+    let sizes = LayerSizes { layers: sight.layers, hidden: sight.hidden, heads: sight.heads, eps: sight.eps };
+    let states = attended(&mut builder, embedded, &turns, &sizes, &SIGHT_LAYER)?;
     let features = projected(&mut builder, &states, sight)?;
     output_at(&mut builder, &features, FEATURES_INPUT);
     let signals = sight_signals(sight.patch, shape.hidden);

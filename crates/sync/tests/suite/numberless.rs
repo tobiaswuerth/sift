@@ -96,6 +96,7 @@ fn a_passage_without_a_vector_once_is_run_again_beside_a_control_and_gets_its_ve
     put_void(&kit, 2);
     let Synced { report, fake } = synced(&kit, passing(), None)?;
     assert_eq!((report.meaning, report.encoded, report.numberless), (None, 22, 0));
+    assert_eq!(report.retaken, 2);
     assert_eq!((report.numberless_files, vectors(&kit), blank_rows(&kit)?), (Vec::new(), 22, 0));
     for number in 0..20 {
         assert_eq!(times(&fake, &format!("ferry {} cargo", tag(number)))?, 1);
@@ -125,7 +126,7 @@ fn a_vector_whose_kept_dimensions_are_all_zero_is_a_passage_without_a_vector_too
     put(&kit, 0, 20);
     put_void(&kit, 1);
     let cut = synced(&kit, hollow(), Some(KEPT))?.report;
-    assert_eq!((cut.meaning, cut.encoded, cut.numberless), (None, 21, 1));
+    assert_eq!((cut.meaning, cut.encoded, cut.numberless, cut.retaken), (None, 21, 1, 0));
     assert_eq!(cut.numberless_files, named(&["void/v000.txt"]));
     assert_eq!((vectors(&kit), blank_rows(&kit)?), (21, 1));
     let whole = Kit::new()?;

@@ -50,11 +50,9 @@ impl Program {
     fn arguments(&self, run: WorkerLoad<'_>) -> Vec<OsString> {
         let mut arguments: Vec<OsString> =
             vec!["--package".into(), run.package().as_os_str().to_owned(), "--device".into(), self.route.word().into()];
-        let layout = run.layout().map(|folder| ("--layout", folder));
-        let lines = run.lines().map(|folder| ("--lines", folder));
-        let runtime = self.runtime.as_deref().map(|folder| ("--runtime", folder));
-        let libraries = self.libraries.as_deref().map(|folder| ("--libraries", folder));
-        for (option, folder) in layout.into_iter().chain(lines).chain(runtime).chain(libraries) {
+        let runtime = self.runtime.as_deref().map(|folder| FolderGiven { option: "--runtime", folder });
+        let libraries = self.libraries.as_deref().map(|folder| FolderGiven { option: "--libraries", folder });
+        for FolderGiven { option, folder } in run.beside().into_iter().chain(runtime).chain(libraries) {
             arguments.extend([option.into(), folder.as_os_str().to_owned()]);
         }
         arguments.extend(self.threads.into_iter().flat_map(|most| ["--threads".into(), most.to_string().into()]));
@@ -78,6 +76,11 @@ impl Program {
     }
 }
 
+struct FolderGiven<'a> {
+    option: &'static str,
+    folder: &'a Path,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum WorkerLoad<'a> {
     Alone(&'a Path),
@@ -92,18 +95,12 @@ impl<'a> WorkerLoad<'a> {
         }
     }
 
-    fn layout(self) -> Option<&'a Path> {
-        match self {
-            Self::Alone(_) => None,
-            Self::Reading(model) => Some(model.layout()),
-        }
-    }
-
-    fn lines(self) -> Option<&'a Path> {
-        match self {
-            Self::Alone(_) => None,
-            Self::Reading(model) => model.lines(),
-        }
+    fn beside(self) -> Vec<FolderGiven<'a>> {
+        let Self::Reading(model) = self else { return Vec::new() };
+        let layout = FolderGiven { option: "--layout", folder: model.layout() };
+        let lines = model.lines().map(|folder| FolderGiven { option: "--lines", folder });
+        let describer = model.describer().map(|folder| FolderGiven { option: "--describer", folder });
+        std::iter::once(layout).chain(lines).chain(describer).collect()
     }
 }
 

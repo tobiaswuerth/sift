@@ -1,7 +1,12 @@
-use sift_infer::session::batches::{Rejoined, cut};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
+use sift_infer::session::batches::{BatchedCall, CallDue, Produced, Rejoined, cut};
 use sift_infer::session::padding::{Bounds, Shapes};
 use sift_infer::session::{Breakdown, Session};
 use sift_model::libraries::ModelRoute;
+use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::TinyModel;
 
@@ -117,4 +122,27 @@ fn a_model_runs_a_call_in_batches_of_the_area_its_kind_is_tuned_for() -> Tested 
     assert_eq!(sizes(&ranker, &[pair; 20]), [20]);
     assert_eq!(sizes(&ranker, &[pair; 21]), [20, 1]);
     Ok(())
+}
+
+fn answers_in_time(allowed: u64) -> (usize, Result<Vec<f32>, String>) {
+    let still = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
+    let until = Deadline::within(clock.as_ref(), Duration::from_secs(allowed));
+    let call = BatchedCall { lengths: &[8; 40], bounds: bounds(10, 4_096), due: Some(CallDue { clock, until }) };
+    let mut ran = 0_usize;
+    let answered = call.run(|batch| {
+        ran = ran.saturating_add(1);
+        still.advance(Duration::from_secs(1));
+        Ok(Produced { width: 1, values: vec![1.0; batch.len()] })
+    });
+    (ran, answered.map(|produced| produced.values).map_err(|breakdown| breakdown.to_string()))
+}
+
+#[test]
+fn a_call_whose_time_passes_ends_between_two_of_its_batches_and_one_in_time_is_run_whole() {
+    let late = "the time given to this call passed while the model worked on it: ask again, ask for less, or give it \
+                more time";
+    assert_eq!(answers_in_time(2), (2, Err(late.to_owned())));
+    assert_eq!(answers_in_time(3), (3, Err(late.to_owned())));
+    assert_eq!(answers_in_time(4), (4, Ok(vec![1.0; 40])));
 }

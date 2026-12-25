@@ -20,10 +20,10 @@ const FIRST_SECTION_SHARE: usize = 8;
 const SIGHT_SETTINGS: &str = "vision_config";
 const SIGHT_ACT: &str = "gelu_pytorch_tanh";
 const SIGHT_THETA: f64 = 10_000.0;
-const SIGHT_TURN_GRAIN: usize = 4;
-const MOST_PATCH: u64 = 64;
-const MOST_MERGE: u64 = 8;
-const MOST_PICTURE: u64 = 4096;
+pub(crate) const SIGHT_TURN_GRAIN: usize = 4;
+pub(crate) const MOST_PATCH: u64 = 64;
+pub(crate) const MOST_MERGE: u64 = 8;
+pub(crate) const MOST_PICTURE: u64 = 4096;
 pub(crate) const PICTURING_FILE: &str = "preprocessor_config.json";
 const PICTURE_MIDDLE: f64 = 0.5;
 const MOST_PIXEL_COUNT: u64 = 1 << 28;
@@ -54,7 +54,33 @@ pub struct ReaderShape {
     pub sight: SightShape,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecoderShape {
+    pub layers: usize,
+    pub hidden: usize,
+    pub heads: usize,
+    pub kv_heads: usize,
+    pub head_dim: usize,
+    pub eps: f32,
+    pub theta: f64,
+}
+
 impl ReaderShape {
+    #[must_use]
+    pub const fn decoder(&self) -> DecoderShape {
+        DecoderShape {
+            layers: self.layers,
+            hidden: self.hidden,
+            heads: self.heads,
+            kv_heads: self.kv_heads,
+            head_dim: self.head_dim,
+            eps: self.eps,
+            theta: self.theta,
+        }
+    }
+}
+
+impl DecoderShape {
     #[must_use]
     pub const fn sections(&self) -> [usize; 3] {
         let first = self.head_dim.div_euclid(FIRST_SECTION_SHARE);
@@ -93,6 +119,14 @@ impl PublishedReader {
     }
 }
 
+pub(crate) fn require_grain(head_dim: usize) -> Result<(), Unfit> {
+    if head_dim.is_multiple_of(SECTION_GRAIN) {
+        return Ok(());
+    }
+    let needed = format!("where a multiple of {SECTION_GRAIN} is needed to place a token by its three numbers");
+    Err(Unfit::Config(format!("has a `head_dim` of {head_dim}, {needed}")))
+}
+
 fn shape(config: &Value) -> Result<ReaderShape, Unfit> {
     let family = config.get("model_type").and_then(Value::as_str).unwrap_or_default();
     if family != READER_FAMILY {
@@ -105,10 +139,7 @@ fn shape(config: &Value) -> Result<ReaderShape, Unfit> {
     let head_dim = needed(config, "head_dim", MOST_READER_HEAD)?;
     let (heads, shared) = ("num_attention_heads", "num_key_value_heads");
     require_divisor(&KeyedSize { key: heads, size: sizes.heads }, &KeyedSize { key: shared, size: kv_heads })?;
-    if !head_dim.is_multiple_of(SECTION_GRAIN) {
-        let needed = format!("where a multiple of {SECTION_GRAIN} is needed to place a token by its three numbers");
-        return Err(Unfit::Config(format!("has a `head_dim` of {head_dim}, {needed}")));
-    }
+    require_grain(head_dim)?;
     if !switched_on(config, "use_3d_rope") {
         let lacking = "does not set `use_3d_rope`, by which the tokens of a picture are placed";
         return Err(Unfit::Config(lacking.to_owned()));

@@ -1,34 +1,11 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sift_cli::graphics::{Prober, probed, probers};
 use sift_store::clock::SystemClock;
+use sift_testkit::programs::standing_in;
 
 use crate::rig::Tested;
 use crate::wheels::gpu;
-
-fn standing_in(folder: &Path, name: &str, says: &str, code: u8) -> Result<PathBuf, std::io::Error> {
-    let (name, script) = if cfg!(windows) {
-        (format!("{name}.cmd"), format!("@echo {says}\r\n@exit /b {code}\r\n"))
-    } else {
-        (name.to_owned(), format!("#!/bin/sh\necho '{says}'\nexit {code}\n"))
-    };
-    let place = folder.join(name);
-    fs::write(&place, script)?;
-    allow(&place)?;
-    Ok(place)
-}
-
-#[cfg(unix)]
-fn allow(place: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(place, fs::Permissions::from_mode(0o755))
-}
-
-#[cfg(not(unix))]
-fn allow(place: &Path) -> std::io::Result<()> {
-    fs::metadata(place).map(drop)
-}
 
 #[test]
 fn the_first_program_that_lists_a_gpu_is_believed_and_else_the_first_that_is_there_is_named_with_what_it_said() -> Tested

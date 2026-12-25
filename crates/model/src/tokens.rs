@@ -1,5 +1,5 @@
 use sift_core::num::at;
-use tokenizers::{Tokenizer, TruncationDirection, TruncationParams};
+use tokenizers::{PostProcessor, Tokenizer, TruncationDirection, TruncationParams};
 
 use crate::unfit::{Unfit, piece};
 
@@ -17,6 +17,8 @@ impl Tokens {
                 "it keeps the end of a text that is too long, where sift keeps the beginning: use another model",
             ));
         }
+        let own = inner.get_post_processor().map_or(0, |ends| ends.added_tokens(false));
+        check_room(own, "a text", at(most))?;
         inner.with_padding(None);
         let truncation = TruncationParams { max_length: at(most), ..TruncationParams::default() };
         inner.with_truncation(Some(truncation)).map_err(unfit)?;
@@ -54,9 +56,19 @@ impl Tokens {
     }
 
     pub fn pair(&self, first: &str, second: &str) -> Result<Vec<u32>, Unfit> {
+        let most = self.inner.get_truncation().map_or(usize::MAX, |cut| cut.max_length);
+        let own = self.inner.get_post_processor().map_or(0, |ends| ends.added_tokens(true));
+        check_room(own, "a pair of texts", most)?;
         let encoded = self.inner.encode((first, second), true).map_err(unfit)?;
         Ok(encoded.get_ids().to_vec())
     }
+}
+
+fn check_room(own: usize, texts: &str, most: usize) -> Result<(), Unfit> {
+    if most > own {
+        return Ok(());
+    }
+    Err(unfit(format!("it adds {own} tokens of its own to {texts}, and the model takes no more than {most} in all")))
 }
 
 fn unfit(error: impl std::fmt::Display) -> Unfit {

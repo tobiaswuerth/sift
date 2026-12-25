@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
-use sift_testkit::reading_models::{lay_stubs, layout_stub, lines_stub, reader_stub};
+use sift_testkit::reading_models::{describer_stub, lay_stubs, layout_stub, lines_stub, reader_stub};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -98,7 +98,7 @@ fn the_packages_of_a_reading_model_are_found_by_their_kind_among_whatever_lies_b
     files.write(&folder.join("published/config.json"), b"{}")?;
     files.write(&folder.join("package.json"), b"{\"kind\":\"embedding\"}")?;
     files.write(&folder.join("tools/package.json"), b"no recipe")?;
-    files.write(&folder.join("a".repeat(64)).join("package.json"), b"{\"kind\":\"describing\"}")?;
+    files.write(&folder.join("a".repeat(64)).join("package.json"), b"{\"kind\":\"hearing\"}")?;
     for odd in [None, Some(folder.join("readme.txt"))] {
         files.odd = odd;
         for trust in [Trust::Contents, Trust::Name] {
@@ -153,6 +153,27 @@ fn a_line_model_beside_the_two_parts_is_found_and_none_is_asked_for() -> Tested 
     assert!(refusal(&files, folder).starts_with(&torn), "{}", refusal(&files, folder));
     lines_stub(&files, folder, "two")?;
     assert!(refusal(&files, folder).contains("as it holds two lines packages, `"), "{}", refusal(&files, folder));
+    Ok(())
+}
+
+#[test]
+fn a_describing_model_beside_the_two_parts_is_found_with_or_without_a_line_model_and_none_is_asked_for() -> Tested {
+    let (files, folder) = (Lying::new(), Path::new("reading"));
+    lay_stubs(&files, folder, "one")?;
+    let mute = files.opened(folder, Trust::Contents)?;
+    assert_eq!((mute.lines(), mute.describer()), (None, None));
+    let describer = describer_stub(&files, folder, "one")?;
+    let model = files.opened(folder, Trust::Contents)?;
+    assert_eq!((model.lines(), model.describer()), (None, Some(describer.as_path())));
+    assert_eq!((model.name(), model.reader(), model.layout()), (mute.name(), mute.reader(), mute.layout()));
+    let lines = lines_stub(&files, folder, "one")?;
+    let whole = files.opened(folder, Trust::Name)?;
+    assert_eq!((whole.lines(), whole.describer()), (Some(lines.as_path()), Some(describer.as_path())));
+    exchange(&files, &describer.join("cpu/fold.onnx"), b"other")?;
+    let changed = format!("the package folder is named {} but its contents hash to ", named(&describer));
+    assert!(refusal(&files, folder).starts_with(&changed), "{}", refusal(&files, folder));
+    describer_stub(&files, folder, "two")?;
+    assert!(refusal(&files, folder).contains("as it holds two describing packages, `"), "{}", refusal(&files, folder));
     Ok(())
 }
 

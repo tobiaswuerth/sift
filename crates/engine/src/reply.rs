@@ -105,6 +105,7 @@ pub struct Synced {
     pub passages: u64,
     pub encoded: u64,
     pub restarts: u64,
+    pub retaken: u64,
     pub numberless: u64,
     pub numberless_files: Vec<Skipped>,
     pub failed: Vec<Skipped>,

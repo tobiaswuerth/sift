@@ -46,6 +46,7 @@ struct Gained {
     changes: Changes,
     encoded: u64,
     restarts: u64,
+    retaken: u64,
     told: VectorlessFound,
 }
 
@@ -89,6 +90,7 @@ fn attempted(errand: &Errand<'_>) -> Finish {
     let Some(pass) = &run.encoding else { return Finish { lost: ended.as_ref().err().cloned(), ended } };
     gained.encoded = gained.encoded.saturating_add(pass.count());
     gained.restarts = gained.restarts.saturating_add(restarts(pass));
+    gained.retaken = gained.retaken.saturating_add(pass.retaken.load(Ordering::SeqCst));
     let failed = pass.failed();
     gained.told.gather(locked(&pass.naming).told());
     let meaning = failed.as_ref().map(ToString::to_string);
@@ -99,6 +101,7 @@ fn attempted(errand: &Errand<'_>) -> Finish {
         ended: ended.map(|report| Report {
             encoded: gained.encoded,
             restarts: gained.restarts,
+            retaken: gained.retaken,
             numberless: gained.told.count(),
             numberless_files: gained.told.files(),
             meaning,
