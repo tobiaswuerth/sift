@@ -167,6 +167,7 @@ where no model was ever chosen, it brings the provided one.
 | `reader` | `worker_certificate` | none | The certificate that vouches for that worker, a PEM file, in place of this machine's store |
 | `runtime` | `library` | none | The folder that holds ONNX Runtime, in place of the one `sift setup` brings |
 | `runtime` | `device` | cpu | The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it |
+| `runtime` | `threads` | none | The most threads each model takes on the processor; none gives it one for each core |
 | `door` | `listen` | none | The network door's address, as host:port; without it only this machine calls |
 | `door` | `certificate` | none | The certificate the network door shows, a PEM file with its chain; a door other machines reach needs one |
 | `door` | `key` | none | The private key of the door's certificate, a PEM file |

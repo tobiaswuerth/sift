@@ -5,7 +5,7 @@ use sift_engine::settings::table::TUNABLES;
 
 use crate::rig::{Tested, at, hinted, json, refused, sandbox, sift, text};
 
-const DEFAULTS: [(&str, &str); 25] = [
+const DEFAULTS: [(&str, &str); 26] = [
     ("model.package", "none"),
     ("model.worker", "none"),
     ("model.worker_certificate", "none"),
@@ -18,6 +18,7 @@ const DEFAULTS: [(&str, &str); 25] = [
     ("reader.worker_certificate", "none"),
     ("runtime.library", "none"),
     ("runtime.device", "cpu"),
+    ("runtime.threads", "none"),
     ("door.listen", "none"),
     ("door.certificate", "none"),
     ("door.key", "none"),

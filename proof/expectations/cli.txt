@@ -201,7 +201,7 @@ b5247e72e0a3c60e36043b584553e797 tests/suite/reading.rs::a_reading_model_is_set_
 12d8845a336607a6a8526475829e07d3 tests/suite/reading.rs::a_reading_model_is_set_to_a_worker_on_another_machine_and_the_worker_leaves_with_it
 305e47ee49ddca448b34fdb6c24a3475 tests/suite/reading.rs::files
 387f7dc2b1c803bcb4ff972957df6c85 tests/suite/reading.rs::scans
-ed41746aacf496caa565c867644bd98e tests/suite/reading.rs::scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_set
+6a7b3c5c23447e5c29745c9bb77e6c95 tests/suite/reading.rs::scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_set
 7509593411274c12f24a8287a0300925 tests/suite/reading.rs::stub
 b8f10ce8038edd8c147f694900f2ff59 tests/suite/reading.rs::told
 2940fdb61ac32b91166131eae990333e tests/suite/reads.rs::a_find_cut_by_size_gives_a_pointer_to_the_rest
@@ -231,7 +231,7 @@ f714e9b9997db2a084ad0ac22a8fb197 tests/suite/renewed.rs::relayed
 90f6146fe0a5555221f386467f319718 tests/suite/rig.rs::binary
 621c8312a6a703d11011959b54d486a6 tests/suite/rig.rs::command
 977bbf9ceb5f5db0faa7f8c9e803fd55 tests/suite/rig.rs::command_of
-7a9b234427cde58d3e4ed1513e9bdadb tests/suite/rig.rs::configure_runtime
+a375f53ca097e97aeb87f29c4df6652c tests/suite/rig.rs::configure_runtime
 fbe26ea3aaf308fdfd40da0bbe508c14 tests/suite/rig.rs::hinted
 323a78906082db17c51dab2194267741 tests/suite/rig.rs::hits
 2715bab1a0de6a5253679aea9161b497 tests/suite/rig.rs::json
@@ -339,7 +339,7 @@ e8435dec837660033d276da94ceae28a tests/suite/setup.rs::a_check_of_a_new_home_nam
 c4505bf678094780619651ec8d0752dc tests/suite/setup.rs::a_flag_that_setup_no_longer_has_is_refused
 458532b63597d578894dbb0b7fa781a2 tests/suite/setup.rs::a_home_of_words_alone_is_set_up_without_a_download_and_a_second_run_changes_nothing
 c3e5545a7a5472683401a36bfb67f85a tests/suite/setup.rs::a_machine_that_trusts_no_server_is_told_so_for_each_thing_to_fetch_and_no_test_can_download
-28274e05009b90b07ead1699a95f3a7c tests/suite/setup.rs::a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought
+63bf88233e1f97ed797a9f1273f13f07 tests/suite/setup.rs::a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought
 aca2d9fef8827f668729bf6f7e382c1b tests/suite/setup.rs::a_new_home_without_a_terminal_is_refused_with_the_flags_that_answer_and_nothing_is_made
 f75b4df3dc8e8b48557124e5b516ed0b tests/suite/setup.rs::lines
 549bb82bf25c9154cd89134a90f63349 tests/suite/setup.rs::settings

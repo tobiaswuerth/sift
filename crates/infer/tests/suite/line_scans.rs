@@ -106,7 +106,13 @@ impl LinedModels {
         let [reader, layout, letters] = self.folders();
         let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
         command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(reader).arg("--layout").arg(layout);
-        command.arg("--lines").arg(letters).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        command
+            .args(["--threads", "2"])
+            .arg("--lines")
+            .arg(letters)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         let mut child = command.spawn()?;
         let (mut to, mut from) = (child.stdin.take().ok_or("stdin")?, child.stdout.take().ok_or("stdout")?);
         send(&mut to, &hello(""))?;

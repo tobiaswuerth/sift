@@ -13,6 +13,7 @@ use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_infer::session::Runtime;
 use sift_infer::session::rungs::first_rung;
+use sift_infer::session::staffing::Staffing;
 use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
@@ -20,7 +21,6 @@ use sift_model::package::{Device, Trust};
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Model, ModelWork, Timing};
 use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
-use sift_sched::pool::cores;
 use sift_store::disk::Disk;
 
 const SCAN_PATIENCE: Duration = Duration::from_mins(10);
@@ -38,6 +38,7 @@ pub(crate) struct ScanPreparing {
     pub(crate) lines: Option<PathBuf>,
     pub(crate) library: PathBuf,
     pub(crate) route: ModelRoute,
+    pub(crate) staffing: Staffing,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -104,7 +105,7 @@ impl ScanPreparing {
     }
 
     pub(crate) fn ready(&self) -> LoadedPlaces {
-        let runtime = Runtime::open(&self.library)?.staffed(cores());
+        let runtime = self.staffing.staff(&Runtime::open(&self.library)?);
         let files = Disk::from(Arc::clone(&self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), SCAN_PATIENCE);
         if !ReadingPackage::is_one(&files, &self.reader, deadline)? {
@@ -136,7 +137,7 @@ impl ScanPreparing {
             most_tokens: recipe.most_words,
             most_rows: rows,
             work: ModelWork::Reads(ReadingPlaces { count: SCAN_PLACES, longest: SCAN_LONGEST }),
-            device: self.route.word().to_owned(),
+            device: self.staffing.told(self.route, self.route.word(), &runtime),
             timing: Timing::default(),
         };
         Ok(ReadyPlaces { places: Box::new(scans), described })

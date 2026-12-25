@@ -33,7 +33,7 @@ struct Greeted {
 impl Greeted {
     fn begin(package: &Path, layout: Option<&Path>) -> Result<Self, Box<dyn std::error::Error>> {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
-        command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(package);
+        command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(package).args(["--threads", "2"]);
         if let Some(folder) = layout {
             command.arg("--layout").arg(folder);
         }

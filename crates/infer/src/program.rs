@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::io::{self, Write};
 use std::net::TcpListener;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,6 +18,7 @@ use sift_infer::loaded::Loaded;
 use sift_infer::page_door::{ReadingService, ReadyPlaces};
 use sift_infer::pages::{IDLE_SIGN, PageServing};
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
+use sift_infer::session::staffing::Staffing;
 use sift_infer::session::{Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
 use sift_model::formula::Purpose;
@@ -27,7 +29,7 @@ use sift_model::provided::PROVIDED;
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::stream::send;
-use sift_sched::pool::{cores, spawned};
+use sift_sched::pool::spawned;
 use sift_start::SEARCH_PATH;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -104,6 +106,12 @@ pub(crate) struct WorkerArguments {
     pub(crate) device: RouteChoice,
     #[arg(long, help = "The folder of the route's libraries, which must be on the system's search path for libraries")]
     pub(crate) libraries: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "COUNT",
+        help = "The most threads the model takes on the processor (default: one for each core)"
+    )]
+    pub(crate) threads: Option<NonZeroU32>,
     #[arg(long, global = true, help = "The folder holding ONNX Runtime (default: the program's own folder)")]
     pub(crate) runtime: Option<PathBuf>,
 }
@@ -266,13 +274,14 @@ struct Preparing<'a> {
     folder: &'a Path,
     located: &'a RuntimePlace,
     route: ModelRoute,
+    staffing: Staffing,
     clock: &'a Arc<dyn Clock>,
 }
 
 impl Preparing<'_> {
     fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
         check_provider(self.route, &self.located.providers)?;
-        let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers).staffed(cores());
+        let runtime = self.staffing.staff(&Runtime::open(&self.located.library)?.provided(&self.located.providers));
         let files = Disk::from(Arc::clone(self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
         let package = Package::open(&files, self.folder, Trust::Contents, deadline).map_err(|unfit| {
@@ -293,7 +302,7 @@ impl Preparing<'_> {
                 Purpose::Embedding => ModelWork::Embeds,
                 Purpose::Ranking => ModelWork::Ranks,
             },
-            device: model.device().to_owned(),
+            device: self.staffing.told(self.route, model.device(), &runtime),
             timing,
         };
         Ok(Runnable { model, described })
@@ -364,20 +373,21 @@ fn worker(
 ) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, route) = (arguments.token.clone(), arguments.device.into());
+    let staffing = Staffing { most: arguments.threads };
     let door = door(arguments, &clock, ending)?;
     if let Some(layout) = arguments.layout.clone() {
         let (reader, library) = (folder.to_owned(), located.library.clone());
-        let scans = ScanPreparing { reader, layout, lines: arguments.lines.clone(), library, route, clock };
+        let scans = ScanPreparing { reader, layout, lines: arguments.lines.clone(), library, route, staffing, clock };
         return scan_worker(scans, door, token, ending);
     }
     if let Some(door) = door {
-        let served = door.serve(|| Preparing { folder, located, route, clock: &clock }.runnable());
+        let served = door.serve(|| Preparing { folder, located, route, staffing, clock: &clock }.runnable());
         return served.map_err(untied);
     }
     let (folder, located) = (folder.to_owned(), located.clone());
     let (loading, serving) = (Arc::clone(&clock), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
-    let load = move || Preparing { folder: &folder, located: &located, route, clock: &loading }.runnable();
+    let load = move || Preparing { folder: &folder, located: &located, route, staffing, clock: &loading }.runnable();
     let served = attended(io::stdin(), &clock, cutting, load, move |held: &mut Runnable, calls| {
         let Runnable { model, described } = held;
         ModelServing { model, described, clock: &serving, journal: None }.serve(&token, calls, &mut io::stdout().lock())

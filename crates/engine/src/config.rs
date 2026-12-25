@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use sift_model::libraries::ModelRoute;
@@ -137,6 +138,7 @@ pub struct Config {
     pub key: Option<PathBuf>,
     pub runtime: Option<PathBuf>,
     pub route: Option<ModelRoute>,
+    pub threads: Option<NonZeroU32>,
     pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
     pub dimensions: BTreeMap<String, u32>,

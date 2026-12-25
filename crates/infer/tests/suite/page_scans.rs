@@ -217,6 +217,7 @@ fn a_reader_of_scans_takes_every_waiting_page_in_one_turn() -> Tested {
 fn started(models: &Models, given: &[&OsStr]) -> Result<Command, Box<dyn std::error::Error>> {
     let (reader, layout) = (models.reading.folder(), models.layout.folder());
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+    command.args(["--threads", "2"]);
     command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(&reader).arg("--layout").arg(&layout);
     command.args(given);
     Ok(command)

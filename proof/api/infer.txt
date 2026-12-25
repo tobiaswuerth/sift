@@ -498,6 +498,12 @@ crate::session::rungs mod
 crate::session::rungs::first_rung fn first_rung < T > (package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown >) -> Result < T , Breakdown >
 crate::session::seating mod
 crate::session::seating::SeatFault enum {Full { came : usize , free : usize }, Midway { at : usize }, Unfolded { room : usize }}
+crate::session::staffing mod
+crate::session::staffing::Staffing struct
+crate::session::staffing::Staffing.most field Option < NonZeroU32 >
+crate::session::staffing::Staffing::staff fn staff (self , runtime : & Runtime) -> Runtime
+crate::session::staffing::Staffing::told fn told (self , route : ModelRoute , device : & str , runtime : & Runtime) -> String
+crate::session::staffing::threads const fn threads (runtime : & Runtime) -> usize
 crate::stretching mod
 crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> Vec < f32 >
 crate::tether mod

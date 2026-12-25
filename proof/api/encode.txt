@@ -64,6 +64,7 @@ crate::worker::Program.path field PathBuf
 crate::worker::Program.route field ModelRoute
 crate::worker::Program.runtime field Option < PathBuf >
 crate::worker::Program.searched field Option < OsString >
+crate::worker::Program.threads field Option < NonZeroU32 >
 crate::worker::Program::new const fn new (path : PathBuf) -> Self
 crate::worker::RemoteWorker struct
 crate::worker::RemoteWorker::joined fn joined (& self , package : & Package , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Worker , WorkerFault >

@@ -56,6 +56,7 @@ mod sixteen;
 mod staged;
 mod soundness;
 mod measured;
+mod staffing;
 mod tether;
 mod farewell;
 mod vigil;

@@ -74,6 +74,7 @@ crate::config::Config.reader_certificate field Option < PathBuf >
 crate::config::Config.reader_worker field Option < WorkerAt >
 crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
+crate::config::Config.threads field Option < NonZeroU32 >
 crate::config::Config.tuning field Tuning
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config.worker_certificate field Option < PathBuf >
@@ -341,7 +342,7 @@ crate::settings::table::InForce.about field & 'static str
 crate::settings::table::InForce.default field bool
 crate::settings::table::InForce.key field String
 crate::settings::table::InForce.value field String
-crate::settings::table::NumberSlot enum {Minutes (fn (& mut Config) -> & mut Duration), Seconds (fn (& mut Config) -> & mut Duration), Mebibytes (fn (& mut Config) -> & mut u64)}
+crate::settings::table::NumberSlot enum {Minutes (fn (& mut Config) -> & mut Duration), Seconds (fn (& mut Config) -> & mut Duration), Mebibytes (fn (& mut Config) -> & mut u64), Threads (fn (& mut Config) -> & mut Option < NonZeroU32 >)}
 crate::settings::table::NumberSlot::range const fn range (& self) -> RangeInclusive < u64 >
 crate::settings::table::NumberSlot::set fn set (& self , config : & mut Config , count : u64)
 crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (Readable)}

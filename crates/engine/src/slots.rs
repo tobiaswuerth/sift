@@ -198,10 +198,11 @@ pub(crate) struct Earlier<'a> {
 impl ModelSlots {
     pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, config: &Config, before: Option<Earlier<'_>>) -> Self {
         let route = config.route.unwrap_or_default();
-        let program = Program { runtime: config.runtime.clone(), route, ..outfit.program.clone() };
+        let (runtime, threads) = (config.runtime.clone(), config.threads);
+        let program = Program { runtime, route, threads, ..outfit.program.clone() };
         let bench = Bench { home, outfit, program };
-        let alike =
-            before.filter(|Earlier { config: held, .. }| held.runtime == config.runtime && held.route == config.route);
+        let run_by = |held: &Config| (held.runtime.clone(), held.route, held.threads);
+        let alike = before.filter(|earlier| run_by(earlier.config) == run_by(config));
         let (encoding, ranking) = (ModelSite::encoding(config), ModelSite::ranking(config));
         let reading = ModelSite::reading(config);
         Self {
