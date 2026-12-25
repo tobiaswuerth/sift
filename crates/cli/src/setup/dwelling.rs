@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf, absolute};
 
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
+use sift_engine::home::{Home, Standing, standing};
 use sift_model::gpu::gigabytes;
 
 use crate::arguments::SetupArguments;
-use crate::home::{Abode, check_unicode, home_ready};
+use crate::home::{Abode, check_unicode, home_ready, quoted};
 use crate::setup::console::Console;
 
 const NAMED_TWICE: &str = "--data says where sift keeps its data from now on, and --home or SIFT4_HOME names the folder \
@@ -19,6 +19,7 @@ pub type Housing<'a> = &'a dyn Fn(&Path) -> Home;
 pub struct Dwelling {
     pub folder: PathBuf,
     pub noted_in: Option<PathBuf>,
+    pub left: Option<String>,
 }
 
 pub(crate) fn free(home: &Home) -> Result<u64, Fault> {
@@ -75,6 +76,29 @@ fn tell(console: &mut Console<'_>, folder: &Path) -> Result<(), Fault> {
     console.mark(1, &format!("sift keeps its data in {}", folder.display()))
 }
 
+fn left_behind(home: &Home) -> Option<String> {
+    let folder = home.folder.display();
+    let counted = |found: Standing| found.fault.map_or(Ok(found.config.collections.len()), Err);
+    let stays = match standing(home).map_err(|fault| fault.to_string()).and_then(counted) {
+        Ok(0) => return None,
+        Ok(1) => "1 collection stays".to_owned(),
+        Ok(count) => format!("{count} collections stay"),
+        Err(fault) => {
+            return Some(format!("what lies in {folder} stays there, and its settings cannot be used: {fault}"));
+        }
+    };
+    let back = format!("`sift setup --data {}` goes back to it", quoted(&home.folder));
+    Some(format!("{stays} in {folder}, and sift looks there no more: {back}"))
+}
+
+fn part(console: &mut Console<'_>, home: &Home) -> Result<Option<String>, Fault> {
+    let left = left_behind(home);
+    if let Some(left) = left.as_ref().filter(|_| console.attended) {
+        console.say(&format!("  {left}"))?;
+    }
+    Ok(left)
+}
+
 impl Dwelling {
     pub fn sought(
         console: &mut Console<'_>,
@@ -87,7 +111,7 @@ impl Dwelling {
             Abode::Named(_) if flags.data.is_some() => return Err(Fault::refused(NAMED_TWICE)),
             Abode::Named(folder) => {
                 tell(console, &folder)?;
-                return Ok(Self { folder, noted_in: None });
+                return Ok(Self { folder, noted_in: None, left: None });
             }
             Abode::Usual { usual, noted } => (usual, noted),
         };
@@ -102,7 +126,11 @@ impl Dwelling {
         if !asks || flags.data.is_some() {
             tell(console, &folder)?;
         }
-        let kept = matches!(&noted, Ok(held) if held.as_ref().unwrap_or(&usual) == &folder);
-        Ok(Self { folder, noted_in: (!kept).then_some(usual) })
+        let before = noted.as_ref().map(|held| held.as_ref().unwrap_or(&usual));
+        if before == Ok(&folder) {
+            return Ok(Self { folder, noted_in: None, left: None });
+        }
+        let left = before.map_or(Ok(None), |before| part(console, &housing(before)))?;
+        Ok(Self { folder, noted_in: Some(usual), left })
     }
 }

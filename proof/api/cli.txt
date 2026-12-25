@@ -82,6 +82,7 @@ crate::setup::console::Console::open fn open (& mut self) -> Result < () , Fault
 crate::setup::directions::GpuProbe type < 'a > = & 'a dyn Fn () -> Result < Gpu , Fault >
 crate::setup::dwelling::Dwelling struct
 crate::setup::dwelling::Dwelling.folder field PathBuf
+crate::setup::dwelling::Dwelling.left field Option < String >
 crate::setup::dwelling::Dwelling.noted_in field Option < PathBuf >
 crate::setup::dwelling::Dwelling::sought fn sought (console : & mut Console < '_ > , housing : Housing < '_ > , abode : Abode , flags : & SetupArguments ,) -> Result < Self , Fault >
 crate::setup::dwelling::Housing type < 'a > = & 'a dyn Fn (& Path) -> Home

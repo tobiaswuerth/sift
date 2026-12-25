@@ -1,14 +1,17 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
 use sift_cli::arguments::{Hardware, SetupArguments};
+use sift_engine::changes;
+use sift_engine::config::{ModelChoice, Origin};
 use sift_engine::fault::Fault;
 use sift_fetch::transport::{Arrival, Served};
 use sift_testkit::homes;
 
 use crate::rig::{Sandbox, Tested, at, command, json as shown, quiet, refused, sandbox, text};
+use crate::scene::published;
 use crate::scene::{Scene, at_step, checking, defaults, last, on};
 use crate::wheels::gpu;
 
@@ -61,6 +64,62 @@ fn a_person_is_proposed_the_folder_in_use_and_may_give_another() -> Tested {
     Ok(())
 }
 
+fn holding(scene: &Scene, home: &Path, names: &[&str]) -> Tested {
+    let source = scene.place("notes");
+    changes::change(&scene.housed(home), |config| {
+        config.collections.extend(names.iter().map(|name| ((*name).to_owned(), Origin::Folder(source.clone()))));
+        Ok(())
+    })?;
+    Ok(())
+}
+
+fn left(scene: &Scene, flags: &SetupArguments) -> Result<Value, serde_json::Error> {
+    Ok(at(&at_step(&scene.run(flags, None).told, "home")?, "/why"))
+}
+
+#[test]
+fn collections_that_stay_in_the_folder_used_before_are_told_with_the_way_back() -> Tested {
+    let mut scene = Scene::begin()?;
+    let (place, other) = (scene.place("data"), scene.place("other"));
+    holding(&scene, &scene.counter.home.folder, &["notes"])?;
+    let one =
+        "1 collection stays in USUAL, and sift looks there no more: `sift setup --data \"USUAL\"` goes back to it";
+    for flags in [checking(placed(&place)), placed(&place)] {
+        assert_eq!(left(&scene, &flags)?, json!(one));
+    }
+    scene.noted = Ok(Some(place.clone()));
+    assert_eq!(left(&scene, &defaults())?, Value::Null);
+    holding(&scene, &place, &["notes", "papers"])?;
+    let named = format!("PLACE{MAIN_SEPARATOR}data");
+    let two = format!(
+        "2 collections stay in {named}, and sift looks there no more: `sift setup --data \"{named}\"` goes back to it"
+    );
+    let person = scene.run(&SetupArguments::default(), Some(&format!("{}\n", text(&other))));
+    assert_eq!(at(&at_step(&person.told, "home")?, "/why"), json!(two));
+    let asked = person.said.find("2 of ").ok_or("the second question")?;
+    assert_eq!(person.said.find(&two).map(|at| at < asked), Some(true), "{}", person.said);
+    assert_eq!(person.said.matches(&two).count(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_folder_used_before_whose_settings_are_broken_or_lost_beside_a_store_is_told_as_that() -> Tested {
+    let mut scene = Scene::begin()?;
+    let (place, other) = (scene.place("data"), scene.place("other"));
+    scene.noted = Ok(Some(place.clone()));
+    published(&scene.housed(&place), "notes", &scene.place("notes"))?;
+    let begun = format!("what lies in PLACE{MAIN_SEPARATOR}data stays there, and its settings cannot be used: ");
+    for (written, reason) in [(Some("no settings"), "sift.toml"), (Some(""), "is empty"), (None, "is missing")] {
+        match written {
+            Some(written) => fs::write(place.join("sift.toml"), written)?,
+            None => fs::remove_file(place.join("sift.toml"))?,
+        }
+        let told = left(&scene, &checking(placed(&other)))?.as_str().unwrap_or_default().to_owned();
+        assert!(told.starts_with(&begun) && told.contains(reason), "{told}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_home_named_for_one_call_is_never_noted_and_is_not_named_twice() -> Tested {
     let mut scene = Scene::begin()?;
@@ -74,6 +133,56 @@ fn a_home_named_for_one_call_is_never_noted_and_is_not_named_twice() -> Tested {
         homes::HOME_VARIABLE
     );
     assert_eq!(scene.run(&placed(&place), None).ready, Err(Fault::Refused(twice)));
+    Ok(())
+}
+
+#[test]
+fn a_home_that_was_moved_whole_finds_its_provided_model_at_the_new_place_and_fetches_nothing() -> Tested {
+    let mut scene = Scene::begin()?;
+    let (first, second) = (scene.place("data"), scene.place("moved"));
+    assert_eq!(scene.run(&placed(&first), None).ready, Ok(true));
+    let dials = scene.counter.dials.get();
+    fs::rename(&first, &second)?;
+    scene.noted = Err(Fault::Refused("the folder is not there".to_owned()));
+    let moved = scene.run(&placed(&second), None);
+    let model = at_step(&moved.told, "model")?;
+    assert_eq!((at(&model, "/state"), moved.ready, scene.counter.dials.get()), (json!("set"), Ok(true), dials));
+    let held = scene.housed(&second).read()?.model;
+    let place = second.join("packages").join(scene.counter.depot.entry().hash);
+    assert_eq!(held, ModelChoice::Package(place));
+    Ok(())
+}
+
+#[test]
+fn a_provided_model_that_lies_in_another_home_stays_where_the_settings_name_it() -> Tested {
+    let scene = Scene::begin()?;
+    let (first, second) = (scene.place("data"), scene.place("other"));
+    assert_eq!(scene.run(&placed(&first), None).ready, Ok(true));
+    let theirs = scene.housed(&first).read()?.model;
+    changes::change(&scene.housed(&second), |config| {
+        config.model = theirs.clone();
+        Ok(())
+    })?;
+    let seen = scene.run(&placed(&second), None);
+    let state = at(&at_step(&seen.told, "model")?, "/state");
+    assert_eq!((state, seen.ready), (json!("kept"), Ok(true)));
+    assert!(!seen.told.contains("\"step\":\"download\""), "{}", seen.told);
+    assert_eq!(scene.housed(&second).read()?.model, theirs);
+    Ok(())
+}
+
+#[test]
+fn a_package_of_ones_own_that_is_gone_is_named_and_none_takes_its_place() -> Tested {
+    let scene = Scene::begin()?;
+    let own = scene.place("own").join("packages").join("mine");
+    let home = scene.housed(&scene.counter.home.folder);
+    changes::change(&home, |config| {
+        config.model = ModelChoice::Package(own.clone());
+        Ok(())
+    })?;
+    let seen = scene.run(&defaults(), None);
+    assert_eq!((at(&at_step(&seen.told, "model")?, "/state"), seen.ready), (json!("failed"), Ok(false)));
+    assert_eq!(home.read()?.model, ModelChoice::Package(own));
     Ok(())
 }
 
