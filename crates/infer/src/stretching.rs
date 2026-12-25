@@ -1,8 +1,12 @@
+use std::collections::BTreeMap;
+
 use crate::fitting::whole;
 use crate::patches::{RASTER_COLOURS, Raster};
 
 const STRETCH_BEND: f32 = -0.75;
 const STRETCH_TAPS: usize = 4;
+const BRIGHTEST: f32 = 255.0;
+const WHOLE_FROM: f32 = 8_388_608.0;
 const SIZE_PART: usize = 1 << 16;
 const SIZE_PART_REAL: f32 = 65_536.0;
 
@@ -43,34 +47,73 @@ fn axis_taps(from: usize, to: usize) -> Vec<StretchTaps> {
     (0..to).map(taps).collect()
 }
 
-struct TappedRows<'a> {
-    held: [&'a [u8]; STRETCH_TAPS],
-    shares: [f32; STRETCH_TAPS],
+#[derive(Clone, Debug, PartialEq)]
+pub struct StretchedPage {
+    pub pixels: Vec<f32>,
+    pub rows_crossed: usize,
 }
 
-fn dot(rows: &TappedRows<'_>, columns: &StretchTaps, colour: usize) -> f32 {
-    let seen = |line: &[u8], place: usize| {
-        let at = place.saturating_mul(RASTER_COLOURS).saturating_add(colour);
-        line.get(at).copied().map_or(0.0, f32::from)
-    };
-    let along = |line: &[u8]| {
-        columns.places.iter().zip(columns.shares).map(|(place, share)| seen(line, *place) * share).sum::<f32>()
-    };
-    let mixed: f32 = rows.held.iter().zip(rows.shares).map(|(line, share)| along(line) * share).sum();
-    let byte = whole(f64::from(mixed.clamp(0.0, 255.0).round_ties_even()));
-    f32::from(u8::try_from(byte).unwrap_or(u8::MAX))
+struct CrossedRows<'a> {
+    page: &'a Raster<'a>,
+    across: Vec<StretchTaps>,
+    held: BTreeMap<usize, Vec<f32>>,
+    crossed: usize,
+}
+
+fn mixed(values: [f32; STRETCH_TAPS], shares: [f32; STRETCH_TAPS]) -> f32 {
+    let ([first, second, third, fourth], [one, two, three, four]) = (values, shares);
+    [first * one, second * two, third * three, fourth * four].iter().sum()
+}
+
+fn toned(value: f32) -> f32 {
+    value.clamp(0.0, BRIGHTEST) + WHOLE_FROM - WHOLE_FROM
+}
+
+impl CrossedRows<'_> {
+    fn cross(&self, row: usize) -> Vec<f32> {
+        let stride = self.page.width.saturating_mul(RASTER_COLOURS);
+        let start = row.saturating_mul(stride);
+        let line = self.page.pixels.get(start..start.saturating_add(stride)).unwrap_or(&[]);
+        let dots = line.as_chunks::<RASTER_COLOURS>().0;
+        let along = |taps: &StretchTaps| {
+            let [first, second, third, fourth] =
+                taps.places.map(|place| dots.get(place).copied().unwrap_or_default().map(f32::from));
+            let colour = |[one, two, three, four]: [f32; STRETCH_TAPS]| mixed([one, two, three, four], taps.shares);
+            [
+                colour([first[0], second[0], third[0], fourth[0]]),
+                colour([first[1], second[1], third[1], fourth[1]]),
+                colour([first[2], second[2], third[2], fourth[2]]),
+            ]
+        };
+        self.across.iter().flat_map(along).collect()
+    }
+
+    fn down(&mut self, taps: &StretchTaps) -> Vec<f32> {
+        self.held.retain(|row, _| taps.places.contains(row));
+        for row in taps.places {
+            if !self.held.contains_key(&row) {
+                self.crossed = self.crossed.saturating_add(1);
+                self.held.insert(row, self.cross(row));
+            }
+        }
+        let [first, second, third, fourth] = taps.places.map(|row| self.held.get(&row).map_or(&[][..], Vec::as_slice));
+        let beside = first.iter().zip(second).zip(third).zip(fourth);
+        beside.map(|(((one, two), three), four)| toned(mixed([*one, *two, *three, *four], taps.shares))).collect()
+    }
 }
 
 #[must_use]
-pub fn stretched(raster: &Raster<'_>, side: usize) -> Vec<f32> {
-    let (across, down) = (axis_taps(raster.width, side), axis_taps(raster.height, side));
-    let stride = raster.width.saturating_mul(RASTER_COLOURS);
-    let line = |row: usize| {
-        let start = row.saturating_mul(stride);
-        raster.pixels.get(start..start.saturating_add(stride)).unwrap_or(&[])
-    };
-    let tapped = |taps: &StretchTaps| TappedRows { held: taps.places.map(line), shares: taps.shares };
-    let rows: Vec<TappedRows<'_>> = down.iter().map(tapped).collect();
-    let planes = (0..RASTER_COLOURS).flat_map(|colour| rows.iter().map(move |held| (colour, held)));
-    planes.flat_map(|(colour, held)| across.iter().map(move |columns| dot(held, columns, colour))).collect()
+pub fn stretched(raster: &Raster<'_>, side: usize) -> StretchedPage {
+    let across = axis_taps(raster.width, side);
+    let mut rows = CrossedRows { page: raster, across, held: BTreeMap::new(), crossed: 0 };
+    let plane = side.saturating_mul(side);
+    let mut pixels = vec![0.0; plane.saturating_mul(RASTER_COLOURS)];
+    for (row, taps) in axis_taps(raster.height, side).iter().enumerate() {
+        let line = rows.down(taps);
+        for (colour, cells) in pixels.chunks_mut(plane.max(1)).enumerate() {
+            let own = cells.iter_mut().skip(row.saturating_mul(side));
+            own.zip(line.iter().skip(colour).step_by(RASTER_COLOURS)).for_each(|(cell, tone)| *cell = *tone);
+        }
+    }
+    StretchedPage { pixels, rows_crossed: rows.crossed }
 }

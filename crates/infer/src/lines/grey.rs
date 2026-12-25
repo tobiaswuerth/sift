@@ -8,6 +8,7 @@ const BLUE_SHARE: u32 = 3_735;
 const GREY_BITS: u32 = 15;
 const HALF_GREY: u32 = 1 << (GREY_BITS - 1);
 const TONES: usize = 1 << u8::BITS;
+const COUNTED_BESIDE: usize = 4;
 const MIDDLE_SHARE: f64 = 0.5;
 const BRIGHT_SHARE: f64 = 0.95;
 const LEAST_DIM_BRIGHT: f64 = 40.0;
@@ -23,10 +24,16 @@ pub struct GreyPage {
     bytes: Vec<u8>,
 }
 
-fn grey(dot: [u8; RASTER_COLOURS]) -> u8 {
-    let shares = [RED_SHARE, GREEN_SHARE, BLUE_SHARE];
-    let mixed: u32 = dot.into_iter().zip(shares).map(|(colour, share)| u32::from(colour).saturating_mul(share)).sum();
-    u8::try_from(mixed.saturating_add(HALF_GREY) >> GREY_BITS).unwrap_or(u8::MAX)
+fn grey([red, green, blue]: [u8; RASTER_COLOURS]) -> u8 {
+    let part = |colour: u8, share: u32| u32::from(colour).wrapping_mul(share);
+    let mixed = part(red, RED_SHARE).wrapping_add(part(green, GREEN_SHARE)).wrapping_add(part(blue, BLUE_SHARE));
+    let [byte, ..] = (mixed.wrapping_add(HALF_GREY) >> GREY_BITS).to_le_bytes();
+    byte
+}
+
+fn add_tone(counts: &mut [usize; TONES], byte: u8) {
+    let Some(held) = counts.get_mut(usize::from(byte)) else { return };
+    *held = held.saturating_add(1);
 }
 
 struct Tones {
@@ -36,12 +43,12 @@ struct Tones {
 
 impl Tones {
     fn of(bytes: &[u8]) -> Self {
-        let mut counts = vec![0_usize; TONES];
-        for byte in bytes {
-            let Some(held) = counts.get_mut(usize::from(*byte)) else { continue };
-            *held = held.saturating_add(1);
+        let mut beside = [[0_usize; TONES]; COUNTED_BESIDE];
+        for dots in bytes.chunks(COUNTED_BESIDE) {
+            beside.iter_mut().zip(dots).for_each(|(counts, byte)| add_tone(counts, *byte));
         }
-        Self { counts, total: bytes.len() }
+        let count = |tone: usize| beside.iter().filter_map(|counts| counts.get(tone)).sum();
+        Self { counts: (0..TONES).map(count).collect(), total: bytes.len() }
     }
 
     fn ranked(&self, rank: usize) -> f64 {

@@ -16,6 +16,7 @@ use crate::underway::{Lane, Rooms, Underway};
 
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
+const FELL_SILENT: &str = "it fell silent";
 const LAST_WORDS: Duration = Duration::from_secs(1);
 const LINK_IDLE: Duration = Duration::from_secs(60);
 const LANES: [Lane; 2] = [Lane::Urgent, Lane::Bulk];
@@ -49,6 +50,7 @@ struct Waiting {
     rooms: Rooms,
     broken: Option<String>,
     leaving: bool,
+    signed: bool,
 }
 
 enum Next {
@@ -105,10 +107,13 @@ impl Waiting {
     }
 
     fn due(&self) -> bool {
-        self.underway.unwanted().is_some() || LANES.into_iter().any(|lane| self.due_in(lane))
+        self.signed || self.underway.unwanted().is_some() || LANES.into_iter().any(|lane| self.due_in(lane))
     }
 
     fn pop(&mut self, now: Moment) -> Option<Message> {
+        if std::mem::take(&mut self.signed) {
+            return Some(Message::Page(PageMessage::Heard));
+        }
         if let Some(id) = self.underway.next_unwanted() {
             return Some(Message::Page(PageMessage::TakeBack { id }));
         }
@@ -128,6 +133,7 @@ impl Waiting {
 
     fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> Option<String> {
         let known = self.underway.sign(pages, self.rooms, now);
+        self.signed |= known;
         (!known).then(|| UNASKED.to_owned())
     }
 
@@ -365,7 +371,9 @@ const fn called(answer: &Message) -> Option<u64> {
         | Message::Rank { .. }
         | Message::Convert { .. }
         | Message::Draw { .. }
-        | Message::Page(PageMessage::Look { .. } | PageMessage::Alive { .. } | PageMessage::TakeBack { .. })
+        | Message::Page(
+            PageMessage::Look { .. } | PageMessage::Alive { .. } | PageMessage::TakeBack { .. } | PageMessage::Heard,
+        )
         | Message::Bye => None,
     }
 }
@@ -375,7 +383,7 @@ fn overdue(most: Duration) -> String {
 }
 
 fn unheard(error: io::Error) -> String {
-    let cause = told(error);
+    let cause = if error.kind() == io::ErrorKind::TimedOut { FELL_SILENT.to_owned() } else { told(error) };
     format!(
         "the link to the model worker broke off ({cause}): ask again, and run the worker by hand if it breaks off again"
     )

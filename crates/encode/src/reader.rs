@@ -6,7 +6,7 @@ use sift_core::page::PageTask;
 use sift_model::reading_folder::ReadingFolder;
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
+use sift_proto::reading::{MOST_SILENT, PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_sched::pool::detach;
 use sift_tls::trust::Trusted;
 
@@ -20,6 +20,15 @@ use crate::worker::{Launched, Program, RemoteWorker, WorkerLoad};
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 const AT_ONCE: Urgency = Urgency::Within(Duration::ZERO);
 const NO_READER: &str = "the worker's model reads no pages: start it with the package of a reading model";
+
+fn other_parts(there: &str, here: &ReadingFolder) -> String {
+    let here: Vec<&str> = here.parts().iter().map(|part| part.kind).collect();
+    format!(
+        "the worker runs other packages beside the reading model than the folder here holds (there: {there}; here: {}): \
+         give both machines the same folder, and name every package of it when the worker is started",
+        here.join(", ")
+    )
+}
 
 pub struct PageWorker {
     ends: Arc<Ends>,
@@ -42,8 +51,23 @@ impl PageWorker {
         trusted: &Trusted,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
+        Self::joined_within(remote, model, trusted, patience, MOST_SILENT)
+    }
+
+    pub fn joined_within(
+        remote: &RemoteWorker,
+        model: &ReadingFolder,
+        trusted: &Trusted,
+        patience: &WorkerPatience,
+        silent: Duration,
+    ) -> Result<Self, WorkerFault> {
         let greeting = Greeting { model: model.name(), token: remote.token(), allowance: None };
-        Self::greeted(&greeting, remote.called(trusted, patience, &detach)?)
+        let worker = Self::greeted(&greeting, remote.called(trusted, patience, &detach)?)?;
+        if worker.model.weights != model.weights() {
+            return Err(refused(other_parts(&worker.model.device, model)));
+        }
+        worker.ends.expect_signs(silent, patience.most).map_err(refused)?;
+        Ok(worker)
     }
 
     pub fn attended(wires: Wires, greeting: &Greeting<'_>, patience: &WorkerPatience) -> Result<Self, WorkerFault> {

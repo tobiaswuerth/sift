@@ -11,10 +11,11 @@ use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, PagesReading, PagesWaiting};
 use sift_model::libraries::ModelRoute;
 use sift_model::reading_folder::ReadingFolder;
+use sift_testkit::clock::until;
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::{scanned, started};
 
-use crate::rig::{Tested, status};
+use crate::rig::{Tested, answered, searching, status};
 use crate::scans::{Scans, only, text_of};
 
 const NO_ENGINE: &str = "no engine of this reader is built";
@@ -64,6 +65,23 @@ fn a_reading_model_whose_route_does_not_load_steps_down_and_status_and_a_sync_th
     assert_eq!(only(&engine, "scans", Wait::Pages)?.note, said);
     scans.rig.configure(|config| config.reader = ModelChoice::Without)?;
     assert_eq!(only(&engine, "scans", Wait::Pages)?.note, None);
+    Ok(())
+}
+
+#[test]
+fn a_search_is_whole_whatever_route_the_reader_runs_on_and_the_status_tells_of_it() -> Tested {
+    let scans = Scans::new()?;
+    scans.collection("scans", &["a.bmp"])?;
+    scans.reader()?;
+    scans.rig.configure(|config| config.route = Some(ModelRoute::TensorRt))?;
+    let engine = unbuilt(&scans)?;
+    let synced = only(&engine, "scans", Wait::Meaning)?;
+    assert_eq!((synced.pages.pages, synced.fault), (1, None));
+    until(|| status(&engine).is_ok_and(|status| matches!(status.reader, ModelStatus::Ready { .. })));
+    let answer = answered(&engine, &searching(&[&text_of("a.bmp")], &["scans"], 1_000))?;
+    assert_eq!(answer.partial, None);
+    let ModelStatus::Ready { note, .. } = status(&engine)?.reader else { return Err("a reader that runs".into()) };
+    assert_eq!(note, Some(format!("set to tensorrt, runs on cpu: {NO_ENGINE}")));
     Ok(())
 }
 

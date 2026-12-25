@@ -7,10 +7,11 @@ use sift_core::page::PageTask;
 use sift_core::time::{Clock, Deadline};
 use sift_proto::message::{Message, Model};
 use sift_proto::page::Picture;
+use sift_proto::reading::SIGN_EVERY;
 use sift_proto::stream::send;
 
 use crate::listening::{CallerAt, CallerService};
-use crate::pages::{IDLE_SIGN, PageServing};
+use crate::pages::PageServing;
 use crate::reading::{PagePlaces, PageStep};
 use crate::serve::BROKEN;
 use crate::session::Breakdown;
@@ -129,14 +130,13 @@ impl CallerService for ReadingService {
                 return send(&mut talking, &Message::Failed { id: 0, reason: BROKEN.to_owned() });
             }
         };
-        caller.link.settle(None, Some(caller.patience.reply))?;
+        caller.link.settle(Some(caller.patience.silent), Some(caller.patience.reply))?;
         let mut watched = WatchedPlaces { places: &mut places, vigil: self.vigil.as_ref(), spent: false };
         let serving = PageServing {
             decoder: &mut watched,
             described: &self.described,
-            clock: caller.clock,
             journal: Some(caller.journal),
-            idle_sign: IDLE_SIGN,
+            sign_every: SIGN_EVERY,
         };
         let answered = serving.answer(caller.link.clone(), &mut talking);
         *held = if watched.spent { None } else { Some(places) };

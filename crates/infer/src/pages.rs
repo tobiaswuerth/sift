@@ -1,38 +1,36 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::num::at;
 use sift_core::page::PageTask;
-use sift_core::time::{Clock, Deadline};
 use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::page::{MOST_PIXELS, PIXEL_BYTES, Picture};
-use sift_proto::reading::PageMessage;
+use sift_proto::reading::{PageAtWork, PageMessage};
 use sift_proto::stream::{receive_within, send};
-use sift_sched::pool::spawned;
+use sift_sched::pool::{alongside, spawned};
 
 use crate::journal::Journal;
 use crate::reading::{PageLoop, PagePlaces, PagesUnread};
 use crate::serve::{greeted, unanswered};
 
-const ALIVE_EVERY: Duration = Duration::from_secs(1);
 const LOOK_WAIT: Duration = Duration::from_mins(15);
-pub const IDLE_SIGN: Duration = Duration::from_mins(1);
 const LOOK_ROOM: u64 = 1 << 10;
 const HEARD_A_PLACE: usize = 2;
 const READS_NOTHING: &str = "this model reads no pages: start the worker with the package of a reading model";
 const UNLOOKED: &str = "a reading worker only looks at pages and takes them back";
 const PAGE_TAKEN_BACK: &str = "the page was taken back before it was read";
+const ENGINE_GONE: &str = "it fell silent, so its engine counts as gone, and the reading model is free for another";
 const PLACELESS: &str = "every place of the reading worker is taken: send a page when one before it was answered";
 
 pub struct PageServing<'a> {
     pub decoder: &'a mut dyn PagePlaces,
     pub described: &'a Model,
-    pub clock: &'a Arc<dyn Clock>,
     pub journal: Option<&'a Journal>,
-    pub idle_sign: Duration,
+    pub sign_every: Duration,
 }
 
 #[derive(Default)]
@@ -72,9 +70,10 @@ impl PageInbox {
                 held = awaited(&self.changed, held, LOOK_WAIT, |held| held.full(self.most));
             }
             match heard {
+                Ok(Some(Message::Page(PageMessage::Heard))) => {}
                 Ok(Some(Message::Bye) | None) => held.read = true,
                 Ok(Some(asked)) => held.asked.push_back(asked),
-                Err(error) => held.error = Some(error),
+                Err(error) => held.error = Some(unheard(error)),
             }
             let stop = held.read || held.gone || held.error.is_some();
             drop(held);
@@ -93,14 +92,18 @@ impl PageInbox {
         asked
     }
 
-    fn awaited_more(&self, most: Duration) -> io::Result<Option<Vec<Message>>> {
-        let held = awaited(&self.changed, locked(&self.held), most, |held| held.quiet());
-        let quiet = held.quiet();
-        drop(held);
-        if quiet {
-            return Ok(Some(Vec::new()));
+    fn awaited_more(&self) -> io::Result<Option<Vec<Message>>> {
+        let mut held = locked(&self.held);
+        while held.quiet() {
+            held = awaited(&self.changed, held, LOOK_WAIT, |held| held.quiet());
         }
+        drop(held);
         self.so_far().map(|asked| Some(asked).filter(|asked| !asked.is_empty()))
+    }
+
+    fn fail(&self, error: io::Error) {
+        locked(&self.held).error = Some(error);
+        self.changed.notify_all();
     }
 
     fn leave(&self) {
@@ -109,12 +112,40 @@ impl PageInbox {
     }
 }
 
+fn unheard(error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::TimedOut { io::Error::new(error.kind(), ENGINE_GONE) } else { error }
+}
+
+struct ReaderVoice<'a> {
+    to: &'a mut (dyn Write + Send),
+    at_work: Vec<PageAtWork>,
+}
+
+impl ReaderVoice<'_> {
+    fn say(&mut self, answers: &[Message], at_work: Vec<PageAtWork>) -> io::Result<()> {
+        self.at_work = at_work;
+        answers.iter().try_for_each(|answer| send(&mut self.to, answer))
+    }
+
+    fn sign(&mut self) -> io::Result<()> {
+        send(&mut self.to, &Message::Page(PageMessage::Alive { pages: self.at_work.clone() }))
+    }
+}
+
+fn keep_signing(voice: &Mutex<ReaderVoice<'_>>, heard: &PageInbox, every: Duration, reading: &Receiver<()>) {
+    while reading.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+        let signed = locked(voice).sign();
+        if let Err(error) = signed {
+            return heard.fail(error);
+        }
+    }
+}
+
 struct PageTable<'a> {
     desk: PageLoop,
     longest: u32,
     decoder: &'a mut dyn PagePlaces,
     journal: Option<&'a Journal>,
-    idle_sign: Duration,
 }
 
 impl PageTable<'_> {
@@ -127,7 +158,7 @@ impl PageTable<'_> {
                 let held = self.desk.take_back(id, self.decoder);
                 held.then(|| Message::Refused { id, reason: PAGE_TAKEN_BACK.to_owned() })
             }
-            PageMessage::Seen { .. } | PageMessage::Alive { .. } => Some(unlooked()),
+            PageMessage::Seen { .. } | PageMessage::Alive { .. } | PageMessage::Heard => Some(unlooked()),
         }
     }
 
@@ -150,29 +181,28 @@ impl PageTable<'_> {
         }
     }
 
-    fn read_each(&mut self, heard: &PageInbox, clock: &dyn Clock, to: &mut dyn Write) -> io::Result<()> {
-        let mut alive = Deadline::within(clock, ALIVE_EVERY);
+    fn read_each(&mut self, heard: &PageInbox, voice: &Mutex<ReaderVoice<'_>>) -> io::Result<()> {
         loop {
-            let idle = self.desk.idle();
-            let asked = if idle { heard.awaited_more(self.idle_sign)? } else { Some(heard.so_far()?) };
+            let asked = if self.desk.idle() { heard.awaited_more()? } else { Some(heard.so_far()?) };
             let Some(asked) = asked else { return Ok(()) };
-            let still_here = idle && asked.is_empty();
-            let refused: Vec<Message> = asked.into_iter().filter_map(|asked| self.taken(asked)).collect();
-            refused.iter().chain(&self.turned()).try_for_each(|answer| send(to, answer))?;
-            if still_here || (!self.desk.idle() && alive.passed(clock)) {
-                send(to, &Message::Page(PageMessage::Alive { pages: self.desk.at_work() }))?;
-                alive = Deadline::within(clock, ALIVE_EVERY);
-            }
+            let mut answers: Vec<Message> = asked.into_iter().filter_map(|asked| self.taken(asked)).collect();
+            answers.extend(self.turned());
+            locked(voice).say(&answers, self.desk.at_work())?;
         }
     }
 }
 
 impl PageServing<'_> {
-    pub fn serve(self, token: &str, mut from: impl Read + Send + 'static, to: &mut dyn Write) -> io::Result<()> {
+    pub fn serve(
+        self,
+        token: &str,
+        mut from: impl Read + Send + 'static,
+        to: &mut (dyn Write + Send),
+    ) -> io::Result<()> {
         if greeted(token, &mut from, to)? { self.answer(from, to) } else { Ok(()) }
     }
 
-    pub(crate) fn answer(self, from: impl Read + Send + 'static, to: &mut dyn Write) -> io::Result<()> {
+    pub(crate) fn answer(self, from: impl Read + Send + 'static, to: &mut (dyn Write + Send)) -> io::Result<()> {
         let ModelWork::Reads(places) = self.described.work else {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, READS_NOTHING));
         };
@@ -184,11 +214,20 @@ impl PageServing<'_> {
         let running = spawned("sift-model-pages", move || hearing.hear(from))?;
         drop(running);
         let desk = PageLoop::new(count, self.described.most_tokens);
-        let Self { decoder, clock, journal, idle_sign, .. } = self;
-        let mut table = PageTable { desk, longest: u32::from(places.longest), decoder, journal, idle_sign };
-        let done = table.read_each(&heard, clock.as_ref(), to);
-        table.desk.cleared(table.decoder);
+        let Self { decoder, journal, sign_every, .. } = self;
+        let mut table = PageTable { desk, longest: u32::from(places.longest), decoder, journal };
+        let voice = Mutex::new(ReaderVoice { to, at_work: Vec::new() });
+        let (reading, read) = sync_channel::<()>(0);
+        let (saying, inbox) = (&voice, heard.as_ref());
+        let sign = move || keep_signing(saying, inbox, sign_every, &read);
+        let served = alongside("sift-model-signs", vec![sign], |_unstarted| {
+            let _reading = reading;
+            let done = table.read_each(inbox, saying);
+            table.desk.cleared(table.decoder);
+            done
+        });
         heard.leave();
-        done
+        served.jobs.into_iter().try_for_each(|signed| signed.map_err(io::Error::other))?;
+        served.main
     }
 }

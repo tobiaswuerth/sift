@@ -1,17 +1,29 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::page::{PageEnd, PageTask};
+use sift_core::time::{Clock, Deadline};
 use sift_encode::reader::PageWorker;
+use sift_encode::worker::RemoteWorker;
 use sift_encode::{CROWDED, MOST_PENDING, PageReader, Running, Submitted, WorkerFault, WorkerPatience};
+use sift_model::package::Trust;
+use sift_model::reading_folder::ReadingFolder;
 use sift_proto::message::ModelWork;
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageText, ReadingPlaces};
 use sift_testkit::clock::Still;
-use sift_testkit::reader::{PageLot, ReaderFake, page_name, pictured, reading_model, sign_idle, whole};
+use sift_testkit::far_reader::listening;
+use sift_testkit::memory::Memory;
+use sift_testkit::reader::{
+    PageLot, ReaderFake, become_folder, page_name, pictured, reading_model, sign_idle, sign_was_heard, whole,
+};
+use sift_testkit::reading_models::lay_stubs;
+use sift_testkit::vouched::trusted;
 
-use crate::{PATIENCE, SILENT, Tested, patient, said};
+use crate::{PATIENCE, SILENT, TOKEN, Tested, patient, said};
 
+const BRIEF: Duration = Duration::from_millis(100);
 const FILE: &str = "scans/quay.pdf";
 const ENDED: &str = "the model worker did not answer within 20 s: it is ended";
 const LEAST: Duration = Duration::from_nanos(1);
@@ -176,6 +188,39 @@ fn who_waits_for_a_page_waits_as_long_as_its_reader_gives_signs_of_life() -> Tes
         page.finish()
     });
     assert_eq!((text?, worker.broken()), (whole("text of page 1"), None));
+    Ok(())
+}
+
+#[test]
+fn a_sign_of_life_of_a_reader_is_answered_with_and_without_a_page_at_work() -> Tested {
+    let fake = ReaderFake::with(places(1));
+    let worker = fake.worker(&patient())?;
+    sign_idle(&fake);
+    assert!(sign_was_heard(&fake));
+    assert_eq!(worker.broken(), None);
+    let slow = slow()?;
+    assert!(tokens_told(&slow, 7));
+    assert!(sign_was_heard(&slow.fake));
+    slow.fake.end();
+    Ok(())
+}
+
+#[test]
+fn a_reader_on_another_machine_that_falls_silent_is_given_up_within_the_bound() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let (files, folder) = (Memory::from(Arc::clone(&clock)), Path::new("reading"));
+    lay_stubs(&files, folder, "one")?;
+    let model = ReadingFolder::open(&files, folder, Trust::Name, Deadline::within(clock.as_ref(), PATIENCE))?;
+    let fake = Arc::new(ReaderFake::with(places(1)));
+    become_folder(&fake, &model);
+    let served = listening(&fake, TOKEN)?;
+    let remote = RemoteWorker::new(&served.address, TOKEN);
+    let worker = PageWorker::joined_within(&remote, &model, &trusted()?, &patient(), BRIEF)?;
+    let page = held(&fake, &worker, 1)?;
+    let ended = "the link to the model worker broke off (it fell silent): ask again, and run the worker by hand if it \
+                 breaks off again";
+    assert_eq!(said(page.finish()).as_deref(), Some(ended));
+    assert_eq!(worker.broken(), Some(WorkerFault::Ended(ended.to_owned())));
     Ok(())
 }
 

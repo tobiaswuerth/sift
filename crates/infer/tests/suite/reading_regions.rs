@@ -1,10 +1,11 @@
 use sift_infer::asking::PictureSizing;
 use sift_infer::fitting::{PixelBounds, fitted, resampled};
+use sift_infer::hands::work_groups;
 use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowWritten, RowsWriting, end_token,
 };
-use sift_infer::regions::{ReaderBatching, ReaderSettings, ReadingSeats, RegionAsked, RegionReader, work_groups};
+use sift_infer::regions::{ReaderBatching, ReaderSettings, ReadingSeats, RegionAsked, RegionReader};
 use sift_infer::session::Breakdown;
 use sift_infer::session::decoding::ReaderFiles;
 use sift_model::tokens::Tokens;

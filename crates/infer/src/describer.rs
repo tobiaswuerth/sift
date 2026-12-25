@@ -161,5 +161,5 @@ pub fn describing_on_engines(
     let blank = package.files(Device::Gpu).blank;
     let opening = RungOpening { runtime, rung, blank: &blank };
     let boxes = opening.boxes(|rows| ReaderBoxes::describing(package.recipe(), rows))?;
-    opening.opened(describing_parts(package, ReaderBatching::on_engines(&boxes))?)
+    opening.opened(describing_parts(package, ReaderBatching::on_engines(&boxes, runtime))?)
 }

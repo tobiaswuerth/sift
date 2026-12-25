@@ -9,6 +9,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::page::{PageEnd, PageTask};
 use sift_core::time::Clock;
+use sift_infer::listening::{CallerPatience, ModelReception};
 use sift_infer::page_door::{READER_TURN, ReadingService, ReadyPlaces, SharedPlaces, accompanied};
 use sift_infer::reading::{PagePlaces, PageStep};
 use sift_infer::session::Breakdown;
@@ -18,6 +19,7 @@ use sift_proto::page::Picture;
 use sift_proto::reading::{PageMessage, ReadingPlaces, SCAN_LONGEST};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::{Eventful, Still, until};
+use sift_testkit::latch::Latch;
 use sift_testkit::vouched::joined;
 use sift_tls::duplex::TlsLink;
 
@@ -29,6 +31,7 @@ use crate::serve::hello;
 use crate::tether::{A_MINUTE, Watched};
 
 const EVENT_WITHIN: Duration = Duration::from_secs(8);
+const BRIEF: Duration = Duration::from_millis(100);
 const BIGGEST_SIDE: u32 = 2_048;
 const READS_ELSEWHERE: &str =
     "the reading model on this address reads for another engine: ask again when that one has left";
@@ -60,10 +63,18 @@ fn shelved(places: Vec<Option<SharedPlaces>>) -> Shelf {
 }
 
 fn opened(clock: Arc<dyn Clock>, places: Vec<Option<SharedPlaces>>) -> Result<ReadingDoor, Box<dyn Error>> {
+    opened_with(clock, places, CallerPatience::default())
+}
+
+fn opened_with(
+    clock: Arc<dyn Clock>,
+    places: Vec<Option<SharedPlaces>>,
+    patience: CallerPatience,
+) -> Result<ReadingDoor, Box<dyn Error>> {
     let (told, shelf) = (Told::default(), shelved(places));
     let work = ModelWork::Reads(ReadingPlaces { count: 1, longest: SCAN_LONGEST });
     let reading = service(Model { work, ..reader(1) }, &shelf)?;
-    let reception = received_by(Box::new(reading), clock, told.log())?;
+    let reception = ModelReception { patience, ..received_by(Box::new(reading), clock, told.log())? };
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
     std::thread::spawn(move || reception.receive(&mut listener.incoming()));
@@ -115,6 +126,25 @@ fn failed(id: u64, reason: &str) -> Message {
 fn a_reading_worker_says_which_models_it_runs_beside_the_two_it_needs() {
     let told = [&[][..], &["a line model"], &["a line model", "a describing model"]].map(accompanied);
     assert_eq!(told, ["", ", with a line model", ", with a line model and a describing model"]);
+}
+
+#[test]
+fn an_engine_that_is_gone_without_a_word_leaves_the_reader_to_the_next_with_its_page_dropped() -> Tested {
+    let pause = Arc::new(Pause::default());
+    let places = placed(Scripted::of(1).pausing(1, &pause));
+    let patience = CallerPatience { silent: BRIEF, ..CallerPatience::default() };
+    let door = opened_with(still(), vec![Some(places)], patience)?;
+    let mut gone = assert_greeted(&door.address)?;
+    send(&mut gone, &look(1, 40)?)?;
+    assert!(!pause.reached.closed_after(EVENT_WITHIN));
+    assert!(Latch::default().closed_after(BRIEF));
+    pause.released.release();
+    until(|| door.told.text().contains("counts as gone"));
+    let why = "it fell silent, so its engine counts as gone, and the reading model is free for another";
+    assert_eq!(door.told.text(), format!("sift-model: a caller was dropped: {why}\n"));
+    assert_eq!(read_page(&door.address, 7, 3)?, [seen(7, 3)]);
+    drop(gone);
+    Ok(())
 }
 
 #[test]

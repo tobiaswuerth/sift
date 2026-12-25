@@ -99,6 +99,7 @@ fn paged() -> Result<Vec<Named>, Damaged> {
         ("seen in a loop", seen(PageEnd::InLoop)),
         ("alive", PageMessage::Alive { pages: vec![PageAtWork { id: 14, tokens: 300 }] }),
         ("take back", PageMessage::TakeBack { id: 14 }),
+        ("heard", PageMessage::Heard),
     ];
     Ok(named.map(|(name, message)| (name, Message::Page(message))).to_vec())
 }

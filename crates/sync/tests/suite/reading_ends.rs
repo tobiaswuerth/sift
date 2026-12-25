@@ -9,7 +9,8 @@ use sift_sync::{PagesHeard, PagesReport};
 use sift_testkit::clock::{Occurrence, Still, until};
 use sift_testkit::drawer::DrawLot;
 use sift_testkit::kit::nameless;
-use sift_testkit::reader::{Following, PageLot, STRANGER, whole};
+use sift_testkit::reader::{PageLot, STRANGER, whole};
+use sift_testkit::reader_line::Following;
 use sift_testkit::seeded::Seeded;
 
 use crate::nested::Tested;

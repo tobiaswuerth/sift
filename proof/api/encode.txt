@@ -34,6 +34,7 @@ crate::reader mod
 crate::reader::PageWorker struct
 crate::reader::PageWorker::attended fn attended (wires : Wires , greeting : & Greeting < '_ > , patience : & WorkerPatience) -> Result < Self , WorkerFault >
 crate::reader::PageWorker::joined fn joined (remote : & RemoteWorker , model : & ReadingFolder , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
+crate::reader::PageWorker::joined_within fn joined_within (remote : & RemoteWorker , model : & ReadingFolder , trusted : & Trusted , patience : & WorkerPatience , silent : Duration ,) -> Result < Self , WorkerFault >
 crate::reader::PageWorker::start fn start (program : & Program , model : & ReadingFolder , patience : & WorkerPatience) -> Result < Self , WorkerFault >
 crate::role::Encoder trait : Running
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >

@@ -21,7 +21,8 @@ use sift_testkit::drawer::{DrawerFake, drawers};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::pages::unopened;
-use sift_testkit::reader::{PageLot, ReaderFake, ReaderLine, page_name, whole};
+use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
+use sift_testkit::reader_line::ReaderLine;
 
 use crate::nested::{Tested, outer};
 use crate::paged::scan;

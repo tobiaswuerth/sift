@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_model::package::Trust;
-use sift_model::reading_folder::ReadingFolder;
+use sift_model::reading_folder::{ReadingFolder, joined_names};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -115,9 +116,12 @@ fn the_packages_of_a_reading_model_are_found_by_their_kind_among_whatever_lies_b
 #[test]
 fn a_folder_without_every_part_or_with_two_of_a_kind_is_refused_with_what_is_amiss() -> Tested {
     let files = Lying::new();
-    let neither = "lacks a reading package and lacks a layout package";
     let empty = Path::new("empty");
-    assert_eq!(refusal(&files, empty), unwhole(empty, neither));
+    let nothing = "is gone or holds nothing (a drive that is not connected can leave it so)";
+    assert_eq!(refusal(&files, empty), unwhole(empty, nothing));
+    let strange = Path::new("strange");
+    files.write(&strange.join("a-note.txt"), b"of a person")?;
+    assert_eq!(refusal(&files, strange), unwhole(strange, "lacks a reading package and lacks a layout package"));
     let blind = Path::new("blind");
     let reader = reader_stub(&files, blind, "one")?;
     assert_eq!(refusal(&files, blind), unwhole(blind, "lacks a layout package"));
@@ -148,6 +152,7 @@ fn a_line_model_beside_the_two_parts_is_found_and_none_is_asked_for() -> Tested 
     let model = files.opened(folder, Trust::Contents)?;
     assert_eq!(model.lines(), Some(lines.as_path()));
     assert_eq!((model.name(), model.reader(), model.layout()), (slower.name(), slower.reader(), slower.layout()));
+    assert_ne!(model.weights(), slower.weights());
     exchange(&files, &lines.join("letters.json"), b"[]")?;
     let torn = format!("the package file `{}/letters.json` cannot be used, as it holds 0 letters", named(&lines));
     assert!(refusal(&files, folder).starts_with(&torn), "{}", refusal(&files, folder));
@@ -197,5 +202,22 @@ fn a_part_that_cannot_be_used_is_named_with_its_package() -> Tested {
     exchange(&files, &model.layout().join("package.json"), b"{")?;
     let torn = format!("the package file `{layout}/package.json` cannot be used, as it ");
     assert!(refusal(&files, folder).starts_with(&torn), "{}", refusal(&files, folder));
+    Ok(())
+}
+
+#[test]
+fn the_weights_of_a_folder_name_every_package_of_it_in_the_order_a_worker_tells_them() -> Tested {
+    let (files, folder) = (Lying::new(), Path::new("reading"));
+    lay_stubs(&files, folder, "one")?;
+    lines_stub(&files, folder, "one")?;
+    describer_stub(&files, folder, "one")?;
+    let model = files.opened(folder, Trust::Contents)?;
+    let parts = model.parts();
+    let names = parts.iter().map(|part| ContentHash::parsed(&named(part.folder))).collect::<Option<Vec<_>>>();
+    let mut told = names.ok_or("names that are hashes")?;
+    assert_eq!((told.len(), told.first()), (4, Some(&model.name())));
+    assert_eq!(model.weights(), joined_names(&told));
+    told.reverse();
+    assert_ne!(model.weights(), joined_names(&told));
     Ok(())
 }

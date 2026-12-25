@@ -116,7 +116,9 @@ impl Duplex {
             }
             stream.set_read_timeout(Some(look))?;
             match stream.peek(&mut [0]).map_err(timely) {
-                Err(error) if error.kind() == ErrorKind::TimedOut => left = left.saturating_sub(look),
+                Err(error) if error.kind() == ErrorKind::TimedOut => {
+                    left = left.saturating_sub(look).min(self.most()?.unwrap_or(Duration::MAX));
+                }
                 arrived => return arrived.and_then(|_waiting| stream.read(into)).map_err(timely),
             }
         }

@@ -117,6 +117,10 @@ impl Ends {
         Ok(ends)
     }
 
+    pub(crate) fn expect_signs(&self, silent: Duration, reply: Duration) -> std::io::Result<()> {
+        self.remote.iter().try_for_each(|link| link.settle(Some(silent), Some(reply)))
+    }
+
     pub(crate) fn cut(&self) {
         kill(&self.child);
         self.remote.iter().for_each(TlsLink::cut);

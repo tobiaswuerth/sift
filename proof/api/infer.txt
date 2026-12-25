@@ -53,6 +53,9 @@ crate::fitting::PixelBounds.most field usize
 crate::fitting::edged fn edged (height : usize , width : usize , block : usize , longest : usize) -> Option < [usize ; 2] >
 crate::fitting::fitted fn fitted (height : usize , width : usize , block : usize , bounds : PixelBounds) -> Option < [usize ; 2] >
 crate::fitting::resampled fn resampled (raster : & Raster < '_ > , height : usize , width : usize) -> Vec < u8 >
+crate::hands mod
+crate::hands::by_hands fn by_hands < T : Sync , R : Send > (name : & str , items : & [T] , hands : usize , work : impl Fn (usize , & [T]) -> Vec < R > + Sync ,) -> Result < Vec < R > , Breakdown >
+crate::hands::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::inbox::QUEUED const usize
 crate::journal mod
 crate::journal::Journal struct
@@ -67,6 +70,7 @@ crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & Lin
 crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime , package : & LinesPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
 crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
+crate::line_reader::line_hands fn line_hands (lines : usize , hands : usize) -> usize
 crate::lines mod
 crate::lines::described mod
 crate::lines::described::described fn described (written : & str) -> Option < String >
@@ -151,6 +155,7 @@ crate::listening::CallerPatience struct
 crate::listening::CallerPatience.greeting field Duration
 crate::listening::CallerPatience.idle field Duration
 crate::listening::CallerPatience.reply field Duration
+crate::listening::CallerPatience.silent field Duration
 crate::listening::CallerPatience::settle fn settle (& self , link : & TlsLink) -> io :: Result < () >
 crate::listening::CallerService trait : Send + Sync
 crate::listening::CallerService::attend fn attend (& self , caller : & CallerAt < '_ >) -> io :: Result < () >
@@ -271,14 +276,12 @@ crate::page_regions::PageRegion::label fn label < 'a > (& self , labels : & 'a [
 crate::page_regions::USUAL_LEAST_SURE const f32
 crate::page_regions::page_regions fn page_regions (answer : & PageAnswer < '_ > , asked : & PageFrame) -> Vec < PageRegion >
 crate::pages mod
-crate::pages::IDLE_SIGN const Duration
 crate::pages::PageServing struct < 'a >
-crate::pages::PageServing.clock field & 'a Arc < dyn Clock >
 crate::pages::PageServing.decoder field & 'a mut dyn PagePlaces
 crate::pages::PageServing.described field & 'a Model
-crate::pages::PageServing.idle_sign field Duration
 crate::pages::PageServing.journal field Option < & 'a Journal >
-crate::pages::PageServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
+crate::pages::PageServing.sign_every field Duration
+crate::pages::PageServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut (dyn Write + Send) ,) -> io :: Result < () >
 crate::patches mod
 crate::patches::PLACE_AXES const usize
 crate::patches::PatchBatch struct
@@ -396,7 +399,7 @@ crate::regions::ReaderBatching.prompt_rows field usize
 crate::regions::ReaderBatching.room field usize
 crate::regions::ReaderBatching.rows field usize
 crate::regions::ReaderBatching.sight_rows field usize
-crate::regions::ReaderBatching::on_engines fn on_engines (boxes : & ReaderBoxes) -> Self
+crate::regions::ReaderBatching::on_engines fn on_engines (boxes : & ReaderBoxes , runtime : & Runtime) -> Self
 crate::regions::ReaderBatching::whole const fn whole (room : usize) -> Self
 crate::regions::ReaderSettings struct
 crate::regions::ReaderSettings.batching field ReaderBatching
@@ -442,7 +445,6 @@ crate::regions::SeatedParts.prompts field SeatPrompts
 crate::regions::SeatedParts.settings field ReaderSettings
 crate::regions::SeatedParts.tokens field Tokens
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
-crate::regions::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::room mod
 crate::room::GpuAsked struct
 crate::room::GpuAsked.drivers field Vec < Prober >
@@ -617,7 +619,10 @@ crate::session::staffing::Staffing::staff fn staff (self , runtime : & Runtime) 
 crate::session::staffing::Staffing::told fn told (self , route : ModelRoute , device : & str , runtime : & Runtime) -> String
 crate::session::staffing::threads const fn threads (runtime : & Runtime) -> usize
 crate::stretching mod
-crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> Vec < f32 >
+crate::stretching::StretchedPage struct
+crate::stretching::StretchedPage.pixels field Vec < f32 >
+crate::stretching::StretchedPage.rows_crossed field usize
+crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize) -> StretchedPage
 crate::tether mod
 crate::tether use sift_proto :: ending :: { LOADING , STUCK_EXIT , UNLOADED_EXIT }
 crate::tether::CutOff struct < 'a >

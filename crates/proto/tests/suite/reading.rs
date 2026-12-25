@@ -42,17 +42,20 @@ fn reader(count: u32, longest: u16) -> Message {
 
 fn valid(seeded: &mut Seeded) -> Result<Message, Box<dyn std::error::Error>> {
     let (id, small) = (seeded.draw(), u32::try_from(seeded.below(4))?);
-    Ok(Message::Page(match seeded.below(4) {
-        0 => {
+    Ok(Message::Page(match seeded.below(9) {
+        0 | 1 => {
             let pixels = seeded.bytes(usize::try_from(small)?.saturating_add(1).saturating_mul(6));
             PageMessage::Look { id, task: PageTask::Page, picture: Picture::new(small.saturating_add(1), 2, pixels)? }
         }
-        1 => {
+        2 | 3 => {
             let end = ENDS.get(usize::try_from(seeded.below(3))?).copied().ok_or("an end")?;
             PageMessage::Seen { id, seen: PageText { text: seeded.words(u64::from(small)), end } }
         }
-        2 => PageMessage::Alive { pages: (0..small).map(|tokens| PageAtWork { id: seeded.draw(), tokens }).collect() },
-        _ => PageMessage::TakeBack { id },
+        4 | 5 => {
+            PageMessage::Alive { pages: (0..small).map(|tokens| PageAtWork { id: seeded.draw(), tokens }).collect() }
+        }
+        6 | 7 => PageMessage::TakeBack { id },
+        _ => PageMessage::Heard,
     }))
 }
 
@@ -163,7 +166,7 @@ fn an_unknown_kind_task_or_end_is_refused() {
 
 fn hostile(seeded: &mut Seeded) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     if seeded.below(3) == 0 {
-        let kind = u8::try_from(seeded.below(5))?;
+        let kind = u8::try_from(seeded.below(6))?;
         let length = usize::try_from(seeded.below(40))?;
         return Ok([vec![PAGE, kind], seeded.bytes(length)].concat());
     }
@@ -186,7 +189,7 @@ fn within_bounds(message: &Message) -> bool {
         }
         PageMessage::Seen { seen, .. } => u64::try_from(seen.text.len()).is_ok_and(|length| length <= MOST_PAGE_TEXT),
         PageMessage::Alive { pages } => u32::try_from(pages.len()).is_ok_and(|count| count <= MOST_PLACES),
-        PageMessage::TakeBack { .. } => true,
+        PageMessage::TakeBack { .. } | PageMessage::Heard => true,
     }
 }
 

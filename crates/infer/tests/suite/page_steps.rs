@@ -13,7 +13,7 @@ fn bytes(values: &[f32]) -> Vec<u8> {
 #[test]
 fn a_page_of_the_network_s_own_size_keeps_its_bytes_colour_by_colour() {
     let pixels: Vec<u8> = (0_u8..48).map(|at| at.wrapping_mul(37).wrapping_add(11)).collect();
-    let made = stretched(&Raster { height: 4, width: 4, pixels: &pixels }, 4);
+    let made = stretched(&Raster { height: 4, width: 4, pixels: &pixels }, 4).pixels;
     let colour = |first: usize| pixels.iter().skip(first).step_by(3).map(|byte| f32::from(*byte)).collect::<Vec<f32>>();
     assert_eq!(made, [colour(0), colour(1), colour(2)].concat());
 }
@@ -26,22 +26,32 @@ fn a_small_page_is_stretched_with_four_taps_and_its_edges_held() {
         8.0, 150.0, 244.0, 38.0, 182.0, 250.0, 67.0, 214.0, 255.0, 5.0, 21.0, 37.0, 50.0, 50.0, 50.0, 95.0, 79.0, 63.0,
         229.0, 128.0, 26.0, 128.0, 128.0, 128.0, 26.0, 128.0, 229.0,
     ];
-    assert_eq!(stretched(&page, 3), wanted);
+    assert_eq!(stretched(&page, 3).pixels, wanted);
     let red = [
         0.0, 56.0, 149.0, 221.0, 253.0, 0.0, 65.0, 159.0, 228.0, 253.0, 19.0, 86.0, 182.0, 244.0, 254.0, 40.0, 107.0,
         204.0, 255.0, 255.0, 49.0, 117.0, 215.0, 255.0, 255.0,
     ];
-    assert_eq!(stretched(&page, 5).get(..25), Some(red.as_slice()));
+    assert_eq!(stretched(&page, 5).pixels.get(..25), Some(red.as_slice()));
 }
 
 #[test]
 fn a_page_of_one_colour_stays_that_colour_and_a_page_without_pixels_is_dark() {
     let pixels: Vec<u8> = (0..35).flat_map(|_| [10, 200, 37]).collect();
-    let made = stretched(&Raster { height: 7, width: 5, pixels: &pixels }, 6);
+    let made = stretched(&Raster { height: 7, width: 5, pixels: &pixels }, 6).pixels;
     let wanted: Vec<f32> = [10.0, 200.0, 37.0].iter().flat_map(|colour| [*colour; 36]).collect();
     assert_eq!(made, wanted);
-    assert_eq!(stretched(&Raster { height: 0, width: 0, pixels: &[] }, 2), [0.0; 12]);
+    assert_eq!(stretched(&Raster { height: 0, width: 0, pixels: &[] }, 2).pixels, [0.0; 12]);
     assert_eq!(bytes(&made).len(), 108);
+}
+
+#[test]
+fn each_row_of_a_page_is_read_once_however_many_taps_reach_it() {
+    let pixels: Vec<u8> = (0_u8..=255).cycle().take(12 * 5 * 3).collect();
+    let read = |height: usize, side: usize| {
+        let pixels = pixels.get(..height * 5 * 3).unwrap_or_default();
+        stretched(&Raster { height, width: 5, pixels }, side).rows_crossed
+    };
+    assert_eq!([read(12, 4), read(12, 12), read(2, 5), read(12, 2)], [12, 12, 2, 8]);
 }
 
 fn set(values: &mut [f32], at: usize, to: f32) {

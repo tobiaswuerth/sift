@@ -56,6 +56,24 @@ fn a_link_that_is_cut_ends_a_reading_that_waits_without_a_bound_for_a_side_that_
 }
 
 #[test]
+fn a_bound_that_is_set_while_a_reading_waits_without_one_ends_that_reading() -> Tested {
+    let Pair { near, far } = joined_pair()?;
+    near.settle(None, None)?;
+    let (said, ended) = mpsc::channel();
+    let mut waiting = near.clone();
+    let reading = std::thread::spawn(move || {
+        let read = waiting.read(&mut [0_u8; 8]).map_err(|error| error.kind());
+        said.send(read).unwrap_or_default();
+    });
+    assert_eq!(ended.recv_timeout(Duration::from_millis(50)), Err(mpsc::RecvTimeoutError::Timeout));
+    near.settle(Some(Duration::from_millis(50)), None)?;
+    assert_eq!(ended.recv_timeout(A_WHILE)?, Err(ErrorKind::TimedOut));
+    reading.join().map_err(|_broke| "the reader broke off")?;
+    drop(far);
+    Ok(())
+}
+
+#[test]
 fn a_reading_in_a_hurry_waits_no_longer_than_its_deadline_leaves_it() -> Tested {
     let known = known(5)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;

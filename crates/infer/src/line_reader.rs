@@ -6,6 +6,7 @@ use sift_model::lines_package::{LinesPackage, LinesPieces, LinesReference};
 use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
 
+use crate::hands::by_hands;
 use crate::lines::detected::{DetectorMaps, TextLine, closer_plan, text_lines};
 use crate::lines::grey::GreyPage;
 use crate::lines::letters::{LineAlphabet, LineFrames, LineRead, surest};
@@ -17,6 +18,7 @@ use crate::patches::Raster;
 use crate::session::decoding::ReaderRoute;
 use crate::session::lining::{Lining, PictureFed, SpotsFound};
 use crate::session::rungs::{context_of, engine_rung};
+use crate::session::staffing::threads;
 use crate::session::{Breakdown, Runtime};
 
 pub(crate) const DETECTOR_PART: &str = "detector";
@@ -25,11 +27,14 @@ pub(crate) const LINE_RUNG: Rung = Rung { rows: 64, tokens: 8192 };
 const MOST_STRIPS: usize = 64;
 const MOST_BATCH_WIDTH: usize = 8192;
 const FRAME_STEP: usize = 4;
+const LINE_HANDS: &str = "sift-model-lines";
+const LEAST_LINES_A_HAND: usize = 16;
 
 pub struct LinesReader {
     lining: Lining,
     alphabet: LineAlphabet,
     classes: usize,
+    hands: usize,
 }
 
 struct ReadLines {
@@ -55,9 +60,22 @@ fn batched(widths: &[usize]) -> Vec<Vec<usize>> {
     batches
 }
 
-fn reading_with(lining: Lining, package: &LinesPackage) -> LinesReader {
+#[must_use]
+pub fn line_hands(lines: usize, hands: usize) -> usize {
+    hands.min(lines.div_ceil(LEAST_LINES_A_HAND)).max(1)
+}
+
+fn cut_strips(page: &GreyPage, lines: &[TextLine], hands: usize) -> Result<Vec<LineStrip>, Breakdown> {
+    let cut = |first: usize, group: &[TextLine]| -> Vec<LineStrip> {
+        let placed = |strip: LineStrip| LineStrip { line: strip.line.saturating_add(first), ..strip };
+        line_strips(page, group).into_iter().map(placed).collect()
+    };
+    by_hands(LINE_HANDS, lines, line_hands(lines.len(), hands), cut)
+}
+
+fn reading_with(runtime: &Runtime, lining: Lining, package: &LinesPackage) -> LinesReader {
     let alphabet = LineAlphabet::new(package.letters().to_vec());
-    LinesReader { lining, alphabet, classes: at(package.recipe().classes) }
+    LinesReader { lining, alphabet, classes: at(package.recipe().classes), hands: threads(runtime) }
 }
 
 impl LinesReader {
@@ -69,7 +87,7 @@ impl LinesReader {
             return Err(Breakdown::Shape(what));
         }
         let lining = Lining::open(runtime, &package.pieces(), ReaderRoute::Processor)?;
-        Ok(reading_with(lining, package))
+        Ok(reading_with(runtime, lining, package))
     }
 
     pub fn on_engines(runtime: &Runtime, package: &LinesPackage, rung: &Path) -> Result<Self, Breakdown> {
@@ -83,7 +101,7 @@ impl LinesReader {
         }
         let pieces =
             LinesPieces { detector: context_of(rung, DETECTOR_PART), recogniser: context_of(rung, RECOGNISER_PART) };
-        Ok(reading_with(Lining::open(runtime, &pieces, ReaderRoute::Engine)?, package))
+        Ok(reading_with(runtime, Lining::open(runtime, &pieces, ReaderRoute::Engine)?, package))
     }
 
     fn spots(&mut self, sheet: &DetectorSheet) -> Result<SpotsFound, Breakdown> {
@@ -127,7 +145,7 @@ impl LinesReader {
     fn lines(&mut self, page: &Raster<'_>) -> Result<ReadLines, Breakdown> {
         let grey = GreyPage::of(page);
         let lines = self.found(&grey)?;
-        let strips = line_strips(&grey, &lines);
+        let strips = cut_strips(&grey, &lines, self.hands)?;
         let reads = self.letters(&strips)?;
         Ok(ReadLines { texts: surest(lines.len(), &strips, reads), lines })
     }

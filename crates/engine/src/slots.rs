@@ -241,8 +241,7 @@ impl ModelSlots {
         }
         let encoder = self.encoders.as_ref().and_then(|slot| slot.news()).map(|note| format!("the model is {note}"));
         let ranker = self.rankers.as_ref().and_then(|slot| slot.news()).map(|note| format!("the ranker is {note}"));
-        let reader = self.readers.as_ref().and_then(|slot| slot.news()).map(|note| format!("the reader is {note}"));
-        encoder.into_iter().chain(ranker).chain(reader).collect()
+        encoder.into_iter().chain(ranker).collect()
     }
 }
 

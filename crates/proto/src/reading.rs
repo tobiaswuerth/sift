@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use sift_core::num::wide;
 use sift_core::page::{PageEnd, PageTask};
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -8,11 +10,14 @@ use crate::page::{Picture, read_picture, write_picture};
 pub const MOST_PAGE_TEXT: u64 = 256 << 10;
 pub const MOST_PLACES: u32 = 64;
 pub const SCAN_LONGEST: u16 = 16_384;
+pub const SIGN_EVERY: Duration = Duration::from_secs(1);
+pub const MOST_SILENT: Duration = Duration::from_secs(30);
 
 const KIND_LOOK: u8 = 0;
 const KIND_SEEN: u8 = 1;
 const KIND_ALIVE: u8 = 2;
 const KIND_TAKE_BACK: u8 = 3;
+const KIND_HEARD: u8 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageText {
@@ -45,6 +50,7 @@ pub enum PageMessage {
     Seen { id: u64, seen: PageText },
     Alive { pages: Vec<PageAtWork> },
     TakeBack { id: u64 },
+    Heard,
 }
 
 pub(crate) fn write_places(writer: &mut Writer, places: ReadingPlaces) {
@@ -84,6 +90,7 @@ pub(crate) fn write_reading(writer: &mut Writer, message: &PageMessage) {
             writer.byte(KIND_TAKE_BACK);
             writer.number(*id);
         }
+        PageMessage::Heard => writer.byte(KIND_HEARD),
     }
 }
 
@@ -97,6 +104,7 @@ pub(crate) fn read_reading(reader: &mut Reader<'_>) -> Result<PageMessage, Damag
         KIND_SEEN => Ok(PageMessage::Seen { id: reader.number()?, seen: read_text(reader)? }),
         KIND_ALIVE => Ok(PageMessage::Alive { pages: read_listed(reader, u64::from(MOST_PLACES), read_at_work)? }),
         KIND_TAKE_BACK => Ok(PageMessage::TakeBack { id: reader.number()? }),
+        KIND_HEARD => Ok(PageMessage::Heard),
         _ => Err(Damaged),
     }
 }

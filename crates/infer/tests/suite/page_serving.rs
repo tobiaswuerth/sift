@@ -1,20 +1,21 @@
+use std::collections::BTreeSet;
 use std::io::{self, Cursor, Write};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_core::page::{PageEnd, PageTask};
-use sift_core::time::Clock;
-use sift_infer::pages::{IDLE_SIGN, PageServing};
+use sift_infer::pages::PageServing;
 use sift_infer::session::Breakdown;
 use sift_proto::message::{Message, Model, ModelWork, Timing};
 use sift_proto::page::Picture;
-use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
+use sift_proto::reading::{MOST_SILENT, PageAtWork, PageMessage, PageText, ReadingPlaces, SIGN_EVERY};
 use sift_proto::stream::receive;
-use sift_testkit::clock::{Still, until};
+use sift_testkit::clock::until;
 
 use crate::Tested;
 use crate::scripted::{BOUND, Pause, Scripted, UNFILLED, alone, page};
@@ -23,6 +24,9 @@ use crate::turns::Fed;
 
 const LONGEST: u16 = 1_000;
 const REACHED_WITHIN: Duration = Duration::from_secs(8);
+const SELDOM: Duration = Duration::from_hours(1);
+const AT_ONCE: Duration = Duration::from_micros(1);
+const PAGES_IN_A_ROW: u64 = 60;
 const UNLOOKED: &str = "a reading worker only looks at pages and takes them back";
 const PAGE_TAKEN_BACK: &str = "the page was taken back before it was read";
 const PLACELESS: &str = "every place of the reading worker is taken: send a page when one before it was answered";
@@ -63,11 +67,35 @@ struct Shown {
 }
 
 fn shown(mut decoder: Scripted, described: &Model, said: &[Message]) -> Result<Shown, Box<dyn std::error::Error>> {
-    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let (from, mut written) = (Cursor::new(encoded(said)?), Vec::new());
-    let worker = PageServing { decoder: &mut decoder, described, clock: &clock, journal: None, idle_sign: IDLE_SIGN };
+    let worker = PageServing { decoder: &mut decoder, described, journal: None, sign_every: SELDOM };
     let ended = worker.serve(TOKEN, from, &mut written).map_err(|error| error.to_string());
     Ok(Shown { answers: told(&written)?, ended, decoder })
+}
+
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Kept {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        locked(&self.0).extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Kept {
+    fn whole(&self) -> Vec<Message> {
+        let (bytes, mut messages) = (locked(&self.0).clone(), Vec::new());
+        let mut from = bytes.as_slice();
+        while let Ok(Some(message)) = receive(&mut from) {
+            messages.push(message);
+        }
+        messages
+    }
 }
 
 struct Reading {
@@ -75,6 +103,7 @@ struct Reading {
     wanting: Arc<AtomicUsize>,
     sent: usize,
     serving: JoinHandle<Served>,
+    so_far: Kept,
 }
 
 struct Served {
@@ -83,23 +112,20 @@ struct Served {
     ended: io::Result<()>,
 }
 
-fn reading(decoder: Scripted, places: u32, clock: Arc<dyn Clock>) -> Result<Reading, Box<dyn std::error::Error>> {
+fn reading(decoder: Scripted, places: u32, sign_every: Duration) -> Result<Reading, Box<dyn std::error::Error>> {
     let (feeding, pieces) = channel();
     let wanting = Arc::new(AtomicUsize::new(0));
     let from = Fed { pieces, held: Cursor::default(), wanting: Arc::clone(&wanting) };
+    let so_far = Kept::default();
+    let mut written = so_far.clone();
     let serving = std::thread::Builder::new().spawn(move || {
-        let (mut decoder, mut written, described) = (decoder, Vec::new(), reader(places));
-        let worker = PageServing {
-            decoder: &mut decoder,
-            described: &described,
-            clock: &clock,
-            journal: None,
-            idle_sign: IDLE_SIGN,
-        };
+        let (mut decoder, described) = (decoder, reader(places));
+        let worker = PageServing { decoder: &mut decoder, described: &described, journal: None, sign_every };
         let ended = worker.serve(TOKEN, from, &mut written);
+        let written = locked(&written.0).clone();
         Served { decoder, written, ended }
     })?;
-    let mut reading = Reading { feeding, wanting, sent: 0, serving };
+    let mut reading = Reading { feeding, wanting, sent: 0, serving, so_far };
     reading.say(&hello())?;
     Ok(reading)
 }
@@ -116,6 +142,10 @@ impl Reading {
         drop(self.feeding);
         self.serving.join().map_err(|panic| format!("the serving thread ended in a panic: {panic:?}").into())
     }
+}
+
+const fn signed(message: &Message) -> bool {
+    matches!(message, Message::Page(PageMessage::Alive { .. }))
 }
 
 fn paused(at: u64, places: usize) -> (Arc<Pause>, Scripted) {
@@ -140,7 +170,7 @@ fn a_reading_worker_says_its_places_and_reads_every_page_it_is_shown() -> Tested
 #[test]
 fn a_page_taken_back_under_way_is_answered_as_refused_once_and_its_place_is_freed() -> Tested {
     let (pause, decoder) = paused(1, 1);
-    let mut reading = reading(decoder, 1, Arc::new(Still::default()))?;
+    let mut reading = reading(decoder, 1, SELDOM)?;
     reading.say(&look(7, 50)?)?;
     assert!(!pause.reached.closed_after(REACHED_WITHIN));
     reading.say(&Message::Page(PageMessage::TakeBack { id: 7 }))?;
@@ -154,38 +184,62 @@ fn a_page_taken_back_under_way_is_answered_as_refused_once_and_its_place_is_free
 }
 
 #[test]
-fn while_a_page_is_read_a_sign_of_life_goes_out_once_the_second_is_over() -> Tested {
-    let (pause, decoder) = paused(2, 1);
-    let still = Arc::new(Still::default());
-    let mut reading = reading(decoder, 1, Arc::<Still>::clone(&still))?;
+fn signs_of_life_go_on_while_one_step_of_the_model_takes_long_and_tell_the_tokens_so_far() -> Tested {
+    let (pause, decoder) = paused(3, 1);
+    let mut reading = reading(decoder, 1, AT_ONCE)?;
     reading.say(&look(4, 5)?)?;
     assert!(!pause.reached.closed_after(REACHED_WITHIN));
-    still.advance(Duration::from_secs(2));
+    let sign = Message::Page(PageMessage::Alive { pages: vec![PageAtWork { id: 4, tokens: 3 }] });
+    let signs = |kept: &Kept| kept.whole().iter().filter(|message| **message == sign).count();
+    let before = signs(&reading.so_far);
+    until(|| signs(&reading.so_far) > before.saturating_add(1));
     pause.released.release();
-    let Served { written, .. } = reading.ended()?;
-    let alive = Message::Page(PageMessage::Alive { pages: vec![PageAtWork { id: 4, tokens: 3 }] });
-    assert_eq!(told(&written)?, [Message::Ready(reader(1)), alive, seen(4, 5)]);
+    let Served { written, ended, .. } = reading.ended()?;
+    let answers = told(&written)?.into_iter().filter(|message| !signed(message)).collect::<Vec<_>>();
+    assert_eq!((answers, ended.map_err(|error| error.kind())), (vec![Message::Ready(reader(1)), seen(4, 5)], Ok(())));
     Ok(())
 }
 
 #[test]
-fn no_sign_of_life_goes_out_for_a_page_that_ended_in_the_turn_in_which_the_second_was_over() -> Tested {
-    let (pause, decoder) = paused(5, 1);
-    let still = Arc::new(Still::default());
-    let mut reading = reading(decoder, 1, Arc::<Still>::clone(&still))?;
-    reading.say(&look(4, 5)?)?;
-    assert!(!pause.reached.closed_after(REACHED_WITHIN));
-    still.advance(Duration::from_secs(2));
-    pause.released.release();
-    let Served { written, .. } = reading.ended()?;
-    assert_eq!(told(&written)?, [Message::Ready(reader(1)), seen(4, 5)]);
+fn no_sign_of_life_names_a_page_after_its_answer_however_the_two_fall_together() -> Tested {
+    let mut reading = reading(Scripted::of(1), 1, AT_ONCE)?;
+    for id in 1..=PAGES_IN_A_ROW {
+        reading.say(&look(id, 2)?)?;
+        let answer = seen(id, 2);
+        until(|| reading.so_far.whole().contains(&answer));
+    }
+    let (mut answered, mut signs) = (BTreeSet::new(), 0_usize);
+    for message in told(&reading.ended()?.written)? {
+        if let Message::Page(PageMessage::Seen { id, .. }) = &message {
+            answered.insert(*id);
+        }
+        if let Message::Page(PageMessage::Alive { pages }) = &message {
+            signs = signs.saturating_add(1);
+            assert!(pages.iter().all(|page| !answered.contains(&page.id)), "{pages:?} after {answered:?}");
+        }
+    }
+    assert_eq!((answered.len(), signs > 0), (usize::try_from(PAGES_IN_A_ROW)?, true));
     Ok(())
+}
+
+#[test]
+fn an_engine_that_answers_the_signs_asks_nothing_by_it() -> Tested {
+    let heard = Message::Page(PageMessage::Heard);
+    let said = [hello(), heard.clone(), look(1, 2)?, heard.clone(), heard, Message::Bye];
+    let Shown { answers, ended, .. } = shown(Scripted::of(1), &reader(1), &said)?;
+    assert_eq!((answers, ended), (vec![Message::Ready(reader(1)), seen(1, 2)], Ok(())));
+    Ok(())
+}
+
+#[test]
+fn a_silent_end_misses_many_signs_before_it_counts_as_gone() {
+    assert_eq!((SIGN_EVERY, MOST_SILENT), (Duration::from_secs(1), Duration::from_secs(30)));
 }
 
 #[test]
 fn a_picture_too_large_and_a_page_beyond_the_places_are_refused_and_the_page_at_work_is_read() -> Tested {
     let (pause, decoder) = paused(0, 1);
-    let mut reading = reading(decoder, 1, Arc::new(Still::default()))?;
+    let mut reading = reading(decoder, 1, SELDOM)?;
     reading.say(&look(9, 1_001)?)?;
     let tall = Picture::new(3, u32::from(LONGEST), vec![0; usize::from(LONGEST).saturating_mul(9)])?;
     reading.say(&Message::Page(PageMessage::Look { id: 1, task: PageTask::Figure, picture: tall }))?;
@@ -207,7 +261,7 @@ fn a_picture_too_large_and_a_page_beyond_the_places_are_refused_and_the_page_at_
 #[test]
 fn what_a_caller_sends_beyond_the_room_waits_its_turn_and_nothing_of_it_is_lost() -> Tested {
     let (pause, decoder) = paused(0, 1);
-    let mut reading = reading(decoder, 1, Arc::new(Still::default()))?;
+    let mut reading = reading(decoder, 1, SELDOM)?;
     reading.say(&look(1, 1)?)?;
     assert!(!pause.reached.closed_after(REACHED_WITHIN));
     let unasked = Message::Encode { call: call(9), rows: vec![vec![1]] };
@@ -226,17 +280,10 @@ fn what_a_caller_sends_beyond_the_room_waits_its_turn_and_nothing_of_it_is_lost(
 #[test]
 fn an_input_that_breaks_ends_the_reading_with_its_error() -> Tested {
     let (described, mut decoder) = (reader(1), Scripted::of(1));
-    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let mut said = encoded(&[hello()])?;
     said.extend([0xff; 24]);
     let mut written = Vec::new();
-    let worker = PageServing {
-        decoder: &mut decoder,
-        described: &described,
-        clock: &clock,
-        journal: None,
-        idle_sign: IDLE_SIGN,
-    };
+    let worker = PageServing { decoder: &mut decoder, described: &described, journal: None, sign_every: SELDOM };
     let ended = worker.serve(TOKEN, Cursor::new(said), &mut written).map_err(|error| error.kind());
     assert_eq!((ended, told(&written)?), (Err(io::ErrorKind::InvalidData), vec![Message::Ready(described)]));
     Ok(())
@@ -264,16 +311,9 @@ impl Write for Closing {
 #[test]
 fn a_caller_that_is_gone_ends_the_reading_and_no_page_stays_in_a_place() -> Tested {
     let (described, mut decoder) = (reader(2), Scripted::of(2));
-    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let said = Cursor::new(encoded(&[hello(), look(1, 50)?, look(2, 60)?])?);
     let mut to = Closing { left: encoded(&[Message::Ready(described.clone())])?.len() };
-    let worker = PageServing {
-        decoder: &mut decoder,
-        described: &described,
-        clock: &clock,
-        journal: None,
-        idle_sign: IDLE_SIGN,
-    };
+    let worker = PageServing { decoder: &mut decoder, described: &described, journal: None, sign_every: SELDOM };
     let ended = worker.serve(TOKEN, said, &mut to).map_err(|error| error.kind());
     assert_eq!((ended, decoder.held()), (Err(io::ErrorKind::BrokenPipe), 0));
     Ok(())
@@ -343,9 +383,8 @@ fn a_worker_without_a_page_gives_a_sign_of_life_by_which_it_learns_that_its_engi
     feeding.send(encoded(&[hello()])?)?;
     let from = Fed { pieces, held: Cursor::default(), wanting: Arc::default() };
     let (mut decoder, described) = (Scripted::of(1), reader(1));
-    let clock: Arc<dyn Clock> = Arc::new(Still::default());
-    let (mut engine, idle_sign) = (Vanishing { heard: Vec::new(), left: 2 }, Duration::from_millis(1));
-    let worker = PageServing { decoder: &mut decoder, described: &described, clock: &clock, journal: None, idle_sign };
+    let (mut engine, sign_every) = (Vanishing { heard: Vec::new(), left: 2 }, AT_ONCE);
+    let worker = PageServing { decoder: &mut decoder, described: &described, journal: None, sign_every };
     let ended = worker.serve(TOKEN, from, &mut engine).map_err(|error| error.kind());
     drop(feeding);
     assert_eq!(ended, Err(io::ErrorKind::BrokenPipe));

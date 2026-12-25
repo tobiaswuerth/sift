@@ -22,6 +22,7 @@ mod line_letters;
 mod line_regions;
 mod line_text;
 mod line_package;
+mod hands;
 mod describing_model;
 mod describing_seats;
 mod describing_engines;

@@ -36,6 +36,7 @@ pub mod papers;
 pub mod vouched;
 pub mod worker;
 pub mod reader;
+pub mod reader_line;
 pub mod far_reader;
 pub mod scan;
 pub mod drawer;

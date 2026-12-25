@@ -40,6 +40,15 @@ pub(crate) fn text_of(file: &str) -> String {
     format!("The text of {file}")
 }
 
+pub(crate) fn folder_of(scans: &Scans, model: &str) -> Result<ReadingFolder, Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&scans.rig.clock);
+    let (files, folder) = (Disk::from(Arc::clone(&clock)), scans.rig.dir.path().join("readers").join(model));
+    lay_stubs(&files, &folder, model)?;
+    scans.rig.configure(|config| config.reader = ModelChoice::Package(folder.clone()))?;
+    let deadline = Deadline::within(clock.as_ref(), PATIENCE);
+    Ok(ReadingFolder::open(&files, &folder, Trust::Contents, deadline)?)
+}
+
 impl Scans {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let fake = Arc::new(one_by_one());
@@ -81,12 +90,7 @@ impl Scans {
     }
 
     pub(crate) fn reader_of(&self, model: &str) -> Result<ContentHash, Box<dyn Error>> {
-        let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.rig.clock);
-        let (files, folder) = (Disk::from(Arc::clone(&clock)), self.rig.dir.path().join("readers").join(model));
-        lay_stubs(&files, &folder, model)?;
-        self.rig.configure(|config| config.reader = ModelChoice::Package(folder.clone()))?;
-        let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-        Ok(ReadingFolder::open(&files, &folder, Trust::Contents, deadline)?.name())
+        Ok(folder_of(self, model)?.name())
     }
 
     pub(crate) fn options(&self) -> Result<Options, Box<dyn Error>> {
