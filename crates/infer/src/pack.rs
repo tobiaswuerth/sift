@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_model::onnx::Flaw;
 use sift_model::published_reader::PublishedReader;
+use sift_model::reading_package::ReadingPackage;
 use sift_model::unfit::Unfit;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -34,6 +35,7 @@ mod place;
 mod package;
 mod reader_parts;
 mod engine;
+mod reader_engine;
 
 pub use engine::{BuiltEngine, EngineWanted};
 pub use package::PackRequest;
@@ -232,5 +234,8 @@ pub fn build_engine(
     deadline: Deadline,
     wanted: &EngineWanted<'_>,
 ) -> Result<BuiltEngine, PackFault> {
+    if ReadingPackage::is_one(files, wanted.package, deadline)? {
+        return reader_engine::build_reader(files, clock, deadline, wanted);
+    }
     engine::build(files, clock, deadline, wanted)
 }

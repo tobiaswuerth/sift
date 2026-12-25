@@ -875,3 +875,26 @@ ten pages a second is measured apart (#221).
   a reference of sixteen tokens that the reader writes for a picture drawn by a fixed rule. For the published
   model that is 5.1 GB, written in under four minutes on the processor; the command opens the package again
   by its contents and reads the reference anew before it reports it.
+- **The reader's engines** (2026-12-25, measured on the reference GPU, three repeats each). The runtime serves
+  only the first shape profile of a prepared engine, so each use of a graph is an engine of its own. An engine
+  keeps working memory for the largest corner of its box, about 111 bytes for each row, token and held place of
+  the decoder: a box for 64 rows of one token over 5,440 held takes 0.2 GB, one for prompts of 4 rows of 1,344
+  tokens 0.8 GB, and a single box for prompt and step would take tens of gigabytes. A prompt costs by its tokens
+  and not by its rows: 64 rows of 180 tokens take 61 to 81 ms in one call and the same in four calls of 16;
+  4 rows of 1,233 tokens take 65 ms and one row 17 ms. Steps want many rows: a step of 64 rows takes 4 to 5 ms
+  over 300 held and 12 ms over 1,500, a step of 4 rows 4.6 ms. The picture side gains nothing beyond four
+  pictures at once: 3.7 ms for a small picture, 52 ms for one of the most pixels. From that, a reader has five
+  engines: the picture side for 4 pictures, the prompt for 1, 2, 4 or 8 rows (8 unless less memory is wanted),
+  the step and the join for 64 rows, and a small graph that stacks the rows of several prompt calls. A batch is
+  prompted a few rows at a time, stacked on the GPU and then written all together; in the gate that path writes
+  what a prompt taken whole writes. The five engines of the published model are built in a minute and a half
+  and are 2.6 GB.
+- **The reader on the GPU** (2026-12-25, by hand). On its engines the reader writes its reference's sixteen
+  tokens with the shares of each within 0.011 (half precision against single), and the three real regions
+  token for token as the original model writes them. A load checks that: the share of every token must lie
+  within 0.03 of the reference's, and the comparison ends where a token differs, since two all but equal tokens
+  may change places between machines. The whole reader, with the work on the processor: 64 small regions in
+  0.90 s, of which 0.24 s prepare the pictures on the processor, 0.26 s are the picture side, 0.15 s the prompt
+  and 0.20 s the 49 steps; 16 regions of the most pixels in 5.4 s, of which 3.1 s prepare the pictures, 1.4 s
+  are the picture side, 0.5 s the prompt and 0.3 s the 65 steps. The preparing runs on one thread and is the
+  first thing to mend; the GPU's clock ran at about half through the run.

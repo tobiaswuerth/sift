@@ -1,4 +1,5 @@
-use sift_infer::regions::{REFERENCE_WORDS, RegionReader};
+use sift_infer::regions::{REFERENCE_WORDS, ReaderBatching, RegionReader};
+use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute};
 use sift_model::package::Device;
 use sift_model::reading_package::ReadingReference;
 use sift_testkit::tiny_reader::{
@@ -12,7 +13,7 @@ use std::process::Command;
 use sift_testkit::tiny::{TinyModel, write};
 
 use crate::Tested;
-use crate::reading_decoder::{bench, opened_reader};
+use crate::reading_decoder::{bench, opened_reader, processor_files};
 use crate::rig::runtime_folder;
 
 fn thin(value: usize) -> u32 {
@@ -36,32 +37,38 @@ fn a_packed_reader_states_its_shape_and_reads_its_reference_again_whatever_the_r
     assert_eq!((reference.height, reference.width, reference.words.len()), (48, 160, REFERENCE_WORDS));
     let runtime = sift_testkit::runtime::shared()?;
     for room in [1, 5, 64] {
-        let mut reader = RegionReader::of(runtime, &bench.package, Device::Cpu, room)?.checked(reference)?;
-        assert_eq!(reader.reference_words(reference)?, reference.words, "a recent block of {room}");
+        let batching = ReaderBatching::whole(room);
+        let mut reader = RegionReader::of(runtime, &bench.package, Device::Cpu, batching)?.checked(reference)?;
+        assert_eq!(reader.reread(reference)?.words, reference.words, "a recent block of {room}");
     }
     Ok(())
 }
 
 #[test]
-fn a_reader_that_writes_other_words_than_its_reference_is_refused() -> Tested {
+fn a_reader_whose_shares_are_not_its_reference_s_is_refused_and_a_word_that_parts_ends_the_check() -> Tested {
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
     let reference = bench.package.reference();
-    let refused = |words: Vec<u32>| {
-        let other = ReadingReference { words, ..reference.clone() };
-        let checked =
-            RegionReader::of(runtime, &bench.package, Device::Cpu, 8).and_then(|reader| reader.checked(&other));
-        checked.err().map(|fault| fault.to_string())
+    assert_eq!(reference.sure.len(), REFERENCE_WORDS);
+    let refused = |other: ReadingReference| {
+        let opened = RegionReader::of(runtime, &bench.package, Device::Cpu, ReaderBatching::whole(8));
+        opened.and_then(|reader| reader.checked(&other)).err().map(|fault| fault.to_string())
     };
-    let mut altered = reference.words.clone();
-    if let Some(word) = altered.get_mut(3) {
+    let mut parted = reference.clone();
+    if let Some(word) = parted.words.get_mut(3) {
         *word = word.wrapping_add(1);
     }
-    let said = "the reference check found another word at place 3 of what the reader writes";
-    assert_eq!(refused(altered).as_deref(), Some(said));
-    let shorter: Vec<u32> = reference.words.iter().take(5).copied().collect();
-    let cut = "the reference check found another word at place 5 of what the reader writes";
-    assert_eq!(refused(shorter).as_deref(), Some(cut));
+    assert_eq!(refused(parted), None);
+    let mut shifted = reference.clone();
+    if let Some(share) = shifted.sure.get_mut(3) {
+        *share = if *share > 0.5 { *share - 0.25 } else { *share + 0.25 };
+    }
+    let said = "the reference check failed at place 3 of what the reader writes";
+    assert_eq!(refused(shifted).as_deref(), Some(said));
+    let words: Vec<u32> = reference.words.iter().take(5).copied().collect();
+    let sure: Vec<f64> = reference.sure.iter().take(5).copied().collect();
+    let cut = "the reference check failed at place 5 of what the reader writes";
+    assert_eq!(refused(ReadingReference { words, sure, ..reference.clone() }).as_deref(), Some(cut));
     Ok(())
 }
 
@@ -113,17 +120,10 @@ fn the_pack_command_packs_a_reader_without_a_width_and_tells_an_embedding_model_
 #[test]
 fn the_engine_route_without_its_libraries_says_that_the_runtime_lacks_it() -> Tested {
     let bench = bench()?;
-    let graphs = &bench.half;
-    let files = sift_infer::session::decoding::ReaderFiles {
-        decoder: &graphs.decoder,
-        join: &graphs.join,
-        blank: &graphs.blank,
-        sight: &graphs.sight,
-        route: sift_infer::session::decoding::ReaderRoute::Engine,
-    };
+    let files = ReaderFiles { route: ReaderRoute::Engine, ..processor_files(&bench.half) };
     let runtime = sift_testkit::runtime::shared()?;
-    let opened = sift_infer::session::decoding::Decoding::open(runtime, &files, READER_LAYERS, 8);
-    let said = opened.err().map(|fault| fault.to_string());
+    let sizes = DecodingSizes { layers: READER_LAYERS, room: 8, prompt_rows: 8 };
+    let said = Decoding::open(runtime, &files, sizes).err().map(|fault| fault.to_string());
     assert_eq!(said.as_deref(), Some("the runtime failed: TensorRT execution provider is not enabled in this build."));
     Ok(())
 }

@@ -148,6 +148,27 @@ crate::prompting::RowsWriting::note fn note (& mut self , chosen : & [i64])
 crate::prompting::RowsWriting::step fn step (& mut self , hidden : usize) -> PromptBatch
 crate::prompting::RowsWriting::words fn words (self) -> Vec < Vec < u32 > >
 crate::prompting::end_token fn end_token (tokens : & Tokens) -> Result < i64 , Unfit >
+crate::reader_engines mod
+crate::reader_engines::ENGINE_PARTS const [EnginePart ; 5]
+crate::reader_engines::EnginePart enum {Sight, Prompt, Step, Join, Stack}
+crate::reader_engines::EnginePart::folder const fn folder (self) -> & 'static str
+crate::reader_engines::PROMPT_WORDS const u32
+crate::reader_engines::READING_PICTURES const u32
+crate::reader_engines::READING_ROOM const u32
+crate::reader_engines::READING_ROWS const u32
+crate::reader_engines::READING_RUNGS const [u32 ; 4]
+crate::reader_engines::ReaderBoxes struct
+crate::reader_engines::ReaderBoxes.block field u32
+crate::reader_engines::ReaderBoxes.held field u32
+crate::reader_engines::ReaderBoxes.patches field u32
+crate::reader_engines::ReaderBoxes.pictures field u32
+crate::reader_engines::ReaderBoxes.prompt field u32
+crate::reader_engines::ReaderBoxes.prompt_rows field u32
+crate::reader_engines::ReaderBoxes.room field u32
+crate::reader_engines::ReaderBoxes.rows field u32
+crate::reader_engines::ReaderBoxes::of fn of (recipe : & ReadingRecipe , prompt_rows : u32) -> Self
+crate::reader_engines::ReaderBoxes::rung const fn rung (& self) -> Rung
+crate::reader_engines::reading_rows fn reading_rows (asked : Option < u32 >) -> Option < u32 >
 crate::reading mod
 crate::reading::PageLoop struct
 crate::reading::PageLoop::at_work fn at_work (& self) -> Vec < PageAtWork >
@@ -167,22 +188,28 @@ crate::reading::PagesUnread.error field Breakdown
 crate::reading::PagesUnread.ids field Vec < u64 >
 crate::regions mod
 crate::regions::REFERENCE_WORDS const usize
+crate::regions::ReaderBatching struct
+crate::regions::ReaderBatching.prompt_rows field usize
+crate::regions::ReaderBatching.room field usize
+crate::regions::ReaderBatching.rows field usize
+crate::regions::ReaderBatching.sight_rows field usize
+crate::regions::ReaderBatching::whole const fn whole (room : usize) -> Self
 crate::regions::ReaderSettings struct
+crate::regions::ReaderSettings.batching field ReaderBatching
 crate::regions::ReaderSettings.bounds field PixelBounds
 crate::regions::ReaderSettings.grid field PatchGrid
 crate::regions::ReaderSettings.hidden field usize
 crate::regions::ReaderSettings.layers field usize
 crate::regions::ReaderSettings.most_tokens field usize
-crate::regions::ReaderSettings.room field usize
 crate::regions::RegionAsked struct < 'a >
 crate::regions::RegionAsked.ask field ReadingAsk
 crate::regions::RegionAsked.raster field Raster < 'a >
 crate::regions::RegionReader struct
 crate::regions::RegionReader::checked fn checked (mut self , reference : & ReadingReference) -> Result < Self , Breakdown >
-crate::regions::RegionReader::of fn of (runtime : & Runtime , package : & ReadingPackage , device : Device , room : usize) -> Result < Self , Breakdown >
+crate::regions::RegionReader::of fn of (runtime : & Runtime , package : & ReadingPackage , device : Device , batching : ReaderBatching ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , tokens : Tokens , settings : ReaderSettings ,) -> Result < Self , Breakdown >
 crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
-crate::regions::RegionReader::reference_words fn reference_words (& mut self , reference : & ReadingReference) -> Result < Vec < u32 > , Breakdown >
+crate::regions::RegionReader::reread fn reread (& mut self , reference : & ReadingReference) -> Result < ReadingReference , Breakdown >
 crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < Vec < u32 > > , Breakdown >
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
@@ -224,15 +251,21 @@ crate::session::batches::cut fn cut (lengths : & [usize] , bounds : Bounds) -> V
 crate::session::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
 crate::session::decoding mod
 crate::session::decoding::Decoding struct
-crate::session::decoding::Decoding::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , layers : usize , room : usize) -> Result < Self , Breakdown >
+crate::session::decoding::Decoding::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , sizes : DecodingSizes) -> Result < Self , Breakdown >
 crate::session::decoding::Decoding::prompt fn prompt (& mut self , fed : & TokensFed < '_ >) -> Result < WordsChosen , Breakdown >
 crate::session::decoding::Decoding::step fn step (& mut self , fed : & TokensFed < '_ >) -> Result < WordsChosen , Breakdown >
+crate::session::decoding::DecodingSizes struct
+crate::session::decoding::DecodingSizes.layers field usize
+crate::session::decoding::DecodingSizes.prompt_rows field usize
+crate::session::decoding::DecodingSizes.room field usize
 crate::session::decoding::ReaderFiles struct < 'a >
 crate::session::decoding::ReaderFiles.blank field & 'a Path
 crate::session::decoding::ReaderFiles.decoder field & 'a Path
 crate::session::decoding::ReaderFiles.join field & 'a Path
+crate::session::decoding::ReaderFiles.prompter field Option < & 'a Path >
 crate::session::decoding::ReaderFiles.route field ReaderRoute
 crate::session::decoding::ReaderFiles.sight field & 'a Path
+crate::session::decoding::ReaderFiles.stack field & 'a Path
 crate::session::decoding::ReaderRoute enum {Processor, Engine}
 crate::session::decoding::TokensFed struct < 'a >
 crate::session::decoding::TokensFed.features field & 'a [f32]

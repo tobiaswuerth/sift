@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ort::environment::Environment;
-use ort::ep::{CPU, CUDA, TensorRT};
+use ort::ep::{CPU, CUDA, ExecutionProviderDispatch, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
@@ -38,7 +38,6 @@ pub(crate) use verify::{answers, verify};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Shaping<'a> {
-    pub(crate) threads: usize,
     pub(crate) record: Option<&'a Path>,
     pub(crate) kernels: &'a Path,
     pub(crate) profile: Profile,
@@ -118,7 +117,6 @@ fn fault<E: fmt::Display>(error: E) -> Breakdown {
 enum Provider {
     TensorRt,
     Cuda,
-    Rtx,
     Cpu,
 }
 
@@ -145,7 +143,7 @@ const TENSORRT_PLAN: RoutePlan = RoutePlan {
 
 const RTX_PLAN: RoutePlan = RoutePlan {
     route: ModelRoute::Rtx,
-    providers: &[Provider::Rtx],
+    providers: &[],
     optimisation: GraphOptimizationLevel::Level3,
     threads: false,
     shapes: Shapes::Laddered,
@@ -215,10 +213,23 @@ pub fn check_provider(route: ModelRoute, folder: &Path) -> Result<(), Breakdown>
     if path.is_file() { Ok(()) } else { Err(Breakdown::Library { path, cause: NOT_THERE.to_owned() }) }
 }
 
-fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
+fn planned(runtime: &Runtime, plan: RoutePlan) -> Result<SessionBuilder, Breakdown> {
     let builder = ort::session::Session::builder(&runtime.environment).map_err(fault)?;
     let builder = builder.with_optimization_level(plan.optimisation).map_err(fault)?;
-    let builder = if plan.threads { builder.with_intra_threads(shaping.threads).map_err(fault)? } else { builder };
+    if plan.threads { builder.with_intra_threads(runtime.threads).map_err(fault) } else { Ok(builder) }
+}
+
+fn listed(plan: RoutePlan) -> Vec<ExecutionProviderDispatch> {
+    let dispatch = |provider: &Provider| match provider {
+        Provider::TensorRt => TensorRT::default().build().error_on_failure(),
+        Provider::Cuda => CUDA::default().build().error_on_failure(),
+        Provider::Cpu => CPU::default().build().error_on_failure(),
+    };
+    plan.providers.iter().map(dispatch).collect()
+}
+
+fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
+    let builder = planned(runtime, plan)?;
     let builder = match shaping.record {
         Some(folder) => recording(builder, &folder.join(CONTEXT_FILE))?,
         None => builder,
@@ -228,20 +239,13 @@ fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> 
 
 fn install(
     runtime: &Runtime,
-    mut builder: SessionBuilder,
+    builder: SessionBuilder,
     plan: RoutePlan,
     shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
-    let mut dispatched = Vec::new();
-    for provider in plan.providers {
-        match provider {
-            Provider::TensorRt => dispatched.push(TensorRT::default().build().error_on_failure()),
-            Provider::Cuda => dispatched.push(CUDA::default().build().error_on_failure()),
-            Provider::Cpu => dispatched.push(CPU::default().build().error_on_failure()),
-            Provider::Rtx => builder = attach_rtx(runtime, builder, shaping)?,
-        }
-    }
-    builder.with_execution_providers(dispatched).map_err(fault)
+    let plugged = matches!(plan.route, ModelRoute::Rtx);
+    let builder = if plugged { attach_rtx(runtime, builder, shaping)? } else { builder };
+    builder.with_execution_providers(listed(plan)).map_err(fault)
 }
 
 fn attach_rtx(runtime: &Runtime, builder: SessionBuilder, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {

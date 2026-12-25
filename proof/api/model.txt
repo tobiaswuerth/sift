@@ -249,9 +249,11 @@ crate::reading_package::ReaderPieces.blank field PathBuf
 crate::reading_package::ReaderPieces.decoder field PathBuf
 crate::reading_package::ReaderPieces.join field PathBuf
 crate::reading_package::ReaderPieces.sight field PathBuf
+crate::reading_package::ReaderPieces.stack field PathBuf
 crate::reading_package::ReadingPackage struct
 crate::reading_package::ReadingPackage::files fn files (& self , device : Device) -> ReaderPieces
 crate::reading_package::ReadingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::reading_package::ReadingPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::reading_package::ReadingPackage::name const fn name (& self) -> ContentHash
 crate::reading_package::ReadingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_package::ReadingPackage::recipe const fn recipe (& self) -> & ReadingRecipe
@@ -259,11 +261,14 @@ crate::reading_package::ReadingPackage::reference const fn reference (& self) ->
 crate::reading_package::ReadingPackage::tokenizer fn tokenizer (& self) -> & [u8]
 crate::reading_package::ReadingReference struct
 crate::reading_package::ReadingReference.height field u32
+crate::reading_package::ReadingReference.sure field Vec < f64 >
 crate::reading_package::ReadingReference.width field u32
 crate::reading_package::ReadingReference.words field Vec < u32 >
 crate::reading_package::ReadingReference::pixels fn pixels (& self) -> Vec < u8 >
 crate::reading_package::ReadingReference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reading_package::ReadingReference::text fn text (& self) -> String
+crate::reading_package::ReadingReference::unlike fn unlike (& self , read : & Self) -> Option < usize >
+crate::reading_package::SURE_SLACK const f64
 crate::reading_recipe mod
 crate::reading_recipe::READING_KIND const & str
 crate::reading_recipe::ReaderNames struct
@@ -277,11 +282,14 @@ crate::reading_recipe::ReaderParts.decoder field String
 crate::reading_recipe::ReaderParts.join field String
 crate::reading_recipe::ReaderParts.sight field String
 crate::reading_recipe::ReaderParts.sight_weights field String
+crate::reading_recipe::ReaderParts.stack field String
 crate::reading_recipe::ReaderParts.weights field String
-crate::reading_recipe::ReaderParts::all fn all (& self) -> [& str ; 6]
+crate::reading_recipe::ReaderParts::all fn all (& self) -> [& str ; 7]
 crate::reading_recipe::ReadingRecipe struct
 crate::reading_recipe::ReadingRecipe.files field ReaderNames
+crate::reading_recipe::ReadingRecipe.head_dim field u32
 crate::reading_recipe::ReadingRecipe.hidden field u32
+crate::reading_recipe::ReadingRecipe.kv_heads field u32
 crate::reading_recipe::ReadingRecipe.layers field u32
 crate::reading_recipe::ReadingRecipe.least_pixels field u32
 crate::reading_recipe::ReadingRecipe.merge field u32

@@ -54,7 +54,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         Breakdown::Shape(found) => write!(shown, "the graph answered a shape sift cannot read: {found}"),
         Breakdown::Number => write!(shown, "the graph answered a value that is not a number"),
         Breakdown::Misread { word } => {
-            write!(shown, "the reference check found another word at place {word} of what the reader writes")
+            write!(shown, "the reference check failed at place {word} of what the reader writes")
         }
         Breakdown::Length => write!(shown, "the graph answered a vector that is not of length one"),
         Breakdown::Reference { cosine, bound } => {
