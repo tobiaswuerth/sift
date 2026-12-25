@@ -321,6 +321,12 @@ crate::seeded::Seeded::note fn note (& mut self , sections : u64) -> String
 crate::seeded::Seeded::word fn word (& mut self) -> & 'static str
 crate::seeded::Seeded::words fn words (& mut self , count : u64) -> String
 crate::seeded::VOCABULARY const & [& str]
+crate::sighted mod
+crate::sighted::PictureGiven struct < 'a >
+crate::sighted::PictureGiven.columns field usize
+crate::sighted::PictureGiven.pixels field & 'a [u8]
+crate::sighted::PictureGiven.rows field usize
+crate::sighted::sighted fn sighted (reader : & TinyReader , picture : & PictureGiven < '_ >) -> Vec < Vec < f32 > >
 crate::stall mod
 crate::stall::Stall struct
 crate::stall::Stall::end fn end (& self)
@@ -347,9 +353,21 @@ crate::tiny_reader::READER_SECTIONS const [usize ; 3]
 crate::tiny_reader::READER_SHARED const usize
 crate::tiny_reader::READER_THETA const f32
 crate::tiny_reader::READER_WORDS const usize
+crate::tiny_reader::SIGHT_BASE const f32
+crate::tiny_reader::SIGHT_COLOURS const usize
+crate::tiny_reader::SIGHT_EPS const f32
+crate::tiny_reader::SIGHT_HEADS const usize
+crate::tiny_reader::SIGHT_HIDDEN const usize
+crate::tiny_reader::SIGHT_INNER const usize
+crate::tiny_reader::SIGHT_JOIN_EPS const f32
+crate::tiny_reader::SIGHT_LAYERS const usize
+crate::tiny_reader::SIGHT_MERGE const usize
+crate::tiny_reader::SIGHT_PATCH const usize
+crate::tiny_reader::SIGHT_SIDE const usize
 crate::tiny_reader::TinyReader struct
 crate::tiny_reader::TinyReader::weight fn weight (& self , name : & str) -> & [f32]
 crate::tiny_reader::published fn published (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
+crate::tiny_reader::reader_tokenizer fn reader_tokenizer () -> String
 crate::tree mod
 crate::tree::Leaf struct
 crate::tree::Tree struct

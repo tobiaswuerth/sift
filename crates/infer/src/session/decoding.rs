@@ -6,6 +6,8 @@ use ort::value::{DynValue, TensorRef};
 
 use sift_model::formula::TOKEN_INPUT;
 
+use crate::patches::{PLACE_AXES, PatchBatch, TAPS_EACH};
+use crate::prompting::{PLACE_NUMBERS, PromptBatch};
 use crate::session::{Breakdown, CPU_PLAN, Runtime, fault};
 
 pub(crate) const FEATURES_INPUT: &str = "features";
@@ -17,7 +19,10 @@ pub(crate) const CHOSEN_OUTPUT: &str = "chosen";
 pub(crate) const SURE_OUTPUT: &str = "sure";
 pub(crate) const ROWS_WANTED: &str = "rows_wanted";
 pub(crate) const ROOM_WANTED: &str = "room_wanted";
-pub(crate) const PLACE_NUMBERS: usize = 3;
+pub(crate) const PATCHES_INPUT: &str = "patches";
+pub(crate) const TAPS_INPUT: &str = "taps";
+pub(crate) const SHARES_INPUT: &str = "shares";
+pub(crate) const PLACES_INPUT: &str = "places";
 const CACHE_PARTS: [&str; 2] = ["k", "v"];
 
 pub(crate) fn cache_name(block: &str, part: &str, number: usize) -> String {
@@ -28,6 +33,7 @@ pub struct ReaderFiles<'a> {
     pub decoder: &'a Path,
     pub join: &'a Path,
     pub blank: &'a Path,
+    pub sight: &'a Path,
 }
 
 pub struct TokensFed<'a> {
@@ -37,6 +43,20 @@ pub struct TokensFed<'a> {
     pub pictured: &'a [i64],
     pub positions: &'a [i64],
     pub real: &'a [i64],
+}
+
+impl<'a> TokensFed<'a> {
+    #[must_use]
+    pub fn of(batch: &'a PromptBatch) -> Self {
+        Self {
+            tokens: batch.tokens,
+            ids: &batch.ids,
+            features: &batch.features,
+            pictured: &batch.pictured,
+            positions: &batch.positions,
+            real: &batch.real,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -184,4 +204,36 @@ fn read_chosen(outputs: &mut ort::session::SessionOutputs<'_>) -> Result<WordsCh
     let ids = ids.try_extract_tensor::<i64>().map_err(fault)?.1.to_vec();
     let sure = sure.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec();
     Ok(WordsChosen { ids, sure })
+}
+
+pub struct Viewing {
+    sight: Inner,
+}
+
+impl Viewing {
+    pub fn open(runtime: &Runtime, graph: &Path) -> Result<Self, Breakdown> {
+        Ok(Self { sight: opened(runtime, graph)? })
+    }
+
+    pub fn look(&mut self, batch: &PatchBatch) -> Result<Vec<Vec<f32>>, Breakdown> {
+        let (rows, patches) = (batch.blocks.len(), batch.patches);
+        let pixels = batch.values.len().checked_div(batch.real.len()).unwrap_or(0);
+        let mut given = GivenValues::default();
+        let values = batch.values.as_slice();
+        given.give(PATCHES_INPUT, TensorRef::from_array_view(([rows, patches, pixels], values)).map_err(fault)?);
+        let taps = batch.taps.as_slice();
+        given.give(TAPS_INPUT, TensorRef::from_array_view(([rows, patches, TAPS_EACH], taps)).map_err(fault)?);
+        let shares = batch.shares.as_slice();
+        given.give(SHARES_INPUT, TensorRef::from_array_view(([rows, patches, TAPS_EACH], shares)).map_err(fault)?);
+        let places = batch.places.as_slice();
+        given.give(PLACES_INPUT, TensorRef::from_array_view(([rows, patches, PLACE_AXES], places)).map_err(fault)?);
+        given.give(REAL_INPUT, TensorRef::from_array_view(([rows, patches], batch.real.as_slice())).map_err(fault)?);
+        let mut outputs = given.run(&mut self.sight)?;
+        let features = one(&mut outputs, FEATURES_INPUT)?;
+        let flat = features.try_extract_tensor::<f32>().map_err(fault)?.1;
+        let each = flat.len().checked_div(rows).unwrap_or(0).max(1);
+        let width = each.checked_div(batch.blocks.iter().copied().max().unwrap_or(0)).unwrap_or(0);
+        let kept = |row: &[f32], blocks: &usize| row.iter().take(blocks.saturating_mul(width)).copied().collect();
+        Ok(flat.chunks(each).zip(&batch.blocks).map(|(row, blocks)| kept(row, blocks)).collect())
+    }
 }

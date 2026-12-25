@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::seeded::Seeded;
-use crate::tiny::{Maker, save, tokenizer};
+use crate::tiny::{Made, Maker, save};
 
 pub const READER_LAYERS: usize = 2;
 pub const READER_HIDDEN: usize = 32;
@@ -16,8 +16,20 @@ pub const READER_WORDS: usize = 40;
 pub const READER_EPS: f32 = 1.0e-5;
 pub const READER_THETA: f32 = 100.0;
 pub const READER_SECTIONS: [usize; 3] = [2, 3, 3];
+pub const SIGHT_LAYERS: usize = 2;
+pub const SIGHT_HIDDEN: usize = 16;
+pub const SIGHT_HEADS: usize = 2;
+pub const SIGHT_INNER: usize = 24;
+pub const SIGHT_PATCH: usize = 2;
+pub const SIGHT_SIDE: usize = 3;
+pub const SIGHT_MERGE: usize = 2;
+pub const SIGHT_COLOURS: usize = 3;
+pub const SIGHT_EPS: f32 = 1.0e-6;
+pub const SIGHT_JOIN_EPS: f32 = 1.0e-5;
+pub const SIGHT_BASE: f32 = 10_000.0;
 const READER_SEED: u64 = 11;
-const READER_PICTURE_SIDE: usize = 4;
+const SIGHT: &str = "visual.vision_model";
+const UNUSED_PLACES: usize = 4;
 
 pub struct TinyReader {
     held: BTreeMap<String, Vec<f32>>,
@@ -30,14 +42,80 @@ impl TinyReader {
     }
 }
 
+const READER_SPECIALS: [&str; 7] =
+    ["<unk>", "<s>", "</s>", "<|begin_of_sentence|>", "<|IMAGE_START|>", "<|IMAGE_PLACEHOLDER|>", "<|IMAGE_END|>"];
+const READER_PLAIN: [&str; 8] = ["User", ":", "OCR", "Assistant", "Table", "Recognition", "Formula", "Chart"];
+
+#[must_use]
+pub fn reader_tokenizer() -> String {
+    let filler =
+        (READER_SPECIALS.len().saturating_add(READER_PLAIN.len())..READER_WORDS).map(|place| format!("word{place}"));
+    let words = READER_SPECIALS.iter().chain(&READER_PLAIN).map(|word| (*word).to_owned()).chain(filler);
+    let vocab: Vec<String> = words.enumerate().map(|(place, word)| format!("\"{word}\": {place}")).collect();
+    let added = |(place, word): (usize, &&str)| {
+        format!(
+            "{{\"id\": {place}, \"content\": \"{word}\", \"single_word\": false, \"lstrip\": false, \
+             \"rstrip\": false, \"normalized\": false, \"special\": true}}"
+        )
+    };
+    let specials: Vec<String> = READER_SPECIALS.iter().enumerate().map(added).collect();
+    format!(
+        "{{\"version\": \"1.0\", \"truncation\": null, \"padding\": null, \"added_tokens\": [{}], \
+         \"normalizer\": null, \"pre_tokenizer\": {{\"type\": \"Whitespace\"}}, \"post_processor\": null, \
+         \"decoder\": null, \"model\": {{\"type\": \"WordLevel\", \"vocab\": {{{}}}, \"unk_token\": \"<unk>\"}}}}",
+        specials.join(", "),
+        vocab.join(", ")
+    )
+}
+
 fn config() -> String {
+    let picture = SIGHT_SIDE.saturating_mul(SIGHT_PATCH);
     format!(
         "{{\"model_type\": \"paddleocr_vl\", \"hidden_size\": {READER_HIDDEN}, \"num_hidden_layers\": {READER_LAYERS}, \
          \"num_attention_heads\": {READER_HEADS}, \"num_key_value_heads\": {READER_SHARED}, \"head_dim\": {READER_HEAD}, \
          \"intermediate_size\": {READER_INNER}, \"vocab_size\": {READER_WORDS}, \"rms_norm_eps\": {READER_EPS}, \
          \"rope_theta\": {READER_THETA}, \"use_3d_rope\": true, \"hidden_act\": \"silu\", \"use_bias\": false, \
-         \"tie_word_embeddings\": false, \"vision_config\": {{\"hidden_size\": {READER_PICTURE_SIDE}}}}}"
+         \"tie_word_embeddings\": false, \"vision_config\": {{\"hidden_size\": {SIGHT_HIDDEN}, \
+         \"num_hidden_layers\": {SIGHT_LAYERS}, \"num_attention_heads\": {SIGHT_HEADS}, \
+         \"intermediate_size\": {SIGHT_INNER}, \"patch_size\": {SIGHT_PATCH}, \"image_size\": {picture}, \
+         \"spatial_merge_size\": {SIGHT_MERGE}, \"layer_norm_eps\": {SIGHT_EPS}, \
+         \"hidden_act\": \"gelu_pytorch_tanh\"}}}}"
     )
+}
+
+fn make_linear(maker: &mut Maker, part: &str, rows: usize, columns: usize) -> Made {
+    maker.matrix(&format!("{part}.weight"), rows, columns)?;
+    maker.bias(&format!("{part}.bias"), rows)
+}
+
+fn make_norm(maker: &mut Maker, part: &str) -> Made {
+    maker.scale(&format!("{part}.weight"), SIGHT_HIDDEN)?;
+    maker.bias(&format!("{part}.bias"), SIGHT_HIDDEN)
+}
+
+fn make_sight(maker: &mut Maker) -> Made {
+    let patch = [SIGHT_HIDDEN, SIGHT_COLOURS, SIGHT_PATCH, SIGHT_PATCH];
+    maker.put(&format!("{SIGHT}.embeddings.patch_embedding.weight"), &patch, 0.0, 0.4)?;
+    maker.bias(&format!("{SIGHT}.embeddings.patch_embedding.bias"), SIGHT_HIDDEN)?;
+    let places = SIGHT_SIDE.saturating_mul(SIGHT_SIDE);
+    maker.matrix(&format!("{SIGHT}.embeddings.position_embedding.weight"), places, SIGHT_HIDDEN)?;
+    maker.matrix(&format!("{SIGHT}.embeddings.packing_position_embedding.weight"), UNUSED_PLACES, SIGHT_HIDDEN)?;
+    for number in 0..SIGHT_LAYERS {
+        let part = |name: &str| format!("{SIGHT}.encoder.layers.{number}.{name}");
+        make_norm(maker, &part("layer_norm1"))?;
+        for projection in ["q_proj", "k_proj", "v_proj", "out_proj"] {
+            make_linear(maker, &part(&format!("self_attn.{projection}")), SIGHT_HIDDEN, SIGHT_HIDDEN)?;
+        }
+        make_norm(maker, &part("layer_norm2"))?;
+        make_linear(maker, &part("mlp.fc1"), SIGHT_INNER, SIGHT_HIDDEN)?;
+        make_linear(maker, &part("mlp.fc2"), SIGHT_HIDDEN, SIGHT_INNER)?;
+    }
+    make_norm(maker, &format!("{SIGHT}.post_layernorm"))?;
+    maker.put(&format!("{SIGHT}.head.probe"), &[1, 1, SIGHT_HIDDEN], 0.0, 0.4)?;
+    make_norm(maker, "mlp_AR.pre_norm")?;
+    let joined = SIGHT_HIDDEN.saturating_mul(SIGHT_MERGE).saturating_mul(SIGHT_MERGE);
+    make_linear(maker, "mlp_AR.linear_1", joined, joined)?;
+    make_linear(maker, "mlp_AR.linear_2", READER_HIDDEN, joined)
 }
 
 fn made() -> Result<Maker, Box<dyn Error>> {
@@ -59,14 +137,13 @@ fn made() -> Result<Maker, Box<dyn Error>> {
     }
     maker.scale("model.norm.weight", READER_HIDDEN)?;
     maker.matrix("lm_head.weight", READER_WORDS, READER_HIDDEN)?;
-    maker.matrix("visual.patch_embedding.weight", READER_PICTURE_SIDE, READER_PICTURE_SIDE)?;
-    maker.matrix("mlp_AR.linear_2.weight", READER_HIDDEN, READER_PICTURE_SIDE)?;
+    make_sight(&mut maker)?;
     Ok(maker)
 }
 
 pub fn published(folder: &Path) -> Result<TinyReader, Box<dyn Error>> {
     fs::create_dir_all(folder)?;
-    fs::write(folder.join("tokenizer.json"), tokenizer())?;
+    fs::write(folder.join("tokenizer.json"), reader_tokenizer())?;
     fs::write(folder.join("config.json"), config())?;
     let maker = made()?;
     save(&folder.join("model.safetensors"), &maker.held)?;

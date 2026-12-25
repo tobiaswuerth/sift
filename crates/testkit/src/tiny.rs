@@ -7,7 +7,7 @@ use sift_core::num::wide;
 
 use crate::seeded::{Seeded, VOCABULARY};
 
-type Made = Result<(), Box<dyn Error>>;
+pub(crate) type Made = Result<(), Box<dyn Error>>;
 
 const HIDDEN: usize = 16;
 const INNER: usize = 24;
@@ -218,7 +218,7 @@ pub(crate) struct Maker {
 }
 
 impl Maker {
-    fn put(&mut self, name: &str, shape: &[usize], around: f32, spread: f32) -> Made {
+    pub(crate) fn put(&mut self, name: &str, shape: &[usize], around: f32, spread: f32) -> Made {
         let count = shape
             .iter()
             .try_fold(1_usize, |total, side| total.checked_mul(*side))
@@ -241,7 +241,7 @@ impl Maker {
         self.put(name, &[length], 1.0, 0.2)
     }
 
-    fn bias(&mut self, name: &str, length: usize) -> Made {
+    pub(crate) fn bias(&mut self, name: &str, length: usize) -> Made {
         self.put(name, &[length], 0.0, 0.1)
     }
 }

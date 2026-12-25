@@ -1,10 +1,14 @@
 mod profile;
+pub mod patches;
+pub mod fitting;
+pub mod prompting;
 pub mod session;
 pub mod tether;
 pub mod timing;
 mod turns;
 pub mod loaded;
 pub mod reading;
+pub mod regions;
 pub mod journal;
 mod inbox;
 pub mod serve;

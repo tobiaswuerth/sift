@@ -15,12 +15,12 @@ pub struct PromptToken {
     pub place: [u32; 3],
 }
 
-struct Angles {
-    cos: Vec<f32>,
-    sin: Vec<f32>,
+pub(crate) struct Angles {
+    pub(crate) cos: Vec<f32>,
+    pub(crate) sin: Vec<f32>,
 }
 
-fn applied(weight: &[f32], input: &[f32]) -> Vec<f32> {
+pub(crate) fn applied(weight: &[f32], input: &[f32]) -> Vec<f32> {
     weight
         .chunks_exact(input.len().max(1))
         .map(|row| row.iter().zip(input).map(|(left, right)| left * right).sum())
@@ -49,7 +49,7 @@ fn turning(place: [u32; 3]) -> Angles {
     }
 }
 
-fn placed(head: &[f32], turned: &Angles) -> Vec<f32> {
+pub(crate) fn placed(head: &[f32], turned: &Angles) -> Vec<f32> {
     let (first, second) = head.split_at(head.len().div_euclid(2));
     let pairs = || first.iter().zip(second).zip(turned.cos.iter().zip(&turned.sin));
     let front = pairs().map(|((near, far), (cos, sin))| near * cos - far * sin);
@@ -61,11 +61,11 @@ fn heads_placed(flat: &[f32], turned: &Angles) -> Vec<Vec<f32>> {
     flat.as_chunks::<READER_HEAD>().0.iter().map(|head| placed(head, turned)).collect()
 }
 
-fn dot(left: &[f32], right: &[f32]) -> f32 {
+pub(crate) fn dot(left: &[f32], right: &[f32]) -> f32 {
     left.iter().zip(right).map(|(left, right)| left * right).sum()
 }
 
-fn shared_out(scores: &[f32]) -> Vec<f32> {
+pub(crate) fn shared_out(scores: &[f32]) -> Vec<f32> {
     let most = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let raised: Vec<f32> = scores.iter().map(|score| (score - most).exp()).collect();
     let total: f32 = raised.iter().sum();

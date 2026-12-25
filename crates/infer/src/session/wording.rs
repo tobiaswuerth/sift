@@ -26,6 +26,13 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
         Breakdown::Unknown { id, known } => {
             write!(shown, "a row holds the token {id}, but the model knows only {known}: use its own tokenizer")
         }
+        Breakdown::Picture { width, height } => {
+            let size = format!("{width} by {height} pixels");
+            write!(
+                shown,
+                "a picture of {size} is empty or more than 200 times as long as wide: the reader cannot take it"
+            )
+        }
         Breakdown::Unranked => shown.write_str("this model embeds and does not rank"),
         Breakdown::Unembedded => shown.write_str("this model ranks and does not embed"),
         Breakdown::Library { .. }
@@ -56,6 +63,7 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Empty
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
+        | Breakdown::Picture { .. }
         | Breakdown::Engines { .. }
         | Breakdown::Unrecorded(_)
         | Breakdown::Unranked
@@ -79,6 +87,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Length
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
+        | Breakdown::Picture { .. }
         | Breakdown::Unranked
         | Breakdown::Unembedded => Ok(()),
     }

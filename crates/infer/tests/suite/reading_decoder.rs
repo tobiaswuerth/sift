@@ -5,14 +5,14 @@ use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, TinyReader, publis
 
 use crate::Tested;
 
-struct Bench {
-    reader: TinyReader,
-    single: ReaderGraphs,
-    half: ReaderGraphs,
+pub(crate) struct Bench {
+    pub(crate) reader: TinyReader,
+    pub(crate) single: ReaderGraphs,
+    pub(crate) half: ReaderGraphs,
     _kept: tempfile::TempDir,
 }
 
-fn bench() -> Result<Bench, Box<dyn std::error::Error>> {
+pub(crate) fn bench() -> Result<Bench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
     let reader = published(&source)?;
@@ -71,13 +71,14 @@ impl Batch {
     }
 }
 
-fn written(
+pub(crate) fn written(
     graphs: &ReaderGraphs,
     prompts: &[Vec<PromptToken>],
     room: usize,
 ) -> Result<Vec<Vec<u32>>, Box<dyn std::error::Error>> {
     let runtime = sift_testkit::runtime::shared()?;
-    let files = ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank };
+    let files =
+        ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank, sight: &graphs.sight };
     let mut decoding = Decoding::open(runtime, &files, READER_LAYERS, room)?;
     let longest = prompts.iter().map(Vec::len).max().unwrap_or(0);
     let mut batch = Batch::default();
@@ -106,7 +107,7 @@ fn written(
     Ok(words)
 }
 
-const WORDS: usize = 9;
+pub(crate) const WORDS: usize = 9;
 
 fn recited_all(bench: &Bench) -> Vec<Vec<u32>> {
     prompts().iter().map(|prompt| recited(&bench.reader, prompt, WORDS)).collect()
@@ -147,7 +148,8 @@ fn a_session_opened_for_more_layers_than_the_graphs_hold_says_which_output_is_mi
     let bench = bench()?;
     let runtime = sift_testkit::runtime::shared()?;
     let graphs = &bench.single;
-    let files = ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank };
+    let files =
+        ReaderFiles { decoder: &graphs.decoder, join: &graphs.join, blank: &graphs.blank, sight: &graphs.sight };
     let mut decoding = Decoding::open(runtime, &files, READER_LAYERS.saturating_add(1), 3)?;
     let mut batch = Batch::default();
     batch.push(Some(&word(5, 0)));

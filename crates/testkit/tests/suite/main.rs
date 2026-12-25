@@ -10,6 +10,7 @@ mod reader;
 mod runtime;
 mod tiny;
 mod recited;
+mod sighted;
 mod papers;
 mod secure;
 mod depot;

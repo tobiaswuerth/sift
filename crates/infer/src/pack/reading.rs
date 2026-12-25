@@ -11,14 +11,16 @@ use crate::pack::ops::{
 };
 use crate::pack::precision::Precision;
 use crate::pack::weights::STREAM_DIVISOR;
+use crate::prompting::PLACE_NUMBERS;
 use crate::session::decoding::{
-    AT_INPUT, CHOSEN_OUTPUT, FEATURES_INPUT, PICTURED_INPUT, PLACE_NUMBERS, POSITIONS_INPUT, REAL_INPUT, ROOM_WANTED,
-    ROWS_WANTED, SURE_OUTPUT, cache_name,
+    AT_INPUT, CHOSEN_OUTPUT, FEATURES_INPUT, PICTURED_INPUT, POSITIONS_INPUT, REAL_INPUT, ROOM_WANTED, ROWS_WANTED,
+    SURE_OUTPUT, cache_name,
 };
 
 mod turns;
 mod seen;
 mod layer;
+pub(crate) mod sight;
 
 use layer::ReaderLayer;
 use seen::{CacheNames, reader_lengths, reader_seen};

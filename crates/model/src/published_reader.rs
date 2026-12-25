@@ -5,8 +5,8 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::published::{
-    CONFIG_FILE, KeyedSize, MOST_HEADS, TOKENIZER_FILE, json, needed, refuse_biases, require, require_divisor, sizes,
-    small, switched_on, turn,
+    CONFIG_FILE, KeyedSize, MOST_HEADS, Sizes, TOKENIZER_FILE, json, needed, refuse_biases, require, require_divisor,
+    sizes, small, switched_on, turn,
 };
 use crate::source::{MOST_SETTINGS, ModelFolder};
 use crate::tokens::MOST_TOKENIZER;
@@ -17,6 +17,25 @@ const READER_BIASES: [&str; 1] = ["use_bias"];
 const MOST_READER_HEAD: u64 = 1024;
 const SECTION_GRAIN: usize = 16;
 const FIRST_SECTION_SHARE: usize = 8;
+const SIGHT_SETTINGS: &str = "vision_config";
+const SIGHT_ACT: &str = "gelu_pytorch_tanh";
+const SIGHT_THETA: f64 = 10_000.0;
+const SIGHT_TURN_GRAIN: usize = 4;
+const MOST_PATCH: u64 = 64;
+const MOST_MERGE: u64 = 8;
+const MOST_PICTURE: u64 = 4096;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SightShape {
+    pub layers: usize,
+    pub hidden: usize,
+    pub heads: usize,
+    pub patch: usize,
+    pub side: usize,
+    pub merge: usize,
+    pub eps: f32,
+    pub theta: f64,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReaderShape {
@@ -27,6 +46,7 @@ pub struct ReaderShape {
     pub head_dim: usize,
     pub eps: f32,
     pub theta: f64,
+    pub sight: SightShape,
 }
 
 impl ReaderShape {
@@ -82,5 +102,37 @@ fn shape(config: &Value) -> Result<ReaderShape, Unfit> {
     refuse_biases(config, &READER_BIASES)?;
     require(config, "hidden_act", "silu")?;
     let (eps, theta) = (small(config, "rms_norm_eps")?, turn(config, "/rope_theta")?);
-    Ok(ReaderShape { layers: sizes.layers, hidden: sizes.hidden, heads: sizes.heads, kv_heads, head_dim, eps, theta })
+    let sight = sight(config)?;
+    Ok(ReaderShape {
+        layers: sizes.layers,
+        hidden: sizes.hidden,
+        heads: sizes.heads,
+        kv_heads,
+        head_dim,
+        eps,
+        theta,
+        sight,
+    })
+}
+
+fn sight(config: &Value) -> Result<SightShape, Unfit> {
+    let Some(vision) = config.get(SIGHT_SETTINGS).filter(|value| value.is_object()) else {
+        return Err(Unfit::Config(format!("lacks `{SIGHT_SETTINGS}`, the settings of its picture side")));
+    };
+    let sizes = sizes(vision)?;
+    let patch = needed(vision, "patch_size", MOST_PATCH)?;
+    let picture = needed(vision, "image_size", MOST_PICTURE)?;
+    let merge = needed(vision, "spatial_merge_size", MOST_MERGE)?;
+    require(vision, "hidden_act", SIGHT_ACT)?;
+    let width = KeyedSize { key: "hidden_size", size: sizes.hidden };
+    require_divisor(&width, &KeyedSize { key: "num_attention_heads", size: sizes.heads })?;
+    let head = sizes.hidden.div_euclid(sizes.heads);
+    if !head.is_multiple_of(SIGHT_TURN_GRAIN) {
+        let needed = format!("where a multiple of {SIGHT_TURN_GRAIN} is needed to place a patch by its row and column");
+        return Err(Unfit::Config(format!("has a picture side whose heads are {head} wide, {needed}")));
+    }
+    let eps = small(vision, "layer_norm_eps")?;
+    let side = picture.div_euclid(patch);
+    let Sizes { layers, hidden, heads } = sizes;
+    Ok(SightShape { layers, hidden, heads, patch, side, merge, eps, theta: SIGHT_THETA })
 }

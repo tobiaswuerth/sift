@@ -846,10 +846,27 @@ ten pages a second is measured apart (#221).
   second with 64 regions in flight and 18,300 to 18,800 with 128, for about six seconds; then the graphics driver
   of the reference machine halves the GPU's clock under this load (2,565 to about 1,320 MHz, 230 W to 130 W, no
   throttle reason shown) and the loop writes 10,100 to 10,600 and 15,100 tokens a second. Pinning the program to
-  the fast or the slow cores, a high priority and buffers made once change nothing in that. Open: whether a
-  setting of the driver holds the clock, whether the other networks of a sync do so by their load, and whether
-  earlier measurements on the GPU ran at the lower clock. In the gate the packer's own graphs are held against a
+  the fast or the slow cores, a high priority and buffers made once change nothing in that. The driver's power mode set to
+  maximum performance for the program alone changes nothing in that, while TensorRT's own timing program, which
+  leaves no gap between launches, keeps 2,730 MHz and 240 W for the same engine: the drop goes with the gaps the
+  runtime leaves between a loop's launches. Open: whether the other networks of a sync fill those gaps, and
+  whether earlier measurements on the GPU ran at the lower clock. In the gate the packer's own graphs are held against a
   second decoder written in plain code for a tiny model: the same words for rows of different lengths, with a
   picture among the tokens, across joins and for every size of the recent block; in half precision the same
   words until two of them all but tie. Not measured yet: the packer's graph of the published model on the GPU,
   the second reader in this form, and regions of mixed lengths.
+- **The packer's graphs of the published model** (2026-12-25). The published reader, packed by sift's packer
+  and run through ONNX Runtime on the processor in single precision, against the original model on three regions:
+  the picture side gives the original's features for pictures of 588, 688 and 4,880 patches in one batch
+  (largest difference 0.0002 at values up to 10), and the decoder the original's own choice at each of 96
+  steps, given the original's tokens, across three joins of the recent block. The picture side takes a
+  picture's patches block by block, so that the four patches of a token lie side by side and nothing is
+  gathered; where a patch lies on the position grid is worked out beside the graph. Not measured yet: these
+  graphs in half precision on the GPU.
+- **A region read on the processor by sift's own code** (2026-12-25). From a picture to its text without the
+  original's code: the picture is brought to the size the published rule gives and resampled (the same bytes as
+  Pillow's on three real regions of 0.3 to 2.9 million bytes), cut into patches, seen by the picture side, put
+  into the prompt and decoded across joins, and the tokens are turned into text. Three regions of pages of a
+  public benchmark, read in one batch with up to 48 tokens each, come out to the letter as the text the
+  original model writes for them. The original was run with its fast preprocessor, which resamples with another
+  library; the text was the same.

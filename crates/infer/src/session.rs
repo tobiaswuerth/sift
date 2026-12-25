@@ -86,6 +86,7 @@ pub enum Breakdown {
     Length,
     Long { tokens: usize, most: usize },
     Unknown { id: u32, known: u32 },
+    Picture { width: usize, height: usize },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),
     Unranked,
@@ -97,7 +98,8 @@ impl std::error::Error for Breakdown {}
 impl Breakdown {
     #[must_use]
     pub const fn harmless(&self) -> bool {
-        matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Unranked | Self::Unembedded)
+        let asked = matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Picture { .. });
+        asked || matches!(self, Self::Unranked | Self::Unembedded)
     }
 }
 
