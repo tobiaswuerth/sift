@@ -29,6 +29,7 @@ pub mod plugged;
 pub mod decoding;
 pub mod outlining;
 mod scanning;
+pub mod rungs;
 mod bare;
 mod routing;
 mod vectors;

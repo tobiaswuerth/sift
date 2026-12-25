@@ -345,7 +345,7 @@ fn worker(
     if let Some(layout) = arguments.layout.clone() {
         let served = tethered(io::stdin(), &clock, cutting, move |calls| {
             let preparing =
-                ScanPreparing { reader: &folder, layout: &layout, library: &located.library, clock: &ticking };
+                ScanPreparing { reader: &folder, layout: &layout, library: &located.library, route, clock: &ticking };
             let ScanServing { mut scans, described } = preparing.ready()?;
             let serving = PageServing { decoder: &mut scans, described: &described, clock: &ticking, journal: None };
             Ok(serving.serve(&token, calls, &mut io::stdout().lock())?)

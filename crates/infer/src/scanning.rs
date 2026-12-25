@@ -7,10 +7,13 @@ use std::time::Duration;
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::time::{Clock, Deadline};
 use sift_infer::outlines::PageOutliner;
+use sift_infer::reader_engines::READING_ROWS;
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_infer::session::Runtime;
+use sift_infer::session::rungs::first_rung;
 use sift_model::layout_package::LayoutPackage;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::{Device, Trust};
 use sift_model::reading_package::ReadingPackage;
 use sift_proto::message::{Model, ModelWork, Timing};
@@ -24,12 +27,14 @@ const SCAN_ROWS: u32 = 8;
 const SCAN_ROOM: usize = 8;
 const SCAN_LONGEST: u16 = 16_384;
 const NOT_A_READER: &str = "--layout goes with the package of a reading model, and the package given is none";
+const NO_RTX_READING: &str = "a reading model runs on TensorRT or on the processor: give one of them as --device";
 const NOT_A_LAYOUT: &str = "the folder given as --layout holds no package of a layout model";
 
 pub(crate) struct ScanPreparing<'a> {
     pub(crate) reader: &'a Path,
     pub(crate) layout: &'a Path,
     pub(crate) library: &'a Path,
+    pub(crate) route: ModelRoute,
     pub(crate) clock: &'a Arc<dyn Clock>,
 }
 
@@ -59,13 +64,28 @@ impl ScanPreparing<'_> {
         }
         let reading = ReadingPackage::open(&files, self.reader, Trust::Contents, deadline)?;
         let layout = LayoutPackage::open(&files, self.layout, Trust::Contents, deadline)?;
-        let outliner = PageOutliner::of(&runtime, &layout, Device::Cpu)?.checked(layout.reference())?;
-        let batching = ReaderBatching::whole(SCAN_ROOM);
-        let reader = RegionReader::of(&runtime, &reading, Device::Cpu, batching)?.checked(reading.reference())?;
+        let on_engines = match self.route {
+            ModelRoute::TensorRt => true,
+            ModelRoute::Cpu => false,
+            ModelRoute::Rtx => return Err(odd(NO_RTX_READING).into()),
+        };
+        let outliner = if on_engines {
+            first_rung(self.layout, |rung| PageOutliner::on_engine(&runtime, &layout, rung))
+        } else {
+            PageOutliner::of(&runtime, &layout, Device::Cpu)
+        };
+        let reader = if on_engines {
+            first_rung(self.reader, |rung| RegionReader::on_engines(&runtime, &reading, rung))
+        } else {
+            RegionReader::of(&runtime, &reading, Device::Cpu, ReaderBatching::whole(SCAN_ROOM))
+        };
+        let outliner = outliner?.checked(layout.reference())?;
+        let reader = reader?.checked(reading.reference())?;
+        let rows = if on_engines { READING_ROWS } else { SCAN_ROWS };
         let recipe = reading.recipe();
         let sizes = ScanSizes {
             places: usize::try_from(SCAN_PLACES)?,
-            rows: usize::try_from(SCAN_ROWS)?,
+            rows: usize::try_from(rows)?,
             region_words: usize::try_from(recipe.most_words)?,
         };
         let scans = ScanReader::new(outliner, reader, layout.recipe().labels.clone(), sizes);
@@ -74,9 +94,9 @@ impl ScanPreparing<'_> {
             weights: paired(reading.name(), layout.name()),
             width: 0,
             most_tokens: recipe.most_words,
-            most_rows: SCAN_ROWS,
+            most_rows: rows,
             work: ModelWork::Reads(ReadingPlaces { count: SCAN_PLACES, longest: SCAN_LONGEST }),
-            device: String::from("cpu"),
+            device: self.route.word().to_owned(),
             timing: Timing::default(),
         };
         Ok(ScanServing { scans, described })

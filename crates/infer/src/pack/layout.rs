@@ -6,6 +6,7 @@ use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, output_at};
 use crate::pack::ops::{binary, cast_half, scalar_wide, widened};
 use crate::pack::precision::Precision;
+use crate::pack::reading::GraphSignals;
 use crate::session::outlining::{
     BOXES_OUTPUT, LOGITS_OUTPUT, PIXELS_INPUT, RELATIVE_OUTPUT, SUCCESSOR_OUTPUT, WARP_OUTPUT,
 };
@@ -51,6 +52,36 @@ fn used(name: &str, last: usize) -> bool {
     listed && !LAST_ONLY.iter().any(|part| earlier(part))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LayoutSizes {
+    pub(crate) side: usize,
+    pub(crate) queries: usize,
+    pub(crate) kinds: usize,
+}
+
+pub(crate) fn layout_signals(asked: &LayoutSizes) -> GraphSignals {
+    let batch = || Dimension::Named(String::from("batch"));
+    let count = sized(asked.queries);
+    let rows = |name: &str, width: usize| ValueInfo {
+        name: name.to_owned(),
+        element: Element::Float,
+        shape: vec![batch(), count.clone(), sized(width)],
+    };
+    let warp =
+        ValueInfo { name: WARP_OUTPUT.to_owned(), element: Element::Float, shape: vec![batch(), sized(WARP_NUMBERS)] };
+    let outputs = vec![
+        rows(LOGITS_OUTPUT, asked.kinds),
+        rows(BOXES_OUTPUT, BOX_NUMBERS),
+        rows(RELATIVE_OUTPUT, asked.queries),
+        rows(SUCCESSOR_OUTPUT, asked.queries),
+        warp,
+    ];
+    let side = sized(asked.side);
+    let sides = vec![batch(), Dimension::Fixed(PICTURE_COLOURS), side.clone(), side];
+    let given = ValueInfo { name: PIXELS_INPUT.to_owned(), element: Element::Float, shape: sides };
+    GraphSignals { inputs: vec![given], outputs }
+}
+
 pub(crate) fn written(shape: &LayoutShape, layout: &Layout, precision: Precision) -> Result<Built, PackFault> {
     let last = shape.layers.saturating_sub(1);
     let mut builder = Builder::new(layout.narrowed(|name| used(name, last)), precision);
@@ -62,13 +93,6 @@ pub(crate) fn written(shape: &LayoutShape, layout: &Layout, precision: Precision
     let levels = hybrid::pyramid(&mut builder, &levels, shape)?;
     let queried = queries::queried(&mut builder, &levels, shape)?;
     let decoded = decoder::decoded(&mut builder, &queried, shape)?;
-    let batch = || Dimension::Named(String::from("batch"));
-    let count = sized(shape.queries);
-    let rows = |name: &str, width: usize| ValueInfo {
-        name: name.to_owned(),
-        element: Element::Float,
-        shape: vec![batch(), count.clone(), sized(width)],
-    };
     let ordered = order::ordered(&mut builder, &decoded.content, shape)?;
     let middle = levels.get(1).map_or("", String::as_str);
     let warped = warp::warped(&mut builder, middle, shape)?;
@@ -83,17 +107,7 @@ pub(crate) fn written(shape: &LayoutShape, layout: &Layout, precision: Precision
         let wide = widened(&mut builder, value);
         output_at(&mut builder, &wide, name);
     }
-    let warp =
-        ValueInfo { name: WARP_OUTPUT.to_owned(), element: Element::Float, shape: vec![batch(), sized(WARP_NUMBERS)] };
-    let outputs = vec![
-        rows(LOGITS_OUTPUT, shape.labels.len()),
-        rows(BOXES_OUTPUT, BOX_NUMBERS),
-        rows(RELATIVE_OUTPUT, shape.queries),
-        rows(SUCCESSOR_OUTPUT, shape.queries),
-        warp,
-    ];
-    let side = sized(shape.side);
-    let sides = vec![batch(), Dimension::Fixed(PICTURE_COLOURS), side.clone(), side];
-    let given = ValueInfo { name: PIXELS_INPUT.to_owned(), element: Element::Float, shape: sides };
-    builder.finish(vec![given], outputs)
+    let sizes = LayoutSizes { side: shape.side, queries: shape.queries, kinds: shape.labels.len() };
+    let GraphSignals { inputs, outputs } = layout_signals(&sizes);
+    builder.finish(inputs, outputs)
 }

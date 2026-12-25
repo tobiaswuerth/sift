@@ -6,7 +6,7 @@ use sift_model::package::{Device as PackageDevice, Package};
 
 use crate::session::{Breakdown, RTX_FOLDER};
 
-const ENGINES: &str = "engines";
+pub(super) const ENGINES: &str = "engines";
 const OTHER_FOLDERS: [&str; 2] = [RTX_FOLDER, ".building"];
 const CONTEXT_SUFFIX: &str = "onnx";
 const MOST_ENGINE_DEPTH: usize = 3;

@@ -1,11 +1,15 @@
+use std::path::Path;
+
 use sift_model::layout_package::{LayoutCandidate, LayoutPackage, LayoutReference};
 use sift_model::package::Device;
 use sift_model::published_layout::BOX_NUMBERS;
+use sift_model::unfit::Unfit;
 
 use crate::page_regions::{PageAnswer, PageFrame, PageRegion, USUAL_LEAST_SURE, page_regions};
 use crate::patches::Raster;
 use crate::session::decoding::ReaderRoute;
-use crate::session::outlining::{Outlines, Outlining, PagesGiven};
+use crate::session::outlining::{LAYOUT_PAGES, LAYOUT_PART, Outlines, Outlining, PagesGiven};
+use crate::session::rungs::{context_of, engine_rung};
 use crate::session::{Breakdown, Runtime};
 use crate::stretching::stretched;
 
@@ -17,6 +21,7 @@ pub struct PageOutliner {
     side: u32,
     kinds: usize,
     queries: usize,
+    pages: usize,
 }
 
 fn extent(corners: &[f32], first: usize) -> f64 {
@@ -45,11 +50,26 @@ pub fn candidates(outlines: &Outlines, kinds: usize) -> Vec<LayoutCandidate> {
 }
 
 impl PageOutliner {
-    pub fn of(runtime: &Runtime, package: &LayoutPackage, device: Device) -> Result<Self, Breakdown> {
+    fn around(outlining: Outlining, package: &LayoutPackage, pages: u32) -> Self {
         let recipe = package.recipe();
+        let far = |size: u32| usize::try_from(size).unwrap_or(usize::MAX);
+        let (queries, pages) = (far(recipe.queries), far(pages));
+        Self { outlining, side: recipe.side, kinds: recipe.labels.len(), queries, pages }
+    }
+
+    pub fn of(runtime: &Runtime, package: &LayoutPackage, device: Device) -> Result<Self, Breakdown> {
         let outlining = Outlining::open(runtime, &package.files(device).graph, ReaderRoute::Processor)?;
-        let queries = usize::try_from(recipe.queries).unwrap_or(usize::MAX);
-        Ok(Self { outlining, side: recipe.side, kinds: recipe.labels.len(), queries })
+        Ok(Self::around(outlining, package, LAYOUT_PAGES))
+    }
+
+    pub fn on_engine(runtime: &Runtime, package: &LayoutPackage, rung: &Path) -> Result<Self, Breakdown> {
+        let (held, side) = (engine_rung(runtime, rung)?, package.recipe().side);
+        if held.tokens != side {
+            let what = format!("says pages of {} pixels a side, where this model's have {side}", held.tokens);
+            return Err(Breakdown::Unrecorded(Unfit::Record(what)));
+        }
+        let outlining = Outlining::open(runtime, &context_of(rung, LAYOUT_PART), ReaderRoute::Engine);
+        outlining.map(|outlining| Self::around(outlining, package, held.rows))
     }
 
     pub fn outline(&mut self, pixels: &[f32]) -> Result<Outlines, Breakdown> {
@@ -58,6 +78,14 @@ impl PageOutliner {
     }
 
     pub fn regions(&mut self, pages: &[Raster<'_>]) -> Result<Vec<Vec<PageRegion>>, Breakdown> {
+        let mut found = Vec::with_capacity(pages.len());
+        for batch in pages.chunks(self.pages.max(1)) {
+            found.extend(self.batch_regions(batch)?);
+        }
+        Ok(found)
+    }
+
+    fn batch_regions(&mut self, pages: &[Raster<'_>]) -> Result<Vec<Vec<PageRegion>>, Breakdown> {
         let side = usize::try_from(self.side).unwrap_or(usize::MAX);
         let pixels: Vec<f32> = pages.iter().flat_map(|page| stretched(page, side)).collect();
         let outlines = self.outline(&pixels)?;
