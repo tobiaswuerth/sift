@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::context::ContextModel;
+use sift_model::engines::{PACKAGE_ENGINES, gpu_folder};
 use sift_model::formula::{Formula, MASK_INPUT, TOKEN_INPUT};
 use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
@@ -17,7 +18,7 @@ use crate::pack::reading::GraphSignals;
 use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
 
-pub(crate) const ENGINES_FOLDER: &str = "engines";
+pub(crate) const ENGINES_FOLDER: &str = PACKAGE_ENGINES;
 pub(crate) const BUILDING_FOLDER: &str = ".building";
 pub(crate) const MARKER_FILE: &str = ".marker";
 pub(crate) const ENGINE_FILE: &str = "engine.plan";
@@ -208,17 +209,7 @@ fn missing(program: &str, what: &str) -> PackFault {
 }
 
 pub(crate) fn folder_name(device: &str, version: &str) -> String {
-    let mut slug = String::new();
-    for letter in device.chars() {
-        if letter.is_ascii_alphanumeric() {
-            slug.push(letter.to_ascii_lowercase());
-        } else if !slug.is_empty() && !slug.ends_with('-') {
-            slug.push('-');
-        }
-    }
-    let trimmed = slug.trim_end_matches('-');
-    let base = if trimmed.is_empty() { "gpu" } else { trimmed };
-    format!("{base}-{version}")
+    format!("{}-{version}", gpu_folder(device))
 }
 
 fn context_bytes(package: &Package, report: &DeviceReport) -> Result<Vec<u8>, PackFault> {

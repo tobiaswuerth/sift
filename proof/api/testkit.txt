@@ -271,6 +271,10 @@ crate::ranker::Taste.unwound field Option < String >
 crate::reader mod
 crate::reader::FIGURE_AS_A_PAGE const & str
 crate::reader::Following enum {Fails (String), Loads}
+crate::reader::LineRecall struct
+crate::reader::LineRecall::begin fn begin (& self , why : & str)
+crate::reader::LineRecall::end fn end (& self)
+crate::reader::LineRecall::heeded fn heeded (& self) -> bool
 crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
 crate::reader::ReaderFake struct
 crate::reader::ReaderFake::asked fn asked (& self , count : usize) -> Vec < String >
@@ -285,12 +289,11 @@ crate::reader::ReaderFake::with fn with (places : ReadingPlaces) -> Self
 crate::reader::ReaderFake::worker fn worker (& self , patience : & WorkerPatience) -> Result < PageWorker , Box < dyn Error > >
 crate::reader::ReaderLine struct
 crate::reader::ReaderLine::fake const fn fake (& self) -> & ReaderFake
-crate::reader::ReaderLine::heeded fn heeded (& self) -> bool
 crate::reader::ReaderLine::leave fn leave (& self)
 crate::reader::ReaderLine::of fn of (fake : ReaderFake , patience : WorkerPatience) -> Self
 crate::reader::ReaderLine::plan fn plan (& self , from : u64 , following : Following)
 crate::reader::ReaderLine::put_off fn put_off (& self) -> u64
-crate::reader::ReaderLine::recall fn recall (& self , why : & str)
+crate::reader::ReaderLine::recall const fn recall (& self) -> & LineRecall
 crate::reader::ReaderLine::started fn started (& self) -> u64
 crate::reader::STRANGER const & str
 crate::reader::describe_figure fn describe_figure (fake : & ReaderFake , name : String , lot : PageLot)
@@ -382,6 +385,7 @@ crate::tiny_describer::describer_config fn describer_config () -> String
 crate::tiny_describer::describer_processing fn describer_processing () -> String
 crate::tiny_describer::describer_tokenizer fn describer_tokenizer () -> String
 crate::tiny_describer::published_describer fn published_describer (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
+crate::tiny_describer::published_loud_describer fn published_loud_describer (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tiny_layout mod
 crate::tiny_layout::CellScores enum {Varied, Alike}
 crate::tiny_layout::PLAN_BOX_NUMBERS const usize

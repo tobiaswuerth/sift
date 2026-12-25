@@ -17,7 +17,9 @@ use sift_testkit::clock::Still;
 use sift_testkit::recited::{PromptToken, TokenSight, next_share, recited};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::sighted::PictureGiven;
-use sift_testkit::tiny_describer::{TOWER_MERGE, TOWER_PATCH, describer_tokenizer, published_describer};
+use sift_testkit::tiny_describer::{
+    TOWER_MERGE, TOWER_PATCH, describer_tokenizer, published_describer, published_loud_describer,
+};
 use sift_testkit::tiny_reader::TinyReader;
 use sift_testkit::towered::towered;
 
@@ -37,6 +39,8 @@ const CLOSING: [u32; 4] = [10, 3, 2, 9];
 const ANSWER_ENDS: [i64; 2] = [1, 3];
 const MOST: usize = 40;
 
+type Publishing = fn(&Path) -> Result<TinyReader, Box<dyn std::error::Error>>;
+
 pub(crate) struct DescriberBench {
     pub(crate) model: TinyReader,
     pub(crate) package: DescribingPackage,
@@ -50,9 +54,13 @@ struct Shown {
 }
 
 pub(crate) fn describer_bench() -> Result<DescriberBench, Box<dyn std::error::Error>> {
+    bench_of(published_describer)
+}
+
+fn bench_of(published: Publishing) -> Result<DescriberBench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
-    let model = published_describer(&source)?;
+    let model = published(&source)?;
     let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 1, sift_testkit::runtime::shared()?)?;
     Ok(DescriberBench { model, package: opened_describer(&packed.path)?, _kept: kept })
 }
@@ -122,6 +130,16 @@ fn the_picture_side_of_a_packed_describer_sees_what_plain_arithmetic_sees_in_bot
             assert!(distance < near, "{} by {} blocks lie {distance} apart on {device:?}", shot.rows, shot.columns);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_picture_side_that_writes_beyond_16_bits_inside_sees_in_16_bits_what_the_reference_sees() -> Tested {
+    let bench = bench_of(published_loud_describer)?;
+    let shot = shown(3, 2, 3);
+    let features = seen(&bench.package, Device::Gpu, std::slice::from_ref(&shot))?;
+    let distance = apart(&features.concat(), &shot.reference(&bench.model).concat());
+    assert!(distance < NEAR_IN_HALF, "the features lie {distance} apart");
     Ok(())
 }
 
@@ -221,7 +239,7 @@ fn a_describer_that_reads_its_reference_otherwise_or_a_picture_without_a_size_is
     let runtime = sift_testkit::runtime::shared()?;
     let mut describer = PictureDescriber::of(runtime, &bench.package, Device::Cpu)?;
     let reference = bench.package.reference();
-    assert_eq!((&describer.reread()?.words, reference.words.len()), (&reference.words, 28));
+    assert_eq!((&describer.reread()?.words, reference.words.len()), (&reference.words, 52));
     let thin = describer.written(&Raster { height: 100, width: 1, pixels: &[9; 300] }, &[], MOST);
     assert!(matches!(thin, Err(Breakdown::Picture { width: 1, height: 100 })));
     let mut other = reference.clone();

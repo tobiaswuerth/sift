@@ -34,7 +34,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "footer",
-        hash: "aec6d7b4d4a904fa09ada3105cce07fc",
+        hash: "c6601f5b184b5f298df4bf7491bd57c2",
         reason: "eight bytes for each block of the one file it describes, read whole within that file's length",
     },
     Allowed {

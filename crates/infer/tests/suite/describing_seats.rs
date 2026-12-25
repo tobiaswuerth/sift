@@ -1,9 +1,11 @@
 use sift_infer::asking::SeatPrompts;
-use sift_infer::describer::{PictureDescriber, describing_reader};
+use sift_infer::describer::{PictureDescriber, describing_parts, describing_reader};
 use sift_infer::describing::DescriberPrompt;
 use sift_infer::patches::Raster;
 use sift_infer::prompting::{MOST_WORDS_A_ROW, PromptRow, ReadingAsk, RowWritten, RowsWriting};
-use sift_infer::regions::{ReaderBatching, RegionAsked};
+use sift_infer::reader_files::processor_files;
+use sift_infer::regions::{ReaderBatching, RegionAsked, seated};
+use sift_infer::session::decoding::ReaderFiles;
 use sift_model::package::Device;
 use sift_model::tokens::Tokens;
 use sift_testkit::seeded::Seeded;
@@ -12,6 +14,7 @@ use sift_testkit::tiny_reader::reader_tokenizer;
 
 use crate::Tested;
 use crate::describing_model::describer_bench;
+use crate::reading_refill::{SeatFlaw, flawed_seat};
 
 const BLOCK: usize = TOWER_PATCH * TOWER_MERGE;
 const ANSWER_ENDS: [i64; 2] = [1, 3];
@@ -96,5 +99,23 @@ fn a_tokenizer_without_the_end_tokens_of_a_describing_model_is_refused_with_the_
                    model ends";
     assert_eq!(refused.err().as_deref(), Some(lacking));
     assert_eq!(SeatPrompts::Reader.ends(&other)?, [2]);
+    Ok(())
+}
+
+#[test]
+fn what_a_seat_does_to_a_row_after_the_model_s_own_end_does_not_refuse_a_describer() -> Tested {
+    let bench = describer_bench()?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let (reference, pieces) = (bench.package.reference().clone(), bench.package.files(Device::Cpu));
+    let ends = SeatPrompts::Describer(DescriberPrompt::of(&Tokens::load(bench.package.tokenizer(), 64)?)?);
+    let ended = reference.until(&ends.ends(&Tokens::load(bench.package.tokenizer(), 64)?)?);
+    assert!(ended.words.len() < reference.words.len());
+    let folder = tempfile::tempdir()?;
+    let seat = folder.path().join("seat.onnx");
+    std::fs::write(&seat, flawed_seat(SeatFlaw::DimsWhoSitsBeside(0.0))?)?;
+    let flawed = ReaderFiles { seat: &seat, ..processor_files(&pieces) };
+    let few = ReaderBatching { room: 2, ..SEATS };
+    let kept = seated(runtime, &flawed, describing_parts(&bench.package, few)?)?.checked(&reference);
+    assert_eq!(kept.err().map(|fault| fault.to_string()), None);
     Ok(())
 }

@@ -3,8 +3,10 @@ use std::path::Path;
 use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::time::Deadline;
+use sift_model::grafted::{Graft, PublishedNetwork};
 use sift_model::lines_package::{CLASSES_BESIDE_SIGNS, LinesPackage, LinesReference, letters_text};
 use sift_model::lines_recipe::{LinesNames, LinesRecipe};
+use sift_model::onnx::{Attribute, Dimension, Element, Node, Setting, ValueInfo};
 use sift_model::package::Trust;
 use sift_model::published_lines::PublishedLines;
 use sift_model::unfit::Unfit;
@@ -16,10 +18,14 @@ use crate::pack::PackFault;
 use crate::pack::kinds::{KIND_REFERENCE, PackageKind};
 use crate::pack::package::PACK_RECIPE;
 use crate::session::Runtime;
+use crate::session::decoding::{CHOSEN_OUTPUT, SURE_OUTPUT};
+use crate::session::lining::{REACH_OUTPUT, SPOTS_OUTPUT};
 
 const LETTERS_FILE: &str = "letters.json";
 const DETECTOR_FILE: &str = "detector.onnx";
 const RECOGNISER_FILE: &str = "recogniser.onnx";
+const LETTERS_OUTPUT: &str = "lg";
+const SHARES: &str = "shares";
 
 pub(crate) struct LinesMaking<'a> {
     pub(crate) files: &'a dyn Files,
@@ -27,10 +33,56 @@ pub(crate) struct LinesMaking<'a> {
     pub(crate) published: &'a PublishedLines,
 }
 
+fn told(operator: &str, inputs: [&str; 2], output: &str, attributes: Vec<Attribute>) -> Node {
+    Node {
+        name: format!("sift/{output}"),
+        operator: operator.to_owned(),
+        inputs: inputs.iter().filter(|input| !input.is_empty()).map(|input| (*input).to_owned()).collect(),
+        outputs: vec![output.to_owned()],
+        attributes,
+        domain: String::new(),
+    }
+}
+
+fn choosing() -> [Node; 3] {
+    let last = || Attribute { name: "axis".to_owned(), setting: Setting::Int(-1) };
+    let kept = Attribute { name: "keepdims".to_owned(), setting: Setting::Int(1) };
+    [
+        told("ArgMax", [LETTERS_OUTPUT, ""], CHOSEN_OUTPUT, vec![last(), kept]),
+        told("Softmax", [LETTERS_OUTPUT, ""], SHARES, vec![last()]),
+        told("GatherElements", [SHARES, CHOSEN_OUTPUT], SURE_OUTPUT, vec![last()]),
+    ]
+}
+
+pub(crate) fn frame_signals() -> [ValueInfo; 2] {
+    [(CHOSEN_OUTPUT, Element::Int64), (SURE_OUTPUT, Element::Float)].map(|(name, element)| ValueInfo {
+        name: name.to_owned(),
+        element,
+        shape: vec![Dimension::Named("strips".to_owned()), Dimension::Named("frames".to_owned()), Dimension::Fixed(1)],
+    })
+}
+
 impl LinesMaking<'_> {
-    fn copy(&self, from: &Path, to: &Path) -> Result<(), PackFault> {
-        let length = self.files.length(from)?;
-        Ok(self.files.write(to, &self.files.read(from, 0, length, self.deadline)?)?)
+    fn published(&self, from: &Path) -> Result<Vec<u8>, PackFault> {
+        Ok(self.files.read(from, 0, self.files.length(from)?, self.deadline)?)
+    }
+
+    fn detector(&self) -> Result<Vec<u8>, PackFault> {
+        let bytes = self.published(&self.published.detector())?;
+        let graft = Graft { kept: &[SPOTS_OUTPUT, REACH_OUTPUT], nodes: &[], outputs: &[] };
+        Ok(PublishedNetwork::read(DETECTOR_FILE, &bytes)?.grafted(&graft)?)
+    }
+
+    fn recogniser(&self, classes: u32) -> Result<Vec<u8>, PackFault> {
+        let bytes = self.published(&self.published.recogniser())?;
+        let network = PublishedNetwork::read(RECOGNISER_FILE, &bytes)?;
+        let told = network.last_side(LETTERS_OUTPUT)?;
+        if told != Some(u64::from(classes)) {
+            let told = told.map_or_else(|| "no fixed number of".to_owned(), |told| told.to_string());
+            let what = format!("tells {told} classes apart, where the model's letters make {classes}");
+            return Err(Unfit::part(RECOGNISER_FILE, what).into());
+        }
+        Ok(network.grafted(&Graft { kept: &[], nodes: &choosing(), outputs: &frame_signals() })?)
     }
 }
 
@@ -45,8 +97,8 @@ impl PackageKind for LinesMaking<'_> {
         };
         let classes = thin(letters.len()).saturating_add(CLASSES_BESIDE_SIGNS);
         let recipe = LinesRecipe { strip: thin(STRIP_HEIGHT), classes, files: names };
-        self.copy(&self.published.detector(), &folder.join(DETECTOR_FILE))?;
-        self.copy(&self.published.recogniser(), &folder.join(RECOGNISER_FILE))?;
+        self.files.write(&folder.join(DETECTOR_FILE), &self.detector()?)?;
+        self.files.write(&folder.join(RECOGNISER_FILE), &self.recogniser(classes)?)?;
         self.files.write(&folder.join(LETTERS_FILE), letters_text(letters).as_bytes())?;
         self.files.write(&folder.join(KIND_REFERENCE), LinesReference::default().text().as_bytes())?;
         Ok(self.files.write(&folder.join(PACK_RECIPE), recipe.text().as_bytes())?)

@@ -121,19 +121,43 @@ fn the_page_that_proves_a_line_model_shows_one_word_in_block_letters() {
     assert_eq!((inked(20), inked(250)), (dots * 27, 1_179_648 - dots * 27));
 }
 
+const HARBOUR: &str = "HARBOUR";
+const SHOWN: [&str; 6] =
+    ["HARBOUR HOUR", "ROAR AURA BAR", "ABHOR HURRAH", "BOAR RUB OUR", "ARBOUR HUB", "HOAR BARB OAR"];
+
+struct DotsAt {
+    top: usize,
+    left: usize,
+    columns: usize,
+}
+
+fn dotted(page: &ReferencePage, at: &DotsAt, rows: usize) -> Vec<String> {
+    let near = |first: usize, dot: usize| first.saturating_add(dot.saturating_mul(3));
+    let inked = |row: usize, column: usize| {
+        let place = near(at.top, row).saturating_mul(page.width).saturating_add(near(at.left, column));
+        page.pixels.get(place.saturating_mul(3)) == Some(&20)
+    };
+    let line = |row: usize| (0..at.columns).map(|column| if inked(row, column) { '#' } else { '.' }).collect();
+    (0..rows).map(line).collect()
+}
+
 #[test]
-fn the_picture_that_proves_a_describer_shows_the_same_word_twice_as_large() {
-    let (line, picture) = (LinesReference::page(), DescribingPackage::picture());
-    assert_eq!((picture.height, picture.width, picture.pixels.len()), (84, 308, 77_616));
-    let tone =
-        |page: &ReferencePage, [row, column]: [usize; 2]| page.pixels.get((row * page.width + column) * 3).copied();
-    for dot in (0..7).flat_map(|row| (0..42).map(move |column| [row, column])) {
-        let [row, column] = dot;
-        let large = tone(&picture, [21 + 6 * row + 5, 28 + 6 * column + 5]);
-        assert_eq!(large, tone(&line, [120 + 3 * row, 96 + 3 * column]), "the dot {dot:?}");
+fn the_picture_that_proves_a_describer_shows_fifteen_words_in_six_lines() {
+    let harbour = dotted(&LinesReference::page(), &DotsAt { top: 120, left: 96, columns: 42 }, 7);
+    let picture = DescribingPackage::picture();
+    assert_eq!((picture.height, picture.width, picture.pixels.len()), (308, 336, 310_464));
+    let shown = dotted(&picture, &DotsAt { top: 33, left: 53, columns: 78 }, 72);
+    for (words, lines) in SHOWN.iter().zip(shown.chunks(12)) {
+        for (row, line) in harbour.iter().zip(lines) {
+            let letter =
+                |letter: char| HARBOUR.find(letter).and_then(|at| row.get(at * 6..at * 6 + 6)).unwrap_or("......");
+            let letters: String = words.chars().map(letter).collect();
+            assert_eq!(line, &format!("{letters:.<78}"), "{words}");
+        }
+        assert!(lines.iter().skip(7).all(|line| !line.contains('#')));
     }
-    let edges = [[20, 28], [21, 27], [63, 28], [21, 280]].map(|place| tone(&picture, place));
-    assert_eq!((tone(&picture, [21, 28]), edges), (Some(20), [Some(250); 4]));
+    let inked: usize = picture.pixels.iter().map(|tone| usize::from(*tone == 20)).sum();
+    assert_eq!(inked, shown.concat().matches('#').count() * 3 * 3 * 3);
 }
 
 #[test]

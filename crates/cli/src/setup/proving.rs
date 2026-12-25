@@ -9,9 +9,9 @@ use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
-use crate::setup::console::Console;
+use crate::setup::console::{Console, unwritten};
 use crate::setup::surroundings::Asking;
-use crate::setup::watching::watched;
+use crate::watching::watched;
 
 const PREPARING: &str = "Preparing the models for this GPU";
 const STARTING: &str = "Starting the models";
@@ -107,7 +107,8 @@ pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: A
         return Ok(proof);
     }
     let began = trial.clock.now();
-    let loaded = watched(console, trial.clock, trial.usual(), || asking(&Call::Load(MODEL_LOADING)))?;
+    let loaded = watched(console.look(), trial.clock, trial.usual(), || asking(&Call::Load(MODEL_LOADING)))
+        .map_err(unwritten)?;
     let took = trial.clock.now().since(began);
     let models = loaded.and_then(answered).unwrap_or_else(|fault| unanswered(&fault));
     for Startable { kind, package } in trial.startable {

@@ -8,6 +8,7 @@ use sift_fetch::screen::{Paint, Screen};
 use sift_serve::wire::setup::{SetupStep, led};
 
 use crate::setup::spoken::spoken;
+use crate::watching::Look;
 
 const MOST_TYPED: u64 = 4 << 10;
 const PARTS: u32 = 5;
@@ -41,6 +42,11 @@ fn unread(error: impl Display) -> Fault {
 }
 
 impl Console<'_> {
+    pub(crate) fn look(&mut self) -> Look<'_> {
+        let drawn = self.attended && self.screen.drawn();
+        Look { said: &mut *self.said, every: drawn.then_some(self.watched_every) }
+    }
+
     pub fn open(&mut self) -> Result<(), Fault> {
         if !self.attended {
             return Ok(());

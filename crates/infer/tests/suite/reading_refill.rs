@@ -44,7 +44,7 @@ fn sized(name: &str, element: Element, sides: &[&str]) -> ValueInfo {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum SeatFlaw {
+pub(crate) enum SeatFlaw {
     ForgetsTheOthers,
     DimsWhoSitsBeside(f32),
 }
@@ -60,7 +60,7 @@ fn numbers(name: &str, values: &[i64]) -> Tensor {
     Tensor { name: name.to_owned(), element: Element::Int64, dims, contents: Contents::Raw(bytes) }
 }
 
-fn flawed_seat(flaw: SeatFlaw) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+pub(crate) fn flawed_seat(flaw: SeatFlaw) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let to_real = Attribute { name: "to".to_owned(), setting: Setting::Int(1) };
     let mut nodes = vec![
         node("Shape", &["padding_fresh"], "padding"),

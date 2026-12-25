@@ -12,6 +12,8 @@ use crate::section::{Held, SectionReader};
 
 const MAGIC: &[u8; 8] = b"SIFT4\0\0\x04";
 const TAIL: u64 = 24;
+const SUM: u64 = 8;
+const MOST_LISTED: u64 = 16 << 10;
 pub const MOST_FILE_SECTIONS: u64 = 64;
 
 struct Section {
@@ -164,7 +166,7 @@ impl Container {
         let body = length.checked_sub(TAIL).ok_or_else(damaged)?;
         let magic = io.lasting(path, 0, wide(MAGIC.len()))?;
         let tail = tailed(&io.lasting(path, body, TAIL)?).map_err(|Damaged| damaged())?;
-        let start = body.checked_sub(tail.size).ok_or_else(damaged)?;
+        let start = body.checked_sub(tail.size).filter(|_| tail.size <= most_footer(body)).ok_or_else(damaged)?;
         let footer = io.lasting(path, start, tail.size)?;
         let parsed = sections(&footer).map_err(|Damaged| damaged())?;
         let sound = magic.as_slice() == MAGIC.as_slice() && checksum(&footer) == tail.identity && parsed.end == start;
@@ -232,6 +234,10 @@ impl Container {
         let section = self.sections.iter().find(|section| section.tag == tag).ok_or_else(|| self.damaged())?;
         self.reading(io, section)?.gathered(ranges)
     }
+}
+
+const fn most_footer(body: u64) -> u64 {
+    (body / FINE).saturating_add(MOST_FILE_SECTIONS).saturating_mul(SUM).saturating_add(MOST_LISTED)
 }
 
 fn tailed(tail: &[u8]) -> Result<Tail, Damaged> {

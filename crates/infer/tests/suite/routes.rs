@@ -230,7 +230,7 @@ fn engine_contexts_beyond_the_walk_depth_are_not_used() -> Tested {
     fs::create_dir_all(&at)?;
     fs::write(at.join("context.onnx"), graph::pooled()?)?;
     let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
-    assert!(said.starts_with("no engine context lies under "), "{said}");
+    assert!(said.starts_with("no engine lies under "), "{said}");
     Ok(())
 }
 
@@ -329,7 +329,13 @@ fn a_package_that_never_had_an_engine_is_told_so() -> Tested {
     assert!(!fixture.folder.join("engines").exists());
     let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
     let engines = fixture.folder.join("engines");
-    assert_eq!(said, format!("no engine context lies under {}", engines.display()));
+    assert_eq!(
+        said,
+        format!(
+            "no engine lies under {}: `sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package",
+            engines.display()
+        )
+    );
     Ok(())
 }
 
@@ -340,7 +346,7 @@ fn the_folders_other_programs_write_beside_the_engines_are_not_searched() -> Tes
         context_at(&fixture, name)?;
     }
     let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
-    assert!(said.starts_with("no engine context lies under "), "{said}");
+    assert!(said.starts_with("no engine lies under "), "{said}");
     context_at(&fixture, "a-gpu/rtx")?;
     let tried = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
     assert!(tried.starts_with("every engine context under "), "{tried}");

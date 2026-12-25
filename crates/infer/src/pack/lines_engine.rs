@@ -14,15 +14,12 @@ use crate::pack::engine::{
     BUILDER_LEVEL, BUILDING_FOLDER, BuilderRun, BuiltEngine, ENGINE_FILE, ENGINES_FOLDER, EngineWanted, PartAsked,
     RungMade, build_part, settle,
 };
+use crate::pack::lines_parts::frame_signals;
 use crate::pack::place::PackingPlace;
 use crate::pack::reading::GraphSignals;
 use crate::pack::{BuilderFault, PackFault};
-use crate::session::lining::{LETTERS_OUTPUT, PICTURE_INPUT, REACH_OUTPUT, SPOTS_OUTPUT, WIDTHS_INPUT};
+use crate::session::lining::{PICTURE_INPUT, REACH_OUTPUT, SPOTS_OUTPUT, WIDTHS_INPUT};
 
-const CORNERS_OUTPUT: &str = "reg";
-const LENGTHS_OUTPUT: &str = "ln";
-const INK_OUTPUT: &str = "ink";
-const TRAITS_OUTPUT: &str = "emb";
 const LEAST_SHEET_SIDE: usize = 32;
 const NARROWEST_STRIP: usize = 4;
 const USUAL_STRIPS: u32 = 16;
@@ -37,7 +34,7 @@ fn detector_signals() -> GraphSignals {
     let map = |name: &str| sized(name, Element::Float, &["pages", "kinds", "rows", "columns"]);
     GraphSignals {
         inputs: vec![sized(PICTURE_INPUT, Element::Float, &["pages", "1", "height", "width"])],
-        outputs: vec![map(SPOTS_OUTPUT), map(REACH_OUTPUT), map(CORNERS_OUTPUT)],
+        outputs: vec![map(SPOTS_OUTPUT), map(REACH_OUTPUT)],
     }
 }
 
@@ -48,12 +45,7 @@ fn recogniser_signals() -> GraphSignals {
             sized(PICTURE_INPUT, Element::Float, &["strips", "1", &strip, "width"]),
             sized(WIDTHS_INPUT, Element::Int64, &["strips"]),
         ],
-        outputs: vec![
-            sized(LETTERS_OUTPUT, Element::Float, &["strips", "frames", "classes"]),
-            sized(LENGTHS_OUTPUT, Element::Int64, &["strips"]),
-            sized(INK_OUTPUT, Element::Float, &["strips", "tones"]),
-            sized(TRAITS_OUTPUT, Element::Float, &["strips", "traits"]),
-        ],
+        outputs: frame_signals().to_vec(),
     }
 }
 

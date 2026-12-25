@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::wire::Damaged;
 
+use crate::disk::BESIDE;
 use crate::failure::Failure;
 use crate::files::{Files, Io};
 use crate::manifest::{FORMAT, Manifest, name};
@@ -174,7 +175,8 @@ fn unnamed(sub: &str, listed: &str, named: &BTreeSet<String>) -> bool {
         return !named.contains(&format!("{sub}/{listed}"));
     }
     let newest_named = named.iter().filter_map(|name| number(name)).max();
-    listed.starts_with(PREFIX) && !named.contains(listed) && !newer(listed, newest_named)
+    let probe = Path::new(listed).extension().is_some_and(|ending| ending == BESIDE);
+    probe || listed.starts_with(PREFIX) && !named.contains(listed) && !newer(listed, newest_named)
 }
 
 pub fn cleared(files: &dyn Files, path: &Path) -> Result<bool, Failure> {

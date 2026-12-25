@@ -52,7 +52,7 @@ fn recalled(read: u64) -> PagesReport {
 
 fn until_recalled(rig: &ReadingRig) -> Occurrence {
     let line = Arc::clone(&rig.line);
-    Box::new(move || until(|| line.heeded()))
+    Box::new(move || until(|| line.recall().heeded()))
 }
 
 fn asked_until(rig: &ReadingRig, number: u32) -> u32 {
@@ -67,8 +67,8 @@ fn a_recall_lets_the_pages_at_the_model_finish_and_begins_no_further_one() -> Te
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
-        rig.line.recall(WHY);
-        until(|| rig.line.heeded());
+        rig.line.recall().begin(WHY);
+        until(|| rig.line.recall().heeded());
         rig.line.fake().let_go("a.aa", 2);
         rig.line.fake().let_go("a.aa", 3);
         ended(reading)
@@ -85,7 +85,7 @@ fn a_recall_publishes_what_was_read_before_it_waits_for_the_pages_at_the_model()
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(2).len(), 2);
-        rig.line.recall(WHY);
+        rig.line.recall().begin(WHY);
         until(|| rig.waiting() == 2 || reading.is_finished());
         rig.line.fake().let_go("a.aa", 2);
         ended(reading)
@@ -100,7 +100,7 @@ fn a_recall_whose_model_is_ended_keeps_what_was_read_and_blames_no_page() -> Tes
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(3).len(), 3);
-        rig.line.recall(WHY);
+        rig.line.recall().begin(WHY);
         rig.line.fake().end();
         ended(reading)
     })?;
@@ -131,7 +131,7 @@ fn a_recall_while_the_model_starts_anew_ends_the_reading_and_blames_no_page() ->
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         until(|| rig.line.put_off() > 0);
-        rig.line.recall(WHY);
+        rig.line.recall().begin(WHY);
         ended(reading)
     })?;
     assert_eq!((told, rig.line.started()), (recalled(1), 1));
@@ -147,7 +147,7 @@ fn a_recall_while_a_blank_page_is_looked_at_blames_no_page() -> Tested {
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         assert_eq!(rig.line.fake().asked(4).last().map(String::as_str), Some(STRANGER));
-        rig.line.recall(WHY);
+        rig.line.recall().begin(WHY);
         ended(reading)
     })?;
     assert_eq!((told, rig.waiting(), rig.line.started()), (recalled(0), 1, 4));
@@ -163,8 +163,8 @@ fn a_recall_while_drawing_waits_for_room_ends_the_drawing_too() -> Tested {
     let told = scope(|scope| {
         let reading = begun(scope, &rig);
         until(|| rig.drawer.offered() == 7 || reading.is_finished());
-        rig.line.recall(WHY);
-        until(|| rig.line.heeded());
+        rig.line.recall().begin(WHY);
+        until(|| rig.line.recall().heeded());
         rig.line.fake().let_go("a.aa", 1);
         ended(reading)
     })?;
@@ -196,7 +196,7 @@ fn a_store_that_cannot_be_written_ends_the_reading_with_that_and_the_next_one_go
 #[test]
 fn a_recall_before_the_first_page_reads_none() -> Tested {
     let rig = held(1, 2, &[])?;
-    rig.line.recall(WHY);
+    rig.line.recall().begin(WHY);
     assert_eq!((rig.read()?, rig.waiting(), rig.line.started()), (recalled(0), 2, 0));
     Ok(())
 }

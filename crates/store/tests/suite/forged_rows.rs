@@ -9,7 +9,7 @@ pub(crate) fn waiting(spans: &[[u64; 3]]) -> Forged {
 
 fn noted(spans: &[[u64; 3]], figures: &[[u64; 6]]) -> Forged {
     Forged::document(|writer| {
-        (0..8).for_each(|_| writer.number(0));
+        (0..9).for_each(|_| writer.number(0));
         writer.text("");
         writer.number(wide(spans.len()));
         for [first, last, cause] in spans {

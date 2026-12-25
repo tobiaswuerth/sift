@@ -31,6 +31,7 @@ use crate::within::{RECORD, below, escaped};
 use crate::work::{Converting, Fetch, FetchKind, Ready, Word, Work, held};
 
 pub(crate) const MOST_FILE: u64 = 64 << 20;
+const LEFT_BY_SYSTEMS: [&str; 4] = ["desktop.ini", "Thumbs.db", ".DS_Store", "autorun.inf"];
 const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 1 << 20;
@@ -113,6 +114,10 @@ fn depth(folder: &str) -> usize {
     folder.bytes().filter(|byte| *byte == b'/').count().saturating_add(usize::from(!folder.is_empty()))
 }
 
+fn left_by_the_system(name: &str) -> bool {
+    LEFT_BY_SYSTEMS.iter().any(|left| left.eq_ignore_ascii_case(name))
+}
+
 fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
     let mut waiting = vec![start];
     while let Some(folder) = waiting.pop() {
@@ -141,7 +146,8 @@ fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
             }
         }
         if !listing.files.is_empty() {
-            run.counts.met.fetch_add(1, Ordering::Relaxed);
+            let own = listing.files.iter().any(|file| !left_by_the_system(&file.name));
+            run.counts.met.fetch_add(u64::from(own), Ordering::Relaxed);
             send(run, emit, Word::Listed { folder, files: listing.files }, 1);
         }
     }

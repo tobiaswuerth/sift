@@ -14,7 +14,8 @@ use crate::patience::{held_elsewhere, insisted};
 const READ_STEP: usize = 8 << 20;
 const SPOILED: &[i32] = if cfg!(windows) { &[23, 323, 1392] } else { &[74, 117] };
 const SPOILED_OR_GONE: &[i32] = if cfg!(windows) { &[27, 30, 1117] } else { &[5] };
-const BESIDE: &str = "probe";
+pub(crate) const BESIDE: &str = "probe";
+const UNPERMITTED: &str = "give permission to read it, then try again";
 
 struct OpenHandles {
     clock: Arc<dyn Clock>,
@@ -187,6 +188,8 @@ fn refused(error: &io::Error, path: &Path) -> Failure {
         Failure::Missing(path.to_owned())
     } else if kind == io::ErrorKind::AlreadyExists {
         Failure::Exists(path.to_owned())
+    } else if kind == io::ErrorKind::PermissionDenied {
+        Failure::Refused { path: path.to_owned(), reason: format!("{error}: {UNPERMITTED}") }
     } else {
         Failure::Refused { path: path.to_owned(), reason: error.to_string() }
     }

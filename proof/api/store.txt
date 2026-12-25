@@ -244,6 +244,7 @@ crate::records::PagedDocument struct
 crate::records::PagedDocument.cause field String
 crate::records::PagedDocument.content field ContentHash
 crate::records::PagedDocument.cut field u64
+crate::records::PagedDocument.drawing field u64
 crate::records::PagedDocument.figures field Vec < PageView >
 crate::records::PagedDocument.left_out field u64
 crate::records::PagedDocument.pages field u64

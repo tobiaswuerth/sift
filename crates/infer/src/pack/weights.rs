@@ -28,10 +28,14 @@ struct Divided {
     by: f32,
 }
 
-const DIVIDED: [Divided; 3] = [
+const DIVIDED: [Divided; 7] = [
     Divided { ending: ".self_attn.o_proj.weight", by: STREAM_DIVISOR },
     Divided { ending: ".mlp.up_proj.weight", by: MLP_DIVISOR },
     Divided { ending: ".mlp.down_proj.weight", by: MLP_DIVISOR },
+    Divided { ending: "vision_encoder.ln_pre.weight", by: STREAM_DIVISOR },
+    Divided { ending: ".attention.o_proj.weight", by: STREAM_DIVISOR },
+    Divided { ending: ".feed_forward.up_proj.weight", by: MLP_DIVISOR },
+    Divided { ending: ".feed_forward.down_proj.weight", by: MLP_DIVISOR },
 ];
 
 pub(crate) fn prefix_of(layout: &Layout) -> &'static str {

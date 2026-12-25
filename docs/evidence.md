@@ -972,6 +972,13 @@ ten pages a second is measured apart (#221).
   picture as its place alone, and the headers and footers set apart by the two signs that let a header that
   repeats stand once in its document. What is no running text (tables, charts, formulas that stand alone) still
   goes to the reader. In the worker, the networks run on the processor so far; how fast is not measured.
+- **What held the pace of text pages** (2026-12-25). On a page of 230 lines sift's own steps around the two networks
+  take 82 ms on one core. The rest was the recogniser's answer: 2,595 numbers for each frame, one a sign, so 737 MB
+  for that page, brought back from the GPU and searched by one core, which takes 490 ms by itself. The packer now
+  adds three nodes to the published graph, which is kept in it node for node: the graph says for each frame which
+  sign is the surest and how sure, and gives nothing else. On 594,023 frames of 23 pages no sign differs, the shares
+  agree within 0.00002, and the answers take 7 MB instead of 6,166. How much faster a page is on a GPU is to be
+  measured.
 - **The describer's package** (2026-12-25). `sift-model pack` makes a package of the kind `describing` from the
   published folder of LightOnOCR-3-1B, the model chosen for charts, figures and hard pages. Its decoder is written
   by the reader's own writer, which now also knows norms on queries and keys and a head that is the table of
@@ -982,8 +989,21 @@ ten pages a second is measured apart (#221).
   in tiny, in 32 and in 16 bits. With the published weights, on the processor, on three figures cut from public
   pages, the package writes the words of the graphs that were exported from the original: in 32 bits all 240
   compared, in 16 bits all 144 of two of the figures, each as sure as there within 0.004.
-  Nothing calls it yet but the packer, which proves a package by a word that sift draws and the model reads; how
+  In 16 bits its picture side holds the stream between the layers divided by 64, as the decoder does: on whole
+  figures the stream reaches 207,000, where 16 bits end at 65,504. A processor hides that, since it reckons in 32
+  bits inside; the first run on a GPU showed it, and giving out every inner value found the place. On six pictures
+  the largest value in either graph is now 8,256.
+  Nothing calls it yet but the packer, which proves a package by fifteen short words that sift
+  draws and the model reads, up to its own end after 52 tokens; they are placed so that no token is near a tie; how
   fast it is, and how many pictures fit a GPU side by side, is not measured.
+- **What the describer writes, and what of it stands in a page** (2026-12-25). It is asked with the one word of its
+  published prompt, `grounding`. On the same 14 made-up figures the empty prompt gives names of files that do not
+  exist, pieces of HTML and lists of rough values, where the word gives a sentence for a picture and a table of the
+  values for a chart. What it writes is blocks, each led by a label and a box: in 44 answers (30 public pages with
+  charts and the 14 figures) every block begins so and no label is unknown. The page keeps the words and drops
+  labels and boxes: a picture becomes `![what it shows]()`, a chart's table rows of cells (HTML only where cells are
+  merged), a title a plain line, since a figure's title heads no part of the document, and a page's number goes. Of
+  the 44 answers no word was lost, and the text is little more than half as long.
 - **Both reading models on their engines in the worker** (2026-12-25). The engine command builds the layout
   network's engine as it builds the reader's five: one engine for one to eight pages, in 91 s, 74 MB. Given
   `--device tensorrt`, the worker takes for each model the first set of engines under its package that opens,

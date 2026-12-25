@@ -1,5 +1,7 @@
 use std::cell::RefCell;
+use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sift_infer::outlines::PageOutliner;
 use sift_infer::patches::Raster;
@@ -7,6 +9,7 @@ use sift_infer::regions::RegionReader;
 use sift_infer::session::Breakdown;
 use sift_infer::session::rungs::first_rung;
 use sift_model::package::Device;
+use sift_model::trial::EngineTrial;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
 
@@ -35,17 +38,23 @@ pub(crate) fn rung_at(package: &Path, name: &str, record: &str, parts: &[&str]) 
 
 #[test]
 fn the_first_rung_that_opens_is_taken_and_every_rung_is_tried_once() -> Tested {
-    let home = tempfile::tempdir()?;
-    let none = first_rung(home.path(), |_| Ok(0_u8)).map_err(|refused| refused.to_string());
-    assert_eq!(none, Err(format!("no engine context lies under {}", home.path().join("engines").display())));
+    let (home, runtime) = (tempfile::tempdir()?, sift_testkit::runtime::shared()?);
+    let none = first_rung(runtime, home.path(), |_| Ok(0_u8)).map_err(|refused| refused.to_string());
+    assert_eq!(
+        none,
+        Err(format!(
+            "no engine lies under {}: `sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package",
+            home.path().join("engines").display()
+        ))
+    );
     let small = rung_at(home.path(), "2x64", "", &["sight", "step"])?;
     let large = rung_at(home.path(), "8x64", "", &["sight", "step"])?;
     for wanted in [&small, &large] {
         let open = |rung: &Path| if rung == wanted.as_path() { Ok(rung.to_owned()) } else { Err(Breakdown::Unranked) };
-        assert_eq!(first_rung(home.path(), open).map_err(|refused| refused.to_string()), Ok(wanted.clone()));
+        assert_eq!(first_rung(runtime, home.path(), open).map_err(|refused| refused.to_string()), Ok(wanted.clone()));
     }
     let tried = RefCell::new(Vec::new());
-    let all = first_rung(home.path(), |rung| {
+    let all = first_rung(runtime, home.path(), |rung| {
         tried.borrow_mut().push(rung.to_owned());
         Err::<u8, Breakdown>(Breakdown::Unranked)
     });
@@ -56,6 +65,42 @@ fn the_first_rung_that_opens_is_taken_and_every_rung_is_tried_once() -> Tested {
     let mut named: Vec<PathBuf> = refused.into_iter().map(|refusal| refusal.path).collect();
     named.sort();
     assert_eq!((folder, named), (home.path().join("engines"), vec![small, large]));
+    Ok(())
+}
+
+#[test]
+fn the_set_of_engines_that_fits_by_its_trial_comes_first_and_where_none_fits_the_smallest_need() -> Tested {
+    let home = tempfile::tempdir()?;
+    let made = |name: &str| rung_at(home.path(), name, "", &["sight", "step"]);
+    let rungs = [made("1x64")?, made("4x64")?, made("8x64")?];
+    let noted = |at: usize, mebibytes: u32| {
+        let trial = EngineTrial { mebibytes, tokens_a_second: 1 };
+        std::fs::write(rungs.get(at).ok_or("a rung")?.join("trial.json"), trial.written())
+            .map_err(Box::<dyn Error>::from)
+    };
+    let order = |free: Option<u64>| -> Result<Vec<String>, Box<dyn Error>> {
+        let runtime = sift_testkit::runtime::shared()?.roomed(Arc::new(move || free));
+        let tried = RefCell::new(Vec::new());
+        let refused = first_rung(&runtime, home.path(), |found| {
+            tried.borrow_mut().extend(found.file_name().map(|name| name.to_string_lossy().into_owned()));
+            Err::<u8, Breakdown>(Breakdown::Unranked)
+        });
+        let Err(Breakdown::Engines { .. }) = refused else { return Err("every set was refused".into()) };
+        Ok(tried.into_inner())
+    };
+    noted(0, 9_000)?;
+    noted(1, 10_000)?;
+    noted(2, 12_000)?;
+    let all = order(None)?;
+    assert_eq!(all, order(Some(13_024 << 20))?);
+    let tight = order(Some(13_023 << 20))?;
+    assert_eq!(tight.last().map(String::as_str), Some("8x64"));
+    assert_eq!(order(Some(10_024 << 20))?, ["1x64", "4x64", "8x64"]);
+    assert_eq!(order(Some(1 << 20))?, ["1x64", "4x64", "8x64"]);
+    std::fs::write(rungs.first().ok_or("a rung")?.join("trial.json"), "{}")?;
+    assert_eq!(order(Some(1 << 20))?, ["4x64", "8x64"]);
+    std::fs::remove_file(rungs.last().ok_or("a rung")?.join("trial.json"))?;
+    assert_eq!(order(Some(1 << 20))?, ["8x64", "4x64"]);
     Ok(())
 }
 
@@ -127,7 +172,10 @@ fn a_reading_worker_on_the_engine_route_says_where_no_engine_lies_and_takes_no_o
     let (reader, laid) = (reading.folder(), layout.folder());
     let given = laid.to_string_lossy();
     let none = run(&reader, &["--layout", &given, "--device", "tensorrt"], &[hello("")])?;
-    let nowhere = format!("sift-model: no engine context lies under {}\n", laid.join("engines").display());
+    let nowhere = format!(
+        "sift-model: no engine lies under {}: `sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package\n",
+        laid.join("engines").display()
+    );
     assert_eq!((none.code, none.errors), (Some(1), nowhere));
     rung_at(&laid, "8x64", "{\"rows\":8,\"tokens\":64}", &["layout"])?;
     let refused = run(&reader, &["--layout", &given, "--device", "tensorrt"], &[hello("")])?;

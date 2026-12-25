@@ -25,6 +25,7 @@ pub struct PageSpan {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PagedDocument {
     pub content: ContentHash,
+    pub drawing: u64,
     pub pages: u64,
     pub without: u64,
     pub unread: u64,
@@ -111,7 +112,8 @@ impl PagedDocument {
 
     #[must_use]
     pub fn advanced(self, records: &[PageRecord]) -> Self {
-        self.told(&outcomes(records.iter()))
+        let since = self.drawing;
+        self.told(&outcomes(records.iter().filter(|record| record.drawing.version >= since)))
     }
 
     fn told(self, known: &Outcomes<'_>) -> Self {
@@ -224,6 +226,7 @@ impl Rowed for PagedDocument {
     }
 
     fn write_rest(&self, writer: &mut Writer) {
+        writer.number(self.drawing);
         for count in [self.pages, self.without, self.unread, self.read, self.cut, self.refused] {
             writer.number(count);
         }
@@ -245,6 +248,7 @@ impl Rowed for PagedDocument {
     }
 
     fn read_rest(key: ContentHash, reader: &mut Reader<'_>) -> Result<Self, Damaged> {
+        let drawing = reader.number()?;
         let (pages, without, unread) = (reader.number()?, reader.number()?, reader.number()?);
         let (read, cut) = (reader.number()?, reader.number()?);
         let (refused, placed, left_out) = (reader.number()?, reader.number()?, reader.number()?);
@@ -267,7 +271,21 @@ impl Rowed for PagedDocument {
             }
             figures.push(view);
         }
-        Ok(Self { content: key, pages, without, unread, cause, waiting, figures, left_out, read, cut, refused, placed })
+        Ok(Self {
+            content: key,
+            drawing,
+            pages,
+            without,
+            unread,
+            cause,
+            waiting,
+            figures,
+            left_out,
+            read,
+            cut,
+            refused,
+            placed,
+        })
     }
 }
 

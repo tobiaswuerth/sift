@@ -1,3 +1,5 @@
+use std::thread::scope;
+
 use sift_core::fields::{FieldValue, PAGES};
 use sift_core::hash::ContentHash;
 use sift_core::page::{PageArea, PageEnd, PageToRead, PageView, ReadingCause};
@@ -14,6 +16,7 @@ use sift_testkit::reader::{PageLot, describe_figure, figure_name, whole};
 
 use crate::nested::{Tested, inner, outer};
 use crate::paged::{add_layer, assert_pages_add_up, row, scan};
+use crate::reading_ends::{begun, ended};
 use crate::reading_rig::{ReadingRig, reading_rig};
 
 const NEWER: u64 = 2;
@@ -199,6 +202,69 @@ fn a_reader_whose_drawing_stayed_asks_for_no_page_again() -> Tested {
     rig.kit.sync()?;
     assert_eq!((rig.waiting(), rig.read()?.read, rig.drawer.calls().len()), (0, 0, drawn));
     assert_settled(&rig)
+}
+
+#[test]
+fn pages_read_before_and_after_the_drawing_alone_changed_are_counted_and_found_together() -> Tested {
+    let rig = reading_rig(1)?;
+    rig.scanned("a.aa", 3)?;
+    for page in [2, 3] {
+        rig.lot("a.aa", page, PageLot::Held(whole(&format!("a.aa text {page}"))))?;
+    }
+    rig.kit.sync()?;
+    let told = scope(|scope| {
+        let reading = begun(scope, &rig);
+        assert_eq!(rig.line.fake().asked(2).len(), 2);
+        rig.line.recall().begin("a sync was asked for");
+        rig.line.fake().end();
+        ended(reading)
+    })?;
+    assert_eq!((told.read, rig.waiting()), (1, 2));
+    draw_as(&rig.converter, NEWER);
+    rig.kit.sync()?;
+    rig.line.recall().end();
+    rig.readable("a.aa", 3)?;
+    assert_eq!(rig.read()?.read, 2);
+    let totals = rig.kit.collection.snapshot().manifest().totals;
+    assert_eq!((totals.read, totals.waiting, totals.to_place), (3, NONE, PageSum { documents: 1, pages: 3 }));
+    let whole = "cover of a.aa\n\n~ a.aa text 1\n\n~ a.aa text 2\n\n~ a.aa text 3";
+    rig.kit.sync()?;
+    assert_eq!((text(&rig, "a.aa")?.as_str(), rig.waiting()), (whole, 1));
+    assert_eq!(rig.read()?.read, 1);
+    assert_settled(&rig)?;
+    assert_eq!(text(&rig, "a.aa")?, whole);
+    assert_eq!(rig.asked().iter().filter(|page| page.as_str() == "a.aa page 1").count(), 1);
+    Ok(())
+}
+
+#[test]
+fn pages_read_after_the_drawing_alone_changed_are_found_though_more_were_placed_before() -> Tested {
+    let rig = reading_rig(1)?;
+    rig.scanned("a.aa", 36)?;
+    for page in [33, 34] {
+        rig.lot("a.aa", page, PageLot::Held(whole(&format!("a.aa text {page}"))))?;
+    }
+    rig.kit.sync()?;
+    let told = scope(|scope| {
+        let reading = begun(scope, &rig);
+        assert_eq!(rig.line.fake().asked(33).len(), 33);
+        rig.line.recall().begin("a sync was asked for");
+        rig.line.fake().end();
+        ended(reading)
+    })?;
+    assert_eq!((told.read, rig.waiting()), (32, 4));
+    rig.kit.sync()?;
+    assert!(text(&rig, "a.aa")?.ends_with("~ a.aa text 32"));
+    draw_as(&rig.converter, NEWER);
+    rig.kit.sync()?;
+    rig.line.recall().end();
+    rig.readable("a.aa", 36)?;
+    rig.read()?;
+    let totals = rig.kit.collection.snapshot().manifest().totals;
+    assert_eq!((totals.read, totals.waiting, totals.to_place), (36, NONE, PageSum { documents: 1, pages: 4 }));
+    rig.kit.sync()?;
+    assert!(text(&rig, "a.aa")?.ends_with("~ a.aa text 35\n\n~ a.aa text 36"));
+    Ok(())
 }
 
 #[test]

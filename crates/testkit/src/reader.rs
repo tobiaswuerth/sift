@@ -194,13 +194,38 @@ impl ReaderFake {
     }
 }
 
+#[derive(Default)]
+pub struct LineRecall {
+    why: Mutex<Option<String>>,
+    heeded: AtomicBool,
+}
+
+impl LineRecall {
+    pub fn begin(&self, why: &str) {
+        *locked(&self.why) = Some(why.to_owned());
+    }
+
+    pub fn end(&self) {
+        *locked(&self.why) = None;
+    }
+
+    pub fn heeded(&self) -> bool {
+        self.heeded.load(Ordering::SeqCst)
+    }
+
+    fn told(&self) -> Option<String> {
+        let why = locked(&self.why).clone();
+        self.heeded.fetch_or(why.is_some(), Ordering::SeqCst);
+        why
+    }
+}
+
 pub struct ReaderLine {
     fake: ReaderFake,
     patience: WorkerPatience,
     serving: Mutex<Option<Arc<PageWorker>>>,
     started: AtomicU64,
-    recalled: Mutex<Option<String>>,
-    heeded: AtomicBool,
+    recall: LineRecall,
     next: Mutex<Option<NextWorker>>,
     put_off: AtomicU64,
 }
@@ -218,17 +243,17 @@ struct NextWorker {
 impl ReaderLine {
     #[must_use]
     pub fn of(fake: ReaderFake, patience: WorkerPatience) -> Self {
-        let (serving, recalled, next) = (Mutex::default(), Mutex::default(), Mutex::default());
-        let (started, put_off, heeded) = (AtomicU64::new(0), AtomicU64::new(0), AtomicBool::new(false));
-        Self { fake, patience, serving, started, recalled, heeded, next, put_off }
+        let (serving, next, recall) = (Mutex::default(), Mutex::default(), LineRecall::default());
+        let (started, put_off) = (AtomicU64::new(0), AtomicU64::new(0));
+        Self { fake, patience, serving, started, recall, next, put_off }
     }
 
     pub const fn fake(&self) -> &ReaderFake {
         &self.fake
     }
 
-    pub fn recall(&self, why: &str) {
-        *locked(&self.recalled) = Some(why.to_owned());
+    pub const fn recall(&self) -> &LineRecall {
+        &self.recall
     }
 
     pub fn leave(&self) {
@@ -241,10 +266,6 @@ impl ReaderLine {
 
     pub fn put_off(&self) -> u64 {
         self.put_off.load(Ordering::SeqCst)
-    }
-
-    pub fn heeded(&self) -> bool {
-        self.heeded.load(Ordering::SeqCst)
     }
 
     pub fn started(&self) -> u64 {
@@ -280,9 +301,7 @@ impl Promised<dyn PageReader> for ReaderLine {
     }
 
     fn recalled(&self) -> Option<String> {
-        let recalled = locked(&self.recalled).clone();
-        self.heeded.fetch_or(recalled.is_some(), Ordering::SeqCst);
-        recalled
+        self.recall.told()
     }
 }
 

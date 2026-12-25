@@ -35,14 +35,17 @@ const LABEL_SETS: [[&str; 3]; 4] = [
     ["number", "text", "footer"],
 ];
 pub(crate) const SIZES: ScanSizes = ScanSizes { places: 3, rows: 4, region_words: REGION_WORDS };
-const THIN_WIDE: u32 = 4096;
-const THIN_TALL: u32 = 12;
+pub(crate) const RIBBON: [u32; 2] = [4096, 12];
+
+pub(crate) fn noise(seed: u64, [wide, tall]: [u32; 2]) -> Result<Picture, Box<dyn std::error::Error>> {
+    let mut seeded = Seeded::new(seed);
+    let count = wide.saturating_mul(tall).saturating_mul(3);
+    let pixels = (0..count).map(|_| u8::try_from(seeded.below(256)).unwrap_or(0)).collect();
+    Ok(Picture::new(wide, tall, pixels)?)
+}
 
 pub(crate) fn page(seed: u64) -> Result<Picture, Box<dyn std::error::Error>> {
-    let mut seeded = Seeded::new(seed);
-    let count = WIDE.saturating_mul(TALL).saturating_mul(3);
-    let pixels = (0..count).map(|_| u8::try_from(seeded.below(256)).unwrap_or(0)).collect();
-    Ok(Picture::new(WIDE, TALL, pixels)?)
+    noise(seed, [WIDE, TALL])
 }
 
 pub(crate) struct Models {
@@ -110,7 +113,7 @@ pub(crate) fn read_through(
     Ok(seen)
 }
 
-fn span(corners: &[f32], first: usize, most: usize) -> [usize; 2] {
+pub(crate) fn span(corners: &[f32], first: usize, most: usize) -> [usize; 2] {
     let along = corners.iter().skip(first).step_by(2).copied();
     let low = along.clone().fold(f32::MAX, f32::min).max(0.0);
     let high = along.fold(f32::MIN, f32::max).max(0.0);
@@ -279,17 +282,15 @@ fn a_page_ends_at_the_bound_when_one_of_its_regions_was_cut_there_and_whole_when
 fn a_region_too_thin_to_read_is_left_out_and_the_pages_beside_it_are_read() -> Tested {
     let models = Models::new()?;
     let labels = LABEL_SETS.get(1).copied().unwrap_or_default();
-    let mut seeded = Seeded::new(9);
-    let count = THIN_WIDE.saturating_mul(THIN_TALL).saturating_mul(3);
-    let ribbon: Picture =
-        Picture::new(THIN_WIDE, THIN_TALL, (0..count).map(|_| u8::try_from(seeded.below(256)).unwrap_or(0)).collect())?;
+    let ribbon = noise(9, RIBBON)?;
     let pages = [ribbon.clone(), page(5)?];
     let seen = models.scanned(&pages, labels)?;
     for (id, picture) in (1_u64..).zip(&pages) {
         assert_eq!(text_of(&seen, id), Some(alone_read(&models, picture, labels, REGION_WORDS)?), "page {id}");
     }
     let reader = models.reader()?;
-    let (mut outliner, wide, tall) = (models.outliner()?, usize::try_from(THIN_WIDE)?, usize::try_from(THIN_TALL)?);
+    let [wide, tall] = RIBBON.map(|side| usize::try_from(side).unwrap_or(usize::MAX));
+    let mut outliner = models.outliner()?;
     let found = outliner.regions(&[Raster { height: tall, width: wide, pixels: ribbon.pixels() }])?;
     let sides = found.iter().flatten().map(|region| [span(&region.corners, 0, wide), span(&region.corners, 1, tall)]);
     let thin = |[[left, right], [top, bottom]]: &[[usize; 2]; 2]| {

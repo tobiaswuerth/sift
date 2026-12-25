@@ -242,7 +242,7 @@ fn bytes_after_the_counts_of_a_layer_are_damage() -> Tested {
 fn row_of(number: u64) -> Vec<u8> {
     written(|writer| {
         writer.raw(content(number).bytes());
-        (0..8).for_each(|_| writer.number(0));
+        (0..9).for_each(|_| writer.number(0));
         writer.text("");
         writer.number(0);
         writer.number(0);

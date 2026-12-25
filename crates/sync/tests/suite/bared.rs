@@ -62,6 +62,33 @@ fn a_folder_that_lists_empty_keeps_its_documents_and_says_the_way_out_until_a_fi
 }
 
 #[test]
+fn what_the_system_itself_leaves_in_a_folder_counts_as_no_file_and_any_other_file_does() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("ferry.txt", "the ferry leaves at noon");
+    kit.tree.put("old/tram.txt", "the tram runs all night");
+    kit.sync()?;
+    let taken = ["ferry.txt", "old/tram.txt"].map(|path| (path, kit.tree.exchange(path, None)));
+    for name in ["desktop.ini", "old/Thumbs.db", "old/.DS_Store", "AUTORUN.INF"] {
+        kit.tree.put(name, "of the system");
+    }
+    let failed = reason(kit.sync());
+    assert!(failed.ends_with(KEPT), "{failed}");
+    assert_eq!((documents(&kit), kit.found("tram")?), (3, vec!["kit/old/tram.txt:1-1".to_owned()]));
+    for (path, leaf) in taken {
+        kit.tree.exchange(path, leaf);
+    }
+    let back = kit.sync()?;
+    assert_eq!((back.unchanged, back.removed), (3, 0));
+    for path in ["ferry.txt", "old/tram.txt"] {
+        kit.tree.exchange(path, None);
+    }
+    kit.tree.put("old/desktop.ini.bak", "of a person");
+    let gone = kit.sync()?;
+    assert_eq!((gone.removed, documents(&kit)), (2, 1));
+    Ok(())
+}
+
+#[test]
 fn a_folder_that_never_gave_a_document_syncs_empty() -> Tested {
     let kit = Kit::new()?;
     assert_eq!((kit.sync()?.failures, documents(&kit)), (0, 0));

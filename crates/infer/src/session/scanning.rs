@@ -2,11 +2,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use sift_model::engines::PACKAGE_ENGINES;
 use sift_model::package::{Device as PackageDevice, Package};
 
 use crate::session::{Breakdown, RTX_FOLDER};
 
-pub(super) const ENGINES: &str = "engines";
+pub(super) const ENGINES: &str = PACKAGE_ENGINES;
 const OTHER_FOLDERS: [&str; 2] = [RTX_FOLDER, ".building"];
 const CONTEXT_SUFFIX: &str = "onnx";
 const MOST_ENGINE_DEPTH: usize = 3;

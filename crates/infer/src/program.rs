@@ -19,7 +19,7 @@ use sift_infer::page_door::{ReadingService, ReadyPlaces};
 use sift_infer::pages::{IDLE_SIGN, PageServing};
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
 use sift_infer::session::staffing::Staffing;
-use sift_infer::session::{Breakdown, Runtime, check_provider};
+use sift_infer::session::{Breakdown, FreeMemory, Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, attended};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
@@ -220,6 +220,12 @@ fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     Ok(announce(&bringing, &wish, &mut board, &mut io::stdout().lock())?)
 }
 
+fn room(located: &RuntimePlace, clock: &Arc<dyn Clock>) -> FreeMemory {
+    located.gpu.clone().room(Arc::clone(clock), |fault| {
+        drop(writeln!(io::stderr(), "sift-model: {UNKNOWN_ROOM}: {fault}"));
+    })
+}
+
 struct Preparing<'a> {
     folder: &'a Path,
     located: &'a RuntimePlace,
@@ -231,9 +237,7 @@ struct Preparing<'a> {
 impl Preparing<'_> {
     fn runtime(&self) -> Result<Runtime, Breakdown> {
         let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers);
-        let room = self.located.gpu.clone().room(Arc::clone(self.clock), |fault| {
-            drop(writeln!(io::stderr(), "sift-model: {UNKNOWN_ROOM}: {fault}"));
-        });
+        let room = room(self.located, self.clock);
         Ok(self.staffing.staff(&runtime).roomed(room))
     }
 
@@ -268,6 +272,9 @@ impl Preparing<'_> {
 }
 
 pub(crate) fn tell(arguments: &WorkerArguments, error: &dyn Error, to: &mut dyn Write) -> io::Result<()> {
+    if let Some(PackCommand::Engine(_)) = arguments.command {
+        return writeln!(to, "{error}");
+    }
     let WorkerArguments { command: None, package: Some(_), listen: None, .. } = arguments else { return Ok(()) };
     send(to, &Message::Failed { id: 0, reason: error.to_string() })
 }
@@ -336,7 +343,8 @@ fn worker(
     if let Some(layout) = arguments.layout.clone() {
         let (reader, library) = (folder.to_owned(), located.library.clone());
         let (lines, describer) = (arguments.lines.clone(), arguments.describer.clone());
-        let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, clock };
+        let room = room(located, &clock);
+        let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, room, clock };
         return scan_worker(scans, door, token, ending);
     }
     if let Some(door) = door {

@@ -8,11 +8,10 @@ use clap::Args;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::engine_sizes::{GpuBench, Ladder};
 use sift_infer::pack::{engine, engine_at};
+use sift_infer::package_trial::PackageTrial;
 use sift_infer::session::{Runtime, check_provider};
-use sift_infer::trial::EngineTrying;
 use sift_model::libraries::ModelRoute;
 use sift_model::package::{Package, Trust};
-use sift_model::rung::Rung;
 use sift_model::trial::TRIAL_RECORD;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -20,7 +19,6 @@ use sift_store::publish::cleared;
 
 use crate::place::RuntimePlace;
 
-const ENGINE_CONTEXT: &str = "context.onnx";
 const PACKAGE_OPENING: Duration = Duration::from_mins(5);
 
 #[derive(Args)]
@@ -81,12 +79,16 @@ pub(crate) fn try_engine(
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), PACKAGE_OPENING);
-    let package = Package::open(&files, &trial.package, Trust::Contents, deadline)?;
     let runtime = Runtime::open(&located.library)?.provided(&located.providers);
-    let context = trial.engine.join(ENGINE_CONTEXT);
-    let reckoned = Rung::beside(&files, &context, deadline)?.needs(package.formula().kind);
     let free = || located.gpu.free(clock.as_ref());
-    let trying =
-        EngineTrying { files: &files, clock: clock.as_ref(), formula: package.formula(), free: &free, reckoned };
-    Ok(trying.note(&trial.engine, || runtime.engine(&package, &context), shown)?)
+    let trial = PackageTrial {
+        runtime: &runtime,
+        files: &files,
+        clock: clock.as_ref(),
+        free: &free,
+        package: &trial.package,
+        engine: &trial.engine,
+        opening: deadline,
+    };
+    Ok(trial.note(shown)?)
 }

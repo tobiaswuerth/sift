@@ -8,7 +8,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::catalog::{Entry, State};
 use sift_store::clock::SystemClock;
-use sift_store::disk::{Disk, checked, whole};
+use sift_store::disk::{Disk, checked, checked_read, whole};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space};
 use sift_store::layer::{LAYER_SPOOLS, LayerWriter};
@@ -281,5 +281,28 @@ fn a_layer_written_on_disk_through_spilled_runs_is_the_layer_encoded_at_once_and
     assert_eq!(imprint, expected.imprint);
     assert!(io.whole(&folder.path().join(&name))? == expected.bytes, "the layer on disk");
     assert_eq!(disk.list(&folder.path().join("tmp"))?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_may_not_be_listed_is_told_with_the_way_out() {
+    let path = Path::new("a-store");
+    let denied = checked_read::<()>(Err(io::ErrorKind::PermissionDenied.into()), path);
+    let said = denied.err().map(|failure| failure.to_string());
+    let denial = io::Error::from(io::ErrorKind::PermissionDenied);
+    let wanted = format!("a-store: {denial}: give permission to read it, then try again");
+    assert_eq!(said, Some(wanted));
+}
+
+#[test]
+fn a_probe_that_a_crash_left_beside_any_file_of_a_store_goes_with_the_sweep_and_nothing_else_does() -> Tested {
+    let (disk, _clock) = disk();
+    let store = tempfile::tempdir()?;
+    let [probes, stay] = [["DOUBTED.probe", "MANIFEST-3.probe"], ["DOUBTED", "a-note.txt"]];
+    for name in probes.iter().chain(&stay) {
+        std::fs::write(store.path().join(name), "probe")?;
+    }
+    sift_store::publish::sweep(&disk, store.path(), &std::collections::BTreeSet::new(), &[""])?;
+    assert_eq!(disk.list(store.path())?, ["DOUBTED", "a-note.txt"]);
     Ok(())
 }

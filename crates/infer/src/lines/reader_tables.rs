@@ -1,8 +1,47 @@
 use std::iter;
+use std::mem::take;
 
 use crate::lines::formulas::with_dollars;
 
 const CHART_BREAK: char = '|';
+pub(super) const TABLE_START: &str = "<table";
+pub(super) const TABLE_END: &str = "</table>";
+const TAGGED_ROW_START: &str = "<tr";
+const TAGGED_ROW_END: &str = "</tr>";
+const SPANNING: &str = "span=";
+const GROUPING: [&str; 4] = ["<thead>", "</thead>", "<tbody>", "</tbody>"];
+
+struct WrittenAs {
+    markup: &'static str,
+    text: &'static str,
+}
+
+const READABLE: [WrittenAs; 24] = [
+    WrittenAs { markup: "<br>", text: " " },
+    WrittenAs { markup: "<br/>", text: " " },
+    WrittenAs { markup: "<br />", text: " " },
+    WrittenAs { markup: "<sup>", text: "^" },
+    WrittenAs { markup: "</sup>", text: "" },
+    WrittenAs { markup: "<sub>", text: "_" },
+    WrittenAs { markup: "</sub>", text: "" },
+    WrittenAs { markup: "<b>", text: "" },
+    WrittenAs { markup: "</b>", text: "" },
+    WrittenAs { markup: "<i>", text: "" },
+    WrittenAs { markup: "</i>", text: "" },
+    WrittenAs { markup: "<em>", text: "" },
+    WrittenAs { markup: "</em>", text: "" },
+    WrittenAs { markup: "<strong>", text: "" },
+    WrittenAs { markup: "</strong>", text: "" },
+    WrittenAs { markup: "<p>", text: "" },
+    WrittenAs { markup: "</p>", text: " " },
+    WrittenAs { markup: "&nbsp;", text: " " },
+    WrittenAs { markup: "&dollar;", text: "$" },
+    WrittenAs { markup: "&quot;", text: "\"" },
+    WrittenAs { markup: "&#39;", text: "'" },
+    WrittenAs { markup: "&lt;", text: "<" },
+    WrittenAs { markup: "&gt;", text: ">" },
+    WrittenAs { markup: "&amp;", text: "&" },
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CellMark {
@@ -141,4 +180,67 @@ pub(super) fn charted_table(text: &str) -> Option<String> {
     let cells = |line: &str| line.split(CHART_BREAK).map(own_cell).collect::<Vec<MarkedCell>>();
     let rows = text.lines().filter(|line| !line.trim().is_empty()).map(cells).collect();
     TableGrid { rows }.written().filter(|_| text.contains(CHART_BREAK))
+}
+
+pub(super) fn readable(text: &str) -> String {
+    READABLE.iter().fold(text.to_owned(), |said, written| said.replace(written.markup, written.text))
+}
+
+#[derive(Default)]
+struct TaggedRows {
+    rows: Vec<Vec<MarkedCell>>,
+    row: Vec<MarkedCell>,
+    open: Option<String>,
+}
+
+impl TaggedRows {
+    fn close(&mut self) {
+        if let Some(said) = self.open.take() {
+            self.row.push(own_cell(&readable(&said)));
+        }
+    }
+
+    fn end_row(&mut self) {
+        self.rows.push(take(&mut self.row));
+    }
+
+    fn take(&mut self, piece: &str) {
+        let (tag, said) = piece.split_once('>').unwrap_or((piece, ""));
+        match tag {
+            "tr" => {
+                self.close();
+                self.end_row();
+            }
+            "td" | "th" => {
+                self.close();
+                self.open = Some(said.to_owned());
+            }
+            "/td" | "/th" | "/tr" if piece.contains('>') => self.close(),
+            _ => {
+                if let Some(open) = &mut self.open {
+                    open.extend(["<", piece]);
+                }
+            }
+        }
+    }
+}
+
+fn spanned_table(text: &str) -> String {
+    let flat: String = text.lines().map(str::trim).collect();
+    let plain = GROUPING.iter().fold(flat, |said, tag| said.replace(tag, ""));
+    let whole = plain.split_inclusive(TAGGED_ROW_END).filter(|row| row.ends_with(TAGGED_ROW_END));
+    let rows = whole.filter_map(|row| row.find(TAGGED_ROW_START).and_then(|at| row.get(at..)));
+    let written: String = rows.flat_map(|row| [row, "\n"]).collect();
+    if written.is_empty() { written } else { format!("<table>\n{written}{TABLE_END}") }
+}
+
+pub(super) fn html_table(text: &str) -> String {
+    if text.contains(SPANNING) {
+        return spanned_table(text);
+    }
+    let mut tagged = TaggedRows::default();
+    text.split('<').skip(1).for_each(|piece| tagged.take(piece));
+    tagged.end_row();
+    tagged.rows.retain(|row| !row.is_empty());
+    TableGrid { rows: tagged.rows }.written().unwrap_or_default()
 }

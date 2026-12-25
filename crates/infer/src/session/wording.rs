@@ -4,6 +4,9 @@ use std::path::Path;
 use crate::session::seating::SeatFault;
 use crate::session::{Breakdown, EngineRefusal};
 
+const BUILDS_ENGINES: &str =
+    "`sift reader FOLDER` builds the engines of a reading folder, `sift-model engine` that of one package";
+
 impl fmt::Display for EngineRefusal {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(shown, "{}: {}", self.path.display(), self.failure)
@@ -141,7 +144,7 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
 
 fn engines_said(folder: &Path, refused: &[EngineRefusal]) -> String {
     if refused.is_empty() {
-        return format!("no engine context lies under {}", folder.display());
+        return format!("no engine lies under {}: {BUILDS_ENGINES}", folder.display());
     }
     format!("every engine context under {} was refused: {}", folder.display(), joined(refused))
 }

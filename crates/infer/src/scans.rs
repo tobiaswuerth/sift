@@ -5,6 +5,7 @@ use sift_proto::page::Picture;
 
 use crate::line_reader::LinesReader;
 use crate::lined_page::{LinedRegion, lined_regions, lined_text};
+use crate::lines::described::described_text;
 use crate::outlines::PageOutliner;
 use crate::page_regions::PageRegion;
 use crate::patches::{RASTER_COLOURS, Raster};
@@ -55,6 +56,7 @@ struct RegionKept {
     index: usize,
     text: String,
     whole: bool,
+    pictured: bool,
 }
 
 struct RegionDesk {
@@ -210,7 +212,8 @@ impl RegionDesk {
         for done in seats.turn(&mut self.reader, &asked)? {
             let Some(at) = self.seated.iter().position(|seated| seated.ticket == done.ticket) else { continue };
             let SeatedRegion { place, index, .. } = self.seated.swap_remove(at);
-            kept.push(RegionKept { place, index, text: self.reader.worded(&done.words)?, whole: done.whole });
+            let text = self.reader.worded(&done.words)?;
+            kept.push(RegionKept { place, index, text, whole: done.whole, pictured: false });
         }
         self.seats = Some(seats);
         Ok(kept)
@@ -231,7 +234,7 @@ impl RegionDesks {
     fn read_on(&mut self) -> Result<Vec<RegionKept>, Breakdown> {
         let mut kept = self.reader.read_on()?;
         if let Some(describer) = self.describer.as_mut() {
-            kept.extend(describer.read_on()?);
+            kept.extend(describer.read_on()?.into_iter().map(|told| RegionKept { pictured: true, ..told }));
         }
         Ok(kept)
     }
@@ -299,13 +302,14 @@ impl ScanReader {
     }
 
     fn read_on(&mut self) -> Result<(), Breakdown> {
-        for RegionKept { place, index, text, whole } in self.desks.read_on()? {
+        for RegionKept { place, index, text, whole, pictured } in self.desks.read_on()? {
             let Some(scan) = self.places.get_mut(place).and_then(Option::as_mut) else { continue };
             if !whole {
                 scan.end = PageEnd::AtBound;
             }
+            let ruled = pictured && scan.lined.is_empty();
             let Some(held) = scan.texts.as_mut().and_then(|texts| texts.get_mut(index)) else { continue };
-            *held = Some(text);
+            *held = Some(if ruled { described_text(&text) } else { text });
         }
         Ok(())
     }
