@@ -160,7 +160,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/formula.rs Formula",
         kind: "inputs",
-        hash: "c80582d90b4a0ae05704e162e2e6092f",
+        hash: "d8cfbe1f7aee78c9315cb6664f58ee16",
         reason: "the model recipe's inputs: read from package.json and limited to MOST_INPUTS in the same module, or the \
                  two the packer names",
     },

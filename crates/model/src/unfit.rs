@@ -35,6 +35,7 @@ pub enum Unfit {
     Unlisted { name: String, kind: &'static str, known: String },
     WrongKind { name: String, wanted: &'static str, found: &'static str },
     Entry { name: String, what: String },
+    Record(String),
 }
 
 impl Unfit {
@@ -68,7 +69,8 @@ impl Unfit {
             | Self::Altered { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
-            | Self::Entry { .. } => None,
+            | Self::Entry { .. }
+            | Self::Record(_) => None,
         }
     }
 
@@ -106,7 +108,8 @@ impl Unfit {
             | Self::Altered { .. }
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
-            | Self::Entry { .. } => None,
+            | Self::Entry { .. }
+            | Self::Record(_) => None,
         }
     }
 
@@ -135,6 +138,11 @@ impl Unfit {
                 formatter,
                 "the package folder is named {named} but its contents hash to {found}: it was changed or damaged \
                  after it was built, so fetch or build it again"
+            )),
+            Self::Record(what) => Some(write!(
+                formatter,
+                "the record beside this engine cannot be used, as it {what}: build the engine again with `sift-model \
+                 engine`"
             )),
             Self::Unreadable(_)
             | Self::Config(_)
@@ -180,7 +188,8 @@ impl Unfit {
             | Self::Outside(_)
             | Self::Name(_)
             | Self::Unpacked(_)
-            | Self::Altered { .. } => None,
+            | Self::Altered { .. }
+            | Self::Record(_) => None,
         }
     }
 }

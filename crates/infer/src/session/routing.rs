@@ -1,6 +1,10 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
+use sift_core::time::Deadline;
 use sift_model::package::{Device as PackageDevice, Package};
+use sift_model::rung::Rung;
+use sift_model::unfit::Unfit;
 
 use super::scanning::{contexts, engines_folder, kernels_folder};
 use super::{
@@ -8,6 +12,8 @@ use super::{
     commit, fault, session_builder,
 };
 use crate::profile::{Compiler, profile};
+
+const RECORD_PATIENCE: Duration = Duration::from_secs(10);
 
 struct GraphPlace {
     graph: PathBuf,
@@ -20,14 +26,12 @@ struct Attempted {
 }
 
 fn try_graphs(
-    runtime: &Runtime,
-    package: &Package,
-    plan: RoutePlan,
     graphs: impl Iterator<Item = GraphPlace>,
+    open: impl Fn(&GraphPlace) -> Result<Session, Breakdown>,
 ) -> Attempted {
     let mut refused = Vec::new();
     for place in graphs {
-        match open_on(runtime, package, plan, &place) {
+        match open(&place) {
             Ok(session) => return Attempted { session: Some(session), refused },
             Err(failure) => refused.push(EngineRefusal { path: place.graph, failure }),
         }
@@ -38,7 +42,7 @@ fn try_graphs(
 pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let folder = engines_folder(package);
     let graphs = contexts(&folder)?.into_iter().map(|graph| GraphPlace { graph, record: None });
-    let tried = try_graphs(runtime, package, TENSORRT_PLAN, graphs);
+    let tried = try_graphs(graphs, |place| open_engine(runtime, package, place));
     let rejection = Breakdown::Engines { folder, refused: tried.refused };
     tried.session.ok_or(rejection)
 }
@@ -46,7 +50,8 @@ pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, 
 pub(super) fn rtx(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let folder = kernels_folder(package);
     let held = GraphPlace { graph: folder.join(CONTEXT_FILE), record: None };
-    let kept = try_graphs(runtime, package, RTX_PLAN, held.graph.is_file().then_some(held).into_iter());
+    let found = held.graph.is_file().then_some(held).into_iter();
+    let kept = try_graphs(found, |place| open_on(runtime, package, RTX_PLAN, place));
     kept.session.is_none().then(|| runtime.files.erase(&folder)).transpose().map_err(fault)?;
     let graph = package.files(PackageDevice::Gpu).graph;
     let fresh = GraphPlace { graph, record: Some(folder) };
@@ -55,8 +60,19 @@ pub(super) fn rtx(runtime: &Runtime, package: &Package) -> Result<Session, Break
 
 pub(super) fn cpu(runtime: &Runtime, package: &Package) -> Result<Session, Breakdown> {
     let place = GraphPlace { graph: package.files(PackageDevice::Cpu).graph, record: None };
-    let tried = try_graphs(runtime, package, CPU_PLAN, std::iter::once(place));
+    let tried = try_graphs(std::iter::once(place), |place| open_on(runtime, package, CPU_PLAN, place));
     settled(tried)
+}
+
+fn open_engine(runtime: &Runtime, package: &Package, place: &GraphPlace) -> Result<Session, Breakdown> {
+    let deadline = Deadline::within(runtime.clock.as_ref(), RECORD_PATIENCE);
+    let rung = Rung::beside(runtime.files.as_ref(), &place.graph, deadline).map_err(Breakdown::Unrecorded)?;
+    let longest = package.formula().longest_row();
+    if rung.tokens < longest {
+        let what = format!("says rows of {} tokens, where a row of this model holds up to {longest}", rung.tokens);
+        return Err(Breakdown::Unrecorded(Unfit::Record(what)));
+    }
+    open_on(runtime, package, RoutePlan { rows: Some(rung.rows), ..TENSORRT_PLAN }, place)
 }
 
 fn open_on(runtime: &Runtime, package: &Package, plan: RoutePlan, place: &GraphPlace) -> Result<Session, Breakdown> {

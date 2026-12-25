@@ -276,11 +276,18 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     then ran four times slower. As sift's own command builds it, the engine of 64 × 4,096 ran a sync of 89,679
     passages in 61 s and held 8.2 GB, where the engine of 64 × 8,192 took 64 s and held 15.6 GB. Since the worker
     runs a call in batches of the tuned area, the same sync takes 56.3 s where it took 61.5 s (three runs each,
-    in turn, on a quiet machine). Not measured yet: a sync on engines of 16 and 32 rows, and a second kind of GPU.
+    in turn, on a quiet machine). On engines built at a rung (2026-12-25, three runs each, in turn, quiet) the
+    sync took 62.7, 62.9 and 63.9 s at 16 rows with 3.6 GB of the GPU in use, 56.7, 57.0 and 57.0 s at 32 rows
+    with 5.4 GB, and 56.6, 56.5 and 56.7 s at 64 rows with 9.0 GB. So 32 rows are as fast as 64 and hold 3.6 GB
+    less; 16 rows are 11% slower, since short rows then fill a batch to a quarter of the tuned area. Not
+    measured yet: a second kind of GPU.
   - **The shape of the ranking engine** (2026-12-24, measured the same way): it holds 0.62 GB and 12 KB a token:
     0.74 GB at 20 rows of 512 tokens, 1.22 GB at 100 rows. The 20 pairs of one phrasing take 11 ms at 384 tokens
     and 15 to 16 ms at 512, alike from 16 rows up and whatever the tuning. Its best call holds 5,000 to 7,000
-    tokens: one call of 100 pairs of 384 tokens takes 80 ms, five calls of 20 take 56 ms.
+    tokens: one call of 100 pairs of 384 tokens takes 80 ms, five calls of 20 take 56 ms. Through sift
+    (2026-12-25, five phrasings, 100 pairs of about 270 tokens, three rounds in turn, quiet) the ranking step
+    took 48.1, 49.5 and 49.0 ms on an engine of 20 rows and 48.2, 48.4 and 49.6 ms on one of 100 rows, and the
+    engine of 20 rows held 0.5 GB less.
 
 ## 7. The engine end to end
 

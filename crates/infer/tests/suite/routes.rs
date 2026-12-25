@@ -32,7 +32,44 @@ fn context_at(fixture: &Fixture, name: &str) -> Result<PathBuf, Box<dyn std::err
     let path = at.join("context.onnx");
     fs::write(&path, graph::pooled()?)?;
     fs::write(at.join("engine.plan"), b"a plan beside its context")?;
+    fs::write(at.join("engine.json"), br#"{"rows":16,"tokens":65536}"#)?;
     Ok(path)
+}
+
+#[test]
+fn an_engine_without_a_usable_record_of_its_size_is_refused_with_the_way_out() -> Tested {
+    let fixture = embedding()?;
+    let context = context_at(&fixture, "a-gpu")?;
+    let record = context.with_file_name("engine.json");
+    let recorded = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(!recorded.contains("the record beside this engine"), "{recorded}");
+    let longest = fixture.package.formula().longest_row();
+    let short = longest.checked_sub(1).ok_or("a model of rows of one token")?;
+    let cases = [
+        (None, String::from("is missing")),
+        (Some(String::from(r#"{"rows":16}"#)), String::from("lacks `tokens`")),
+        (
+            Some(format!(r#"{{"rows":16,"tokens":{short}}}"#)),
+            format!("says rows of {short} tokens, where a row of this model holds up to {longest}"),
+        ),
+    ];
+    for (written, what) in cases {
+        fs::remove_file(&record)?;
+        written.map_or(Ok(()), |text| fs::write(&record, text))?;
+        let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+        let wanted = format!(
+            "every engine context under {} was refused: {}: the record beside this engine cannot be used, as it \
+             {what}: build the engine again with `sift-model engine`",
+            fixture.folder.join("engines").display(),
+            context.display()
+        );
+        assert_eq!(said, wanted);
+        fs::write(&record, b"again")?;
+    }
+    fs::write(&record, format!(r#"{{"rows":16,"tokens":{longest}}}"#))?;
+    let exact = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(!exact.contains("the record beside this engine"), "{exact}");
+    Ok(())
 }
 
 #[test]
