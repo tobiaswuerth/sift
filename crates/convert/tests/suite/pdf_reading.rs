@@ -226,3 +226,32 @@ fn a_file_inside_an_archive_says_which_of_its_pages_need_reading() -> Tested<()>
     assert_eq!(told, vec![("", 0), ("quay.pdf", 0), ("scan.pdf", 1)]);
     Ok(())
 }
+
+#[test]
+fn letters_between_the_samples_count_once_a_page_is_in_doubt() -> Tested<()> {
+    let page = |row: &str| unnamed(&format!("BT 5 TL 36 780 Td {} ET", format!("{row} T* ").repeat(16)));
+    let (strange, named) = ("0041".repeat(60), "a".repeat(60));
+    let ends = format!("/F1 5 Tf 3 Tr ({}) Tj", "a".repeat(20));
+    let garbled = format!("{ends} 0 Tr /F2 5 Tf <{strange}> Tj {ends}");
+    assert_eq!(to_read(page(&garbled))?, caused(ReadingCause::Garbled));
+    let (mark, side) = ("0 Tr /F2 5 Tf <0041> Tj", format!("0 Tr /F1 5 Tf ({}) Tj", "a".repeat(19)));
+    let unseen = format!("{mark} {side} 3 Tr ({named}) Tj {side} {mark}");
+    assert_eq!(to_read(page(&unseen))?, caused(ReadingCause::Unseen));
+    Ok(())
+}
+
+#[test]
+fn a_page_is_counted_letter_by_letter_once_more_than_half_of_them_lie_outside_it() -> Tested<()> {
+    let page = |outside: usize| {
+        let run = |mode: u8, letters: usize| format!("{mode} Tr ({}) Tj ", "a".repeat(letters));
+        let inside = [run(0, 3), run(3, 15), run(0, 2)].concat().repeat(8);
+        let start = 299_900_usize.saturating_sub(outside.saturating_mul(556));
+        let place = format!("{}.{:03}", start / 1_000, start % 1_000);
+        let content = format!("BT /F1 1 Tf {place} 500 Td {}{inside} ET", run(0, outside));
+        let boxes = "/MediaBox [0 0 612 792] /CropBox [300 0 612 792]";
+        Sheet { boxes, resources: "", content: &content, more: Vec::new() }.bytes()
+    };
+    assert_eq!(to_read(page(160))?, Vec::new());
+    assert_eq!(to_read(page(480))?, caused(ReadingCause::Unseen));
+    Ok(())
+}

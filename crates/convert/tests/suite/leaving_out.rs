@@ -1,17 +1,18 @@
 use std::io::{self, Cursor, ErrorKind, Write};
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, Unfolding, serve};
+use sift_convert::{ConvertFault, Unfolding, finish, serve};
 use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::{Message, Sent, Ticket};
-use sift_proto::readout::Readout;
+use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::send;
 use sift_testkit::converter::readouts_of;
 
 use crate::clock;
+use crate::excel::{book, shown as sheet_shown};
 use crate::mail_build::{attached, eml, forwarded, mixed};
 use crate::msg_build::chained;
-use crate::office::{Tested, answers_to, gathered, hear};
+use crate::office::{Tested, answers_to, gathered, hear, read_sent};
 use crate::tarred_kit::{gzip, plain};
 use crate::zipped::{archive, listing, raw, refused};
 
@@ -216,5 +217,28 @@ fn a_family_that_is_off_is_not_opened_wherever_it_lies() -> Tested<()> {
     assert_eq!(names(&["html"])?, ["", "bad.zip", "in.zip", "in.zip/b.txt", "a.html.txt"]);
     assert_eq!(names(&["zip"])?, ["", "a.html", "a.html.txt"]);
     assert_eq!(names(&["html", "zip"])?, ["", "a.html.txt"]);
+    Ok(())
+}
+
+#[test]
+fn a_file_answered_with_anything_but_blocks_is_refused() {
+    let ended = |body: Body| finish(&mut Unfolding::default(), vec![Readout { body, ..Readout::of(Vec::new()) }]);
+    let odd = Err(ConvertFault::Refused("the convert worker answered something else than blocks".to_owned()));
+    assert_eq!([ended(Body::Unread("later".to_owned())), ended(Body::Raw(Vec::new()))], [odd.clone(), odd]);
+}
+
+#[test]
+fn the_reason_of_a_refusal_is_told_whole_up_to_1024_bytes() -> Tested<()> {
+    let reason = |letters: usize| -> Tested<String> {
+        let sheet = format!("<sheetData><row r=\"{}\"/></sheetData>", "x".repeat(letters));
+        let pack = archive(&[("a.xlsx", &book(&[sheet_shown("Rows", &sheet)])?)])?;
+        match read_sent("pack.zip", Sent::Bytes(pack))?.pop().map(|one| one.body) {
+            Some(Body::Refused(reason)) => Ok(reason),
+            other => Err(format!("a refusal: {other:?}").into()),
+        }
+    };
+    let filling = 1_025_usize.saturating_sub(reason(1)?.len());
+    let (whole, cut) = (reason(filling)?, reason(filling.saturating_add(1))?);
+    assert_eq!((whole.len(), whole.ends_with('…'), cut.ends_with('…')), (1_024, false, true));
     Ok(())
 }

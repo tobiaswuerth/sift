@@ -10,17 +10,6 @@ const SAMPLED_PARTS: usize = 16;
 const SAMPLED_RUN: usize = 8;
 const PRIVATE_USE: RangeInclusive<char> = '\u{e000}'..='\u{f8ff}';
 
-pub(crate) struct Doubt {
-    pub(crate) garbled: bool,
-    pub(crate) unseen: bool,
-}
-
-impl Doubt {
-    pub(crate) const fn any(&self) -> bool {
-        self.garbled || self.unseen
-    }
-}
-
 pub(crate) struct PageLetter {
     pub(crate) garbled: bool,
     pub(crate) unseen: bool,

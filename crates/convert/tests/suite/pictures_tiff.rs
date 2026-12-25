@@ -67,6 +67,8 @@ fn shades_of_every_depth_are_read_from_white_or_from_black() -> Tested<()> {
     assert_eq!(drawn(2, of(4, 1), &[0x3f])?, [[51; 3], WHITE]);
     assert_eq!(drawn(3, of(2, 1), &[0b0001_1000])?, [BLACK, [85; 3], [170; 3]]);
     assert_eq!(drawn(2, of(16, 1), &[1, 200, 255, 255])?, [[200; 3], WHITE]);
+    let apart = vec![tag(258, &[8]), tag(262, &[1]), tag(284, &[2])];
+    assert_eq!(drawn(2, apart, &[0, 255])?, [BLACK, WHITE]);
     Ok(())
 }
 

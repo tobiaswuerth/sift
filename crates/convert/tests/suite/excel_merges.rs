@@ -78,6 +78,9 @@ fn excel_merges_that_reach_into_a_later_one_are_refused() -> Tested<()> {
     let merges = "<sheetData/><mergeCells><mergeCell ref=\"C1:D3\"/><mergeCell ref=\"A2:C2\"/></mergeCells>";
     let refusal = convert("merges.xlsx", book(&[shown("Merges", merges)])?).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("merges the overlapping ranges C1:D3 and A2:C2"), "{refusal}");
+    let beside = "<sheetData/><mergeCells><mergeCell ref=\"B1:C2\"/><mergeCell ref=\"A2:B3\"/></mergeCells>";
+    let touching = convert("merges.xlsx", book(&[shown("Merges", beside)])?).err().ok_or("a refusal")?;
+    assert!(touching.to_string().contains("merges the overlapping ranges B1:C2 and A2:B3"), "{touching}");
     let apart = concat!(
         "<sheetData><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>Kept</t></is></c></row></sheetData>",
         "<mergeCells><mergeCell ref=\"C1:D3\"/><mergeCell ref=\"A2:B2\"/></mergeCells>",

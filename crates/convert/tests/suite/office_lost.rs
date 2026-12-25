@@ -63,6 +63,8 @@ fn a_row_that_begins_after_the_first_columns_keeps_its_cells_under_theirs() -> T
     );
     let unmoved = [row("<w:gridBefore w:val=\"0\"/>", &[&one, &two]), row("<w:gridBefore/>", &[&three, &four])];
     assert_eq!(said(&table(&unmoved))?, ["| A | B |\n| --- | --- |\n| C | D |"]);
+    let bare = [row("", &[&one, &two]), row("<w:gridBefore w:val=\"1\"/>", &[])];
+    assert_eq!(said(&table(&bare))?, ["| A | B |\n| --- | --- |"]);
     Ok(())
 }
 
@@ -322,5 +324,18 @@ fn a_row_of_a_slide_is_refused_at_its_first_cell_too_many() -> Tested<()> {
     assert_eq!(read(16_384)?.len(), 1);
     let wide = "a table holds more columns than the converter reads".to_owned();
     assert_eq!(read(16_385).err().map(|fault| fault.to_string()), Some(wide));
+    Ok(())
+}
+
+fn own_styles(before: usize) -> Tested<Vec<Piece>> {
+    let hidden = |name: &str| named("text", name, "", HIDDEN);
+    let styles: String = (0..before).map(|number| hidden(&format!("N{number}"))).chain([hidden("Secret")]).collect();
+    let body = words("a<text:span text:style-name=\"Secret\">x</text:span>");
+    convert("notes.odt", body_of("text", &styles, &body)?)
+}
+
+#[test]
+fn the_own_styles_of_an_open_document_are_read_up_to_their_bound() -> Tested<()> {
+    assert_eq!([own_styles((1 << 16) - 1)?, own_styles(1 << 16)?], [[prose("a")], [prose("ax")]]);
     Ok(())
 }

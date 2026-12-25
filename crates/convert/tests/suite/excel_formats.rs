@@ -181,6 +181,9 @@ fn excel_minutes_seconds_and_fractions_follow_the_positions() -> Tested<()> {
     assert_eq!(line(&["hh:mm:ss.000"], &["45000.500353009259"])?, "| 12:00:30.500 |");
     assert_eq!(line(&["hh:mm:ss.0000"], &["45000.500353009259"])?, "| 12:00:30.500 |");
     assert_eq!(line(&["yyyy-mm-dd hh:mm:ss"], &["45000.99999999"])?, "| 2023-03-16 00:00:00 |");
+    assert_eq!(line(&["ss.0 ss.000"], &["45000.500353009259"])?, "| 30.5 30.500 |");
+    assert_eq!(line(&["hhh:mm"], &["45000.25"])?, "| 06:00 |");
+    assert_eq!(line(&["yyyy.0"], &["45000"])?, "| 2023. |");
     assert_eq!(line(&["h:mm AM/PM"], &["0"])?, "| 12:00 AM |");
     assert_eq!(line(&["hh:mm"], &["0"])?, "| 00:00 |");
     assert_eq!(line(&["hh:mm:ss"], &["45000.75"])?, "| 18:00:00 |");
@@ -337,5 +340,12 @@ fn excel_text_follows_the_text_section_of_its_format() -> Tested<()> {
     let blocks = convert("texts.xlsx", book_with(&[shown("Texts", body)], None, Some(&styles))?)?;
     let Some(block) = blocks.first() else { return Err("a table".into()) };
     assert_eq!(block.text, "| <Maps> | Ledgers kept | Letters | -2.5 |\n| --- | --- | --- | --- |");
+    Ok(())
+}
+
+#[test]
+fn excel_figures_that_are_all_zeros_count_places_and_a_bottom_of_zero_is_a_place() -> Tested<()> {
+    assert_eq!(line(&["00.0E+0"], &["12345"])?, "| 12.3E+3 |");
+    assert_eq!(line(&["# ?/0"], &["1.5"])?, "| 1 1/2 |");
     Ok(())
 }

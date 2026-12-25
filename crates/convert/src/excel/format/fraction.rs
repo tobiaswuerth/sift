@@ -16,14 +16,11 @@ pub(super) fn fixed(part: &Ratio, bottom: u128) -> Option<Ratio> {
 pub(super) fn nearest(part: &Ratio, most: u128) -> Option<Ratio> {
     let common = divisor(part.top, part.bottom);
     let reduced = Ratio { top: part.top.checked_div(common)?, bottom: part.bottom.checked_div(common)? };
-    if reduced.bottom <= most {
-        return Some(reduced);
-    }
     let mut lower = Ratio { top: 0, bottom: 1 };
     let mut upper = Ratio { top: 1, bottom: 0 };
     let mut rest = reduced;
     loop {
-        let step = rest.top.checked_div(rest.bottom)?;
+        let Some(step) = rest.top.checked_div(rest.bottom) else { return Some(upper) };
         let bottom = lower.bottom.checked_add(step.checked_mul(upper.bottom)?)?;
         if bottom > most {
             break;

@@ -130,3 +130,25 @@ fn the_formats_whose_look_depends_on_the_language_of_the_spreadsheet_show_a_date
     }
     Ok(())
 }
+
+#[test]
+fn a_label_is_said_again_whole_up_to_128_bytes() -> Tested<()> {
+    let again = |bytes: usize| -> Tested<bool> {
+        let blocks = sheet(70, &[("A1", "Region"), ("A2", &"n".repeat(bytes))], &["A2:A70"])?;
+        Ok(blocks.get(1).ok_or("a second block")?.contains(&"n".repeat(128)))
+    };
+    assert_eq!((again(128)?, again(129)?), (true, false));
+    Ok(())
+}
+
+#[test]
+fn labels_that_have_ended_take_no_place_from_one_that_goes_on() -> Tested<()> {
+    let ended = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    let cells = ended.map(|column| format!("{column}2"));
+    let labels: Vec<(&str, &str)> = cells.iter().map(|at| (at.as_str(), "Gone")).chain([("I100", "North")]).collect();
+    let merged = ended.map(|column| format!("{column}2:{column}129"));
+    let merged: Vec<&str> = merged.iter().map(String::as_str).chain(["I100:I200"]).collect();
+    let blocks = sheet(200, &labels, &merged)?;
+    assert!(blocks.get(2).ok_or("a third block")?.contains("North"), "{blocks:?}");
+    Ok(())
+}

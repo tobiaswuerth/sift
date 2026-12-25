@@ -126,6 +126,8 @@ fn a_byte_of_an_unread_code_page_in_a_note_refuses_the_file() -> Tested<()> {
 #[test]
 fn a_byte_of_an_unread_code_page_in_the_markup_of_a_wrapped_page_refuses_it_and_outside_one_refuses_nothing()
 -> Tested<()> {
+    assert_eq!(refused(br"{\rtf1\ansicpg1361\fromhtml1{\*\htmltag64 <p>}\'d0\'65}".to_vec())?, UNREAD);
+    assert_eq!(refused(br"{\rtf1\ansicpg1361\htmlrtf \'d0\'65}".to_vec())?, UNREAD);
     assert_eq!(refused(br"{\rtf1\ansicpg1361\fromhtml1{\*\htmltag64 <p>\'d0\'65}Plain}".to_vec())?, UNREAD);
     assert_eq!(rich(r"\ansicpg1361{\*\htmltag64 <p>\'d0\'65}Plain English\par")?, vec![prose("Plain English")]);
     Ok(())

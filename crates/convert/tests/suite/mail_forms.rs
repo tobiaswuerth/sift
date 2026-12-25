@@ -188,3 +188,11 @@ fn a_mail_to_very_many_is_read_with_every_one_of_them() -> Tested<()> {
     assert_eq!(pieces.last().map(|piece| piece.text.as_str()), Some(WORDS));
     Ok(())
 }
+
+#[test]
+fn a_signed_outlook_message_that_says_its_text_itself_is_not_opened() -> Tested<()> {
+    let sealed = texts("smime.p7m", b"Content-Type: text/plain\r\n\r\nSealed words.\r\n");
+    let spoken = wordless(SIGNED_CLASS).wide("", BODY_TEXT, WORDS).attachment("", 0, &sealed).build()?;
+    assert_eq!(read_outlook(spoken)?, vec![standard("", vec![paragraph(WORDS), item("smime.p7m")])]);
+    Ok(())
+}

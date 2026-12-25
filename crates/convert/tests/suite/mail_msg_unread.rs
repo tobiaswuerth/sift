@@ -9,6 +9,7 @@ use crate::office::Tested;
 const MESSAGE_PAGE: u16 = 0x3FFD;
 const WEB_PAGE: u16 = 0x3FDE;
 const RICH: &[u8] = b"{\\rtf1 Tide}";
+const RICH_IN_KOREAN: &[u8] = b"{\\rtf1\\ansi\\ansicpg1361 \\'d0\\'65}";
 const PICTURE_ONLY: &[u8] = b"<p><img src=\"pier.png\"></p>";
 const ASCII_BELOW_PAGES: [u32; 9] = [50220, 50221, 50222, 50225, 10006, 10007, 10029, 720, 28600];
 const SHIFTING_PAGES: [u32; 2] = [50225, 50227];
@@ -51,6 +52,17 @@ fn a_web_body_of_single_bytes_under_its_own_utf16_page_is_not_paired_into_garbag
 fn a_utf16_web_body_without_a_mark_under_the_utf16_message_page_is_read_in_pairs() -> Tested<()> {
     let msg = bare(&[number(MESSAGE_PAGE, 1200)]).binary("", BODY_HTML, &utf16("<p>High tide</p>"));
     assert_eq!(answer(msg)?, Ok(body_only("High tide")));
+    Ok(())
+}
+
+#[test]
+fn a_web_body_in_pairs_is_read_by_its_own_page_and_not_by_the_one_of_the_message() -> Tested<()> {
+    let pairs = "<p>High tide</p>".encode_utf16();
+    let turned: Vec<u8> = pairs.flat_map(u16::to_be_bytes).collect();
+    let pages = [number(MESSAGE_PAGE, 1252), number(WEB_PAGE, 1201)];
+    assert_eq!(answer(bare(&pages).binary("", BODY_HTML, &turned))?, Ok(body_only("High tide")));
+    let usual = bare(&[number(MESSAGE_PAGE, 1252)]).binary("", BODY_HTML, &utf16("<p>High tide</p>"));
+    assert_eq!(answer(usual)?, Ok(body_only("High tide")));
     Ok(())
 }
 
@@ -115,5 +127,18 @@ fn a_web_body_whose_table_is_too_large_for_a_block_is_refused_alone_and_passed_o
     let refused = "the converter produced blocks beyond the size limit: split the file";
     assert_eq!(answer(alone)?, Err(refused.to_owned()));
     assert_eq!(answer(beside)?, Ok(body_only("Tide")));
+    Ok(())
+}
+
+#[test]
+fn of_two_bodies_that_cannot_be_read_the_first_says_why() -> Tested<()> {
+    let unread = web_paged(50225, b"<p>\x1B$)C\x0EGQ\x0F</p>").binary("", BODY_RICH, &stored(RICH_IN_KOREAN)?);
+    assert_eq!(answer(unread)?, Ok(vec![letter("", Vec::new(), vec![noted_page("text", 50225)])]));
+    let rich = bare(&[]).binary("", BODY_RICH, &stored(RICH_IN_KOREAN)?);
+    assert_eq!(answer(rich)?, Ok(vec![letter("", Vec::new(), vec![noted_page("text", 1361)])]));
+    let web = format!("<table><tr><td>a<td>b<tr><td>c<td>{}</table>", "a".repeat(LARGER_THAN_A_BLOCK));
+    let broken = bare(&[]).binary("", BODY_HTML, web.as_bytes()).binary("", BODY_RICH, b"short");
+    let refused = "the converter produced blocks beyond the size limit: split the file";
+    assert_eq!(answer(broken)?, Err(refused.to_owned()));
     Ok(())
 }

@@ -332,6 +332,7 @@ fn a_sound_name_that_holds_a_letter_of_an_unread_one_is_kept() -> Tested<()> {
 fn an_unread_name_in_several_coded_words_or_beside_plain_ones_is_noted() -> Tested<()> {
     let names = [
         format!("{LETTER_ALSO_VALID_AS_UTF8} {LETTER_ALSO_VALID_AS_UTF8}"),
+        format!("{LETTER_ALSO_VALID_AS_UTF8}{LETTER_ALSO_VALID_AS_UTF8}"),
         format!("{LETTER_ALSO_VALID_AS_UTF8}\r\n =?EUC-TW?B?xKM=?= =?UTF-8?Q?J=C3=BCrg?="),
         format!("Mara {LETTER_ALSO_VALID_AS_UTF8}"),
         format!("{LETTER_ALSO_VALID_AS_UTF8} Quill"),
@@ -368,5 +369,19 @@ fn a_text_that_names_no_set_is_read_as_utf_8_or_else_as_western() -> Tested<()> 
     }
     assert_eq!(body("text/html", b"<p>Caf\xE9</p>")?, [paragraph("Café")]);
     assert_eq!(body("text/html", "<p>Café</p>".as_bytes())?, [paragraph("Café")]);
+    Ok(())
+}
+
+#[test]
+fn an_ending_of_up_to_eight_letters_is_kept_from_a_name_in_an_unread_set() -> Tested<()> {
+    for (ending, name) in [("markdown", "part-1.markdown"), ("markdowns", "part-1")] {
+        let part = format!(
+            "Content-Type: application/x\r\nContent-Disposition: attachment; \
+             filename=\"{NAME_IN_TAIWANESE}.{ending}\"\r\n\r\nTide\r\n"
+        );
+        let read = read_mail(mixed("outer", &headed(&[]), "Words.", &[part]))?;
+        let rest = vec![noted("name of an attachment", "EUC-TW"), paragraph("Words."), item(name)];
+        assert_eq!(read.first(), Some(&standard("", rest)), "{ending}");
+    }
     Ok(())
 }

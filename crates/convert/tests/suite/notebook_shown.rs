@@ -163,3 +163,13 @@ fn a_form_that_is_not_shown_does_not_cut_the_outputs_of_its_cell() -> Tested<()>
     assert_eq!(cut.last(), Some(&prose(GOES_ON)));
     Ok(())
 }
+
+#[test]
+fn an_output_that_fills_the_room_of_a_cell_is_told_whole() -> Tested<()> {
+    let words = "a".repeat(SHOWN_ROOM);
+    assert_eq!(shown(&data(&format!(r#""text/plain":"{words}""#)))?, [code(&words)]);
+    let half = "a".repeat(SHOWN_ROOM / 2);
+    let output = data(&format!(r#""text/html":"<p>{half}</p>""#));
+    assert_eq!(shown(&[output.as_str(), &output].join(","))?, [prose(&half), prose(&half)]);
+    Ok(())
+}

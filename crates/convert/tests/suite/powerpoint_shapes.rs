@@ -2,7 +2,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::office::{Files, NOTES_RELATION, Tested, convert, deck, presentation_rels, rooted, shown, slide_xml};
+use crate::office::{Files, NOTES_RELATION, Tested, convert, deck, noted, presentation_rels, rooted, shown, slide_xml};
 use crate::powerpoint::{SECOND, cell, table};
 
 fn at(slide: u32, kind: Kind, text: &str) -> Piece {
@@ -158,5 +158,17 @@ fn powerpoint_reads_the_choice_of_alternate_content_and_not_its_fallback() -> Te
     );
     let blocks = convert("talk.pptx", deck(&[shown(&body)])?)?;
     assert_eq!(blocks, vec![at(1, Kind::Paragraph, "The newer form")]);
+    Ok(())
+}
+
+#[test]
+fn powerpoint_tells_no_description_of_a_hidden_picture_or_of_one_in_the_notes() -> Tested<()> {
+    let picture = |more: &str| {
+        let label = format!("<p:cNvPr id=\"6\" name=\"Picture 1\" descr=\"A harbor chart\"{more}/>");
+        format!("<p:pic><p:nvPicPr>{label}<p:cNvPicPr/><p:nvPr/></p:nvPicPr></p:pic>")
+    };
+    let slide = format!("{SECOND}{}", picture(" hidden=\"1\""));
+    let read = convert("talk.pptx", deck(&[noted(&slide, &picture(""))])?)?;
+    assert_eq!(read, [at(1, Kind::Paragraph, "Second slide paragraph")]);
     Ok(())
 }

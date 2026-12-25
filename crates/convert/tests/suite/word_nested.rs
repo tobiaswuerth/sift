@@ -110,6 +110,18 @@ fn a_part_that_a_program_put_in_whole_is_a_document_of_its_own() -> Tested<()> {
 }
 
 #[test]
+fn a_part_is_found_by_a_path_of_up_to_512_bytes() -> Tested<()> {
+    let count = |bytes: usize| -> Tested<usize> {
+        let target = format!("{}.htm", "a".repeat(bytes.saturating_sub("word/.htm".len())));
+        let holder = Docx::new("<w:altChunk r:id=\"rId1\"/>").link("aFChunk", &target);
+        let report = holder.with(&format!("word/{target}"), "<p>High water</p>").zipped()?;
+        Ok(read_sent("report.docx", Sent::Bytes(report))?.len())
+    };
+    assert_eq!((count(512)?, count(513)?), (2, 1));
+    Ok(())
+}
+
+#[test]
 fn word_files_inside_word_files_are_read_to_the_depth_of_other_holders() -> Tested<()> {
     let body = "<w:p><w:r><w:t>Report</w:t></w:r></w:p><w:altChunk r:id=\"rId1\"/>";
     let mut inner = word("<w:p><w:r><w:t>Innermost</w:t></w:r></w:p>")?;
