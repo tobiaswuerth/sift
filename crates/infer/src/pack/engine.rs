@@ -253,6 +253,29 @@ fn context_bytes(package: &Package, report: &DeviceReport) -> Result<Vec<u8>, Pa
     Ok(context.encoded()?)
 }
 
+pub(crate) struct RungMade<'a> {
+    pub(crate) engines: &'a Path,
+    pub(crate) temporary: &'a Path,
+    pub(crate) parts: &'a [&'a str],
+    pub(crate) shown: &'a str,
+    pub(crate) rung: Rung,
+}
+
+pub(crate) fn settle(files: &dyn Files, report: DeviceReport, made: &RungMade<'_>) -> Result<BuiltEngine, PackFault> {
+    let folder = made.engines.join(folder_name(&report.device, &report.version)).join(made.rung.folder());
+    for part in made.parts {
+        for file in [ENGINE_FILE, ENGINE_CONTEXT_FILE] {
+            files.rename(&made.temporary.join(part).join(file), &folder.join(part).join(file))?;
+        }
+    }
+    let noted = made.temporary.join(ENGINE_RECORD);
+    files.write(&noted, made.rung.written().as_bytes())?;
+    files.rename(&noted, &folder.join(ENGINE_RECORD))?;
+    let held = folder.join(made.shown);
+    let (engine, context) = (held.join(ENGINE_FILE), held.join(ENGINE_CONTEXT_FILE));
+    Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
+}
+
 pub(crate) struct PartAsked<'a> {
     pub(crate) name: &'a str,
     pub(crate) graph: &'a Path,

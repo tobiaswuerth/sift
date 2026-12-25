@@ -132,7 +132,14 @@ struct SeatWriting {
     next: i64,
     last: i64,
     ended: bool,
+    whole: bool,
     words: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowWritten {
+    pub words: Vec<u32>,
+    pub whole: bool,
 }
 
 pub struct RowsWriting {
@@ -143,8 +150,11 @@ pub struct RowsWriting {
 
 fn hear(seat: &mut SeatWriting, word: i64, end: i64, most: usize) {
     seat.last = word;
-    if seat.ended || word == end {
-        seat.ended = true;
+    if seat.ended {
+        return;
+    }
+    if word == end {
+        (seat.ended, seat.whole) = (true, true);
         return;
     }
     seat.words.push(u32::try_from(word).unwrap_or(u32::MAX));
@@ -154,13 +164,13 @@ fn hear(seat: &mut SeatWriting, word: i64, end: i64, most: usize) {
 impl RowsWriting {
     #[must_use]
     pub fn seats(count: usize, end: i64, most: usize) -> Self {
-        let empty = SeatWriting { next: 0, last: end, ended: true, words: Vec::new() };
+        let empty = SeatWriting { next: 0, last: end, ended: true, whole: false, words: Vec::new() };
         Self { end, most: most.min(MOST_WORDS_A_ROW), rows: vec![empty; count.min(MOST_ROWS_WRITING)] }
     }
 
     pub fn seat(&mut self, row: usize, prompt: &PromptRow) {
         let Some(seat) = self.rows.get_mut(row) else { return };
-        *seat = SeatWriting { next: prompt.next, last: self.end, ended: false, words: Vec::new() };
+        *seat = SeatWriting { next: prompt.next, last: self.end, ended: false, whole: false, words: Vec::new() };
     }
 
     pub fn note_at(&mut self, rows: &[usize], chosen: &[i64]) {
@@ -180,8 +190,9 @@ impl RowsWriting {
         self.rows.iter().enumerate().filter(|(_, seat)| seat.ended).map(|(row, _)| row).collect()
     }
 
-    pub fn taken(&mut self, row: usize) -> Vec<u32> {
-        self.rows.get_mut(row).map_or_else(Vec::new, |seat| std::mem::take(&mut seat.words))
+    pub fn taken(&mut self, row: usize) -> RowWritten {
+        let written = |seat: &mut SeatWriting| RowWritten { words: std::mem::take(&mut seat.words), whole: seat.whole };
+        self.rows.get_mut(row).map_or_else(RowWritten::default, written)
     }
 
     pub fn step(&mut self, hidden: usize) -> PromptBatch {

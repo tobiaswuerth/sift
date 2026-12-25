@@ -8,7 +8,9 @@ use sift_sched::pool::{Alongside, alongside, cores};
 
 use crate::fitting::{PixelBounds, fitted, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
-use crate::prompting::{MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowsWriting, end_token};
+use crate::prompting::{
+    MOST_ROWS_WRITING, PromptBatch, PromptRow, ReaderPrompt, ReadingAsk, RowWritten, RowsWriting, end_token,
+};
 use crate::reader_engines::{EnginePart, ReaderBoxes};
 use crate::session::decoding::{Decoding, DecodingSizes, ReaderFiles, ReaderRoute, TokensFed, Viewing, WordsChosen};
 use crate::session::reseating::{SeatsFilled, begin, fold, reseat};
@@ -189,18 +191,29 @@ impl RegionReader {
         let raster = Raster { height: wide(reference.height), width: wide(reference.width), pixels: &pixels };
         let asked = [RegionAsked { raster, ask: ReadingAsk::Text }];
         let most = self.settings.most_tokens;
-        self.settings.most_tokens = REFERENCE_WORDS;
-        let read = ReadingSeats::begin(self, 1, NO_END).and_then(|mut seats| {
+        self.settings.most_tokens = self.settings.batching.room.saturating_add(REFERENCE_WORDS).saturating_add(1);
+        let read = ReadingSeats::begin(self, 2, NO_END).and_then(|mut seats| {
             let mut read = seats.turn(self, &asked)?;
-            while read.is_empty() && !seats.idle() {
-                read = seats.turn(self, &[])?;
+            read.extend(seats.turn(self, &asked)?);
+            while !seats.idle() {
+                read.extend(seats.turn(self, &[])?);
             }
             Ok(read)
         });
         self.settings.most_tokens = most;
-        let RegionRead { words, sure, .. } = read?.into_iter().next().unwrap_or_default();
-        let sure = sure.into_iter().map(f64::from).collect();
-        Ok(ReadingReference { height: reference.height, width: reference.width, words, sure })
+        let mut readings = read?.into_iter().map(|done| ReadingReference {
+            height: reference.height,
+            width: reference.width,
+            words: done.words,
+            sure: done.sure.into_iter().map(f64::from).collect(),
+        });
+        let (mut alone, beside) = (readings.next().unwrap_or_default(), readings.next().unwrap_or_default());
+        if let Some(word) = alone.unlike(&beside) {
+            return Err(Breakdown::Misread { word });
+        }
+        alone.words.truncate(REFERENCE_WORDS);
+        alone.sure.truncate(REFERENCE_WORDS);
+        Ok(alone)
     }
 
     pub fn checked(mut self, reference: &ReadingReference) -> Result<Self, Breakdown> {
@@ -211,6 +224,12 @@ impl RegionReader {
     pub fn read(&mut self, regions: &[RegionAsked<'_>]) -> Result<Vec<String>, Breakdown> {
         let words = self.words(regions)?;
         words.iter().map(|ids| self.worded(ids)).collect()
+    }
+
+    #[must_use]
+    pub fn takes(&self, height: usize, width: usize) -> bool {
+        let block = self.settings.grid.patch.saturating_mul(self.settings.grid.merge);
+        fitted(height, width, block, self.settings.bounds).is_some()
     }
 
     pub fn worded(&self, words: &[u32]) -> Result<String, Breakdown> {
@@ -230,23 +249,24 @@ impl RegionReader {
         read.sort_by_key(|done| done.ticket);
         Ok(read.into_iter().map(|done| done.words).collect())
     }
+}
 
-    fn prompted(&mut self, regions: &[RegionAsked<'_>]) -> Result<PromptsMade, Breakdown> {
-        let cut = prepared(regions, &self.settings)?;
-        let mut seen = Vec::with_capacity(cut.len());
-        for part in cut.chunks(self.settings.batching.sight_rows.max(1)) {
-            seen.extend(self.viewing.look(&PatchBatch::of(part, self.settings.grid))?);
-        }
-        let merge = self.settings.grid.merge.max(1);
-        let row = |region: &RegionAsked<'_>, patches: &Patched| {
-            let prompt = ReaderPrompt::of(&self.tokens, region.ask).map_err(Breakdown::Unrecorded)?;
-            Ok(prompt.row([patches.rows.div_euclid(merge), patches.columns.div_euclid(merge)]))
-        };
-        let rows: Vec<PromptRow> =
-            regions.iter().zip(&cut).map(|(region, patches)| row(region, patches)).collect::<Result<_, Breakdown>>()?;
-        let batch = PromptBatch::of(&rows, &seen, self.settings.hidden);
-        Ok(PromptsMade { rows, batch })
+fn prompts_of(reader: &mut RegionReader, regions: &[RegionAsked<'_>]) -> Result<PromptsMade, Breakdown> {
+    let settings = reader.settings;
+    let cut = prepared(regions, &settings)?;
+    let mut seen = Vec::with_capacity(cut.len());
+    for part in cut.chunks(settings.batching.sight_rows.max(1)) {
+        seen.extend(reader.viewing.look(&PatchBatch::of(part, settings.grid))?);
     }
+    let merge = settings.grid.merge.max(1);
+    let row = |region: &RegionAsked<'_>, patches: &Patched| {
+        let prompt = ReaderPrompt::of(&reader.tokens, region.ask).map_err(Breakdown::Unrecorded)?;
+        Ok(prompt.row([patches.rows.div_euclid(merge), patches.columns.div_euclid(merge)]))
+    };
+    let rows: Vec<PromptRow> =
+        regions.iter().zip(&cut).map(|(region, patches)| row(region, patches)).collect::<Result<_, Breakdown>>()?;
+    let batch = PromptBatch::of(&rows, &seen, settings.hidden);
+    Ok(PromptsMade { rows, batch })
 }
 
 struct PromptsMade {
@@ -259,6 +279,7 @@ pub struct RegionRead {
     pub ticket: usize,
     pub words: Vec<u32>,
     pub sure: Vec<f32>,
+    pub whole: bool,
 }
 
 pub struct ReadingSeats {
@@ -315,7 +336,7 @@ impl ReadingSeats {
         if fresh.is_empty() {
             return fold(&mut reader.decoding, idle);
         }
-        let made = reader.prompted(fresh)?;
+        let made = prompts_of(reader, fresh)?;
         let filled = SeatsFilled { seats: taken, idle, fed: &TokensFed::of(&made.batch) };
         let first = reseat(&mut reader.decoding, &filled)?;
         for (row, prompt) in taken.iter().zip(&made.rows) {
@@ -343,7 +364,8 @@ impl ReadingSeats {
         for row in self.writing.rested() {
             let Some(ticket) = self.tickets.get_mut(row).and_then(Option::take) else { continue };
             let sure = self.sure.get_mut(row).map_or_else(Vec::new, std::mem::take);
-            read.push(RegionRead { ticket, words: self.writing.taken(row), sure });
+            let RowWritten { words, whole } = self.writing.taken(row);
+            read.push(RegionRead { ticket, words, sure, whole });
         }
         Ok(read)
     }

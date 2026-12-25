@@ -5,11 +5,11 @@ use sift_model::lines_package::LinesPieces;
 use crate::session::decoding::{GivenValues, ReaderRoute, one, opened};
 use crate::session::{Breakdown, Runtime, fault};
 
-const PICTURE_INPUT: &str = "x";
-const WIDTHS_INPUT: &str = "w";
-const SPOTS_OUTPUT: &str = "seg";
-const REACH_OUTPUT: &str = "dist";
-const LETTERS_OUTPUT: &str = "lg";
+pub(crate) const PICTURE_INPUT: &str = "x";
+pub(crate) const WIDTHS_INPUT: &str = "w";
+pub(crate) const SPOTS_OUTPUT: &str = "seg";
+pub(crate) const REACH_OUTPUT: &str = "dist";
+pub(crate) const LETTERS_OUTPUT: &str = "lg";
 const GREY: usize = 1;
 const NEGLIGIBLE: f32 = 25.0;
 

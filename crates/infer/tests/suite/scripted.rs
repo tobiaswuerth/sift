@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::page::PageTask;
+use sift_core::page::{PageEnd, PageTask};
 use sift_infer::reading::{PagePlaces, PageStep};
 use sift_infer::session::Breakdown;
 use sift_proto::page::Picture;
@@ -113,11 +113,15 @@ impl PagePlaces for Scripted {
         let mut written = Vec::new();
         for place in at_work {
             let Some(script) = self.pages.get_mut(*place).and_then(Option::as_mut) else {
-                written.push(PageStep::End);
+                written.push(PageStep::End(PageEnd::Whole));
                 continue;
             };
             let ended = script.length != LOOPING && script.written == script.length;
-            written.push(if ended { PageStep::End } else { PageStep::Piece(piece(script.length, script.written)) });
+            written.push(if ended {
+                PageStep::End(PageEnd::Whole)
+            } else {
+                PageStep::Piece(piece(script.length, script.written))
+            });
             script.written = script.written.saturating_add(1);
         }
         if self.short_at == Some(now) {

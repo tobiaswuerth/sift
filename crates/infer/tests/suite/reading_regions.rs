@@ -1,10 +1,11 @@
 use sift_infer::fitting::{PixelBounds, fitted, resampled};
 use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
-    MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowsWriting, end_token,
+    MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowWritten, RowsWriting, end_token,
 };
 use sift_infer::regions::{ReaderBatching, ReaderSettings, ReadingSeats, RegionAsked, RegionReader, work_groups};
 use sift_infer::session::Breakdown;
+use sift_infer::session::decoding::ReaderFiles;
 use sift_model::tokens::Tokens;
 use sift_sched::pool::Lost;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
@@ -168,7 +169,8 @@ fn writing_keeps_each_rows_words_until_its_end_token_and_moves_every_place_on() 
     assert_eq!(writing.step(2).positions, [12, 11, 12, 11, 12, 11]);
     writing.note_at(&[0, 1], &[2, 24]);
     assert!(writing.done());
-    assert_eq!([writing.taken(0), writing.taken(1)], [vec![21, 22], vec![]]);
+    let whole = |words: &[u32]| RowWritten { words: words.to_vec(), whole: true };
+    assert_eq!([writing.taken(0), writing.taken(1)], [whole(&[21, 22]), whole(&[])]);
     Ok(())
 }
 
@@ -188,7 +190,8 @@ fn writing_keeps_no_more_rows_than_its_most_and_ends_a_row_at_its_most_words() -
     writing.note_at(&all, &[21; MOST_ROWS_WRITING]);
     assert!(writing.done());
     writing.note_at(&all, &[21; MOST_ROWS_WRITING]);
-    assert_eq!((writing.rested().len(), writing.taken(0).len()), (MOST_ROWS_WRITING, MOST_WORDS_A_ROW));
+    let RowWritten { words, whole } = writing.taken(0);
+    assert_eq!((writing.rested().len(), words.len(), whole), (MOST_ROWS_WRITING, MOST_WORDS_A_ROW, false));
     Ok(())
 }
 
@@ -286,7 +289,10 @@ fn the_regions_of_a_batch_are_shared_out_so_that_no_hand_prepares_more_than_its_
     assert_eq!(unprepared.to_string(), said);
 }
 
-fn reader_with(bench: &Bench, batching: ReaderBatching) -> Result<RegionReader, Box<dyn std::error::Error>> {
+pub(crate) fn reader_on(
+    files: &ReaderFiles<'_>,
+    batching: ReaderBatching,
+) -> Result<RegionReader, Box<dyn std::error::Error>> {
     let settings = ReaderSettings {
         grid: GRID,
         bounds: TINY,
@@ -295,8 +301,11 @@ fn reader_with(bench: &Bench, batching: ReaderBatching) -> Result<RegionReader, 
         most_tokens: MOST_WORDS,
         batching,
     };
-    let files = processor_files(&bench.single);
-    Ok(RegionReader::open(sift_testkit::runtime::shared()?, &files, tokens()?, settings)?)
+    Ok(RegionReader::open(sift_testkit::runtime::shared()?, files, tokens()?, settings)?)
+}
+
+fn reader_with(bench: &Bench, batching: ReaderBatching) -> Result<RegionReader, Box<dyn std::error::Error>> {
+    reader_on(&processor_files(&bench.single), batching)
 }
 
 #[test]

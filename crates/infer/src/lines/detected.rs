@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::lines::column_rules::column_rules;
 use crate::lines::grey::GreyPage;
-use crate::lines::sheet::{DetectorSheet, Print, SheetPlan, SheetSize};
+use crate::lines::sheet::{DetectorSheet, LONGEST_SHEET_SIDE, Print, SheetPlan, SheetSize};
 use crate::lines::spans::{floored, measure};
 use crate::lines::spots::{CellRun, SpotBounds, runs, spots};
 
@@ -15,7 +15,6 @@ const DENSE_PRINT: f64 = 9.0;
 const SMALL_PRINT: f64 = 12.0;
 const DENSE_WANTED: f64 = 22.0;
 const SMALL_WANTED: f64 = 18.0;
-const LONGEST_SHEET: f64 = 2560.0;
 const SHEET_BLOCK: f64 = 32.0;
 const LEAST_SPOT: usize = 3;
 const TALL_CELLS: usize = 6;
@@ -71,7 +70,8 @@ pub fn closer_plan(page: &GreyPage, sheet: &DetectorSheet, maps: &DetectorMaps<'
     }
     let print = if height < DENSE_PRINT { Print::Dense } else { Print::Usual };
     let wanted = if print == Print::Dense { DENSE_WANTED } else { SMALL_WANTED };
-    let closer = (LONGEST_SHEET / measure(longer)).min(wanted / height.max(1.0) * sheet.scale) / sheet.scale;
+    let closer =
+        (measure(LONGEST_SHEET_SIDE) / measure(longer)).min(wanted / height.max(1.0) * sheet.scale) / sheet.scale;
     let side = |own: usize| floored((measure(own) * sheet.scale * closer / SHEET_BLOCK).ceil() * SHEET_BLOCK);
     Some(SheetPlan { size: SheetSize { height: side(page.height()), width: side(page.width()) }, print })
 }

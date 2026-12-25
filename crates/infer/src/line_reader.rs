@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use sift_core::num::at;
-use sift_model::lines_package::{LinesPackage, LinesReference};
+use sift_model::lines_package::{LinesPackage, LinesPieces, LinesReference};
+use sift_model::rung::Rung;
 use sift_model::unfit::Unfit;
 
 use crate::lines::detected::{DetectorMaps, TextLine, closer_plan, text_lines};
@@ -14,8 +16,12 @@ use crate::page_regions::PageRegion;
 use crate::patches::Raster;
 use crate::session::decoding::ReaderRoute;
 use crate::session::lining::{Lining, PictureFed, SpotsFound};
+use crate::session::rungs::{context_of, engine_rung};
 use crate::session::{Breakdown, Runtime};
 
+pub(crate) const DETECTOR_PART: &str = "detector";
+pub(crate) const RECOGNISER_PART: &str = "recogniser";
+pub(crate) const LINE_RUNG: Rung = Rung { rows: 64, tokens: 8192 };
 const MOST_STRIPS: usize = 64;
 const MOST_BATCH_WIDTH: usize = 8192;
 const FRAME_STEP: usize = 4;
@@ -49,6 +55,11 @@ fn batched(widths: &[usize]) -> Vec<Vec<usize>> {
     batches
 }
 
+fn reading_with(lining: Lining, package: &LinesPackage) -> LinesReader {
+    let alphabet = LineAlphabet::new(package.letters().to_vec());
+    LinesReader { lining, alphabet, classes: at(package.recipe().classes) }
+}
+
 impl LinesReader {
     pub fn of(runtime: &Runtime, package: &LinesPackage) -> Result<Self, Breakdown> {
         let recipe = package.recipe();
@@ -58,8 +69,21 @@ impl LinesReader {
             return Err(Breakdown::Shape(what));
         }
         let lining = Lining::open(runtime, &package.pieces(), ReaderRoute::Processor)?;
-        let alphabet = LineAlphabet::new(package.letters().to_vec());
-        Ok(Self { lining, alphabet, classes: at(recipe.classes) })
+        Ok(reading_with(lining, package))
+    }
+
+    pub fn on_engines(runtime: &Runtime, package: &LinesPackage, rung: &Path) -> Result<Self, Breakdown> {
+        let held = engine_rung(runtime, rung)?;
+        if held != LINE_RUNG {
+            let what = format!(
+                "says {} lines of {} pixels, where a line model's engines take {} of {}",
+                held.rows, held.tokens, LINE_RUNG.rows, LINE_RUNG.tokens
+            );
+            return Err(Breakdown::Unrecorded(Unfit::Record(what)));
+        }
+        let pieces =
+            LinesPieces { detector: context_of(rung, DETECTOR_PART), recogniser: context_of(rung, RECOGNISER_PART) };
+        Ok(reading_with(Lining::open(runtime, &pieces, ReaderRoute::Engine)?, package))
     }
 
     fn spots(&mut self, sheet: &DetectorSheet) -> Result<SpotsFound, Breakdown> {

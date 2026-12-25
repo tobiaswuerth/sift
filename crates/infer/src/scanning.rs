@@ -72,7 +72,11 @@ impl ScanPreparing {
             return Err(odd(NO_LINES).into());
         }
         let package = LinesPackage::open(files, folder, Trust::Contents, deadline)?;
-        let reader = LinesReader::of(runtime, &package)?.checked(&package)?;
+        let reader = match self.route {
+            ModelRoute::TensorRt => first_rung(folder, |rung| LinesReader::on_engines(runtime, &package, rung))?,
+            ModelRoute::Cpu | ModelRoute::Rtx => LinesReader::of(runtime, &package)?,
+        };
+        let reader = reader.checked(&package)?;
         Ok(Some(LinesReady { reader, name: package.name() }))
     }
 
