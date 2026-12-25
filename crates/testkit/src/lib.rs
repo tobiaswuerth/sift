@@ -8,6 +8,8 @@ pub mod tiny;
 pub mod tiny_reader;
 pub mod recited;
 pub mod sighted;
+pub mod tiny_layout;
+pub mod laid;
 pub mod encoder;
 pub mod lingering;
 pub mod ranker;

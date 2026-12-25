@@ -1,0 +1,71 @@
+use sift_model::layout_package::{LayoutCandidate, LayoutPackage, LayoutReference};
+use sift_model::package::Device;
+use sift_model::published_layout::BOX_NUMBERS;
+
+use crate::session::decoding::ReaderRoute;
+use crate::session::outlining::{Outlines, Outlining, PagesGiven};
+use crate::session::{Breakdown, Runtime};
+
+const REFERENCE_FOUND: usize = 8;
+const CENTRE_NUMBERS: usize = 2;
+
+pub struct PageOutliner {
+    outlining: Outlining,
+    side: u32,
+    kinds: usize,
+}
+
+fn extent(corners: &[f32], first: usize) -> f64 {
+    let along = corners.iter().skip(first).step_by(CENTRE_NUMBERS).copied();
+    f64::from(along.clone().fold(f32::MIN, f32::max) - along.fold(f32::MAX, f32::min))
+}
+
+fn candidate(logits: &[f32], numbers: &[f32]) -> LayoutCandidate {
+    let (mut kind, mut most) = (0_u32, f32::MIN);
+    for (place, logit) in (0_u32..).zip(logits) {
+        if *logit > most {
+            most = *logit;
+            kind = place;
+        }
+    }
+    let number = |place: usize| numbers.get(place).copied().map_or(0.0, f64::from);
+    let corners = numbers.get(CENTRE_NUMBERS..).unwrap_or(&[]);
+    let bounds = [number(0), number(1), extent(corners, 0), extent(corners, 1)];
+    LayoutCandidate { kind, sure: 1.0 / (1.0 + f64::from(-most).exp()), bounds }
+}
+
+#[must_use]
+pub fn candidates(outlines: &Outlines, kinds: usize) -> Vec<LayoutCandidate> {
+    let rows = outlines.logits.chunks(kinds.max(1)).zip(outlines.boxes.chunks(BOX_NUMBERS));
+    rows.map(|(logits, numbers)| candidate(logits, numbers)).collect()
+}
+
+impl PageOutliner {
+    pub fn of(runtime: &Runtime, package: &LayoutPackage, device: Device) -> Result<Self, Breakdown> {
+        let recipe = package.recipe();
+        let outlining = Outlining::open(runtime, &package.files(device).graph, ReaderRoute::Processor)?;
+        Ok(Self { outlining, side: recipe.side, kinds: recipe.labels.len() })
+    }
+
+    pub fn outline(&mut self, pixels: &[f32]) -> Result<Outlines, Breakdown> {
+        let side = usize::try_from(self.side).unwrap_or(usize::MAX);
+        self.outlining.outline(&PagesGiven { side, pixels })
+    }
+
+    fn seen(&mut self) -> Result<Vec<LayoutCandidate>, Breakdown> {
+        let pixels: Vec<f32> = LayoutReference::pixels(self.side).into_iter().map(f32::from).collect();
+        Ok(candidates(&self.outline(&pixels)?, self.kinds))
+    }
+
+    pub fn reread(&mut self) -> Result<LayoutReference, Breakdown> {
+        let mut found = self.seen()?;
+        found.sort_by(|one, other| other.sure.total_cmp(&one.sure));
+        found.truncate(REFERENCE_FOUND);
+        Ok(LayoutReference { found })
+    }
+
+    pub fn checked(mut self, reference: &LayoutReference) -> Result<Self, Breakdown> {
+        let seen = self.seen()?;
+        reference.unlike(&seen).map_or(Ok(self), |place| Err(Breakdown::Mislaid { place }))
+    }
+}

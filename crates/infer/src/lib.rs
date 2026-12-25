@@ -10,6 +10,7 @@ mod turns;
 pub mod loaded;
 pub mod reading;
 pub mod regions;
+pub mod outlines;
 pub mod journal;
 mod inbox;
 pub mod serve;

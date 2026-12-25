@@ -901,4 +901,22 @@ ten pages a second is measured apart (#221).
   the regions of a batch shared out over the processor's threads the same batches take 0.77 s and 2.6 s. In
   the later part of a run the GPU's clock stands at about half, for which the driver names idling as its
   reason although the GPU is busy; the picture side then takes 87 ms for a picture of the most pixels,
-  against 52 ms alone. That is not explained yet.
+  against 52 ms alone. That is not explained yet. Keeping every value of a step on the GPU does not change it:
+  a step of 64 rows goes from 3.8 ms to 4.8 ms after about six seconds of the loop. The runtime's replay of
+  recorded GPU work holds the full clock at 2.8 ms a step, but it is right only while every shape and every
+  place in memory stays as it was recorded, and the reader's shapes change with each step: it is not used.
+- **The layout network as a package** (2026-12-25). The model that finds a page's regions (a backbone of
+  convolutions, an encoder over three scales, a decoder of six layers that samples those scales, two heads
+  for the reading order and one for the page's turn and warp) is written by the packer part by part from the
+  published weights, with no export in between. On three pages its graph agrees with the original code at the
+  level of rounding: class scores within 0.0006 at values up to 13, boxes within 0.00004 of the page's side,
+  the order scores within 0.004 at values up to 71. In half precision, on the GPU, the 300 candidates come in
+  another order, so what is kept is compared: the same 15, 57 and 5 boxes as the original keeps, each within
+  0.0011 of the page's side and 0.011 in its score, in the same reading order. The graph takes a page as bytes
+  and divides by 255 itself. The package holds both precisions (135 MB and 68 MB of weights) and a reference:
+  the best eight candidates on a page drawn by a fixed rule, lines of ink above a grey figure, where the
+  published model names an image at the figure's place with a score of 0.73. A load is held to it by what is
+  found and not by its order: every recorded candidate needs one of its kind within 0.01 of the page's side
+  and 0.05 in its score. Packing the published model takes four seconds on the processor. In the gate a small
+  model of the same build is held against a second implementation in plain code, in both precisions, and on a
+  page wide enough that the cells at its border are no place to start a box from.

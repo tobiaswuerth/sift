@@ -155,10 +155,30 @@ impl Names {
     }
 
     fn distinct(&self) -> Result<(), Unfit> {
-        let mut seen = BTreeSet::new();
-        let twice = self.all().into_iter().find(|name| !seen.insert(*name));
-        twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
+        refuse_repeats(&self.all())
     }
+}
+
+pub(crate) fn refuse_repeats(names: &[&str]) -> Result<(), Unfit> {
+    let mut seen = BTreeSet::new();
+    let twice = names.iter().find(|name| !seen.insert(**name));
+    twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
+}
+
+pub(crate) fn require_recipe_kind(map: &Map<String, Value>, kind: &str, whose: &str) -> Result<(), Unfit> {
+    let found = text(map, "kind")?;
+    if found == kind {
+        return Ok(());
+    }
+    Err(fault(format!("has the kind `{}`, where {whose} is `{kind}`", piece(&found))))
+}
+
+pub(crate) fn listing<'a>(map: &'a Map<String, Value>, key: &str, most: usize) -> Result<&'a [Value], Unfit> {
+    let found = field(map, key)?.as_array().ok_or_else(|| fault(format!("has `{key}` that are not a list")))?;
+    if found.len() > most {
+        return Err(fault(format!("lists {} `{key}`, more than {most}", found.len())));
+    }
+    Ok(found)
 }
 
 pub(crate) fn fault(what: impl Into<String>) -> Unfit {
@@ -271,4 +291,42 @@ fn names(value: &Value) -> Result<Names, Unfit> {
         gpu: pair(map, "gpu")?,
         cpu: pair(map, "cpu")?,
     })
+}
+
+pub(crate) struct NumbersAsked<'a> {
+    pub(crate) key: &'a str,
+    pub(crate) most: usize,
+    pub(crate) fits: fn(f64) -> bool,
+}
+
+pub(crate) fn fitting_numbers(map: &Map<String, Value>, asked: &NumbersAsked<'_>) -> Result<Option<Vec<f64>>, Unfit> {
+    let fitting = |value: &Value| value.as_f64().filter(|number| (asked.fits)(*number));
+    Ok(listing(map, asked.key, asked.most)?.iter().map(fitting).collect())
+}
+
+fn share(number: f64) -> bool {
+    (0.0..=1.0).contains(&number)
+}
+
+pub(crate) struct ScoredAsked<'a> {
+    pub(crate) key: &'a str,
+    pub(crate) one: &'a str,
+    pub(crate) most: usize,
+}
+
+pub(crate) struct ScoredLists {
+    pub(crate) whole: Vec<u32>,
+    pub(crate) sure: Vec<f64>,
+}
+
+pub(crate) fn scored(map: &Map<String, Value>, asked: &ScoredAsked<'_>) -> Result<ScoredLists, Unfit> {
+    let fitting = |value: &Value| {
+        let small = value.as_u64().filter(|number| u32::try_from(*number).is_ok());
+        small.map(|number| u32::try_from(number).unwrap_or(u32::MAX))
+    };
+    let whole: Option<Vec<u32>> = listing(map, asked.key, asked.most)?.iter().map(fitting).collect();
+    let whole = whole.ok_or_else(|| fault(format!("has a {} that is not a whole number", asked.one)))?;
+    let sure = fitting_numbers(map, &NumbersAsked { key: "sure", most: asked.most, fits: share })?;
+    let sure = sure.ok_or_else(|| fault("has in `sure` what is no share between 0 and 1"))?;
+    Ok(ScoredLists { whole, sure })
 }

@@ -6,14 +6,15 @@ use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE};
+use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE, fault};
+use crate::json;
 use crate::reading::{hashed, within};
 use crate::reference::{MOST_REFERENCE_BYTES, Reference};
 use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
 use crate::weights::Layout;
 
-pub(crate) const MOST_RECIPE: u64 = 64 << 10;
+const MOST_RECIPE: u64 = 64 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
@@ -46,13 +47,9 @@ pub struct Package {
 
 impl Package {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
-        let name = named(folder).map_err(|unnamed| unpacked(files, folder).unwrap_or(unnamed))?;
+        let name = named_as(files, folder)?;
         let formula = formula(files, folder, deadline)?;
-        for file in listed(&formula) {
-            if files.length(&folder.join(file))? == 0 {
-                return Err(Unfit::part(file, "is empty"));
-            }
-        }
+        refuse_empty_files(files, folder, &listed(&formula))?;
         let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
         if let Some(unknown) = Tokens::load(&tokenizer, formula.most_tokens)?.token_beyond(formula.vocabulary) {
             return Err(Unfit::part(&formula.files.tokenizer, unknown));
@@ -61,10 +58,7 @@ impl Package {
         let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
         let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
         if trust == Trust::Contents {
-            let found = Self::identity(files, folder, deadline)?;
-            if found != name {
-                return Err(Unfit::Altered { named: name.to_string(), found: found.to_string() });
-            }
+            require_same_name(name, Self::identity(files, folder, deadline)?)?;
         }
         Ok(Self { folder: folder.to_owned(), name, formula, reference, tokenizer, gpu, cpu })
     }
@@ -145,10 +139,38 @@ pub(crate) fn unpacked(files: &dyn Files, folder: &Path) -> Option<Unfit> {
     matches!(recipe, Err(Failure::Missing(_))).then(|| Unfit::Unpacked(folder.to_owned()))
 }
 
-fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {
-    let path = folder.join(RECIPE_FILE);
+pub(crate) fn named_as(files: &dyn Files, folder: &Path) -> Result<ContentHash, Unfit> {
+    named(folder).map_err(|unnamed| unpacked(files, folder).unwrap_or(unnamed))
+}
+
+pub(crate) fn refuse_empty_files(files: &dyn Files, folder: &Path, listed: &[&str]) -> Result<(), Unfit> {
+    for file in listed {
+        if files.length(&folder.join(file))? == 0 {
+            return Err(Unfit::part(file, "is empty"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn require_same_name(name: ContentHash, found: ContentHash) -> Result<(), Unfit> {
+    if found == name {
+        return Ok(());
+    }
+    Err(Unfit::Altered { named: name.to_string(), found: found.to_string() })
+}
+
+pub(crate) fn stated(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Vec<u8>, Unfit> {
     let larger = || Unfit::part(RECIPE_FILE, format!("is larger than {} KiB", MOST_RECIPE >> 10));
-    Formula::read(&within(files, &path, MOST_RECIPE, deadline)?.ok_or_else(larger)?)
+    within(files, &folder.join(RECIPE_FILE), MOST_RECIPE, deadline)?.ok_or_else(larger)
+}
+
+pub(crate) fn of_kind(files: &dyn Files, folder: &Path, kind: &str, deadline: Deadline) -> Result<bool, Unfit> {
+    let parsed = json::parsed(&stated(files, folder, deadline)?, fault)?;
+    Ok(parsed.get("kind").and_then(serde_json::Value::as_str) == Some(kind))
+}
+
+fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {
+    Formula::read(&stated(files, folder, deadline)?)
 }
 
 pub(crate) fn bounded(

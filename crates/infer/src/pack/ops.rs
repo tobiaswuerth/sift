@@ -11,7 +11,7 @@ const NORM_SCALE: f32 = STREAM_DIVISOR * STREAM_DIVISOR;
 const GELU_CUBE: f32 = 0.044_715;
 const GELU_RISE: f32 = 0.797_884_6;
 
-fn integers(name: &str, values: Vec<i64>) -> Attribute {
+pub(crate) fn integers(name: &str, values: Vec<i64>) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Ints(values) }
 }
 

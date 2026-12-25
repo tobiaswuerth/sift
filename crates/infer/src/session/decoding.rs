@@ -128,13 +128,13 @@ struct CachePair<'a> {
 }
 
 #[derive(Default)]
-struct GivenValues<'v> {
+pub(super) struct GivenValues<'v> {
     names: Vec<Cow<'static, str>>,
     values: Vec<SessionInputValue<'v>>,
 }
 
 impl<'v> GivenValues<'v> {
-    fn give(&mut self, name: &'static str, value: impl Into<SessionInputValue<'v>>) {
+    pub(super) fn give(&mut self, name: &'static str, value: impl Into<SessionInputValue<'v>>) {
         self.names.push(Cow::Borrowed(name));
         self.values.push(value.into());
     }
@@ -144,7 +144,7 @@ impl<'v> GivenValues<'v> {
         self.values.extend(held.iter().map(SessionInputValue::from));
     }
 
-    fn run(self, session: &mut Inner) -> Result<ort::session::SessionOutputs<'_>, Breakdown> {
+    pub(super) fn run(self, session: &mut Inner) -> Result<ort::session::SessionOutputs<'_>, Breakdown> {
         let paired: Vec<_> = self.names.into_iter().zip(self.values).collect();
         session.run(paired).map_err(fault)
     }
@@ -172,7 +172,7 @@ struct WantedOutputs<'a> {
     place: &'a MemoryInfo<'static>,
 }
 
-fn opened(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Inner, Breakdown> {
+pub(super) fn opened(runtime: &Runtime, graph: &Path, route: ReaderRoute) -> Result<Inner, Breakdown> {
     let plan = match route {
         ReaderRoute::Processor => CPU_PLAN,
         ReaderRoute::Engine => TENSORRT_PLAN,
@@ -194,7 +194,7 @@ fn names(block: &str, ending: &str, layers: usize) -> Vec<String> {
     (0..layers).flat_map(pair).collect()
 }
 
-fn one(outputs: &mut ort::session::SessionOutputs<'_>, name: &str) -> Result<DynValue, Breakdown> {
+pub(super) fn one(outputs: &mut ort::session::SessionOutputs<'_>, name: &str) -> Result<DynValue, Breakdown> {
     outputs.remove(name).ok_or_else(|| Breakdown::Shape(format!("no output {name}")))
 }
 

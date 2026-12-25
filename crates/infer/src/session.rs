@@ -27,6 +27,7 @@ pub mod padding;
 pub mod batches;
 pub mod plugged;
 pub mod decoding;
+pub mod outlining;
 mod scanning;
 mod bare;
 mod routing;
@@ -88,6 +89,7 @@ pub enum Breakdown {
     Unknown { id: u32, known: u32 },
     Picture { width: usize, height: usize },
     Misread { word: usize },
+    Mislaid { place: usize },
     Unprepared(Lost),
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unrecorded(Unfit),

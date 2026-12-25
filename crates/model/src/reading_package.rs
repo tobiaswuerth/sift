@@ -4,10 +4,12 @@ use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
-use crate::formula::{RECIPE_FILE, bounded as counted, fault, field, object};
+use crate::formula::{ScoredAsked, ScoredLists, bounded as counted, fault, object, scored};
 use crate::json;
-use crate::package::{Device, MOST_RECIPE, Trust, bounded, named, named_by_contents, of_file, unpacked};
-use crate::reading::within;
+use crate::package::{
+    Device, Trust, bounded, named_as, named_by_contents, of_file, of_kind, refuse_empty_files, require_same_name,
+    stated,
+};
 use crate::reading_recipe::{READING_KIND, ReaderParts, ReadingRecipe};
 use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
@@ -30,30 +32,12 @@ pub struct ReadingReference {
     pub sure: Vec<f64>,
 }
 
-fn listed<'a>(
-    map: &'a serde_json::Map<String, serde_json::Value>,
-    key: &str,
-) -> Result<&'a [serde_json::Value], Unfit> {
-    let found = field(map, key)?.as_array().ok_or_else(|| fault(format!("has `{key}` that are not a list")))?;
-    if found.len() > MOST_REFERENCE_WORDS {
-        return Err(fault(format!("lists {} `{key}`, more than {MOST_REFERENCE_WORDS}", found.len())));
-    }
-    Ok(found)
-}
-
 impl ReadingReference {
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed = json::parsed(bytes, fault)?;
         let map = object(&parsed, "the reference", &REFERENCE_KEYS)?;
-        let word = |value: &serde_json::Value| {
-            let fitting = value.as_u64().filter(|word| u32::try_from(*word).is_ok());
-            fitting.map(|word| u32::try_from(word).unwrap_or(u32::MAX))
-        };
-        let words: Option<Vec<u32>> = listed(map, "words")?.iter().map(word).collect();
-        let words = words.ok_or_else(|| fault("has a word that is not a whole number"))?;
-        let share = |value: &serde_json::Value| value.as_f64().filter(|share| (0.0..=1.0).contains(share));
-        let sure: Option<Vec<f64>> = listed(map, "sure")?.iter().map(share).collect();
-        let sure = sure.ok_or_else(|| fault("has in `sure` what is no share between 0 and 1"))?;
+        let asked = ScoredAsked { key: "words", one: "word", most: MOST_REFERENCE_WORDS };
+        let ScoredLists { whole: words, sure } = scored(map, &asked)?;
         if sure.len() != words.len() {
             return Err(fault(format!("lists {} `sure` for {} `words`", sure.len(), words.len())));
         }
@@ -114,24 +98,15 @@ pub struct ReadingPackage {
     reference: ReadingReference,
 }
 
-fn stated(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Vec<u8>, Unfit> {
-    let larger = || Unfit::part(RECIPE_FILE, format!("is larger than {} KiB", MOST_RECIPE >> 10));
-    within(files, &folder.join(RECIPE_FILE), MOST_RECIPE, deadline)?.ok_or_else(larger)
-}
-
 fn recipe(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ReadingRecipe, Unfit> {
     ReadingRecipe::read(&stated(files, folder, deadline)?)
 }
 
 impl ReadingPackage {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
-        let name = named(folder).map_err(|unnamed| unpacked(files, folder).unwrap_or(unnamed))?;
+        let name = named_as(files, folder)?;
         let recipe = recipe(files, folder, deadline)?;
-        for file in recipe.listed() {
-            if files.length(&folder.join(file))? == 0 {
-                return Err(Unfit::part(file, "is empty"));
-            }
-        }
+        refuse_empty_files(files, folder, &recipe.listed())?;
         let tokenizer = bounded(files, folder, &recipe.files.tokenizer, MOST_TOKENIZER, deadline)?;
         if let Some(unknown) = Tokens::load(&tokenizer, recipe.most_words)?.token_beyond(recipe.vocabulary) {
             return Err(Unfit::part(&recipe.files.tokenizer, unknown));
@@ -139,17 +114,13 @@ impl ReadingPackage {
         let held = bounded(files, folder, &recipe.files.reference, MOST_READING_REFERENCE, deadline)?;
         let reference = ReadingReference::read(&held).map_err(|unfit| of_file(&recipe.files.reference, unfit))?;
         if trust == Trust::Contents {
-            let found = Self::identity(files, folder, deadline)?;
-            if found != name {
-                return Err(Unfit::Altered { named: name.to_string(), found: found.to_string() });
-            }
+            require_same_name(name, Self::identity(files, folder, deadline)?)?;
         }
         Ok(Self { folder: folder.to_owned(), name, recipe, tokenizer, reference })
     }
 
     pub fn is_one(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<bool, Unfit> {
-        let parsed = json::parsed(&stated(files, folder, deadline)?, fault)?;
-        Ok(parsed.get("kind").and_then(serde_json::Value::as_str) == Some(READING_KIND))
+        of_kind(files, folder, READING_KIND, deadline)
     }
 
     pub fn identity(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ContentHash, Unfit> {
