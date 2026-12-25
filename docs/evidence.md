@@ -1023,10 +1023,19 @@ ten pages a second is measured apart (#221).
   yet, and that is the next measurement. A fault that no test of the gate can see was found in that run: the
   reader let go of its sessions before the values that live in their memory on the GPU, and the worker died at
   its end; the values now go first.
-- **Through the engine on the GPU (2026-12-25, one run each, the machine a third busy).** The reading worker with
-  its four models is ready about 30 seconds after its start and holds 22.8 to 24.1 GB of the GPU's memory. Sixteen
-  pages of a kind, drawn from a PDF, read and stored: plain text 12.7 pages a second (5.5 before the line model
-  chose its letters inside its graph), small print of about 290 lines 3.2 (1.05), maths with four display formulas
-  and a chart 2.8 (2.8: its formulas go to the reading model, whose steps bound it). The describing model passes
-  its doubled load check on TensorRT in half precision and wrote of a drawing what it shows; `sift reader` built
-  the line model's two engines in 71 seconds. A run on a quiet machine, three times each, is owed (#224).
+- **Through the engine on the GPU (2026-12-26, a quiet machine, three rounds, each in a fresh home).** The reading
+  worker with its four models is ready about 19 seconds after its start and holds 22.8 to 24.1 GB of the GPU's
+  memory. Sixteen pages of a kind, drawn from a PDF, read and stored, by the time of the sync that waits for them:
+
+  | Page kind | Seconds for sixteen pages | Pages a second (median) |
+  |---|---|---|
+  | plain text, 25 lines | 0.79, 0.79, 0.84 | 20.2 |
+  | small print, about 290 lines | 3.47, 3.59, 3.38 | 4.6 |
+  | maths, four display formulas and a chart | 4.51, 4.43, 4.92 | 3.6 |
+
+  One run each on the evening before, with the machine a third busy: 12.7, 3.2 and 2.8 after the line model chose
+  its letters inside its graph, 5.5, 1.05 and 2.8 before it; the page's own steps on several threads came
+  between the two measurements. The small print is bounded by the recogniser's runs, about 300 a page, the maths
+  page by the reading model's steps for its formulas. The describing model passes its doubled load check on
+  TensorRT in half precision and wrote of a drawing what it shows; `sift reader` built the line model's two
+  engines in 71 seconds. The share of each step for the two slow kinds is owed (#224).

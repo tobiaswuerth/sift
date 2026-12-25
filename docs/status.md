@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-25: 26 issues open, 229 closed; 88,443 lines in eighteen crates, 5,972 tests. Decisions:
+The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,443 lines in eighteen crates, 5,972 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -15,7 +15,7 @@ owner · 🖥 needs the GPU
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
 | 🟡 | 5 A search that scales | 12 | 3 | The search targets of [storage.md](storage.md) | Median 93 ms, p95 137 ms on 12.4 million passages; the vector step 28 ms against 15, accepted for now; scaling at four sizes owed |
-| 🟡 | 6 Documents | 34 | 4 | Office files cited by page; scans at a measured rate | Word, Excel, PowerPoint, PDF text, mail, archives, notes, pictures as pages; scans and pictures are read by four models on TensorRT, set by one folder: a fast line pipeline, a reader for tables, charts and formulas, a describer for pictures; their speed is measured roughly, their packages are not published yet |
+| 🟡 | 6 Documents | 34 | 4 | Office files cited by page; scans at a measured rate | Word, Excel, PowerPoint, PDF text, mail, archives, notes, pictures as pages; scans and pictures are read by four models on TensorRT, set by one folder: a fast line pipeline, a reader for tables, charts and formulas, a describer for pictures; plain pages at 20 a second, small print at 4.6, maths at 3.6; the packages are not published yet |
 | ❌ | 7 Reference knowledge base |  |  | 135 million passages built and measured | Last of all, by the owner's word; scaling is measured at four sizes first |
 | 🟡 | 8 Hardening | 42 | 2 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; ten crates reviewed before their mutation run and their findings mended or in work; four areas read whole twice before their mutation run; the remote worker's link speaks TLS 1.3 too |
 
@@ -33,7 +33,7 @@ owner · 🖥 needs the GPU
 | 🟡 | A search on 12.4 million passages | 16 to 32 words under 400 ms at p95; the vectors within 15 ms | median 93 ms, p95 137 ms over 300 questions; 16 to 32 words 118 and 147 ms; the vector step 28 ms, accepted for now | [#584](../../../issues/584) [#490](../../../issues/490) |
 | 🟡 | Vectors by cluster, recall@200 | .953 | .952 on 3 million vectors; 12.4 million through the engine owed | [#584](../../../issues/584) |
 | 🟡 | The last fold of a first sync | a small share of the sync | 7 minutes on one core before; 11 times as fast with 32 threads on one file, whole sync not timed | [#452](../../../issues/452) |
-| 🟡 | Pages a second of the reading model | 10 on a GPU, end to end | through the engine on the reference GPU, roughly: 12.7 plain pages a second, 3.2 of small print, 2.8 of maths, whose formulas go to the large reader; the run on a quiet machine is owed | [#224](../../../issues/224) [#222](../../../issues/222) |
+| 🟡 | Pages a second of the reading model | 10 on a GPU, end to end | through the engine on a quiet machine, sixteen pages a kind, three rounds: plain text 20.2, small print of about 290 lines 4.6, maths with four formulas and a chart 3.6; the four models load in 19 seconds | [#224](../../../issues/224) [#222](../../../issues/222) |
 | ❌ | Proof | every function mutated and attacked | ten crates and the gate tool proven once; changed functions owe it again; search is read and mended for its run, six more crates are being read, the rest waits | [#197](../../../issues/197) [#195](../../../issues/195) [#599](../../../issues/599) |
 
 ## Open issues
@@ -81,8 +81,8 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | the worker reads a page with four models: a layout network finds the regions, two small networks read text line by line, the reading model reads tables, charts and formulas many side by side, the describing model the pictures; all on TensorRT engines, each proven at its load; through the engine on the reference GPU, roughly, 12.7 plain pages a second, 3.2 of small print and 2.8 of maths (bar 10); a region in which the reader repeats itself is not cut short |
-| [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements: the three kinds of page on a quiet machine, what bounds the maths page, and from #221 the describing model's speed and the joined design's scores |
+| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | the worker reads a page with four models: a layout network finds the regions, two small networks read text line by line, the reading model reads tables, charts and formulas many side by side, the describing model the pictures; all on TensorRT engines, each proven at its load; through the engine on a quiet machine a plain page passes the bar twice over, small print and maths do not (#224); a region in which the reader repeats itself is not cut short |
+| [#224](../../../issues/224) | 📏🖥 | Scans end to end | measured on a quiet machine, three rounds of sixteen pages: plain text 20.2 pages a second, small print 4.6, maths 3.6; owed: the share of each step for the two slow kinds, then their levers, and from #221 the describing model's speed and the joined design's scores |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | pictures are described by LightOnOCR-3-1B on the reader's seats and stand in the page by one rule, seen on the GPU; the bar's run is owed: a fact that stands only in a plot, found by a search |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | `sift reader FOLDER` sets the folder of the four packages and builds the engines it lacks, seen on the GPU; a worker on another machine over TLS notices a silent link within thirty seconds and is refused when it runs other packages; fetching by name waits for the packages' upload, and two real machines are owed |
 
@@ -97,7 +97,6 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#388](../../../issues/388) |  | A release-time check that throughput still meets its stated bars | decided: not built for now |
 
 ## Not in an issue
 
