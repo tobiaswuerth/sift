@@ -1,8 +1,10 @@
 use std::fmt;
+use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sift_core::num::{far, thin};
 use sift_core::time::SECONDS_IN_MINUTE;
 use sift_model::libraries::ModelRoute;
 
@@ -14,6 +16,7 @@ const MOST_IDLE_MINUTES: u64 = 24 * 60;
 const MOST_FILE_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;
 const MOST_MEMORY_MIB: u64 = 64 << 10;
+const MOST_WORKER_THREADS: u64 = 1 << 10;
 const MASK: &str = "redacted";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +51,7 @@ pub enum NumberSlot {
     Minutes(fn(&mut Config) -> &mut Duration),
     Seconds(fn(&mut Config) -> &mut Duration),
     Mebibytes(fn(&mut Config) -> &mut u64),
+    Threads(fn(&mut Config) -> &mut Option<NonZeroU32>),
 }
 
 impl NumberSlot {
@@ -57,6 +61,7 @@ impl NumberSlot {
             Self::Minutes(_) => 1..=MOST_IDLE_MINUTES,
             Self::Seconds(_) => 1..=MOST_FILE_SECONDS,
             Self::Mebibytes(_) => LEAST_MEMORY_MIB..=MOST_MEMORY_MIB,
+            Self::Threads(_) => 1..=MOST_WORKER_THREADS,
         }
     }
 
@@ -65,6 +70,7 @@ impl NumberSlot {
             Self::Minutes(slot) => *slot(config) = Duration::from_mins(count),
             Self::Seconds(slot) => *slot(config) = Duration::from_secs(count),
             Self::Mebibytes(slot) => *slot(config) = count.saturating_mul(MIB),
+            Self::Threads(slot) => *slot(config) = NonZeroU32::new(thin(far(count))),
         }
     }
 }
@@ -208,6 +214,13 @@ pub const TUNABLES: &[Tunable] = &[
         about: "The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it",
         stated: |config| config.route.map(|route| Stated::Text(route.word().to_owned())),
         put: Put::Text(TextSlot::Route),
+    },
+    Tunable {
+        table: "runtime",
+        key: "threads",
+        about: "The most threads each model takes on the processor; none gives it one for each core",
+        stated: |config| config.threads.map(|threads| Stated::Number(u64::from(threads.get()))),
+        put: Put::Number(NumberSlot::Threads(|config| &mut config.threads)),
     },
     Tunable {
         table: "door",

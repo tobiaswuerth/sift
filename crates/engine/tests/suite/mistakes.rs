@@ -1,3 +1,6 @@
+use std::num::NonZeroU32;
+
+use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 
@@ -60,6 +63,8 @@ fn a_number_outside_its_range_is_refused_with_the_range() -> Tested {
         (b"[engine]\nidle_minutes = -1\n", "`engine.idle_minutes` is -1: give a number from 1 to 1440"),
         (b"[reading]\nseconds_a_file = 0\n", "`reading.seconds_a_file` is 0: give a number from 1 to 3600"),
         (b"[reading]\nseconds_a_file = 3601\n", "`reading.seconds_a_file` is 3601: give a number from 1 to 3600"),
+        (b"[runtime]\nthreads = 0\n", "`runtime.threads` is 0: give a number from 1 to 1024"),
+        (b"[runtime]\nthreads = 1025\n", "`runtime.threads` is 1025: give a number from 1 to 1024"),
         (b"[reading]\nmemory_mib = 63\n", "`reading.memory_mib` is 63: give a number from 64 to 65536"),
         (b"[reading]\nmemory_mib = 65537\n", "`reading.memory_mib` is 65537: give a number from 64 to 65536"),
         (b"[reading]\nmemory_mib = -64\n", "`reading.memory_mib` is -64: give a number from 64 to 65536"),
@@ -69,15 +74,16 @@ fn a_number_outside_its_range_is_refused_with_the_range() -> Tested {
 #[test]
 fn a_number_at_an_end_of_its_range_is_taken() -> Tested {
     let rig = Rig::new()?;
-    let least = "[model]\nidle_minutes = 1\n[reading]\nseconds_a_file = 1\nmemory_mib = 64\n";
-    let most = "[model]\nidle_minutes = 1440\n[reading]\nseconds_a_file = 3600\nmemory_mib = 65536\n";
+    let least = "[model]\nidle_minutes = 1\n[reading]\nseconds_a_file = 1\nmemory_mib = 64\n[runtime]\nthreads = 1\n";
+    let most = "[model]\nidle_minutes = 1440\n[reading]\nseconds_a_file = 3600\nmemory_mib = 65536\n[runtime]\nthreads = 1024\n";
     let mut held = Vec::new();
     for written in [least, most] {
         rig.home.put(CONFIG, written.as_bytes())?;
-        let tuning = rig.home.read()?.tuning;
-        held.push((tuning.model_idle.as_secs(), tuning.file_patience.as_secs(), tuning.convert_memory >> 20));
+        let Config { tuning, threads, .. } = rig.home.read()?;
+        let threads = threads.map(NonZeroU32::get);
+        held.push((tuning.model_idle.as_secs(), tuning.file_patience.as_secs(), tuning.convert_memory >> 20, threads));
     }
-    assert_eq!(held, [(60, 1, 64), (86_400, 3600, 65_536)]);
+    assert_eq!(held, [(60, 1, 64, Some(1)), (86_400, 3600, 65_536, Some(1_024))]);
     Ok(())
 }
 

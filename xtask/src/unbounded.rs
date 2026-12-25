@@ -28,7 +28,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "04e6e92203af332623d138665ddf8a54",
+        hash: "ad14f70af6d8fad6cfb0902503b47cbb",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
@@ -40,7 +40,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "04e6e92203af332623d138665ddf8a54",
+        hash: "ad14f70af6d8fad6cfb0902503b47cbb",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {

@@ -99,7 +99,7 @@ pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
     };
     let folder = library.parent().ok_or("the runtime library has a folder")?;
     fs::create_dir_all(home)?;
-    let written = format!("[runtime]\nlibrary = '{}'\n", folder.to_string_lossy());
+    let written = format!("[runtime]\nthreads = 2\nlibrary = '{}'\n", folder.to_string_lossy());
     fs::write(home.join("sift.toml"), written)?;
     Ok(())
 }

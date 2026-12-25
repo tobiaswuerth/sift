@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::io::{Read, Write};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -37,12 +38,13 @@ pub struct Program {
     pub route: ModelRoute,
     pub libraries: Option<PathBuf>,
     pub searched: Option<OsString>,
+    pub threads: Option<NonZeroU32>,
 }
 
 impl Program {
     #[must_use]
     pub const fn new(path: PathBuf) -> Self {
-        Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None }
+        Self { path, runtime: None, route: ModelRoute::Cpu, libraries: None, searched: None, threads: None }
     }
 
     fn arguments(&self, run: WorkerLoad<'_>) -> Vec<OsString> {
@@ -55,6 +57,7 @@ impl Program {
         for (option, folder) in layout.into_iter().chain(lines).chain(runtime).chain(libraries) {
             arguments.extend([option.into(), folder.as_os_str().to_owned()]);
         }
+        arguments.extend(self.threads.into_iter().flat_map(|most| ["--threads".into(), most.to_string().into()]));
         arguments
     }
 

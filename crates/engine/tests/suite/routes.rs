@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -111,6 +112,19 @@ fn a_model_that_runs_on_the_route_it_is_set_to_has_nothing_to_tell() -> Tested {
     let synced = sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(synced.first().map(|one| (one.encoded, one.note.clone())), Some((2, None)));
     assert_eq!(answered(&engine, &searching(&["amber"], &[], 1000))?.partial, None);
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn a_model_takes_no_more_threads_than_the_settings_say_and_a_changed_number_starts_it_anew() -> Tested {
+    let rig = set(ModelRoute::Cpu)?;
+    rig.configure(|config| config.threads = NonZeroU32::new(1))?;
+    let engine = started(&rig)?;
+    let limited = ModelStatus::Ready { device: "cpu (threads: 1)".to_owned(), note: None };
+    assert_eq!(loaded(&engine)?, limited);
+    rig.configure(|config| config.threads = None)?;
+    assert_eq!(loaded(&engine)?, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     abandoned(engine);
     Ok(())
 }

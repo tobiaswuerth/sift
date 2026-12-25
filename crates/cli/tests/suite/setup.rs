@@ -114,7 +114,7 @@ fn a_model_of_ones_own_is_kept_and_started_and_nothing_is_brought() -> Tested {
         json!({"step": "route", "route": "cpu", "state": "set"}),
         json!({"step": "model", "package": model, "state": "kept"}),
         json!({"step": "ranker", "package": null, "state": "kept"}),
-        json!({"step": "start", "package": model, "device": "cpu", "state": "done"}),
+        json!({"step": "start", "package": model, "device": "cpu (threads: 2)", "state": "done"}),
         json!({"step": "ready", "ready": true, "missing": [], "next": next}),
     ];
     assert_eq!((said, output.status.code()), (told.to_vec(), Some(0)));

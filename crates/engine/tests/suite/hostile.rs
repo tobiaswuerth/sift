@@ -1,7 +1,9 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::num::{far, thin};
 use sift_core::time::Clock;
 use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret, WorkerAt};
 use sift_engine::door::{DOOR, announce, found};
@@ -44,6 +46,7 @@ const PIECES: &[&str] = &[
     "worker",
     "idle_minutes",
     "memory_mib",
+    "threads",
     "pdf",
     "folder",
     "remote",
@@ -88,6 +91,7 @@ const MOST_MINUTES: u64 = 24 * 60;
 const MOST_SECONDS: u64 = 60 * 60;
 const LEAST_MIB: u64 = 64;
 const MOST_MIB: u64 = 64 << 10;
+const MOST_THREADS: u64 = 1_024;
 
 fn at(seeded: &mut Seeded, bound: usize) -> usize {
     usize::try_from(seeded.below(u64::try_from(bound).unwrap_or(1))).unwrap_or(0)
@@ -185,6 +189,7 @@ fn generated(seeded: &mut Seeded) -> Config {
         listen: chosen(seeded, |seeded| picked(seeded, TEXTS)),
         runtime: folder(seeded),
         route: chosen(seeded, route),
+        threads: chosen(seeded, |seeded| NonZeroU32::MIN.saturating_add(thin(far(seeded.below(MOST_THREADS))))),
         tuning: tuning(seeded),
         ..Config::default()
     };

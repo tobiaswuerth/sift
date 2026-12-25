@@ -34,6 +34,7 @@ pub mod outlining;
 pub mod lining;
 mod scanning;
 pub mod rungs;
+pub mod staffing;
 mod bare;
 mod routing;
 mod vectors;
@@ -194,9 +195,7 @@ impl Runtime {
 
     #[must_use]
     pub fn staffed(&self, threads: usize) -> Self {
-        let mut staffed = self.clone();
-        staffed.threads = threads;
-        staffed
+        Self { threads, ..self.clone() }
     }
 
     #[must_use]

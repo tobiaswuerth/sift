@@ -135,7 +135,10 @@ fn scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_s
     let synced = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
     assert_eq!((at(&synced, "/synced/0/pages"), at(&synced, "/synced/0/fault")), (Value::Null, Value::Null));
     let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!((at(&status, "/reader"), at(&status, "/reader_note")), (json!("ready on cpu"), Value::Null));
+    assert_eq!(
+        (at(&status, "/reader"), at(&status, "/reader_note")),
+        (json!("ready on cpu (threads: 2)"), Value::Null)
+    );
     let pages = at(&status, "/collections/0/pages");
     assert_eq!((at(&pages, "/waiting"), at(&pages, "/read"), at(&pages, "/refused")), (json!(0), json!(2), json!(0)));
     Ok(())
