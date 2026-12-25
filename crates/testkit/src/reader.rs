@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::io::{PipeReader, PipeWriter, pipe};
+use std::io::{Read, Write, pipe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -78,7 +78,7 @@ struct Desk {
     asked: Vec<String>,
     waiting: BTreeMap<u64, String>,
     most_waiting: usize,
-    to: Option<PipeWriter>,
+    to: Option<Box<dyn Write + Send>>,
 }
 
 impl Desk {
@@ -185,11 +185,8 @@ impl ReaderFake {
     pub fn worker(&self, patience: &WorkerPatience) -> Result<PageWorker, Box<dyn Error>> {
         let (heard, to) = pipe()?;
         let (from, said) = pipe()?;
+        open(&self.room, Box::new(said));
         let room = Arc::clone(&self.room);
-        let mut desk = locked(&room.desk);
-        desk.to = Some(said);
-        desk.waiting.clear();
-        drop(desk);
         std::thread::spawn(move || attend(&room, heard));
         let model = locked(&self.room.desk).model.unwrap_or_else(reading_model);
         let greeting = Greeting { model, token: "", allowance: None };
@@ -294,7 +291,18 @@ pub fn reading_model() -> ContentHash {
     ContentHash::of(b"the fake reading model")
 }
 
-fn attend(room: &ReadingRoom, mut heard: PipeReader) {
+fn open(room: &ReadingRoom, said: Box<dyn Write + Send>) {
+    let mut desk = locked(&room.desk);
+    desk.to = Some(said);
+    desk.waiting.clear();
+}
+
+pub(crate) fn attend_caller(fake: &ReaderFake, said: Box<dyn Write + Send>, heard: impl Read) {
+    open(&fake.room, said);
+    attend(&fake.room, heard);
+}
+
+fn attend(room: &ReadingRoom, mut heard: impl Read) {
     while let Ok(Some(message)) = receive(&mut heard) {
         let mut desk = locked(&room.desk);
         if !served(&mut desk, message, room.places) {

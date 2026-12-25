@@ -183,6 +183,19 @@ impl RemoteWorker {
         patience: &WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Worker, WorkerFault> {
+        greeted(self.called(trusted, patience, spawn)?, package, &self.token)
+    }
+
+    pub(crate) fn token(&self) -> &str {
+        &self.token
+    }
+
+    pub(crate) fn called(
+        &self,
+        trusted: &Trusted,
+        patience: &WorkerPatience,
+        spawn: Spawn<'_>,
+    ) -> Result<Ends, WorkerFault> {
         let refused = |error: std::io::Error| unable(&self.address, &error);
         let stream = self.dialer.connected(&self.address, WORKER_REACH).map_err(refused)?;
         stream.set_nodelay(true).map_err(refused)?;
@@ -193,7 +206,7 @@ impl RemoteWorker {
         link.settle(None, Some(patience.most)).map_err(refused)?;
         let wires = Wires { to: Box::new(link.clone()), from: Box::new(link.clone()) };
         let behind = Behind { child: None, remote: Some(link) };
-        greeted(Ends::open(wires, behind, patience.clone(), spawn)?, package, &self.token)
+        Ends::open(wires, behind, patience.clone(), spawn)
     }
 }
 

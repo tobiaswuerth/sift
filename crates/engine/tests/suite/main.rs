@@ -54,6 +54,7 @@ mod page_ends;
 mod page_routes;
 mod page_places;
 mod page_documents;
+mod page_workers;
 mod unwinding;
 mod unsettled;
 mod emptied;

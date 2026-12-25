@@ -121,6 +121,7 @@ const fn read(config: &Config, readable: Readable) -> Stated {
 
 const EMBEDS: &str = "Another machine's sift-model that runs the embedding model, as token@host:port";
 const RANKS: &str = "Another machine's sift-model that runs the ranking model, as token@host:port";
+const READS: &str = "Another machine's sift-model that runs the reading model, as token@host:port";
 const VOUCHES: &str = "The certificate that vouches for that worker, a PEM file, in place of this machine's store";
 
 pub const TUNABLES: &[Tunable] = &[
@@ -179,6 +180,20 @@ pub const TUNABLES: &[Tunable] = &[
         about: "The folder that holds the reading model's packages side by side, or none; without it pages without text wait",
         stated: |config| config.reader.written().map(folder),
         put: Put::Text(TextSlot::Package(|config| &mut config.reader)),
+    },
+    Tunable {
+        table: "reader",
+        key: "worker",
+        about: READS,
+        stated: |config| config.reader_worker.as_ref().map(worker),
+        put: Put::Text(TextSlot::Worker(|config| &mut config.reader_worker)),
+    },
+    Tunable {
+        table: "reader",
+        key: "worker_certificate",
+        about: VOUCHES,
+        stated: |config| config.reader_certificate.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.reader_certificate)),
     },
     Tunable {
         table: "runtime",

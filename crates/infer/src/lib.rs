@@ -24,4 +24,5 @@ pub mod serve;
 pub mod pages;
 mod seats;
 pub mod listening;
+pub mod page_door;
 pub mod pack;

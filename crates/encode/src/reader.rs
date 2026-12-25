@@ -8,13 +8,14 @@ use sift_proto::message::{Message, Model, ModelWork};
 use sift_proto::page::Picture;
 use sift_proto::reading::{PageAtWork, PageMessage, PageText, ReadingPlaces};
 use sift_sched::pool::detach;
+use sift_tls::trust::Trusted;
 
 use crate::calls::{self, Greeting, refused};
 use crate::ends::{Behind, Ends, Wires};
 use crate::fault::WorkerFault;
 use crate::link::{Receipt, WorkerPatience};
 use crate::role::{Forthcoming, PageReader, Running, Submitted, Urgency};
-use crate::worker::{Launched, Program, WorkerLoad};
+use crate::worker::{Launched, Program, RemoteWorker, WorkerLoad};
 
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 const AT_ONCE: Urgency = Urgency::Within(Duration::ZERO);
@@ -33,6 +34,16 @@ impl PageWorker {
         let behind = Behind { child: Some(child), remote: None };
         let greeting = Greeting { model: model.name(), token: "", allowance: None };
         Self::greeted(&greeting, Ends::open(wires, behind, patience.clone(), &detach)?)
+    }
+
+    pub fn joined(
+        remote: &RemoteWorker,
+        model: &ReadingFolder,
+        trusted: &Trusted,
+        patience: &WorkerPatience,
+    ) -> Result<Self, WorkerFault> {
+        let greeting = Greeting { model: model.name(), token: remote.token(), allowance: None };
+        Self::greeted(&greeting, remote.called(trusted, patience, &detach)?)
     }
 
     pub fn attended(wires: Wires, greeting: &Greeting<'_>, patience: &WorkerPatience) -> Result<Self, WorkerFault> {

@@ -70,6 +70,8 @@ crate::config::Config.ranker field ModelChoice
 crate::config::Config.ranker_certificate field Option < PathBuf >
 crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.reader field ModelChoice
+crate::config::Config.reader_certificate field Option < PathBuf >
+crate::config::Config.reader_worker field Option < WorkerAt >
 crate::config::Config.route field Option < ModelRoute >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.tuning field Tuning

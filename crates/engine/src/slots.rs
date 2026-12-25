@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_core::help::Helpers;
 use sift_core::time::Deadline;
+use sift_encode::reader::PageWorker;
 use sift_encode::worker::{Program, RemoteWorker, Worker};
 use sift_encode::{Encoder, LOADING, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
 use sift_model::formula::Purpose;
@@ -57,7 +58,8 @@ impl<'a> ModelSite<'a> {
     }
 
     const fn reading(config: &'a Config) -> Self {
-        Self { model: &config.reader, worker: None, certificate: None }
+        let certificate = config.reader_certificate.as_ref();
+        Self { model: &config.reader, worker: config.reader_worker.as_ref(), certificate }
     }
 
     fn remote(&self) -> Option<RemoteAt> {
@@ -104,10 +106,18 @@ impl Starting {
         self.launched(&|program| Worker::start(program, &package, &self.folder, &patience))
     }
 
-    fn reader(&self, launcher: &dyn ReaderLauncher) -> Result<Stationed<dyn PageReader>, Fault> {
+    fn reader(
+        &self,
+        launcher: &dyn ReaderLauncher,
+        remote: Option<&RemoteWorker>,
+    ) -> Result<Stationed<dyn PageReader>, Fault> {
         let (files, patience) = (self.home.files.as_ref(), self.patience());
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
         let model = ReadingFolder::open(files, &self.folder, Trust::Name, deadline)?;
+        if let (Some(remote), Some(at)) = (remote, &self.worker) {
+            let worker = PageWorker::joined(remote, &model, &at.trusted(&self.home)?, &patience)?;
+            return Ok(Stationed { model: Arc::new(worker), note: None });
+        }
         let launch = |program: &Program| launcher.launch(program, &model, &patience);
         let Routed { worker, note } = self.launched(&launch)?;
         Ok(Stationed { model: worker, note })
@@ -162,8 +172,8 @@ impl Bench<'_> {
     }
 
     fn reading(&self, ready: Starting) -> Arc<ModelSlot<dyn PageReader>> {
-        let launcher = Arc::clone(self.outfit.launcher);
-        self.slot(Arc::new(move || ready.reader(launcher.as_ref())))
+        let (launcher, remote) = (Arc::clone(self.outfit.launcher), ready.remote());
+        self.slot(Arc::new(move || ready.reader(launcher.as_ref(), remote.as_ref())))
     }
 }
 

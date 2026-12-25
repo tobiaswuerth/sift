@@ -105,7 +105,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "420182aa10e782ae84cc1476a5ccc35c",
+        hash: "0a37cef8303c6c89109e752904848311",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
     Allowed {

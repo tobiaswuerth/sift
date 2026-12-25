@@ -108,6 +108,9 @@ crate::encoder::Manner.unwound field Option < String >
 crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
 crate::encoder::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised < dyn Encoder > >
 crate::encoder::times fn times (fake : & Fake , text : & str) -> Result < u64 , WorkerFault >
+crate::far_reader mod
+crate::far_reader::WRONG_TOKEN const & str
+crate::far_reader::listening fn listening (fake : & Arc < ReaderFake > , token : & 'static str) -> io :: Result < Acceptor >
 crate::gated mod
 crate::gated::Gated struct
 crate::gated::Gated::holding fn holding (tree : Arc < Tree > , held : & str) -> Self

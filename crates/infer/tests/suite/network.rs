@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_infer::journal::Journal;
-use sift_infer::listening::{CallerPatience, ModelDoor, ModelReception, Runnable, WorkerLog};
+use sift_infer::listening::{CallerPatience, CallerService, ModelDoor, ModelReception, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
 use sift_infer::tether::LOADING;
 use sift_proto::message::{Message, Ticket, VERSION};
@@ -39,7 +39,7 @@ impl Write for Told {
 }
 
 impl Told {
-    fn log(&self) -> WorkerLog {
+    pub(crate) fn log(&self) -> WorkerLog {
         Arc::new(Mutex::new(Box::new(self.clone())))
     }
 
@@ -79,10 +79,18 @@ fn receiving(
     let model = runnable.model.clone();
     let still = Arc::new(Still::default());
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
-    let (ready, journal) = (Arc::new(OnceLock::from(runnable)), Journal::new(log, Arc::clone(&clock)));
-    let reception =
-        ModelReception { ready, token: TOKEN.to_owned(), presented: presented()?, clock, patience, journal };
+    let reception = ModelReception { patience, ..received_by(Box::new(runnable), clock, log)? };
     Ok(Receiving { reception, model, clock: still })
+}
+
+pub(crate) fn received_by(
+    service: Box<dyn CallerService>,
+    clock: Arc<dyn Clock>,
+    log: WorkerLog,
+) -> io::Result<ModelReception> {
+    let (ready, journal) = (Arc::new(OnceLock::from(service)), Journal::new(log, Arc::clone(&clock)));
+    let patience = CallerPatience::default();
+    Ok(ModelReception { ready, token: TOKEN.to_owned(), presented: presented()?, clock, patience, journal })
 }
 
 pub(crate) fn listening(callers: usize, patience: CallerPatience) -> Result<Listening, Box<dyn std::error::Error>> {
@@ -113,7 +121,7 @@ pub(crate) fn asking(id: u64, rows: &[Vec<u32>]) -> Message {
     Message::Encode { call: Ticket { id, urgent: false, budget_ms: 0 }, rows: rows.to_vec() }
 }
 
-fn heard(from: &mut impl Read) -> io::Result<Vec<Message>> {
+pub(crate) fn heard(from: &mut impl Read) -> io::Result<Vec<Message>> {
     let mut found = Vec::new();
     while let Some(message) = receive(from)? {
         found.push(message);

@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 
 use sift_core::page::{PageEnd, PageTask};
@@ -15,9 +17,10 @@ use sift_proto::reading::{PageMessage, ReadingPlaces, SCAN_LONGEST};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
+use sift_testkit::vouched::{PaperFiles, joined, papers_in};
 
 use crate::Tested;
-use crate::binary::{hello, run};
+use crate::binary::{Worker, hello, run};
 use crate::layout_package::{LayoutBench, layout_bench};
 use crate::reading_decoder::{Bench, bench};
 use crate::rig::runtime_folder;
@@ -211,21 +214,26 @@ fn a_reader_of_scans_takes_every_waiting_page_in_one_turn() -> Tested {
     Ok(())
 }
 
-#[test]
-fn the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_small_to_hold_a_region() -> Tested {
-    let models = Models::new()?;
+fn started(models: &Models, given: &[&OsStr]) -> Result<Command, Box<dyn std::error::Error>> {
     let (reader, layout) = (models.reading.folder(), models.layout.folder());
-    let picture = Picture::new(3, 3, vec![200; 27])?;
-    let look = Message::Page(PageMessage::Look { id: 7, task: PageTask::Page, picture });
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
     command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(&reader).arg("--layout").arg(&layout);
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-    let (mut to, mut from) = (child.stdin.take().ok_or("stdin")?, child.stdout.take().ok_or("stdout")?);
-    send(&mut to, &hello(""))?;
+    command.args(given);
+    Ok(command)
+}
+
+fn assert_reads(
+    models: &Models,
+    token: &str,
+    to: &mut impl Write,
+    mut from: impl Read,
+) -> Result<(), Box<dyn std::error::Error>> {
+    send(to, &hello(token))?;
     let Some(Message::Ready(described)) = receive(&mut from)? else { return Err("the worker was not ready".into()) };
     assert_eq!(described.work, ModelWork::Reads(ReadingPlaces { count: 8, longest: SCAN_LONGEST }));
     assert_eq!(described.front, models.reading.package.name());
-    send(&mut to, &look)?;
+    let picture = Picture::new(3, 3, vec![200; 27])?;
+    send(to, &Message::Page(PageMessage::Look { id: 7, task: PageTask::Page, picture }))?;
     let mut answered = Vec::new();
     while let Some(message) = receive(&mut from)? {
         let Message::Page(answer) = message else { continue };
@@ -235,12 +243,37 @@ fn the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_sma
             break;
         }
     }
-    send(&mut to, &Message::Bye)?;
-    assert_eq!(child.wait()?.code(), Some(0));
-    drop(to);
+    send(to, &Message::Bye)?;
     let wanted = PageBack { text: String::new(), end: PageEnd::Whole };
     assert_eq!(text_of(&answered, 7), Some(wanted));
     Ok(())
+}
+
+#[test]
+fn the_worker_program_given_both_packages_checks_them_and_answers_a_page_too_small_to_hold_a_region() -> Tested {
+    let models = Models::new()?;
+    let mut command = started(&models, &[])?;
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let (mut to, from) = (child.stdin.take().ok_or("stdin")?, child.stdout.take().ok_or("stdout")?);
+    assert_reads(&models, "", &mut to, from)?;
+    assert_eq!(child.wait()?.code(), Some(0));
+    drop(to);
+    Ok(())
+}
+
+#[test]
+fn the_worker_program_given_both_packages_and_an_address_reads_a_page_over_tls() -> Tested {
+    let (models, folder) = (Models::new()?, tempfile::tempdir()?);
+    let PaperFiles { certificate, key } = papers_in(folder.path())?;
+    let given = ["--listen", "127.0.0.1:0", "--token", "right", "--certificate"].map(OsStr::new);
+    let papers = [certificate.as_os_str(), OsStr::new("--key"), key.as_os_str()];
+    let mut command = started(&models, &[given.as_slice(), &papers].concat())?;
+    let mut worker = Worker(command.stdin(Stdio::null()).stderr(Stdio::piped()).spawn()?);
+    let mut said = String::new();
+    BufReader::new(worker.0.stderr.take().ok_or("stderr")?).read_line(&mut said)?;
+    let address = said.split(' ').nth(3).ok_or_else(|| said.clone())?;
+    let link = joined(address)?;
+    assert_reads(&models, "right", &mut link.clone(), link)
 }
 
 #[test]

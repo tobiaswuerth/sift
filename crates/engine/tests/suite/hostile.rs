@@ -181,6 +181,7 @@ fn generated(seeded: &mut Seeded) -> Config {
         worker: worker(seeded),
         ranker: choice(seeded),
         ranker_worker: worker(seeded),
+        reader_worker: worker(seeded),
         listen: chosen(seeded, |seeded| picked(seeded, TEXTS)),
         runtime: folder(seeded),
         route: chosen(seeded, route),
