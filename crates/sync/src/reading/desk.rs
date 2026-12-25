@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ use sift_store::failure::Failure;
 use super::bench::{BenchState, PAGE_LOOK, PAGE_TRIES, PageAt, PageBench, PageDrawn, PageSight};
 use super::halt::ReadingHalt;
 use super::keeping::{Keeping, packed};
+use super::witness::{Witness, WrittenPage};
 use crate::promise::Loan;
 use crate::report::PagesHeard;
 
@@ -22,6 +24,10 @@ const CONTROL_SIDE: u32 = 64;
 const CONTROL_SHADE: u8 = u8::MAX;
 const ENDED_BY_A_PAGE: &str = "ended the reading model";
 const ENDED_BY_ANY: &str = "the reading model ends on a blank page too, so no page is blamed";
+const UNPROVEN: &str = "the reading model ended on every page it had to write for, so no page is blamed and all wait";
+const WITHOUT_WORDS: &str = "the reading model no longer writes the text of a page it had read, so no page is blamed";
+const WORDLESS: &str = "it answers without a letter";
+const MOST_UNPROVEN: usize = 8;
 
 type PageLooked = Result<Submitted<PageText>, WorkerFault>;
 
@@ -36,6 +42,12 @@ struct LostPages {
     fault: WorkerFault,
 }
 
+#[derive(Default)]
+pub(super) struct Doubts {
+    witness: Witness,
+    unproven: Vec<LostPages>,
+}
+
 pub(super) struct ReadingDesk<'a> {
     pub(super) bench: &'a PageBench,
     pub(super) loan: &'a Loan<dyn PageReader>,
@@ -43,6 +55,7 @@ pub(super) struct ReadingDesk<'a> {
     pub(super) keeping: Keeping<'a>,
     pub(super) hear: &'a (dyn Fn(PagesHeard) + Sync),
     pub(super) at_reader: Vec<AtReader>,
+    pub(super) doubts: Doubts,
     pub(super) heard: Moment,
 }
 
@@ -77,7 +90,7 @@ impl ReadingDesk<'_> {
             }
             match self.bench.state() {
                 BenchState::Closed => return Ok(None),
-                BenchState::Over if self.at_reader.is_empty() => return Ok(None),
+                BenchState::Over if self.at_reader.is_empty() => return Ok(self.doubts.unproven.first().map(unproven)),
                 BenchState::Bare | BenchState::Laden | BenchState::Over => {}
             }
             let page =
@@ -98,9 +111,18 @@ impl ReadingDesk<'_> {
                 continue;
             }
             match looked.and_then(Submitted::finish) {
-                Ok(seen) => self.keeping.keep(&pages, picture, &packed(&seen)?),
-                Err(WorkerFault::Refused(reason)) => self.keeping.refuse(&pages, self.keeping.by().model, &reason),
-                Err(fault) => lost.push(LostPages { pages, fault }),
+                Ok(seen) => {
+                    self.doubts.witness.hear(&picture, Some(&seen));
+                    self.keeping.keep(&pages, picture, &packed(&seen)?);
+                }
+                Err(WorkerFault::Refused(reason)) => {
+                    self.doubts.witness.hear(&picture, None);
+                    self.keeping.refuse(&pages, self.keeping.by().model, &reason);
+                }
+                Err(fault) => {
+                    self.doubts.witness.hear(&picture, None);
+                    lost.push(LostPages { pages, fault });
+                }
             }
         }
         Ok(lost)
@@ -115,14 +137,28 @@ impl ReadingDesk<'_> {
             }
             if !blamed.is_empty() {
                 self.prove(&fault)?;
-                self.keeping.refuse(
-                    &blamed,
-                    self.keeping.by().model,
-                    &format!("{ENDED_BY_A_PAGE} {PAGE_TRIES} times: {fault}"),
-                );
+                self.doubts.unproven.push(LostPages { pages: blamed, fault });
+                self.judge()?;
             }
         }
+        if self.doubts.witness.wrote_since_a_page_began_to_fail() {
+            refuse(&mut self.keeping, std::mem::take(&mut self.doubts.unproven));
+        }
         Ok(())
+    }
+
+    fn judge(&mut self) -> Result<(), ReadingHalt> {
+        if self.doubts.witness.wrote_since_a_page_began_to_fail() {
+            return Ok(());
+        }
+        let Some(WrittenPage { task, picture, hash }) = self.doubts.witness.page() else {
+            let full = self.doubts.unproven.first().filter(|_| self.doubts.unproven.len() >= MOST_UNPROVEN);
+            return full.map_or(Ok(()), |lost| Err(ReadingHalt::Said(unproven(lost))));
+        };
+        let wordless = |why: &dyn Display| ReadingHalt::Said(format!("{WITHOUT_WORDS}: {why}"));
+        let seen = answered(self.loan, self.reader.look(task, picture))?.map_err(|fault| wordless(&fault))?;
+        self.doubts.witness.hear(&hash, Some(&seen));
+        if seen.lettered() { Ok(()) } else { Err(wordless(&WORDLESS)) }
     }
 
     fn renew(&mut self) -> Result<(), ReadingHalt> {
@@ -132,6 +168,7 @@ impl ReadingDesk<'_> {
         let renewed = self.loan.renewed(self.reader.as_ref(), &|| self.loan.recalled().is_some());
         let renewed = renewed.map_err(|why| ReadingHalt::Said(why.to_string()))?;
         self.reader = renewed.ok_or_else(|| ReadingHalt::Said(self.loan.recalled().unwrap_or_default()))?;
+        self.doubts.witness.end();
         Ok(())
     }
 
@@ -168,7 +205,9 @@ impl ReadingDesk<'_> {
             self.keeping.keep(&[at], hash, &known);
             return Ok(());
         }
-        let looked = self.reader.look(at.view.task(), picture);
+        let task = at.view.task();
+        self.doubts.witness.offer(|| WrittenPage { task, picture: picture.clone(), hash });
+        let looked = self.reader.look(task, picture);
         self.at_reader.push(AtReader { pages: vec![at], picture: hash, looked });
         Ok(())
     }
@@ -183,6 +222,16 @@ impl ReadingDesk<'_> {
         let tokens = self.reader.at_work().iter().map(|page| u64::from(page.tokens)).fold(0, u64::saturating_add);
         (self.hear)(PagesHeard { read: self.keeping.count(), at_work: wide(self.at_reader.len()), tokens });
     }
+}
+
+fn refuse(keeping: &mut Keeping<'_>, unproven: Vec<LostPages>) {
+    for LostPages { pages, fault } in unproven {
+        keeping.refuse(&pages, keeping.by().model, &format!("{ENDED_BY_A_PAGE} {PAGE_TRIES} times: {fault}"));
+    }
+}
+
+fn unproven(lost: &LostPages) -> String {
+    format!("{UNPROVEN}: {}", lost.fault)
 }
 
 fn full(at_reader: &[AtReader], places: ReadingPlaces) -> bool {

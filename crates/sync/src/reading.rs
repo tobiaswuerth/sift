@@ -22,10 +22,11 @@ mod halt;
 mod at_hand;
 mod drawing;
 mod keeping;
+mod witness;
 mod desk;
 
 use bench::{Closing, PAGE_LOOK, PageBench};
-use desk::ReadingDesk;
+use desk::{Doubts, ReadingDesk};
 use drawing::Drawing;
 use halt::ReadingHalt;
 use keeping::Keeping;
@@ -83,6 +84,7 @@ impl PagesErrand<'_> {
             keeping: Keeping::new(collection, by, self.plan.drawers.version, told),
             hear: self.hear,
             at_reader: Vec::new(),
+            doubts: Doubts::default(),
             heard: collection.clock().now(),
         };
         let jobs = (0..self.plan.drawers.count.max(1)).map(|_| || drawing.draw()).collect();

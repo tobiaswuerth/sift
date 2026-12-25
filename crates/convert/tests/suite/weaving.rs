@@ -100,6 +100,22 @@ fn a_page_read_in_part_or_read_as_empty_takes_no_text_away() {
 }
 
 #[test]
+fn a_page_read_without_a_letter_or_a_digit_takes_no_text_away_and_one_with_either_does() {
+    let file = || vec![held("hidden words of the scan", 7)];
+    for cause in [ReadingCause::Unseen, ReadingCause::Garbled] {
+        for mute in ["![]()", "![]()\n\n![]()", "\u{2}![]()\u{3}", "- . . .", "\u{2014}"] {
+            let pieces = woven(file(), &one(7, read(cause, mute)));
+            assert_eq!(pieces.first(), file().first(), "{cause:?} {mute}");
+            assert!(pieces.len() > 1 && pieces.iter().skip(1).all(|piece| piece.marked), "{cause:?} {mute}");
+        }
+        for told in ["![a quay in fog]()", "12", "Harbor report\u{2}![]()", "\u{6f22}"] {
+            let pieces = woven(file(), &one(7, read(cause, told)));
+            assert!(!pieces.is_empty() && pieces.iter().all(|piece| piece.marked), "{cause:?} {told}");
+        }
+    }
+}
+
+#[test]
 fn on_a_page_that_is_mostly_a_picture_the_text_of_the_file_stays_and_is_not_said_twice() {
     let file = vec![held("Figure 4: the harbor\nin winter", 7), held("page 7 of 9", 7)];
     let pages = one(7, read(ReadingCause::Pictured, "ships at anchor\n\nFigure 4: the harbor in winter\n\n12 ships"));

@@ -97,7 +97,7 @@ fn together(held: Vec<Piece>, read: &PageRead, before: Option<&PageRead>, number
     let mut seen = seen(&parts(&read.text, read.end), &earlier, number);
     let replaced = matches!(read.cause, ReadingCause::Unseen | ReadingCause::Garbled)
         && read.end == PageEnd::Whole
-        && !seen.is_empty();
+        && seen.iter().any(lettered);
     let stays = |piece: &Piece| !piece.marked && (!replaced || matches!(piece.kind, Kind::Heading(_)));
     let mut page = Vec::new();
     for piece in held.into_iter().filter(stays) {
@@ -108,6 +108,10 @@ fn together(held: Vec<Piece>, read: &PageRead, before: Option<&PageRead>, number
     }
     page.extend(seen.into_iter().filter_map(fresh));
     page
+}
+
+fn lettered(block: &SeenBlock) -> bool {
+    block.piece.text.contains(char::is_alphanumeric)
 }
 
 fn fresh(block: SeenBlock) -> Option<Piece> {

@@ -3,6 +3,7 @@ use std::io::Cursor;
 use sift_convert::serve_with;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::page::DrawnPage;
+use sift_proto::reading::SCAN_LONGEST;
 use sift_proto::stream::send;
 
 use crate::office::Tested;
@@ -75,17 +76,22 @@ fn a_page_is_drawn_as_a_reader_sees_it_turned_and_cropped() -> Tested<()> {
 }
 
 #[test]
-fn a_page_is_drawn_up_to_4194304_pixels_and_not_beyond() -> Tested<()> {
+fn a_page_is_drawn_as_large_as_4194304_pixels_allow_however_long_a_side_is_asked_for() -> Tested<()> {
     let page = drawn("/MediaBox [0 0 100 100]", "", 2048)?;
     assert_eq!((page.width, page.height, page.pixels.len()), (2048, 2048, 12_582_912));
     let letter = drawn("/MediaBox [0 0 612 792]", "", 2330)?;
     assert_eq!((letter.width, letter.height), (1800, 2330));
-    let beyond = "holds more than 4,194,304 pixels at the size asked for: ask for a shorter longest side";
-    for (boxes, longest) in [("0 0 100 100", 2049), ("0 0 612 792", 2331), ("0 0 792 612", 2331), ("0 0 9 9", u16::MAX)]
-    {
-        let bytes = sheet(&format!("/MediaBox [{boxes}]"), "");
-        let answers = drawn_of("quay.pdf", Sent::Bytes(bytes), wanted("", &[1], longest))?;
-        assert_eq!(answers, vec![undrawn(1, beyond)], "{boxes} at {longest}");
+    for (boxes, longest, sides) in [
+        ("0 0 100 100", 2049, [2048, 2048]),
+        ("0 0 612 792", 2331, [1800, 2330]),
+        ("0 0 792 612", 2331, [2330, 1800]),
+        ("0 0 9 9", u16::MAX, [2048, 2048]),
+        ("0 0 595 842", SCAN_LONGEST, [1721, 2436]),
+        ("0 0 960 540", SCAN_LONGEST, [2730, 1536]),
+        ("0 0 20 9000", SCAN_LONGEST, [36, SCAN_LONGEST]),
+    ] {
+        let sheet = drawn(&format!("/MediaBox [{boxes}]"), "", longest)?;
+        assert_eq!([sheet.width, sheet.height], sides.map(u32::from), "{boxes} at {longest}");
     }
     Ok(())
 }

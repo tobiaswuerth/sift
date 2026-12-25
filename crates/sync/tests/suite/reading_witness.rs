@@ -1,0 +1,91 @@
+use std::thread::scope;
+
+use sift_sync::PagesReport;
+use sift_testkit::reader::{PageLot, whole};
+
+use crate::nested::Tested;
+use crate::reading_ends::{begun, ended};
+use crate::reading_rig::{ReadingRig, pages_of, reading_rig, texts_of};
+
+const UNPROVEN: &str = "the reading model ended on every page it had to write for, so no page is blamed and all wait: ";
+const WITHOUT_WORDS: &str = "the reading model no longer writes the text of a page it had read, so no page is blamed: ";
+
+fn rig(places: u32, pages: u32, ending: &[u32]) -> Tested<ReadingRig> {
+    let rig = reading_rig(places)?;
+    rig.scanned("a.aa", pages)?;
+    ending.iter().try_for_each(|number| rig.lot("a.aa", *number, PageLot::Ends))?;
+    rig.kit.sync()?;
+    Ok(rig)
+}
+
+fn said(told: &PagesReport) -> &str {
+    told.ended.as_deref().unwrap_or_default()
+}
+
+#[test]
+fn a_model_that_answers_a_blank_page_and_ends_on_all_others_is_left_after_eight_and_none_is_refused() -> Tested {
+    let every: Vec<u32> = (1..=12).collect();
+    let rig = rig(1, 12, &every)?;
+    let told = rig.read()?;
+    assert!(said(&told).starts_with(UNPROVEN), "{told:?}");
+    assert_eq!((told.read, told.refused, rig.waiting()), (0, 0, 12));
+    let alone = |number: u32| rig.asked().iter().filter(|page| **page == format!("a.aa page {number}")).count();
+    assert_eq!(every.iter().filter(|number| alone(**number) == 3).count(), 8);
+    rig.readable("a.aa", 12)?;
+    assert_eq!(rig.read()?, PagesReport { read: 12, ..PagesReport::default() });
+    Ok(())
+}
+
+#[test]
+fn a_page_that_ends_the_model_waits_alone_and_is_refused_once_another_page_was_read() -> Tested {
+    let rig = rig(2, 1, &[1])?;
+    let told = rig.read()?;
+    assert!(said(&told).starts_with(UNPROVEN), "{told:?}");
+    assert_eq!((told.read, told.refused, rig.waiting()), (0, 0, 1));
+    rig.scanned("b.aa", 1)?;
+    rig.kit.sync()?;
+    assert_eq!(rig.read()?, PagesReport { read: 1, refused: 1, ..PagesReport::default() });
+    assert!(rig.texts("a.aa")?.concat().starts_with("1 refused: ended the reading model 3 times"));
+    Ok(())
+}
+
+#[test]
+fn a_page_read_without_a_letter_shows_nothing_of_a_model_and_one_with_a_letter_does() -> Tested {
+    for (text, refused) in [("![]()", 0), ("", 0), ("![a quay]()", 1)] {
+        let rig = rig(1, 2, &[2])?;
+        rig.lot("a.aa", 1, PageLot::Read(whole(text)))?;
+        let told = rig.read()?;
+        assert_eq!((told.read, told.refused, rig.waiting()), (1, refused, 1 - refused), "{text}");
+    }
+    Ok(())
+}
+
+fn worn(then: PageLot) -> Tested<PagesReport> {
+    let rig = rig(1, 3, &[])?;
+    for number in [1, 2] {
+        rig.lot("a.aa", number, PageLot::Held(whole(&format!("a.aa text {number}"))))?;
+    }
+    let told = scope(|scope| {
+        let reading = begun(scope, &rig);
+        assert_eq!(rig.line.fake().asked(1), pages_of("a.aa", [1]));
+        rig.line.fake().let_go("a.aa", 1);
+        assert_eq!(rig.line.fake().asked(2), pages_of("a.aa", [1, 2]));
+        let lots = [(1, then), (2, PageLot::Ends), (3, PageLot::Ends)];
+        let laid = lots.into_iter().try_for_each(|(number, lot)| rig.lot("a.aa", number, lot));
+        laid.map_err(|failure| failure.to_string())?;
+        rig.line.fake().end();
+        ended(reading)
+    })?;
+    assert_eq!((rig.waiting(), rig.texts("a.aa")?), (2, texts_of("a.aa", [1])));
+    Ok(told)
+}
+
+#[test]
+fn a_model_that_can_write_no_more_is_told_by_a_page_it_had_read_and_no_page_is_refused() -> Tested {
+    for then in [PageLot::Ends, PageLot::Refused, PageLot::Read(whole("![]()"))] {
+        let told = worn(then)?;
+        assert!(said(&told).starts_with(WITHOUT_WORDS), "{told:?}");
+        assert_eq!((told.read, told.refused), (1, 0));
+    }
+    Ok(())
+}
