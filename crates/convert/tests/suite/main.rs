@@ -12,6 +12,7 @@ mod excel_hostile;
 mod raised_figures;
 mod terminal_text;
 mod weaving;
+mod running_titles;
 mod word;
 mod word_nested;
 mod word_styles;

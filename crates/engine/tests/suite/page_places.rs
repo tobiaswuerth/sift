@@ -1,4 +1,3 @@
-use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::error::Error;
 use std::fs;
 use std::sync::Arc;
@@ -8,12 +7,11 @@ use sift_engine::call::{Call, Wait};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{PagesReading, PagesWaiting};
 use sift_testkit::clock::until;
-use sift_testkit::pdfium;
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::scan::scanned;
 
 use crate::rig::{Tested, answered, listed, read, searching};
-use crate::scans::{A_TURN, Scans, detail, only, waits};
+use crate::scans::{A_TURN, Scans, detail, drawing_pdf, only, pdf_of, waits};
 
 const DONE: PagesWaiting = PagesWaiting { documents: 0, pages: 0, reading: PagesReading::Idle };
 const ROOM: usize = 1 << 12;
@@ -23,7 +21,7 @@ struct Counted {
     begun: Arc<AtomicUsize>,
 }
 
-fn found(engine: &Engine, word: &str) -> Result<Vec<String>, Box<dyn Error>> {
+pub(crate) fn found(engine: &Engine, word: &str) -> Result<Vec<String>, Box<dyn Error>> {
     let hits = answered(engine, &searching(&[word], &["scans"], ROOM))?.hits;
     Ok(hits.into_iter().map(|hit| format!("{} {} {}", hit.at, hit.under, hit.marked)).collect())
 }
@@ -164,17 +162,14 @@ const BARS: &str = "90 420 m 400 420 l S 0.2 0.4 0.8 rg 100 420 m 100 500 110 54
 
 fn paper() -> String {
     let content = format!("{REPORT}{BARS}");
-    let objects = [
+    pdf_of(vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
             .to_owned(),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
-    ];
-    let numbered =
-        (1..).zip(objects).map(|(number, object): (u32, String)| format!("{number} 0 obj\n{object}\nendobj\n"));
-    format!("%PDF-1.4\n{}trailer\n<< /Root 1 0 R >>\n%%EOF\n", numbered.collect::<Vec<_>>().concat())
+    ])
 }
 
 #[test]
@@ -184,13 +179,7 @@ fn what_a_model_read_of_a_figure_in_a_pdf_is_found_beside_the_text_of_its_page()
     fs::write(folder.join("report.pdf"), paper())?;
     scans.fake.stranger(PageLot::Read(whole("a chart with its highest bar at noon")));
     scans.reader()?;
-    let mut chosen = scans.options()?;
-    let program = scans.rig.dir.path().join(chosen.converter.file_name().ok_or("a program")?);
-    fs::copy(&chosen.converter, &program)?;
-    let library = pdfium::library().ok_or("PDFIUM_DYLIB_PATH names no library")?;
-    fs::copy(&library, program.with_file_name(format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")))?;
-    chosen.converter = program;
-    let engine = scans.engine_with(chosen)?;
+    let engine = scans.engine_with(drawing_pdf(&scans)?)?;
     let synced = only(&engine, "scans", Wait::Pages)?;
     assert_eq!((synced.failures, synced.pages), (0, DONE));
     let text = read(&engine, &["scans/report.pdf"], ROOM)?.read.pop().ok_or("a document")?.text;
