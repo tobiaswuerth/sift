@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,873 lines in eighteen crates, 5,593 tests. Decisions:
+The branch v4 on 2026-12-24: 28 issues open, 227 closed; 72,904 lines in eighteen crates, 5,593 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -82,7 +82,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the three chosen are timed on the GPU: the fast pipeline's networks need 7.9 ms a page, a reader about 46 ms for a table, 260 ms for a whole page; owed: the processor's share, the pipeline end to end, and the owner's choice |
+| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 39 runs of readers and small pipelines scored for accuracy on five sets; the three chosen are timed on the GPU: the fast pipeline with the layout network needs 9.6 ms a page, the reader 126 ms for an average table since its writing slows with length; the public sample comes to an estimated 14 pages a second on the GPU, and the reading networks hold about 5 GB at their smallest sizes; owed: the reader's decoder written without its slowdown, the processor's share, and the owner's choice on pictures |
 | [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | cut into issues (#573, #585 to #588); the worker's loop around a reading model is in, tested with a scripted one; the model itself waits for #221 |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | holds the measurements of the cut |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | figures on pages with text and pictures inside office files are found, drawn and read; what needs the model waits for #221 and #222: the smallest figure, a chart's prompt, tables, the run on the GPU |

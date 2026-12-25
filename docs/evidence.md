@@ -791,4 +791,25 @@ ten pages a second is measured apart (#221).
   it 260 ms (3.8 pages a second), and a page of text with two such regions about 100 ms. LightOnOCR-3-0.8B wrote
   1,089 tokens a second at 64 places, about 0.9 whole pages a second. So ten pages a second are reached where the
   fast pipeline reads the text and a reader gets only the regions that need it. Not measured yet: the processor's
-  share of a page, the pipeline end to end, and how many regions of real pages need a reader.
+  share of a page and the pipeline end to end.
+- **What a page costs end to end on the GPU** (2026-12-25, from clean timings). The layout network over the 70
+  public sample pages of seven hard kinds finds 0.39 tables, 0.06 charts, 0.51 pictures and 1.5 shown formulas a
+  page; 53% of the pages hold no table, chart or picture. In its saved answers on public pages the reader writes
+  418 tokens for a table on average (median 199, nine in ten below 1,136) and 823 for a chart asked for its
+  values. Its writing slows with the tokens a region holds: with 32 regions at once a step takes 4.2 ms at 256
+  held tokens and 15.3 ms at 1,024, so the 8,000 tokens a second above hold for short answers only. A decoder
+  that hands back only the new part of its caches, kept in half precision, takes 3.3 and 12.3 ms and holds 2.4 GB
+  in place of 5.4; the rest of the growth lies inside the exported graph. With that decoder a table costs 126 ms
+  on average (median 31) and a chart 231 ms, and with tables and charts sent to the reader and formulas read by
+  the pipeline's own maths network the sample as a whole comes to an estimated 14 pages a second: old scans 45,
+  many columns 22, headers and footers 6, pages of tables 5. Joining more of the small networks into one graph
+  saves little, since one call costs 0.1 to 1.4 ms at batch one and the whole fast pipeline is 8% of the 100 ms
+  that ten pages a second allow: the reader's writing decides the speed. PaddleOCR-VL does not describe pictures
+  (0 of the figure points); LightOnOCR-3-0.8B does, at about 0.1 s a picture as measured so far.
+- **What a size of engine holds** (2026-12-25; what the process held less the 0.4 GB a process holds by itself).
+  The detector at 8 pages 0.5 GB, at 32 pages 1.9 GB, at the same 1,970 pages a second; the recogniser at 128
+  lines 0.8 GB and 27,600 lines a second at a line 1,024 wide, faster than the engine sized for 256 lines above;
+  the layout network at 4 pages 0.5 GB and 561 pages a second, at 16 pages 2.5 GB and 511, at 64 pages 6.7 GB;
+  the reader's picture side at 8 regions 1.3 GB and 159 regions a second; its decoder at 32 regions 5.0 GB as
+  exported and 2.0 GB with the half-precision caches. So the reading networks need about 5 GB together at the
+  smallest sizes that keep their speed, where the generous sizes of the first run held 20 GB.
