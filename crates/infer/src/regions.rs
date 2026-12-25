@@ -1,6 +1,7 @@
 use sift_model::package::Device;
 use sift_model::reading_package::{ReadingPackage, ReadingReference};
 use sift_model::tokens::Tokens;
+use sift_sched::pool::{Alongside, alongside};
 
 use crate::fitting::{PixelBounds, fitted, resampled};
 use crate::patches::{PatchBatch, PatchGrid, Patched, Raster};
@@ -10,6 +11,7 @@ use crate::session::{Breakdown, Runtime};
 
 pub const REFERENCE_WORDS: usize = 16;
 const NO_END: i64 = -1;
+const PICTURE_HANDS: &str = "sift-model-pictures";
 
 pub struct RegionAsked<'a> {
     pub raster: Raster<'a>,
@@ -22,12 +24,13 @@ pub struct ReaderBatching {
     pub sight_rows: usize,
     pub prompt_rows: usize,
     pub room: usize,
+    pub hands: usize,
 }
 
 impl ReaderBatching {
     #[must_use]
     pub const fn whole(room: usize) -> Self {
-        Self { rows: MOST_ROWS_WRITING, sight_rows: MOST_ROWS_WRITING, prompt_rows: MOST_ROWS_WRITING, room }
+        Self { rows: MOST_ROWS_WRITING, sight_rows: MOST_ROWS_WRITING, prompt_rows: MOST_ROWS_WRITING, room, hands: 1 }
     }
 }
 
@@ -62,6 +65,42 @@ fn settings_of(package: &ReadingPackage, batching: ReaderBatching) -> ReaderSett
         most_tokens: wide(recipe.most_words),
         batching,
     }
+}
+
+#[must_use]
+pub fn work_groups(count: usize, hands: usize) -> Vec<usize> {
+    let groups = hands.clamp(1, count.max(1));
+    let (each, over) = (count.div_euclid(groups), count.rem_euclid(groups));
+    let sizes = (0..groups).map(|group| each.saturating_add(usize::from(group < over)));
+    sizes.filter(|size| *size > 0).collect()
+}
+
+fn cut(raster: &Raster<'_>, grid: PatchGrid, bounds: PixelBounds) -> Result<Patched, Breakdown> {
+    let unfit = || Breakdown::Picture { width: raster.width, height: raster.height };
+    let block = grid.patch.saturating_mul(grid.merge);
+    let [height, width] = fitted(raster.height, raster.width, block, bounds).ok_or_else(unfit)?;
+    let pixels = resampled(raster, height, width);
+    Patched::cut(&Raster { height, width, pixels: &pixels }, grid).ok_or_else(unfit)
+}
+
+fn prepared(regions: &[RegionAsked<'_>], settings: &ReaderSettings) -> Result<Vec<Patched>, Breakdown> {
+    let (grid, bounds) = (settings.grid, settings.bounds);
+    let all = |group: &[RegionAsked<'_>]| -> Result<Vec<Patched>, Breakdown> {
+        group.iter().map(|region| cut(&region.raster, grid, bounds)).collect()
+    };
+    let mut sizes = work_groups(regions.len(), settings.batching.hands).into_iter();
+    let (own, mut left) = regions.split_at(sizes.next().unwrap_or(0).min(regions.len()));
+    let shared = sizes.map(|size| {
+        let (group, rest) = left.split_at(size.min(left.len()));
+        left = rest;
+        move || all(group)
+    });
+    let Alongside { jobs, main } = alongside(PICTURE_HANDS, shared.collect(), |_refused| all(own));
+    let mut cut = main?;
+    for group in jobs {
+        cut.extend(group.map_err(Breakdown::Unprepared)??);
+    }
+    Ok(cut)
 }
 
 impl RegionReader {
@@ -136,7 +175,7 @@ impl RegionReader {
         end: i64,
         hear: &mut dyn FnMut(&WordsChosen),
     ) -> Result<Vec<Vec<u32>>, Breakdown> {
-        let cut = regions.iter().map(|region| self.cut(&region.raster)).collect::<Result<Vec<Patched>, Breakdown>>()?;
+        let cut = prepared(regions, &self.settings)?;
         let mut seen = Vec::with_capacity(cut.len());
         for part in cut.chunks(self.settings.batching.sight_rows.max(1)) {
             seen.extend(self.viewing.look(&PatchBatch::of(part, self.settings.grid))?);
@@ -149,15 +188,6 @@ impl RegionReader {
         let rows: Vec<PromptRow> =
             regions.iter().zip(&cut).map(|(region, patches)| row(region, patches)).collect::<Result<_, Breakdown>>()?;
         self.written(&rows, &seen, &mut WritingEnd { end, hear })
-    }
-
-    fn cut(&self, raster: &Raster<'_>) -> Result<Patched, Breakdown> {
-        let grid = self.settings.grid;
-        let unfit = || Breakdown::Picture { width: raster.width, height: raster.height };
-        let block = grid.patch.saturating_mul(grid.merge);
-        let [height, width] = fitted(raster.height, raster.width, block, self.settings.bounds).ok_or_else(unfit)?;
-        let pixels = resampled(raster, height, width);
-        Patched::cut(&Raster { height, width, pixels: &pixels }, grid).ok_or_else(unfit)
     }
 
     fn written(

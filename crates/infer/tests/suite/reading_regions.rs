@@ -3,8 +3,10 @@ use sift_infer::patches::{PatchGrid, Raster};
 use sift_infer::prompting::{
     MOST_ROWS_WRITING, MOST_WORDS_A_ROW, PromptBatch, ReaderPrompt, ReadingAsk, RowsWriting, end_token,
 };
-use sift_infer::regions::{ReaderBatching, ReaderSettings, RegionAsked, RegionReader};
+use sift_infer::regions::{ReaderBatching, ReaderSettings, RegionAsked, RegionReader, work_groups};
+use sift_infer::session::Breakdown;
 use sift_model::tokens::Tokens;
+use sift_sched::pool::Lost;
 use sift_testkit::recited::{PromptToken, TokenSight, recited};
 use sift_testkit::sighted::{PictureGiven, sighted};
 use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, SIGHT_MERGE, SIGHT_PATCH, SIGHT_SIDE, reader_tokenizer};
@@ -227,7 +229,9 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
     };
     let runtime = sift_testkit::runtime::shared()?;
     let mut reader = RegionReader::open(runtime, &files, tokens()?, settings(ReaderBatching::whole(3)))?;
-    let parts = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 1, room: 3 };
+    let parts = ReaderBatching { rows: 2, sight_rows: 2, prompt_rows: 1, room: 3, hands: 1 };
+    let many_hands = ReaderBatching { hands: 3, ..ReaderBatching::whole(3) };
+    let mut by_hands = RegionReader::open(runtime, &files, tokens()?, settings(many_hands))?;
     let mut by_parts = RegionReader::open(runtime, &files, tokens()?, settings(parts))?;
     let regions = [
         Region { height: 8, width: 12, ask: ReadingAsk::Text },
@@ -248,6 +252,7 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
         regions.iter().map(|region| reference(&bench, &tokens, region)).collect::<Result<_, _>>()?;
     assert_eq!(reader.read(&asked)?, wanted);
     assert_eq!(by_parts.read(&asked)?, wanted);
+    assert_eq!(by_hands.read(&asked)?, wanted);
     assert_eq!(reader.read(&[])?, Vec::<String>::new());
     let crowd = MOST_ROWS_WRITING.saturating_add(3);
     let many: Vec<RegionAsked<'_>> =
@@ -261,4 +266,17 @@ fn regions_of_different_sizes_and_asks_are_read_as_the_reference_reads_each() ->
         "a picture of 300 by 1 pixels is empty or more than 200 times as long as wide: the reader cannot take it";
     assert_eq!(said.as_deref(), Some(refusal));
     Ok(())
+}
+
+#[test]
+fn the_regions_of_a_batch_are_shared_out_so_that_no_hand_prepares_more_than_its_share() {
+    assert_eq!(work_groups(64, 16), vec![4; 16]);
+    assert_eq!(work_groups(5, 3), vec![2, 2, 1]);
+    assert_eq!(work_groups(3, 8), vec![1, 1, 1]);
+    assert_eq!(work_groups(7, 1), vec![7]);
+    assert_eq!(work_groups(7, 0), vec![7]);
+    assert_eq!(work_groups(0, 4), Vec::<usize>::new());
+    let unprepared = Breakdown::Unprepared(Lost::Broke(String::from("a fault of its own")));
+    let said = "the reader's pictures could not be prepared: the work broke off: a fault of its own";
+    assert_eq!(unprepared.to_string(), said);
 }

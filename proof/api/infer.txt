@@ -189,6 +189,7 @@ crate::reading::PagesUnread.ids field Vec < u64 >
 crate::regions mod
 crate::regions::REFERENCE_WORDS const usize
 crate::regions::ReaderBatching struct
+crate::regions::ReaderBatching.hands field usize
 crate::regions::ReaderBatching.prompt_rows field usize
 crate::regions::ReaderBatching.room field usize
 crate::regions::ReaderBatching.rows field usize
@@ -211,6 +212,7 @@ crate::regions::RegionReader::open fn open (runtime : & Runtime , files : & Read
 crate::regions::RegionReader::read fn read (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < String > , Breakdown >
 crate::regions::RegionReader::reread fn reread (& mut self , reference : & ReadingReference) -> Result < ReadingReference , Breakdown >
 crate::regions::RegionReader::words fn words (& mut self , regions : & [RegionAsked < '_ >]) -> Result < Vec < Vec < u32 > > , Breakdown >
+crate::regions::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::seats::MOST_ARRIVALS const usize
 crate::seats::MOST_CALLERS const usize
 crate::seats::MOST_UNGREETED const usize
@@ -224,7 +226,7 @@ crate::serve::ModelServing.journal field Option < & 'a Journal >
 crate::serve::ModelServing.model field & 'a Loaded
 crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Unprepared (Lost), Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Unranked, Unembedded}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
 crate::session::EngineRefusal struct
 crate::session::EngineRefusal.failure field Breakdown

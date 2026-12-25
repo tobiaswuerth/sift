@@ -896,5 +896,9 @@ ten pages a second is measured apart (#221).
   may change places between machines. The whole reader, with the work on the processor: 64 small regions in
   0.90 s, of which 0.24 s prepare the pictures on the processor, 0.26 s are the picture side, 0.15 s the prompt
   and 0.20 s the 49 steps; 16 regions of the most pixels in 5.4 s, of which 3.1 s prepare the pictures, 1.4 s
-  are the picture side, 0.5 s the prompt and 0.3 s the 65 steps. The preparing runs on one thread and is the
-  first thing to mend; the GPU's clock ran at about half through the run.
+  are the picture side, 0.5 s the prompt and 0.3 s the 65 steps. That was with the pictures prepared on one
+  thread; the cost there is the resampling, 0.19 s for a region cut from a picture of 14 million pixels. With
+  the regions of a batch shared out over the processor's threads the same batches take 0.77 s and 2.6 s. In
+  the later part of a run the GPU's clock stands at about half, for which the driver names idling as its
+  reason although the GPU is busy; the picture side then takes 87 ms for a picture of the most pixels,
+  against 52 ms alone. That is not explained yet.
