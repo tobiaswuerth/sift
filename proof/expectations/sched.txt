@@ -11,20 +11,22 @@ c12050617644e7a136571add1bdbffca tests/suite/closing.rs::a_pool_closed_while_wor
 94449cb52f23920f9be68095442ba8c0 tests/suite/closing.rs::closing_a_pool_whose_work_never_ends_names_the_threads_that_stayed
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/closing.rs::type Tested
 f46ba00e6fef07a5e59dd704b0d233c9 tests/suite/crowd.rs::a_chain_with_work_is_served_while_the_chain_before_it_has_none
-76a687e6ea15d1cff24e12a590277994 tests/suite/crowd.rs::ask
+82be4f4a6e201c7d1654230afd500c13 tests/suite/crowd.rs::ask
 17bc155b79907360d8c077c420c996bc tests/suite/crowd.rs::astray
 c82da00fdef6ae59f87b211494ca8689 tests/suite/crowd.rs::callers_at_once_each_return_once_their_own_jobs_ran_once_and_do_none_of_the_others
-51c37d3c6d46f74c435ca025792d25b5 tests/suite/crowd.rs::callers_of_shared_work_all_return_when_the_pool_closes_meanwhile_and_say_what_was_not_done
+a2f87238944a6df257ac0bf76c61223a tests/suite/crowd.rs::callers_of_shared_work_all_return_when_the_pool_closes_meanwhile_and_say_what_was_not_done
 01dfb04426ceaf5ffd0c48ff9955e670 tests/suite/crowd.rs::const CALLERS
 afa6125c86f865aae909860f4444db0f tests/suite/crowd.rs::const JOBS
 80385c7f7908d3a3fdff9b47cad6f74a tests/suite/crowd.rs::const LONG
-b0795d6c6c70c5bfb7d272feac871708 tests/suite/crowd.rs::const MOST_TURNS
+7186dfc72899eb8bae3997c2748e5cae tests/suite/crowd.rs::const MOST_SPINS
 67f4c16960ce4fb961ad1cee97af6d7b tests/suite/crowd.rs::const ROUNDS
 e0362b8404ae89f1ded4a6907866cb8f tests/suite/crowd.rs::const STINTS
 b30e267c21816e2c3b753f08f26d0773 tests/suite/crowd.rs::const WORKERS
+afd0668f4f921004f6c4da0784f41a56 tests/suite/crowd.rs::held
 2d6665ac59f98bd0f7d11d370b36b1ac tests/suite/crowd.rs::runner
-5d2b1c922dce1cfb155f902daa9dd5b0 tests/suite/crowd.rs::share
-44327f10ac4c692abf5f6e7311021c18 tests/suite/crowd.rs::told
+caecb9a043b5ade32895a207a1d63b32 tests/suite/crowd.rs::share
+143ade0f0c7edbb4c8ee6f99010d0121 tests/suite/crowd.rs::struct Closing
+c52e41a68c4f38daac802e56c00474f2 tests/suite/crowd.rs::told
 7e26a008e3c29284c2d729fbd86c0f87 tests/suite/crowd.rs::type Runs
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/crowd.rs::type Tested
 5734a7004f782db8cbff829cfb4e5f9f tests/suite/holding.rs::building

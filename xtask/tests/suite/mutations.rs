@@ -181,6 +181,7 @@ fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_fold
     let share = std::thread::available_parallelism()?.get().div_ceil(4).to_string();
     assert_eq!(told("NEXTEST_TEST_THREADS"), Some(Some(share.as_ref())));
     assert_eq!(told("NEXTEST_PROFILE"), Some(Some("mutants".as_ref())));
+    assert_eq!(told("CARGO_TERM_COLOR"), Some(Some("never".as_ref())));
     let lone = Selection { files: Vec::new(), pattern: "one".to_owned(), alone: true };
     let lone = mutations::mutating(Path::new("workspace"), &lone, &handed)?;
     let set: Vec<_> = lone.get_envs().filter(|(name, _)| name.to_string_lossy().starts_with("NEXTEST_")).collect();
@@ -212,7 +213,7 @@ fn a_mutant_that_was_not_built_is_refused_only_where_the_compiler_names_a_place_
 }
 
 #[test]
-fn a_caught_mutant_lagged_only_where_the_summary_names_tests_out_of_time_and_none_that_failed() -> Tested {
+fn a_caught_mutant_lagged_only_where_each_test_that_did_not_pass_ran_out_of_time_or_leaked() -> Tested {
     let cases = [
         (FAILED_RUN, Fate::Caught),
         (LAGGED_RUN, Fate::Lagged),
@@ -222,6 +223,23 @@ fn a_caught_mutant_lagged_only_where_the_summary_names_tests_out_of_time_and_non
         ("     Summary [  10.0s] 1 test run: 0 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
         ("2 tests run: 1 failed\n     Summary [ 1s] 2 tests run: 1 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
         ("2 tests run: 1 timed out\n     Summary [ 1s] 2 tests run: 1 passed, 1 failed, 0 skipped\n", Fate::Caught),
+        ("     Summary [   2.1s] 3 tests run: 2 passed, 1 failed (1 due to being leaky), 0 skipped\n", Fate::Lagged),
+        ("     Summary [   2.1s] 1 test run: 0 passed, 1 failed (1 due to being leaky), 0 skipped\n", Fate::Lagged),
+        (
+            "     Summary [  10.1s] 9 tests run: 5 passed (1 slow, 1 leaky), 2 failed (2 due to being leaky), 2 timed out, 0 skipped\n",
+            Fate::Lagged,
+        ),
+        ("     Summary [   2.1s] 9 tests run: 7 passed, 2 failed (1 due to being leaky), 0 skipped\n", Fate::Caught),
+        ("     Summary [   2.1s] 19 tests run: 8 passed, 11 failed (1 due to being leaky), 0 skipped\n", Fate::Caught),
+        (
+            "     Summary [  10.1s] 9 tests run: 5 passed, 2 failed (1 due to being leaky), 2 timed out, 0 skipped\n",
+            Fate::Caught,
+        ),
+        (
+            "     Summary [   2.1s] 9 tests run: 7 passed, 1 failed (1 due to being leaky), 1 exec failed, 0 skipped\n",
+            Fate::Caught,
+        ),
+        ("     Summary [   2.1s] 9 tests run: 8 passed (1 leaky), 1 failed, 0 skipped\n", Fate::Caught),
         ("error: creating test list timed out\n", Fate::Caught),
         ("", Fate::Caught),
     ];

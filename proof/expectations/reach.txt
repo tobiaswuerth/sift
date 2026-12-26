@@ -79,13 +79,13 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/lookup.rs::type Tested
 7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Breaking::connect
 47e5ea5312b95413691689187a3e3715 tests/suite/lookups_at_once.rs::Breaking::places
 7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Crowd::connect
-8c046d5923f65ff378da581fa8bfa96d tests/suite/lookups_at_once.rs::Crowd::places
+797b68255bef5af63fd83e563a7293fb tests/suite/lookups_at_once.rs::Crowd::places
 7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Hanging::connect
 3c852f1b738ef1fce06879f5e7e1d613 tests/suite/lookups_at_once.rs::Hanging::places
 416e36330438af30d42ba488aae88af8 tests/suite/lookups_at_once.rs::a_lookup_that_breaks_off_is_told_to_who_waits_and_the_next_call_looks_anew
 471bbbedad639b3ba83a74cc74f5ed76 tests/suite/lookups_at_once.rs::a_name_beyond_the_most_looked_up_at_once_is_refused_until_one_of_them_returns
 a8de9ac2ccb91637527030ff405de9f1 tests/suite/lookups_at_once.rs::await_underway
-c017d280a6643e8d269f10296f531f1f tests/suite/lookups_at_once.rs::call
+15aa5d9bc4df5ed50ad88bb2d808ebea tests/suite/lookups_at_once.rs::call
 9b7daa9fa466854f7ae136e7cfa690bf tests/suite/lookups_at_once.rs::callers_at_once_are_each_answered_or_refused_and_never_more_than_the_most_are_looked_up
 78c71de51e56f8ea68b94f7b3e98485a tests/suite/lookups_at_once.rs::const BREAKS_EVERY
 6a6ca85986c80c6856e4ca722b02700c tests/suite/lookups_at_once.rs::const BROKE
@@ -96,7 +96,7 @@ ea44f562c2aab0a407eefdecaed66ac6 tests/suite/lookups_at_once.rs::const DIALED
 948b1121177b480efd2e8659f9449334 tests/suite/lookups_at_once.rs::const HELD
 c5456386ccc95855b19e38678e6ee696 tests/suite/lookups_at_once.rs::const LATE
 298014a5b295848500f7bd3496e907ce tests/suite/lookups_at_once.rs::const MOST
-b0795d6c6c70c5bfb7d272feac871708 tests/suite/lookups_at_once.rs::const MOST_TURNS
+7186dfc72899eb8bae3997c2748e5cae tests/suite/lookups_at_once.rs::const MOST_SPINS
 ea998817493e34121101a812a45a5f2b tests/suite/lookups_at_once.rs::const NAMED
 c2203ab5ee4aac37e129ea828ac54b52 tests/suite/lookups_at_once.rs::const PATIENT
 03d2dfbf399378f1e8630f9377912129 tests/suite/lookups_at_once.rs::const ROUNDS

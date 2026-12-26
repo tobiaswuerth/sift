@@ -9,13 +9,18 @@ use crate::turns::{Clock, Wall};
 
 pub const MOVED_BENEATH: &str = "the tree changed while its mutants ran, so nothing of this part is recorded: let the tree \
                          rest and run again";
-const LAGGED: &str = "mutants met only tests that ran out of time, which a crowded machine does too: they are tried \
-                      again one at a time";
+const LAGGED: &str = "mutants met only tests that ran out of time or leaked, which a crowded machine does too: they \
+                      are tried again one at a time";
 const TREE_READ: &str = "the tree whose mutants run";
 const CAUGHT: i32 = 0;
 const MISSED: i32 = 2;
 const TIMED_OUT: i32 = 3;
 const UNSOUND: i32 = 4;
+
+pub enum Halt {
+    Part,
+    Run,
+}
 
 pub struct Tool<'a> {
     pub root: &'a Path,
@@ -78,9 +83,10 @@ fn decided(tool: &Tool<'_>, found: &[Mutation<'_>], say: &mut dyn FnMut(&str)) -
     say(&format!("{} {LAGGED}", lagged.len()));
     let alone = Selection { alone: true, ..mutations::selection(lagged.iter().copied()) };
     let again = reported(tool, &alone, say)?;
-    fates.extend(lagged.iter().map(|one| (one.line().to_owned(), Fate::Untried)));
-    let hung = |fate: Fate| if fate == Fate::Lagged { Fate::Caught } else { fate };
-    fates.extend(again.into_iter().map(|(line, fate)| (line, hung(fate))));
+    for one in lagged {
+        let fate = again.get(one.line()).copied().unwrap_or(Fate::Untried);
+        fates.insert(one.line().to_owned(), if fate == Fate::Lagged { Fate::Caught } else { fate });
+    }
     Some(fates)
 }
 
@@ -89,11 +95,11 @@ pub fn tried(
     found: &[Mutation<'_>],
     before: &str,
     say: &mut dyn FnMut(&str),
-) -> Option<BTreeMap<String, Fate>> {
-    let fates = decided(tool, found, say)?;
-    if printed(tool, say)? == before {
-        return Some(fates);
+) -> Result<BTreeMap<String, Fate>, Halt> {
+    let fates = decided(tool, found, say);
+    if printed(tool, say).ok_or(Halt::Run)? == before {
+        return fates.ok_or(Halt::Part);
     }
     say(MOVED_BENEATH);
-    None
+    Err(Halt::Run)
 }

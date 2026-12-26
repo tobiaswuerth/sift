@@ -21,7 +21,11 @@ const PROFILE: &str = "NEXTEST_PROFILE";
 const FIRST_FAILURE: &str = "mutants";
 const SUMMARIES: &[&str] = &["tests run:", "test run:"];
 const OUT_OF_TIME: &str = "timed out";
-const FAILED: &str = "failed";
+const FAILED: &str = " failed";
+const UNSTARTED: &str = "exec failed";
+const LEAKED: &str = " due to being leaky)";
+const TERMINAL_COLOURS: &str = "CARGO_TERM_COLOR";
+const COLOURLESS: &str = "never";
 const LONGEST_RUN: &str = "60";
 const REPORT: &str = "target/mutants.out";
 const OUTCOMES: &str = "outcomes.json";
@@ -135,6 +139,7 @@ pub fn listing(root: &Path, files: &[String]) -> io::Result<String> {
 pub fn mutating(root: &Path, selection: &Selection, handed: &[Handed]) -> io::Result<Command> {
     let mut command = children::program("cargo");
     command.current_dir(root).env_remove(BUILD_FOLDER).args(arguments(selection)).env(PROFILE, FIRST_FAILURE);
+    command.env(TERMINAL_COLOURS, COLOURLESS);
     if !selection.alone {
         command.env(THREADS, available_parallelism()?.get().div_ceil(JOBS).to_string());
     }
@@ -176,9 +181,22 @@ fn refused(log: &str) -> bool {
     false
 }
 
+fn only_leaked(summary: &str) -> bool {
+    let Some((failed, rest)) = summary.split_once(FAILED) else { return false };
+    let leaked = rest.strip_prefix(" (").and_then(|rest| rest.split_once(LEAKED));
+    leaked.is_some_and(|(leaked, _)| failed.ends_with(&format!(" {leaked}")))
+}
+
+fn crowded(summary: &str) -> bool {
+    if summary.contains(FAILED) {
+        return only_leaked(summary) && !summary.contains(UNSTARTED);
+    }
+    summary.contains(OUT_OF_TIME)
+}
+
 fn lagged(log: &str) -> bool {
     let sums = |line: &&str| SUMMARIES.iter().any(|summary| line.contains(summary));
-    log.lines().rfind(sums).is_some_and(|summary| summary.contains(OUT_OF_TIME) && !summary.contains(FAILED))
+    log.lines().rfind(sums).is_some_and(crowded)
 }
 
 pub fn fates(root: &Path) -> io::Result<BTreeMap<String, Fate>> {

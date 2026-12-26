@@ -30,8 +30,9 @@ fn a_debt_run_that_breaks_or_whose_mutants_are_not_built_fails_the_step() -> Tes
             &unbuilt,
             &[
                 line,
-                "mutants were not built and no fault of the compiler says why: read their logs in \
-                 target/mutants.out/log, mend the cause and run again",
+                "mutants were not built and no fault of the compiler says why: their logs lie in \
+                 target/mutants.out/log only until the next part or run replaces them, and `cargo xtask prove \
+                 PACKAGE` runs what is still owed again and brings them back",
             ],
         ),
     ];

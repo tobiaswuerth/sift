@@ -47,7 +47,7 @@ fn gate(tree: &str, place: &str, extent: Extent) -> Option<&'static str> {
     }
     let inner = parts.get(own.len()..).unwrap_or_default();
     let inner = match inner {
-        [_, _, _, rest @ ..] if !rest.is_empty() && worktree(inner) => rest,
+        [_, _, _, rest @ ..] if worktree(inner) => rest,
         _ => inner,
     };
     let mut tops = SEALED.iter().chain(GUARDED).copied();

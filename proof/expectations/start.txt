@@ -68,6 +68,8 @@ cee5c9a5b083ebce98b93772f50d62ed tests/suite/detached.rs::heard
 cc0eb01bea63242c9a2d933e3dbd0d0f tests/suite/detached.rs::struct Told
 30691e5f0cf0d188e028245c3422b992 tests/suite/detached.rs::telling
 51c0b46174d4dbb6b0c376a884dd2b9c tests/suite/detached.rs::telling_child
+4837829c4f059375a265f1f0f78c477b tests/suite/drivers.rs::a_gpu_is_asked_for_in_the_folder_the_system_names_and_a_hosted_linux_asks_its_host_first
+09cd7d28b97689be564d4fe1b49eb886 tests/suite/drivers.rs::asked
 d06d277dc7b6ed6a441fcd5aa376ae23 tests/suite/fallback.rs::a_program_is_started_out_of_its_starters_job_and_only_a_refusal_of_that_is_tried_again_without_it
 b844281ac4626bed436bc3094dcd8035 tests/suite/fallback.rs::assert_tried
 85f78b9b177dfbb0b504e3fb0107df34 tests/suite/fallback.rs::const APART
@@ -78,6 +80,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod allocating
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod caps
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod consulting
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod detached
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod drivers
 36116716615f9a2511d3a436ca806808 tests/suite/main.rs::mod fallback
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod orphans
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod quitting

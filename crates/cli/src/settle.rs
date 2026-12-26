@@ -331,6 +331,14 @@ fn unopened(home: &Home, engine: Arc<Engine>, called: Option<Duration>, fault: F
     fault
 }
 
+fn unfinished(left: LeftUndone, invoked: &str) -> Option<String> {
+    match left {
+        LeftUndone::Nothing => None,
+        LeftUndone::Pages => Some(format!("pages were still being read: `{invoked} sync` goes on with them")),
+        LeftUndone::Sync => Some(format!("a sync was still running: `{invoked} sync` finishes it")),
+    }
+}
+
 pub(crate) fn serve(
     home: &Home,
     invoked: &str,
@@ -357,8 +365,7 @@ pub(crate) fn serve(
     let shut = host.close();
     let closed = engine.close();
     let left = served.and(shut).and(closed)?;
-    let note =
-        (left == LeftUndone::Pages).then(|| format!("pages were still being read: `{invoked} sync` goes on with them"));
+    let note = unfinished(left, invoked);
     let notice = Notice::new().with("stopped", Some(&folder.to_string())).with("note", note.as_deref());
     Ok(Outcome::whole(notice.shown()))
 }

@@ -6,7 +6,7 @@ use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
-use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
+use sift_engine::reply::{Described, Documents, LeftUndone, Missed, Reply, SyncPhase, Synced};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
@@ -322,7 +322,7 @@ fn a_hit_cut_to_make_room_for_another_engines_still_shows_the_words_asked_for() 
     ];
     let herds: Vec<(&str, &str)> = herds.iter().map(|(name, text)| (*name, text.as_str())).collect();
     let folder = rig.folder("herds", &herds)?;
-    until(|| first.close().is_ok());
+    until(|| first.close() == Ok(LeftUndone::Nothing));
     drop(first);
     rig.add("herds", &folder)?;
     let engine = rig.engine_with(answering(striped))?;

@@ -320,7 +320,7 @@ fn a_worktree_of_a_sub_agent_is_free_but_for_the_gate_files_it_holds() {
     assert_eq!(write(seal), held(seal, "proof"));
     let settings = ".claude/worktrees/agent-1/.claude/settings.local.json";
     assert_eq!(write(settings), held(settings, ".claude"));
-    assert_eq!(write(".claude/worktrees/agent-1"), held(".claude/worktrees/agent-1", ".claude"));
+    assert_eq!(write(".claude/worktrees/agent-1"), None);
     let elsewhere = ".claude/plan/agent-1/docs/new.md";
     assert_eq!(write(elsewhere), held(elsewhere, ".claude"));
     assert_eq!(write(".claude/settings.local.json"), held(".claude/settings.local.json", ".claude"));

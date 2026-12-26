@@ -5,7 +5,7 @@ use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Searched};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
-use sift_engine::reply::{Documents, Missed, Reply};
+use sift_engine::reply::{Documents, LeftUndone, Missed, Reply};
 use sift_search::answer::{Answer, LATE};
 use sift_testkit::clock::until;
 
@@ -112,7 +112,7 @@ fn notes_that_join_an_answer_late_are_paid_from_its_size() -> Tested {
     let far =
         answering(Answer { hits: vec![hit("shared/x.md:1-2", &"wireguard ".repeat(100), &[])], ..Answer::default() });
     let (rig, engine) = teamed(Arc::clone(&far))?;
-    until(|| engine.close().is_ok());
+    until(|| engine.close() == Ok(LeftUndone::Nothing));
     drop(engine);
     rig.add("empty", &rig.folder("empty", &[])?)?;
     let fresh = rig.engine_with(far)?;
@@ -142,7 +142,7 @@ fn a_token_is_told_that_a_read_ran_out_of_time_in_the_sentence_every_caller_gets
         clock.advance(Duration::from_secs(40));
         Err(Fault::Unreachable(PLACED.to_owned()))
     });
-    until(|| engine.close().is_ok());
+    until(|| engine.close() == Ok(LeftUndone::Nothing));
     drop(engine);
     let hurried = rig.engine_with(slow)?;
     assert_eq!(reasons(&hurried, &["team/a.md", "team/b.md"])?, [UNTOLD, late]);

@@ -12,12 +12,13 @@ use sift_engine::engine::{Engine, call_with};
 use sift_engine::home::Home;
 use sift_engine::launcher::start_reader;
 use sift_engine::reply::{LeftUndone, PagesByModel, PagesReading, PagesWaiting, Reply};
+use sift_sched::pool::Task;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::reader::PageLot;
 use sift_testkit::scan::scanned;
 
-use crate::rig::{Gate, Tested, Unplugged, gated, options, syncing};
+use crate::rig::{Gate, Tested, Unplugged, gated, options, sync, syncing};
 use crate::scans::{A_SECOND, Remembered, Scans, detail, only, read_out, remembered, waits};
 
 const THREE_SCANS: [&str; 3] = ["a.bmp", "b.bmp", "c.bmp"];
@@ -189,7 +190,7 @@ fn an_engine_closed_while_a_page_is_read_says_so_and_its_stores_are_free_once_th
     assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     scans.fake.let_go("a.bmp", 1);
     read_out(&scans);
-    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     drop(engine);
     let still: Arc<dyn Clock> = Arc::new(Still::default());
     assert_eq!(counted(&scans, &still, Duration::ZERO)?.fault, None);
@@ -205,5 +206,45 @@ fn the_pages_of_each_model_are_counted_in_part_where_the_time_is_short() -> Test
     let short = counted(&scans, &still, A_SECOND)?;
     assert_eq!((short.models.iter().map(|each| each.pages).sum::<u64>() < 3, short.whole), (true, false));
     assert_eq!(short.fault, None);
+    Ok(())
+}
+
+#[test]
+fn a_page_that_ends_after_the_stop_is_read_but_not_put_in_place_and_counts_as_left() -> Tested {
+    let scans = Scans::new()?;
+    scans.collection("scans", &["a.bmp"])?;
+    scans.collection("texts", &[])?;
+    scans.hold("a.bmp")?;
+    scans.reader()?;
+    let engine = scans.engine()?;
+    sync(&engine, &[], Wait::Meaning)?;
+    assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    assert_eq!(detail(&engine, "texts")?.pages.waiting, PagesWaiting::default());
+    engine.call(&Call::Stop)?;
+    scans.fake.let_go("a.bmp", 1);
+    read_out(&scans);
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
+    let waiting = detail(&engine, "scans")?.pages.waiting;
+    assert_eq!((waiting.documents, waiting.pages), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_close_that_cuts_off_a_sync_and_a_page_tells_of_the_sync() -> Tested {
+    let scans = Scans::new()?;
+    scans.collection("scans", &["a.bmp"])?;
+    scans.hold("a.bmp")?;
+    scans.reader()?;
+    let mut chosen = scans.options()?;
+    let standard = Arc::clone(&chosen.starter);
+    chosen.starter =
+        Arc::new(move |name: String, work: Task| if name == "sift-sync-notes" { Ok(()) } else { standard(name, work) });
+    let engine = scans.engine_with(chosen)?;
+    only(&engine, "scans", Wait::Meaning)?;
+    assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    scans.collection("notes", &[])?;
+    only(&engine, "notes", Wait::Nothing)?;
+    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    scans.fake.let_go("a.bmp", 1);
     Ok(())
 }

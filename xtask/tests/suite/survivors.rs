@@ -12,8 +12,9 @@ use crate::{Heard, Tested, fail, heard, pass, put};
 
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
-const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: read their logs in \
-                       target/mutants.out/log, mend the cause and run again";
+const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: their logs lie in \
+                       target/mutants.out/log only until the next part or run replaces them, and `cargo xtask prove \
+                       PACKAGE` runs what is still owed again and brings them back";
 const IDLE: &str = "functions have no mutant that runs: the tool finds none in them, or the compiler refuses each";
 const ALPHA: &str = "crates/one/src/lib.rs:1:5: replace alpha with ()";
 const BETA: &str = "crates/one/src/lib.rs:2:5: replace beta with ()";

@@ -22,8 +22,8 @@ use crate::home::{Home, Standing, standing, stood};
 use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
 use crate::orders::Orders;
-use crate::reading::Readings;
-use crate::reply::{LeftUndone, Reply, STOPPED_SYNC};
+use crate::reading::{Readings, given_up};
+use crate::reply::{LeftUndone, Reply};
 use crate::setup::Setup;
 use crate::slots::{Outfit, Tending};
 use crate::starter::Starter;
@@ -106,16 +106,17 @@ impl Engine {
 
     pub fn close(&self) -> Result<LeftUndone, Fault> {
         let syncing = !self.jobs.quiet(Duration::ZERO);
-        let read_out = self.readings.stop(READING_END);
+        let read_out = self.readings.stop(READING_END) && !given_up(&self.readings);
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
         let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
-        if syncing {
-            return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
-        }
         closed.map_err(Fault::failed)?;
         noted?;
-        Ok(if read_out { LeftUndone::Nothing } else { LeftUndone::Pages })
+        Ok(match (syncing, read_out) {
+            (true, _) => LeftUndone::Sync,
+            (false, false) => LeftUndone::Pages,
+            (false, true) => LeftUndone::Nothing,
+        })
     }
 
     #[must_use]

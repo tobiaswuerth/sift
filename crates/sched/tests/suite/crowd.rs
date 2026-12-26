@@ -1,3 +1,4 @@
+use std::hint::spin_loop;
 use std::panic::resume_unwind;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use sift_core::time::Deadline;
 use sift_sched::chain::{By, Spec};
 use sift_sched::pool::{Job, Pool};
 use sift_testkit::clock::{Still, until};
+use sift_testkit::latch::Latch;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -20,18 +22,18 @@ const CALLERS: u64 = 8;
 const ROUNDS: usize = 120;
 const JOBS: usize = 5;
 const STINTS: usize = 40;
-const MOST_TURNS: u64 = 40;
+const MOST_SPINS: u64 = 640;
 const LONG: Duration = Duration::from_secs(30);
 
 fn runner() -> String {
     thread::current().name().unwrap_or("nobody").to_owned()
 }
 
-fn told(runs: &Runs, turns: u64) -> impl FnOnce() + Send + use<> {
+fn told(runs: &Runs, spins: u64) -> impl FnOnce() + Send + use<> {
     let runs = Arc::clone(runs);
     move || {
         locked(&runs).push(runner());
-        (0..turns).for_each(|_| thread::yield_now());
+        (0..spins).for_each(|_| spin_loop());
     }
 }
 
@@ -47,7 +49,7 @@ fn ask(pool: &Pool, number: u64) -> Vec<String> {
     let mut wrong = Vec::new();
     for round in 0..ROUNDS {
         let jobs: Vec<Runs> = (0..JOBS).map(|_| Runs::default()).collect();
-        let mut work = jobs.iter().map(|runs| told(runs, seeded.below(MOST_TURNS)));
+        let mut work = jobs.iter().map(|runs| told(runs, seeded.below(MOST_SPINS)));
         if round.is_multiple_of(2) {
             let asked: Vec<Job<()>> = work.map(|job| -> Job<()> { Box::new(job) }).collect();
             let answers = pool.urgent(Deadline::within(&clock, LONG), asked);
@@ -79,13 +81,26 @@ fn callers_at_once_each_return_once_their_own_jobs_ran_once_and_do_none_of_the_o
     Ok(())
 }
 
-fn share(pool: &Pool, seed: u64, begun: &AtomicUsize) {
+#[derive(Default)]
+struct Closing {
+    begun: AtomicUsize,
+    near: Latch,
+}
+
+fn held(closing: &Arc<Closing>, work: impl FnOnce() + Send + 'static) -> Stint {
+    let closing = Arc::clone(closing);
+    Box::new(move || {
+        closing.begun.fetch_add(1, Ordering::SeqCst);
+        closing.near.closed_after(LONG);
+        work();
+    })
+}
+
+fn share(pool: &Pool, seed: u64, closing: &Arc<Closing>) {
     let mut seeded = Seeded::new(seed);
     let jobs: Vec<Runs> = (0..STINTS).map(|_| Runs::default()).collect();
-    let stints = jobs.iter().map(|runs| -> Stint { Box::new(told(runs, seeded.below(MOST_TURNS))) }).collect();
-    let helpers = pool.spare();
-    begun.fetch_add(1, Ordering::SeqCst);
-    let whole = helpers.share(stints).is_ok();
+    let stints = jobs.iter().map(|runs| held(closing, told(runs, seeded.below(MOST_SPINS)))).collect();
+    let whole = pool.spare().share(stints).is_ok();
     let ran: Vec<usize> = jobs.iter().map(|runs| locked(runs).len()).collect();
     let twice = ran.iter().filter(|runs| **runs > 1).count();
     assert_eq!((ran.iter().all(|runs| *runs == 1), twice), (whole, 0), "{ran:?}");
@@ -95,11 +110,12 @@ fn share(pool: &Pool, seed: u64, begun: &AtomicUsize) {
 fn callers_of_shared_work_all_return_when_the_pool_closes_meanwhile_and_say_what_was_not_done() -> Tested {
     for round in 0..20 {
         let pool = Pool::start(WORKERS, Arc::new(Still::default()))?;
-        let begun = AtomicUsize::new(0);
+        let closing = Arc::new(Closing::default());
         let closed = thread::scope(|scope| {
-            let (pool, begun) = (&pool, &begun);
-            (0..CALLERS).for_each(|number| drop(scope.spawn(move || share(pool, round * CALLERS + number, begun))));
-            until(|| begun.load(Ordering::SeqCst) > 3);
+            let (pool, closing) = (&pool, &closing);
+            (0..CALLERS).for_each(|number| drop(scope.spawn(move || share(pool, round * CALLERS + number, closing))));
+            until(|| closing.begun.load(Ordering::SeqCst) > WORKERS);
+            closing.near.release();
             pool.close()
         });
         assert_eq!(closed.map_err(|stuck| stuck.to_string()), Ok(()));
