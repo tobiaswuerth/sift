@@ -227,7 +227,7 @@ fn a_describer_s_seats_are_filled_with_its_largest_picture_too() -> Tested {
     let bench = describer_bench()?;
     let asked = SeatsAsked { rows: 2, side: bench.package.recipe().longest };
     let reader = describing_reader(runtime()?, &bench.package, Device::Cpu, ReaderBatching::whole(8))?;
-    assert_eq!(SeatsAsked::of_describer(bench.package.recipe()), SeatsAsked { rows: 4, side: 24 });
+    assert_eq!(SeatsAsked::of_describer(bench.package.recipe()), SeatsAsked { rows: 2, side: 24 });
     let mut run = seats_run(reader, asked);
     let words = u64::from(FILLED_WORDS.min(bench.package.recipe().most_words)).saturating_mul(2);
     assert_eq!([run()?, run()?], [words, words]);

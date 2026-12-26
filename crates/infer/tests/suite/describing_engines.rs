@@ -15,8 +15,8 @@ use crate::reading_rungs::{NO_ENGINES_HERE, UNRECORDED, rung_at};
 const SIGHT_LEAST: &str = "--minShapes=patches:1x4x12,places:1x4x2,real:1x4\n";
 const SIGHT_MOST: &str = "--maxShapes=patches:1x144x12,places:1x144x2,real:1x144\n";
 const STEP_HELD: &str =
-    "--maxShapes=input_ids:4x1,features:4x1x32,pictured:4x1,positions:3x4x1,real:4x1131,at:1,ok0:4x2x16x1130,";
-const SEATED_FRESH: &str = "fk1:4x2x16x106,fv1:4x2x106x16,padding_fresh:1130,seats_taken:4x1\n";
+    "--maxShapes=input_ids:2x1,features:2x1x32,pictured:2x1,positions:3x2x1,real:2x1131,at:1,ok0:2x2x16x1130,";
+const SEATED_FRESH: &str = "fk1:2x2x16x106,fv1:2x2x106x16,padding_fresh:1130,seats_taken:2x1\n";
 
 #[test]
 fn the_engine_command_builds_a_describing_package_s_six_engines_for_its_pictures_and_seats() -> Tested {
@@ -61,7 +61,7 @@ fn the_boxes_of_a_describer_s_engines_follow_from_its_recipe() -> Tested {
     let published = DescribingRecipe { patch: 14, longest: 1540, most_words: 2048, ..bench.package.recipe().clone() };
     let large = ReaderBoxes::describing(&published, 2);
     let wanted = ReaderBoxes {
-        rows: 4,
+        rows: 2,
         prompt_rows: 2,
         prompt: 3144,
         held: 4168,
@@ -77,7 +77,7 @@ fn the_boxes_of_a_describer_s_engines_follow_from_its_recipe() -> Tested {
     let odd = DescribingRecipe { longest: 1550, ..published };
     assert_eq!(ReaderBoxes::describing(&odd, 1).patches, 56 * 56 * 4);
     let seated = ReaderBatching::on_engines(&large, &sift_testkit::runtime::shared()?.staffed(3));
-    assert_eq!([seated.rows, seated.sight_rows, seated.prompt_rows, seated.room], [4, 1, 2, 16]);
+    assert_eq!([seated.rows, seated.sight_rows, seated.prompt_rows, seated.room], [2, 1, 2, 16]);
     assert_eq!(seated.hands, 3);
     let asked = [None, Some(1), Some(2), Some(3)].map(|rows| rows_among(&DESCRIBING_RUNGS, rows));
     assert_eq!(asked, [Some(2), Some(1), Some(2), None]);
