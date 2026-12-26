@@ -2,7 +2,8 @@ use std::fs;
 use std::process::Command;
 
 use tempfile::tempdir;
-use xtask::processes::{EnvPair, GUARD_HOME, Run};
+use xtask::configs::GUARD_HOME;
+use xtask::processes::{EnvPair, Run};
 use xtask::seal;
 use xtask::steps::{BAR, Check, GATE, Gate, STEPS, Step, Told};
 
@@ -243,7 +244,6 @@ fn the_bar_is_the_cheap_steps_with_the_ratchet() {
         ]
     );
     assert_eq!(GATE.bar.len(), BAR.len());
-    assert_eq!(GUARD_HOME, "target/guard-home");
 }
 
 #[test]
@@ -284,6 +284,7 @@ fn every_command_runs_without_inherited_flags_or_wrappers_and_with_the_gates_own
             "AWS_LC_SYS_USE_SYSTEM=0".to_owned(),
             "CARGO_ENCODED_RUSTFLAGS=--cfg\u{1f}mail_parser_checked_str".to_owned(),
             format!("CLIPPY_CONF_DIR={}", root.display()),
+            "GIT_NO_REPLACE_OBJECTS=1".to_owned(),
             "LLVM_PROFILE_FILE_NAME=sift-%m-%p.profraw".to_owned(),
             "ORT_DISABLE_TELEMETRY=1".to_owned(),
             "RUSTC_WORKSPACE_WRAPPER=".to_owned(),
@@ -316,7 +317,6 @@ fn what_cargo_starts_does_not_learn_which_repository_the_commit_that_runs_the_ga
         "GIT_GRAFT_FILE",
         "GIT_IMPLICIT_WORK_TREE",
         "GIT_INDEX_FILE",
-        "GIT_NO_REPLACE_OBJECTS",
         "GIT_OBJECT_DIRECTORY",
         "GIT_PREFIX",
         "GIT_REPLACE_REF_BASE",

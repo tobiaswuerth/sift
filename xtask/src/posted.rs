@@ -3,7 +3,7 @@ use std::{fs, io};
 
 use serde_json::Value;
 
-use crate::files::{git_folder, replace, walked};
+use crate::files::{RUST_FILE, git_folder, replace, walked};
 use crate::seal::hashed;
 
 const GUARD_FOLDER: &str = "sift-guard";
@@ -14,11 +14,14 @@ const GUARD_SOURCES: &str = "xtask/src";
 const AGENT_FOLDER: &str = ".claude";
 const AGENT_SETTINGS: &str = ".claude/settings.local.json";
 const EVERY_TOOL: &[&str] = &["*", ""];
+const RUN_BY_COMMAND: &str = "command";
+const HOOKS_OFF: &str = "disableAllHooks";
 pub const UNCALLED: &str = "does not call the guard for every tool, or lets a call through when the guard fails, so \
                             sub-agents are held to nothing: give it a `PreToolUse` hook with the matcher `*`, the \
-                            argument `guard`, `\"onFailure\": \"block\"` and the command";
-pub const OUTDATED: &str = "this gate tool was built before its sources last changed, so it would judge by rules that \
-                         no longer stand: start it through `cargo xtask`, which builds it anew";
+                            argument `guard`, `\"type\": \"command\"`, `\"onFailure\": \"block\"`, no `disableAllHooks`, and the command";
+pub const OUTDATED: &str = "changed after this gate tool was built, so the tool would judge by rules that no longer \
+                         stand: start it through `cargo xtask`, which builds it anew; where that changes nothing, the \
+                         time of the file lies ahead of the clock";
 
 pub enum Placed {
     Here(PathBuf),
@@ -71,17 +74,17 @@ fn lay(post: &Post, program: &Path) -> io::Result<()> {
     fs::rename(&writing, post.program())
 }
 
-pub fn stale(root: &Path, program: &Path) -> io::Result<bool> {
+pub fn newer(root: &Path, program: &Path) -> io::Result<Option<String>> {
     if !root.join(GUARD_SOURCES).is_dir() {
-        return Ok(false);
+        return Ok(None);
     }
     let built = fs::metadata(program)?.modified()?;
-    for path in walked(root, GUARD_SOURCES)? {
+    for path in walked(root, GUARD_SOURCES)?.into_iter().filter(|path| path.ends_with(RUST_FILE)) {
         if fs::metadata(root.join(&path))?.modified()? > built {
-            return Ok(true);
+            return Ok(Some(path));
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 pub fn place(root: &Path, program: &Path) -> io::Result<Placed> {
@@ -89,8 +92,8 @@ pub fn place(root: &Path, program: &Path) -> io::Result<Placed> {
     if fs::canonicalize(root)? != fs::canonicalize(&post.checkout)? {
         return Ok(Placed::Elsewhere(post.checkout));
     }
-    if stale(root, program)? {
-        return Err(io::Error::other(OUTDATED));
+    if let Some(source) = newer(root, program)? {
+        return Err(io::Error::other(format!("{source} {OUTDATED}")));
     }
     fs::create_dir_all(&post.folder)?;
     if unlike(program, &post.program())? {
@@ -104,11 +107,15 @@ fn calls_the_guard(hook: &Value, program: &str) -> bool {
     let command = hook.get("command").and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
     let guards = hook.get("args").and_then(Value::as_array).is_some_and(|words| words.as_slice() == ["guard"]);
     let blocks = hook.get("onFailure").and_then(Value::as_str) == Some("block");
-    command.eq_ignore_ascii_case(program) && guards && blocks
+    let runs = hook.get("type").and_then(Value::as_str) == Some(RUN_BY_COMMAND);
+    command.eq_ignore_ascii_case(program) && guards && blocks && runs
 }
 
 fn hooked(settings: &str, program: &str) -> bool {
     let read: Value = serde_json::from_str(settings).unwrap_or_default();
+    if read.get(HOOKS_OFF).and_then(Value::as_bool) == Some(true) {
+        return false;
+    }
     let groups = read.pointer("/hooks/PreToolUse").and_then(Value::as_array).cloned().unwrap_or_default();
     groups.iter().any(|group| {
         let matcher = group.get("matcher").and_then(Value::as_str).unwrap_or_default();

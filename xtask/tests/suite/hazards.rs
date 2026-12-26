@@ -131,13 +131,13 @@ fn a_let_else_that_keeps_an_option_or_binds_the_error_swallows_nothing() {
     assert_eq!(hazards::faults(&trees.parsed, &[]), Vec::<String>::new());
 }
 
-fn told(text: &str) -> Vec<String> {
+pub(super) fn told(text: &str) -> Vec<String> {
     let sources = [source("crates/one/src/a.rs", text)];
     let trees = xtask::syntax::parse(&sources);
     hazards::faults(&trees.parsed, &[])
 }
 
-fn named(function: &str, found: &[(usize, &str)], said: &str) -> Vec<String> {
+pub(super) fn named(function: &str, found: &[(usize, &str)], said: &str) -> Vec<String> {
     let shown =
         |(line, kind): &(usize, &str)| format!("crates/one/src/a.rs:{line}: {function}: {kind}: {said}, {OR_LISTED}");
     found.iter().map(shown).collect()

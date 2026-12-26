@@ -4,7 +4,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::children;
-use crate::files::{present, private_list};
+use crate::files::{own_folder, present, private_list, replace};
 use crate::machines::{traced, traces};
 use crate::seal::hashed;
 use crate::texts::readings;
@@ -28,6 +28,9 @@ pub const SCANNER: &str = "gitleaks";
 pub const SECRET: &str = "the commit message holds a secret: write it without";
 pub const MACHINE_NAMED: &str = "names a folder of a machine: write it without a drive or a home";
 pub const UNVERSIONED: &str = "the private-word check needs a git repository";
+const SCANNED: &str = "sift-scanned";
+const STDIN_SCAN: &[&str] = &["stdin", "--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"];
+const SCISSORS: &str = "------------------------ >8 ------------------------";
 
 #[derive(Debug)]
 pub enum Unlisted {
@@ -139,13 +142,33 @@ pub fn message_faults(root: &Path, message: &str) -> Vec<String> {
     named.chain(placed).collect()
 }
 
-#[must_use]
-pub fn message_leaks(root: &Path, file: &Path, scanner: &str) -> Vec<String> {
+pub fn leaking(root: &Path, text: &[u8], scanner: &str) -> io::Result<bool> {
+    let held = own_folder(root)?.join(SCANNED);
+    replace(&held, text)?;
     let mut scan = children::program(scanner);
-    scan.args(["stdin", "--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"]);
-    match fs::File::open(file).and_then(|message| ended(scan.current_dir(root).stdin(message), ANSWER)) {
-        Ok(status) if status.success() => Vec::new(),
-        Ok(_) => vec![SECRET.to_owned()],
-        Err(error) => vec![fault(scanner, &error)],
+    scan.args(STDIN_SCAN).current_dir(root);
+    let status = fs::File::open(&held).and_then(|scanned| ended(scan.stdin(scanned), ANSWER));
+    fs::remove_file(&held)?;
+    Ok(!status.map_err(|error| io::Error::other(fault(scanner, &error)))?.success())
+}
+
+#[must_use]
+pub fn message_leaks(root: &Path, message: &str, scanner: &str) -> Vec<String> {
+    match leaking(root, message.as_bytes(), scanner) {
+        Ok(false) => Vec::new(),
+        Ok(true) => vec![SECRET.to_owned()],
+        Err(error) => vec![error.to_string()],
     }
+}
+
+#[must_use]
+pub fn kept(message: &str) -> &str {
+    let mut end = 0_usize;
+    for line in message.split_inclusive('\n') {
+        if line.trim_end().split_once(' ').is_some_and(|(_, rest)| rest == SCISSORS) {
+            break;
+        }
+        end = end.saturating_add(line.len());
+    }
+    message.get(..end).unwrap_or(message)
 }

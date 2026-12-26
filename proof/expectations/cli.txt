@@ -339,6 +339,7 @@ be10f803dae6d3f3a3db9d04f2457765 tests/suite/renewed.rs::struct Started
 8163c2932320df72166d41f7cbba6a20 tests/suite/resting.rs::model_of
 6f17f2ad35695c7e091909ca37105431 tests/suite/rig.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/rig.rs::at
+c80c66d69d9a1abbe456183f2d03e0e8 tests/suite/rig.rs::beside
 925f50135c17d77823e5fec480bee941 tests/suite/rig.rs::binary
 621c8312a6a703d11011959b54d486a6 tests/suite/rig.rs::command
 4572b75dfd516cf45440bd2c3c473a1b tests/suite/rig.rs::command_of
@@ -346,6 +347,7 @@ be10f803dae6d3f3a3db9d04f2457765 tests/suite/renewed.rs::struct Started
 083bb4d7bf6821bcc16efc077f829181 tests/suite/rig.rs::const IDLE
 0107e8ed1bbf90b57cccc765083b5a7c tests/suite/rig.rs::const PATIENCE
 306a0320fcbf701dfec5d5baf06cc080 tests/suite/rig.rs::const PATIENT
+ae2ebdde66337eb36cb68a80fa7c1ebe tests/suite/rig.rs::converter
 bc63b5332d61238f378da43860922e6f tests/suite/rig.rs::hinted
 323a78906082db17c51dab2194267741 tests/suite/rig.rs::hits
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Drop for Sandbox
@@ -356,13 +358,13 @@ e49cb4c0b803a912394ce20b7185316e tests/suite/rig.rs::pdf_library
 5e68bd3bcd33a97852e48efcd1da080f tests/suite/rig.rs::quiet
 eb3df694373533b5285dd7790f888b3b tests/suite/rig.rs::refused
 a966dd2c510b21b697efd4eb4386e31c tests/suite/rig.rs::released
-0c6ef86b96d1c3236b499979c3ddf8ae tests/suite/rig.rs::sandbox
+3c416feb62a0e3985069d14931a31588 tests/suite/rig.rs::sandbox
 7ec02021251252ac638e1123bddc4ed1 tests/suite/rig.rs::sift
 4db488beaad02b6fb70a0d2b7b6ef932 tests/suite/rig.rs::struct Sandbox
 6a2c42e47bc903cd5b88e2d176cf5efe tests/suite/rig.rs::text
 e49c7e4926dd252a4ef10078de16779c tests/suite/rig.rs::type Tested
 dd81c11670fc14aa077114406d5787fc tests/suite/rig.rs::waited
-1e2d840584428b90a02f2e069e46965a tests/suite/rig.rs::worker
+a6ce44f9cb22ff942b5e60e91a452e55 tests/suite/rig.rs::worker
 49ef02d8b7df0961bdcd5d6b5dd0f76e tests/suite/routes.rs::a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_folder_no_engine_holds
 34a1e6578e1be5f265364943ea82fed3 tests/suite/routes.rs::a_check_names_the_libraries_and_the_route_and_brings_nothing
 6d987851251fe801972553b4cda06dcf tests/suite/routes.rs::a_fetch_that_was_cut_short_leaves_the_route_as_it_was_and_the_call_it_names_ends_it

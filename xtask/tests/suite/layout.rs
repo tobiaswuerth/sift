@@ -249,3 +249,11 @@ fn the_gate_checks_the_layout_of_the_tree_and_the_bar_that_of_what_is_staged() {
     assert_eq!(told(BAR, "layout"), None);
     assert_eq!(told(STEPS, "staged-layout"), None);
 }
+
+#[test]
+fn a_link_behind_code_that_runs_over_a_line_end_is_a_link_still() {
+    let tree = paths(&["docs/README.md", "docs/store.md", "docs/inside.md", "docs/later.md"]);
+    let text = "Run `cargo xtask\nbar` and read [the store](store.md), not `[this](inside.md)\nat all`.\n\nA span left open `here\n\n[later](later.md)\n";
+    let wanted = [format!("docs/inside.md {UNLINKED}")];
+    assert_eq!(unlinked(&tree, &texts(&[("docs/README.md", text)])), wanted);
+}

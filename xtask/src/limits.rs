@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 
 use syn::visit::{self, Visit};
-use syn::{BinOp, Block, ExprBinary, ExprField, ExprMethodCall, ExprPath, Macro, Member};
+use syn::{BinOp, Block, Expr, ExprBinary, ExprField, ExprMethodCall, ExprPath, Macro, Member};
 
-use crate::macros::walk;
+use crate::macros::{seen, walk};
 
 pub const LOCAL: &str = ".";
+pub const OWN_FIELD: &str = "self.";
+const OWNER: &str = "self";
+const READING_CUTS: &[&str] = &["chunks", "take"];
 const LIMITING: &[&str] =
     &["checked_sub", "chunks", "clamp", "drain", "min", "saturating_sub", "split_off", "take", "truncate"];
 
@@ -26,9 +29,7 @@ pub struct Tie {
 impl Limits {
     #[must_use]
     pub fn of(block: &Block) -> Self {
-        let mut limits = Self::default();
-        limits.visit_block(block);
-        limits
+        seen(|limits: &mut Self| limits.visit_block(block))
     }
 
     #[must_use]
@@ -65,15 +66,23 @@ impl<'a> Visit<'a> for Limits {
     }
 
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
-        let limiting = LIMITING.contains(&call.method.to_string().as_str());
+        let name = call.method.to_string();
+        if READING_CUTS.contains(&name.as_str()) {
+            self.visit_expr(&call.receiver);
+            return self.enter(1, |inside| call.args.iter().for_each(|argument| inside.visit_expr(argument)));
+        }
+        let limiting = LIMITING.contains(&name.as_str());
         self.enter(usize::from(limiting), |inside| visit::visit_expr_method_call(inside, call));
     }
 
     fn visit_expr_field(&mut self, field: &'a ExprField) {
-        if let Member::Named(name) = &field.member
-            && self.limiting > 0
-        {
-            self.fields.insert(name.to_string());
+        let name = match &field.member {
+            Member::Named(name) => name.to_string(),
+            Member::Unnamed(place) => place.index.to_string(),
+        };
+        let own = matches!(field.base.as_ref(), Expr::Path(owner) if owner.path.is_ident(OWNER));
+        if self.limiting > 0 {
+            self.fields.insert(if own { format!("{OWN_FIELD}{name}") } else { name });
         }
         visit::visit_expr_field(self, field);
     }

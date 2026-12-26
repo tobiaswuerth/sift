@@ -6,7 +6,7 @@ use proc_macro2::Span;
 use syn::visit::{self, Visit};
 use syn::{
     Attribute, Block, Expr, File, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemFn, ItemImpl, ItemMod, ItemStatic,
-    ItemTrait, Meta, Signature, TraitItemConst, TraitItemFn, Type,
+    ItemTrait, Meta, Signature, TraitItemConst, TraitItemFn, Type, TypeParamBound,
 };
 
 use crate::blanks::packed;
@@ -185,6 +185,13 @@ impl<'a> Collector<'a> {
 
 #[must_use]
 pub fn owner_of(owner: &Type) -> String {
+    if let Type::TraitObject(object) = owner {
+        let promised = object.bounds.iter().find_map(|bound| {
+            let TypeParamBound::Trait(promise) = bound else { return None };
+            promise.path.segments.last().map(|last| format!("dyn {}", last.ident))
+        });
+        return promised.unwrap_or_else(|| "impl".to_owned());
+    }
     let Type::Path(path) = owner else { return "impl".to_owned() };
     path.path.segments.last().map_or_else(String::new, |last| last.ident.to_string())
 }

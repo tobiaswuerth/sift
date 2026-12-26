@@ -1,15 +1,19 @@
+use std::ops::Range;
+
 use crate::bodies::{handed, here_string};
 use crate::cursor::Cursor;
 use crate::drafts::{Draft, Quoting, Spoken, WordRole};
 use crate::signs::{Sign, Tongue, plain_sign, quoted_sign, straightened};
 
-const BLOCK_LEADS: &[&str] = &["%", "?"];
+const NAME_LEADS: &[char] = &['$', '@'];
 const ARRAY_LEAD: &str = "@";
 pub const HERE: &str = "$(pwd)";
 pub const TOP_OF_TREE: &str = "$(top)";
-const UNKNOWN_TEXT: &str = "$()";
 const HERE_COMMANDS: &[&str] = &["pwd", "get-location"];
 const TOP_COMMAND: &str = "git rev-parse --show-toplevel";
+const SAYING: &str = "echo";
+const SAYING_OPTIONS: &[&str] = &["-n", "-e", "-E"];
+const POURING: &str = "cat";
 
 pub enum ShellStep {
     Enter,
@@ -40,6 +44,7 @@ struct Opened {
     bracket: Bracket,
     outer: Draft,
     since: usize,
+    scoped: bool,
 }
 
 struct ShellReader<'text> {
@@ -52,16 +57,39 @@ struct ShellReader<'text> {
     coded: bool,
 }
 
-fn told(steps: &[ShellStep]) -> &'static str {
+fn said(only: &Spoken) -> Option<String> {
+    let line = only.words.join(" ").to_lowercase();
+    let (first, rest) = only.words.split_first()?;
+    if line == TOP_COMMAND {
+        return Some(TOP_OF_TREE.to_owned());
+    }
+    if HERE_COMMANDS.contains(&line.as_str()) {
+        return Some(HERE.to_owned());
+    }
+    if first == POURING && rest.is_empty() {
+        return only
+            .bodies
+            .first()
+            .filter(|_| only.bodies.len() == 1)
+            .map(|body| body.trim_end_matches('\n').to_owned());
+    }
+    let words: Vec<&str> = rest.iter().map(String::as_str).skip_while(|word| SAYING_OPTIONS.contains(word)).collect();
+    (first == SAYING).then(|| words.join(" "))
+}
+
+fn told(steps: &[ShellStep], since: usize) -> String {
     let mut commands = steps.iter().filter_map(|step| match step {
-        ShellStep::Command(spoken) => Some(spoken.words.join(" ").to_lowercase()),
+        ShellStep::Command(spoken) => Some(spoken),
         ShellStep::Enter | ShellStep::Leave => None,
     });
-    match (commands.next().as_deref(), commands.next()) {
-        (Some(TOP_COMMAND), None) => TOP_OF_TREE,
-        (Some(command), None) if HERE_COMMANDS.contains(&command) => HERE,
-        _ => UNKNOWN_TEXT,
-    }
+    let only = commands.next().filter(|_| commands.next().is_none());
+    only.and_then(said).unwrap_or_else(|| format!("$({since}-{})", since.saturating_add(steps.len())))
+}
+
+#[must_use]
+pub fn unknown(word: &str) -> Option<Range<usize>> {
+    let (since, until) = word.strip_prefix("$(")?.strip_suffix(')')?.split_once('-')?;
+    Some(since.parse().ok()?..until.parse().ok()?)
 }
 
 fn aside(cursor: &mut Cursor<'_>, sign: Sign) -> Option<bool> {
@@ -84,29 +112,32 @@ impl ShellReader<'_> {
     fn open(&mut self, bracket: Bracket) {
         let mut outer = if bracket == Bracket::Call { Draft::default() } else { std::mem::take(&mut self.draft) };
         outer.role = if bracket == Bracket::Group { WordRole::Said } else { outer.role };
-        self.opened.push(Opened { bracket, outer, since: self.done.len() });
-        match bracket {
-            Bracket::Call => self.draft.close(),
-            Bracket::Block => {}
-            Bracket::Group | Bracket::Substitution | Bracket::Backtick => self.done.push(ShellStep::Enter),
+        let scoped = self.tongue == Tongue::Posix && !matches!(bracket, Bracket::Call | Bracket::Block);
+        self.opened.push(Opened { bracket, outer, since: self.done.len(), scoped });
+        if bracket == Bracket::Call {
+            self.draft.close();
+        }
+        if scoped {
+            self.done.push(ShellStep::Enter);
         }
     }
 
     fn shut(&mut self, letter: char) {
-        let Some(Opened { bracket, outer, since }) = self.opened.pop_if(|opened| opened.bracket.end() == letter) else {
+        let Some(opened) = self.opened.pop_if(|opened| opened.bracket.end() == letter) else {
             return self.end();
         };
+        let Opened { bracket, outer, since, scoped } = opened;
         if bracket == Bracket::Call {
             return self.draft.close();
         }
         self.end();
         self.draft = outer;
-        if bracket != Bracket::Block {
+        if scoped {
             self.done.push(ShellStep::Leave);
         }
         let argument = bracket == Bracket::Group && !self.draft.spoken.words.is_empty();
         if argument || matches!(bracket, Bracket::Substitution | Bracket::Backtick) {
-            self.draft.append(told(self.done.get(since..).unwrap_or_default()));
+            self.draft.append(&told(self.done.get(since..).unwrap_or_default(), since));
         }
     }
 
@@ -128,10 +159,13 @@ impl ShellReader<'_> {
     fn pass(&mut self, sign: Sign) {
         if let Some(coded) = aside(&mut self.cursor, sign) {
             self.coded |= coded;
+            if matches!(sign, Sign::Remark) {
+                self.draft.close();
+            }
             return;
         }
         let inner = self.opened.last().is_some_and(|opened| opened.bracket == Bracket::Backtick);
-        if self.cursor.continued() {
+        if self.tongue == Tongue::PowerShell && self.cursor.continued() {
             self.draft.close();
         } else if self.tongue == Tongue::PowerShell {
             self.draft.escape(&mut self.cursor);
@@ -144,23 +178,22 @@ impl ShellReader<'_> {
 
     fn begin(&mut self, letter: char) {
         let stands = self.tongue == Tongue::PowerShell && self.draft.word == ARRAY_LEAD;
-        if let Some(cut) = here_string(self.cursor.rest, letter).filter(|_| stands) {
+        let Some(cut) = here_string(self.cursor.rest, letter).filter(|_| stands) else {
+            return self.draft.begin_quote(if letter == '"' { Quoting::Open } else { Quoting::Literal });
+        };
+        self.draft.word.clear();
+        if letter == '"' && !cut.taken.is_empty() {
+            self.cursor.skip_past("\n");
+            self.draft.begin_quote(Quoting::Here);
+        } else {
             self.cursor.rest = cut.rest;
-            self.draft.word = cut.taken.to_owned();
-            return;
+            self.draft.word.push_str(cut.taken);
         }
-        self.draft.begin_quote(if letter == '"' { Quoting::Open } else { Quoting::Literal });
     }
 
     fn divide(&mut self, letter: char) {
         match letter {
-            '(' if !self.draft.begun => self.open(Bracket::Group),
-            '(' if self.draft.word == ARRAY_LEAD => {
-                self.draft.word.clear();
-                self.draft.begun = false;
-                self.open(Bracket::Group);
-            }
-            '(' => self.open(Bracket::Call),
+            '(' => bracket(self),
             ')' => self.shut(letter),
             '{' | '}' => self.brace(letter),
             '<' | '>' => self.draft.redirect(&mut self.cursor, letter),
@@ -184,7 +217,7 @@ impl ShellReader<'_> {
     fn block(&mut self, letter: char) {
         if letter == '}' {
             self.shut(letter);
-        } else if !self.draft.begun || BLOCK_LEADS.contains(&self.draft.word.as_str()) {
+        } else if !self.draft.begun || !self.draft.word.ends_with(NAME_LEADS) {
             self.draft.close();
             self.open(Bracket::Block);
         } else {
@@ -195,22 +228,51 @@ impl ShellReader<'_> {
     fn separate(&mut self, letter: char) {
         let called = self.opened.last().is_some_and(|opened| opened.bracket == Bracket::Call);
         match letter {
-            ',' if self.draft.braces > 0 => self.draft.add(letter),
-            ' ' | '\t' | '\r' | ',' => self.draft.close(),
+            ',' => comma(self),
+            ' ' | '\t' | '\r' => self.draft.close(),
             '\n' if called => self.draft.close(),
             '\n' => {
                 self.end();
                 attach(self.done.get_mut(self.line..).unwrap_or_default(), &mut self.cursor);
                 self.line = self.done.len();
             }
-            ';' | '&' => self.end(),
-            '|' => {
-                self.end();
-                let piped = !self.cursor.took("|");
-                self.draft.spoken.source = last(&self.done).filter(|_| piped);
-            }
+            ';' | '&' | '|' => join(self, letter),
             _ => self.draft.add(letter),
         }
+    }
+}
+
+fn bracket(reader: &mut ShellReader<'_>) {
+    let assigning = reader.tongue == Tongue::PowerShell && reader.draft.word.ends_with('=');
+    if reader.draft.begun && reader.draft.word == ARRAY_LEAD {
+        reader.draft.word.clear();
+        reader.draft.begun = false;
+    } else if assigning {
+        reader.draft.close();
+    }
+    let called = reader.draft.begun;
+    reader.open(if called { Bracket::Call } else { Bracket::Group });
+}
+
+fn comma(reader: &mut ShellReader<'_>) {
+    let called = reader.opened.last().is_some_and(|opened| opened.bracket == Bracket::Call);
+    let listing = reader.tongue == Tongue::PowerShell && reader.draft.begun && !called;
+    if reader.draft.braces == 0 && !listing {
+        return reader.draft.close();
+    }
+    reader.draft.add(',');
+    if reader.draft.braces == 0 {
+        reader.cursor.rest = reader.cursor.rest.trim_start_matches([' ', '\t']);
+    }
+}
+
+fn join(reader: &mut ShellReader<'_>, letter: char) {
+    reader.end();
+    if letter == '&' {
+        reader.draft.spoken.chained = reader.cursor.took("&");
+    } else if letter == '|' {
+        let piped = !reader.cursor.took("|");
+        reader.draft.spoken.source = last(&reader.done).filter(|_| piped);
     }
 }
 
@@ -224,15 +286,15 @@ fn attach(steps: &mut [ShellStep], cursor: &mut Cursor<'_>) {
         for mark in std::mem::take(&mut spoken.marks) {
             if let Some(cut) = handed(cursor.rest, &mark) {
                 spoken.bodies.push(cut.taken.to_owned());
+                spoken.expanded.extend(mark.expanded.then(|| cut.taken.to_owned()));
                 cursor.rest = cut.rest;
             }
         }
     }
 }
 
-#[must_use]
-pub fn steps(text: &str, tongue: Tongue) -> Option<Vec<ShellStep>> {
-    let (cursor, draft) = (Cursor { rest: text }, Draft::default());
+fn read(text: &str, tongue: Tongue, quote: Option<Quoting>) -> Option<Vec<ShellStep>> {
+    let (cursor, draft) = (Cursor { rest: text }, Draft { quote, ..Draft::default() });
     let mut reader = ShellReader { cursor, tongue, done: Vec::new(), line: 0, draft, opened: Vec::new(), coded: false };
     while let Some(letter) = reader.cursor.letter().map(|letter| straightened(tongue, letter)) {
         let sign = match reader.draft.quote {
@@ -241,7 +303,17 @@ pub fn steps(text: &str, tongue: Tongue) -> Option<Vec<ShellStep>> {
         };
         reader.act(sign);
     }
-    let whole = reader.draft.quote.is_none() && reader.opened.is_empty() && !reader.coded;
+    let whole = reader.draft.quote == quote && reader.opened.is_empty() && !reader.coded;
     reader.end();
     whole.then_some(reader.done)
+}
+
+#[must_use]
+pub fn steps(text: &str, tongue: Tongue) -> Option<Vec<ShellStep>> {
+    read(text, tongue, None)
+}
+
+#[must_use]
+pub fn expansions(body: &str) -> Option<Vec<ShellStep>> {
+    read(body, Tongue::Posix, Some(Quoting::Body))
 }

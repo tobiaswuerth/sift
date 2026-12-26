@@ -1,19 +1,22 @@
+use std::collections::BTreeMap;
 use std::iter::successors;
 
-use crate::calls::{called, handed_text, listed};
+use crate::calls::{Invoked, called, fed_mark, handed_text, listed, naming, parted};
 use crate::drafts::Spoken;
 use crate::grounds::{Extent, Grounds, Ruling};
 use crate::inners::{Inner, ShellText, filled, inners};
 use crate::outlets::outlets;
 use crate::places::{ranged, spellings};
-use crate::reserved::{GIT_ENVIRONMENT, git_setting, reserved};
-use crate::scripts::{script_places, script_reserved, type_call};
-use crate::shell::{ShellStep, steps};
-use crate::standings::Standing;
+use crate::reserved::{GIT_ENVIRONMENT, GitWords, git_set, reserved};
+use crate::scripts::{Scripted, read_script, type_call};
+use crate::shell::{ShellStep, expansions, steps, unknown};
+use crate::signs::Tongue;
+use crate::standings::{Standing, moves};
 use crate::writers::{Target, fed_by_pipe, targets};
 
 const DEEPEST: usize = 8;
-const SETTING: &[&str] = &["export", "set", "setx", "declare"];
+const SETTING: &[&str] = &["export", "set", "setx", "declare", "set-item", "si", "new-item", "ni"];
+const SET_BY_CALL: &str = "setenvironmentvariable";
 const GIT_PROGRAM: &str = "git";
 
 pub enum Refused {
@@ -27,6 +30,8 @@ pub enum Refused {
 struct Handing {
     places: Vec<String>,
     texts: Vec<String>,
+    lists: BTreeMap<String, Vec<String>>,
+    chained: bool,
 }
 
 pub struct Walk<'grounds> {
@@ -37,9 +42,16 @@ pub struct Walk<'grounds> {
     git_set: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WalkedFor {
+    Commands,
+    Substitutions,
+}
+
 fn sets_git(words: &[String], at: usize, name: &str) -> bool {
-    let set = words.iter().take(at.saturating_add(1)).any(|word| git_setting(word));
-    set || (SETTING.contains(&name) && words.iter().any(|word| git_setting(word)))
+    let leading = words.get(..at.saturating_add(1).min(words.len())).unwrap_or_default();
+    let setting = SETTING.contains(&name) || words.iter().any(|word| word.to_lowercase().contains(SET_BY_CALL));
+    git_set(leading, GitWords::Leading) || (setting && git_set(words, GitWords::OfSetter))
 }
 
 fn command_at(steps: &[ShellStep], at: Option<usize>) -> Option<&Spoken> {
@@ -47,13 +59,37 @@ fn command_at(steps: &[ShellStep], at: Option<usize>) -> Option<&Spoken> {
     Some(spoken)
 }
 
+fn named_within(steps: &[ShellStep], word: &str) -> Option<Vec<String>> {
+    let within = steps.get(unknown(word)?)?.iter().filter_map(|step| match step {
+        ShellStep::Command(spoken) => Some(spoken),
+        ShellStep::Enter | ShellStep::Leave => None,
+    });
+    Some(within.flat_map(naming).collect()).filter(|places: &Vec<String>| !places.is_empty())
+}
+
 fn handing(steps: &[ShellStep], spoken: &Spoken) -> Handing {
     let pipeline: Vec<&Spoken> =
         successors(command_at(steps, spoken.source), |before| command_at(steps, before.source)).collect();
     let texts = pipeline.iter().flat_map(|before| handed_text(before));
+    let mut lists = BTreeMap::new();
+    for word in &spoken.words {
+        lists.extend(named_within(steps, word).map(|places| (word.clone(), places)));
+    }
     Handing {
         places: pipeline.iter().flat_map(|before| listed(before)).collect(),
         texts: spoken.bodies.iter().cloned().chain(texts).collect(),
+        lists,
+        chained: spoken.chained,
+    }
+}
+
+impl Handing {
+    fn arguments(&self, words: &[String], called: &Invoked) -> Vec<String> {
+        let rest = words.get(called.at.saturating_add(1)..).unwrap_or_default();
+        let named = |word: &String| self.lists.get(word).cloned().unwrap_or_else(|| vec![word.clone()]);
+        let rest: Vec<String> = rest.iter().flat_map(named).collect();
+        let leading = words.get(..called.at).unwrap_or_default();
+        if called.feeding { filled(&rest, &self.places, &fed_mark(leading)) } else { rest }
     }
 }
 
@@ -63,8 +99,17 @@ impl<'grounds> Walk<'grounds> {
         Self { grounds, depth: 0, standing, outer: Vec::new(), git_set: false }
     }
 
+    const fn footing(&self) -> Footing<'_> {
+        Footing { grounds: self.grounds, standing: &self.standing, chained: false }
+    }
+
     pub fn text(&mut self, script: &ShellText) -> Option<Refused> {
         let Some(steps) = steps(&script.text, script.tongue) else { return Some(Refused::Unread) };
+        self.walk(&steps, WalkedFor::Commands)
+    }
+
+    fn walk(&mut self, steps: &[ShellStep], sought: WalkedFor) -> Option<Refused> {
+        let base = self.outer.len();
         steps.iter().find_map(|step| match step {
             ShellStep::Enter => {
                 self.outer.push(self.standing.clone());
@@ -74,11 +119,26 @@ impl<'grounds> Walk<'grounds> {
                 self.standing = self.outer.pop()?;
                 None
             }
-            ShellStep::Command(spoken) => {
-                let written: Vec<Target> = spoken.written.iter().map(|word| Target::alone(word)).collect();
-                self.call(&spoken.words, &handing(&steps, spoken)).or_else(|| self.refused(&written))
-            }
+            ShellStep::Command(_) if sought == WalkedFor::Substitutions && self.outer.len() == base => None,
+            ShellStep::Command(spoken) => self.command(steps, spoken),
         })
+    }
+
+    fn command(&mut self, steps: &[ShellStep], spoken: &Spoken) -> Option<Refused> {
+        let handing = handing(steps, spoken);
+        let written: Vec<Target> = spoken.written.iter().map(|word| Target::alone(word)).collect();
+        let refused = self
+            .call(&parted(&spoken.words), &handing)
+            .or_else(|| Footing { chained: spoken.chained, ..self.footing() }.refused(&written));
+        refused.or_else(|| spoken.expanded.iter().find_map(|body| self.expanded(body)))
+    }
+
+    fn expanded(&mut self, body: &str) -> Option<Refused> {
+        let Some(steps) = expansions(body).filter(|_| self.depth < DEEPEST) else { return Some(Refused::Unread) };
+        self.depth = self.depth.saturating_add(1);
+        let refused = self.walk(&steps, WalkedFor::Substitutions);
+        self.depth = self.depth.saturating_sub(1);
+        refused
     }
 
     fn call(&mut self, words: &[String], handing: &Handing) -> Option<Refused> {
@@ -91,14 +151,16 @@ impl<'grounds> Walk<'grounds> {
         if name == GIT_PROGRAM && self.git_set {
             return Some(Refused::Reserved(GIT_ENVIRONMENT.to_owned()));
         }
-        let rest = words.get(called.at.saturating_add(1)..).unwrap_or_default();
-        let arguments = if called.feeding { filled(rest, &handing.places) } else { rest.to_vec() };
+        let arguments = handing.arguments(words, &called);
+        if called.moved || (moves(name) && arguments.iter().any(|word| ranged(word))) {
+            return Some(Refused::Unread);
+        }
         if let Some(what) = reserved(name, &arguments) {
             return Some(Refused::Reserved(what));
         }
         let fed: &[String] = if called.feeding || fed_by_pipe(name) { &handing.places } else { &[] };
         let written = [targets(name, &arguments, fed), outlets(name, &arguments, fed), type_call(words)].concat();
-        let refused = self.refused(&written);
+        let refused = Footing { chained: handing.chained, ..self.footing() }.refused(&written);
         self.standing.follow(self.grounds, name, &arguments);
         refused.or_else(|| inners(name, &arguments, &handing.texts).iter().find_map(|inner| self.inner(name, inner)))
     }
@@ -124,16 +186,32 @@ impl<'grounds> Walk<'grounds> {
         refused
     }
 
-    fn script(&self, name: &str, script: &str) -> Option<Refused> {
-        let held = || script_places(name, script).iter().find_map(|word| self.held(word, Extent::Alone));
-        script_reserved(script).map(Refused::Reserved).or_else(held)
+    fn script(&mut self, name: &str, script: &str) -> Option<Refused> {
+        let Scripted { places, commands, reserved } = read_script(name, script);
+        let held = reserved
+            .map(Refused::Reserved)
+            .or_else(|| places.iter().find_map(|word| self.footing().held(word, Extent::Alone)));
+        let started = |text: &String| Inner::Started(ShellText { text: text.clone(), tongue: Tongue::Posix });
+        held.or_else(|| commands.iter().find_map(|text| self.inner(name, &started(text))))
     }
+}
 
-    fn held(&self, word: &str, extent: Extent) -> Option<Refused> {
-        match self.grounds.ruled(&self.standing.place(self.grounds, word)?, extent) {
+struct Footing<'walk> {
+    grounds: &'walk Grounds,
+    standing: &'walk Standing,
+    chained: bool,
+}
+
+impl Footing<'_> {
+    fn gated(&self, place: &str, extent: Extent) -> Option<Refused> {
+        match self.grounds.ruled(place, extent) {
             Ruling::Held(top) => Some(Refused::Gate(top)),
             Ruling::Free | Ruling::Outside => None,
         }
+    }
+
+    fn held(&self, word: &str, extent: Extent) -> Option<Refused> {
+        self.gated(&self.standing.place(self.grounds, word)?, extent)
     }
 
     fn strays(&self, word: &str, extent: Extent) -> bool {
@@ -141,17 +219,19 @@ impl<'grounds> Walk<'grounds> {
         place.is_some_and(|place| matches!(self.grounds.ruled(&place, extent), Ruling::Outside))
     }
 
+    fn judged(&self, target: &Target, word: &str) -> Option<Refused> {
+        let held = self.held(word, target.extent);
+        let escaped = || self.held(&word.replace('\\', ""), target.extent);
+        let stayed = || self.standing.doubted(word).filter(|_| !self.chained);
+        let doubted = || stayed().and_then(|place| self.gated(&place, target.extent));
+        let outside = || self.strays(word, target.extent).then(|| Refused::Outside(target.word.clone()));
+        held.or_else(escaped).or_else(doubted).or_else(outside)
+    }
+
     fn refused(&self, written: &[Target]) -> Option<Refused> {
-        if written.iter().any(|target| ranged(&target.word)) {
+        if written.iter().any(|target| ranged(&target.place())) {
             return Some(Refused::Unread);
         }
-        written.iter().find_map(|target| {
-            spellings(&target.place()).iter().find_map(|word| {
-                let held = self.held(word, target.extent);
-                let escaped = || self.held(&word.replace('\\', ""), target.extent);
-                let outside = || self.strays(word, target.extent).then(|| Refused::Outside(target.word.clone()));
-                held.or_else(escaped).or_else(outside)
-            })
-        })
+        written.iter().find_map(|target| spellings(&target.place()).iter().find_map(|word| self.judged(target, word)))
     }
 }

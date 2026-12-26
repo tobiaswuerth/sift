@@ -304,3 +304,19 @@ fn what_a_type_parameter_is_bound_to_is_read_like_the_rest_of_a_signature() {
     let found = parsed_faults(&[source(path, code)], shapes::faults);
     assert_eq!(found, [at(path, 1, shapes::TUPLE), at(path, 1, shapes::TEXT_ERROR)]);
 }
+
+#[test]
+fn an_error_of_any_kind_is_known_under_another_name_and_behind_an_alias() {
+    let text = [
+        "use std::error::Error as StdError;",
+        "type Any = dyn Error + Send;",
+        "fn a() -> Result<u8, Box<dyn StdError>> { Ok(1) }",
+        "fn b() -> Result<u8, Box<Any>> { Ok(1) }",
+        "fn c() -> Result<u8, Box<dyn std::error::Error + Send + Sync>> { Ok(1) }",
+        "fn d() -> Result<u8, Fault> { Ok(1) }",
+        "fn e(cause: &dyn StdError) -> u8 { 1 }",
+    ]
+    .join("\n");
+    let path = "crates/one/src/a.rs";
+    assert_eq!(faults_of(path, &text), [3, 4, 5].map(|line| at(path, line, shapes::ANY_ERROR)));
+}

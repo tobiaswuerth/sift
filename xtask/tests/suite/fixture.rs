@@ -60,7 +60,7 @@ pub(crate) fn gate_tool(root: &Path) -> io::Result<()> {
 pub(crate) fn settings(root: &Path) -> io::Result<()> {
     put(root, ".config/nextest.toml", "")?;
     let own = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n[env]\nAWS_LC_SYS_USE_SYSTEM = { value = \
-               \"0\", force = true }\n";
+               \"0\", force = true }\nSIFT4_HOME = { value = \"target/guard-home\", force = true, relative = true }\n";
     put(root, ".cargo/config.toml", own)
 }
 

@@ -1,4 +1,5 @@
 const JOINING: &[char] = &['&', '|', '<', '>', '=', ':', '.'];
+const CONTINUING: &[char] = &[' ', '\t', '\n', '\r'];
 
 struct Literal {
     text: String,
@@ -22,7 +23,7 @@ fn quoted(rest: &str) -> Option<Literal> {
     let (mut escaped, mut continued) = (false, false);
     for (at, letter) in rest.char_indices() {
         let begins = escaped && letter == '\n';
-        continued = letter.is_whitespace() && (continued || begins);
+        continued = CONTINUING.contains(&letter) && (continued || begins);
         if continued {
             text.truncate(text.len().saturating_sub(usize::from(begins)));
             escaped = false;

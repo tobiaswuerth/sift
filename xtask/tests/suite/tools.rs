@@ -248,7 +248,7 @@ fn the_step_of_the_tools_reports_through_the_gate() -> Tested {
 
 #[test]
 fn settings_of_the_users_own_cargo_that_change_what_is_built_are_named_and_others_are_not() -> Tested {
-    use xtask::tools::{SWAYED, applying, cargo_home, settings_faults};
+    use xtask::tools::{Outer, SWAYED, applying, cargo_home, settings_faults};
     let folder = tempfile::tempdir()?;
     let cargo = folder.path();
     let settings_faults = |home: &std::path::Path| settings_faults(&[home.to_path_buf()]);
@@ -257,11 +257,14 @@ fn settings_of_the_users_own_cargo_that_change_what_is_built_are_named_and_other
                     [cache]\n[cargo-new]\n[credential-alias]\n[future-incompat-report]\n[registry]\n";
     put(cargo, "config.toml", harmless)?;
     assert_eq!(settings_faults(cargo), Vec::<String>::new());
-    let above = applying(&cargo.join("work/checkout"), Some(&cargo.join("home")));
+    let outer = |home: &std::path::Path| {
+        applying(&cargo.join("work/checkout"), &Outer { cargo_home: Some(home), main_checkout: None })
+    };
+    let above = outer(&cargo.join("home"));
     assert!(above.contains(&cargo.join("work/.cargo")) && above.contains(&cargo.join(".cargo")));
     assert!(above.contains(&cargo.join("home")) && !above.contains(&cargo.join("work/checkout/.cargo")));
     assert_eq!(
-        applying(&cargo.join("work"), Some(&cargo.join(".cargo")))
+        applying(&cargo.join("work"), &Outer { cargo_home: Some(&cargo.join(".cargo")), main_checkout: None })
             .iter()
             .filter(|held| **held == cargo.join(".cargo"))
             .count(),
@@ -290,5 +293,64 @@ fn settings_of_the_users_own_cargo_that_change_what_is_built_are_named_and_other
     assert_eq!(cargo_home(None, home()), Some(std::path::Path::new("user").join(".cargo")));
     assert_eq!(cargo_home(Some("named".into()), home()), Some("named".into()));
     assert_eq!(cargo_home(None, None), None);
+    Ok(())
+}
+
+#[test]
+fn the_users_cargo_may_not_be_told_to_stay_offline() -> Tested {
+    use xtask::tools::{SWAYED, settings_faults};
+    let folder = tempfile::tempdir()?;
+    let cargo = folder.path();
+    put(cargo, "config.toml", "[net]\noffline = true\nretry = 3\ngit-fetch-with-cli = true\n")?;
+    let shown = cargo.join("config.toml").display().to_string();
+    assert_eq!(settings_faults(&[cargo.to_path_buf()]), [format!("{shown} sets net.offline, {SWAYED}")]);
+    put(cargo, "config.toml", "[net]\nretry = 3\n")?;
+    assert_eq!(settings_faults(&[cargo.to_path_buf()]), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn the_main_checkout_above_a_worktree_is_no_folder_whose_cargo_settings_apply() -> Tested {
+    use xtask::tools::{Outer, applying, cargo_home};
+    let folder = tempfile::tempdir()?;
+    let main = folder.path().join("main");
+    let worktree = main.join(".claude/worktrees/one");
+    std::fs::create_dir_all(&worktree)?;
+    let found = |main_checkout| applying(&worktree, &Outer { cargo_home: None, main_checkout });
+    let own = main.join(".cargo");
+    let between = main.join(".claude/.cargo");
+    assert_eq!([&own, &between].map(|held| found(None).contains(held)), [true, true]);
+    assert_eq!([&own, &between].map(|held| found(Some(main.as_path())).contains(held)), [false, true]);
+    assert_eq!([&own, &between].map(|held| found(Some(folder.path())).contains(held)), [true, true]);
+    let home = Some(std::path::PathBuf::from("/home/ada"));
+    assert_eq!(cargo_home(Some("".into()), home.clone()), Some("/home/ada/.cargo".into()));
+    assert_eq!(cargo_home(Some("/opt/cargo".into()), home.clone()), Some("/opt/cargo".into()));
+    assert_eq!(cargo_home(None, home), Some("/home/ada/.cargo".into()));
+    assert_eq!(cargo_home(None, None), None);
+    Ok(())
+}
+
+#[test]
+fn a_hook_that_git_stores_as_no_program_is_named_since_git_on_linux_passes_over_it() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "hooks/pre-commit", "#!/bin/sh\nexec example\n")?;
+    put(root, "hooks/commit-msg", "#!/bin/sh\nexec example message\n")?;
+    assert!(crate::git(root).args(["config", "core.hooksPath", "hooks"]).status()?.success());
+    assert_eq!(hook_faults(root), Vec::<String>::new());
+    assert!(crate::git(root).args(["add", "hooks"]).status()?.success());
+    assert!(
+        crate::git(root)
+            .args(["update-index", "--chmod=-x", "hooks/commit-msg", "hooks/pre-commit"])
+            .status()?
+            .success()
+    );
+    let plain = |name: &str| format!("hooks/{name} {}", xtask::tools::NOT_RUNNABLE);
+    assert_eq!(hook_faults(root), [plain("commit-msg"), plain("pre-commit")]);
+    assert!(crate::git(root).args(["update-index", "--chmod=+x", "hooks/commit-msg"]).status()?.success());
+    assert_eq!(hook_faults(root), [plain("pre-commit")]);
+    assert!(crate::git(root).args(["update-index", "--chmod=+x", "hooks/pre-commit"]).status()?.success());
+    assert_eq!(hook_faults(root), Vec::<String>::new());
     Ok(())
 }

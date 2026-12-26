@@ -1,9 +1,9 @@
 use syn::visit::{self, Visit};
-use syn::{ExprMethodCall, ExprPath, ItemUse, Macro, Path, QSelf, Type, TypePath};
+use syn::{Attribute, ExprMethodCall, ExprPath, ItemUse, Macro, Path, QSelf, Type, TypePath};
 
 use crate::bans::{Ban, Scope, applies, scoped};
 use crate::imports::{Imported, Renames, Resolver, canonical, imports, segments};
-use crate::macros::{nested, walk};
+use crate::macros::{attributed, nested, walk};
 use crate::syntax::{Parsed, line};
 
 const ANY_PATH: &str = "std::path::Path";
@@ -93,6 +93,14 @@ impl<'a> Visit<'a> for Referrer<'_> {
         }
         self.refer(self.resolver.resolved(path), path_line(path));
         visit::visit_path(self, path);
+    }
+
+    fn visit_attribute(&mut self, attribute: &'a Attribute) {
+        let named = if self.sought == Sought::Everything { attributed(attribute) } else { Vec::new() };
+        for path in named {
+            self.refer(self.resolver.meant(&path), line(attribute.pound_token.span));
+        }
+        visit::visit_attribute(self, attribute);
     }
 
     fn visit_macro(&mut self, called: &'a Macro) {

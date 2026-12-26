@@ -611,7 +611,7 @@ notes = "Published 2026-06-12. Edition 2024, formatting clean-ups, an allow on g
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "9.9.0"
-notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate through flate2 on zlib-rs, with zopfli for writing; no network; internal unsafe confined to format parsing."
+notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate through flate2 on zlib-rs, with zopfli for writing; no network; unsafe code in the reading of fixed blocks, in one unchecked date and one accessor, and in the system calls of the extraction to disk, which sift-convert never calls: it reads entries into memory."
 
 [[audits.zlib-rs]]
 who = "sift reviewer"

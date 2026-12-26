@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 use serde_json::Value;
 use sift_testkit::clock::until;
 use sift_testkit::homes;
-use sift_testkit::programs::MODEL_WORKER;
+use sift_testkit::programs::{CONVERT_WORKER, Companion, MODEL_WORKER};
 use tempfile::TempDir;
 
 const PATIENCE: u32 = 8_000;
@@ -60,22 +60,30 @@ pub(crate) fn binary() -> PathBuf {
     packaged.unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_sift")))
 }
 
-pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
-    let path = binary().with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+fn beside(companion: &Companion, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let path = binary().with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     if path.is_file() {
         return Ok(path);
     }
     if packaged().is_some() {
-        return Err(format!("the package holds no model worker: {} is not there", path.display()).into());
+        return Err(format!("the package lacks {name}: {} is not there", path.display()).into());
     }
-    let source = MODEL_WORKER.found()?;
-    let holding = path.with_file_name(format!("sift-model-{}{}", std::process::id(), std::env::consts::EXE_SUFFIX));
+    let source = companion.found()?;
+    let holding = path.with_file_name(format!("{name}-{}{}", std::process::id(), std::env::consts::EXE_SUFFIX));
     fs::copy(&source, &holding)?;
     if fs::rename(&holding, &path).is_err() && !path.is_file() {
-        return Err("the model worker could not be put beside the command for the tests".into());
+        return Err(format!("{name} could not be put beside the command for the tests").into());
     }
     drop(fs::remove_file(&holding));
     Ok(path)
+}
+
+pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
+    beside(&MODEL_WORKER, "sift-model")
+}
+
+pub(crate) fn converter() -> Result<PathBuf, Box<dyn Error>> {
+    beside(&CONVERT_WORKER, "sift-convert")
 }
 
 pub(crate) fn pdf_library() -> Result<(), Box<dyn Error>> {
@@ -112,6 +120,7 @@ pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
 }
 
 pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
+    converter().map_err(|unplaced| std::io::Error::other(unplaced.to_string()))?;
     let folder = tempfile::tempdir()?;
     let root = folder.path().to_owned();
     let notes = root.join("notes");

@@ -148,3 +148,26 @@ fn what_git_would_not_show_is_named_while_something_is_staged() -> Tested {
     assert!(staged::faults(root).contains(&format!("docs/watched.md {UNWATCHED}")));
     Ok(())
 }
+
+#[test]
+fn a_staged_change_of_what_a_path_is_gets_read_like_any_other() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "docs/page.md", "a plain page")?;
+    git(root, &["add", "docs"])?;
+    crate::snapshot(root)?;
+    assert_eq!(staged::faults(root), Vec::<String>::new());
+    put(root, "docs/aim.txt", "by Hidden Name")?;
+    let hashed = crate::git(root).args(["hash-object", "-w", "docs/aim.txt"]).output()?;
+    std::fs::remove_file(root.join("docs/aim.txt"))?;
+    let entry = format!("120000,{},docs/page.md", String::from_utf8_lossy(&hashed.stdout).trim());
+    git(root, &["update-index", "--cacheinfo", &entry])?;
+    let kinds = crate::git(root).args(["diff", "--cached", "--name-status"]).output()?;
+    assert_eq!(String::from_utf8_lossy(&kinds.stdout), "T\tdocs/page.md\n");
+    let mut found = staged::faults(root);
+    found.sort();
+    assert_eq!(found.first(), Some(&format!("docs/page.md as staged holds private word 1 {LISTED}")));
+    Ok(())
+}

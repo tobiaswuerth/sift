@@ -1,5 +1,8 @@
 mod advisories;
 mod api;
+mod reasons;
+mod hazards_forms;
+mod attributed;
 mod approved;
 mod bans;
 mod binary;
@@ -23,6 +26,11 @@ mod folders;
 mod grounds;
 mod guard;
 mod guard_forms;
+mod guard_writers;
+mod guard_scripts;
+mod guard_tongues;
+mod guard_bodies;
+mod guard_lists;
 mod hostile;
 mod hostile_texts;
 mod links;
@@ -36,6 +44,7 @@ mod lapses;
 mod latin;
 mod layers;
 mod layout;
+mod leaving;
 mod ledger;
 mod manifests;
 mod methods;
@@ -171,6 +180,13 @@ fn snapshot(root: &Path) -> io::Result<()> {
 }
 
 const LONG_AGO: Duration = Duration::from_hours(400_000);
+
+static JUDGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn judge() -> String {
+    let hashed = || std::env::current_exe().and_then(|program| xtask::stamp::judging(&program));
+    JUDGE.get_or_init(|| hashed().unwrap_or_default()).clone()
+}
 
 fn dated(file: &Path, since: Duration) -> io::Result<()> {
     let at = std::time::UNIX_EPOCH.checked_add(since).unwrap_or(std::time::UNIX_EPOCH);

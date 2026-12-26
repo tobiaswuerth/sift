@@ -121,3 +121,14 @@ fn types_of_different_tests_and_types_without_a_name_of_their_own_do_not_add_up(
         ["crates/one/tests/suite/a.rs: Fake has 11 methods, the most is 10: split it"]
     );
 }
+
+#[test]
+fn the_methods_written_on_a_trait_object_are_counted_for_it() {
+    let over = format!("impl dyn Files {{\n{}}}\nimpl dyn Files + Send {{\n{}}}\n", methods_of(6), methods_of(5));
+    assert_eq!(
+        counted(&[source("crates/one/src/a.rs", &over)]),
+        ["crates/one: dyn Files has 11 methods, the most is 10: split it"]
+    );
+    let fits = format!("impl dyn Files {{\n{}}}\nimpl dyn 'static + Shown {{\n{}}}\n", methods_of(6), methods_of(5));
+    assert_eq!(counted(&[source("crates/one/src/a.rs", &fits)]), Vec::<String>::new());
+}

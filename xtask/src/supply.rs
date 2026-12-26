@@ -46,7 +46,10 @@ fn entries(file: &str, text: &str, kind: &str) -> io::Result<Vec<Reviewed>> {
 }
 
 fn surveyed(chain: &Chain<'_>) -> io::Result<Vec<String>> {
-    let exempted = entries("config.toml", &text(chain.root, "config.toml")?, "exemptions")?;
+    let settings = text(chain.root, "config.toml")?;
+    let exempted = entries("config.toml", &settings, "exemptions")?;
+    let lowered = settings.parse::<toml::Table>().is_ok_and(|held| held.contains_key("policy"));
+    let policy = lowered.then(|| format!("{STORE_FOLDER}/config.toml {}", exemptions::LOWERED));
     let store = text(chain.root, "audits.toml")?;
     let audited = entries("audits.toml", &store, "audits")?;
     let trusted =
@@ -59,6 +62,7 @@ fn surveyed(chain: &Chain<'_>) -> io::Result<Vec<String>> {
         audits::dated(&audited, &dependencies, today),
         audits::departed(&audited, &dependencies),
         trusted,
+        policy.into_iter().collect(),
         audits::sentences(&audited),
         audits::aged(&dependencies, today),
         origins::strangers(&dependencies),

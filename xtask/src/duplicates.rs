@@ -7,6 +7,8 @@ pub const WINDOW: usize = 8;
 pub const LEAST_STATEMENTS: usize = 3;
 pub const TWIN: &str = "the same function under other names: keep one and call it";
 const DISTINCT: usize = 6;
+const FUNCTION: &str = "fn ";
+const LAST_COMMAS: [&str; 3] = [",)", ",]", ",}"];
 const KEPT: &[&str] = &[
     "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in", "let", "loop",
     "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "trait", "true", "type",
@@ -79,7 +81,10 @@ pub fn twins(parsed: &[Parsed<'_>]) -> Vec<String> {
             let long = function.block.is_some_and(|block| block.stmts.len() >= LEAST_STATEMENTS);
             let Some(lines) = function.lines().filter(|_| long) else { continue };
             let text = tree.source.lines.get(lines).unwrap_or_default();
-            let shape = text.iter().map(|line| shaped(line.trim())).collect::<Vec<_>>().join(" ");
+            let whole = text.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ");
+            let signed = shaped(whole.find(FUNCTION).and_then(|at| whole.get(at..)).unwrap_or(&whole));
+            let shape =
+                LAST_COMMAS.iter().fold(signed, |shape, last| shape.replace(last, last.get(1..).unwrap_or_default()));
             let here = format!("{}:{} {}", function.path, function.line(), function.titled());
             match first.get(&shape) {
                 Some(earlier) => found.push(format!("{here} repeats {earlier}: {TWIN}")),

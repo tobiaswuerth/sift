@@ -9,14 +9,14 @@ use syn::{
     ItemType, TraitItemFn, Variant,
 };
 
-use crate::files::present;
+use crate::files::{RUST_FILE, present};
+use crate::layout::FENCES;
 use crate::seal::within;
 use crate::syntax::Parsed;
 
 pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name, or write a name of \
                            others without backticks";
 pub const UNREAD_DOCUMENT: &str = "a document the gate cannot read leaves its names unchecked: make it readable";
-const SOURCE_ENDING: &str = ".rs";
 const DOCUMENTS: &[&str] = &["AGENTS.md", "README.md"];
 const OURS: &[&str] = &["sift_", "crate::"];
 const BEYOND_OURS: &[&str] = &["std::", "core::", "alloc::"];
@@ -25,7 +25,6 @@ const ROOT_FILES: &[&str] =
     &["Cargo.toml", "Cargo.lock", "clippy.toml", "deny.toml", "rustfmt.toml", "rust-toolchain.toml"];
 const PAGES: &str = "docs/";
 const TOML: &str = ".toml";
-const FENCE: &str = "```";
 const IGNORES: &str = ".gitignore";
 
 #[derive(Default)]
@@ -112,7 +111,7 @@ fn spans(document: &str) -> Vec<Span> {
     let mut open: Option<Span> = None;
     let mut fenced = false;
     for (number, line) in (1_usize..).zip(document.lines()) {
-        let fence = line.trim_start().starts_with(FENCE);
+        let fence = FENCES.iter().any(|fence| line.trim_start().starts_with(fence));
         fenced ^= fence;
         if fence || fenced || line.trim().is_empty() {
             open = None;
@@ -139,6 +138,11 @@ fn identifier(text: &str) -> bool {
     text.chars().all(|letter| letter.is_alphanumeric() || letter == '_')
 }
 
+fn sourced(text: &str) -> Option<&str> {
+    let file = text.split(':').next().unwrap_or(text);
+    file.strip_suffix(RUST_FILE).filter(|stem| !stem.is_empty() && identifier(stem))
+}
+
 fn camel(text: &str) -> bool {
     text.starts_with(|letter: char| letter.is_ascii_uppercase()) && text.chars().any(char::is_lowercase)
 }
@@ -160,7 +164,7 @@ impl Repository<'_> {
     fn path_like(&self, text: &str) -> bool {
         let within = text.split_once('/').is_some_and(|(folder, _)| self.folders.contains(folder));
         within
-            || text.strip_suffix(SOURCE_ENDING).is_some_and(identifier)
+            || sourced(text).is_some()
             || FOLDERS.iter().any(|folder| text.starts_with(folder))
             || [ROOT_FILES, DOCUMENTS].concat().contains(&text)
     }
@@ -182,7 +186,8 @@ fn placed(text: &str, repository: &Repository<'_>) -> bool {
     let written = text.split(':').next().unwrap_or(text);
     let parts: Vec<&str> = written.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
     let place = parts.join("/");
-    place.contains(['*', '<']) || repository.holds(&place) || repository.leaves_out(&place) || repository.names(&place)
+    let named = sourced(text).is_some() && repository.names(&place);
+    place.contains(['*', '<']) || repository.holds(&place) || repository.leaves_out(&place) || named
 }
 
 fn qualified(path: &str, repository: &Repository<'_>) -> bool {
@@ -223,7 +228,8 @@ fn unknown<'s>(span: &'s Span, repository: &Repository<'_>) -> Vec<&'s str> {
 }
 
 fn document(path: &str) -> bool {
-    DOCUMENTS.contains(&path) || (path.starts_with(PAGES) && Path::new(path).extension() == Some("md".as_ref()))
+    let marked = Path::new(path).extension().is_some_and(|ending| ending.eq_ignore_ascii_case("md"));
+    DOCUMENTS.contains(&path) || (path.starts_with(PAGES) && marked)
 }
 
 fn listed(root: &Path) -> io::Result<Vec<String>> {

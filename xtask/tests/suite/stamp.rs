@@ -19,7 +19,7 @@ const UNKNOWN: Run = Run::plain("cargo", &["no-such-subcommand-for-the-gate"]);
 const MAKES: Run = Run::plain("cargo", &["new", "--lib", "--vcs", "none", "--quiet", "traced"]);
 
 fn stamped_now(root: &Path) -> io::Result<()> {
-    stamp::stamp(root, &Sight::taken(root)?)
+    stamp::stamp(root, &Sight::taken(root, &crate::judge())?)
 }
 
 const fn command(name: &'static str, run: Run) -> Step {
@@ -36,9 +36,9 @@ fn a_tree_is_stamped_once_and_any_change_to_a_tracked_file_invalidates_the_stamp
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     gate_files(folder.path())?;
-    assert!(!stamp::stamped(folder.path()));
+    assert!(!stamp::stamped(folder.path(), &crate::judge()));
     stamped_now(folder.path())?;
-    assert!(stamp::stamped(folder.path()));
+    assert!(stamp::stamped(folder.path(), &crate::judge()));
     for (path, text) in [
         ("xtask/src/lib.rs", "fn b() {}\n"),
         ("crates/one/src/lib.rs", "changed"),
@@ -49,13 +49,13 @@ fn a_tree_is_stamped_once_and_any_change_to_a_tracked_file_invalidates_the_stamp
     ] {
         stamped_now(folder.path())?;
         put(folder.path(), path, text)?;
-        assert!(!stamp::stamped(folder.path()), "{path}");
+        assert!(!stamp::stamped(folder.path(), &crate::judge()), "{path}");
     }
     stamped_now(folder.path())?;
     put(folder.path(), "target/other", "ignored")?;
-    assert!(stamp::stamped(folder.path()));
+    assert!(stamp::stamped(folder.path(), &crate::judge()));
     fs::remove_file(folder.path().join("README.md"))?;
-    assert!(!stamp::stamped(folder.path()));
+    assert!(!stamp::stamped(folder.path(), &crate::judge()));
     Ok(())
 }
 
@@ -67,13 +67,13 @@ fn the_stamp_counts_every_file_git_sees_and_the_private_list_but_not_build_outpu
     gate_files(root)?;
     stamped_now(root)?;
     put(root, "notes.toml", "a new file at the root")?;
-    assert!(!stamp::stamped(root));
+    assert!(!stamp::stamped(root, &crate::judge()));
     stamped_now(root)?;
     put(root, ".git/info/private", "fictional-word\n")?;
-    assert!(!stamp::stamped(root));
+    assert!(!stamp::stamped(root, &crate::judge()));
     stamped_now(root)?;
     put(root, "target/debug/built", "output")?;
-    assert!(stamp::stamped(root));
+    assert!(stamp::stamped(root, &crate::judge()));
     Ok(())
 }
 
@@ -84,9 +84,9 @@ fn staging_a_file_voids_the_stamp_though_no_file_of_the_tree_changed() -> Tested
     crate::repository(root)?;
     gate_files(root)?;
     stamped_now(root)?;
-    assert!(stamp::stamped(root));
+    assert!(stamp::stamped(root, &crate::judge()));
     xtask::files::git(root, &["add", "AGENTS.md"])?;
-    assert!(!stamp::stamped(root));
+    assert!(!stamp::stamped(root, &crate::judge()));
     Ok(())
 }
 
@@ -104,8 +104,8 @@ fn the_stamp_lies_in_the_git_folder_of_its_own_checkout_and_not_in_the_build_out
     let place = other.to_string_lossy().into_owned();
     xtask::files::git(&root, &["worktree", "add", "--quiet", "--detach", &place])?;
     stamped_now(&other)?;
-    assert!(stamp::stamped(&other));
-    assert!(!stamp::stamped(&root));
+    assert!(stamp::stamped(&other, &crate::judge()));
+    assert!(!stamp::stamped(&root, &crate::judge()));
     assert!(!other.join("target").exists());
     let entries: Vec<_> = fs::read_dir(root.join(".git/worktrees"))?.collect::<Result<_, _>>()?;
     let held: Vec<bool> = entries.iter().map(|entry| entry.path().join("sift-stamp").is_file()).collect();
@@ -121,7 +121,7 @@ fn a_stamp_that_cannot_be_written_is_an_error() -> Tested {
     let blocking = root.join(".git/sift-stamp.writing");
     fs::create_dir(&blocking)?;
     assert_eq!(failure(stamped_now(root)), failure(fs::File::create(&blocking)));
-    assert!(!stamp::stamped(root));
+    assert!(!stamp::stamped(root, &crate::judge()));
     Ok(())
 }
 
@@ -133,8 +133,8 @@ fn what_changed_between_two_looks_is_named_a_file_written_anew_with_the_same_tex
     for path in ["docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"] {
         put(root, path, "text")?;
     }
-    let before = Sight::taken(root)?;
-    assert_eq!(Sight::taken(root)?.since(&before), Vec::<String>::new());
+    let before = Sight::taken(root, &crate::judge())?;
+    assert_eq!(Sight::taken(root, &crate::judge())?.since(&before), Vec::<String>::new());
     put(root, "docs/b.md", "other text")?;
     fs::remove_file(root.join("docs/c.md"))?;
     let anew = fs::File::options().write(true).open(root.join("docs/d.md"))?;
@@ -142,10 +142,10 @@ fn what_changed_between_two_looks_is_named_a_file_written_anew_with_the_same_tex
     anew.set_modified(first.checked_add(Duration::from_mins(1)).unwrap_or(first))?;
     drop(anew);
     put(root, "docs/e.md", "a new file")?;
-    let after = Sight::taken(root)?;
+    let after = Sight::taken(root, &crate::judge())?;
     assert_eq!(after.since(&before), ["docs/b.md", "docs/c.md", "docs/d.md", "docs/e.md"]);
     xtask::files::git(root, &["add", "docs/a.md"])?;
-    assert_eq!(Sight::taken(root)?.since(&after), [UNSEEN]);
+    assert_eq!(Sight::taken(root, &crate::judge())?.since(&after), [UNSEEN]);
     Ok(())
 }
 
@@ -160,7 +160,7 @@ fn a_bar_whose_tree_changed_while_it_ran_fails_and_stamps_nothing() -> Tested {
     let changed = "the tree changed while the bar ran, so what it checked is not what lies here now: let the tree rest \
                    and run the bar again. Changed: traced/Cargo.toml and 1 more";
     assert_eq!(judged, crate::fail(&["pass format", "pass makes", changed]));
-    assert!(!stamp::stamped(root));
+    assert!(!stamp::stamped(root, &crate::judge()));
     Ok(())
 }
 
@@ -206,7 +206,7 @@ fn an_edit_while_the_bar_waits_for_its_turn_is_part_of_the_tree_it_checks() -> T
     let judged = barred(root, &[Step { name: "tests", check: Check::Build(VERSION) }], &clock);
     assert_eq!((judged.green, judged.said.last().map(String::as_str)), (true, Some("pass tests")));
     assert_eq!((clock.failed.into_inner(), root.join("docs/page.md").is_file()), (String::new(), true));
-    assert!(stamp::stamped(root));
+    assert!(stamp::stamped(root, &crate::judge()));
     Ok(())
 }
 
@@ -233,4 +233,31 @@ fn the_steps_that_look_beyond_the_tree_are_the_machine_the_advisories_the_commit
     };
     assert_eq!(beyond(BAR), ["tools", "guard", "dependencies", "history", "private", "staged", "staged-secrets"]);
     assert_eq!(beyond(STEPS), ["tools", "dependencies", "history", "private"]);
+}
+
+#[test]
+fn a_stamp_counts_only_for_the_build_of_the_gate_tool_that_judged_the_tree() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    gate_files(root)?;
+    let tools = tempdir()?;
+    let [one, other, gone] = ["one", "other", "gone"].map(|name| tools.path().join(name));
+    fs::write(&one, "a gate tool")?;
+    fs::write(&other, "another gate tool")?;
+    crate::aged(&one)?;
+    crate::aged(&other)?;
+    assert_eq!(stamp::judging(&other)?, format!("17 {}", crate::LONG_AGO.as_nanos()));
+    let judged_by = |program: &Path| stamp::judging(program).is_ok_and(|judge| stamp::stamped(root, &judge));
+    stamp::stamp(root, &Sight::taken(root, &stamp::judging(&one)?)?)?;
+    assert_eq!([&one, &other, &gone].map(|program| judged_by(program)), [true, false, false]);
+    crate::built_later(&one)?;
+    assert!(!judged_by(&one));
+    crate::aged(&one)?;
+    assert!(judged_by(&one));
+    fs::write(&one, "the gate tool, built anew")?;
+    crate::aged(&one)?;
+    assert!(!judged_by(&one));
+    assert_eq!(failure(stamp::judging(&gone)), failure(fs::metadata(&gone)));
+    Ok(())
 }

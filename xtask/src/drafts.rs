@@ -1,4 +1,4 @@
-use crate::bodies::marked;
+use crate::bodies::{Mark, marked};
 use crate::cursor::Cursor;
 
 #[derive(Clone, Debug, Default)]
@@ -6,8 +6,10 @@ pub struct Spoken {
     pub words: Vec<String>,
     pub written: Vec<String>,
     pub bodies: Vec<String>,
-    pub marks: Vec<String>,
+    pub expanded: Vec<String>,
+    pub marks: Vec<Mark>,
     pub source: Option<usize>,
+    pub chained: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub enum Quoting {
     Literal,
     Escaping,
     Open,
+    Body,
+    Here,
 }
 
 #[derive(Default)]
@@ -100,9 +104,9 @@ impl Draft {
 
     fn begin_document(&mut self, cursor: &mut Cursor<'_>) {
         self.aim(WordRole::Fed);
-        if let Some(cut) = marked(cursor.rest) {
-            self.spoken.marks.push(cut.taken.to_owned());
-            cursor.rest = cut.rest;
+        if let Some(found) = marked(cursor.rest) {
+            self.spoken.marks.push(found.mark);
+            cursor.rest = found.rest;
             self.role = WordRole::Said;
         }
     }

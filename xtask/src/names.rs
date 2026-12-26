@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemStatic,
-    ItemStruct, ItemTrait, ItemType, ItemUnion, ItemUse, Lit, Macro, Path, TraitItem, Type, Visibility,
+    Attribute, Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemImpl,
+    ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion, ItemUse, Lit, Macro, Path, TraitItem, Type, Visibility,
 };
 
-use crate::macros::{captured, inside};
+use crate::macros::{attributed, captured, inside};
 use crate::sources::Source;
 use crate::syntax::{Parsed, line};
 
@@ -14,6 +14,7 @@ pub const UNUSED: &str = "is public and unused: remove it or use it";
 pub const REFUSED: &str =
     "names an older layout: one format stands until the first release, so name the current thing it holds";
 const REFUSED_WORDS: &[&str] = &["legacy", "oldest"];
+const OWN_TYPE: &str = "Self";
 
 #[derive(Default)]
 struct Mentions {
@@ -65,8 +66,19 @@ impl<'a> Visit<'a> for Mentions {
         item.items.iter().for_each(|held| self.visit_impl_item(held));
     }
 
+    fn visit_attribute(&mut self, attribute: &'a Attribute) {
+        for name in attributed(attribute).into_iter().flatten() {
+            self.mention(name);
+        }
+        visit::visit_attribute(self, attribute);
+    }
+
     fn visit_path(&mut self, path: &'a Path) {
-        if path.get_ident().is_some_and(|name| self.own.contains(&name.to_string())) {
+        let mut parts = path.segments.iter().map(|segment| segment.ident.to_string());
+        let again = parts.next().is_some_and(|first| first == OWN_TYPE)
+            && parts.next().is_some_and(|method| self.own_methods.contains(&method))
+            && parts.next().is_none();
+        if again || path.get_ident().is_some_and(|name| self.own.contains(&name.to_string())) {
             return;
         }
         path.segments.iter().for_each(|segment| self.mention(segment.ident.to_string()));

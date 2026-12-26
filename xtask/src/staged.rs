@@ -11,6 +11,7 @@ pub const UNWATCHED: &str = "is marked so that git does not look at it, so the c
                           the mark with `git update-index --no-assume-unchanged --no-skip-worktree`";
 pub const OTHER_ENDS: &str = "holds line ends of Windows, which the commit will not hold, so the bar checks other \
                               bytes than are committed: write it with plain line ends";
+const STAGED: &[&str] = &["diff", "--cached", "--name-only", "-z"];
 const SEEN_MARKS: &[char] = &['H', 'M', 'R', 'C', 'K', '?'];
 const WINDOWS_ENDS: &[&str] = &["w/crlf", "w/mixed"];
 const COMMITTED_ENDS: &str = "i/lf";
@@ -23,9 +24,14 @@ fn names(root: &Path, arguments: &[&str]) -> io::Result<BTreeSet<String>> {
 }
 
 fn beside(root: &Path) -> io::Result<Vec<String>> {
-    if names(root, &["diff", "--cached", "--name-only", "-z"])?.is_empty() {
-        return Ok(Vec::new());
-    }
+    if names(root, STAGED)?.is_empty() { Ok(Vec::new()) } else { astray(root) }
+}
+
+pub fn rested(root: &Path) -> io::Result<bool> {
+    Ok(names(root, STAGED)?.is_empty() && astray(root)?.is_empty())
+}
+
+fn astray(root: &Path) -> io::Result<Vec<String>> {
     let changed = names(root, &["diff", "--name-only", "-z"])?;
     let untracked = names(root, &["ls-files", "--others", OWN_IGNORES, "-z"])?;
     let changed = changed.iter().map(|path| format!("{path} {PARTIAL}"));
@@ -52,7 +58,7 @@ fn other_ends(root: &Path) -> io::Result<Vec<String>> {
 }
 
 fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
-    let staged = names(root, &["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])?;
+    let staged = names(root, &["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMRT"])?;
     let mut found = beside(root)?;
     for path in &staged {
         found.extend(name_faults(path, words));

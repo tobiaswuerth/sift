@@ -239,3 +239,20 @@ fn a_record_of_a_crate_that_is_gone_is_named_and_goes_with_the_next_recording() 
     assert_eq!(found.first(), Some(&format!("proof/api cannot be listed: {why}")));
     Ok(())
 }
+
+#[test]
+fn what_stands_in_a_public_module_written_in_place_is_part_of_the_interface() {
+    let code = "pub mod outer {\n    pub fn shown() {}\n    fn hidden() {}\n    pub mod deep {\n        pub const MOST: u8 = \
+                1;\n    }\n    mod closed {\n        pub fn unseen() {}\n    }\n}\nmod shut {\n    pub fn unseen() {}\n}\n";
+    let sources = parsed_of(&[("crates/one/src/lib.rs", code)]);
+    let trees = xtask::syntax::parse(&sources);
+    let current = api::current(&trees.parsed);
+    let one: Vec<&str> = current.get("crates/one").into_iter().flatten().map(String::as_str).collect();
+    let expected = [
+        "crate::outer mod",
+        "crate::outer::deep mod",
+        "crate::outer::deep::MOST const u8",
+        "crate::outer::shown fn shown ()",
+    ];
+    assert_eq!(one, expected);
+}

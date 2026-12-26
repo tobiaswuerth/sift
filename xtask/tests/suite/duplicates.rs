@@ -149,3 +149,15 @@ fn a_function_of_three_statements_is_a_twin_and_one_of_two_is_none() {
     };
     assert_eq!([twins("f(a); g(a); h(a)"), twins("f(a); g(a)")], [1, 0]);
 }
+
+#[test]
+fn twins_are_twins_whatever_their_visibility_and_their_line_breaks() {
+    let first = "fn summed(items: &[u64]) -> u64 {\n    let total = items.len();\n    let most = total.max(3);\n    most + 1\n}\n";
+    let open = "pub(crate) fn counted(\n    values: &[u64],\n) -> u64 {\n    let all = values.len();\n    let cap = \
+                all.max(3);\n    cap + 1\n}\n";
+    let other = "pub fn told(values: &[u64]) -> u64 {\n    let all = values.len();\n    let cap = all.max(4);\n    cap + 1\n}\n";
+    let sources = [source("crates/one/src/a.rs", first), source("crates/one/src/b.rs", &format!("{open}{other}"))];
+    let trees = xtask::syntax::parse(&sources);
+    let twin = format!("crates/one/src/b.rs:1 counted repeats crates/one/src/a.rs:1 summed: {}", duplicates::TWIN);
+    assert_eq!(duplicates::twins(&trees.parsed), [twin]);
+}

@@ -160,11 +160,13 @@ fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_o
         unswayed("/mnt/q/work")
     );
     assert_eq!(settled("/mnt/q/work", &[]), plain);
-    let kept =
-        "CARGO_BUILD_JOBS*|CARGO_HOME*|CARGO_HTTP_*|CARGO_NET_*|CARGO_TARGET_DIR*|CARGO_TERM_*|NEXTEST_TEST_THREADS*";
+    let kept = "CARGO_BUILD_JOBS*|CARGO_HOME*|CARGO_HTTP_*|CARGO_NET_GIT_FETCH_WITH_CLI*|CARGO_NET_RETRY*|CARGO_NET_SSH_*|\
+         CARGO_TARGET_DIR*|CARGO_TERM_*|NEXTEST_TEST_THREADS*";
     let gone = "ARFLAGS*|AR_*|AWS_LC_SYS*|CARGO*|__CARGO*|CC_*|CFLAGS*|CLIPPY*|CPPFLAGS*|CRATE_CC*|CXXFLAGS*|CXX_*|GITLEAKS*|\
-                HOST_*|LLVM_COV*|LLVM_PROFDATA*|NEXTEST*|RANLIB_*|RUSTC*|RUSTDOC*|RUSTFLAGS*|RUSTFMT*|RUST_*|SIFT*|TARGET_*|AR|CC|\
-                CL|CXX|LINK|RANLIB|_CL_|_LINK_|RUSTUP_TOOLCHAIN";
+                HOST_*|LLVM_COV*|LLVM_PROFDATA*|NEXTEST*|RANLIB_*|RUSTC*|RUSTDOC*|RUSTFLAGS*|RUSTFMT*|RUST_*|SIFT*|TARGET_*|\
+                VSCMD_*|AR|CC|CL|CPATH|CPLUS_INCLUDE_PATH|CXX|C_INCLUDE_PATH|INCLUDE|LIB|LIBPATH|LIBRARY_PATH|LINK|RANLIB|\
+                VCINSTALLDIR|VCTOOLSINSTALLDIR|VCTOOLSVERSION|VISUALSTUDIOVERSION|VSINSTALLDIR|WINDOWSSDKDIR|\
+                WINDOWSSDKVERSION|_CL_|_LINK_|RUSTUP_TOOLCHAIN";
     let clearing =
         format!("for each in $(compgen -e); do case \"$each\" in {kept}) ;; {gone}) unset \"$each\";; esac; done");
     assert_eq!(cleared(), clearing);
@@ -180,4 +182,62 @@ fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_o
     let pdf = Exported { variable: "PDFIUM_DYLIB_PATH", path: "/mnt/q/pdf/libexample.so".to_owned() };
     let both = format!("{named} PDFIUM_DYLIB_PATH='/mnt/q/pdf/libexample.so'");
     assert_eq!(settled("/mnt/q/work", &[runtime, pdf]), both);
+}
+
+#[cfg(unix)]
+fn bash(script: &str, set: &[(&str, &str)]) -> std::io::Result<String> {
+    let mut shell = std::process::Command::new("bash");
+    let told = shell.args(["--noprofile", "--norc", "-c", script]).env_clear().envs(set.iter().copied()).output()?;
+    Ok(format!("{}{}", String::from_utf8_lossy(&told.stdout), told.status.code().unwrap_or(-1)))
+}
+
+#[cfg(unix)]
+#[test]
+fn the_text_that_clears_the_variables_in_wsl_takes_what_sways_a_build_and_keeps_the_rest() -> Tested {
+    let names = "RUSTFLAGS CARGO_NET_OFFLINE CC LIBRARY_PATH RUSTUP_TOOLCHAIN CARGO_NET_RETRY CARGO_HOME CCACHE_DIR";
+    let script = format!("{}; for name in {names}; do echo \"$name=${{!name-gone}}\"; done", cleared());
+    let set = [
+        ("PATH", "/usr/bin:/bin"),
+        ("RUSTFLAGS", "-Awarnings"),
+        ("CARGO_NET_OFFLINE", "true"),
+        ("CC", "other"),
+        ("LIBRARY_PATH", "/other"),
+        ("RUSTUP_TOOLCHAIN", "nightly"),
+        ("CARGO_NET_RETRY", "3"),
+        ("CARGO_HOME", "/kept"),
+        ("CCACHE_DIR", "/kept"),
+    ];
+    let left = "RUSTFLAGS=gone\nCARGO_NET_OFFLINE=gone\nCC=gone\nLIBRARY_PATH=gone\nRUSTUP_TOOLCHAIN=gone\n\
+                CARGO_NET_RETRY=3\nCARGO_HOME=/kept\nCCACHE_DIR=/kept\n0";
+    assert_eq!(bash(&script, &set)?, left);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn the_text_that_judges_the_cargo_settings_in_wsl_refuses_one_in_the_home_or_above_the_checkout() -> Tested {
+    let folder = tempdir()?;
+    let [checkout, home, other] = ["work/checkout", "home", "other"].map(|name| folder.path().join(name));
+    std::fs::create_dir_all(&checkout)?;
+    let script = format!("{}; echo judged", unswayed(&checkout.to_string_lossy()));
+    let shown = |path: &Path| path.to_string_lossy().into_owned();
+    let judged = |cargo_home: Option<&Path>| {
+        let (home, named) = (shown(&home), cargo_home.map(shown));
+        let mut set = vec![("PATH", "/usr/bin:/bin"), ("HOME", home.as_str())];
+        set.extend(named.as_deref().map(|named| ("CARGO_HOME", named)));
+        bash(&script, &set)
+    };
+    assert_eq!(judged(None)?, "judged\n0");
+    for (file, cargo_home) in [
+        (home.join(".cargo/config.toml"), None),
+        (folder.path().join("work/.cargo/config"), None),
+        (other.join("config.toml"), Some(other.as_path())),
+    ] {
+        put(folder.path(), &shown(file.strip_prefix(folder.path())?), "")?;
+        assert_eq!(judged(cargo_home)?, format!("{} {UNJUDGED_SETTINGS}\n1", shown(&file)));
+        std::fs::remove_file(&file)?;
+    }
+    put(folder.path(), "work/checkout/.cargo/config.toml", "")?;
+    assert_eq!(judged(Some(other.as_path()))?, "judged\n0");
+    Ok(())
 }

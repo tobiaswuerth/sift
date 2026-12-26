@@ -22,6 +22,28 @@ pub(super) fn shell(command: &str) -> Option<String> {
     said("Bash", &json!({"command": command}))
 }
 
+pub(super) fn assert_answers(asked: fn(&str) -> Option<String>, rows: &[(&str, String)]) {
+    for (command, answer) in rows {
+        assert_eq!(asked(command).unwrap_or_default(), *answer, "{command}");
+    }
+}
+
+pub(super) const fn free() -> String {
+    String::new()
+}
+
+pub(super) fn held(top: &str) -> String {
+    gate(top)
+}
+
+pub(super) fn kept(what: &str) -> String {
+    reserved(what)
+}
+
+pub(super) fn unread() -> String {
+    UNREAD.to_owned()
+}
+
 pub(super) fn reserved(what: &str) -> String {
     format!("{what}: {RESERVED_COMMAND}")
 }

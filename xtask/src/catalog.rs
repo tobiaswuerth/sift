@@ -3,11 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Fields, ItemConst, ItemEnum, ItemStruct, ItemType, ItemUse, Type, TypePath, TypeReference, TypeSlice, Variant,
+    Fields, ImplItemConst, ItemConst, ItemEnum, ItemStruct, ItemType, ItemUse, Type, TypePath, TypeReference,
+    TypeSlice, Variant,
 };
 
 use crate::imports::imports;
-use crate::limits::{LOCAL, Limits, Tie};
+use crate::limits::{LOCAL, Limits, OWN_FIELD, Tie};
 use crate::syntax::{Parsed, functions, line, tokens};
 
 pub const OWNED_SLICE: &str = "[]";
@@ -119,6 +120,13 @@ impl<'a> Visit<'a> for Gather<'_> {
         }
         visit::visit_item_const(self, item);
     }
+
+    fn visit_impl_item_const(&mut self, item: &'a ImplItemConst) {
+        if int_type(&item.ty) {
+            self.catalog.constants.entry(self.path.to_owned()).or_default().insert(item.ident.to_string());
+        }
+        visit::visit_impl_item_const(self, item);
+    }
 }
 
 #[derive(Default)]
@@ -188,7 +196,12 @@ fn uses(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeMap<String, BTreeSet<Str
         for function in functions(tree) {
             let Some(block) = function.block else { continue };
             for Tie { field, name } in Limits::of(block).tied() {
-                fields.entry(field.clone()).or_default().insert(name.clone());
+                let held = match field.strip_prefix(OWN_FIELD) {
+                    Some(own) if function.owner.is_empty() => own.to_owned(),
+                    Some(own) => format!("{}::{own}", function.owner),
+                    None => field.clone(),
+                };
+                fields.entry(held).or_default().insert(name.clone());
             }
         }
     }
@@ -270,13 +283,15 @@ impl Catalog {
     }
 
     #[must_use]
-    pub fn bounded(&self, path: &str, field: &str) -> bool {
+    pub fn bounded(&self, path: &str, shape: &str, field: &str) -> bool {
         let used = field.split_once('.').map_or_else(|| field.to_owned(), |(_, name)| format!("{LOCAL}{name}"));
-        let constants = self.constants.get(path);
-        let names = self.uses.get(path).and_then(|fields| fields.get(&used));
-        let words = self.vocabulary.get(&package(path));
-        constants.zip(names).zip(words).is_some_and(|((constants, names), words)| {
-            names.iter().any(|name| constants.contains(name) && words.contains(name))
-        })
+        let own = package(path);
+        let constant =
+            |name: &String| self.constants.iter().any(|(file, held)| package(file) == own && held.contains(name));
+        let fields = self.uses.get(path);
+        let tied = |key: &String| fields.and_then(|fields| fields.get(key)).into_iter().flatten();
+        let names: Vec<&String> = tied(&used).chain(tied(&format!("{shape}::{used}"))).collect();
+        let words = self.vocabulary.get(&own);
+        words.is_some_and(|words| names.iter().any(|name| constant(name) && words.contains(*name)))
     }
 }

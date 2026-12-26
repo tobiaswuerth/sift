@@ -115,3 +115,18 @@ fn a_target_path_written_with_the_other_stroke_is_refused() {
     assert_eq!(with(r"src/inner\lib.rs"), refused);
     assert_eq!(with(r"src\lib.rs"), refused);
 }
+
+#[test]
+fn a_shared_dependency_that_takes_a_library_under_another_name_is_named() -> Tested {
+    let shared = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\nserde = { version = \"1\" }\njson = { \
+                  package = \"serde_json\", version = \"1\" }\nplain = \"1\"\n";
+    let renamed = format!("Cargo.toml: json.package: {}", manifests::LIBRARY_RENAMED);
+    assert_eq!(manifests::shared_faults(shared), std::slice::from_ref(&renamed));
+    for plain in ["not = [", "[package]\nname = \"sift-one\"\n", "[workspace]\nmembers = []\n"] {
+        assert_eq!(manifests::shared_faults(plain), Vec::<String>::new(), "{plain}");
+    }
+    let folder = tempdir()?;
+    put(folder.path(), "Cargo.toml", shared)?;
+    assert_eq!(manifests::faults(folder.path())?, [renamed]);
+    Ok(())
+}

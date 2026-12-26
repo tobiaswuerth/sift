@@ -1,9 +1,8 @@
-use quote::ToTokens;
 use syn::visit::{self, Visit};
-use syn::{BinOp, Block, Expr, ExprCall, Ident, Macro, Pat, PatTupleStruct, Stmt};
+use syn::{BinOp, Block, Expr, ExprAssign, ExprCall, ExprPath, Ident, LitStr, Macro, Pat, PatTupleStruct, Stmt};
 
 use crate::fallible::{Fallible, writes};
-use crate::macros::{every, walk};
+use crate::macros::{captured, every, inside, walk};
 use crate::syntax::line;
 
 pub struct Passed {
@@ -18,7 +17,7 @@ struct Succeeding {
 
 impl<'a> Visit<'a> for Succeeding {
     fn visit_pat_tuple_struct(&mut self, pattern: &'a PatTupleStruct) {
-        self.found |= pattern.path.is_ident("Ok");
+        self.found |= pattern.path.segments.last().is_some_and(|last| last.ident == "Ok");
         visit::visit_pat_tuple_struct(self, pattern);
     }
 }
@@ -68,6 +67,9 @@ fn members(value: &Expr) -> Vec<&Expr> {
     if let Expr::Reference(borrowed) = value {
         return vec![&borrowed.expr];
     }
+    if let Expr::Await(awaited) = value {
+        return vec![&awaited.base];
+    }
     if let Expr::Paren(inner) = value { vec![&inner.expr] } else { Vec::new() }
 }
 
@@ -108,22 +110,72 @@ impl<'a> Visit<'a> for Dropped {
         visit::visit_expr_call(self, call);
     }
 
+    fn visit_expr_assign(&mut self, assigned: &'a ExprAssign) {
+        if matches!(assigned.left.as_ref(), Expr::Infer(_)) {
+            self.gather(&assigned.right);
+        }
+        visit::visit_expr_assign(self, assigned);
+    }
+
     fn visit_macro(&mut self, called: &'a Macro) {
         walk(self, called);
     }
 }
 
+struct Used<'n> {
+    name: &'n Ident,
+    count: usize,
+}
+
+impl Used<'_> {
+    const fn meet(&mut self, times: usize) {
+        self.count = self.count.saturating_add(times);
+    }
+}
+
+impl<'a> Visit<'a> for Used<'_> {
+    fn visit_expr_path(&mut self, named: &'a ExprPath) {
+        self.meet(usize::from(named.path.get_ident() == Some(self.name)));
+        visit::visit_expr_path(self, named);
+    }
+
+    fn visit_lit_str(&mut self, text: &'a LitStr) {
+        self.meet(captured(&text.value()).iter().filter(|held| *self.name == **held).count());
+    }
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        match inside(called) {
+            Some(read) => read.visit(self),
+            None => every(called.tokens.clone(), &mut |token| self.meet(usize::from(*self.name == token.to_string()))),
+        }
+    }
+}
+
 fn left(rest: &[Stmt], name: &Ident) -> Option<&'static str> {
-    let mut used = 0_usize;
+    let mut used = Used { name, count: 0 };
     let mut dropped = Dropped::default();
     for statement in rest {
-        every(statement.to_token_stream(), &mut |token| {
-            used = used.saturating_add(usize::from(*name == token.to_string()));
-        });
+        used.visit_stmt(statement);
         dropped.visit_stmt(statement);
     }
     let dropped = dropped.names.iter().filter(|held| *name == **held).count();
-    if used == 0 { Some("let _") } else { (used == dropped).then_some("drop") }
+    if used.count == 0 { Some("let _") } else { (used.count == dropped).then_some("drop") }
+}
+
+struct Beheld<'a> {
+    name: &'a Ident,
+    value: &'a Expr,
+}
+
+fn bound<'a>(pattern: &'a Pat, value: &'a Expr) -> Vec<Beheld<'a>> {
+    let pattern = if let Pat::Type(typed) = pattern { typed.pat.as_ref() } else { pattern };
+    match (pattern, value) {
+        (Pat::Ident(named), _) => vec![Beheld { name: &named.ident, value }],
+        (Pat::Tuple(names), Expr::Tuple(values)) => {
+            names.elems.iter().zip(&values.elems).flat_map(|(part, given)| bound(part, given)).collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 #[must_use]
@@ -133,11 +185,11 @@ pub fn unheard(block: &Block, fallible: &Fallible) -> Vec<Passed> {
     while let Some((statement, after)) = rest.split_first() {
         rest = after;
         let Stmt::Local(local) = statement else { continue };
-        let Some(init) = local.init.as_ref().filter(|init| fallible.fails(&init.expr)) else { continue };
-        let pattern = if let Pat::Type(typed) = &local.pat { typed.pat.as_ref() } else { &local.pat };
-        let Pat::Ident(named) = pattern else { continue };
-        let kind = left(rest, &named.ident).filter(|_| init.diverge.is_none());
-        found.extend(kind.map(|kind| Passed { kind, line: line(local.let_token.span) }));
+        let Some(init) = local.init.as_ref().filter(|init| init.diverge.is_none()) else { continue };
+        for Beheld { name, value } in bound(&local.pat, &init.expr) {
+            let kind = left(rest, name).filter(|_| fallible.fails(value));
+            found.extend(kind.map(|kind| Passed { kind, line: line(local.let_token.span) }));
+        }
     }
     found
 }

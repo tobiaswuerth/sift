@@ -21,7 +21,7 @@ TensorRT engine.
 
 ## Gate
 
-`cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`, `tools`,
+`cargo xtask gate [STEP ...]` runs its steps, or those named, and fails if one fails: `format`, `sealed`, `tools`,
 `lint`, `structure`, `layout`, `advisories`, `dependencies`, `features`, `vet`, `unused`, `secrets`, `history`,
 `private`, `tests`, `linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of
 `rust-toolchain.toml`, the tools pinned in `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by
@@ -32,17 +32,21 @@ names its fix, and what a step checks is its code: `xtask/src/steps.rs` lists th
 what a person has to know to work with the gate.
 
 - **The bar.** `cargo xtask bar` runs the cheap steps, the ratchet (every package of `RATCHET` in `xtask/src/ratchet.rs`
-  held to structure, lint and full coverage, and every test signed) and the checks of what is staged. The hooks run it
-  (`git config core.hooksPath hooks`). A tree that passed is stamped in the git folder of its checkout, and on a stamped
-  tree only the steps that look beyond the tree run again. While something is staged, the working tree has to be what
-  the commit will hold: no tracked file that differs from the index and no untracked file that the tree's own
-  `.gitignore` does not name. The bar is started through `cargo xtask`, so that it is as new as its sources.
+  held to structure, lint and full coverage, and every test of a crate under `crates/` signed; the gate tool's own tests
+  are held by the seal), the check that the guard is placed and called, and the checks of what is staged. These three
+  only the bar has: a tree is whole when the bar passed on it, not the gate alone. The hooks run it (`git config
+  core.hooksPath hooks`). A tree that passed is stamped in the git folder of its checkout, for the gate tool that judged
+  it, and on a stamped tree only the steps that look beyond the tree run again. While something is staged, the working
+  tree has to be what the commit will hold: no tracked file that differs from the index and no untracked file that the
+  tree's own `.gitignore` does not name. The bar is started through `cargo xtask`, so that it is as new as its sources.
 - **A push** goes through `hooks/pre-push`, which reads what git says is pushed: the commits that no remote has, with
-  their messages, the names of their files and who made them, and a tag's text, for private words, machine paths and
-  secrets. A tip that no remote has leaves only from a clean checkout whose tree passed the bar.
+  their messages, the names of their files and who made them, a tag's text with the tags behind it, and the name pushed
+  to, for private words, machine paths and secrets. A commit with more than two parents is refused, since no scan reads
+  what such a merge adds. A tip that no remote has leaves only from a clean checkout whose tree passed the bar.
 - **Private words.** `private` refuses a word of `.git/info/private`, the owner's list outside the repository, and a
-  path of a machine (a folder on a drive or in a home), but for the made-up ones of the files `xtask/src/machines.rs`
-  lists. The list is the owner's alone: an agent never prints or edits it and names a hit by its number.
+  path of a machine (a folder on a drive or in a home), but in the files `xtask/src/machines.rs` lists, whose paths are
+  made up and which the reviewer reads. The list is the owner's alone: an agent never prints or edits it and names a hit
+  by its number.
 - **Linux.** `linux` repeats lint, tests, `package` and `packaged` in WSL and runs the mutants of the functions that
   only Linux builds. It runs from the main checkout, since git inside WSL cannot follow a worktree that Windows made.
 - **Turns.** A run that builds or tests, and the commands `prove` and `mutants`, take the turn of the repository, which
@@ -51,8 +55,8 @@ what a person has to know to work with the gate.
 - **Tests.** The `tests` step judges lines only when every test passed, and a line counts as run once one process ran
   it, on each system for itself. Tests run with `SIFT4_HOME` at `target/guard-home`. A test that starts `sift-model` or
   `sift-convert` finds it beside the test program or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`: no test starts a
-  build. A slow test is said and fails nothing; the limit of ten seconds is against hangs and is not raised to make a
-  bar pass.
+  build. A test waits for the threads it starts, since a process that ends inside a call can lose the proof of a line. A
+  slow test is said and fails nothing; the limit of ten seconds is against hangs and is not raised to make a bar pass.
 - **Advisories.** `advisories` asks the crate index and fetches the advisory database; `dependencies` checks against the
   local copies and fails once they are older than seven days.
 
@@ -81,19 +85,26 @@ The main session passes. A sub-agent writes in the trees of the repository and i
 not the gate's files, `proof/` or `.git/`; it runs no git and no `gh` command but the reading ones and none of the
 reviewer's commands; a call the guard cannot read to its end and a tool it does not know (`READERS` and `DOERS` in
 `xtask/src/guard.rs`) are refused. A target named by a variable and what a started program or a script file writes are
-beyond it. If the guard's program is ever gone, every call of every session is refused: take the `hooks` block out of
-the settings file in an editor, run `cargo xtask seal` in a terminal and put the block back. A worktree under
-`.claude/worktrees/` is a sub-agent's own, but for the gate's files in it.
+beyond it. After a move to a folder that is not there yet, what follows is chained with `&&`, and a writer is handed its
+files by name, not by a search of the whole tree. The app copies the settings file into each worktree it makes: a
+session started in a worktree made by hand has no guard. If the guard's program is ever gone, every call of every
+session is refused: take the `hooks` block out of the settings file in an editor, run `cargo xtask seal` in a terminal
+and put the block back. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the gate's files in it.
 
-The gate owns these files. In the git folder, which every worktree shares: `sift-turn/` (its `lock` is the turn;
-`line-1` to `line-15`, the places behind it, and `started` are empty and stay; `holder` is written when a run takes the
-turn and removed when the run ends in order, and a killed run leaves it for the next to overwrite); `sift-guard/` (the
-placed guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves);
-`sift-advisories/fetched` (when the advisories were last fetched; it stays); and the stamp of the tree that last passed
-the bar. Under `target/`: `vet-store` (made anew by each `vet`), `package.record` (`package-unix.record` on Linux;
-written when `package` passes and anew by the next), `recording.lock` (held while a recording command or a proof run
-writes) and `guard-home` (the tests' home, which must never appear). The copy that `packaged` tries lies in the system's
-temporary folder, named by its checkout, and goes when the step ends; the next run clears what a killed one left.
+The gate owns these files. In the git folder that every worktree shares: `sift-turn/` (its `lock` is the turn; `line-1`
+to `line-15`, the places behind it, and `started` are empty and stay; `holder` is written when a run takes the turn and
+removed when the run ends in order, and a killed run leaves it for the next to overwrite); `sift-guard/` (the placed
+guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves); and
+`sift-advisories/fetched` (when the advisories were last fetched; it stays). In each checkout's own git folder:
+`sift-stamp` (the tree that last passed the bar there and the gate tool that judged it) and `sift-scanned` (what a push
+or a commit message hands the scan for secrets; written and removed by each scan). In the tree: `proof/attacks.txt`, the
+log of the attests, which stays. Under `target/`: `vet-store` (made anew by each `vet`), `package.record`
+(`package-unix.record` on Linux; written when `package` passes and anew by the next), `recording.lock` (held while a
+recording command or a proof run writes), `guard-home` (the tests' home, which must never appear), and what the tools
+leave and the next run writes anew: `package` (`package-unix`), `mutants.out`, `llvm-cov-report.txt` and the tests'
+times under `nextest/`. Inside WSL each checkout has a build folder of its own under `~/.cache`, which stays. The copy
+that `packaged` tries lies in the system's temporary folder, named by its checkout, and goes when the step ends; the
+next run clears what a killed one left.
 
 ## What the gate refuses
 
@@ -103,13 +114,13 @@ Each fault names its fix. This is what to know before writing:
   function over 50 lines, 5 parameters, 10 paths or nesting 4; any comment, doc comments included; a tuple in a
   signature, a field or a type name; an error returned as text or as a boxed `dyn Error` (each crate has its error
   type); a type or constant name defined twice; a function that repeats another but for its names, and logic written
-  twice.
+  twice. Tests are spared the ten paths, tuples and text errors, names defined twice, repeats, and the order of modules.
 - **Architecture:** a crate using a later one; a crate root that holds more than `mod` and `use` lines (a program's also
   `fn main` and its allocator); a module using one declared after it; I/O in `core`; `std::env`, `std::fs`,
   `std::thread`, `std::process`, the clock and each library outside the modules that own them (`xtask/src/owners.rs`,
   `xtask/src/bans.rs`); a dependency that `xtask/src/approved.rs` does not list for the crate; a crate manifest with
-  more than its name, its shared dependencies and its targets; a build script or a configuration file beside the gate's
-  own.
+  more than its name, what it takes from the workspace (version, edition, licence and lints), its shared dependencies,
+  its targets and its features; a build script or a configuration file beside the gate's own.
 - **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
   `global_allocator` and the helpers of clap and serde, which hold names and plain values and no code; a `cfg` that
   names anything but `windows` or `unix`, or one inside another; `unsafe` and `#[expect]` outside
@@ -121,17 +132,21 @@ Each fault names its fix. This is what to know before writing:
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); `#[test]` outside `tests/`; a test
   without an assertion, or with one that holds for many values (a bare `is_ok` or `is_some`, `!x.is_empty()`, a
   `matches!` that takes any value); a sleep or the real clock; a home set anywhere but through `sift_testkit::homes`; a
-  real machine's path. Generated text is compared with a golden file through `sift_testkit::golden::assert_golden`,
-  which writes `NAME.new` for review. Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its property
-  test of hostile input, drawn from `sift_testkit::seeded::Seeded`.
-- **Docs:** a name in backticks in `docs/`, `AGENTS.md` or `README.md` that the code or the repository lacks; a file
-  under `docs/` that no chain of links from `docs/README.md`, `README.md` or `AGENTS.md` reaches. A name of others is
-  written without backticks.
+  real machine's path. A helper asserts for a test only under a name that begins with `assert_`. Generated text is to be
+  compared with a golden file through `sift_testkit::golden::assert_golden`, which writes `NAME.new` for review. Each
+  entry point for untrusted input in `xtask/src/surfaces.rs` owes its property test of hostile input, drawn from
+  `sift_testkit::seeded::Seeded`.
+- **Docs:** a name in backticks in `docs/`, `AGENTS.md` or `README.md` that the code or the repository lacks (judged are
+  a type, a name with an underscore, a call, a path of the code and a path of a file; a plain word passes); a file under
+  `docs/` that no chain of links from `docs/README.md`, `README.md` or `AGENTS.md` reaches. A name of others is written
+  without backticks.
 
-The text does not tell everything. A result behind a name that a function that cannot fail bears too (but for the verbs
-that end something, as `close` and `stop`), a fallback after `parse` or `try_from`, `is_ok` and its kin, `flatten`, and
-a wait or a loss under a spelling the checks do not know pass unnamed; a noun is not told from a verb, and a method of
-`Path` that asks the disk is known by its name on any type. The reviewer reads for these.
+The text does not tell everything. A result behind a name that a function that cannot fail bears too (for the verbs that
+end something, as `close` and `stop`, one failing definition makes every use count), a result put under a name before it
+falls back, an error taken by its type alone, a fallback after `parse` or `try_from`, `is_ok` and its kin, `flatten`,
+and a wait or a loss under a spelling the checks do not know pass unnamed; a field counts as bounded where its
+comparison is about one element; two functions that differ by a blank between two words share a hash; a noun is not told
+from a verb, and a method of `Path` that asks the disk is known by its name on any type. The reviewer reads for these.
 
 ## Style
 

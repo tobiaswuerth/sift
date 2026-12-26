@@ -107,3 +107,16 @@ fn a_channel_without_a_capacity_outside_a_function_is_named_unless_listed() {
         [Allowed { place: "crates/one/src/a.rs PAIR", kind: "channel", hash: "", reason: "a fictional reason" }];
     assert_eq!(bounds::faults(&trees.parsed, &listed), Vec::<String>::new());
 }
+
+#[test]
+fn logic_inside_a_macro_outside_a_function_is_named_too() {
+    let text = "static NAMES: LazyLock<Vec<u8>> = LazyLock::new(|| vec![if wide() { 1 } else { 2 }]);
+const READY: bool = matches!(KIND, Kind::One | Kind::Two);
+const PLAIN: &[u8] = &[1, 2];
+static SAID: LazyLock<String> = LazyLock::new(|| format!(\"{}\", 1));
+const LISTED: &[u8] = &[
+    1,
+    2,
+];";
+    assert_eq!(named(text), [1, 2].map(|line| format!("{PATH}:{line}: {OUTSIDE}")));
+}

@@ -7,60 +7,97 @@ use crate::machines::names_machine;
 use crate::private::{self, IDENTITY, LISTED, held, listed_words, made_by, refused};
 
 pub const REWRITE: &str = "rewrite the commit before it is pushed, since what is once public stays so";
+pub const MANY_PARENTS: &str = "has more than two parents, and what such a merge itself adds is read by no check: \
+                                merge two at a time";
+pub const UNSHOWN: &str = "was not shown by git with what it changes, so it was not read: look for a setting of git \
+                           that changes what `git log` prints";
+pub const UNPUBLISHED: &[&str] = &["--not", "--remotes"];
 const MESSAGE: &str = "its message";
 const COMMIT_MARK: u8 = 1;
-const NAME_MARK: char = '\u{1}';
 const HEAD: &str = "HEAD";
-const TOLD: &[&str] = &["-z", "--no-patch", "--format=%h%n%an%n%ae%n%cn%n%ce%n%B"];
+const MOST_MERGED: usize = 2;
+const RAW_COMMITS: &[&str] = &["rev-list", "--header"];
+const LOGGED: &[&str] =
+    &["-c", "core.quotePath=false", "-c", "log.showSignature=false", "-c", "log.showRoot=true", "log"];
 const PATCHES: &[&str] = &[
     "--no-color",
     "--no-ext-diff",
     "--no-textconv",
     "--text",
     "--unified=0",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
     "--diff-merges=remerge",
     "--patch",
-    "--format=%x01%h",
+    "--format=%x01%H",
 ];
-const NAMES: &[&str] = &["--name-only", "--no-renames", "--diff-merges=remerge", "--format=%x01%h"];
-const MAKER_LINES: usize = 4;
+const NAMES: &[&str] = &["--name-only", "--no-renames", "--diff-filter=d", "--diff-merges=remerge", "--format=%x01%H"];
+const PARENT: &[u8] = b"parent ";
+const MAKER_HEADS: &[&[u8]] = &[b"author ", b"committer ", b"tagger "];
+const HASH_HEADS: &[&[u8]] = &[b"tree ", PARENT, b"object ", b"mergetag object ", b"encoding "];
+const SIGNED_HEADS: &[&[u8]] = &[b"gpgsig ", b"gpgsig-sha256 "];
+
+pub struct Stored {
+    pub makers: Vec<u8>,
+    pub text: Vec<u8>,
+    pub parents: usize,
+}
 
 pub struct Commit {
     pub hash: String,
-    pub makers: String,
-    pub named: Vec<String>,
+    pub makers: Vec<u8>,
+    pub parents: usize,
+    pub shown: bool,
+    pub named: Vec<Vec<u8>>,
     pub added: BTreeMap<String, Vec<u8>>,
 }
 
 pub struct Logs<'a> {
-    pub told: &'a str,
+    pub stored: &'a [u8],
     pub patches: &'a [u8],
-    pub names: &'a str,
+    pub names: &'a [u8],
 }
 
-fn log(root: &Path, shown: &[&str], tips: &[&str]) -> io::Result<Vec<u8>> {
-    git_bytes(root, &[&["-c", "core.quotePath=false", "log"], shown, tips, &["--not", "--remotes"]].concat())
+pub struct Unpublished {
+    pub faults: Vec<String>,
+    pub told: Vec<u8>,
 }
 
-fn patches(logged: &[u8]) -> BTreeMap<&[u8], Vec<&[u8]>> {
-    let mut found: BTreeMap<&[u8], Vec<&[u8]>> = BTreeMap::new();
-    let mut commit: &[u8] = &[];
-    for line in logged.split(|byte| *byte == b'\n') {
-        match line.strip_prefix(&[COMMIT_MARK]) {
-            Some(hash) => commit = hash,
-            None => found.entry(commit).or_default().push(line),
+fn begins(line: &[u8], heads: &[&[u8]]) -> bool {
+    heads.iter().any(|head| line.starts_with(head))
+}
+
+#[must_use]
+pub fn stored(raw: &[u8]) -> Stored {
+    let mut found = Stored { makers: Vec::new(), text: Vec::new(), parents: 0 };
+    let mut lines = raw.split(|byte| *byte == b'\n');
+    let mut signed = false;
+    for line in lines.by_ref().take_while(|line| !line.is_empty()) {
+        let within = line.strip_prefix(b" ");
+        let line = within.unwrap_or(line);
+        signed = if within.is_some() { signed } else { begins(line, SIGNED_HEADS) };
+        found.parents = found.parents.saturating_add(usize::from(within.is_none() && line.starts_with(PARENT)));
+        let into = if begins(line, MAKER_HEADS) { &mut found.makers } else { &mut found.text };
+        if !signed && !begins(line, HASH_HEADS) {
+            into.extend_from_slice(line);
+            into.push(b'\n');
         }
+    }
+    for line in lines {
+        found.text.extend_from_slice(line);
+        found.text.push(b'\n');
     }
     found
 }
 
-fn names(listed: &str) -> BTreeMap<&str, Vec<String>> {
-    let mut found: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut commit = "";
-    for line in listed.lines().filter(|line| !line.is_empty()) {
-        match line.strip_prefix(NAME_MARK) {
-            Some(hash) => commit = hash,
-            None => found.entry(commit).or_default().push(line.to_owned()),
+fn by_commit(logged: &[u8]) -> BTreeMap<&[u8], Vec<&[u8]>> {
+    let mut found: BTreeMap<&[u8], Vec<&[u8]>> = BTreeMap::new();
+    let mut commit: &[u8] = &[];
+    for line in logged.split(|byte| *byte == b'\n') {
+        commit = line.strip_prefix(&[COMMIT_MARK]).unwrap_or(commit);
+        let lines = found.entry(commit).or_default();
+        if !line.starts_with(&[COMMIT_MARK]) {
+            lines.push(line);
         }
     }
     found
@@ -68,33 +105,35 @@ fn names(listed: &str) -> BTreeMap<&str, Vec<String>> {
 
 #[must_use]
 pub fn read(logs: &Logs<'_>) -> Vec<Commit> {
-    let (patches, names) = (patches(logs.patches), names(logs.names));
-    let commits = logs.told.split('\0').filter_map(|commit| commit.split_once('\n')).map(|(hash, rest)| {
-        let mut lines = rest.splitn(MAKER_LINES.saturating_add(1), '\n');
-        let makers: Vec<&str> = lines.by_ref().take(MAKER_LINES).collect();
-        let message = lines.next().unwrap_or_default();
-        let patch = patches.get(hash.as_bytes()).map_or(&[][..], Vec::as_slice);
+    let (patches, names) = (by_commit(logs.patches), by_commit(logs.names));
+    let records = logs.stored.split(|byte| *byte == 0).filter(|record| !record.is_empty());
+    let commits = records.map(|record| {
+        let mut parts = record.splitn(2, |byte| *byte == b'\n');
+        let hash = parts.next().unwrap_or_default();
+        let Stored { makers, text, parents } = stored(parts.next().unwrap_or_default());
+        let patch = patches.get(hash);
+        let listed = names.get(hash).into_iter().flatten().filter(|name| !name.is_empty());
         Commit {
-            hash: hash.to_owned(),
-            makers: makers.join("\n"),
-            named: names.get(hash).cloned().unwrap_or_default(),
-            added: added(message, patch),
+            hash: String::from_utf8_lossy(hash).into_owned(),
+            makers,
+            parents,
+            shown: patch.is_some(),
+            named: listed.map(|name| name.to_vec()).collect(),
+            added: added(text, patch.map_or(&[][..], Vec::as_slice)),
         }
     });
     commits.collect()
 }
 
-fn unpublished(root: &Path, tips: &[&str]) -> io::Result<Vec<Commit>> {
+fn told(root: &Path, tips: &[&str]) -> io::Result<Vec<u8>> {
     if tips == [HEAD] && git(root, &["rev-parse", "--quiet", "--verify", HEAD]).is_err() {
         return Ok(Vec::new());
     }
-    let told = String::from_utf8_lossy(&log(root, TOLD, tips)?).into_owned();
-    let names = String::from_utf8_lossy(&log(root, NAMES, tips)?).into_owned();
-    Ok(read(&Logs { told: &told, patches: &log(root, PATCHES, tips)?, names: &names }))
+    git_bytes(root, &[RAW_COMMITS, tips, UNPUBLISHED].concat())
 }
 
-fn added(message: &str, patch: &[&[u8]]) -> BTreeMap<String, Vec<u8>> {
-    let mut found = BTreeMap::from([(MESSAGE.to_owned(), message.as_bytes().to_vec())]);
+fn added(message: Vec<u8>, patch: &[&[u8]]) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::from([(MESSAGE.to_owned(), message)]);
     let mut place = String::new();
     let mut heading = false;
     for line in patch {
@@ -116,16 +155,24 @@ fn added(message: &str, patch: &[&[u8]]) -> BTreeMap<String, Vec<u8>> {
     found
 }
 
+fn unread(commit: &Commit) -> Option<String> {
+    let Commit { hash, parents, shown, .. } = commit;
+    if *parents > MOST_MERGED {
+        return Some(format!("commit {hash} {MANY_PARENTS}"));
+    }
+    (!shown).then(|| format!("commit {hash} {UNSHOWN}"))
+}
+
 fn commit_faults(commit: &Commit, words: &[String]) -> Vec<String> {
-    let Commit { hash, makers, named, added } = commit;
+    let Commit { hash, makers, named, added, .. } = commit;
     let adds = |number: usize, place: &str| {
         format!("commit {hash} adds private word {number} {LISTED}, in {place}: {REWRITE}")
     };
-    let mut found: Vec<String> =
-        made_by(makers.as_bytes(), words).into_iter().map(|number| adds(number, IDENTITY)).collect();
+    let mut found: Vec<String> = unread(commit).into_iter().collect();
+    found.extend(made_by(makers, words).into_iter().map(|number| adds(number, IDENTITY)));
     for path in named {
-        let numbers = held(path.as_bytes(), words).into_iter();
-        found.extend(numbers.map(|number| adds(number, &format!("the name of {path}"))));
+        let place = format!("the name of {}", String::from_utf8_lossy(path));
+        found.extend(held(path, words).into_iter().map(|number| adds(number, &place)));
     }
     for (place, text) in added {
         found.extend(refused(place, text, words).into_iter().map(|number| adds(number, place)));
@@ -137,16 +184,30 @@ fn commit_faults(commit: &Commit, words: &[String]) -> Vec<String> {
 }
 
 #[must_use]
-pub fn leaving(root: &Path, tips: &[&str], words: &[String]) -> Vec<String> {
-    match unpublished(root, tips) {
-        Ok(commits) => commits.iter().flat_map(|commit| commit_faults(commit, words)).collect(),
-        Err(error) => vec![format!("the commits that are not published cannot be read: {error}")],
+pub fn leaving(root: &Path, tips: &[&str], words: &[String]) -> Unpublished {
+    let read = told(root, tips).and_then(|told| Ok(Unpublished { faults: judged(root, &told, tips, words)?, told }));
+    read.unwrap_or_else(|error| Unpublished {
+        faults: vec![format!("the commits that are not published cannot be read: {error}")],
+        told: Vec::new(),
+    })
+}
+
+#[must_use]
+pub fn log_faults(logs: &Logs<'_>, words: &[String]) -> Vec<String> {
+    read(logs).iter().flat_map(|commit| commit_faults(commit, words)).collect()
+}
+
+fn judged(root: &Path, told: &[u8], tips: &[&str], words: &[String]) -> io::Result<Vec<String>> {
+    if told.is_empty() {
+        return Ok(Vec::new());
     }
+    let logged = |form: &[&str]| git_bytes(root, &[LOGGED, form, tips, UNPUBLISHED].concat());
+    Ok(log_faults(&Logs { stored: told, patches: &logged(PATCHES)?, names: &logged(NAMES)? }, words))
 }
 
 #[must_use]
 pub fn faults(root: &Path, words: &[String]) -> Vec<String> {
-    leaving(root, &[HEAD], words)
+    leaving(root, &[HEAD], words).faults
 }
 
 #[must_use]

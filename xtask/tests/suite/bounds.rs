@@ -329,3 +329,33 @@ struct Plain { rows: Vec<u8> }";
     let found = parsed_faults(&sources, |parsed| bounds::faults(parsed, &[]));
     assert_eq!(found, [field(path, 2, "Worker", "waiting")]);
 }
+
+#[test]
+fn a_field_is_bounded_by_a_comparison_of_its_own_type_and_not_by_a_cut_that_only_reads() {
+    let path = "crates/one/src/a.rs";
+    let faults = |held: &str, used: &str| {
+        let code = format!("const LIMIT: usize = 2;\nstruct Worker{held}\n{used}\n");
+        let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); assert_eq!(MOST, 2); }\n";
+        parsed_faults(&[source(path, &code), source("crates/one/tests/suite/main.rs", tests)], |parsed| {
+            bounds::faults(parsed, &[])
+        })
+    };
+    let named = " { held: Vec<u8>, turn: Mutex<u8> }";
+    let bounded = [
+        (named, "impl Worker { fn add(&mut self) { if self.held.len() < LIMIT { self.held.push(1); } } }"),
+        (named, "impl Worker { const MOST: usize = 2; fn add(&mut self) { if self.held.len() < Self::MOST {} } }"),
+        ("(Mutex<u8>, Vec<u8>);", "impl Worker { fn add(&mut self) { if self.1.len() < LIMIT { self.1.push(1); } } }"),
+    ];
+    assert_eq!(bounded.map(|(held, used)| faults(held, used)), [const { Vec::<String>::new() }; 3]);
+    let loose = [
+        "impl Worker { fn shown(&self) -> Vec<&u8> { self.held.iter().take(LIMIT).collect() } }",
+        "impl Worker { fn shown(&self) -> usize { self.held.chunks(LIMIT).count() } }",
+        "struct Other { held: Vec<u8> }\nimpl Other { fn add(&mut self) { if self.held.len() < LIMIT {} } }",
+    ];
+    assert_eq!(
+        loose.map(|used| faults(named, used)),
+        std::array::from_fn::<_, 3, _>(|_| vec![field(path, 2, "Worker", "held")])
+    );
+    let numbered = faults("(Mutex<u8>, Vec<u8>);", "impl Worker { fn add(&mut self) { self.1.push(1); } }");
+    assert_eq!(numbered, [field(path, 2, "Worker", "1")]);
+}

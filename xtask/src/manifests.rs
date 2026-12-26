@@ -19,6 +19,7 @@ const PACKAGE_KEYS: &[&str] = &["name", "version", "edition", "rust-version", "l
 const FROM_WORKSPACE: &[&str] = &["version", "edition", "rust-version", "license", "publish"];
 const TARGET_KEYS: &[&str] = &["name", "path"];
 const LIBRARY_TARGET: &str = "lib";
+const ROOT_MANIFEST: &str = "Cargo.toml";
 pub const LIBRARY_RENAMED: &str =
     "a library keeps the name of its crate, by which the bans and the layers know it: remove the key";
 const DEPENDENCY_KEYS: &[&str] = &["workspace", "features", "optional"];
@@ -131,6 +132,14 @@ pub fn manifest_faults(path: &str, text: &str) -> Vec<String> {
     reader.found
 }
 
+#[must_use]
+pub fn shared_faults(text: &str) -> Vec<String> {
+    let shared =
+        text.parse::<Table>().ok().and_then(|root| root.get("workspace")?.get("dependencies")?.as_table().cloned());
+    let renamed = shared.into_iter().flatten().filter(|(_, need)| need.get("package").is_some());
+    renamed.map(|(name, _)| format!("{ROOT_MANIFEST}: {name}.package: {LIBRARY_RENAMED}")).collect()
+}
+
 pub fn faults(root: &Path) -> io::Result<Vec<String>> {
     let mut manifests = vec!["xtask/Cargo.toml".to_owned()];
     let folder = root.join("crates");
@@ -145,6 +154,9 @@ pub fn faults(root: &Path) -> io::Result<Vec<String>> {
     let mut found = Vec::new();
     for path in manifests {
         found.extend(manifest_faults(&path, &fs::read_to_string(root.join(&path))?));
+    }
+    if root.join(ROOT_MANIFEST).is_file() {
+        found.extend(shared_faults(&fs::read_to_string(root.join(ROOT_MANIFEST))?));
     }
     Ok(found)
 }

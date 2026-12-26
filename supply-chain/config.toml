@@ -25,7 +25,7 @@ url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/
 [[exemptions.aws-lc-sys]]
 version = "0.48.0"
 criteria = "safe-to-deploy"
-notes = "Unaudited, by the owner's decision of 2026-12-22 relied on for who makes it (AWS, published 2026-12-12); its licences are in deny.toml. It is AWS-LC itself, C and assembly. Read: of its build script (7,000 lines) the places where it starts programs, writes or removes files and chooses what to assemble, by a lane on Opus: compilers, cmake and nasm by name, writes below OUT_DIR, no network; on Windows x86-64 without nasm on PATH it links 26 object files that the publisher assembled, since rustls turns the feature prebuilt-nasm on. Not read: the rest of the build script, 1.7 million lines of C, assembly and declarations, and those object files."
+notes = "Unaudited, by the owner's decision of 2026-12-22 relied on for who makes it (AWS, published 2026-12-12); its licences are in deny.toml. It is AWS-LC itself, C and assembly. Read: of its build script (7,000 lines) the places where it starts programs, writes or removes files and chooses what to assemble, by a lane on Opus: compilers, cmake and nasm by name, writes below OUT_DIR, no network; on Windows x86-64 without nasm on PATH it links 26 object files that the publisher assembled, since rustls turns the feature prebuilt-nasm on. The script also looks for an installed AWS-LC, by OPENSSL_DIR and through pkg-config (builder/system_detect.rs), unless AWS_LC_SYS_USE_SYSTEM is 0 (builder/main.rs), which the gate sets: look at that switch again with each version. Not read: the rest of the build script, 1.7 million lines of C, assembly and declarations, and those object files."
 
 [[exemptions.blake3]]
 version = "1.8.9"

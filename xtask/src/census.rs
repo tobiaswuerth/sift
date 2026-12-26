@@ -6,7 +6,7 @@ use proc_macro2::{Ident, TokenStream, TokenTree};
 use serde_json::Value;
 
 use crate::children::program;
-use crate::files::{relative, walked};
+use crate::files::{RUST_FILE, relative, walked};
 use crate::waits::{ANSWER, answered};
 
 pub const UNRESOLVED: &str = "is no crate of the lockfile: declare it, let cargo resolve it, and ask again";
@@ -15,7 +15,6 @@ const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const SCRIPT: &str = "custom-build";
 const MACRO: &str = "proc-macro";
 const UNSHIPPED: &[&str] = &["tests/", "benches/", "examples/"];
-const RUST: &str = ".rs";
 const BINARY_WITHIN: usize = 8 << 10;
 
 struct Topic {
@@ -122,7 +121,7 @@ impl Facts {
             self.binary.push(path.to_owned());
             return;
         }
-        if !path.ends_with(RUST) || UNSHIPPED.iter().any(|aside| path.starts_with(aside)) {
+        if !path.ends_with(RUST_FILE) || UNSHIPPED.iter().any(|aside| path.starts_with(aside)) {
             return;
         }
         let text = String::from_utf8_lossy(bytes);

@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "b9131ec6fcc3b85cfa3756ed65860d31",
+        hash: "30d1edf16d809a088a182c2584db7482",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
@@ -118,13 +118,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "waiting",
-        hash: "28fdc58fd65256accbb9d990a486922f",
+        hash: "fa0ed3dbaa5beee5b7e459a069ecfcbe",
         reason: "one span for each run of pages of one document that wait for one cause, at most the MOST_PAGES the convert worker takes of a file: input size",
     },
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "figures",
-        hash: "055a6406b004934e56c079eefaf29f77",
+        hash: "1f42d3bff555edeb796503d8fde26768",
         reason: "one view for each figure of one document that waits for the reading model, at most the MOST_FIGURES_A_FILE the convert worker names of a file: input size",
     },
     Allowed {
@@ -226,7 +226,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/noting.rs NotedPages",
         kind: "to_read",
-        hash: "faf84d459414311997a6c6d2a206a122",
+        hash: "a552a1750dfae20d08f2a95762aaebb7",
         reason: "the pages and figures of one document that wait for the reading model, at most the MOST_PAGES and the MOST_FIGURES_A_FILE the convert worker takes of a file: input size",
     },
     Allowed {
@@ -244,7 +244,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/placing.rs ToPlace",
         kind: "files",
-        hash: "c9a1f5945e42f0ea5ba952159bc3de49",
+        hash: "4f250139e18ec74f9cea6e0de92b033a",
         reason: "the path of each file that holds one of these documents, at most four for a document as MOST_HOLDERS in the same module says: input size",
     },
     Allowed {

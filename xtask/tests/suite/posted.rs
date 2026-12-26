@@ -61,10 +61,11 @@ fn the_guard_is_named_until_it_is_placed_and_whenever_it_or_its_sources_change()
     assert_eq!(passed(&STEP, &root), pass(&[]));
     put(&root, "xtask/src/shell.rs", "fn read() {}")?;
     assert_eq!(passed(&STEP, &root), named);
-    assert!(posted::stale(&root, &built)?);
-    assert_eq!(failure(posted::place(&root, &built)), posted::OUTDATED);
+    assert_eq!(posted::newer(&root, &built)?, Some("xtask/src/shell.rs".to_owned()));
+    assert_eq!(failure(posted::place(&root, &built)), format!("xtask/src/shell.rs {}", posted::OUTDATED));
+    put(&root, "xtask/src/notes.txt", "no source")?;
     crate::aged(&root.join("xtask/src/shell.rs"))?;
-    assert!(!posted::stale(&root, &built)?);
+    assert_eq!(posted::newer(&root, &built)?, None);
     posted::place(&root, &built)?;
     assert_eq!(passed(&STEP, &root), pass(&[]));
     fs::write(&program, b"cut short")?;
@@ -223,11 +224,41 @@ fn a_gate_tool_older_than_its_sources_says_so_and_one_that_cannot_be_asked_too()
     assert_eq!(outdated(&root, Ok(built.clone())), None);
     assert_eq!(outdated(folder.path(), Ok(built.clone())), None);
     put(&root, "xtask/src/shell.rs", "fn read() {}")?;
-    assert_eq!(outdated(&root, Ok(built)), Some(posted::OUTDATED.to_owned()));
+    assert_eq!(outdated(&root, Ok(built)), Some(format!("xtask/src/shell.rs {}", posted::OUTDATED)));
     let gone = root.join("target/gone");
     let why = failure(fs::metadata(&gone));
     let untold = format!("whether this gate tool is as new as its sources cannot be told: {why}");
     assert_eq!(outdated(&root, Ok(gone)), Some(untold.clone()));
     assert_eq!(outdated(&root, fs::metadata(root.join("target/gone")).map(|_| root.clone())), Some(untold));
+    Ok(())
+}
+
+#[test]
+fn settings_that_switch_every_hook_off_or_run_the_guard_as_no_command_hold_nobody() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path().join("main");
+    landed(&root)?;
+    put(&root, "target/built", "a guard")?;
+    posted::place(&root, &root.join("target/built"))?;
+    let checkout = xtask::files::git_folder(&root)?.parent().map_or_default(Path::to_path_buf);
+    let program = xtask::files::git_folder(&root)?.join("sift-guard").join(PROGRAM);
+    let program = program.to_string_lossy().replace('\\', "/");
+    let unhooked = format!(".claude/settings.local.json of {} {} {program}", checkout.display(), posted::UNCALLED);
+    let settings = |kind: &str, off: Option<bool>| {
+        let hook = serde_json::json!({"type": kind, "command": program, "args": ["guard"], "onFailure": "block"});
+        let mut held = serde_json::json!({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}});
+        if let (Some(off), Some(fields)) = (off, held.as_object_mut()) {
+            let _before = fields.insert("disableAllHooks".to_owned(), serde_json::json!(off));
+        }
+        held.to_string()
+    };
+    let held = [("command", None), ("command", Some(false))];
+    let loose = [("command", Some(true)), ("prompt", None), ("", None)];
+    for (rows, answer) in [(&held[..], pass(&[])), (&loose[..], crate::fail(&[unhooked.as_str()]))] {
+        for (kind, off) in rows {
+            put(&root, ".claude/settings.local.json", &settings(kind, *off))?;
+            assert_eq!(passed(&STEP, &root), answer, "{kind} {off:?}");
+        }
+    }
     Ok(())
 }

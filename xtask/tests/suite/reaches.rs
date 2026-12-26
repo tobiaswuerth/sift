@@ -105,3 +105,12 @@ fn f() {
     let expected: Vec<String> = own.into_iter().chain([format!("xtask/tests/suite/c.rs:2: git: {APART}")]).collect();
     assert_eq!(parsed_faults(&sources, reaches::faults), expected);
 }
+
+#[test]
+fn a_name_given_with_its_type_hides_git_from_nothing() {
+    let typed = "fn made(root: &Path) {\n    let named: &str = \"git\";\n    Command::new(named).arg(\"init\").current_dir(root);\n}";
+    let other =
+        "fn made(root: &Path) {\n    let named: &str = \"cargo\";\n    Command::new(named).current_dir(root);\n}";
+    let sources = [source("xtask/tests/suite/private.rs", typed), source("xtask/tests/suite/staged.rs", other)];
+    assert_eq!(parsed_faults(&sources, reaches::faults), [format!("xtask/tests/suite/private.rs:3: git: {APART}")]);
+}

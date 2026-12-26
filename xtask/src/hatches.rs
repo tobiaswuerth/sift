@@ -4,8 +4,9 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Attribute, Expr, ExprUnsafe, ImplItem, ImplItemFn, Item, ItemExternCrate, ItemFn, ItemForeignMod, ItemImpl,
-    ItemMod, ItemTrait, Meta, Safety, Signature, Stmt, Token, TraitItem,
+    Arm, Attribute, Expr, ExprUnsafe, Field, FieldValue, ImplItem, ImplItemFn, Item, ItemExternCrate, ItemFn,
+    ItemForeignMod, ItemImpl, ItemMod, ItemTrait, Meta, Safety, Signature, Stmt, Token, TraitItem, TraitItemFn,
+    Variant,
 };
 
 pub use crate::concealed::{CLOSED, CONCEALED, CONDITION, RAW, UNSAFE};
@@ -28,6 +29,7 @@ pub const COMPUTED: &str = "an attribute holds names and plain values, and a clo
 const DERIVE: &str = "derive";
 const ITEM: &str = "an item";
 const STATEMENT: &str = "a statement";
+const PART: &str = "a field, a variant or an arm";
 const VALUED: &[&str] = &["arg", "command"];
 const VALUE_PARSER: &str = "value_parser";
 const PERMITTED: &[&str] = &[
@@ -51,15 +53,22 @@ fn plain(value: &Expr) -> bool {
         return [&range.start, &range.end].into_iter().flatten().all(|end| plain(end));
     }
     if let Expr::MethodCall(call) = value {
-        return plain(&call.receiver) && call.args.iter().all(plain);
+        return parses(&call.receiver) && call.args.iter().all(plain);
     }
-    if let Expr::Macro(called) = value {
-        return called.mac.path.segments.last().is_some_and(|last| last.ident == VALUE_PARSER);
+    if parses(value) {
+        return true;
     }
     if let Expr::Unary(signed) = value {
         return plain(&signed.expr);
     }
     matches!(value, Expr::Lit(_) | Expr::Path(_))
+}
+
+fn parses(value: &Expr) -> bool {
+    if let Expr::MethodCall(call) = value {
+        return parses(&call.receiver) && call.args.iter().all(plain);
+    }
+    matches!(value, Expr::Macro(called) if called.mac.path.segments.last().is_some_and(|last| last.ident == VALUE_PARSER))
 }
 
 fn computed(attribute: &Attribute) -> bool {
@@ -239,6 +248,26 @@ impl<'a> Visit<'a> for Hatches<'_> {
 
     fn visit_impl_item_fn(&mut self, item: &'a ImplItemFn) {
         self.body(&item.attrs, &item.sig, |inside| visit::visit_impl_item_fn(inside, item));
+    }
+
+    fn visit_trait_item_fn(&mut self, item: &'a TraitItemFn) {
+        self.body(&item.attrs, &item.sig, |inside| visit::visit_trait_item_fn(inside, item));
+    }
+
+    fn visit_field(&mut self, field: &'a Field) {
+        self.enter(&field.attrs, line(field.span()), PART, |inside| visit::visit_field(inside, field));
+    }
+
+    fn visit_variant(&mut self, variant: &'a Variant) {
+        self.enter(&variant.attrs, line(variant.span()), PART, |inside| visit::visit_variant(inside, variant));
+    }
+
+    fn visit_arm(&mut self, arm: &'a Arm) {
+        self.enter(&arm.attrs, line(arm.span()), PART, |inside| visit::visit_arm(inside, arm));
+    }
+
+    fn visit_field_value(&mut self, field: &'a FieldValue) {
+        self.enter(&field.attrs, line(field.span()), PART, |inside| visit::visit_field_value(inside, field));
     }
 }
 

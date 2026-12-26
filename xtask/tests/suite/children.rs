@@ -24,7 +24,6 @@ fn a_program_the_gate_starts_does_not_learn_which_repository_the_commit_is_in_un
         "GIT_GRAFT_FILE",
         "GIT_IMPLICIT_WORK_TREE",
         "GIT_INDEX_FILE",
-        "GIT_NO_REPLACE_OBJECTS",
         "GIT_OBJECT_DIRECTORY",
         "GIT_PREFIX",
         "GIT_REPLACE_REF_BASE",
@@ -43,7 +42,23 @@ fn a_program_the_gate_starts_does_not_learn_which_repository_the_commit_is_in_un
     assert_eq!(program("cargo").get_program(), "cargo");
 }
 
-const SWAYING: [&str; 48] = [
+const SWAYING: [&str; 64] = [
+    "CARGO_NET_OFFLINE",
+    "CPATH",
+    "CPLUS_INCLUDE_PATH",
+    "C_INCLUDE_PATH",
+    "INCLUDE",
+    "LIB",
+    "LIBPATH",
+    "LIBRARY_PATH",
+    "VCINSTALLDIR",
+    "VCTOOLSINSTALLDIR",
+    "VCTOOLSVERSION",
+    "VISUALSTUDIOVERSION",
+    "VSCMD_ARG_TGT_ARCH",
+    "VSINSTALLDIR",
+    "WINDOWSSDKDIR",
+    "WINDOWSSDKVERSION",
     "AR",
     "ARFLAGS",
     "AR_x86_64_pc_windows_msvc",
@@ -106,6 +121,7 @@ fn a_variable_that_changes_what_a_tool_builds_or_says_does_not_reach_a_program_t
 fn a_name_that_only_begins_like_one_of_the_c_build_is_inherited_and_the_cryptography_is_built_from_source() {
     let alike =
         ["ARCH", "CCACHE_DIR", "CLAUDE_CODE", "CLICOLOR", "CXXSTDLIB", "HOSTNAME", "LINKER", "RANLIBS", "TARGETS"];
+    assert_eq!(kept_from("git", &["INCLUDES", "LIBS", "LIBPATHS", "VSCODE_PID", "WINDOWSSDKDIRS"]), [TURN_ABOVE]);
     assert_eq!(kept_from("git", &alike), [TURN_ABOVE]);
     let set = |name: &str| {
         let made = started(name, std::iter::empty());
@@ -122,7 +138,9 @@ fn a_variable_that_says_where_things_lie_how_many_run_or_how_the_network_is_reac
         "CARGO_BUILD_JOBS",
         "CARGO_HOME",
         "CARGO_HTTP_PROXY",
+        "CARGO_NET_GIT_FETCH_WITH_CLI",
         "CARGO_NET_RETRY",
+        "CARGO_NET_SSH_KNOWN_HOSTS",
         "CARGO_TARGET_DIR",
         "CARGO_TERM_COLOR",
         "LLVM_PROFILE_FILE",
@@ -259,4 +277,15 @@ fn names_that_stand_for_each_other_in_a_circle_come_to_an_end() {
     ];
     let trees = xtask::syntax::parse(&sources);
     assert_eq!(paths::faults(&trees.parsed, bans::BANS, Scope::Product), Vec::<String>::new());
+}
+
+#[test]
+fn every_program_the_gate_starts_reads_the_objects_of_git_as_they_were_written() {
+    let set = |name: &str| {
+        let made = started(name, ["GIT_NO_REPLACE_OBJECTS".into()].into_iter());
+        made.get_envs()
+            .find(|(variable, _)| *variable == "GIT_NO_REPLACE_OBJECTS")
+            .and_then(|(_, value)| value.map(ToOwned::to_owned))
+    };
+    assert_eq!(["cargo", "git", "gitleaks"].map(set), [Some("1".into()), Some("1".into()), Some("1".into())]);
 }

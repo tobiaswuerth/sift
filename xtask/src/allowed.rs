@@ -49,6 +49,21 @@ pub const ALLOWED: &[Allowed] = &[
                  caller hears only that tokens cannot be checked, and status tells the operator the cause",
     },
     Allowed {
+        place: "crates/serve/src/http/connection.rs aside",
+        kind: "await",
+        hash: "e5d8a64928e3ec4cf79d41b951e46fc5",
+        reason: "awaits work on a blocking thread, which ends with the work itself: the check of a token reads one \
+                 file of the home, as any read of a file does, and the handler's call is awaited by called() under \
+                 unless(), which leaves it when the door leaves",
+    },
+    Allowed {
+        place: "crates/search/src/placed.rs range",
+        kind: "_ =>",
+        hash: "dbaf723d38d09dad352565de8bead577",
+        reason: "a token that is no range of lines is no place: place_token() then reads it as a sheet without \
+                 rows or refuses it, and why a number did not parse would tell the caller nothing more",
+    },
+    Allowed {
         place: "crates/serve/src/http/connection.rs Connection::serve",
         kind: "ok",
         hash: "ec920081255f062de033bc684b1cd8ff",
@@ -118,7 +133,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "084faa4fe9ca16bf3453f17d62642254",
+        hash: "cf6a3fd2322a75986c361d63614a1f37",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
     Allowed {
@@ -166,33 +181,33 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/convert/src/pdf.rs printed",
         kind: "map_or",
-        hash: "21b1ab702f95b23fde33235314eb2e05",
+        hash: "73844893041ce15621d6b69904e44b9d",
         reason: "a letter whose place the PDF library cannot tell lies nowhere on the page: it is left out like a \
                  blank",
     },
     Allowed {
         place: "crates/convert/src/pdf/filled.rs visible",
         kind: "map_or",
-        hash: "947c3a87f21daaa18f83f805cc4c2ce4",
+        hash: "9334a4d486a1946a351f87da62f5eee8",
         reason: "a field whose place the PDF library cannot tell is seen nowhere on the page",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs place",
         kind: "map_or",
-        hash: "93e5e85eb1ce0deed08f0e9b6c1eb3f0",
+        hash: "ec8fd016aaf1407a313dbfe2d3b347cf",
         reason: "an object whose bounds the PDF library cannot tell counts as large as what is seen around it, so \
                  that it is not lost",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "map_or",
-        hash: "b80b441c0a83372a0852a7b69d9af15b",
+        hash: "3fb38bf997d7d4613eca74e123bbb64f",
         reason: "an object of a stamp whose bounds the PDF library cannot tell adds nothing to the stamp's frame",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "let Ok else",
-        hash: "b80b441c0a83372a0852a7b69d9af15b",
+        hash: "3fb38bf997d7d4613eca74e123bbb64f",
         reason: "a stamp whose place the PDF library cannot tell is seen nowhere on the page",
     },
     Allowed {
@@ -205,7 +220,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/convert/src/worker.rs read_answers",
         kind: "send",
-        hash: "192dcb6283252b07b7d091ca85b524f9",
+        hash: "83da726e1c13834d68169739050b55e6",
         reason: "the thread of the worker's answers waits while ANSWER_QUEUE of them lie untaken: the wait ends \
                  when one is taken, or when the other end is dropped with the worker",
     },
@@ -267,7 +282,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/tether.rs hand_on",
         kind: "send",
-        hash: "c90fe66143bcb3c575d42c43e46a8a32",
+        hash: "8585c97e1932dc77abc5a43e0e26c624",
         reason: "the thread of the input waits while PIECES_AHEAD pieces lie untaken: the wait ends when one is \
                  taken, or when the other end is dropped with the work",
     },
