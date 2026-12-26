@@ -3,6 +3,7 @@ use std::io;
 use std::path::Path;
 
 use crate::children::program;
+use crate::waits::{ANSWER, answered};
 
 pub const LACKED: &str = "that the tests have: name the feature on the workspace's dependency so that every build has it, or list it in xtask/src/features.rs with the reason why it changes nothing the program runs";
 pub const IN_VAIN: &str =
@@ -170,7 +171,7 @@ pub fn judged(lacks: &[Lack], accepted: &[Accepted]) -> Vec<String> {
 
 fn tree(root: &Path, target: &str, scope: &[&str]) -> io::Result<FeatureSets> {
     let shaped = ["tree", "--prefix", "none", "--format", SHAPE, "--locked", "--offline", "--target", target];
-    let output = program("cargo").current_dir(root).args(shaped).args(scope).output()?;
+    let output = answered(program("cargo").current_dir(root).args(shaped).args(scope), ANSWER)?;
     if !output.status.success() {
         return Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_owned()));
     }

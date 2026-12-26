@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use tempfile::tempdir;
-use xtask::ledger::{self, Column, Known};
+use xtask::ledger::{self, ADOPTED, Column, Known};
 use xtask::seal::hashed;
 use xtask::sources::Source;
 use xtask::syntax;
@@ -107,22 +107,24 @@ fn a_package_is_adopted_when_its_ledger_file_exists_and_a_malformed_line_is_refu
 }
 
 #[test]
-fn adopting_marks_every_function_as_inherited_and_adds_only_the_new_ones_later() -> Tested {
+fn adopting_marks_every_function_as_inherited_and_happens_once() -> Tested {
     let folder = tempdir()?;
     let code = "fn one() {}\nfn two() {}\n";
     let known = known_of(&[source("crates/one/src/a.rs", code), source("crates/two/src/a.rs", "fn other() {}")]);
     assert_eq!(ledger::adopt(folder.path(), &known, "crates/one")?, 2);
     let one = hash_of("fnone(){}");
     let two = hash_of("fntwo(){}");
-    assert_eq!(ledger_text(folder.path(), "one")?, format!("~{one} ~{one} src/a.rs one\n~{two} ~{two} src/a.rs two\n"));
+    let adopted = format!("~{one} ~{one} src/a.rs one\n~{two} ~{two} src/a.rs two\n");
+    assert_eq!(ledger_text(folder.path(), "one")?, adopted);
     assert!(!ledger::adopted(folder.path(), "crates/two"));
-    assert_eq!(ledger::adopt(folder.path(), &known, "crates/one")?, 0);
     let grown =
         known_of(&[source("crates/one/src/a.rs", "fn one() { let changed = 1; }\nfn two() {}\nfn three() {}\n")]);
-    assert_eq!(ledger::adopt(folder.path(), &grown, "crates/one")?, 1);
-    let text = ledger_text(folder.path(), "one")?;
-    assert_eq!(text.lines().count(), 3);
-    assert_eq!(text.lines().next(), Some(format!("~{one} ~{one} src/a.rs one").as_str()));
+    for later in [&known, &grown] {
+        let refused = ledger::adopt(folder.path(), later, "crates/one").map_err(|error| error.to_string());
+        assert_eq!(refused, Err(format!("crates/one {ADOPTED}")));
+        assert_eq!(ledger_text(folder.path(), "one")?, adopted);
+    }
+    assert_eq!(names(&ledger::owed(folder.path(), &grown, Column::Mutants)?), ["src/a.rs one", "src/a.rs three"]);
     Ok(())
 }
 
@@ -161,6 +163,21 @@ fn settling_marks_the_proven_column_drops_removed_functions_and_keeps_the_other_
     let later = known_of(&[source("crates/one/src/a.rs", "fn one() {}\n")]);
     ledger::settle(folder.path(), &later, &[], Column::Mutants)?;
     assert_eq!(ledger_text(folder.path(), "one")?, format!("{one} ~{one} src/a.rs one\n"));
+    Ok(())
+}
+
+#[test]
+fn settling_without_a_survey_drops_no_row_and_with_one_records_nothing_of_a_function_that_is_gone() -> Tested {
+    let folder = tempdir()?;
+    let known = known_of(&[source("crates/one/src/a.rs", "fn one() {}\nfn two() {}\n")]);
+    ledger::adopt(folder.path(), &known, "crates/one")?;
+    let (one, two) = (hash_of("fnone(){}"), hash_of("fntwo(){}"));
+    let proven: Vec<&Known> = known.iter().filter(|known| known.name == "two").collect();
+    ledger::settle(folder.path(), &[], &proven, Column::Mutants)?;
+    assert_eq!(ledger_text(folder.path(), "one")?, format!("~{one} ~{one} src/a.rs one\n{two} ~{two} src/a.rs two\n"));
+    let later = known_of(&[source("crates/one/src/a.rs", "fn one() {}\n")]);
+    ledger::settle(folder.path(), &later, &proven, Column::Mutants)?;
+    assert_eq!(ledger_text(folder.path(), "one")?, format!("~{one} ~{one} src/a.rs one\n"));
     Ok(())
 }
 

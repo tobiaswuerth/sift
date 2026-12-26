@@ -4,17 +4,17 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use xtask::notices::{
-    Beside, EMPTY, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped, UNSURVEYED, notices,
-    shipped,
+    BUILT_ALONE, Beside, EMPTY, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped, UNSURVEYED,
+    notices, shipped,
 };
 
 use crate::{Tested, failure, put};
 
 const OPENING: &str = "sift is built from the crates and libraries named below. Each stands with its version, the \
                        licence it declares, and the licence texts and notices its package holds.";
-const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none in a \
-                        folder LICENSES, and names none in its manifest, so the package cannot carry its notice: find \
-                        the text its licence asks for, or replace the crate";
+const UNTEXTED: &str = "holds at its top no text named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none \
+                        in a folder LICENSES there, and names none in its manifest, so the package cannot carry its \
+                        notice: find the text its licence asks for, or replace the crate";
 
 fn package(name: &str, version: &str) -> Value {
     json!({
@@ -118,7 +118,42 @@ fn a_name_that_is_no_member_a_parcel_that_ships_nothing_and_a_survey_without_a_g
         "workspace_members": ["harbor 1.0.0"],
         "resolve": { "nodes": [node("harbor 1.0.0", &[])] },
     });
-    assert_eq!(shipped(&alone, &["harbor"]), Err(vec![NOTHING_SHIPPED.to_owned()]));
+    assert_eq!(shipped(&alone, &["harbor"]), Err(vec![format!("harbor {BUILT_ALONE}")]));
+}
+
+#[test]
+fn a_program_built_from_no_crate_of_another_is_named_also_beside_one_that_is() {
+    let survey = |light: &[Value]| {
+        json!({
+            "packages": [package("harbor", "1.0.0"), package("jetty", "1.0.0"), package("beacon", "1.0.0")],
+            "workspace_members": ["harbor 1.0.0", "jetty 1.0.0"],
+            "resolve": { "nodes": [
+                node("harbor 1.0.0", &[normal("jetty 1.0.0"), need("beacon 1.0.0", light)]),
+                node("jetty 1.0.0", &[]),
+                node("beacon 1.0.0", &[]),
+            ]},
+        })
+    };
+    let alone = |name: &str| format!("{name} {BUILT_ALONE}");
+    let built = survey(&[Value::Null]);
+    assert_eq!(shipped(&built, &["harbor"]), Ok(vec![expected("beacon", "1.0.0")]));
+    assert_eq!(shipped(&built, &["harbor", "jetty"]), Err(vec![alone("jetty")]));
+    let tested = survey(&[json!("dev")]);
+    assert_eq!(shipped(&tested, &["harbor", "jetty"]), Err(vec![alone("harbor"), alone("jetty")]));
+}
+
+#[test]
+fn a_need_whose_kind_the_survey_does_not_say_counts_as_built() {
+    let survey = json!({
+        "packages": [package("harbor", "1.0.0"), package("beacon", "1.0.0"), package("chart", "1.0.0")],
+        "workspace_members": ["harbor 1.0.0"],
+        "resolve": { "nodes": [
+            node("harbor 1.0.0", &[json!({ "pkg": "beacon 1.0.0" }), need("chart 1.0.0", &[])]),
+            node("beacon 1.0.0", &[]),
+            node("chart 1.0.0", &[]),
+        ]},
+    });
+    assert_eq!(shipped(&survey, &["harbor"]), Ok(vec![expected("beacon", "1.0.0"), expected("chart", "1.0.0")]));
 }
 
 #[test]
@@ -217,6 +252,40 @@ fn every_crate_and_library_without_a_readable_licence_is_a_fault_and_no_text_is_
         format!("lantern 2.1.0 (Zlib) in {}: {}", gone.display(), failure(fs::read_dir(&gone))),
     ];
     assert_eq!(notices(&own, &crates, &beside), Err(faults));
+    Ok(())
+}
+
+#[test]
+fn neither_a_source_nor_the_licence_of_code_brought_along_speaks_for_a_crate() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "own/LICENSE", "sift terms\n")?;
+    put(root, "coded/src/notice.rs", "pub fn notice() {}\n")?;
+    put(root, "coded/license.h", "int licensed;\n")?;
+    put(root, "coded/src/licenses/mod.RS", "")?;
+    put(root, "lent/vendored/zlib/LICENSE", "zlib terms\n")?;
+    put(root, "lent/vendored/LICENSES/MIT.txt", "MIT terms\n")?;
+    let own = root.join("own/LICENSE");
+    let untexted = |name: &str| format!("lantern 2.1.0 (MIT) in {}: {UNTEXTED}", root.join(name).display());
+    let crates = [unfiled(&root.join("coded"), "MIT"), unfiled(&root.join("lent"), "MIT")];
+    assert_eq!(notices(&own, &crates, &[]), Err(vec![untexted("coded"), untexted("lent")]));
+    put(root, "coded/LICENSE-2.0", "coded terms\n")?;
+    put(root, "lent/Licences/MIT", "lent terms\n")?;
+    let whole = [
+        format!("{OPENING}\n"),
+        section("sift", &[&file("LICENSE", "sift terms")]),
+        section("lantern 2.1.0 (MIT)", &[&file("LICENSE-2.0", "coded terms")]),
+        section(
+            "lantern 2.1.0 (MIT)",
+            &[
+                &file("Licences/MIT", "lent terms"),
+                &file("vendored/LICENSES/MIT.txt", "MIT terms"),
+                &file("vendored/zlib/LICENSE", "zlib terms"),
+            ],
+        ),
+    ]
+    .concat();
+    assert_eq!(notices(&own, &crates, &[]), Ok(whole));
     Ok(())
 }
 

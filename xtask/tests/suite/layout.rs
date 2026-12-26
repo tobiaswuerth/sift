@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use tempfile::tempdir;
 use xtask::files::git;
-use xtask::layout::{STRAY, TOP, UNHOUSED, UNLINKED, faults, staged_faults, strays, unhoused, unlinked};
+use xtask::layout::{
+    INDIRECT, STRAY, TOP, UNHOUSED, UNKEPT, UNLINKED, faults, staged_faults, strays, unhoused, unkept, unlinked,
+};
 use xtask::steps::{BAR, Check, STEPS, Step, Told};
 
 use crate::{Tested, fail, failure, heard, put, real_root, repository};
@@ -46,6 +48,58 @@ fn a_crates_folder_holds_its_manifest_its_sources_and_its_tests_and_nothing_else
 }
 
 #[test]
+fn the_hooks_the_audits_and_the_proof_hold_the_gates_files_and_the_records_of_the_crates_alone() {
+    let own = paths(&[
+        "crates/one/Cargo.toml",
+        "hooks/commit-msg",
+        "hooks/pre-commit",
+        "proof/api/one.txt",
+        "proof/attacks.txt",
+        "proof/expectations/one.txt",
+        "proof/ledger/one.txt",
+        "proof/ledger/xtask.txt",
+        "proof/seal",
+        "supply-chain/audits.toml",
+        "supply-chain/config.toml",
+        "supply-chain/imports.lock",
+        "xtask/Cargo.toml",
+        "docs/anything.txt",
+        "proofs.md",
+    ]);
+    assert_eq!(unkept(&own), Vec::<String>::new());
+    let foreign = [
+        "hooks/pre-commit.sample",
+        "proof/api/deep/one.txt",
+        "proof/api/one",
+        "proof/ledger/gone.txt",
+        "proof/old.txt",
+        "supply-chain/notes.md",
+    ];
+    let tree = [own, paths(&foreign)].concat();
+    assert_eq!(unkept(&tree), foreign.map(|path| format!("{path} {UNKEPT}")));
+}
+
+#[test]
+fn a_symbolic_link_and_a_repository_within_the_repository_are_named_from_the_index() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    put(root, "crates/one/src/lib.rs", "")?;
+    put(root, "hooks/pre-commit", "a hook that may run")?;
+    stage(root, &["crates/one/src/lib.rs"])?;
+    let held = git(root, &["hash-object", "-w", "hooks/pre-commit"])?;
+    let entered =
+        [["100755", "hooks/pre-commit"], ["120000", "crates/one/src/a link.rs"], ["160000", "crates/one/src/within"]];
+    for [mode, path] in entered {
+        git(root, &["update-index", "--add", "--cacheinfo", &format!("{mode},{},{path}", held.trim())])?;
+    }
+    let named = ["crates/one/src/a link.rs", "crates/one/src/within"].map(|path| format!("{path} {INDIRECT}"));
+    assert_eq!(staged_faults(root), named);
+    assert_eq!(faults(root), named);
+    Ok(())
+}
+
+#[test]
 fn a_file_in_docs_must_be_linked_from_an_entrance_or_from_a_linked_document() {
     let tree = paths(&[
         "README.md",
@@ -66,6 +120,14 @@ fn a_file_in_docs_must_be_linked_from_an_entrance_or_from_a_linked_document() {
     ]);
     let wanted = [format!("docs/note.md {UNLINKED}"), format!("docs/deep/lost.txt {UNLINKED}")];
     assert_eq!(unlinked(&tree, &held), wanted);
+}
+
+#[test]
+fn a_link_inside_code_is_no_link() {
+    let tree = paths(&["docs/README.md", "docs/fenced.md", "docs/inline.md", "docs/tilde.md", "docs/after.md"]);
+    let text = "Write `[so](inline.md)`.\n\n```text\n[so](fenced.md)\n~~~\n[so](fenced.md)\n```\n\n  ~~~\n[so](tilde.md)\n```\n~~~\n\nRead [`after`](after.md).\n";
+    let wanted = ["fenced", "inline", "tilde"].map(|name| format!("docs/{name}.md {UNLINKED}"));
+    assert_eq!(unlinked(&tree, &texts(&[("docs/README.md", text)])), wanted);
 }
 
 #[test]
@@ -102,6 +164,25 @@ fn the_bar_reads_what_is_staged_and_the_gate_the_tree_and_the_repository_as_it_i
     stage(root, &["docs/unstaged.md", "scratch/unstaged.txt", "crates/one"])?;
     assert_eq!(staged_faults(root), whole);
     assert_eq!(faults(real_root()), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn the_bar_follows_the_links_as_they_are_staged_and_the_gate_as_they_are_written() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    put(root, "docs/README.md", "The concept.\n")?;
+    put(root, "docs/new.md", "A new document.\n")?;
+    stage(root, &["docs/README.md", "docs/new.md"])?;
+    put(root, "docs/README.md", "Read [the new one](new.md).\n")?;
+    let lost = [format!("docs/new.md {UNLINKED}")];
+    assert_eq!(staged_faults(root), lost);
+    assert_eq!(faults(root), Vec::<String>::new());
+    stage(root, &["docs/README.md"])?;
+    put(root, "docs/README.md", "The concept.\n")?;
+    assert_eq!(staged_faults(root), Vec::<String>::new());
+    assert_eq!(faults(root), lost);
     Ok(())
 }
 

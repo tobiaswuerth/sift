@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use crate::structure;
+
 pub const RATCHET: &[&str] = &[
     "crates/core",
     "crates/proto",
@@ -44,5 +46,5 @@ pub fn concerns(fault: &str, ratchet: &[&str]) -> bool {
 
 #[must_use]
 pub fn faults(root: &Path, ratchet: &[&str]) -> Vec<String> {
-    crate::structure::faults(root).into_iter().filter(|fault| concerns(fault, ratchet)).collect()
+    structure::faults(root, &structure::ALLOWLISTS).into_iter().filter(|fault| concerns(fault, ratchet)).collect()
 }

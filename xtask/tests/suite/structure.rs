@@ -1,10 +1,18 @@
 use std::path::Path;
 
 use tempfile::tempdir;
-use xtask::structure::faults as structure;
+use xtask::allowed::Allowed;
+use xtask::lapses::{GONE, LAPSED};
+use xtask::ratchet;
+use xtask::steps::Told;
+use xtask::structure::{ALLOWLISTS, Lists, faults};
 
 use crate::fixture::{Member, workspace};
-use crate::{Tested, failure, put};
+use crate::{Tested, UNLISTED, failure, put};
+
+fn structure(root: &Path) -> Vec<String> {
+    faults(root, &UNLISTED)
+}
 
 #[test]
 fn a_workspace_that_cannot_be_read_has_one_fault() {
@@ -162,5 +170,59 @@ fn golden_files_that_cannot_be_read_are_named() -> Tested {
         Some(&format!("the golden files cannot be read: {why}"))
     );
     assert_eq!(lock.held(), cfg!(windows));
+    Ok(())
+}
+
+#[test]
+fn a_listed_place_whose_code_changed_is_a_structure_fault_whichever_list_holds_it() -> Tested {
+    let folder = tempdir()?;
+    let members = [Member { name: "sift-sched", needs: &[], borrows: &[] }];
+    workspace(folder.path(), &members)?;
+    put(folder.path(), "crates/sched/src/lib.rs", "mod held;\n")?;
+    put(
+        folder.path(),
+        "crates/sched/src/held.rs",
+        "use std::sync::Mutex;\nstatic HELD: Mutex<u8> = Mutex::new(0);\nstruct Worker {\n    sent: Vec<u8>,\n    rows: Vec<u8>,\n}\nfn reap(child: Child) {\n    child.wait();\n}\n",
+    )?;
+    let listed = |place, kind| [Allowed { place, kind, hash: "stale", reason: "a fictional reason" }];
+    let hazards = listed("crates/sched/src/held.rs reap", "wait");
+    let globals = listed("crates/sched/src/held.rs HELD", "Mutex");
+    let unbounded = listed("crates/sched/src/held.rs Worker", "sent");
+    let sized = listed("crates/sched/src/held.rs Worker", "rows");
+    let lists = Lists { hazards: &hazards, globals: &globals, unbounded: &unbounded, sized: &sized };
+    let named = [
+        ["allowed.rs", "reap wait"],
+        ["allowed.rs", "HELD Mutex"],
+        ["unbounded.rs", "Worker sent"],
+        ["sized.rs", "Worker rows"],
+    ]
+    .map(|[list, place]| format!("xtask/src/{list}: crates/sched/src/held.rs {place} {LAPSED} "));
+    let told = faults(folder.path(), &lists);
+    assert_eq!(told.len(), named.len(), "{told:?}");
+    let stale = told.iter().zip(&named).filter(|(fault, start)| !fault.starts_with(start.as_str()));
+    assert_eq!(stale.collect::<Vec<_>>(), []);
+    Ok(())
+}
+
+#[test]
+fn the_gate_and_the_bar_hold_every_entry_of_the_lists_against_the_code() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), "crates/fictional/src/lib.rs", "")?;
+    put(folder.path(), "xtask/src/lib.rs", "")?;
+    let lists = [
+        ("allowed.rs", ALLOWLISTS.hazards),
+        ("allowed.rs", ALLOWLISTS.globals),
+        ("unbounded.rs", ALLOWLISTS.unbounded),
+        ("sized.rs", ALLOWLISTS.sized),
+    ];
+    let mut wanted = Vec::new();
+    assert_eq!(lists.map(|(_, entries)| entries.is_empty()), [false; 4]);
+    for (list, entries) in lists {
+        wanted.extend(entries.iter().map(|entry| format!("xtask/src/{list}: {} {} {GONE}", entry.place, entry.kind)));
+    }
+    let gone = |told: Vec<String>| -> Vec<String> { told.into_iter().filter(|fault| fault.ends_with(GONE)).collect() };
+    assert_eq!(gone(Told::Structure.faults(folder.path())), wanted);
+    assert_eq!(gone(ratchet::faults(folder.path(), &["xtask"])), wanted);
     Ok(())
 }

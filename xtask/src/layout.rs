@@ -30,10 +30,26 @@ pub const STRAY: &str = "is no entry of the repository's top folder: remove it, 
                          in xtask/src/layout.rs";
 pub const UNHOUSED: &str = "is no entry of a crate's folder, which holds Cargo.toml, src and tests alone: remove it, \
                             or move it into one of them";
-pub const UNLINKED: &str = "is linked from no document: link it from docs/README.md or from a document linked \
-                            there, or remove it";
+pub const UNKEPT: &str = "is no file the gate keeps in this folder: remove it, or the reviewer adds it to the list in \
+                          xtask/src/layout.rs";
+pub const INDIRECT: &str = "is a symbolic link or a repository of its own: keep the files themselves here";
+pub const UNLINKED: &str = "is reached by no link: link it from docs/README.md, README.md or AGENTS.md, or from a \
+                            document they lead to, or remove it";
 const CRATE: &[&str] = &["Cargo.toml", "src", "tests"];
 const HOUSES: &[House] = &[House { within: "crates/", depth: 3 }, House { within: "xtask/", depth: 2 }];
+const KEEPING: &[&str] = &["hooks/", "proof/", "supply-chain/"];
+const GATE_FILES: &[&str] = &[
+    "hooks/commit-msg",
+    "hooks/pre-commit",
+    "proof/attacks.txt",
+    "proof/seal",
+    "supply-chain/audits.toml",
+    "supply-chain/config.toml",
+    "supply-chain/imports.lock",
+];
+const RECORD_FOLDERS: &[&str] = &["proof/api/", "proof/expectations/", "proof/ledger/"];
+const INDIRECT_MODES: &[&str] = &["120000", "160000"];
+const FENCES: &[&str] = &["```", "~~~"];
 const ENTRANCES: &[&str] = &["docs/README.md", "README.md", "AGENTS.md"];
 const DOCS_FOLDER: &str = "docs/";
 const LINK: &str = "](";
@@ -42,6 +58,11 @@ const ELSEWHERE: &[&str] = &["http://", "https://", "mailto:"];
 struct House {
     within: &'static str,
     depth: usize,
+}
+
+struct Listing {
+    paths: Vec<String>,
+    indirect: Vec<String>,
 }
 
 #[must_use]
@@ -62,6 +83,28 @@ pub fn unhoused(paths: &[String]) -> Vec<String> {
     entries.into_iter().map(|entry| format!("{entry} {UNHOUSED}")).collect()
 }
 
+#[must_use]
+pub fn unkept(paths: &[String]) -> Vec<String> {
+    let crates: BTreeSet<&str> = paths
+        .iter()
+        .filter_map(|path| path.strip_suffix("/Cargo.toml"))
+        .map(|folder| folder.strip_prefix("crates/").unwrap_or(folder))
+        .collect();
+    let record = |path: &str| {
+        let named = RECORD_FOLDERS.iter().find_map(|folder| path.strip_prefix(folder)?.strip_suffix(".txt"));
+        named.is_some_and(|name| crates.contains(name))
+    };
+    let within = paths.iter().filter(|path| KEEPING.iter().any(|folder| path.starts_with(folder)));
+    let foreign = within.filter(|path| !GATE_FILES.contains(&path.as_str()) && !record(path));
+    foreign.map(|path| format!("{path} {UNKEPT}")).collect()
+}
+
+fn indirect(root: &Path) -> io::Result<Vec<String>> {
+    let entries = git(root, &["ls-files", "-z", "--stage"])?;
+    let led = entries.split('\0').filter(|entry| INDIRECT_MODES.iter().any(|mode| entry.starts_with(mode)));
+    Ok(led.filter_map(|entry| entry.split_once('\t')).map(|(_, path)| format!("{path} {INDIRECT}")).collect())
+}
+
 fn resolved(from: &str, target: &str) -> Option<String> {
     let written = target.split(['#', ' ']).next().filter(|written| !written.is_empty())?;
     if ELSEWHERE.iter().any(|scheme| written.starts_with(scheme)) {
@@ -79,8 +122,23 @@ fn resolved(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+fn prose(text: &str) -> String {
+    let mut open: Option<&str> = None;
+    let mut kept = String::new();
+    for line in text.lines() {
+        let fence = FENCES.iter().copied().find(|fence| line.trim_start().starts_with(fence));
+        if open.is_none() && fence.is_none() {
+            kept.extend(line.split('`').step_by(2).chain(["\n"]));
+        } else if open.is_none() || open == fence {
+            open = fence.filter(|_| open.is_none());
+        }
+    }
+    kept
+}
+
 fn links(from: &str, text: &str) -> Vec<String> {
-    let targets = text.split(LINK).skip(1).filter_map(|after| after.split(')').next());
+    let written = prose(text);
+    let targets = written.split(LINK).skip(1).filter_map(|after| after.split(')').next());
     targets.filter_map(|target| resolved(from, target)).collect()
 }
 
@@ -99,31 +157,35 @@ pub fn unlinked(paths: &[String], texts: &BTreeMap<String, String>) -> Vec<Strin
     lying.map(|path| format!("{path} {UNLINKED}")).collect()
 }
 
-fn read(root: &Path, paths: &[String]) -> BTreeMap<String, String> {
+fn texts(paths: &[String], read: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
     let marked =
         |path: &&String| Path::new(path.as_str()).extension().is_some_and(|kind| kind.eq_ignore_ascii_case("md"));
     let documents = paths.iter().filter(marked);
-    documents.filter_map(|path| Some((path.clone(), fs::read_to_string(root.join(path)).ok()?))).collect()
+    documents.filter_map(|path| Some((path.clone(), read(path)?))).collect()
 }
 
-fn judged(root: &Path, listed: io::Result<Vec<String>>) -> Vec<String> {
-    let paths = match listed {
-        Ok(paths) => paths,
+fn judged(root: &Path, listed: io::Result<Vec<String>>, read: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let listed = listed.and_then(|paths| Ok(Listing { indirect: indirect(root)?, paths }));
+    let Listing { paths, indirect } = match listed {
+        Ok(listing) => listing,
         Err(error) => return vec![format!("git cannot list the files of the repository: {error}")],
     };
     let mut found = strays(&paths, TOP);
     found.extend(unhoused(&paths));
-    found.extend(unlinked(&paths, &read(root, &paths)));
+    found.extend(unkept(&paths));
+    found.extend(indirect);
+    found.extend(unlinked(&paths, &texts(&paths, read)));
     found
 }
 
 #[must_use]
 pub fn faults(root: &Path) -> Vec<String> {
-    judged(root, present(root))
+    judged(root, present(root), &|path| fs::read_to_string(root.join(path)).ok())
 }
 
 #[must_use]
 pub fn staged_faults(root: &Path) -> Vec<String> {
     let listed = git(root, &["ls-files", "-z", "--cached"]);
-    judged(root, listed.map(|said| said.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect()))
+    let paths = listed.map(|said| said.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect());
+    judged(root, paths, &|path| git(root, &["show", &format!(":{path}")]).ok())
 }

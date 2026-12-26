@@ -4,6 +4,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::processes::{Run, command};
+use crate::waits::{self, ANSWER, answered};
 
 pub const MEASURED: &[&str] = &["llvm-cov", "report", "--json"];
 const UNRUN: &str = "no test runs this function or closure: test it, or remove it if nothing can reach it";
@@ -54,8 +55,8 @@ pub fn unrun(report: &str, root: &Path) -> Vec<String> {
 }
 
 pub fn explain(report: &Run, root: &Path, say: &mut dyn FnMut(&str)) {
-    match command(report, root).current_dir(root).output() {
+    match answered(command(report, root).current_dir(root), ANSWER) {
         Ok(output) => unrun(&String::from_utf8_lossy(&output.stdout), root).iter().for_each(|fault| say(fault)),
-        Err(error) => say(&format!("{} did not start: {error}", report.program)),
+        Err(error) => say(&waits::fault(report.program, &error)),
     }
 }

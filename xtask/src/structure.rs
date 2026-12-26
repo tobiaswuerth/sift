@@ -1,6 +1,8 @@
 use std::path::Path;
 
+use crate::allowed::Allowed;
 use crate::bans::{self, Scope};
+use crate::lapses::List;
 use crate::syntax::Parsed;
 use crate::{
     allowed, api, approved, audits, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
@@ -8,16 +10,32 @@ use crate::{
     names, paths, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
 };
 
-fn excepted(parsed: &[Parsed<'_>]) -> Vec<String> {
-    let mut faults = hazards::faults(parsed, allowed::ALLOWED);
-    faults.extend(globals::faults(parsed, allowed::GLOBALS));
-    faults.extend(bounds::faults(parsed, &[unbounded::BOUNDS, sized::SIZED].concat()));
-    faults.extend(lapses::faults(parsed, &[allowed::ALLOWED, allowed::GLOBALS, unbounded::BOUNDS, sized::SIZED]));
+pub struct Lists<'a> {
+    pub hazards: &'a [Allowed],
+    pub globals: &'a [Allowed],
+    pub unbounded: &'a [Allowed],
+    pub sized: &'a [Allowed],
+}
+
+pub const ALLOWLISTS: Lists<'static> =
+    Lists { hazards: allowed::ALLOWED, globals: allowed::GLOBALS, unbounded: unbounded::BOUNDS, sized: sized::SIZED };
+
+fn excepted(parsed: &[Parsed<'_>], lists: &Lists<'_>) -> Vec<String> {
+    let mut faults = hazards::faults(parsed, lists.hazards);
+    faults.extend(globals::faults(parsed, lists.globals));
+    faults.extend(bounds::faults(parsed, &[lists.unbounded, lists.sized].concat()));
+    let listed = [
+        List { file: "xtask/src/allowed.rs", entries: lists.hazards },
+        List { file: "xtask/src/allowed.rs", entries: lists.globals },
+        List { file: "xtask/src/unbounded.rs", entries: lists.unbounded },
+        List { file: "xtask/src/sized.rs", entries: lists.sized },
+    ];
+    faults.extend(lapses::faults(parsed, &listed));
     faults
 }
 
 #[must_use]
-pub fn faults(root: &Path) -> Vec<String> {
+pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
     let sources = match sources::read(root) {
         Ok(sources) => sources,
         Err(error) => {
@@ -54,7 +72,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     faults.extend(complexity::faults(&trees.parsed));
     faults.extend(levels::faults(&trees.parsed));
     faults.extend(folders::faults(&sources));
-    faults.extend(excepted(&trees.parsed));
+    faults.extend(excepted(&trees.parsed, lists));
     faults.extend(lookups::faults(&trees.parsed));
     faults.extend(surfaces::faults(&trees.parsed, surfaces::SURFACES));
     faults.extend(api::faults(root, &trees.parsed));

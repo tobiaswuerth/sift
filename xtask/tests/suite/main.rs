@@ -23,6 +23,7 @@ mod guard;
 mod globals;
 mod hatches;
 mod hazards;
+mod keepers;
 mod lapses;
 mod layers;
 mod layout;
@@ -35,6 +36,7 @@ mod plan;
 mod machines;
 mod private;
 mod proof;
+mod mutations;
 mod survivors;
 mod platform;
 mod selection;
@@ -58,6 +60,7 @@ mod tools;
 mod trials;
 mod turns;
 mod unrun;
+mod waits;
 mod notices;
 mod package;
 mod parcel;
@@ -71,10 +74,13 @@ use std::time::Duration;
 
 use xtask::children::REPOSITORY_NAMING;
 use xtask::sources::Source;
+use xtask::structure::Lists;
 use xtask::syntax::Parsed;
 use xtask::turns::Clock;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const UNLISTED: Lists<'static> = Lists { hazards: &[], globals: &[], unbounded: &[], sized: &[] };
 
 fn source(path: &str, text: &str) -> Source {
     Source { path: path.to_owned(), lines: text.lines().map(str::to_owned).collect() }

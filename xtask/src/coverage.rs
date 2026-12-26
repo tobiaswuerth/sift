@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::children;
+use crate::waits::{self, ANSWER, answered};
 
 const FOLDER: &str = "llvm-cov-target";
 const EXTENSION: &str = "profraw";
@@ -116,7 +117,7 @@ pub fn spoken(program: &str, command: &mut Command) -> io::Result<String> {
 }
 
 fn succeeded(program: &str, command: &mut Command) -> io::Result<Output> {
-    let output = command.output().map_err(|error| io::Error::other(format!("{program} did not start: {error}")))?;
+    let output = answered(command, ANSWER).map_err(|error| io::Error::other(waits::fault(program, &error)))?;
     if output.status.success() {
         return Ok(output);
     }

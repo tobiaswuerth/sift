@@ -7,8 +7,9 @@ use crate::processes::{PROFILES, guarded};
 use crate::seal::hashed;
 use crate::tools::{LIBRARIES, PINNED, Pinned};
 use crate::turns::Above;
+use crate::waits::DAY;
 
-const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
+const LINUX_TOOLS: &[&str] = &["rustc", "cargo 1", "clippy", "cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
 
 #[must_use]
 pub fn settled(folder: &str, libraries: &[Exported]) -> String {
@@ -112,5 +113,5 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
         say(UNMOUNTED);
         return false;
     };
-    guarded(&mut call(linux, &folder), linux.root, say)
+    guarded(&mut call(linux, &folder), linux.root, DAY, say)
 }

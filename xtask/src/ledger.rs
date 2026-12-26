@@ -137,16 +137,19 @@ pub fn waiting<'a>(root: &Path, known: &'a [Known], column: Column) -> io::Resul
     Ok(found)
 }
 
-pub fn settle(root: &Path, known: &[Known], proven: &[&Known], column: Column) -> io::Result<()> {
-    for package in packages(known) {
+pub fn settle(root: &Path, live: &[Known], proven: &[&Known], column: Column) -> io::Result<()> {
+    let surveyed = packages(live);
+    let touched: BTreeSet<&str> =
+        surveyed.iter().copied().chain(proven.iter().map(|one| one.package.as_str())).collect();
+    for package in touched {
         let mut rows = read(root, package)?;
-        let live: BTreeSet<&str> =
-            known.iter().filter(|known| known.package == package).map(|known| known.key.as_str()).collect();
-        rows.retain(|key, _| live.contains(key.as_str()));
         for one in proven.iter().filter(|one| one.package == package) {
             let fresh = Row { mutants: NEVER.to_owned(), attack: NEVER.to_owned() };
             rows.entry(one.key.clone()).or_insert(fresh).set(column, one.hash.clone());
         }
+        let kept: BTreeSet<&str> =
+            live.iter().filter(|one| one.package == package).map(|one| one.key.as_str()).collect();
+        rows.retain(|key, _| !surveyed.contains(package) || kept.contains(key.as_str()));
         if adopted(root, package) || proven.iter().any(|one| one.package == package) {
             write(root, package, &rows)?;
         }
@@ -154,13 +157,17 @@ pub fn settle(root: &Path, known: &[Known], proven: &[&Known], column: Column) -
     Ok(())
 }
 
+pub const ADOPTED: &str = "has a ledger already: a function that is new or changed since it was adopted owes its proof";
+
 pub fn adopt(root: &Path, known: &[Known], package: &str) -> io::Result<usize> {
-    let mut rows = read(root, package)?;
-    let before = rows.len();
+    if adopted(root, package) {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{package} {ADOPTED}")));
+    }
+    let mut rows = Rows::new();
     for one in known.iter().filter(|known| known.package == package) {
         let mark = format!("~{}", one.hash);
-        rows.entry(one.key.clone()).or_insert_with(|| Row { mutants: mark.clone(), attack: mark });
+        rows.insert(one.key.clone(), Row { mutants: mark.clone(), attack: mark });
     }
     write(root, package, &rows)?;
-    Ok(rows.len().saturating_sub(before))
+    Ok(rows.len())
 }

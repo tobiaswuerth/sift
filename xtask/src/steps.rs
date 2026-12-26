@@ -1,15 +1,15 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::advisories::{self, Copy};
 use crate::linux::{Exported, Linux, handed, on_linux};
 use crate::package::{Parcel, Site, packed};
-use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
+use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, guarded, ran, told};
 use crate::proof::Tool;
+use crate::tools::Kit;
 use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
-use crate::{
-    coverage, excused, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools,
-};
+use crate::{coverage, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -28,18 +28,15 @@ impl Told {
     #[must_use]
     pub fn faults(self, root: &Path) -> Vec<String> {
         match self {
-            Self::Structure => structure::faults(root),
+            Self::Structure => structure::faults(root, &structure::ALLOWLISTS),
             Self::Sealed => seal::faults(root),
-            Self::Tools => {
-                let mut found = tools::faults(tools::PINNED);
-                for paired in tools::LIBRARIES {
-                    let here = std::env::var_os(paired.here.variable).map(PathBuf::from);
-                    let linux = std::env::var(paired.linux.variable).ok();
-                    let host = std::env::consts::OS;
-                    found.extend(tools::paired_faults(paired, host, here.as_deref(), linux.as_deref()));
-                }
-                found
-            }
+            Self::Tools => tools::kit_faults(&Kit {
+                root,
+                pinned: tools::PINNED,
+                libraries: tools::LIBRARIES,
+                host: std::env::consts::OS,
+                named: &|variable| std::env::var_os(variable),
+            }),
             Self::Private => private::faults(root),
             Self::Staged => staged::faults(root),
             Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
@@ -67,14 +64,14 @@ pub struct Step {
     pub check: Check,
 }
 
-fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+fn covered(run: &Run, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
     let measured = run.arguments.first() == MEASURED.first();
     if let Err(error) = times::clear(root) {
         say(&format!("{}: {error}", times::UNCLEARED));
         return false;
     }
     let folder = coverage::folder(root, run.build_folder().as_deref());
-    let passed = guarded(&mut command(run, root), root, say);
+    let passed = guarded(&mut command(run, root), root, limit, say);
     let whole = passed && (!measured || coverage::covered(root, &folder, run.packages, say));
     if !whole && measured {
         explain(&Run { arguments: MEASURED, ..*run }, root, say);
@@ -103,21 +100,23 @@ pub struct Gate<'a> {
 }
 
 impl Step {
+    #[must_use]
+    pub fn limit(&self) -> Duration {
+        allowance(self.name)
+    }
+
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
-            Check::Command(run) => ran(&mut command(run, root), root, say),
+            Check::Command(run) => ran(&mut command(run, root), root, self.limit(), say),
             Check::Dependencies(run) => advised(run, root, say),
             Check::Advisories(run) => advisories::fetched_anew(&mut command(run, root), root, say),
-            Check::Tests(run) => covered(run, root, say),
+            Check::Tests(run) => covered(run, root, self.limit(), say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => {
                 let linux = Linux { root, host: std::env::consts::OS, program, libraries: &exported(root) };
                 on_linux(&linux, say)
             }
-            Check::Mutants(packages) => {
-                let tool = Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
-                proof::mutants(&tool, packages, say)
-            }
+            Check::Mutants(packages) => proof::mutants(&Tool::installed(root), packages, say),
             Check::Attack(packages) => proof::attack(root, packages, say),
             Check::Package(parcel) => {
                 let library = std::env::var_os(tools::PDF.variable).map(PathBuf::from);

@@ -79,7 +79,7 @@ fn a_workspace_without_crates_has_no_manifest_to_check_and_an_unreadable_one_is_
     crate::repository(other.path())?;
     put(other.path(), "crates/one/src/lib.rs", "")?;
     put(other.path(), "xtask/src/lib.rs", "")?;
-    let structured = xtask::structure::faults(other.path());
+    let structured = xtask::structure::faults(other.path(), &crate::UNLISTED);
     assert_eq!(structured.get(1), Some(&format!("the crates' manifests cannot be read: {why}")));
     Ok(())
 }

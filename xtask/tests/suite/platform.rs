@@ -1,18 +1,20 @@
 use std::cell::RefCell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tempfile::tempdir;
 use xtask::commands::{self, USAGE};
+use xtask::mutations::{self, Selection};
 use xtask::programs::{self, Handed};
-use xtask::proof::{self, Selection, Tool};
+use xtask::proof;
 use xtask::steps::Gate;
 use xtask::syntax::{self, Platform};
 use xtask::{ledger, sources};
 
+use crate::mutations::{Ended, MISSED, caught, ended, tool};
 use crate::proof::project;
-use crate::{Heard, Tested, fail, heard, pass, put};
+use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
@@ -36,6 +38,14 @@ fn ledger_text(root: &Path) -> Result<String, std::io::Error> {
 
 fn host_names() -> (&'static str, &'static str) {
     if Platform::host() == Platform::Windows { ("only_windows", "only_unix") } else { ("only_unix", "only_windows") }
+}
+
+fn chosen(rows: &str) -> String {
+    format!(r"^(?:crates/one/src/lib\.rs:(?:{rows})):")
+}
+
+fn host_row() -> &'static str {
+    if Platform::host() == Platform::Windows { "4" } else { "2" }
 }
 
 #[test]
@@ -83,25 +93,20 @@ fn proving_and_mutating_skip_functions_another_platform_builds() -> Tested {
     assert!(adopted(root).green);
     let (host_name, other_name) = host_names();
     let seen = RefCell::new(String::new());
-    let caught = |_: &Path, selection: &Selection| {
+    let caught = |at: &Path, selection: &Selection| {
         *seen.borrow_mut() = selection.pattern.clone();
-        Some(0)
+        caught(at, selection)
     };
-    let tool = Tool { root, mutate: &caught, excused: &[] };
-    assert!(heard(|say| proof::prove(&tool, "crates/one", say)).green);
-    let first = seen.borrow().clone();
-    assert!(first.contains(host_name), "{first}");
-    assert!(first.contains("both"), "{first}");
-    assert!(!first.contains(other_name), "{first}");
+    let proving = tool(root, &caught);
+    assert!(heard(|say| proof::prove(&proving, "crates/one", say)).green);
+    assert_eq!(*seen.borrow(), chosen(&format!("{}|5", host_row())));
     let after = ledger_text(root)?;
     assert!(!row(&after, host_name).starts_with('~'));
     assert!(!row(&after, "both").starts_with('~'));
     assert!(row(&after, other_name).starts_with('~'));
     project(root, BOTH_CHANGED)?;
-    assert!(heard(|say| proof::mutants(&tool, &[], say)).green);
-    let second = seen.borrow().clone();
-    assert!(second.contains("both"), "{second}");
-    assert!(!second.contains(other_name), "{second}");
+    assert!(heard(|say| proof::mutants(&proving, &[], say)).green);
+    assert_eq!(*seen.borrow(), chosen("5"));
     let done = ledger_text(root)?;
     assert!(!row(&done, "both").starts_with('~'));
     assert!(row(&done, other_name).starts_with('~'));
@@ -118,23 +123,22 @@ fn one_platform_mutants_settle_only_inherited_functions_of_that_platform() -> Te
     let other = Platform::from_os(if host == Platform::Windows { "linux" } else { "windows" });
     let (host_name, other_name) = host_names();
     let seen = RefCell::new(String::new());
-    let caught = |_: &Path, selection: &Selection| {
+    let caught = |at: &Path, selection: &Selection| {
         *seen.borrow_mut() = selection.pattern.clone();
-        Some(0)
+        caught(at, selection)
     };
-    let tool = Tool { root, mutate: &caught, excused: &[] };
-    assert_eq!(heard(|say| proof::platform_mutants(&tool, other, say)), fail(&[WRONG_HOST]));
+    let proving = tool(root, &caught);
+    assert_eq!(heard(|say| proof::platform_mutants(&proving, other, say)), fail(&[WRONG_HOST]));
     let unadopted = format!("crates/one {UNADOPTED}");
     let fresh = tempdir()?;
     let (cfg, name) = if host == Platform::Windows { ("windows", "only_windows") } else { ("unix", "only_unix") };
     project(fresh.path(), &format!("#[cfg({cfg})]\nfn {name}() {{}}\n"))?;
-    let fresh_tool = Tool { root: fresh.path(), mutate: &caught, excused: &[] };
-    assert_eq!(heard(|say| proof::platform_mutants(&fresh_tool, host, say)), fail(&[unadopted.as_str()]));
-    assert!(heard(|say| proof::platform_mutants(&tool, host, say)).green);
-    let first = seen.borrow().clone();
-    assert!(first.contains(host_name), "{first}");
-    assert!(!first.contains("both"), "{first}");
-    assert!(!first.contains(other_name), "{first}");
+    assert_eq!(
+        heard(|say| proof::platform_mutants(&tool(fresh.path(), &caught), host, say)),
+        fail(&[unadopted.as_str()])
+    );
+    assert!(heard(|say| proof::platform_mutants(&proving, host, say)).green);
+    assert_eq!(*seen.borrow(), chosen(host_row()));
     let after = ledger_text(root)?;
     assert!(!row(&after, host_name).starts_with('~'));
     assert!(row(&after, "both").starts_with('~'));
@@ -154,14 +158,13 @@ fn changed_platform_functions_are_mutated_by_their_platform_command() -> Tested 
     assert!(adopted(root).green);
     project(root, &changed)?;
     let seen = RefCell::new(String::new());
-    let caught = |_: &Path, selection: &Selection| {
+    let caught = |at: &Path, selection: &Selection| {
         *seen.borrow_mut() = selection.pattern.clone();
-        Some(0)
+        caught(at, selection)
     };
-    let tool = Tool { root, mutate: &caught, excused: &[] };
-    assert!(heard(|say| proof::platform_mutants(&tool, Platform::host(), say)).green);
-    let text = seen.borrow().clone();
-    assert!(text.contains(name), "{text}");
+    let proving = tool(root, &caught);
+    assert!(heard(|say| proof::platform_mutants(&proving, Platform::host(), say)).green);
+    assert_eq!(*seen.borrow(), chosen("2"));
     let done = ledger_text(root)?;
     assert!(!row(&done, name).starts_with('~'));
     Ok(())
@@ -171,77 +174,87 @@ fn changed_platform_functions_are_mutated_by_their_platform_command() -> Tested 
 fn survivors_outside_the_chosen_functions_are_ignored() -> Tested {
     let host = Platform::host();
     let (host_name, other_name) = host_names();
-    let (host_line, other_line) = if host == Platform::Windows { (4, 2) } else { (2, 4) };
-    let outside = format!("crates/one/src/lib.rs:{other_line}:1: replace {other_name} with 1\n");
-    let folder = tempdir()?;
-    project(folder.path(), BOTH)?;
-    assert!(adopted(folder.path()).green);
-    let ignored = |base: &Path, _: &Selection| -> Option<i32> {
-        if crate::put(base, "target/mutants.out/missed.txt", &outside).is_err() {
-            return None;
-        }
-        Some(2)
-    };
-    let tool = Tool { root: folder.path(), mutate: &ignored, excused: &[] };
-    assert_eq!(heard(|say| proof::platform_mutants(&tool, host, say)), pass(&["1 functions are mutated"]));
-    let done = ledger_text(folder.path())?;
-    assert!(!row(&done, host_name).starts_with('~'));
-    let inside = format!("crates/one/src/lib.rs:{host_line}:1: replace {host_name} with 1\n");
-    let folder2 = tempdir()?;
-    project(folder2.path(), BOTH)?;
-    assert!(adopted(folder2.path()).green);
-    let shown = |base: &Path, _: &Selection| -> Option<i32> {
-        if crate::put(base, "target/mutants.out/missed.txt", &inside).is_err() {
-            return None;
-        }
-        Some(2)
-    };
-    let second_tool = Tool { root: folder2.path(), mutate: &shown, excused: &[] };
-    let failed = heard(|say| proof::platform_mutants(&second_tool, host, say));
-    let wanted = [
-        "1 functions are mutated".to_owned(),
-        inside.trim().to_owned(),
-        "mutants survived: add the test that tells each from the original".to_owned(),
+    let other_row = if host == Platform::Windows { "2" } else { "4" };
+    let line = |row: &str, name: &str| format!("crates/one/src/lib.rs:{row}:5: replace {name} with ()");
+    let (outside, inside) = (line(other_row, other_name), line(host_row(), host_name));
+    let survived = "mutants survived: add the test that tells each from the original";
+    let cases = [
+        (&outside, pass(&["1 functions are mutated"]), false),
+        (&inside, fail(&["1 functions are mutated", inside.as_str(), survived]), true),
     ];
-    assert_eq!(failed.said, wanted);
+    for (missed, expected, debt) in cases {
+        let folder = tempdir()?;
+        let root = folder.path();
+        project(root, BOTH)?;
+        assert!(adopted(root).green);
+        let ending =
+            |at: &Path, selection: &Selection| ended(at, selection, &[Ended { line: missed, summary: MISSED }]);
+        assert_eq!(heard(|say| proof::platform_mutants(&tool(root, &ending), host, say)), expected);
+        assert_eq!(row(&ledger_text(root)?, host_name).starts_with('~'), debt);
+    }
+    Ok(())
+}
+
+const PROGRAMS: &str = "[package]\nname = \"sift-infer\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[[bin]]\nname = \"sift-model\"\npath = \"src/main.rs\"\n";
+
+fn programs(root: &Path) -> Tested {
+    put(root, "Cargo.toml", "[workspace]\nmembers = [\"infer\", \"convert\"]\nresolver = \"3\"\n")?;
+    let convert = PROGRAMS.replace("sift-infer", "sift-convert").replace("sift-model", "sift-convert");
+    for (folder, manifest) in [("infer", PROGRAMS), ("convert", convert.as_str())] {
+        put(root, &format!("{folder}/Cargo.toml"), manifest)?;
+        put(root, &format!("{folder}/src/main.rs"), "fn main() {}\n")?;
+    }
+    assert!(Command::new("cargo").current_dir(root).args(["generate-lockfile", "--offline"]).status()?.success());
+    Ok(())
+}
+
+fn lying(folder: &Path, name: &str) -> PathBuf {
+    folder.join("debug").join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
+#[test]
+fn a_program_that_lies_in_the_build_folder_is_built_anew_before_it_is_handed_on() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    programs(root)?;
+    let target = root.join("elsewhere");
+    let model = lying(&target, "sift-model");
+    put(&target, "debug/kept", "")?;
+    fs::write(&model, "a stale worker")?;
+    let handed = [
+        Handed { name: "SIFT_TEST_MODEL", path: model.clone() },
+        Handed { name: "SIFT_TEST_CONVERT", path: lying(&target, "sift-convert") },
+    ];
+    assert_eq!(programs::handed(root, Some("elsewhere".as_ref()))?, handed);
+    assert_ne!(fs::read(model)?, b"a stale worker");
+    assert!(handed.iter().all(|program| program.path.is_file()));
     Ok(())
 }
 
 #[test]
-fn the_tests_under_mutation_are_told_where_each_built_program_lies_and_nothing_for_one_that_cannot_be_built() -> Tested
-{
-    let selection = Selection { files: vec!["crates/one/src/lib.rs".to_owned()], pattern: "one".to_owned() };
+fn a_program_that_cannot_be_built_is_named_and_no_mutant_runs() -> Tested {
     let folder = tempdir()?;
-    let suffix = std::env::consts::EXE_SUFFIX;
-    put(folder.path(), &format!("target/debug/sift-model{suffix}"), "a built worker")?;
-    put(folder.path(), &format!("target/debug/sift-convert{suffix}"), "a built converter")?;
-    let lying = |root: &Path, name: &str| root.join("target/debug").join(format!("{name}{suffix}"));
-    let both = [
-        Handed { name: "SIFT_TEST_MODEL", path: lying(folder.path(), "sift-model") },
-        Handed { name: "SIFT_TEST_CONVERT", path: lying(folder.path(), "sift-convert") },
-    ];
-    assert_eq!(programs::handed(folder.path(), None), both);
-    assert_eq!(proof::mutate(folder.path(), None, &selection), Some(1));
+    let root = folder.path();
+    programs(root)?;
+    put(root, "convert/src/main.rs", "fn main() { broken }\n")?;
+    let unbuilt = "sift-convert cannot be built, and the tests under mutation start it";
+    let selection = Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned() };
+    assert_eq!(failure(mutations::mutate(root, None, &selection)), unbuilt);
+    assert!(!root.join("target/mutants.out").exists());
     let empty = tempdir()?;
-    assert_eq!(programs::handed(empty.path(), None), []);
-    assert_eq!(proof::mutate(empty.path(), None, &selection), Some(1));
-    let crate_root = tempdir()?;
-    put(
-        crate_root.path(),
-        "Cargo.toml",
-        "[package]\nname = \"sift-infer\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[[bin]]\nname = \"sift-model\"\npath = \"src/main.rs\"\n",
-    )?;
-    put(crate_root.path(), "src/main.rs", "fn main() {}\n")?;
-    let locked = Command::new("cargo").current_dir(crate_root.path()).arg("generate-lockfile").status()?;
-    assert!(locked.success());
-    let made = [Handed { name: "SIFT_TEST_MODEL", path: lying(crate_root.path(), "sift-model") }];
-    assert_eq!(programs::handed(crate_root.path(), None), made);
-    let elsewhere = lying(&crate_root.path().join("elsewhere"), "sift-model");
-    assert!(!elsewhere.exists());
-    assert_eq!(proof::mutate(crate_root.path(), Some("elsewhere/target".as_ref()), &selection), Some(0));
-    assert!(elsewhere.is_file());
-    let named = [Handed { name: "SIFT_TEST_MODEL", path: elsewhere }];
-    assert_eq!(programs::handed(crate_root.path(), Some("elsewhere/target".as_ref())), named);
+    let first = unbuilt.replace("sift-convert", "sift-model");
+    assert_eq!(failure(mutations::cargo_mutants(empty.path(), &selection)), first);
+    Ok(())
+}
+
+#[test]
+fn the_real_mutation_tool_starts_once_the_programs_are_built() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    programs(root)?;
+    let selection = Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned() };
+    assert_eq!(mutations::mutate(root, None, &selection)?, 0);
+    assert!(root.join("target/mutants.out/mutants.json").is_file());
     Ok(())
 }
 

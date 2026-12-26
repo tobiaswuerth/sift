@@ -3,12 +3,13 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::children;
+use crate::waits::{ANSWER, answered};
 
 const SKIPPED: &[&str] = &[".git", "target"];
 const PRIVATE_LIST: &str = "info/private";
 
 pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
-    let output = children::program("git").args(arguments).current_dir(root).output()?;
+    let output = answered(children::program("git").args(arguments).current_dir(root), ANSWER)?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         return Err(io::Error::other(format!("git {} failed: {}", arguments.join(" "), said.trim())));

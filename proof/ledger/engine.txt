@@ -35,9 +35,9 @@ ca5ad5a11604feaf3732cc870fe08473 ca5ad5a11604feaf3732cc870fe08473 src/far.rs set
 722d0496b8b1bd0d677a76c30c29cea6 722d0496b8b1bd0d677a76c30c29cea6 src/fault.rs Fault::failed
 22e102b9d42a39e4105be0496dd284d3 22e102b9d42a39e4105be0496dd284d3 src/fault.rs Fault::fmt
 64b32317e30b7f69ba56482f35ea5581 64b32317e30b7f69ba56482f35ea5581 src/fault.rs Fault::from
-adb5461c376a19e8cf7cd5cb2f03eb1c adb5461c376a19e8cf7cd5cb2f03eb1c src/fault.rs Fault::from#2
+- adb5461c376a19e8cf7cd5cb2f03eb1c src/fault.rs Fault::from#2
 f49b06827e8087a50d019fabae2c395a f49b06827e8087a50d019fabae2c395a src/fault.rs Fault::from#3
-293eeb7a6a0f2ac6e3ddf79ecadd3446 293eeb7a6a0f2ac6e3ddf79ecadd3446 src/fault.rs Fault::from#4
+- 293eeb7a6a0f2ac6e3ddf79ecadd3446 src/fault.rs Fault::from#4
 338b0d6af1a561075fa85fe3f3a6649b 338b0d6af1a561075fa85fe3f3a6649b src/fault.rs Fault::refused
 2593b9e36f7c02df34287a8124e81c34 2593b9e36f7c02df34287a8124e81c34 src/halt.rs Halt::ask
 57e090266ce980bb1f933407eaa3e482 57e090266ce980bb1f933407eaa3e482 src/halt.rs Halt::asked

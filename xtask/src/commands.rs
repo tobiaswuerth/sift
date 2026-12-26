@@ -6,7 +6,7 @@ use crate::grounds::Grounds;
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
-use crate::{api, excused, expectations, guard, private, proof, seal, sources, syntax};
+use crate::{api, expectations, guard, private, proof, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
 
@@ -133,7 +133,7 @@ pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnM
 
 fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let root = called.root;
-    let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
+    let tool = proof::Tool::installed(root);
     match words {
         ["debt"] => proof::debt(root, say),
         ["adopt", package] => proof::adopt(root, package, say),

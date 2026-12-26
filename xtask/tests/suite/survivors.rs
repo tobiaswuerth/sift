@@ -1,39 +1,135 @@
 use std::path::Path;
 
 use tempfile::tempdir;
-use xtask::proof::Selection;
+use xtask::mutations::Selection;
+use xtask::proof::{self, Tool};
 
+use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, logged, report, tool};
 use crate::proof::{adopted, hash_of, ledger, mutating};
-use crate::{Heard, Tested, fail, put};
+use crate::{Heard, Tested, fail, heard, pass, put};
+
+const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
+const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
+const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: read their logs in \
+                       target/mutants.out/log, mend the cause and run again";
+const IDLE: &str = "functions have no mutant that runs: the tool finds none in them, or the compiler refuses each";
+const ALPHA: &str = "crates/one/src/lib.rs:1:5: replace alpha with ()";
+const BETA: &str = "crates/one/src/lib.rs:2:5: replace beta with ()";
+const RECORDED: &str = "recorded as proven: 1 of 2 functions; the others stay owed";
 
 #[test]
-fn surviving_mutants_are_listed_thirty_a_file_and_leave_the_ledger_alone() -> Tested {
+fn surviving_mutants_are_listed_thirty_at_most_and_leave_the_ledger_alone() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
-    adopted(root, "fn alpha() {}")?;
-    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }")?;
+    let code =
+        |body: &str| (1..=31).map(|number| format!("fn item{number}() {{{body}}}\n")).collect::<Vec<_>>().concat();
+    adopted(root, &code(""))?;
+    put(root, "crates/one/src/lib.rs", &code(" let a = 1; "))?;
     let before = ledger(root)?;
-    let missed: Vec<String> = (1..=31).map(|number| format!("missed {number}\n")).collect();
-    put(root, "target/mutants.out/missed.txt", &missed.concat())?;
-    put(root, "target/mutants.out/timeout.txt", "slow one\nslow two\n")?;
-    let survived = |_: &Path, _: &Selection| Some(2);
-    let mut said: Vec<String> = vec!["1 functions are mutated".to_owned()];
-    said.extend((1..=30).map(|number| format!("missed {number}")));
-    said.extend(["slow one".to_owned(), "slow two".to_owned()]);
-    said.push("mutants survived: add the test that tells each from the original".to_owned());
+    let lines = listed(root, &["crates/one/src/lib.rs".to_owned()])?;
+    let summary = |place: usize| if place == 0 { TIMED_OUT } else { MISSED };
+    let ends = || lines.lines().enumerate().map(|(place, line)| Ended { line, summary: summary(place) });
+    let survived = |at: &Path, selection: &Selection| ended(at, selection, &ends().collect::<Vec<_>>());
+    let mut said = vec!["31 functions are mutated".to_owned()];
+    said.extend(lines.lines().take(30).map(str::to_owned));
+    said.push(SURVIVED.to_owned());
     assert_eq!(mutating(root, &survived), Heard { green: false, said });
     assert_eq!(ledger(root)?, before);
     Ok(())
 }
 
 #[test]
-fn survivors_without_a_report_are_still_a_failure() -> Tested {
+fn a_run_without_a_report_or_with_a_mutant_it_does_not_tell_of_proves_nothing_of_its_function() -> Tested {
     let folder = tempdir()?;
-    adopted(folder.path(), "fn alpha() {}")?;
-    put(folder.path(), "crates/one/src/lib.rs", "fn alpha() { let a = 1; }")?;
-    let survived = |_: &Path, _: &Selection| Some(2);
-    let said = fail(&["1 functions are mutated", "mutants survived: add the test that tells each from the original"]);
-    assert_eq!(mutating(folder.path(), &survived), said);
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() { let b = 2; }\n")?;
+    let before = ledger(root)?;
+    for code in [0, 2, 3] {
+        let silent = |_: &Path, _: &Selection| Ok(code);
+        let heard = mutating(root, &silent);
+        assert!(!heard.green);
+        assert!(heard.said.iter().any(|said| said.starts_with("the report of the mutants cannot be read: ")));
+    }
+    assert_eq!(ledger(root)?, before);
+    let short = |at: &Path, _: &Selection| report(at, &[Ended { line: BETA, summary: CAUGHT }]).map(|()| 0);
+    assert_eq!(mutating(root, &short), fail(&["2 functions are mutated", ALPHA, UNTRIED, RECORDED]));
+    let rows = ledger(root)?;
+    assert_eq!(rows.lines().next(), before.lines().next());
+    assert!(rows.contains(&format!("{} ~", hash_of("fnbeta(){letb=2;}"))), "{rows}");
+    Ok(())
+}
+
+#[test]
+fn a_mutant_that_was_not_built_proves_its_function_only_where_the_compiler_refused_it() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() { let b = 2; }\n")?;
+    let log = format!("target/mutants.out/{}", logged(UNVIABLE));
+    let unviable = |at: &Path, selection: &Selection| ended(at, selection, &[Ended { line: ALPHA, summary: UNVIABLE }]);
+    put(root, &log, "error: linking failed\n")?;
+    assert_eq!(mutating(root, &unviable), fail(&["2 functions are mutated", ALPHA, UNBUILT, RECORDED]));
+    put(root, &log, "error[E0277]: no Default\n --> crates/one/src/lib.rs:1:5\n")?;
+    let idle = format!("1 {IDLE}");
+    let said = pass(&["1 functions are mutated", "crates/one src/lib.rs alpha", idle.as_str()]);
+    assert_eq!(mutating(root, &unviable), said);
+    Ok(())
+}
+
+#[test]
+fn functions_in_which_the_tool_finds_nothing_are_named_and_need_no_run() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    let nothing = |_: &Path, _: &[String]| Ok(String::new());
+    let run = |_: &Path, _: &Selection| Ok(1);
+    let empty = Tool { root, list: &nothing, mutate: &run, excused: &[] };
+    let idle = format!("2 {IDLE}");
+    let said = ["2 functions are mutated", "crates/one src/lib.rs alpha", "crates/one src/lib.rs beta", idle.as_str()];
+    assert_eq!(heard(|say| proof::prove(&empty, "crates/one", say)), pass(&said));
+    assert_eq!(ledger(root)?.matches('~').count(), 2);
+    Ok(())
+}
+
+#[test]
+fn mutants_that_cannot_be_listed_stop_the_run_with_the_reason() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\n")?;
+    let mutate = |_: &Path, _: &Selection| Ok(0);
+    let broken = |_: &Path, _: &[String]| Err(std::io::Error::other("no project"));
+    let astray = |_: &Path, _: &[String]| Ok("elsewhere.rs:1:1: replace alpha with ()\n".to_owned());
+    let unlisted = Tool { root, list: &broken, mutate: &mutate, excused: &[] };
+    let said = "the mutants that cargo mutants lists cannot be read: no project";
+    assert_eq!(heard(|say| proof::prove(&unlisted, "crates/one", say)), fail(&["1 functions are mutated", said]));
+    let foreign = Tool { list: &astray, ..unlisted };
+    let strange = "the mutants that cargo mutants lists cannot be read: `elsewhere.rs:1:1: replace alpha with ()` names no place in the chosen files";
+    assert_eq!(heard(|say| proof::prove(&foreign, "crates/one", say)), fail(&["1 functions are mutated", strange]));
+    Ok(())
+}
+
+#[test]
+fn a_row_written_while_the_mutants_ran_is_kept_and_one_of_a_function_that_went_away_is_dropped() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn gone() {}\n")?;
+    let beside = |at: &Path, selection: &Selection| {
+        let code = caught(at, selection)?;
+        put(at, "crates/one/src/lib.rs", "fn alpha() {}\nfn beta() {}\n")?;
+        assert!(heard(|say| proof::attest(at, "crates/one", "another model", say)).green);
+        Ok(code)
+    };
+    assert!(heard(|say| proof::prove(&tool(root, &beside), "crates/one", say)).green);
+    let (alpha, beta) = (hash_of("fnalpha(){}"), hash_of("fnbeta(){}"));
+    assert_eq!(ledger(root)?, format!("{alpha} {alpha} src/lib.rs alpha\n- {beta} src/lib.rs beta\n"));
+    let broken = |at: &Path, selection: &Selection| {
+        let code = caught(at, selection)?;
+        put(at, "crates/one/src/lib.rs", "fn (")?;
+        Ok(code)
+    };
+    assert!(heard(|say| proof::prove(&tool(root, &broken), "crates/one", say)).green);
+    assert_eq!(ledger(root)?, format!("{alpha} {alpha} src/lib.rs alpha\n{beta} {beta} src/lib.rs beta\n"));
     Ok(())
 }
 
@@ -43,9 +139,7 @@ fn a_function_whose_mutants_are_all_caught_is_recorded_beside_one_that_keeps_a_s
     let root = folder.path();
     adopted(root, "fn alpha() {}\nfn beta() {}\nfn gamma() {}\n")?;
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() { let b = 2; }\nfn gamma() {}\n")?;
-    put(root, "target/mutants.out/missed.txt", "crates/one/src/lib.rs:2:5: replace beta with ()\n")?;
-    put(root, "target/mutants.out/timeout.txt", "crates\\one\\src\\other.rs:1:5: replace alpha with ()\n")?;
-    let survived = |_: &Path, _: &Selection| Some(2);
+    let survived = |at: &Path, selection: &Selection| ended(at, selection, &[Ended { line: BETA, summary: MISSED }]);
     let said = fail(&[
         "2 functions are mutated",
         "crates/one/src/lib.rs:2:5: replace beta with ()",

@@ -1,10 +1,11 @@
+use std::ffi::OsString;
 use std::process::Command;
 
-use xtask::tools::{self, PINNED, Pinned};
+use xtask::tools::{self, Kit, PINNED, Pinned, UNHOOKED, hook_faults, kit_faults, toolchain_faults};
 
 const HELD_HASH: &str = "bf1e847c34d7990e6da83e4d3f557a6fa05aa98fc2d96bb39937f369785557cc";
 
-use crate::Tested;
+use crate::{Tested, put};
 
 #[test]
 fn a_tool_whose_version_line_holds_the_pinned_version_passes_and_another_is_named() -> Tested {
@@ -27,6 +28,10 @@ fn the_gate_pins_every_tool_it_runs_and_says_how_to_install_it() {
     assert_eq!(
         pinned,
         [
+            "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "clippy 0.1.100 (20ddd01716 2026-11-25)",
+            "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)",
             "cargo-nextest 0.9.152",
             "cargo-llvm-cov 0.9.2",
             "cargo-deny 0.22.1",
@@ -40,6 +45,8 @@ fn the_gate_pins_every_tool_it_runs_and_says_how_to_install_it() {
         PINNED.iter().filter(|tool| tool.install.contains(tool.version.rsplit(' ').next().unwrap_or_default())).count(),
         7
     );
+    let compiler = "rustup toolchain install 1.100.1 --component clippy,rustfmt,llvm-tools";
+    assert_eq!(PINNED.iter().filter(|tool| tool.install == compiler).count(), 4);
 }
 
 #[test]
@@ -118,6 +125,98 @@ fn the_pdf_library_is_pinned_like_the_runtime_and_checked_under_its_own_variable
     let variables: Vec<&str> =
         LIBRARIES.iter().flat_map(|paired| [paired.here.variable, paired.linux.variable]).collect();
     assert_eq!(variables, ["ORT_DYLIB_PATH", "ORT_DYLIB_PATH_LINUX", "PDFIUM_DYLIB_PATH", "PDFIUM_DYLIB_PATH_LINUX"]);
-    assert_eq!((PDF.hashes.len(), PDF_LINUX.hashes.len()), (2, 1));
-    assert_eq!(PDF.hashes.get(1), PDF_LINUX.hashes.first());
+}
+
+#[test]
+fn the_library_of_the_other_platform_is_not_the_one_of_this_host() {
+    use xtask::tools::LIBRARIES;
+    for paired in LIBRARIES {
+        assert_eq!((paired.here.hashes.len(), paired.linux.hashes.len()), (1, 1));
+        assert_eq!(paired.here.hashes == paired.linux.hashes, cfg!(unix), "{}", paired.here.variable);
+    }
+}
+
+#[test]
+fn a_toolchain_file_that_names_another_compiler_than_the_gate_runs_is_a_fault() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let why = crate::failure(std::fs::read_to_string(root.join("rust-toolchain.toml")));
+    assert_eq!(toolchain_faults(root), [format!("rust-toolchain.toml cannot be read: {why}")]);
+    put(root, "rust-toolchain.toml", "[toolchain]\nchannel = \"1.100.1\"\n")?;
+    assert_eq!(toolchain_faults(root), Vec::<String>::new());
+    let raised = |channel: &str| {
+        format!(
+            "rust-toolchain.toml names the toolchain {channel}, and the gate runs 1.100.1: raise CHANNEL in \
+             xtask/src/children.rs and the versions in xtask/src/tools.rs with it"
+        )
+    };
+    put(root, "rust-toolchain.toml", "[toolchain]\nchannel = \"stable\"\n")?;
+    assert_eq!(toolchain_faults(root), [raised("stable")]);
+    put(root, "rust-toolchain.toml", "[toolchain]\n")?;
+    assert_eq!(toolchain_faults(root), [raised("none")]);
+    assert_eq!(toolchain_faults(crate::real_root()), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_checkout_in_which_git_runs_no_hook_of_the_repository_is_a_fault() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    let unread = hook_faults(root);
+    assert_eq!(unread.len(), 1);
+    assert!(unread.first().is_some_and(|fault| fault.starts_with("the hooks of the repository cannot be read: ")));
+    put(root, "hooks/pre-commit", "#!/bin/sh\nexec example\n")?;
+    put(root, "hooks/commit-msg", "#!/bin/sh\nexec example message\n")?;
+    let idle = |name: &str| format!("hooks/{name}: {UNHOOKED}");
+    assert_eq!(hook_faults(root), [idle("commit-msg"), idle("pre-commit")]);
+    assert!(crate::git(root).args(["config", "core.hooksPath", "hooks"]).status()?.success());
+    assert_eq!(hook_faults(root), Vec::<String>::new());
+    let elsewhere = tempfile::tempdir()?;
+    put(elsewhere.path(), "pre-commit", "#!/bin/sh\r\nexec example\r\n")?;
+    put(elsewhere.path(), "commit-msg", "#!/bin/sh\nexit 0\n")?;
+    assert!(crate::git(root).args(["config", "core.hooksPath"]).arg(elsewhere.path()).status()?.success());
+    assert_eq!(hook_faults(root), [idle("commit-msg")]);
+    Ok(())
+}
+
+#[test]
+fn the_whole_kit_is_asked_the_compiler_the_hooks_the_tools_and_every_library() -> Tested {
+    use xtask::tools::{Library, Paired};
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let library = root.join("runtime.bin");
+    std::fs::write(&library, b"an example runtime")?;
+    let absent = Pinned { program: "cargo", arguments: &["--version"], version: "cargo 0.0.0", install: "rustup" };
+    let here = Library { variable: "EXAMPLE_HERE", hashes: &["0000"], install: "unpack it" };
+    let linux = Library { variable: "EXAMPLE_LINUX", hashes: &["0000"], install: "unpack it" };
+    let named = |variable: &str| -> Option<OsString> {
+        match variable {
+            "EXAMPLE_HERE" => Some(library.clone().into_os_string()),
+            "EXAMPLE_LINUX" => Some("/opt/example/runtime.bin".into()),
+            _ => None,
+        }
+    };
+    let kit = Kit { root, pinned: &[absent], libraries: &[Paired { here, linux }], host: "windows", named: &named };
+    let found = kit_faults(&kit);
+    let begun: Vec<Option<&str>> = found.iter().map(|fault| fault.split(' ').next()).collect();
+    assert_eq!(begun, ["rust-toolchain.toml", "the", "cargo", "EXAMPLE_HERE", "EXAMPLE_LINUX"].map(Some));
+    assert!(found.get(3).is_some_and(|fault| fault.contains("is not the library the gate is pinned to")), "{found:?}");
+    assert!(found.get(4).is_some_and(|fault| fault.contains("/opt/example/runtime.bin, which WSL does not see")));
+    Ok(())
+}
+
+#[test]
+fn the_step_of_the_tools_reports_through_the_gate() -> Tested {
+    use xtask::steps::{Check, STEPS, Told};
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let step = STEPS.iter().find(|step| step.name == "tools").ok_or("the gate has a step for its tools")?;
+    assert!(matches!(step.check, Check::Told(Told::Tools)));
+    let expected = [toolchain_faults(root), hook_faults(root)].concat();
+    assert_eq!(expected.len(), 2);
+    let judged = crate::steps::passed(step, root);
+    assert!(!judged.green);
+    assert_eq!(judged.said.get(..2), Some(expected.as_slice()));
+    Ok(())
 }

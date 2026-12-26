@@ -11,17 +11,22 @@ pub const NOTICES_FILE: &str = "NOTICES.txt";
 pub const OWN_LICENCE: &str = "LICENSE";
 const LICENCE_NAMES: &[&str] = &["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT"];
 const LICENCE_FOLDERS: &[&str] = &["LICENSES", "LICENCES"];
+const SOURCES: &[&str] = &[
+    "asm", "c", "cc", "cpp", "go", "h", "hpp", "java", "js", "json", "ps1", "py", "rs", "s", "sh", "toml", "ts",
+    "yaml", "yml",
+];
 const OPENING: &str = "sift is built from the crates and libraries named below. Each stands with its version, the \
                        licence it declares, and the licence texts and notices its package holds.";
-const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none in a \
-                        folder LICENSES, and names none in its manifest, so the package cannot carry its notice: find \
-                        the text its licence asks for, or replace the crate";
+const UNTEXTED: &str = "holds at its top no text named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none \
+                        in a folder LICENSES there, and names none in its manifest, so the package cannot carry its \
+                        notice: find the text its licence asks for, or replace the crate";
 pub const NO_GRAPH: &str = "the survey of the crates holds no graph of what needs what: it must resolve the workspace";
 pub const NO_MEMBER: &str = "is named as a crate of the package and is no member of the workspace: correct the parcel";
 pub const UNSURVEYED: &str = "is reached in the graph of the survey and not described there, so its notice cannot be \
                               found";
 pub const NOTHING_SHIPPED: &str = "the programs of the package are built from no crate of another, which cannot be: \
                                    the survey or the parcel is wrong";
+pub const BUILT_ALONE: &str = "is built from no crate of another, which cannot be: the survey or the parcel is wrong";
 pub const EMPTY: &str = "is empty: a licence file without its text carries no notice";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,7 +59,8 @@ fn items<'a>(value: &'a Value, key: &str) -> &'a [Value] {
 }
 
 fn built(need: &Value) -> bool {
-    items(need, "dep_kinds").iter().any(|kind| kind.get("kind").is_none_or(Value::is_null))
+    let kinds = items(need, "dep_kinds");
+    kinds.is_empty() || kinds.iter().any(|kind| kind.get("kind").is_none_or(Value::is_null))
 }
 
 fn needed(node: &Value) -> Vec<&str> {
@@ -74,7 +80,11 @@ fn members<'a>(listed: &Listed<'a>, programs: &[&str], faults: &mut Vec<String>)
     for program in programs {
         let named = |id: &&&str| listed.packages.get(**id).is_some_and(|package| word(package, "name") == *program);
         match listed.own.iter().find(named) {
-            Some(id) => found.push(*id),
+            Some(id) => {
+                let alone = listed.needs.contains_key(id) && reached(listed, vec![*id]).is_subset(&listed.own);
+                faults.extend(alone.then(|| format!("{program} {BUILT_ALONE}")));
+                found.push(*id);
+            }
             None => faults.push(format!("{program} {NO_MEMBER}")),
         }
     }
@@ -128,15 +138,27 @@ fn described(package: &Value) -> Shipped {
 }
 
 fn licence(path: &str) -> bool {
+    let coded = Path::new(path).extension().map(|kind| kind.to_string_lossy().to_lowercase());
+    if coded.is_some_and(|kind| SOURCES.contains(&kind.as_str())) {
+        return false;
+    }
     let mut parts = path.rsplit('/').map(str::to_uppercase);
     let name = parts.next().unwrap_or_default();
     let named = LICENCE_NAMES.iter().any(|known| name.starts_with(known));
     named || parts.any(|folder| LICENCE_FOLDERS.contains(&folder.as_str()))
 }
 
+fn topmost(path: &str) -> bool {
+    path.split_once('/').is_none_or(|(folder, _)| LICENCE_FOLDERS.contains(&folder.to_uppercase().as_str()))
+}
+
 fn texts(one: &Shipped) -> io::Result<Vec<PathBuf>> {
-    let held = walked(&one.folder, "")?.into_iter().filter(|path| licence(path));
-    let mut found: Vec<PathBuf> = one.stated.iter().cloned().chain(held.map(|path| one.folder.join(path))).collect();
+    let held: Vec<String> = walked(&one.folder, "")?.into_iter().filter(|path| licence(path)).collect();
+    if one.stated.is_none() && !held.iter().any(|path| topmost(path)) {
+        return Ok(Vec::new());
+    }
+    let mut found: Vec<PathBuf> =
+        one.stated.iter().cloned().chain(held.iter().map(|path| one.folder.join(path))).collect();
     found.sort();
     found.dedup();
     Ok(found)
