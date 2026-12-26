@@ -76,5 +76,6 @@ mod vigil;
 mod page_door;
 mod warm;
 mod weights;
+mod small_trials;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
