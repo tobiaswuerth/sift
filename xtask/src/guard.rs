@@ -4,11 +4,10 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use crate::grounds::{Extent, Grounds, Ruling};
+use crate::grounds::{Grounds, Ruling};
 use crate::inners::ShellText;
 use crate::places::placed;
 use crate::signs::Tongue;
-use crate::standings::Standing;
 use crate::walks::{Refused, Walk};
 
 pub const GATE_FILE: &str = "a sub-agent does not change the gate's files: report what the gate should do differently, \
@@ -18,6 +17,7 @@ pub const RESERVED_COMMAND: &str =
 pub const UNREAD: &str = "the guard cannot read this tool call, so it refuses it";
 pub const UNKNOWN_TOOL: &str = "the guard does not know this tool, so a sub-agent does not use it: read, write and run \
                                 with the tools for files and the shell, or report what you need";
+pub const BEFORE: &str = "PreToolUse";
 pub const BLOCKED: u8 = 2;
 pub const JUDGING_TIME: Duration = Duration::from_secs(5);
 
@@ -61,17 +61,22 @@ const TERMINAL: &str = "mcp__terminal__run_in_terminal";
 const DOERS: &[&str] = &["Bash", POWERSHELL, "Monitor", TERMINAL, "Write", "Edit", "MultiEdit", "NotebookEdit"];
 const COMMAND: &str = "command";
 const STAND: &str = "cwd";
-const TAB: &str = "tab_id";
-const TAB_FOLDER: &str = "//the folder of a terminal's tab";
 const PATHS: &[&str] = &["file_path", "notebook_path", "path"];
 
-fn told(grounds: &Grounds, refused: Refused) -> String {
-    match refused {
-        Refused::Gate(top) => format!("{top}: {GATE_FILE}"),
-        Refused::Reserved(what) => format!("{what}: {RESERVED_COMMAND}"),
-        Refused::Outside(word) => grounds.told(&word),
-        Refused::Unread => UNREAD.to_owned(),
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Passed,
+    Refused(String),
+    Told(String),
+}
+
+pub struct ToolCall {
+    pub tool: String,
+    pub agent: String,
+    pub id: Option<String>,
+    pub event: String,
+    pub input: Map<String, Value>,
+    pub stand: Option<String>,
 }
 
 fn unread(input: &Map<String, Value>) -> bool {
@@ -82,18 +87,53 @@ fn unread(input: &Map<String, Value>) -> bool {
         .any(|value| !(value.is_string() || value.is_null()))
 }
 
-fn stood(input: &Map<String, Value>, stand: &str) -> String {
-    if input.get(TAB).is_some_and(|tab| !tab.is_null()) {
-        return TAB_FOLDER.to_owned();
-    }
-    input.get(STAND).and_then(Value::as_str).map_or_else(|| stand.to_owned(), |folder| placed(stand, folder))
-}
-
 fn written(grounds: &Grounds, stand: &str, path: &str) -> Option<String> {
-    match grounds.ruled(&placed(stand, path), Extent::Alone) {
+    match grounds.ruled(&placed(stand, path)) {
         Ruling::Free => None,
         Ruling::Held(top) => Some(format!("{path}: {top}: {GATE_FILE}")),
         Ruling::Outside => Some(grounds.told(path)),
+    }
+}
+
+impl ToolCall {
+    #[must_use]
+    pub fn read(call: &str) -> Option<Self> {
+        let Ok(Value::Object(call)) = serde_json::from_str::<Value>(call) else { return None };
+        let said = |key: &str| call.get(key).and_then(Value::as_str).map(str::to_owned);
+        let input = call.get("tool_input").and_then(Value::as_object).cloned().unwrap_or_default();
+        let agent = said("agent_id").or_else(|| call.get("agent_id").map(Value::to_string)).unwrap_or_default();
+        let event = said("hook_event_name").unwrap_or_else(|| BEFORE.to_owned());
+        let (tool, id, stand) = (said("tool_name")?, said("tool_use_id"), said(STAND));
+        (!unread(&input)).then_some(Self { tool, agent, id, event, input, stand })
+    }
+
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        !READERS.contains(&self.tool.as_str())
+    }
+
+    fn commanded(&self) -> Option<String> {
+        let tongue =
+            if [POWERSHELL, TERMINAL].contains(&self.tool.as_str()) { Tongue::PowerShell } else { Tongue::Posix };
+        let text = self.input.get(COMMAND).and_then(Value::as_str).unwrap_or_default().to_owned();
+        Walk::default().text(&ShellText { text, tongue }).map(|refused| match refused {
+            Refused::Reserved(what) => format!("{what}: {RESERVED_COMMAND}"),
+            Refused::Unread => UNREAD.to_owned(),
+        })
+    }
+
+    #[must_use]
+    pub fn refused(&self, grounds: &Grounds) -> Option<String> {
+        if !self.writes() {
+            return None;
+        }
+        if !DOERS.contains(&self.tool.as_str()) {
+            return Some(format!("{}: {UNKNOWN_TOOL}", self.tool));
+        }
+        let root = grounds.trees.first().map_or_default(|tree| tree.to_string_lossy().into_owned());
+        let stand = self.stand.as_ref().unwrap_or(&root);
+        let mut paths = PATHS.iter().filter_map(|key| self.input.get(*key).and_then(Value::as_str));
+        paths.find_map(|path| written(grounds, stand, path)).or_else(|| self.commanded())
     }
 }
 
@@ -108,32 +148,12 @@ pub fn refusal(grounds: &Grounds, call: &str) -> Option<String> {
     if of_the_main_session(call) {
         return None;
     }
-    let Ok(Value::Object(call)) = serde_json::from_str::<Value>(call) else { return Some(UNREAD.to_owned()) };
-    let Some(tool) = call.get("tool_name").and_then(Value::as_str) else { return Some(UNREAD.to_owned()) };
-    let nothing = Map::new();
-    let input = call.get("tool_input").and_then(Value::as_object).unwrap_or(&nothing);
-    if unread(input) {
-        return Some(UNREAD.to_owned());
-    }
-    let root = grounds.trees.first().map_or_default(|tree| tree.to_string_lossy().into_owned());
-    let stand = stood(input, call.get(STAND).and_then(Value::as_str).unwrap_or(&root));
-    let tongue = if [POWERSHELL, TERMINAL].contains(&tool) { Tongue::PowerShell } else { Tongue::Posix };
-    let text = input.get(COMMAND).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let standing = Standing::new(root, Some(stand.clone()));
-    if let Some(refused) = Walk::new(grounds, standing).text(&ShellText { text, tongue }) {
-        return Some(told(grounds, refused));
-    }
-    if READERS.contains(&tool) {
-        return None;
-    }
-    let mut paths = PATHS.iter().filter_map(|key| input.get(*key).and_then(Value::as_str));
-    let unknown = (!DOERS.contains(&tool)).then(|| format!("{tool}: {UNKNOWN_TOOL}"));
-    paths.find_map(|path| written(grounds, &stand, path)).or(unknown)
+    ToolCall::read(call).map_or_else(|| Some(UNREAD.to_owned()), |call| call.refused(grounds))
 }
 
 #[must_use]
-pub fn answered(judge: impl FnOnce() -> Option<String> + Send + 'static, patience: Duration) -> Option<String> {
+pub fn answered(judge: impl FnOnce() -> Answer + Send + 'static, patience: Duration) -> Option<Answer> {
     let (tell, told) = sync_channel(1);
     let _judging = thread::Builder::new().spawn(move || tell.send(judge()));
-    told.recv_timeout(patience).unwrap_or_else(|_silent| Some(UNREAD.to_owned()))
+    told.recv_timeout(patience).ok()
 }

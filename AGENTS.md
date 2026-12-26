@@ -81,32 +81,44 @@ changes. To renew an entry, read its reason against the code as it is now, mend 
 longer holds, put in the hash the fault prints and run `cargo xtask seal`. In a reason a function is written with its
 brackets or in backticks and a constant in capitals, so that the entry follows them.
 
-The guard holds sub-agents to this. `.claude/settings.local.json` runs it before every tool call, from the copy that
-`cargo xtask seal` places in the git folder from the main checkout, and a call is refused where the guard cannot answer.
-The main session passes. A sub-agent writes in the trees of the repository and in the scratch folder of its session, but
-not the gate's files, `proof/` or `.git/`; it runs no git and no `gh` command but the reading ones and none of the
-reviewer's commands; a call the guard cannot read to its end and a tool it does not know (`READERS` and `DOERS` in
-`xtask/src/guard.rs`) are refused. A target named by a variable and what a started program or a script file writes are
-beyond it. After a move to a folder that is not there yet, what follows is chained with `&&`, and a writer is handed its
-files by name, not by a search of the whole tree. The app copies the settings file into each worktree it makes: a
-session started in a worktree made by hand has no guard. If the guard's program is ever gone, every call of every
-session is refused: take the `hooks` block out of the settings file in an editor, run `cargo xtask seal` in a terminal
-and put the block back. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the gate's files in it.
+The guard holds sub-agents to this. `.claude/settings.local.json` runs it before and after every tool call, from the
+copy that `cargo xtask seal` places in the git folder from the main checkout, and a call is refused where the guard
+cannot answer. The main session passes, and what its calls change is recorded as the reviewer's own. Before a
+sub-agent's call the guard refuses only what it can tell exactly: a tool it does not know (`READERS` and `DOERS` in
+`xtask/src/guard.rs`); a write or an edit whose path is a file of the gate, lies in `proof/` or `.git/`, or lies outside
+the trees of the repository and the scratch folder of its session; a git or `gh` command but the reading ones; a command
+of the reviewer; and a command line it cannot read to its end. After the call it compares the gate's files in every
+tree, and those in the git folder, with what they were before it. Whatever the command was, a sub-agent's call during
+which one of them changed is told so, the reviewer is told at its next call, and that agent's further calls that write
+or run are refused until the reviewer deletes the file that holds it. The guard finds a change and does not undo it: the
+reviewer restores the file, and until then the seal keeps the bar red.
+
+Beyond the guard are a change that keeps a file's size and its time, what a program writes after the call that started
+it has ended, a call that was cut off, and what leaves the machine, which is why that stays refused by name. Calls that
+run at once are not told apart: two sub-agents can both be held for what one of them changed, and a sub-agent for what a
+command of the reviewer changed that ran on for more than the two seconds the guard waits, or for what the Linux gate
+recorded from inside WSL. The app copies the settings file into each worktree it makes: a session started in a worktree
+made by hand has no guard. If the guard's program is ever gone, every call of every session is refused: take the `hooks`
+block out of the settings file in an editor, run `cargo xtask seal` in a terminal and put the block back. A worktree
+under `.claude/worktrees/` is a sub-agent's own, but for the gate's files in it.
 
 The gate owns these files. In the git folder that every worktree shares: `sift-turn/` (its `lock` is the turn; `line-1`
 to `line-15`, the places behind it, and `started` are empty and stay; `holder` is written when a run takes the turn and
 removed when the run ends in order, and a killed run leaves it for the next to overwrite); `sift-guard/` (the placed
-guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves); and
-`sift-advisories/fetched` (when the advisories were last fetched; it stays). In each checkout's own git folder:
-`sift-stamp` (the tree that last passed the bar there and the gate tool that judged it) and `sift-scanned` (what a push
-or a commit message hands the scan for secrets; written and removed by each scan). In the tree: `proof/attacks.txt`, the
-log of the attests, which stays. Under `target/`: `vet-store` (made anew by each `vet`), `package.record`
-(`package-unix.record` on Linux; written when `package` passes and anew by the next), `recording.lock` (held while a
-recording command or a proof run writes), `guard-home` (the tests' home, which must never appear), and what the tools
-leave and the next run writes anew: `package` (`package-unix`), `mutants.out`, `llvm-cov-report.txt` and the tests'
-times under `nextest/`. Inside WSL each checkout has a build folder of its own under `~/.cache`, which stays. The copy
-that `packaged` tries lies in the system's temporary folder, named by its checkout, and goes when the step ends; the
-next run clears what a killed one left.
+guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves; and what the
+guard keeps: under `calls/` a note for each call that runs, removed when the call ends or once it is a day old;
+`reviewed`, the files the reviewer changed last; `faults`, what the calls of sub-agents changed; under `held/` a file
+for each held agent, which stays until the reviewer deletes it; `hashes`, written anew when a file of the gate changed;
+and `lock`, which is empty and stays); and `sift-advisories/fetched` (when the advisories were last fetched; it stays).
+In each checkout's own git folder: `sift-stamp` (the tree that last passed the bar there and the gate tool that judged
+it) and `sift-scanned` (what a push or a commit message hands the scan for secrets; written and removed by each scan).
+In the tree: `proof/attacks.txt`, the log of the attests, which stays. Under `target/`: `vet-store` (made anew by each
+`vet`), `package.record` (`package-unix.record` on Linux; written when `package` passes and anew by the next),
+`recording.lock` (held while a recording command or a proof run writes), `guard-home` (the tests' home, which must never
+appear), and what the tools leave and the next run writes anew: `package` (`package-unix`), `mutants.out`,
+`llvm-cov-report.txt` and the tests' times under `nextest/`. Inside WSL each checkout has a build folder of its own
+under `~/.cache`, which stays. The copy that `packaged` tries lies in the system's temporary folder, named by its
+checkout, and goes when the step ends; the next run clears what a killed one left.
 
 ## What the gate refuses
 

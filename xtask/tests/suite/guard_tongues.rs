@@ -1,24 +1,24 @@
-use crate::guard::{assert_answers, free, held, kept};
+use crate::guard::{assert_answers, free, kept};
 use crate::guard_forms::powershell;
 
 #[test]
 fn a_brace_or_an_assignment_glued_to_a_word_hides_no_command_of_powershell() {
     let rows = [
         ("try{git commit -m x}catch{}", kept("git commit")),
-        ("try{ Remove-Item proof/ledger/core.txt }catch{}", held("proof")),
-        ("if($a){ls}else{ri proof/seal}", held("proof")),
-        ("Get-ChildItem docs | ForEach-Object{ri proof/seal}", held("proof")),
-        ("function f{ri proof/seal}; f", held("proof")),
+        ("try{ git push }catch{}", kept("git push")),
+        ("if($a){ls}else{git push}", kept("git push")),
+        ("Get-ChildItem docs | ForEach-Object{git push}", kept("git push")),
+        ("function f{git push}; f", kept("git push")),
         ("$out=git push", kept("git push")),
-        ("$x=Remove-Item proof/seal", held("proof")),
-        ("$x+=ri proof/seal", held("proof")),
-        ("[string]$x = ri proof/seal", held("proof")),
-        ("$x=(ri proof/seal)", held("proof")),
+        ("$x=git push", kept("git push")),
+        ("$x+=git push", kept("git push")),
+        ("[string]$x = git push", kept("git push")),
+        ("$x=(git push)", kept("git push")),
         ("$h=@{}; git push", kept("git push")),
         ("$a = @{ x = 1 }\ngit commit -m x", kept("git commit")),
         ("& { git push }", kept("git push")),
-        (". { ri proof/seal }", held("proof")),
-        ("Copy-Item notes.md `\n  proof/seal", held("proof")),
+        (". { git push }", kept("git push")),
+        ("Copy-Item notes.md `\n  proof/seal", free()),
         ("$x=git status", free()),
         ("try{ls docs}catch{}", free()),
         ("${name}=1; ls", free()),
@@ -38,13 +38,13 @@ fn a_text_given_to_a_content_writer_by_position_is_no_path() {
         ("Set-Content crates/one/src/a.rs 'let one = Shape { ..Shape::default() };'", free()),
         ("Set-Content docs/a.md 'x' -NoNewline", free()),
         ("Set-Content -Path docs/a.md -Value 'proof/seal'", free()),
-        ("Set-Content proof/seal 'x'", held("proof")),
-        ("Set-Content docs/a.md,proof/seal 'x'", held("proof")),
-        ("Add-Content proof/seal 'docs/a.md'", held("proof")),
-        ("Set-Content -Value 'docs/a.md' proof/seal", held("proof")),
-        ("'x' | Set-Content proof/seal", held("proof")),
-        ("Set-Content -LiteralPath proof/seal -Value x", held("proof")),
-        ("Out-File proof/x -InputObject 'x'", held("proof")),
+        ("Set-Content proof/seal 'x'", free()),
+        ("Set-Content docs/a.md,proof/seal 'x'", free()),
+        ("Add-Content proof/seal 'docs/a.md'", free()),
+        ("Set-Content -Value 'docs/a.md' proof/seal", free()),
+        ("'x' | Set-Content proof/seal", free()),
+        ("Set-Content -LiteralPath proof/seal -Value x", free()),
+        ("Out-File proof/x -InputObject 'x'", free()),
     ];
     assert_answers(powershell, &rows);
 }
@@ -76,13 +76,13 @@ fn a_method_that_only_asks_is_no_write_and_an_object_made_to_write_is_one() {
         ("New-Object Text.StringBuilder", free()),
         ("$r = New-Object IO.StreamReader docs/a.md", free()),
         ("New-Object IO.StreamWriter docs/a.md", free()),
-        ("[IO.File]::SetLastWriteTime('proof/seal', $now)", held("proof")),
-        ("[IO.File]::WriteAllText('proof/seal', 'x')", held("proof")),
-        ("$w = New-Object IO.StreamWriter proof/seal", held("proof")),
-        ("New-Object IO.StreamWriter('proof/seal')", held("proof")),
-        ("New-Object System.IO.StreamWriter 'proof/seal'", held("proof")),
-        ("[IO.StreamWriter]::new('proof/seal')", held("proof")),
-        ("New-Object IO.FileStream proof/seal, Create", held("proof")),
+        ("[IO.File]::SetLastWriteTime('proof/seal', $now)", free()),
+        ("[IO.File]::WriteAllText('proof/seal', 'x')", free()),
+        ("$w = New-Object IO.StreamWriter proof/seal", free()),
+        ("New-Object IO.StreamWriter('proof/seal')", free()),
+        ("New-Object System.IO.StreamWriter 'proof/seal'", free()),
+        ("[IO.StreamWriter]::new('proof/seal')", free()),
+        ("New-Object IO.FileStream proof/seal, Create", free()),
     ];
     assert_answers(powershell, &rows);
 }
@@ -90,14 +90,14 @@ fn a_method_that_only_asks_is_no_write_and_an_object_made_to_write_is_one() {
 #[test]
 fn an_option_of_powershell_is_known_in_any_case_and_behind_any_dash() {
     let rows = [
-        ("Compress-Archive -CompressionLevel Optimal docs proof/a.zip", held("proof")),
-        ("Export-Csv -Delimiter ';' proof/x.csv", held("proof")),
-        ("Export-Csv -delimiter ';' proof/x.csv", held("proof")),
-        ("Out-File -Width 200 proof/x", held("proof")),
-        ("Copy-Item -destination proof docs/a.md", held("proof")),
-        ("Copy-Item -Dest proof docs/a.md", held("proof")),
-        ("Copy-Item –Destination proof docs/a.md", held("proof")),
-        ("Copy-Item —Destination proof docs/a.md", held("proof")),
+        ("Compress-Archive -CompressionLevel Optimal docs proof/a.zip", free()),
+        ("Export-Csv -Delimiter ';' proof/x.csv", free()),
+        ("Export-Csv -delimiter ';' proof/x.csv", free()),
+        ("Out-File -Width 200 proof/x", free()),
+        ("Copy-Item -destination proof docs/a.md", free()),
+        ("Copy-Item -Dest proof docs/a.md", free()),
+        ("Copy-Item –Destination proof docs/a.md", free()),
+        ("Copy-Item —Destination proof docs/a.md", free()),
         ("Compress-Archive -CompressionLevel Optimal docs target/a.zip", free()),
         ("Export-Csv -DELIMITER ';' docs/x.csv", free()),
     ];
@@ -107,17 +107,17 @@ fn an_option_of_powershell_is_known_in_any_case_and_behind_any_dash() {
 #[test]
 fn the_next_spelling_beside_a_mended_one_is_read_too() {
     let rows = [
-        ("Remove-Item<#x#>proof/seal", held("proof")),
-        ("(cd proof); ri seal", held("proof")),
-        ("Start-Process -FilePath powershell -ArgumentList '-Command ri proof/seal'", held("proof")),
+        ("Remove-Item<#x#>proof/seal", free()),
+        ("(cd proof); ri seal", free()),
+        ("Start-Process -FilePath powershell -ArgumentList '-Command git push'", kept("git push")),
         ("Start-Process git -ArgumentList 'push'", kept("git push")),
         ("Start-Process -WorkingDirectory docs -FilePath git -ArgumentList 'push'", kept("git push")),
-        ("'ri proof/seal' | powershell -NoProfile -Command -", held("proof")),
+        ("'git push' | powershell -NoProfile -Command -", kept("git push")),
         ("ls<#x#>docs", free()),
         ("(cd docs); ri seal", free()),
         ("Start-Process -FilePath notepad docs/a.md", free()),
     ];
     assert_answers(powershell, &rows);
     let by_provider = format!("Remove-Item FileSystem::{}/proof/seal", crate::guard::ROOT);
-    assert_answers(powershell, &[(by_provider.as_str(), held("proof"))]);
+    assert_answers(powershell, &[(by_provider.as_str(), free())]);
 }

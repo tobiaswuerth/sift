@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::places::{beneath, fits, placed};
+use crate::places::{beneath, placed};
 use crate::seal::SEALED;
 
 pub const GIT_FOLDER: &str = ".git";
@@ -20,12 +20,6 @@ pub struct Grounds {
     pub temp: PathBuf,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Extent {
-    Alone,
-    Whole,
-}
-
 pub enum Ruling {
     Free,
     Held(&'static str),
@@ -40,21 +34,13 @@ fn worktree(inner: &[&str]) -> bool {
     WORKTREES.split_terminator('/').zip(inner).all(|(own, part)| part.eq_ignore_ascii_case(own))
 }
 
-fn gate(tree: &str, place: &str, extent: Extent) -> Option<&'static str> {
-    let (own, parts): (Vec<&str>, Vec<&str>) = (tree.split('/').collect(), place.split('/').collect());
-    if !own.iter().zip(&parts).all(|(own, part)| fits(part, own)) {
-        return None;
-    }
-    let inner = parts.get(own.len()..).unwrap_or_default();
-    let inner = match inner {
-        [_, _, _, rest @ ..] if worktree(inner) => rest,
-        _ => inner,
-    };
-    let mut tops = SEALED.iter().chain(GUARDED).copied();
-    inner.first().map_or_else(
-        || SEALED.first().copied().filter(|_| extent == Extent::Whole),
-        |first| tops.find(|top| fits(first, top)),
-    )
+fn gate(tree: &str, place: &str) -> Option<&'static str> {
+    let inner = beneath(place, tree)?;
+    let first = match inner.as_slice() {
+        [_, _, _, rest @ ..] if worktree(&inner) => rest.first(),
+        inner => inner.first(),
+    }?;
+    SEALED.iter().chain(GUARDED).copied().find(|top| first.eq_ignore_ascii_case(top))
 }
 
 fn real(named: &Path) -> Option<PathBuf> {
@@ -75,7 +61,7 @@ pub fn pointed(file: &Path) -> io::Result<PathBuf> {
     Ok(PathBuf::from(named.strip_prefix("gitdir:").unwrap_or(named).trim()))
 }
 
-fn common(root: &Path) -> io::Result<PathBuf> {
+pub fn common(root: &Path) -> io::Result<PathBuf> {
     let git = root.join(GIT_FOLDER);
     if git.is_dir() {
         return Ok(git);
@@ -117,8 +103,8 @@ impl Grounds {
             && parts.get(SCRATCH_DEPTH).is_some_and(|part| part.eq_ignore_ascii_case(SCRATCH))
     }
 
-    fn gate(&self, place: &str, extent: Extent) -> Option<&'static str> {
-        self.trees.iter().find_map(|tree| gate(&spelled(tree), place, extent))
+    fn gate(&self, place: &str) -> Option<&'static str> {
+        self.trees.iter().find_map(|tree| gate(&spelled(tree), place))
     }
 
     fn hold(&self, place: &str) -> bool {
@@ -139,30 +125,19 @@ impl Grounds {
     }
 
     #[must_use]
-    pub fn ruled(&self, place: &str, extent: Extent) -> Ruling {
-        if let Some(top) = self.gate(place, extent) {
+    pub fn ruled(&self, place: &str) -> Ruling {
+        if let Some(top) = self.gate(place) {
             return Ruling::Held(top);
         }
         let Some(followed) = Some(place).filter(|place| self.hold(place)).and_then(|place| self.followed(place)) else {
             return Ruling::Outside;
         };
         let resolved = self.resolved();
-        match resolved.gate(&followed, extent) {
+        match resolved.gate(&followed) {
             Some(top) => Ruling::Held(top),
             None if resolved.hold(&followed) => Ruling::Free,
             None => Ruling::Outside,
         }
-    }
-
-    #[must_use]
-    pub fn lies(&self, place: &str) -> bool {
-        self.hold(place) && Path::new(place).is_dir()
-    }
-
-    #[must_use]
-    pub fn tree(&self, place: &str) -> Option<String> {
-        let trees = self.trees.iter().map(|tree| spelled(tree));
-        trees.filter(|tree| beneath(place, tree).is_some()).max_by_key(String::len)
     }
 
     #[must_use]

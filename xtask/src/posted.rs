@@ -3,22 +3,27 @@ use std::{fs, io};
 
 use serde_json::Value;
 
+use crate::credits::credit_file;
 use crate::files::{RUST_FILE, git_folder, replace, walked};
+use crate::guard_folder::GUARD_FOLDER;
 use crate::seal::hashed;
 
-const GUARD_FOLDER: &str = "sift-guard";
-const GUARD_PROGRAM: &str = if cfg!(windows) { "xtask.exe" } else { "xtask" };
+pub const GUARD_PROGRAM: &str = if cfg!(windows) { "xtask.exe" } else { "xtask" };
 const GUARD_WRITING: &str = "xtask.writing";
-const PLACED_RECORD: &str = if cfg!(windows) { "xtask.exe.placed" } else { "xtask.placed" };
+pub const PLACED_RECORD: &str = if cfg!(windows) { "xtask.exe.placed" } else { "xtask.placed" };
 const GUARD_SOURCES: &str = "xtask/src";
 const AGENT_FOLDER: &str = ".claude";
 const AGENT_SETTINGS: &str = ".claude/settings.local.json";
 const EVERY_TOOL: &[&str] = &["*", ""];
+const EVENTS: &[&str] = &["PreToolUse", "PostToolUse", "PostToolUseFailure"];
+pub const HOOK_SECONDS: u64 = 10;
 const RUN_BY_COMMAND: &str = "command";
 const HOOKS_OFF: &str = "disableAllHooks";
-pub const UNCALLED: &str = "does not call the guard for every tool, or lets a call through when the guard fails, so \
-                            sub-agents are held to nothing: give it a `PreToolUse` hook with the matcher `*`, the \
-                            argument `guard`, `\"type\": \"command\"`, `\"onFailure\": \"block\"`, no `disableAllHooks`, and the command";
+pub const UNCALLED: &str = "does not call the guard before and after every tool, or lets a call through when the guard fails, so \
+                            sub-agents are held to nothing: give it a hook of `PreToolUse`, one of `PostToolUse` and one \
+                            of `PostToolUseFailure`, each with the matcher `*`, the argument `guard`, \
+                            `\"type\": \"command\"`, `\"timeout\": 10` or more, `\"onFailure\": \"block\"`, no \
+                            `disableAllHooks`, and the command";
 pub const OUTDATED: &str = "changed after this gate tool was built, so the tool would judge by rules that no longer \
                          stand: start it through `cargo xtask`, which builds it anew; where that changes nothing, the \
                          time of the file lies ahead of the clock";
@@ -96,10 +101,14 @@ pub fn place(root: &Path, program: &Path) -> io::Result<Placed> {
         return Err(io::Error::other(format!("{source} {OUTDATED}")));
     }
     fs::create_dir_all(&post.folder)?;
-    if unlike(program, &post.program())? {
+    let differs = unlike(program, &post.program())?;
+    credit_file(root, &post.program(), &fs::read(program)?)?;
+    if differs {
         lay(&post, program)?;
     }
-    replace(&post.folder.join(PLACED_RECORD), post.record()?.as_bytes())?;
+    let (file, record) = (post.folder.join(PLACED_RECORD), post.record()?);
+    credit_file(root, &file, record.as_bytes())?;
+    replace(&file, record.as_bytes())?;
     Ok(Placed::Here(post.program()))
 }
 
@@ -108,7 +117,14 @@ fn calls_the_guard(hook: &Value, program: &str) -> bool {
     let guards = hook.get("args").and_then(Value::as_array).is_some_and(|words| words.as_slice() == ["guard"]);
     let blocks = hook.get("onFailure").and_then(Value::as_str) == Some("block");
     let runs = hook.get("type").and_then(Value::as_str) == Some(RUN_BY_COMMAND);
-    command.eq_ignore_ascii_case(program) && guards && blocks && runs
+    let waits = hook.get("timeout").and_then(Value::as_u64).is_some_and(|seconds| seconds >= HOOK_SECONDS);
+    command.eq_ignore_ascii_case(program) && guards && blocks && runs && waits
+}
+
+fn guards_all(group: &Value, program: &str) -> bool {
+    let matcher = group.get("matcher").and_then(Value::as_str).unwrap_or_default();
+    let hooks = group.get("hooks").and_then(Value::as_array).cloned().unwrap_or_default();
+    EVERY_TOOL.contains(&matcher) && hooks.iter().any(|hook| calls_the_guard(hook, program))
 }
 
 fn hooked(settings: &str, program: &str) -> bool {
@@ -116,11 +132,9 @@ fn hooked(settings: &str, program: &str) -> bool {
     if read.get(HOOKS_OFF).and_then(Value::as_bool) == Some(true) {
         return false;
     }
-    let groups = read.pointer("/hooks/PreToolUse").and_then(Value::as_array).cloned().unwrap_or_default();
-    groups.iter().any(|group| {
-        let matcher = group.get("matcher").and_then(Value::as_str).unwrap_or_default();
-        let hooks = group.get("hooks").and_then(Value::as_array).cloned().unwrap_or_default();
-        EVERY_TOOL.contains(&matcher) && hooks.iter().any(|hook| calls_the_guard(hook, program))
+    EVENTS.iter().all(|event| {
+        let groups = read.pointer(&format!("/hooks/{event}")).and_then(Value::as_array).cloned().unwrap_or_default();
+        groups.iter().any(|group| guards_all(group, program))
     })
 }
 

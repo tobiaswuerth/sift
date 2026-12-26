@@ -1,15 +1,14 @@
-use crate::outlets::{FINDING, searched};
 use crate::scripts::{FROM_INPUT, interprets, scripts};
 use crate::shell::unknown;
 use crate::signs::Tongue;
 
 pub const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "powershell", "pwsh", "cmd"];
+const FINDING: &str = "find";
 const EVALS: &[&str] = &["eval", "iex", "invoke-expression"];
 const POSIX_EVAL: &str = "eval";
 const STARTING: &[&str] = &["start-process", "saps"];
 const RUNNING_OPTIONS: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
 const RUN_ENDS: &[&str] = &[";", "+"];
-const FED_PLACE: &str = "{}";
 const POSIX_SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 const POSIX_VALUED: &[&str] = &["-o", "-O", "+o", "+O", "--rcfile", "--init-file"];
 const POWERSHELLS: &[&str] = &["powershell", "pwsh"];
@@ -52,28 +51,18 @@ pub struct ShellText {
 }
 
 pub enum Inner {
-    Evaluated(ShellText),
-    Started(ShellText),
+    Text(ShellText),
     Run(Vec<String>),
     Script(String),
     Hidden,
 }
 
-#[must_use]
-pub fn filled(words: &[String], places: &[String], mark: &str) -> Vec<String> {
-    let fill = |word: &String| {
-        let fed = !places.is_empty() && word.contains(mark);
-        if fed { places.iter().map(|place| word.replace(mark, place)).collect() } else { vec![word.clone()] }
-    };
-    words.iter().flat_map(fill).collect()
-}
-
 fn runs(arguments: &[String]) -> Vec<Inner> {
-    let (mut found, roots) = (Vec::new(), searched(arguments));
+    let mut found = Vec::new();
     let mut words = arguments.iter();
     while words.any(|word| RUNNING_OPTIONS.contains(&word.as_str())) {
-        let run: Vec<String> = words.by_ref().take_while(|word| !RUN_ENDS.contains(&word.as_str())).cloned().collect();
-        found.push(Inner::Run(filled(&run, &roots, FED_PLACE)));
+        let run = words.by_ref().take_while(|word| !RUN_ENDS.contains(&word.as_str())).cloned();
+        found.push(Inner::Run(run.collect()));
     }
     found
 }
@@ -134,7 +123,7 @@ fn shell_scripts(name: &str, arguments: &[String], texts: &[String]) -> Vec<Inne
         _ => powershell_script(arguments),
     };
     let scripts = script.unwrap_or_else(|| texts.to_vec());
-    scripts.into_iter().map(|text| Inner::Started(ShellText { text, tongue })).collect()
+    scripts.into_iter().map(|text| Inner::Text(ShellText { text, tongue })).collect()
 }
 
 fn encoded(name: &str, arguments: &[String]) -> bool {
@@ -149,7 +138,7 @@ fn encoded(name: &str, arguments: &[String]) -> bool {
 fn evaluated(name: &str, arguments: &[String], texts: &[String]) -> Vec<Inner> {
     let tongue = if name == POSIX_EVAL { Tongue::Posix } else { Tongue::PowerShell };
     let said = if arguments.is_empty() { texts.to_vec() } else { vec![arguments.join(" ")] };
-    said.into_iter().map(|text| Inner::Evaluated(ShellText { text, tongue })).collect()
+    said.into_iter().map(|text| Inner::Text(ShellText { text, tongue })).collect()
 }
 
 fn started(arguments: &[String]) -> Inner {
@@ -168,7 +157,7 @@ fn started(arguments: &[String]) -> Inner {
 
 fn hidden(inner: &Inner) -> bool {
     let text = match inner {
-        Inner::Evaluated(script) | Inner::Started(script) => script.text.as_str(),
+        Inner::Text(script) => script.text.as_str(),
         Inner::Script(script) => script.as_str(),
         Inner::Run(_) | Inner::Hidden => return false,
     };

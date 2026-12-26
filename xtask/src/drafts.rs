@@ -4,20 +4,17 @@ use crate::cursor::Cursor;
 #[derive(Clone, Debug, Default)]
 pub struct Spoken {
     pub words: Vec<String>,
-    pub written: Vec<String>,
     pub bodies: Vec<String>,
     pub expanded: Vec<String>,
     pub marks: Vec<Mark>,
     pub source: Option<usize>,
-    pub chained: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum WordRole {
     #[default]
     Said,
-    Written,
-    Fed,
+    Aside,
     Body,
 }
 
@@ -43,7 +40,7 @@ pub struct Draft {
 impl Spoken {
     #[must_use]
     pub const fn silent(&self) -> bool {
-        self.words.is_empty() && self.written.is_empty() && self.bodies.is_empty() && self.marks.is_empty()
+        self.words.is_empty() && self.bodies.is_empty() && self.marks.is_empty()
     }
 }
 
@@ -70,9 +67,8 @@ impl Draft {
         self.braces = 0;
         match std::mem::take(&mut self.role) {
             WordRole::Said => self.spoken.words.push(word),
-            WordRole::Written => self.spoken.written.push(word),
             WordRole::Body => self.spoken.bodies.push(word),
-            WordRole::Fed => {}
+            WordRole::Aside => {}
         }
     }
 
@@ -103,7 +99,7 @@ impl Draft {
     }
 
     fn begin_document(&mut self, cursor: &mut Cursor<'_>) {
-        self.aim(WordRole::Fed);
+        self.aim(WordRole::Aside);
         if let Some(found) = marked(cursor.rest) {
             self.spoken.marks.push(found.mark);
             cursor.rest = found.rest;
@@ -119,7 +115,7 @@ impl Draft {
         if feeds && cursor.took("<") {
             return self.begin_document(cursor);
         }
-        self.aim(if feeds { WordRole::Fed } else { WordRole::Written });
+        self.aim(WordRole::Aside);
         let _again = cursor.took(">") || cursor.took("|");
         let descriptor = |next: char| next == '-' || next.is_ascii_digit();
         if cursor.took("&") && cursor.rest.starts_with(descriptor) {

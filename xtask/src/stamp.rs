@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
+use crate::credits::credit_file;
 use crate::files::{own_folder, present, replace};
 use crate::seal::fingerprint;
 
-const STAMP: &str = "sift-stamp";
+pub const STAMP: &str = "sift-stamp";
 pub const UNSEEN: &str = "what is staged, or the list of private words";
 
 pub struct Sight {
@@ -56,5 +57,7 @@ pub fn stamped(root: &Path, judge: &str) -> bool {
 }
 
 pub fn stamp(root: &Path, sight: &Sight) -> io::Result<()> {
-    replace(&place(root)?, sight.print.as_bytes())
+    let file = place(root)?;
+    credit_file(root, &file, sight.print.as_bytes())?;
+    replace(&file, sight.print.as_bytes())
 }

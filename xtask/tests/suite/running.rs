@@ -254,16 +254,15 @@ fn a_command_that_cannot_hold_the_checkout_records_nothing_and_says_why() -> Tes
 #[test]
 fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from_input() -> Tested {
     use xtask::commands::{FAILURE, SUCCESS, exit, guarded};
+    use xtask::guard::{Answer, GATE_FILE, UNREAD};
     let folder = tempdir()?;
     let root = folder.path();
-    let mut said = Vec::new();
+    fs::create_dir(root.join(".git"))?;
     let call = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
-    assert_eq!(guarded(root, &mut call.as_bytes(), &mut |text| said.push(text.to_owned())), xtask::guard::BLOCKED);
-    assert_eq!(said, [format!("xtask/src/a.rs: xtask: {}", xtask::guard::GATE_FILE)]);
-    assert_eq!(guarded(root, &mut &b"{}"[..], &mut |_| {}), SUCCESS);
-    assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice(), &mut |_| {}), xtask::guard::BLOCKED);
-    let guard = ["guard".to_owned()];
-    assert_eq!(exit(&guard, root, &mut call.as_bytes(), &mut |_| {}), xtask::guard::BLOCKED);
+    let held = Answer::Refused(format!("xtask/src/a.rs: xtask: {GATE_FILE}"));
+    assert_eq!(guarded(root, &mut call.as_bytes()), held);
+    assert_eq!(guarded(root, &mut &b"{}"[..]), Answer::Passed);
+    assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice()), Answer::Refused(UNREAD.to_owned()));
     assert_eq!(exit(&["other".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
     let pushed = ["pushed".to_owned()];
     let mut heard = Vec::new();
@@ -318,7 +317,8 @@ impl std::io::Write for ClosedOutput {
 
 #[test]
 fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested {
-    use xtask::commands::{FAILURE, SUCCESS, spoken};
+    use xtask::commands::{FAILURE, Outputs, SUCCESS, handed, spoken};
+    use xtask::guard::Answer;
     let folder = tempdir()?;
     let root = folder.path();
     put(root, "crates/one/src/lib.rs", "pub fn f() {}")?;
@@ -329,9 +329,10 @@ fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested
     assert_eq!(spoken(&debt, root, &mut &b""[..], &mut written), SUCCESS);
     assert!(String::from_utf8_lossy(&written).starts_with("crates/one "));
     assert_eq!(spoken(&debt, root, &mut &b""[..], &mut ClosedOutput), FAILURE);
-    assert_eq!(spoken(&arguments(&["guard"]), root, &mut &b"{}"[..], &mut ClosedOutput), SUCCESS);
-    let refused = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
-    assert_eq!(spoken(&arguments(&["guard"]), root, &mut refused.as_bytes(), &mut ClosedOutput), xtask::guard::BLOCKED);
+    let closed = |answer: Answer| handed(answer, &mut Outputs { said: &mut ClosedOutput, answered: &mut ClosedOutput });
+    assert_eq!(closed(Answer::Passed), SUCCESS);
+    assert_eq!(closed(Answer::Refused("no".to_owned())), xtask::guard::BLOCKED);
+    assert_eq!(closed(Answer::Told("{}".to_owned())), FAILURE);
     Ok(())
 }
 

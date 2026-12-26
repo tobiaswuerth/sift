@@ -7,10 +7,6 @@ use crate::signs::{Sign, Tongue, plain_sign, quoted_sign, straightened};
 
 const NAME_LEADS: &[char] = &['$', '@'];
 const ARRAY_LEAD: &str = "@";
-pub const HERE: &str = "$(pwd)";
-pub const TOP_OF_TREE: &str = "$(top)";
-const HERE_COMMANDS: &[&str] = &["pwd", "get-location"];
-const TOP_COMMAND: &str = "git rev-parse --show-toplevel";
 const SAYING: &str = "echo";
 const SAYING_OPTIONS: &[&str] = &["-n", "-e", "-E"];
 const POURING: &str = "cat";
@@ -58,14 +54,7 @@ struct ShellReader<'text> {
 }
 
 fn said(only: &Spoken) -> Option<String> {
-    let line = only.words.join(" ").to_lowercase();
     let (first, rest) = only.words.split_first()?;
-    if line == TOP_COMMAND {
-        return Some(TOP_OF_TREE.to_owned());
-    }
-    if HERE_COMMANDS.contains(&line.as_str()) {
-        return Some(HERE.to_owned());
-    }
     if first == POURING && rest.is_empty() {
         return only
             .bodies
@@ -269,7 +258,7 @@ fn comma(reader: &mut ShellReader<'_>) {
 fn join(reader: &mut ShellReader<'_>, letter: char) {
     reader.end();
     if letter == '&' {
-        reader.draft.spoken.chained = reader.cursor.took("&");
+        let _again = reader.cursor.took("&");
     } else if letter == '|' {
         let piped = !reader.cursor.took("|");
         reader.draft.spoken.source = last(&reader.done).filter(|_| piped);
