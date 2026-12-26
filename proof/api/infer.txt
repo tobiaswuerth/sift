@@ -71,6 +71,7 @@ crate::line_reader::LinesReader::of fn of (runtime : & Runtime , package : & Lin
 crate::line_reader::LinesReader::on_engines fn on_engines (runtime : & Runtime , package : & LinesPackage , rung : & Path) -> Result < Self , Breakdown >
 crate::line_reader::LinesReader::reread fn reread (& mut self) -> Result < LinesReference , Breakdown >
 crate::line_reader::LinesReader::texts fn texts (& mut self , page : & Raster < '_ > , regions : & [PageRegion]) -> Result < Vec < RegionText > , Breakdown >
+crate::line_reader::line_runs fn line_runs (widths : & [usize]) -> Vec < Vec < usize > >
 crate::lines mod
 crate::lines::described mod
 crate::lines::described::described fn described (written : & str) -> Option < String >

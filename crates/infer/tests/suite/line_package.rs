@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_infer::line_reader::LinesReader;
+use sift_infer::line_reader::{LinesReader, line_runs};
 use sift_infer::lines::region_texts::RegionText;
 use sift_infer::pack::pack;
 use sift_infer::page_regions::PageRegion;
@@ -212,6 +212,20 @@ fn a_page_with_more_lines_than_one_batch_takes_keeps_every_line_at_its_place() -
     let said: Vec<&str> = read.iter().map(|region| region.text.as_str()).collect();
     assert_eq!(said, [column(0), column(38)]);
     Ok(())
+}
+
+#[test]
+fn lines_are_read_in_runs_of_at_most_sixteen_whose_widths_together_fit_the_engine() {
+    let run = |places: std::ops::Range<usize>| places.collect::<Vec<usize>>();
+    assert_eq!(line_runs(&[]), Vec::<Vec<usize>>::new());
+    assert_eq!(line_runs(&[101; 40]), [run(0..16), run(16..32), run(32..40)]);
+    let mut mixed = vec![4_000];
+    mixed.extend([90; 17]);
+    mixed.extend([5_000, 8_192, 4_096, 4_097]);
+    assert_eq!(line_runs(&mixed), [run(1..17), vec![17, 0], vec![20], vec![21], vec![18], vec![19]]);
+    let halves = line_runs(&[512; 33]);
+    assert_eq!(halves, [run(0..16), run(16..32), run(32..33)]);
+    assert_eq!(line_runs(&[513; 32]).len(), 3);
 }
 
 #[test]

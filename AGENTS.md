@@ -447,4 +447,8 @@ By the owner unless marked otherwise.
   is told at its start what to leave free for the models that are set and not loaded yet. An engine and a
   reading worker on two machines each take the other for gone after thirty seconds of silence, and a worker that
   runs other packages than the engine's folder holds is refused, since a page is not read again (#566, #283).
+- 2026-12-26, by the reviewer, from runs on the GPU: the reading model's engines seat 16 regions side by side and
+  the recogniser reads lines in runs of 16, not 64 each: with 64 the reading folder alone filled a card of 24 GB,
+  and a page with a table and pictures failed for want of memory. Larger sets come with the choice by free memory
+  (#566).
 - Not checked at the moment: macOS; will be added later to GitHub CI.
