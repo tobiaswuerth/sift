@@ -31,6 +31,7 @@ mod line_scans;
 mod line_engines;
 mod page_scans;
 mod described_pages;
+mod region_loops;
 mod partings;
 mod fetch;
 mod golden;

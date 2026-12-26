@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,576 lines in eighteen crates, 5,979 tests. Decisions:
+The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,576 lines in eighteen crates, 5,980 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -81,7 +81,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | the worker reads a page with four models: a layout network finds the regions, two small networks read text line by line, the reading model reads tables, charts and formulas many side by side, the describing model the pictures; all on TensorRT engines, each proven at its load; through the engine on a quiet machine a plain page passes the bar twice over, small print and maths do not (#224); a region in which the reader repeats itself is not cut short |
+| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | the worker reads a page with four models: a layout network finds the regions, two small networks read text line by line, the reading model reads tables, charts and formulas side by side, the describing model the pictures; all on TensorRT engines, each proven at its load; through the engine on a quiet machine a plain page passes the bar twice over, small print and maths do not (#224); a region in which the reading model repeats itself is kept once, though it still runs to its bound of words |
 | [#224](../../../issues/224) | 📏🖥 | Scans end to end | measured on a quiet machine: plain text 20.2 pages a second, small print 4.6, maths 3.6, and the share of each step; owed: the levers (more pages in flight, a page's own steps beside the models' turns, sight, a wider run of the recogniser), and from #221 the describing model's speed and the joined design's scores |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | pictures are described by LightOnOCR-3-1B on the reader's seats and stand in the page by one rule, seen on the GPU; the bar's run is owed: a fact that stands only in a plot, found by a search |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | `sift reader FOLDER` sets the folder of the four packages, builds the engines it lacks and measures what the two large models hold, seen on the GPU; a worker on another machine over TLS notices a silent link within thirty seconds and is refused when it runs other packages; fetching by name waits for the packages' upload, and two real machines are owed |
