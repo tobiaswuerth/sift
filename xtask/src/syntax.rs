@@ -5,7 +5,8 @@ use proc_macro2::Span;
 
 use syn::visit::{self, Visit};
 use syn::{
-    Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemMod, ItemTrait, Meta, Signature, TraitItemFn, Type,
+    Attribute, Block, Expr, File, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemFn, ItemImpl, ItemMod, ItemStatic,
+    ItemTrait, Meta, Signature, TraitItemConst, TraitItemFn, Type,
 };
 
 use crate::sources::Source;
@@ -250,6 +251,55 @@ pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
     };
     collector.visit_file(&parsed.file);
     collector.found
+}
+
+pub struct Loose<'a> {
+    pub name: String,
+    pub value: &'a Expr,
+}
+
+#[derive(Default)]
+struct Values<'a> {
+    found: Vec<Loose<'a>>,
+}
+
+impl<'a> Values<'a> {
+    fn note(&mut self, name: &Ident, value: &'a Expr) {
+        self.found.push(Loose { name: name.to_string(), value });
+    }
+}
+
+impl<'a> Visit<'a> for Values<'a> {
+    fn visit_item_fn(&mut self, _judged: &'a ItemFn) {}
+
+    fn visit_impl_item_fn(&mut self, _judged: &'a ImplItemFn) {}
+
+    fn visit_trait_item_fn(&mut self, _judged: &'a TraitItemFn) {}
+
+    fn visit_item_const(&mut self, item: &'a ItemConst) {
+        self.note(&item.ident, &item.expr);
+    }
+
+    fn visit_item_static(&mut self, item: &'a ItemStatic) {
+        self.note(&item.ident, &item.expr);
+    }
+
+    fn visit_impl_item_const(&mut self, item: &'a ImplItemConst) {
+        self.note(&item.ident, &item.expr);
+    }
+
+    fn visit_trait_item_const(&mut self, item: &'a TraitItemConst) {
+        if let Some((_, value)) = &item.default {
+            self.note(&item.ident, value);
+        }
+    }
+}
+
+#[must_use]
+pub fn loose<'a>(parsed: &'a Parsed<'a>) -> Vec<Loose<'a>> {
+    let mut values = Values::default();
+    values.visit_file(&parsed.file);
+    values.found
 }
 
 pub struct Keyed<'a> {

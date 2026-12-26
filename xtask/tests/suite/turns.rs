@@ -1,38 +1,38 @@
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tempfile::tempdir;
 use xtask::commands::run;
+use xtask::holds::whole;
 use xtask::processes::Run;
 use xtask::steps::{Check, Gate, Step};
-use xtask::turns::{self, Above, Asked, Clock, ENDED_ABOVE, GLANCE, Holder, PATIENCE, UNSAID, Wall, spoken};
+use xtask::turns::{self, Above, Asked, Clock, ENDED_ABOVE, GLANCE, Holder, Wall, spoken};
 
 use crate::{Heard, START, Tested, Ticking, fail, failure, heard, pass, put};
 
-const VERSION: Run = Run::plain("cargo", &["--version"]);
-const UNKNOWN: Run = Run::plain("cargo", &["no-such-subcommand-for-the-gate"]);
-const TRACE: Run = Run::plain("cargo", &["new", "--lib", "--vcs", "none", "--quiet", "traced"]);
-const WAITING: &str = "waiting up to 40 min for the turn of this repository, held by";
-const BAR: &str = "`cargo xtask bar` in /fictional/checkout (process 4242)";
+pub(crate) const VERSION: Run = Run::plain("cargo", &["--version"]);
+pub(crate) const UNKNOWN: Run = Run::plain("cargo", &["no-such-subcommand-for-the-gate"]);
+pub(crate) const TRACE: Run = Run::plain("cargo", &["new", "--lib", "--vcs", "none", "--quiet", "traced"]);
+pub(crate) const WAITING: &str = "waiting up to 40 min for the turn of this repository, held by";
+pub(crate) const BAR: &str = "`cargo xtask bar` in /fictional/checkout (process 4242)";
 
-fn lock(root: &Path) -> io::Result<fs::File> {
-    let record = turns::record(root)?;
-    let folder = record.parent().unwrap_or(root);
-    fs::create_dir_all(folder)?;
-    fs::File::options().create(true).truncate(false).write(true).open(folder.join("lock"))
+pub(crate) fn beside_the_record(root: &Path, name: &str) -> io::Result<PathBuf> {
+    let file = turns::record(root)?.with_file_name(name);
+    fs::create_dir_all(file.parent().unwrap_or(root))?;
+    Ok(file)
 }
 
-fn free(root: &Path) -> io::Result<bool> {
-    match lock(root)?.try_lock() {
-        Ok(()) => Ok(true),
-        Err(fs::TryLockError::WouldBlock) => Ok(false),
-        Err(fs::TryLockError::Error(error)) => Err(error),
-    }
+pub(crate) fn taken(root: &Path, name: &str) -> io::Result<fs::File> {
+    whole(&beside_the_record(root, name)?)?.ok_or_else(|| io::ErrorKind::WouldBlock.into())
 }
 
-fn bar_since(before: Duration) -> Holder {
+pub(crate) fn free(root: &Path) -> io::Result<bool> {
+    Ok(whole(&beside_the_record(root, "lock")?)?.is_some())
+}
+
+pub(crate) fn bar_since(before: Duration) -> Holder {
     Holder {
         run: "bar".to_owned(),
         checkout: "/fictional/checkout".to_owned(),
@@ -41,21 +41,20 @@ fn bar_since(before: Duration) -> Holder {
     }
 }
 
-fn held(root: &Path, holder: Option<&Holder>) -> io::Result<fs::File> {
-    let lock = lock(root)?;
-    lock.try_lock()?;
+pub(crate) fn held(root: &Path, holder: Option<&Holder>) -> io::Result<fs::File> {
+    let lock = taken(root, "lock")?;
     if let Some(holder) = holder {
         fs::write(turns::record(root)?, holder.written())?;
     }
     Ok(lock)
 }
 
-fn ran(words: &[&str], root: &Path, plan: &Gate<'_>) -> Heard {
+pub(crate) fn ran(words: &[&str], root: &Path, plan: &Gate<'_>) -> Heard {
     let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     heard(|say| run(&arguments, root, plan, say))
 }
 
-fn repository() -> io::Result<tempfile::TempDir> {
+pub(crate) fn repository() -> io::Result<tempfile::TempDir> {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     Ok(folder)
@@ -94,85 +93,14 @@ fn a_run_alone_holds_the_turn_while_it_acts_and_gives_it_back_whatever_the_resul
 }
 
 #[test]
-fn a_run_that_finds_the_turn_held_says_who_holds_it_waits_and_starts_when_the_holder_ends() -> Tested {
-    let folder = repository()?;
-    let root = folder.path();
-    let holder = held(root, Some(&bar_since(Duration::from_mins(5))))?;
-    let clock = Ticking::freeing(3, holder);
-    let steps = [Step { name: "tests", check: Check::Command(VERSION) }];
-    let plan = Gate { full: &steps, bar: &steps, alone: &["tests"], clock: &clock };
-    let waited = format!("{WAITING} {BAR}, for 5 min");
-    assert_eq!(ran(&["gate", "tests"], root, &plan), pass(&[waited.as_str(), "pass tests"]));
-    assert_eq!(clock.now(), START.saturating_add(GLANCE.saturating_mul(3)));
-    assert_eq!((turns::record(root)?.exists(), free(root)?), (false, true));
-    Ok(())
-}
-
-#[test]
-fn a_run_that_waits_past_its_deadline_fails_naming_the_holder_and_never_starts_beside_it() -> Tested {
-    let folder = repository()?;
-    let root = folder.path();
-    let before = bar_since(Duration::from_mins(5));
-    let holder = held(root, Some(&before))?;
-    let clock = Ticking::started();
-    let steps = [Step { name: "tests", check: Check::Command(TRACE) }];
-    let plan = Gate { full: &steps, bar: &steps, alone: &["tests"], clock: &clock };
-    let waited = format!("{WAITING} {BAR}, for 5 min");
-    let given_up = format!(
-        "the turn of this repository is still held after a wait of 40 min, by {BAR}, for 45 min: run this again when \
-         it has ended"
-    );
-    assert_eq!(ran(&["gate", "tests"], root, &plan), fail(&[waited.as_str(), given_up.as_str()]));
-    assert_eq!(clock.now(), START.saturating_add(PATIENCE));
-    assert!(!root.join("traced").exists());
-    assert_eq!(fs::read_to_string(turns::record(root)?)?, before.written());
-    drop(holder);
-    assert_eq!(ran(&["gate", "tests"], root, &plan), pass(&["pass tests"]));
-    assert!(root.join("traced").is_dir());
-    Ok(())
-}
-
-#[test]
-fn a_record_left_by_a_holder_that_is_gone_holds_nobody_up() -> Tested {
-    let folder = repository()?;
-    let root = folder.path();
-    drop(held(root, Some(&bar_since(Duration::from_hours(3))))?);
-    let clock = Ticking::started();
-    let steps =
-        [Step { name: "tests", check: Check::Command(VERSION) }, Step { name: "more", check: Check::Command(UNKNOWN) }];
-    let plan = Gate { full: &steps, bar: &steps, alone: &["tests"], clock: &clock };
-    assert_eq!(ran(&["gate"], root, &plan), fail(&["pass tests", "FAIL more"]));
-    assert_eq!(clock.now(), START);
-    assert_eq!((turns::record(root)?.exists(), free(root)?), (false, true));
-    Ok(())
-}
-
-#[test]
-fn a_holder_that_has_not_said_what_it_is_is_waited_for_all_the_same() -> Tested {
-    let folder = repository()?;
-    let root = folder.path();
-    let clock = Ticking::freeing(1, held(root, None)?);
-    let asked = Asked { root, run: "gate tests", clock: &clock, above: None };
-    let waited = format!("{WAITING} {UNSAID}");
-    assert_eq!(heard(|say| turns::alone(&asked, say, |_| true)), pass(&[waited.as_str()]));
-    fs::write(turns::record(root)?, "bar\n/fictional/checkout\nnot a number\n7\n")?;
-    let unread = Ticking::freeing(1, held(root, None)?);
-    let again = Asked { root, run: "gate tests", clock: &unread, above: None };
-    assert_eq!(heard(|say| turns::alone(&again, say, |_| true)), pass(&[waited.as_str()]));
-    Ok(())
-}
-
-#[test]
 fn a_run_of_light_steps_and_a_bar_that_passed_already_take_no_turn() -> Tested {
     let folder = repository()?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
     let clock = Ticking::started();
-    let steps = [
-        Step { name: "format", check: Check::Command(VERSION) },
-        Step { name: "tests", check: Check::Command(VERSION) },
-    ];
-    let plan = Gate { full: &steps, bar: &steps, alone: &["tests"], clock: &clock };
+    let steps =
+        [Step { name: "format", check: Check::Command(VERSION) }, Step { name: "tests", check: Check::Build(VERSION) }];
+    let plan = Gate { full: &steps, bar: &steps, clock: &clock };
     assert_eq!(ran(&["bar"], root, &plan), pass(&["pass format", "pass tests"]));
     let holder = held(root, Some(&bar_since(Duration::ZERO)))?;
     assert_eq!(ran(&["gate", "format"], root, &plan), pass(&["pass format"]));
@@ -207,10 +135,34 @@ fn a_run_goes_ahead_under_the_run_that_started_it_and_under_no_other_record() ->
     let next = Holder { process: 5151, ..bar_since(Duration::ZERO) };
     fs::write(&record, next.written())?;
     assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
+    fs::write(&record, started_by.written())?;
+    assert_eq!(under(&handed), pass(&[]));
     drop(holder);
+    assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
+    let waiter = taken(root, "line-1")?;
+    assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
+    drop(waiter);
+    assert_eq!(fs::read_to_string(&record)?, started_by.written());
     fs::remove_file(&record)?;
     assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
     assert_eq!(clock.now(), START);
+    Ok(())
+}
+
+#[test]
+fn a_turn_of_another_repository_lets_no_run_go_ahead_in_this_one() -> Tested {
+    let (folder, other) = (repository()?, repository()?);
+    let (root, elsewhere) = (folder.path(), other.path());
+    let started_by = bar_since(Duration::from_mins(5));
+    let above = held(elsewhere, Some(&started_by))?;
+    let handed = Above { process: 4242, since: started_by.since, record: turns::record(elsewhere)? };
+    let clock = Ticking::freeing(2, held(root, Some(&bar_since(Duration::ZERO)))?);
+    let asked = Asked { root, run: "gate tests", clock: &clock, above: Some(&handed) };
+    let waited = format!("{WAITING} {BAR}, for 0 s");
+    assert_eq!(heard(|say| turns::alone(&asked, say, |_| true)), pass(&[waited.as_str()]));
+    assert_eq!(clock.now(), START.saturating_add(GLANCE.saturating_mul(2)));
+    assert_eq!((free(root)?, free(elsewhere)?), (true, false));
+    drop(above);
     Ok(())
 }
 
@@ -233,9 +185,9 @@ fn the_bar_waits_for_the_turn_as_the_gate_does() -> Tested {
     let clock = Ticking::freeing(2, held(root, Some(&bar_since(Duration::from_mins(5))))?);
     let steps = [
         Step { name: "format", check: Check::Command(VERSION) },
-        Step { name: "ratchet-tests", check: Check::Command(VERSION) },
+        Step { name: "ratchet-tests", check: Check::Build(VERSION) },
     ];
-    let plan = Gate { full: &[], bar: &steps, alone: &["ratchet-tests"], clock: &clock };
+    let plan = Gate { full: &[], bar: &steps, clock: &clock };
     let waited = format!("{WAITING} {BAR}, for 5 min");
     assert_eq!(ran(&["bar"], root, &plan), pass(&[waited.as_str(), "pass format", "pass ratchet-tests"]));
     assert_eq!(clock.now(), START.saturating_add(GLANCE.saturating_mul(2)));
@@ -248,8 +200,8 @@ fn a_run_outside_a_repository_cannot_take_a_turn_and_says_why() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     let clock = Ticking::started();
-    let steps = [Step { name: "tests", check: Check::Command(TRACE) }];
-    let plan = Gate { full: &steps, bar: &steps, alone: &["tests"], clock: &clock };
+    let steps = [Step { name: "tests", check: Check::Build(TRACE) }];
+    let plan = Gate { full: &steps, bar: &steps, clock: &clock };
     let why = failure(xtask::files::git_folder(root));
     let refused = format!("the turn of this repository cannot be taken: {why}");
     assert!(why.starts_with("git rev-parse --path-format=absolute --git-common-dir failed: "));
@@ -295,11 +247,11 @@ fn the_proving_commands_wait_for_the_turn_and_a_wrong_platform_is_refused_at_onc
     );
     for words in [&["prove", "crates/one"][..], &["mutants", host]] {
         let clock = Ticking::started();
-        let plan = Gate { full: &[], bar: &[], alone: &[], clock: &clock };
+        let plan = Gate { full: &[], bar: &[], clock: &clock };
         assert_eq!(ran(words, root, &plan), fail(&[waited.as_str(), given_up.as_str()]), "{words:?}");
     }
     let clock = Ticking::started();
-    let plan = Gate { full: &[], bar: &[], alone: &[], clock: &clock };
+    let plan = Gate { full: &[], bar: &[], clock: &clock };
     let wrong_host = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
     assert_eq!(ran(&["mutants", other], root, &plan), fail(&[wrong_host]));
     assert_eq!(clock.now(), START);

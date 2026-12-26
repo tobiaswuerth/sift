@@ -24,8 +24,10 @@ eb6f4fd411e61c22ca841d67396a8791 golden/setup-questions.txt
 9633c6e6c8761627596096233dc681b9 tests/suite/attack.rs::a_home_that_is_a_file_is_refused_with_the_plain_reason
 883433738dedc7b546cfb38a3e7cce44 tests/suite/attack.rs::a_home_under_a_file_is_refused_at_once_with_the_plain_reason
 efe6f24868876434d783bb4aacb69a07 tests/suite/attack.rs::a_home_whose_path_cannot_be_read_says_so
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/attack.rs::impl Drop for Killing
 7d6c03d45fdb40a1e1253dfb869810bc tests/suite/attack.rs::opened
 ce569e6c98a81f68cc34298e7b8f516e tests/suite/attack.rs::refused_home
+f9b161bd87f80d757771d19af50b00e8 tests/suite/attack.rs::struct Killing
 6da051089d7f611f2352ef341965192f tests/suite/attack.rs::two_engines_started_in_the_same_instant_leave_one_serving
 dfb946d9a1c01794a1503fe42cd3a456 tests/suite/calling.rs::a_home_that_a_plain_call_finds_by_itself_is_not_named
 b49e324ef459074a6fdd53a188dd4546 tests/suite/calling.rs::a_home_written_from_where_the_caller_stands_is_named_in_full
@@ -41,6 +43,7 @@ a64c103c793bc79db0bfc99c79813347 tests/suite/chosen.rs::a_ranker_that_is_here_is
 401a6aeb7cafcbc243d3a0c533716f77 tests/suite/chosen.rs::a_worker_that_is_written_wrong_is_refused_before_the_package_is_looked_up
 4b2806c114eb76b5852625d291fd71f5 tests/suite/chosen.rs::a_workers_certificate_is_kept_with_its_whole_path_and_refused_where_it_vouches_for_nothing
 6efcd50350912ea332e99e56544aa3cd tests/suite/chosen.rs::chosen
+5ab7a2f237bf58fc377077dc498817fe tests/suite/chosen.rs::const WORKER
 411d9b2e48e07ac04cc87ff85fe077cd tests/suite/chosen.rs::named
 868f7f73f0bf92d32278703be1aaa6b3 tests/suite/dwellings.rs::a_check_of_another_folder_says_so_and_notes_nothing
 8fcc1ae575717ddbe840683d7db7cdd6 tests/suite/dwellings.rs::a_folder_given_for_the_data_is_noted_in_the_usual_place_until_the_usual_place_is_given_again
@@ -56,6 +59,8 @@ a58823ba2ca3c308ba8b83a95197956d tests/suite/dwellings.rs::a_noted_folder_that_i
 320ca0cd0df2a7e8859b2a249707b53a tests/suite/dwellings.rs::a_provided_model_that_lies_in_another_home_stays_where_the_settings_name_it
 bafb11f4b293320fa6fe1fa62c7a8025 tests/suite/dwellings.rs::called
 8a630386bfef17a75dd212554ea7f999 tests/suite/dwellings.rs::collections_that_stay_in_the_folder_used_before_are_told_with_the_way_back
+0a4a893e15f29bab34878f9460e051fa tests/suite/dwellings.rs::const NOTE
+f2a4a9fcd465eef106aee67381124019 tests/suite/dwellings.rs::const ROOMIER
 897c0a61f1112a2cbea55a631f6be722 tests/suite/dwellings.rs::every_later_call_uses_the_folder_that_setup_noted
 72fea9421b13fb613d18e87f6f526cf1 tests/suite/dwellings.rs::holding
 0a39ab81bd35193fda9887e9185e8553 tests/suite/dwellings.rs::left
@@ -74,9 +79,19 @@ b0f994ad2032bdc5b75c3858fa128ca7 tests/suite/engines.rs::a_measurement_that_fail
 2e1988fc08cec77805b4aaf6ba7c1d51 tests/suite/engines.rs::a_reading_folder_gets_the_engines_it_lacks_for_this_gpu_one_after_the_other_and_in_view
 d37e72486c4c6c2626d401c402ebeeff tests/suite/engines.rs::a_reading_folder_is_not_set_on_tensorrt_without_a_gpu_or_a_builder
 a880ba3e4c2aa7eecb6dda17c38a3612 tests/suite/engines.rs::a_reading_folder_is_not_set_where_what_is_built_cannot_be_said
+00f6eabe5040861c516ea64c66d12037 tests/suite/engines.rs::const DEVICE
+b573e58a2f7aac3db064d021cd640096 tests/suite/engines.rs::const ELSEWHERE
+b1fc14ef92db418ddaba1d3e67709987 tests/suite/engines.rs::const HERE
+dc41103e62de00e49d78481e8613c512 tests/suite/engines.rs::const PATIENCE
+153ed91afd988873b50aa9f7855c7de2 tests/suite/engines.rs::const WHOLE
 e84e5dac2cb7828245a357cc239b0b10 tests/suite/engines.rs::gpu
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/engines.rs::impl Bench
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/engines.rs::impl TrialRun for FakeTrial < '_ >
 19ba23307ed02e517d9cfe7a91850b9a tests/suite/engines.rs::no_engine_is_built_on_another_route_nor_for_a_worker_on_another_machine
 9903cc48961bfb2427dfc07a0abfb1b7 tests/suite/engines.rs::record
+4738e49c9541f470caafa3ecde206aa2 tests/suite/engines.rs::struct Bench
+5993f2e596f2084954f2faae8fb4635b tests/suite/engines.rs::struct FakeTrial
+cc3cfef4d39e2bb3cc83be2a2b1516a0 tests/suite/engines.rs::struct Lacking
 fd70d8316178ddc8b10445548e087864 tests/suite/engines.rs::the_builder_is_the_one_named_or_the_one_beside_the_libraries_or_the_first_on_the_search_path
 2efc51225d1abb2c22268ab5c2e85722 tests/suite/engines.rs::the_command_sets_no_reader_on_tensorrt_that_could_not_be_made_ready
 71cc119692362cc5f2083c43c6a64a2f tests/suite/engines.rs::what_the_builder_says_reaches_the_caller_through_the_worker_program
@@ -100,7 +115,16 @@ f4dccd74d372568b7f8e5de8b80c9c89 tests/suite/hanging.rs::Serving::begin
 54ea7a4225abba12f784a4ecdfbc29df tests/suite/hanging.rs::a_model_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed_however_many_searches_wait
 a8991f3c8600b3fd728ddfc35f84cd2e tests/suite/hanging.rs::a_ranking_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_killed
 67b4c78763ed64d900a3fd14bcfc8532 tests/suite/hanging.rs::a_reading_worker_whose_page_never_ends_is_gone_soon_after_its_engine_was_killed
+564384986172a39a8fe3750576b92402 tests/suite/hanging.rs::const NAMING
+789055b83b00378c8f7e4107bc321390 tests/suite/hanging.rs::const PARTED
+ff6f54e428f926e49fbb69449b70f605 tests/suite/hanging.rs::const SEARCHES
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Drop for Killed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/hanging.rs::impl Serving
+01c48437970a230fe6bb6f4e9375d305 tests/suite/hanging.rs::struct Killed
+a07036542640e8206a44c600a16557ee tests/suite/hanging.rs::struct Serving
 4428f0966767e3c988119173ba215081 tests/suite/help.rs::a_command_that_does_not_exist_is_refused_with_the_exit_code_two
+52caf140d86571b295cabdf403ef095e tests/suite/help.rs::const COMMANDS
+b59451603bb1aaab88036874aa5c6b81 tests/suite/help.rs::const CRATE
 a8233e829367c9f5cd9530f92d9d340f tests/suite/help.rs::every_command_describes_itself_with_the_text_on_record
 b76e6427849d53e541e0213582afe1dd tests/suite/help.rs::printed
 1f30a6df425eccf5dd101761347189c1 tests/suite/help.rs::the_version_is_the_packages
@@ -127,8 +151,47 @@ e03a0f338ffe0dbd3923cbdd567e534e tests/suite/homes.rs::text_of
 b1013827b19e161ea6fdb5d04fa493a6 tests/suite/homes.rs::the_environment_home_wins_over_the_data_folder
 a48c561671b6f2de2d16fd2adb97edfc tests/suite/homes.rs::the_given_home_wins_over_the_environment_and_the_data_folder
 bd4dd93657b3573a9f045663fe8deb01 tests/suite/homes.rs::without_a_given_home_the_data_folders_sift4_holds_the_configuration
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod attack
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod calling
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod chosen
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dwellings
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod engines
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod fields
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod graphics
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hanging
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod help
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod homes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mcp
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod meaning
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mending
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod misasked
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod moving
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod named
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod output
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod racing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reading
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reads
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod renewed
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod resting
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rig
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod routes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod scene
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod secured
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod serving
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod settings
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod setup
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod smoke
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod start
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod started
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tokens
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unattended
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod watching
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wheels
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wizard
 5813229c5845b80c14a99c15da9f0732 tests/suite/mcp.rs::a_garbled_line_is_answered_and_the_session_ends_cleanly_at_the_end_of_input
 9d90feae9b95be027d00a42a83d8b474 tests/suite/mcp.rs::an_agent_initializes_lists_the_tools_and_searches_over_standard_streams
+818ab450a64057887b83a1eebcfb69e2 tests/suite/mcp.rs::const LINES
 e9b8816811d56d196940ab3543178c90 tests/suite/mcp.rs::conversed
 6977cb9207ce64dfd9fba7d90e353e18 tests/suite/meaning.rs::a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_nothing
 ace04cfa00053b35c6d9e1ba33353ca1 tests/suite/meaning.rs::a_model_is_accepted_with_its_width_and_cleared_again
@@ -144,7 +207,9 @@ fba16df8eb5a47e0a9046c64824b49d2 tests/suite/mending.rs::Silence::read
 807ec1ebbacba7883dab04254bf2b3c9 tests/suite/mending.rs::a_download_that_fails_is_told_with_its_reason_and_the_next_call_brings_it
 096d146545089df11694170e17c9d067 tests/suite/mending.rs::a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew_on_request
 ee9a57e0ad6ed14e785ec0ce8931eebf tests/suite/mending.rs::an_altered_package_stays_until_a_whole_one_takes_its_place
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/mending.rs::impl Read for Silence
 e34c51e9772861b905d72b1018b39ac3 tests/suite/mending.rs::served
+e63242a85bb390dfa2c633f9badd8d14 tests/suite/mending.rs::struct Silence
 97f57ba05e516aa68a05dde56d47a234 tests/suite/mending.rs::turned
 2080549b584850990b62679cf519cb75 tests/suite/misasked.rs::a_command_that_would_clear_a_setting_wants_to_be_told_so
 60937901e85b225dd90ac67448cd198c tests/suite/misasked.rs::a_folder_whose_name_is_no_text_is_refused_and_the_settings_stay
@@ -164,6 +229,7 @@ ae23e8ce5ba32c2665d150a273d04966 tests/suite/moving.rs::a_move_to_a_missing_or_u
 d2dbcfe6e078e1495cd8ee0eba8e015e tests/suite/moving.rs::a_moved_folder_derives_only_the_changed_file
 5d9f7fcae747dfd3ce76e5900806753c tests/suite/moving.rs::a_moved_folder_syncs_without_reading_any_file_again
 aad3c0013e7666c959bc51436e2df377 tests/suite/moving.rs::called_while_an_engine_ends
+28b3142db5ab779983f03ad79de75551 tests/suite/moving.rs::const MOMENTS
 85f2b90a48e3f308e5dcc31743209a33 tests/suite/moving.rs::copy_tree
 9e4729dea6c2930ad6ec892dee9c6409 tests/suite/named.rs::Counter::dialled
 da1e5f52fef7c044339a9134a84ccef5 tests/suite/named.rs::Counter::elsewhere
@@ -187,7 +253,15 @@ eb83dcfaa67f05ae96c3692d5a863fa2 tests/suite/named.rs::a_name_that_is_offered_is
 0b079e90baaf7527716eb766dd3b50f7 tests/suite/named.rs::an_argument_that_is_no_plain_name_is_taken_as_a_folder
 fa78553baf6b2dd198bc071e756995ea tests/suite/named.rs::an_empty_argument_is_refused_with_the_reason_of_the_path
 65ffa53246558c300916c927cc90483e tests/suite/named.rs::an_existing_folder_is_returned_as_its_absolute_path_and_no_host_is_dialled
+fe112b30a16394e19d1799ded1f88d1d tests/suite/named.rs::const OFFERED_NAME
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/named.rs::impl Counter
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/named.rs::impl Onlooker for Dawdling
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/named.rs::impl Transport for Counterfeit
+dcf56d6450d921d1fea9b17bbdcda11d tests/suite/named.rs::struct Counter
+5ae9922d0a665ae61287c6258d2e958e tests/suite/named.rs::struct Counterfeit
+8e14013dd3f098426f3dfd56efb743e6 tests/suite/named.rs::struct Dawdling
 bdce6f6d3f18c0ea4ef784288f4ebeb7 tests/suite/named.rs::the_command_refuses_a_name_that_sift_does_not_provide_and_keeps_no_model
+409b28cbb3956aeb24cc22b6092e7c41 tests/suite/named.rs::type Serving
 0f76cebc3d608f87ba9600ab30c1cc1b tests/suite/output.rs::an_answer_that_cannot_be_written_ends_the_program_with_one_and_says_why
 0a89a76c3deeed24e69d31592b3c7d99 tests/suite/pdf.rs::assembled
 2c330cd2d060e55753e1960a01f82ab0 tests/suite/pdf.rs::dictionary
@@ -205,15 +279,27 @@ ff83f698b3523861dc3ffd7eab6ae1ea tests/suite/racing.rs::Shared::stored
 b328594e47f432451500c1e75f7b8af5 tests/suite/racing.rs::a_removal_that_broke_off_after_the_settings_is_finished_by_the_next_and_the_one_after_finds_nothing
 7602e80a19b58d97fd73233f5c6af85c tests/suite/racing.rs::a_removal_that_waited_for_the_home_leaves_the_store_of_a_name_that_was_added_again_meanwhile
 1f44580eee178b77728ea01a2cfffb0d tests/suite/racing.rs::a_store_left_behind_after_the_look_is_erased_unless_an_engine_holds_it
+d2acdaca7b82bca1cff89b1e60f3d733 tests/suite/racing.rs::const CHANGING
+af9cccdaf932f7c13669cb7bd07cfb2d tests/suite/racing.rs::const MORE_THAN_PATIENCE
+d7006675c9ebaa977ff9c63207839372 tests/suite/racing.rs::const NEXT
+14f4025cf0bd04b35410be53e4d1ec5e tests/suite/racing.rs::const ROUNDS
+beea70243f53a89d98e5081431659a08 tests/suite/racing.rs::enum Holding
 0a6de2e5af251aa9d157f7be6d4da8c5 tests/suite/racing.rs::homed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/racing.rs::impl Clock for Looking
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/racing.rs::impl Looking
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/racing.rs::impl Shared
 fc07c81a07bb4397d990ebe19000af6f tests/suite/racing.rs::left_behind_while_waiting
 e1906f7c9645f38118ff474e6697fae5 tests/suite/racing.rs::of_two_calls_that_give_one_name_two_folders_at_once_one_is_refused
 9ed09eb5e27bda96c287a7b90c09c2a8 tests/suite/racing.rs::shared
+b85590bae70337f3645b0415ef9d5067 tests/suite/racing.rs::struct Looking
+89a44bfeda590735d74b9c47e859ccac tests/suite/racing.rs::struct Shared
 837b66567729336e7bf73f16f9e8f93d tests/suite/racing.rs::the_settings_stay_free_while_a_new_collection_waits_for_an_ending_engine_to_leave_the_home
+9f245e735ce83144fc21a0fa94615c64 tests/suite/racing.rs::type Meantime
 87ae8fa9a1d40a35a3b61a0dc4e194e0 tests/suite/reading.rs::a_folder_that_holds_no_whole_reading_model_is_refused_with_what_it_lacks_and_changes_nothing
 d74178657a703ffd574bc3d7e4ea956d tests/suite/reading.rs::a_model_that_reads_no_pages_and_a_part_of_one_that_does_are_sent_to_the_command_that_takes_them
 b5247e72e0a3c60e36043b584553e797 tests/suite/reading.rs::a_reading_model_is_set_by_the_folder_of_its_packages_and_cleared_again
 12d8845a336607a6a8526475829e07d3 tests/suite/reading.rs::a_reading_model_is_set_to_a_worker_on_another_machine_and_the_worker_leaves_with_it
+5197a4eee48409347756ef7c9b68a90d tests/suite/reading.rs::const LIES_ASIDE
 305e47ee49ddca448b34fdb6c24a3475 tests/suite/reading.rs::files
 387f7dc2b1c803bcb4ff972957df6c85 tests/suite/reading.rs::scans
 6a7b3c5c23447e5c29745c9bb77e6c95 tests/suite/reading.rs::scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_set
@@ -221,6 +307,7 @@ b5247e72e0a3c60e36043b584553e797 tests/suite/reading.rs::a_reading_model_is_set_
 b8f10ce8038edd8c147f694900f2ff59 tests/suite/reading.rs::told
 2940fdb61ac32b91166131eae990333e tests/suite/reads.rs::a_find_cut_by_size_gives_a_pointer_to_the_rest
 a2f5bd72213befb8fc25b0b86bdc305f tests/suite/reads.rs::a_picture_and_an_empty_note_say_through_every_door_why_they_hold_no_text
+1178dc9c6c74d3ac011bb02e2e3a7a73 tests/suite/reads.rs::const DOC
 79029ced6bc9fbd6b47c1fb97682b851 tests/suite/reads.rs::find_with_empty_text_is_reported_as_a_failed_pointer
 8678392b89a1388e87d3c76f0483da7a tests/suite/reads.rs::lines
 69cd2de869f9634d9a6cb834daf1d3e4 tests/suite/reads.rs::outline_and_find_together_are_refused_by_the_command_line
@@ -236,10 +323,19 @@ ce9e42bb4ad3d849bbcd18b30d4637ed tests/suite/renewed.rs::Started::end
 ba89e2691012dd8c648b60b6a5a7a6f2 tests/suite/renewed.rs::a_sync_outlives_a_model_worker_that_is_ended_in_the_middle_of_its_first_batch
 5d5421a8a1c91bfa1eb43e66e5bbcd5b tests/suite/renewed.rs::a_sync_outlives_the_end_of_the_engines_own_model_worker_in_the_middle_of_its_first_batch
 89d2bf1c38cd2e187a07793d9f783327 tests/suite/renewed.rs::assert_whole
+8babbad80a4c7bcc154af482984bff66 tests/suite/renewed.rs::const CUT_AFTER
+3b13b07abb7661855423c8b6377f4a26 tests/suite/renewed.rs::const TOKEN
 f99336770636160d570b26cefed1bd69 tests/suite/renewed.rs::cut_off_once
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/renewed.rs::impl Drop for Relay
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/renewed.rs::impl Relay
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/renewed.rs::impl Started
 1f6fd3ea8ab984c3433bba0397ead09d tests/suite/renewed.rs::passed
 f714e9b9997db2a084ad0ac22a8fb197 tests/suite/renewed.rs::relayed
+3fb44cfac14d9157dfed5e70581620f1 tests/suite/renewed.rs::struct Relay
+1a1353f307a69bad0b79fd2dd2f2691b tests/suite/renewed.rs::struct Running
+be10f803dae6d3f3a3db9d04f2457765 tests/suite/renewed.rs::struct Started
 13247e6ad90be7e66db46fbd08df6273 tests/suite/resting.rs::an_engine_that_serves_without_an_end_lets_go_of_a_model_that_nobody_asks
+601541880bb9afb0d86babf2c0aa8493 tests/suite/resting.rs::const LONG
 94d6271b222d70f6aa4797c5e7177550 tests/suite/resting.rs::model_of
 6f17f2ad35695c7e091909ca37105431 tests/suite/rig.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/rig.rs::at
@@ -247,8 +343,12 @@ f714e9b9997db2a084ad0ac22a8fb197 tests/suite/renewed.rs::relayed
 621c8312a6a703d11011959b54d486a6 tests/suite/rig.rs::command
 977bbf9ceb5f5db0faa7f8c9e803fd55 tests/suite/rig.rs::command_of
 a375f53ca097e97aeb87f29c4df6652c tests/suite/rig.rs::configure_runtime
+083bb4d7bf6821bcc16efc077f829181 tests/suite/rig.rs::const IDLE
+0107e8ed1bbf90b57cccc765083b5a7c tests/suite/rig.rs::const PATIENCE
+306a0320fcbf701dfec5d5baf06cc080 tests/suite/rig.rs::const PATIENT
 fbe26ea3aaf308fdfd40da0bbe508c14 tests/suite/rig.rs::hinted
 323a78906082db17c51dab2194267741 tests/suite/rig.rs::hits
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Drop for Sandbox
 2715bab1a0de6a5253679aea9161b497 tests/suite/rig.rs::json
 050605026a7e3c15046dd48da737e366 tests/suite/rig.rs::led
 62495393ec5e30f1955f850f6a468cb8 tests/suite/rig.rs::pdf_library
@@ -257,7 +357,9 @@ eb3df694373533b5285dd7790f888b3b tests/suite/rig.rs::refused
 a966dd2c510b21b697efd4eb4386e31c tests/suite/rig.rs::released
 f94710c659ef00f0125a3e396a5d6be6 tests/suite/rig.rs::sandbox
 7ec02021251252ac638e1123bddc4ed1 tests/suite/rig.rs::sift
+4db488beaad02b6fb70a0d2b7b6ef932 tests/suite/rig.rs::struct Sandbox
 6a2c42e47bc903cd5b88e2d176cf5efe tests/suite/rig.rs::text
+e49c7e4926dd252a4ef10078de16779c tests/suite/rig.rs::type Tested
 dd81c11670fc14aa077114406d5787fc tests/suite/rig.rs::waited
 ae8981b55f0e17129a95622c5ff9aafc tests/suite/rig.rs::worker
 49ef02d8b7df0961bdcd5d6b5dd0f76e tests/suite/routes.rs::a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_folder_no_engine_holds
@@ -271,6 +373,8 @@ a283db16768bf342bbc76af5f0d067aa tests/suite/routes.rs::a_route_that_is_set_and_
 de9ab272ae28af21771a434784bbe9d5 tests/suite/routes.rs::a_route_that_was_set_while_a_fetch_was_cut_short_is_the_one_that_is_told
 29f6451faa0114df22eb618bfc1bbc2b tests/suite/routes.rs::a_route_that_was_set_while_setup_downloaded_stays_set
 b9f6a20cf1f0148147a2f5ce92ae6a82 tests/suite/routes.rs::a_runtime_that_the_settings_name_is_used_and_none_is_brought
+0f1ac3eb8875fe96cb4beac1a6b64d77 tests/suite/routes.rs::const LARGE
+000acc71e27d25912961386e715c9bae tests/suite/routes.rs::const SMALL
 3cee3a3aeba29c45cd9052e409394f34 tests/suite/routes.rs::cut_short
 728514eae95dd4a8fe70dc7d7f0d9121 tests/suite/routes.rs::libraries_that_are_here_are_kept_and_altered_ones_are_brought_anew_on_request
 7f282cdf5dbbd00f4f0178cb7c0139e7 tests/suite/routes.rs::libraries_that_were_brought_are_used_also_where_an_older_folder_cannot_be_erased
@@ -299,7 +403,13 @@ f9b9fb626c45888831ebde7581e407b8 tests/suite/scene.rs::Scene::run
 83ec9adb9c53003b8e5303ffe084cf4f tests/suite/scene.rs::Scene::whole
 43608fa28a268657c2751612ace9a5ff tests/suite/scene.rs::at_step
 0e4a3664c25b0d4d10ef498b677015d3 tests/suite/scene.rs::checking
+2b5ac8308fc5d4349853aa059e9563d5 tests/suite/scene.rs::const AMPLE
+4abc789eef6b0ff2b8ee59ef5b4f1d29 tests/suite/scene.rs::const BRIEF
+296e8a44e5c147f27169c29d22ce815a tests/suite/scene.rs::const NO_GPU
 6cafe038f63ed69a9e4b1d3a1993aec1 tests/suite/scene.rs::defaults
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scene.rs::impl Files for Roomy
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scene.rs::impl Scene
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/scene.rs::impl Space for Roomy
 d52d1bf6b9112ed929d46a8afe2dd0cc tests/suite/scene.rs::kept
 3ffb7e08457bcfca62b875c2353b9395 tests/suite/scene.rs::last
 27507f2eb6f539f780d85fcd2ab41779 tests/suite/scene.rs::on
@@ -308,6 +418,10 @@ d74971eb51ef074bb7239e4c22b32db6 tests/suite/scene.rs::published
 02f9d0d0145af7e8fe12e4e13a9952d4 tests/suite/scene.rs::shown
 609a1982e85939726ad4d5dfd1c5eafd tests/suite/scene.rs::staged
 8f32700c91294df819c6855e8a46922e tests/suite/scene.rs::states
+f7f878ca8c4d30fd8c3ea3a26ef2c959 tests/suite/scene.rs::struct Roomy
+3dc6d9d618b97c82705b2fd31f67d7a0 tests/suite/scene.rs::struct Scene
+1d995df0946e72b20854273e5a977469 tests/suite/scene.rs::struct Seen
+e80307dc93498bd0b36a4544e9f9053b tests/suite/scene.rs::type Loading
 ceac7568a60bd5f73f9a78c079f732f7 tests/suite/scene.rs::verifying
 39e4e93391fc698be7c278e96aca3b43 tests/suite/secured.rs::a_certificate_without_its_key_is_refused_by_the_command_line
 03b5a4a5c520a74dea7f908eba9cf15a tests/suite/secured.rs::a_door_given_a_certificate_and_its_key_keeps_both_and_says_that_it_speaks_tls
@@ -317,10 +431,15 @@ b6a34881ce44bd9a777333adb4491b04 tests/suite/secured.rs::a_door_other_machines_r
 e9f9b09740fa90d30615defec459db85 tests/suite/secured.rs::a_remote_collection_added_with_a_certificate_keeps_it_and_one_that_holds_none_is_refused
 93e271a5841e8311434efcbe821ad549 tests/suite/secured.rs::a_replacement_that_does_not_fit_is_told_once_by_the_serving_engine
 62298019b8784a0faf6e5d9444828994 tests/suite/secured.rs::a_second_home_searches_through_a_tls_door_whose_certificate_it_names
+7faee50f94436e4623a8355256279646 tests/suite/secured.rs::const FAR_AHEAD
+b59ea0e14efad907a652f3aab539af4c tests/suite/secured.rs::const GOES_ON
+b57c4ee5fe764a29e2fb26a8372e599b tests/suite/secured.rs::const HOST
+e160085b28229b523825025a99ce08e8 tests/suite/secured.rs::const OTHER_KEY
 e206bfe29878e1a677e947c8c81a15eb tests/suite/secured.rs::laid
 840e8ce69f5d4b1bfb4fc94d0eda1b15 tests/suite/secured.rs::opened
 8ef6014fad178733313c88cb6d8886b5 tests/suite/secured.rs::papers
 910cde2a5513492f16f6ec12a2abf547 tests/suite/secured.rs::status_tells_a_door_certificate_that_has_ended_and_one_that_has_not_begun_from_one_that_is_sound
+3d939a0333a61d4705a3410026d424b5 tests/suite/secured.rs::struct Laid
 614d97e3f18d6f6d3efbb1b9aa2ce2d1 tests/suite/serving.rs::Serving::drop
 1f4ff7db0d796e90a634689c9ba20d21 tests/suite/serving.rs::Serving::ended
 6854db07738cd775a1945119eb86f68f tests/suite/serving.rs::Serving::stopped
@@ -336,6 +455,9 @@ d2ccbd8a3e44b2e8cc12a85bb0f6d5ee tests/suite/serving.rs::a_second_home_searches_
 58a5ab8a777a9fbf487f20be74547cce tests/suite/serving.rs::a_token_withdrawn_while_serve_runs_is_refused_at_its_next_call
 6ad4ecca1f289c3e204cc7e87e4c5c5c tests/suite/serving.rs::a_wrong_token_is_refused_by_the_served_door
 de024e3c0524c802093fbf95403168fa tests/suite/serving.rs::an_engine_that_finds_another_one_or_that_a_person_starts_leaves_no_reason_in_the_home
+506d21982f1d0266994f1f02142f7834 tests/suite/serving.rs::const ANY_PORT
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serving.rs::impl Drop for Serving
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serving.rs::impl Serving
 7f0d4c470307021fc43d204d0dc95261 tests/suite/serving.rs::network_of
 a7a3eb4dfa06647a94f457944b940e62 tests/suite/serving.rs::serve
 6368158a62a83baba804612008ba41f8 tests/suite/serving.rs::served
@@ -343,11 +465,15 @@ a7a3eb4dfa06647a94f457944b940e62 tests/suite/serving.rs::serve
 8c2a2b041388417a2ee60d4ba3bae87b tests/suite/serving.rs::stop_ends_a_running_serve_which_removes_its_door_and_frees_the_home
 be2af507b227cf4cdc8af161bdfa3b4c tests/suite/serving.rs::stop_takes_no_door_file_left_behind_for_an_engine_to_stop
 d9c2b92e3cfa29b1475f7472e6b5e630 tests/suite/serving.rs::stop_without_a_running_engine_says_so_and_starts_none
+e325d7ea8cec4d08127d0bd0997f1ed7 tests/suite/serving.rs::struct Served
+5de4c55c320ee40ea3b7548cf0f3ace6 tests/suite/serving.rs::struct Serving
 6c4916f402cbf62645d23eddfd7824b7 tests/suite/serving.rs::the_idle_loop_waits_for_the_time_left_but_never_longer_than_one_upkeep
 c706e8d19c610c68bcdd41dc63230a05 tests/suite/settings.rs::a_command_changes_one_setting_and_keeps_what_a_person_wrote
 2df4e8cd6040d1bf37ed1eb80f368f9a tests/suite/settings.rs::a_home_with_an_earlier_configuration_is_refused_by_config_and_by_a_change
 51a99adf01659418274c2f805c74258e tests/suite/settings.rs::config_on_a_fresh_home_lists_every_setting_as_its_default_in_the_tables_order
 f3f0d92c2c46532d866bfdb1ed05dc92 tests/suite/settings.rs::config_shows_the_values_in_force_and_never_a_token
+3173ef579d7033cc94d9fa23f558fa01 tests/suite/settings.rs::const DEFAULTS
+7fdf34f72961dbb22e9310dcc8f9ba3b tests/suite/settings.rs::const WRITTEN
 43f16d1a0d171ff1bb6ebdc533af0c93 tests/suite/settings.rs::shown
 e8435dec837660033d276da94ceae28a tests/suite/setup.rs::a_check_of_a_new_home_names_what_every_machine_needs_and_makes_nothing
 2d082cea11af27df4089b8968003fcf3 tests/suite/setup.rs::a_check_with_the_defaults_asks_this_machine_for_its_gpu_and_makes_nothing
@@ -369,6 +495,7 @@ a2ee7bae285c895ecfb74a27a477ca21 tests/suite/smoke.rs::a_pdf_is_read_searched_by
 776ea852e2b578c0222285e873f5ea7d tests/suite/smoke.rs::a_search_of_a_collection_not_yet_synced_says_it_holds_nothing_yet
 a36d2a9a8bf7b787246d9d965ec6a067 tests/suite/smoke.rs::a_sync_that_waits_for_pages_says_that_no_reading_model_is_set_and_fails_where_one_cannot_start
 b5a423076272e33cbaae3efaae49aca7 tests/suite/smoke.rs::a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one
+cfb06ab58f56875ba4b6d6b64d70fce1 tests/suite/smoke.rs::const ONE_DOT
 faf2ea60913511c704a81f96099af984 tests/suite/smoke.rs::searched
 920e0bc3df481cb9b4259bff7133f858 tests/suite/start.rs::a_command_starts_its_engine_to_end_after_five_idle_minutes_unless_told_otherwise
 f81450ecc2dbbdc122a1d2248c79de48 tests/suite/start.rs::a_home_with_an_earlier_configuration_starts_no_engine
@@ -376,6 +503,10 @@ f81450ecc2dbbdc122a1d2248c79de48 tests/suite/start.rs::a_home_with_an_earlier_co
 991f68c8260852f3010c128d928a8e1f tests/suite/start.rs::a_whole_number_of_milliseconds_is_the_deadline_of_a_search_that_names_none
 57c1cb058d4a5eb642de62dbadd4df5f tests/suite/start.rs::a_whole_number_of_seconds_is_the_idle_time_and_anything_else_is_refused
 70e7e5354728ebbeae3cb3c3a23bf806 tests/suite/start.rs::an_engine_that_cannot_be_started_says_so_and_exits_with_one
+10a33b614b24996ae453aa672ae8add9 tests/suite/start.rs::const LINE
+3138d993faf5f323572950c47ec2301a tests/suite/start.rs::const OTHER_ARGUMENTS
+a2716df70219a3c6e3f506d7501a2dae tests/suite/start.rs::const PART
+f608729e18dfe1316fe2e63f30f1066a tests/suite/start.rs::const VERBATIM
 ff2499e4f0dfe5dcc925f9a0c6c23cbf tests/suite/start.rs::idling
 0e3fc629e48c380b5ddf297613ab3856 tests/suite/start.rs::launched
 2cc29029c9ee9fd7cbec86886751ece7 tests/suite/start.rs::launched_over
@@ -386,6 +517,7 @@ ff2499e4f0dfe5dcc925f9a0c6c23cbf tests/suite/start.rs::idling
 3eb4c82e26fc7c3cbe4af20ea60f4964 tests/suite/started.rs::a_model_that_was_set_is_started_once_and_its_step_says_what_it_runs_on
 7c0e5df2b629e34ea768a67804c4e86c tests/suite/started.rs::a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not
 cf6cbceba9cefe836b01bb87df1919a2 tests/suite/started.rs::a_ranking_model_is_started_too_and_a_second_run_starts_what_is_kept
+2de703d099e1feaac26233a3fd0fab48 tests/suite/started.rs::const LIBRARY
 d555b9dc6d62a3ba194798cb55570b9b tests/suite/started.rs::ended
 776492a09fe1021c01931661f9ffacac tests/suite/started.rs::every_call_that_a_setup_for_a_named_home_advises_names_that_home
 edc120855eea2aedc0dd28538c71f05c tests/suite/tokens.rs::a_collection_given_twice_is_kept_once_and_a_removed_collection_takes_its_tokens_reach_with_it
@@ -406,6 +538,7 @@ df222a2d30f8373c060d6baff1b7a6d0 tests/suite/unattended.rs::a_ranking_model_is_b
 7897cac5943f8253aab11200e7b93c57 tests/suite/unattended.rs::a_worker_written_by_hand_is_kept_when_the_package_it_runs_is_set
 0101e9cb9a78d0b858b230dd2b09d4fa tests/suite/unattended.rs::an_address_that_refuses_leaves_what_came_and_the_same_call_ends_the_setup
 2fa500b1cd7e3cba6368370afa62e1a8 tests/suite/unattended.rs::an_agent_is_refused_until_it_says_what_runs_the_models_and_nothing_is_changed
+5ab7a2f237bf58fc377077dc498817fe tests/suite/unattended.rs::const WORKER
 10452d62aef5333346ecef976c75c3fd tests/suite/unattended.rs::the_defaults_take_the_fastest_route_that_fits_and_the_processor_where_none_does
 44dec600d5ad72d4c9dcc280dba0ede3 tests/suite/unattended.rs::the_next_step_is_a_first_folder_then_a_sync_and_none_once_all_is_read
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/watching.rs::Blot::flush
@@ -417,10 +550,31 @@ fefc74aa50c3c77a5f0baa72a3a5006a tests/suite/watching.rs::a_person_sees_how_long
 5857c1a0394ca60276e9ea58ca4f8bc7 tests/suite/watching.rs::a_terminal_with_colours_shows_the_header_and_the_titles_in_them
 408096a0dac0d55d33f564d10c355932 tests/suite/watching.rs::a_wait_that_cannot_be_shown_ends_the_setup_with_the_reason
 47afc3d95d52695a1a1a49aa8b8d51e3 tests/suite/watching.rs::coloured
+7658e21bacf7e402b905e7d7635f7959 tests/suite/watching.rs::const CLEARED
+f73eb6fe3e19c71683bb58823f1e5636 tests/suite/watching.rs::const LOOK
+a9cfd0e1b9d1e7fe1071f726569e864a tests/suite/watching.rs::const PATIENCE
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/watching.rs::impl Write for Blot
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/watching.rs::impl Write for Eye < '_ >
 59bedf4bd75a9e7f2280a7e11371d6cf tests/suite/watching.rs::on_the_processor_the_time_that_passed_is_shown_without_a_guess
 d06f2bed21073ef42e5231a91c17ca04 tests/suite/watching.rs::paced
+38025b5fdc2b8f8c8742805e89d5a6cc tests/suite/watching.rs::struct Blot
+fe6f1e9b26431199df75e47ba532c221 tests/suite/watching.rs::struct Eye
+b14507fcbbfa8d79a708d7c9928ca7a5 tests/suite/watching.rs::struct Watcher
 7734eb4373ba0cb7949432a77961272f tests/suite/watching.rs::the_ranking_model_has_a_usual_time_of_its_own
 211f25e711c16e425450b5c78c09d78a tests/suite/watching.rs::watched
+7f4c43570173de7f4a5e47eefc7a7150 tests/suite/wheels.rs::const ENGINE
+95f40235fdf0161fd9941c56a75768d4 tests/suite/wheels.rs::const ENGINE_AT
+997a71d514d8825d7b55ea98d16008a2 tests/suite/wheels.rs::const ENGINE_WHEEL
+16ec3b7d1333e76754c0c54a4d285ee8 tests/suite/wheels.rs::const LICENCE_TEXT
+70b4a11b4d259b7d021814eb167d7761 tests/suite/wheels.rs::const NEW_BUILDER
+2e06136ce8766cc9ed0b1a348536601a tests/suite/wheels.rs::const OLD_BUILDER
+2b03956411bd25772ffacbfcc06d8b25 tests/suite/wheels.rs::const PROVIDER
+6921f6309f810579b9340b37609791d8 tests/suite/wheels.rs::const PROVIDER_AT
+595f1e6f282d27a5c995943c6106e106 tests/suite/wheels.rs::const PROVIDER_WHEEL
+52bbd55dfe6a2982a3b9e8347c17037e tests/suite/wheels.rs::const RUNTIME
+24732b2d62e43bb6104621ab4782486b tests/suite/wheels.rs::const RUNTIME_AT
+900488def8bec4d6babfacc78b415261 tests/suite/wheels.rs::const RUNTIME_WHEEL
+a42372e3d1333c9669d32c734f5174af tests/suite/wheels.rs::const TABLES
 e7aaa5a059aee5b44b9f7505c8c88812 tests/suite/wheels.rs::gpu
 c029763f7a4b4d035d56fabae3910d72 tests/suite/wheels.rs::libraries_alone
 602c84889ee45d7ce0b667a01d993bb1 tests/suite/wheels.rs::served
@@ -446,5 +600,10 @@ e6929436acbb4fb8e2df4165cdb26758 tests/suite/wizard.rs::asked
 41ee203a2f5b2c5ca9b1243591103b17 tests/suite/wizard.rs::equipped
 2738e809ab33950f22137527afba3129 tests/suite/wizard.rs::golden
 bc27003843daa8d90bf386a1f5ef49b2 tests/suite/wizard.rs::heard
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/wizard.rs::impl Read for Broken
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/wizard.rs::impl Write for Broken
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/wizard.rs::impl Write for Closing
 1958ae469a825f20c9c4144eae65c3bf tests/suite/wizard.rs::only_what_no_flag_answers_is_asked
+c35fb0940f35a7d286d2b100e5fa06c6 tests/suite/wizard.rs::struct Broken
+8c47d502e9493312a2aadb92923d445b tests/suite/wizard.rs::struct Closing
 849026e7848f95e119ed37857f3f5ed1 tests/suite/wizard.rs::the_choice_that_is_set_is_proposed_the_next_time

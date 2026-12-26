@@ -1,6 +1,12 @@
 
 # cargo-vet audits file
 
+[[audits.ahash]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.8.17"
+notes = "Published 2026-12-10. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The unsafe code is AES and vector instructions compiled only where the target has them, unaligned loads that are in bounds and one unreachable branch behind a checked length. The build script reads cargo's variables and asks for the compiler's version. Keys come once from the system's randomness, with a panic if that fails; nothing else of the system is used. Not told: how hard collisions are to force. Not read: tests."
+
 [[audits.allocator-api2]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -67,6 +73,12 @@ criteria = "safe-to-deploy"
 delta = "0.2.2 -> 0.2.4"
 notes = "Published 2025-07-12. The unsafe changes were read twice. no_std support, tuple LifetimeFree impls, and a type comparison through TypeId with a lifetime-erasing transmute of a PhantomData trait object (the technique of the typeid crate), plus a size assertion against an LLVM miscompile."
 
+[[audits.cc]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.14.0"
+notes = "Published 2026-12-11. Read whole by two readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It runs the compiler, archiver and assembler that CC, AR and their kin name, or the platform's own, inside other crates' build scripts; it writes below OUT_DIR, or two temporary files that it removes when that is not set. The unsafe code is pipes, polling and a small executor. Values of the environment reach cargo's output as they are. No network, no build script of its own. Not judged: the job server crate. Used while building only."
+
 [[audits.cfb]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -79,23 +91,47 @@ criteria = "safe-to-deploy"
 delta = "1.0.4 -> 1.0.5"
 notes = "Published 2026-09-16. A deprecation note and CI versions; no code change."
 
+[[audits.cfg_aliases]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.2"
+notes = "Published 2026-07-16. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. One macro by example for build scripts, which reads cargo's variables and prints cfg lines. No unsafe code, no file, process or network. Not built here: a dependency of nix."
+
+[[audits.clap]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "4.6.10"
+notes = "Published 2026-11-24. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It forbids unsafe code and hands on clap_builder and clap_derive; the rest is documentation. No build script. Not read: examples."
+
+[[audits.clap_derive]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "4.6.9"
+notes = "Published 2026-11-20. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. A derive macro that forbids unsafe code and writes none. Beyond its tokens it reads four variables of cargo by fixed names (CARGO_PKG_NAME, _DESCRIPTION, _AUTHORS, _VERSION); no file, process or network. No build script."
+
 [[audits.cmake]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.1.58"
 notes = "Published 2026-03-26. Read whole (src/lib.rs, 1,253 lines), since aws-lc-sys is built with it: no build script, one dependency (cc). It starts cmake (the one on PATH, the one an environment variable names, or Visual Studio's own, found through cc), for windows-gnu also make and mingw32-make with --version to choose a generator, and emcmake and emmake for emscripten. It reads the build's environment variables and writes only below OUT_DIR/build, which it removes when CMakeCache.txt names another source folder. One unsafe block: GetFullPathNameW, called for the length and then with a buffer of that length, the result checked against it. No network. Used while building only: nothing of it is in sift's programs."
 
-[[audits.console_error_panic_hook]]
+[[audits.compact_str]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
-version = "0.1.7"
-notes = "Published 2021-10-11. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
+version = "0.9.1"
+notes = "Published 2026-05-27. Read whole by two readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. 165 unsafe sites of a string that is inline or on the heap: the last byte that tells the two apart was followed through every constructor and change without a way to a wrong length. One slice is built over capacity that was never written and not read there, against the letter of the rules. No build script, no input or output. Not checked: the values of the unicode tables. Off: the features bytes, smallvec, diesel, borsh, zeroize."
 
-[[audits.console_log]]
+[[audits.constant_time_eq]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
-version = "1.1.0"
-notes = "Published 2026-07-15. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
+version = "0.6.2"
+notes = "Published 2026-11-25. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Loads behind asserted lengths and assembly that compares registers. The build script reads the target's architecture and prints cfg lines. Not told by reading: that the compiled code takes the same time for all contents. The ARM half is not built. Not read: tests, benches."
+
+[[audits.cpufeatures]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.2"
+notes = "Published 2026-12-09. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It asks the processor what it can (CPUID and XGETBV, each behind its check). The build script runs the compiler that cargo names to list its features and writes one file of fixed texts below OUT_DIR. Not checked: the table of bit numbers against the makers' manuals. Not read: tests."
 
 [[audits.cpufeatures]]
 who = "sift reviewer"
@@ -103,17 +139,71 @@ criteria = "safe-to-deploy"
 delta = "0.3.1 -> 0.2.17"
 notes = "Published 2025-01-25. The older 0.2 line: plain CPU feature detection."
 
+[[audits.crc32fast]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.5.6"
+notes = "Published 2026-11-24. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. SIMD kernels reached only through detection, every load taken from a slice cut to its length first. The build script asks the compiler that cargo names for its version. Not checked: the numbers of the generated table. Not read: tests, benches."
+
+[[audits.crossbeam-deque]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.8.8"
+notes = "Published 2026-09-05. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The queues under rayon. Slots are read and written by volatile accesses that can race, which the source admits to be outside the language's rules; a value is used only after its claim has won. Taken as claimed: the published proof of the algorithm that the source cites. The build script reads two variables and prints cfg lines. No input or output. Not read: tests."
+
+[[audits.crossbeam-epoch]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.9.21"
+notes = "Published 2026-09-05. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The delayed release of memory under rayon's queues: list, queue and the counting of epochs followed through without a hole for safe callers. Taken as claimed: that one locked instruction stands for a full fence on x86, which the source says is outside the language's model. The build script reads two variables and prints cfg lines. Not read: tests, benches, examples."
+
+[[audits.crossbeam-utils]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.8.23"
+notes = "Published 2026-09-05. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Scoped threads, locks and a padded value, sound as read. AtomicCell is not for types with padding between their fields: it reads bytes that were never written, known to its makers as issue 315; rayon-core, the user here, takes the padded value alone. The build script reads three variables and prints cfg lines. Not read: tests, benches."
+
 [[audits.crypto-common]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.1.6 -> 0.1.7"
 notes = "Published 2025-11-12. Only the manifest: generic-array pinned exactly."
 
+[[audits.darling]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.20.11"
+notes = "Published 2025-03-28. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It hands on darling_core and darling_macro and two macros by example. No unsafe code, no build script, no input or output. Not read: tests, examples."
+
+[[audits.darling_core]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.20.11"
+notes = "Published 2025-03-28. Read whole by two readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The library behind derive macros: it sees the tokens it is given and nothing else of the machine. No unsafe code, and none in what it writes; no build script. An attribute it cannot read panics while compiling."
+
 [[audits.darling_macro]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.13.4"
 notes = "Published 2022-04-06. A procedural macro that only forwards derives to darling_core."
+
+[[audits.dary_heap]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.9"
+notes = "Published 2026-04-16. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. A heap whose unsafe code moves a hole through a vector: when a comparison panics the hole is filled again, so nothing is dropped twice, and indices come from the length alone. No build script, no input or output."
+
+[[audits.derive_builder]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.20.2"
+notes = "Published 2024-10-08. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It hands on a derive macro and one error type. No unsafe code, no build script, no input or output. Not read: tests, examples."
+
+[[audits.derive_builder_core]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.20.2"
+notes = "Published 2024-10-08. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The library behind the derive macro: it sees the tokens it is given and nothing else of the machine. No unsafe code, and none in what it writes; no build script. Not read: the templates of the documentation that it includes."
 
 [[audits.derive_builder_macro]]
 who = "sift reviewer"
@@ -139,6 +229,18 @@ criteria = "safe-to-deploy"
 version = "0.1.0"
 notes = "Published 2024-04-22. Reads HOME or USERPROFILE and nothing else; no unsafe, build script or dependency."
 
+[[audits.esaxx-rs]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.10"
+notes = "Published 2023-10-05. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Suffix arrays in safe Rust. The build script is an empty function without the feature cpp, which is off, and the one unsafe call into C++ is behind it. An empty text panics. Not read: the C++ sources, which are not compiled, and the examples."
+
+[[audits.fancy-regex]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.17.0"
+notes = "Published 2025-12-13. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. No unsafe code, no build script, no input or output. Its limits: a million steps back and a million open branches a search, 63 nested groups, beyond them an error, on which replace and replace_all panic. Seen by reading, not run: a group read back inside its own repetition may cut a slice the wrong way round and panic."
+
 [[audits.fastrand]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -163,6 +265,18 @@ criteria = "safe-to-deploy"
 version = "0.1.0"
 notes = "Published 2026-09-21. Procedural macros for fearless_simd kernel dispatch; token generation only, no I/O, no build script."
 
+[[audits.find-msvc-tools]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.18"
+notes = "Published 2026-12-11. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. It finds Visual Studio on Windows: reads the variables of its prompt and the registry, asks its setup interface, runs vswhere from Program Files and the first cl.exe on PATH for its banner. It writes nothing; no network; no build script. Not checked: the hand-written tables of the setup interface against Microsoft's header. Used while building only."
+
+[[audits.flate2]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.1.11"
+notes = "Published 2026-11-06. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. With the back end zlib-rs one unsafe place is compiled: the length of a vector set to what the back end reports, capped to its capacity. No build script. It bounds neither the size of what comes out nor a row of empty members: the caller does. Not read: tests, examples and their three compressed files. Not compiled: the C back ends."
+
 [[audits.fs4]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -173,13 +287,25 @@ notes = "Published 2026-12-02. Read for available_space: Windows calls GetVolume
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.3.34"
-notes = "Published 2026-08-11. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+notes = "Published 2026-08-11. Read whole by a reader on a small model; what was reported of unsafe code checked in the source by a lane on Opus, at the places it rests on. Wakers over a counted pointer, a waker that does nothing, and a boxed future whose lifetime is erased: the counts balance, and what is pinned is not moved. One cast takes a waker for its raw form, as the standard library lays it out today. No build script, no input or output. Not built for Windows or Linux, by cargo's own tree."
 
 [[audits.futures-util]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.3.34"
-notes = "Published 2026-08-11. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+notes = "Published 2026-08-11. Read whole by five readers on small models; what was reported of unsafe code checked in the source by a lane on Opus, at the places it rests on. The queue of futures, the locks, the shared future and the wakers of flatten_unordered were followed through without a hole for safe callers. Taken as claimed: futures 0.1 behind the feature compat, and the macros of futures-macro and pin-project-lite, which are crates of their own. Without a limit, and with a limit of zero, some combinators never yield or never wake. A read error inside a line makes the stream of lines give the part to the line after next. No build script, no input or output of its own. Not built for Windows or Linux, by cargo's own tree. Not read: benches."
+
+[[audits.getrandom]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.4"
+notes = "Published 2025-10-14. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The system's randomness: ProcessPrng on Windows, getrandom on Linux with /dev/urandom where that call is missing. A failure of ProcessPrng, which Microsoft documents never to happen, is asserted in debug builds only. The build script reads two variables and on Windows asks the compiler for its version. Not read: tests, benches."
+
+[[audits.getrandom]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.4.4"
+notes = "Published 2026-12-07. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. As 0.3.4, with a failure of ProcessPrng returned as an error. The build script reads one variable and prints cfg lines. Backends of systems that are not built rest on their system filling the buffer. Not read: tests, benches."
 
 [[audits.gif]]
 who = "sift reviewer"
@@ -198,6 +324,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "2.5.0 -> 2.7.1"
 notes = "Published 2025-10-14. Transmutes replaced by zerocopy's checked macros, NaN handling of min and max fixed."
+
+[[audits.hashbrown]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.17.2"
+notes = "Published 2026-11-22. Read whole by four readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The hash table under indexmap, built without any feature. Every probe is masked by the size, safe getters ask bound and fullness, and a hash or comparison of the caller that panics loses entries at most. Unsound for calling code that wants to be: UnsafeIter carries elements to another thread that must not go there (reproduced; known to its makers as issue 769); indexmap, the user here, does not name it, and no data leads to it. No build script, no input or output. Not read: tests."
 
 [[audits.hashify]]
 who = "sift reviewer"
@@ -222,6 +354,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "2.14.0 -> 2.15.0"
 notes = "Published 2026-12-12. Selection and splitting helpers; get_disjoint_mut checks bounds and duplicates before creating references."
+
+[[audits.itertools]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.14.0"
+notes = "Published 2024-12-31. Read whole by two readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Ten unsafe sites in two files, each a move with nothing between that could panic or a write behind a bounds check. No build script, no input or output. Caches grow with the iterator by design. Not read: tests, benches, examples."
 
 [[audits.jobserver]]
 who = "sift reviewer"
@@ -259,6 +397,12 @@ criteria = "safe-to-deploy"
 delta = "0.1.37 -> 0.1.52"
 notes = "Published 2026-05-22. The Rust wrapper always calls the aligned allocation functions; the C library is libmimalloc-sys, audited apart."
 
+[[audits.minimal-lexical]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.1"
+notes = "Published 2021-10-04. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Parsing of floating-point numbers under nom, without allocation: the fixed vector asks its capacity before every growth. Unsound only behind its documented interface: the hidden function shl_limbs adds without a check, which its own caller cannot overflow. No build script. Not checked: the numbers of its tables. Not read: tests."
+
 [[audits.miniz_oxide]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -270,6 +414,18 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.2.17"
 notes = "Published 2026-11-26. Read for sift-index text frames: pure Rust Zstandard encoder/decoder (no C, no build script), bounds-checked decode limits, internal unsafe confined to output initialization; deterministic single-threaded output byte-identical to zstd 1.6.0; no network or file system use."
+
+[[audits.once_cell]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.21.4"
+notes = "Published 2026-03-12. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. One write and unchecked reads once the state says complete, and a queue of waiting threads on their own stacks, left only after the wake-up. No build script, no input or output. Not read: tests, examples."
+
+[[audits.ort-sys]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "2.0.0-rc.15"
+notes = "Published 2026-10-19. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The declarations of ONNX Runtime's C interface. The build script with sift's features (disable-linking, no download-binaries, no copy-dylibs) prints three lines, asks DOCS_RS and returns; the download from its publisher's host stands behind the feature download-binaries, which the gate refuses. Not compared: the order of the fields with ONNX Runtime's header."
 
 [[audits.pdfium-render]]
 who = "sift reviewer"
@@ -294,6 +450,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.18.1"
 notes = "Published 2026-02-14. Read in full: forbids unsafe code, no build script, files are opened only in tests and doc examples; depends on bitflags, crc32fast, fdeflate, flate2 and miniz_oxide. The Decoder charges row buffers against its limit, 64 MiB by default, while the stream decoder beneath has none of its own; a compressed text chunk inflates without a bound unless read through the call that takes a limit; hostile animation chunks reach assertions and panic. Checksums of the zlib stream are not verified by default."
+
+[[audits.ppv-lite86]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.21"
+notes = "Published 2025-03-09. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The vector types under rand's ChaCha: every load and store behind an asserted length, every kernel behind its detection. Unsound only for a caller who names the types of a higher instruction set by hand, which rand_chacha does not. No build script, no input or output."
 
 [[audits.quick-error]]
 who = "sift reviewer"
@@ -331,17 +493,35 @@ criteria = "safe-to-deploy"
 version = "0.4.1"
 notes = "Published 2026-11-25. Read for the core front matter parser: pure Rust YAML event parser, no I/O, no network, no build script; scanning is bounded by the caller and parsing untrusted text returns ScanError rather than panicking."
 
+[[audits.simd-adler32]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.10"
+notes = "Published 2026-07-14. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Every kernel loads from exact chunks of its own width and stands behind its detection. No build script. Reading from a reader that ends early yields the sum so far without an error."
+
 [[audits.slab]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.4.12"
-notes = "Published 2026-01-31. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+notes = "Published 2026-01-31. Read whole by a reader on a small model; what was reported of unsafe code checked in the source by a lane on Opus, at the places it rests on. One place a safe caller reaches: several entries borrowed at once, whose keys are checked to differ, to be in bounds and to be taken. Read from a file through serde, a huge key takes memory up to it. No build script, no input or output. Not built for Windows or Linux, by cargo's own tree. Not read: tests."
+
+[[audits.smallvec]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.16.6"
+notes = "Published 2026-11-18. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Inline or heap storage told apart by the capacity. Every operation that moves elements was followed through a panic in the caller's code: it leaks or drops, and never drops twice. No build script, no input or output. Off: serde, bincode."
 
 [[audits.socket2]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.6.5 -> 0.6.7"
 notes = "Published 2026-12-11. msghdr setters take raw pointers obtained before lengths (pointer provenance fix); Unix path length bounded by sun_path; new IUCV address and SO_EXCLUSIVEADDRUSE options through the existing setsockopt helpers. Unsafe reviewed: sound."
+
+[[audits.spm_precompiled]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.4"
+notes = "Published 2022-05-30. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. No unsafe code, no build script, no input or output. A crafted table of a tokenizer file can ask for up to 8 GiB, panic or blow a text up, but not reach memory outside. Not read: its own tests, 1.8 MB of data."
 
 [[audits.stable_deref_trait]]
 who = "sift reviewer"
@@ -355,6 +535,12 @@ criteria = "safe-to-deploy"
 delta = "0.13.2 -> 0.14.0"
 notes = "Published 2026-07-30. Procedural-macro helper moved to syn 3; no file, environment, process or network use."
 
+[[audits.tempfile]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "3.27.0"
+notes = "Published 2026-03-11. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Three calls of the Windows API on live handles. Names are random and created exclusively, tried again on a clash; files are private to the user on Unix, folders follow the mask; removed on drop by path, not on an abort. No build script. Not read: tests."
+
 [[audits.tiff]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -366,6 +552,30 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.25.21+spec-1.1.0"
 notes = "Published 2026-11-25. Read for sift-engine's settings file: 37 source files, about 10,000 lines, searched in full for unsafe code, a build script, a procedural macro and any use of files, the network, processes or the environment, and none is there (one include_str of its own README for the docs). The table and document functions sift calls (entry, get_mut, insert, remove, as_table_like_mut, decor) were read; its parser is the audited toml_parser. Not read line by line: the encoder and the visitors."
+
+[[audits.twox-hash]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "2.1.5"
+notes = "Published 2026-10-04. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. With the feature xxhash64 alone two files are compiled; their unsafe code sees four words as their bytes and reads a chunk whose length was checked. No build script, no input or output. Not judged: the ARM loads of xxhash3, which is off."
+
+[[audits.typed-path]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.13.0"
+notes = "Published 2026-10-20. Read whole by three readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Paths of Unix and Windows as bytes, for the names in archives. The unsafe code is casts to transparent wrappers and text cut beside ASCII signs. No build script; no input or output without the feature std, which is off. Its normalize drops a leading `..` in silence, so it is no check against a path that leaves its folder. Not read: examples."
+
+[[audits.unicode-normalization-alignments]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.12"
+notes = "Published 2019-12-30. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. The unsafe code is the arithmetic of Hangul syllables behind its range checks. Of the generated tables (22,780 lines) a script checked that they hold numbers, characters and lookups alone; their values were not compared with Unicode. No build script, no input or output. A long run of combining marks is buffered whole."
+
+[[audits.unicode_categories]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.1"
+notes = "Published 2016-10-22. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Binary searches in tables of an old version of Unicode. No unsafe code, no build script, no input or output."
 
 [[audits.utf16string]]
 who = "sift reviewer"
@@ -390,18 +600,6 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.9.4 -> 0.9.5"
 notes = "Published 2024-07-25. Documentation only; it still runs `rustc --version`, its purpose."
-
-[[audits.wasm-bindgen-futures]]
-who = "sift reviewer"
-criteria = "safe-to-deploy"
-version = "0.4.80"
-notes = "Published 2026-10-30. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
-
-[[audits.web-sys]]
-who = "sift reviewer"
-criteria = "safe-to-deploy"
-version = "0.3.107"
-notes = "Published 2026-10-30. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
 
 [[audits.web-time]]
 who = "sift reviewer"
@@ -436,8 +634,20 @@ notes = "Published 2026-09-15. Derive macro moved to syn 3; token manipulation o
 [[audits.zeroize]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
+version = "1.9.2"
+notes = "Published 2026-11-17. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Volatile and bulk writes that wipe memory, each writing every byte before a slice over it exists. No build script, no input or output. Not read: tests, benches."
+
+[[audits.zeroize]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
 delta = "1.9.1 -> 1.9.2"
 notes = "Published 2026-11-17. The unsafe changes were read twice. Bulk zeroing writes every byte with write_bytes before a slice over them exists, then an optimisation barrier; volatile writes on other targets."
+
+[[audits.zeroize_derive]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.5.0"
+notes = "Published 2026-06-12. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. A derive macro that sees its tokens alone, forbids unsafe code and writes none: no environment, file, process or network. No build script."
 
 [[audits.zeroize_derive]]
 who = "sift reviewer"
@@ -450,6 +660,18 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "9.9.0"
 notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate via flate2/miniz; no network; internal unsafe confined to format parsing."
+
+[[audits.zlib-rs]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.6.9"
+notes = "Published 2026-11-24. Read whole by three readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. Inflate as flate2 calls it: every write into the output is bounded, and the ranges read from the window are checked by its callers; a copy in whole chunks can leave bytes that were never written behind the counted length. Deflate: copies bounded; not proven by the readers: that the hash chains of the match finder never point ahead. Unsound but unreachable without the feature __internal-api: inflateBack and prime. No build script, no input or output. Not read: README, one file of test data."
+
+[[audits.zopfli]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.8.4"
+notes = "Published 2026-10-11. Read whole by a reader on a small model; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, at the places it rests on. One unsafe place: a large structure set up in fresh memory with every field written. No build script; it writes to the caller's sink alone. Not checked: the numbers of its tables. Its own program is not built."
 
 [[audits.zune-core]]
 who = "sift reviewer"

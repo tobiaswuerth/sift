@@ -43,11 +43,15 @@ pub struct Timings {
     pub slow: Vec<String>,
 }
 
+fn cases(report: &str) -> Option<Vec<Timed>> {
+    let tags = report.lines().map(str::trim_start).filter(|line| line.starts_with(CASE));
+    let every: Option<Vec<Timed>> = tags.map(timed).collect();
+    every.filter(|tests| !tests.is_empty())
+}
+
 #[must_use]
 pub fn slow(report: &str, limit: Duration) -> Option<Vec<String>> {
-    let cases = report.lines().map(str::trim_start).filter(|line| line.starts_with(CASE));
-    let every: Option<Vec<Timed>> = cases.map(timed).collect();
-    let mut all = every.filter(|tests| !tests.is_empty())?;
+    let mut all = cases(report)?;
     all.retain(|test| test.took.saturating_mul(SHARE) > limit);
     all.sort_by(|one, other| other.took.cmp(&one.took).then_with(|| one.name.cmp(&other.name)));
     let told = |test: Timed| {
@@ -67,10 +71,20 @@ pub fn clear(root: &Path) -> io::Result<()> {
     }
 }
 
+fn unread(path: &Path, error: &io::Error) -> String {
+    format!("{} cannot be read: {error}", path.display())
+}
+
+pub fn tests(root: &Path) -> io::Result<Vec<String>> {
+    let path = report(root);
+    let text = fs::read_to_string(&path).map_err(|error| io::Error::other(unread(&path, &error)))?;
+    let named = cases(&text).ok_or_else(|| io::Error::other(UNTIMED))?;
+    Ok(named.into_iter().map(|test| test.name).collect())
+}
+
 #[must_use]
 pub fn timings(root: &Path) -> Timings {
-    let read =
-        |path: &Path| fs::read_to_string(path).map_err(|error| format!("{} cannot be read: {error}", path.display()));
+    let read = |path: &Path| fs::read_to_string(path).map_err(|error| unread(path, &error));
     let faulty = |fault: &str| Timings { faults: vec![fault.to_owned()], slow: Vec::new() };
     match (read(&root.join(RUNNER)), read(&report(root))) {
         (Ok(config), Ok(report)) => limit(&config).map_or_else(

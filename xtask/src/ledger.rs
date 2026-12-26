@@ -34,6 +34,11 @@ pub enum Column {
 }
 
 impl Row {
+    #[must_use]
+    pub fn proven(&self) -> bool {
+        self.mutants != NEVER && !self.mutants.starts_with('~')
+    }
+
     fn mark(&self, column: Column) -> &str {
         match column {
             Column::Mutants => &self.mutants,

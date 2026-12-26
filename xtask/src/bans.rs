@@ -1,5 +1,6 @@
 use crate::sources::Source;
 
+#[derive(Clone, Copy)]
 pub struct Ban {
     pub pattern: &'static str,
     pub within: &'static str,
@@ -18,8 +19,6 @@ const WAITS: &str = "a test waits on a fake clock, or through the test kit's wai
 const WORK: &str = "only a collection's own work reads without a moment in time: take its working or bulk reads";
 pub const STARTED: &str = "the gate starts a program through children::program, which keeps from it which repository \
                            the commit is in";
-pub const APART: &str = "a test runs git through the helper of its test program, which keeps from it which repository \
-                         the commit is in";
 
 const JSON: &[&str] = &[
     "crates/convert/src/notebook.rs",
@@ -126,7 +125,7 @@ pub const BANS: &[Ban] = &[
         instead: CONTAINED,
     },
     Ban { pattern: "serde_json", within: "crates/", owners: JSON, instead: CONTAINED },
-    Ban { pattern: "toml::", within: "crates/", owners: &["crates/engine/src/settings/file.rs"], instead: CONTAINED },
+    Ban { pattern: "toml", within: "crates/", owners: &["crates/engine/src/settings/file.rs"], instead: CONTAINED },
     Ban {
         pattern: "toml_edit",
         within: "crates/",
@@ -134,7 +133,7 @@ pub const BANS: &[Ban] = &[
         instead: CONTAINED,
     },
     Ban { pattern: "quick_xml", within: "crates/", owners: &["crates/convert/src/office/xml.rs"], instead: CONTAINED },
-    Ban { pattern: "zip::", within: "crates/", owners: &["crates/convert/src/archive.rs"], instead: CONTAINED },
+    Ban { pattern: "zip", within: "crates/", owners: &["crates/convert/src/archive.rs"], instead: CONTAINED },
     Ban {
         pattern: "flate2",
         within: "crates/",
@@ -143,27 +142,17 @@ pub const BANS: &[Ban] = &[
     },
     Ban { pattern: "mail_parser", within: "crates/", owners: &["crates/convert/src/mail/eml.rs"], instead: CONTAINED },
     Ban { pattern: "encoding_rs", within: "crates/", owners: &["crates/convert/src/codepage.rs"], instead: CONTAINED },
-    Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
+    Ban { pattern: "cfb", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
     Ban {
         pattern: "pdfium_render",
         within: "crates/",
         owners: &["crates/convert/src/pdf.rs", "crates/convert/src/pdf/"],
         instead: CONTAINED,
     },
+    Ban { pattern: "png", within: "crates/", owners: &["crates/convert/src/picture/png_file.rs"], instead: CONTAINED },
+    Ban { pattern: "gif", within: "crates/", owners: &["crates/convert/src/picture/gif_file.rs"], instead: CONTAINED },
     Ban {
-        pattern: "png::",
-        within: "crates/",
-        owners: &["crates/convert/src/picture/png_file.rs"],
-        instead: CONTAINED,
-    },
-    Ban {
-        pattern: "gif::",
-        within: "crates/",
-        owners: &["crates/convert/src/picture/gif_file.rs"],
-        instead: CONTAINED,
-    },
-    Ban {
-        pattern: "tiff::",
+        pattern: "tiff",
         within: "crates/",
         owners: &["crates/convert/src/picture/tiff_file.rs"],
         instead: CONTAINED,
@@ -175,17 +164,18 @@ pub const BANS: &[Ban] = &[
         instead: CONTAINED,
     },
     Ban {
-        pattern: "zune_",
+        pattern: "zune_core",
         within: "crates/",
         owners: &["crates/convert/src/picture/jpeg_file.rs"],
         instead: CONTAINED,
     },
     Ban {
-        pattern: "rustls",
+        pattern: "zune_jpeg",
         within: "crates/",
-        owners: &["crates/tls/src/", "crates/testkit/src/secure.rs"],
+        owners: &["crates/convert/src/picture/jpeg_file.rs"],
         instead: CONTAINED,
     },
+    Ban { pattern: "rustls", within: "crates/", owners: &["crates/tls/src/"], instead: CONTAINED },
     Ban { pattern: "rustls_native_certs", within: "crates/", owners: &["crates/tls/src/trust.rs"], instead: CONTAINED },
     Ban {
         pattern: "tokio_rustls",
@@ -193,12 +183,7 @@ pub const BANS: &[Ban] = &[
         owners: &["crates/reach/src/join.rs", "crates/serve/src/http/secured.rs"],
         instead: CONTAINED,
     },
-    Ban {
-        pattern: "aws_lc_rs",
-        within: "crates/",
-        owners: &["crates/fetch/src/digest.rs", "crates/testkit/src/papers.rs"],
-        instead: CONTAINED,
-    },
+    Ban { pattern: "aws_lc_rs", within: "crates/", owners: &["crates/fetch/src/digest.rs"], instead: CONTAINED },
     Ban {
         pattern: "std::process::Command::new",
         within: "xtask/",
@@ -206,9 +191,14 @@ pub const BANS: &[Ban] = &[
         instead: STARTED,
     },
     Ban {
-        pattern: "Deadline::never",
+        pattern: "sift_core::time::Deadline::never",
         within: "crates/",
-        owners: &["crates/core/", "crates/index/src/collection.rs", "crates/index/tests/"],
+        owners: &[
+            "crates/core/",
+            "crates/index/src/collection.rs",
+            "crates/index/src/order.rs",
+            "crates/infer/src/inbox.rs",
+        ],
         instead: WORK,
     },
 ];
@@ -223,28 +213,6 @@ pub const TEST_BANS: &[Ban] = &[
     Ban { pattern: "std::time::Instant", within: "", owners: &[], instead: WAITS },
     Ban { pattern: "std::time::SystemTime", within: "", owners: &[], instead: WAITS },
     Ban { pattern: "tokio::time::sleep", within: "", owners: &[], instead: WAITS },
-];
-
-const REACH: &str = "a test reaches only temporary folders of its own and the fakes of the test kit";
-const HOMED: &str =
-    "a test points a program at a home only through sift_testkit::homes, which keeps it in a temporary folder";
-const HOMES: &[&str] = &["crates/testkit/src/homes.rs"];
-
-pub const TRIAL_BANS: &[Ban] = &[
-    Ban { pattern: "APPDATA", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "USERPROFILE", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "\"HOME\"", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "XDG_", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "SIFT4_HOME", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "env_clear", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "env_remove", within: "crates/", owners: HOMES, instead: HOMED },
-    Ban { pattern: "home_dir", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "temp_dir", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "\"/home/", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "\"/Users/", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "\"/mnt/", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "\"\\\\\\\\", within: "crates/", owners: &[], instead: REACH },
-    Ban { pattern: "Command::new(\"git\")", within: "", owners: &["xtask/tests/suite/main.rs"], instead: APART },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -275,35 +243,4 @@ pub fn owned(owners: &[&str], path: &str) -> bool {
 #[must_use]
 pub fn applies(ban: &Ban, path: &str) -> bool {
     path.starts_with(ban.within) && !owned(ban.owners, path)
-}
-
-fn drive(line: &str) -> bool {
-    line.split('"').skip(1).step_by(2).any(|quoted| {
-        let mut characters = quoted.chars();
-        let lettered = characters.next().is_some_and(|letter| letter.is_ascii_alphabetic());
-        lettered && characters.next() == Some(':') && matches!(characters.next(), Some('/' | '\\'))
-    })
-}
-
-#[must_use]
-pub fn faults(sources: &[Source], bans: &[Ban], scope: Scope) -> Vec<String> {
-    let mut found = Vec::new();
-    for source in sources.iter().filter(|source| scoped(source, scope)) {
-        for ban in bans.iter().filter(|ban| applies(ban, &source.path)) {
-            for (number, _) in (1_usize..).zip(&source.lines).filter(|(_, line)| line.contains(ban.pattern)) {
-                found.push(format!("{}:{number}: {}: {}", source.path, ban.pattern, ban.instead));
-            }
-        }
-    }
-    found
-}
-
-#[must_use]
-pub fn drives(sources: &[Source]) -> Vec<String> {
-    let mut found = Vec::new();
-    for source in sources.iter().filter(|source| source.path.starts_with("crates/") && scoped(source, Scope::Trials)) {
-        let driven = (1_usize..).zip(&source.lines).filter(|(_, line)| drive(line));
-        found.extend(driven.map(|(number, _)| format!("{}:{number}: a drive letter: {REACH}", source.path)));
-    }
-    found
 }

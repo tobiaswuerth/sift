@@ -22,154 +22,65 @@ url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
-[[exemptions.ahash]]
-version = "0.8.17"
-criteria = "safe-to-deploy"
-
 [[exemptions.aws-lc-rs]]
 version = "1.20.0"
 criteria = "safe-to-deploy"
-notes = "Unaudited. The cryptography provider of rustls by the owner's decision of 2026-12-22 (published 2026-12-12 by AWS): the Rust interface over AWS-LC. Too large for the reviewer to read; relied on for who makes it and how widely it is used."
+notes = "Unaudited, by the owner's decision of 2026-12-22 relied on for who makes it (AWS, published 2026-12-12) and how widely it is used: the cryptography provider of rustls, the Rust interface over AWS-LC. Read: its build script, whole, by a lane on Opus: it reads the environment, passes on the variables of aws-lc-sys and starts nothing. Not read: the 32,000 lines of the crate and its 395 unsafe sites."
 
 [[exemptions.aws-lc-sys]]
 version = "0.48.0"
 criteria = "safe-to-deploy"
-notes = "Unaudited. AWS-LC itself (published 2026-12-12 by AWS): C and assembly built by its build script with cc or cmake, far beyond what the reviewer can read. Relied on by the owner's decision of 2026-12-22 for who makes it; its licences are in deny.toml."
+notes = "Unaudited, by the owner's decision of 2026-12-22 relied on for who makes it (AWS, published 2026-12-12); its licences are in deny.toml. It is AWS-LC itself, C and assembly. Read: of its build script (7,000 lines) the places where it starts programs, writes or removes files and chooses what to assemble, by a lane on Opus: compilers, cmake and nasm by name, writes below OUT_DIR, no network; on Windows x86-64 without nasm on PATH it links 26 object files that the publisher assembled, since rustls turns the feature prebuilt-nasm on. Not read: the rest of the build script, 1.7 million lines of C, assembly and declarations, and those object files."
 
 [[exemptions.blake3]]
 version = "1.8.9"
 criteria = "safe-to-deploy"
+notes = "Too large to read whole for its C and assembly (38,000 lines). Read: the build script and all of the Rust, by two readers on small models, checked by a lane on Opus: with default features the build script has cc assemble four files of the crate for the platform; it removes four named files of its own folder only on a Windows target without Microsoft's assembler; the Rust kernels keep every load and store in bounds. Not read: the assembly itself. Provenance: the repository of the BLAKE3 team, published 2026-12-01, the archive equal to the lockfile's checksum."
 
-[[exemptions.cc]]
-version = "1.14.0"
+[[exemptions.console_error_panic_hook]]
+version = "0.1.7"
 criteria = "safe-to-deploy"
+notes = "Not built: cargo's own tree lists it for neither of the platforms that are built, Windows and Linux on x64."
 
-[[exemptions.cfg_aliases]]
-version = "0.2.2"
+[[exemptions.console_log]]
+version = "1.1.0"
 criteria = "safe-to-deploy"
-
-[[exemptions.clap]]
-version = "4.6.10"
-criteria = "safe-to-deploy"
-
-[[exemptions.clap_derive]]
-version = "4.6.9"
-criteria = "safe-to-deploy"
-
-[[exemptions.compact_str]]
-version = "0.9.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.constant_time_eq]]
-version = "0.6.2"
-criteria = "safe-to-deploy"
+notes = "Not built: cargo's own tree lists it for neither of the platforms that are built, Windows and Linux on x64."
 
 [[exemptions.core-foundation]]
 version = "0.10.1"
 criteria = "safe-to-deploy"
 notes = "Unaudited and not built on the platforms sift supports now: a dependency of security-framework on macOS."
 
-[[exemptions.cpufeatures]]
-version = "0.3.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.crc32fast]]
-version = "1.5.6"
-criteria = "safe-to-deploy"
-
-[[exemptions.crossbeam-deque]]
-version = "0.8.8"
-criteria = "safe-to-deploy"
-
-[[exemptions.crossbeam-epoch]]
-version = "0.9.21"
-criteria = "safe-to-deploy"
-
-[[exemptions.crossbeam-utils]]
-version = "0.8.23"
-criteria = "safe-to-deploy"
-
 [[exemptions.daachorse]]
 version = "3.0.3"
 criteria = "safe-to-deploy"
-
-[[exemptions.darling]]
-version = "0.20.11"
-criteria = "safe-to-deploy"
-
-[[exemptions.darling_core]]
-version = "0.20.11"
-criteria = "safe-to-deploy"
-
-[[exemptions.dary_heap]]
-version = "0.3.9"
-criteria = "safe-to-deploy"
-
-[[exemptions.derive_builder]]
-version = "0.20.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.derive_builder_core]]
-version = "0.20.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.esaxx-rs]]
-version = "0.1.10"
-criteria = "safe-to-deploy"
-
-[[exemptions.fancy-regex]]
-version = "0.17.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.find-msvc-tools]]
-version = "0.1.18"
-criteria = "safe-to-deploy"
-
-[[exemptions.flate2]]
-version = "1.1.11"
-criteria = "safe-to-deploy"
+notes = "Read whole by a reader on a small model and not audited, since it is unsound: the character-wise matcher, searched leftmost with an empty pattern, slices a text inside a character (reproduced by a lane on Opus), and its safe deserialization trusts a size. sift does not come there: tokenizers, the only user, builds the byte-wise matcher, whose unchecked indices are bounded, and never deserializes one. An empty pattern makes the byte-wise search endless, which only a tokenizer file can bring about. No build script, no input or output."
 
 [[exemptions.getrandom]]
 version = "0.2.17"
 criteria = "safe-to-deploy"
 notes = "Unaudited and not built: a dependency of ring alone, which is not built (see ring); the versions sift builds are 0.3 and 0.4."
 
-[[exemptions.getrandom]]
-version = "0.3.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.getrandom]]
-version = "0.4.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.hashbrown]]
-version = "0.17.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.itertools]]
-version = "0.14.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.js-sys]]
 version = "0.3.107"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the interface to JavaScript, for WebAssembly alone. Not read; it has no build script and no macro of its own."
 
 [[exemptions.libc]]
 version = "0.2.191"
 criteria = "safe-to-deploy"
+notes = "Too large to read whole: 133,000 lines of declarations for every Unix. Built on Linux alone. Read: its build script, by a lane on Opus: it asks the compiler that cargo names for its version, on FreeBSD and Emscripten also theirs, prints cfg lines, writes nothing and uses no network. Not read: the declarations. Provenance: the repository rust-lang/libc, published 2026-10-16, the archive equal to the lockfile's checksum."
 
 [[exemptions.libmimalloc-sys]]
 version = "0.1.49"
 criteria = "safe-to-deploy"
+notes = "Too large to read whole for its C: mimalloc itself, two versions, 49,000 lines. Read: its build script and all of its Rust, by a reader on a small model, checked by a lane on Opus: the build script compiles the one file static.c of version 3 through cc, on Windows by a wrapper of one line below OUT_DIR, and links five libraries of the system; the Rust declares seven functions. Not read: the C sources. Provenance: the repository purpleprotocol/mimalloc_rust, published 2026-05-22, the archive equal to the lockfile's checksum."
 
 [[exemptions.matrixmultiply]]
 version = "0.3.11"
 criteria = "safe-to-deploy"
-notes = "An optional dependency of ort that sift never builds: the features of ort that pull it in (ndarray, tracing) are off."
-
-[[exemptions.minimal-lexical]]
-version = "0.2.1"
-criteria = "safe-to-deploy"
+notes = "An optional dependency of ort that sift never builds: the features of ort that pull it in (ndarray, tracing) are off. Read: its build script, whole, by a lane on Opus: it asks the compiler for its version through autocfg and prints cfg lines. Not read: the crate itself."
 
 [[exemptions.ndarray]]
 version = "0.17.2"
@@ -179,43 +90,37 @@ notes = "An optional dependency of ort that sift never builds: the features of o
 [[exemptions.nix]]
 version = "0.32.0"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: a dependency of zip for macOS and the BSDs. Read: its build script, whole, by a lane on Opus: it names platforms by cfg_aliases and prints cfg lines. Not read: the 35,000 lines of the crate."
 
 [[exemptions.num-integer]]
 version = "0.1.47"
 criteria = "safe-to-deploy"
 notes = "An optional dependency of ort that sift never builds: the features of ort that pull it in (ndarray, tracing) are off."
 
-[[exemptions.once_cell]]
-version = "1.21.4"
-criteria = "safe-to-deploy"
-
 [[exemptions.ort]]
 version = "2.0.0-rc.15"
 criteria = "safe-to-deploy"
-
-[[exemptions.ort-sys]]
-version = "2.0.0-rc.15"
-criteria = "safe-to-deploy"
+notes = "Read whole by four readers on small models, checked by a lane on Opus, and not audited, since by reading (not run) a model file with a sparse output reaches an unchecked step in try_extract_tensor (value/impl_tensor/mod.rs, memory_info), and values that a newer runtime adds to its enumerations are undefined behaviour here. As sift builds it (loaded at run time, defaults off) it loads the library whose path it is given, downloads nothing, and turns the runtime's telemetry on unless told not to, as sift tells it. Unsound for some uses of safe functions that sift does not make: an output removed by name and indexed all the same, outputs bound twice, a dropped asynchronous run. sift checks the files of the packages it provides by checksum. No build script. Not compared: the contracts of the C interface."
 
 [[exemptions.portable-atomic]]
 version = "1.15.0"
 criteria = "safe-to-deploy"
+notes = "An optional dependency of ndarray, itself an optional dependency of ort that sift never builds. Read: of its build script the places that read the environment, by a lane on Opus: cargo's variables, from which it prints cfg lines after asking the compiler for its version; it writes no file. Not read: the rest of the build script and the 24,000 lines of the crate."
 
 [[exemptions.portable-atomic-util]]
 version = "0.2.8"
 criteria = "safe-to-deploy"
-
-[[exemptions.ppv-lite86]]
-version = "0.2.21"
-criteria = "safe-to-deploy"
+notes = "An optional dependency of ndarray, itself an optional dependency of ort that sift never builds. Read: its build script, whole, by a lane on Opus: it asks the compiler for its version and prints cfg lines. Not read: the crate itself."
 
 [[exemptions.r-efi]]
 version = "5.3.0"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the declarations of the firmware interface UEFI, a dependency of getrandom for that target alone. Not read; it has no build script and no macro of its own."
 
 [[exemptions.r-efi]]
 version = "7.2.0"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the declarations of the firmware interface UEFI, a dependency of getrandom for that target alone. Not read; it has no build script and no macro of its own."
 
 [[exemptions.rawpointer]]
 version = "0.2.1"
@@ -225,7 +130,7 @@ notes = "An optional dependency of ort that sift never builds: the features of o
 [[exemptions.ring]]
 version = "0.17.14"
 criteria = "safe-to-deploy"
-notes = "Unaudited and not built: in the lockfile through the optional ring feature of rustls-webpki, which is off; cargo tree lists it for neither Windows nor Linux."
+notes = "Unaudited and not built: in the lockfile through the optional ring feature of rustls-webpki, which is off; cargo tree lists it for neither Windows nor Linux. Read: of its build script the choice between its two ways and the places that start programs, by a lane on Opus: a published crate compiles its C and assembly through cc and takes the objects that it brings along. Not read: the rest of the build script, the C, the assembly and the Rust."
 
 [[exemptions.schannel]]
 version = "0.1.31"
@@ -242,25 +147,10 @@ version = "2.17.0"
 criteria = "safe-to-deploy"
 notes = "Unaudited and not built on the platforms sift supports now: the bindings half of security-framework, the macOS side of rustls-native-certs."
 
-[[exemptions.simd-adler32]]
-version = "0.3.10"
-criteria = "safe-to-deploy"
-
-[[exemptions.smallvec]]
-version = "1.16.6"
-criteria = "safe-to-deploy"
-
-[[exemptions.spm_precompiled]]
-version = "0.1.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.tempfile]]
-version = "3.27.0"
-criteria = "safe-to-run"
-
 [[exemptions.tokenizers]]
 version = "0.23.2"
 criteria = "safe-to-deploy"
+notes = "Read whole by four readers on small models and not audited, since a tokenizer file can reach unchecked code: a merge of a BPE model with a prefix is taken as text without a check (models/bpe/model.rs, reproduced by a lane on Opus; its makers mended it in 1.0.0), and other nonsense in a file panics, overflows the stack or never ends. The text to be cut reaches no unsafe code. sift checks the files of the packages it provides by checksum; a package that a person brings is trusted by that person. Built with the feature fancy-regex alone, so without C, C++ and the download from the hub. No build script."
 
 [[exemptions.tracing]]
 version = "0.1.45"
@@ -272,58 +162,42 @@ version = "0.1.37"
 criteria = "safe-to-deploy"
 notes = "An optional dependency of ort that sift never builds: the features of ort that pull it in (ndarray, tracing) are off."
 
-[[exemptions.twox-hash]]
-version = "2.1.5"
-criteria = "safe-to-deploy"
-
-[[exemptions.typed-path]]
-version = "0.13.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.unicode-normalization-alignments]]
-version = "0.1.12"
-criteria = "safe-to-deploy"
-
-[[exemptions.unicode_categories]]
-version = "0.1.1"
-criteria = "safe-to-deploy"
-
 [[exemptions.wasm-bindgen]]
 version = "0.2.130"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the bridge to JavaScript, for WebAssembly alone. Read: its build script, whole, by a lane on Opus: it reads the target's variables and prints cfg lines. Not read: the crate itself."
+
+[[exemptions.wasm-bindgen-futures]]
+version = "0.4.80"
+criteria = "safe-to-deploy"
+notes = "Not built: cargo's own tree lists it for neither of the platforms that are built, Windows and Linux on x64."
 
 [[exemptions.wasm-bindgen-macro]]
 version = "0.2.130"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the macro of wasm-bindgen, for WebAssembly alone. Read: the macro's own file, whole, by a lane on Opus: it hands its tokens to wasm-bindgen-macro-support. Not read: that crate, which reads files that a program names for its page."
 
 [[exemptions.wasm-bindgen-macro-support]]
 version = "0.2.130"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: the library behind the macro of wasm-bindgen, for WebAssembly alone. Not read; seen by a search that it reads variables of cargo and files that a program names for its page."
 
 [[exemptions.wasm-bindgen-shared]]
 version = "0.2.130"
 criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: constants of wasm-bindgen, for WebAssembly alone. Read: its build script, whole, by a lane on Opus: it hashes two files of its own and asks git for the commit of the folder it is built in. Not read: the crate itself."
+
+[[exemptions.web-sys]]
+version = "0.3.107"
+criteria = "safe-to-deploy"
+notes = "Not built: cargo's own tree lists it for neither of the platforms that are built, Windows and Linux on x64."
 
 [[exemptions.zerocopy]]
 version = "0.8.66"
 criteria = "safe-to-deploy"
+notes = "Too large to read whole: 34,000 lines, for the most part macros and proofs in comments, with 607 unsafe sites. Read: its build script, whole, by a lane on Opus: it reads its own Cargo.toml, asks the compiler that cargo names for its version and prints cfg lines. Not read: the crate itself. Provenance: the repository google/zerocopy, published 2026-11-25, the archive equal to the lockfile's checksum. ahash and ppv-lite86 use it to see numbers as bytes."
 
 [[exemptions.zerocopy-derive]]
 version = "0.8.66"
 criteria = "safe-to-deploy"
-
-[[exemptions.zeroize]]
-version = "1.9.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.zeroize_derive]]
-version = "1.5.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.zlib-rs]]
-version = "0.6.9"
-criteria = "safe-to-deploy"
-
-[[exemptions.zopfli]]
-version = "0.8.4"
-criteria = "safe-to-deploy"
+notes = "Not built for Windows or Linux, by cargo's own tree: zerocopy names it for no target, to pin its version. Read: by a search of a lane on Opus, that the macro touches files and variables in its own tests alone. Not read: the 38,000 lines of the macro."

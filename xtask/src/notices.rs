@@ -27,6 +27,8 @@ pub const UNSURVEYED: &str = "is reached in the graph of the survey and not desc
 pub const NOTHING_SHIPPED: &str = "the programs of the package are built from no crate of another, which cannot be: \
                                    the survey or the parcel is wrong";
 pub const BUILT_ALONE: &str = "is built from no crate of another, which cannot be: the survey or the parcel is wrong";
+pub const GARBLED: &str = "is no UTF-8, and read as such it would stand damaged in the notices: the reviewer teaches \
+                           xtask/src/notices.rs its encoding";
 pub const EMPTY: &str = "is empty: a licence file without its text carries no notice";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -185,7 +187,8 @@ fn quoted(asked: &Quoted<'_>) -> io::Result<String> {
     let mut written = format!("\n======== {} ========\n", asked.title);
     for file in asked.files {
         let name = label(file, asked.within);
-        let text = String::from_utf8_lossy(&fs::read(file)?).replace("\r\n", "\n");
+        let held = String::from_utf8(fs::read(file)?);
+        let text = held.map_err(|_foreign| io::Error::other(format!("{name} {GARBLED}")))?.replace("\r\n", "\n");
         if text.trim().is_empty() {
             return Err(io::Error::other(format!("{name} {EMPTY}")));
         }

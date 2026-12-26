@@ -104,6 +104,23 @@ fn several_test_programs_in_one_package_are_named_and_one_suite_is_not() {
 }
 
 #[test]
+fn a_file_beside_the_suite_folder_is_a_program_a_product_folder_is_none_and_tests_need_one() {
+    let sources = [
+        source("crates/one/tests/suite.rs", "fn helper() {}"),
+        source("crates/two/tests/suite/main.rs", "fn helper() {}"),
+        source("crates/two/src/tests/plan.rs", "fn plan() {}"),
+        source("crates/three/tests/suite/more.rs", "fn helper() {}"),
+    ];
+    assert_eq!(
+        faults_of(&sources),
+        [
+            "crates/one has the test programs suite.rs: keep one, tests/suite/main.rs, with the others as its modules",
+            "crates/three has tests and no program that runs them: declare them in tests/suite/main.rs",
+        ]
+    );
+}
+
+#[test]
 fn programs_of_different_packages_are_counted_apart() {
     let fine = "#[test]\nfn ok() { assert_eq!(1, 1); }\n";
     let sources = [

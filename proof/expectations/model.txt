@@ -3,11 +3,20 @@ eabd73b95b95c4db0ba99b96d11741b0 golden/context-onnx.txt
 eddaff1f591208edd386eb2d3dacd1c2 golden/provided-entry.txt
 067bd3e00dafcafb9552779151621a05 tests/suite/compared.rs::a_model_that_compares_its_vectors_otherwise_than_by_their_angle_is_refused
 1b9dda24d63ee171b9b4421a7c79fe69 tests/suite/compared.rs::a_model_that_keeps_the_end_of_a_long_text_is_refused
+728bd85195b8758bbbeccfb5199e6ca8 tests/suite/compared.rs::const BARE
+b48faca6a3cf7cebd003ff8823ec7880 tests/suite/compared.rs::const MODULES
+6d720729f834046302218a73b8300bd4 tests/suite/compared.rs::const NORMALIZED
+6b3d4f0e31cd75027ba3d28a13ba9e81 tests/suite/compared.rs::const WRAPPED
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/compared.rs::type Tested
 847c977d5b82ad888c954223cb948e6c tests/suite/context.rs::a_context_model_holds_its_versions_graph_node_attributes_and_signals
 0f2c6da82e5dc1e454bd03ecf3d96b20 tests/suite/context.rs::a_context_model_names_every_output_of_its_engine
 40a87553e89b3ecee05393bb126a8dd9 tests/suite/context.rs::a_context_model_whose_signals_share_a_name_is_refused_as_a_graph_is
 cc02a4a9acf03778f8db8010976a778d tests/suite/context.rs::check_graph
 eea733e516a301bc815b9a2f1789c25c tests/suite/context.rs::check_opsets
+b59451603bb1aaab88036874aa5c6b81 tests/suite/context.rs::const CRATE
+a6b61c774a9be26f2aafc9f31e0d8411 tests/suite/context.rs::const GOLDEN
+adc258677070d23ef101b63c8b962839 tests/suite/context.rs::const IR_VERSION
+33959250477a5e62cff736db75e64bff tests/suite/context.rs::const WIDTH
 c336063cbe3abd903608989cf18c0455 tests/suite/context.rs::hex
 519c49ab0080f6482be105ea851908de tests/suite/context.rs::reference
 0f46759b5f1c6143eccf32e4e9e7a3a1 tests/suite/context.rs::signal
@@ -19,9 +28,14 @@ e767968d2803fb3dfcc00fe7b27250c7 tests/suite/describing_package.rs::DescriberShe
 d072d6f172567f7f0a9f4338e1bd33a9 tests/suite/describing_package.rs::a_describing_package_that_was_altered_or_lacks_a_part_is_refused
 2b1570988659cd60264eb2e03db9ccb0 tests/suite/describing_package.rs::a_describing_recipe_is_written_and_read_back_as_it_was
 5b8c218fc20c406527b32106abc2b335 tests/suite/describing_package.rs::a_recipe_that_is_no_describing_recipe_is_refused_with_what_is_wrong
+88e38c72513b9cbe317a04c679e65a29 tests/suite/describing_package.rs::const SIZES
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/describing_package.rs::impl DescriberShelf
+2a495eb59d2fa966c5939f8e32e7c278 tests/suite/describing_package.rs::struct DescriberShelf
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/describing_package.rs::type Tested
 649c99b87eba2d1535c5751b96b58ba8 tests/suite/engines.rs::a_gpu_gives_its_folder_the_letters_and_digits_of_its_name
 b33a13d9da6e8003a1677bc66ca095fe tests/suite/engines.rs::a_package_has_an_engine_only_where_one_for_this_very_gpu_is_whole
 22e704d081de43f843debe4b8d179f7b tests/suite/engines.rs::the_sets_of_engines_that_nobody_measured_are_those_with_a_record_and_no_note
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/engines.rs::type Tested
 66501a71e579292f979f5987e21b0092 tests/suite/formula.rs::a_cosine_must_lie_above_zero_and_at_most_one
 3b1be77e5dce88b8bb792464b0c93da6 tests/suite/formula.rs::a_file_that_does_not_lie_inside_the_folder_is_refused_with_its_name
 be479633f258feb94001cf66bce7547b tests/suite/formula.rs::a_key_that_is_missing_or_of_the_wrong_type_is_named
@@ -40,6 +54,9 @@ dcacc2d3899b8bfee6c88caa350f95aa tests/suite/formula.rs::a_vocabulary_of_zero_or
 b99b0b5c2ca8ba081e28fd49a72a6af6 tests/suite/formula.rs::a_width_of_zero_or_above_one_thousand_twenty_four_is_refused
 82813338251320d730d72ac9fa152ad0 tests/suite/formula.rs::an_output_named_like_an_input_is_refused
 15fe469f5b92958d118bbb5f094a3bdb tests/suite/formula.rs::changed
+ea32052a0fca8cd13b93156f3469f835 tests/suite/formula.rs::const PUBLISHED
+af56b83f3f9fbc2b8cf3da9b2d33830d tests/suite/formula.rs::const ROUNDS
+697e5661f5dd6ad4ec792f1aae8d003f tests/suite/formula.rs::const SEED
 e01abbb74c9b792df60ed033426bd18e tests/suite/formula.rs::hostile
 9889b81b393fc0fa4e1c8ea4302c1c2a tests/suite/formula.rs::hostile_recipes_are_refused
 7230fe799e09595779d82430b897bc51 tests/suite/formula.rs::inputs_and_output_are_plain_distinct_names
@@ -54,6 +71,7 @@ bcfe24cb0394accb3d1e364cd37cfed0 tests/suite/formula.rs::serde_name
 659c3eb490890c2c69cc7ecd40b0111a tests/suite/gpu.rs::a_route_fits_a_gpu_from_its_least_driver_and_its_least_memory_on_and_says_what_is_amiss_below
 b4e9692a6b4cc4e1b13944e3aa77e3fb tests/suite/gpu.rs::a_route_that_waits_for_a_release_says_so_whatever_the_gpu
 ff5c17952056175dbe2d3603a16f9995 tests/suite/gpu.rs::a_size_is_told_in_tenths_of_a_gigabyte_rounded_up
+0577e2426e6f6a22495b50e8d2eb6110 tests/suite/gpu.rs::const LISTED
 b8740997792f1ebcc91f601e3ab77bb7 tests/suite/gpu.rs::gpu
 d7fe96c5dac5f2efc240ae029674205e tests/suite/gpu.rs::the_driver_lists_the_free_memory_and_the_mark_of_each_card_in_its_order
 1346e1534e01725624816872f2c450c8 tests/suite/gpu.rs::why
@@ -65,6 +83,7 @@ c6f3006dd28fc61c0db60a388c61913f tests/suite/grafted.rs::every_kind_of_field_is_
 efffe5b6f9f6ae93affc16005c074c77 tests/suite/grafted.rs::node
 e5aadae6742e146d645459586799b760 tests/suite/grafted.rs::published
 4ca587c8df0b7b0065ca8ecbe8812201 tests/suite/grafted.rs::the_last_side_of_an_output_is_told_where_it_is_fixed
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/grafted.rs::type Tested
 55c6379c1b1ff02ad2dea02d362685c7 tests/suite/grafted.rs::value
 624a33d56dd83164418635f5ab5d6e9d tests/suite/graph.rs::a_graph_of_one_node_is_written_as_the_bytes_on_record
 5961c9efb0407bda3962ab1d1096237d tests/suite/graph.rs::a_graph_output_that_nothing_provides_is_refused_with_the_name
@@ -82,6 +101,12 @@ a7476f5d86bfe2b97b483a84b5a19830 tests/suite/graph.rs::a_node_that_names_a_missi
 0dc6351456db8948c09fbedb6434bb0a tests/suite/graph.rs::a_value_info_holds_its_element_and_a_shape_of_numbers_and_names
 0923fad035583f44db7436eddf80b39c tests/suite/graph.rs::accepted
 b1459a05d38c60483ff6444de8c6d797 tests/suite/graph.rs::attributes_of_every_kind_are_written_with_their_type
+b59451603bb1aaab88036874aa5c6b81 tests/suite/graph.rs::const CRATE
+d359b27917aae82d5a7e6860053fb826 tests/suite/graph.rs::const EXTERNAL
+2ecb649500f7c90a4e6eb2bce3e31756 tests/suite/graph.rs::const FLOAT
+a9cfd82e2996548f95763a0f104c22ba tests/suite/graph.rs::const INT64
+633c96abc0b6301edc73b4fc059e0e61 tests/suite/graph.rs::const IR_VERSION
+55461e8c29c6193e160be6efc1174b9c tests/suite/graph.rs::const OPSET
 c60eca8c417b81b533ee00e7ca323666 tests/suite/graph.rs::every_element_kind_has_its_own_code
 c25dcefd8292e02df1695c3c3db8525a tests/suite/graph.rs::flaw
 7fef480e42a7ea3694ace81aa2ac8286 tests/suite/graph.rs::graph
@@ -105,15 +130,27 @@ b1a3aba0f17d0e8834a26d76e9f5f722 tests/suite/layout_package.rs::a_layout_package
 35dd7096db3289b673f5a30eec69b81e tests/suite/layout_package.rs::a_layout_reference_is_read_back_and_refused_when_its_lists_do_not_fit
 e1cd87420bed58d2fd3a7b2d183b6282 tests/suite/layout_package.rs::a_recipe_that_is_no_layout_recipe_is_refused_with_what_is_wrong
 fc72d251ebbb2d11a722cc20fe9a1bc4 tests/suite/layout_package.rs::a_run_meets_its_reference_while_every_recorded_box_has_a_near_one_of_its_kind
+5ac718128001f1f93a3958bcf5909a41 tests/suite/layout_package.rs::const FOUND
+b12b694623a3e3a31c1a48fe49865957 tests/suite/layout_package.rs::const LAID
 5290e564227d8dcee7eefc9e4c0ffec6 tests/suite/layout_package.rs::found
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/layout_package.rs::impl LayoutShelf
 9a47cab4a842340c4e6d72d650905ad3 tests/suite/layout_package.rs::layout_recipe
 f074d81d7a1c7571bf13ae56033d8054 tests/suite/layout_package.rs::parts
+e5597b15b39d44956b5bb08505828fe7 tests/suite/layout_package.rs::struct LayoutShelf
+71e2f1ad9d601443d8803d87d879d3cf tests/suite/layout_package.rs::struct Swap
 fa3a7cf387d3431cc4feb83e57930f5e tests/suite/layout_package.rs::the_reference_page_is_drawn_by_a_fixed_rule_with_lines_of_ink_and_a_grey_figure
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/layout_package.rs::type Tested
 8c1b55eaf4a7036ea32134e756b0ca0d tests/suite/libraries.rs::a_file_made_for_one_generation_of_gpus_is_needed_for_that_generation_alone_and_the_folder_differs
 d64c29e13c277dc1706a0f7d150902b9 tests/suite/libraries.rs::a_folder_of_libraries_is_named_anew_where_an_address_a_name_a_length_or_a_digest_differs
 87df159ea76801b849500438e7507a44 tests/suite/libraries.rs::a_library_that_is_needed_comes_with_its_archives_address_and_whole_length
 a6923abe51609e414ec940d5bc861ae0 tests/suite/libraries.rs::a_route_is_named_by_one_word_and_gives_way_to_the_slower_ones_in_order
 0ce964e0d30ad61133404d6e84fe95c8 tests/suite/libraries.rs::a_route_with_engines_of_a_size_says_the_size_beside_its_name
+3cc5503c2739714c61ec049ec4c22c4c tests/suite/libraries.rs::const BUILDER_120
+4f5dbab2cf6dc8f8234317db0b764d45 tests/suite/libraries.rs::const BUILDER_89
+20fb1ac758f7eb05e54ebb51e58845d8 tests/suite/libraries.rs::const DIGEST
+94847d97ee6496c9ffc0410302368803 tests/suite/libraries.rs::const ENGINE
+6e8a397a612fe8cd5306d0ebcf57b885 tests/suite/libraries.rs::const MADE
+70f0ac0a7e5f6b65f0644f84d7aeca9d tests/suite/libraries.rs::const WHEEL
 f91fb55a90cdbab14971a676fdb37080 tests/suite/libraries.rs::each_route_is_listed_once_for_each_system_with_the_memory_it_takes
 24f39c1d4db7ca6590b458e7cfc61fde tests/suite/libraries.rs::every_library_sift_lists_lies_inside_its_archive_under_a_name_and_a_digest_of_its_own
 3e938f7cbc3d3cd57416dbb49641b05c tests/suite/libraries.rs::faults
@@ -133,9 +170,49 @@ f7165f03ae2dd8bd3e7978efd2f4e124 tests/suite/lines_package.rs::LinesShelf::new
 bb891d37598012d5f01351ae435622b6 tests/suite/lines_package.rs::a_recipe_of_a_line_model_is_written_and_read_back_as_it_was
 077fc221db136a90bfb5b77afff65d2c tests/suite/lines_package.rs::a_recipe_that_is_no_line_model_s_is_refused_with_what_is_wrong
 05dd2963a050922a1f385fb44f17706d tests/suite/lines_package.rs::a_reference_of_lines_is_read_back_and_refused_when_it_is_none
+0baf2fa591a700d730ec74fec7677a00 tests/suite/lines_package.rs::const HARBOUR
+9396c292df6b105f8be942f921090156 tests/suite/lines_package.rs::const LINED
+bf17c38a5153c1e8b7e1e7e12268a69d tests/suite/lines_package.rs::const SHOWN
 46556ac1c3f0d7b414febd9120af3386 tests/suite/lines_package.rs::dotted
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lines_package.rs::impl LinesShelf
+2f76ce4d662bac7e463cc93a272a00d7 tests/suite/lines_package.rs::struct DotsAt
+6c555f898009a738e5e415c99b7cfcb1 tests/suite/lines_package.rs::struct LinesShelf
 350f277994f5a531aef7b68e7f5f745e tests/suite/lines_package.rs::the_page_that_proves_a_line_model_shows_one_word_in_block_letters
 32a9708052f6a68aedef36509e28248f tests/suite/lines_package.rs::the_picture_that_proves_a_describer_shows_fifteen_words_in_six_lines
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/lines_package.rs::type Tested
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod compared
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod context
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod describing_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod engines
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod formula
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod gpu
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod grafted
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod graph
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod layout_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod libraries
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lines_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod needs
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod offered
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod parts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pooling
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod protobuf
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod published
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod published_describer
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod published_layout
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod published_lines
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod published_reader
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reader
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reading_folder
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reading_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reference
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod refused
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rung
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stated
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tokens
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod trial
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turning
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weights
 5dfee81fafbb0642352face677a984ba tests/suite/needs.rs::Shelf::lay
 4707af359c518288547520fa419fd756 tests/suite/needs.rs::Shelf::need
 daa63a790048355da7494ab68038d320 tests/suite/needs.rs::Shelf::new
@@ -145,6 +222,9 @@ caa89fd1b6665f9240cecaf4297c84c6 tests/suite/needs.rs::Shelf::tried
 082bdb3e7f1092d86ec15d9f5a3936d7 tests/suite/needs.rs::a_model_needs_what_the_engine_takes_that_it_would_open_first
 890495b4044ab81744ca62238ef0a1fe tests/suite/needs.rs::a_need_that_a_record_does_not_tell_is_refused_with_the_record_s_fault
 6e92cf8ac797cd13af10e60b3473d013 tests/suite/needs.rs::a_reader_needs_what_its_largest_set_was_measured_at_or_at_least_what_its_plans_hold
+5f7e093bfc46ed55dc8ea0c6cc5c266e tests/suite/needs.rs::const MEBIBYTE
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/needs.rs::impl Shelf
+bff2cf0be10c1e298101eae110520f7c tests/suite/needs.rs::struct Shelf
 ada6599d0ab60b0882b5e39f64151b6e tests/suite/offered.rs::a_malformed_file_list_is_refused
 a0615562be427dd08d2a999d38400101 tests/suite/offered.rs::a_malformed_identity_field_is_refused
 aafebda7da35b38ce28fd971210e48c9 tests/suite/offered.rs::a_name_not_in_the_list_is_refused_listing_the_names_of_its_kind
@@ -155,6 +235,35 @@ aafebda7da35b38ce28fd971210e48c9 tests/suite/offered.rs::a_name_not_in_the_list_
 302617795677724b7731da5bfe8a4042 tests/suite/offered.rs::a_table_that_offers_nothing_of_a_kind_says_so
 d6a81986bcf00040785b14bd874dba30 tests/suite/offered.rs::an_entry_names_its_page_its_publisher_and_the_bytes_of_all_its_files
 217e2352ec6c29c348198b07b011753c tests/suite/offered.rs::an_entry_requires_a_plain_name_a_free_name_and_a_folder_named_by_its_contents
+ffd774b9a72ea8ab50d6b8c8af28c0d0 tests/suite/offered.rs::const ALPHA
+91bd5f2c8945d6a37c4b1d6738aeb1b0 tests/suite/offered.rs::const BAD_HASH
+d57cc8609f76c8f83d5ae5a3516ff533 tests/suite/offered.rs::const BAD_LICENCE
+26387fd997c38c41f216912016c5f0c1 tests/suite/offered.rs::const BAD_NAME
+43fdf500b64a77df1c174768a61abee8 tests/suite/offered.rs::const BAD_PIN_HASH
+6e2ffcc01e93828c7bcfe7cd6e9f65dc tests/suite/offered.rs::const BAD_REVISION
+ef3b9da90c330e7263a8b7317feb72d4 tests/suite/offered.rs::const BAD_SEGMENT
+9027bc1397378de87fa12c8fa249b723 tests/suite/offered.rs::const BETA
+b59451603bb1aaab88036874aa5c6b81 tests/suite/offered.rs::const CRATE
+ed204b8975e0bd3e9519297548a8b736 tests/suite/offered.rs::const EMPTY_FILE
+31384bb0b62e9d91991b44368c9447ad tests/suite/offered.rs::const ESCAPING
+9233d14e1d253b87a124dd2a2d47cc9f tests/suite/offered.rs::const FILE
+0da783dc7dc1ace7c649b4009488588b tests/suite/offered.rs::const FILES
+7ad7373f9ecff871e7c94531d8fae41b tests/suite/offered.rs::const GAMMA
+3998e6e871d727204847d0962b456a44 tests/suite/offered.rs::const GOLDEN
+c9cb47354778f3393f41e5217810e15e tests/suite/offered.rs::const HASH
+7a0a2a828897034d35b444a264863e8e tests/suite/offered.rs::const LABEL
+c599f1df5a0eec7ba109a599603c008e tests/suite/offered.rs::const NO_FILES
+7e751b398073f3bdd6dd7d8700501241 tests/suite/offered.rs::const NO_SLASH
+db59d61e29dac1bd12bbc4f2b1a5deb5 tests/suite/offered.rs::const RANK
+148ae34ba63377cd8b6a2c65afc18030 tests/suite/offered.rs::const REVISION
+cff6fbdfcbc3931e7be6705c74ff2237 tests/suite/offered.rs::const TABLE
+010cb3b844620f042cd4a8280cd04abe tests/suite/offered.rs::const TINY
+c07c77bb517a8646898642b52d354ca7 tests/suite/offered.rs::const TINY_HASH
+77d3b0d06a48e0b46fecdc0b5da9dd4b tests/suite/offered.rs::const TWICE
+139ada288f905d776262f2bf1b1e685e tests/suite/offered.rs::const UPPER_REVISION
+aa778418fa8aa102dbba58781915e1cf tests/suite/offered.rs::const WITH_BAD_PIN
+a96768f34bb5b7664defd6d8faea462d tests/suite/offered.rs::const WITH_EMPTY
+ab6bf83e6bed3222dc3d6662ded67cbb tests/suite/offered.rs::const WITH_ESCAPING
 d4ff12daf16a36c3f72c5c63a52cea5d tests/suite/offered.rs::every_shipped_entry_bears_the_name_that_its_files_give_the_package
 8efdf29fd98625dbd230b1a9da466d96 tests/suite/offered.rs::hex_well_formed
 229da657d8b36ae22da568a149a43d10 tests/suite/offered.rs::refusal
@@ -183,6 +292,7 @@ ce9efaaf5bf61b04302594d790046080 tests/suite/package.rs::a_whole_package_opens_a
 adeff2cf1ff0f42996ede43e3068e8f6 tests/suite/package.rs::an_empty_graph_weights_tokenizer_or_reference_is_refused_by_its_name
 aecd38a9ff8bd931e8613612a06ab24a tests/suite/package.rs::assert_hashed_in_pieces
 47c7c866a054faef30d24fd548bd6f12 tests/suite/package.rs::checked
+e03deab06907e26b89e9b87dbbafab3c tests/suite/package.rs::const PIECE
 cddc67b22480f9de1fa1f4f9fac26793 tests/suite/package.rs::each_missing_file_is_refused_naming_its_path
 2d3a78b57d156c5766e637f6b6299e21 tests/suite/package.rs::each_refusal_says_what_to_do
 3ce12816bf4e972a71d48fd4e1b3ff02 tests/suite/package.rs::each_route_runs_its_own_graph_and_weights
@@ -194,7 +304,21 @@ e34867a96405e3ee40d008cf5917ccfd tests/suite/package.rs::the_identity_changes_wi
 bcd1ebdc2ae75c71845f3d2386ebb3e1 tests/suite/parts.rs::Rig::deadline
 b27c5c29cdf205e0a8c3eb6e2388454b tests/suite/parts.rs::Rig::new
 d70f5102b37cd0d7464e1ea67cca9e20 tests/suite/parts.rs::Rig::put
+2936de9fe05e9e47d8b1013840184a9f tests/suite/parts.rs::const ALL
+75b6197e00a7141dfcf99ae54d559588 tests/suite/parts.rs::const CPU_GRAPH
+f6b6df167ebc3e720217c99841fb629f tests/suite/parts.rs::const CPU_WEIGHTS
+89c21654e2e35fabc210134587473599 tests/suite/parts.rs::const EXAMPLE
+83d56cffa5263fa95134d5827252202a tests/suite/parts.rs::const FORMULA
+b333ddfe83cdf1911a1cc86cf60d198b tests/suite/parts.rs::const GPU_GRAPH
+bfc76a35cb78ce38406a4e18c12d2cef tests/suite/parts.rs::const GPU_WEIGHTS
+faabba87cb7a758e5757249c76aec024 tests/suite/parts.rs::const HEADER
+9c6c214540a8fb540199f7808173625e tests/suite/parts.rs::const MINUTE
+a8b905d4290ec26a205de2fb14d1feaa tests/suite/parts.rs::const REFERENCE
+6c9bcb38bf198f4345a00ed52211aaac tests/suite/parts.rs::const STAGE
+59ecfd80e61fa5dafc93d0f7c37b2ded tests/suite/parts.rs::const TOKENIZER
+43c33ccda3abbe8950e830a04a625457 tests/suite/parts.rs::const WIDTH
 67cb926bf24e4deedb1af9e7d692963a tests/suite/parts.rs::formula
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/parts.rs::impl Rig
 e7e5108fffcba162edb05d68a1f6291c tests/suite/parts.rs::installed
 d844657bb6ff1a670687e171d690857e tests/suite/parts.rs::named
 787689a7548015e20811490e8f7e3a94 tests/suite/parts.rs::opened_by
@@ -204,6 +328,9 @@ a1fca32292c6a971a9478be6d9c68d9c tests/suite/parts.rs::reference
 b8a6aaa5f6b7e330728332489ae2471b tests/suite/parts.rs::refused_by
 7058de1b8eb90c3bdd83d4e26907a5fe tests/suite/parts.rs::safetensors
 701767ecc325b50b65b3b4bf2015fec4 tests/suite/parts.rs::staged
+7de858303cdd565363f29c5de9df7966 tests/suite/parts.rs::struct Part
+8c4b9eb289e10fb1bc5b421e4bab097d tests/suite/parts.rs::struct Rig
+e49c7e4926dd252a4ef10078de16779c tests/suite/parts.rs::type Tested
 bde8561d1cc6515be2147a0ed156e429 tests/suite/parts.rs::weights
 42f71bd69543acf01c2cd9882b12d389 tests/suite/parts.rs::with
 b19dfd1d57574c9348eeb2f6c9cfb37d tests/suite/pooling.rs::a_modules_file_may_list_a_transformer_a_pooling_and_a_normalizing_step
@@ -216,6 +343,7 @@ eda99348d68b2c4ed84da111016c4b30 tests/suite/pooling.rs::an_embedder_that_pools_
 1d9bbb0172a647b2071fd73a81df440c tests/suite/pooling.rs::pooled_to
 93fd3a7d267f30d777a923a56064f140 tests/suite/pooling.rs::stating
 f29926a2b4092eac6ecb0cc40fa0a337 tests/suite/pooling.rs::steps
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/pooling.rs::type Tested
 4b0ce1610217f63ffcc4f8d6325cc316 tests/suite/protobuf.rs::a_bytes_field_longer_than_127_bytes_has_a_two_byte_length
 7d75d93c8d5131ae85b04eed5e7d0649 tests/suite/protobuf.rs::a_field_number_beyond_fifteen_takes_two_key_bytes
 a98f04e45e23db5a0c6dbff0d08ea44e tests/suite/protobuf.rs::a_negative_integer_takes_ten_bytes_after_its_key
@@ -224,6 +352,9 @@ eef2689e39d19ddc6ac4cff0265febfe tests/suite/protobuf.rs::a_nested_message_is_wr
 1fe73f62c8622a76c73cdb597fbc4de5 tests/suite/protobuf.rs::a_varint_takes_seven_bits_a_byte_at_the_edges_of_its_range
 4fbc791be392f9a1bc9df1dcaff0c36d tests/suite/protobuf.rs::an_empty_text_field_is_still_written
 4b52ae252116139215d444cf02696e9c tests/suite/protobuf.rs::an_unsigned_field_is_its_key_and_its_varint
+1c162bc3f14abc408084c4ed4c600264 tests/suite/protobuf.rs::const DRAWS
+edf22b2237e2b356a3d3005063ea69e9 tests/suite/protobuf.rs::const SEED
+3b28af4891b0a664650547a8225149db tests/suite/protobuf.rs::const WIDTHS
 1590a1d45cd284e9573a4714991f4784 tests/suite/protobuf.rs::drawn_varints_of_every_width_read_back_as_written
 fa9a22314f4dfcf05ef310d1ffd2dbb6 tests/suite/protobuf.rs::varint_bytes
 1ccbe755372c2bddbf61d9e4c41856a0 tests/suite/published.rs::a_modernbert_ranker_gives_its_shape_and_its_recipe_without_a_pooling_file
@@ -232,6 +363,14 @@ c9c00cba6e85e8f94af58237c3054d4e tests/suite/published.rs::a_qwen3_model_gives_i
 e2261b7c30752ed56840117069e3ec34 tests/suite/published.rs::an_embedder_reads_at_most_8192_tokens_and_a_ranker_512
 9d2a58318bc8be545ac369f195171bde tests/suite/published.rs::bare
 22a3939f59a10f2e724398788e549095 tests/suite/published.rs::config
+4e43d90e244cc332eead298d0ae2365d tests/suite/published.rs::const HOSTILE_ROUNDS
+8f12c7f7d129df261b9dced534ba00c8 tests/suite/published.rs::const HOSTILE_SEED
+6b409527f0c81bb1c33f7bb61777151b tests/suite/published.rs::const HOSTILE_TOKENS
+a07225494d565d0f083c9be82f33a22d tests/suite/published.rs::const MEAN
+4a045f5ea9b75c195c2e2855957fa7ed tests/suite/published.rs::const MODERN
+3aac5c8cb726333a1c07c6a456504052 tests/suite/published.rs::const POOLING
+40fe614e7b4f40fdd8349e6dafc692c1 tests/suite/published.rs::const QWEN
+f97bc2e7e5a1b772d6f64dffec1ff708 tests/suite/published.rs::const RANKS
 1bf6ee932917bae0616ba1cc3f856061 tests/suite/published.rs::hostile_config
 fe53aca1dfada3202215637091656bae tests/suite/published.rs::hostile_model_folders_are_refused
 1798c02029119abe549b371b0197d6cb tests/suite/published.rs::only_an_architecture_for_sequence_classification_ranks
@@ -240,6 +379,7 @@ fb31ec36535456c4afdf1c90fb15e859 tests/suite/published.rs::opened
 b825b8f98594f0568535c84b5bc1e61e tests/suite/published.rs::prompts_that_sift_would_put_before_no_text_refuse_the_model
 83485bb739969845f412d6a10b13d1cb tests/suite/published.rs::ranker
 df79cdd48e232074f67e7b1bed086d7b tests/suite/published.rs::the_weights_lie_in_the_models_folder
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/published.rs::type Tested
 abe08f06344fe6d5a7d9ae9bd51416b5 tests/suite/published.rs::with
 25e436a0d5f22bdb72566940c91d9c37 tests/suite/published_describer.rs::a_describer_that_sift_does_not_write_is_refused_with_what_is_wrong
 ade2168f28acfd8f27aebc6f07f9c62b tests/suite/published_describer.rs::a_describer_whose_pictures_are_made_ready_otherwise_is_refused
@@ -247,6 +387,8 @@ ade2168f28acfd8f27aebc6f07f9c62b tests/suite/published_describer.rs::a_describer
 ef372437f9a5160056665ff5dea8783d tests/suite/published_describer.rs::laid
 f826fecfcc2749b8f94e466f2a98c5f1 tests/suite/published_describer.rs::opened
 986fd26036f6899c724aabab1bd86de9 tests/suite/published_describer.rs::refused
+278be68ac6aaf7d29ab964ab838a3d01 tests/suite/published_describer.rs::struct Laid
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/published_describer.rs::type Tested
 08ae14669c9acf28423cbfb8feb3be7c tests/suite/published_layout.rs::a_folder_is_a_layout_model_by_the_kind_its_settings_name
 c356fdeed48b3b155f5fcb2b56920dfa tests/suite/published_layout.rs::a_layout_model_built_otherwise_than_sift_writes_it_is_refused_with_what_differs
 21f212d2a414f2f0c4ef3ed2a45ee6bd tests/suite/published_layout.rs::a_layout_model_whose_pictures_are_prepared_otherwise_than_the_graph_does_is_refused
@@ -255,24 +397,46 @@ a31076c4c0544571e98b6320844c57c4 tests/suite/published_layout.rs::opened
 1029fc29a0dbbdb6207198afdcd0e03d tests/suite/published_layout.rs::pictured
 505f2aa12dd3ac642fd0209762a0d0de tests/suite/published_layout.rs::placed
 0e6be55a8856eddf4b04463809cab7e4 tests/suite/published_layout.rs::refused
+40f8cf093534d849e02052f6dcf1e42a tests/suite/published_layout.rs::struct Placed
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/published_layout.rs::type Tested
 1fa03d68469908e7c86cfc7e6fd51029 tests/suite/published_lines.rs::a_published_line_model_names_its_two_networks_and_gives_its_letters
 4e7a27d622392f534e6c4b27ed4792aa tests/suite/published_lines.rs::a_published_line_model_that_lacks_a_part_is_refused_with_what_it_lacks
+9740f1d97a76e9d529b42a9f3a329f74 tests/suite/published_lines.rs::const MANIFEST
+4d125106d97d2b934fc6ead4810d19ae tests/suite/published_lines.rs::const VOCABULARIES
 c23141c3d45784fa24577ccd92697ece tests/suite/published_lines.rs::opened
 592a62b973f97682800bd3ba383f5d7e tests/suite/published_lines.rs::shown
+a394ca5df3612125f6e9a845f4fe4cf5 tests/suite/published_lines.rs::struct Shown
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/published_lines.rs::type Tested
 c8939874fd516d646725d352c25aaa85 tests/suite/published_reader.rs::a_folder_is_known_as_a_reader_by_the_kind_its_settings_name
 6457c874499c9bd09bd0ebab1284ec89 tests/suite/published_reader.rs::a_model_that_is_no_reader_sift_writes_is_refused_with_what_is_wrong
 6211df03a61b51afd68bd123ead58be0 tests/suite/published_reader.rs::a_preprocessor_sift_does_not_follow_is_refused_with_what_is_wrong
 346b33a8f5f465412fbe842b987187a2 tests/suite/published_reader.rs::a_published_reader_gives_the_shape_of_its_decoder_and_where_its_weights_lie
+b7ec48558323c0f300f175b09cc7889f tests/suite/published_reader.rs::const PICTURING
+ff55effaa47002f0aed3913abce49aec tests/suite/published_reader.rs::const READER
 6cca23f8d7e37a955330db5944a86f04 tests/suite/published_reader.rs::opened
 dc787997f8feb7849bb13051f895f2d4 tests/suite/published_reader.rs::opened_with
 02a091813847d0f4c694a31b92dff017 tests/suite/published_reader.rs::refused
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/published_reader.rs::type Tested
+bb8c3fd8381dcb103c59681890190a47 tests/suite/reader.rs::const CONTINUE
+23bdccc78d98f330c3404863c8308f68 tests/suite/reader.rs::const FIXED32_WIDTH
+8541e15a9532859243ec14b9cbbd4a13 tests/suite/reader.rs::const LONGEST_VARINT
+2f0d7f4b90bebed35de6952f36bf18a3 tests/suite/reader.rs::const PAYLOAD
+c19570549e2e28a65730462c01b0fa4b tests/suite/reader.rs::const VARINT_SHIFT
+5cdffd29182d916da6b135aab322c6a7 tests/suite/reader.rs::const WIRE_BITS
+d605b8f0995bcad06139e82fae985707 tests/suite/reader.rs::const WIRE_FIXED32
+1d707d40dc10c152c4d3e683ffa55189 tests/suite/reader.rs::const WIRE_LENGTH
+215042bd95736a948fad7aed4a1474d9 tests/suite/reader.rs::const WIRE_MASK
+e515598bda6418a3f9174135b9d307ab tests/suite/reader.rs::const WIRE_VARINT
+2dd8aa96a1b7eb721002ec927880c5bc tests/suite/reader.rs::enum Content
 366dd01c0f92634b1b02bd16459c089c tests/suite/reader.rs::fields
 87d447605128e25104ff40577e17fca6 tests/suite/reader.rs::inner
 12a4b85d47aa7eb778850a040a3ba537 tests/suite/reader.rs::messages
 cc217f67102646f821be6d7c24ee272a tests/suite/reader.rs::numbered
 cce9805d5e2e7d065ddacbda1132cbbb tests/suite/reader.rs::sole
+f332e272e757aac57bba4a2352da1daf tests/suite/reader.rs::struct Field
 3595112fd978fac1ef41793881f9bdf1 tests/suite/reader.rs::taken
 36d604626f1b3f44e807281dde5a0e21 tests/suite/reader.rs::text
+e49c7e4926dd252a4ef10078de16779c tests/suite/reader.rs::type Tested
 fb13e37553b9dfe11d1dcfceda5b01a5 tests/suite/reader.rs::unsigned
 5c668b224022bbdf69bbb4808907f2dc tests/suite/reader.rs::varint
 43292e797391de0391477e6dd4ec6e14 tests/suite/reading_folder.rs::Lying::create
@@ -290,10 +454,15 @@ ab6270d530de2721df60e23fd89def36 tests/suite/reading_folder.rs::Lying::rename
 804b4ddd315c39bff45146fbc7fcbead tests/suite/reading_folder.rs::a_line_model_beside_the_two_parts_is_found_and_none_is_asked_for
 c8e46c3c77faa8c3033c20003d33fe45 tests/suite/reading_folder.rs::a_part_that_cannot_be_used_is_named_with_its_package
 87dc0279db918536038484dd9af91cec tests/suite/reading_folder.rs::exchange
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_folder.rs::impl Files for Lying
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_folder.rs::impl Lying
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_folder.rs::impl Space for Lying
 2e4113597b012bbd0a040f5d63453f1e tests/suite/reading_folder.rs::named
 ecb1dce65e18af29418699d0b4cfc626 tests/suite/reading_folder.rs::refusal
+b69d3777cc830fc907708a990ae48c08 tests/suite/reading_folder.rs::struct Lying
 f81c6126e10de8bae22d9e79b7935c61 tests/suite/reading_folder.rs::the_packages_of_a_reading_model_are_found_by_their_kind_among_whatever_lies_beside_them
 1fcfb820a70c26b19c1291634712c4a0 tests/suite/reading_folder.rs::the_weights_of_a_folder_name_every_package_of_it_in_the_order_a_worker_tells_them
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/reading_folder.rs::type Tested
 b4ab167e838875c8cd5ac711768f9eb6 tests/suite/reading_folder.rs::unwhole
 edc6a09ee359b7cc882fb9431924f57f tests/suite/reading_package.rs::Shelf::deadline
 8f744b7180ea2b196e8309e4a8a9c5be tests/suite/reading_package.rs::Shelf::fill
@@ -307,9 +476,14 @@ ea97a105ccf4d5618c56e8eb699b23ba tests/suite/reading_package.rs::Shelf::packed
 8e46a4a8261516f08b9370cfa8353b20 tests/suite/reading_package.rs::a_recipe_that_is_no_reading_recipe_is_refused_with_what_is_wrong
 293858255117d99fab1bfd3fcc55031d tests/suite/reading_package.rs::a_reference_is_read_back_and_draws_its_picture_by_a_fixed_rule
 bc5cbffefdaadc2009d72b19c7866fcb tests/suite/reading_package.rs::a_word_that_differs_passes_only_where_both_readings_were_all_but_tied
+82c6f5df00a36d6383bfced7a71c367b tests/suite/reading_package.rs::const WRITTEN
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_package.rs::impl Shelf
 37e0dc323d8929de793c277cdd91d55c tests/suite/reading_package.rs::parts
 e935ea0787825399564c651cedf757ab tests/suite/reading_package.rs::recipe
+0fc430068df0bb4c7d6e5441c6ba6480 tests/suite/reading_package.rs::struct Change
+7e31a14971073a0408f528692e14c3b3 tests/suite/reading_package.rs::struct Shelf
 969ed187e175f523137ba980640db0de tests/suite/reading_package.rs::two_readings_agree_while_their_shares_are_near_and_until_a_word_parts_them
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/reading_package.rs::type Tested
 90f6277b5f86badbe791e778e89645ef tests/suite/reference.rs::a_case_holds_between_1_and_8192_ids_and_as_many_finite_values_as_the_width
 3b5d5acdaceced51c864f11d5cdedc96 tests/suite/reference.rs::a_reference_has_a_width_between_1_and_1024
 9080e1e9873382e7a45c50b55e6f4621 tests/suite/reference.rs::a_reference_holds_between_one_and_256_cases
@@ -318,6 +492,8 @@ b4960e13b07d02842b8e430ff7365837 tests/suite/reference.rs::a_reference_is_its_ma
 f413d1ab444e807ff18e6bff43a06fa1 tests/suite/reference.rs::assert_says
 bad8a35667385fcbf8867cceef1cca4d tests/suite/reference.rs::built
 169807653e099d100fe3d15e143fa094 tests/suite/reference.rs::bytes_that_are_not_a_reference_are_refused_with_their_reason
+af56b83f3f9fbc2b8cf3da9b2d33830d tests/suite/reference.rs::const ROUNDS
+1bd32ba8ee0ab258cf33177713e1eb96 tests/suite/reference.rs::const SEED
 afe62f8f075d94bc1c237e27bfa86769 tests/suite/reference.rs::cut_off
 30168c2ad382204e80c924851e38b653 tests/suite/reference.rs::every_truncation_and_any_trailing_byte_is_refused
 746d3daa2c63309ac1bbca2dd3940ebb tests/suite/reference.rs::hostile
@@ -339,6 +515,7 @@ d269a4b18ed9c41dcae241fc78b78335 tests/suite/refused.rs::a_tokenizer_of_64_mib_i
 fbf6c728241a33cd5cb6b783b7ef684c tests/suite/refused.rs::an_activation_other_than_the_one_sift_writes_is_refused_where_the_model_uses_it
 0a11e51195fff6711a1815760547fdc7 tests/suite/refused.rs::assert_configured
 9dede3b3a7a4dde57a958e40aae78fcc tests/suite/refused.rs::complete
+9c6c214540a8fb540199f7808173625e tests/suite/refused.rs::const MINUTE
 54cdba59072bcc07abf9458ff38fee3d tests/suite/refused.rs::each_missing_key_is_named
 6723ac60355570a5365c9b3a8001396f tests/suite/refused.rs::heads_are_counted_from_one_up_to_1024_whether_they_are_shared_or_not
 59e1a864df7456f7d026ad9b8835b0c4 tests/suite/refused.rs::heads_that_cannot_share_their_keys_or_the_hidden_size_are_refused
@@ -347,10 +524,12 @@ fbf6c728241a33cd5cb6b783b7ef684c tests/suite/refused.rs::an_activation_other_tha
 3c0b742996849254051d8ab404b75508 tests/suite/refused.rs::refusal
 0d39b0a60bac05046079336cd8b704c0 tests/suite/refused.rs::stored
 06725fde3dedb67703693a4e24e8e5a7 tests/suite/refused.rs::the_older_spellings_of_a_modernbert_config_are_not_read
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/refused.rs::type Tested
 c3147fb1724db05534e0994654eb30dc tests/suite/refused.rs::unusable
 4f23f26f857a8edcd35a1070f4a37ce1 tests/suite/rung.rs::a_record_that_is_no_rung_is_refused_with_what_is_wrong
 a4e3603e9f4d5c85e44e805fe00e109a tests/suite/rung.rs::a_rung_is_written_and_read_back_as_it_was
 30fa6295ff930bc592111874e20e2f66 tests/suite/rung.rs::an_engine_fits_what_is_free_only_with_a_gigabyte_left_beside_it
+86ceac57d39604a7579f5fef42448089 tests/suite/rung.rs::const ADVICE
 3c0b363aaaca6ceec3b3d0814ef828fe tests/suite/rung.rs::each_kind_of_model_has_its_rungs_and_the_one_an_engine_is_built_at_unasked
 6976826caa9a7fde45ad38d09265e4b4 tests/suite/rung.rs::near
 3daa129faaf61de839d282b394980b5c tests/suite/rung.rs::said
@@ -368,10 +547,14 @@ b46675aaa112ee356c367aafecdd29c5 tests/suite/stated.rs::a_qwen3_model_whose_laye
 a92637c68f5614b601d1c59b7f38e4cc tests/suite/stated.rs::a_refusal_repeats_no_more_than_a_piece_of_what_a_file_says
 f1506b747aa434ef8e0d9317c73a3422 tests/suite/stated.rs::a_width_that_is_no_whole_number_is_told_as_that_and_not_as_unstated
 bfc876113526725d7f22d184fc458e0d tests/suite/stated.rs::configured
+b48faca6a3cf7cebd003ff8823ec7880 tests/suite/stated.rs::const MODULES
+1310750cd964aa769298f63af53a2842 tests/suite/stated.rs::const MOST_SHOWN
+1a52668293af5ab9fe5ac5e93593bf77 tests/suite/stated.rs::const PROMPTS
 6f2a73d7f68ae62bccfa00064d294518 tests/suite/stated.rs::pooled
 36e3a66adc382a4351732e3c793ec279 tests/suite/stated.rs::prompted
 0ed10cd4ad2e2c01c4bcf9184373e2dd tests/suite/stated.rs::setting
 b166e33214f0469723e0bbd2a01b6ce9 tests/suite/stated.rs::the_width_of_an_embedding_is_read_in_either_spelling_and_refused_where_the_two_differ
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/stated.rs::type Tested
 49f1f5afdbe6550669a6b964be090050 tests/suite/tokens.rs::a_model_that_leaves_no_room_beside_the_tokens_of_the_tokenizer_itself_is_unfit
 2ae16e95252a5a6e322ff68df28bf346 tests/suite/tokens.rs::a_pair_of_texts_is_its_two_texts_between_start_and_end_tokens
 b0ee94a36cd135d6e229b7ccc2bac8fe tests/suite/tokens.rs::a_text_becomes_its_word_ids_between_a_start_and_an_end_token
@@ -380,12 +563,16 @@ ba68f8001fbe798164a83f38df52a038 tests/suite/tokens.rs::a_text_longer_than_the_m
 e55e571822a570406a1757569922a048 tests/suite/tokens.rs::a_tokenizer_file_that_is_no_tokenizer_is_unfit
 3b41e2ba84c72b0b5457d7d6a0b00f40 tests/suite/tokens.rs::a_tokenizer_that_is_refused_is_quoted_no_further_than_a_piece
 6cb00930cea0029d146f0f433522befa tests/suite/tokens.rs::a_tokenizer_that_keeps_the_end_of_a_long_text_is_unfit_and_one_that_keeps_the_beginning_is_not
+170fb30f08ca91bba934123f767f454e tests/suite/tokens.rs::const END
+31a72eb2968ab5a86001443a95d32332 tests/suite/tokens.rs::const START
 4bbb43634acb82649db6bc912d6e0c8e tests/suite/tokens.rs::ids_of
 ce89e2d48920c2b6d5f484ab3acbd31b tests/suite/tokens.rs::loaded
 2997f8ce85328f8986ad920e1d7c2d05 tests/suite/tokens.rs::tokenizer_of
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/tokens.rs::type Tested
 6edeecb69adf2da80f3f5882f5d284ee tests/suite/tokens.rs::unknown_words_and_punctuation_become_the_unknown_token
 5e2fe20446223b198c34f07d57e299be tests/suite/trial.rs::a_trial_is_written_and_read_back_as_it_was_and_needs_what_it_held
 c856eeddde2dcbfb18c5cff8430030c5 tests/suite/trial.rs::a_trial_with_a_number_out_of_bounds_or_a_strange_key_is_refused_with_the_way_out
+32ae0ce5892cb8761b517f4b8e970a46 tests/suite/trial.rs::const TRIAL
 f7e8083021db357df6f041e48993f0de tests/suite/trial.rs::said
 35761ea1e31bd30e14f5dd9e059aa2bd tests/suite/trial.rs::the_trial_is_read_from_beside_the_context_and_an_engine_without_one_has_none
 9840549eb04b03512b6956ef7f006a68 tests/suite/turning.rs::a_rule_of_turning_other_than_the_default_is_refused_by_its_name
@@ -409,6 +596,9 @@ d1203a4b10a05985a10c448b45f08aa7 tests/suite/weights.rs::a_tensor_written_for_a_
 bf962c4fd7d297f6226265cf56f15ba6 tests/suite/weights.rs::a_tensors_values_are_read_by_range
 75e5fa12e115d240a5f31a86a047f2e4 tests/suite/weights.rs::assert_refused_for
 937b2737db8cd9020c36046788e2ebee tests/suite/weights.rs::assert_too_short
+72c0cc08c289cf04ab394fd3528ff7f2 tests/suite/weights.rs::const PATH
+af56b83f3f9fbc2b8cf3da9b2d33830d tests/suite/weights.rs::const ROUNDS
+fdf77a4ef2e5c4f33b2663337a895cc4 tests/suite/weights.rs::const SEED
 19b39e4dddbaa5b3cc4c21e7f1da4613 tests/suite/weights.rs::every_element_name_has_its_kind_and_its_size
 dbd7c3193ac5a0d9ef3af9d100ebf33b tests/suite/weights.rs::hostile
 f760ce5c01f592bacce22e3f2b04f54e tests/suite/weights.rs::hostile_weights_headers_are_refused

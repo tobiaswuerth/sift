@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use xtask::notices::{
-    BUILT_ALONE, Beside, EMPTY, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped, UNSURVEYED,
-    notices, shipped,
+    BUILT_ALONE, Beside, EMPTY, GARBLED, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped,
+    UNSURVEYED, notices, shipped,
 };
 
 use crate::{Tested, failure, put};
@@ -286,6 +286,25 @@ fn neither_a_source_nor_the_licence_of_code_brought_along_speaks_for_a_crate() -
     ]
     .concat();
     assert_eq!(notices(&own, &crates, &[]), Ok(whole));
+    Ok(())
+}
+
+#[test]
+fn a_licence_text_that_is_no_utf_8_is_a_fault_and_never_quoted_damaged() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "own/LICENSE", "sift terms\n")?;
+    put(root, "lantern/LICENSE", "Copyright \u{a9} the lantern makers\n")?;
+    let (own, crates) = (root.join("own/LICENSE"), [unfiled(&root.join("lantern"), "MIT")]);
+    let whole = [
+        format!("{OPENING}\n"),
+        section("sift", &[&file("LICENSE", "sift terms")]),
+        section("lantern 2.1.0 (MIT)", &[&file("LICENSE", "Copyright \u{a9} the lantern makers")]),
+    ];
+    assert_eq!(notices(&own, &crates, &[]), Ok(whole.concat()));
+    fs::write(root.join("lantern/LICENSE"), b"Copyright \xa9 the lantern makers\n")?;
+    let garbled = format!("lantern 2.1.0 (MIT) in {}: LICENSE {GARBLED}", root.join("lantern").display());
+    assert_eq!(notices(&own, &crates, &[]), Err(vec![garbled]));
     Ok(())
 }
 

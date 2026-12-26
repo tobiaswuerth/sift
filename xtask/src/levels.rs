@@ -6,7 +6,8 @@ use syn::{
     ItemUnion, ItemUse, Macro, Path,
 };
 
-use crate::paths::{Imported, arguments, imports};
+use crate::imports::{Imported, imports};
+use crate::macros::arguments;
 use crate::syntax::{Parsed, line};
 
 pub const THIN: &str = "a crate root holds only `mod` and `use` lines, a program's also its `fn main` and allocator: \

@@ -1,3 +1,5 @@
+use xtask::imports::Renames;
+use xtask::macros::captured;
 use xtask::paths::{self, GLOB};
 
 use crate::{parsed_faults, source};
@@ -20,7 +22,7 @@ fn a_path_is_resolved_through_the_imports_of_its_file_and_core_reads_as_std() {
     let text = "use std::sync::mpsc::channel as chan;\nuse alloc::vec::{self as list};\nuse crate::later::{self};\nfn f() { chan::<u8>(); list::Vec::new(); later::last(); ::chan::x(); }";
     let sources = [source("crates/one/src/a.rs", text)];
     let trees = xtask::syntax::parse(&sources);
-    let tree = trees.parsed.first().map(|tree| paths::references(tree));
+    let tree = trees.parsed.first().map(|tree| paths::references(tree, &Renames::default()));
     let shown: Vec<String> = tree
         .unwrap_or_default()
         .into_iter()
@@ -46,7 +48,7 @@ fn the_arguments_of_a_macro_are_read_as_expressions_where_they_parse() {
     let text = "fn f() { format!(\"{}\", crate::later::last()); matches!(std::env::var(\"A\"), Ok(_)); matches!(crate::first::one(), Some(n) if n > 1); }";
     let sources = [source("crates/one/src/a.rs", text)];
     let trees = xtask::syntax::parse(&sources);
-    let tree = trees.parsed.first().map(|tree| paths::references(tree));
+    let tree = trees.parsed.first().map(|tree| paths::references(tree, &Renames::default()));
     let shown: Vec<String> = tree.unwrap_or_default().into_iter().map(|reference| reference.path).collect();
     assert_eq!(
         shown,
@@ -58,5 +60,5 @@ fn the_arguments_of_a_macro_are_read_as_expressions_where_they_parse() {
 fn a_format_string_captures_only_names_that_start_with_a_letter_or_underscore() {
     let open = '{';
     let text = format!("{open}0}} {open}{open}kept}}}} {open}_hidden:>4}} x{open}tail}} {open}}} {open}9lives}}");
-    assert_eq!(paths::captured(&text), ["_hidden", "tail"]);
+    assert_eq!(captured(&text), ["_hidden", "tail"]);
 }

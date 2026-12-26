@@ -18,7 +18,7 @@ fn arguments(words: &[&str]) -> Vec<String> {
 }
 
 fn ran(words: &[&str], root: &Path, steps: &[Step]) -> Heard {
-    let plan = Gate { full: steps, bar: steps, alone: &[], clock: &Ticking::started() };
+    let plan = Gate { full: steps, bar: steps, clock: &Ticking::started() };
     heard(|say| run(&arguments(words), root, &plan, say))
 }
 
@@ -43,19 +43,29 @@ fn an_unknown_step_a_missing_step_list_or_an_unknown_command_prints_the_usage() 
     let folder = tempdir()?;
     let steps = [Step { name: "passes", check: Check::Command(VERSION) }];
     let usage = fail(&[USAGE]);
-    for words in [
-        &[][..],
-        &["gate", "unknown"],
-        &["other"],
-        &["other", "passes"],
-        &["adopt"],
-        &["attest", "one"],
-        &["debt", "more"],
-        &["bar", "more"],
-    ] {
+    for words in
+        [&[][..], &["other"], &["other", "passes"], &["adopt"], &["attest", "one"], &["debt", "more"], &["bar", "more"]]
+    {
         assert_eq!(ran(words, folder.path(), &steps), usage, "{words:?}");
     }
     assert_eq!(ran(&["gate"], folder.path(), &[]), usage);
+    Ok(())
+}
+
+#[test]
+fn a_step_that_does_not_exist_is_named_and_nothing_runs_not_even_the_right_ones_beside_it() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let make = Run::plain("cargo", &["new", "--lib", "--vcs", "none", "--quiet", "traced"]);
+    let steps =
+        [Step { name: "makes", check: Check::Command(make) }, Step { name: "passes", check: Check::Command(VERSION) }];
+    let unnamed =
+        |name: &str| format!("`{name}` is no step of the gate, so nothing was run: name one of makes, passes");
+    assert_eq!(ran(&["gate", "makes", "pases"], root, &steps), fail(&[&unnamed("pases")]));
+    assert_eq!(ran(&["gate", "mkes", "passes", "gate"], root, &steps), fail(&[&unnamed("mkes"), &unnamed("gate")]));
+    assert!(!root.join("traced").exists());
+    assert_eq!(ran(&["gate", "makes", "passes"], root, &steps), pass(&["pass makes", "pass passes"]));
+    assert!(root.join("traced").is_dir());
     Ok(())
 }
 
@@ -73,7 +83,7 @@ fn the_bar_runs_its_steps_once_and_stamps_the_tree() -> Tested {
     let steps = barred(|| Check::Told(Told::Sealed));
     let passed = pass(&["pass format", "pass sealed", "pass dependencies", "pass unused", "pass secrets"]);
     assert_eq!(ran(&["bar"], root, &steps), passed);
-    let again = pass(&["pass bar: this tree passed it already"]);
+    let again = pass(&["pass dependencies", "pass bar: this tree passed it already"]);
     assert_eq!(ran(&["bar"], root, &steps), again);
     put(root, "docs/page.md", "a change")?;
     assert_eq!(ran(&["bar"], root, &steps), passed);
@@ -102,7 +112,7 @@ fn a_failing_bar_is_not_stamped_and_runs_again() -> Tested {
     ]);
     assert_eq!(ran(&["bar"], root, &steps), failed);
     assert_eq!(ran(&["bar"], root, &steps), failed);
-    assert!(!root.join("target/gate-stamp").exists());
+    assert!(!root.join(".git/sift-stamp").exists());
     Ok(())
 }
 
@@ -111,7 +121,8 @@ fn a_bar_that_passed_but_could_not_be_stamped_still_passes_and_says_so() -> Test
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     let root = folder.path();
-    put(root, "target", "a file where the folder should be")?;
+    let blocking = root.join(".git/sift-stamp.writing");
+    fs::create_dir(&blocking)?;
     let steps = [
         Step { name: "format", check: Check::Command(VERSION) },
         Step { name: "sealed", check: Check::Told(Told::Sealed) },
@@ -119,7 +130,7 @@ fn a_bar_that_passed_but_could_not_be_stamped_still_passes_and_says_so() -> Test
         Step { name: "unused", check: Check::Command(VERSION) },
         Step { name: "secrets", check: Check::Command(VERSION) },
     ];
-    let why = failure(fs::create_dir_all(root.join("target")));
+    let why = failure(fs::File::create(&blocking));
     let said = format!("the pass could not be stamped: {why}");
     let result = ran(&["bar"], root, &steps);
     assert!(result.green);

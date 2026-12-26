@@ -3,11 +3,12 @@ use std::collections::BTreeMap;
 use tempfile::tempdir;
 use xtask::files::git;
 use xtask::layout::{
-    INDIRECT, STRAY, TOP, UNHOUSED, UNKEPT, UNLINKED, faults, staged_faults, strays, unhoused, unkept, unlinked,
+    ILLEGIBLE, INDIRECT, STRAY, TOP, UNHOUSED, UNKEPT, UNLINKED, faults, staged_faults, strays, unhoused, unkept,
+    unlinked,
 };
 use xtask::steps::{BAR, Check, STEPS, Step, Told};
 
-use crate::{Tested, fail, failure, heard, put, real_root, repository};
+use crate::{Tested, fail, failure, heard, put, repository};
 
 fn paths(listed: &[&str]) -> Vec<String> {
     listed.iter().map(|path| (*path).to_owned()).collect()
@@ -138,7 +139,7 @@ fn the_agents_file_is_an_entrance_too_and_a_tree_without_docs_has_nothing_unlink
 }
 
 #[test]
-fn the_bar_reads_what_is_staged_and_the_gate_the_tree_and_the_repository_as_it_is_passes() -> Tested {
+fn the_bar_reads_what_is_staged_and_the_gate_the_tree() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     let unlisted = failure(git(root, &["ls-files", "-z", "--cached"]));
@@ -163,7 +164,6 @@ fn the_bar_reads_what_is_staged_and_the_gate_the_tree_and_the_repository_as_it_i
     assert_eq!(heard(|say| tree.passed(root, say)).said, whole);
     stage(root, &["docs/unstaged.md", "scratch/unstaged.txt", "crates/one"])?;
     assert_eq!(staged_faults(root), whole);
-    assert_eq!(faults(real_root()), Vec::<String>::new());
     Ok(())
 }
 
@@ -187,6 +187,45 @@ fn the_bar_follows_the_links_as_they_are_staged_and_the_gate_as_they_are_written
 }
 
 #[test]
+fn a_document_that_cannot_be_read_is_named_and_says_nothing_of_the_others() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    put(root, "docs/first.md", "The first.\n")?;
+    let concept = root.join("docs/README.md");
+    let wide = "[first](first.md)\n".encode_utf16().flat_map(u16::to_le_bytes);
+    std::fs::write(&concept, [0xff, 0xfe].into_iter().chain(wide).collect::<Vec<u8>>())?;
+    stage(root, &["docs"])?;
+    let illegible = [format!("docs/README.md {ILLEGIBLE}")];
+    assert_eq!(faults(root), illegible);
+    assert_eq!(staged_faults(root), illegible);
+    put(root, "docs/README.md", "[first](first.md)\n")?;
+    assert_eq!(faults(root), Vec::<String>::new());
+    let lock = crate::unreadable(&concept)?;
+    let why = failure(std::fs::read(&concept));
+    assert_eq!(faults(root), [format!("docs/README.md cannot be read, so its links are unknown: {why}")]);
+    assert_eq!(lock.held(), cfg!(windows));
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_deleted_and_not_yet_staged_is_no_part_of_the_tree() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    put(root, "docs/README.md", "[old](old.md)\n")?;
+    put(root, "docs/old.md", "An old document.\n")?;
+    put(root, "scratch.txt", "")?;
+    stage(root, &["docs", "scratch.txt"])?;
+    put(root, "docs/README.md", "The concept.\n")?;
+    std::fs::remove_file(root.join("docs/old.md"))?;
+    std::fs::remove_file(root.join("scratch.txt"))?;
+    assert_eq!(faults(root), Vec::<String>::new());
+    assert_eq!(staged_faults(root), [format!("scratch.txt {STRAY}")]);
+    Ok(())
+}
+
+#[test]
 fn the_gate_checks_the_layout_of_the_tree_and_the_bar_that_of_what_is_staged() {
     let told = |steps: &[Step], name: &str| {
         steps.iter().find(|step| step.name == name).map(|step| match &step.check {
@@ -195,7 +234,9 @@ fn the_gate_checks_the_layout_of_the_tree_and_the_bar_that_of_what_is_staged() {
             Check::Told(_)
             | Check::Command(_)
             | Check::Dependencies(_)
+            | Check::Vetted(_)
             | Check::Advisories(_)
+            | Check::Build(_)
             | Check::Tests(_)
             | Check::Linux(_)
             | Check::Mutants(_)

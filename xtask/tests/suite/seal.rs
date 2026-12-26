@@ -9,7 +9,7 @@ use crate::{Tested, failure, put};
 
 const ADVICE: &str = "only the reviewer changes the gate, and seals it with `cargo xtask seal`";
 
-fn gate_files(root: &Path) -> std::io::Result<()> {
+pub(crate) fn gate_files(root: &Path) -> std::io::Result<()> {
     put(root, "xtask/src/lib.rs", "fn a() {}\n")?;
     put(root, "Cargo.toml", "")?;
     put(root, "AGENTS.md", "a")?;
@@ -108,34 +108,6 @@ fn a_seal_that_cannot_be_written_is_an_error() -> Tested {
 }
 
 #[test]
-fn a_tree_is_stamped_once_and_any_change_to_a_tracked_file_invalidates_the_stamp() -> Tested {
-    let folder = tempdir()?;
-    crate::repository(folder.path())?;
-    gate_files(folder.path())?;
-    assert!(!seal::stamped(folder.path()));
-    seal::stamp(folder.path())?;
-    assert!(seal::stamped(folder.path()));
-    for (path, text) in [
-        ("xtask/src/lib.rs", "fn b() {}\n"),
-        ("crates/one/src/lib.rs", "changed"),
-        ("docs/new.md", "a new file"),
-        ("proof/ledger/one.txt", "a line"),
-        ("Cargo.lock", "lock"),
-        ("README.md", "text"),
-    ] {
-        seal::stamp(folder.path())?;
-        put(folder.path(), path, text)?;
-        assert!(!seal::stamped(folder.path()), "{path}");
-    }
-    seal::stamp(folder.path())?;
-    put(folder.path(), "target/other", "ignored")?;
-    assert!(seal::stamped(folder.path()));
-    fs::remove_file(folder.path().join("README.md"))?;
-    assert!(!seal::stamped(folder.path()));
-    Ok(())
-}
-
-#[test]
 fn a_gate_file_that_cannot_be_read_is_named() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
@@ -144,7 +116,7 @@ fn a_gate_file_that_cannot_be_read_is_named() -> Tested {
     let lock = crate::unreadable(&file)?;
     let why = failure(fs::read(&file));
     assert_eq!(seal::faults(folder.path()), [format!("the gate's files cannot be read: {why}")]);
-    assert!(!seal::stamped(folder.path()));
+    assert!(!xtask::stamp::stamped(folder.path()));
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }
@@ -159,35 +131,11 @@ fn a_new_file_in_a_sealed_folder_is_sealed_whether_or_not_git_tracks_it_but_an_i
     seal::seal(root)?;
     put(root, ".claude/settings.local.json", "kept on this machine")?;
     assert_eq!(seal::faults(root), Vec::<String>::new());
+    put(root, ".gitignore", "*.local.json\n/docs/\n")?;
+    assert_eq!(seal::faults(root), [format!(".gitignore differs from what was sealed: {ADVICE}")]);
+    put(root, ".gitignore", "*.local.json\n")?;
     put(root, "xtask/src/new.rs", "fn added() {}")?;
     assert_eq!(seal::faults(root), [format!("xtask/src/new.rs differs from what was sealed: {ADVICE}")]);
-    Ok(())
-}
-
-#[test]
-fn the_stamp_counts_every_file_git_sees_and_the_private_list_but_not_build_output() -> Tested {
-    let folder = tempdir()?;
-    let root = folder.path();
-    crate::repository(root)?;
-    gate_files(root)?;
-    seal::stamp(root)?;
-    put(root, "notes.toml", "a new file at the root")?;
-    assert!(!seal::stamped(root));
-    seal::stamp(root)?;
-    put(root, ".git/info/private", "fictional-word\n")?;
-    assert!(!seal::stamped(root));
-    seal::stamp(root)?;
-    put(root, "target/debug/built", "output")?;
-    assert!(seal::stamped(root));
-    Ok(())
-}
-
-#[test]
-fn a_stamp_that_cannot_be_written_is_an_error() -> Tested {
-    let folder = tempdir()?;
-    crate::repository(folder.path())?;
-    put(folder.path(), "target", "a file where the folder should be")?;
-    assert_eq!(seal::stamp(folder.path()).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
     Ok(())
 }
 
@@ -197,7 +145,7 @@ fn a_tracked_gate_file_deleted_from_the_tree_is_gone_and_a_line_that_holds_no_ha
     let root = folder.path();
     crate::repository(root)?;
     gate_files(root)?;
-    xtask::files::git(root, &["add", "--all"])?;
+    assert!(crate::git(root).args(["add", "--all"]).status()?.success());
     seal::seal(root)?;
     let mut sealed = fs::read_to_string(root.join(seal::SEAL))?;
     sealed.push_str("cafe xtask/src/gone.rs\n");

@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use crate::children;
 use crate::waits::{ANSWER, answered};
 
-const SKIPPED: &[&str] = &[".git", "target"];
+const SKIPPED: &[&str] = &[".git", ".claude/worktrees", "target"];
+pub const UNFINDABLE: &str = "has a name that is no valid text, so no check could find the file again: rename it";
 const PRIVATE_LIST: &str = "info/private";
 
 pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
@@ -19,6 +20,9 @@ pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
 
 fn listed(root: &Path, arguments: &[&str]) -> io::Result<Vec<String>> {
     let all = git(root, arguments)?;
+    if let Some(path) = all.split('\0').find(|path| path.contains(char::REPLACEMENT_CHARACTER)) {
+        return Err(io::Error::other(format!("{path} {UNFINDABLE}")));
+    }
     Ok(all.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect())
 }
 
@@ -41,22 +45,31 @@ pub fn relative(root: &Path, path: &Path) -> String {
 }
 
 pub fn walked(root: &Path, top: &str) -> io::Result<Vec<String>> {
+    let start = root.join(top);
+    if start.is_file() {
+        return Ok(vec![relative(root, &start)]);
+    }
     let mut found = Vec::new();
-    gather(root, &root.join(top), &mut found)?;
+    gather(root, fs::read_dir(&start)?.collect::<io::Result<_>>()?, &mut found)?;
     found.sort();
     Ok(found)
 }
 
-fn gather(root: &Path, at: &Path, found: &mut Vec<String>) -> io::Result<()> {
-    if at.is_file() {
-        found.push(relative(root, at));
-        return Ok(());
+pub fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    match fs::read_dir(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        listed => listed?.collect(),
     }
-    for entry in fs::read_dir(at)? {
-        let path = entry?.path();
-        let skipped = path.parent() == Some(root) && SKIPPED.iter().any(|name| path.ends_with(name));
-        if !skipped {
-            gather(root, &path, found)?;
+}
+
+fn gather(root: &Path, listed: Vec<fs::DirEntry>, found: &mut Vec<String>) -> io::Result<()> {
+    for entry in listed {
+        let path = entry.path();
+        let named = relative(root, &path);
+        if !entry.file_type()?.is_dir() {
+            found.push(named);
+        } else if !SKIPPED.contains(&named.as_str()) {
+            gather(root, entries(&path)?, found)?;
         }
     }
     Ok(())

@@ -1,32 +1,39 @@
-use std::ffi::OsString;
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use std::path::Path;
+use std::time::Duration;
 
 use tempfile::tempdir;
-use xtask::advisories::{self, Copy, FETCH, OLDEST, UNFETCHED, checked, copies, fetched_anew, fresh};
+use xtask::advisories::{FETCH, OLDEST, UNFETCHED, checked, fetched_anew, fresh, mark};
 use xtask::children::program;
+use xtask::processes::Run;
+use xtask::steps::{Check, Step};
+use xtask::turns::{Clock, Wall};
 
-use crate::{START, Tested, fail, failure, heard, pass, put};
+use crate::steps::{NO_ENVIRONMENT, cargo, passed};
+use crate::{START, Tested, fail, failure, heard, pass, put, repository};
 
 const DAY: Duration = Duration::from_hours(24);
+const MARK: &str = ".git/sift-advisories/fetched";
+const VERSION: &[Run] = &[Run::plain("cargo", &["--version"])];
+const UNKNOWN: &[Run] = &[Run::plain("cargo", &["no-such-subcommand-for-the-gate"])];
 
-fn fetched(copies: &Path, name: &str, before: Duration) -> io::Result<()> {
-    let mark = format!("{name}/.git/FETCH_HEAD");
-    put(copies, &mark, "0000000000000000000000000000000000000000\tbranch 'main' of https://example.org/advisories\n")?;
-    let file = fs::File::options().write(true).open(copies.join(mark))?;
-    let at = UNIX_EPOCH.checked_add(START.saturating_sub(before)).ok_or_else(|| io::Error::other("no such time"))?;
-    file.set_modified(at)
+fn fetched(root: &Path, at: Duration) -> io::Result<()> {
+    put(root, MARK, &at.as_secs().to_string())
 }
 
-fn told(copies: &Path) -> crate::Heard {
-    heard(|say| fresh(copies, START, say))
+fn told(root: &Path) -> crate::Heard {
+    heard(|say| fresh(root, START, say))
 }
 
 fn version() -> std::process::Command {
     let mut command = program("cargo");
     command.arg("--version");
+    command
+}
+
+fn unknown() -> std::process::Command {
+    let mut command = program("cargo");
+    command.arg("no-such-subcommand-for-the-gate");
     command
 }
 
@@ -36,105 +43,144 @@ fn traced() -> std::process::Command {
     command
 }
 
+fn never() -> String {
+    format!(
+        "the advisory database and the crate index were never fetched for this repository: fetch them with `{FETCH}`"
+    )
+}
+
+fn aged(age: &str) -> String {
+    format!(
+        "the dependencies are checked against the local copies of the advisory database and of the crate index, \
+         fetched {age} ago"
+    )
+}
+
+fn over(age: &str) -> String {
+    format!(
+        "the local copies of the advisory database and of the crate index were fetched {age} ago, and 7 days is the \
+         oldest the gate checks against: fetch them with `{FETCH}`"
+    )
+}
+
 #[test]
 fn a_fresh_local_copy_passes_without_a_network_and_says_how_old_it_is() -> Tested {
     let folder = tempdir()?;
-    let copies = folder.path().join("advisory-dbs");
-    fetched(&copies, "advisories-0123456789abcdef", Duration::from_hours(3))?;
-    put(&copies, "db.lock", "")?;
-    put(&copies, "half-cloned/.git/HEAD", "ref: refs/heads/main\n")?;
-    let aged = "the advisories are checked against the local copy of their database, fetched 3 h ago";
-    assert_eq!(told(&copies), pass(&[aged]));
-    let copy = Copy { copies: &copies, now: START };
-    assert_eq!(heard(|say| checked(&copy, &mut traced(), folder.path(), say)), pass(&[aged]));
-    assert!(folder.path().join("traced").is_dir());
-    let failing =
-        heard(|say| checked(&copy, program("cargo").arg("no-such-subcommand-for-the-gate"), folder.path(), say));
-    assert_eq!(failing, fail(&[aged]));
+    let root = folder.path();
+    repository(root)?;
+    fetched(root, START.saturating_sub(Duration::from_hours(3)))?;
+    assert_eq!(told(root), pass(&[&aged("3 h")]));
+    assert_eq!(heard(|say| checked(&mut traced(), root, START, say)), pass(&[&aged("3 h")]));
+    assert!(root.join("traced").is_dir());
+    assert_eq!(heard(|say| checked(&mut unknown(), root, START, say)), fail(&[&aged("3 h")]));
     Ok(())
 }
 
 #[test]
 fn a_copy_older_than_the_bound_fails_naming_its_age_and_the_command_that_fetches_it() -> Tested {
     let folder = tempdir()?;
-    let copies = folder.path().join("advisory-dbs");
-    fetched(&copies, "advisories-0123456789abcdef", OLDEST)?;
-    let at_the_bound = "the advisories are checked against the local copy of their database, fetched 7 days ago";
-    assert_eq!(told(&copies), pass(&[at_the_bound]));
-    fetched(&copies, "advisories-0123456789abcdef", OLDEST.saturating_add(Duration::from_secs(1)))?;
-    let over = format!(
-        "the local copy of the advisory database was fetched 7 days ago, and 7 days is the oldest the gate checks \
-         against: fetch it with `{FETCH}`"
-    );
-    assert_eq!(told(&copies), fail(&[over.as_str()]));
-    fetched(&copies, "advisories-0123456789abcdef", DAY.saturating_mul(9))?;
-    let stale = format!(
-        "the local copy of the advisory database was fetched 9 days ago, and 7 days is the oldest the gate checks \
-         against: fetch it with `{FETCH}`"
-    );
-    assert_eq!(told(&copies), fail(&[stale.as_str()]));
-    let copy = Copy { copies: &copies, now: START };
-    assert_eq!(heard(|say| checked(&copy, &mut traced(), folder.path(), say)), fail(&[stale.as_str()]));
-    assert!(!folder.path().join("traced").exists());
-    fetched(&copies, "middle-0123456789abcdef", DAY)?;
-    for older in ["aged-0", "before-1", "early-2", "north-3", "past-4", "worn-5", "zoned-6"] {
-        fetched(&copies, older, DAY.saturating_mul(30))?;
-    }
-    let newest = "the advisories are checked against the local copy of their database, fetched 24 h ago";
-    assert_eq!(told(&copies), pass(&[newest]));
+    let root = folder.path();
+    repository(root)?;
+    fetched(root, START.saturating_sub(OLDEST))?;
+    assert_eq!(told(root), pass(&[&aged("7 days")]));
+    fetched(root, START.saturating_sub(OLDEST).saturating_sub(Duration::from_secs(1)))?;
+    assert_eq!(told(root), fail(&[&over("7 days")]));
+    fetched(root, START.saturating_sub(DAY.saturating_mul(9)))?;
+    assert_eq!(told(root), fail(&[&over("9 days")]));
+    assert_eq!(heard(|say| checked(&mut traced(), root, START, say)), fail(&[&over("9 days")]));
+    assert!(!root.join("traced").exists());
     Ok(())
 }
 
 #[test]
-fn a_copy_fetched_after_now_counts_as_fresh_and_a_missing_or_unreadable_one_is_named() -> Tested {
+fn a_copy_dated_after_now_a_missing_and_an_unreadable_one_all_fail() -> Tested {
     let folder = tempdir()?;
-    let copies = folder.path().join("advisory-dbs");
-    let shown = copies.display();
-    let absent = format!("there is no local copy of the advisory database under {shown}: fetch it with `{FETCH}`");
-    assert_eq!(told(&copies), fail(&[absent.as_str()]));
-    put(&copies, "db.lock", "")?;
-    assert_eq!(told(&copies), fail(&[absent.as_str()]));
-    fetched(&copies, "advisories-0123456789abcdef", Duration::ZERO)?;
-    let ahead = heard(|say| fresh(&copies, START.saturating_sub(DAY), say));
-    assert_eq!(ahead, pass(&["the advisories are checked against the local copy of their database, fetched 0 s ago"]));
-    let blocked = folder.path().join("blocked");
-    put(folder.path(), "blocked", "a file where the folder should be")?;
-    let why = failure(fs::read_dir(&blocked));
-    let unread = format!("the local copy of the advisory database under {} cannot be read: {why}", blocked.display());
-    assert_eq!(told(&blocked), fail(&[unread.as_str()]));
-    Ok(())
-}
-
-#[test]
-fn the_copies_lie_in_the_home_of_cargo_which_the_environment_names_or_the_users_home_holds() {
-    let named = copies(Some(OsString::from("/fictional/cargo")), Some(PathBuf::from("/fictional/home")));
-    assert_eq!(named, Path::new("/fictional/cargo").join("advisory-dbs"));
-    let homed = copies(None, Some(PathBuf::from("/fictional/home")));
-    assert_eq!(homed, Path::new("/fictional/home").join(".cargo").join("advisory-dbs"));
-    assert_eq!(copies(None, None), Path::new("advisory-dbs"));
-}
-
-#[test]
-fn a_fetch_that_fails_says_that_this_is_no_finding_about_a_dependency() -> Tested {
-    let folder = tempdir()?;
-    assert_eq!(heard(|say| fetched_anew(&mut version(), folder.path(), say)), pass(&[]));
-    let failing =
-        heard(|say| fetched_anew(program("cargo").arg("no-such-subcommand-for-the-gate"), folder.path(), say));
-    assert_eq!(failing, fail(&[UNFETCHED]));
-    assert_eq!(
-        UNFETCHED,
-        "the advisory database could not be fetched, which is no finding about a dependency: when the network cannot \
-         be reached, run `cargo xtask gate advisories` again once it can"
+    let root = folder.path();
+    repository(root)?;
+    assert_eq!(told(root), fail(&[&never()]));
+    fetched(root, START)?;
+    assert_eq!(told(root), pass(&[&aged("0 s")]));
+    fetched(root, START.saturating_add(Duration::from_secs(1)))?;
+    let ahead = format!(
+        "the advisory database and the crate index are recorded as fetched at a time that has not come yet, so \
+         their age is unknown: set the clock right and fetch them with `{FETCH}`"
     );
-    assert_eq!(advisories::FETCH, "cargo xtask gate advisories");
+    assert_eq!(told(root), fail(&[&ahead]));
+    let unread = |why: &str| {
+        format!("when the advisory database was fetched cannot be read: {why}: fetch it anew with `{FETCH}`")
+    };
+    put(root, MARK, "yesterday")?;
+    assert_eq!(told(root), fail(&[&unread("invalid digit found in string")]));
+    std::fs::remove_file(root.join(MARK))?;
+    put(root, ".git/sift-advisories/fetched/inside", "a folder where the date should be")?;
+    let blocked = failure(std::fs::read_to_string(mark(root)?));
+    assert_eq!(told(root), fail(&[&unread(&blocked)]));
+    let outside = tempdir()?;
+    let why = failure(mark(outside.path()));
+    assert!(why.starts_with("git rev-parse "), "{why}");
+    assert_eq!(told(outside.path()), fail(&[&unread(&why)]));
     Ok(())
 }
 
 #[test]
-fn the_bound_of_the_gate_is_the_one_the_dependency_tool_enforces_by_itself() -> Tested {
-    let settings: toml::Value = toml::from_str(&fs::read_to_string(crate::real_root().join("deny.toml"))?)?;
-    let enforced = settings.get("advisories").and_then(|table| table.get("maximum-db-staleness"));
-    assert_eq!(enforced.and_then(toml::Value::as_str), Some("P7D"));
-    assert_eq!(OLDEST, DAY.saturating_mul(7));
+fn only_a_fetch_of_everything_that_succeeds_dates_the_copy() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    let fetch = |fetches: &mut [std::process::Command]| heard(|say| fetched_anew(fetches, root, START, say));
+    assert_eq!(fetch(&mut [unknown(), traced()]), fail(&[UNFETCHED]));
+    assert!(!root.join("traced").exists());
+    assert_eq!(fetch(&mut [version(), unknown()]), fail(&[UNFETCHED]));
+    assert_eq!(told(root), fail(&[&never()]));
+    assert_eq!(fetch(&mut [version(), traced()]), pass(&[]));
+    assert!(root.join("traced").is_dir());
+    assert_eq!(told(root), pass(&[&aged("0 s")]));
+    fetched(root, START.saturating_sub(DAY))?;
+    assert_eq!(fetch(&mut [version(), unknown()]), fail(&[UNFETCHED]));
+    assert_eq!(told(root), pass(&[&aged("24 h")]));
+    Ok(())
+}
+
+#[test]
+fn a_fetch_whose_date_cannot_be_written_fails_with_the_reason() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    put(root, ".git/sift-advisories", "a file where the folder should be")?;
+    let why = failure(std::fs::create_dir_all(root.join(".git/sift-advisories")));
+    let undated = format!("when the advisory database was fetched cannot be written: {why}");
+    assert_eq!(heard(|say| fetched_anew(&mut [version()], root, START, say)), fail(&[&undated]));
+    Ok(())
+}
+
+#[test]
+fn the_step_of_the_dependencies_asks_for_the_age_by_the_clock_of_the_wall_before_it_checks() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    let make = cargo(&["new", "--lib", "--vcs", "none", "--quiet", "traced"], NO_ENVIRONMENT);
+    let step = Step { name: "dependencies", check: Check::Dependencies(make) };
+    assert_eq!(passed(&step, root), fail(&[&never()]));
+    fetched(root, Wall.now().saturating_sub(DAY.saturating_mul(30)))?;
+    assert_eq!(passed(&step, root), fail(&[&over("30 days")]));
+    assert!(!root.join("traced").exists());
+    fetched(root, Wall.now().saturating_sub(DAY.saturating_mul(3)))?;
+    assert_eq!(passed(&step, root), pass(&[&aged("3 days")]));
+    assert!(root.join("traced").is_dir());
+    Ok(())
+}
+
+#[test]
+fn the_step_of_the_advisories_dates_its_fetch_for_the_step_of_the_dependencies() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    repository(root)?;
+    let fetch = |runs: &'static [Run]| passed(&Step { name: "advisories", check: Check::Advisories(runs) }, root);
+    assert_eq!(fetch(UNKNOWN), fail(&[UNFETCHED]));
+    assert_eq!(told(root), fail(&[&never()]));
+    assert_eq!(fetch(VERSION), pass(&[]));
+    let checked = Step { name: "dependencies", check: Check::Dependencies(cargo(&["--version"], NO_ENVIRONMENT)) };
+    let said = passed(&checked, root);
+    assert!(said.green, "{said:?}");
     Ok(())
 }

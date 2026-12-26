@@ -1,41 +1,49 @@
 use tempfile::tempdir;
-use xtask::steps::{BAR, Check, GATE, STEPS, Step};
+use xtask::processes::Run;
+use xtask::steps::{BAR, Check, STEPS, Step};
 
-use crate::steps::{NO_ENVIRONMENT, cargo, passed};
-use crate::{Tested, fail, pass};
+use crate::Tested;
 
 fn named(steps: &[Step], wanted: fn(&Check) -> bool) -> Vec<&'static str> {
     steps.iter().filter(|step| wanted(&step.check)).map(|step| step.name).collect()
 }
 
+const LIGHT: &[&str] = &[
+    "cargo fmt",
+    "cargo deny",
+    "cargo update",
+    "cargo vet",
+    "cargo-machete --skip-target-dir",
+    "gitleaks dir",
+    "gitleaks git",
+];
+
 #[test]
 fn every_step_that_builds_or_runs_tests_is_one_that_runs_alone() {
-    let alone = [
-        "lint",
-        "tests",
-        "linux",
-        "mutants",
-        "package",
-        "packaged",
-        "ratchet-lint",
-        "ratchet-programs",
-        "ratchet-tests",
-    ];
-    assert_eq!(xtask::steps::ALONE, alone);
-    assert_eq!(GATE.alone, alone);
-    let all: Vec<&str> = STEPS.iter().chain(BAR).map(|step| step.name).collect();
-    let unknown: Vec<&&str> = alone.iter().filter(|name| !all.contains(name)).collect();
-    assert_eq!(unknown, Vec::<&&str>::new());
-    let heavy =
-        |check: &Check| matches!(check, Check::Tests(_) | Check::Linux(_) | Check::Mutants(_) | Check::Package(_));
-    assert_eq!(named(STEPS, heavy), ["tests", "linux", "mutants", "package"]);
-    assert_eq!(named(BAR, heavy), ["ratchet-tests"]);
-    let builds = |check: &Check| {
-        let building = ["clippy", "build", "nextest", "install", "llvm-cov"];
-        matches!(check, Check::Command(run) if run.arguments.first().is_some_and(|first| building.contains(first)))
+    let alone = |steps: &[Step]| named(steps, Check::alone);
+    assert_eq!(alone(STEPS), ["lint", "tests", "linux", "mutants", "package", "packaged"]);
+    assert_eq!(alone(BAR), ["ratchet-lint", "ratchet-tests"]);
+}
+
+#[test]
+fn a_step_that_takes_no_turn_starts_only_a_program_known_to_build_nothing() {
+    let started = |check: &'static Check| match check {
+        Check::Command(run) | Check::Vetted(run) | Check::Dependencies(run) => std::slice::from_ref(run),
+        Check::Advisories(runs) => *runs,
+        Check::Build(_)
+        | Check::Tests(_)
+        | Check::Told(_)
+        | Check::Linux(_)
+        | Check::Mutants(_)
+        | Check::Attack(_)
+        | Check::Package(_) => &[],
     };
-    assert_eq!(named(STEPS, builds), ["lint", "packaged"]);
-    assert_eq!(named(BAR, builds), ["ratchet-lint", "ratchet-programs"]);
+    let steps = STEPS.iter().chain(BAR);
+    let runs: Vec<&Run> = steps.flat_map(|step| started(&step.check)).collect();
+    let shown = |run: &&Run| format!("{} {}", run.program, run.arguments.first().copied().unwrap_or_default());
+    let heavy: Vec<String> = runs.iter().map(shown).filter(|shown| !LIGHT.contains(&shown.as_str())).collect();
+    assert_eq!(heavy, Vec::<String>::new());
+    assert_eq!(runs.len(), 15);
 }
 
 #[test]
@@ -45,10 +53,14 @@ fn the_dependencies_are_checked_without_a_network_and_the_fetch_is_a_step_of_the
             Check::Dependencies(run) => {
                 Some(format!("{} checks with {} {}", step.name, run.program, run.arguments.join(" ")))
             }
-            Check::Advisories(run) => {
-                Some(format!("{} fetches with {} {}", step.name, run.program, run.arguments.join(" ")))
+            Check::Advisories(runs) => {
+                let fetches: Vec<String> =
+                    runs.iter().map(|run| format!("{} {}", run.program, run.arguments.join(" "))).collect();
+                Some(format!("{} fetches with {}", step.name, fetches.join(" and ")))
             }
             Check::Command(_)
+            | Check::Vetted(_)
+            | Check::Build(_)
             | Check::Tests(_)
             | Check::Told(_)
             | Check::Linux(_)
@@ -58,26 +70,10 @@ fn the_dependencies_are_checked_without_a_network_and_the_fetch_is_a_step_of_the
         });
         told.collect()
     };
-    let checked = "dependencies checks with cargo deny --offline check";
-    assert_eq!(commands(STEPS), ["advisories fetches with cargo deny fetch db index", checked]);
+    let checked = "dependencies checks with cargo deny --locked --offline check -D warnings";
+    let fetched = "advisories fetches with cargo update --dry-run --quiet and cargo deny --locked fetch db";
+    assert_eq!(commands(STEPS), [fetched, checked]);
     assert_eq!(commands(BAR), [checked]);
-}
-
-#[test]
-fn the_steps_of_the_advisories_reach_their_checks_through_the_gate() -> Tested {
-    let folder = tempdir()?;
-    let root = folder.path();
-    let unknown = cargo(&["no-such-subcommand-for-the-gate"], NO_ENVIRONMENT);
-    let checked = Step { name: "dependencies", check: Check::Dependencies(unknown) };
-    assert!(!passed(&checked, root).green);
-    let fetched = Step { name: "advisories", check: Check::Advisories(cargo(&["--version"], NO_ENVIRONMENT)) };
-    assert_eq!(passed(&fetched, root), pass(&[]));
-    let unfetched = Step {
-        name: "advisories",
-        check: Check::Advisories(cargo(&["no-such-subcommand-for-the-gate"], NO_ENVIRONMENT)),
-    };
-    assert_eq!(passed(&unfetched, root), fail(&[xtask::advisories::UNFETCHED]));
-    Ok(())
 }
 
 #[test]

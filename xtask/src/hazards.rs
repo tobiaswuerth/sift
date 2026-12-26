@@ -2,8 +2,9 @@ use syn::visit::{self, Visit};
 use syn::{BinOp, Expr, ExprCall, ExprIf, ExprMethodCall, ItemFn, Local, Pat, PatTupleStruct};
 
 use crate::allowed::Allowed;
-use crate::paths::{Resolver, path_line};
-use crate::syntax::{Function, Parsed, functions, line};
+use crate::imports::{Renames, Resolver};
+use crate::paths::path_line;
+use crate::syntax::{Function, Loose, Parsed, functions, line, loose};
 
 pub const UNBOUND_WAIT: &str = "waits without a deadline: use the form with a timeout";
 pub const SWALLOWED: &str = "turns an error into nothing: pass it on with its cause";
@@ -24,13 +25,28 @@ struct Found {
 }
 
 struct Hazards<'r> {
-    resolver: &'r Resolver,
+    resolver: &'r Resolver<'r>,
     found: Vec<Found>,
 }
 
 impl Hazards<'_> {
     fn note(&mut self, kind: &str, at: usize, said: &'static str) {
         self.found.push(Found { kind: kind.to_owned(), line: at, said });
+    }
+
+    fn judge_call(&mut self, names: &[&str], call: &ExprCall, at: usize) {
+        if matches!(names, ["drop"] | ["std", "mem", "drop"]) && fresh(call.args.first()) {
+            self.note("drop", at, SWALLOWED);
+        }
+        if let [.., before, last] = names
+            && *last == "connect"
+            && STREAMS.contains(before)
+        {
+            self.note(last, at, UNBOUND_WAIT);
+        }
+        if let Some(last) = names.last().filter(|last| UNBOUNDED.contains(last)) {
+            self.note(last, at, UNBOUND_WAIT);
+        }
     }
 }
 
@@ -91,20 +107,9 @@ impl<'a> Visit<'a> for Hazards<'_> {
 
     fn visit_expr_call(&mut self, call: &'a ExprCall) {
         if let Expr::Path(named) = call.func.as_ref() {
-            let resolved = self.resolver.resolved(&named.path);
-            let names: Vec<&str> = resolved.split("::").collect();
             let at = path_line(&named.path);
-            if matches!(names.as_slice(), ["drop"] | ["std", "mem", "drop"]) && fresh(call.args.first()) {
-                self.note("drop", at, SWALLOWED);
-            }
-            if let [.., before, last] = names.as_slice()
-                && *last == "connect"
-                && STREAMS.contains(before)
-            {
-                self.note(last, at, UNBOUND_WAIT);
-            }
-            if let Some(last) = names.last().filter(|last| UNBOUNDED.contains(last)) {
-                self.note(last, at, UNBOUND_WAIT);
+            for resolved in self.resolver.resolved(&named.path) {
+                self.judge_call(&resolved.split("::").collect::<Vec<_>>(), call, at);
             }
         }
         visit::visit_expr_call(self, call);
@@ -156,14 +161,29 @@ impl Leave<'_> {
     }
 }
 
-fn function_faults(function: &Function<'_>, resolver: &Resolver, leave: &mut Leave<'_>) -> Vec<String> {
+fn function_faults(function: &Function<'_>, resolver: &Resolver<'_>, leave: &mut Leave<'_>) -> Vec<String> {
     let Some(block) = function.block else { return Vec::new() };
     let mut hazards = Hazards { resolver, found: Vec::new() };
     hazards.visit_block(block);
-    let (path, titled) = (function.path, function.titled());
+    told(&Spot { path: function.path, titled: function.titled() }, hazards.found, leave)
+}
+
+fn loose_faults(path: &str, held: Loose<'_>, resolver: &Resolver<'_>, leave: &mut Leave<'_>) -> Vec<String> {
+    let mut hazards = Hazards { resolver, found: Vec::new() };
+    hazards.visit_expr(held.value);
+    told(&Spot { path, titled: held.name }, hazards.found, leave)
+}
+
+struct Spot<'a> {
+    path: &'a str,
+    titled: String,
+}
+
+fn told(spot: &Spot<'_>, hazards: Vec<Found>, leave: &mut Leave<'_>) -> Vec<String> {
+    let Spot { path, titled } = spot;
     let place = format!("{path} {titled}");
     let mut said = Vec::new();
-    for found in hazards.found {
+    for found in hazards {
         if leave.given(&place, &found.kind) {
             continue;
         }
@@ -181,12 +201,16 @@ fn function_faults(function: &Function<'_>, resolver: &Resolver, leave: &mut Lea
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
     let product =
         |tree: &&Parsed<'_>| tree.source.path.starts_with("crates/") && !tree.source.test() && !tree.source.support();
+    let renames = Renames::of(parsed);
     let mut leave = Leave { allowed, needed: vec![false; allowed.len()] };
     let mut found = Vec::new();
     for tree in parsed.iter().filter(product) {
-        let resolver = Resolver::of(&tree.file);
+        let resolver = Resolver::of(tree, &renames);
         for function in functions(tree) {
             found.extend(function_faults(&function, &resolver, &mut leave));
+        }
+        for held in loose(tree) {
+            found.extend(loose_faults(&tree.source.path, held, &resolver, &mut leave));
         }
     }
     found.extend(leave.unneeded(parsed));

@@ -3,16 +3,19 @@ use std::path::Path;
 
 use crate::children::FLAGS;
 use crate::files::{present, walked};
-use crate::guard::WORKTREES;
 
 pub const SHADOW: &str = "a configuration beside the gate's own changes how a check runs: remove it";
 pub const SILENCED: &str = "a secret scan is met, not silenced: remove the marker and the secret";
 pub const GLOBAL_THREADS: &str = "a global test-threads is refused: give heavy tests a test-group with max-threads";
 pub const OTHER_FLAGS: &str = "the one compiler flag is `--cfg mail_parser_checked_str`, by which the mail library checks \
                                every text it hands out; any other changes how a check runs: keep exactly that one";
+pub const OTHER_SETTING: &str = "changes what cargo runs or how it builds: remove it, or the reviewer adds it to the \
+                                 settings that xtask/src/configs.rs knows";
+pub const NEEDED: &str = "the gate's settings for the compiler and the tests stand there: put the file back";
 pub(crate) const RUNNER: &str = ".config/nextest.toml";
 const COMPILER: &str = ".cargo/config.toml";
 const OWN_FLAGS: &str = "build.rustflags";
+const OWN_SETTINGS: &[&str] = &["alias.xtask", OWN_FLAGS, "env.SIFT4_HOME"];
 const GATED: &[&str] = &[
     "clippy.toml",
     ".clippy.toml",
@@ -28,8 +31,7 @@ const GATED: &[&str] = &[
 const CONFIG_FOLDERS: &[&str] = &[".cargo", ".config"];
 const OWN: &[&str] =
     &["clippy.toml", "rustfmt.toml", "deny.toml", ".gitleaks.toml", "rust-toolchain.toml", COMPILER, RUNNER];
-const MARKER: &str = "gitleaks:allow";
-const GATE_FOLDER: &str = "xtask/";
+const MARKER: &str = concat!("gitleaks", ":allow");
 
 fn shadowing(path: &str) -> bool {
     let mut parts = path.split('/');
@@ -43,7 +45,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
     match walked(root, "") {
         Ok(all) => {
-            let shadows = all.into_iter().filter(|path| shadowing(path) && !path.starts_with(WORKTREES));
+            let shadows = all.into_iter().filter(|path| shadowing(path));
             found.extend(shadows.map(|path| format!("{path}: {SHADOW}")));
         }
         Err(error) => found.push(format!("the repository's files cannot be listed: {error}")),
@@ -54,7 +56,7 @@ pub fn faults(root: &Path) -> Vec<String> {
         Ok(listed) => listed,
         Err(error) => return [found, vec![format!("git cannot list the repository's files: {error}")]].concat(),
     };
-    for path in listed.into_iter().filter(|path| !path.starts_with(GATE_FOLDER) && root.join(path).is_file()) {
+    for path in listed.into_iter().filter(|path| root.join(path).is_file()) {
         match fs::read(root.join(&path)) {
             Ok(bytes) if String::from_utf8_lossy(&bytes).contains(MARKER) => {
                 found.push(format!("{path}: {MARKER}: {SILENCED}"));
@@ -66,18 +68,24 @@ pub fn faults(root: &Path) -> Vec<String> {
     found
 }
 
-fn places(value: &toml::Value, key: &str, at: &str) -> Vec<String> {
-    let toml::Value::Table(table) = value else { return Vec::new() };
+fn leaves(value: &toml::Value, at: &str) -> Vec<String> {
+    let toml::Value::Table(table) = value else { return vec![at.to_owned()] };
     let inner = table.iter().flat_map(|(name, held)| {
         let place = if at.is_empty() { name.clone() } else { format!("{at}.{name}") };
-        let within = places(held, key, &place);
-        (name == key).then_some(place).into_iter().chain(within)
+        leaves(held, &place)
     });
     inner.collect()
 }
 
+fn named(place: &str, key: &str) -> bool {
+    place.rsplit('.').next() == Some(key)
+}
+
 fn judged(root: &Path, path: &str, judge: impl Fn(&toml::Value) -> Vec<String>) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(root.join(path)) else { return Vec::new() };
+    let text = match fs::read_to_string(root.join(path)) {
+        Ok(text) => text,
+        Err(error) => return vec![format!("{path} cannot be read: {error}: {NEEDED}")],
+    };
     match toml::from_str::<toml::Value>(&text) {
         Ok(parsed) => judge(&parsed),
         Err(error) => vec![format!("{path} cannot be parsed: {error}")],
@@ -87,8 +95,8 @@ fn judged(root: &Path, path: &str, judge: impl Fn(&toml::Value) -> Vec<String>) 
 #[must_use]
 pub fn runner(root: &Path) -> Vec<String> {
     judged(root, RUNNER, |parsed| {
-        let named = places(parsed, "test-threads", "").into_iter();
-        named.map(|place| format!("{RUNNER}: {place}: {GLOBAL_THREADS}")).collect()
+        let global = leaves(parsed, "").into_iter().filter(|place| named(place, "test-threads"));
+        global.map(|place| format!("{RUNNER}: {place}: {GLOBAL_THREADS}")).collect()
     })
 }
 
@@ -97,11 +105,18 @@ fn flagged(parsed: &toml::Value) -> bool {
     flags.is_some_and(|flags| flags.iter().map(toml::Value::as_str).eq(FLAGS.iter().copied().map(Some)))
 }
 
+fn owned(place: &str) -> bool {
+    OWN_SETTINGS.iter().any(|own| place.strip_prefix(own).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
+}
+
 #[must_use]
 pub fn compiler(root: &Path) -> Vec<String> {
     judged(root, COMPILER, |parsed| {
-        let elsewhere = places(parsed, "rustflags", "").into_iter().filter(|place| place != OWN_FLAGS);
-        let own = (!flagged(parsed)).then(|| OWN_FLAGS.to_owned());
-        own.into_iter().chain(elsewhere).map(|place| format!("{COMPILER}: {place}: {OTHER_FLAGS}")).collect()
+        let own = (!flagged(parsed)).then(|| format!("{COMPILER}: {OWN_FLAGS}: {OTHER_FLAGS}"));
+        let strange = leaves(parsed, "").into_iter().filter(|place| !owned(place)).map(|place| {
+            let why = if named(&place, "rustflags") { OTHER_FLAGS } else { OTHER_SETTING };
+            format!("{COMPILER}: {place}: {why}")
+        });
+        own.into_iter().chain(strange).collect()
     })
 }

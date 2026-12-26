@@ -18,6 +18,22 @@ f2cfcf0cbe86bff8f398d31a71560558 src/clock.rs::Together::now
 9a3ae7537c5546ab8a6b49c7f7c5fd57 src/clock.rs::Together::of
 aa5e4dc412ef21614ac617b695a025ab src/clock.rs::Together::rest
 d541a1f549ce3692b38462417be85246 src/clock.rs::Together::rests
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Clock for Counting
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Clock for Eventful
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Clock for Still
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Clock for Ticking
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Clock for Together
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Counting
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Eventful
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Still
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Ticking
+af1349b9f5f9a1a6a0404dea36dcc949 src/clock.rs::impl Together
+7962893d8ab1fe7569a5551f22da1aac src/clock.rs::struct Counting
+358b198cb66d8d99adab17bd38558a76 src/clock.rs::struct Eventful
+3861ac0c30fe52deb2ee790ab8819699 src/clock.rs::struct Still
+54e43b6e5dcc9de2eea64f5fdb89173a src/clock.rs::struct Ticking
+31363ab2fc65dd9f309e1f9731e5359a src/clock.rs::struct Together
+608ff6f292da7b822bb8f0afd20b1da3 src/clock.rs::type Occurrence
 c5428efcf7b661bd4ede10709fcccc37 src/clock.rs::until
 51a7da06af684fc97dc0fd8cd94c4b62 src/converter.rs::ConverterFake::allotment
 bd55514e44d47b29da2ea45cf14bfa63 src/converter.rs::ConverterFake::behaving
@@ -37,10 +53,19 @@ fb38485697b6d0e50730149d73ced9c3 src/converter.rs::FilingConverter::located
 c744a74fb151c891279253e70089b8d1 src/converter.rs::FilingConverter::new
 3ae3422be507265f797167ce75b4b531 src/converter.rs::allot
 8dbbc69a5b8ce5cc648428d001fa1116 src/converter.rs::change
+d751d56c5081f438b7c97f4e2c75219e src/converter.rs::const DRAWN_AT_FIRST
+1f2d7ae0fa43c3bc246bb695e4ac615b src/converter.rs::const HANG
+2e37f5dbcc13602f019e52e18de605bd src/converter.rs::const MEMORY
 e65109c25bd229fdbb719249333dbb42 src/converter.rs::draw_as
 2c087d96ea2ccc1c1209747f40342a5b src/converter.rs::entered
+b5408fa82e633f4b598ca427226cd0d0 src/converter.rs::enum Trouble
 40191419862eb7d1a1f427618371e999 src/converter.rs::fault_of
 b26ecd1e29a59bf62287b75badb32dd1 src/converter.rs::gone_through
+af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl Converter for ConverterFake
+af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl Converter for FilingConverter
+af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl ConverterFake
+af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl Default for ConverterFake
+af1349b9f5f9a1a6a0404dea36dcc949 src/converter.rs::impl FilingConverter
 cc4699abd97bae230d036ae6087b21e6 src/converter.rs::is_off
 a160396fa0edd9782fa2512d1043b51a src/converter.rs::kind_of
 094e41cb4619376bc36994c73000f89b src/converter.rs::nest
@@ -52,6 +77,10 @@ e95a30052f1bee9082a30702c2f419a5 src/converter.rs::read_whole
 a69dd9462a187483dabf919ab5e07721 src/converter.rs::script
 ec2457026ce4a32e69900b671ea57922 src/converter.rs::spoken
 1a605c9efc99f38a093a28d0dc298fa2 src/converter.rs::stop_on
+5e4dd1b6d9a9d65a2e0f964d4d1e4059 src/converter.rs::struct ConverterFake
+01235b2bc58f4bc9d52bf9368952429b src/converter.rs::struct FakeState
+0c1a536682626fb4186f754d9b3a4d9d src/converter.rs::struct FileCall
+7f64191b122d1b81b446741a9f4a9b54 src/converter.rs::struct FilingConverter
 65d548b1b4491818c6b03362f28809d3 src/converter.rs::tell
 c4b462ccc1f0f917841b5528e1a7764d src/converter.rs::tell_last
 c63f66879880bbccaa3c7d108b8287c3 src/converter.rs::turn_after
@@ -61,8 +90,15 @@ c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
 355baaa565bd75464b5a1eff3bc58f51 src/depot.rs::Depot::entry
 020e0fcd611ed3c5eb2f3a2b9674b257 src/depot.rs::Depot::file
 2b61e74d0a1ae8cc952480ec9fc8a28c src/depot.rs::Depot::stocked
+aedec53c19fee749a2c9fc7833932b9e src/depot.rs::const LICENCE
+3d278e5c5ec3f6e5ceee4c8c523aa450 src/depot.rs::const NOT_FOUND
+ae0f809f1b5326a94513eab6adde8601 src/depot.rs::const REPOSITORY
+148ae34ba63377cd8b6a2c65afc18030 src/depot.rs::const REVISION
 f3e090a47a9b3170364373a910d232c3 src/depot.rs::gather
+af1349b9f5f9a1a6a0404dea36dcc949 src/depot.rs::impl Depot
+af1349b9f5f9a1a6a0404dea36dcc949 src/depot.rs::impl Transport for Depot
 32da43e0a446d73a64344f6a17a06641 src/depot.rs::kept
+5ee769f75cd288ae20e00aafb7296ba3 src/depot.rs::struct Depot
 5805eb5ee449ed0cfce47616e4f8ac48 src/drawer.rs::DrawerFake::at_page
 e407d81628b303432d3a5e00a413a877 src/drawer.rs::DrawerFake::calls
 eac2dafe373a7dd01a7f6b957b05f9b2 src/drawer.rs::DrawerFake::close
@@ -76,11 +112,23 @@ d7eb21a3a05caa728dd86e47f32140d9 src/drawer.rs::DrawerFake::opened
 99a5e05b17366999a5c89e6e4be1ee9b src/drawer.rs::OneDrawer::draw
 b3efb24146dad8995970832bb57f5ac8 src/drawer.rs::OneDrawer::drawn
 fbb04d29ec86a9b6a4c5018a32fc36d6 src/drawer.rs::OneDrawer::ended
+a66357d7274876e9756d3e8d942701d8 src/drawer.rs::const LARGE_SIDE
+71519b8f131dd0cd47ded4b549c68d97 src/drawer.rs::const SHADE
+e8cfec519c5c7392f07c47aa353b6729 src/drawer.rs::const UNWANTED
+8915726a24d92077003d39b16f399a03 src/drawer.rs::const USED_AFTER_ITS_END
 1ee414227c914cc4e412b98add476036 src/drawer.rs::drawers
 83076bfe65ca8ab3506ddb38f8bc1fab src/drawer.rs::drawn
+f5db5f72add0c3b0e5bb3c9403b87e07 src/drawer.rs::enum DrawLot
+af1349b9f5f9a1a6a0404dea36dcc949 src/drawer.rs::impl DrawerFake
+af1349b9f5f9a1a6a0404dea36dcc949 src/drawer.rs::impl OneDrawer
+af1349b9f5f9a1a6a0404dea36dcc949 src/drawer.rs::impl PageDrawer for OneDrawer
 44f8aeb81d2b548cb9f31565f6c46fed src/drawer.rs::late
 620332edaf31aef959ac95f61c171b9a src/drawer.rs::looking
 24cab148aeea1c46e9bd47700fc4bdf6 src/drawer.rs::narrow
+8c2d0f191f4f39443ac1c1af002e077b src/drawer.rs::struct DrawRoom
+a2fb193ac17c87bd630d8620131d9bf5 src/drawer.rs::struct DrawerFake
+ae6eba76d813d5f5c0c588d6700a581a src/drawer.rs::struct OneDrawer
+3609d7e920cdc899bc2b971a370227c6 src/drawer.rs::struct WindowCall
 115de507414d73c135f23ecb13a65a08 src/encoder.rs::AtHand::lent
 606ab30079b9a0e73570f0a227510acc src/encoder.rs::Fake::broken
 a59027a3ed31a7fb31dd2fea5973e1a7 src/encoder.rs::Fake::encoded
@@ -100,22 +148,50 @@ f0386fe147585cba608d77959fea0525 src/encoder.rs::Faking::given
 0f7e09d3e7fd14b78b4ba41665c5f0ec src/encoder.rs::Manner::aliased
 f772085bf16c5485482634846eb7bea5 src/encoder.rs::at_hand
 bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
+a49eef3389c54e25ff814864e742760d src/encoder.rs::const ENCODED_ROWS
+42dc4c22176073d104a23e8b54b09d69 src/encoder.rs::const HOLD
+6c873b0e6011bc20833aca9ff99c6cb9 src/encoder.rs::const WIDTH
 8f2a2d1199074b2a37344ae03960fe66 src/encoder.rs::id
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Encoder for Fake
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Fake
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Faking
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Manner
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Promised < dyn Encoder > for AtHand
+af1349b9f5f9a1a6a0404dea36dcc949 src/encoder.rs::impl Running for Fake
 dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken
+701baed41c1dd412484b3b86e67646ce src/encoder.rs::struct AtHand
+affe29462fed50ff060579e9329ce268 src/encoder.rs::struct Fake
+870041534f53acf01df105393bba62d1 src/encoder.rs::struct Faking
+8529d3f15019769ca37be109337ddeef src/encoder.rs::struct Fed
+7652330591d00e05304c0f729f95137a src/encoder.rs::struct Manner
 654f86cbf2957f6764005566f85fc984 src/encoder.rs::times
 20c26813f9fc24e28260bd48d764465e src/encoder.rs::vector
 b4d9ee29b24ac36e83eee33c5fab3af2 src/far_reader.rs::CutLink::drop
 00bf5ece0d3756824c8f7fdf83fb6284 src/far_reader.rs::CutLink::flush
 890b63214500490e26be71cb68d5611c src/far_reader.rs::CutLink::write
 cff87dab97f03863c99d1a99cbd6443f src/far_reader.rs::answer
+88b40392471ffce318ff9a567dec376f src/far_reader.rs::const FAR_IDLE
+c04c521c9873680d63c3d7a98ef6cf36 src/far_reader.rs::const WRONG_TOKEN
+af1349b9f5f9a1a6a0404dea36dcc949 src/far_reader.rs::impl Drop for CutLink
+af1349b9f5f9a1a6a0404dea36dcc949 src/far_reader.rs::impl Write for CutLink
 1fd3cd285590962840ffc21e97aee4d4 src/far_reader.rs::listening
+4c0e9a5b1d89ba578160acf44e13b84a src/far_reader.rs::struct CutLink
 7582c991082d1d601cea1f27e4272e30 src/gated.rs::Gated::holding
 d176ef6b07861a12b62daa35e808d186 src/gated.rs::Gated::list
 a516e400050723d2e8232848387c4f9e src/gated.rs::Gated::open
 1d76d852a3ddb9b77a3070a30d2a44b0 src/gated.rs::Gated::over
 b8594bda18d830e2631cd59755ac386e src/gated.rs::Gated::read
+6cf3de5918ddb6fdd2eb0e10a3321e35 src/gated.rs::const LONGEST_HOLD
+af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Gated
+af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Source for Gated
+ee011e1bd8b14c1742cc4ba036d6ed24 src/gated.rs::struct Gated
 d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
 6e326fd705485909763d1ec36c3dd6bc src/homes.rs::beside_data
+282d3d03ab557b3ee87b60e908d3b8e7 src/homes.rs::const HOME_VARIABLE
+3722cb5dcc320d356e047964eb35afe5 src/homes.rs::const NOTHING
+f2ade271fc200217e309e19cf1e71b1f src/homes.rs::const QUIETING
+ce658969cbbe98b100984b65c76ec310 src/homes.rs::const TOOLKIT_VARIABLE
+54833cfd00e1a097c243eaffa0605d3e src/homes.rs::const UNTRUSTING
 1eccf91622c6aa3549aee9eada962e5f src/homes.rs::data
 c508ca10c6bab90a561a6ff49ce2bdd9 src/homes.rs::data#2
 b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
@@ -134,14 +210,30 @@ c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search
 74a31b04a0d55dbc656557620ec27630 src/kit.rs::Kit::sync
 35d872136899ebbb49d5d3d56d7b6d64 src/kit.rs::Kit::synced
 421d07e818719121ef69166fc924204e src/kit.rs::Kit::timed
+baaf23396bb0d5c4b17632901614a258 src/kit.rs::const MFA
+e08ad7be3383235870422dad2435fb79 src/kit.rs::const NAME
+840deea481cfd08a8282928a2219f17a src/kit.rs::const NO_MODEL
+a48977c0ea88136dd5586292854784d2 src/kit.rs::const RECORDS
+5b8df898e28944b7a128bc9e00b2734b src/kit.rs::const VPN
 e742f86e6060653efda9754c66502512 src/kit.rs::encoded_sync
 7017b30e1ed89ed9beb58d30d53f5c3e src/kit.rs::filled
+af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Drop for Kit
+af1349b9f5f9a1a6a0404dea36dcc949 src/kit.rs::impl Kit
 a20225b665ffe92d211da79184ec8037 src/kit.rs::named
 3554dfb75b969afb305e4f53d879490a src/kit.rs::nameless
 c8a3f45938a1567ec8b2e22d147448db src/kit.rs::plan_of
+eca39bafb416ed8bc6b4c791f2ad4f9b src/kit.rs::struct Kit
 c0740766c7561f95bd6e8c7fcdb1aead src/kit.rs::synced_from
 a7be31de0f651a73aad74b0cbce95db8 src/kit.rs::synced_in_order
+ef333ff52d9ade169f0899b98de3f833 src/laid.rs::const BYTE_PART
 f23998d75de91ab7ebe10be8a9dd9672 src/laid.rs::laid_out
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod maps
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod picked
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod refined
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod rows
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod tails
+e436acb4b40175eb9014c83cdc3e937a src/laid.rs::mod trunk
+5e6c289ab3828b58009db1a221c944bf src/laid.rs::struct LaidOut
 e988f6347ae5e62c30b824e08e24bf52 src/laid/maps.rs::FeatureMap::beside
 c574c6488f46e96916df30784551bab3 src/laid/maps.rs::FeatureMap::convolved
 7a47f353e08df89684a016f4ea6ae30f src/laid/maps.rs::FeatureMap::doubled
@@ -153,15 +245,30 @@ e9e33b5014d4ca61bc3dbc1435f79405 src/laid/maps.rs::FeatureMap::normed
 dfed42324912682c8ab50a7483307872 src/laid/maps.rs::FeatureMap::pooled
 8eb0b34bdc94253678c8760ffb81da85 src/laid/maps.rs::FeatureMap::sampled
 74fcd4bb6aeb3df1f8665d590c177c16 src/laid/maps.rs::at
+5ef31ef650add03f82ca45afa94af4e6 src/laid/maps.rs::const MAP_EPS
 97313706acb776cea2977695978dbb57 src/laid/maps.rs::held
+af1349b9f5f9a1a6a0404dea36dcc949 src/laid/maps.rs::impl FeatureMap
 eefca2bf79c306b599b69ee3477ed97b src/laid/maps.rs::mapped
 93950eb469373c475e2bfbb5e4a6e438 src/laid/maps.rs::squared
+6d1b808b4bbe8af21b5d1da93848e2b9 src/laid/maps.rs::struct FeatureMap
+12a342ce77e1af70fcacc513e02612bb src/laid/maps.rs::struct KernelReach
+a413d358cee8ef96392231498f3f5346 src/laid/maps.rs::struct MapKernel
+27108cf3d3866869eb0f770dab052eb8 src/laid/maps.rs::struct MapNorm
+5bd63cdae4b48e2062bff7c3aa2de6bf src/laid/maps.rs::struct Tap
 58e59f2b2a3cf0cd591b17cf480b93e3 src/laid/maps.rs::tapped
 a25fea53674ee1b55f22866a137576c2 src/laid/picked.rs::anchor
 7298de76906b66ec317b2b46457d4095 src/laid/picked.rs::anchors
 2a22c2f9c1c93c37194408ae5b7a8a73 src/laid/picked.rs::best
 2df629223bc5224a81e0da5f5fa07666 src/laid/picked.rs::chosen
+ad155ef5e9f040e009c42b3b2d19084b src/laid/picked.rs::const ANCHOR_EDGE
+6c0e62c8f138e587c3612a1b17821720 src/laid/picked.rs::const ANCHOR_FAR
+978d8a22820596def095edff71bee150 src/laid/picked.rs::const ANCHOR_SHARE
+94990dded5600ef17b2492802626b440 src/laid/picked.rs::const HEAD_DEPTH
 c894592cc8f02365d601e37d211e7f26 src/laid/picked.rs::mlp
+c0f6e8c18c22a3d7aa2d241016a42c91 src/laid/picked.rs::struct QueriesChosen
+a760a2c8a043fd8aa750ccbd2b43ced0 src/laid/refined.rs::const BOX_LAYERS
+831a5dfe26ad650e6ac72cc97bf9599f src/laid/refined.rs::const LEAST_ODDS
+4fee4683606995232fd5962a1ba49514 src/laid/refined.rs::const POSITION_LAYERS
 4a5d4091047dda3ebb2072ad9b1c97b1 src/laid/refined.rs::gathered
 d4682868559acb942395fe21d0ae9bfe src/laid/refined.rs::layer
 0054a1126e17a985b16e9794e57d0136 src/laid/refined.rs::looked
@@ -169,6 +276,11 @@ d4682868559acb942395fe21d0ae9bfe src/laid/refined.rs::layer
 296172e423326b988e2029063cc1ab6e src/laid/refined.rs::refined
 3326a11f8399814ba05f23f90f67c32f src/laid/refined.rs::sigmoid
 6d5c808bfc87da84ccfb760b99125885 src/laid/refined.rs::span
+8b8ea7ea24d2a3b76fd03b1439d2125c src/laid/refined.rs::struct BoxSpan
+2833f62bbb8b9babccce34254ba6ff8a src/laid/refined.rs::struct PlacesAsked
+ffc4eac742324bb943350d508cf8fa29 src/laid/refined.rs::struct PointView
+426049adde47664a68bfab2704b5103c src/laid/refined.rs::struct QueryState
+ef5a1b46ac5462dfbdd26055e391a158 src/laid/refined.rs::struct Refined
 53f62ca09cb7d1f33e172e39945ea16a src/laid/rows.rs::TokenRows::attended
 d025e44bdf781d4768edfab544cf1986 src/laid/rows.rs::TokenRows::evened
 f6b298d5d57d5b9a79b6bd44dba499d2 src/laid/rows.rs::TokenRows::fired
@@ -176,22 +288,39 @@ f6b298d5d57d5b9a79b6bd44dba499d2 src/laid/rows.rs::TokenRows::fired
 9357befe108ad18e58ebcb998b347eed src/laid/rows.rs::TokenRows::plus
 f1d0e78ba94b7952a578740ee3d64fdd src/laid/rows.rs::TokenRows::rows
 2cdf183ee2bf43b86f4e578f084e79f5 src/laid/rows.rs::TokenRows::taken
+68fe9ac6c5e6abbe296972aa78f7bc39 src/laid/rows.rs::const ROW_EPS
+af1349b9f5f9a1a6a0404dea36dcc949 src/laid/rows.rs::impl TokenRows
 b1dd142d727cd1573e0f87f3cd64c54b src/laid/rows.rs::mixed_head
 90601b09fa0b1df71bf86bb861c8060f src/laid/rows.rs::real
+5eec268eb97ca168d950bb384fa691a7 src/laid/rows.rs::struct Dense
+0a3c6497b69954b240b6c9b303790c1c src/laid/rows.rs::struct HeadGiven
+3f852a92b138bab38eb8364df176070c src/laid/rows.rs::struct TokenRows
 5cda1ef72e3e06641e44991e58663ce5 src/laid/tails.rs::QuerySquare::at
 c0c6d4828b6edc09fe140bc70518676d src/laid/tails.rs::QuerySquare::made
 1d601b7ae1e490896070e3b77cbb94c7 src/laid/tails.rs::QuerySquare::times
+a19590aa6f9aa3732c94a027ba26df70 src/laid/tails.rs::const OWN_BAR
+61099dd6acaa4f139f6de16d467793e6 src/laid/tails.rs::const SEEN_EIGHTH
+30b610b69222962043f54acc47cd7d16 src/laid/tails.rs::const SEEN_FULL
+86ca3cd7a0d5a5dfac577d1418ceb170 src/laid/tails.rs::const SEEN_HALF
+1f206ef48c83fe7a40013f44338bafca src/laid/tails.rs::const SEEN_QUARTER
+5148c64e7233739e6a79240932c838c3 src/laid/tails.rs::const SEEN_QUARTERS
+3e1425ade38f8be3c400fc06a22756ff src/laid/tails.rs::const WARP_STEPS
+af1349b9f5f9a1a6a0404dea36dcc949 src/laid/tails.rs::impl QuerySquare
 9fbbf078aa8505b339f2e3130cac4ed5 src/laid/tails.rs::numbers
 f51335b113075895739719431ab35df9 src/laid/tails.rs::ordered
 4e7b712e32acdef9787a3e04877d0be2 src/laid/tails.rs::pointed
+304f60ad5dc484cf96f05456050aeba2 src/laid/tails.rs::struct OrderSeen
+82c2d668f56faee99524623eba2c40cf src/laid/tails.rs::struct QuerySquare
 a9d710ed26c34c64bb74e6411cafbf21 src/laid/tails.rs::warped
 bdc513e05997b695240a3e091a2fdec8 src/laid/trunk.rs::KernelShape::plain
 bc8976ae9a9627f83e016778e60188c7 src/laid/trunk.rs::attended
 24019df2d82399a54fc5876b9f6d6ad6 src/laid/trunk.rs::backbone
 bc7ce0e483ce749d15e99691af928781 src/laid/trunk.rs::block
+20cc6ce0a707f6980bea42b98ba066bd src/laid/trunk.rs::const PLACE_BASE
 92665e0db9b86889a5670714f363dfd7 src/laid/trunk.rs::csp
 33fe3b2d829aabce9fac3c313b17ad15 src/laid/trunk.rs::dense
 6b9c10598d7edb7c38c143d6ebc7bfe8 src/laid/trunk.rs::fused
+af1349b9f5f9a1a6a0404dea36dcc949 src/laid/trunk.rs::impl KernelShape
 4303de3c693172e91b369065af3f83b2 src/laid/trunk.rs::normed
 632c5b0ab2ecf5cd690b7bfebae2ec23 src/laid/trunk.rs::place_table
 c0acdf1826d19707e4df93ac272b2e33 src/laid/trunk.rs::projected
@@ -200,9 +329,58 @@ c0acdf1826d19707e4df93ac272b2e33 src/laid/trunk.rs::projected
 27dea732d42905408027eb36884e0b57 src/laid/trunk.rs::self_attended
 905a8016654d194c239cb4c43588b34b src/laid/trunk.rs::silu
 16bdc71b9fffcf80280a1086b666437a src/laid/trunk.rs::stem
+a298f0caa4e57fdd6b11705231263168 src/laid/trunk.rs::struct KernelShape
 0913d124175a2dedb485ff95772b7ef1 src/laid/trunk.rs::unit
 92a253c8d58199bea9972e70f2a10412 src/latch.rs::Latch::closed_after
 58933e36eb17d981faa1fbbbbc92accf src/latch.rs::Latch::release
+af1349b9f5f9a1a6a0404dea36dcc949 src/latch.rs::impl Latch
+9a2f25c2e277d3522a6498e47e4118b6 src/latch.rs::struct Latch
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod catalogs
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod clock
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod converter
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod depot
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod drawer
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod encoder
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod far_reader
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod gated
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod golden
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod homes
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod imprints
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod kit
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod laid
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod latch
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod lingering
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod listen
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod meaning
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod memory
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod pages
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod papers
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod pdfium
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod programs
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod ranker
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reader
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reader_line
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reading_models
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod recited
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod reference
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod runtime
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod scan
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod secure
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod seeded
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod sighted
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod stall
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod stuck
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny_describer
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny_layout
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny_lines
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny_reader
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod towered
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tree
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod vouched
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod wire
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod withheld
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod worker
 709871875e0094349329b4b8f1b4df04 src/lingering.rs::Leaving::allow
 a8f1234336a74d96f729ac4bca9e5068 src/lingering.rs::Leaving::begun_within
 6af99bbdc477c3a4d89a336f91317f84 src/lingering.rs::Leaving::break_off
@@ -210,10 +388,21 @@ f2cea7805c1776ce9a5c59c4ff06d0ea src/lingering.rs::Leaving::ended
 ae40ceee8b170ac01a12b08bfd31b407 src/lingering.rs::Lingering::drop
 4f2c0a0c41877c788622d9abeb759974 src/lingering.rs::Lingering::model
 6f069dc0bab1bfdc698bb7546feddee8 src/lingering.rs::Lingering::new
+7297f125144c766856a954e9e56b1e0a src/lingering.rs::const LEAVE_WAIT
+af1349b9f5f9a1a6a0404dea36dcc949 src/lingering.rs::impl Drop for Lingering
+af1349b9f5f9a1a6a0404dea36dcc949 src/lingering.rs::impl Leaving
+af1349b9f5f9a1a6a0404dea36dcc949 src/lingering.rs::impl Lingering
+af1349b9f5f9a1a6a0404dea36dcc949 src/lingering.rs::impl Running for Lingering
+045bbc58a7392cfdad7371f9f5bdca07 src/lingering.rs::struct Leaving
+460274d637920b28238d70842f77944d src/lingering.rs::struct Lingering
 5131861ef3b9be01d0e4f0fa5aaf9382 src/listen.rs::Acceptor::on
 1495119b09b56ca7ddce1a3dc0c08c1c src/listen.rs::Acceptor::start
 e039dc2e5b1415d84bdac4e4b8e7906c src/listen.rs::Guard::drop
 b1baef943bd08a3079e0d2c1b4c32e5c src/listen.rs::accept
+af1349b9f5f9a1a6a0404dea36dcc949 src/listen.rs::impl Acceptor
+af1349b9f5f9a1a6a0404dea36dcc949 src/listen.rs::impl Drop for Guard
+d61eb694c4c26f44bf1663332bcfe7d3 src/listen.rs::struct Acceptor
+bcafc2d247d3005a3526196c9048aecb src/listen.rs::struct Guard
 b6ed52345c6f852a3ea305b2db6e9114 src/meaning.rs::meant
 50cacf791feaa9c364f2bf5a4bec0eb9 src/meaning.rs::ranked
 0cb7bac282b693576ed16878e125e605 src/memory.rs::Appended::append
@@ -257,6 +446,14 @@ f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
 b2c9d231049a72fefd9347c3061042e2 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 840c954da895ac1baae4289396f96f38 src/memory.rs::fail_a_read
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Draft for Appended
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Faults
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Files for Memory
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Files for Spaced
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl From < Arc < dyn Clock > > for Memory
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl MemoryState
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Space for Memory
+af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Space for Spaced
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
 df2aa27887529d9939e47d6f9c862a45 src/memory.rs::refuse_a_read
 bf92d1582db99b68e60175ea24ef5858 src/memory.rs::refuse_a_removal
@@ -265,33 +462,82 @@ ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
 87f4d3aa92ac9f444787c80bbefe6ef4 src/memory.rs::spoil_openings
 e66bc45a3631d63e2c3812d936d6dc2d src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
+10a75c36adc9746b85d6bf9a1e4da2b0 src/memory.rs::struct Appended
+f7581428f4fe1eb2c717ed28f318adcd src/memory.rs::struct Faults
+aa88ed179715d877673e806924831f06 src/memory.rs::struct Memory
+f291c8ab7e2bfd4fab411de7a159af57 src/memory.rs::struct MemoryState
+264ad8024e89e73d695effde9a5bae0d src/memory.rs::struct Refusing
+147618020fbe82f3b5293e797b68b7da src/memory.rs::struct Spaced
+06d8408d47ca0bbd1cc1cf5027ccdb18 src/memory.rs::struct Stalling
+d3b8e4f6df921e33922bb318c9c3e0bb src/memory.rs::struct Trip
+05990d1a428e369f6e2f4368297143af src/memory.rs::struct Withholding
 0681482bcb649be2ecd3489068a784e6 src/pages.rs::PageRows::keep
 d4412173deeed80d63d44ade2dd5e832 src/pages.rs::PageRows::note
+af1349b9f5f9a1a6a0404dea36dcc949 src/pages.rs::impl PageRows
 eaf895df5c35c4c00a503237fb097a81 src/pages.rs::page_layer
 be8d543d655137f3f3c7497844766d0e src/pages.rs::page_read
 478a2043b32c9ac8a41bd1620f0924f3 src/pages.rs::page_writer
 5f082d10a7ab48e376ac2d34ccf0cd8c src/pages.rs::put_pages
+84eff4f3006d17f622f9c5688bae99f5 src/pages.rs::struct PackedPage
+6bb5084e1a6831590121fc3406bf6ff7 src/pages.rs::struct PageRows
 c8982a188639bfd38431d6f8ac4b1ec9 src/pages.rs::unopened
 cd64ba8b52e53abc4d5d17bc7ec5bb37 src/papers.rs::armoured
 5e6301e5627a08d372875b2028c199ba src/papers.rs::authority
 b7d7b351ba72bbb4396ca66ed756e999 src/papers.rs::based
 170ad54b510849dd0f88475c08c588d3 src/papers.rs::civil
+afe0671fc2c8be18a5f2bf20ed60590b src/papers.rs::const BASE64_LETTERS
+1d33e9bbf4b4810552a0876070d942f2 src/papers.rs::const BIT_STRING
+d05e1a283684904a496b4aff64d40b85 src/papers.rs::const BOOLEAN
+93599667c3ec076373c9ad1dfcf95f49 src/papers.rs::const COMMON_NAME
+8ce09eb1ced72dc677ff1bea0c5ac4c3 src/papers.rs::const CONSTRAINTS
+7d11187e3ff38d025a55f791951af8b3 src/papers.rs::const DAY_SECONDS
+4e2c75d918a3ad9a1ffb62f585e2dcb9 src/papers.rs::const ED25519
+359b796f66d35e591d40a4d0e5458e4c src/papers.rs::const EXTENSIONS
+d5a8808afcaa17d1400f94d18846eda7 src/papers.rs::const GENERAL_TIME
+5b822964c3ce173b178b551cdd7157f7 src/papers.rs::const INTEGER
+4fe7a4c3d9c9a5509a0f238010d33042 src/papers.rs::const KEY_FRONT
+3286ffd1b4817c208e9bf52082411c72 src/papers.rs::const NAMED_ADDRESS
+cefca9ff4dd70be3d0077cf44e22f067 src/papers.rs::const NAMED_HOST
+622686ded4a7c15a7763174717f7d88d src/papers.rs::const OBJECT_ID
+75481dcebb236b6ffcf661e199070a6a src/papers.rs::const OCTET_STRING
+89c1c246a57b40dbc814ec068ebaf633 src/papers.rs::const OTHER_NAMES
+5f1cdc18424e3a88f36154b09865db9e src/papers.rs::const PEM_LINE
+27d324ad5489341cbca7c46703aa4289 src/papers.rs::const SEED_BYTES
+16fdf641bfa6702031d70f22fd5eaec6 src/papers.rs::const SEQUENCE
+ec00d72a51c2e977bba1fbb401ced2a2 src/papers.rs::const SET
+750d478509998fdf9e3ddef9e75f9585 src/papers.rs::const TEXT
+f5698b07e550c704c5ea5af66fa91384 src/papers.rs::const TRUE
+c684af3f63ebf08957cb46be01625c7d src/papers.rs::const UTC_TIME
+ca726e72e86f36dc8bc140b470a8133f src/papers.rs::const VERSION_THREE
+669f1a43b3d0389744610e327afba0bd src/papers.rs::enum Office
 4546acf88510a2ef53deed2975331487 src/papers.rs::extended
 ff4088627187fd410e2d213eb616029b src/papers.rs::issued
 bc157fca4bd2e2e46c06260371950311 src/papers.rs::named
 03e185b0c107fc0a4b3c3f69e210ee8f src/papers.rs::sequence
 23202727d88a21943f6418cbe65dc70b src/papers.rs::signed
+10a20576431b5775f785f3db535b09f6 src/papers.rs::struct Papers
+a283a56d81107686fa431421446d7a4e src/papers.rs::struct Subject
 c36f1f8a33210089940fb12fc2ad2e0f src/papers.rs::timed
 191eb22379e9252ad3ff66abfcf1b218 src/papers.rs::wrapped
+c6cae840a5d919f0014a6e53cb4805b0 src/pdfium.rs::const PDF_LIBRARY
 cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 0370caa4acee825b878ce7592a308c72 src/programs.rs::Companion::found
 1df14542ac326f1273aac073eb4d1c2a src/programs.rs::Companion::located
 971e38fba83c6d65d3ac17d129490ca3 src/programs.rs::Unbuilt::fmt
 70d872ca216cb5c7f28fa358e53ddbaf src/programs.rs::allow
 8e43f135c82d0b39221f79fd2b7559e8 src/programs.rs::allow#2
+8423912de581627cdca1723e78f4ce8e src/programs.rs::const CONVERT_WORKER
+ecc9a7570e829baaa55ebd1222e3fa16 src/programs.rs::const MODEL_WORKER
+f0363fc330adfd800bb569bd8f2f1482 src/programs.rs::const REACH
+11b7afaaa0468b40069a96f74e463d1a src/programs.rs::const SCRIPT_ENDING
+af1349b9f5f9a1a6a0404dea36dcc949 src/programs.rs::impl Companion
+af1349b9f5f9a1a6a0404dea36dcc949 src/programs.rs::impl Error for Unbuilt
+af1349b9f5f9a1a6a0404dea36dcc949 src/programs.rs::impl fmt :: Display for Unbuilt
 2b0f5c8b92adfee07c78943cccfffe1b src/programs.rs::script
 b46236fc7cafbe9790a517f5e03f3199 src/programs.rs::script#2
 286a92c577b143f39072186688e7ef11 src/programs.rs::standing_in
+7e7ddf4da5f4b9335e9e442a23922261 src/programs.rs::struct Companion
+dc3548e2683dc586b1c8ae2db60ce2dd src/programs.rs::struct Unbuilt
 1429a1fb6c6b38dd2c111160a5d13593 src/ranker.rs::FakeRanker::asked
 80a0acf2b10db8d854310acb19e73a3d src/ranker.rs::FakeRanker::faulty
 c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
@@ -302,8 +548,19 @@ d91ab51aaa029976caa0acc02027d3f9 src/ranker.rs::FakeRanker::rank
 8fe2530fd90dec459c34a58c858c1c08 src/ranker.rs::FakeRanker::ranked
 c513aab9e220ba56672fd61719e732ff src/ranker.rs::FakeRanker::urged
 49160881fdb582cb6a3347069c8651b8 src/ranker.rs::FakeRanker::with
+82ecd4a00e669e623b81e0ee60a52e66 src/ranker.rs::const BETWEEN
+7c845ce01ba466a46d2b4d84f7d9a67a src/ranker.rs::const LIKED
+7269f62a07a134ef49ffda9054c5dba5 src/ranker.rs::const PATIENCE
+83115d1ee9be0b3327e7f0c42b20b08b src/ranker.rs::const RANKED_ROWS
 ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
+af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl FakeRanker
+af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl Ranker for FakeRanker
+af1349b9f5f9a1a6a0404dea36dcc949 src/ranker.rs::impl Running for FakeRanker
 8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
+bfdbbe7b40b72c75980f65dd54a1f3f5 src/ranker.rs::struct Expiry
+bf8d456f3f3dea851b6efa59ef7e40ca src/ranker.rs::struct FakeRanker
+fcda12c1f6cb514ac901ff43f2bde5d1 src/ranker.rs::struct Pairing
+645c948c63f0ea3bf2687aa93292c3c7 src/ranker.rs::struct Taste
 eccec684ffdc68325384eab0e488bfad src/reader.rs::Desk::answer
 2d5f0edf96111961420cbf7497629a5c src/reader.rs::Desk::named
 7a9c6704d97d6cade2f1212834a14e36 src/reader.rs::Desk::say
@@ -321,9 +578,21 @@ e754034040cd5937d381dce09a816e93 src/reader.rs::ReaderFake::worker
 76ee97a325b863561461a19316a5613a src/reader.rs::attend
 7a0709b06dac09903b916dd9893e1b0e src/reader.rs::attend_caller
 69037e1b77ad6e20c7f16a444d38c9a7 src/reader.rs::become_folder
+9daba719e7d19e1d59045b7cbf55438e src/reader.rs::const FIGURE_AS_A_PAGE
+1abf94e40f32ad0ecdab1b349c664be1 src/reader.rs::const FIGURE_MARK
+e38bb5c57ad9a84b9bd397d14c4122ad src/reader.rs::const LONGEST_WAIT
+494789d78051d574307ecf2436df7420 src/reader.rs::const PICTURE_BYTES
+c20261dc736396affd856edc85327666 src/reader.rs::const PICTURE_SIDE
+27321dcbd19eb3fb63ceecc4f70ebf5c src/reader.rs::const REFUSED_PAGE
+9572101c425d75d7ac38c6faac4eedb0 src/reader.rs::const STRANGER
+9d348ceed14260af239cfd5481a8fcce src/reader.rs::const TAKEN_BACK
+145b80fb3c27a61f11a2cb289dc85061 src/reader.rs::const UNKNOWN_PAGE
 5e55a915aa3b4d061839fdf48acf04a3 src/reader.rs::describe_figure
 6133f4832030a7427ad8d47e5a9f976e src/reader.rs::described
+42570647cd3f4976cb525bd7dddbedb4 src/reader.rs::enum PageLot
 e56f3718039ee5b6e85e7742b478199b src/reader.rs::figure_name
+af1349b9f5f9a1a6a0404dea36dcc949 src/reader.rs::impl Desk
+af1349b9f5f9a1a6a0404dea36dcc949 src/reader.rs::impl ReaderFake
 764dd5915086c6d0fb4dc79bf541cd5d src/reader.rs::open
 f5f49c430e9e13f5b75bf838e7c0a7ca src/reader.rs::page_name
 e08725df2a884150683de44c7c245135 src/reader.rs::pictured
@@ -334,6 +603,9 @@ e81caaa2c6f524d4103a5a81d0efc557 src/reader.rs::refused
 bc0e116dac69e4ffd792963e98d4d529 src/reader.rs::shown_as
 ef5137f531b99f64890aaf24fdf1ab12 src/reader.rs::sign_idle
 07ab84e40e3489a2b3fd989e4a161adb src/reader.rs::sign_was_heard
+4ed1ffdcdc85f2b35a4583d2c0bbda3d src/reader.rs::struct Desk
+1bc55d8c1c16b449bfd327afe3248cf7 src/reader.rs::struct ReaderFake
+6ae1a3b3939cb4eb9349734235c3b894 src/reader.rs::struct ReadingRoom
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
 7b68a2e288721433056796654f214045 src/reader.rs::whole
 8367c38fc32eeafc56a15b705848d0d2 src/reader_line.rs::LineRecall::begin
@@ -349,6 +621,16 @@ e3cf7a64ac689964f21dc12c3fbde54f src/reader_line.rs::ReaderLine::plan
 d5bb2e350972fe6cfd86663dbf96184c src/reader_line.rs::ReaderLine::recall
 88070de05b1c8c6c6ddecd1b852ec8a0 src/reader_line.rs::ReaderLine::recalled
 fb57fa5a5b05f2ed24c11133b57389cd src/reader_line.rs::ReaderLine::started
+ff873a59bf209e585e7427de8d38d24e src/reader_line.rs::enum Following
+af1349b9f5f9a1a6a0404dea36dcc949 src/reader_line.rs::impl LineRecall
+af1349b9f5f9a1a6a0404dea36dcc949 src/reader_line.rs::impl Promised < dyn PageReader > for ReaderLine
+af1349b9f5f9a1a6a0404dea36dcc949 src/reader_line.rs::impl ReaderLine
+b6c43f592c8c917ae8b7fb214a81ce91 src/reader_line.rs::struct LineRecall
+41858242aba2e142030710e6af1a4861 src/reader_line.rs::struct NextWorker
+4184a445e2eba0d4a9438b520d394160 src/reader_line.rs::struct ReaderLine
+b0f9bacd90a93559d0978de0d006392a src/reading_models.rs::const NAMING_PATIENCE
+241a4f1b53bfdc236e0a37aa4646f4b0 src/reading_models.rs::const RECIPE
+4bd4532950843de11577274dfc5952a6 src/reading_models.rs::const WORDS_OF_REFERENCE
 9ab7798ecf955882559613fff13dafd8 src/reading_models.rs::describer_stub
 f1a3a4157abe195c3be9169a1f8c9816 src/reading_models.rs::describing_recipe
 707151bcbdcb6058c8b5478b9eb4074c src/reading_models.rs::filled
@@ -363,8 +645,11 @@ e78afd9d91bfed53fc506d1d075c164a src/reading_models.rs::placed
 d3679fca7ab9bca5502650c40be287a8 src/reading_models.rs::reader_stub
 77b74bac75eacfde598bce1de68aa50f src/reading_models.rs::reading_recipe
 ef4d73071c8fbf69e82fbcd6a4fd23d2 src/reading_models.rs::told
+f23eb555df25b52de6d24497c9538ef3 src/reading_models.rs::type Identity
+11c07fdfda3611a3750eaef9aba1e2bd src/reading_models.rs::type Stubbed
 aa82ea56a718d4d88b519d6de0226a52 src/recited.rs::applied
 44eaec69b356ee83619035a17add4256 src/recited.rs::dot
+7c78248b63d1637d02897d190e0a513d src/recited.rs::enum TokenSight
 c03887643c5d7c7d39bd208f8abb3220 src/recited.rs::heads_placed
 bdebcee35b0a8a4dab79621128e05474 src/recited.rs::heard_by
 08f243f094dd61d5bcfea142246efdd5 src/recited.rs::layered
@@ -377,22 +662,44 @@ b9be4fe0796dbdf35726b8b672b81459 src/recited.rs::recited
 1d61083f2eafdc214c732165864e9bb4 src/recited.rs::scored
 8507f05f493a2652f8eb45a45fe6945e src/recited.rs::shared_out
 6f8c0be8a8177b3fdcc983172db0e3bc src/recited.rs::silu
+af1ec5c7a74428e72db6d64669ae5865 src/recited.rs::struct Angles
+f5db8ad80c7091a51a6fdf8249d57c54 src/recited.rs::struct PromptToken
+e1d7c7b2900f13ef54b0e1275ffa41e7 src/recited.rs::struct Recalled
 4d51ee7b9c0e5dff44c303ee8686e206 src/recited.rs::turning
 ec213030460774fee39b62f7e905c53c src/recited.rs::worded
 84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive
 971e38fba83c6d65d3ac17d129490ca3 src/runtime.rs::Unopened::fmt
+9f918d1fbd8fc69b2d6f63eaa6ee7338 src/runtime.rs::const LIBRARY
+6a61514d140a75e188480e70363a3fc4 src/runtime.rs::const LOUD
+b458e7a6763de3df7fe475b0e6d20946 src/runtime.rs::const MISSING
+6496ca007e6a1b005cd79148facbb7b2 src/runtime.rs::const TELEMETRY
+af1349b9f5f9a1a6a0404dea36dcc949 src/runtime.rs::impl Error for Unopened
+af1349b9f5f9a1a6a0404dea36dcc949 src/runtime.rs::impl fmt :: Display for Unopened
 dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
 4804979102d857c55158d515ba8086ef src/runtime.rs::open_from
 733290e235eba163bdbadd6bb55745c4 src/runtime.rs::opened
 652abf9aae69c2e3a65eedff023af068 src/runtime.rs::refuse_loud
 63bc91221c0c3a21a39e92a3c5f0a76f src/runtime.rs::shared
+660e74788912c3942be2adbdc4626178 src/runtime.rs::static SHARED
+8eaffeea577940dfd79f7dd46c4d1987 src/runtime.rs::struct Unopened
 a238fd77351766336be6b3100841a590 src/scan.rs::bitmap
+a3875e3207a1811d6f0ae04ad1484113 src/scan.rs::const BITMAP_ROW_STEP
+d92639b385559832eb9abdd5b7495d64 src/scan.rs::const DESCRIBED_BYTES
+86496d6db48999d887035fcac722c2a5 src/scan.rs::const HALVED_SIDE
+e3803a261b6e81ca766fd25ccb20b2a3 src/scan.rs::const HEAD_BYTES
+885e100aa27012241b9a240976ad52a0 src/scan.rs::const ONE_PLACE
+ff4378f65064051263f9ee9b7c697871 src/scan.rs::const PIXEL_BITS
+2acf7e5778f612b1cd5a99a8de54c517 src/scan.rs::const SCAN_PIXEL_BYTES
+278909c946c13cf96e31955b44f8245a src/scan.rs::const SCAN_SIDE
 f3091a9e9ca9a2af91b4d13954cec6e3 src/scan.rs::copy_folder
 df4a3d0e3582ede3f607e324f538e295 src/scan.rs::half_black
 b96566ee458919f028b2c4591a761091 src/scan.rs::one_by_one
 10d5397da6dd97844598c83f8fc4b6e4 src/scan.rs::scanned
 7f2e50b23a7d39abff0703dfacaac50f src/scan.rs::started
 02e23497f15467cf72bbfe0ecea3df80 src/secure.rs::answer
+3a2cf0bf1075a2e45067aa9f238300dd src/secure.rs::const ASKED_END
+2a9c92254baf26e9f67d01b46f840440 src/secure.rs::const MOST_ASKED
+00739a282d180b9b5367fa7849e0d2c9 src/secure.rs::const REST_PATIENCE
 3a1135829123fd8761b30970804e07e3 src/secure.rs::head
 fd299ed263f7c94657a7d42ab51df1d3 src/secure.rs::hear_out
 a5e104a4689ddf3d4ec2df33b3e6a8e7 src/secure.rs::presented
@@ -404,9 +711,18 @@ e4bd2563376268dcd64c69c5a353f3b2 src/seeded.rs::Seeded::new
 4f1d30ca505361ea5a6f59cbad04203e src/seeded.rs::Seeded::note
 def9dfa2f1520d66365a7aa8965e9f4a src/seeded.rs::Seeded::word
 b76a7e61e84b6bbff8fbf746a9ade7bf src/seeded.rs::Seeded::words
+b6209ac253d059f50deea8e78ec58677 src/seeded.rs::const VOCABULARY
+af1349b9f5f9a1a6a0404dea36dcc949 src/seeded.rs::impl Seeded
+466bc86afb3e9472fcc322065541eb3d src/seeded.rs::struct Seeded
 c00c12014999237dc843db721b8a6b37 src/seeded.rs::wide_len
 a5f59dae57c644310fcdef857cbac20d src/sighted.rs::attended
 a36ddc2c0652ee1184c60e59965d5c95 src/sighted.rs::biased
+92ad5576abc80d481dcae691477dea3e src/sighted.rs::const ERF_REACH
+d392df55af071086f974b614dd853957 src/sighted.rs::const ERF_SHARES
+18f43ffbdec1ff2cece244fcbcc7677d src/sighted.rs::const HALF_RANGE
+761c5ced821ba7a7446b88e884e3a435 src/sighted.rs::const SIGHT_HEAD
+1058ba89d4c794977d6655d780d169bc src/sighted.rs::const TANH_CUBE
+9e19d515e45d7a2d0f2a7fd42c66f71e src/sighted.rs::const TANH_RISE
 67d42a620311d7a68d9f750abb4df7a5 src/sighted.rs::count
 3527a4181f8f2205340ee18539b1e6f1 src/sighted.rs::erf
 2d7ca5387a39fc51abf6eb7e1e456296 src/sighted.rs::evened
@@ -419,25 +735,64 @@ a36ddc2c0652ee1184c60e59965d5c95 src/sighted.rs::biased
 396a59e7a005dcb5034a64416f147b4c src/sighted.rs::patch
 8f6a2e2e035b1ad5206964b94028d9a1 src/sighted.rs::position
 9c8c1b0f66b1b45fdafbba9e193f3308 src/sighted.rs::sighted
+115cb91d22e081a34901b5b8deb6f459 src/sighted.rs::struct GridTap
+2852c6291eecc5d22d794ce039b553c4 src/sighted.rs::struct PatchAsking
+dfb6f69904b608c4f79193a1595005a1 src/sighted.rs::struct PictureGiven
 87ddef6ed6bf76b2b60846326c15920e src/sighted.rs::turning
 1c461a7a11a1a3f8aaff19ee82c4336b src/stall.rs::Stall::end
 75245d3f84c420c8218533c4121855d7 src/stall.rs::Stall::hold
 2137e13fdad22a2474d3f6afb7b1b29e src/stall.rs::Stall::met
+f58f976367eef412734a7d9a608e6a33 src/stall.rs::const LONGEST_STALL
+af1349b9f5f9a1a6a0404dea36dcc949 src/stall.rs::impl Stall
+bd51cac91b6261b986fd95fd9132cf30 src/stall.rs::struct Stall
 8770c440d571cd010c7abd5d3e567208 src/stuck.rs::Computation::written
+7bde9c60bb6ea6deb65be68d4cf96b7b src/stuck.rs::const BLACK_PIXEL
+44503eefb3fe44862419001a4f0d5e3d src/stuck.rs::const CONSTANT_BYTES
+9c9a92d8f4ced4103b9c714947ca6a5c src/stuck.rs::const CONSTANT_LABEL
+5b5ac92e3d6feb452d589cc8b6a7ee6e src/stuck.rs::const CONSTANT_TYPE
+87e06bb8b3dd0dc552442a8b57ef78be src/stuck.rs::const CPU_GRAPH
+6bf4075d1d1b34396055b43ce6d9b77e src/stuck.rs::const GRAPH_OF_MODEL
+abebc69b06758e894a4f42ebad44b71d src/stuck.rs::const KIND_GRAPH
+b043dc5dd461eb8b35f0960d6c263d1c src/stuck.rs::const KIND_NUMBER
+7a919495e0b30108bf51852e873a8d60 src/stuck.rs::const NAMING
+fb4c2954799832df7ae28108497fd80f src/stuck.rs::const REAL
+144d8b1ed8646ed7af9d0ea7c564dd5f src/stuck.rs::const SETTING_GRAPH
+f172d56286b61413a4c25f03ea918b68 src/stuck.rs::const SETTING_KIND
+93b9b0baafa5a3e08cd660106091e945 src/stuck.rs::const SETTING_LABEL
+173ebf7517fe7ec282c603068a64c5d6 src/stuck.rs::const SETTING_NUMBER
+63c2844522deecf8bfda648c82f49f9c src/stuck.rs::const TENSOR_ELEMENT
+30f18f2e952ab99372d5d4233020f173 src/stuck.rs::const TENSOR_SHAPE
+30b4b7f2ddc67581d152b31257e73a7e src/stuck.rs::const TRUTH
+21c4c637e081c3338fd0d9309b9da269 src/stuck.rs::const TYPE_OF_TENSOR
+81864ec51cfe0264c257e75d31dc84ab src/stuck.rs::const VALUE_LABEL
+ab6d3d579873096a824023f1e7509671 src/stuck.rs::const VALUE_TYPE
+3d95e5aee3acf30832332209976fd763 src/stuck.rs::const WHOLE
 6ca928a06522d4ac6ec39650ff26e40e src/stuck.rs::endless
 066ae71cb00ab0a5c297673746203587 src/stuck.rs::hung
+af1349b9f5f9a1a6a0404dea36dcc949 src/stuck.rs::impl Computation < '_ >
 d463f6c61f1c84a2a46fe498069a587c src/stuck.rs::numbered
 3110fc1a914176e4c474237d387acd6f src/stuck.rs::round
 c2c62d4d7053f6b553662cf2c8604174 src/stuck.rs::scalar
+6c6f3dd713cf947fd0e3690d505bf542 src/stuck.rs::struct Computation
+6859a05b18c2c25572564a47cc7a8db6 src/stuck.rs::struct StuckOn
 975b55344b21e9af740cae93b249229f src/stuck.rs::stuck_on
 9a3ffa72599000a7ced4c41c2b0a4f15 src/stuck.rs::stuck_on_black
+e84c9945299e3b265f74f010bf009908 src/stuck.rs::type NameOfContents
 c2739a8d803e75b91dea6f400c0403e6 src/tiny.rs::Maker::bias
 9fdb1cb088ece40f4d676c2e86b0a891 src/tiny.rs::Maker::matrix
 e9d7837eaae443765f7b5f8fe0430176 src/tiny.rs::Maker::put
 6534af45b0480421a6154fbb7639b996 src/tiny.rs::Maker::scale
 109604263d44b9a1f0dff18b8391411b src/tiny.rs::config
+12b5084d727d9486553f79246c6296d8 src/tiny.rs::const HEAD
+2708df3e711d3ba17d90dab45a6999f8 src/tiny.rs::const HEADER_LENGTH_BYTES
+0d515660a36613d8b9da548c7a272d0f src/tiny.rs::const HIDDEN
+2186538d0c77e4f9400f3f1baeae23bc src/tiny.rs::const INNER
+9643ab55b92031ec21cb04c0c2ba8b41 src/tiny.rs::const SPECIALS
+5cf1f6ea0a7c348b4a0710a82ecfc1da src/tiny.rs::const WIDE
 f75d47ade7891165b0baa296b933cb57 src/tiny.rs::embeds
+5879005833d12a5bbc8bff03c695ae7b src/tiny.rs::enum TinyModel
 584aaf1b7cbbb65f9ca168e15c2f1f29 src/tiny.rs::id
+af1349b9f5f9a1a6a0404dea36dcc949 src/tiny.rs::impl Maker
 6ea5096395a24b0be615a2d852662f47 src/tiny.rs::modernbert
 6258e5e08002cd97b6280dce9fe05129 src/tiny.rs::packaged
 ad1f742e34667fdbe8fb092c4c85eb14 src/tiny.rs::packaged_long
@@ -447,9 +802,27 @@ ba277e936934bde4ff37368294a18758 src/tiny.rs::packaged_with
 8cfba986f83716b06d324077c8ce53d1 src/tiny.rs::ranker
 49d77bd3eb9cf209a7f6b29b4178b969 src/tiny.rs::save
 e889f1b88de79c2a0100d5c5ca6aa5d8 src/tiny.rs::seed
+6c0ce333e01241f86c770c6b66e565f1 src/tiny.rs::struct Maker
+7d998de3efba4990a0da4a58f03e5766 src/tiny.rs::struct Weight
 1cdf027874de32d82ce18af43629a49a src/tiny.rs::tokenizer
+563fcbb6db4212a61edbe659bcbd1471 src/tiny.rs::type Made
 0535a1ec74560ea1f1def3474afd1bb0 src/tiny.rs::vocabulary
 4df9cdbe511072b8efeaea34f413a0da src/tiny.rs::write
+12ae40cbeb470c473d71788661ace7d1 src/tiny_describer.rs::const DESCRIBER_PLAIN
+68579c75a62d6782d0d73da61f827c8c src/tiny_describer.rs::const DESCRIBER_SEED
+61fe25269553df7a83220ca7411116a0 src/tiny_describer.rs::const DESCRIBER_SPECIALS
+77a859b4ae63ad656f8a8d0517dc6d9b src/tiny_describer.rs::const LOUDER
+b5a2a05d60882697e1e53c59ebbc7882 src/tiny_describer.rs::const TOWER_BASE
+b74f1792ddc7a885f9e79636065a1199 src/tiny_describer.rs::const TOWER_HEADS
+909b77eb7efe09f15870baa978b1f506 src/tiny_describer.rs::const TOWER_HIDDEN
+5f2531308fa8745647d3df1e6051fb06 src/tiny_describer.rs::const TOWER_INNER
+20d9f10e320f38bc37714fc2b27aa313 src/tiny_describer.rs::const TOWER_LAYERS
+1eb3017d6c8605e98713a832e6ba937f src/tiny_describer.rs::const TOWER_LONGEST
+9d1d0081ab773a3567af86cea127ddf4 src/tiny_describer.rs::const TOWER_MERGE
+913b7bd159f57fbe6667d546efa9fb32 src/tiny_describer.rs::const TOWER_MIDDLE
+2ae3c385b1142ffb7e83b18188c93f47 src/tiny_describer.rs::const TOWER_PATCH
+cee49b473224df462ece39cb81d84691 src/tiny_describer.rs::const TOWER_SIDE
+721c109109b4ff3b7821bd4eb51bdfbb src/tiny_describer.rs::const TOWER_SPREAD
 7ee8be64629494dc0e2eb3d33abb1cb9 src/tiny_describer.rs::describer_config
 e78f93050551ef4adebff98269c5f6cf src/tiny_describer.rs::describer_processing
 b2dc810dfb6549527cdf3fc5e1aa1e31 src/tiny_describer.rs::describer_tokenizer
@@ -463,9 +836,31 @@ c0ae9026e1f53dcfb6191bd394f008a8 src/tiny_layout.rs::TinyLayout::side
 7b91f4d978592a3f69391639346c9cb0 src/tiny_layout.rs::attention
 5a362101260c8f85a545cbcea52c9f71 src/tiny_layout.rs::backbone
 a2cdbdeb80bd9bf633ffb546956d83e0 src/tiny_layout.rs::box_head
+49db5c2d3ac9424cb2be737bcbaf12a2 src/tiny_layout.rs::const PLAN_BOX_NUMBERS
+704ef7edba8edd5e2f61b498481ec196 src/tiny_layout.rs::const PLAN_CLASSES
+e402b6e0909378a89cf60410e7a95c7d src/tiny_layout.rs::const PLAN_CSP_REPEATS
+96e5909927c58b34b7ef0bdd8fae4c6f src/tiny_layout.rs::const PLAN_DAMPING
+cb53254b6fb2cf5c42ef796823b02858 src/tiny_layout.rs::const PLAN_FUSION_STEPS
+b89aa969e0b78e6e1290f9e8f5a45b3b src/tiny_layout.rs::const PLAN_HEADS
+ce409e24b6260b9000440484969bb202 src/tiny_layout.rs::const PLAN_HIDDEN
+919d7a42b2587993fcdb1125dee0aecd src/tiny_layout.rs::const PLAN_INNER
+98ff4929de3df28cf29fae7d13eec64c src/tiny_layout.rs::const PLAN_LAYERS
+cf2b32090a82b7e1868cebdcd2769e3c src/tiny_layout.rs::const PLAN_NORM_PARTS
+dbe48e2409839bc7cde0909afeed4f79 src/tiny_layout.rs::const PLAN_POINTER
+c15bd11fec27a0a25bcd2398ac391e8d src/tiny_layout.rs::const PLAN_POINTS
+37eb22ee23dcb938aa55150abb329e96 src/tiny_layout.rs::const PLAN_QUERIES
+981aa79c322bb64cf677701c027416c6 src/tiny_layout.rs::const PLAN_SEED
+303856c2cc3f8847f3a33fd84f9dd36e src/tiny_layout.rs::const PLAN_SIDE
+d76ea2cd41a904962a2b8ef0149be8ba src/tiny_layout.rs::const PLAN_STAGES
+a13646b4489ac8f05e9fe8c34f80baa2 src/tiny_layout.rs::const PLAN_STEM
+328bf074b11738f5c68fe6af30aa8be7 src/tiny_layout.rs::const PLAN_STRIDES
+9e7fa4dff26fcc0016f1fe4c1db821e9 src/tiny_layout.rs::const PLAN_WARP_BINS
+6956020fff4f618f7067d908b07e1356 src/tiny_layout.rs::const PLAN_WARP_WIDTH
 6433af8cd5438ab4bcf67c26c967f198 src/tiny_layout.rs::conv
 c6c98ff13bedde3c4a21f21e21361d0a src/tiny_layout.rs::decoder
+e50078e4f9a4005bc358026c630d6bc0 src/tiny_layout.rs::enum CellScores
 15272cd571a7e705da3ae9696eb2d8a3 src/tiny_layout.rs::fused
+af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_layout.rs::impl TinyLayout
 4c01ce190b05a5813467ded97ddcecdf src/tiny_layout.rs::layer_norm
 f6761932a78b16bedab4ed02dcd83141 src/tiny_layout.rs::layout_config
 a4e38d9223f29dfa8c9a8718a4494fa7 src/tiny_layout.rs::layout_picturing
@@ -475,12 +870,33 @@ b52322b5b39df33341ca310eca7d8b93 src/tiny_layout.rs::listed
 04c09be33da3e0dd6da7e3b412b86479 src/tiny_layout.rs::published_layout
 42b7aea95fe48499e91ffa56cf27b7f0 src/tiny_layout.rs::pyramid
 0302c2f9ee3bbcf7f3cb8762ccffa167 src/tiny_layout.rs::stage_block
+c8a26790815926fbc9e073fdac73cacf src/tiny_layout.rs::struct Kernel
+fee9160910c32420a0378cda53019c1b src/tiny_layout.rs::struct TinyLayout
+e09a7197ed1ed6b88e263a853022e018 src/tiny_layout.rs::struct TinyStage
 59920b85062c56429854f7eaeef75d63 src/tiny_layout.rs::unit
 2236c772f8503de1f0f0603243e8a13c src/tiny_layout.rs::warp
 3daa548540c6fecf69a5bfe00c94007d src/tiny_lines.rs::LinePut::tone
 602bb1e54399b2efa6b76c34620de038 src/tiny_lines.rs::concat_axis
+665db2979deb28907e906329cd773e78 src/tiny_lines.rs::const BLANK_TONE
+c24e9f7dc37a409cfa20eb4e867fabfa src/tiny_lines.rs::const FIRST_LETTER
+c2970d42ccc845a13aed6d96238b3118 src/tiny_lines.rs::const FRAME
+ff710482fede408a7993ecffcf6c5998 src/tiny_lines.rs::const LEAST_DARK
+b2dfd832bc151879cc863af59b78de2a src/tiny_lines.rs::const LETTER_TALL
+83e99ec5f85911b6591eed89b4ce10d6 src/tiny_lines.rs::const LETTER_WIDE
+e196239f71de68a5fcec603e7f3d7b7d src/tiny_lines.rs::const LINE_REACH
+699fe89b7c9542d83f78ebb2ec1077eb src/tiny_lines.rs::const NEARNESS
+7843f0e81fe6a98985c5c77bf4ef0dcd src/tiny_lines.rs::const SHARPNESS
+1df34910571a61d7329aa441dae32cb4 src/tiny_lines.rs::const STRIP
+4f02ed34a3fa3ab9458204c741f61516 src/tiny_lines.rs::const TINY_CLASSES
+0d6a966e1364a66c5caa63860209ff72 src/tiny_lines.rs::const TINY_IR
+bd9342828100e89708d02cadc8b86062 src/tiny_lines.rs::const TINY_LETTERS
+af818cedfe798439dcec59f800e7b2bc src/tiny_lines.rs::const TINY_OPSET
+1f7f721b74e4a9a06abf1b5fbc42cbf0 src/tiny_lines.rs::const TONES_A_CLASS
+9eb016a79aed2a07491995e8ae19878f src/tiny_lines.rs::const TONE_STEP
+67f1d2ca25d2c72445b7b8922d9fff6c src/tiny_lines.rs::const UNEVENNESS
 f1e230697deb6f9e76e3f800618d3303 src/tiny_lines.rs::detector
 0e7c9ce143e650eeaa9a6b1495c55c65 src/tiny_lines.rs::floats
+af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_lines.rs::impl LinePut < '_ >
 e98054a22d1a4688e199da8d5bfdd3e3 src/tiny_lines.rs::ints
 78184ce9e8ee616544968c9ae0812a1c src/tiny_lines.rs::letter_tone
 b5ff9bc93af144d3a80c7a2b94689999 src/tiny_lines.rs::lined_page
@@ -490,11 +906,44 @@ a7eb6cbaf69370ee3389b9a68f59fb81 src/tiny_lines.rs::node
 3f7f449479f33c9fc204750fbf91d2f2 src/tiny_lines.rs::published_lines
 30e8c09b92a83ec9467191ed44e64c6c src/tiny_lines.rs::recogniser
 c47ac5e67b4c796f14e699f5a1b3368f src/tiny_lines.rs::save_graph
+b5d1b6a0ff9eaf2fe9e423ce691c08c1 src/tiny_lines.rs::struct LinePut
 7ad794e039bc43f753d93006c9bb3e17 src/tiny_lines.rs::value
 487945a25c59903de54b4ec7fc022eb6 src/tiny_reader.rs::TinyMaking::publish
 9e549bf31ffa78e27510c65f2eb254f6 src/tiny_reader.rs::TinyReader::of
 b576f73bc34adeb25811a0886587c387 src/tiny_reader.rs::TinyReader::weight
 86212e58ede44f6ffa4c5ecd0794fe26 src/tiny_reader.rs::config
+7e3a2134bdba25a259b02f8b8fba21fc src/tiny_reader.rs::const DESCRIBER_EPS
+5932aef2e675c11090e06517e2eda601 src/tiny_reader.rs::const READER_EPS
+d8cda47521fb55a5aeb021e3dfca8a21 src/tiny_reader.rs::const READER_HEAD
+beb986215451cc2eedfe25445dc57834 src/tiny_reader.rs::const READER_HEADS
+0308c3c2a8f926c95708d68a7d6c1c0e src/tiny_reader.rs::const READER_HIDDEN
+09886a5e9815ff162e52a7e5e7671471 src/tiny_reader.rs::const READER_INNER
+de0df8239909b3fdeaebe67749a3ad11 src/tiny_reader.rs::const READER_LAYERS
+a78fdeabbcc01f50ac552cb19b886c76 src/tiny_reader.rs::const READER_PLAIN
+ea15901ddcb53da618d5e01f2e590c0b src/tiny_reader.rs::const READER_SECTIONS
+dcc80ce73a7bb03cd4a3432374d0d406 src/tiny_reader.rs::const READER_SEED
+805ce328ec1a89fb88db547d4eefa5c6 src/tiny_reader.rs::const READER_SHARED
+409b8152f6d2056d93124e5f39e8f166 src/tiny_reader.rs::const READER_SPECIALS
+4ec8a343c0fda922e29088fdc5762bb5 src/tiny_reader.rs::const READER_THETA
+cb994f38f524613bd78ca89ba1efac0c src/tiny_reader.rs::const READER_WORDS
+94302b717422ecf67b473bf25a8fa582 src/tiny_reader.rs::const SIGHT
+966e927b64fc8552e7d2eb640e99dd62 src/tiny_reader.rs::const SIGHT_BASE
+7816330fa4719c568b1a2efa68392745 src/tiny_reader.rs::const SIGHT_COLOURS
+a765e062365cbcbf064569995422e6f5 src/tiny_reader.rs::const SIGHT_EPS
+0a4624e985139cbf6781f756790e9c3a src/tiny_reader.rs::const SIGHT_HEADS
+a6c0952931fd5726e08429c73345196a src/tiny_reader.rs::const SIGHT_HIDDEN
+ad67ecf21e932d8d0fe36479bf74eac9 src/tiny_reader.rs::const SIGHT_INNER
+8ed65a3ede3c2bd34ea6fbae0865046e src/tiny_reader.rs::const SIGHT_JOIN_EPS
+d0cfb85b70323dc8e3cc645c1a7b8d0c src/tiny_reader.rs::const SIGHT_LAYERS
+f710d0372fbc39c9cec90294cd9b8eeb src/tiny_reader.rs::const SIGHT_LEAST
+79d782613c0702083bf4fa3dcdf8a48c src/tiny_reader.rs::const SIGHT_MERGE
+17b820c06bbdd30cdc31b0881e9ca059 src/tiny_reader.rs::const SIGHT_MOST
+da586d19f684e4ec2c40f0562cd44a7a src/tiny_reader.rs::const SIGHT_PATCH
+f8f37c26a196fd7cb24aec9438a2c89e src/tiny_reader.rs::const SIGHT_SIDE
+82e15cdf35011213ba697061ccd2ddb4 src/tiny_reader.rs::const UNUSED_PLACES
+af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_reader.rs::impl TinyMaking
+c7904732a094f8497d9a8e28e8362211 src/tiny_reader.rs::impl TinyManner
+af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_reader.rs::impl TinyReader
 235a2ef3e42871493d9564cea73f454b src/tiny_reader.rs::make_decoder
 720ab7dbe25ac1d2b120fc75e3d15f9c src/tiny_reader.rs::make_linear
 769bd9ce66877248e91c55426d854ae0 src/tiny_reader.rs::make_norm
@@ -502,9 +951,14 @@ ee45d4a730227544bce709d59b5fb4ac src/tiny_reader.rs::make_sight
 162e88d03c9c63ba7896ea3b8b406540 src/tiny_reader.rs::picturing
 530c73c1d3067a44432a844e6189423b src/tiny_reader.rs::published
 db51efcf23ebde9ec61863a10f9588ec src/tiny_reader.rs::reader_tokenizer
+077bc0efc5fe55829f74724153e53b14 src/tiny_reader.rs::struct TinyMaking
+899cc0e842dc567d5ab4c6dde8e3de1a src/tiny_reader.rs::struct TinyManner
+b6506cd02cf032b07533a243260ef9b2 src/tiny_reader.rs::struct TinyReader
 720197e66d181cbd30005ed1d6c0d85c src/tiny_reader.rs::worded_tokenizer
 d4cb3329094a43d3d53fda3c24b5f167 src/towered.rs::added
 18ff131775cab17c11be4af3ba76ed95 src/towered.rs::asking
+910577c1c226f17b041f2a44ef8b4c4a src/towered.rs::const TOWER_EVENNESS
+3cd09d60305a814a762b4cbdab241ae8 src/towered.rs::const TOWER_HEAD
 c9d103b53dcecbe8fb8657410dde2130 src/towered.rs::corners
 92f813e728241c677660eb394bc96429 src/towered.rs::dots
 81d6f24f2f8c98d36c0d2c1e9ef97c99 src/towered.rs::evened
@@ -512,6 +966,8 @@ a514bddc7e8e9c6ad2964ce804898db4 src/towered.rs::heads
 824d9420e018f51149ecd99d2b61a28f src/towered.rs::heard
 15f7881279b3b025be257cf8115062cf src/towered.rs::merged
 f12044ac975216a28ffa32b3d9b7b345 src/towered.rs::pass_layer
+a243ed37159072ded408a7c602c85cf2 src/towered.rs::struct TowerAsking
+444980c11ddaf8533454fed65954347f src/towered.rs::struct TowerPatch
 230c4b2e622926b262793ddf6a5d2422 src/towered.rs::towered
 1cf7e43637ce682b7cf506f0ce5a3765 src/towered.rs::turned
 3f0a97e62b72ea8e608d3a29e20194c8 src/towered.rs::weighed
@@ -526,13 +982,24 @@ dc01c275b7249115a292ca52d89bed64 src/tree.rs::Tree::refuse
 5ed318f6a178b4f6f56f4efdfe900e5e src/tree.rs::Tree::remove
 592b10bed72fb6627b8937d2e0e0aacf src/tree.rs::Tree::stall
 7aafdd1d1f7bb6d98917cf3ef98a0b91 src/tree.rs::Tree::touch
+af1349b9f5f9a1a6a0404dea36dcc949 src/tree.rs::impl Source for Tree
+af1349b9f5f9a1a6a0404dea36dcc949 src/tree.rs::impl Tree
 f2bc097b358fd39390e6bb3da95098d9 src/tree.rs::refusal
+739cdfee4774221b97cd638811786d23 src/tree.rs::struct Leaf
+8d075f3e2762aa7c2c16255f76e7ac89 src/tree.rs::struct Tree
+2f1786ad7198aa662b8bd02d49b4c736 src/tree.rs::struct TreeState
+3f49dd1bc79f6cf33fbcea4f3044f358 src/vouched.rs::const CERTIFICATE_FILE
+177dc5a3e98028bb61883eef67ad0791 src/vouched.rs::const GREETED_WITHIN
+a358fe4cf7b6273feba6362f561c435f src/vouched.rs::const KEY_FILE
+6d39c25b63578ee05122e9db3434913e src/vouched.rs::const SEED
+aefb79302e1b1ef4d6d3351248c0737e src/vouched.rs::const VOUCHED_UNTIL
 f3dcd461176a8dd4f913df38b36628dd src/vouched.rs::hang_up_on
 3dcf48aad72132567453b8787adcbf50 src/vouched.rs::hurry
 8819e92abf2d08440cd067c7d779a35e src/vouched.rs::joined
 ca295485bd1951451781106aa210daf7 src/vouched.rs::papers_in
 e919d8e74ad178eedf7b837d28cf76cc src/vouched.rs::presented
 8fca52d1b866fc907a2799dad1125977 src/vouched.rs::received
+93f086ffb6e38d8e5425aacee6ffccc5 src/vouched.rs::struct PaperFiles
 7a862fad231e85beb37d47a83c7edf32 src/vouched.rs::trusted
 444efd1078242f62b2392d7e6c04ab54 src/vouched.rs::worker_papers
 ece33f6f33309da7b363af870e8f2c0a src/wire.rs::Canned::deref
@@ -550,10 +1017,27 @@ bc426147f9bbbec9a1fa418ebc8794b9 src/wire.rs::Shared::write
 bd3f48dae48cb44de9ec0083fec7f246 src/wire.rs::answer
 7fbd578c97cd6c8f15ee41777648e995 src/wire.rs::answer_late
 cfb0e0e833fe4e2b902db75e147a12ae src/wire.rs::answer_with_mark
+49c045a65d4cb8100ed0557acbab4bdf src/wire.rs::const ASKED_MARK
+9a9029da7023997a605e6de2126183ee src/wire.rs::const HEAD_END
+f92c597cf31a1b040e9ad7f704bfa114 src/wire.rs::const WIRE_PATIENCE
 7f5eea5221ce03e38b4437d161f4d646 src/wire.rs::exchange
 a10ea67324ef9c108db89360bb9e4b36 src/wire.rs::heard
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Canned
+e91e969181f6e8d4189ffd08fb689d82 src/wire.rs::impl Deref for Canned
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Fixed
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Log
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Response
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Shared
+af1349b9f5f9a1a6a0404dea36dcc949 src/wire.rs::impl Write for Shared
 cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 291cc82e6ea153ebfcdf4c0b52ec0b09 src/wire.rs::request
+fc726fdf211c2b46c1dcbbcc69b7404e src/wire.rs::struct Canned
+ddda534568098d9a3df026b6f273e26b src/wire.rs::struct Fixed
+138cf3e0c110f2d52e0cd79a31a659cf src/wire.rs::struct Log
+49b50d0fe6ac776bb71b70f0c351457d src/wire.rs::struct Response
+40b16c3043018faf6148198906d08c6a src/wire.rs::struct Route
+2294b2ebd913e343a1fb7853a2b41605 src/wire.rs::struct Seen
+6261e5546ef87fef7442e133abd172b7 src/wire.rs::struct Shared
 43292e797391de0391477e6dd4ec6e14 src/withheld.rs::Withheld::create
 7f7ac335ca769499266f7d33951b09ba src/withheld.rs::Withheld::erase
 41666eefea77bb02eaaaa5e2e78075e5 src/withheld.rs::Withheld::length
@@ -563,6 +1047,10 @@ cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 79733d529f67e86138345b7afa5812fa src/withheld.rs::Withheld::remove
 ab6270d530de2721df60e23fd89def36 src/withheld.rs::Withheld::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 src/withheld.rs::Withheld::settle
+a2f9bca444d9b807b43e460da204864c src/withheld.rs::const LONGEST_WITHHELD
+af1349b9f5f9a1a6a0404dea36dcc949 src/withheld.rs::impl Files for Withheld
+af1349b9f5f9a1a6a0404dea36dcc949 src/withheld.rs::impl Space for Withheld
+fb633f6b6861c6e962590cee2f714228 src/withheld.rs::struct Withheld
 677446d456357db2ed345e1b4d1682c7 src/worker.rs::Responder::encoded
 754c2a1bd6e5accc445a63697bd35d39 src/worker.rs::Responder::ranked
 811b3fce85492d5280db8c234d43fd42 src/worker.rs::Responder::reply
@@ -577,7 +1065,13 @@ c3a99061e0a85caf6cc3f3b629a11e88 src/worker.rs::Serving::on
 e846c8e47f46cd3ed70916fe1ad4171f src/worker.rs::Serving::resume
 19aebdd98a586ecfcf339ac488fc6541 src/worker.rs::Serving::start
 ff7d00b35c3b1a3c2060758a80e37d31 src/worker.rs::Serving::with
+f981d6f232d6dbee857a6ae90b474239 src/worker.rs::const FAKE_IDLE
+e91e969181f6e8d4189ffd08fb689d82 src/worker.rs::impl Deref for Serving
+af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Responder < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Serving
 c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
+f43330d8ac349b5772b62ecb69485f88 src/worker.rs::struct Responder
+ac48e773028b538c8daa863baccecfee src/worker.rs::struct Serving
 783e3486fe7500b17cb0e5a754b77ee9 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
 08bbfb4caa208c13ddaf882521c49f98 tests/suite/clock.rs::a_shared_clock_moves_only_when_all_who_work_by_it_rest
@@ -591,13 +1085,18 @@ a82e54290664469324612e4efb417d5d tests/suite/converter.rs::the_fake_converter_kn
 04b30f913d7a01a023d213935696fbf0 tests/suite/converter.rs::the_fake_passes_over_a_family_that_is_off_and_stops_where_it_is_told_to
 65867b1a63934fd912475dcf83977388 tests/suite/converter.rs::the_fake_reads_so_many_files_a_turn_and_goes_on_behind_the_last
 e24d9f77ee52f38e6184908e161db053 tests/suite/converter.rs::the_filing_converter_notes_the_files_it_is_named_and_converts_bytes_through_its_fake
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/converter.rs::type Tested
 a5866adcef63371d83460ba099a6751a tests/suite/depot.rs::a_shelf_serves_the_files_of_a_folder_with_their_pins
 8bebbddf813bcacdde134d10a1d223fe tests/suite/depot.rs::asked
+17675605501d2bab57647480724a4823 tests/suite/depot.rs::struct Heard
+362e112b32d63897c2133306a2a96898 tests/suite/depot.rs::type Tried
 c994a327a8a3011964becd9fc29bd449 tests/suite/drawer.rs::a_fake_drawer_that_was_ended_draws_nothing_more
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/drawer.rs::type Tested
 6641b82b90885f20f9013f850b28daca tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
 2bb44a410a8d03c03dafee65dd4f236c tests/suite/encoder.rs::a_model_key_names_the_model_and_the_rows_encoded_are_counted
 12ecab6888c29ce21c07bfa8ba058ed4 tests/suite/encoder.rs::a_vector_is_a_unit_vector_of_the_model_width_and_texts_sharing_words_are_near
 ded4ff18cb52219960fefd8af10b7909 tests/suite/encoder.rs::cosine
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/encoder.rs::type Tested
 9ed754c47712d3402687d01c06c52437 tests/suite/encoder.rs::vector
 dcd803f449d227c8987bfedbe2a33022 tests/suite/encoder.rs::words_are_ids_without_case_or_punctuation_and_an_alias_shares_the_id_of_its_word
 831206715a3b5ea51b45fb33b0310d76 tests/suite/fakes.rs::a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was
@@ -611,31 +1110,66 @@ c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
 be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
 c429d20131d3e681d4e599f05fe5d1f5 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk
 21e82d087fe49541ef0d3c7fdc2d35dd tests/suite/fakes.rs::the_files_in_memory_tell_the_largest_single_write_since_they_started
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/fakes.rs::type Tested
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/golden.rs::type Tested
 8ba827714f76106e5c4848bb7fd913e4 tests/suite/kit.rs::FirstReadLast::list
 444611b27246e5cfe6cd374ec50e2bb1 tests/suite/kit.rs::FirstReadLast::read
+f9931b0cbbbc787ba566ebf4ff75f465 tests/suite/kit.rs::const PATIENCE
+a928854052428f0634fd95372fd1a1fe tests/suite/kit.rs::const WORDS
 a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_lie_in_the_order_of_their_paths_though_the_first_is_the_slowest_to_read
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/kit.rs::impl Source for FirstReadLast
+9919926bdd9080b9066411bc3c6531f6 tests/suite/kit.rs::struct FirstReadLast
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod clock
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod converter
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod depot
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod drawer
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod encoder
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod fakes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod golden
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod papers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod programs
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod ranker
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reader
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod recited
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod runtime
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod secure
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sighted
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tiny
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wire
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod worker
 2f2a4eeb1f3184aae7d401dc332b4953 tests/suite/papers.rs::a_certificate_for_a_name_that_ends_after_2050_is_accepted
 fc69d701ed850b99dd63f7c9f53d06c7 tests/suite/papers.rs::a_certificate_for_an_address_that_ends_before_2050_is_accepted
 e0e695f0e933c24e5fead93f2e490228 tests/suite/papers.rs::a_certificate_that_has_ended_is_refused
+fd44e4e65500f7bdd9a14a4821ed5825 tests/suite/papers.rs::const AFTER_2050
+1c6366788ac7dd2e9ee482601809f7d5 tests/suite/papers.rs::const BEFORE_2050
 bcbc48384117ff6a03f2d7da208314d5 tests/suite/papers.rs::greeted
 f0486d2cbde2ab9071263fc1e7080a36 tests/suite/papers.rs::papers_are_written_as_labelled_pem
 25505f9fa31d5126b6eead79b2aaadf4 tests/suite/papers.rs::papers_for
 0460ca8f77b0d13588de2360a426f8c8 tests/suite/papers.rs::papers_without_a_usable_key_start_no_host
 f6a1e58c3d6108dbb49fbd9ac090fb8a tests/suite/papers.rs::trusting
+362e112b32d63897c2133306a2a96898 tests/suite/papers.rs::type Tried
 1a705115233ef5c2bd124b98dcbedc32 tests/suite/programs.rs::a_program_that_lies_nowhere_near_says_which_command_builds_it
 9b304d2585e4c816e2d406ce76ea5d21 tests/suite/programs.rs::a_program_the_gate_names_is_taken_before_the_one_beside_the_tests
 b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
 c901aeba4a689cee64971ba5929ff176 tests/suite/programs.rs::put
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 70871967fa3d72eeefe238e18f891fb5 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 591fba842ca4d82aedd608b63b35b5b7 tests/suite/reader.rs::a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read
 d0369f154967f45b3f788941759675c8 tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
 239c901f0cce28a80fd9bf7bb1634be7 tests/suite/reader.rs::a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody
 5177a4bc80dbb2d15112b63346e2ac89 tests/suite/reader.rs::a_silent_page_gives_its_place_to_nobody_until_the_worker_is_ended
+5e2ac42de45dbf8a75bf75a1cf508d8a tests/suite/reader.rs::const PATIENCE
+dee2633b7b7bc31af392e7915d4334e3 tests/suite/reader.rs::const PLACES
 7e034b97879c5875769ddbbe318b126c tests/suite/reader.rs::the_picture_of_a_fake_page_tells_its_file_and_its_number
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/reader.rs::type Tested
 948ff3f8cde8fa76b4a96dcd1b61c2e9 tests/suite/recited.rs::a_picture_whose_features_are_a_word_s_row_reads_like_that_word
+cf94fdbb354cbd02f733e074dcf2c3a7 tests/suite/recited.rs::const MOVED
+62e3ef1e2b01ab090cd5e9e99b4d32d0 tests/suite/recited.rs::const PINNED
 1dfef79e6ae6812ec07caf50bf218c6f tests/suite/recited.rs::the_reference_decoder_writes_the_same_words_however_many_are_asked_for
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/recited.rs::type Tested
 f05339177d882a00bb9e66c2f3e4298a tests/suite/recited.rs::where_a_token_stands_changes_what_is_written
 3e43c44cedfb02a4b386e5bf25826544 tests/suite/recited.rs::words
 ca1fe1d0eafb6997c8f593a3a10f580e tests/suite/runtime.rs::a_missing_runtime_library_names_the_environment_variable
@@ -645,15 +1179,22 @@ e633504578eda8af382cf2f8d3bf1994 tests/suite/secure.rs::a_request_far_beyond_the
 0dac3fb6325df61a7c56cd33a155dc14 tests/suite/secure.rs::a_request_that_ends_without_a_blank_line_is_heard_as_far_as_it_goes
 8f08e0099c0acb63c6a5511d8328e456 tests/suite/secure.rs::a_request_without_an_end_is_heard_up_to_its_bound
 44715b2ecbe8d0e8addccbede3b1dc06 tests/suite/secure.rs::heard_of
+362e112b32d63897c2133306a2a96898 tests/suite/secure.rs::type Tried
 ea18468139030908459b697eb7f4e950 tests/suite/sighted.rs::a_picture_gives_one_row_of_features_for_each_block_of_its_patches
+ba07d444ec49cf46fd821e2066486721 tests/suite/sighted.rs::const COLUMNS
+db068a76034cc15a4316cf1a671aaf1a tests/suite/sighted.rs::const ROWS
 c3b934eb02f52591b339321f4eaa9e25 tests/suite/sighted.rs::pixels
 f58111ac3e3a00e0d84ebbb571407174 tests/suite/sighted.rs::prompt
 721eabd24d6e8404edf6a0810588b2ba tests/suite/sighted.rs::reader
 35fffee61653e6ca792b0811f405a3a6 tests/suite/sighted.rs::the_same_pixels_cut_into_another_grid_read_differently
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/sighted.rs::type Tested
 0b4fca7a041bfecc28bcd046ecc9aa81 tests/suite/tiny.rs::a_tiny_package_escapes_quotes_and_backslashes_in_its_prompts
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/tiny.rs::type Tested
 1a9ff3dfc92c00576c7a733f035de5e5 tests/suite/wire.rs::a_canned_answer_comes_back_as_it_was_given
 fbe373d55ef1f2e7fc85e7838d8408ee tests/suite/wire.rs::an_answer_with_no_head_or_no_status_is_an_error_saying_so
+e8716f829daa9af0cf7da18273410994 tests/suite/wire.rs::const CALL
 c7bc384a341bf78df2bee9d0d5ec3a58 tests/suite/wire.rs::failure_of
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/wire.rs::type Tested
 f595b515862476928a55e133b71302a3 tests/suite/worker.rs::a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_later_ones
 7b2229113272a7e25d33d16fe7c67ec8 tests/suite/worker.rs::a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do
 d959cd5493c0355b5d9d7d70d709112b tests/suite/worker.rs::a_fake_worker_refuses_convert_and_blocks_messages
@@ -661,3 +1202,4 @@ d959cd5493c0355b5d9d7d70d709112b tests/suite/worker.rs::a_fake_worker_refuses_co
 7d53b8dd0e255c1d2ef4b296e907dfd1 tests/suite/worker.rs::a_worker_can_answer_on_a_listener_the_caller_already_bound
 f2615c67eff5eedf1f008783dca3db04 tests/suite/worker.rs::a_worker_given_a_failing_fake_answers_an_encode_with_the_failure
 f0b46bdcafb3343e47ced1ac44361016 tests/suite/worker.rs::asked
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/worker.rs::type Tested

@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::children::{self, BUILD_FOLDER};
-use crate::{ratchet, waits};
+use crate::{ratchet, turns, waits};
 
 pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
@@ -66,7 +66,6 @@ const LINT: Duration = Duration::from_mins(30);
 pub const LONGER: &[Allowance] = &[
     Allowance { step: "lint", most: LINT },
     Allowance { step: "ratchet-lint", most: LINT },
-    Allowance { step: "ratchet-programs", most: LINT },
     Allowance { step: "tests", most: waits::BUILD },
     Allowance { step: "ratchet-tests", most: waits::BUILD },
     Allowance { step: "packaged", most: LINT },
@@ -78,7 +77,7 @@ pub fn allowance(step: &str) -> Duration {
 }
 
 pub fn ran(command: &mut Command, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
-    match waits::ended(command.current_dir(root), limit) {
+    match turns::ended(root, command.current_dir(root), limit) {
         Ok(status) => status.success(),
         Err(error) => {
             say(&waits::fault(&command.get_program().to_string_lossy(), &error));

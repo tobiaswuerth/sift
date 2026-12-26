@@ -105,7 +105,7 @@ fn a_step_that_builds_has_longer_than_the_others_to_end() {
     };
     assert_eq!(USUAL, Duration::from_mins(10));
     assert_eq!(minutes(STEPS), ["lint 1800s", "tests 3600s", "packaged 1800s"]);
-    assert_eq!(minutes(BAR), ["ratchet-lint 1800s", "ratchet-programs 1800s", "ratchet-tests 3600s"]);
+    assert_eq!(minutes(BAR), ["ratchet-lint 1800s", "ratchet-tests 3600s"]);
     assert_eq!(allowance("no step of the gate"), USUAL);
 }
 

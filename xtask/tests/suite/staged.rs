@@ -1,6 +1,6 @@
 use tempfile::tempdir;
 use xtask::private::{LISTED, MISSING};
-use xtask::staged::{self, PARTIAL};
+use xtask::staged::{self, PARTIAL, UNTRACKED};
 
 use crate::{Tested, put};
 
@@ -35,6 +35,40 @@ fn what_is_staged_is_read_for_private_words_names_and_changes_beside_it() -> Tes
             format!("docs/page.md {PARTIAL}"),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn while_something_is_staged_every_file_the_commit_would_not_hold_as_it_lies_here_is_named() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, ".gitignore", "/target\n*.log\n")?;
+    for path in ["crates/one/src/caller.rs", "crates/one/src/called.rs", "crates/one/src/gone.rs", "docs/lost.md"] {
+        put(root, path, "before")?;
+    }
+    git(root, &["add", "."])?;
+    git(root, &["-c", "user.name=nobody", "-c", "user.email=nobody@example.org", "commit", "-qm", "one"])?;
+    put(root, "crates/one/src/called.rs", "changed and not staged")?;
+    put(root, "crates/one/src/fresh.rs", "never added")?;
+    put(root, "crates/one/src/built.log", "ignored")?;
+    put(root, "target/debug/built", "build output")?;
+    std::fs::remove_file(root.join("docs/lost.md"))?;
+    assert_eq!(staged::faults(root), Vec::<String>::new());
+    let beside = |found: &[&str]| -> Vec<String> {
+        let changed = ["crates/one/src/called.rs", "docs/lost.md"].iter().map(|path| format!("{path} {PARTIAL}"));
+        let untracked = found.iter().map(|path| format!("{path} {UNTRACKED}"));
+        changed.chain(untracked).collect()
+    };
+    git(root, &["rm", "-q", "--cached", "crates/one/src/gone.rs"])?;
+    assert_eq!(staged::faults(root), beside(&["crates/one/src/fresh.rs", "crates/one/src/gone.rs"]));
+    git(root, &["reset", "-q"])?;
+    put(root, "crates/one/src/caller.rs", "calls what is fresh")?;
+    git(root, &["add", "crates/one/src/caller.rs"])?;
+    assert_eq!(staged::faults(root), beside(&["crates/one/src/fresh.rs"]));
+    git(root, &["add", "--all"])?;
+    assert_eq!(staged::faults(root), Vec::<String>::new());
     Ok(())
 }
 

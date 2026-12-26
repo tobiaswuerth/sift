@@ -155,13 +155,13 @@ fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_
 }
 
 #[test]
-fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_folder_of_the_gate() {
+fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_folder_of_the_gate() -> Tested {
     let selection = Selection { files: vec!["a.rs".to_owned()], pattern: "one".to_owned() };
     let handed = [
         Handed { name: "SIFT_TEST_MODEL", path: PathBuf::from("built/sift-model") },
         Handed { name: "SIFT_TEST_CONVERT", path: PathBuf::from("built/sift-convert") },
     ];
-    let command = mutations::mutating(Path::new("workspace"), &selection, &handed);
+    let command = mutations::mutating(Path::new("workspace"), &selection, &handed)?;
     let told = |name: &str| command.get_envs().find(|(variable, _)| *variable == name).map(|(_, value)| value);
     assert_eq!(told("SIFT_TEST_MODEL"), Some(Some("built/sift-model".as_ref())));
     assert_eq!(told("SIFT_TEST_CONVERT"), Some(Some("built/sift-convert".as_ref())));
@@ -169,6 +169,7 @@ fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_fold
     assert_eq!(command.get_program(), "cargo");
     assert_eq!(command.get_current_dir(), Some(Path::new("workspace")));
     assert_eq!(command.get_args().collect::<Vec<_>>(), mutations::arguments(&selection));
+    Ok(())
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use xtask::bans::{self, APART, STARTED, Scope};
+use xtask::bans::{self, Ban, STARTED, Scope};
 use xtask::children::{CHANNEL, REPOSITORY_NAMING, REPOSITORY_READERS, TURN_ABOVE, program, started};
 use xtask::paths;
 
@@ -164,21 +164,63 @@ fn the_gate_starts_a_program_in_one_module_only_under_any_name_an_import_gives()
 }
 
 #[test]
-fn a_test_starts_git_only_through_the_helper_that_keeps_the_commits_repository_from_it() {
-    let direct = "fn made(root: &Path) {\n    Command::new(\"git\").arg(\"init\").current_dir(root);\n}";
-    let helped = "fn made(root: &Path) {\n    crate::git(root).arg(\"init\");\n    Command::new(\"cargo\");\n}";
+fn a_name_another_module_or_a_type_gives_the_starting_of_a_program_hides_it_from_no_one() {
     let sources = [
-        source("xtask/tests/suite/main.rs", direct),
-        source("xtask/tests/suite/private.rs", direct),
-        source("xtask/tests/suite/staged.rs", helped),
-        source("crates/one/tests/suite/main.rs", direct),
-        source("crates/testkit/src/homes.rs", direct),
-        source("xtask/src/files.rs", direct),
+        source("xtask/src/children.rs", "pub use std::process::Command;"),
+        source(
+            "xtask/src/held.rs",
+            "pub use std::process::Command as Starter;\npub type Begun = Starter;\npub mod deep {\n    pub use super::Begun as Deep;\n}",
+        ),
+        source("xtask/src/a.rs", "use crate::held::Starter;\nfn f() { Starter::new(\"cargo\"); }"),
+        source("xtask/src/b.rs", "use crate::held as kept;\nfn f() { kept::Begun::new(\"cargo\"); }"),
+        source("xtask/src/c.rs", "use crate::held::deep;\nfn f() { deep::Deep::new(\"cargo\"); }"),
+        source(
+            "xtask/src/d.rs",
+            "type Begun = std::process::Command;\nfn f(pair: Pair) { Begun::new(\"cargo\"); }\ntype Pair = [u8; 2];",
+        ),
+        source("xtask/src/e.rs", "use std::process::Command;\nfn f() { <Command>::new(\"cargo\"); }"),
+        source("xtask/src/e/deep.rs", "fn f() { super::super::held::Starter::new(\"cargo\"); }"),
+        source(
+            "xtask/src/i.rs",
+            "fn f() { below::Handed::new(\"cargo\"); }\nfn g() { self::below::Handed::new(\"cargo\"); }",
+        ),
+        source("xtask/src/i/below.rs", "pub use std::process::Command as Handed;"),
+        source("xtask/src/f.rs", "use crate::children::Command;\nfn f() { Command::new(\"cargo\"); }"),
+        source("xtask/src/g.rs", "use std::process as run;\nuse run::Command as Go;\nfn f() { Go::new(\"cargo\"); }"),
+        source(
+            "xtask/src/g/deep.rs",
+            "fn f() { use std::process as run; use run::Command as Go; Go::new(\"cargo\"); }",
+        ),
+        source("xtask/src/h.rs", "use crate::held::Other;\nfn f() { Other::new(\"cargo\"); held::Starter::new(1); }"),
+        source("crates/one/src/a.rs", "use xtask::held::Starter;\nfn f() { Starter::new(\"cargo\"); }"),
     ];
-    let expected = [
-        format!("xtask/tests/suite/private.rs:2: Command::new(\"git\"): {APART}"),
-        format!("crates/one/tests/suite/main.rs:2: Command::new(\"git\"): {APART}"),
-        format!("crates/testkit/src/homes.rs:2: Command::new(\"git\"): {APART}"),
+    let trees = xtask::syntax::parse(&sources);
+    let expected: Vec<String> = [
+        "a.rs:2",
+        "b.rs:2",
+        "c.rs:2",
+        "d.rs:2",
+        "e.rs:2",
+        "e/deep.rs:1",
+        "i.rs:1",
+        "i.rs:2",
+        "f.rs:2",
+        "g.rs:3",
+        "g/deep.rs:1",
+    ]
+    .iter()
+    .map(|place| format!("xtask/src/{place}: std::process::Command::new: {STARTED}"))
+    .collect();
+    let gate: Vec<Ban> = bans::BANS.iter().filter(|ban| ban.within == "xtask/").copied().collect();
+    assert_eq!(paths::faults(&trees.parsed, &gate, Scope::Product), expected);
+}
+
+#[test]
+fn names_that_stand_for_each_other_in_a_circle_come_to_an_end() {
+    let sources = [
+        source("xtask/src/a.rs", "pub use crate::b::Turning;\npub use self::Grown::Grown;"),
+        source("xtask/src/b.rs", "pub use crate::a::Turning;\nfn f() { Turning::new(); crate::a::Grown::new(); }"),
     ];
-    assert_eq!(bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials), expected);
+    let trees = xtask::syntax::parse(&sources);
+    assert_eq!(paths::faults(&trees.parsed, bans::BANS, Scope::Product), Vec::<String>::new());
 }

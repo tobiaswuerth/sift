@@ -5,6 +5,7 @@ use syn::{ItemStatic, Type, TypePath};
 
 use crate::allowed::Allowed;
 use crate::bans::{self, STDIO_OWNERS};
+use crate::imports::Renames;
 use crate::paths;
 use crate::syntax::{Parsed, functions, line};
 
@@ -134,13 +135,13 @@ fn holder(tree: &Parsed<'_>, at: usize) -> Option<String> {
     inside.map(|function| function.titled())
 }
 
-fn stdio_faults(tree: &Parsed<'_>, exemptions: &mut Exemptions<'_>) -> Vec<String> {
+fn stdio_faults(tree: &Parsed<'_>, renames: &Renames, exemptions: &mut Exemptions<'_>) -> Vec<String> {
     let path = tree.source.path.as_str();
     if bans::owned(STDIO_OWNERS, path) {
         return Vec::new();
     }
     let mut found = Vec::new();
-    for reference in paths::references(tree) {
+    for reference in paths::references(tree, renames) {
         let Some(kind) = stream(&reference.path) else { continue };
         let at = reference.line;
         let titled = holder(tree, at);
@@ -156,11 +157,12 @@ fn stdio_faults(tree: &Parsed<'_>, exemptions: &mut Exemptions<'_>) -> Vec<Strin
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
+    let renames = Renames::of(parsed);
     let mut exemptions = Exemptions::new(allowed);
     let mut found = Vec::new();
     for tree in parsed.iter().filter(|tree| tree.source.path.starts_with("crates/")) {
         found.extend(static_faults(tree, &mut exemptions));
-        found.extend(stdio_faults(tree, &mut exemptions));
+        found.extend(stdio_faults(tree, &renames, &mut exemptions));
     }
     found.extend(exemptions.unneeded(parsed));
     found

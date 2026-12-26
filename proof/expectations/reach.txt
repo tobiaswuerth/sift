@@ -7,11 +7,19 @@ ec3094fae06b766abc967ca0bc1b0d97 tests/suite/dial.rs::a_lookup_that_does_not_com
 3f17e214fe68d022f192661e0eab36af tests/suite/dial.rs::an_address_in_figures_is_dialed_without_a_lookup_and_a_name_without_places_is_refused
 c099dfa7a772c01414ff336b921f139c tests/suite/dial.rs::an_address_is_given_a_millisecond_when_less_of_the_deadline_is_left
 237c36dadf739eb4cabc8b45048bd3e6 tests/suite/dial.rs::an_address_that_fails_at_once_leaves_its_time_to_the_next
+948b1121177b480efd2e8659f9449334 tests/suite/dial.rs::const HELD
+2aa82957e086f507742526f03756fd62 tests/suite/dial.rs::const MOST
+6b2d31c7efcbdaefa7ac98940b69bf2b tests/suite/dial.rs::const NAMED
 0321acf68105095a82352958129d7243 tests/suite/dial.rs::dialed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/dial.rs::impl Network for Mute
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/dial.rs::impl Network for Roads
 e6eaf32ba5cc1220e4a29c85cda8054c tests/suite/dial.rs::places
 a39ea18b28b49d4d3b7b4d279a9d3f0b tests/suite/dial.rs::said
+c21c3e73a142821028afae0ed72ff432 tests/suite/dial.rs::struct Mute
+dcef1ae4d1154cd628df7ca54694d9cf tests/suite/dial.rs::struct Roads
 605ac08b3345baa57627b03e2b506fdb tests/suite/dial.rs::the_first_address_that_answers_is_taken_and_no_other_is_tried
 d83e3b17280243f37e9451f9bf5a1cc8 tests/suite/dial.rs::the_time_of_the_lookup_is_taken_from_the_one_deadline_that_all_addresses_share
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/dial.rs::type Tested
 bd85c0165b9ef9297c7530c524c99050 tests/suite/exchange.rs::Aside::connect
 457c16232a518bea560701942296bd36 tests/suite/exchange.rs::Aside::places
 2097b41419e34e620d12b156b12e46c9 tests/suite/exchange.rs::a_body_as_long_as_the_bound_is_read_and_one_byte_more_is_refused
@@ -26,15 +34,26 @@ fb9c8c15c7e277871fca9b1bc40f0dbd tests/suite/exchange.rs::a_peer_that_falls_sile
 25bc74e664e8fe2469d8c79a14b77ced tests/suite/exchange.rs::answering
 9548dcc3146dbf12ef8e5f9227f604e0 tests/suite/exchange.rs::asked
 6ae81ed4830d77dbcb10524d46db14dc tests/suite/exchange.rs::chunked
+73233bcf3a8fdd2b103938129a09fdfb tests/suite/exchange.rs::const CASES
+7faee50f94436e4623a8355256279646 tests/suite/exchange.rs::const FAR_AHEAD
+948b1121177b480efd2e8659f9449334 tests/suite/exchange.rs::const HELD
+394dec0d388ad2679a14489e3d658847 tests/suite/exchange.rs::const MOST
+3222fe17de0c2927c27ecf11fc4f78b7 tests/suite/exchange.rs::const PATIENCE
+754e8ba8d69b4492a4d731ddd835eb84 tests/suite/exchange.rs::const PATIENT
+5b764c4131218d6651daa348de6e8bf2 tests/suite/exchange.rs::const PAUSE
+8f3ac0a088ef7b51da222233e597bf52 tests/suite/exchange.rs::const PLAIN
 e1936533d0a48fc8fcabbe112f8e598b tests/suite/exchange.rs::headed
 eb089a7bedcf2869b6e35783927b41b9 tests/suite/exchange.rs::hostile
 1e360251309d269a95d463a465930e6f tests/suite/exchange.rs::hostile_answers_are_read_within_the_bound_or_refused
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/exchange.rs::impl Network for Aside
 6779f084790cc827efbba0fdbe5808c3 tests/suite/exchange.rs::papers
 5bbd26622b667dc7b65ddee8ac5ae770 tests/suite/exchange.rs::refusal
 a0468c02082fe93d55cad1106bef2740 tests/suite/exchange.rs::silent
 2b09720759bf24cb6b4ab8b0e1dbd52c tests/suite/exchange.rs::sized
+161c5d3615042de742f226eff6717a33 tests/suite/exchange.rs::struct Aside
 35452800820ba0d383df7bae3014d82b tests/suite/exchange.rs::the_whole_answer_has_the_time_that_is_left_and_a_reading_goes_on_while_the_pieces_come
 97e81f7cc038ca400a31c3d75a1608c4 tests/suite/exchange.rs::trailed
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/exchange.rs::type Tested
 f653f3f30d27d3ae192da4ab5887d981 tests/suite/exchange.rs::vouched
 d0b4ef8202d7e857caa8e24a9d6a1170 tests/suite/exchange.rs::whole
 920994978901d7383d6d99f27586fd9e tests/suite/lookup.rs::Hanging::connect
@@ -44,5 +63,19 @@ d52c55241a09bdd042d48421160afbc3 tests/suite/lookup.rs::Hung::asked
 a2d132ce360fdeb933a081e97564bb30 tests/suite/lookup.rs::a_lookup_that_others_gave_up_on_still_answers_who_waits_and_the_next_call_looks_anew
 07acacd11afafdad9b6fdbbb06df0a7c tests/suite/lookup.rs::a_name_is_looked_up_with_the_resolver_of_the_system
 e5a3f5b369ce679a2d957d1f968bd9b8 tests/suite/lookup.rs::a_name_that_cannot_be_looked_up_is_refused_with_the_systems_kind_and_reason
+3940d0f5c775df609fc2f2a3c7a1d0e5 tests/suite/lookup.rs::const CALLS
+948b1121177b480efd2e8659f9449334 tests/suite/lookup.rs::const HELD
+53156633cbce95e271832aae38d61c5f tests/suite/lookup.rs::const HURRIED
+ea998817493e34121101a812a45a5f2b tests/suite/lookup.rs::const NAMED
+d901b086a10bd95dec2fe5d0420f28fa tests/suite/lookup.rs::const NOWHERE
+fcaf4c04de443d3ffde329cfeb9e01ce tests/suite/lookup.rs::const OTHER
 7ac6061fdc7c0d1692ee29b9bc3a7f2a tests/suite/lookup.rs::hung
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookup.rs::impl Hung
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookup.rs::impl Network for Hanging
+2c35c2f420712e573a102fe3d3545abd tests/suite/lookup.rs::struct Hanging
+6e31dd87fac7967cb8d9a6ef3dd89dbd tests/suite/lookup.rs::struct Hung
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/lookup.rs::type Tested
 72a8529328cf9e8ac4de3cb63ad4abdd tests/suite/lookup.rs::while_the_lookup_of_a_name_hangs_further_calls_begin_no_other_for_it
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dial
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod exchange
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookup

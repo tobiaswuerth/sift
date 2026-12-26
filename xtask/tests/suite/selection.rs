@@ -13,7 +13,7 @@ const CODE: &str = "pub struct Held<A, B> {\n    pub one: A,\n    pub other: B,\
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 
 fn mutated(root: &Path, selection: &Selection) -> io::Result<i32> {
-    let chosen = mutations::mutating(root, selection, &[]).arg("--list").output()?;
+    let chosen = mutations::mutating(root, selection, &[])?.arg("--list").output()?;
     let lines = String::from_utf8_lossy(&chosen.stdout);
     let summary = |line: &str| if line.contains("told") { MISSED } else { CAUGHT };
     let ends: Vec<Ended<'_>> = lines.lines().map(|line| Ended { line, summary: summary(line) }).collect();

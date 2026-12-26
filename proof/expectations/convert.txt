@@ -8,6 +8,9 @@ bd9dccc8d94e009cd2d33ccb928cd6ba tests/suite/by_path.rs::a_path_that_does_not_ex
 56c221a7f7d7226e6212a98fce38bd2e tests/suite/by_path.rs::a_size_that_is_not_the_files_is_refused_as_changed
 0151dbd7f6b9840818dad99406887c56 tests/suite/by_path.rs::a_word_file_named_by_path_gives_the_blocks_it_gives_as_bytes
 9d4daa81e6fc70b6763427b6a9c66155 tests/suite/by_path.rs::a_workbook_named_by_path_gives_the_blocks_it_gives_as_bytes
+e6a50bd1d7d4f6ea57cc62b9ecf358f1 tests/suite/by_path.rs::const BIG_ENTRY
+1e7bac7fd245c81cde2ec79c61680d20 tests/suite/by_path.rs::const WHOLE_LIMIT
+e73e9ca587ed280b67c8af4e56d16853 tests/suite/by_path.rs::const WORKBOOK_ROWS
 04acc15df98dcad9a7adb8d420132340 tests/suite/by_path.rs::placed_at
 b6acdafcffb9b751b2d6327c4fe67807 tests/suite/by_path.rs::refusal
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/by_path_changed.rs::Meddler::flush
@@ -18,13 +21,18 @@ a43296d891bb04f789679af28fa2706f tests/suite/by_path_changed.rs::a_file_that_is_
 634c19feeb1c2465fb2fea11bad70e8d tests/suite/by_path_changed.rs::a_file_that_stays_as_it_was_is_read_and_one_that_changes_while_it_is_read_fails
 a56b98e910bae2828d265e71ca787753 tests/suite/by_path_changed.rs::a_path_whose_bytes_cannot_be_read_fails_whatever_would_read_them
 cbfa78c4b2045b454b15ddd34a6aa584 tests/suite/by_path_changed.rs::answer
+75115c7d0d76515cd7bee6140c0387fb tests/suite/by_path_changed.rs::const CHANGED
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/by_path_changed.rs::impl Write for Meddler < '_ >
 7e331c0cf43683f7be0845d42253f57c tests/suite/by_path_changed.rs::pack
+f69ae54fd9fefb082f046749140562e6 tests/suite/by_path_changed.rs::struct Meddler
 08420f395f1733cec33e7033fea62a5a tests/suite/by_path_worker.rs::Echo::allotment
 238c92b8fb20aa6635b67c9c0465ed14 tests/suite/by_path_worker.rs::Echo::convert
 0380ab08f25ab85bd9ce2ecd0ed8f63e tests/suite/by_path_worker.rs::Echo::kind
 a4827fed8f23ff9ab02d73e99ac66d54 tests/suite/by_path_worker.rs::a_file_is_named_to_the_worker_by_its_path_and_size
 7922ff62858a464ae7e203d99077c077 tests/suite/by_path_worker.rs::a_file_named_to_the_converters_is_passed_on_and_a_worker_it_ends_is_started_anew
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/by_path_worker.rs::impl Converter for Echo
 3771fdfc357f8c60912ddcb407d7ad3f tests/suite/by_path_worker.rs::paragraph
+69e28bc18a2d2235c46d692070315baa tests/suite/by_path_worker.rs::struct Echo
 314326580a00f601132b23e49b55f4a7 tests/suite/by_path_worker.rs::unmatched
 f942d33e5860e628a4a3e4dc2b5f9ca7 tests/suite/checked_reading.rs::reading
 a35afc75957cfc2b0df186b614b9afbf tests/suite/checked_reading.rs::the_mail_library_is_built_to_check_every_text_it_hands_out
@@ -37,16 +45,26 @@ f48abc67507b7bd75777b99fa1d412e7 tests/suite/chooser.rs::Stub::kind
 eb773391e280dec69d6a0e7a28abae17 tests/suite/chooser.rs::a_chooser_is_allotted_what_its_converter_is_and_draws_as_it_does
 83aae676a1f82717709f0f1cd36be6ec tests/suite/chooser.rs::a_kind_that_is_read_keeps_its_version_unless_it_holds_others_and_something_is_off
 d6f42730cbc5ce4f4c8b82567dc43165 tests/suite/chooser.rs::a_switched_off_kind_and_a_name_of_no_kind_have_none
+654d7e72d85fda5869b57226a5af7aef tests/suite/chooser.rs::const DRAWN
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/chooser.rs::impl Converter for Stub
 c242be8e6f4550c03245f5ef8d9d2577 tests/suite/chooser.rs::leaving
 1e6ecef071364a77c35b828bda41cc00 tests/suite/chooser.rs::names
+f43b55ed4519973a46983e01fd555283 tests/suite/chooser.rs::struct Stub
 9a8d8e2e270925e3632c06d7ba8e5608 tests/suite/chooser.rs::the_version_of_the_drawing_rises_with_the_readers_that_draw_pages
 a9fcc2a8a6e09aacdb553c9f4b4e5fc7 tests/suite/chooser.rs::told_off
 cda948f96a358a8f1056ee413e6f26f9 tests/suite/chooser.rs::what_is_switched_off_is_told_to_the_converter_with_every_file
 c779eb3b5f3477832df7d31420e2e9f0 tests/suite/controls.rs::a_control_is_a_file_of_the_kind_whose_pages_were_asked_for
+f7f50e1b4d6b66c749194631ac7c34b1 tests/suite/controls.rs::const LONGEST
 294848f18eb872f0eff76f2c6542cb28 tests/suite/controls.rs::the_real_reader_draws_the_one_page_of_every_control
 6ba029a95f7e29604cf87b256f38d4b7 tests/suite/described_pictures.rs::a_group_of_pictures_in_a_text_is_told_before_its_pictures_and_a_floating_one_where_it_stands
 e944af8051d511530eefd9298cd7a80a tests/suite/described_pictures.rs::a_picture_in_a_cell_of_a_sheet_says_nothing_as_in_excel
 39097706887b3dd42064d64709216e7d tests/suite/described_pictures.rs::a_picture_of_a_slide_is_told_as_a_paragraph_and_one_of_its_notes_is_not
+641110021dbd45b4ef9d0805f399a263 tests/suite/described_pictures.rs::const ALONE
+f286e62435e575e504743b23ccb98d84 tests/suite/described_pictures.rs::const AT_THE_END
+54feb93dedc350d81af9d1103ad728c1 tests/suite/described_pictures.rs::const AT_THE_START
+edecdeaa726674ff4e0bfacfff405052 tests/suite/described_pictures.rs::const INSIDE
+046fbfef39ae9f18c81567da61f12ed0 tests/suite/described_pictures.rs::const OPEN
+0320fb4606e464f5300602847e463865 tests/suite/described_pictures.rs::const UNDESCRIBED
 4af7f67ed63540dd6c3fce0aba13d0ac tests/suite/described_pictures.rs::drawn
 6bd782663d1289830fd6b19be76a3602 tests/suite/described_pictures.rs::framed
 1e0c894af2e4110065c157352fa060ad tests/suite/described_pictures.rs::from_rich_text
@@ -57,6 +75,7 @@ d599fd53617e07cfc102e85150dab865 tests/suite/described_pictures.rs::in_word
 6fa6b59b8c06f91c5a3d52296c82d647 tests/suite/described_pictures.rs::on_a_slide
 6a976dde4bc010aacd6b2016b8d95769 tests/suite/described_pictures.rs::open_document_tells_the_description_of_a_picture_or_else_its_title
 53b51dec3619d4125141fe6104399b01 tests/suite/described_pictures.rs::pictured
+22d79872619dca815988665c860def11 tests/suite/described_pictures.rs::struct Shown
 01a865be8f42f4721b902f1a33013de6 tests/suite/described_pictures.rs::what_a_picture_in_a_table_says_stands_at_the_end_of_its_cell_in_all_three_formats
 4e72c0210d6da269c62f288209c2b2f9 tests/suite/described_pictures.rs::what_a_picture_says_is_a_paragraph_after_its_own_in_word_open_document_and_rich_text_alike
 756948545f9cca352b0af7b39184aec8 tests/suite/described_pictures.rs::what_a_text_box_says_about_itself_stands_before_its_text_in_all_three_formats
@@ -67,6 +86,7 @@ e34a45e12748366e486d8716f63e2791 tests/suite/excel.rs::book_1904
 ff37b583b2717ef3a918972e48e70b5e tests/suite/excel.rs::book_with
 fa2e11015f10d4341952cc6fe90dacbf tests/suite/excel.rs::build
 fbb93aee2bc4d7673e8af7846431d25a tests/suite/excel.rs::column
+7c48f1454f8370ea51af20a7b16d5662 tests/suite/excel.rs::enum Era
 53e3a4b4f05c7f8b7f6292261534148f tests/suite/excel.rs::excel_cells_join_runs_and_leave_phonetic_runs_out
 4bdcadf5bbccd4d0797c6fde042d35bf tests/suite/excel.rs::excel_cells_without_references_use_following_positions
 b2be5a866a26c313d4b6f10cd15839d7 tests/suite/excel.rs::excel_empty_sheets_and_missing_styles_or_shared_strings_give_their_tables
@@ -83,6 +103,8 @@ b3291e4dd7391806a94d094244e0ad36 tests/suite/excel.rs::hidden
 74df178fae86f76c0c44c8bd9092ef80 tests/suite/excel.rs::rows_of
 3008908ab593c39b68e9d6600c1baa2d tests/suite/excel.rs::shared_xml
 47d57065febcdad1eb0234b62a31bfcc tests/suite/excel.rs::shown
+fc05532d83618e0ea07dfdd667f3d53a tests/suite/excel.rs::struct BookSheet
+30864f40bea3352ccc89b25621a58c78 tests/suite/excel.rs::struct Extras
 ac5dc7dd95cb27a8b87192af945c68aa tests/suite/excel.rs::styles_xml
 c3edb5262af306f5e35a80cb46885a93 tests/suite/excel.rs::workbook_xml
 20714adf66398ad0a7b28df09c1a330d tests/suite/excel.rs::worksheet
@@ -107,9 +129,13 @@ d82ff040ce3fe04748ca2d211f266cc0 tests/suite/excel_formats.rs::excel_numbers_fol
 0c45142c56762eff8a917959c757e288 tests/suite/excel_formats.rs::line
 175b1c1167017b65ad22b55a7965f082 tests/suite/excel_formats.rs::styled_bytes
 3c7faf6d69febd43cf38844f339de0d3 tests/suite/excel_formats.rs::texts
+acec9b8a50aac72bf3c3cbcf760e1d1c tests/suite/excel_hostile.rs::const ROUNDS
 ef187a1fc8860aadddffeb4fd6fae2cd tests/suite/excel_hostile.rs::excel_sheet_entities_are_refused
 515d3107a5cf7ac5eab30a391d7c1da0 tests/suite/excel_hostile.rs::hostile_excel_archives_are_read_or_refused
 9d4ad0f5ae350227d33079b02680b458 tests/suite/excel_hostile.rs::mutated
+bf1e1216afcace321a4d257481ff9c64 tests/suite/excel_languages.rs::const DAYS_BETWEEN
+16f3ec97dafc9961283e1ca3843e105d tests/suite/excel_languages.rs::const FIRST_OF_JANUARY
+1a1450e3d8714b6a35a49a317998b274 tests/suite/excel_languages.rs::const THIRD_OF_MARCH
 819c6c1c3ade14eb910f57b12bbdb260 tests/suite/excel_languages.rs::excel_a_date_is_written_in_the_language_its_format_names
 730125be25d6decb503e2852062f2b26 tests/suite/excel_languages.rs::excel_a_language_changes_nothing_but_the_words_of_a_date
 9cfccc905af80dcb2c65300674324974 tests/suite/excel_languages.rs::excel_every_language_names_twelve_months_and_seven_days
@@ -136,10 +162,17 @@ a3f1abcb754adcd56cdb0e519ed9294b tests/suite/excel_rows.rs::excel_rows_and_cells
 2fb0482640f0c489136bce945821c5a5 tests/suite/excel_rows.rs::numbered
 fab71a14bb8af9c523e87f0b39bb653e tests/suite/excel_rows.rs::places_of
 c784a64470d32769f5a7ebd837ec96a5 tests/suite/excel_rows.rs::refusal
+d839953c91b06037b61895a04d44fe39 tests/suite/excel_shown.rs::const FORMATS
+39a7df90f472a8459a59ef0856a5ba5f tests/suite/excel_shown.rs::const FRACTION_FORMATS
+3132cb5aa5b85d4c1efbb346d9832ace tests/suite/excel_shown.rs::const FRACTION_VALUES
+daa3e574e2eb58cc846d809b7e0d047a tests/suite/excel_shown.rs::const SIGNED_FORMATS
+3071a1557802c72c94700dbcdc6827f8 tests/suite/excel_shown.rs::const SIGNED_VALUES
+8dbcbe7da55078ef2ae0477a4adb4ede tests/suite/excel_shown.rs::const VALUES
 0cd2ae55ce6512ee2355805db3fca326 tests/suite/excel_shown.rs::excel_cells_show_what_excel_itself_shows
 64ad165caa5554c6f6431f7332e14d42 tests/suite/excel_shown.rs::listed
 38b36553754aec67035923bd217ab7db tests/suite/excel_workbook.rs::a_sheet_name_past_two_hundred_bytes_is_cut_where_it_is_read
 2726a7bc52e9c658994b6125bacbc1bc tests/suite/excel_workbook.rs::assert_body_refusal
+2a9bb6fde1e9861c0935cd25fdb6f35f tests/suite/excel_workbook.rs::const MOST_CELL
 117371d398c5b17a2628da562b1db9a7 tests/suite/excel_workbook.rs::excel_bad_archives_and_xml_are_refused
 904299f526ff9827b0e6ae1e11b0eb4a tests/suite/excel_workbook.rs::excel_bad_cell_values_are_refused
 f47ca6de5b734658a8ba7b39d02e6a25 tests/suite/excel_workbook.rs::excel_bad_references_are_refused
@@ -163,9 +196,14 @@ e9cdf0a72d5856726a10b6c039c000ad tests/suite/excel_workbook.rs::refused
 e9ae9ceb25adc9422bff04ac8a19000e tests/suite/extensions.rs::a_name_that_goes_on_after_the_extension_and_an_older_format_are_no_readers_kind
 9bb738a2131a70ce38645307cfc186d1 tests/suite/extensions.rs::a_word_file_reads_alike_under_every_extension_of_its_package
 56118deb1c9bbfbdfad4a41192fd133d tests/suite/extensions.rs::a_workbook_reads_alike_under_every_extension_of_its_package
+f7ef66955351516699580d86cc9ddf5c tests/suite/extensions.rs::const CELL
+601144be7a38327ee76d449146fda544 tests/suite/extensions.rs::const EXCEL
+8ddf38bd082f921c435eb4348cf9f4e2 tests/suite/extensions.rs::const POWERPOINT
+5c8d894e1126c4873000336d2065716c tests/suite/extensions.rs::const WORD
 18297acd598cefd0d82d2a4f398749cc tests/suite/extensions.rs::every_extension_of_a_package_is_its_readers_kind
 29d53d7dce536bbb596360392054b080 tests/suite/extensions.rs::read_under
 cf53fccebe306a02549947ab4fd85146 tests/suite/extensions.rs::readers
+397da5d02c7908776cda67fc763f6b63 tests/suite/holders_hostile.rs::const PAGE
 51323cc627d53535b9e68510200612bc tests/suite/holders_hostile.rs::hostile_web_pages_are_read_or_refused
 f681d8d15350c74a5058ab90eea54f4e tests/suite/holders_hostile.rs::hostile_zip_archives_are_read_or_refused
 d95598ed6e06070443d669886c700824 tests/suite/holders_hostile.rs::read_page
@@ -176,8 +214,19 @@ be587e1e8860a6d5886281718138a688 tests/suite/holders_review.rs::a_row_of_a_web_t
 ad826a56015091c02df9e15a9392974a tests/suite/holders_review.rs::a_web_table_of_one_column_without_end_is_refused
 4ea701e326cb3b1cc40b106cbb8c5523 tests/suite/holders_review.rs::a_web_table_whose_later_row_is_wide_is_one_table
 9c8ca573a5ff14cad22fa0beb8ad9fdb tests/suite/holders_review.rs::an_archive_with_such_a_notebook_still_gives_its_other_files
+30cb05dd121a421ae81ed41a73b9374c tests/suite/holders_review.rs::const BEFORE_THE_REVIEW
+926bd3bcef0c5bac82a59cac82ccb282 tests/suite/holders_review.rs::const HOLDERS
+dc86e013a0feed2b54119140ab95deb8 tests/suite/holders_review.rs::const HOLDERS_THEMSELVES
+91c5a50c585509bbec32e214618018b6 tests/suite/holders_review.rs::const MOST_COLUMNS
+17911110d762fc667d7b29d757cf3d18 tests/suite/holders_review.rs::const MOST_PIECES
+716a46d8b4500d684b885c4036a2f27e tests/suite/holders_review.rs::const NOTE
+7218f89415c50476683c27bdd5fb8951 tests/suite/holders_review.rs::const OFFICE_FILES
+bc804e04050286e1741449941bd24686 tests/suite/holders_review.rs::const PAST_ONE_BLOCK
+737d0ef2a8de3350bb7a043d9f9e003d tests/suite/holders_review.rs::const READERS
+a412d5c9ccad50ed2b99c4b765f600ca tests/suite/holders_review.rs::const TOO_WIDE
 7bc0b28cd574c1c727f777c88cbd2293 tests/suite/holders_review.rs::outcome
 682d29e7e99f986e0003d1b1b4419a15 tests/suite/holders_review.rs::pictured
+b9b2dad81fdca077af1816cb0c638189 tests/suite/holders_review.rs::struct Kept
 19416c8fa5ccd7702f27c11a9b1d46fc tests/suite/holders_review.rs::the_version_of_a_file_that_holds_others_rises_with_that_of_every_reader
 f4a27c7a6a95e0389637a413f0f7fcac tests/suite/html_drawn.rs::a_comment_ends_as_a_browser_ends_it
 fe93b2f14437f99f078b85b679654083 tests/suite/html_drawn.rs::a_letter_of_a_font_of_signs_is_the_sign_it_shows
@@ -205,6 +254,11 @@ f38eaa7d6593dc5b32cc0bc97c22bf4c tests/suite/html_layout.rs::a_table_inside_a_la
 517bce5381c5022feae47c53a32c30cf tests/suite/html_layout.rs::a_table_of_long_cells_is_one_as_soon_as_a_piece_of_it_is_full
 e4089cba2ddb3afc95ee45d3f9fc9475 tests/suite/html_layout.rs::a_table_whose_cells_hold_headings_lists_or_several_paragraphs_is_read_cell_by_cell
 1678614c0c97b03292abc688d4df9649 tests/suite/html_layout.rs::a_table_with_header_cells_stays_a_table_whatever_its_cells_hold
+7dffd1619462e86324da16a8505ce5af tests/suite/html_layout.rs::const DEEPEST
+c11b4a20ed2847773dbef12f900eed26 tests/suite/html_layout.rs::const DOCKS
+ebb2ac6207f55e41738893b4d9080248 tests/suite/html_layout.rs::const DOCKS_READ
+17911110d762fc667d7b29d757cf3d18 tests/suite/html_layout.rs::const MOST_PIECES
+5434b0873f8dccc25467ffeb06a52f37 tests/suite/html_layout.rs::const TOO_MANY_PIECES
 98f07444296a732d13d945eb72df3e26 tests/suite/html_layout.rs::entry
 47c85c980a07aaf2eac62f6a29d663c8 tests/suite/html_layout.rs::framed
 85bb8f48b0d3792c73592b7a4679e8a6 tests/suite/html_layout.rs::heading
@@ -257,6 +311,7 @@ c373ad7936a5b9f93645201eeff2886e tests/suite/html_markup.rs::an_entity_that_cann
 c63bd6925c71cf80d63c411a7564153a tests/suite/html_markup.rs::comments_doctypes_and_instructions_are_skipped
 66c7166e8e6e95d7a02ace057576f946 tests/suite/html_markup.rs::named_and_numbered_entities_are_decoded
 a380fd58f54fb68d68363a66655443e2 tests/suite/html_named.rs::a_number_of_the_old_windows_set_is_the_character_it_stood_for
+189064165785f5d314b0bdbc11afdbff tests/suite/html_named.rs::const NAMED
 aec4cb95494b5cfde09faeb26972978a tests/suite/html_named.rs::every_character_that_html_names_is_the_one_of_its_code_point
 deba1a22859c4ea2e0df649c435d8d3f tests/suite/html_numbers.rs::a_list_counts_from_where_and_as_it_says
 3844485e7d0e0554be37a02120743cfa tests/suite/html_numbers.rs::a_list_whose_style_names_other_signs_or_none_follows_it
@@ -279,7 +334,10 @@ a4ad6eaf8d160a3de16c51b168fb09a4 tests/suite/html_open.rs::assert_shown
 164d3f03cc1ee8d7f26c74507b6c5716 tests/suite/html_sets.rs::a_web_page_in_an_unread_set_is_refused_with_the_set_named_and_its_english_is_read
 6f9be6cb197a79f1db63904ea364cc0a tests/suite/html_sets.rs::a_web_page_is_read_in_the_set_it_names_unless_it_is_utf8
 de2bc113191cef6e7324de38be733ba3 tests/suite/html_sets.rs::an_outlook_web_body_without_a_page_is_read_in_the_set_it_names_and_else_in_the_page_of_the_strings
+8e75c06c7212fa74f2d6be5085190542 tests/suite/html_sets.rs::const MESSAGE_PAGE
+ec6b7ce1eed5d6c0701315cccea2f7bd tests/suite/html_sets.rs::const STATED
 86c4a33d4aa420c1ffbd7898ac94704f tests/suite/html_sets.rs::page
+1723ca9b97a3e16e575867a731bd2e0b tests/suite/html_sets.rs::struct Stated
 26a546138d3d20cb98bf9342e8eb8af1 tests/suite/html_sets.rs::webbed
 5dad84ed25ecd6ff455333a46810bf97 tests/suite/html_tables.rs::a_cell_that_spans_columns_makes_the_table_html
 67ad8277c66c51e463e3f64a524a3b8a tests/suite/html_tables.rs::a_cell_that_spans_rows_makes_the_table_html
@@ -297,6 +355,8 @@ f4fb1f38f533bb668f7d9a61473b335d tests/suite/html_tables.rs::a_table_of_one_row_
 f58b2bc44e33e90b28231df37c6f527c tests/suite/html_tables.rs::an_empty_table_and_a_stray_closing_table_tag_hold_no_blocks
 24a6ffaf41efa2eebe8c14218d2212e7 tests/suite/html_tables.rs::cells_outside_any_table_are_text_blocks
 dffc90d4225af4e6ab5c52bd63acd762 tests/suite/html_tables.rs::cells_without_a_row_tag_form_one_row_and_a_later_row_follows_it
+236f87af01027d3eb34ae75d55002ccc tests/suite/html_tables.rs::const HEADER
+9b1746c36f27708ef906ea534436823a tests/suite/html_tables.rs::const RULED
 474aa499b98a4dd70669ea2f4cd8fdd7 tests/suite/html_tables.rs::lines
 6a8568ec27c6130abc2bad098452fcc1 tests/suite/html_tables.rs::rows
 3f8c28775085a72a5b9de0e3ccbb6827 tests/suite/html_tables.rs::table
@@ -337,13 +397,17 @@ d07a5319ae69081c3519460ac46890ce tests/suite/leaving_out.rs::a_file_that_holds_n
 b8a557fb13cbee58a4cb449847172586 tests/suite/leaving_out.rs::a_worker_whose_engine_is_gone_says_nothing_more_and_ends_with_the_reason
 7235cd54ef485d6e1ae4d62c748390e9 tests/suite/leaving_out.rs::after
 d005cb9b275a4b474fd3ff4064077c8f tests/suite/leaving_out.rs::assert_goes_on
+1639b1cffb93d4c298662ede9f5af55c tests/suite/leaving_out.rs::const GONE
 19f84898d39946f8543a965e9002cb88 tests/suite/leaving_out.rs::holders
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/leaving_out.rs::impl Write for Full
 b5f9f22550a0e477ac70914e709042fd tests/suite/leaving_out.rs::letter
 8d1f3b20cc1c9f459163297bf7a97abf tests/suite/leaving_out.rs::lies_in
 2dbb126e890d97dec43b47ea6a4153f9 tests/suite/leaving_out.rs::place
 492bdc3fae43ae8bf1ccff9caaf92783 tests/suite/leaving_out.rs::read_under
 c5cbcc338fec59bb8d1e7347a588fd1e tests/suite/leaving_out.rs::said
 5958d78c225be8e7c36c586a28119ce6 tests/suite/leaving_out.rs::shelves
+fdf7ff8a811db1f88ae490656f82ad2b tests/suite/leaving_out.rs::struct Full
+70ed07caafa6984562bbb9eaca1c5e82 tests/suite/leaving_out.rs::struct NamedFile
 216db09790f50fbbfbbef00339430623 tests/suite/leaving_out.rs::the_reason_of_a_refusal_is_told_whole_up_to_1024_bytes
 34051869b2cdd2ab76450d4317d29247 tests/suite/letter_sets.rs::a_file_name_in_a_chinese_set_names_the_file
 22a4aabcb7a4a012681c8969710a9a63 tests/suite/letter_sets.rs::a_letter_whose_second_byte_is_written_as_a_plain_sign_is_read
@@ -352,14 +416,26 @@ b1e34013b12e62ca49e6d1139e120d96 tests/suite/letter_sets.rs::a_malformed_pair_in
 83f8c82d333c6e5ac08ea59b356feedb tests/suite/letter_sets.rs::a_rich_text_in_each_page_is_read_by_itself_and_as_the_body_of_a_message
 3ff1a3edee4c88e1d0243bc92f071f73 tests/suite/letter_sets.rs::an_outlook_message_in_each_page_shows_its_subject_and_its_text
 dac300916e5b249cf74d1e84d193672e tests/suite/letter_sets.rs::an_outlook_web_body_in_each_page_is_read
+8e75c06c7212fa74f2d6be5085190542 tests/suite/letter_sets.rs::const MESSAGE_PAGE
+f52950eb70dd44d9e8228242de4f12e7 tests/suite/letter_sets.rs::const ONE_BYTE_PAGES
+89194020da51f598ef698b3211e0cb86 tests/suite/letter_sets.rs::const SCRIPTS
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/letter_sets.rs::const WEB_PAGE
 a668fc4079bf6d47c3c6838818d48fae tests/suite/letter_sets.rs::every_page_of_one_byte_shows_the_letters_of_its_table
 d4111cf58ce50eb6ed0c6694c5dc7a99 tests/suite/letter_sets.rs::half_a_letter_at_the_end_becomes_the_replacement_mark_and_loses_nothing_before_it
 3c837aadb49714de3461cf1946580f38 tests/suite/letter_sets.rs::half_width_letters_shifted_into_a_japanese_text_are_noted_and_the_rest_is_read
 74dd8b862189164e9249f222476d9c21 tests/suite/letter_sets.rs::quoted
+7b03913ae2e6b2b3dd8f731e32463e4e tests/suite/letter_sets.rs::struct Script
 6815ec84fc0f4954b3d8a70550cd4b89 tests/suite/letter_sets.rs::subjected
 204fc856b2517207771ba7a16f608112 tests/suite/letter_sets.rs::western_letters_under_the_utf8_page_are_kept_and_one_bad_byte_among_utf8_letters_is_marked
 6d79f0f0ac579f717537967bc1f36881 tests/suite/mail_build.rs::attached
 447ad74132fb9110020dca0206be5598 tests/suite/mail_build.rs::base64
+159154aee86a8930549618f535843771 tests/suite/mail_build.rs::const ALPHABET
+028e80e4d934ddcab9d555bff5f4598a tests/suite/mail_build.rs::const HEADER_PARAGRAPH
+f10015fbb025e9657dacdd5e28bc285d tests/suite/mail_build.rs::const LINE
+690e37dc1e9bf8e04e15dc606f5ffaf1 tests/suite/mail_build.rs::const MARA
+15e78306a1c30f982ebe3cd14b69beb6 tests/suite/mail_build.rs::const SENT_HEADER
+c7d6c3ac9eac59383fe9aa3c9b2690b6 tests/suite/mail_build.rs::const STANDARD_HEAD
+b4a9efe55941f0739d3cb0b86d43cab6 tests/suite/mail_build.rs::const TOMAS
 f693096bbfbcdf91ffbfbac15aa67351 tests/suite/mail_build.rs::eml
 120919ae80775474b4c569f5bb8edbed tests/suite/mail_build.rs::field
 ae7919f90930f7dbdfc3252b4ae90e72 tests/suite/mail_build.rs::forwarded
@@ -393,6 +469,14 @@ b32052e8d1e6ecd65fdac58a4190bc5e tests/suite/mail_details.rs::a_place_too_long_f
 3b3c3e0bf95e1247f42286754b78c38b tests/suite/mail_details.rs::a_subject_too_long_for_a_field_stays_the_heading
 f6ab819ad080edc7e0a3a4edb0369035 tests/suite/mail_details.rs::a_time_told_in_utc_says_so_in_its_line_and_one_on_its_own_clock_does_not
 008b73719ee79e942fee18a1ceff010a tests/suite/mail_details.rs::at_1601
+987ed384c336bafbe60ff73e0ee5da2d tests/suite/mail_details.rs::const BIRTHDAY
+178c19a49046c87a5b675827bb8665f1 tests/suite/mail_details.rs::const FIELD_ROOM
+67677cbbe1bc2cd65917e595193d63d8 tests/suite/mail_details.rs::const LOST
+c0bda3307b78e6cf991b06a852e5bb9a tests/suite/mail_details.rs::const NAMED_ENTRIES
+5f9419442ce41d19d65a036bc29c02a9 tests/suite/mail_details.rs::const NAME_AREA
+ec5b660b33633a78a8dd81e0a0a24856 tests/suite/mail_details.rs::const NEW_YEAR_OF_1958
+1735b8e5c51fabd24260012542259932 tests/suite/mail_details.rs::const SIZE_AT
+c8210a73b4d20c1b0087aac6de40b407 tests/suite/mail_details.rs::const TICKS
 ea1683e417808f8aee7bfb42b0804747 tests/suite/mail_details.rs::damaged_details_of_a_contact_are_told_once_and_the_others_are_kept
 9841d3c7c99503c634047928131995c4 tests/suite/mail_details.rs::overstated
 a4d50ed4f657dd5b6b208ea1a0990d89 tests/suite/mail_details.rs::own
@@ -410,6 +494,7 @@ cb4bc7a3fc16b60acd4dab8b857f9a6e tests/suite/mail_eml.rs::an_encoded_word_subjec
 118aa00d05f51215833b44d601df40c9 tests/suite/mail_eml.rs::an_html_only_message_is_read_through_the_html_reader_without_scripts_and_styles
 9ff5421d521d4406e8efb120cc941ca5 tests/suite/mail_eml.rs::an_inline_picture_is_listed_beside_the_text_and_named_by_its_kind
 11f3253318e8abee3d9929b2945f21eb tests/suite/mail_eml.rs::blocks_of
+aabcc67f8935b09e2238696e179d7bae tests/suite/mail_eml.rs::const WORDS
 47667440495c65df76352b702e1f1fa7 tests/suite/mail_eml.rs::forty_recipients_give_thirty_two_fields_and_forty_names_in_the_line
 6f3f05da8c8deab1920eb6915bbf6700 tests/suite/mail_eml.rs::only
 8ad87ede40f069a374c76fd2ba2a650c tests/suite/mail_eml.rs::read_headed
@@ -430,6 +515,10 @@ b7e95ae2023ca764d29db1ac35948c28 tests/suite/mail_forms.rs::a_picture_beside_bot
 99d7772f40589d19ee86c606ecd9c8e2 tests/suite/mail_forms.rs::a_signed_outlook_message_shows_the_text_and_the_attachments_that_were_signed
 7a79ce46324c2b6e9cb231c2f3f8fcff tests/suite/mail_forms.rs::a_signed_outlook_message_that_says_its_text_itself_is_not_opened
 89e61bf27223f69cfb0be520472a7818 tests/suite/mail_forms.rs::alternatives
+504fd79042c4cf444c54879667c7bf58 tests/suite/mail_forms.rs::const INVITATION
+baea620d8823fff4910e07d8817597e7 tests/suite/mail_forms.rs::const MESSAGE_CLASS
+ffe3edb7c0a91a02f68e70434620147f tests/suite/mail_forms.rs::const SIGNED_CLASS
+9547f5e6098a1ff13130956d9de1bef5 tests/suite/mail_forms.rs::const WORDS
 7dae2e380d8cde8c942c6a4a3ec15c63 tests/suite/mail_forms.rs::formed
 49e77726f612e453a0c2a427f2b594db tests/suite/mail_forms.rs::part
 5a55cb4dc8b162ba3f5c815804e456f3 tests/suite/mail_forms.rs::told
@@ -439,6 +528,8 @@ b7e95ae2023ca764d29db1ac35948c28 tests/suite/mail_forms.rs::a_picture_beside_bot
 f707ac7ec9ed25946ad7e24b574bca80 tests/suite/mail_hostile.rs::an_empty_file_is_not_a_message
 0dbfaf6a0b1b6d7aa4199a1e16f87087 tests/suite/mail_hostile.rs::below
 ddf5b90992f2c06c23bf847e198b9f1c tests/suite/mail_hostile.rs::bytes_that_are_no_message_are_refused
+2d0dd91d84c55320a030928f257fa9c1 tests/suite/mail_hostile.rs::const MEGABYTE
+acec9b8a50aac72bf3c3cbcf760e1d1c tests/suite/mail_hostile.rs::const ROUNDS
 d6938be66731911a7bada3d58aeeebb2 tests/suite/mail_hostile.rs::hostile
 1c97f4b317ccdd499d1aa8cf62207327 tests/suite/mail_hostile.rs::hostile_mail_is_read_or_refused
 dfec96dbd4d4683ae527a4f18f6fa4f8 tests/suite/mail_hostile.rs::hostile_outlook_messages_are_read_or_refused
@@ -458,10 +549,39 @@ d8da90959ff78ea3559753ee7e256f30 tests/suite/mail_items.rs::an_appointment_attac
 f667441dd17e6d856c5fcc6d33f39f98 tests/suite/mail_items.rs::an_appointment_without_the_list_of_names_is_read_without_details
 b0fb301770e981c2c78308ae8f2d1ef7 tests/suite/mail_items.rs::appointment
 3e81aac553af647543a4315185bdc7d7 tests/suite/mail_items.rs::at
+5d1ef40631ee368770c39a6b101a0ff0 tests/suite/mail_items.rs::const ADDRESSES
+6bd543d79b02b274b65ce4c7b0b28f60 tests/suite/mail_items.rs::const APPOINTMENTS
+2ebedf4c1602e718fe183e3e754d6247 tests/suite/mail_items.rs::const CLASS
+d42f37cae9975c9f79bd9ee3613fe4c2 tests/suite/mail_items.rs::const COMPANY
+4c7781623fda3a7c81b43fc1930a779b tests/suite/mail_items.rs::const CONTACT_NAME
+68499e8d10a67e62e736457d9534a143 tests/suite/mail_items.rs::const DAY_AND_TIME
+ceea3f65aad9124ab2d081e7c0fac4e1 tests/suite/mail_items.rs::const END
+d3766bd3f417bb683bc06b67573d95a0 tests/suite/mail_items.rs::const END_ZONE
+2b2247d878ff67b1b8c22e753f79832f tests/suite/mail_items.rs::const FIRST_ADDRESS
+c4a78c31fad5beb1f90d3e666044e8ba tests/suite/mail_items.rs::const FIRST_SHOWN
+1f547d7cffdf8aeab8b152b8fb0eb320 tests/suite/mail_items.rs::const HOME
+7597cedf04c1d5ff983b4d8af3cb61cb tests/suite/mail_items.rs::const JANUARY
+2b56b10cd60f224c57a5b25cdcb959cf tests/suite/mail_items.rs::const JOB
+1f895ef43170418c50016c282065d3c8 tests/suite/mail_items.rs::const JULY
+ed748766f0b2098891a4def52fdb5ab4 tests/suite/mail_items.rs::const KNOWN
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_items.rs::const MESSAGE_PAGE
+f0de09bbfef616df91f671e0a55241e0 tests/suite/mail_items.rs::const NAMED_BY_TEXT
+b26aec9f6be9d8fcec6103e43a82613d tests/suite/mail_items.rs::const OTHER_PLACE
+dc49ed9291f4c83e2c4413f780a41996 tests/suite/mail_items.rs::const PHONES
+8ccf05f6f51e83ab0c913b39cb9e5345 tests/suite/mail_items.rs::const PLACE
+4bfb4d7276868faa66cb90e95c0a1a3c tests/suite/mail_items.rs::const ROUNDS
+f3ab9bc8dec51f93a247aed7a8ab76a9 tests/suite/mail_items.rs::const SECOND_ADDRESS
+560c08fc6ae1d13ad7415584785d6751 tests/suite/mail_items.rs::const START
+798b96d77b415bbfa0e680457b993f22 tests/suite/mail_items.rs::const START_ZONE
+e9eb442b098f3b7859ff98ebc5ae270d tests/suite/mail_items.rs::const WORDED_PLACE
+0bd59f91fa5cffdd2bf69ad6e7637a9e tests/suite/mail_items.rs::const WORK
 fa5dcd67ddeae8d97a87e2ac9e40aef3 tests/suite/mail_items.rs::entries
 a7b0820a15722c6ef3da5d269ed94376 tests/suite/mail_items.rs::known
 b1aa26c01be5a0927d222f9c4d7bfca7 tests/suite/mail_items.rs::listed
 245aaa51f13f5ba2fb56dc7b55116ad3 tests/suite/mail_items.rs::started
+c3e04cb6a0e53d932e47d2023d1fef60 tests/suite/mail_items.rs::struct Naming
+70eba28c9db79da9ef11de84d9f3b7ea tests/suite/mail_items.rs::struct Rule
+2b51284b29fef7285e8953c777d2a4d4 tests/suite/mail_items.rs::struct Turn
 015a480de868910b41c6cdf75988d940 tests/suite/mail_items.rs::sydney
 56df9256a2bb5d6a1f00c8efcfdc030d tests/suite/mail_items.rs::the_clock_turns_in_the_second_its_zone_says
 530f4a0484a59c53017ba4e5f47c2a37 tests/suite/mail_items.rs::the_times_of_a_meeting_come_before_the_many_who_are_asked_to_it
@@ -483,6 +603,10 @@ c8de3859a40e9dfae7afd5b7889397fb tests/suite/mail_limits.rs::an_embedded_message
 336bfbe59dccd0419aa4fd2976b6f38c tests/suite/mail_limits.rs::an_entry_that_cannot_be_unpacked_beyond_the_readout_limit_refuses_the_whole_file
 b6c346052aa9a94cd72e0e7836b6431d tests/suite/mail_limits.rs::an_inner_file_that_unpacks_to_more_than_its_header_declares_is_refused_alone
 45638c552c6d6b17820024755268075e tests/suite/mail_limits.rs::borrowed
+83b3ad8a615800bf74de8d424ab8a783 tests/suite/mail_limits.rs::const FULL
+40da5999c2136e9589154a550ef62c2e tests/suite/mail_limits.rs::const MOST_INSIDE
+51530da4c7bb34aa15024975d6d2bf2c tests/suite/mail_limits.rs::const TOO_MANY
+1e7bac7fd245c81cde2ec79c61680d20 tests/suite/mail_limits.rs::const WHOLE_LIMIT
 d00fa7379e1abe8751c5c899208e51b2 tests/suite/mail_limits.rs::crowd
 f1788f5be7490f4fa5972cd91d5103e1 tests/suite/mail_limits.rs::crowded
 620ea678501744782ed5562872c65789 tests/suite/mail_limits.rs::files_larger_than_64_mib_named_by_path_are_refused_for_every_whole_file_kind
@@ -502,6 +626,7 @@ edf75f1601e47a133fa35c2fa4215188 tests/suite/mail_msg.rs::a_recipient_without_an
 6a9decbac977021c6ff7ed888127304a tests/suite/mail_msg.rs::an_html_body_as_binary_is_read_through_the_html_reader
 d5b1dcefb719078e1064154e25e90844 tests/suite/mail_msg.rs::an_html_body_as_text_is_read_through_the_html_reader
 920c1116a0dad3cf969b501ebd3d2743 tests/suite/mail_msg.rs::bare
+956d4f3133e893d0c0055c5bc2edbf5e tests/suite/mail_msg.rs::const DELIVERED_AT
 6a129f9cff8d60b94393014686fab897 tests/suite/mail_msg.rs::header_of
 f68feab05145fd72914a021a7ec2cb71 tests/suite/mail_msg.rs::narrow_text_is_read_as_utf8_when_it_is_and_as_windows_1252_when_it_is_not
 6f3f05da8c8deab1920eb6915bbf6700 tests/suite/mail_msg.rs::only
@@ -521,9 +646,16 @@ fcad258e045a4af65dfaa4a5b07cf115 tests/suite/mail_msg_codes.rs::an_eight_bit_web
 fc9c65a9c2229ee52ef178bf25f44fbd tests/suite/mail_msg_codes.rs::answer
 c44044bb6324f1ec7ae1ac14dceb4d2e tests/suite/mail_msg_codes.rs::ascii_text_is_read_under_a_page_that_is_ascii_below_0x80
 f9c60551b4bfc7a1c3a3f0e66f2db602 tests/suite/mail_msg_codes.rs::body_only
+9fe4fd11237e66733d2efd05a9158741 tests/suite/mail_msg_codes.rs::const ASCII_BELOW_PAGES
+819c16f229e780747d609fb37993da08 tests/suite/mail_msg_codes.rs::const MESSAGE_LOCALE
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_codes.rs::const MESSAGE_PAGE
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_codes.rs::const WEB_PAGE
 532f63f22b2150d62bd00416297a3924 tests/suite/mail_msg_codes.rs::subject_only
 6815ec84fc0f4954b3d8a70550cd4b89 tests/suite/mail_msg_codes.rs::subjected
 3df73bad0e91e2e66bfaccb328b73161 tests/suite/mail_msg_cut.rs::a_stream_whose_sectors_are_cut_off_refuses_the_message
+6632c792e6965bbd33d6f59c21cc9b0b tests/suite/mail_msg_cut.rs::const BIG
+77eb74eef6df2e3fc7209fd55025d6d7 tests/suite/mail_msg_cut.rs::const CUT
+ac7e22567abac43ef7ee8d69294894a7 tests/suite/mail_msg_cut.rs::const NO_MESSAGE
 019e6d77736cea4ac5239c683c4ed863 tests/suite/mail_msg_cut.rs::cut
 9698ba873c34be831c0cc1faed6e6a44 tests/suite/mail_msg_damaged.rs::a_damaged_rich_body_beside_a_plain_body_leaves_the_plain_body_to_be_read
 a8dcd1af4deca4769573ed85bbbd0041 tests/suite/mail_msg_damaged.rs::a_damaged_rich_body_beside_a_web_body_leaves_the_web_body_to_be_read
@@ -539,6 +671,12 @@ bcaa10149ba9ee33072c50eb6d308b2c tests/suite/mail_msg_damaged.rs::a_packed_body_
 f055bc60d3de60bfd65aa2eb0ce810b3 tests/suite/mail_msg_damaged.rs::an_empty_rich_body_reads_as_a_message_without_a_body
 fc9c65a9c2229ee52ef178bf25f44fbd tests/suite/mail_msg_damaged.rs::answer
 ad9d4dbf257ceeb6f28b1c758b439a16 tests/suite/mail_msg_damaged.rs::broken
+9475500421b1748b48e09649b392aba9 tests/suite/mail_msg_damaged.rs::const CHECKSUM_AT
+0e5f0aafbdbba0e3ee490f4631c45140 tests/suite/mail_msg_damaged.rs::const ENTRY_SIZE_AT
+58600dabc5c59c138b8ff173191ba405 tests/suite/mail_msg_damaged.rs::const LETTER_AT
+9a3447a3ef4851b83b617bebef839747 tests/suite/mail_msg_damaged.rs::const SPECIFIED_BODY
+d44266e67ae4f16666acd77a634a14c6 tests/suite/mail_msg_damaged.rs::const SPECIFIED_SUM
+5e62572b97f82ee4d9d1a4df1444f123 tests/suite/mail_msg_damaged.rs::const TEXT
 e16690652c1539eec4595a921a6793f6 tests/suite/mail_msg_damaged.rs::cut_page
 7e58120785b376fec50a1e71b6d2bbc3 tests/suite/mail_msg_damaged.rs::ended
 07e92263b846f57fb3f3aeb99b1fdf98 tests/suite/mail_msg_damaged.rs::harbour
@@ -554,6 +692,9 @@ b02b5489e1d4d8e6fffefcab1d6e0114 tests/suite/mail_msg_forms.rs::a_text_that_cann
 1a226f4fbae09079e2a237260f5c33f4 tests/suite/mail_msg_forms.rs::an_unreadable_web_body_beside_no_readable_words_is_noted_with_its_page_named
 fc9c65a9c2229ee52ef178bf25f44fbd tests/suite/mail_msg_forms.rs::answer
 f9c60551b4bfc7a1c3a3f0e66f2db602 tests/suite/mail_msg_forms.rs::body_only
+2319eddb99305c1404d6168675967968 tests/suite/mail_msg_forms.rs::const KOREAN
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_forms.rs::const MESSAGE_PAGE
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_forms.rs::const WEB_PAGE
 7e923ed7f536e7882a7fa1b98b061c65 tests/suite/mail_msg_forms.rs::johab
 edd0f23e7af91adf8a60c24ccaf641eb tests/suite/mail_msg_forms.rs::single_bytes_under_the_turned_utf16_page_are_read_as_such_and_pairs_in_its_order
 2a42d822e6824de31e94bc5cb4156b4b tests/suite/mail_msg_forms.rs::subject
@@ -564,6 +705,10 @@ a4ce1310b830787cd430ffad196d195a tests/suite/mail_msg_locale.rs::a_locale_of_zer
 c263c40d54a2cee89b9f9ea992e95df1 tests/suite/mail_msg_locale.rs::a_message_without_a_code_page_is_read_by_the_page_of_its_locale
 a71081bbcfa25426c9ea1b8ce71ee80e tests/suite/mail_msg_locale.rs::an_east_asian_locale_reads_the_letters_of_its_page
 31477340fc6ff2ff7f9424a621b9714d tests/suite/mail_msg_locale.rs::an_embedded_message_is_read_by_its_own_locale
+819c16f229e780747d609fb37993da08 tests/suite/mail_msg_locale.rs::const MESSAGE_LOCALE
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_locale.rs::const MESSAGE_PAGE
+aa3c1cc1bf64dd1e4a2489235e4baeb5 tests/suite/mail_msg_locale.rs::const TIME_KIND
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_locale.rs::const WEB_PAGE
 6bde377e5e5147c9bd9d1d5ac863ed49 tests/suite/mail_msg_locale.rs::located
 0b3e5b4ad089b8962e6b1ac6d16134f7 tests/suite/mail_msg_locale.rs::only_the_lower_half_of_the_value_names_the_locale
 160c39275dde95ce94170a71496389e5 tests/suite/mail_msg_locale.rs::subject_of
@@ -580,6 +725,12 @@ e5078062b29377d437c7e96000095292 tests/suite/mail_msg_pages.rs::an_attachment_wh
 880b7ae296639134eb939541b7fae199 tests/suite/mail_msg_pages.rs::an_html_body_in_a_code_page_that_is_not_read_is_noted
 4b007b9e429dd9c974c83ed6ff6af047 tests/suite/mail_msg_pages.rs::an_html_body_is_read_by_the_code_page_of_the_web_page
 f9c60551b4bfc7a1c3a3f0e66f2db602 tests/suite/mail_msg_pages.rs::body_only
+54bfaa44a7a7996043924df942414efc tests/suite/mail_msg_pages.rs::const HIGH
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_pages.rs::const MESSAGE_PAGE
+aa3c1cc1bf64dd1e4a2489235e4baeb5 tests/suite/mail_msg_pages.rs::const TIME_KIND
+1097d7f25743f0b85443c90ef754361b tests/suite/mail_msg_pages.rs::const UNREAD
+202ea0e00d0cc79142853bf1f50bf82b tests/suite/mail_msg_pages.rs::const UNREAD_PAGE
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_pages.rs::const WEB_PAGE
 c15234b070df6963f2eec8f11b38ca80 tests/suite/mail_msg_pages.rs::each_code_page_property_governs_its_own_part_only
 b9b18926780b7f59ec5253ffa1f9b719 tests/suite/mail_msg_pages.rs::every_kind_of_narrow_property_in_a_page_that_is_not_read_is_noted_once_beside_what_is_read
 d057117def5a0cb0b92e383795059852 tests/suite/mail_msg_pages.rs::every_narrow_string_is_read_by_the_code_page_of_the_message
@@ -599,6 +750,8 @@ f85e9969250b6509f06834936a020c3f tests/suite/mail_msg_parts.rs::an_attachment_an
 4393c8cd962896844d3d620f8a49108f tests/suite/mail_msg_parts.rs::an_embedded_message_keeps_a_name_that_already_ends_in_msg
 52b9e919491d2bb28b58f1bd0232f1f4 tests/suite/mail_msg_parts.rs::attachments_are_named_by_the_long_name_then_the_short_name_then_the_shown_name
 cc5ba676a13f8a03675caffe90bb6de9 tests/suite/mail_msg_parts.rs::bytes_that_are_no_compound_file_are_refused
+e24e3f67275fe17d8fae0d6996f763d8 tests/suite/mail_msg_parts.rs::const INNER_SENT
+ac7e22567abac43ef7ee8d69294894a7 tests/suite/mail_msg_parts.rs::const NO_MESSAGE
 a2ce967177856d1b4f57171b0f33a56f tests/suite/mail_msg_parts.rs::forwarding
 e8d8224746f7217af5be95362783c82b tests/suite/mail_msg_parts.rs::inner
 9c46364268dbf0da4cbf2d3707bc6ced tests/suite/mail_msg_parts.rs::messages_inside_each_other_read_three_and_refuse_the_fourth
@@ -625,6 +778,12 @@ ec7b0155527d64e8a5064c59bfdad909 tests/suite/mail_msg_rich.rs::a_web_body_of_no_
 d58fe506741703dad5865f670e7f5057 tests/suite/mail_msg_rich.rs::body_of
 fd3c6497f82a74764e960b70c58fcdff tests/suite/mail_msg_rich.rs::body_only
 9d92e4daf31a7a77ca7650ece6b48522 tests/suite/mail_msg_rich.rs::bytes_after_the_stated_packed_size_are_not_read
+754c8c06dd62cf276d0f3b8b363976b8 tests/suite/mail_msg_rich.rs::const MOST_RAW
+52e0bbfefb805cddb00a62afb8bcc41b tests/suite/mail_msg_rich.rs::const NOT_RICH
+2006d85b6e8f35295953f0cb4c13eedb tests/suite/mail_msg_rich.rs::const ROOMY
+acec9b8a50aac72bf3c3cbcf760e1d1c tests/suite/mail_msg_rich.rs::const ROUNDS
+2d615ac2705a18aa3acdf31b662df06f tests/suite/mail_msg_rich.rs::const SPECIFIED
+d8d534876395c677c51664c83dd12e1a tests/suite/mail_msg_rich.rs::const UNPACKABLE
 63e4b5ac4cb0b4613ce1aa5520f12ef9 tests/suite/mail_msg_rich.rs::empty_plain_and_web_texts_leave_room_for_the_rich_body
 564da850e6b089b67be94d6604b5684d tests/suite/mail_msg_rich.rs::ended
 de32fa7d6107fed08574a042619fe135 tests/suite/mail_msg_rich.rs::hostile_packed_rich_text_is_read_or_refused
@@ -646,6 +805,14 @@ ff3b40c7b246c1ca42b530034bbd97eb tests/suite/mail_msg_unread.rs::a_web_body_of_a
 ba07c85e064046d15671799625e7b04c tests/suite/mail_msg_unread.rs::an_english_web_body_in_a_page_that_holds_ascii_is_read
 fc9c65a9c2229ee52ef178bf25f44fbd tests/suite/mail_msg_unread.rs::answer
 f9c60551b4bfc7a1c3a3f0e66f2db602 tests/suite/mail_msg_unread.rs::body_only
+436a49c9d666c4b087166be397a6e5e5 tests/suite/mail_msg_unread.rs::const ASCII_BELOW_PAGES
+8aaa08628f37efc600a5ba7a16b87d18 tests/suite/mail_msg_unread.rs::const LARGER_THAN_A_BLOCK
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_unread.rs::const MESSAGE_PAGE
+e607a9dab3e52935a31c3332b23a252b tests/suite/mail_msg_unread.rs::const PICTURE_ONLY
+1244f88e2173b44f1c7942bad692a222 tests/suite/mail_msg_unread.rs::const RICH
+c46544033aed8ad78e709b663b1bab27 tests/suite/mail_msg_unread.rs::const RICH_IN_KOREAN
+29f4c199ced27fbd9d9d4ba32ef39d7c tests/suite/mail_msg_unread.rs::const SHIFTING_PAGES
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_unread.rs::const WEB_PAGE
 4d3d5895ac1c8dd4db98121ff926d724 tests/suite/mail_msg_unread.rs::letters_shifted_in_by_an_escape_are_noted_with_the_page_named
 1cd891a45e58ff167c0296deb061e25c tests/suite/mail_msg_unread.rs::of_two_bodies_that_cannot_be_read_the_first_says_why
 532f63f22b2150d62bd00416297a3924 tests/suite/mail_msg_unread.rs::subject_only
@@ -660,6 +827,9 @@ d7ca24c5f6defb05b93f5ee4677e573a tests/suite/mail_msg_web.rs::a_web_page_of_zero
 f6fd817ad03a8835a137099318b9acce tests/suite/mail_msg_web.rs::a_wide_web_body_is_utf16_whatever_the_pages_say
 f9c60551b4bfc7a1c3a3f0e66f2db602 tests/suite/mail_msg_web.rs::body_only
 c9e9c66ae318254b20ea6f90ecad4eb0 tests/suite/mail_msg_web.rs::both_forms
+819c16f229e780747d609fb37993da08 tests/suite/mail_msg_web.rs::const MESSAGE_LOCALE
+8e75c06c7212fa74f2d6be5085190542 tests/suite/mail_msg_web.rs::const MESSAGE_PAGE
+683db38ef8f4af9b7476efe55403cfb7 tests/suite/mail_msg_web.rs::const WEB_PAGE
 eab69ff1c575dd730bd8279797f2e0cf tests/suite/mail_msg_web.rs::the_ascii_page_marks_each_high_byte_as_unknown
 9cb47ae0992bde05fe106226160bfb0f tests/suite/mail_msg_web.rs::twice
 4f7438daf20b6ee619ababb5cb0abad1 tests/suite/mail_notes.rs::a_coded_word_that_is_none_is_shown_as_written_and_the_one_inside_it_is_noted
@@ -688,6 +858,9 @@ fb1df4dfe652c370f97633b4ad0a94ca tests/suite/mail_notes.rs::an_ending_of_up_to_e
 2f1321b3d89737d240115764b0018f48 tests/suite/mail_notes.rs::an_english_subject_in_an_unread_set_and_a_foreign_one_in_a_read_set_are_kept
 588705ed277c261c54ac473c2e6556f2 tests/suite/mail_notes.rs::an_unread_name_in_several_coded_words_or_beside_plain_ones_is_noted
 c846b15ef49548f0c910a441ffbf1f67 tests/suite/mail_notes.rs::body
+9b345e7b0687c6e953bec8c44a374691 tests/suite/mail_notes.rs::const BEYOND_THE_DECLARATION
+9a91a3b9695c548f6ac1dd36adfe241b tests/suite/mail_notes.rs::const LETTER_ALSO_VALID_AS_UTF8
+ed96cd2b7c53305126896442cc3374ab tests/suite/mail_notes.rs::const NAME_IN_TAIWANESE
 9953890375fd66be7c13b0817da01396 tests/suite/mail_notes.rs::english_under_any_name_of_an_unread_set_is_read
 e9d3c99e3a3c9fa3bdb07e75b4b005e3 tests/suite/mail_notes.rs::letters_shifted_in_are_noted_under_each_set_that_shifts
 1bb8b1dc569967b00b343d3b0e0f18d8 tests/suite/mail_notes.rs::noted
@@ -711,6 +884,8 @@ b73b516469af3ca7877a8fd298deba64 tests/suite/mail_parts.rs::a_zip_attachment_is_
 38b95094022ee043a900e10c4e7b4d0d tests/suite/mail_parts.rs::an_attachment_of_a_format_nobody_reads_is_listed_and_not_read
 3a92a911ea51b26832d8d613cdd7ec3a tests/suite/mail_parts.rs::an_unnamed_nested_message_is_named_by_its_number
 026125830dc5e951b3e496929dbb3277 tests/suite/mail_parts.rs::attachments_of_one_name_are_told_apart_by_a_number
+2354a75f2862c94e527ec4fc56c20e91 tests/suite/mail_parts.rs::const NO_PDF_LIBRARY
+6890637f68544efc841b562a43121991 tests/suite/mail_parts.rs::const SIGNED
 c2cea0ec8b3c25a114ad34bf6f9972b8 tests/suite/mail_parts.rs::four_messages_inside_each_other_read_three_and_refuse_the_fourth
 5cab50797cd3c9f3becdacf59cf69e2d tests/suite/mail_parts.rs::inner
 406c38c74ba15c2bfb856ed76c5f0249 tests/suite/mail_parts.rs::item
@@ -727,6 +902,11 @@ e4eead42596bd0c57fd92c373cdeb79e tests/suite/mail_shown.rs::a_picture_in_the_tex
 c4ccb3ea5e8a0b8461bb7c29264c5f20 tests/suite/mail_shown.rs::a_picture_without_a_name_is_named_by_what_it_says_it_is
 8bfeb5f1560572263dfc61cc936dddb2 tests/suite/mail_shown.rs::a_small_picture_in_the_text_of_a_mail_is_a_line_of_its_list_and_an_attached_one_a_document
 5ace304ec3f870f100944f2b204f49d8 tests/suite/mail_shown.rs::an_outlook_message_tells_by_its_page_or_by_a_mark_which_pictures_it_shows
+eb69d473446d36464f30a7e630243986 tests/suite/mail_shown.rs::const BOOLEAN
+a3d47470f0e7092fd48a8e8c7163baea tests/suite/mail_shown.rs::const CONTENT_ID
+8dcefa98a5e7424fc2db2a2b7a821cde tests/suite/mail_shown.rs::const FLAGS
+9ca6379e1e1efffd795534d0060e4656 tests/suite/mail_shown.rs::const HIDDEN
+dcd7797a04e70f284667a51c692cfbe7 tests/suite/mail_shown.rs::const LOGO
 986bfd9e90135c7a0d466ac71160f14e tests/suite/mail_shown.rs::identified
 da32cf6eb0b94d1f35e76b495b7c446a tests/suite/mail_shown.rs::of_a_page_that_names_pictures_without_end_the_first_16384_names_are_heard
 8f89cfce806b5a95424f8d3bd4151dfe tests/suite/mail_shown.rs::paged
@@ -740,19 +920,191 @@ aef3be28b4b883ee209c0f67ef80f646 tests/suite/mail_shown.rs::the_first_page_of_a_
 a80e8543e93fcc0c166923c5a7224128 tests/suite/mail_unread.rs::a_header_in_an_unread_character_set_is_never_read_as_garbage
 37ec4a339053ac9d519b8ccd3144fa85 tests/suite/mail_unread.rs::a_text_under_another_name_of_an_unread_character_set_is_never_read_as_garbage
 07453d87dc7f636d93773fa1a64d835c tests/suite/mail_unread.rs::a_web_body_that_alone_names_its_unread_character_set_is_never_read_as_garbage
+716a46d8b4500d684b885c4036a2f27e tests/suite/mail_unread.rs::const NOTE
+841d63a79c7a5b63d6dc7f460da5fda5 tests/suite/mail_unread.rs::const OTHER_LABELS
+6f87aeaf045f124f24a1880ccacc9675 tests/suite/mail_unread.rs::const PLAIN_ESCAPE
+3b0d8861c5396e05efa6e86d277472cd tests/suite/mail_unread.rs::const UNKNOWN
 1f408afeefb2913fa37a67e21187a29d tests/suite/mail_unread.rs::garbled
 626ff1728444373b6715f86b0fe9d1fe tests/suite/mail_unread.rs::one_letter_in_an_unread_character_set_leaves_the_fields_and_the_attachments_to_be_read
 273ab098b600375769b7b57af7dbeb2f tests/suite/mail_unread.rs::spoiled
 1476adca02d5e362ec4a589fcad92e7a tests/suite/mail_unread.rs::spoils
+9a034504ea65c962555a8d55809457be tests/suite/mail_unread.rs::struct Labelled
 86290f28daee3d005878785ae245eeb3 tests/suite/mail_unread.rs::written
 444cd856426ff0e8398311656de69cc8 tests/suite/main.rs::answer
 6b4ea0a32446fa48dc08730a1d5b99cd tests/suite/main.rs::clock
+1a1c8ddc1a4ea0d0cacf8ef22a3c99e6 tests/suite/main.rs::const ALLOTTED
+e10a2b0747082b55ef465429d8aa611c tests/suite/main.rs::const PATIENCE
 21e07f36b56d9376551fb23211c289ed tests/suite/main.rs::drain
 2837381d051966aaa9f9594713b9ff59 tests/suite/main.rs::finished
 0c38e67ad72fdd70567d2d5e6a005ba3 tests/suite/main.rs::framed
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod by_path
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod by_path_changed
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod by_path_worker
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod checked_reading
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod chooser
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod controls
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod described_pictures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_formats
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_languages
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_merges
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_odd
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_rows
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_shown
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_workbook
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod extensions
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod holders_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod holders_review
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_drawn
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_hidden
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_layout
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_loose
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_markup
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_named
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_numbers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_open
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_sets
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_tables
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod html_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod leaving_out
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod letter_sets
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_build
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_charsets
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_details
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_eml
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_forms
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_items
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_codes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_cut
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_damaged
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_forms
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_locale
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_pages
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_parts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_rich
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_unread
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_msg_web
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_notes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_parts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_shown
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mail_unread
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod managers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod msg_build
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod new_kinds
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod notebook
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod notebook_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod notebook_review
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod notebook_shown
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_archive
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_lost
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_package
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_pictures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_shown
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod office_xml
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_bounds
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_deck
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_extras
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_flat
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_furniture
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_numbers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_parts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_repeats
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_review
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_sheet
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_sheet_hidden
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_sheet_merges
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_tables
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod open_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod own_bytes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page_windows
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod parse
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pausing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_boxes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_captions
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_drawing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_drawing_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_figures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_filled
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_outline
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_pages
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_paragraphs
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_parts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_pictured
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_reading
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_ticked
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pdf_within
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod picture_kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod picture_samples
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_bitmap
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_bounded
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_breaking
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_drawn
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_passes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_shades
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_tiff
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pictures_weighed
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod powerpoint
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod powerpoint_layouts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod powerpoint_numbers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod powerpoint_shapes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod raised_figures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_letters
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_numbers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_pictures
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_review
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_tables
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_web
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rtf_wrapped
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod running_titles
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod saved_page
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sheet_labels
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stopping
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tarred
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tarred_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tarred_kit
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tarred_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod terminal_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod turns
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unstated_sets
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod weaving
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_boxes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_forms
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_marks
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_nested
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_notes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_numbers
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_pages
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_styles
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_tables
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod word_text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod worker
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod worker_memory
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod zipped
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod zipped_hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod zipped_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod zipped_names
 ed38f0b0a0923398d9fffc8a6561ab5d tests/suite/main.rs::nothing
 60bdbe96d494da5e14ca5b1180f8a20f tests/suite/main.rs::served_at
 a2cdca87ecac1d372081f8b5006c294e tests/suite/main.rs::server
+48e1ee75f02f452ecb163cb27da32653 tests/suite/main.rs::type Tested
 08420f395f1733cec33e7033fea62a5a tests/suite/managers.rs::Quiet::allotment
 6f6c4c37e05f3c02eb00cfc20cfc6bc8 tests/suite/managers.rs::Quiet::convert
 0380ab08f25ab85bd9ce2ecd0ed8f63e tests/suite/managers.rs::Quiet::kind
@@ -767,6 +1119,10 @@ b62f5b39ec26cb65a61c533e7d73d09d tests/suite/managers.rs::a_converter_without_a_
 38ea71a0765116cbcb5563149dc3f697 tests/suite/managers.rs::a_worker_in_use_is_not_rested_but_a_stale_one_is_restarted
 000875db6e16f0853c9990a7946b9a6d tests/suite/managers.rs::a_worker_starts_on_first_use_and_rests_after_idle
 1081a6a7b1bcf9d34b6f05c48889da1c tests/suite/managers.rs::as_clock
+746d79d31cf66ef19deab98f3a3febf5 tests/suite/managers.rs::enum Action
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/managers.rs::impl Converter for Scripted
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/managers.rs::impl Scripted
+e5c83a2845b353085e1e9e40997f186e tests/suite/managers.rs::struct Scripted
 bef415613cca6f8ba8f42f0ac3a01c9d tests/suite/managers.rs::the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable
 4230ad7863f01858d20b4cc295abf4e2 tests/suite/msg_build.rs::Msg::attachment
 f7410233325f1f2bb69e7c69aa168b8e tests/suite/msg_build.rs::Msg::binary
@@ -781,9 +1137,51 @@ f670bc6a97229f7aa36ebc2dbc59d483 tests/suite/msg_build.rs::Msg::wide
 d600010d67125e9af65e6c682d9f8b1b tests/suite/msg_build.rs::attachment_at
 6fe0934f99c586230d563070c315fd7a tests/suite/msg_build.rs::chained
 88373692651c872ed44851592f94f54f tests/suite/msg_build.rs::closing
+59b43dffb8622d49a1e6509aebe18b9c tests/suite/msg_build.rs::const ADDRESS
+22dfcfb16c76b6dfb6313087086f85d8 tests/suite/msg_build.rs::const ADDRESS_SMTP
+8993019355820ebdd9d0545317d88648 tests/suite/msg_build.rs::const ATTACHED_DATA
+2df603462394fd7ad840f8d7eefa3700 tests/suite/msg_build.rs::const ATTACHED_LONG
+4af1ccab654b94f94705ec288a986d41 tests/suite/msg_build.rs::const ATTACHED_SHORT
+f7074c35ae3437de5287541b68740043 tests/suite/msg_build.rs::const BCC
+15756ae12efa409a4d33ac761319b4b4 tests/suite/msg_build.rs::const BINARY
+c3b545ee6bd118fe2f1a704d8af41fd8 tests/suite/msg_build.rs::const BODY_HTML
+905c41d48053e3cf99bddd46ae6d3403 tests/suite/msg_build.rs::const BODY_RICH
+1449cb6827e0c7c4899363bcccc5b2cc tests/suite/msg_build.rs::const BODY_TEXT
+48003462d425d97427361abf0ddded76 tests/suite/msg_build.rs::const BYTE_BITS
+3eba35d58994ff9982e62a9f53554890 tests/suite/msg_build.rs::const CC
+156dd2e2085c58ab064707e58d80440a tests/suite/msg_build.rs::const CHECKSUM_POLYNOMIAL
+63bf97a3f315c63ff791744b9bffb214 tests/suite/msg_build.rs::const COUNTED_HEADER
+3ac4cb1f0db5c306e0cde103b0b2cafb tests/suite/msg_build.rs::const DELIVERED
+85756f0278d1588c08d90d7584a821cf tests/suite/msg_build.rs::const EMBEDDED_HEADER
+9c38ad1b5cb90c63c99fead14883f358 tests/suite/msg_build.rs::const GROUP
+16eab0f06234830ffb8390e6d9ea2949 tests/suite/msg_build.rs::const INTEGER
+f77f02c9adee73fcbdc81917f0987df3 tests/suite/msg_build.rs::const LENGTH_BITS
+c5672a44a081537135e2c55488aacdb9 tests/suite/msg_build.rs::const NARROW
+cfed5df1186508832e202be29c09aa52 tests/suite/msg_build.rs::const OBJECT
+aaee8a8089a6e57b9c1a6924a08ebf28 tests/suite/msg_build.rs::const PACKED
+50a19be808bfc2a0e7aa4b93427b889e tests/suite/msg_build.rs::const PART_HEADER
+4513c41a598301e352db0ab2f604fe6d tests/suite/msg_build.rs::const PRIMED_LENGTH
+1f9aa9b6dcc8d1501b08841310a83028 tests/suite/msg_build.rs::const RECIPIENT_KIND
+1082a1d2d1e642ef7db532a11e323c72 tests/suite/msg_build.rs::const SECONDS_TO_1970
+3419da83d9dc5853923f0b367897907b tests/suite/msg_build.rs::const SENDER_ADDRESS
+14f4cb5190f61122583e5048973d5964 tests/suite/msg_build.rs::const SENDER_NAME
+c16dd5edebad27348dbd915c2f742686 tests/suite/msg_build.rs::const SENDER_SMTP
+c361e7794ff52bf8e8a60d679827cc1c tests/suite/msg_build.rs::const SENT
+bac4b25b78d453c9ac17a8cea6a9ac48 tests/suite/msg_build.rs::const SHOWN_NAME
+48fa845d8866d91d7f54beec9df7f602 tests/suite/msg_build.rs::const STORED
+0729bb73bfdd4058593578bd27cc86ba tests/suite/msg_build.rs::const SUBJECT
+fd269fd8e90ad140f1187a2f1f132769 tests/suite/msg_build.rs::const SUBMITTED
+a4f034c2365a4f7befe1056806ab0b46 tests/suite/msg_build.rs::const TICKS_PER_SECOND
+80c597cac8f466502bd5f474428ea908 tests/suite/msg_build.rs::const TIME
+767682ceb56773aa6e4adf84973e9528 tests/suite/msg_build.rs::const TO
+ad19fdadfee959828f8352b0b357229c tests/suite/msg_build.rs::const TOP_HEADER
+b12dee4fa6d89ca6c1522a1d521d1626 tests/suite/msg_build.rs::const WIDE
+f6f7d98800f4bfd127110527fb95c902 tests/suite/msg_build.rs::const WINDOW
 9537da81c507dbc0c3a00c63d59af8c9 tests/suite/msg_build.rs::embedded_at
+d46ace02d6ebd044e074343580250fd6 tests/suite/msg_build.rs::enum Token
 461d360fe826707e56d1fab93777cbbe tests/suite/msg_build.rs::flagged
 40f1128a7efce7e77cf53adb1373a23c tests/suite/msg_build.rs::framed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/msg_build.rs::impl Msg
 006b9850807b054df0aec67083626559 tests/suite/msg_build.rs::level
 1de7acf55d122b00b555362535e8066e tests/suite/msg_build.rs::named
 0b0d6653caeea9a1659cd1242ad934ce tests/suite/msg_build.rs::number
@@ -795,12 +1193,19 @@ e7337fddc51b27f70150e24cb7bc37dc tests/suite/msg_build.rs::single
 f01b42c596050a24b8e0b531f55f481b tests/suite/msg_build.rs::spoken
 84f7196e94507ae57c3b568182d45928 tests/suite/msg_build.rs::standard_msg
 60bad8cb6a62ce9a914d77f1d25371ee tests/suite/msg_build.rs::stored
+6679b33fd5333bb764ac3357437a0b63 tests/suite/msg_build.rs::struct Attachment
+36a48d766446fc498c00fc63c33e5c83 tests/suite/msg_build.rs::struct Fixed
+f8cefc775cb3bfae087d06c67d6a4ccd tests/suite/msg_build.rs::struct Msg
+f4e6d0ae19cdad5e6d4d7cf5d59cfef8 tests/suite/msg_build.rs::struct Recipient
 5dfd68a923a9f462e8d57d5a02a0166f tests/suite/msg_build.rs::texts
 028fa907f2f6afb39734a695f00db8d5 tests/suite/msg_build.rs::time
 3b9bc65cd9a2f3ff0f2c8fcf73643e42 tests/suite/new_kinds.rs::a_name_that_goes_on_after_a_new_extension_has_no_kind
 b0c9af51e5845d2a28639948ccc38bd2 tests/suite/new_kinds.rs::a_rich_text_file_reaches_its_reader
 4ccf4d0320b74d7db3ea4f37f2b2b5dd tests/suite/new_kinds.rs::an_open_document_file_reaches_its_reader
+d2ae251e53fed98ada93eeefb21e0d9d tests/suite/new_kinds.rs::const EXTENSIONS
+8f27ddb5b624df6023daea17dfeec5fc tests/suite/new_kinds.rs::const OPEN_TEXT
 aee208046957e127fb7aef6c197f7faa tests/suite/new_kinds.rs::every_new_extension_names_its_kind_its_version_and_whether_it_holds_files_in_any_case
+1f5936d77cbd142e0ac0b917ee57da37 tests/suite/new_kinds.rs::struct Expected
 fe0475395d038b4abb47bdfc2bac365e tests/suite/notebook.rs::a_code_cell_gives_its_source_and_then_each_output_that_has_text
 3ab3540fd751c176ebae91eb9a87560a tests/suite/notebook.rs::a_heading_longer_than_a_title_may_be_keeps_its_whole_line
 12dcdfc542c0492220fd022d594af408 tests/suite/notebook.rs::a_markdown_cell_is_read_as_markdown
@@ -808,6 +1213,7 @@ c8b9b432c2ebfa0dbc1f761d027cfb6a tests/suite/notebook.rs::a_notebook_that_begins
 65c2ed1518220cb2a97631218ef07c73 tests/suite/notebook.rs::an_object_without_cells_gives_no_blocks
 c7cf58ea6fcb1265f5c35e51b98eda72 tests/suite/notebook.rs::an_output_is_read_though_its_cell_has_no_source
 a8d88288ab166edbbeb837bbbcf77ce4 tests/suite/notebook.rs::code
+2b4feb438dc6b4213c6724c3a6cd773d tests/suite/notebook.rs::const UNREAD
 71774934a1207eafbba0c986c2e8fdff tests/suite/notebook.rs::empty_cells_give_nothing
 1ba4207a792ee5591a8016db82bfbae8 tests/suite/notebook.rs::members_that_are_null_read_as_absent
 164833b14b869d3fb73ab325ac0e6a86 tests/suite/notebook.rs::notebook
@@ -817,12 +1223,21 @@ be31b705728a9109611fc07879e975cf tests/suite/notebook.rs::raw_cells_are_paragrap
 a7f9f5fc729c820c66e77c17a28d370e tests/suite/notebook.rs::unknown_keys_are_ignored_wherever_they_stand
 ce8987323bd51bbe1486abd9a4a3f7e3 tests/suite/notebook.rs::what_is_no_notebook_is_refused_with_the_reason_of_the_json_reader
 ce317afd01f9a5d7829fbdca90aa1416 tests/suite/notebook_hostile.rs::answered
+74c3356822f153ad0911732d2bc5cfd4 tests/suite/notebook_hostile.rs::const DEPTH
+882a672492e271d8f903cb1c16967952 tests/suite/notebook_hostile.rs::const SOUND
 3e79ee68a57737314143c124e7d28b5e tests/suite/notebook_hostile.rs::hostile_notebooks_are_read_or_refused
 c6a3e47eb22280e81471571b259e764e tests/suite/notebook_hostile.rs::read_notebook
 8f0043903a670de13708d083ac080203 tests/suite/notebook_review.rs::a_long_output_is_cut_at_a_line_with_a_line_that_says_so_and_the_notebook_is_read
 5ab08a4fb10cc14463b1bcb98d956ddd tests/suite/notebook_review.rs::a_notebook_with_more_blocks_than_the_converter_returns_is_refused_in_cells_and_in_worksheets
 b507b4f65bd65f1726a93434aa89ee32 tests/suite/notebook_review.rs::a_source_longer_than_a_block_is_kept_whole_in_pieces_that_fit
 298046587218ef47cbc470b719a10aed tests/suite/notebook_review.rs::an_output_that_is_one_long_line_is_cut_inside_the_line
+acf42c4df753dfa5271533739e11a4a9 tests/suite/notebook_review.rs::const CUT
+bf8112baeb6668bc265ad187c218593d tests/suite/notebook_review.rs::const EMPTIES
+cf51a3ab85aa027ce9e18398bf972ab1 tests/suite/notebook_review.rs::const KEPT
+573ae243c308e91c5ffba7839326150e tests/suite/notebook_review.rs::const LINE
+17911110d762fc667d7b29d757cf3d18 tests/suite/notebook_review.rs::const MOST_PIECES
+9fab50c1cf1bc403dd9bcd1e503f63cb tests/suite/notebook_review.rs::const SMALL_CAP
+1fa6dd27c6a321a147dfc5e3523f1027 tests/suite/notebook_review.rs::const TOO_MANY
 38e1c70ac07d20fdffbb1974b27aefe2 tests/suite/notebook_review.rs::empties
 3253c9cbbd15316966c3f5c0bceb5f37 tests/suite/notebook_review.rs::lines
 5a5bd95b297df7c134f82843f1c1670a tests/suite/notebook_review.rs::millions_of_empty_cells_and_sheets_cost_no_memory
@@ -846,6 +1261,10 @@ d8311ba71a7e6971dbf5938f2f17995a tests/suite/notebook_shown.rs::a_web_output_tha
 c0c26a2157feb8976a31b576860ea291 tests/suite/notebook_shown.rs::an_output_that_is_a_table_is_read_as_a_table
 b707790b68774493ac99c68faa58bc42 tests/suite/notebook_shown.rs::attachments_that_are_no_object_are_passed_over
 a8d88288ab166edbbeb837bbbcf77ce4 tests/suite/notebook_shown.rs::code
+3dc010c18b8b102e741485b615f5d78e tests/suite/notebook_shown.rs::const FRAME_PLAIN
+0cf061cc1c70b4aacf8dc0b8ebb1630d tests/suite/notebook_shown.rs::const FRAME_WEB
+1322037f037dfeea41d90706f8158e1b tests/suite/notebook_shown.rs::const GOES_ON
+70ce909eb5c35b66381486d76b19f9c9 tests/suite/notebook_shown.rs::const SHOWN_ROOM
 9acf5e39332949ec5e90f85aed91fbb9 tests/suite/notebook_shown.rs::data
 c53ce08bf9e6db35aeda577649b56f9b tests/suite/notebook_shown.rs::formed_outputs_beyond_the_room_of_a_cell_end_with_a_line_that_says_so
 fbdc15e72739ae75433d63022ad15e42 tests/suite/notebook_shown.rs::shown
@@ -863,6 +1282,17 @@ f5898ed70c9003318cb3b90a95fbb882 tests/suite/office.rs::Files::stored
 b74323e4ebf161c3c1e6311bd8038931 tests/suite/office.rs::Files::with
 ac04206abfde804f7148c0399ac1b94c tests/suite/office.rs::Files::zipped
 16056c570a18c347829446eae5682a85 tests/suite/office.rs::answers_to
+83dd533a2295eeed32e6d5b550d08840 tests/suite/office.rs::const MAIN_RELATION
+bfe33ac1d24b2abf1918ef584d78f1e0 tests/suite/office.rs::const NOTES_OPEN
+df37f9a4e899ec2612173dae03cce259 tests/suite/office.rs::const NOTES_RELATION
+f2d61e52e35cf46c33314465c4abee4a tests/suite/office.rs::const RELATION_KINDS
+10b05e9142dbccd72ce8d4033139eba2 tests/suite/office.rs::const SLIDE_OPEN
+d4e67b7f1bbb29953ac363a7ed73cd10 tests/suite/office.rs::const SLIDE_RELATION
+45b9b8ed9735855c68cd378eaec424a5 tests/suite/office.rs::const WORD_CLOSE
+f7ca20c679b7a044c53bb5fcecd378ea tests/suite/office.rs::const WORD_NAMESPACE
+f10d7d138197166e59afb4a0ee236704 tests/suite/office.rs::const WORD_OPEN
+6c57f359d622690def47d7b821f7f9f5 tests/suite/office.rs::const WORD_STYLES
+49ed9c9d3b88aaefe340344bce825445 tests/suite/office.rs::const XML_DECLARATION
 bbd4f1e0a04b6838768bcf9833d771f0 tests/suite/office.rs::convert
 1b04438b73f99e057a67ebcbc07443e1 tests/suite/office.rs::convert_sent
 7230d2fe80deb75c6384048bb792b4cf tests/suite/office.rs::deck
@@ -870,6 +1300,8 @@ bbd4f1e0a04b6838768bcf9833d771f0 tests/suite/office.rs::convert
 4d5f47281e3d1e2a31e4624f3ee7979e tests/suite/office.rs::document
 7d0fd2c53d517174cc987a7f639f3a47 tests/suite/office.rs::gathered
 aa5a2a8fd1d894bb6a3f49a6da56235c tests/suite/office.rs::hear
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/office.rs::impl Docx
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/office.rs::impl Files
 864405823adb6c87b7766d9c52f24c04 tests/suite/office.rs::joined
 71813ce46de0a67229374b85039dd2dc tests/suite/office.rs::noted
 785d096e55620ba2d14814a395ea8d57 tests/suite/office.rs::notes
@@ -884,10 +1316,15 @@ cfae9db8003c2ca9272bdb8b9642b3d6 tests/suite/office.rs::relationships
 d06cb28b29590af1bd4128c0eeadc8ea tests/suite/office.rs::shown
 2046ce09e01f0d741d399133c354d29a tests/suite/office.rs::slide_rels
 684fd806b3da44e432a602a800905dd5 tests/suite/office.rs::slide_xml
+efc3b0456b24fa39eaa2a3fd6acb215e tests/suite/office.rs::struct Docx
+577a9ffbc8cc4762a1c00c0f5a1455bf tests/suite/office.rs::struct Entry
+3cbebc34ecff4fc1c20594b3da7583db tests/suite/office.rs::struct Files
+3c2bf507623bac2f2089844940f170c6 tests/suite/office.rs::struct Slide
 9026e71ea787f141742a053007bdfd7d tests/suite/office.rs::style
 03630bc8e6badf75fb9d2d7123c231ba tests/suite/office.rs::styled
 db7c98525fc077a089930d52d22eca04 tests/suite/office.rs::styled_paragraph
 ddda242aac68bb50a47a262140870c67 tests/suite/office.rs::styles
+e9b3c68fdb7b1bc3886184c0aef14857 tests/suite/office.rs::type Tested
 bc34aaecc0acafe63c67fc80f280785a tests/suite/office.rs::word
 d4a73f50a2ec8a1f9286f07ea45a056e tests/suite/office_archive.rs::an_archive_entry_whose_name_is_no_text_is_no_part_of_the_file
 9447b6152763f2da2f7705276a433878 tests/suite/office_archive.rs::an_archive_read_beyond_the_shared_limit_is_refused
@@ -895,12 +1332,25 @@ d4a73f50a2ec8a1f9286f07ea45a056e tests/suite/office_archive.rs::an_archive_entry
 d4482cc98e2104ae1bc620af01d04dfd tests/suite/office_archive.rs::an_archive_with_a_rooted_entry_is_refused
 ffcdd23c026ecfb3bb8bd92d66ab09e9 tests/suite/office_archive.rs::an_archive_with_duplicate_names_is_refused
 b346236cac65602cf40d88d32b42cf8b tests/suite/office_archive.rs::an_office_file_of_very_many_parts_is_read
+95d6d51dab6d6962ea567d2a11597e80 tests/suite/office_archive.rs::const PART_BLANKS
 f5357c04f542c0f2b14b65f22bc94d14 tests/suite/office_archive.rs::duplicate_name
 2739c3cc88917c1765f8f546c326a577 tests/suite/office_hostile.rs::a_part_named_twice_is_refused
 3c853c21d5e248431f7d1b4ca26f4d82 tests/suite/office_hostile.rs::a_reference_outside_the_archive_is_refused
 6641ba14c4a87eaba492f5a810f3ed68 tests/suite/office_hostile.rs::an_entry_outside_the_archive_is_refused
 c26c9e4b99a7398ba6d4f41324068f64 tests/suite/office_hostile.rs::an_unpacked_entry_beyond_the_limit_is_refused
 f861d9543620f2be72bf43d12156e759 tests/suite/office_hostile.rs::broken
+4af156b012f93b30c906e3a7d1f340ce tests/suite/office_hostile.rs::const BREAKAGES
+b896552875395733c12d12984129d11d tests/suite/office_hostile.rs::const DECLARED_BYTES
+46200ef6942e15309eabd6f925292e67 tests/suite/office_hostile.rs::const FRAGMENTS
+1ffbfaf123013e0ab09a5b9713d00838 tests/suite/office_hostile.rs::const HEADERS
+db6259cf89a2af7f365102e162187868 tests/suite/office_hostile.rs::const HOSTILE_BODY
+3762703e3a5efc677beaff8f76cbb47a tests/suite/office_hostile.rs::const HOSTILE_NOTES
+a7d2f3dbd13d715df3e5cd1b81f8d16d tests/suite/office_hostile.rs::const HOSTILE_STYLES
+a54b4996520d93694057a99db49bc221 tests/suite/office_hostile.rs::const PRESENTATION_OPEN
+e687120af02a86ba53f95d648c06dddc tests/suite/office_hostile.rs::const RELATION_SLIDE
+acec9b8a50aac72bf3c3cbcf760e1d1c tests/suite/office_hostile.rs::const ROUNDS
+8d4e478e5438657cd470dfc802d21913 tests/suite/office_hostile.rs::const SLIDE_EMPTY
+7576888289b6401ca044959c9e4233e9 tests/suite/office_hostile.rs::const XML_ROUNDS
 9ab9c0a89d4d6855f9fe5b41d8df1f76 tests/suite/office_hostile.rs::declared_larger
 ee47735a38bd871a761ef91dbc555483 tests/suite/office_hostile.rs::grafted
 78ccc232f0e1beda6107279fed936eb2 tests/suite/office_hostile.rs::hostile_office_archives_are_read_or_refused
@@ -908,6 +1358,7 @@ ae677b63ada94cb2416489629939b162 tests/suite/office_hostile.rs::hostile_word
 ea8d09db064a76553c5ea7203ecbd0a5 tests/suite/office_hostile.rs::index
 716291058d01d556be52376b51101395 tests/suite/office_hostile.rs::mangled
 80f1e0f5326d829800e53dfc9fb6bd6c tests/suite/office_hostile.rs::mutated
+e70293ab73271c7689d22c8d6cd1aa1f tests/suite/office_hostile.rs::struct Header
 56668299e26072ed75e0654f56ba8793 tests/suite/office_hostile.rs::xml_entities_and_doctypes_are_refused
 842c3d789a4f4e6b77da56fc051376d1 tests/suite/office_limits.rs::a_table_with_too_many_columns_is_refused
 02a467087cdf4a3fc61f3c3c5ba8b3d3 tests/suite/office_limits.rs::powerpoint_appended_pieces_beyond_the_limit_are_refused
@@ -924,6 +1375,9 @@ c3b4a99dac7ff5ea5684e8ef59658995 tests/suite/office_lost.rs::a_symbol_is_the_let
 62563a974d91352288684f444b75b978 tests/suite/office_lost.rs::a_table_of_a_deck_keeps_a_hidden_style_out_too
 45bb6295e733eb16ac24a859ac73fe1d tests/suite/office_lost.rs::a_table_of_as_many_parts_as_are_kept_is_read
 bc85730a7ef76f377398db4aac1be20b tests/suite/office_lost.rs::a_table_of_one_part_more_is_refused_before_the_memory_is_used_up
+cf78648bd2dfeadf5e27cbc631ef9e1a tests/suite/office_lost.rs::const HIDDEN
+678c731ad69197316cc0c8b6bf6903bb tests/suite/office_lost.rs::const MOST_PARTS
+2da42b0c582271d7bb3c6cd7194f5a92 tests/suite/office_lost.rs::const TOO_MUCH
 3298ccf1bde4e62acd23e837a95c435f tests/suite/office_lost.rs::many_styles
 1173362deb84604c82a866b01fe22da7 tests/suite/office_lost.rs::named
 753cc0408108a25324758c7de93f329e tests/suite/office_lost.rs::own_styles
@@ -953,6 +1407,9 @@ ed874d5b856753a7f0f0688be8792a1a tests/suite/office_package.rs::a_deck_with_too_
 341038e580d124cb261d141b286fddc9 tests/suite/office_package.rs::a_slide_the_file_does_not_hold_is_refused
 61ec596f0caf74a1130678a25a0a0952 tests/suite/office_package.rs::a_slide_without_a_reference_is_refused
 7e5a561bbbdb1f323b690e22766cafec tests/suite/office_package.rs::an_odd_reference_that_nothing_asks_for_costs_nothing
+384f708751e908ff49484db923786a77 tests/suite/office_package.rs::const STRICT_DECK
+4ef14923acd3ae2855c7281f5eb2b664 tests/suite/office_package.rs::const STRICT_DRAWING
+c95a21f8fb29c3ad7a260677ec707c4e tests/suite/office_package.rs::const STRICT_LINK
 b6e50db7d6f2a90ebf8d36853b24d109 tests/suite/office_package.rs::deck_listing
 ea1e0ddfa63c60ee8b108160a0f23e43 tests/suite/office_package.rs::deck_with_rels
 5ff545464ee6944a983825ea1b1a86be tests/suite/office_package.rs::elements_are_known_by_their_namespace_not_their_prefix
@@ -976,6 +1433,8 @@ a2f5cd8374dc8b7ea91ffe505ad5a220 tests/suite/office_pictures.rs::a_picture_that_
 32e16e4d1e9d72909b20c0865627b2c6 tests/suite/office_pictures.rs::an_office_file_gives_its_first_4095_pictures
 f9d698a9a87d7c907a09151e5cd703fc tests/suite/office_pictures.rs::an_office_file_that_cannot_be_read_inside_an_archive_is_refused_alone
 ce5c33fca98602ff9b6d0e7ac16a0c05 tests/suite/office_pictures.rs::blip
+b76ec5f0b0d35f121c27c0afe0c88638 tests/suite/office_pictures.rs::const LINKED
+207576969ef7960a2d563dbf6c080a07 tests/suite/office_pictures.rs::const SIDE
 8fc53b17dfaa74d4c80bf6f144d27af0 tests/suite/office_pictures.rs::drawing
 38c4d14510334b4751c66a0c688c3cfd tests/suite/office_pictures.rs::drawn
 562dd2650d65dd0e0c4a176c3ede4cae tests/suite/office_pictures.rs::ferries
@@ -990,6 +1449,7 @@ f4e84d212b989465311412faa409a4bb tests/suite/office_pictures.rs::on_slide
 f15f628fee6510d60755529d0690376f tests/suite/office_pictures.rs::open_document
 a5c10424ca9427fe3dcff8c9119d62c1 tests/suite/office_pictures.rs::photograph
 bf36788ccf02051b8909fa3bde3b80f7 tests/suite/office_pictures.rs::picture_of
+6a49a3cfad5c3385c6865ed293f80f67 tests/suite/office_pictures.rs::struct Holding
 1998133d865d7afac397d786f9de8d57 tests/suite/office_pictures.rs::the_pictures_of_an_office_file_inside_archives_are_read_and_drawn_at_every_depth_the_file_is
 e63ffbc68e082f0bc74e808702a1fa55 tests/suite/office_shown.rs::a_cell_repeated_past_the_last_column_shows_no_picture_where_every_column_is_hidden
 f32c5f195091b8aa5d27c84a7462c151 tests/suite/office_shown.rs::a_deck_gives_the_pictures_of_the_slides_it_shows_each_once
@@ -999,6 +1459,7 @@ fd3c1fa5b04978c32880fbb760dc7c0d tests/suite/office_shown.rs::a_flat_open_docume
 55805563cf95f39e9e4f9034a2021cce tests/suite/office_shown.rs::a_sheet_gives_the_pictures_of_the_cells_it_shows_and_those_laid_over_it
 bb253be1ef80edd1804549f2864a5c93 tests/suite/office_shown.rs::a_word_file_gives_the_pictures_its_text_shows_and_no_other_of_its_package
 fd89ca34967f3484b00b31b9f12eb429 tests/suite/office_shown.rs::an_open_text_gives_the_pictures_of_its_tables_and_boxes_and_none_that_is_hidden
+5f94216b692ff7297baa97825c21c877 tests/suite/office_shown.rs::const RELATIONS
 79b82dcd0052deb770ccdf578fb76ce3 tests/suite/office_shown.rs::in_open
 f262e6e43e0bc6a0f858925ff9eb117e tests/suite/office_shown.rs::in_word
 2df62f1f8ad1dbeefa6e94a2a6496995 tests/suite/office_shown.rs::of_the_forms_an_open_document_frame_holds_the_first_that_sift_reads_is_the_picture
@@ -1017,6 +1478,18 @@ ccf43bade6ce544e7fee6b51ccaac975 tests/suite/open_bounds.rs::a_paragraph_may_hol
 ff09ced71780ea873f1d0d5d1b35cde8 tests/suite/open_bounds.rs::a_paragraph_of_signs_for_many_spaces_does_not_end_the_worker
 73f899de243672c6c69cd6ed32a1e3d7 tests/suite/open_bounds.rs::a_repeated_row_of_a_cell_full_of_blanks_is_answered_in_time
 d29d4a990310481f9b0afb414bfc20ab tests/suite/open_bounds.rs::a_text_inside_tables_inside_tables_is_let_go_with_the_outermost_table
+c05af73c49bf02dbf1999e299b7bb33d tests/suite/open_bounds.rs::const ANSWERED
+cf5fe84b64a9cca1de90f37c0d0d98c9 tests/suite/open_bounds.rs::const BLANKS
+dfe716558e72b5af6bd585c2e2500a82 tests/suite/open_bounds.rs::const CELLS_BELOW_THE_LIMIT
+1cdca33b712e28ba7dd20041ee7a23ba tests/suite/open_bounds.rs::const EMPTY_TABLES
+8b8c8b3b69dcf60eafd2eb3f15233ad9 tests/suite/open_bounds.rs::const KIBS_A_FILE_MAY_HOLD
+cd5539b6a5e2ef1c36f29b8d35f259d6 tests/suite/open_bounds.rs::const LONG_CELL
+9322284ba16418626268e266b813aa0d tests/suite/open_bounds.rs::const MOST_REPEATS
+c6a803c5aacbfe4a97178acb1844ba8d tests/suite/open_bounds.rs::const NOTES
+4bc64b7ae325e7dbd3b0c72731450dbe tests/suite/open_bounds.rs::const SPACE_SIGNS
+a82ef8746edaff5daec4fa04b27bd69f tests/suite/open_bounds.rs::const TABLES_AROUND
+f20f809a4fa4a0d4d8690ad8fc1d01ed tests/suite/open_bounds.rs::const TABLES_INSIDE_TABLES
+c144e1efcd28e227fb1c4fc5fc8c1723 tests/suite/open_bounds.rs::const TOO_MUCH
 7f12e4bf14d789fc1a10f5eafbcdfea9 tests/suite/open_bounds.rs::empty_merged_cells_of_tables_inside_tables_are_counted_together
 d9c1a7416180dc94afeffd3375fab1ea tests/suite/open_bounds.rs::full
 1ef3527e2dfed7fe8aadef6d01a0d30b tests/suite/open_bounds.rs::nested
@@ -1034,6 +1507,8 @@ dcdbb58f6891587e2036a4f4bb772260 tests/suite/open_deck.rs::open_hidden_slides_ar
 f4b663877874c97584e262e09e4f1084 tests/suite/open_deck.rs::open_speaker_notes_are_marked_on_each_block
 5eba3c9842437cd42e43b4f83def8531 tests/suite/open_deck.rs::open_title_frames_keep_items_and_headings_as_they_are
 2d0063b01dc2f3319d7cca7ea8b211a5 tests/suite/open_deck.rs::page
+68514e7119fbecf58ff009408a3071b7 tests/suite/open_extras.rs::const FLOOD
+522de15a129efc95071d8005bf5e8f0d tests/suite/open_extras.rs::const TOO_REPEATED
 8b804a32dbeaa849fe3bd3cd403d5a02 tests/suite/open_extras.rs::frame
 2a4b87820200e864a195bc34102d2274 tests/suite/open_extras.rs::on_slide
 4b55c1ede23591009052249126f553e4 tests/suite/open_extras.rs::open_cells_with_no_spaces_to_repeat_give_no_space
@@ -1052,9 +1527,15 @@ d89afbe3733aa65da13da4f3c612474c tests/suite/open_extras.rs::repeating
 7feaf4d632287decee90c7504d157e43 tests/suite/open_flat.rs::a_header_beyond_a_limit_is_noted_in_a_flat_text_as_in_a_packed_one
 228631d07eb501cdad112b263a882a58 tests/suite/open_flat.rs::a_header_that_cannot_be_read_never_costs_the_text_after_it
 02ddc9f7258f042016af333b68236985 tests/suite/open_flat.rs::a_picture_of_any_size_inside_a_flat_file_is_passed_over
+002575a8ab6a23f79be6c2497f05af5a tests/suite/open_flat.rs::const DEEPEST_XML
+487caf9cbbeb951eea2c2b5bc3e0c184 tests/suite/open_flat.rs::const LAYERS_AROUND
+3c330f97bb1084e9f8a9d7124eb28445 tests/suite/open_flat.rs::const PICTURE_OVER_THE_LIMIT
+3d9252aeb5bf17d4d10790b9a3bc9800 tests/suite/open_flat.rs::const REPEATED
+79185e85c5ef124bbfd8c9c5aadebfc8 tests/suite/open_flat.rs::const UNREAD
 1c4ed53b1ffd8182b0ffb13f0bcb30b9 tests/suite/open_flat.rs::headed
 63c5030acd68689137741b8966d30d75 tests/suite/open_flat.rs::letter
 465b078fd2d31c2133d09fe97cd5fe99 tests/suite/open_flat.rs::nested
+39c13965d805704f08f3aba98c387cb6 tests/suite/open_flat.rs::struct FlatFile
 9cf19a79b187243548776d1a9293ace9 tests/suite/open_flat.rs::told
 a285401c7bb93feefa4d4b6c516f7598 tests/suite/open_flat.rs::what_is_passed_over_ends_where_its_element_ends
 0c2b63e844badf15d7268e53a0c74cfa tests/suite/open_furniture.rs::a_file_whose_styles_are_damaged_says_that_hidden_words_may_be_shown
@@ -1068,6 +1549,8 @@ e3901ead67d339718fe8df1acf29b548 tests/suite/open_furniture.rs::a_picture_in_a_h
 4cee26f8fe9f4da930a33d521de7e19a tests/suite/open_furniture.rs::a_text_gives_its_header_first_and_its_footer_last_without_the_page_number
 71159d0b77a4efbc2fe583e4309086b4 tests/suite/open_furniture.rs::a_text_whose_styles_are_damaged_is_read_with_a_note
 5ea3b58b529ebfda5c76b84f810db222 tests/suite/open_furniture.rs::body
+3dc00e78571c8d85ee846950fcf0c369 tests/suite/open_furniture.rs::const HEADED
+17911110d762fc667d7b29d757cf3d18 tests/suite/open_furniture.rs::const MOST_PIECES
 ac6af78a0cc5e9a32d8b5f2176acbb29 tests/suite/open_furniture.rs::flat
 0d463ee1ee91c1014f827abc4625d685 tests/suite/open_furniture.rs::page
 809855ae664df917162987a31cb10a83 tests/suite/open_furniture.rs::paged
@@ -1076,6 +1559,10 @@ ac6af78a0cc5e9a32d8b5f2176acbb29 tests/suite/open_furniture.rs::flat
 551312fd105e0ce18c3a6c680c91d675 tests/suite/open_furniture.rs::the_furniture_of_a_sheet_and_of_a_deck_is_left_out
 6f3a1a482b21de407f772c1e841ac5e6 tests/suite/open_furniture.rs::what_stands_beside_the_kinds_of_page_gives_no_header
 f25bab51b11740edf39307e165ad96cf tests/suite/open_furniture.rs::xml_that_is_no_flat_document_is_refused
+bdc3115aa2f84011d13675f357622c94 tests/suite/open_hostile.rs::const KINDS
+044f49b7c272a9e3dedb88bd6ee576ab tests/suite/open_hostile.rs::const NAMES
+45770df591244bc43fa66e5c34722e17 tests/suite/open_hostile.rs::const ROUNDS
+ac0fdb8b61bf2b4fbfa462a9c453c54f tests/suite/open_hostile.rs::const SOUP
 09a7677c892487a0414cbbf1ec51a9f8 tests/suite/open_hostile.rs::damaged
 562aae8366a2c3aaf16537b8cb0f4a44 tests/suite/open_hostile.rs::hostile_open_documents_are_read_or_refused
 85e3fe9e53818abcbcb091d000563148 tests/suite/open_hostile.rs::index
@@ -1091,6 +1578,7 @@ a8cac336152ee18229df271caef7dc65 tests/suite/open_hostile.rs::open_repeats_that_
 570be40176b55fb176c7a4672f3592fb tests/suite/open_kit.rs::archived
 ca6addb2fd3b7fd1f655d7cc1e6fffcd tests/suite/open_kit.rs::body_of
 e35a717d766c509aabe91311631e959f tests/suite/open_kit.rs::boxed
+45940ee04f344eca00a425168cb911ff tests/suite/open_kit.rs::const OPEN_ROOT
 c0af4492e388b4c99ddc130cc760daf9 tests/suite/open_kit.rs::content
 945e344fd34d4a3ff02c51438c9b9316 tests/suite/open_kit.rs::grid
 d38f652ac7f65ed5bef3e2d6b6f6da50 tests/suite/open_kit.rs::line
@@ -1120,6 +1608,7 @@ aa78de6af476a6f1272b64b6f1ea18da tests/suite/open_numbers.rs::only_the_first_wor
 575346a205a66b74f8372e82b6b36a1a tests/suite/open_numbers.rs::outlined
 229acb58088c0c54839a946cc598f06f tests/suite/open_numbers.rs::scheme
 99c85b26ba7f28551efd3ba70d3c5801 tests/suite/open_numbers.rs::simple
+0312f9845763f608297ab4814c951f69 tests/suite/open_numbers.rs::struct Level
 807806ebb84b834f064abe864232d81f tests/suite/open_numbers.rs::the_entries_of_an_open_list_carry_the_numbers_of_its_style
 05c2217f253024b565e349352cce3c10 tests/suite/open_parts.rs::a_document_whose_manifest_is_damaged_is_read_from_its_content
 44b6df3b20edf637fba85ed49388274d tests/suite/open_parts.rs::a_document_whose_manifest_names_its_old_document_type_is_read
@@ -1128,6 +1617,13 @@ cf117a0405b2ec0481bd25dd208ea4bb tests/suite/open_parts.rs::a_document_with_a_lo
 aa02d3696526c27ec68071b7ddc24558 tests/suite/open_parts.rs::a_repeated_cell_that_spans_its_own_copies_loses_none_of_them_in_silence
 4f7c2ac411e9f606b43c3185a75baaf7 tests/suite/open_parts.rs::a_repeated_row_that_spans_its_own_copies_loses_none_of_them_in_silence
 7ce799479560a53ea23e798aa3b6ba4c tests/suite/open_parts.rs::beside
+295deecc9bb2acb72f378188321dd344 tests/suite/open_parts.rs::const DECLARATION
+492a9d952ab542188e70961ccacee372 tests/suite/open_parts.rs::const LISTED
+2a490d56676d38f101ba1b5ddd46fb65 tests/suite/open_parts.rs::const LOCKED
+562b552547e23173b4a9a1135c6ebb67 tests/suite/open_parts.rs::const LOCKED_MACRO
+7fa59e5851190975e20464213a0f6117 tests/suite/open_parts.rs::const MANIFEST_END
+e86e6023e666501ae657f789fa1519d2 tests/suite/open_parts.rs::const OLD_DOCTYPE
+cecc63376dc46fe98e28b286e78bd0fd tests/suite/open_parts.rs::const SETTINGS
 db479f16578c51e9b21ccd7d4a6e3399 tests/suite/open_parts.rs::shown_or_refused
 70271d8ac8f7069dc13c12aca0d1d6ab tests/suite/open_parts.rs::the_settings_of_an_object_inside_a_paragraph_are_no_text
 c47e28cc3f8733c0c7dc34f0b2fcfd27 tests/suite/open_parts.rs::wide
@@ -1137,6 +1633,12 @@ bd8747c9780ba2d970450456672c1967 tests/suite/open_repeats.rs::a_cell_repeated_pa
 c1c57706f3a25d2e51857c5ff33a7ca4 tests/suite/open_repeats.rs::a_table_inside_a_cell_of_a_text_is_held_to_what_a_file_may_hold
 742ecfff25a632277d4e9d30ae76986b tests/suite/open_repeats.rs::across
 32679ab1afce845a9d205800646df3b5 tests/suite/open_repeats.rs::cell
+cd5539b6a5e2ef1c36f29b8d35f259d6 tests/suite/open_repeats.rs::const LONG_CELL
+9322284ba16418626268e266b813aa0d tests/suite/open_repeats.rs::const MOST_REPEATS
+049183b12d91962e3fc56d52e0a56114 tests/suite/open_repeats.rs::const TOO_MANY_HELD
+c144e1efcd28e227fb1c4fc5fc8c1723 tests/suite/open_repeats.rs::const TOO_MUCH
+a412d5c9ccad50ed2b99c4b765f600ca tests/suite/open_repeats.rs::const TOO_WIDE
+6aca04d3b03c62c1668572a42db5af5e tests/suite/open_repeats.rs::const WIDE_CELLS
 1dbcd790266f329a7b39a2968601e80f tests/suite/open_repeats.rs::long
 3d0a1f9028d1f451b8ce1de896255f3d tests/suite/open_repeats.rs::nested
 3e087047d29f454c14f5f4137bf04ea6 tests/suite/open_repeats.rs::repeats_within_the_bounds_are_read_as_before
@@ -1147,6 +1649,9 @@ b74b1b8fa536c5b5572354085ab42fd6 tests/suite/open_repeats.rs::too_much
 57045e5c53e2a65331f7e92f1e22ac35 tests/suite/open_review.rs::a_file_protected_by_a_password_is_refused_with_the_password_sentence
 406440e5569877839efa4625c35c7de8 tests/suite/open_review.rs::a_manifest_without_encryption_leaves_the_file_to_be_read
 492b9a7662ba4fa73f1ab2d19f796a86 tests/suite/open_review.rs::bytes_of_a_picture_and_a_script_inside_a_paragraph_are_no_text
+d35b668d3c8943f741d6586463d81396 tests/suite/open_review.rs::const ENCRYPTION
+2a490d56676d38f101ba1b5ddd46fb65 tests/suite/open_review.rs::const LOCKED
+cd96dd191e7b698f3b3d27b3d10f7584 tests/suite/open_review.rs::const MANIFEST
 d5582aefcbccfb5861f0787999667ea7 tests/suite/open_sheet.rs::open_long_sheets_are_cut_and_repeat_their_header
 61184bfe82abe5a9ae220c895ef934af tests/suite/open_sheet.rs::open_merged_cells_make_an_html_table
 1aca83707447eb31a0bfd38230fa8129 tests/suite/open_sheet.rs::open_merged_cells_without_text_merge_nothing
@@ -1215,12 +1720,15 @@ c5a9c131499008e2313eac9633ef1c71 tests/suite/page_windows.rs::a_worker_that_look
 76ddea549571e5643bc5cd0285b317ae tests/suite/page_windows.rs::answered
 1165865876e7c5e124301b40616a736c tests/suite/page_windows.rs::answered_after
 8b9415aa7ad1dcf1cffd02edca8e43f7 tests/suite/page_windows.rs::asked
+2b1e1ba3c0eadc14e7c04cea5d6ca409 tests/suite/page_windows.rs::const UNASKED
+48e0d3727d29cdd34a3f60e83a5f40f2 tests/suite/page_windows.rs::const UNWANTED
 333ad418565002ed1b2480f72a9a3697 tests/suite/page_windows.rs::drawn
 4fc2281ffdf8c2bf0ed8fcaf8eaf21b5 tests/suite/page_windows.rs::page
 7e14f29c8ec5ac78465213fc122fbc61 tests/suite/page_windows.rs::signs_of_life_hold_off_the_end_for_a_turn_and_no_longer_and_only_those_of_the_call
 afde2e57cf68cfed6378229a7c89fd4d tests/suite/page_windows.rs::tell
 99414e02b1604966fc8edc97ea211dc0 tests/suite/page_windows.rs::the_patience_counts_for_each_page_and_a_page_that_outlasts_it_ends_the_worker
 4fd5f4755eaf7940e5f10aa394c5c945 tests/suite/page_windows.rs::the_program_draws_pages_of_a_file_inside_a_file_named_by_its_path
+0dde23bedb733d37edddca1ae398e313 tests/suite/page_windows.rs::type Given
 ec2d5ea8e8b821ba9b99476d2b946234 tests/suite/page_windows.rs::whole
 91eff9f5f66f2ae943f3afc225f77290 tests/suite/parse.rs::Brittle::draw
 4fa62b58e236c8c0a092cd05e710260b tests/suite/parse.rs::Brittle::read
@@ -1238,11 +1746,16 @@ a328a730418ce68d12bc2bb0710098eb tests/suite/parse.rs::a_reader_that_breaks_on_a
 1dcbc3e8d9a3e40186974a717c4e9f8f tests/suite/parse.rs::an_answer_that_cannot_be_sent_ends_the_drawing_and_the_serving
 0ee8637245efa71c3a133ebd8840f512 tests/suite/parse.rs::another_message_is_refused_and_bye_ends_the_answers_before_what_follows
 48912a6ab0cdc649a7cddaaf2473d61b tests/suite/parse.rs::blocks_beyond_the_size_limit_are_refused_by_the_parser
+85a490683122c991a5d9c305b980fa57 tests/suite/parse.rs::const OVERSIZE
 2099020166cc53bb15e332bd9e8db1dc tests/suite/parse.rs::converted_blocks_join_into_lines_skipping_empty_pieces
 ffbdd740c53da8fac17c593b5e7848c7 tests/suite/parse.rs::converted_blocks_keep_the_mark_of_a_model_read
 2fd2c5baa39dd090cb14d80bdbc14546 tests/suite/parse.rs::crowded
 b7ec5306476874f421ad267dad35f7c3 tests/suite/parse.rs::draw
 dbd6e7a3096fffa67faacb93106fdf7b tests/suite/parse.rs::faults_describe_themselves_and_a_refusal_keeps_the_worker
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/parse.rs::impl Readers for Brittle
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/parse.rs::impl std :: io :: Write for Stuffed
+c7d3fbe46c832b56d3a16e89fed6ab1f tests/suite/parse.rs::struct Brittle
+6c25167a67e108aafd49366f36623e41 tests/suite/parse.rs::struct Stuffed
 2cc271c270c063eb3a6dbc50ce2d83d9 tests/suite/parse.rs::told
 628c36b81271a7fa1901ecdcfc2b89fa tests/suite/parse.rs::whole
 39057a3b452c092cb9b4a8d9daee5145 tests/suite/pausing.rs::a_picture_behind_large_files_of_a_tar_is_drawn_with_signs_of_life_on_the_way
@@ -1252,11 +1765,16 @@ f37a76289692c797ac52a9c892932ef9 tests/suite/pausing.rs::a_tar_that_passes_over_
 663eafcefe2f444315f635ecf033eb18 tests/suite/pausing.rs::a_tar_that_passes_over_many_smaller_files_gives_a_sign_of_life_as_often
 33c764fddab9bf1d273e9c4c617fb1ca tests/suite/pausing.rs::a_tar_whose_names_are_too_long_together_for_one_list_is_read_on_to_its_end
 9dddff573e6afb71773be61803c924fb tests/suite/pausing.rs::answers
+bd1566fa076043816460a7701fbd719b tests/suite/pausing.rs::const HEADS_AT_ONCE
+afc8dc48f5e0b8e90f714cb6975de146 tests/suite/pausing.rs::const LONG_NAME
+f49eb4d9a571eda10d37e3526397d1bb tests/suite/pausing.rs::const MOST_TEXT
+c8b25be87d70cc2108d8419aa5b92e8d tests/suite/pausing.rs::const PASSED_AT_ONCE
 b23f25d675ef892aac89885cfba3e2a6 tests/suite/pausing.rs::cut
 8802329d02f7a3b661ec313c3ff03d9f tests/suite/pausing.rs::damaged
 95578223006812be1926134eb2c127b9 tests/suite/pausing.rs::packs
 548ba1a60783aa9bb30413849f507871 tests/suite/pausing.rs::resumed
 010ac06acd4ce36d321a83113766ecad tests/suite/pausing.rs::signs
+cd6cb5845b2d0c74311c7bcdb615b709 tests/suite/pausing.rs::struct Pack
 d4844e38965d8956ac6dace732c84ae0 tests/suite/pdf_boxes.rs::a_crop_box_gives_the_text_inside_it_and_leaves_out_the_rest
 d3cbf7e72987e93662368b402f107c8b tests/suite/pdf_boxes.rs::a_media_box_with_another_origin_gives_the_text_inside_it
 5d4e4b4b2f88f18187a2b8255b1cbfda tests/suite/pdf_boxes.rs::a_rotated_page_gives_all_of_its_text
@@ -1280,6 +1798,10 @@ efe38021f5200bff560e10a134825158 tests/suite/pdf_drawing.rs::a_page_is_drawn_as_
 4a60691c3cc5dd5a4b905c042915d9d7 tests/suite/pdf_drawing.rs::a_page_is_drawn_as_large_as_4194304_pixels_allow_however_long_a_side_is_asked_for
 4c0f464fe53db74c624b47ea7b25f655 tests/suite/pdf_drawing.rs::a_page_is_drawn_as_rows_of_red_green_and_blue_from_its_upper_left_corner
 350914d686f33884d32b3a5b834b61da tests/suite/pdf_drawing.rs::at
+1167b9f4b6f14d3b4caf546b6d1e8dcf tests/suite/pdf_drawing.rs::const BLUE
+ffe895eb606bdb4bc1acbeacf94cefa5 tests/suite/pdf_drawing.rs::const CORNERS
+27d010e9a148d7fe511ed1268ffd920c tests/suite/pdf_drawing.rs::const RED
+7128877ca00365d65585ec5907f9fda0 tests/suite/pdf_drawing.rs::const WHITE
 6b1d483618f6f0362b76f59db95c83d1 tests/suite/pdf_drawing.rs::corners
 30c4b51622df65b8a27160a7f705e9aa tests/suite/pdf_drawing.rs::drawn
 72df2b4e1252185df7fdaecdcba43fd5 tests/suite/pdf_drawing.rs::no_further_page_is_drawn_once_an_answer_cannot_be_sent
@@ -1298,6 +1820,10 @@ e21a70412dc30039d7b39e6943d124cd tests/suite/pdf_drawing_limits.rs::a_page_too_n
 a923669139b2317240a51f2f4ad81180 tests/suite/pdf_drawing_limits.rs::a_shape_far_larger_than_the_page_counts_as_the_page
 a01b9b75bf9b8d4f30414586c5ef6b0a tests/suite/pdf_drawing_limits.rs::assert_hostile_files_answered
 967d877ddd81edfe8d07c1aad70170ae tests/suite/pdf_drawing_limits.rs::assert_refused
+3076ec93e89d2c17a3283995432a5fcb tests/suite/pdf_drawing_limits.rs::const LETTER_PAGE
+50a09e11a43bd0d44992b0e7d3671e7c tests/suite/pdf_drawing_limits.rs::const OVERPAINTED
+4bfb4d7276868faa66cb90e95c0a1a3c tests/suite/pdf_drawing_limits.rs::const ROUNDS
+f86bccd24adc539dc5a30996dc5d4de7 tests/suite/pdf_drawing_limits.rs::const TOO_NARROW
 552fd89500b5ee30ebb23874819dedc5 tests/suite/pdf_drawing_limits.rs::diagonals
 4dc6154d7e6e73696dabf7d1b567bb94 tests/suite/pdf_drawing_limits.rs::drawings_within_drawings_count_each_time_they_are_shown
 97ad3f34f4fd0b8a9d260b46787b5822 tests/suite/pdf_drawing_limits.rs::drawn
@@ -1325,6 +1851,7 @@ a85a8d687e448dc5bb56fbe29e36ae33 tests/suite/pdf_figures.rs::a_page_that_is_read
 b20772c1e764c4c1ebdd33d0720c1fcb tests/suite/pdf_figures.rs::areas
 12a58a8034a5d3327e9abfe09d6f559d tests/suite/pdf_figures.rs::bars
 91fe2fa9533ccdaadaaedce205dcda95 tests/suite/pdf_figures.rs::box_path
+897082256d4c9b0220437cf65b9fae4f tests/suite/pdf_figures.rs::const CURVE
 b82ffb6f19fd7f3647ef33686e221bfa tests/suite/pdf_figures.rs::edges
 0a401c221d012883aa489e4b62e4ce4e tests/suite/pdf_figures.rs::figures_are_named_from_the_top_of_the_page_down_and_from_the_left
 74099a7a145ef18bf6ae80370ff6af80 tests/suite/pdf_figures.rs::line
@@ -1348,6 +1875,8 @@ f1ac8aa92a56ec46187aca84ffc880ac tests/suite/pdf_filled.rs::a_field_of_formatted
 8386fe38fb65b1ee148b276c60c86387 tests/suite/pdf_filled.rs::a_note_typed_on_a_page_is_text_and_a_comment_that_opens_is_not
 91a1b6e3919bd185c0b94ed759299c66 tests/suite/pdf_filled.rs::a_page_with_nothing_but_a_filled_form_holds_text
 4ea643204cf4555670f15a14d01e5bf6 tests/suite/pdf_filled.rs::added
+6136767f0eb16abcca7c889e7266d8d0 tests/suite/pdf_filled.rs::const HALF_A_MEBIBYTE
+5a1e5d0dcaf6ce8936329d4cb71bf938 tests/suite/pdf_filled.rs::const LABELS
 67ed3aa57a8b66bf46c9b69bba52af9c tests/suite/pdf_filled.rs::field
 83bc8224aa55058ed6a4cfcbf3573943 tests/suite/pdf_filled.rs::fields_that_show_nothing_and_secret_ones_give_nothing
 aabc8f51616b3b9df5d44bb423169912 tests/suite/pdf_filled.rs::form
@@ -1364,6 +1893,17 @@ e447af9011ccb9b4946330f745caa370 tests/suite/pdf_hostile.rs::a_password_protecte
 ead8a7ee95f26159655d68b93ec3cb3c tests/suite/pdf_hostile.rs::adler
 1aee1eb2c5db7d7bb11abf5d8ddc087f tests/suite/pdf_hostile.rs::bits
 197da9ce8932756b058fd88ea3d8825a tests/suite/pdf_hostile.rs::bytes_that_are_no_pdf_an_empty_file_and_a_cut_file_are_refused_as_unreadable
+0551b9332d0b31aac6ecc3658dfab93f tests/suite/pdf_hostile.rs::const CAP
+a6c4403894bf1f0b3146a694bbfd8603 tests/suite/pdf_hostile.rs::const GRAFTS
+2a490d56676d38f101ba1b5ddd46fb65 tests/suite/pdf_hostile.rs::const LOCKED
+3b8ff49e598614933185dc0f8795a80a tests/suite/pdf_hostile.rs::const MOST_PAGES
+0e7808525ac69759400f42925896527d tests/suite/pdf_hostile.rs::const NO_PAGE_LOADED
+79421113cb213ab40d98e676eaaddabb tests/suite/pdf_hostile.rs::const ROUNDS
+94fa9be7ae721e8d68e9426ec5708541 tests/suite/pdf_hostile.rs::const SHORT_PATIENCE
+f7b00a32775b5a1c5d7240db1b6e89e8 tests/suite/pdf_hostile.rs::const SPACES_PER_UNIT
+b0f5066131c0ca648f03e33652ea5daf tests/suite/pdf_hostile.rs::const TOO_MANY
+130f94907ef436b96a900a14da7ddc70 tests/suite/pdf_hostile.rs::const UNIT_REPEATS
+57ddd392cc28825b267d89287faed8f6 tests/suite/pdf_hostile.rs::const UNREADABLE
 2884bafe7da2c0f13cf21654a006597c tests/suite/pdf_hostile.rs::drawn
 0ab41325cdcace9df17556779590a1dd tests/suite/pdf_hostile.rs::enlarged
 9980db4d0d5098ea05dba403234a336f tests/suite/pdf_hostile.rs::flate_spaces
@@ -1388,12 +1928,15 @@ f0a1e1423da82eb4f1cf6b4b5c28e82a tests/suite/pdf_kit.rs::Pdf::described
 3bfecd437ac34841e08b2a5d2fa856b5 tests/suite/pdf_kit.rs::Sheet::bytes
 c6c40e6df148596e22aec21b0f912ccc tests/suite/pdf_kit.rs::asked
 524e76d51f07ef6472bfce3265e826c4 tests/suite/pdf_kit.rs::assembled
+bdfef33dd0d4ee60f36a7fc4f72695d2 tests/suite/pdf_kit.rs::const FIRST_PAGE_OBJECT
 85df98dc922a586a83539c13b2768d00 tests/suite/pdf_kit.rs::content
 308fadf90c4567808f9668f9bc332e71 tests/suite/pdf_kit.rs::crowded
 b316dfe03da662068321f89802b84722 tests/suite/pdf_kit.rs::drawn_of
 48d9a8302d74a15086ca12283e7c507a tests/suite/pdf_kit.rs::drawn_via
 71a68c6bc558f2138d7350dfdf907cdb tests/suite/pdf_kit.rs::fields
 427bafaa862747c15e4a201e788b5a89 tests/suite/pdf_kit.rs::first_page
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pdf_kit.rs::impl Pdf
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pdf_kit.rs::impl Sheet < '_ >
 21e3bd2110b1dae53758cb1ea3ac0dbe tests/suite/pdf_kit.rs::installed
 d88069da3640bff01f7ef04b0756dcaa tests/suite/pdf_kit.rs::library_name
 a6070f21e569e9d2e4bf276b8f403f33 tests/suite/pdf_kit.rs::library_path
@@ -1406,7 +1949,10 @@ e34d118fd6eff3d017588a727dcc2418 tests/suite/pdf_kit.rs::readout
 8c7d064d6cb5a9f150cdf1ef4e698421 tests/suite/pdf_kit.rs::refusal_via
 22fdd53c82152978bfb1e89708869835 tests/suite/pdf_kit.rs::served
 74dc94c46836cc96e4a2e0cde28d6e72 tests/suite/pdf_kit.rs::stream
+63a7ac7d502351d6bcdfd3e36d01a8a0 tests/suite/pdf_kit.rs::struct Pdf
+3c410dc1351fe087ff0bef1550933e01 tests/suite/pdf_kit.rs::struct Sheet
 c090bd0c62b59e1ec2518d054da76542 tests/suite/pdf_kit.rs::told_back
+1561cdae5f43f4a1d0f0bd16ed33557e tests/suite/pdf_kit.rs::type Answer
 b23bc3f0fc006fb4433627c6b46c34c5 tests/suite/pdf_kit.rs::unanswered
 47e51e6e3091d70f10b877b5a17abda3 tests/suite/pdf_kit.rs::undrawn
 c0e72ea7286afdaf1a5d454adfe56c56 tests/suite/pdf_kit.rs::wanted
@@ -1419,7 +1965,12 @@ f237921951b8c31c6f4a585dc3224da2 tests/suite/pdf_outline.rs::a_title_is_sought_f
 aab360a507ae9a442bcc8f4c1702fa11 tests/suite/pdf_outline.rs::aimed
 62560b74cbe5e662487e77f269f7c7d0 tests/suite/pdf_outline.rs::an_outline_that_loops_gives_each_heading_once
 48698c495297d5722e46fa61fda4ceec tests/suite/pdf_outline.rs::blocks_of
+86c5b1fddf9e8345361f224e7ecf1ad4 tests/suite/pdf_outline.rs::const FIRST
+2d101b255b7d7dce6f9eb861e4f7fc3d tests/suite/pdf_outline.rs::const FIRST_PAGE
+c5157f988ec2c91949a4e7fc362f3019 tests/suite/pdf_outline.rs::const FONT
+a60ee050eaaec01cd66f702ba922eb3b tests/suite/pdf_outline.rs::const SECOND
 d34bcf3d6b585245107e6f51ea45fef9 tests/suite/pdf_outline.rs::entry
+49ae7fbd9c21f8dda84642f4c84864c1 tests/suite/pdf_outline.rs::enum Target
 f0ac1b4b069a0870a7cfbc98ee29da4c tests/suite/pdf_outline.rs::linked
 cd76887ea28a27910b9d4b3d8372fcaf tests/suite/pdf_outline.rs::named
 735038d003110005219de3305f5ef16d tests/suite/pdf_outline.rs::of_an_outline_longer_than_4096_bookmarks_the_first_4096_are_read
@@ -1427,9 +1978,11 @@ cd76887ea28a27910b9d4b3d8372fcaf tests/suite/pdf_outline.rs::named
 9708949d710f6f4c47aa6b8f7b3e669b tests/suite/pdf_outline.rs::page_object
 a7ac27c71dcf7d0946357ae9e532aa51 tests/suite/pdf_outline.rs::paged
 813dbc10a806ec272a118f3596df696b tests/suite/pdf_outline.rs::parent
+0a0f934f598f943df55471d1d0979dae tests/suite/pdf_outline.rs::struct Entry
 6df858fb2e49e83d611d02c990b4a873 tests/suite/pdf_pages.rs::a_file_all_of_whose_pages_can_be_loaded_says_nothing_of_unread_pages
 18c3d249e178025d557570e8b8c16f36 tests/suite/pdf_pages.rs::a_file_none_of_whose_pages_can_be_loaded_is_refused
 4045ed0e2cfdce784ca72af90a24a041 tests/suite/pdf_pages.rs::a_page_that_cannot_be_loaded_is_named_beside_the_pages_that_are_read
+0e152be640736d82df0d5208f6475ccc tests/suite/pdf_pages.rs::const NAMED_PAGES
 3541a17d08f74eefc24ee5874b32fe98 tests/suite/pdf_pages.rs::holed
 d3f93dbc336114ce5ab32dd4f3ff4ae3 tests/suite/pdf_pages.rs::of_many_pages_that_cannot_be_loaded_the_first_are_named_and_all_are_counted
 34bcf50bb224217eac20bb6a677e5661 tests/suite/pdf_pages.rs::one
@@ -1446,6 +1999,10 @@ c6ad364196e79a4fc99500ea90abd42a tests/suite/pdf_paragraphs.rs::a_single_line_se
 fdf674788bfc1c1b1a8030ea929345b6 tests/suite/pdf_paragraphs.rs::an_indented_first_line_after_a_finished_sentence_begins_a_paragraph
 0bd94826dcd1a777f188a1a6735d030f tests/suite/pdf_paragraphs.rs::an_indented_line_that_goes_on_with_a_sentence_begins_no_paragraph
 4ad8ae4deb4fde016c17ef5b30f3836c tests/suite/pdf_paragraphs.rs::block
+6cb3199488f9d000a6a3c4c0354d9d54 tests/suite/pdf_paragraphs.rs::const ROUNDS
+912bcb19d33f9a15c66d9986624dd0c3 tests/suite/pdf_paragraphs.rs::const SMALL
+33bb5e43abe0c494e592ca96c408eb96 tests/suite/pdf_paragraphs.rs::const USUAL
+c892382d7811a4be31a9952c22509be4 tests/suite/pdf_paragraphs.rs::const WORDS
 30af5bf4d12b6cb883bcc8bba1989348 tests/suite/pdf_paragraphs.rs::lines_set_at_one_distance_stay_one_paragraph_however_wide_it_is
 9244b27ba051bd4d7e539a61da816a86 tests/suite/pdf_paragraphs.rs::paragraphs
 dd2041104d2ebc89d755ea300c262640 tests/suite/pdf_paragraphs.rs::paragraphs_at
@@ -1453,6 +2010,7 @@ dd2041104d2ebc89d755ea300c262640 tests/suite/pdf_paragraphs.rs::paragraphs_at
 529da2f167bc2b1e8b9b1ac409553a91 tests/suite/pdf_paragraphs.rs::rows
 a9a134295261784e826f2b5fa18fec8d tests/suite/pdf_paragraphs.rs::scattered
 54c4cc888056bc1b45d905c6788a99d0 tests/suite/pdf_paragraphs.rs::set
+4a64165f0a3726d71541cb3e98069470 tests/suite/pdf_paragraphs.rs::struct Set
 2467d372d1ee7d9fb603d4bdec486d77 tests/suite/pdf_paragraphs.rs::text_above_closer_set_notes_stays_whole_and_the_notes_too
 3ea0d3f09005c68ae9cf23fbe7f5f17b tests/suite/pdf_paragraphs.rs::wherever_lines_stand_each_is_kept_whole_and_in_its_order_and_none_is_parted_from_its_hyphen
 e0f85b416261ed618a57b5a0db8990e0 tests/suite/pdf_parts.rs::a_file_names_at_most_two_thousand_figures_and_counts_the_rest
@@ -1461,6 +2019,10 @@ e0f85b416261ed618a57b5a0db8990e0 tests/suite/pdf_parts.rs::a_file_names_at_most_
 216de1bc5d66064498738fa00aafaddc tests/suite/pdf_parts.rs::a_picture_file_has_no_parts
 022245655175b02fa4f185f4ed9f2e6a tests/suite/pdf_parts.rs::a_picture_that_stands_at_the_same_place_of_several_pages_is_read_on_the_first_alone
 73126e04fb8bac2967e8a6613d330e94 tests/suite/pdf_parts.rs::coloured
+1167b9f4b6f14d3b4caf546b6d1e8dcf tests/suite/pdf_parts.rs::const BLUE
+ffe895eb606bdb4bc1acbeacf94cefa5 tests/suite/pdf_parts.rs::const CORNERS
+27d010e9a148d7fe511ed1268ffd920c tests/suite/pdf_parts.rs::const RED
+74a7790fe16108ab2817b59c1d44cfb6 tests/suite/pdf_parts.rs::const TEXT
 a500d811cb8cbb661213953ba1da7500 tests/suite/pdf_parts.rs::drawn
 ddde34e702b601ec3f080b8f9f886443 tests/suite/pdf_parts.rs::figures
 181d98919d1fbab2575fa82983c1eb6c tests/suite/pdf_parts.rs::pages
@@ -1473,6 +2035,9 @@ ae0a4ceaafc69c2e3ba842b2c83ec10c tests/suite/pdf_pictured.rs::a_page_that_does_n
 28b446dfb0703d82d19ce7d13f2d3771 tests/suite/pdf_pictured.rs::a_page_with_more_than_two_hundred_visible_letters_is_not_read_whole
 403703542ca90d5067d8c4af97127435 tests/suite/pdf_pictured.rs::a_painted_area_is_no_picture
 25308b6ed50f7de856b40f00ca47df70 tests/suite/pdf_pictured.rs::a_picture_inside_a_drawing_or_a_stamp_counts_where_it_is_shown
+27422cba3235a908c61801a717e6d911 tests/suite/pdf_pictured.rs::const LINE
+f59270948ce33e040ca3f1888d8e44f0 tests/suite/pdf_pictured.rs::const MOST_LETTERS
+550c070ba2e2998c62b3fe0d2080340e tests/suite/pdf_pictured.rs::const THREE_QUARTERS
 42b5891244d00468af5ff3acb24f70fb tests/suite/pdf_pictured.rs::is_read_whole
 3815cbd66dbf28e39f905ebbee9784cd tests/suite/pdf_pictured.rs::the_pictures_of_a_page_count_together_and_none_twice
 d0cc5887e7d54d94391b754b97e77f7e tests/suite/pdf_pictured.rs::the_text_of_a_page_that_is_read_whole_stays_as_it_is
@@ -1493,6 +2058,9 @@ a92ca8d068982330fb8b371b8995c412 tests/suite/pdf_reading.rs::a_run_of_letters_wi
 7192bf6390f2c8813c69a2716ada5b58 tests/suite/pdf_reading.rs::a_scan_placed_as_an_annotation_needs_reading
 924db9977e3ce268cd1d4d9ac668952d tests/suite/pdf_reading.rs::annotated
 f087988d35492a12ef4319d516c5479a tests/suite/pdf_reading.rs::caused
+7b53243e33b55739b583282ea1736523 tests/suite/pdf_reading.rs::const LETTER_PAGE
+02fd7fd031ad4586bf3992c1272d58c3 tests/suite/pdf_reading.rs::const PICTURE
+b2bf19aa9079371956da645f7b5cc5e7 tests/suite/pdf_reading.rs::const WHOLE_PAGE_PICTURE
 b4edb04fbba2eb4cf481367c98352706 tests/suite/pdf_reading.rs::dot
 251926e6c1a034054ae95018d2474c84 tests/suite/pdf_reading.rs::letters_between_the_samples_count_once_a_page_is_in_doubt
 9b32955be6dbfd7d8a6bc6b8df2a817a tests/suite/pdf_reading.rs::letters_outside_the_visible_part_of_a_page_do_not_count
@@ -1522,6 +2090,10 @@ f5cb1cfb91be153803234e42e247312f tests/suite/pdf_text.rs::a_title_holds_no_contr
 129ada8ecff1f36c84c95231154c507e tests/suite/pdf_text.rs::a_word_hyphenated_at_a_lines_end_keeps_its_hyphen_and_its_line_break
 5736d716094d9fb5d9b387039aeff1a0 tests/suite/pdf_text.rs::an_empty_or_blank_title_or_author_is_left_out_and_the_rest_is_trimmed
 671f6f62650e34d5d293dd3b72384767 tests/suite/pdf_text.rs::base64
+1296e9e1e260f702c4c896500279b2b6 tests/suite/pdf_text.rs::const BASE64
+178c19a49046c87a5b675827bb8665f1 tests/suite/pdf_text.rs::const FIELD_ROOM
+cd0f2415e7c99793d7ef9992bd7083ce tests/suite/pdf_text.rs::const NO_LIBRARY
+544d3757965429ac41983614e1833032 tests/suite/pdf_text.rs::const SHIFTS
 06b9c460b3bc45763adac52c96a4807d tests/suite/pdf_text.rs::harbor
 1bf051e7ca14f867626122c272616d7d tests/suite/pdf_text.rs::harbor_readout
 e7a1c1662270f6392f920dd12ef830e3 tests/suite/pdf_text.rs::mail
@@ -1540,6 +2112,8 @@ c3b13db5ea19a7df6150da42395bbdd3 tests/suite/pdf_text.rs::without_a_library_a_pd
 decc3c48b383cfc12c08b4b690096790 tests/suite/pdf_ticked.rs::a_box_without_a_line_a_hidden_one_and_a_button_change_nothing
 022eedd00977bb947e087f84b7673e91 tests/suite/pdf_ticked.rs::a_list_is_read_up_to_its_bounds
 0937634e980c882ec283ced36d44554a tests/suite/pdf_ticked.rs::a_list_shows_the_words_of_what_is_chosen_and_not_its_code
+fb36411cfd3a80e3e3dff82b56908feb tests/suite/pdf_ticked.rs::const APPEARANCES
+49d3c8f3a27cb524dd0beca0b60aabf3 tests/suite/pdf_ticked.rs::const STATUS
 461576a3325fa6403b1c95a6f7748dcd tests/suite/pdf_ticked.rs::lines
 4d1c603bb23d21f0ae8f5536a7873a9f tests/suite/pdf_ticked.rs::lines_of
 207b12ba1957adda41179529210140dc tests/suite/pdf_ticked.rs::more_boxes_than_are_placed_leave_the_text_whole
@@ -1554,6 +2128,9 @@ a2767aaf05b724a0e1afe1f4e5421367 tests/suite/pdf_within.rs::a_file_three_holders
 27bf6b85c9f10b12bb17e12c002aab56 tests/suite/pdf_within.rs::a_page_of_a_file_inside_another_is_drawn_from_every_kind_of_holder
 f55c934693f91f05d2f840518a49a54a tests/suite/pdf_within.rs::an_archive_is_read_no_further_than_the_file_asked_for
 65d223a9425a9c660e2495633d1dc59b tests/suite/pdf_within.rs::assert_unanswered
+b55215416c8d043259214c309045d665 tests/suite/pdf_within.rs::const NOT_HELD
+cd0f2415e7c99793d7ef9992bd7083ce tests/suite/pdf_within.rs::const NO_LIBRARY
+1dcbc2a9d3b1b070cabff64ba71d6817 tests/suite/pdf_within.rs::const NO_PAGES
 1d09f65e2588984514531188c2bca24e tests/suite/pdf_within.rs::of_two_files_of_one_name_the_first_is_drawn_as_it_is_the_one_that_is_read
 be640e47c56a1c10d6c0d88b82bfb3ce tests/suite/pdf_within.rs::reason
 3675fc04fb64b9d11512b7874f05c606 tests/suite/pdf_within.rs::sized
@@ -1564,19 +2141,46 @@ b793eb1a13479cbffc925860a8388e76 tests/suite/picture_kit.rs::Bitmap::bytes
 1bdd09221aaa6c898439aa8afd48582e tests/suite/picture_kit.rs::Bitmap::plain
 bc6aea7882e85b6df9a36d3b94558601 tests/suite/picture_kit.rs::alike
 04550c18ff0e38391d9c5f8a14cc29ce tests/suite/picture_kit.rs::answers
+b3143edd76efee651ceb6af301f3b81d tests/suite/picture_kit.rs::const BLACK
+6bc998a437b78da2ecb8ab0c6175caf0 tests/suite/picture_kit.rs::const BLUE
+7b394464aca604ab2ac5311caa7c7984 tests/suite/picture_kit.rs::const CUT
+659e748bac0b3b34aff0a2e51470ce32 tests/suite/picture_kit.rs::const GREEN
+a04ec746796ea6efda7f19204a93cee1 tests/suite/picture_kit.rs::const LOSS
+3c86c767cef7d299d26fca23deb67a30 tests/suite/picture_kit.rs::const RED
+afacc8f1e8120ec8551c0daa9760de8a tests/suite/picture_kit.rs::const TOO_LARGE
+a4e7233c42ef40e6701a555f2324321b tests/suite/picture_kit.rs::const TOO_MUCH_PACKED
+a96d6d37ebf2f7fff8086bbc7d130a88 tests/suite/picture_kit.rs::const WHITE
 24a21b9951eb94e48db6894dacbf4710 tests/suite/picture_kit.rs::corners
 62f74fa23d376b411cb2c4c48f7eec34 tests/suite/picture_kit.rs::gray_page
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/picture_kit.rs::impl Bitmap
 8e6a9f5be28d6ddac3e2b4b55ddf5b6c tests/suite/picture_kit.rs::inner_picture
 f23d3db1d740738704b4023e6290e58d tests/suite/picture_kit.rs::kept
 e63949d4b5438f6ef2b7dd52fa2f923f tests/suite/picture_kit.rs::picture
 45bfa306e7f7ac34b3c2b87e57c41771 tests/suite/picture_kit.rs::pixel
 4ce99df0989352d345725d2be3e815f1 tests/suite/picture_kit.rs::seen
 5a7c5c66ae55e4c3126e904c76526264 tests/suite/picture_kit.rs::stored
+a8d6b52972386ad105a52d65acc059e7 tests/suite/picture_kit.rs::struct Bitmap
+4913a25cc3a69dab78a9d173eab31e02 tests/suite/picture_kit.rs::struct StoredTag
+bd237ebf6ccea11becfdbe990791c316 tests/suite/picture_kit.rs::struct TiffPage
+45df4909d8413f812feae99d3d783c65 tests/suite/picture_kit.rs::struct TiffTag
 04f33b9d59e5b4e9b3c77baa7685be7b tests/suite/picture_kit.rs::tag
 de2751d1f41119986c0747c95660abd2 tests/suite/picture_kit.rs::tiff_of
 781ed78225c32cb5b3c27e9f092a3217 tests/suite/picture_kit.rs::unhexed
 c55d999c93432e89f18f72d7502bf73d tests/suite/picture_kit.rs::unseen
 e416ddebdfe05c17fd5b2c71761a81b7 tests/suite/picture_kit.rs::without_text
+6c757604ea0bad6bf4e51dbd495c9e04 tests/suite/picture_samples.rs::const FAX_TIFF
+b7398fda112c7ac7417d2588c64ebd44 tests/suite/picture_samples.rs::const GIF
+34e0422a34583e04dda5682ab5672ae7 tests/suite/picture_samples.rs::const GRAY_JPEG
+7a313154145d92ce4f8e8c385f70abad tests/suite/picture_samples.rs::const JPEG
+1bd80a56a4413f2e53bdd3e0000c11af tests/suite/picture_samples.rs::const JPEG_TIFF
+24f989cc6c948c94d4a9f5e6b25b2ab3 tests/suite/picture_samples.rs::const LOSSLESS_WEBP
+e12bebb2d703ce1335a549cdc2654268 tests/suite/picture_samples.rs::const OLD_FAX_TIFF
+3eca97d3191994bfe0f8131abc92d029 tests/suite/picture_samples.rs::const PNG
+b3133740137f2858d31ae9150ae0bc5b tests/suite/picture_samples.rs::const PRINT_JPEG
+e1a822da95a70e839bd2115987326c8e tests/suite/picture_samples.rs::const PROGRESSIVE_JPEG
+150a8c19a1101e17e11663270ccd5e17 tests/suite/picture_samples.rs::const TIFF
+314e02a5ea2ac9736b42d451873e501d tests/suite/picture_samples.rs::const TURNED_JPEG
+ddfdb28908bc323ae2138f706964d43b tests/suite/picture_samples.rs::const WEBP
 9ab91343fdf99cdb58919aa2b7cd06ee tests/suite/pictures.rs::a_picture_attached_to_a_message_is_a_document_of_its_own
 f6f138bec78f9a49b8882b95e8c60090 tests/suite/pictures.rs::a_picture_has_one_page_and_no_other
 7c9819abdb33e1a468bd5938e30c11ef tests/suite/pictures.rs::a_picture_inside_an_archive_is_a_document_of_its_own_and_is_drawn_from_there
@@ -1587,6 +2191,8 @@ edba76611976fb9b5c4ed9471721a6a9 tests/suite/pictures.rs::a_picture_is_made_smal
 095d047a5291f1378e74479f83663b2d tests/suite/pictures.rs::a_picture_without_colour_and_one_for_print_are_drawn_in_their_shades
 22457db4a2f9329ba5dab4fcbd474b08 tests/suite/pictures.rs::a_smaller_picture_holds_the_mean_of_the_area_behind_each_pixel
 a882e01837b795db0f3603a096704d9e tests/suite/pictures.rs::averaged
+f656491d1a870107fdfc4c6371f6fc79 tests/suite/pictures.rs::const NO_PAGE
+dd4c63e7e5d2cb135ad6f03a7b34dc28 tests/suite/pictures.rs::const UNKNOWN
 96f4e695a320612eadf94fd7da1c5c95 tests/suite/pictures.rs::each_ending_of_a_picture_is_one_kind
 3396f7f4709857199a56ea7b4da7c198 tests/suite/pictures.rs::four_corners
 d40e4103b340fea5babe2d280b7123e1 tests/suite/pictures.rs::what_a_picture_holds_decides_its_format_and_not_its_name
@@ -1595,6 +2201,7 @@ d40e4103b340fea5babe2d280b7123e1 tests/suite/pictures.rs::what_a_picture_holds_d
 9c95f558231aca73637c4566f7ddb4cf tests/suite/pictures_bitmap.rs::a_bitmap_that_ends_early_is_not_drawn
 97586902266583e17fe521d79af22809 tests/suite/pictures_bitmap.rs::a_bitmap_that_says_how_much_shines_through_is_laid_on_white_unless_all_of_it_would_vanish
 b9594e9739889993f3209bb338467c17 tests/suite/pictures_bitmap.rs::colours_of_sixteen_and_thirty_two_bits_are_read_by_their_masks
+6605bab621a648bc8a1e49722d7bb867 tests/suite/pictures_bitmap.rs::const PALETTE
 dedf6b21af86f69844435ee16186f4df tests/suite/pictures_bitmap.rs::drawn
 42513d747705d6163fa9ea6385051140 tests/suite/pictures_bitmap.rs::indexes_of_one_four_and_eight_bits_take_their_colour_from_the_palette
 984db599ea2d156c73a8215c5decf421 tests/suite/pictures_bitmap.rs::listed
@@ -1605,6 +2212,21 @@ d83c9c330599b67c5d69664e7a78da86 tests/suite/pictures_bitmap.rs::runs_of_a_packe
 1719711137779d3caa93ea1b542d5e79 tests/suite/pictures_bounded.rs::a_frame_larger_than_its_picture_is_refused_before_it_is_unpacked
 5c62d6cccdee06ee666d8005e8adba6b tests/suite/pictures_bounded.rs::a_strip_whose_jpeg_is_larger_than_the_strip_is_refused_and_a_last_one_that_fills_it_is_read
 58a9192fabda35bc6dcb031b2c99fbf2 tests/suite/pictures_bounded.rs::a_tiff_whose_strips_share_their_data_is_drawn_up_to_so_much_of_it
+29bfe0bc0d6634ecbbada7a4c2aab201 tests/suite/pictures_bounded.rs::const DIRECTORY
+8ce29fabfd026130c9b33969664bc78c tests/suite/pictures_bounded.rs::const HEIGHT
+8d27d114c0f4bba37235cc463d9e2b34 tests/suite/pictures_bounded.rs::const JPEG_AT
+7630cfdec437f89ec85df39ac218027b tests/suite/pictures_bounded.rs::const JPEG_BYTES
+4173c5849d884a0f076971f37271cab2 tests/suite/pictures_bounded.rs::const LARGER_FRAME
+cb1f8a22d459baa07f76bee0ddd93417 tests/suite/pictures_bounded.rs::const LARGER_JPEG
+d39c48300b52568dbecb02e70f239c85 tests/suite/pictures_bounded.rs::const OFFSETS
+86b970ed3e2e9ba93e06b5d9b29ae9fb tests/suite/pictures_bounded.rs::const ROWS
+6b8f12b3470b4b2f34f3d0ab2ef55ceb tests/suite/pictures_bounded.rs::const SCAN
+7f22197849c37b3e6b1d90392f6ee7ee tests/suite/pictures_bounded.rs::const SIZES
+2ff66e746c14f58edbfcebf99e471f9b tests/suite/pictures_bounded.rs::const TABLES
+449ab50b8813347db7f75517b816e8da tests/suite/pictures_bounded.rs::const TABLE_BYTES
+ff508a39773aa48f509765a11267f093 tests/suite/pictures_bounded.rs::const TWO_FRAMES
+c2cc567ef5c5639a7d5c9794f77e9b35 tests/suite/pictures_bounded.rs::const VAST_FRAME
+152ddce26efd2445fe1c0137b282fbf2 tests/suite/pictures_bounded.rs::const VAST_PARTS
 e31ea1a5e30b8fc2680cf24c8d4fb593 tests/suite/pictures_bounded.rs::listed
 53a06f9ed669b0468eb49720ee5feb75 tests/suite/pictures_bounded.rs::moving
 3db59621dfc31fc07d97d282b73ff514 tests/suite/pictures_bounded.rs::place
@@ -1621,18 +2243,29 @@ b3341a18497b0335195007bc835ffef6 tests/suite/pictures_bounded.rs::told
 c54796597a1f788b1c96ac4a300666d4 tests/suite/pictures_breaking.rs::a_picture_that_breaks_its_decoder_is_refused_alone_and_the_worker_goes_on
 8411136dafa061aa797f94f5831e5327 tests/suite/pictures_breaking.rs::breaking_jpeg
 29c068ec16a15a221d3395835906e138 tests/suite/pictures_breaking.rs::breaking_tiff
+6cde643389b6eb8a3dc76ca1d35a3e82 tests/suite/pictures_breaking.rs::const BROKE_DRAWING
+aa6a1e2b326944985257284b6c1b3bb9 tests/suite/pictures_breaking.rs::const BROKE_READING
+126d7084342329bee8dd9460e5163b75 tests/suite/pictures_breaking.rs::const FRAME
 cee9799fca413119978cd7083102dad7 tests/suite/pictures_breaking.rs::no_further_page_is_drawn_once_an_answer_cannot_be_sent
 4ca93ac28b9025bcf80bbaf5a4735c6d tests/suite/pictures_drawn.rs::Portable::bytes
 4b913270784a102b2e3996fcd891977b tests/suite/pictures_drawn.rs::a_frame_smaller_than_its_picture_lies_at_its_place_on_white
 d92ca77f0026a251de5306da61ac3b52 tests/suite/pictures_drawn.rs::a_moving_picture_is_its_first_frame
 7cbd7d5c0d9e00e1375c45b10c467f2e tests/suite/pictures_drawn.rs::a_picture_stored_in_passes_is_put_together
+6ab0b6b4ad20ff3084944c3ebe3ce1de tests/suite/pictures_drawn.rs::const TURNED_RECORDS
 d2f12344da2638bcbee850f7570851c5 tests/suite/pictures_drawn.rs::described
 b02e5767dd829b77342c8df9d35ef174 tests/suite/pictures_drawn.rs::gif_frame
 f7b6d22792c08cdcb4b6ba52310d1d91 tests/suite/pictures_drawn.rs::graphics
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pictures_drawn.rs::impl Portable < '_ >
 ad90a1c5dfe7cdc2490d647087a533b6 tests/suite/pictures_drawn.rs::row
 8d6a4b85612ff97333c820d6ee781075 tests/suite/pictures_drawn.rs::shades_of_every_depth_and_colours_of_a_palette_are_read
+5fb71280567e2f22958cdc0fcecf9914 tests/suite/pictures_drawn.rs::struct Portable
 c7f808b0ee5c6b98eea9f1f329cf7a0f tests/suite/pictures_drawn.rs::the_turn_a_camera_recorded_is_read_from_a_png_too_in_either_order_of_bytes
 364beae81d5717e6d4c3981def26f48a tests/suite/pictures_drawn.rs::what_shines_through_a_picture_is_white
+6195166e6a4379d6ca2e036df00354cb tests/suite/pictures_hostile.rs::const GRAFTS
+21b24938277cc7660a1e8a3edd0ced76 tests/suite/pictures_hostile.rs::const LONGEST
+d69c9dca025f10f2a5928b9ef03265c6 tests/suite/pictures_hostile.rs::const POLYNOMIAL
+68481afc15b176dfe795a7b336aaeeba tests/suite/pictures_hostile.rs::const PORTABLE
+4bfb4d7276868faa66cb90e95c0a1a3c tests/suite/pictures_hostile.rs::const ROUNDS
 465fab4eb9d21c0b992ecd2386624ad6 tests/suite/pictures_hostile.rs::fits
 d279b5d427bf8e1bca9e87a1d1aad181 tests/suite/pictures_hostile.rs::harmed
 44cf067da17e923734258796df2faae3 tests/suite/pictures_hostile.rs::hostile_pictures_are_read_or_refused
@@ -1643,6 +2276,7 @@ a4c237667dc640c8b9c62832eb23a4e0 tests/suite/pictures_hostile.rs::resealed
 d8bd5743ee4bf58ec3aad76491d58800 tests/suite/pictures_limits.rs::a_picture_of_a_billion_pixels_in_a_few_bytes_is_refused_before_it_is_unpacked
 1d1150a12acac70ffe71833f2fe6b6a2 tests/suite/pictures_limits.rs::a_picture_without_a_pixel_is_refused
 8b16ae2fda62d3ead110433b47fd5e0b tests/suite/pictures_limits.rs::canvas
+c7629bba3d976b21adc80eea19818324 tests/suite/pictures_limits.rs::const WIDE
 49cca54298750a02c637bc23da6028a0 tests/suite/pictures_limits.rs::passes
 2352ec26ceb8af807ba638b3cac9f136 tests/suite/pictures_limits.rs::portable
 8100684d98552f89a06c53f834f7113f tests/suite/pictures_limits.rs::sized
@@ -1653,6 +2287,14 @@ b0a5a540edd12cd1411f6c32ef1a10b8 tests/suite/pictures_passes.rs::a_jpeg_whose_fi
 baaed7c9c0683758b2c90bbd698a172e tests/suite/pictures_passes.rs::a_mark_that_seems_to_stand_alone_hides_no_frame
 9a146b12a4a0b5040b57cd01e92b48e6 tests/suite/pictures_passes.rs::a_progressive_picture_is_drawn_with_all_its_scans
 c65d9e69e6b0c5a95c1df09a2bed925f tests/suite/pictures_passes.rs::a_scan_weighs_as_often_as_it_holds_colours
+1800fb9f6ae64917b632a328b7ec712e tests/suite/pictures_passes.rs::const BASELINE
+d7d9ea7862dcdb4cdd9e53a8f9b17aed tests/suite/pictures_passes.rs::const END
+237e2ca94472ff23a87f8192b2c7f27d tests/suite/pictures_passes.rs::const NO_FRAME
+052e20ff7f683cf1fb654d53a4d9cc30 tests/suite/pictures_passes.rs::const NO_SCANS
+5e512df54ab3fabcad9be13a32fdcae8 tests/suite/pictures_passes.rs::const PROGRESSIVE
+714a69c3a59a38c9a718d50238ad6c6a tests/suite/pictures_passes.rs::const STRIPS_AT
+031163d45bd50f0f8122dfe89e62c2a9 tests/suite/pictures_passes.rs::const TOO_OFTEN
+ff508a39773aa48f509765a11267f093 tests/suite/pictures_passes.rs::const TWO_FRAMES
 815abb75119a0fd25cb50df573933eb0 tests/suite/pictures_passes.rs::framed
 d647acf827a3828080c7d3f02fe55fd3 tests/suite/pictures_passes.rs::only_what_begins_a_scan_weighs
 9b4e313d9d3b99754fb89becbd77c99d tests/suite/pictures_passes.rs::scan
@@ -1669,6 +2311,8 @@ b167a25aed6faa8a3d07e0476a80a05e tests/suite/pictures_shades.rs::a_web_picture_i
 9e4ecaf034c78c144b5a9a0fa390e030 tests/suite/pictures_shades.rs::a_web_picture_with_a_record_is_turned_and_a_moving_one_shows_its_first_frame
 c2921864e7cd4c4170b3de76b81f4cd5 tests/suite/pictures_shades.rs::bits_that_run_from_the_right_are_not_shown_mirrored
 3a6e242a88275148297e59e83a6c5f93 tests/suite/pictures_shades.rs::chunk
+036faae6de4fb099643f76da1c14af86 tests/suite/pictures_shades.rs::const EXIF_TAG
+47d3fa2db1995b46663fef412fa45a47 tests/suite/pictures_shades.rs::const TURNED
 5a68ad30c5f70ec3cb2375d838c984f8 tests/suite/pictures_shades.rs::drawn
 601ddf859552c8663125a25ca5620d0d tests/suite/pictures_shades.rs::permuted
 f63f3ae6e69e7d02b611dfb698d698ae tests/suite/pictures_shades.rs::samples
@@ -1682,6 +2326,9 @@ a120fff9bef20af2007182ecc0068735 tests/suite/pictures_tiff.rs::a_page_whose_desc
 663512ace5148d3cccadda0d0088a0a0 tests/suite/pictures_tiff.rs::a_tiff_sift_cannot_read_is_refused_by_what_it_holds
 ec1d3297ede7aecf07f19826a5576ba8 tests/suite/pictures_tiff.rs::a_tiff_whose_pages_run_in_a_ring_or_out_of_the_file_ends_there
 5d326e46f4c92df2bd2cadc365bc8ad2 tests/suite/pictures_tiff.rs::colours_for_the_screen_for_print_and_with_transparency_are_read
+733994b5aa284ac6b47619f404360d82 tests/suite/pictures_tiff.rs::const NO_WIDTH
+b7bc19c2eeffecaaecb3fc07dbfd69dc tests/suite/pictures_tiff.rs::const PLAIN
+d34c572d7fd2539871f67d9112dc223c tests/suite/pictures_tiff.rs::const REDUCED
 6bb4a3c11a1d83f348b32ef4256c22f1 tests/suite/pictures_tiff.rs::drawn
 35ed97b3a2bd42dd81c34615bd83dfd5 tests/suite/pictures_tiff.rs::each_page_of_a_tiff_is_a_page_and_its_small_copies_are_none
 aefe137ac31442d815b6b517147d0b1e tests/suite/pictures_tiff.rs::holds
@@ -1699,14 +2346,29 @@ a7edbdebe1ba2ebc1ab66e027de4e077 tests/suite/pictures_weighed.rs::a_directory_th
 36d535dc11dd55a2daab511cf8e51a2d tests/suite/pictures_weighed.rs::a_tiff_may_describe_its_pages_with_so_many_numbers_and_no_more
 a228022309cd7727691080bd39a73ec9 tests/suite/pictures_weighed.rs::a_tiff_whose_pages_share_one_long_list_of_strips_is_refused_and_its_neighbour_is_read
 a482fb23a267602fdc703d7ad14e0347 tests/suite/pictures_weighed.rs::a_tiff_whose_tiles_share_their_data_is_drawn_up_to_so_much_of_it
+7f5db2d1073ecb6fe63076e4cf8aa02e tests/suite/pictures_weighed.rs::const BIG
+cec0da1a762c5307b8dff6b2bc92ab39 tests/suite/pictures_weighed.rs::const DESCRIPTION
+af4b74bbb844947cae4e3aefc0aff39e tests/suite/pictures_weighed.rs::const LARGE
+6a5a82c1f8021d44e986c41502a3da5c tests/suite/pictures_weighed.rs::const LITTLE
+398a0403c305a9b75714bfc4d8b09f46 tests/suite/pictures_weighed.rs::const MOST_NUMBERS
+733994b5aa284ac6b47619f404360d82 tests/suite/pictures_weighed.rs::const NO_WIDTH
+599fa532f9046a9100456059b22d7e8e tests/suite/pictures_weighed.rs::const STRIPS
+8225cb4153f21919b5ea1748724532e4 tests/suite/pictures_weighed.rs::const TOO_MANY
 7265ae92b040ccd1509fcfc57cfb1d33 tests/suite/pictures_weighed.rs::described
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/pictures_weighed.rs::impl Layout
 91a9116aebd59f6354bfece804bd8602 tests/suite/pictures_weighed.rs::in_each_layout_a_page_behind_one_that_cannot_be_described_is_drawn
 1efd486a18a8e04806243af37923f622 tests/suite/pictures_weighed.rs::numbers_of_tags_that_are_not_read_do_not_weigh
 a5c568c848031b56dfe3be38d3fd5321 tests/suite/pictures_weighed.rs::shared_strips
+a120fc0a77cf350a5e1ca605b45ea104 tests/suite/pictures_weighed.rs::struct Entry
+d2f4417d1f450fee26e9c0ba2c2ea0bd tests/suite/pictures_weighed.rs::struct Layout
 b7a6423f992a86a333f6489a74a97580 tests/suite/pictures_weighed.rs::tiles_that_reach_far_beyond_their_picture_are_refused_before_they_are_unpacked
 faabf26090024458d2982d9c4e648b37 tests/suite/pictures_weighed.rs::told
 21bbae6bfcae36d7c8fbace75693e4ac tests/suite/powerpoint.rs::at
 d41e5476d751f9244f1bfcfc2836aeec tests/suite/powerpoint.rs::cell
+d84393e3b48e9cf454cd7d5cbd35bb71 tests/suite/powerpoint.rs::const NOTES_SHAPE
+39ac8e45ef5c2aee546b08c4f5ab6fc3 tests/suite/powerpoint.rs::const PARAGRAPH
+a81d38f386b81bd14217bfa24a447122 tests/suite/powerpoint.rs::const SECOND
+dc07b8936bde3f2edee9f626e908b3c0 tests/suite/powerpoint.rs::const TITLE
 5c520a1abc00233f4c48b96f309e8816 tests/suite/powerpoint.rs::powerpoint_hidden_slides_are_left_out_and_slide_numbers_stay
 81b34a33c8857096e3b5921c196f477c tests/suite/powerpoint.rs::powerpoint_merged_table_cells_become_html
 0957762d877628fafafcffbc0de52789 tests/suite/powerpoint.rs::powerpoint_pictures_are_named_by_their_alternative_text
@@ -1715,6 +2377,12 @@ d41e5476d751f9244f1bfcfc2836aeec tests/suite/powerpoint.rs::cell
 76e818c761c3ba80db228ba90930b7ef tests/suite/powerpoint.rs::powerpoint_tables_become_markdown
 c8cc2197864a338b4d8e59f1933f153a tests/suite/powerpoint.rs::powerpoint_text_is_read_past_the_properties_powerpoint_writes
 35e23f2e4ed095ce1cc63e4261e0d558 tests/suite/powerpoint.rs::table
+538c7e958532c6c373fc6713677ab2f4 tests/suite/powerpoint_layouts.rs::const DECK_SPACES
+ded6626a8de78d54c8ca78f85149c8ec tests/suite/powerpoint_layouts.rs::const DOT
+65e97935735dfef6e5986fb26873d126 tests/suite/powerpoint_layouts.rs::const DOTTED
+c1f6d98f98e0ddd579528234d3997c7f tests/suite/powerpoint_layouts.rs::const FIGURE
+6b629b9eb845ee83c9f611ccdb9c0987 tests/suite/powerpoint_layouts.rs::const NONE
+d6b916eb2d7a5759ef7e793bd8658564 tests/suite/powerpoint_layouts.rs::const RELATION
 68f7443255660cb0b2e12d4a38d8ffb7 tests/suite/powerpoint_layouts.rs::designed
 5caef9a4e6f4453cf534581b6d0f15ce tests/suite/powerpoint_layouts.rs::first
 d832cff298d14d6b90b93b7aa8eb369f tests/suite/powerpoint_layouts.rs::holder
@@ -1732,6 +2400,7 @@ b0f0f42dabdbf6df12bfd6182dd8cb03 tests/suite/powerpoint_layouts.rs::powerpoint_e
 ae0b0fa94359876e9c42c55e54decf3b tests/suite/powerpoint_layouts.rs::relations
 8a6ef64b63d23bcdee2bb2ba55089484 tests/suite/powerpoint_layouts.rs::said
 3c4a086b4966e2d5d34937f4a20de3e5 tests/suite/powerpoint_layouts.rs::sheet
+aaab62e201666efaf4e5c9fe570d9055 tests/suite/powerpoint_layouts.rs::struct Designed
 f314a5c9879c3bd830fab6bee38b7178 tests/suite/powerpoint_layouts.rs::told
 87351c97b3350615e695c3ac73d87a80 tests/suite/powerpoint_numbers.rs::counted
 c8494596e938608fe4536f61479c8153 tests/suite/powerpoint_numbers.rs::entry
@@ -1758,16 +2427,24 @@ bc3181ebd3b655dbe4d67684d6a98d4e tests/suite/powerpoint_shapes.rs::powerpoint_te
 3b3b3ab69791ccce724f1c8069a95d0e tests/suite/raised_figures.rs::a_long_row_of_raised_figures_is_read_in_a_time_that_grows_with_it
 efded3317d702165ea128b31c37b6c12 tests/suite/raised_figures.rs::a_raising_that_is_left_open_ends_with_its_paragraph_or_run
 47cf664e8b8336e185b11270905448d5 tests/suite/raised_figures.rs::an_open_document_raises_what_its_nearest_style_raises
+f1d381b1c445e3d8162c542bb007c65a tests/suite/raised_figures.rs::const RUNS
+a4e2b81c3491797294a8dc310596683e tests/suite/raised_figures.rs::const SHOWN
 38ed53ed482e9fd64dcd23847092639d tests/suite/raised_figures.rs::first_of
 c424e051cabb717bdc7f8d94edf33708 tests/suite/raised_figures.rs::high
 cbed552d2fddcbde8cd7d3a2f4db2ad6 tests/suite/raised_figures.rs::plain
 b07d19b0a40aa202362b6492b9a0ca8b tests/suite/raised_figures.rs::raised_figures_stand_apart_from_the_number_before_them_in_every_format
 24ee66c5b2739619b37746c32f19077a tests/suite/raised_figures.rs::runs
+81c23bede35d6096cc07e01006eb7840 tests/suite/raised_figures.rs::struct Run
 bbb150998f9d242f3e5a0632cc8a15ab tests/suite/raised_figures.rs::what_is_level_or_lowered_stays_a_plain_figure
 08a920b444cd493a1d52514367210852 tests/suite/raised_figures.rs::what_is_raised_is_written_as_it_reads
 badbf45721b30b23350337981970def7 tests/suite/rtf_hostile.rs::a_damaged_escape_and_an_unfinished_one_are_read_without_failing
 b7679f4970babb33c0a68531e0f27dbc tests/suite/rtf_hostile.rs::assembled
 0dbfaf6a0b1b6d7aa4199a1e16f87087 tests/suite/rtf_hostile.rs::below
+cb966311cb85698eea18eef35374c0e8 tests/suite/rtf_hostile.rs::const BROKE
+b827bb9e80b647ff553897344edd0fb3 tests/suite/rtf_hostile.rs::const MOST_PARTS
+57ed7357c115b63e4a69b0340d9746f1 tests/suite/rtf_hostile.rs::const PARTS
+094634375765d6417ec19d9a6b128bf3 tests/suite/rtf_hostile.rs::const ROUNDS
+1e3f6a66a87c630aaad1d1a9a639e728 tests/suite/rtf_hostile.rs::const SOUND
 b3dc3444373df8c05c25f5c08f462a75 tests/suite/rtf_hostile.rs::drawn
 d71a3dbaaeff9a814dfa97d8264bf4a8 tests/suite/rtf_hostile.rs::hostile_rich_text_is_read_or_refused
 9ce7de3caa9d26cfd905c7018b770139 tests/suite/rtf_hostile.rs::mutated
@@ -1780,6 +2457,9 @@ bdfcd0e9617a6e35d6ce2f8a0aa938c3 tests/suite/rtf_letters.rs::a_byte_is_read_in_t
 ac7e663362777b9995327a84d89fa9bd tests/suite/rtf_letters.rs::a_unicode_number_in_hidden_text_is_left_out
 b9be83c225c975796929cdffe298004a tests/suite/rtf_letters.rs::ascii_text_in_a_code_page_that_is_not_read_is_read
 c45c597f315bec7935d3ffe4ababcbaf tests/suite/rtf_letters.rs::assert_read
+0024f1a27b8c45edbc352d1872ad2319 tests/suite/rtf_letters.rs::const FONTS
+6d49f4581215cc119bfdd913c18ae1c4 tests/suite/rtf_letters.rs::const MOST_FONTS
+bfec46b3da9cfdf8b65fc16dee0434be tests/suite/rtf_letters.rs::const UNREAD_JOHAB
 15586274db6aa56c890e6937b3276c9b tests/suite/rtf_letters.rs::each_font_is_read_in_the_code_page_of_its_table_entry
 01d2de88171e83649397e180bf0ec701 tests/suite/rtf_letters.rs::escaped_symbols_are_written_and_an_optional_hyphen_is_nothing
 eec8954b3785d5fc262a26071c970879 tests/suite/rtf_letters.rs::fonts_beyond_the_most_the_reader_keeps_use_the_default_page
@@ -1825,6 +2505,11 @@ b9d425f95d9e360f724d57ec7703b3f7 tests/suite/rtf_review.rs::binary_data_in_the_f
 9867a7fb2b190d2ede3bb5aa5d197d16 tests/suite/rtf_review.rs::braces_in_binary_data_of_a_fallback_are_not_read_as_braces
 64708cc63f33646113a1213250d0d9d9 tests/suite/rtf_review.rs::bytes_of_an_unread_code_page_in_tables_and_notes_about_the_file_refuse_nothing
 45248ecb62cb45db01f01597731ff99a tests/suite/rtf_review.rs::cells
+ea7f917d90734d1596ff8b4449e7cd44 tests/suite/rtf_review.rs::const CELLS_NEVER_ENDED
+91c5a50c585509bbec32e214618018b6 tests/suite/rtf_review.rs::const MOST_COLUMNS
+5abafeafed00217d4fc59ff65d2f4342 tests/suite/rtf_review.rs::const MOST_GROUPS
+a412d5c9ccad50ed2b99c4b765f600ca tests/suite/rtf_review.rs::const TOO_WIDE
+6335de0cb3a41cc26fbc99925497fe87 tests/suite/rtf_review.rs::const UNREAD
 3e1616f0a7a197b98312b0580cb0934f tests/suite/rtf_review.rs::only_fromhtml_without_a_number_or_with_one_switches_web_mode_on
 561204ea42bd3bde25ecd86be31dc377 tests/suite/rtf_review.rs::text_after_the_closing_brace_of_the_document_is_not_read
 8ac242c47980c83f2351891461ac7ac5 tests/suite/rtf_tables.rs::a_footnote_in_a_cell_follows_the_table
@@ -1835,6 +2520,10 @@ b14cb1a79007612deb71bd67a220cdb0 tests/suite/rtf_tables.rs::a_row_without_cells_
 67133027fd56d375ed79ba76828883be tests/suite/rtf_tables.rs::a_table_ends_with_the_file
 85d45c2c8d0ca5e962482297ba869e1e tests/suite/rtf_tables.rs::a_table_of_large_cells_is_cut_at_sixty_four_kibibytes
 a9f06512ef53dde3e1f37c5992e0fc44 tests/suite/rtf_tables.rs::a_table_with_more_columns_than_the_converter_reads_is_refused
+9255188dba7b2f5651370812da354ea9 tests/suite/rtf_tables.rs::const BODY_ROWS
+7bed8426d930aa410a15b4ca38859f99 tests/suite/rtf_tables.rs::const LONG_CELL
+91c5a50c585509bbec32e214618018b6 tests/suite/rtf_tables.rs::const MOST_COLUMNS
+5002ea6e0acdedf0a816b8cdc801367a tests/suite/rtf_tables.rs::const SQUARE
 5bd43c13468e0ca2e7fbe809ad38d4d6 tests/suite/rtf_tables.rs::paragraphs_and_bars_inside_a_cell_stay_in_the_cell
 ce8a2c93b08a4ea9176019e168ac85c4 tests/suite/rtf_tables.rs::row
 fe666755e779dfa478ead36c21e2858c tests/suite/rtf_tables.rs::rows_of_cells_become_one_table_between_the_paragraphs
@@ -1857,6 +2546,10 @@ b43ffe8be887a9e259730276093f0f26 tests/suite/rtf_text.rs::a_paragraph_of_rich_te
 60a1fd6bf87b44ae78c2c4ab86bd8938 tests/suite/rtf_text.rs::a_style_named_heading_makes_its_paragraphs_headings_of_that_level
 e942bd0cd1c6fbee142a6a12d8e25ded tests/suite/rtf_text.rs::a_text_box_is_a_paragraph_of_its_own_after_the_one_it_stands_in
 176daeac3b47b66e7b0bbe2999fe245b tests/suite/rtf_text.rs::an_outline_level_makes_a_heading_down_to_the_sixth
+db8b0be79c4eaa45c9fe4e06bf255b6c tests/suite/rtf_text.rs::const MOST_BLOCKS
+5abafeafed00217d4fc59ff65d2f4342 tests/suite/rtf_text.rs::const MOST_GROUPS
+f9d9007516ec27175977ff9d66f3ec48 tests/suite/rtf_text.rs::const NOT_RICH
+801624633a25b822211fc71d87ef7235 tests/suite/rtf_text.rs::const SIGN_FONTS
 6d0022c2434bfbe034150d979d1308f6 tests/suite/rtf_text.rs::destinations_that_are_not_text_are_left_out
 619731fbabe32e41a9207d41f3b44f01 tests/suite/rtf_text.rs::groups_nested_deeper_than_the_limit_are_refused
 1fbb73bb35347fb03aea421da095bb8e tests/suite/rtf_text.rs::groups_nested_up_to_the_limit_are_read
@@ -1918,6 +2611,9 @@ e295b884643a63f92edb62689edba370 tests/suite/saved_page.rs::a_quoted_printable_p
 7160e413af3180b078b1de8c2b23558c tests/suite/saved_page.rs::a_saved_page_that_names_no_set_is_read_as_utf_8_or_else_as_western
 7f255c4d1582a45ad582210295c46b46 tests/suite/saved_page.rs::alone
 ebad2ac2e9e2ff1c06304e23c1a4b810 tests/suite/saved_page.rs::answered
+74c3356822f153ad0911732d2bc5cfd4 tests/suite/saved_page.rs::const DEPTH
+3f2ca9441a499e5c33874b53600d6fac tests/suite/saved_page.rs::const HTML
+50f2971ad58c534fb9381a073e81c06d tests/suite/saved_page.rs::const UNREAD
 e7fcd7e09be016c0a4a635cfca1c8117 tests/suite/saved_page.rs::headers_alone_and_a_lone_picture_give_no_blocks
 e5a5ad8075623d154f2732581a433d9f tests/suite/saved_page.rs::hostile_saved_pages_are_read_or_refused
 5414bede7bc7b28a33011a47ce0899a2 tests/suite/saved_page.rs::only_the_first_web_page_of_a_related_set_is_read_as_its_root
@@ -1933,6 +2629,7 @@ b7d2391725830ff935b9de24cbd8c644 tests/suite/sheet_labels.rs::a_label_is_said_ag
 c59537e58d7e269c5de7c5f00102aa20 tests/suite/sheet_labels.rs::a_label_that_ends_with_its_block_is_not_said_again
 d007f5a81bdc33331f10bcf9ebb14422 tests/suite/sheet_labels.rs::a_long_label_is_said_again_in_short_and_at_most_eight_are
 b072b6dc9d651755e622eabed4272138 tests/suite/sheet_labels.rs::an_open_sheet_says_a_merged_label_again_too
+e1b231422cf974990647f037aa7bff7a tests/suite/sheet_labels.rs::const LAST_IN_FIRST
 777fbae792d905161c9cf33e07d7576a tests/suite/sheet_labels.rs::formatted
 e96181cfb4af784fac66297737ea210f tests/suite/sheet_labels.rs::labels_beside_each_other_and_one_as_wide_as_two_columns_keep_their_columns
 7ff2fc3959b79e1eaab7661445dcb383 tests/suite/sheet_labels.rs::labels_that_have_ended_take_no_place_from_one_that_goes_on
@@ -1946,6 +2643,9 @@ c9eb57647a0cb9c061a5fe7955ec2e5a tests/suite/stopping.rs::a_part_of_another_call
 858e3aa284c5f83f8f39d30845784e14 tests/suite/stopping.rs::a_refusal_after_inner_files_is_the_refusal_of_the_whole_file
 7d1ad855e046681c0d2d394f3f020686 tests/suite/stopping.rs::a_worker_that_ends_on_an_inner_file_is_said_to_have_ended_there
 c8bbd43f6152a57027c0139ec5697ecc tests/suite/stopping.rs::a_worker_that_is_silent_on_an_inner_file_is_late_there_and_the_next_call_is_not_taken_up
+061fb1c4ef44de9cafe9eb9f74146ea1 tests/suite/stopping.rs::const BIG
+f664da11e777940fc81930eb92eeaed0 tests/suite/stopping.rs::const SILENT
+9fab50c1cf1bc403dd9bcd1e503f63cb tests/suite/stopping.rs::const SMALL_CAP
 715cda1ae2314e401d8f3efce14cfb17 tests/suite/stopping.rs::having_left_out
 2597f1e07ec6c97a1aef1352d5c4a1ba tests/suite/stopping.rs::place
 5059c8ae39d96a0dcfdf36b567811e95 tests/suite/stopping.rs::reading
@@ -1997,6 +2697,10 @@ a3479947c1821e9affeaa3c7688f4303 tests/suite/tarred_hostile.rs::an_archive_that_
 1c61098d44d1f039da21ecbc953404b0 tests/suite/tarred_hostile.rs::an_entry_outside_the_folder_of_a_tar_is_refused_alone
 b33c1fa7c2a341ae8b1f40aa96664a2c tests/suite/tarred_hostile.rs::an_entry_without_a_name_is_passed_over
 762e8f1d35e7dd953f53928a78a2112c tests/suite/tarred_hostile.rs::bounded
+fbbacd76658cc8ef1dc04dd7de2c8f1d tests/suite/tarred_hostile.rs::const CUT
+5151b792d3c6b98affa8311853fc88e9 tests/suite/tarred_hostile.rs::const MOST_NOTE
+7c6bb14b7ab625504ea208cd4feae7b1 tests/suite/tarred_hostile.rs::const NO_SUM
+ba63888a9f400ad5412fb9192e222b29 tests/suite/tarred_hostile.rs::const ROUNDS
 f080cab7861fcf67f6433fd51e62cc92 tests/suite/tarred_hostile.rs::cut
 de8f003677635d7575a6c7a0432315b9 tests/suite/tarred_hostile.rs::damaged
 ec222ec638c9dabdf6c99214372490e5 tests/suite/tarred_hostile.rs::drawn
@@ -2016,10 +2720,19 @@ a6ba4a3bf9583e68a50f9573b3c5f966 tests/suite/tarred_kit.rs::Runs::ended
 22851fba171d7b83a0a426494f7b54b6 tests/suite/tarred_kit.rs::Runs::verified
 3ac9b8082f1e0474fc74babfe13f45cf tests/suite/tarred_kit.rs::Runs::zeros
 a74bb897b480db15bd7cd1e6cef2bb4b tests/suite/tarred_kit.rs::binary
+c686f414423f81c4ac2f4ce55137b159 tests/suite/tarred_kit.rs::const BLOCK
+516929795eed6048ccf9f7fbdd63e464 tests/suite/tarred_kit.rs::const END
+40d408fc835466b54eae2bd9a406a201 tests/suite/tarred_kit.rs::const GZIP_HEAD
+a3f809b3af79246c18125ee00261e7b1 tests/suite/tarred_kit.rs::const LONGEST_RUN
+49df1c700f2dd804df1d80443db66af7 tests/suite/tarred_kit.rs::const NO_ARCHIVE
+c9ee6e41ae065763ed039c7183739591 tests/suite/tarred_kit.rs::const SIZE_AT
+dde9e87ceab621c52535ff9c5b8ba67c tests/suite/tarred_kit.rs::const STORED_BLOCK
+c6aa8c722afa1284ea9a1a08c6d6f884 tests/suite/tarred_kit.rs::const SUM_AT
 e0129a71c8f7c013e584bd1b7dfdf129 tests/suite/tarred_kit.rs::crc
 23258d6108a39ef9aa21ad67f57fd4ab tests/suite/tarred_kit.rs::file
 357ca82d598bc0e77874bca30ccb8514 tests/suite/tarred_kit.rs::gzip
 07ace9161d3f469f47e3f898b6f456be tests/suite/tarred_kit.rs::header
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/tarred_kit.rs::impl Runs
 727a08d42ec417cd5538196494065827 tests/suite/tarred_kit.rs::long_name
 13e04a3a845b1a51cc795a849bcc5c6c tests/suite/tarred_kit.rs::member
 b5565f6347d56679aae388d1d980c3cc tests/suite/tarred_kit.rs::octal
@@ -2032,6 +2745,7 @@ cee96c9080fde8bf57df369bdd8ac15a tests/suite/tarred_kit.rs::refusal_of
 8fe21fd0551e4258e2db14f2a417bcf7 tests/suite/tarred_kit.rs::resealed
 01e20b7c6f2259055feafd337db85b0a tests/suite/tarred_kit.rs::resized
 f34a2a5f5796733aa87b26062ea63470 tests/suite/tarred_kit.rs::sparse
+6203f62fa3e6952146b2f26f3f6bb743 tests/suite/tarred_kit.rs::struct Runs
 c8d1edf551ceb9c295d513a88db6ca69 tests/suite/tarred_kit.rs::tar
 894af4390f79cc7bcff7830ea89faa3e tests/suite/tarred_limits.rs::a_file_inside_of_exactly_64_mib_is_read
 434c936a7f06fad078adfd337d861306 tests/suite/tarred_limits.rs::a_file_inside_over_64_mib_is_refused_alone_and_the_next_is_read
@@ -2042,6 +2756,12 @@ f7ee19190e32a8f1a4f1a21fce812d6f tests/suite/tarred_limits.rs::a_list_of_65536_n
 91bce3e01cc27a0aff6eaa04dd29ed34 tests/suite/tarred_limits.rs::a_name_is_listed_without_the_blanks_around_it_and_one_of_blanks_alone_is_not
 2679c4d06d360ab64e5e6a34f7100421 tests/suite/tarred_limits.rs::a_path_inside_longer_than_1024_bytes_is_listed_and_not_read
 dbc38185bee37f33faad2d130879f926 tests/suite/tarred_limits.rs::a_tar_gz_that_unpacks_to_more_than_512_mib_is_read_to_its_end
+40da5999c2136e9589154a550ef62c2e tests/suite/tarred_limits.rs::const MOST_INSIDE
+48b4dabdd827d2b887e6c172b53e7270 tests/suite/tarred_limits.rs::const MOST_NAME
+6e6e02ffebfdf9956c59ff2770bfe08b tests/suite/tarred_limits.rs::const MOST_NAMES
+820c01f59d6489074d43c7c168985036 tests/suite/tarred_limits.rs::const TOO_LARGE
+51530da4c7bb34aa15024975d6d2bf2c tests/suite/tarred_limits.rs::const TOO_MANY
+74f050135987d6da188a87efabf645f0 tests/suite/tarred_limits.rs::const TOO_MUCH
 925b31186bcb2d372ecdb5e272546ecf tests/suite/tarred_limits.rs::counted
 bd0d6d82b2329272ebfa52aa5c0c67fe tests/suite/tarred_limits.rs::damaged_after_a_large_file
 e3c336b8e917f0ef39a06db2d994ff5c tests/suite/tarred_limits.rs::exactly_4096_readouts_are_read
@@ -2064,17 +2784,28 @@ b1eb90194b22a2368ca1011a4f0b6150 tests/suite/turns.rs::a_file_of_twenty_five_pat
 b72d1216556a676083e55f93e653e5e9 tests/suite/turns.rs::a_worker_that_gives_the_file_itself_back_as_bytes_is_refused
 f585b6b6cd0570cfb715c93653e8cbbb tests/suite/turns.rs::assert_blamed
 a2b67f32011e2b148a2b586fea712f61 tests/suite/turns.rs::bench
+68aacac954861abcd08ab4176d7b9fd2 tests/suite/turns.rs::const EVERY
+d7fe70c58a39368d69c174a8a4a9732c tests/suite/turns.rs::const FILES
+afe1676e5f3ac59ef4eb893dccd9984c tests/suite/turns.rs::const MOST_WAITING
+8f19859c6a203c22caa48332c1582c87 tests/suite/turns.rs::const ODD
+a5a23ae8d1082c68a274858264dfc168 tests/suite/turns.rs::const OVER
+0edd0cca7669f3e2277c99e76aa71288 tests/suite/turns.rs::const SHORT
+51530da4c7bb34aa15024975d6d2bf2c tests/suite/turns.rs::const TOO_MANY
 1f3b2805968dd3dad66e56d50801fd70 tests/suite/turns.rs::counted
 21f87d7643c05606774b38594cb164fc tests/suite/turns.rs::numbers
 6d9e545dac46a96737abb45018211ac4 tests/suite/turns.rs::pictures_that_wait_to_be_read_take_no_place_of_a_text_and_have_a_limit_of_their_own
 9359cb0e6d3f01867097e62ec5c038de tests/suite/turns.rs::place
+6171c615f4ece01c3d8138cfc3907806 tests/suite/turns.rs::struct Bench
+7a46c99b48d1d8abe1c7ae23ba0dfc3a tests/suite/turns.rs::struct Script
 c85b358eca4cb2ed58df1b9521eb04ae tests/suite/turns.rs::the_worker_of_a_turn_that_is_over_takes_no_other_call
 a2251d3fa304ea524b0e808174ac9f99 tests/suite/turns.rs::turn
 eaefdab6b893f6dee1fa077f19153a9f tests/suite/turns.rs::unfold
 ecf913c6c0421e106d0073f4ca6cffa6 tests/suite/unstated_sets.rs::a_byte_order_mark_is_no_letter_of_a_text_that_names_no_set
 d526441f85dbcfa12a4273cc94cef8f8 tests/suite/unstated_sets.rs::a_message_that_names_no_set_is_judged_by_the_most_of_its_letters
 d4ed7c99986bfee03f3a47ba51b914b0 tests/suite/unstated_sets.rs::a_page_and_a_log_that_name_no_set_are_judged_by_the_most_of_their_letters
+c5a2aaf32f574bc185fd7c8b28b78482 tests/suite/unstated_sets.rs::const UNSTATED
 ff8e45f91b1bd29da6b7be5986ad245f tests/suite/unstated_sets.rs::said
+8b26d437df28c0eee2f62e1c51ffa17f tests/suite/unstated_sets.rs::struct Unstated
 3a29e313d9e0a9db7b7b7a8ec9ff7192 tests/suite/unstated_sets.rs::titled
 5de62b483f8878b7792d4725f127a4b4 tests/suite/weaving.rs::a_figure_read_without_a_letter_or_a_digit_leaves_no_block_and_a_picture_beside_words_keeps_its_place
 2dbb13bc884a2035bb48228b2a9223ad tests/suite/weaving.rs::a_figure_that_ended_in_a_loop_keeps_one_copy_and_one_beyond_the_page_stands_at_its_end
@@ -2088,6 +2819,8 @@ ea92c533bc8aa80e15583bf602ba340d tests/suite/weaving.rs::a_note_without_a_page_s
 b1eda1a85b9f6850840d4b0920cd4b92 tests/suite/weaving.rs::a_page_that_ended_in_a_loop_keeps_one_copy_and_any_other_every_row
 1c30a346f15176027d51baabfa0bf617 tests/suite/weaving.rs::a_page_without_words_gets_its_text_between_its_neighbours_with_the_page_and_the_mark
 41c0b6b6431af85ab60b44469579550b tests/suite/weaving.rs::a_piece_that_names_an_earlier_page_than_the_one_before_it_keeps_its_place
+434fe3850c0d0643cde341402582d7e8 tests/suite/weaving.rs::const CAUSES
+30845b99e60b2c3f9083428c13ffc015 tests/suite/weaving.rs::const ENDS
 89e50f97cfe0200677cac14e8a667b13 tests/suite/weaving.rs::drawn_figures
 0bc160835d32f845367a26215c3ecb28 tests/suite/weaving.rs::drawn_file
 9bda28ca3f7ca0330960e966610e1e44 tests/suite/weaving.rs::drawn_pages
@@ -2141,12 +2874,16 @@ fa5a8a06f24609dd3e11a1a1f9512c45 tests/suite/word_nested.rs::a_field_inside_the_
 a76bd00d2fd6195173e8be564b00d5bd tests/suite/word_nested.rs::a_part_that_a_program_put_in_whole_is_a_document_of_its_own
 3f777f630df605b396b371baab505ce4 tests/suite/word_nested.rs::a_sign_that_newer_versions_draw_is_shown_once
 78590478109c376d653c32ae5ed35812 tests/suite/word_nested.rs::code
+7dda2dc1580bba1722c7801ef0fca4fc tests/suite/word_nested.rs::const BEGIN
+672268478aafdaa5b9a46e49fa9c7889 tests/suite/word_nested.rs::const END
+eead8289f8fdb163c5d7023578367b9f tests/suite/word_nested.rs::const SEPARATE
 9de0bcf2d808dc3c0694659d596c7e49 tests/suite/word_nested.rs::field
 439ed92f5653076a6ddd938ccf2f5dbd tests/suite/word_nested.rs::run
 7b30033b996f7e38d33c9c892eaa429a tests/suite/word_nested.rs::told
 e9923a254469145ca0c06eab7e5dbf0a tests/suite/word_nested.rs::what_a_field_asks_for_its_answer_is_no_text
 a46d84376baaf157be597c471ec6556f tests/suite/word_nested.rs::word_files_inside_word_files_are_read_to_the_depth_of_other_holders
 6f9767cacde97512360d8c8e564dce2c tests/suite/word_notes.rs::a_mark_of_a_new_page_inside_a_note_turns_no_page
+d4f8261f52d488ea6e2c948ec39dd48e tests/suite/word_notes.rs::const SEPARATORS
 c12221cb0d1b125fb49477a618f9a1d1 tests/suite/word_notes.rs::note
 5b81e4efbb98ff98dd0486f0fbbd4f4b tests/suite/word_notes.rs::noted
 74f9b67aa52a8a2902db41b5cf415ed2 tests/suite/word_notes.rs::reference
@@ -2186,7 +2923,9 @@ a83a86e1b193491ba5f052a5a303efdd tests/suite/word_numbers.rs::of_two_schemes_tha
 0c5dfdb2e7d8357424b6e980af45a072 tests/suite/word_numbers.rs::outline
 2a27117955f97c083ddfb6eec8aa35e0 tests/suite/word_numbers.rs::read
 968366cbb9ae6cb55fb14bb0cf33887a tests/suite/word_numbers.rs::scheme
+4f0113094a5690ae7fa0166313ac3a36 tests/suite/word_numbers.rs::struct Level
 e3d453780b3e83766a85b11b990bfa18 tests/suite/word_pages.rs::broken
+44ef5a430d0c663d5f05a38911571dbc tests/suite/word_pages.rs::const MARK
 24fd4bf96903eedf2eb67bedd95d0a72 tests/suite/word_pages.rs::marked
 9a11743d5d0b48816006b0885cf91ed1 tests/suite/word_pages.rs::pages
 b56265a425bbbc32d80c87ef2ecaca4f tests/suite/word_pages.rs::sectioned
@@ -2260,6 +2999,10 @@ b7fbecc5fcd2928df42fe08dc9132f1a tests/suite/worker.rs::the_real_program_convert
 abaf40717e9cb73df60a9860ffc219e7 tests/suite/worker_memory.rs::a_merged_table_is_read_up_to_the_bytes_of_one_block
 346a6b7b6073121601fcc9b8e0826610 tests/suite/worker_memory.rs::a_merged_table_whose_signs_outgrow_the_memory_of_the_worker_is_refused_while_it_is_written
 8382ea89bde5d92eb577e7be26f744c6 tests/suite/worker_memory.rs::a_text_written_as_references_is_held_to_what_a_file_may_hold
+aa8f3eb3f8c00826fc38766a7a93ad71 tests/suite/worker_memory.rs::const ENDLESS
+62533936d718323dfc49d684abaf2a4c tests/suite/worker_memory.rs::const MOST_HELD
+85a490683122c991a5d9c305b980fa57 tests/suite/worker_memory.rs::const OVERSIZE
+c144e1efcd28e227fb1c4fc5fc8c1723 tests/suite/worker_memory.rs::const TOO_MUCH
 06f4a8c7f70dede3a30664b0ee3ce75c tests/suite/worker_memory.rs::mebibytes
 cfcfcbfb4daeee1892e4b462e68ad6b0 tests/suite/worker_memory.rs::merged
 a739ef67fc7453f8d297702833a6db2e tests/suite/worker_memory.rs::one_text_between_two_tags_is_refused_before_all_of_it_is_held
@@ -2274,6 +3017,7 @@ d95c32da05a76be6aaa24d711423e26b tests/suite/zipped.rs::a_kind_that_holds_no_fil
 c43d67b0552fc1df5d3e0d5a2f9330d7 tests/suite/zipped.rs::an_empty_zip_gives_one_readout_without_blocks
 cea9025f4246d5229ab7e86eaba1f1f4 tests/suite/zipped.rs::archive
 32c5c260d12fce5b88b1e12a76338eaf tests/suite/zipped.rs::blocks
+639d18b2873cfa9c83be23c95ee98819 tests/suite/zipped.rs::const TOO_DEEP
 ec37f208a1b33799c7fcf9297544a4ce tests/suite/zipped.rs::files_of_formats_nobody_reads_and_folders_are_only_listed_or_not_at_all
 6a631aa7bdfd514f02ced17dbf1c1d92 tests/suite/zipped.rs::listing
 b22660b91a5463fda219a36167f6938f tests/suite/zipped.rs::packed
@@ -2306,6 +3050,9 @@ c76f7c5ba2b39391ed9826f7bef72ed6 tests/suite/zipped_hostile.rs::names_that_diffe
 c17bb6e2deda87bbf27dc6ef1e06f220 tests/suite/zipped_limits.rs::an_archive_whose_files_are_larger_than_512_mib_together_is_read_to_its_end
 d758cfd5d4e8c35932bb5b15e5f41704 tests/suite/zipped_limits.rs::an_inner_file_of_exactly_64_mib_is_read
 dad96492f92fed482f4edfdf377bb3a2 tests/suite/zipped_limits.rs::an_inner_file_one_byte_over_64_mib_is_refused_alone
+8df750106f90f7fe4ae626297f3ab3f0 tests/suite/zipped_limits.rs::const FILES_EACH
+40da5999c2136e9589154a550ef62c2e tests/suite/zipped_limits.rs::const MOST_INSIDE
+48b4dabdd827d2b887e6c172b53e7270 tests/suite/zipped_limits.rs::const MOST_NAME
 01133b11c7fa97792cc5c7d76759e4b2 tests/suite/zipped_limits.rs::exactly_4096_readouts_are_read
 c6436680b3c6b3eae8cd1a3b2524cc05 tests/suite/zipped_limits.rs::more_than_128_mib_of_text_in_all_refuses_the_whole_file
 689499468757e96b5f7ea0068a8a47de tests/suite/zipped_limits.rs::more_than_4096_readouts_refuse_the_whole_file

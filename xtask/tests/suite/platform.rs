@@ -261,7 +261,7 @@ fn the_real_mutation_tool_starts_once_the_programs_are_built() -> Tested {
 #[test]
 fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
     let clock = crate::Ticking::started();
-    let gate = Gate { full: &[], bar: &[], alone: &[], clock: &clock };
+    let gate = Gate { full: &[], bar: &[], clock: &clock };
     let host = if std::env::consts::OS == "windows" { "windows" } else { "unix" };
     let other = if host == "windows" { "unix" } else { "windows" };
     let folder = tempdir()?;

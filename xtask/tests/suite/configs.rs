@@ -2,10 +2,24 @@ use std::fs;
 
 use tempfile::tempdir;
 use xtask::configs::{self, SHADOW, SILENCED};
+use xtask::files::{UNFINDABLE, entries, present, walked};
 
 use crate::{Tested, failure, put};
 
 const OWN_FLAG: &str = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n";
+const RUNNER: &str = ".config/nextest.toml";
+const COMPILER: &str = ".cargo/config.toml";
+const CUT_SHORT: &str = "not = [\n";
+
+fn unparsed(path: &str) -> String {
+    let why = toml::from_str::<toml::Value>(CUT_SHORT).err().map_or_else(String::new, |error| error.to_string());
+    format!("{path} cannot be parsed: {why}")
+}
+
+fn settled(root: &std::path::Path) -> std::io::Result<()> {
+    put(root, RUNNER, "")?;
+    put(root, COMPILER, OWN_FLAG)
+}
 
 #[test]
 fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignores_nothing_here() -> Tested {
@@ -49,23 +63,64 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
 }
 
 #[test]
+fn the_walk_of_the_repository_never_enters_another_worktree_and_takes_a_vanished_folder_for_empty() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    for path in ["crates/one/target/kept.rs", "crates/.claude/worktrees/kept.rs", ".claude/settings.json", "a.md"] {
+        put(root, path, "")?;
+    }
+    for left_out in ["target/built.rs", ".git/HEAD", ".claude/worktrees/one/crates/two/src/lib.rs"] {
+        put(root, left_out, "")?;
+    }
+    let held = [".claude/settings.json", "a.md", "crates/.claude/worktrees/kept.rs", "crates/one/target/kept.rs"];
+    assert_eq!(walked(root, "")?, held);
+    assert_eq!(walked(root, "a.md")?, ["a.md"]);
+    assert_eq!(walked(root, "crates/one")?, ["crates/one/target/kept.rs"]);
+    assert_eq!(entries(&root.join("vanished"))?.len(), 0);
+    assert_eq!(entries(&root.join("crates"))?.len(), 2);
+    assert_eq!(failure(entries(&root.join("a.md"))), failure(fs::read_dir(root.join("a.md"))));
+    assert_ne!(failure(entries(&root.join("a.md"))), "");
+    assert_eq!(walked(root, "vanished").map_err(|error| error.kind()), Err(std::io::ErrorKind::NotFound));
+    Ok(())
+}
+
+#[test]
+fn a_file_whose_name_is_no_text_fails_the_listing_instead_of_being_left_out_of_every_check() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "xtask/src/lib.rs", "")?;
+    assert_eq!(present(root)?, ["xtask/src/lib.rs"]);
+    let odd = format!("xtask/src/odd{}.rs", char::REPLACEMENT_CHARACTER);
+    put(root, &odd, "")?;
+    assert_eq!(failure(present(root)), format!("{odd} {UNFINDABLE}"));
+    Ok(())
+}
+
+#[test]
 fn a_secret_silenced_by_its_marker_is_named_outside_the_gate_and_outside_what_git_ignores() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     crate::repository(root)?;
+    settled(root)?;
     let marker = ["gitleaks", ":allow"].concat();
     put(root, "crates/one/src/a.rs", &format!("let key = 1; // {marker}"))?;
     put(root, "xtask/src/b.rs", &marker)?;
     put(root, ".gitignore", "ignored/\n")?;
     put(root, "ignored/notes.txt", &marker)?;
     put(root, "crates/one/src/fine.rs", "fn fine() {}")?;
-    assert_eq!(configs::faults(root), [format!("crates/one/src/a.rs: {marker}: {SILENCED}")]);
+    let silenced = |path: &str| format!("{path}: {marker}: {SILENCED}");
+    assert_eq!(configs::faults(root), [silenced("crates/one/src/a.rs"), silenced("xtask/src/b.rs")]);
     let file = root.join("crates/one/src/fine.rs");
     let lock = crate::unreadable(&file)?;
     let why = failure(fs::read(&file));
     assert_eq!(
         configs::faults(root),
-        [format!("crates/one/src/a.rs: {marker}: {SILENCED}"), format!("crates/one/src/fine.rs cannot be read: {why}")]
+        [
+            silenced("crates/one/src/a.rs"),
+            format!("crates/one/src/fine.rs cannot be read: {why}"),
+            silenced("xtask/src/b.rs"),
+        ]
     );
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())
@@ -75,10 +130,33 @@ fn a_secret_silenced_by_its_marker_is_named_outside_the_gate_and_outside_what_gi
 fn a_folder_that_cannot_be_walked_or_listed_by_git_is_named() -> Tested {
     let folder = tempdir()?;
     let missing = folder.path().join("nowhere");
-    let found = configs::faults(&missing);
-    assert_eq!(found.len(), 2);
-    assert!(found.first().is_some_and(|fault| fault.starts_with("the repository's files cannot be listed: ")));
-    assert!(found.get(1).is_some_and(|fault| fault.starts_with("git cannot list the repository's files: ")));
+    let unread = |path: &str| {
+        format!("{path} cannot be read: {}: {}", failure(fs::read_to_string(missing.join(path))), configs::NEEDED)
+    };
+    let expected = [
+        format!("the repository's files cannot be listed: {}", failure(walked(&missing, ""))),
+        unread(RUNNER),
+        unread(COMPILER),
+        format!("git cannot list the repository's files: {}", failure(present(&missing))),
+    ];
+    assert_eq!(configs::faults(&missing), expected);
+    Ok(())
+}
+
+#[test]
+fn the_settings_of_the_runner_and_of_the_compiler_are_judged_with_the_rest_of_the_configuration() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    settled(root)?;
+    assert_eq!(configs::faults(root), Vec::<String>::new());
+    put(root, RUNNER, "[profile.default]\ntest-threads = 8\n")?;
+    put(root, COMPILER, "[build]\nrustflags = [\"-Awarnings\"]\n")?;
+    let expected = [
+        format!("{RUNNER}: profile.default.test-threads: {}", configs::GLOBAL_THREADS),
+        format!("{COMPILER}: build.rustflags: {}", configs::OTHER_FLAGS),
+    ];
+    assert_eq!(configs::faults(root), expected);
     Ok(())
 }
 
@@ -108,14 +186,12 @@ test-group = 'heavy'
 ",
     )?;
     assert_eq!(configs::runner(root), Vec::<String>::new());
-    put(
-        root,
-        ".config/nextest.toml",
-        "not = [
-",
-    )?;
-    assert_eq!(configs::runner(root).len(), 1);
-    assert_eq!(configs::runner(&root.join("absent")), Vec::<String>::new());
+    put(root, ".config/nextest.toml", CUT_SHORT)?;
+    assert_eq!(configs::runner(root), [unparsed(RUNNER)]);
+    let locked = crate::unreadable(&root.join(RUNNER))?;
+    let blocked = failure(fs::read_to_string(root.join(RUNNER)));
+    assert_eq!(configs::runner(root), [format!("{RUNNER} cannot be read: {blocked}: {}", configs::NEEDED)]);
+    drop(locked);
     Ok(())
 }
 
@@ -136,7 +212,35 @@ fn the_one_compiler_flag_of_the_repository_is_the_checked_reading_of_mail_and_an
     assert_eq!(flagged("[alias]\n")?, fault("build.rustflags"));
     let beside = format!("{OWN_FLAG}[target.x86_64-pc-windows-msvc]\nrustflags = [\"-Awarnings\"]\n");
     assert_eq!(flagged(&beside)?, fault("target.x86_64-pc-windows-msvc.rustflags"));
-    assert_eq!(flagged("not = [\n")?.len(), 1);
-    assert_eq!(configs::compiler(tempdir()?.path()), Vec::<String>::new());
+    assert_eq!(flagged(CUT_SHORT)?, [unparsed(COMPILER)]);
+    let absent = tempdir()?;
+    let gone = failure(fs::read_to_string(absent.path().join(COMPILER)));
+    let missing = format!("{COMPILER} cannot be read: {gone}: {}", configs::NEEDED);
+    assert_eq!(configs::compiler(absent.path()), [missing]);
+    Ok(())
+}
+
+#[test]
+fn a_setting_of_cargo_that_the_gate_does_not_know_is_refused_wherever_it_stands() -> Tested {
+    let own = format!("{OWN_FLAG}[alias]\nxtask = \"run\"\n[env]\nSIFT4_HOME = {{ value = \"kept\", force = true }}\n");
+    assert_eq!(flagged(&own)?, Vec::<String>::new());
+    let others = [
+        (
+            "[build]\nrustc-wrapper = \"quiet\"\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n",
+            "build.rustc-wrapper",
+        ),
+        (&format!("{OWN_FLAG}[alias]\ndeny = \"version\"\n"), "alias.deny"),
+        (&format!("{OWN_FLAG}[env]\nRUSTC_WRAPPER = \"quiet\"\n"), "env.RUSTC_WRAPPER"),
+        (&format!("{OWN_FLAG}[env]\nSIFT4_HOME_TOO = \"quiet\"\n"), "env.SIFT4_HOME_TOO"),
+        (&format!("{OWN_FLAG}[profile.dev]\noverflow-checks = false\n"), "profile.dev.overflow-checks"),
+        (
+            &format!("{OWN_FLAG}[target.x86_64-pc-windows-msvc]\nrunner = [\"true\"]\n"),
+            "target.x86_64-pc-windows-msvc.runner",
+        ),
+        (&format!("paths = [\"elsewhere\"]\n{OWN_FLAG}"), "paths"),
+    ];
+    for (config, place) in others {
+        assert_eq!(flagged(config)?, [format!("{COMPILER}: {place}: {}", configs::OTHER_SETTING)], "{config}");
+    }
     Ok(())
 }

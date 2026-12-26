@@ -31,7 +31,9 @@ fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
         Check::Package(held) => Some(held.crates),
         Check::Command(_)
         | Check::Dependencies(_)
+        | Check::Vetted(_)
         | Check::Advisories(_)
+        | Check::Build(_)
         | Check::Tests(_)
         | Check::Told(_)
         | Check::Linux(_)
@@ -44,9 +46,11 @@ fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
 #[test]
 fn the_packaged_step_runs_the_program_of_the_parcel_that_this_system_packs() {
     let told = STEPS.iter().find(|step| step.name == "packaged").and_then(|step| match &step.check {
-        Check::Command(run) => run.environment.first().map(|pair| format!("{}={}", pair.name, pair.value)),
-        Check::Package(_)
+        Check::Build(run) => run.environment.first().map(|pair| format!("{}={}", pair.name, pair.value)),
+        Check::Command(_)
+        | Check::Package(_)
         | Check::Dependencies(_)
+        | Check::Vetted(_)
         | Check::Advisories(_)
         | Check::Tests(_)
         | Check::Told(_)

@@ -1,5 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use syn::visit::{self, Visit};
@@ -8,16 +9,22 @@ use syn::{
     ItemType, TraitItemFn, Variant,
 };
 
+use crate::files::present;
 use crate::seal::within;
 use crate::syntax::Parsed;
 
-pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name";
+pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name, or write a name of \
+                           others without backticks";
 pub const UNREAD_DOCUMENT: &str = "a document the gate cannot read leaves its names unchecked: make it readable";
 const DOCUMENTS: &[&str] = &["AGENTS.md", "README.md"];
 const OURS: &[&str] = &["sift_", "crate::"];
+const BEYOND_OURS: &[&str] = &["std::", "core::", "alloc::"];
 const FOLDERS: &[&str] = &["crates/", "xtask/", "docs/", "proof/", "hooks/", ".cargo/", ".config/", ".claude/"];
 const ROOT_FILES: &[&str] =
     &["Cargo.toml", "Cargo.lock", "clippy.toml", "deny.toml", "rustfmt.toml", "rust-toolchain.toml"];
+const PAGES: &str = "docs/";
+const TOML: &str = ".toml";
+const FENCE: &str = "```";
 const IGNORES: &str = ".gitignore";
 
 #[derive(Default)]
@@ -94,8 +101,37 @@ impl<'a> Visit<'a> for Names {
     }
 }
 
-fn spans(line: &str) -> Vec<&str> {
-    line.split('`').skip(1).step_by(2).collect()
+struct Span {
+    line: usize,
+    text: String,
+}
+
+fn spans(document: &str) -> Vec<Span> {
+    let mut found = Vec::new();
+    let mut open: Option<Span> = None;
+    let mut fenced = false;
+    for (number, line) in (1_usize..).zip(document.lines()) {
+        let fence = line.trim_start().starts_with(FENCE);
+        fenced ^= fence;
+        if fence || fenced || line.trim().is_empty() {
+            open = None;
+            continue;
+        }
+        if let Some(span) = &mut open {
+            span.text.push(' ');
+        }
+        for (passed, piece) in line.split('`').enumerate() {
+            if passed > 0 {
+                let closed = open.take();
+                open = closed.is_none().then(|| Span { line: number, text: String::new() });
+                found.extend(closed);
+            }
+            if let Some(span) = &mut open {
+                span.text.push_str(piece);
+            }
+        }
+    }
+    found
 }
 
 fn identifier(text: &str) -> bool {
@@ -106,59 +142,93 @@ fn camel(text: &str) -> bool {
     text.starts_with(|letter: char| letter.is_ascii_uppercase()) && text.chars().any(char::is_lowercase)
 }
 
-fn path_like(text: &str) -> bool {
-    FOLDERS.iter().any(|folder| text.starts_with(folder)) || ROOT_FILES.contains(&text) || DOCUMENTS.contains(&text)
-}
-
-fn held_exactly(root: &Path, plain: &str) -> bool {
-    let mut at = root.to_path_buf();
-    for part in plain.split('/').filter(|part| !part.is_empty() && *part != ".") {
-        let listed = fs::read_dir(&at).into_iter().flatten().flatten();
-        if !listed.into_iter().any(|entry| entry.file_name().to_string_lossy() == part) {
-            return false;
-        }
-        at.push(part);
-    }
-    true
-}
-
 fn ignored(root: &Path) -> Vec<String> {
     let listed = fs::read_to_string(root.join(IGNORES)).unwrap_or_default();
     listed.lines().map(|line| line.trim().trim_matches('/').to_owned()).collect()
 }
 
 struct Repository<'a> {
-    root: &'a Path,
+    files: &'a [String],
+    folders: BTreeSet<&'a str>,
     ignored: Vec<String>,
     defined: BTreeSet<String>,
+    words: HashSet<&'a str>,
+}
+
+impl Repository<'_> {
+    fn path_like(&self, text: &str) -> bool {
+        let within = text.split_once('/').is_some_and(|(folder, _)| self.folders.contains(folder));
+        within
+            || FOLDERS.iter().any(|folder| text.starts_with(folder))
+            || [ROOT_FILES, DOCUMENTS].concat().contains(&text)
+    }
+
+    fn holds(&self, place: &str) -> bool {
+        self.files.iter().any(|file| within(file, place))
+    }
+
+    fn leaves_out(&self, place: &str) -> bool {
+        self.ignored.iter().any(|ignored| within(place, ignored) && !self.holds(ignored))
+    }
+}
+
+fn placed(text: &str, repository: &Repository<'_>) -> bool {
+    let written = text.split(':').next().unwrap_or(text);
+    let parts: Vec<&str> = written.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
+    let place = parts.join("/");
+    place.contains(['*', '<']) || repository.holds(&place) || repository.leaves_out(&place)
+}
+
+fn qualified(path: &str, repository: &Repository<'_>) -> bool {
+    let begins = |starts: &[&str]| starts.iter().any(|start| path.starts_with(start));
+    if begins(OURS) {
+        let last = path.rsplit("::").next().unwrap_or_default();
+        return !identifier(last) || repository.defined.contains(last);
+    }
+    begins(BEYOND_OURS) || path.split("::").all(|part| !identifier(part) || repository.words.contains(part))
 }
 
 fn known(text: &str, repository: &Repository<'_>) -> bool {
-    let defined = &repository.defined;
-    if path_like(text) {
-        let plain = text.split(':').next().unwrap_or(text).trim_end_matches('/');
-        let left_out = repository.ignored.iter().any(|place| within(plain, place));
-        return left_out || plain.contains(['*', '<']) || held_exactly(repository.root, plain);
+    if repository.path_like(text) {
+        return placed(text, repository);
     }
-    if let Some((_, last)) = text.rsplit_once("::") {
-        let ours = OURS.iter().any(|start| text.starts_with(start));
-        return !ours || !identifier(last) || defined.contains(last);
+    let bare = text.strip_suffix("()").unwrap_or(text);
+    if bare.contains("::") {
+        return qualified(bare, repository);
     }
-    let named = text.is_ascii() && identifier(text) && camel(text);
-    !named || defined.contains(text)
+    if bare.is_empty() || !bare.is_ascii() || !identifier(bare) {
+        return true;
+    }
+    if bare.contains('_') || bare != text {
+        return repository.words.contains(bare);
+    }
+    !camel(bare) || repository.defined.contains(bare)
 }
 
-fn documents(root: &Path) -> std::io::Result<Vec<String>> {
-    let mut found: Vec<String> = DOCUMENTS.iter().map(|name| (*name).to_owned()).collect();
-    let listed = match fs::read_dir(root.join("docs")) {
-        Ok(listed) => listed.collect::<std::io::Result<Vec<_>>>()?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error),
-    };
-    let markdown = listed.iter().filter(|entry| entry.path().extension().is_some_and(|extension| extension == "md"));
-    found.extend(markdown.map(|entry| format!("docs/{}", entry.file_name().to_string_lossy())));
-    found.sort();
-    Ok(found)
+fn unknown<'s>(span: &'s Span, repository: &Repository<'_>) -> Vec<&'s str> {
+    let words: Vec<&str> = span.text.split_whitespace().collect();
+    if let [name] = words.as_slice() {
+        return if known(name, repository) { Vec::new() } else { vec![name] };
+    }
+    let told = |word: &str| (identifier(word) && camel(word)) || known(word, repository);
+    let trimmed =
+        words.into_iter().map(|word| word.trim_matches(|mark: char| mark.is_ascii_punctuation() && mark != '_'));
+    trimmed.filter(|word| !told(word)).collect()
+}
+
+fn document(path: &str) -> bool {
+    DOCUMENTS.contains(&path) || (path.starts_with(PAGES) && Path::new(path).extension() == Some("md".as_ref()))
+}
+
+fn listed(root: &Path) -> io::Result<Vec<String>> {
+    let mut files = present(root)?;
+    files.retain(|path| root.join(path).is_file());
+    files.sort();
+    Ok(files)
+}
+
+fn settings(root: &Path, files: &[String]) -> io::Result<Vec<String>> {
+    files.iter().filter(|file| file.ends_with(TOML)).map(|file| fs::read_to_string(root.join(file))).collect()
 }
 
 #[must_use]
@@ -167,24 +237,34 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
     for tree in parsed {
         defined.visit_file(&tree.file);
     }
-    let repository = Repository { root, ignored: ignored(root), defined: defined.0 };
-    let mut found = Vec::new();
-    let listed = match documents(root) {
-        Ok(listed) => listed,
+    let files = match listed(root) {
+        Ok(files) => files,
         Err(error) => return vec![format!("docs: {error}: {UNREAD_DOCUMENT}")],
     };
-    for document in listed {
-        let text = match fs::read_to_string(root.join(&document)) {
+    let settings = match settings(root, &files) {
+        Ok(settings) => settings,
+        Err(error) => return vec![format!("docs: {error}: {UNREAD_DOCUMENT}")],
+    };
+    let lines = parsed.iter().flat_map(|tree| &tree.source.lines).chain(&settings);
+    let repository = Repository {
+        files: &files,
+        folders: files.iter().filter_map(|file| Some(file.split_once('/')?.0)).collect(),
+        ignored: ignored(root),
+        defined: defined.0,
+        words: lines.flat_map(|line| line.split(|letter: char| !letter.is_alphanumeric() && letter != '_')).collect(),
+    };
+    let mut found = Vec::new();
+    for document in repository.files.iter().filter(|path| document(path)) {
+        let text = match fs::read_to_string(root.join(document)) {
             Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => {
                 found.push(format!("{document}: {error}: {UNREAD_DOCUMENT}"));
                 continue;
             }
         };
-        for (number, line) in (1_usize..).zip(text.lines()) {
-            let unknown = spans(line).into_iter().filter(|span| !span.contains(' ') && !known(span, &repository));
-            found.extend(unknown.map(|span| format!("{document}:{number}: `{span}` {UNNAMED}")));
+        for span in spans(&text) {
+            let unknown = unknown(&span, &repository).into_iter();
+            found.extend(unknown.map(|name| format!("{document}:{}: `{name}` {UNNAMED}", span.line)));
         }
     }
     found
