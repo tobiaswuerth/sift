@@ -3,6 +3,7 @@ use crate::census::Dependency;
 
 pub const RECORDED: usize = 33;
 pub const TRUSTED: usize = 79;
+pub const LOWERED: &str = "holds a `policy`, which can lower what a crate is held to: remove it";
 pub const WILDCARD: &str = "holds wildcard audits, which approve every release of a publisher unread: remove them";
 pub const MORE: &str = "the number only falls: read the crate and record an audit, or leave the crate out";
 pub const FEWER_TRUSTED: &str = "lower TRUSTED in xtask/src/exemptions.rs to it, so that the number cannot rise again";

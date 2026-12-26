@@ -53,7 +53,9 @@ fn calls(reason: &str) -> Vec<&str> {
 }
 
 fn ticked(reason: &str) -> impl Iterator<Item = &str> {
-    let named = |word: &&str| !word.is_empty() && word.chars().all(|letter| letter.is_alphanumeric() || letter == '_');
+    let named = |word: &&str| {
+        !word.is_empty() && word.chars().all(|letter| letter.is_alphanumeric() || letter == '_' || letter == ':')
+    };
     reason.split(TICK).skip(1).step_by(2).filter(named)
 }
 
@@ -73,6 +75,13 @@ impl<'p> Code<'p> {
             piece.form == form && piece.product() && (piece.name == word || piece.name.ends_with(&whole))
         };
         let held = self.named.get(last(word)).into_iter().flatten().filter(fits).copied();
+        let (near, far): (Vec<_>, Vec<_>) = held.partition(|piece| piece.source.package() == from.package());
+        if near.is_empty() { far } else { near }
+    }
+
+    fn users(&self, word: &str, from: &Source) -> Vec<&'p Piece<'p>> {
+        let uses = |piece: &&&Piece<'_>| piece.form == Form::Function && piece.product() && piece.words.contains(word);
+        let held = self.places.values().flatten().filter(uses).copied();
         let (near, far): (Vec<_>, Vec<_>) = held.partition(|piece| piece.source.package() == from.package());
         if near.is_empty() { far } else { near }
     }
@@ -110,6 +119,7 @@ impl<'p> Code<'p> {
             let held = self.nearest(Form::Constant, word, from);
             basis.unheld.extend((held.is_empty() && word.contains('_')).then(|| word.to_owned()));
             followed.extend(held);
+            followed.extend(self.users(word, from));
         }
         for word in calls(entry.reason) {
             let held = self.nearest(Form::Function, word, from);

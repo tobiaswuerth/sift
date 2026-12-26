@@ -21,7 +21,7 @@ pub fn wide_readings(bytes: &[u8]) -> Vec<String> {
 pub fn readings(bytes: &[u8]) -> Vec<String> {
     let mut found = vec![String::from_utf8_lossy(bytes).into_owned()];
     found.extend(wide_readings(bytes));
-    if found.len() == 1 && std::str::from_utf8(bytes).is_err() {
+    if std::str::from_utf8(bytes).is_err() {
         found.push(latin(bytes));
     }
     found

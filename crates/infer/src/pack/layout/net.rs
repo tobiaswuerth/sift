@@ -1,6 +1,6 @@
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, integer};
-use crate::pack::ops::{binary, integers, layer_norm, linear, scalar_f32, transposed, unary, vector_i64};
+use crate::pack::ops::{biased_by, binary, integers, layer_norm, scalar_f32, transposed, unary, vector_i64};
 use crate::pack::shapes::{headed, joined};
 
 const NORM_PARTS: [&str; 4] = ["weight", "bias", "running_mean", "running_var"];
@@ -77,10 +77,7 @@ pub(crate) fn conv_normed(
 }
 
 pub(crate) fn biased(builder: &mut Builder, input: &str, part: &str) -> Result<String, PackFault> {
-    let weight = builder.weight_body(&format!("{part}.weight"))?;
-    let bias = builder.weight_body(&format!("{part}.bias"))?;
-    let made = linear(builder, input, &weight);
-    Ok(binary(builder, "Add", &made, &bias))
+    biased_by(builder, input, part, Builder::weight_body)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

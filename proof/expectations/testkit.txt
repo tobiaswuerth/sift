@@ -635,7 +635,7 @@ b6c43f592c8c917ae8b7fb214a81ce91 src/reader_line.rs::struct LineRecall
 b0f9bacd90a93559d0978de0d006392a src/reading_models.rs::const NAMING_PATIENCE
 241a4f1b53bfdc236e0a37aa4646f4b0 src/reading_models.rs::const RECIPE
 4bd4532950843de11577274dfc5952a6 src/reading_models.rs::const WORDS_OF_REFERENCE
-9ab7798ecf955882559613fff13dafd8 src/reading_models.rs::describer_stub
+016a8bb0adf14e9846193cbe08fd63da src/reading_models.rs::describer_stub
 f1a3a4157abe195c3be9169a1f8c9816 src/reading_models.rs::describing_recipe
 707151bcbdcb6058c8b5478b9eb4074c src/reading_models.rs::filled
 e861f71deb8f071b2189380706a1c6cc src/reading_models.rs::lay_stubs
@@ -646,11 +646,12 @@ d9395c4ea04bb573dd7ef446d977a728 src/reading_models.rs::lines_recipe
 57e88dec4612dc9b20146adae8d71200 src/reading_models.rs::pack_both
 e78afd9d91bfed53fc506d1d075c164a src/reading_models.rs::placed
 44f60f2c839bd830b986d70d38086b16 src/reading_models.rs::reader_parts
-d3679fca7ab9bca5502650c40be287a8 src/reading_models.rs::reader_stub
+388f0106bb4a71b61842f0df87aa47b1 src/reading_models.rs::reader_stub
 77b74bac75eacfde598bce1de68aa50f src/reading_models.rs::reading_recipe
 ef4d73071c8fbf69e82fbcd6a4fd23d2 src/reading_models.rs::told
 f23eb555df25b52de6d24497c9538ef3 src/reading_models.rs::type Identity
 11c07fdfda3611a3750eaef9aba1e2bd src/reading_models.rs::type Stubbed
+2c49f7873514f49971826e5814ba4b29 src/reading_models.rs::word_stub
 aa82ea56a718d4d88b519d6de0226a52 src/recited.rs::applied
 44eaec69b356ee83619035a17add4256 src/recited.rs::dot
 7c78248b63d1637d02897d190e0a513d src/recited.rs::enum TokenSight

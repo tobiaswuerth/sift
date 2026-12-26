@@ -73,6 +73,12 @@ pub const BANS: &[Ban] = &[
         instead: "time comes from a sift_core::time::Clock",
     },
     Ban {
+        pattern: "std::time::SystemTime",
+        within: "crates/",
+        owners: &["crates/engine/src/calendar.rs", "crates/infer/src/session/scanning.rs", "crates/store/src/clock.rs"],
+        instead: "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given",
+    },
+    Ban {
         pattern: "std::thread",
         within: "crates/",
         owners: &["crates/sched/src/pool.rs", "crates/store/src/clock.rs"],

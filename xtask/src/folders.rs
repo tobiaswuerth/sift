@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::files::RUST_FILE;
 use crate::sources::Source;
 
 pub const MOD_FILE: &str = "a module's root lies beside its folder and is named like it (`pack.rs` beside `pack/`): \
@@ -9,7 +10,6 @@ pub const LONE: &str = "a folder that holds one module groups nothing: put the m
 const JUDGED: [&str; 2] = ["crates/", "xtask/"];
 const CODE: &[&str] = &["src/", "tests/suite/"];
 const ROOT_FILE: &str = "mod.rs";
-const SUFFIX: &str = ".rs";
 
 #[must_use]
 pub fn faults(sources: &[Source]) -> Vec<String> {
@@ -29,7 +29,7 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
                 break;
             }
             if name != ROOT_FILE {
-                held.entry(folder).or_default().insert(name.strip_suffix(SUFFIX).unwrap_or(name));
+                held.entry(folder).or_default().insert(name.strip_suffix(RUST_FILE).unwrap_or(name));
             }
             at = folder;
         }

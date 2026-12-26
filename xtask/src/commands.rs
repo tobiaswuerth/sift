@@ -1,14 +1,16 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::attests::{self, Attack};
 use crate::children::TURN_ABOVE;
 use crate::grounds::{Grounds, homestead};
 use crate::posted::{self, Placed};
+use crate::pushes::{self, Judging};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
-use crate::{api, census, expectations, guard, private, proof, pushes, recording, seal, sources, syntax};
+use crate::{api, census, expectations, guard, private, proof, recording, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | pushed | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY COMMIT | mutants PLATFORM | census CRATE";
 
@@ -72,8 +74,12 @@ fn in_turn(
     if chosen.iter().any(|step| step.check.alone()) { alone(called, say, act) } else { act(say) }
 }
 
+fn judge() -> std::io::Result<String> {
+    std::env::current_exe().and_then(|program| stamp::judging(&program))
+}
+
 fn seen(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Sight> {
-    match Sight::taken(root) {
+    match judge().and_then(|judge| Sight::taken(root, &judge)) {
         Ok(sight) => Some(sight),
         Err(error) => {
             say(&format!("the tree cannot be read, so nobody could tell what the bar checked: {error}"));
@@ -96,18 +102,14 @@ fn unmoved(before: &Sight, after: &Sight, say: &mut dyn FnMut(&str)) -> bool {
 
 #[must_use]
 pub fn outdated(root: &Path, program: io::Result<PathBuf>) -> Option<String> {
-    match program.and_then(|program| posted::stale(root, &program)) {
-        Ok(false) => None,
-        Ok(true) => Some(posted::OUTDATED.to_owned()),
+    match program.and_then(|program| posted::newer(root, &program)) {
+        Ok(None) => None,
+        Ok(Some(source)) => Some(format!("{source} {}", posted::OUTDATED)),
         Err(error) => Some(format!("whether this gate tool is as new as its sources cannot be told: {error}")),
     }
 }
 
 fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    if let Some(old) = outdated(root, std::env::current_exe()) {
-        say(&old);
-        return false;
-    }
     let Some(before) = seen(root, say) else { return false };
     let whole = stepped(steps, root, say) && seen(root, say).is_some_and(|after| unmoved(&before, &after, say));
     if whole && let Err(error) = stamp::stamp(root, &before) {
@@ -118,7 +120,7 @@ fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
 
 fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let steps = called.plan.bar.iter();
-    if stamp::stamped(called.root) {
+    if judge().is_ok_and(|judge| stamp::stamped(called.root, &judge)) {
         let beyond: Vec<&Step> = steps.filter(|step| step.looks_beyond_the_tree()).collect();
         let green = stepped(&beyond, called.root, say);
         if green {
@@ -133,7 +135,8 @@ fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
 fn message(root: &Path, file: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let faults = match std::fs::read_to_string(file) {
         Ok(text) => {
-            [private::message_faults(root, &text), private::message_leaks(root, file, private::SCANNER)].concat()
+            let kept = private::kept(&text);
+            [private::message_faults(root, kept), private::message_leaks(root, kept, private::SCANNER)].concat()
         }
         Err(error) => vec![format!("the commit message {} cannot be read: {error}", file.display())],
     };
@@ -216,7 +219,7 @@ fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bo
         ["adopt", package] => recording::alone(root, say, |say| proof::adopt(root, package, say)),
         ["prove", package] => alone(called, say, |say| proof::prove(&tool, package, say)),
         ["attest", package, by, commit] => {
-            recording::alone(root, say, |say| proof::attest(root, &proof::Attack { package, by, commit }, say))
+            recording::alone(root, say, |say| attests::attest(root, &Attack { package, by, commit }, say))
         }
         ["mutants", word] => {
             let Some(target) = platform_target(word) else {
@@ -298,8 +301,9 @@ pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> 
 
 fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     let mut told = String::new();
-    let faults = match input.read_to_string(&mut told) {
-        Ok(_) => pushes::faults(root, &told, private::SCANNER),
+    let heard = input.read_to_string(&mut told).and_then(|_| judge());
+    let faults = match heard {
+        Ok(judge) => pushes::faults(root, &told, &Judging { scanner: private::SCANNER, judge: &judge }),
         Err(error) => vec![format!("{}: {error}", pushes::UNHEARD_PUSH)],
     };
     for fault in &faults {
@@ -311,6 +315,10 @@ fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
 pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     if guarding(arguments) {
         return guarded(root, input, say);
+    }
+    if let Some(old) = outdated(root, std::env::current_exe()) {
+        say(&old);
+        return FAILURE;
     }
     if arguments == ["pushed"] {
         return pushed(root, input, say);

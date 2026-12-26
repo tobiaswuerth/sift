@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use tempfile::tempdir;
-use xtask::commands::{USAGE, run};
+use xtask::commands::{FAILURE, USAGE, run, spoken};
 use xtask::processes::Run;
 use xtask::seal;
 use xtask::steps::{Check, Gate, Step, Told};
@@ -322,6 +322,7 @@ fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested
     let root = folder.path();
     put(root, "crates/one/src/lib.rs", "pub fn f() {}")?;
     put(root, "xtask/src/lib.rs", "pub fn g() {}")?;
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
     let debt = arguments(&["debt"]);
     let mut written = Vec::new();
     assert_eq!(spoken(&debt, root, &mut &b""[..], &mut written), SUCCESS);
@@ -334,15 +335,40 @@ fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested
 }
 
 #[test]
-fn a_bar_whose_program_is_older_than_the_sources_of_the_gate_judges_nothing() -> Tested {
+fn a_gate_tool_older_than_its_sources_runs_no_command_but_the_guard() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "xtask/src/lib.rs", "")?;
+    let asked = |words: &[&str]| {
+        let mut said = Vec::new();
+        let code = spoken(&arguments(words), root, &mut &b""[..], &mut said);
+        (code, String::from_utf8_lossy(&said).into_owned())
+    };
+    let outdated = format!("xtask/src/lib.rs {}\n", xtask::posted::OUTDATED);
+    for words in [&["bar"][..], &["gate", "format"], &["pushed"], &["seal"], &["no such command"]] {
+        assert_eq!(asked(words), (FAILURE, outdated.clone()), "{words:?}");
+    }
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
+    assert_eq!(asked(&["no such command"]), (FAILURE, format!("{USAGE}\n")));
+    Ok(())
+}
+
+#[test]
+fn the_message_command_reads_a_message_up_to_the_line_at_which_git_cuts_it() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     crate::repository(root)?;
     put(root, ".git/info/private", "hidden name\n")?;
-    put(root, "xtask/src/lib.rs", "")?;
-    let steps = [Step { name: "passes", check: Check::Command(VERSION) }];
-    assert_eq!(ran(&["bar"], root, &steps), fail(&[xtask::posted::OUTDATED]));
-    crate::aged(&root.join("xtask/src/lib.rs"))?;
-    assert_eq!(ran(&["bar"], root, &steps), pass(&["pass passes"]));
+    let scissors = "# ------------------------ >8 ------------------------";
+    let below = format!("A title\n\n{scissors}\n# Do not modify or remove the line above.\n+by Hidden Name\n");
+    put(root, "cut.txt", &below)?;
+    put(root, "alike.txt", &format!("A title\n\n{scissors} and more\nby Hidden Name\n"))?;
+    let path = |name: &str| root.join(name).to_string_lossy().into_owned();
+    let unscanned = crate::private::unscanned();
+    let plain = Heard { green: unscanned.is_none(), said: unscanned.clone().into_iter().collect() };
+    assert_eq!(ran(&["message", &path("cut.txt")], root, &[]), plain);
+    let named = "the commit message holds private word 1 of the git folder's info/private: remove it".to_owned();
+    let said = std::iter::once(named).chain(unscanned).collect();
+    assert_eq!(ran(&["message", &path("alike.txt")], root, &[]), Heard { green: false, said });
     Ok(())
 }

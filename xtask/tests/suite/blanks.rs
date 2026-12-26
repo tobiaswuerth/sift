@@ -93,3 +93,14 @@ fn a_text_that_breaks_off_inside_a_literal_is_packed_to_its_end() {
         assert_eq!(packed(&lines(open)), open.replace(' ', ""), "{open}");
     }
 }
+
+#[test]
+fn after_a_continued_line_only_the_blanks_that_rust_drops_are_dropped() {
+    let continued = |lead: &str| format!("fn say() -> &'static str {{\n    \"one \\\n{lead}two\"\n}}\n");
+    let hashes = ["    ", "\t", "\u{a0}", "\u{a0}\u{a0}", "\u{2003}"].map(|lead| ledger(&continued(lead)));
+    let [spaced, tabbed, unbroken, twice, wide] = hashes;
+    assert_eq!(spaced.len(), 1);
+    assert_eq!(spaced, tabbed);
+    assert_eq!([&unbroken, &twice, &wide].map(|other| *other == spaced), [false; 3]);
+    assert_eq!([unbroken == twice, unbroken == wide], [false; 2]);
+}

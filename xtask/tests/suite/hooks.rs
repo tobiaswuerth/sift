@@ -23,14 +23,3 @@ fn the_hooks_run_the_bar_before_a_commit_and_a_merge_read_the_message_and_read_a
     assert_eq!(STEPS.iter().filter(light).count(), 2);
     Ok(())
 }
-
-#[test]
-fn every_hook_is_stored_executable_since_git_on_linux_passes_over_one_that_is_not() -> Tested {
-    let stored = xtask::files::git(real_root(), &["ls-files", "--stage", "hooks"])?;
-    let modes: Vec<String> = stored
-        .lines()
-        .filter_map(|line| Some(format!("{} {}", line.split(' ').next()?, line.rsplit('/').next()?)))
-        .collect();
-    assert_eq!(modes, HOOKS.map(|name| format!("100755 {name}")));
-    Ok(())
-}

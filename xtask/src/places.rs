@@ -12,6 +12,8 @@ const LOCAL_SHARES: &[&str] = &[
 ];
 const DRIVE_MOUNTS: &[&str] = &["/cygdrive/", "/mnt/", "/"];
 const MOST_SPELLINGS: usize = 64;
+const PROVIDERS: &[&str] = &["microsoft.powershell.core/filesystem::", "filesystem::"];
+pub const UNREAD_MARK: &str = "{..}";
 
 fn behind<'path>(path: &'path str, lead: &str) -> Option<&'path str> {
     let (head, rest) = path.split_at_checked(lead.len())?;
@@ -27,6 +29,8 @@ fn drive(rest: &str) -> Option<String> {
 
 fn spelled(word: &str) -> String {
     let written = word.replace('\\', "/");
+    let within = PROVIDERS.iter().find_map(|provider| behind(&written, provider)).map(str::to_owned);
+    let written = within.unwrap_or(written);
     if let Some(rest) = LOCAL_SHARES.iter().find_map(|share| behind(&written, share)) {
         return drive(rest.trim_start_matches('/')).unwrap_or_else(|| written.clone());
     }

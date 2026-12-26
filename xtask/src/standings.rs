@@ -20,6 +20,7 @@ pub struct Standing {
     here: Option<String>,
     before: Option<String>,
     left: Vec<Option<String>>,
+    stayed: Option<String>,
 }
 
 fn behind<'word>(word: &'word str, forms: &[&str]) -> Option<&'word str> {
@@ -36,7 +37,7 @@ pub fn moves(name: &str) -> bool {
 impl Standing {
     #[must_use]
     pub const fn new(root: String, here: Option<String>) -> Self {
-        Self { root, here, before: None, left: Vec::new() }
+        Self { root, here, before: None, left: Vec::new(), stayed: None }
     }
 
     fn told(&self, word: &str) -> bool {
@@ -64,6 +65,13 @@ impl Standing {
         self.place(grounds, word).filter(|_| self.told(word))
     }
 
+    #[must_use]
+    pub fn doubted(&self, word: &str) -> Option<String> {
+        let relative = !absolute(word) && [HOME_FORMS, HERE_FORMS].iter().all(|forms| behind(word, forms).is_none());
+        let named = relative && !NOWHERE.contains(&word.to_lowercase().as_str()) && !word.starts_with(VARIABLES);
+        self.stayed.as_ref().filter(|_| named).map(|stayed| placed(stayed, word))
+    }
+
     pub fn follow(&mut self, grounds: &Grounds, name: &str, arguments: &[String]) {
         if RETURNING.contains(&name) {
             self.here = self.left.pop().unwrap_or_else(|| self.here.clone());
@@ -75,6 +83,9 @@ impl Standing {
         if PUSHING.contains(&name) {
             self.left.push(self.here.clone());
         }
+        let missing = next.as_ref().is_some_and(|place| !grounds.lies(place));
+        let from = self.stayed.take().or_else(|| self.here.clone()).unwrap_or_else(|| self.root.clone());
+        self.stayed = missing.then_some(from);
         self.before = std::mem::replace(&mut self.here, next);
     }
 }

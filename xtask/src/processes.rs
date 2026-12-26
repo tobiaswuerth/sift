@@ -6,9 +6,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::children::{self, BUILD_FOLDER};
+use crate::configs::GUARD_HOME;
 use crate::{ratchet, turns, waits};
 
-pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
 
 pub struct Run {

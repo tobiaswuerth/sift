@@ -60,3 +60,17 @@ fn a_workspace_whose_members_cannot_be_listed_is_a_fault_of_its_own() -> Tested 
     assert_eq!(ratchet::faults(folder.path(), RATCHET).last(), Some(&unlisted));
     Ok(())
 }
+
+#[test]
+fn the_ratchet_names_a_test_that_was_never_signed_and_the_structure_alone_does_not() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    workspace(root, &[Member { name: "sift-core", needs: &[], borrows: &[] }])?;
+    crate::put(root, "crates/core/tests/suite/main.rs", "#[test]\nfn holds() {\n    assert_eq!(1, 1);\n}\n")?;
+    let structure = xtask::structure::faults(root, &xtask::structure::ALLOWLISTS);
+    let own: Vec<String> =
+        ratchet::faults(root, &["crates/core"]).into_iter().filter(|fault| !structure.contains(fault)).collect();
+    assert_eq!(own, xtask::structure::unsigned(root));
+    assert_eq!(own.len(), 1);
+    Ok(())
+}

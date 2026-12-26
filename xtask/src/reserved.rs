@@ -19,6 +19,7 @@ const GIT_READING: &[&str] = &[
     "annotate",
     "grep",
     "ls-files",
+    "ls-remote",
     "ls-tree",
     "rev-parse",
     "rev-list",
@@ -125,7 +126,16 @@ const CARGO_VALUED: &[&str] = &[
     "--message-format",
     "--color",
     "--lockfile-path",
+    "--store-path",
+    "--output-format",
+    "--cache-dir",
 ];
+const CARGO_SETTING: &str = "--config";
+const ALIAS: &str = "alias";
+const VETTING: &str = "vet";
+const VET_READING: &[&str] = &["check", "suggest", "diff", "inspect", "explain-audit", "dump-graph", "help"];
+const LINES: &str = "-n";
+const VALUED_SHAPING: &[&str] = &["--sort", "--format"];
 const CARGO_RUNS: &[&str] = &["run", "r"];
 const GATE_TOOL: &str = "xtask";
 const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove", "mutants"];
@@ -148,13 +158,28 @@ fn optioned(word: &str) -> &str {
     word.split_once('=').map_or(word, |(option, _)| option)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GitWords {
+    Leading,
+    OfSetter,
+}
+
 #[must_use]
-pub fn git_setting(word: &str) -> bool {
-    let said = word.to_lowercase();
-    let bare = ENVIRONMENTS.iter().find_map(|lead| said.strip_prefix(lead));
-    let sets = bare.is_some() || said.contains('=');
-    let name = bare.unwrap_or(&said);
-    sets && name.starts_with(GIT_VARIABLES) && !HARMLESS_SETTINGS.contains(&name)
+pub fn git_set(words: &[String], read_as: GitWords) -> bool {
+    let named = read_as == GitWords::OfSetter;
+    (0..words.len()).any(|at| {
+        let later = |step: usize| words.get(at.saturating_add(step)).map_or_default(|word| word.to_lowercase());
+        let word = later(0);
+        let name = ENVIRONMENTS.iter().find_map(|lead| word.strip_prefix(lead));
+        let whole = match (name, word.contains('=')) {
+            (_, true) => name.unwrap_or(&word).to_owned(),
+            (Some(name), false) if later(1) == "=" => format!("{name}={}", later(2)),
+            (Some(name), false) if named => format!("{name}={}", later(1)),
+            (None, false) if named => format!("{word}={}", later(1)),
+            _ => return false,
+        };
+        whole.starts_with(GIT_VARIABLES) && !HARMLESS_SETTINGS.contains(&whole.as_str())
+    })
 }
 
 fn reads_form(forms: &[ReadingForm], command: &str, arguments: &[String]) -> bool {
@@ -165,8 +190,20 @@ fn reads_form(forms: &[ReadingForm], command: &str, arguments: &[String]) -> boo
 }
 
 fn lists(arguments: &[String]) -> bool {
-    arguments.iter().any(|word| LISTING_OPTIONS.contains(&optioned(word)))
-        || arguments.iter().all(|word| SHAPING_OPTIONS.contains(&optioned(word)))
+    let counted =
+        |word: &str| word.strip_prefix(LINES).is_some_and(|count| count.chars().all(|digit| digit.is_ascii_digit()));
+    let mut shaping = true;
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        if LISTING_OPTIONS.contains(&optioned(word)) || counted(word) {
+            return true;
+        }
+        shaping &= SHAPING_OPTIONS.contains(&optioned(word));
+        if VALUED_SHAPING.contains(&word.as_str()) {
+            let _value = words.next();
+        }
+    }
+    shaping
 }
 
 fn asks_one_setting(arguments: &[String]) -> bool {
@@ -234,11 +271,29 @@ fn tool(words: &[&String]) -> Option<String> {
     RESERVED_XTASK.contains(&command.as_str()).then(|| format!("{GATE_TOOL} {command}"))
 }
 
+fn aliased(arguments: &[String]) -> bool {
+    let mut words = arguments.iter();
+    let mut found = false;
+    while let Some(word) = words.next() {
+        let joined = word.strip_prefix(CARGO_SETTING).map(|value| value.trim_start_matches('='));
+        let value = if joined == Some("") { words.next().map(String::as_str) } else { joined };
+        found |= value.is_some_and(|value| value.to_lowercase().contains(ALIAS));
+    }
+    found
+}
+
 fn cargo(arguments: &[String]) -> Option<String> {
+    if aliased(arguments) {
+        return Some(format!("cargo {CARGO_SETTING} with an alias"));
+    }
     let plain = unvalued(arguments, CARGO_VALUED);
     let (verb, rest) = plain.split_first()?;
     if *verb == GATE_TOOL {
         return tool(rest);
+    }
+    if *verb == VETTING {
+        let writes = rest.first().filter(|word| !VET_READING.contains(&word.as_str()));
+        return writes.map(|word| format!("cargo {VETTING} {word}"));
     }
     let handed = arguments.iter().skip_while(|word| *word != "--").skip(1).collect::<Vec<_>>();
     CARGO_RUNS.contains(&verb.as_str()).then(|| tool(if handed.is_empty() { rest } else { &handed })).flatten()

@@ -19,7 +19,7 @@ fn named(root: &Path) -> Command {
 fn commit(root: &Path, message: &str) -> Result<String, Box<dyn std::error::Error>> {
     assert!(crate::git(root).args(["add", "--all", "."]).status()?.success());
     assert!(named(root).args(["commit", "--quiet", "--allow-empty", "--message", message]).status()?.success());
-    let hash = crate::git(root).args(["log", "-1", "--format=%h"]).output()?;
+    let hash = crate::git(root).args(["log", "-1", "--format=%H"]).output()?;
     Ok(String::from_utf8_lossy(&hash.stdout).trim().to_owned())
 }
 
@@ -125,16 +125,26 @@ fn only_what_a_patch_adds_counts_and_it_stands_under_its_file() {
                  @@ -1 +1,2 @@\n-gone\n+new\n+++ b/no-file.md\n@@ -9 +9 @@\n+later\ndiff --git a/two.md b/two.md\n\
                  deleted file mode 100644\n--- a/two.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n\
                  diff --git a/three.md b/three.md\nnew file mode 100644\n--- /dev/null\n+++ b/three.md\n@@ -0,0 +1 @@\n+third\n";
-    let told = "ab12\nAda\nada@example.org\nBo\nbo@example.org\na title\n\nmore\n\0";
-    let read = read(&Logs { told, patches: patch.as_bytes(), names: "\u{1}ab12\n\none.md\nthree.md\n" });
-    let seen: Vec<_> = read.iter().map(|commit| (commit.makers.as_str(), commit.named.join(" "))).collect();
-    assert_eq!(seen, [("Ada\nada@example.org\nBo\nbo@example.org", "one.md three.md".to_owned())]);
+    let stored = "ab12\ntree 11\nparent 22\nauthor Ada <ada@example.org> 1 +0000\n\
+                  committer Bo <bo@example.org> 2 +0000\ngpgsig -----BEGIN\n signed by Ada\n\n    a title\n\n    more\n\0";
+    let listed = b"\x01ab12\n\none.md\nthree.md\n";
+    let read = read(&Logs { stored: stored.as_bytes(), patches: patch.as_bytes(), names: listed });
+    let seen: Vec<_> = read
+        .iter()
+        .map(|commit| {
+            let named: Vec<_> = commit.named.iter().map(|name| String::from_utf8_lossy(name).into_owned()).collect();
+            (String::from_utf8_lossy(&commit.makers).into_owned(), commit.parents, commit.shown, named.join(" "))
+        })
+        .collect();
+    let makers = "author Ada <ada@example.org> 1 +0000\ncommitter Bo <bo@example.org> 2 +0000\n";
+    assert_eq!(seen, [(makers.to_owned(), 1, true, "one.md three.md".to_owned())]);
     let found: Vec<String> = read
         .into_iter()
         .flat_map(|commit| commit.added)
         .map(|(place, text)| format!("{place}: {}", String::from_utf8_lossy(&text)))
         .collect();
-    assert_eq!(found, ["its message: a title\n\nmore\n", "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
+    let message = "its message:     a title\n\n    more\n\n";
+    assert_eq!(found, [message, "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
 }
 
 #[test]
@@ -168,7 +178,8 @@ fn commits_that_cannot_be_read_are_a_fault() -> Tested {
     let found = faults(root, &["hidden name".to_owned()]);
     assert_eq!(found.len(), 1);
     assert!(found.first().is_some_and(|fault| {
-        fault.starts_with("the commits that are not published cannot be read: git -c core.quotePath=false log")
+        let logged = "git -c core.quotePath=false -c log.showSignature=false -c log.showRoot=true log";
+        fault.starts_with(&format!("the commits that are not published cannot be read: {logged}"))
     }));
     Ok(())
 }
@@ -213,7 +224,7 @@ fn who_made_a_commit_the_names_of_its_files_and_the_text_of_a_tag_are_searched_t
     let mut by = crate::git(root);
     by.args(["-c", "user.name=Hidden Name", "-c", "user.email=ada@example.org", "-c", "core.hooksPath=none"]);
     assert!(by.args(["commit", "--quiet", "--allow-empty", "--message", "by someone"]).status()?.success());
-    let made = crate::git(root).args(["log", "-1", "--format=%h"]).output()?;
+    let made = crate::git(root).args(["log", "-1", "--format=%H"]).output()?;
     let made = String::from_utf8_lossy(&made.stdout).trim().to_owned();
     let told = |hash: &str, place: &str| format!("commit {hash} adds private word 1 {LISTED}, in {place}: {REWRITE}");
     assert_eq!(
@@ -234,15 +245,53 @@ fn who_made_a_commit_the_names_of_its_files_and_the_text_of_a_tag_are_searched_t
         object("refs/tags/v1")?,
         object("refs/tags/light")?
     );
-    assert!(crate::git(root).args(["config", "alias.git", "!true"]).status()?.success());
+    for scan in ["alias.git", "alias.stdin"] {
+        assert!(crate::git(root).args(["config", scan, "!true"]).status()?.success());
+    }
+    let judge = crate::judge();
     assert_eq!(
-        xtask::pushes::faults(root, &lines, "git"),
+        xtask::pushes::faults(root, &lines, &xtask::pushes::Judging { scanner: "git", judge: &judge }),
         [
             format!("docs/hidden name.md: its name holds private word 1 {LISTED}"),
             format!("the tag refs/tags/v1 holds private word 1 {LISTED}"),
-            format!("line 9 of the tag refs/tags/v1 {}", xtask::private::MACHINE_NAMED),
+            format!("the tag refs/tags/v1 {}", xtask::private::MACHINE_NAMED),
         ]
     );
     assert_eq!(xtask::private::MAKERS.iter().map(|spared| spared.file).collect::<Vec<_>>(), [xtask::private::IDENTITY]);
+    Ok(())
+}
+
+#[test]
+fn the_name_of_a_file_that_a_commit_deletes_is_not_told_as_added() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/hidden name.md", "one\n")?;
+    let filed = commit(root, "a page")?;
+    let named = format!("commit {filed} adds private word 1 {LISTED}, in the name of docs/hidden name.md: {REWRITE}");
+    let words = ["hidden name".to_owned()];
+    assert_eq!(faults(root, &words), [named]);
+    publish(root)?;
+    std::fs::remove_file(root.join("docs/hidden name.md"))?;
+    commit(root, "no page")?;
+    assert_eq!(faults(root, &words), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_commit_put_in_the_place_of_another_hides_nothing_of_the_one_that_leaves() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    let base = commit(root, "a page")?;
+    publish(root)?;
+    put(root, "docs/page.md", "one\nby Hidden Name\n")?;
+    let naming = commit(root, "a name")?;
+    assert!(crate::git(root).args(["switch", "--quiet", "--detach", &base]).status()?.success());
+    put(root, "docs/page.md", "one\ntwo\n")?;
+    let clean = commit(root, "no name")?;
+    assert!(crate::git(root).args(["replace", &naming, &clean]).status()?.success());
+    assert!(crate::git(root).args(["update-ref", "--no-deref", "HEAD", &naming]).status()?.success());
+    let expected = format!("commit {naming} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}");
+    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected]);
     Ok(())
 }

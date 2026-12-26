@@ -109,10 +109,15 @@ fn filled(
     held
 }
 
+fn word_stub(files: &dyn Files, shelf: &Path, word: &str, texts: [String; 2], identity: Identity) -> Stubbed {
+    let names = reading_recipe();
+    let [recipe, tokenizer] = texts;
+    let held = filled(told(&names.listed(), word), &names.files, tokenizer, recipe);
+    placed(files, shelf, &held, identity)
+}
+
 pub fn reader_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
-    let recipe = reading_recipe();
-    let told = told(&recipe.listed(), word);
-    placed(files, shelf, &filled(told, &recipe.files, reader_tokenizer(), recipe.text()), ReadingPackage::identity)
+    word_stub(files, shelf, word, [reading_recipe().text(), reader_tokenizer()], ReadingPackage::identity)
 }
 
 #[must_use]
@@ -123,14 +128,7 @@ pub fn describing_recipe() -> DescribingRecipe {
 }
 
 pub fn describer_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {
-    let recipe = describing_recipe();
-    let told = told(&recipe.listed(), word);
-    placed(
-        files,
-        shelf,
-        &filled(told, &recipe.files, describer_tokenizer(), recipe.text()),
-        DescribingPackage::identity,
-    )
+    word_stub(files, shelf, word, [describing_recipe().text(), describer_tokenizer()], DescribingPackage::identity)
 }
 
 pub fn layout_stub(files: &dyn Files, shelf: &Path, word: &str) -> Stubbed {

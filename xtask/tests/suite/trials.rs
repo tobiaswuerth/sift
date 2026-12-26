@@ -154,3 +154,11 @@ fn a_matches_assertion_is_weak_when_its_pattern_admits_every_value_of_a_kind() {
     let weak: Vec<String> = [3, 4, 5, 6, 7].iter().map(|line| format!("{path}:{line}: {}", trials::WEAK)).collect();
     assert_eq!(faults_of(&[source(path, code)]), weak);
 }
+
+#[test]
+fn a_weak_assertion_inside_a_helper_that_asserts_for_a_test_is_named_too() {
+    let code = "fn assert_read(got: &Got) {\n    assert!(got.is_ok());\n}\nfn helper(got: &Got) {\n    \
+                assert!(got.is_ok());\n}\n#[test]\nfn reads() {\n    assert_read(&read());\n}\n";
+    let sources = [source("xtask/tests/suite/main.rs", code)];
+    assert_eq!(faults_of(&sources), [format!("xtask/tests/suite/main.rs:2: {}", trials::WEAK)]);
+}

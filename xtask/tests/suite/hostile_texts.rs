@@ -122,9 +122,10 @@ fn commits(seeded: &mut Seeded) -> Drawn {
     let mut commits = Drawn { messages: String::new(), patches: String::new(), wanted: Vec::new() };
     for hash in ["ab12", "cd34"] {
         let message = drawn(seeded, SIGNS);
-        commits.messages.extend([hash, "\nAda\nada@example.org\nBo\nbo@example.org\n", &message, "\0"]);
+        let heads = "\ntree 1\nauthor Ada <ada@example.org> 1 +0000\ncommitter Bo <bo@example.org> 2 +0000\n\n";
+        commits.messages.extend([hash, heads, &message, "\0"]);
         commits.patches.extend(["\u{1}", hash, "\n\n"]);
-        let mut added = BTreeMap::from([("its message".to_owned(), message.into_bytes())]);
+        let mut added = BTreeMap::from([("its message".to_owned(), format!("{message}\n").into_bytes())]);
         for path in ["one.md", "two.md"] {
             let text = drawn(seeded, SIGNS);
             let heading = format!("diff --git a/{path} b/{path}\nindex 1..2 100644\n--- a/{path}\n+++ b/{path}\n");
@@ -143,7 +144,7 @@ fn hostile_commits_hide_nothing_they_add() {
     let mut seeded = Seeded::new(20_261_231);
     for _ in 0..ROUNDS {
         let Drawn { messages, patches, wanted } = commits(&mut seeded);
-        let logs = Logs { told: &messages, patches: patches.as_bytes(), names: "" };
+        let logs = Logs { stored: messages.as_bytes(), patches: patches.as_bytes(), names: b"" };
         let found: Vec<_> = read(&logs).into_iter().map(|commit| (commit.hash, commit.added)).collect();
         assert_eq!(found, wanted);
     }

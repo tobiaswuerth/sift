@@ -149,6 +149,12 @@ impl<'a> Visit<'a> for Public<'_> {
 
     fn visit_item_mod(&mut self, item: &'a ItemMod) {
         self.note(&item.vis, &item.ident.to_string(), "mod");
+        if public(&item.vis) && item.content.is_some() {
+            let within = format!("{}::{}", self.module, item.ident);
+            let outer = std::mem::replace(&mut self.module, within);
+            visit::visit_item_mod(self, item);
+            self.module = outer;
+        }
     }
 
     fn visit_item_use(&mut self, item: &'a ItemUse) {

@@ -52,7 +52,7 @@ const GATE_FILES: &[&str] = &[
 ];
 const RECORD_FOLDERS: &[&str] = &["proof/api/", "proof/expectations/", "proof/ledger/"];
 const INDIRECT_MODES: &[&str] = &["120000", "160000"];
-const FENCES: &[&str] = &["```", "~~~"];
+pub const FENCES: &[&str] = &["```", "~~~"];
 const ENTRANCES: &[&str] = &["docs/README.md", "README.md", "AGENTS.md"];
 const DOCS_FOLDER: &str = "docs/";
 const LINK: &str = "](";
@@ -125,18 +125,37 @@ fn resolved(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+#[derive(Default)]
+struct Prose {
+    kept: String,
+    spanned: bool,
+}
+
+impl Prose {
+    fn take(&mut self, line: &str) {
+        let mut spanned = self.spanned && !line.trim().is_empty();
+        let pieces = line.split('`').enumerate().filter(|(passed, _)| {
+            spanned ^= *passed > 0;
+            !spanned
+        });
+        self.kept.extend(pieces.map(|(_, piece)| piece).chain(["\n"]));
+        self.spanned = spanned;
+    }
+}
+
 fn prose(text: &str) -> String {
     let mut open: Option<&str> = None;
-    let mut kept = String::new();
+    let mut read = Prose::default();
     for line in text.lines() {
         let fence = FENCES.iter().copied().find(|fence| line.trim_start().starts_with(fence));
         if open.is_none() && fence.is_none() {
-            kept.extend(line.split('`').step_by(2).chain(["\n"]));
+            read.take(line);
         } else if open.is_none() || open == fence {
             open = fence.filter(|_| open.is_none());
+            read.spanned = false;
         }
     }
-    kept
+    read.kept
 }
 
 fn links(from: &str, text: &str) -> Vec<String> {

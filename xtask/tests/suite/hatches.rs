@@ -308,3 +308,71 @@ fn a_condition_counts_on_every_item_and_statement_and_inside_a_function() {
     );
     assert_eq!(parsed_faults(&[source(path, CONDITIONED)], hatches::faults), expected);
 }
+
+#[test]
+fn a_condition_inside_another_is_named_in_a_default_method_a_field_a_variant_an_arm_and_a_value() {
+    let text = "trait Walk {
+    #[cfg(unix)]
+    fn step(&self) {
+        #[cfg(windows)]
+        {
+            lost();
+        }
+    }
+}
+#[cfg(windows)]
+struct Held {
+    #[cfg(unix)]
+    kept: u8,
+}
+#[cfg(windows)]
+enum Kind {
+    #[cfg(unix)]
+    Gone,
+}
+#[cfg(unix)]
+fn f(one: Kind) -> Held {
+    match one {
+        #[cfg(windows)]
+        Kind::Gone => lost(),
+        _ => Held {
+            #[cfg(windows)]
+            kept: 1,
+        },
+    }
+}
+struct Plain {
+    #[cfg(unix)]
+    kept: u8,
+}";
+    let path = "crates/one/src/a.rs";
+    let part = "a field, a variant or an arm";
+    let expected = [
+        (4, "a statement", STACKED),
+        (12, part, STACKED),
+        (17, part, STACKED),
+        (23, part, STACKED),
+        (26, part, STACKED),
+    ];
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), named(path, &expected));
+}
+
+#[test]
+fn an_attribute_holds_no_call_but_the_one_that_parses_a_value() {
+    let text = "#[derive(Parser)]
+struct Asked {
+    #[arg(default_value_t = TAKING.recv().unwrap_or_default())]
+    one: u8,
+    #[arg(value_parser = clap::value_parser!(u16).range(1..))]
+    two: u16,
+    #[arg(default_value_t = MOST, value_parser = clap::value_parser!(u8))]
+    three: u8,
+    #[serde(default = \"std::env::temp_dir\")]
+    four: PathBuf,
+    #[arg(value_parser = value_parser!(u16).range(1..).map(lost()))]
+    five: u16,
+}";
+    let path = "crates/one/src/a.rs";
+    let expected = [(3, "#[arg]", hatches::COMPUTED), (11, "#[arg]", hatches::COMPUTED)];
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), named(path, &expected));
+}

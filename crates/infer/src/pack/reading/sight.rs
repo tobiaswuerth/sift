@@ -6,8 +6,8 @@ use sift_model::weights::Layout;
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, Built, output_at};
 use crate::pack::ops::{
-    binary, cast_half, gathered, gelu_erf, gelu_tanh, layer_norm, linear, reduce_sum, reshaped, scalar_wide, unsqueeze,
-    vector_i64, widened,
+    biased_by, binary, cast_half, gathered, gelu_erf, gelu_tanh, layer_norm, linear, reduce_sum, reshaped, scalar_wide,
+    unsqueeze, vector_i64, widened,
 };
 use crate::pack::precision::Precision;
 use crate::pack::reading::GraphSignals;
@@ -40,10 +40,7 @@ const SIGHT_LAYER: LayerManner = LayerManner {
 };
 
 fn biased(builder: &mut Builder, input: &str, part: &str) -> Result<String, PackFault> {
-    let weight = builder.weight_plain(&format!("{part}.weight"))?;
-    let bias = builder.weight_plain(&format!("{part}.bias"))?;
-    let made = linear(builder, input, &weight);
-    Ok(binary(builder, "Add", &made, &bias))
+    biased_by(builder, input, part, Builder::weight_plain)
 }
 
 fn evened(builder: &mut Builder, input: &str, part: &str, eps: f32) -> Result<String, PackFault> {

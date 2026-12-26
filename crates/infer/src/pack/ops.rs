@@ -11,6 +11,20 @@ const NORM_SCALE: f32 = STREAM_DIVISOR * STREAM_DIVISOR;
 const GELU_CUBE: f32 = 0.044_715;
 const GELU_RISE: f32 = 0.797_884_6;
 
+pub(crate) type WeightOf = fn(&mut Builder, &str) -> Result<String, PackFault>;
+
+pub(crate) fn biased_by(
+    builder: &mut Builder,
+    input: &str,
+    part: &str,
+    weighed: WeightOf,
+) -> Result<String, PackFault> {
+    let weight = weighed(builder, &format!("{part}.weight"))?;
+    let bias = weighed(builder, &format!("{part}.bias"))?;
+    let made = linear(builder, input, &weight);
+    Ok(binary(builder, "Add", &made, &bias))
+}
+
 pub(crate) fn integers(name: &str, values: Vec<i64>) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Ints(values) }
 }

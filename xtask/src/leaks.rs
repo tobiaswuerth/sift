@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::files::RUST_FILE;
 use crate::machines::endings;
 use crate::notices::NOTICES_FILE;
 use crate::private::{LISTED, Spared, Unlisted, listed_words, open};
@@ -7,7 +8,6 @@ use crate::texts::wide;
 
 pub const UNREWRITTEN: &str = "the package step rewrites the folders of its builder, so name the one it misses in \
                                xtask/src/package.rs";
-const SOURCE: &str = ".rs";
 const LEAST_RUN: usize = 4;
 const LAST_LATIN: char = '\u{24f}';
 
@@ -20,7 +20,7 @@ pub struct Unwelcome {
 impl Unwelcome {
     pub fn read(root: &Path, public: &[Spared], folders: Vec<String>) -> Result<Self, Unlisted> {
         let words = listed_words(root)?;
-        let built = public.iter().map(|entry| entry.file).filter(|file| file.ends_with(SOURCE));
+        let built = public.iter().map(|entry| entry.file).filter(|file| file.ends_with(RUST_FILE));
         Ok(Self { open: built.flat_map(|file| open(public, file, &words)).collect(), words, folders })
     }
 }

@@ -6,6 +6,7 @@ use crate::children;
 use crate::waits::{ANSWER, answered};
 
 pub const OWN_IGNORES: &str = "--exclude-per-directory=.gitignore";
+pub const RUST_FILE: &str = ".rs";
 const SKIPPED: &[&str] = &[".git", ".claude/worktrees", "target"];
 pub const UNFINDABLE: &str = "has a name that is no valid text, so no check could find the file again: rename it";
 const PRIVATE_LIST: &str = "info/private";
@@ -41,6 +42,10 @@ pub fn present(root: &Path) -> io::Result<Vec<String>> {
 pub fn git_folder(root: &Path) -> io::Result<PathBuf> {
     let common = git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
     Ok(PathBuf::from(common.trim()))
+}
+
+pub fn own_folder(root: &Path) -> io::Result<PathBuf> {
+    Ok(PathBuf::from(git(root, &["rev-parse", "--absolute-git-dir"])?.trim()))
 }
 
 pub fn private_list(root: &Path) -> io::Result<PathBuf> {

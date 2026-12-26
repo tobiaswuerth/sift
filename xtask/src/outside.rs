@@ -1,8 +1,11 @@
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Expr, ExprIf, ImplItemFn, ItemFn, Stmt, TraitItemFn, UnOp};
+use syn::{Expr, ExprIf, ImplItemFn, ItemFn, Macro, Stmt, TraitItemFn, UnOp};
 
+use crate::macros::walk;
 use crate::syntax::{Parsed, line};
+
+const MATCH_MACRO: &str = "matches";
 
 pub const OUTSIDE: &str = "logic outside a function owes no mutants and no check counts its paths: put it into a \
                            function and name that here";
@@ -39,6 +42,13 @@ impl<'a> Visit<'a> for Outside {
     fn visit_impl_item_fn(&mut self, _judged: &'a ImplItemFn) {}
 
     fn visit_trait_item_fn(&mut self, _judged: &'a TraitItemFn) {}
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        if called.path.is_ident(MATCH_MACRO) {
+            self.lines.push(line(called.span()));
+        }
+        walk(self, called);
+    }
 
     fn visit_expr(&mut self, value: &'a Expr) {
         if self.logical(value) {

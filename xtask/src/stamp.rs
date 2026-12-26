@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
-use crate::files::{git, present, replace};
+use crate::files::{own_folder, present, replace};
 use crate::seal::fingerprint;
 
 const STAMP: &str = "sift-stamp";
@@ -15,8 +15,8 @@ pub struct Sight {
 }
 
 impl Sight {
-    pub fn taken(root: &Path) -> io::Result<Self> {
-        let print = fingerprint(root)?;
+    pub fn taken(root: &Path, judge: &str) -> io::Result<Self> {
+        let print = print(root, judge)?;
         let mut written = BTreeMap::new();
         for path in present(root)?.into_iter().filter(|path| root.join(path).is_file()) {
             let at = fs::metadata(root.join(&path))?.modified()?;
@@ -35,15 +35,24 @@ impl Sight {
     }
 }
 
+pub fn judging(program: &Path) -> io::Result<String> {
+    let built = fs::metadata(program)?;
+    let at = built.modified()?.duration_since(UNIX_EPOCH).map_err(io::Error::other)?;
+    Ok(format!("{} {}", built.len(), at.as_nanos()))
+}
+
+fn print(root: &Path, judge: &str) -> io::Result<String> {
+    Ok(format!("{}\n{judge}\n", fingerprint(root)?))
+}
+
 fn place(root: &Path) -> io::Result<PathBuf> {
-    let own = git(root, &["rev-parse", "--absolute-git-dir"])?;
-    Ok(Path::new(own.trim()).join(STAMP))
+    Ok(own_folder(root)?.join(STAMP))
 }
 
 #[must_use]
-pub fn stamped(root: &Path) -> bool {
+pub fn stamped(root: &Path, judge: &str) -> bool {
     let held = place(root).and_then(fs::read_to_string).ok();
-    held.is_some() && held == fingerprint(root).ok()
+    held.is_some() && held == print(root, judge).ok()
 }
 
 pub fn stamp(root: &Path, sight: &Sight) -> io::Result<()> {

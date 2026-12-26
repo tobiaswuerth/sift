@@ -4,7 +4,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "711410be2828453454398ea853b68b16",
+        hash: "eb52513a6768b9c40f14ba94f70771a5",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
@@ -16,7 +16,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
-        hash: "193574d3ccbf79f069d17cb13a4a4940",
+        hash: "f977dc9a5be9c59a016acd51b54c51d4",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
     },
     Allowed {
@@ -28,37 +28,37 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "edf2940aec1c9f60455a4e9810d0433d",
+        hash: "6a02a321f7c6a74d94942293c42c67d7",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "numberless_files",
-        hash: "100facdb35b5d4cd550f266fe3cde386",
+        hash: "f8f8bffdff61b6fc35141a3ee97c2559",
         reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "6217dd03ae2aa75010090e04b497d590",
+        hash: "0bf8ab746a590d7ee3e4d2afd1af5ded",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "edf2940aec1c9f60455a4e9810d0433d",
+        hash: "6a02a321f7c6a74d94942293c42c67d7",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "long_files",
-        hash: "edf2940aec1c9f60455a4e9810d0433d",
+        hash: "6a02a321f7c6a74d94942293c42c67d7",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "edf2940aec1c9f60455a4e9810d0433d",
+        hash: "6a02a321f7c6a74d94942293c42c67d7",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -92,12 +92,6 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
-        place: "crates/sync/src/run.rs DroppedFields",
-        kind: "firsts",
-        hash: "f13cfcccf0416052369fb26f97aff19f",
-        reason: "the first dropped field of each document, held to the first MOST_NAMED paths by note_fields()",
-    },
-    Allowed {
         place: "crates/sync/src/run.rs Done",
         kind: "sealed",
         hash: "4c279ae49f5bbad84e9893bad11c0b9e",
@@ -118,7 +112,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Failed",
         kind: "kept",
-        hash: "4875276ad76a41eaace3db5cfc296378",
+        hash: "f6ee0c08737a49d05fa1ecf40c3807d5",
         reason: "held to MOST_NAMED entries by remember() in run.rs; the count carries the total",
     },
     Allowed {
@@ -130,25 +124,25 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "a587117a6e25fec7f7fbeb5c3bafc376",
+        hash: "a3eda3b6721871ef05d0039c1c69f538",
         reason: "folds in flight, held to MOST_FOLDS by next() and most_folds() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "9c84ea3fb16bab3ab5176df932525de2",
+        hash: "163f96cf0c09002e154d863d31cffd5e",
         reason: "held to MOST_NAMED entries by remember() and skip() in run.rs; the count carries the total",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "long_files",
-        hash: "22a19cef414e6061f325900677a040d1",
+        hash: "905b896efb4c584c2542b2cddadaa689",
         reason: "held to MOST_NAMED entries by note_turns() in run.rs",
     },
     Allowed {
         place: "crates/serve/src/http/exchange.rs Inbound",
         kind: "body",
-        hash: "d0e43bad074a5fda3f32aa000599d01c",
+        hash: "da70f12f921be45ea8e7211178723cfd",
         reason: "read through a limit of MOST_BODY, one MiB, in connection.rs, and dropped with its call",
     },
     Allowed {
@@ -160,19 +154,19 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/cli/src/setup/directions.rs Supplies",
         kind: "needed",
-        hash: "20c1a561f88905a4ad2c48450a5b9226",
+        hash: "3ab88e1712b43747d15fa3baea6c3112",
         reason: "the libraries of one route that this machine lacks: at most those of its row in the table LIBRARIES, which is part of the program",
     },
     Allowed {
         place: "crates/cli/src/setup/directions.rs Routes",
         kind: "offered",
-        hash: "2b154f579b9c0cc68c4cbaa840694dc1",
+        hash: "2c6a751ab4f6db2b6c94953818034dd6",
         reason: "one for each route of the table LIBRARIES, which is part of the program",
     },
     Allowed {
         place: "crates/cli/src/setup/directions.rs Routes",
         kind: "unoffered",
-        hash: "93e30de6fca289aa3da623b4f6a541e3",
+        hash: "e449fd21b9d6681ff7b896fae0442f31",
         reason: "one for each route of the table LIBRARIES, which is part of the program",
     },
     Allowed {
@@ -220,13 +214,13 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/fold.rs Fold",
         kind: "Merge.0",
-        hash: "911abf7b92895c851148325720359b7d",
+        hash: "42b5e67c3c633218663fcb7f5d1fd985",
         reason: "the segments of one merge: one alone for its dead rows, or MERGE_FAN alike, PRESSURE_FAN where a sync has too many, and at most as many again that hold no living row",
     },
     Allowed {
         place: "crates/sync/src/paging.rs PageKept",
         kind: "packed",
-        hash: "be68a55e9d296923f5a53a2f9997802c",
+        hash: "8c4235ed249c10187bbff1ece20dbbb4",
         reason: "the packed text of one page, which its reader refuses beyond MOST_PAGE_TEXT bytes before it is packed",
     },
     Allowed {
@@ -238,31 +232,31 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "drawn",
-        hash: "9ad0bef6044eb356f747edbf1934d811",
+        hash: "0bf37edae5060c4b3ff488f8a97b17e2",
         reason: "every page that is drawn or waits for another try weighs at least PAGE_LEAST, and while something drawn lies here a page that would take the weight over PICTURE_ROOM waits",
     },
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "again",
-        hash: "9fedffdc5daf530eb4dba111442893d8",
+        hash: "6b9aa0328c1e428ef591a2a0642d88db",
         reason: "every page that is drawn or waits for another try weighs at least PAGE_LEAST, and while something drawn lies here a page that would take the weight over PICTURE_ROOM waits",
     },
     Allowed {
         place: "crates/sync/src/reading/bench.rs Tray",
         kind: "planned",
-        hash: "65d462d2dd9fa7e7a5f9c027d269078f",
+        hash: "341b831c95e638fecafe78297428c395",
         reason: "one pick brings at most PICKED_AT_ONCE documents, and the next is made only when none of them is left",
     },
     Allowed {
         place: "crates/sync/src/reading/keeping.rs Keeping",
         kind: "read",
-        hash: "255d9b7621639902fa43bdbfcff90f07",
+        hash: "bdb1a444c4e54c3801e6b8dedbdb2138",
         reason: "every page adds its weight, and once they weigh MOST_UNPUBLISHED or PUBLISHED_EVERY has gone by they are published and both are emptied",
     },
     Allowed {
         place: "crates/sync/src/reading/keeping.rs Keeping",
         kind: "shown",
-        hash: "f8a429676f8e97d0a3c5cab66d1e55da",
+        hash: "cd9c8a0c1b0b85dc533ad4895ffe9a47",
         reason: "every page adds its weight, and once they weigh MOST_UNPUBLISHED or PUBLISHED_EVERY has gone by they are published and both are emptied",
     },
     Allowed {
@@ -274,61 +268,61 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs PlannedFile",
         kind: "waiting",
-        hash: "4f0c9009078ee94092cf5e7c10a05ee3",
+        hash: "16182d93f4bfdac6f619af01ee9d823b",
         reason: "the pages of one document that wait: the convert worker names at most MOST_PAGES of them, and the message that brings them holds at most MOST_VIEWS",
     },
     Allowed {
         place: "crates/sync/src/reading/picking.rs PlannedFile",
         kind: "figures",
-        hash: "93db24fae9214d7c1398756d12fa4fc2",
+        hash: "a17ad346ad8aafec6b4319bfad37713e",
         reason: "the figures of one document: the convert worker names at most MOST_FIGURES_A_FILE of them, and the message that brings them holds at most MOST_VIEWS",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "skipped_files",
-        hash: "1eb68b6e6eff1947c4b66587067899ef",
+        hash: "e391c153bfdecced252e87d8458c4163",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "failed",
-        hash: "2c9037ebe7fa33b10e798c5f30fe5100",
+        hash: "2eb12af6eec2f1ba11974275f33a52db",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "lost",
-        hash: "8211c7b462aa019579b280e6d023f1a8",
+        hash: "40cc2b6767a9129cebb10ee5be15aef8",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "dropped_fields",
-        hash: "3fe2873781bb21116e4e182ea3f6716a",
+        hash: "9bc066debe324f1cbc0795730442c6f1",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "long_files",
-        hash: "832ef2d1054c2d95aff6a0e623614eb8",
+        hash: "5bc62fe4ed8ca67e62114980abc80454",
         reason: "held to MOST_NAMED entries where a run and a sync gather them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "numberless_files",
-        hash: "0f2298721a29d8f815fe7f1125815caa",
+        hash: "d23093a897337649cc63624db928962d",
         reason: "held to MOST_NAMED_FILES entries where naming.rs gathers them; the count beside it carries the total",
     },
     Allowed {
         place: "crates/sync/src/report.rs Report",
         kind: "stages",
-        hash: "c0ae3c6de79f1f698ed5fca1a8aafc39",
+        hash: "44ea549a24c6b1083aae255faf04bd01",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
     Allowed {
         place: "crates/sync/src/report.rs Heard",
         kind: "Stages.0",
-        hash: "c8a1421e3e0b54a5df6864f2fe2d4b59",
+        hash: "a11939bde10462953753e0809775308e",
         reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
 ];

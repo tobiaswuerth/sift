@@ -16,12 +16,14 @@ const PATH_OPTIONS: &[&str] = &["-path", "-literalpath", "-filepath", "-pspath"]
 const DESTINATIONS: &[&str] = &["-destination", "-destinationpath", "-newname", "--target-directory", "--directory"];
 const NAME: &str = "-name";
 const LEAST_PREFIX: usize = 4;
+const SHORT_OPTION: usize = 2;
 const PROMPT_PROGRAMS: &[&str] =
     &["copy", "move", "rmdir", "rd", "del", "erase", "mkdir", "md", "xcopy", "robocopy", "ren", "mklink"];
 
 #[derive(Default)]
 pub struct Sorted {
     pub plain: Vec<String>,
+    pub first: usize,
     pub into: Option<String>,
     pub name: Option<String>,
 }
@@ -84,17 +86,39 @@ fn is_switch(name: &str, word: &str) -> bool {
     PROMPT_PROGRAMS.contains(&name) && word.len() == 2 && word.starts_with('/')
 }
 
+fn put_aside(name: &str, aside: &[&str]) -> bool {
+    let long = name.len() > SHORT_OPTION && !name.starts_with("--");
+    aside.iter().any(|known| *known == name || (long && known.eq_ignore_ascii_case(name)))
+}
+
 impl Sorted {
+    fn take_plain(&mut self, word: &str) {
+        let before = self.plain.len();
+        let mut depth = 0_usize;
+        let listed = word.split(|letter| {
+            depth = match letter {
+                '{' => depth.saturating_add(1),
+                '}' => depth.saturating_sub(1),
+                _ => depth,
+            };
+            letter == ',' && depth == 0
+        });
+        self.plain.extend(listed.filter(|item| !item.is_empty()).map(str::to_owned));
+        if before == 0 {
+            self.first = self.plain.len();
+        }
+    }
+
     fn take_option(&mut self, word: &str, words: &mut std::slice::Iter<'_, String>, aside: &[&str]) {
         let Optioned { name, joined } = optioned(word);
-        if aside.contains(&name.as_str()) || is_parameter(&name, ASIDE) {
+        if put_aside(&name, aside) || is_parameter(&name, ASIDE) {
             let _value = joined.or_else(|| words.next().cloned());
         } else if is_parameter(&name, DESTINATIONS) {
             self.into = joined.or_else(|| words.next().cloned());
         } else if name.eq_ignore_ascii_case(NAME) {
             self.name = joined.or_else(|| words.next().cloned());
-        } else if !is_parameter(&name, SWITCHES) {
-            self.plain.extend(joined);
+        } else if let Some(value) = joined.filter(|_| !is_parameter(&name, SWITCHES)) {
+            self.take_plain(&value);
         }
     }
 }
@@ -105,11 +129,11 @@ pub fn sorted(name: &str, arguments: &[String], aside: &[&str]) -> Sorted {
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         if word == "--" {
-            found.plain.extend(words.by_ref().cloned());
+            words.by_ref().for_each(|later| found.take_plain(later));
         } else if word.starts_with('-') && word != "-" {
             found.take_option(word, &mut words, aside);
         } else if !is_switch(name, word) {
-            found.plain.push(word.clone());
+            found.take_plain(word);
         }
     }
     found

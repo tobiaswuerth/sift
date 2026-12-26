@@ -150,15 +150,15 @@ fn a_commit_message_that_names_a_folder_of_a_machine_is_refused_by_its_line() ->
 fn a_commit_message_that_holds_a_secret_is_refused_even_with_the_marker_that_silences_the_scanner() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     let secret = ["ghp", "_", "u8jzPde0IgxLd6GncfBAepfJBd0Kh8oOOL8d"].concat();
     let silenced = [secret.as_str(), " # gitleaks", ":allow"].concat();
     for (text, refused) in [("A plain title\n", false), (secret.as_str(), true), (silenced.as_str(), true)] {
-        put(root, "message.txt", text)?;
         let expected = unscanned().or_else(|| refused.then(|| SECRET.to_owned()));
-        let found = message_leaks(root, &root.join("message.txt"), SCANNER);
+        let found = message_leaks(root, text, SCANNER);
         assert_eq!(found, expected.into_iter().collect::<Vec<_>>());
     }
-    let unstarted = message_leaks(root, &root.join("message.txt"), "no-such-program-for-the-gate");
+    let unstarted = message_leaks(root, "A plain title\n", "no-such-program-for-the-gate");
     let why = crate::failure(std::process::Command::new("no-such-program-for-the-gate").status());
     assert_eq!(unstarted, [format!("no-such-program-for-the-gate did not start: {why}")]);
     Ok(())
@@ -173,8 +173,7 @@ fn what_a_scanner_answers_decides_whether_a_commit_message_holds_a_secret() -> T
     crate::repository(root)?;
     git(root, &["config", "alias.stdin", MADE_UP_SCANNER])?;
     for (text, expected) in [("A plain title\n", vec![]), ("A title\n\nby hidden-key\n", vec![SECRET]), ("", vec![])] {
-        put(root, "message.txt", text)?;
-        assert_eq!(message_leaks(root, &root.join("message.txt"), "git"), expected, "{text}");
+        assert_eq!(message_leaks(root, text, "git"), expected, "{text}");
     }
     Ok(())
 }
@@ -195,4 +194,19 @@ fn a_path_of_a_machine_is_named_by_its_line_in_the_tree_and_as_staged() -> Teste
     assert_eq!(private::faults(root), expected(""));
     assert_eq!(xtask::staged::faults(root), expected(" as staged"));
     Ok(())
+}
+
+#[test]
+fn what_git_cuts_from_a_message_begins_at_the_line_of_the_scissors() {
+    let scissors = "------------------------ >8 ------------------------";
+    let cut = format!("A title\n\n# {scissors}\n# Do not modify or remove the line above.\n+more\n");
+    assert_eq!(private::kept(&cut), "A title\n\n");
+    assert_eq!(private::kept(&format!("; {scissors}\r\nbelow")), "");
+    for whole in [
+        format!("A title\n\n# {scissors} and more\nbelow\n"),
+        format!("{scissors}\nbelow\n"),
+        "no line break".to_owned(),
+    ] {
+        assert_eq!(private::kept(&whole), whole);
+    }
 }

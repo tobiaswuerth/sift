@@ -27,6 +27,7 @@ pub const ORDER: &[&str] = &[
 ];
 pub const SUPPORT: &str = "sift-testkit";
 const TOOL_PACKAGE: &str = "xtask";
+pub const LAYER_GONE: &str = "stands in ORDER and is no crate of the workspace: take it out of the list";
 pub const TOOL_ALONE: &str = "the gate tool depends on no crate of the product, the test kit included, so that it \
                               can test itself while the product does not build";
 
@@ -75,6 +76,11 @@ pub fn faults(packages: &[Package]) -> Vec<String> {
         found.extend(need_faults(package, own));
         found.extend(borrowed_faults(package, own));
         found.extend(tool_faults(package));
+    }
+    let held = |layer: &&&str| packages.iter().any(|package| package.name == **layer);
+    if ORDER.iter().filter(held).count() > ORDER.len().saturating_div(2) {
+        let gone = ORDER.iter().filter(|layer| !held(layer));
+        found.extend(gone.map(|layer| format!("{layer} {LAYER_GONE}")));
     }
     found
 }

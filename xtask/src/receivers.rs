@@ -1,30 +1,32 @@
 use std::collections::BTreeSet;
 
 use syn::visit::{self, Visit};
-use syn::{Expr, Field, Ident, ItemType, Local, Macro, Member, Pat, PatType, Type, TypePath};
+use syn::{
+    Expr, Field, GenericArgument, Ident, ItemType, Local, Macro, Member, Pat, PatType, PathArguments, Type, UseRename,
+};
 
 use crate::macros::walk;
 
 const RECEIVER: &str = "Receiver";
 const CHANNELS: &[&str] = &["channel", "sync_channel"];
-
-struct Holds<'k> {
-    kinds: &'k BTreeSet<String>,
-    receiver: bool,
-}
-
-impl<'a> Visit<'a> for Holds<'_> {
-    fn visit_type_path(&mut self, path: &'a TypePath) {
-        let named = path.path.segments.last().map(|last| last.ident.to_string());
-        self.receiver |= named.is_some_and(|name| name == RECEIVER || self.kinds.contains(&name));
-        visit::visit_type_path(self, path);
-    }
-}
+const WRAPPING: &[&str] = &["Option", "Box", "Arc", "Rc", "Mutex", "RefCell"];
+const MOST_ALIASES: usize = 64;
 
 fn holds(kind: &Type, kinds: &BTreeSet<String>) -> bool {
-    let mut holds = Holds { kinds, receiver: false };
-    holds.visit_type(kind);
-    holds.receiver
+    if let Type::Reference(borrowed) = kind {
+        return holds(&borrowed.elem, kinds);
+    }
+    let Type::Path(named) = kind else { return false };
+    let Some(last) = named.path.segments.last() else { return false };
+    let name = last.ident.to_string();
+    let PathArguments::AngleBracketed(given) = &last.arguments else {
+        return name == RECEIVER || kinds.contains(&name);
+    };
+    let inner =
+        given.args.iter().find_map(|one| if let GenericArgument::Type(inner) = one { Some(inner) } else { None });
+    name == RECEIVER
+        || kinds.contains(&name)
+        || (WRAPPING.contains(&name.as_str()) && inner.is_some_and(|inner| holds(inner, kinds)))
 }
 
 #[derive(Default)]
@@ -36,6 +38,12 @@ impl<'a> Visit<'a> for KindAliases {
     fn visit_item_type(&mut self, item: &'a ItemType) {
         if holds(&item.ty, &self.kinds) {
             self.kinds.insert(item.ident.to_string());
+        }
+    }
+
+    fn visit_use_rename(&mut self, renamed: &'a UseRename) {
+        if renamed.ident == RECEIVER || self.kinds.contains(&renamed.ident.to_string()) {
+            self.kinds.insert(renamed.rename.to_string());
         }
     }
 }
@@ -50,7 +58,13 @@ impl Receivers {
     #[must_use]
     pub fn of(file: &syn::File) -> Self {
         let mut renamed = KindAliases::default();
-        renamed.visit_file(file);
+        for _ in 0..MOST_ALIASES {
+            let before = renamed.kinds.len();
+            renamed.visit_file(file);
+            if renamed.kinds.len() == before {
+                break;
+            }
+        }
         let mut receivers = Self { names: BTreeSet::new(), kinds: renamed.kinds };
         receivers.visit_file(file);
         receivers

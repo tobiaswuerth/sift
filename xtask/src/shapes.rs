@@ -22,6 +22,7 @@ pub const TWICE: &str = "give each type and each constant a name of its own, so 
 pub const PARTICIPLE: &str = "a function that only acts is named by a verb: publish, not published";
 
 const TEXTS: &[&str] = &["String", "str"];
+const ANY_KIND: &str = "Error";
 const HOLDERS: &[&str] = &["Box", "Cow", "Rc", "Arc"];
 
 struct Typed<'a> {
@@ -63,6 +64,7 @@ fn text(kind: &Type, texts: &BTreeSet<String>) -> bool {
 struct Aliased {
     texts: BTreeSet<String>,
     results: BTreeSet<String>,
+    errors: BTreeSet<String>,
     grown: bool,
 }
 
@@ -73,6 +75,9 @@ impl<'a> Visit<'a> for Aliased {
             if last == RESULT {
                 self.results.insert(imported.alias.clone());
             }
+            if last == ANY_KIND {
+                self.errors.insert(imported.alias.clone());
+            }
             let text = TEXTS.contains(&last.as_str()) || self.texts.contains(&last);
             self.grown |= text && self.texts.insert(imported.alias);
         }
@@ -80,6 +85,9 @@ impl<'a> Visit<'a> for Aliased {
 
     fn visit_item_type(&mut self, item: &'a ItemType) {
         if text(&item.ty, &self.texts) && self.texts.insert(item.ident.to_string()) {
+            self.grown = true;
+        }
+        if any_error(&item.ty, &self.errors) && self.errors.insert(item.ident.to_string()) {
             self.grown = true;
         }
     }
@@ -96,13 +104,19 @@ fn aliased(code: &[&Parsed<'_>]) -> Aliased {
     aliases
 }
 
-fn boxed_error(path: &Path) -> bool {
-    let error = |bound: &TypeParamBound| {
-        let TypeParamBound::Trait(given) = bound else { return false };
-        given.path.segments.last().is_some_and(|last| last.ident == "Error")
+fn any_error(kind: &Type, errors: &BTreeSet<String>) -> bool {
+    let known = |path: &Path| {
+        path.segments.last().is_some_and(|last| last.ident == ANY_KIND || errors.contains(&last.ident.to_string()))
     };
-    let any = |kind: &Type| matches!(kind, Type::TraitObject(object) if object.bounds.iter().any(error));
-    path.segments.iter().any(|segment| kinds(&segment.arguments).into_iter().any(any))
+    let error = |bound: &TypeParamBound| matches!(bound, TypeParamBound::Trait(given) if known(&given.path));
+    if let Type::TraitObject(object) = kind {
+        return object.bounds.iter().any(error);
+    }
+    matches!(kind, Type::Path(named) if named.path.get_ident().is_some_and(|name| errors.contains(&name.to_string())))
+}
+
+fn boxed_error(path: &Path, errors: &BTreeSet<String>) -> bool {
+    path.segments.iter().any(|segment| kinds(&segment.arguments).into_iter().any(|kind| any_error(kind, errors)))
 }
 
 fn types(path: &TypePath) -> Vec<&Type> {
@@ -209,7 +223,7 @@ impl<'a> Visit<'a> for Typed<'a> {
     }
 
     fn visit_path(&mut self, path: &'a Path) {
-        if self.owned_errors && boxed_error(path) {
+        if self.owned_errors && boxed_error(path, &self.aliased.errors) {
             self.fault(path_line(path), ANY_ERROR);
         }
         visit::visit_path(self, path);

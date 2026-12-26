@@ -9,7 +9,8 @@ use syn::{Expr, ExprCall, ExprMethodCall, Macro, Pat, Token, UnOp};
 use crate::sources::Source;
 use crate::syntax::{Function, Parsed, functions, line};
 
-pub const SILENT: &str = "a test that asserts nothing: assert what the scenario promises";
+pub const SILENT: &str = "a test that asserts nothing: assert what the scenario promises; a helper that asserts \
+                          for it bears a name that begins with `assert_`";
 pub const WEAK: &str = "an assertion that holds for many values: compare with the value meant (assert_eq!)";
 const ASSERTIONS: &[&str] = &["assert", "assert_eq", "assert_ne"];
 const HELPER: &str = "assert_";
@@ -160,9 +161,10 @@ pub fn faults(sources: &[Source], parsed: &[Parsed<'_>]) -> Vec<String> {
     let mut found = crowded(sources);
     let helpers = asserting(parsed);
     for tree in parsed.iter().filter(|tree| tree.source.test()) {
-        for function in functions(tree).into_iter().filter(Function::test) {
+        let judged = |function: &Function<'_>| function.test() || function.name().starts_with(HELPER);
+        for function in functions(tree).into_iter().filter(judged) {
             let mut asserted = asserted(&function, &helpers);
-            if asserted.count == 0 {
+            if asserted.count == 0 && function.test() {
                 found.push(format!("{}:{}: {}: {SILENT}", function.path, function.line(), function.name()));
             }
             found.append(&mut asserted.found);

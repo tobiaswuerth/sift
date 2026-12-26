@@ -224,3 +224,18 @@ fn a_file_of_the_supply_chain_that_is_missing_or_no_toml_and_a_graph_cargo_canno
     assert!(first().contains("Cargo.toml"));
     Ok(())
 }
+
+#[test]
+fn a_policy_in_the_settings_of_the_audits_is_refused() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    workspace(root, &[Member { name: "sift-core", needs: &[], borrows: &[] }])?;
+    put(root, "supply-chain/config.toml", "")?;
+    put(root, "supply-chain/audits.toml", "")?;
+    let before = faults(&chain(root, 0));
+    put(root, "supply-chain/config.toml", "[policy.sift-core]\naudit-as-crates-io = false\n")?;
+    let found = faults(&chain(root, 0));
+    let more: Vec<&String> = found.iter().filter(|fault| !before.contains(fault)).collect();
+    assert_eq!(more, [&format!("supply-chain/config.toml {}", exemptions::LOWERED)]);
+    Ok(())
+}

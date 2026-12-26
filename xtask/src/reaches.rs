@@ -7,7 +7,7 @@ use syn::{Expr, ExprCall, ExprPath, ItemConst, ItemStatic, Lit, Local, Macro, Pa
 
 use crate::bans::{Scope, owned, scoped};
 use crate::imports::{Renames, Resolver};
-use crate::macros::{every, walk};
+use crate::macros::{every, seen, walk};
 use crate::paths::path_line;
 use crate::syntax::{Parsed, line};
 
@@ -137,9 +137,7 @@ struct Wording {
 
 impl Wording {
     fn of(value: &Expr) -> Self {
-        let mut spoken = Self::default();
-        spoken.visit_expr(value);
-        spoken
+        seen(|spoken: &mut Self| spoken.visit_expr(value))
     }
 
     fn git(&self, bound: &BTreeSet<String>) -> bool {
@@ -184,7 +182,8 @@ impl<'a> Visit<'a> for Bound {
     }
 
     fn visit_local(&mut self, local: &'a Local) {
-        if let (Pat::Ident(named), Some(value), true) = (&local.pat, &local.init, self.locals) {
+        let pattern = if let Pat::Type(typed) = &local.pat { typed.pat.as_ref() } else { &local.pat };
+        if let (Pat::Ident(named), Some(value), true) = (pattern, &local.init, self.locals) {
             self.bind(named.ident.to_string(), &value.expr);
         }
         visit::visit_local(self, local);

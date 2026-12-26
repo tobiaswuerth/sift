@@ -3,7 +3,7 @@ use xtask::guard::UNREAD;
 
 use crate::guard::{gate, reserved, said, shell};
 
-fn powershell(command: &str) -> Option<String> {
+pub(super) fn powershell(command: &str) -> Option<String> {
     said("PowerShell", &json!({"command": command}))
 }
 

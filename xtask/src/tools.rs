@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::children::{self, CHANNEL};
-use crate::files::git;
+use crate::files::{git, git_folder};
 use crate::seal::hashed;
 use crate::waits::{ANSWER, answered};
 
@@ -242,6 +242,10 @@ fn hooked(root: &Path) -> io::Result<Vec<String>> {
             found.push(format!("{HOOKS}/{}: {UNHOOKED}", held.file_name().to_string_lossy()));
         }
     }
+    for stored in git(root, &["ls-files", "--stage", HOOKS])?.lines() {
+        let named = stored.split_once('\t').filter(|(mode, _)| !mode.starts_with(STORED_TO_RUN));
+        found.extend(named.map(|(_, path)| format!("{path} {NOT_RUNNABLE}")));
+    }
     found.sort();
     let attributes = git(root, &["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"])?;
     if Path::new(attributes.trim()).exists() {
@@ -269,29 +273,44 @@ const HARMLESS_TABLES: &[&str] = &[
     "term",
 ];
 const HARMLESS_KEYS: &[&str] = &["build.jobs"];
+const REFUSED_KEYS: &[&str] = &["net.offline"];
+const STORED_TO_RUN: &str = "100755";
+pub const NOT_RUNNABLE: &str = "is stored without the mark of a program, and git on Linux passes over such a hook: run \
+                         `git update-index --chmod=+x` on it";
 pub const SWAYED: &str = "which may change what the gate builds or runs: remove it. Cargo reads the settings of its \
-                          home and of every folder above the checkout, and the gate lets them hold only the network, \
-                          the terminal, the registries with their credentials and `build.jobs`";
+                          home and of every folder above the checkout, and the gate lets them hold only the network \
+                          (not `net.offline`), the terminal, the registries with their credentials and `build.jobs`; \
+                          the step `linux` refuses any such file on its side";
 
 #[must_use]
 pub fn cargo_home(named: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    let named = named.filter(|named| !named.is_empty());
     named.map(PathBuf::from).or_else(|| home.map(|home| home.join(CARGO_FOLDER)))
 }
 
+pub struct Outer<'a> {
+    pub cargo_home: Option<&'a Path>,
+    pub main_checkout: Option<&'a Path>,
+}
+
 #[must_use]
-pub fn applying(root: &Path, cargo_home: Option<&Path>) -> Vec<PathBuf> {
-    let above = root.ancestors().skip(1).map(|folder| folder.join(CARGO_FOLDER));
-    let mut folders: Vec<PathBuf> = above.chain(cargo_home.map(Path::to_path_buf)).collect();
+pub fn applying(root: &Path, above: &Outer<'_>) -> Vec<PathBuf> {
+    let real = |folder: &Path| fs::canonicalize(folder).unwrap_or_else(|_gone| folder.to_path_buf());
+    let own = above.main_checkout.map(real);
+    let outer = root.ancestors().skip(1).filter(|folder| Some(real(folder)) != own);
+    let named = outer.map(|folder| folder.join(CARGO_FOLDER)).chain(above.cargo_home.map(Path::to_path_buf));
+    let mut folders: Vec<PathBuf> = named.collect();
     folders.sort();
     folders.dedup();
     folders
 }
 
 fn swaying(settings: &toml::Table) -> Vec<String> {
-    let judged = settings.iter().filter(|(name, _)| !HARMLESS_TABLES.contains(&name.as_str()));
-    let named = judged.flat_map(|(name, held)| {
+    let named = settings.iter().flat_map(|(name, held)| {
         let keys = held.as_table().map(|inner| inner.keys().map(|key| format!("{name}.{key}")).collect());
-        keys.unwrap_or_else(|| vec![name.clone()])
+        let keys: Vec<String> = keys.unwrap_or_else(|| vec![name.clone()]);
+        let harmless = HARMLESS_TABLES.contains(&name.as_str());
+        keys.into_iter().filter(move |key| REFUSED_KEYS.contains(&key.as_str()) || !harmless)
     });
     named.filter(|key| !HARMLESS_KEYS.contains(&key.as_str())).collect()
 }
@@ -325,7 +344,9 @@ pub fn kit_faults(kit: &Kit<'_>) -> Vec<String> {
     let mut found = toolchain_faults(kit.root);
     found.extend(hook_faults(kit.root));
     let home = cargo_home((kit.named)("CARGO_HOME"), kit.home.clone());
-    found.extend(settings_faults(&applying(kit.root, home.as_deref())));
+    let main = git_folder(kit.root).ok().and_then(|git| git.parent().map(Path::to_path_buf));
+    let above = Outer { cargo_home: home.as_deref(), main_checkout: main.as_deref() };
+    found.extend(settings_faults(&applying(kit.root, &above)));
     found.extend(faults(kit.pinned));
     for paired in kit.libraries {
         let here = (kit.named)(paired.here.variable).map(PathBuf::from);

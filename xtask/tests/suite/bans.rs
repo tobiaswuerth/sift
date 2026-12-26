@@ -11,7 +11,7 @@ const BAN: &[Ban] = &[Ban {
     instead: "use Files",
 }];
 
-fn banned(sources: &[xtask::sources::Source], bans: &[Ban], scope: Scope) -> Vec<String> {
+pub(super) fn banned(sources: &[xtask::sources::Source], bans: &[Ban], scope: Scope) -> Vec<String> {
     let trees = xtask::syntax::parse(sources);
     paths::faults(&trees.parsed, bans, scope)
 }
@@ -83,6 +83,7 @@ fn a_banned_path_that_another_crate_or_test_file_hands_on_is_followed_to_where_i
     let sources = [
         source("crates/store/src/disk.rs", "pub use std::fs as kept;"),
         source("crates/index/src/a.rs", "use sift_store::disk::kept;\nfn f() { kept::read(\"a\"); }"),
+        source("crates/store/src/disk/child.rs", "fn f() { self::super::kept::read(\"a\"); }"),
         source(
             "crates/one/tests/suite/held.rs",
             "pub(crate) mod slow {\n    pub(crate) use std::thread::sleep as nap;\n}",
@@ -95,7 +96,8 @@ fn a_banned_path_that_another_crate_or_test_file_hands_on_is_followed_to_where_i
         banned(&sources, bans::BANS, Scope::Product),
         [
             format!("crates/index/src/a.rs:1: std::fs: {files}"),
-            format!("crates/index/src/a.rs:2: std::fs::read: {files}")
+            format!("crates/index/src/a.rs:2: std::fs::read: {files}"),
+            format!("crates/store/src/disk/child.rs:1: std::fs::read: {files}"),
         ]
     );
     let waits = "a test waits on a fake clock, or through the test kit's waits with a deadline";
@@ -138,6 +140,7 @@ fn the_core_does_no_io_and_a_contained_library_is_used_by_its_owner_alone() {
     ];
     let found = banned(&sources, bans::BANS, Scope::Product);
     let contained = "this library is used only in the module that owns it";
+    let wall = "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given";
     assert_eq!(
         found,
         [
@@ -145,6 +148,7 @@ fn the_core_does_no_io_and_a_contained_library_is_used_by_its_owner_alone() {
             "crates/core/src/a.rs:1: std::fs: reach files through sift_store::Files or a Source".to_owned(),
             "crates/core/src/a.rs:2: std::time::SystemTime: the core does no I/O: keep this in store or above"
                 .to_owned(),
+            format!("crates/core/src/a.rs:2: std::time::SystemTime: {wall}"),
             format!("crates/store/src/b.rs:1: blake3::Hasher: {contained}"),
             "crates/store/src/b.rs:2: std::thread: work runs as units on the pool, and a wait rests on the clock"
                 .to_owned(),
@@ -309,9 +313,11 @@ fn h() { std::os::unix::fs::symlink(one, two); std::time::UNIX_EPOCH.elapsed(); 
     ];
     let core =
         asked.iter().flat_map(|place| [no_io, files].map(|said| format!("crates/core/src/a.rs:{place}: {said}")));
-    let clock = std::iter::once(format!("crates/core/src/a.rs:6: std::time::SystemTime::elapsed: {no_io}"));
+    let wall = "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given";
+    let clock = [no_io, wall].map(|said| format!("crates/core/src/a.rs:6: std::time::SystemTime::elapsed: {said}"));
     let other = asked.iter().map(|place| format!("crates/one/src/a.rs:{place}: {files}"));
-    let expected: Vec<String> = core.chain(clock).chain(other).collect();
+    let asking = std::iter::once(format!("crates/one/src/a.rs:6: std::time::SystemTime::elapsed: {wall}"));
+    let expected: Vec<String> = core.chain(clock).chain(other).chain(asking).collect();
     assert_eq!(banned(&sources, bans::BANS, Scope::Product), expected);
 }
 

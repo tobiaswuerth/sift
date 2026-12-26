@@ -6,6 +6,7 @@ const ESCAPED_WITHIN: &[char] = &['"', '\\', '$', '`'];
 const CODED: &[char] = &['x', 'u', 'U', 'c', '0', '1', '2', '3', '4', '5', '6', '7'];
 const CURLED_DOUBLE: &[char] = &['\u{201c}', '\u{201d}', '\u{201e}'];
 const CURLED_SINGLE: &[char] = &['\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+const LONG_DASHES: &[char] = &['\u{2013}', '\u{2014}', '\u{2015}'];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tongue {
@@ -36,6 +37,7 @@ pub fn straightened(tongue: Tongue, letter: char) -> char {
         _ if tongue == Tongue::Posix => letter,
         _ if CURLED_DOUBLE.contains(&letter) => '"',
         _ if CURLED_SINGLE.contains(&letter) => '\'',
+        _ if LONG_DASHES.contains(&letter) => '-',
         _ => letter,
     }
 }
@@ -44,12 +46,21 @@ fn closing(tongue: Tongue, mark: char, cursor: &Cursor<'_>) -> Sign {
     if tongue == Tongue::PowerShell && cursor.rest.starts_with(mark) { Sign::Escape } else { Sign::Unquote }
 }
 
-fn open_sign(tongue: Tongue, letter: char, cursor: &mut Cursor<'_>) -> Sign {
+fn open_sign(tongue: Tongue, quoting: Quoting, letter: char, cursor: &mut Cursor<'_>) -> Sign {
     let escapes = tongue == Tongue::Posix && cursor.rest.starts_with(ESCAPED_WITHIN);
     match letter {
-        '"' => closing(tongue, letter, cursor),
+        '"' if quoting == Quoting::Open => closing(tongue, letter, cursor),
         '\\' if escapes => Sign::Escape,
         '`' => Sign::Tick,
+        '$' if cursor.took("(") => Sign::Substitution,
+        _ => Sign::Letter(letter),
+    }
+}
+
+fn here_sign(letter: char, cursor: &mut Cursor<'_>) -> Sign {
+    match letter {
+        '\n' if cursor.took("\"@") => Sign::Unquote,
+        '`' => Sign::Escape,
         '$' if cursor.took("(") => Sign::Substitution,
         _ => Sign::Letter(letter),
     }
@@ -58,7 +69,8 @@ fn open_sign(tongue: Tongue, letter: char, cursor: &mut Cursor<'_>) -> Sign {
 #[must_use]
 pub fn quoted_sign(tongue: Tongue, quoting: Quoting, letter: char, cursor: &mut Cursor<'_>) -> Sign {
     match (quoting, letter) {
-        (Quoting::Open, _) => open_sign(tongue, letter, cursor),
+        (Quoting::Open | Quoting::Body, _) => open_sign(tongue, quoting, letter, cursor),
+        (Quoting::Here, _) => here_sign(letter, cursor),
         (Quoting::Literal, '\'') => closing(tongue, letter, cursor),
         (Quoting::Escaping, '\'') => Sign::Unquote,
         (Quoting::Escaping, '\\') if cursor.rest.starts_with(CODED) => Sign::Coded,

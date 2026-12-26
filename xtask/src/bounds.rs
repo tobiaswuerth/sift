@@ -10,8 +10,9 @@ use crate::syntax::{Parsed, functions, loose};
 
 pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel with a capacity, such as \
                                      sync_channel(CONST), and give the constant its bound in a test";
-pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare it in \
-                                   this module with a constant that a test asserts as its bound, or the reviewer lists the place \
+pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare the field \
+                                   itself, in this file, with a constant of the crate that a test asserts as its \
+                                   bound, or cut it to one, or the reviewer lists the place \
                                    with its reason in xtask/src/unbounded.rs, for sync and what stands above it in \
                                    xtask/src/unbounded_above.rs, or in xtask/src/sized.rs where it grows with the input by design";
 pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs, xtask/src/unbounded_above.rs or \
@@ -81,7 +82,7 @@ fn field_faults(catalog: &Catalog, allowed: &[Allowed], needed: &mut [bool]) -> 
         let place = format!("{} {}", shape.path, shape.name);
         for field in &shape.fields {
             let collection = catalog.referenced(&field.kind).iter().any(|name| COLLECTIONS.contains(&name.as_str()));
-            let unbounded = collection && !catalog.bounded(&shape.path, &field.name);
+            let unbounded = collection && !catalog.bounded(&shape.path, &shape.name, &field.name);
             if unbounded && !allowed_out(allowed, needed, &place, &field.name) {
                 found.push(format!("{}:{}: {}.{}: {UNBOUNDED_FIELD}", shape.path, field.line, shape.name, field.name));
             }

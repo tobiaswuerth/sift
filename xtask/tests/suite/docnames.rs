@@ -232,3 +232,32 @@ fn a_source_file_named_without_its_folder_must_lie_somewhere() -> Tested {
     assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:1: `nosuch.rs` {UNNAMED}")]);
     Ok(())
 }
+
+#[test]
+fn a_file_is_known_by_its_last_name_only_where_it_is_a_source_file() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "docs/README.md", "")?;
+    put(root, "crates/one/Cargo.toml", "")?;
+    put(root, "crates/one/src/session.rs", "")?;
+    let said =
+        "`README.md`, `Cargo.toml`, `session.rs`, `session.rs:12`, `nosuch.rs`, `nosuch.rs:12` and the ending `.rs`";
+    put(root, "AGENTS.md", said)?;
+    let trees = xtask::syntax::parse(&[]);
+    let unnamed = ["README.md", "Cargo.toml", "nosuch.rs", "nosuch.rs:12"];
+    assert_eq!(docnames::faults(root, &trees.parsed), unnamed.map(|name| format!("AGENTS.md:1: `{name}` {UNNAMED}")));
+    Ok(())
+}
+
+#[test]
+fn a_block_fenced_with_tildes_is_no_prose_and_a_page_is_one_whatever_the_case_of_its_ending() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "docs/README.md", "~~~\n`Absent` in a block\n~~~\n\n```\n`Absent` too\n```\n\n[a page](page.MD)\n")?;
+    put(root, "docs/page.MD", "`Absent` in prose\n")?;
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(docnames::faults(root, &trees.parsed), [format!("docs/page.MD:1: `Absent` {UNNAMED}")]);
+    Ok(())
+}

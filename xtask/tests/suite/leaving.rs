@@ -1,0 +1,168 @@
+use std::fs;
+use std::path::Path;
+
+use xtask::commits::{Logs, MANY_PARENTS, Stored, UNSHOWN, log_faults, stored};
+use xtask::private::LISTED;
+use xtask::pushes::{DEEP_TAG, LEAKING, UNBARRED, told};
+use xtask::stamp::{self, Sight};
+
+use crate::pushes::{commit, made, named, pushed, pushed_faults, repository};
+use crate::{Tested, put};
+
+const NOBODY: &str = "0000000000000000000000000000000000000000";
+
+fn barred(root: &Path) -> Tested {
+    stamp::stamp(root, &Sight::taken(root, &crate::judge())?)?;
+    Ok(())
+}
+
+fn tagged(root: &Path, name: &str, message: &str, behind: &str) -> Result<String, Box<dyn std::error::Error>> {
+    assert!(made(root).args(["tag", "--annotate", name, "--message", message, behind]).status()?.success());
+    let pushed_as = format!("refs/tags/{name}");
+    Ok(pushed(&pushed_as, &named(root, &pushed_as)?))
+}
+
+#[test]
+fn a_secret_in_a_message_or_in_the_text_of_a_tag_is_handed_to_the_scan() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    let plain = commit(root, "a page")?;
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &pushed("refs/heads/main", &plain), "git"), Vec::<String>::new());
+    let handed = fs::read_to_string(root.join(".git/handed"))?;
+    assert_eq!(handed.split_once("\n\n").map(|(_, message)| message), Some("    a page\n\0"));
+    let release = tagged(root, "v1", "a release\n\nwith a hidden-key in it", "HEAD")?;
+    assert_eq!(pushed_faults(root, &release, "git"), [LEAKING]);
+    let tagged = fs::read_to_string(root.join(".git/handed"))?;
+    assert_eq!(tagged.rsplit_once("\n\na release").map(|(_, text)| text), Some("\n\nwith a hidden-key in it\n"));
+    assert!(!root.join(".git/sift-scanned").exists());
+    let keyed = commit(root, "another page\n\nits message holds a hidden-key")?;
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &pushed("refs/heads/main", &keyed), "git"), [LEAKING]);
+    Ok(())
+}
+
+#[test]
+fn a_tag_behind_a_tag_is_read_and_a_chain_longer_than_is_followed_is_refused() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    commit(root, "a page")?;
+    barred(root)?;
+    tagged(root, "inner", "by Hidden Name", "HEAD")?;
+    let mut lines = vec![tagged(root, "outer", "nothing to see", "inner")?];
+    for depth in 0..7 {
+        let behind = if depth == 0 { "outer".to_owned() } else { format!("deep{}", depth - 1) };
+        lines.push(tagged(root, &format!("deep{depth}"), "nothing to see", &behind)?);
+    }
+    let holds = |name: &str| vec![format!("the tag refs/tags/{name} holds private word 1 {LISTED}")];
+    let found = |at: usize| pushed_faults(root, lines.get(at).map_or("", String::as_str), "git");
+    assert_eq!(found(0), holds("outer"));
+    assert_eq!(found(6), holds("deep5"));
+    let unread = format!("what is pushed cannot be read, so it was not checked: refs/tags/deep6 {DEEP_TAG}");
+    assert_eq!(found(7), [unread]);
+    Ok(())
+}
+
+#[test]
+fn a_merge_of_more_than_two_parents_is_refused_by_its_name() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "one.md", "one\n")?;
+    let base = commit(root, "one")?;
+    for (side, file) in [("left", "two.md"), ("right", "three.md")] {
+        assert!(crate::git(root).args(["switch", "--quiet", "--create", side, &base]).status()?.success());
+        put(root, file, "more\n")?;
+        commit(root, side)?;
+    }
+    assert!(crate::git(root).args(["switch", "--quiet", "--detach", &base]).status()?.success());
+    put(root, "four.md", "more\n")?;
+    let own = commit(root, "a third line")?;
+    let unbarred = format!("refs/heads/main {UNBARRED}");
+    assert!(made(root).args(["merge", "--quiet", "--no-edit", "--no-ff", "left"]).status()?.success());
+    let two = pushed("refs/heads/main", &named(root, "HEAD")?);
+    assert_eq!(pushed_faults(root, &two, "git"), std::slice::from_ref(&unbarred));
+    assert!(made(root).args(["reset", "--quiet", "--hard", &own]).status()?.success());
+    assert!(made(root).args(["merge", "--quiet", "--no-edit", "left", "right"]).status()?.success());
+    let merged = named(root, "HEAD")?;
+    let found = pushed_faults(root, &pushed("refs/heads/main", &merged), "git");
+    assert_eq!(found, [format!("commit {merged} {MANY_PARENTS}"), unbarred]);
+    Ok(())
+}
+
+#[test]
+fn a_push_from_a_tree_that_does_not_rest_is_not_one_from_a_tree_that_passed() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    let tip = commit(root, "a page")?;
+    barred(root)?;
+    let lines = pushed("refs/heads/main", &tip);
+    let unbarred = [format!("refs/heads/main {UNBARRED}")];
+    assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
+    put(root, "docs/page.md", "changed\n")?;
+    assert_eq!(pushed_faults(root, &lines, "git"), unbarred);
+    assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
+    assert_eq!(pushed_faults(root, &lines, "git"), unbarred);
+    put(root, "docs/page.md", "one\n")?;
+    assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
+    assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn what_is_pushed_is_named_by_the_ref_it_goes_to_and_that_name_is_searched() -> Tested {
+    let lines =
+        format!("a name with blanks 12ab refs/heads/a {NOBODY}\nrefs/notes/commits 34cd refs/heads/plain {NOBODY}\n");
+    let read: Vec<_> = told(&lines).into_iter().flatten().map(|one| format!("{} {}", one.name, one.tip)).collect();
+    assert_eq!(read, ["refs/heads/a 12ab", "refs/heads/plain 34cd"]);
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, ".git/info/private", "hidden name\nharbourside\n")?;
+    put(root, "docs/page.md", "one\n")?;
+    let tip = commit(root, "a page")?;
+    barred(root)?;
+    let renamed = format!("refs/heads/main {tip} refs/heads/harbourside {NOBODY}\n");
+    let named_so = format!("the name refs/heads/harbourside holds private word 2 {LISTED}");
+    assert_eq!(pushed_faults(root, &renamed, "git"), [named_so]);
+    assert!(made(root).args(["notes", "add", "--message", "a note"]).status()?.success());
+    let notes = named(root, "refs/notes/commits")?;
+    let as_branch = format!("refs/notes/commits {notes} refs/heads/notes {NOBODY}\n");
+    assert_eq!(pushed_faults(root, &as_branch, "git"), [format!("refs/heads/notes {UNBARRED}")]);
+    let as_notes = format!("refs/notes/commits {notes} refs/notes/commits {NOBODY}\n");
+    assert_eq!(pushed_faults(root, &as_notes, "git"), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_stored_commit_gives_who_made_it_its_text_and_how_many_parents_it_has() {
+    let raw = b"tree 11\nparent 22\nparent 33\nauthor Ada <ada@example.org> 1 +0000\n\
+                committer Bo <bo@example.org> 2 +0000\nmergetag object 33\n type commit\n tag v1\n tagger Cy <cy@example.org> 3 \
+                +0000\n \n by Hidden Name\ngpgsig -----BEGIN\n parent of nothing\n -----END\nencoding ISO-8859-1\nparental \
+                advice\n\n    a title\nparent 44\n";
+    let Stored { makers, text, parents } = stored(raw);
+    assert_eq!(parents, 2);
+    let made_by = "author Ada <ada@example.org> 1 +0000\ncommitter Bo <bo@example.org> 2 +0000\ntagger Cy <cy@example.org> 3 \
+                   +0000\n";
+    assert_eq!(String::from_utf8_lossy(&makers), made_by);
+    let said = "type commit\ntag v1\n\nby Hidden Name\nparental advice\n    a title\nparent 44\n\n";
+    assert_eq!(String::from_utf8_lossy(&text), said);
+    let empty = stored(b"");
+    assert_eq!((empty.makers, empty.text, empty.parents), (Vec::new(), Vec::new(), 0));
+}
+
+#[test]
+fn a_commit_is_read_from_its_bytes_and_one_that_git_did_not_show_is_a_fault() {
+    let stored = b"ab12\ntree 1\nauthor Ad\xe9 <ada@example.org> 1 +0000\n\n    caf\xe9 by Hidden Name\n\0\
+                   cd34\ntree 2\nparent 1\nauthor Ada <ada@example.org> 1 +0000\n\n    a title\n\0";
+    let patches = b"\x01ab12\n\ndiff --git a/one.md b/one.md\n--- a/one.md\n+++ b/one.md\n@@ -1 +1 @@\n+caf\xe9\n";
+    let logs = Logs { stored, patches, names: b"\x01ab12\n\ncaf\xe9 hidden name.md\n" };
+    let words = ["hidden name".to_owned()];
+    let adds =
+        |place: &str| format!("commit ab12 adds private word 1 {LISTED}, in {place}: {}", xtask::commits::REWRITE);
+    assert_eq!(
+        log_faults(&logs, &words),
+        [adds("the name of caf\u{fffd} hidden name.md"), adds("its message"), format!("commit cd34 {UNSHOWN}")]
+    );
+}

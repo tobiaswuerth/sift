@@ -31,6 +31,7 @@ pub const CHANNEL: &str = "1.100.1";
 const TOOLCHAIN: &str = "RUSTUP_TOOLCHAIN";
 pub const OWN_CRYPTOGRAPHY: &str = "AWS_LC_SYS_USE_SYSTEM";
 pub const FROM_SOURCE: &str = "0";
+pub const REPLACEMENT_SWITCH: &str = "GIT_NO_REPLACE_OBJECTS";
 pub const SWAYING: &[&str] = &[
     "ARFLAGS",
     "AR_",
@@ -57,13 +58,39 @@ pub const SWAYING: &[&str] = &[
     "RUST_",
     "SIFT",
     "TARGET_",
+    "VSCMD_",
 ];
-pub const SWAYING_ALONE: &[&str] = &["AR", "CC", "CL", "CXX", "LINK", "RANLIB", "_CL_", "_LINK_"];
+pub const SWAYING_ALONE: &[&str] = &[
+    "AR",
+    "CC",
+    "CL",
+    "CPATH",
+    "CPLUS_INCLUDE_PATH",
+    "CXX",
+    "C_INCLUDE_PATH",
+    "INCLUDE",
+    "LIB",
+    "LIBPATH",
+    "LIBRARY_PATH",
+    "LINK",
+    "RANLIB",
+    "VCINSTALLDIR",
+    "VCTOOLSINSTALLDIR",
+    "VCTOOLSVERSION",
+    "VISUALSTUDIOVERSION",
+    "VSINSTALLDIR",
+    "WINDOWSSDKDIR",
+    "WINDOWSSDKVERSION",
+    "_CL_",
+    "_LINK_",
+];
 pub const HARMLESS: &[&str] = &[
     "CARGO_BUILD_JOBS",
     "CARGO_HOME",
     "CARGO_HTTP_",
-    "CARGO_NET_",
+    "CARGO_NET_GIT_FETCH_WITH_CLI",
+    "CARGO_NET_RETRY",
+    "CARGO_NET_SSH_",
     "CARGO_TARGET_DIR",
     "CARGO_TERM_",
     "NEXTEST_TEST_THREADS",
@@ -100,5 +127,6 @@ pub fn started(name: impl AsRef<OsStr>, inherited: impl Iterator<Item = OsString
     for variable in REPOSITORY_NAMING.iter().filter(|_| !reads) {
         command.env_remove(variable);
     }
+    command.env(REPLACEMENT_SWITCH, TURNED_OFF);
     command
 }

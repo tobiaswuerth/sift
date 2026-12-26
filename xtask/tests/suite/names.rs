@@ -159,3 +159,12 @@ fn a_method_that_only_calls_itself_is_dead() {
     assert_eq!(dead(&[source(lib, text)]), Vec::<String>::new());
     assert_eq!(dead(&[source(lib, &alone)]), [unused(lib, 3, "walk")]);
 }
+
+#[test]
+fn a_method_that_names_itself_through_its_own_type_is_dead_still() {
+    let lib = "crates/one/src/lib.rs";
+    let text = "pub struct Tree;\nimpl Tree {\n    pub fn depth(&self) -> u8 { Self::depth(self) }\n    pub fn width(&self) -> u8 { \
+                Self::breadth(self) }\n    pub fn breadth(&self) -> u8 { 1 }\n}";
+    let sources = [source(lib, text), source("crates/one/src/user.rs", "fn f(tree: &Tree) { tree.width(); }")];
+    assert_eq!(dead(&sources), [unused(lib, 3, "depth")]);
+}

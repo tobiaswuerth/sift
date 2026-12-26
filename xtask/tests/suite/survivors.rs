@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use tempfile::tempdir;
+use xtask::attests::{self, Attack};
 use xtask::mutations::Selection;
-use xtask::proof::{self, Attack, Tool};
+use xtask::proof::{self, Tool};
 
 use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, logged, report, tool};
 use crate::proof::{adopted, attacked, hash_of, ledger, mutating};
@@ -120,7 +121,7 @@ fn a_row_written_while_the_mutants_ran_is_kept_and_one_of_a_function_that_went_a
         put(at, "crates/one/src/lib.rs", "fn alpha() {}\nfn beta() {}\n")?;
         crate::snapshot(at)?;
         let attack = Attack { package: "crates/one", by: "another model", commit: "HEAD" };
-        assert!(heard(|say| proof::attest(at, &attack, say)).green);
+        assert!(heard(|say| attests::attest(at, &attack, say)).green);
         Ok(code)
     };
     assert!(heard(|say| proof::prove(&tool(root, &beside), "crates/one", say)).green);
@@ -170,12 +171,31 @@ fn an_attestation_is_refused_where_the_package_changed_since_the_attack_or_the_c
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\n")?;
     put(root, "crates/one/src/fresh.rs", "fn beta() {}\n")?;
     let before = ledger(root)?;
-    let changed = heard(|say| proof::attest(root, &attacked("crates/one", "a model"), say));
-    assert_eq!(changed, fail(&["crates/one/src/lib.rs", "crates/one/src/fresh.rs", proof::CHANGED_SINCE]));
+    let changed = heard(|say| attests::attest(root, &attacked("crates/one", "a model"), say));
+    assert_eq!(changed, fail(&["crates/one/src/lib.rs", "crates/one/src/fresh.rs", attests::CHANGED_SINCE]));
     let unknown = Attack { package: "crates/one", by: "a model", commit: "no-such-commit" };
-    let refused = heard(|say| proof::attest(root, &unknown, say));
+    let refused = heard(|say| attests::attest(root, &unknown, say));
     let begun: Vec<Option<&str>> = refused.said.iter().map(|said| said.split(": ").next()).collect();
     assert_eq!(begun, [Some("crates/one cannot be compared with the commit that was attacked")]);
     assert_eq!((ledger(root)?, root.join("proof/attacks.txt").exists()), (before, false));
+    Ok(())
+}
+
+#[test]
+fn an_attestation_names_one_commit_and_refuses_what_is_none() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::proof::adopted(root, "fn alpha() {}\n")?;
+    crate::snapshot(root)?;
+    for commit in ["no-such-commit", "HEAD:crates"] {
+        let attack = Attack { package: "crates/one", by: "a model", commit };
+        let refused = heard(|say| attests::attest(root, &attack, say));
+        let begun: Vec<&str> = refused.said.iter().filter_map(|said| said.split(':').next()).collect();
+        assert_eq!(
+            (refused.green, begun),
+            (false, vec!["crates/one cannot be compared with the commit that was attacked"])
+        );
+    }
+    assert!(!root.join("proof/attacks.txt").exists());
     Ok(())
 }

@@ -155,6 +155,11 @@ impl Grounds {
     }
 
     #[must_use]
+    pub fn lies(&self, place: &str) -> bool {
+        self.hold(place) && Path::new(place).is_dir()
+    }
+
+    #[must_use]
     pub fn tree(&self, place: &str) -> Option<String> {
         let trees = self.trees.iter().map(|tree| spelled(tree));
         trees.filter(|tree| beneath(place, tree).is_some()).max_by_key(String::len)

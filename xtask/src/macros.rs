@@ -1,13 +1,25 @@
 use proc_macro2::{Group, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
+use syn::punctuated::Punctuated;
 use syn::token::{Brace, Bracket, Colon, Comma, FatArrow, If, Semi};
 use syn::visit::Visit;
-use syn::{Expr, Macro, Pat};
+use syn::{Attribute, Expr, Lit, Macro, Meta, Pat, Path, Token};
 
 use crate::syntax::line;
 
 const MATCHING: &[&str] = &["matches", "assert_matches", "debug_assert_matches"];
 const DOCUMENT: &str = "json";
+const NAMING_KEYS: &[&str] = &[
+    "default",
+    "deserialize_with",
+    "serialize_with",
+    "with",
+    "skip_serializing_if",
+    "try_from",
+    "from",
+    "into",
+    "remote",
+];
 
 pub struct Nested {
     pub name: String,
@@ -116,6 +128,34 @@ pub fn walk(visitor: &mut impl for<'a> Visit<'a>, called: &Macro) {
     if let Some(inside) = inside(called) {
         inside.visit(visitor);
     }
+}
+
+fn parts(path: &Path) -> Vec<String> {
+    path.segments.iter().map(|segment| segment.ident.to_string()).collect()
+}
+
+fn named_by(meta: &Meta) -> Option<Vec<String>> {
+    let Meta::NameValue(pair) = meta else { return None };
+    if let Expr::Path(named) = &pair.value {
+        return Some(parts(&named.path));
+    }
+    let Expr::Lit(held) = &pair.value else { return None };
+    let Lit::Str(text) = &held.lit else { return None };
+    let keyed = NAMING_KEYS.iter().any(|key| pair.path.is_ident(key));
+    text.parse::<Path>().ok().filter(|_| keyed).map(|path| parts(&path))
+}
+
+#[must_use]
+pub fn attributed(attribute: &Attribute) -> Vec<Vec<String>> {
+    let held = attribute.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated);
+    held.map_or_default(|held| held.iter().filter_map(named_by).collect())
+}
+
+#[must_use]
+pub fn seen<Seer: Default>(look: impl FnOnce(&mut Seer)) -> Seer {
+    let mut seer = Seer::default();
+    look(&mut seer);
+    seer
 }
 
 #[must_use]

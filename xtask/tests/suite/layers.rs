@@ -126,3 +126,27 @@ fn a_crates_tests_use_only_lower_layers_and_the_test_kit_which_may_use_any() {
         ]
     );
 }
+
+#[test]
+fn the_gate_tool_takes_no_crate_of_the_product_and_not_the_test_kit_either() {
+    let tool = |needs: &[&str], borrowed: &[&str]| Package {
+        name: "xtask".to_owned(),
+        needs: needs.iter().map(|one| (*one).to_owned()).collect(),
+        borrowed: borrowed.iter().map(|one| (*one).to_owned()).collect(),
+    };
+    let alone = format!("xtask must not depend on {SUPPORT}: {}", layers::TOOL_ALONE);
+    assert_eq!(layers::faults(&[tool(&[], &[SUPPORT])]), std::slice::from_ref(&alone));
+    assert_eq!(layers::faults(&[tool(&[SUPPORT], &[])]).last(), Some(&alone));
+    assert_eq!(layers::faults(&[tool(&["serde"], &["tempfile"])]), Vec::<String>::new());
+}
+
+#[test]
+fn a_layer_that_is_no_crate_of_the_workspace_is_named_once_most_of_the_order_is_there() {
+    let present = |count: usize| ORDER.iter().take(count).map(|name| package(name, &[])).collect::<Vec<_>>();
+    assert_eq!(ORDER.len(), 18);
+    assert_eq!(layers::faults(&present(18)), Vec::<String>::new());
+    assert_eq!(layers::faults(&present(17)), [format!("sift-cli {}", layers::LAYER_GONE)]);
+    assert_eq!(layers::faults(&present(10)).len(), 8);
+    assert_eq!(layers::faults(&present(9)), Vec::<String>::new());
+    assert_eq!(layers::faults(&present(2)), Vec::<String>::new());
+}

@@ -162,10 +162,12 @@ fn a_command_of_several_lines_is_read_without_its_remarks_and_the_text_it_hands_
         ("# it isn't there\nrm D:/out.txt", "D:/out.txt"),
         ("cat > docs/new.md <<'EOF'\nrm D:/kept\nEOF\nrm D:/out", "D:/out"),
         ("cp notes.md \\\n  D:/out", "D:/out"),
-        ("Copy-Item notes.md `\n  D:/out", "D:/out"),
     ] {
         assert_refused(ran("D:/work/one", command), path);
     }
+    let ticked = json!({"command": "Copy-Item notes.md `\n  D:/out"});
+    assert_refused(called("PowerShell", Some("D:/work/one"), &ticked), "D:/out");
+    assert_eq!(called("Bash", Some("D:/work/one"), &ticked), Some(xtask::guard::UNREAD.to_owned()));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use syn::visit::{self, Visit};
 use syn::{
-    Block, Expr, ExprAssign, ExprAwait, ExprCall, ExprForLoop, ExprIf, ExprMatch, ExprMethodCall, ExprPath, ExprWhile,
-    ItemFn, Local, Macro, Pat, PatTupleStruct,
+    Arm, Block, Expr, ExprAssign, ExprAwait, ExprCall, ExprForLoop, ExprIf, ExprMatch, ExprMethodCall, ExprPath,
+    ExprWhile, ItemFn, Local, Macro, Pat, PatTupleStruct,
 };
 
 use crate::allowed::Allowed;
@@ -29,7 +29,19 @@ const PARKING: &[&str] = &["thread", "park"];
 const JOINED_PLACES: &[&str] = &["Path", "PathBuf"];
 const PROCESS_COMMAND: &str = "std::process::Command";
 const TIMING: &[&str] = &["timeout", "timeout_at"];
-const AWAITED: &[&str] = &["acquire", "acquire_many", "acquire_owned", "changed", "notified", "wait_for"];
+const AWAITED: &[&str] = &[
+    "acquire",
+    "acquire_many",
+    "acquire_owned",
+    "changed",
+    "join_next",
+    "notified",
+    "spawn",
+    "spawn_blocking",
+    "wait_for",
+];
+const SPAWNING: &[&str] = &["spawn", "spawn_blocking", "spawn_local"];
+const RECEIVER_KIND: &str = "Receiver";
 const COMMAND_KIND: &str = "Command";
 const STREAMS: &[&str] = &["TcpStream", "UnixStream"];
 const FALLING_BACK: &[&str] = &["unwrap_or", "unwrap_or_default", "map_or"];
@@ -53,14 +65,46 @@ struct Hazards<'r> {
     around: &'r Around<'r>,
     found: Vec<Found>,
     timed: usize,
+    bounded: bool,
 }
 
 fn waiting(name: &str) -> bool {
     WAITING.contains(&name) || WAITING_BARE.contains(&name) || name == HANDING
 }
 
-fn succeeds(pattern: &Pat) -> bool {
-    matches!(pattern, Pat::TupleStruct(shape) if shape.path.segments.last().is_some_and(|last| last.ident == "Ok"))
+fn passes_on(arm: &Arm) -> bool {
+    let Pat::TupleStruct(shape) = &arm.pat else { return false };
+    let erring = shape.path.segments.last().is_some_and(|last| last.ident == "Err");
+    let named = matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none());
+    erring && named && !nameless(&shape.elems)
+}
+
+fn raises(value: &Expr) -> bool {
+    if let Expr::Return(left) = value {
+        return left.expr.as_deref().is_some_and(raises);
+    }
+    if let Expr::Try(tried) = value {
+        return raises(&tried.expr);
+    }
+    let Expr::Call(call) = value else { return false };
+    matches!(call.func.as_ref(), Expr::Path(named) if named.path.segments.last().is_some_and(|last| last.ident == "Err"))
+}
+
+fn held(base: &Expr) -> bool {
+    if let Expr::Paren(inner) = base {
+        return held(&inner.expr);
+    }
+    if let Expr::Reference(borrowed) = base {
+        return held(&borrowed.expr);
+    }
+    if let Expr::MethodCall(call) = base {
+        return AWAITED.contains(&call.method.to_string().as_str());
+    }
+    if let Expr::Call(call) = base {
+        let made = |named: &ExprPath| named.path.segments.last().map(|last| last.ident.to_string());
+        return matches!(call.func.as_ref(), Expr::Path(named) if made(named).is_some_and(|name| SPAWNING.contains(&name.as_str())));
+    }
+    matches!(base, Expr::Path(_) | Expr::Field(_))
 }
 
 impl Hazards<'_> {
@@ -83,7 +127,11 @@ impl Hazards<'_> {
     fn judge_value(&mut self, names: &[&str], at: usize) {
         let [.., owner, last] = names else { return };
         let typed = owner.starts_with(char::is_uppercase) && !JOINED_PLACES.contains(owner);
-        if (typed && waiting(last)) || [PARKING, &[COMMAND_KIND, RUNNING]].contains(&[*owner, *last].as_slice()) {
+        let drains = *owner == RECEIVER_KIND && DRAINING.contains(last);
+        if (typed && waiting(last))
+            || drains
+            || [PARKING, &[COMMAND_KIND, RUNNING]].contains(&[*owner, *last].as_slice())
+        {
             self.note(last, at, UNBOUND_WAIT);
         }
         if *owner == "Result" && EMPTYING.contains(last) {
@@ -128,7 +176,7 @@ impl<'a> Visit<'a> for Hazards<'_> {
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
         let name = call.method.to_string();
         let at = line(call.method.span());
-        if self.waits(&name, call) {
+        if !std::mem::take(&mut self.bounded) && self.waits(&name, call) {
             self.note(&name, at, UNBOUND_WAIT);
         }
         if self.swallows(&name, call) {
@@ -138,9 +186,10 @@ impl<'a> Visit<'a> for Hazards<'_> {
     }
 
     fn visit_expr_call(&mut self, call: &'a ExprCall) {
+        let bounded = std::mem::take(&mut self.bounded);
         let timing = if let Expr::Path(named) = call.func.as_ref() {
             let at = path_line(&named.path);
-            for resolved in self.around.resolver.resolved(&named.path) {
+            for resolved in self.around.resolver.resolved(&named.path).iter().filter(|_| !bounded) {
                 self.judge_call(&resolved.split("::").collect::<Vec<_>>(), call, at);
             }
             named.path.segments.last().is_some_and(|last| TIMING.contains(&last.ident.to_string().as_str()))
@@ -148,16 +197,19 @@ impl<'a> Visit<'a> for Hazards<'_> {
             false
         };
         self.timed = self.timed.saturating_add(usize::from(timing));
-        visit::visit_expr_call(self, call);
+        self.visit_expr(&call.func);
+        for argument in &call.args {
+            self.bounded = timing && matches!(argument, Expr::MethodCall(_) | Expr::Call(_));
+            self.visit_expr(argument);
+        }
         self.timed = self.timed.saturating_sub(usize::from(timing));
     }
 
     fn visit_expr_await(&mut self, awaited: &'a ExprAwait) {
-        let base = awaited.base.as_ref();
-        let asked = matches!(base, Expr::MethodCall(call) if AWAITED.contains(&call.method.to_string().as_str()));
-        if (asked || matches!(base, Expr::Path(_) | Expr::Field(_))) && self.timed == 0 {
+        if held(&awaited.base) && self.timed == 0 {
             self.note("await", line(awaited.await_token.span), UNBOUND_WAIT);
         }
+        self.bounded = self.timed > 0 && matches!(awaited.base.as_ref(), Expr::MethodCall(_) | Expr::Call(_));
         visit::visit_expr_await(self, awaited);
     }
 
@@ -169,8 +221,9 @@ impl<'a> Visit<'a> for Hazards<'_> {
     }
 
     fn visit_expr_match(&mut self, matched: &'a ExprMatch) {
-        let other = matched.arms.iter().find(|arm| matches!(arm.pat, Pat::Wild(_)));
-        if let Some(other) = other.filter(|_| matched.arms.iter().any(|arm| succeeds(&arm.pat))) {
+        let other = matched.arms.iter().find(|arm| nameless([&arm.pat]) && !raises(&arm.body));
+        let loses = matched.arms.iter().any(|arm| ok_pattern(&arm.pat)) && !matched.arms.iter().any(passes_on);
+        if let Some(other) = other.filter(|_| loses) {
             self.note("_ =>", line(other.fat_arrow_token.spans[0]), SWALLOWED);
         }
         visit::visit_expr_match(self, matched);
@@ -243,13 +296,13 @@ impl Leave<'_> {
 
 fn function_faults(function: &Function<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
     let Some(block) = function.block else { return Vec::new() };
-    let mut hazards = Hazards { around, found: Vec::new(), timed: 0 };
+    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false };
     hazards.visit_block(block);
     told(&Spot { path: function.path, titled: function.titled() }, hazards.found, leave)
 }
 
 fn loose_faults(path: &str, held: Loose<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
-    let mut hazards = Hazards { around, found: Vec::new(), timed: 0 };
+    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false };
     hazards.visit_expr(held.value);
     told(&Spot { path, titled: held.name }, hazards.found, leave)
 }

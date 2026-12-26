@@ -16,7 +16,12 @@ pub(crate) const RUNNER: &str = ".config/nextest.toml";
 const COMPILER: &str = ".cargo/config.toml";
 const OWN_FLAGS: &str = "build.rustflags";
 const OWN_LIBRARY: &str = "env.AWS_LC_SYS_USE_SYSTEM";
-const OWN_SETTINGS: &[&str] = &["alias.xtask", OWN_FLAGS, OWN_LIBRARY, "env.SIFT4_HOME"];
+const OWN_HOME: &str = "env.SIFT4_HOME";
+const TESTS_HOME: &str = "SIFT4_HOME";
+pub const GUARD_HOME: &str = "target/guard-home";
+pub const OTHER_HOME: &str = "the tests' home is the folder of the checkout that the gate watches: keep `SIFT4_HOME = \
+                              { value = \"target/guard-home\", force = true, relative = true }` under `[env]`";
+const OWN_SETTINGS: &[&str] = &["alias.xtask", OWN_FLAGS, OWN_LIBRARY, OWN_HOME];
 pub const MACHINES_LIBRARY: &str = "the cryptography is built from the sources its crate brings and never taken from the \
                                  machine: keep `AWS_LC_SYS_USE_SYSTEM = { value = \"0\", force = true }` under `[env]`";
 const GATED: &[&str] = &[
@@ -117,11 +122,17 @@ fn flagged(parsed: &toml::Value) -> bool {
     flags.is_some_and(|flags| flags.iter().map(toml::Value::as_str).eq(FLAGS.iter().copied().map(Some)))
 }
 
+fn set(parsed: &toml::Value, name: &str, value: &str, switches: &[&str]) -> bool {
+    let Some(held) = parsed.get("env").and_then(|env| env.get(name)).and_then(toml::Value::as_table) else {
+        return false;
+    };
+    let on = |switch: &&str| held.get(*switch).and_then(toml::Value::as_bool) == Some(true);
+    let whole = held.len() == switches.len().saturating_add(1);
+    whole && held.get("value").and_then(toml::Value::as_str) == Some(value) && switches.iter().all(on)
+}
+
 fn from_source(parsed: &toml::Value) -> bool {
-    let held = parsed.get("env").and_then(|env| env.get(OWN_CRYPTOGRAPHY));
-    let value = held.and_then(|held| held.get("value")).and_then(toml::Value::as_str);
-    let forced = held.and_then(|held| held.get("force")).and_then(toml::Value::as_bool);
-    value == Some(FROM_SOURCE) && forced == Some(true)
+    set(parsed, OWN_CRYPTOGRAPHY, FROM_SOURCE, &["force"])
 }
 
 fn owned(place: &str) -> bool {
@@ -133,10 +144,12 @@ pub fn compiler(root: &Path) -> Vec<String> {
     judged(root, COMPILER, |parsed| {
         let own = (!flagged(parsed)).then(|| format!("{COMPILER}: {OWN_FLAGS}: {OTHER_FLAGS}"));
         let library = (!from_source(parsed)).then(|| format!("{COMPILER}: {OWN_LIBRARY}: {MACHINES_LIBRARY}"));
+        let home = (!set(parsed, TESTS_HOME, GUARD_HOME, &["force", "relative"]))
+            .then(|| format!("{COMPILER}: {OWN_HOME}: {OTHER_HOME}"));
         let strange = leaves(parsed, "").into_iter().filter(|place| !owned(place)).map(|place| {
             let why = if named(&place, "rustflags") { OTHER_FLAGS } else { OTHER_SETTING };
             format!("{COMPILER}: {place}: {why}")
         });
-        own.into_iter().chain(library).chain(strange).collect()
+        own.into_iter().chain(library).chain(home).chain(strange).collect()
     })
 }

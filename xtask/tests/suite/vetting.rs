@@ -53,9 +53,9 @@ fn the_vetting_leaves_every_file_of_the_tree_as_it_lies_though_its_tool_writes_i
     vetted_project(root)?;
     put(root, "target/vet-store/config.toml", "left by a run before, and no store")?;
     put(root, "target/vet-store/gone/audits.toml", "left by a run before")?;
-    let before = Sight::taken(root)?;
+    let before = Sight::taken(root, &crate::judge())?;
     assert_eq!(vetted(root)?, pass(&[]));
-    assert_eq!(Sight::taken(root)?.since(&before), Vec::<String>::new());
+    assert_eq!(Sight::taken(root, &crate::judge())?.since(&before), Vec::<String>::new());
     assert_eq!(fs::read_to_string(root.join("target/vet-store/audits.toml"))?.trim(), AUDITS.trim());
     assert!(!root.join("target/vet-store/gone").exists());
     Ok(())

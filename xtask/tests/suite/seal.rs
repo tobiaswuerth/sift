@@ -138,7 +138,7 @@ fn a_gate_file_that_cannot_be_read_is_named() -> Tested {
     let lock = crate::unreadable(&file)?;
     let why = failure(fs::read(&file));
     assert_eq!(seal::faults(folder.path()), [format!("the gate's files cannot be read: {why}")]);
-    assert!(!xtask::stamp::stamped(folder.path()));
+    assert!(!xtask::stamp::stamped(folder.path(), &crate::judge()));
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }
