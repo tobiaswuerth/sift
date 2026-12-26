@@ -274,13 +274,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs Picker",
         kind: "taken",
-        hash: "e8f25c5991efb6c2987c9df0a6c616b2",
+        hash: "ef7d5596d3ab3f99e0631d2fce95d634",
         reason: "one hash of 32 bytes for each document picked during one errand, so that none is picked twice: input size",
     },
     Allowed {
         place: "crates/sync/src/fold.rs Fold",
         kind: "Join.files",
-        hash: "6e5120ab439fc4849f63da119b357599",
+        hash: "b4d17bf419c5a36178fec75bf8fcaa19",
         reason: "a number of eight bytes for each piece of vectors in one segment, which the join makes one: input size",
     },
 ];

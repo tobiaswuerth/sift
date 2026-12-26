@@ -170,11 +170,17 @@ fn the_record_names_the_tree_the_c_compiler_and_every_file_and_none_is_written_w
     assert_eq!(made(&shop, INSTALLED)?, pass(&[]));
     let record = fs::read_to_string(root.join(RECORD))?;
     let lines: Vec<&str> = record.lines().collect();
-    let tree = xtask::seal::fingerprint(&root)?;
+    let tree = xtask::seal::files_print(&root)?;
     assert_eq!(lines.get(..2), Some([tree.as_str(), "Example C Compiler 1.2.3"].as_slice()));
     let sift = xtask::files::relative(&root, &program(&root, "sift"));
     assert!(lines.contains(&format!("{} {sift}", xtask::tools::fingerprint(b"made")).as_str()), "{record}");
     assert_eq!(lines.len(), 7);
+    let folder = parcel(INSTALLED).folder;
+    put(&root, "docs/staged.md", "a page")?;
+    assert!(!xtask::records::holds(&root, folder)?);
+    fs::remove_file(root.join("docs/staged.md"))?;
+    assert!(crate::git(&root).args(["add", "--all", "."]).status()?.success());
+    assert!(xtask::records::holds(&root, folder)?);
     fs::remove_file(root.join(RECORD))?;
     let site = Site { root: &root, library: Some(&library), folders: &[] };
     let silent = Parcel { c_compiler: || Err(std::io::Error::other("none is here")), ..parcel(INSTALLED) };
@@ -216,7 +222,8 @@ fn the_package_is_tried_as_a_copy_in_a_fresh_place_outside_the_repository() -> T
     fs::remove_file(root.join("asked"))?;
     fs::remove_file(root.join("held"))?;
     assert_eq!(heard(|say| tried(&trial(FAILING), &root, LIMIT, say)), fail(&[]));
-    let place = std::env::temp_dir().join(format!("sift-packaged-{}", std::process::id()));
+    let key = xtask::seal::hashed(root.as_os_str().as_encoded_bytes());
+    let place = std::env::temp_dir().join(format!("sift-packaged-{key}"));
     fs::write(&place, "a file where the copy goes")?;
     let why = failure(fs::remove_dir_all(&place));
     let said = format!("{} could not be cleared: {why}", place.display());
@@ -254,8 +261,7 @@ fn a_package_is_not_passed_without_a_compiler_or_without_the_list_of_private_wor
     let site = Site { root: &root, library: Some(&library), folders: &[] };
     let absent = Parcel { compiler: "no-such-program-for-the-gate", ..parcel(INSTALLED) };
     let why = failure(std::process::Command::new("no-such-program-for-the-gate").status());
-    let unnoticed = "the notice of the Rust standard library, which every program holds, could not be found";
-    let said = format!("{unnoticed}: rustc did not start: {why}");
+    let said = format!("{}: rustc did not start: {why}", xtask::package::NO_TOOLCHAIN);
     assert_eq!(heard(|say| packed(&absent, &site, say)), fail(&[said.as_str()]));
     fs::remove_file(root.join(".git/info/private"))?;
     assert_eq!(made(&shop, INSTALLED)?, fail(&[MISSING]));

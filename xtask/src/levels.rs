@@ -38,6 +38,7 @@ struct Module {
     file: String,
     role: Role,
     children: Vec<String>,
+    files: Vec<String>,
     imported: Vec<Imported>,
     held: Vec<RootItem>,
     uses: Vec<Vec<String>>,
@@ -73,6 +74,7 @@ impl<'a> Visit<'a> for Gatherer<'_> {
     fn visit_item_mod(&mut self, item: &'a ItemMod) {
         if self.depth == 0 {
             self.module.children.push(item.ident.to_string());
+            self.module.files.extend(item.content.is_none().then(|| item.ident.to_string()));
         }
         if item.content.is_some() {
             self.hold_ident(&item.ident);
@@ -296,7 +298,7 @@ fn ordered(tree: &Tree, from: &[String], to: &[String]) -> Option<String> {
 
 fn declared(tree: &Tree, path: &[String]) -> bool {
     let Some((name, above)) = path.split_last() else { return true };
-    tree.get(above).is_some_and(|owner| owner.children.contains(name))
+    tree.get(above).is_some_and(|owner| owner.files.contains(name))
 }
 
 fn suite_faults(parsed: &[Parsed<'_>]) -> Vec<String> {

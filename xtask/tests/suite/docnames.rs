@@ -221,3 +221,14 @@ fn documents_that_git_cannot_list_are_named() -> Tested {
     assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("docs: {why}: {UNREAD_DOCUMENT}")]);
     Ok(())
 }
+
+#[test]
+fn a_source_file_named_without_its_folder_must_lie_somewhere() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), "crates/one/src/session.rs", "")?;
+    put(folder.path(), "AGENTS.md", "`session.rs` holds the seam, `nosuch.rs` nothing, and `*.rs` is a pattern")?;
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:1: `nosuch.rs` {UNNAMED}")]);
+    Ok(())
+}

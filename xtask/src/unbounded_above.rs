@@ -4,13 +4,13 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "3e637e1bed4c7f954792760fdcd0a0e1",
+        hash: "711410be2828453454398ea853b68b16",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "83523307981345a2971ed90b4efba31c",
+        hash: "888551caad8fa3f022abcd9f1cba584a",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
@@ -88,7 +88,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "bc013c02ce8019f7e635f4164bbc431f",
+        hash: "b7fa73f3c14373491bbb3f87210755bb",
         reason: "one entry per passage that one sync encoded and no vector file holds yet, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
@@ -178,7 +178,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/access.rs Granted",
         kind: "Scoped.collections",
-        hash: "f8177c3bd84ba08d452d011f4b3979a0",
+        hash: "91d9406769f5f767fcf08c92e33c9242",
         reason: "the collections one token is granted, a copy of its line in the file of tokens, dropped with the request it was made for",
     },
     Allowed {
@@ -220,8 +220,8 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/fold.rs Fold",
         kind: "Merge.0",
-        hash: "d26e8d049d409bc5298f55650cbcdcb6",
-        reason: "the segments of one merge: MERGE_FAN of them, and at most twice as many where small ones are taken along",
+        hash: "911abf7b92895c851148325720359b7d",
+        reason: "the segments of one merge: one alone for its dead rows, or MERGE_FAN alike, PRESSURE_FAN where a sync has too many, and at most as many again that hold no living row",
     },
     Allowed {
         place: "crates/sync/src/paging.rs PageKept",
@@ -268,7 +268,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs PageFile",
         kind: "holders",
-        hash: "d4873e5256cf6c26e2a1428623560727",
+        hash: "d5f46d6f370bd677306bef082f324850",
         reason: "at most MOST_HOLDERS files for one document, as `holders` in placing.rs takes them",
     },
     Allowed {
@@ -328,7 +328,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/report.rs Heard",
         kind: "Stages.0",
-        hash: "479cef485564770be9be6a10fb1336d0",
-        reason: "one for each stage of the fixed table MEANING_STAGES",
+        hash: "c8a1421e3e0b54a5df6864f2fe2d4b59",
+        reason: "one for each stage of the fixed tables WORD_STAGES and MEANING_STAGES",
     },
 ];

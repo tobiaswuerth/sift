@@ -10,11 +10,13 @@ use syn::{
 
 use crate::files::{relative, walked};
 use crate::ledger;
-use crate::seal::hashed;
+use crate::seal::{hashed, hashed_whole};
 use crate::syntax::{Parsed, keyed, tokens};
 
 pub const MOVED: &str = "an expectation changed or went away: the reviewer signs it with `cargo xtask sign` and says \
                          why in the commit";
+pub const NEVER_SIGNED: &str = "was never signed, so it could be weakened or removed without a word: the reviewer \
+                                signs it with `cargo xtask sign`";
 pub const UNSIGNED: &str = "has tests and no record of them: the reviewer signs them with `cargo xtask sign`";
 pub const MALFORMED: &str = "holds no hash and expectation: the reviewer records them anew with `cargo xtask sign`";
 pub const PROVEN: &str = "functions were proven by its tests as they were signed: what a changed one alone caught is \
@@ -109,6 +111,10 @@ fn gather_expectations(parsed: &[Parsed<'_>], into: &mut BTreeMap<String, Signed
     }
 }
 
+fn told<T>(what: &str, read: io::Result<T>) -> io::Result<T> {
+    read.map_err(|error| io::Error::new(error.kind(), format!("{what}: {error}")))
+}
+
 fn goldens(root: &Path, into: &mut BTreeMap<String, Signed>) -> io::Result<()> {
     if !root.join("crates").is_dir() {
         return Ok(());
@@ -118,7 +124,7 @@ fn goldens(root: &Path, into: &mut BTreeMap<String, Signed>) -> io::Result<()> {
             continue;
         };
         let Some(name) = inner.strip_prefix(GOLDEN).filter(|name| !name.ends_with(FRESH)) else { continue };
-        let hash = hashed(&fs::read(root.join(&path))?);
+        let hash = hashed_whole(&told(&path, fs::read(root.join(&path)))?);
         into.entry(format!("crates/{package}")).or_default().insert(format!("golden/{name}"), hash);
     }
     Ok(())
@@ -152,14 +158,15 @@ fn moved(root: &Path, package: &str, held: &Signed) -> io::Result<Vec<String>> {
         return Ok(vec![format!("{package} {UNSIGNED}")]);
     }
     let mut found = Vec::new();
-    for (number, line) in (1_usize..).zip(fs::read_to_string(&path)?.lines()) {
+    for (number, line) in (1_usize..).zip(told(&relative(root, &path), fs::read_to_string(&path))?.lines()) {
         match line.split_once(' ') {
             Some((hash, key)) if held.get(key).is_some_and(|now| now == hash) => {}
             Some((_, key)) => found.push(format!("{package}: {key}: {MOVED}")),
             None => found.push(format!("{}:{number} {MALFORMED}", relative(root, &path))),
         }
     }
-    let proven = ledger::read(root, package)?.values().filter(|row| row.proven()).count();
+    let rows = told(&format!("the ledger of {package}"), ledger::read(root, package))?;
+    let proven = rows.values().filter(|row| row.proven()).count();
     if !found.is_empty() && proven > 0 {
         found.push(format!("{package}: {proven} {PROVEN}"));
     }
@@ -176,9 +183,27 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<Vec<String>> {
     Ok(found)
 }
 
+fn signed_keys(root: &Path, package: &str) -> BTreeSet<String> {
+    let held = fs::read_to_string(signed_path(root, package)).unwrap_or_default();
+    held.lines().filter_map(|line| line.split_once(' ')).map(|(_, key)| key.to_owned()).collect()
+}
+
+pub fn unsigned(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<Vec<String>> {
+    let mut found = Vec::new();
+    for (package, held) in current(root, parsed)? {
+        let signed = signed_keys(root, &package);
+        let fresh = held.keys().filter(|key| !signed.contains(*key));
+        found.extend(fresh.map(|key| format!("{package}: {key}: {NEVER_SIGNED}")));
+    }
+    Ok(found)
+}
+
 pub fn sign(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<usize> {
     let now = current(root, parsed)?;
     fs::create_dir_all(root.join(SIGNED))?;
+    for gone in recorded(root)?.into_iter().filter(|package| !now.contains_key(package)) {
+        fs::remove_file(signed_path(root, &gone))?;
+    }
     for (package, held) in &now {
         let lines: Vec<String> = held.iter().map(|(key, hash)| format!("{hash} {key}\n")).collect();
         crate::files::replace(&signed_path(root, package), lines.concat().as_bytes())?;

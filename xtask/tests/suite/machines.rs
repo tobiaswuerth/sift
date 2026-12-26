@@ -133,10 +133,30 @@ fn hostile_commit_messages_hide_no_private_word() {
         let spread: String = "Hidden Name".chars().flat_map(|letter| [letter, '\0']).collect();
         for word in ["Hidden Name", "HIDDEN NAME", spread.as_str()] {
             let message = format!("{before}{word}{after}");
-            assert_eq!(held(&message, &words), [2], "{message:?}");
+            assert_eq!(held(message.as_bytes(), &words), [2], "{message:?}");
         }
         let line = before.lines().count().saturating_add(1);
         let message = format!("{before}\nsee D:/work/one\n{after}");
         assert!(traced(&message).iter().any(|number| line.abs_diff(*number) <= 1), "{message:?}");
     }
+}
+
+#[test]
+fn a_word_beyond_ascii_is_found_in_wide_and_in_western_text_and_a_drive_in_wide_text() {
+    let words = ["j\u{fc}rgen example".to_owned()];
+    let plain = "written by J\u{fc}rgen Example, once";
+    let wide: Vec<u8> = plain.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let western: Vec<u8> = plain.chars().map(|letter| u8::try_from(u32::from(letter)).unwrap_or(b'?')).collect();
+    let shifted = [b"\x01".as_slice(), &wide].concat();
+    for bytes in [plain.as_bytes(), &wide, &western, &shifted] {
+        assert_eq!(held(bytes, &words), [1], "{bytes:?}");
+    }
+    assert_eq!(held(b"written by nobody", &words), [0_usize; 0]);
+    let marked = |text: &str| -> Vec<u8> {
+        [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
+    };
+    assert!(xtask::machines::names_machine("docs/page.md", &marked("see D:/work/notes.md\n")));
+    assert!(!xtask::machines::names_machine("docs/page.md", &marked("see docs/notes.md\n")));
+    assert_eq!(xtask::machines::traces("docs/page.md", &marked("see D:/work/notes.md\n")).len(), 1);
+    assert_eq!(xtask::machines::traces("docs/page.md", &marked("see docs/notes.md\n")).len(), 0);
 }

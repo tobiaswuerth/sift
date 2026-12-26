@@ -1,14 +1,24 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use serde_json::Value;
+
 use crate::files::{git_folder, replace, walked};
 use crate::seal::hashed;
 
 const GUARD_FOLDER: &str = "sift-guard";
 const GUARD_PROGRAM: &str = if cfg!(windows) { "xtask.exe" } else { "xtask" };
 const GUARD_WRITING: &str = "xtask.writing";
-const PLACED_RECORD: &str = "placed";
+const PLACED_RECORD: &str = if cfg!(windows) { "xtask.exe.placed" } else { "xtask.placed" };
 const GUARD_SOURCES: &str = "xtask/src";
+const AGENT_FOLDER: &str = ".claude";
+const AGENT_SETTINGS: &str = ".claude/settings.local.json";
+const EVERY_TOOL: &[&str] = &["*", ""];
+pub const UNCALLED: &str = "does not call the guard for every tool, or lets a call through when the guard fails, so \
+                            sub-agents are held to nothing: give it a `PreToolUse` hook with the matcher `*`, the \
+                            argument `guard`, `\"onFailure\": \"block\"` and the command";
+pub const OUTDATED: &str = "this gate tool was built before its sources last changed, so it would judge by rules that \
+                         no longer stand: start it through `cargo xtask`, which builds it anew";
 
 pub enum Placed {
     Here(PathBuf),
@@ -61,10 +71,26 @@ fn lay(post: &Post, program: &Path) -> io::Result<()> {
     fs::rename(&writing, post.program())
 }
 
+pub fn stale(root: &Path, program: &Path) -> io::Result<bool> {
+    if !root.join(GUARD_SOURCES).is_dir() {
+        return Ok(false);
+    }
+    let built = fs::metadata(program)?.modified()?;
+    for path in walked(root, GUARD_SOURCES)? {
+        if fs::metadata(root.join(&path))?.modified()? > built {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn place(root: &Path, program: &Path) -> io::Result<Placed> {
     let post = Post::of(root)?;
     if fs::canonicalize(root)? != fs::canonicalize(&post.checkout)? {
         return Ok(Placed::Elsewhere(post.checkout));
+    }
+    if stale(root, program)? {
+        return Err(io::Error::other(OUTDATED));
     }
     fs::create_dir_all(&post.folder)?;
     if unlike(program, &post.program())? {
@@ -74,21 +100,52 @@ pub fn place(root: &Path, program: &Path) -> io::Result<Placed> {
     Ok(Placed::Here(post.program()))
 }
 
+fn calls_the_guard(hook: &Value, program: &str) -> bool {
+    let command = hook.get("command").and_then(Value::as_str).unwrap_or_default().replace('\\', "/");
+    let guards = hook.get("args").and_then(Value::as_array).is_some_and(|words| words.as_slice() == ["guard"]);
+    let blocks = hook.get("onFailure").and_then(Value::as_str) == Some("block");
+    command.eq_ignore_ascii_case(program) && guards && blocks
+}
+
+fn hooked(settings: &str, program: &str) -> bool {
+    let read: Value = serde_json::from_str(settings).unwrap_or_default();
+    let groups = read.pointer("/hooks/PreToolUse").and_then(Value::as_array).cloned().unwrap_or_default();
+    groups.iter().any(|group| {
+        let matcher = group.get("matcher").and_then(Value::as_str).unwrap_or_default();
+        let hooks = group.get("hooks").and_then(Value::as_array).cloned().unwrap_or_default();
+        EVERY_TOOL.contains(&matcher) && hooks.iter().any(|hook| calls_the_guard(hook, program))
+    })
+}
+
+fn unhooked(post: &Post) -> Vec<String> {
+    if !post.checkout.join(AGENT_FOLDER).is_dir() {
+        return Vec::new();
+    }
+    let program = post.program().to_string_lossy().replace('\\', "/");
+    let settings = fs::read_to_string(post.checkout.join(AGENT_SETTINGS)).unwrap_or_default();
+    if hooked(&settings, &program) {
+        return Vec::new();
+    }
+    vec![format!("{AGENT_SETTINGS} of {} {UNCALLED} {program}", post.checkout.display())]
+}
+
 fn judged(root: &Path) -> io::Result<Vec<String>> {
     let post = Post::of(root)?;
+    let unhooked = unhooked(&post);
     if sources(&post.checkout)? != sources(root)? {
-        return Ok(Vec::new());
+        return Ok(unhooked);
     }
     let held = fs::read_to_string(post.folder.join(PLACED_RECORD));
     if held.is_ok_and(|held| post.record().is_ok_and(|now| now == held)) {
-        return Ok(Vec::new());
+        return Ok(unhooked);
     }
     let (program, checkout) = (post.program(), post.checkout.display());
-    Ok(vec![format!(
+    let unplaced = format!(
         "the guard {} is missing, was changed, or was built from other sources than {checkout} holds, so sub-agents \
          are not held to the rules as they stand: run `cargo xtask seal` in {checkout}",
         program.display()
-    )])
+    );
+    Ok([vec![unplaced], unhooked].concat())
 }
 
 #[must_use]

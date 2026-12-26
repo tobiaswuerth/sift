@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::time::{Clock, Moment};
 use sift_infer::journal::{LINE_SPAN, LINES_A_SPAN};
 use sift_infer::listening::{CallerPatience, MOST_ARRIVALS, MOST_CALLERS, MOST_UNGREETED, Runnable};
 use sift_infer::loaded::Loaded;
@@ -12,7 +13,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::package::Device as PackageDevice;
 use sift_proto::message::{Message, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_testkit::clock::until;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
 use sift_testkit::tiny::TinyModel;
 use sift_testkit::vouched::joined;
@@ -20,11 +21,11 @@ use sift_testkit::vouched::joined;
 use crate::Tested;
 use crate::binary::run;
 use crate::graph;
-use crate::network::{Told, asking, converse, door, listening, listening_with};
+use crate::network::{Told, asking, converse, door, listening, listening_by, listening_with};
 use crate::rig::model;
 use crate::serve::{described, failure, hello};
 use crate::session::{embedding_reference, placed, recipe, runtime};
-use crate::tether::{A_NIGHT, Watched};
+use crate::tether::{A_MINUTE, A_NIGHT, Watched};
 
 const PATIENT: Duration = Duration::from_secs(5);
 
@@ -79,29 +80,45 @@ fn callers_that_were_hung_up_on_and_have_left_keep_no_new_one_out() -> Tested {
     Ok(())
 }
 
-#[cfg(windows)]
+#[derive(Default)]
+struct Detained {
+    still: Still,
+    let_go: Latch,
+}
+
+impl Clock for Detained {
+    fn now(&self) -> Moment {
+        assert!(!self.let_go.closed_after(A_MINUTE));
+        self.still.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.still.rest(span);
+    }
+}
+
 #[test]
 fn a_flood_of_callers_that_say_nothing_is_turned_away_once_the_most_have_yet_to_greet() -> Tested {
-    let unhurried = CallerPatience { greeting: A_NIGHT, ..CallerPatience::default() };
-    let listening = listening(usize::MAX, unhurried)?;
-    let address = listening.address.as_str();
+    let detained = Arc::new(Detained::default());
+    let listening = listening_by(MOST_UNGREETED.saturating_add(1), Arc::<Detained>::clone(&detained))?;
     let lines = |said: &str| listening.told.text().matches(said).count();
     let turned_away = || lines("sift-model: a caller was turned away: 512 have yet to greet");
     let mut held = VecDeque::new();
     while turned_away() == 0 {
         listening.clock.advance(LINE_SPAN);
-        held.push_back(TcpStream::connect(address)?);
-        while lines("was hung up on") + turned_away() < held.len().saturating_sub(MOST_ARRIVALS) {
-            std::thread::yield_now();
-        }
+        held.push_back(TcpStream::connect(&listening.address)?);
+        until(|| lines("was hung up on") + turned_away() >= held.len().saturating_sub(MOST_ARRIVALS));
     }
     assert!(gone_at_once(&held.pop_back().ok_or("the last")?)?);
-    assert!(held.len() >= MOST_UNGREETED, "{}", held.len());
+    assert_eq!(held.len(), MOST_UNGREETED);
     for waiting in held.iter().skip(held.len().saturating_sub(MOST_ARRIVALS)) {
         waiting.set_nonblocking(true)?;
         let mut waiting = waiting;
         assert_eq!(waiting.read(&mut [0; 1]).map_err(|error| error.kind()), Err(io::ErrorKind::WouldBlock));
     }
+    drop(held);
+    detained.let_go.release();
+    listening.ended()?;
     Ok(())
 }
 

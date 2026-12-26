@@ -19,6 +19,7 @@ const REFUSED_WORDS: &[&str] = &["legacy", "oldest"];
 struct Mentions {
     counted: BTreeMap<String, usize>,
     own: Vec<String>,
+    own_methods: Vec<String>,
 }
 
 impl Mentions {
@@ -47,6 +48,12 @@ impl<'a> Visit<'a> for Mentions {
         self.own.pop();
     }
 
+    fn visit_impl_item_fn(&mut self, item: &'a ImplItemFn) {
+        self.own_methods.push(item.sig.ident.to_string());
+        visit::visit_impl_item_fn(self, item);
+        self.own_methods.pop();
+    }
+
     fn visit_item_impl(&mut self, item: &'a ItemImpl) {
         if let Type::Path(named) = item.self_ty.as_ref() {
             named.path.segments.iter().for_each(|segment| self.visit_path_arguments(&segment.arguments));
@@ -67,7 +74,11 @@ impl<'a> Visit<'a> for Mentions {
     }
 
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
-        self.mention(call.method.to_string());
+        let own = matches!(call.receiver.as_ref(), Expr::Path(owner) if owner.path.is_ident("self"))
+            && self.own_methods.contains(&call.method.to_string());
+        if !own {
+            self.mention(call.method.to_string());
+        }
         visit::visit_expr_method_call(self, call);
     }
 
@@ -154,7 +165,7 @@ fn mentions<'a>(
     trees: impl Iterator<Item = &'a Parsed<'a>>,
     before: BTreeMap<String, usize>,
 ) -> BTreeMap<String, usize> {
-    let mut mentions = Mentions { counted: before, own: Vec::new() };
+    let mut mentions = Mentions { counted: before, ..Mentions::default() };
     for tree in trees {
         mentions.visit_file(&tree.file);
     }

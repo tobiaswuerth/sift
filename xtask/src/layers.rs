@@ -26,6 +26,9 @@ pub const ORDER: &[&str] = &[
     "sift-cli",
 ];
 pub const SUPPORT: &str = "sift-testkit";
+const TOOL_PACKAGE: &str = "xtask";
+pub const TOOL_ALONE: &str = "the gate tool depends on no crate of the product, the test kit included, so that it \
+                              can test itself while the product does not build";
 
 pub struct Package {
     pub name: String,
@@ -71,8 +74,15 @@ pub fn faults(packages: &[Package]) -> Vec<String> {
         }
         found.extend(need_faults(package, own));
         found.extend(borrowed_faults(package, own));
+        found.extend(tool_faults(package));
     }
     found
+}
+
+fn tool_faults(package: &Package) -> Vec<String> {
+    let product = package.needs.iter().chain(&package.borrowed).filter(|need| need.starts_with("sift-"));
+    let named = product.filter(|_| package.name == TOOL_PACKAGE);
+    named.map(|need| format!("{} must not depend on {need}: {TOOL_ALONE}", package.name)).collect()
 }
 
 fn place(name: &str) -> Option<usize> {

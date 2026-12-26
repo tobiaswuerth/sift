@@ -43,44 +43,77 @@ fn a_program_the_gate_starts_does_not_learn_which_repository_the_commit_is_in_un
     assert_eq!(program("cargo").get_program(), "cargo");
 }
 
+const SWAYING: [&str; 48] = [
+    "AR",
+    "ARFLAGS",
+    "AR_x86_64_pc_windows_msvc",
+    "AWS_LC_SYS_CFLAGS",
+    "AWS_LC_SYS_USE_SYSTEM_x86_64_pc_windows_msvc",
+    "CARGO",
+    "CARGO_BUILD_RUSTC",
+    "CARGO_BUILD_TARGET_DIR",
+    "CARGO_ENCODED_RUSTDOCFLAGS",
+    "CARGO_LLVM_COV_TARGET_DIR",
+    "CARGO_MUTANTS_JOBS",
+    "CARGO_PROFILE_RELEASE_LTO",
+    "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER",
+    "CC",
+    "CC_x86_64-pc-windows-msvc",
+    "CFLAGS",
+    "CL",
+    "CLIPPY_ARGS",
+    "CPPFLAGS",
+    "CRATE_CC_NO_DEFAULTS",
+    "CXX",
+    "CXXFLAGS_x86_64-pc-windows-msvc",
+    "CXX_x86_64_unknown_linux_gnu",
+    "GITLEAKS_CONFIG",
+    "GITLEAKS_CONFIG_TOML",
+    "HOST_CFLAGS",
+    "LINK",
+    "LLVM_COV",
+    "LLVM_PROFDATA_FLAGS",
+    "NEXTEST_NO_TESTS",
+    "NEXTEST_PROFILE",
+    "NEXTEST_RETRIES",
+    "RANLIB",
+    "RANLIB_x86_64_unknown_linux_gnu",
+    "RUSTC",
+    "RUSTC_BOOTSTRAP",
+    "RUSTDOCFLAGS",
+    "RUSTFLAGS",
+    "RUSTFMT",
+    "RUST_TEST_THREADS",
+    "SIFT4_IDLE_S",
+    "SIFT_PACKAGED",
+    "SIFT_SEED",
+    "SIFT_TEST_MODEL",
+    "TARGET_CC",
+    "_CL_",
+    "_LINK_",
+    "__CARGO_DEFAULT_LIB_METADATA",
+];
+
 #[test]
 fn a_variable_that_changes_what_a_tool_builds_or_says_does_not_reach_a_program_the_gate_starts() {
-    let swaying = [
-        "CARGO",
-        "CARGO_BUILD_RUSTC",
-        "CARGO_BUILD_TARGET_DIR",
-        "CARGO_ENCODED_RUSTDOCFLAGS",
-        "CARGO_LLVM_COV_TARGET_DIR",
-        "CARGO_MUTANTS_JOBS",
-        "CARGO_PROFILE_RELEASE_LTO",
-        "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER",
-        "CFLAGS",
-        "CLIPPY_ARGS",
-        "CPPFLAGS",
-        "CXXFLAGS_x86_64-pc-windows-msvc",
-        "GITLEAKS_CONFIG",
-        "GITLEAKS_CONFIG_TOML",
-        "LLVM_COV",
-        "LLVM_PROFDATA_FLAGS",
-        "NEXTEST_NO_TESTS",
-        "NEXTEST_PROFILE",
-        "NEXTEST_RETRIES",
-        "RUSTC",
-        "RUSTC_BOOTSTRAP",
-        "RUSTDOCFLAGS",
-        "RUSTFLAGS",
-        "RUSTFMT",
-        "RUST_TEST_THREADS",
-        "SIFT4_IDLE_S",
-        "SIFT_PACKAGED",
-        "SIFT_SEED",
-        "SIFT_TEST_MODEL",
-        "__CARGO_DEFAULT_LIB_METADATA",
-    ];
-    let mut expected: Vec<&str> = swaying.into_iter().chain([TURN_ABOVE]).collect();
+    let mut expected: Vec<&str> = SWAYING.into_iter().chain([TURN_ABOVE]).collect();
     expected.sort_unstable();
-    assert_eq!(kept_from("git", &swaying), expected);
+    assert_eq!(kept_from("git", &SWAYING), expected);
     assert_eq!(kept_from("git", &["nextest_retries"]), [TURN_ABOVE, "nextest_retries"]);
+}
+
+#[test]
+fn a_name_that_only_begins_like_one_of_the_c_build_is_inherited_and_the_cryptography_is_built_from_source() {
+    let alike =
+        ["ARCH", "CCACHE_DIR", "CLAUDE_CODE", "CLICOLOR", "CXXSTDLIB", "HOSTNAME", "LINKER", "RANLIBS", "TARGETS"];
+    assert_eq!(kept_from("git", &alike), [TURN_ABOVE]);
+    let set = |name: &str| {
+        let made = started(name, std::iter::empty());
+        made.get_envs()
+            .find(|(variable, _)| *variable == "AWS_LC_SYS_USE_SYSTEM")
+            .and_then(|(_, value)| value.map(ToOwned::to_owned))
+    };
+    assert_eq!(["cargo", "git"].map(set), [Some("0".into()), Some("0".into())]);
 }
 
 #[test]

@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::files::{replace, walked};
-use crate::seal::fingerprint;
+use crate::seal::files_print;
 use crate::tools;
 
 const RECORD_ENDING: &str = ".record";
@@ -30,5 +30,5 @@ pub fn holds(root: &Path, folder: &str) -> io::Result<bool> {
         Err(error) => return Err(error),
     };
     let compiler = held.lines().nth(COMPILER_LINE).unwrap_or_default();
-    Ok(held == stated(root, folder, &fingerprint(root)?, compiler)?)
+    Ok(held == stated(root, folder, &files_print(root)?, compiler)?)
 }

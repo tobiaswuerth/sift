@@ -8,6 +8,8 @@ use sift_proto::message::{Message, Ticket};
 use sift_proto::page::Picture;
 use sift_proto::reading::PageMessage;
 use sift_proto::stream::{receive, send};
+#[cfg(unix)]
+use sift_testkit::programs::{PROGRAM_AS_INPUT, vanished};
 use sift_testkit::stuck::{stuck_on, stuck_on_black};
 use sift_testkit::tiny::{TinyModel, id, packaged};
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
@@ -88,6 +90,19 @@ fn a_reading_worker_whose_page_never_ends_ends_itself_once_its_engine_is_gone_wh
     let worker = Greeted::begin(&reading.folder(), Some(&layout))?;
     let pages: Vec<Message> = (1..=PAGES).map(black_page).collect::<Result<_, _>>()?;
     assert_eq!(worker.forsaken(&pages)?, stuck());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_worker_whose_program_is_gone_before_it_starts_itself_anew_without_telemetry_says_so_and_fails() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let mut worker = Command::new(PROGRAM_AS_INPUT);
+    worker.stdin(vanished(Path::new(env!("CARGO_BIN_EXE_sift-model")), folder.path())?);
+    let ended = worker.env(sift_start::RUNTIME_TELEMETRY, "0").output()?;
+    let said = String::from_utf8(ended.stderr)?;
+    assert_eq!((ended.status.code(), said.as_str()), (Some(1), "sift-model: No such file or directory (os error 2)\n"));
+    assert_eq!(ended.stdout, b"");
     Ok(())
 }
 

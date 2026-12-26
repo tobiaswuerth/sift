@@ -58,9 +58,7 @@ fn a_wait_without_a_deadline_and_an_error_turned_into_nothing_are_named_unless_l
         wait(3, "wait"),
         wait(4, "join"),
         wait(5, "accept"),
-        wait(6, "channel"),
         wait(7, "connect"),
-        wait(12, "channel"),
         format!("crates/one/src/a.rs:13: nested: recv: {UNBOUND_WAIT}, {OR_LISTED}"),
         swallow(16, "ok"),
         swallow(17, "let Ok else"),
@@ -113,7 +111,6 @@ fn f(read: Result<u8, Failure>) {
     assert_eq!(
         hazards::faults(&trees.parsed, &[]),
         [
-            named(3, "channel", UNBOUND_WAIT),
             named(4, "incoming", UNBOUND_WAIT),
             named(5, "output", UNBOUND_WAIT),
             named(6, "if let Ok", SWALLOWED),
@@ -315,4 +312,86 @@ fn f(read: Result<u8, Fault>) {
         (14, "Err(_)"),
     ];
     assert_eq!(told(text), named("f", &expected, SWALLOWED));
+}
+
+#[test]
+fn a_held_future_a_result_given_to_nothing_and_a_wildcard_arm_are_named() {
+    let text = "type Reply = Answer;
+type Answer = Result<u8, Failure>;
+async fn f(running: JoinHandle<u8>, read: Result<u8, Failure>, gate: &Semaphore) {
+    let ended = running.await;
+    let place = gate.acquire().await;
+    let timed = timeout(MOST, gate.acquire()).await;
+    let inner = timeout(MOST, async { gate.changed().await }).await;
+    let called = serve(gate).await;
+    _ = stored();
+    let written = stored();
+    let told = stored();
+    drop((written, told));
+    match read { Ok(value) => value, _ => 0 }
+    let typed = read.unwrap_or_else(|_: Failure| 0);
+    match read { Ok(value) => value, Result::Err(_) => 0 }
+    SyncSender::send(&pieces, one);
+    Command::status(&mut command);
+    _ = plain();
+}
+fn stored() -> Reply { Ok(1) }
+fn plain() -> u8 { 1 }";
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    let named =
+        |line: usize, kind: &str, said: &str| format!("crates/one/src/a.rs:{line}: f: {kind}: {said}, {OR_LISTED}");
+    let mut found = hazards::faults(&trees.parsed, &[]);
+    found.sort();
+    let mut expected = [
+        named(4, "await", UNBOUND_WAIT),
+        named(5, "await", UNBOUND_WAIT),
+        named(9, "_ =", SWALLOWED),
+        named(10, "drop", SWALLOWED),
+        named(11, "drop", SWALLOWED),
+        named(13, "_ =>", SWALLOWED),
+        named(14, "unwrap_or_else", SWALLOWED),
+        named(15, "Err(_)", SWALLOWED),
+        named(16, "send", UNBOUND_WAIT),
+        named(17, "status", UNBOUND_WAIT),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_verb_that_ends_something_fails_where_one_of_its_definitions_does_and_another_name_where_all_do() {
+    let text = "impl Pool {
+    fn close(&self) -> Result<(), Failure> { Ok(()) }
+    fn sweep(&self) -> Result<(), Failure> { Ok(()) }
+}
+impl Markup {
+    fn close(&self) {}
+    fn sweep(&self) {}
+}
+fn g(pool: &Pool) {
+    let closed = pool.close();
+    drop(closed);
+    let swept = pool.sweep();
+    drop(swept);
+}";
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    let said = format!("crates/one/src/a.rs:10: g: drop: {SWALLOWED}, {OR_LISTED}");
+    assert_eq!(hazards::faults(&trees.parsed, &[]), [said]);
+}
+
+#[test]
+fn a_receiver_under_another_name_is_a_receiver_still() {
+    let text = "type InputPieces = Receiver<io::Result<Vec<u8>>>;
+type Kept = InputPieces;
+fn f(pieces: InputPieces, more: Kept, plain: Vec<u8>) {
+    for piece in pieces {}
+    for byte in plain {}
+    for piece in more {}
+}";
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    let named = |line: usize| format!("crates/one/src/a.rs:{line}: f: for: {UNBOUND_WAIT}, {OR_LISTED}");
+    assert_eq!(hazards::faults(&trees.parsed, &[]), [named(4), named(6)]);
 }

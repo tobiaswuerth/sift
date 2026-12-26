@@ -61,7 +61,7 @@ fn a_golden_file_or_a_record_that_cannot_be_read_is_an_error_and_none_that_is_mi
         let locked = crate::unreadable(&file)?;
         let why = failure(std::fs::read(&file));
         assert_ne!(why, "");
-        assert_eq!(failure(expectations::faults(root, &none.parsed)), why, "{path}");
+        assert_eq!(failure(expectations::faults(root, &none.parsed)), format!("{path}: {why}"), "{path}");
         drop(locked);
         std::fs::remove_file(&file)?;
         std::fs::write(&file, kept)?;
@@ -245,5 +245,32 @@ fn a_line_of_the_record_that_names_nothing_is_a_fault_and_the_proof_a_changed_te
     let proven = format!("crates/one: 2 {PROVEN}");
     let malformed = format!("proof/expectations/one.txt:2 {MALFORMED}");
     assert_eq!(expectations::faults(root, &trees.parsed)?, [malformed, proven]);
+    Ok(())
+}
+
+#[test]
+fn a_test_never_signed_is_named_at_the_landing_and_a_record_without_its_crate_goes_with_the_next_signing() -> Tested {
+    use xtask::expectations::NEVER_SIGNED;
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/tests/golden/shape.txt", "a\r\nb")?;
+    let signed = [source("crates/one/tests/suite/main.rs", TESTS)];
+    let trees = xtask::syntax::parse(&signed);
+    assert_eq!(expectations::unsigned(root, &trees.parsed)?.len(), expectations::sign(root, &trees.parsed)?);
+    assert_eq!(expectations::unsigned(root, &trees.parsed)?, Vec::<String>::new());
+    let now =
+        [source("crates/one/tests/suite/main.rs", &format!("{TESTS}#[test]\nfn fresh() {{ assert_eq!(3, 3); }}\n"))];
+    let later = xtask::syntax::parse(&now);
+    let fresh = format!("crates/one: tests/suite/main.rs::fresh: {NEVER_SIGNED}");
+    assert_eq!(expectations::unsigned(root, &later.parsed)?, [fresh]);
+    assert_eq!(expectations::faults(root, &later.parsed)?, Vec::<String>::new());
+    put(root, "crates/one/tests/golden/shape.txt", "a\nb")?;
+    assert_eq!(expectations::faults(root, &trees.parsed)?, [format!("crates/one: golden/shape.txt: {MOVED}")]);
+    put(root, "crates/one/tests/golden/shape.txt", "a\r\nb")?;
+    put(root, "proof/expectations/gone.txt", "0123 tests/suite/main.rs::old\n")?;
+    assert_eq!(expectations::faults(root, &trees.parsed)?, [format!("crates/gone: tests/suite/main.rs::old: {MOVED}")]);
+    expectations::sign(root, &trees.parsed)?;
+    assert_eq!(expectations::faults(root, &trees.parsed)?, Vec::<String>::new());
+    assert!(!root.join("proof/expectations/gone.txt").exists());
     Ok(())
 }

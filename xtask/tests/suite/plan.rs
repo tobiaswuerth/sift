@@ -61,7 +61,7 @@ const SHARED: [&str; 9] = [
     "vet copies the audits and runs cargo vet --locked --store-path target/vet-store",
     "unused runs cargo-machete --skip-target-dir",
     "secrets runs gitleaks dir . --no-banner --redact --ignore-gitleaks-allow --max-archive-depth 2",
-    "history runs gitleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts=--full-history --text HEAD",
+    "history runs gitleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts=--full-history --text --diff-merges=remerge HEAD",
 ];
 
 fn whole(own: &[&'static str]) -> Vec<&'static str> {

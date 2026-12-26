@@ -150,3 +150,12 @@ fn a_name_that_only_its_own_code_mentions_is_dead() {
     let more = [unused(lib, 6, "pause"), unused(lib, 7, "Halved")];
     assert_eq!(dead(&[source(lib, &text)]), [expected.as_slice(), more.as_slice()].concat());
 }
+
+#[test]
+fn a_method_that_only_calls_itself_is_dead() {
+    let lib = "crates/one/src/lib.rs";
+    let text = "pub struct Walker;\nimpl Walker {\n    pub fn walk(&self, deep: bool) { if deep { self.walk(false) } }\n    pub fn step(&self) {}\n}\nfn f(walker: &Walker) { walker.step(); other.walk(true); }";
+    let alone = text.replace(" other.walk(true);", "");
+    assert_eq!(dead(&[source(lib, text)]), Vec::<String>::new());
+    assert_eq!(dead(&[source(lib, &alone)]), [unused(lib, 3, "walk")]);
+}

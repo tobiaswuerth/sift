@@ -11,7 +11,7 @@ const LEAST_CAST: usize = 2;
 const KEYWORDS: &[&str] = &["do", "then", "else", "elif", "elseif", "if", "while", "until", "!", "return", "="];
 const PROGRAM_LEADS: &[&str] = &[
     "sudo", "command", "builtin", "env", "time", "nohup", "exec", "timeout", "nice", "ionice", "stdbuf", "setsid",
-    "winpty", "xargs", "start", "busybox",
+    "winpty", "xargs", "start", "busybox", "wsl",
 ];
 const FEEDING: &str = "xargs";
 const TAKING_WORDS: &[&str] = &[

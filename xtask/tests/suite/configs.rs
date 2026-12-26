@@ -6,7 +6,9 @@ use xtask::files::{UNFINDABLE, entries, present, walked};
 
 use crate::{Tested, failure, put};
 
-const OWN_FLAG: &str = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n";
+const OWN_FLAG: &str = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n[env]\nAWS_LC_SYS_USE_SYSTEM = { \
+                        value = \"0\", force = true }\n";
+const OWN_LIBRARY: &str = "[env]\nAWS_LC_SYS_USE_SYSTEM = { value = \"0\", force = true }\n";
 const RUNNER: &str = ".config/nextest.toml";
 const COMPILER: &str = ".cargo/config.toml";
 const CUT_SHORT: &str = "not = [\n";
@@ -154,7 +156,7 @@ fn the_settings_of_the_runner_and_of_the_compiler_are_judged_with_the_rest_of_th
     settled(root)?;
     assert_eq!(configs::faults(root), Vec::<String>::new());
     put(root, RUNNER, "[profile.default]\ntest-threads = 8\n")?;
-    put(root, COMPILER, "[build]\nrustflags = [\"-Awarnings\"]\n")?;
+    put(root, COMPILER, &format!("[build]\nrustflags = [\"-Awarnings\"]\n{OWN_LIBRARY}"))?;
     let expected = [
         format!("{RUNNER}: profile.default.test-threads: {}", configs::GLOBAL_THREADS),
         format!("{COMPILER}: build.rustflags: {}", configs::OTHER_FLAGS),
@@ -210,9 +212,17 @@ fn the_one_compiler_flag_of_the_repository_is_the_checked_reading_of_mail_and_an
     assert_eq!(flagged(OWN_FLAG)?, Vec::<String>::new());
     for other in ["[]", "[\"--cfg\", \"mail_parser_checked_str\", \"-Awarnings\"]", "\"--cfg mail_parser_checked_str\""]
     {
-        assert_eq!(flagged(&format!("[build]\nrustflags = {other}\n"))?, fault("build.rustflags"), "{other}");
+        let config = format!("[build]\nrustflags = {other}\n{OWN_LIBRARY}");
+        assert_eq!(flagged(&config)?, fault("build.rustflags"), "{other}");
     }
-    assert_eq!(flagged("[alias]\n")?, fault("build.rustflags"));
+    assert_eq!(flagged(&format!("[alias]\n{OWN_LIBRARY}"))?, fault("build.rustflags"));
+    let taken = |library: &str| flagged(&OWN_FLAG.replace(OWN_LIBRARY, library));
+    let other = vec![format!(".cargo/config.toml: env.AWS_LC_SYS_USE_SYSTEM: {}", configs::MACHINES_LIBRARY)];
+    for library in ["", "[env]\nAWS_LC_SYS_USE_SYSTEM = { value = \"1\", force = true }\n"] {
+        assert_eq!(taken(library)?, other, "{library}");
+    }
+    assert_eq!(taken("[env]\nAWS_LC_SYS_USE_SYSTEM = { value = \"0\" }\n")?, other);
+    assert_eq!(taken("[env]\nAWS_LC_SYS_USE_SYSTEM = \"0\"\n")?, other);
     let beside = format!("{OWN_FLAG}[target.x86_64-pc-windows-msvc]\nrustflags = [\"-Awarnings\"]\n");
     assert_eq!(flagged(&beside)?, fault("target.x86_64-pc-windows-msvc.rustflags"));
     assert_eq!(flagged(CUT_SHORT)?, [unparsed(COMPILER)]);
@@ -225,16 +235,13 @@ fn the_one_compiler_flag_of_the_repository_is_the_checked_reading_of_mail_and_an
 
 #[test]
 fn a_setting_of_cargo_that_the_gate_does_not_know_is_refused_wherever_it_stands() -> Tested {
-    let own = format!("{OWN_FLAG}[alias]\nxtask = \"run\"\n[env]\nSIFT4_HOME = {{ value = \"kept\", force = true }}\n");
+    let own = format!("{OWN_FLAG}SIFT4_HOME = {{ value = \"kept\", force = true }}\n[alias]\nxtask = \"run\"\n");
     assert_eq!(flagged(&own)?, Vec::<String>::new());
     let others = [
-        (
-            "[build]\nrustc-wrapper = \"quiet\"\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n",
-            "build.rustc-wrapper",
-        ),
+        (&OWN_FLAG.replace("[build]\n", "[build]\nrustc-wrapper = \"quiet\"\n"), "build.rustc-wrapper"),
         (&format!("{OWN_FLAG}[alias]\ndeny = \"version\"\n"), "alias.deny"),
-        (&format!("{OWN_FLAG}[env]\nRUSTC_WRAPPER = \"quiet\"\n"), "env.RUSTC_WRAPPER"),
-        (&format!("{OWN_FLAG}[env]\nSIFT4_HOME_TOO = \"quiet\"\n"), "env.SIFT4_HOME_TOO"),
+        (&format!("{OWN_FLAG}RUSTC_WRAPPER = \"quiet\"\n"), "env.RUSTC_WRAPPER"),
+        (&format!("{OWN_FLAG}SIFT4_HOME_TOO = \"quiet\"\n"), "env.SIFT4_HOME_TOO"),
         (&format!("{OWN_FLAG}[profile.dev]\noverflow-checks = false\n"), "profile.dev.overflow-checks"),
         (
             &format!("{OWN_FLAG}[target.x86_64-pc-windows-msvc]\nrunner = [\"true\"]\n"),

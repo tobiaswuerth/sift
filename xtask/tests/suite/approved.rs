@@ -116,3 +116,25 @@ fn the_real_list_allows_a_test_helper_everywhere_and_a_parser_only_for_the_tool(
     assert_eq!(approved::faults(&packages, APPROVED), [refused("sift-store", "syn")]);
     assert_eq!(approved::faults(&[], APPROVED), Vec::<String>::new());
 }
+
+#[test]
+fn in_a_whole_workspace_an_approval_for_a_name_that_is_no_member_and_one_for_everyone_that_nobody_needs_are_named() {
+    let said = |who: &str, need: &str, list: &str| {
+        format!(
+            "{who} is approved for {need} in the list {list} of xtask/src/approved.rs and does not need it: take it off"
+        )
+    };
+    let mut whole: Vec<Package> = ORDER.iter().map(|layer| package(layer, &[], &[])).collect();
+    let expected = [
+        said("sift-core", "blake3", "SHIPPED"),
+        said("every crate", "anywhere", "SHIPPED"),
+        said("one, no member of the workspace,", "pair", "SHIPPED"),
+        said("two, no member of the workspace,", "pair", "SHIPPED"),
+        said("sift-core", "judge", "TESTED"),
+        said("every crate", "helper", "TESTED"),
+    ];
+    assert_eq!(idle(&whole, TABLE), expected);
+    whole.push(package("one", &["pair", "anywhere"], &["helper"]));
+    let fewer = [expected[0].clone(), expected[3].clone(), expected[4].clone()];
+    assert_eq!(idle(&whole, TABLE), fewer);
+}

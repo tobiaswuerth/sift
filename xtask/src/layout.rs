@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::{fs, io};
 
-use crate::files::{git, present};
+use crate::files::{git, git_bytes, present};
 
 pub const TOP: &[&str] = &[
     ".cargo",
@@ -169,8 +169,8 @@ fn texts(paths: &[String], read: &dyn Fn(&str) -> io::Result<String>) -> Result<
     let mut held = Documents::new();
     for path in paths.iter().filter(marked) {
         match read(path) {
-            Ok(text) if text.contains(char::REPLACEMENT_CHARACTER) => unread.push(format!("{path} {ILLEGIBLE}")),
             Ok(text) => drop(held.insert(path.clone(), text)),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => unread.push(format!("{path} {ILLEGIBLE}")),
             Err(error) => unread.push(format!("{path} cannot be read, so its links are unknown: {error}")),
         }
     }
@@ -197,7 +197,7 @@ pub fn faults(root: &Path) -> Vec<String> {
         paths.retain(|path| root.join(path).symlink_metadata().is_ok());
         paths
     };
-    let read = |path: &str| Ok(String::from_utf8_lossy(&fs::read(root.join(path))?).into_owned());
+    let read = |path: &str| fs::read_to_string(root.join(path));
     judged(root, present(root).map(there), &read)
 }
 
@@ -205,5 +205,8 @@ pub fn faults(root: &Path) -> Vec<String> {
 pub fn staged_faults(root: &Path) -> Vec<String> {
     let listed = git(root, &["ls-files", "-z", "--cached"]);
     let paths = listed.map(|said| said.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect());
-    judged(root, paths, &|path| git(root, &["show", &format!(":{path}")]))
+    judged(root, paths, &|path| {
+        let held = git_bytes(root, &["show", &format!(":{path}")])?;
+        String::from_utf8(held).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    })
 }

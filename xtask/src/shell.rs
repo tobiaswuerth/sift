@@ -1,7 +1,7 @@
 use crate::bodies::{handed, here_string};
 use crate::cursor::Cursor;
 use crate::drafts::{Draft, Quoting, Spoken, WordRole};
-use crate::signs::{Sign, Tongue, plain_sign, quoted_sign};
+use crate::signs::{Sign, Tongue, plain_sign, quoted_sign, straightened};
 
 const BLOCK_LEADS: &[&str] = &["%", "?"];
 const ARRAY_LEAD: &str = "@";
@@ -49,6 +49,7 @@ struct ShellReader<'text> {
     line: usize,
     draft: Draft,
     opened: Vec<Opened>,
+    coded: bool,
 }
 
 fn told(steps: &[ShellStep]) -> &'static str {
@@ -61,6 +62,18 @@ fn told(steps: &[ShellStep]) -> &'static str {
         (Some(command), None) if HERE_COMMANDS.contains(&command) => HERE,
         _ => UNKNOWN_TEXT,
     }
+}
+
+fn aside(cursor: &mut Cursor<'_>, sign: Sign) -> Option<bool> {
+    if matches!(sign, Sign::Comment) {
+        cursor.skip_to("\n");
+        return Some(false);
+    }
+    if matches!(sign, Sign::Remark) {
+        cursor.skip_past("#>");
+        return Some(false);
+    }
+    matches!(sign, Sign::Coded).then_some(true)
 }
 
 impl ShellReader<'_> {
@@ -107,16 +120,18 @@ impl ShellReader<'_> {
             Sign::Escaping => self.draft.begin_quote(Quoting::Escaping),
             Sign::Unquote => self.draft.quote = None,
             Sign::Substitution => self.open(Bracket::Substitution),
-            Sign::Tick | Sign::Comment => self.pass(sign),
+            Sign::Tick | Sign::Comment | Sign::Remark | Sign::Coded => self.pass(sign),
             Sign::Mark(letter) => self.divide(letter),
         }
     }
 
     fn pass(&mut self, sign: Sign) {
+        if let Some(coded) = aside(&mut self.cursor, sign) {
+            self.coded |= coded;
+            return;
+        }
         let inner = self.opened.last().is_some_and(|opened| opened.bracket == Bracket::Backtick);
-        if matches!(sign, Sign::Comment) {
-            self.cursor.skip_to("\n");
-        } else if self.cursor.continued() {
+        if self.cursor.continued() {
             self.draft.close();
         } else if self.tongue == Tongue::PowerShell {
             self.draft.escape(&mut self.cursor);
@@ -218,15 +233,15 @@ fn attach(steps: &mut [ShellStep], cursor: &mut Cursor<'_>) {
 #[must_use]
 pub fn steps(text: &str, tongue: Tongue) -> Option<Vec<ShellStep>> {
     let (cursor, draft) = (Cursor { rest: text }, Draft::default());
-    let mut reader = ShellReader { cursor, tongue, done: Vec::new(), line: 0, draft, opened: Vec::new() };
-    while let Some(letter) = reader.cursor.letter() {
+    let mut reader = ShellReader { cursor, tongue, done: Vec::new(), line: 0, draft, opened: Vec::new(), coded: false };
+    while let Some(letter) = reader.cursor.letter().map(|letter| straightened(tongue, letter)) {
         let sign = match reader.draft.quote {
             Some(quoting) => quoted_sign(tongue, quoting, letter, &mut reader.cursor),
             None => plain_sign(tongue, &reader.draft, letter, &mut reader.cursor),
         };
         reader.act(sign);
     }
-    let whole = reader.draft.quote.is_none() && reader.opened.is_empty();
+    let whole = reader.draft.quote.is_none() && reader.opened.is_empty() && !reader.coded;
     reader.end();
     whole.then_some(reader.done)
 }

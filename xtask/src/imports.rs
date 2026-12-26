@@ -180,6 +180,8 @@ impl Renames {
     }
 
     fn absolute(&self, place: &[String], path: &[String]) -> Vec<String> {
+        let here = path.first().is_some_and(|head| head == "self") && path.get(1).is_some_and(|next| next == "super");
+        let path = path.get(usize::from(here)..).unwrap_or_default();
         let (head, rest) = (path.first().map_or("", String::as_str), path.iter().skip(1));
         let ups = path.iter().take_while(|segment| *segment == "super").count();
         let own = joined(place, head);

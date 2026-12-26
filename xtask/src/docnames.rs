@@ -16,6 +16,7 @@ use crate::syntax::Parsed;
 pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name, or write a name of \
                            others without backticks";
 pub const UNREAD_DOCUMENT: &str = "a document the gate cannot read leaves its names unchecked: make it readable";
+const SOURCE_ENDING: &str = ".rs";
 const DOCUMENTS: &[&str] = &["AGENTS.md", "README.md"];
 const OURS: &[&str] = &["sift_", "crate::"];
 const BEYOND_OURS: &[&str] = &["std::", "core::", "alloc::"];
@@ -159,8 +160,13 @@ impl Repository<'_> {
     fn path_like(&self, text: &str) -> bool {
         let within = text.split_once('/').is_some_and(|(folder, _)| self.folders.contains(folder));
         within
+            || text.strip_suffix(SOURCE_ENDING).is_some_and(identifier)
             || FOLDERS.iter().any(|folder| text.starts_with(folder))
             || [ROOT_FILES, DOCUMENTS].concat().contains(&text)
+    }
+
+    fn names(&self, file: &str) -> bool {
+        self.files.iter().any(|held| held.rsplit('/').next() == Some(file))
     }
 
     fn holds(&self, place: &str) -> bool {
@@ -176,7 +182,7 @@ fn placed(text: &str, repository: &Repository<'_>) -> bool {
     let written = text.split(':').next().unwrap_or(text);
     let parts: Vec<&str> = written.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
     let place = parts.join("/");
-    place.contains(['*', '<']) || repository.holds(&place) || repository.leaves_out(&place)
+    place.contains(['*', '<']) || repository.holds(&place) || repository.leaves_out(&place) || repository.names(&place)
 }
 
 fn qualified(path: &str, repository: &Repository<'_>) -> bool {

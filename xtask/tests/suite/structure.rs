@@ -139,8 +139,8 @@ fn golden_files_that_cannot_be_read_are_named() -> Tested {
     let why = failure(std::fs::read(&file));
     let faults = structure(folder.path());
     assert_eq!(
-        faults.iter().rfind(|fault| fault.starts_with("the golden files")),
-        Some(&format!("the golden files cannot be read: {why}"))
+        faults.iter().rfind(|fault| fault.starts_with("the records of the tests")),
+        Some(&format!("the records of the tests cannot be judged: crates/one/tests/golden/inner/file.txt: {why}"))
     );
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())

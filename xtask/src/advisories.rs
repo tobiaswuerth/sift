@@ -10,9 +10,9 @@ use crate::turns::spoken;
 
 pub const OLDEST: Duration = Duration::from_hours(7 * 24);
 pub const FETCH: &str = "cargo xtask gate advisories";
-pub const UNFETCHED: &str = "the advisory database or the crate index could not be fetched, which is no finding about \
-                             a dependency: when the network cannot be reached, run `cargo xtask gate advisories` \
-                             again once it can";
+pub const UNFETCHED: &str = "asking the crate index or fetching the advisory database failed, which is no finding \
+                             about a dependency: read above what the program said; where the network could not be \
+                             reached, run `cargo xtask gate advisories` again once it can";
 const FETCHED: &str = "sift-advisories/fetched";
 
 pub fn mark(root: &Path) -> io::Result<PathBuf> {

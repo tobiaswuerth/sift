@@ -93,7 +93,7 @@ impl Sorted {
             self.into = joined.or_else(|| words.next().cloned());
         } else if name.eq_ignore_ascii_case(NAME) {
             self.name = joined.or_else(|| words.next().cloned());
-        } else {
+        } else if !is_parameter(&name, SWITCHES) {
             self.plain.extend(joined);
         }
     }

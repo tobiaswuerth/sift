@@ -164,6 +164,21 @@ fn a_commit_message_that_holds_a_secret_is_refused_even_with_the_marker_that_sil
     Ok(())
 }
 
+const MADE_UP_SCANNER: &str = "!scan() { ! grep -q hidden-key; }; scan";
+
+#[test]
+fn what_a_scanner_answers_decides_whether_a_commit_message_holds_a_secret() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    git(root, &["config", "alias.stdin", MADE_UP_SCANNER])?;
+    for (text, expected) in [("A plain title\n", vec![]), ("A title\n\nby hidden-key\n", vec![SECRET]), ("", vec![])] {
+        put(root, "message.txt", text)?;
+        assert_eq!(message_leaks(root, &root.join("message.txt"), "git"), expected, "{text}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_path_of_a_machine_is_named_by_its_line_in_the_tree_and_as_staged() -> Tested {
     let folder = tempdir()?;

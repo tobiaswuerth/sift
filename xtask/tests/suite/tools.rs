@@ -248,20 +248,39 @@ fn the_step_of_the_tools_reports_through_the_gate() -> Tested {
 
 #[test]
 fn settings_of_the_users_own_cargo_that_change_what_is_built_are_named_and_others_are_not() -> Tested {
-    use xtask::tools::{SWAYED, cargo_home, settings_faults};
+    use xtask::tools::{SWAYED, applying, cargo_home, settings_faults};
     let folder = tempfile::tempdir()?;
     let cargo = folder.path();
+    let settings_faults = |home: &std::path::Path| settings_faults(&[home.to_path_buf()]);
     assert_eq!(settings_faults(cargo), Vec::<String>::new());
-    put(cargo, "config.toml", "[net]\nretry = 3\n[build]\njobs = 4\n[registries.harbor]\nindex = \"example\"\n")?;
+    let harmless = "[net]\nretry = 3\n[build]\njobs = 4\n[registries.harbor]\nindex = \"example\"\n[http]\n[term]\n\
+                    [cache]\n[cargo-new]\n[credential-alias]\n[future-incompat-report]\n[registry]\n";
+    put(cargo, "config.toml", harmless)?;
     assert_eq!(settings_faults(cargo), Vec::<String>::new());
-    let settings =
-        "[build]\ntarget-dir = \"elsewhere\"\njobs = 4\n[profile.release]\nlto = false\n[env]\nCC = \"example\"\n";
+    let above = applying(&cargo.join("work/checkout"), Some(&cargo.join("home")));
+    assert!(above.contains(&cargo.join("work/.cargo")) && above.contains(&cargo.join(".cargo")));
+    assert!(above.contains(&cargo.join("home")) && !above.contains(&cargo.join("work/checkout/.cargo")));
+    assert_eq!(
+        applying(&cargo.join("work"), Some(&cargo.join(".cargo")))
+            .iter()
+            .filter(|held| **held == cargo.join(".cargo"))
+            .count(),
+        1
+    );
+    let settings = "include = [\"other.toml\"]\n[build]\ntarget-dir = \"elsewhere\"\njobs = 4\n[profile.release]\nlto = \
+                    false\n[env]\nCC = \"example\"\n[alias]\nvet = \"run\"\n";
     put(cargo, "config.toml", settings)?;
     put(cargo, "config", "source = 1\n")?;
     let (new, old) = (cargo.join("config.toml"), cargo.join("config"));
     let sets = |path: &std::path::Path, key: &str| format!("{} sets {key}, {SWAYED}", path.display());
-    let expected =
-        [sets(&new, "build.target-dir"), sets(&new, "env.CC"), sets(&new, "profile.release"), sets(&old, "source")];
+    let expected = [
+        sets(&new, "alias.vet"),
+        sets(&new, "build.target-dir"),
+        sets(&new, "env.CC"),
+        sets(&new, "include"),
+        sets(&new, "profile.release"),
+        sets(&old, "source"),
+    ];
     assert_eq!(settings_faults(cargo), expected);
     std::fs::remove_file(&old)?;
     put(cargo, "config.toml", "no settings")?;

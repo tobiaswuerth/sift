@@ -1,3 +1,5 @@
+const JOINING: &[char] = &['&', '|', '<', '>', '=', ':', '.'];
+
 struct Literal {
     text: String,
     length: usize,
@@ -19,8 +21,10 @@ fn quoted(rest: &str) -> Option<Literal> {
     let mut text = String::new();
     let (mut escaped, mut continued) = (false, false);
     for (at, letter) in rest.char_indices() {
-        continued = letter.is_whitespace() && (continued || (escaped && letter == '\n'));
+        let begins = escaped && letter == '\n';
+        continued = letter.is_whitespace() && (continued || begins);
         if continued {
+            text.truncate(text.len().saturating_sub(usize::from(begins)));
             escaped = false;
             continue;
         }
@@ -52,18 +56,28 @@ fn literal(rest: &str) -> Option<Literal> {
     }
 }
 
+fn joins(kept: &str, letter: char) -> bool {
+    JOINING.contains(&letter) && kept.ends_with(letter)
+}
+
 #[must_use]
 pub fn packed(lines: &[String]) -> String {
     let text = lines.join("\n");
     let mut kept = String::with_capacity(text.len());
     let mut rest = text.as_str();
+    let mut parted = false;
     while let Some(letter) = rest.chars().next() {
         let found = literal(rest);
         let length = found.as_ref().map_or_else(|| letter.len_utf8(), |found| found.length);
         match found {
             Some(found) => kept.push_str(&found.text),
-            None => kept.extend(Some(letter).filter(|letter| !letter.is_whitespace())),
+            None if letter.is_whitespace() => {}
+            None => {
+                kept.extend((parted && joins(&kept, letter)).then_some(' '));
+                kept.push(letter);
+            }
         }
+        parted = letter.is_whitespace();
         rest = rest.get(length..).unwrap_or_default();
     }
     kept

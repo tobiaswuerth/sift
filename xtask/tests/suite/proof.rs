@@ -6,7 +6,7 @@ use std::path::Path;
 use tempfile::tempdir;
 use xtask::ledger::ADOPTED;
 use xtask::mutations::Selection;
-use xtask::proof;
+use xtask::proof::{self, Attack};
 use xtask::seal::hashed;
 use xtask::sources;
 
@@ -40,6 +40,10 @@ pub(crate) fn mutating(root: &Path, mutate: &dyn Fn(&Path, &Selection) -> io::Re
     heard(|say| proof::mutants(&tool(root, mutate), &[], say))
 }
 
+pub(super) const fn attacked<'a>(package: &'a str, by: &'a str) -> Attack<'a> {
+    Attack { package, by, commit: "HEAD" }
+}
+
 #[test]
 fn every_command_that_reads_the_sources_names_a_folder_that_cannot_be_read() -> Tested {
     let folder = tempdir()?;
@@ -50,7 +54,7 @@ fn every_command_that_reads_the_sources_names_a_folder_that_cannot_be_read() -> 
     assert_eq!(heard(|say| proof::debt(root, say)), refused);
     assert_eq!(heard(|say| proof::adopt(root, "crates/one", say)), refused);
     assert_eq!(heard(|say| proof::attack(root, &[], say)), refused);
-    assert_eq!(heard(|say| proof::attest(root, "crates/one", "a model", say)), refused);
+    assert_eq!(heard(|say| proof::attest(root, &attacked("crates/one", "a model"), say)), refused);
     assert_eq!(mutating(root, &wrong), refused);
     assert_eq!(heard(|say| proof::prove(&tool(root, &wrong), "crates/one", say)), refused);
     Ok(())
@@ -207,7 +211,8 @@ fn functions_changed_since_the_last_attack_are_listed_thirty_at_most_with_their_
     put(root, "crates/one/src/lib.rs", &many(35).replace("{}", "{ let x = 1; }"))?;
     let result = heard(|say| proof::attack(root, &[], say));
     let mut said: Vec<String> = (0..30).map(|number| format!("crates/one src/lib.rs item{number:02}")).collect();
-    let advice = "an agent of another model attacks them through the real entry points, then the reviewer records it with `cargo xtask attest PACKAGE BY`";
+    let advice = "an agent of another model attacks them through the real entry points, then the reviewer records it with `cargo xtask attest PACKAGE BY COMMIT`";
+    said.push("and 5 more, not shown".to_owned());
     said.push(format!("35 functions changed since they were last attacked: {advice}"));
     assert_eq!(result, Heard { green: false, said });
     Ok(())
@@ -220,17 +225,19 @@ fn an_attestation_marks_every_function_of_the_package_and_logs_who_attacked() ->
     adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() {}\n")?;
     assert!(!heard(|say| proof::attack(root, &[], say)).green);
-    assert_eq!(heard(|say| proof::attest(root, "crates/one", "another model", say)), pass(&[]));
+    crate::snapshot(root)?;
+    assert_eq!(heard(|say| proof::attest(root, &attacked("crates/one", "another model"), say)), pass(&[]));
     assert_eq!(heard(|say| proof::attack(root, &[], say)), pass(&[]));
     let beta = hash_of("fnbeta(){}");
     let alpha = hash_of("fnalpha(){leta=1;}");
     let old = hash_of("fnalpha(){}");
     assert_eq!(ledger(root)?, format!("~{old} {alpha} src/lib.rs alpha\n~{beta} {beta} src/lib.rs beta\n"));
-    assert!(heard(|say| proof::attest(root, "crates/one", "a second model", say)).green);
+    assert!(heard(|say| proof::attest(root, &attacked("crates/one", "a second model"), say)).green);
     let log = fs::read_to_string(root.join("proof/attacks.txt"))?;
     assert_eq!(
         log,
-        "crates/one: 2 functions, attacked by another model\ncrates/one: 2 functions, attacked by a second model\n"
+        "crates/one: 2 functions, attacked by another model at HEAD\ncrates/one: 2 functions, attacked by a second \
+         model at HEAD\n"
     );
     Ok(())
 }
@@ -242,13 +249,14 @@ fn an_attestation_says_who_attacked_and_marks_nothing_that_it_cannot_log() -> Te
     adopted(root, "fn alpha() {}")?;
     let before = ledger(root)?;
     for by in ["", " "] {
-        let said = fail(&["say who attacked: `cargo xtask attest PACKAGE BY`"]);
-        assert_eq!(heard(|say| proof::attest(root, "crates/one", by, say)), said);
+        let said = fail(&["say who attacked: `cargo xtask attest PACKAGE BY COMMIT`"]);
+        assert_eq!(heard(|say| proof::attest(root, &attacked("crates/one", by), say)), said);
     }
+    crate::snapshot(root)?;
     fs::create_dir_all(root.join("proof/attacks.txt"))?;
     let why = failure(fs::OpenOptions::new().append(true).open(root.join("proof/attacks.txt")));
     let said = format!("proof/attacks.txt cannot be written: {why}");
-    assert_eq!(heard(|say| proof::attest(root, "crates/one", "a model", say)), fail(&[said.as_str()]));
+    assert_eq!(heard(|say| proof::attest(root, &attacked("crates/one", "a model"), say)), fail(&[said.as_str()]));
     assert_eq!(ledger(root)?, before);
     Ok(())
 }
@@ -282,7 +290,7 @@ fn proving_mutates_only_the_inherited_debt_of_the_package_and_clears_it() -> Tes
         fail(&["crates/other has no functions here: name a package by its folder, as crates/core or xtask"])
     );
     assert_eq!(
-        heard(|say| proof::attest(root, "crates/other", "a model", say)),
+        heard(|say| proof::attest(root, &attacked("crates/other", "a model"), say)),
         fail(&["crates/other has no functions here: name a package by its folder, as crates/core or xtask"])
     );
     assert!(!root.join("proof/attacks.txt").exists());

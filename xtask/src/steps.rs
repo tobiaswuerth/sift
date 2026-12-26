@@ -119,8 +119,8 @@ fn covered(run: &Run, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -
             return false;
         }
     };
-    let whole = verdict::covered(&Measurement { root, folder: &folder, packages: run.packages, tests: &tests }, say);
-    times::timely(root, say) && whole
+    let timely = times::timely(root, say);
+    verdict::covered(&Measurement { root, folder: &folder, packages: run.packages, tests: &tests }, say) && timely
 }
 
 fn advised(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
@@ -160,7 +160,8 @@ impl Step {
             Check::Command(run) | Check::Build(run) => ran(&mut command(run, root), root, self.limit(), say),
             Check::Dependencies(run) => advised(run, root, say),
             Check::Vetted(run) => {
-                let chain = Chain { root, recorded: exemptions::RECORDED, now: Wall.now() };
+                let chain =
+                    Chain { root, recorded: exemptions::RECORDED, trusted: exemptions::TRUSTED, now: Wall.now() };
                 supply::vetted(&mut command(run, root), &chain, self.limit(), say)
             }
             Check::Advisories(runs) => fetched(runs, root, say),
@@ -219,7 +220,7 @@ const VET_STEP: Step = Step { name: "vet", check: Check::Vetted(Run::plain("carg
 const UNUSED_STEP: Step =
     Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
 const UNMARKED: &str = "--ignore-gitleaks-allow";
-const OWN_HISTORY: &str = "--log-opts=--full-history --text HEAD";
+const OWN_HISTORY: &str = "--log-opts=--full-history --text --diff-merges=remerge HEAD";
 const SECRETS_STEP: Step = Step {
     name: "secrets",
     check: Check::Command(Run::plain(

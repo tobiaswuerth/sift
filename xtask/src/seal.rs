@@ -26,9 +26,14 @@ pub const SEALED: &[&str] = &[
 pub const HASH_LETTERS: usize = 32;
 
 #[must_use]
+pub fn hashed_whole(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().chars().take(HASH_LETTERS).collect()
+}
+
+#[must_use]
 pub fn hashed(bytes: &[u8]) -> String {
     let kept: Vec<u8> = bytes.iter().copied().filter(|byte| *byte != b'\r').collect();
-    blake3::hash(&kept).to_hex().chars().take(HASH_LETTERS).collect()
+    hashed_whole(&kept)
 }
 
 #[must_use]
@@ -86,10 +91,18 @@ pub fn unsealed(now: &BTreeMap<String, String>, sealed: &str) -> Vec<String> {
     found
 }
 
-pub fn fingerprint(root: &Path) -> io::Result<String> {
+fn lying(root: &Path) -> io::Result<String> {
     let mut files = present(root)?;
     files.retain(|path| !within(path, "target"));
-    let mut whole = listed(&hashes(root, &files)?);
+    Ok(listed(&hashes(root, &files)?))
+}
+
+pub fn files_print(root: &Path) -> io::Result<String> {
+    Ok(hashed(lying(root)?.as_bytes()))
+}
+
+pub fn fingerprint(root: &Path) -> io::Result<String> {
+    let mut whole = lying(root)?;
     whole.push_str(&git(root, &["ls-files", "--stage"])?);
     whole.push_str(&fs::read_to_string(private_list(root)?).unwrap_or_default());
     Ok(hashed(whole.as_bytes()))

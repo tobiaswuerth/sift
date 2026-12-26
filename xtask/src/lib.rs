@@ -76,6 +76,7 @@ pub mod texts;
 pub mod machines;
 pub mod private;
 pub mod commits;
+pub mod pushes;
 pub mod staged;
 pub mod proof;
 pub mod verbs;

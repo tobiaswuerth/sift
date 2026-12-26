@@ -1,2 +1,2 @@
 #!/bin/sh
-exec cargo xtask gate private history
+exec cargo xtask pushed

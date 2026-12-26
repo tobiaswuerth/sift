@@ -84,8 +84,7 @@ fn whole(bytes: &[u8], words: &[String]) -> Vec<usize> {
 
 #[must_use]
 pub fn faults(path: &str, bytes: &[u8], sought: &Unwelcome) -> Vec<String> {
-    let text = String::from_utf8_lossy(bytes);
-    let named = endings(&text, &sought.folders);
+    let named = endings(bytes, &sought.folders);
     let mut found = Vec::new();
     if let Some(first) = named.first() {
         found.push(format!(

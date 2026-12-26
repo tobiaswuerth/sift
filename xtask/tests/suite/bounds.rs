@@ -242,8 +242,10 @@ fn a_constant_that_limits_nothing_is_no_bound() {
         "sleep(Duration::from_millis(LIMIT)); worker.held.push(1);",
         "worker.held.len() + LIMIT;",
         "if one < two {} worker.held.push(LIMIT);",
+        "if name.len() > LIMIT { return; } worker.held.push(1);",
+        "let count = worker.held.len(); if count >= LIMIT { return; }",
     ];
-    assert_eq!(idle.map(faults), std::array::from_fn::<_, 3, _>(|_| vec![field(path, 2, "Worker", "held")]));
+    assert_eq!(idle.map(faults), std::array::from_fn::<_, 5, _>(|_| vec![field(path, 2, "Worker", "held")]));
 }
 
 fn told(code: &str) -> Vec<String> {
@@ -308,4 +310,22 @@ fn a_variant_is_bounded_where_the_name_it_is_taken_by_is_limited() {
     assert_eq!(faults("let Held::Busy { jobs, .. } = held; jobs.len() < LIMIT;"), Vec::<String>::new());
     let named = [field(path, 2, "Held", "Busy.jobs")];
     assert_eq!(faults("let Held::Busy { jobs, .. } = held; other.len() < LIMIT;"), named);
+}
+
+#[test]
+fn shared_state_behind_another_name_makes_a_root_and_two_meanings_of_one_name_are_both_followed() {
+    let path = "crates/one/src/a.rs";
+    let code = "type Pieces = Receiver<io::Result<Vec<u8>>>;
+use std::sync::Mutex as Lock;
+struct Tethered { pieces: Pieces, held: Vec<u8> }
+struct Locked { state: Lock<u8>, rows: Vec<u8> }
+struct Plain { rows: Vec<u8> }";
+    let named =
+        [field(path, 3, "Tethered", "pieces"), field(path, 3, "Tethered", "held"), field(path, 4, "Locked", "rows")];
+    assert_eq!(told(code), named);
+    let one = "use std::collections::VecDeque as Queue;\nstruct Worker { waiting: Queue<u8>, turn: Mutex<u8> }";
+    let two = "use crate::line::Line as Queue;\npub struct Line { width: u8 }\nstruct Other { one: Queue }";
+    let sources = [source(path, one), source("crates/one/src/line.rs", two)];
+    let found = parsed_faults(&sources, |parsed| bounds::faults(parsed, &[]));
+    assert_eq!(found, [field(path, 2, "Worker", "waiting")]);
 }

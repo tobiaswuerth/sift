@@ -22,6 +22,7 @@ fn landed(root: &Path) -> Tested {
     fs::create_dir(root)?;
     crate::repository(root)?;
     put(root, "xtask/src/guard.rs", "fn judge() {}")?;
+    crate::aged(&root.join("xtask/src/guard.rs"))?;
     xtask::files::git(root, &["add", "--all"])?;
     let known = ["-c", "user.name=nobody", "-c", "user.email=nobody@example.org"];
     xtask::files::git(root, &[&known[..], &["commit", "--quiet", "--message", "one"]].concat())?;
@@ -45,6 +46,7 @@ fn the_guard_is_named_until_it_is_placed_and_whenever_it_or_its_sources_change()
     landed(&root)?;
     put(&root, "target/built", "a guard")?;
     let built = root.join("target/built");
+    crate::built_later(&built)?;
     let checkout = xtask::files::git_folder(&root)?.parent().map_or_default(Path::to_path_buf);
     let program = xtask::files::git_folder(&root)?.join("sift-guard").join(PROGRAM);
     let fault = format!(
@@ -59,6 +61,10 @@ fn the_guard_is_named_until_it_is_placed_and_whenever_it_or_its_sources_change()
     assert_eq!(passed(&STEP, &root), pass(&[]));
     put(&root, "xtask/src/shell.rs", "fn read() {}")?;
     assert_eq!(passed(&STEP, &root), named);
+    assert!(posted::stale(&root, &built)?);
+    assert_eq!(failure(posted::place(&root, &built)), posted::OUTDATED);
+    crate::aged(&root.join("xtask/src/shell.rs"))?;
+    assert!(!posted::stale(&root, &built)?);
     posted::place(&root, &built)?;
     assert_eq!(passed(&STEP, &root), pass(&[]));
     fs::write(&program, b"cut short")?;
@@ -122,7 +128,7 @@ fn a_guard_is_replaced_whole_under_its_one_name_and_nothing_is_left_beside_it() 
     let mut held: Vec<_> = fs::read_dir(root.join(".git/sift-guard"))?.collect::<Result<Vec<_>, _>>()?;
     held.sort_by_key(fs::DirEntry::file_name);
     let names: Vec<String> = held.iter().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["placed", PROGRAM]);
+    assert_eq!(names, [PROGRAM.to_owned(), format!("{PROGRAM}.placed")]);
     Ok(())
 }
 
@@ -161,5 +167,67 @@ fn a_guard_that_cannot_be_placed_is_told_apart_from_a_seal_that_cannot_be_writte
     assert!(root.join("proof/seal").is_file());
     let left: Vec<_> = fs::read_dir(root.join(".git/sift-guard"))?.collect::<Result<Vec<_>, _>>()?;
     assert_eq!(left.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_settings_of_the_agent_tool_must_call_the_guard_for_every_tool_and_block_when_it_fails() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path().join("main");
+    landed(&root)?;
+    put(&root, "target/built", "a guard")?;
+    posted::place(&root, &root.join("target/built"))?;
+    assert_eq!(passed(&STEP, &root), pass(&[]));
+    fs::create_dir(root.join(".claude"))?;
+    let checkout = xtask::files::git_folder(&root)?.parent().map_or_default(Path::to_path_buf);
+    let program = xtask::files::git_folder(&root)?.join("sift-guard").join(PROGRAM);
+    let program = program.to_string_lossy().replace('\\', "/");
+    let unhooked = format!(".claude/settings.local.json of {} {} {program}", checkout.display(), posted::UNCALLED);
+    let named = crate::fail(&[unhooked.as_str()]);
+    assert_eq!(passed(&STEP, &root), named);
+    let settings = |matcher: &str, command: &str, word: &str, failing: &str| {
+        let hook = serde_json::json!({"type": "command", "command": command, "args": [word], "onFailure": failing});
+        serde_json::json!({"hooks": {"PreToolUse": [{"matcher": matcher, "hooks": [hook]}]}}).to_string()
+    };
+    let windows = program.replace('/', "\\");
+    for (matcher, command) in [("*", program.as_str()), ("", program.as_str()), ("*", windows.as_str())] {
+        put(&root, ".claude/settings.local.json", &settings(matcher, command, "guard", "block"))?;
+        assert_eq!(passed(&STEP, &root), pass(&[]), "{matcher} {command}");
+    }
+    let wrong = [
+        settings("Bash", &program, "guard", "block"),
+        settings("*", "elsewhere/xtask", "guard", "block"),
+        settings("*", &program, "other", "block"),
+        settings("*", &program, "guard", "allow"),
+        "{\"hooks\": {}}".to_owned(),
+        "no settings".to_owned(),
+    ];
+    for text in wrong {
+        put(&root, ".claude/settings.local.json", &text)?;
+        assert_eq!(passed(&STEP, &root), named, "{text}");
+    }
+    fs::remove_file(xtask::files::git_folder(&root)?.join("sift-guard").join(PROGRAM))?;
+    assert_eq!(heard(|say| STEP.passed(&root, say)).said.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_gate_tool_older_than_its_sources_says_so_and_one_that_cannot_be_asked_too() -> Tested {
+    use xtask::commands::outdated;
+    let folder = tempdir()?;
+    let root = folder.path().join("main");
+    landed(&root)?;
+    put(&root, "target/built", "a guard")?;
+    let built = root.join("target/built");
+    crate::built_later(&built)?;
+    assert_eq!(outdated(&root, Ok(built.clone())), None);
+    assert_eq!(outdated(folder.path(), Ok(built.clone())), None);
+    put(&root, "xtask/src/shell.rs", "fn read() {}")?;
+    assert_eq!(outdated(&root, Ok(built)), Some(posted::OUTDATED.to_owned()));
+    let gone = root.join("target/gone");
+    let why = failure(fs::metadata(&gone));
+    let untold = format!("whether this gate tool is as new as its sources cannot be told: {why}");
+    assert_eq!(outdated(&root, Ok(gone)), Some(untold.clone()));
+    assert_eq!(outdated(&root, fs::metadata(root.join("target/gone")).map(|_| root.clone())), Some(untold));
     Ok(())
 }

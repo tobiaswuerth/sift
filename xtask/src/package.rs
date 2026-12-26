@@ -16,7 +16,7 @@ use crate::notices::{Beside, Latin, NOTICES_FILE, OWN_LICENCE, notices, shipped}
 use crate::private::PUBLIC;
 use crate::processes::{Run, cleared, command, ran, told};
 use crate::records;
-use crate::seal::{fingerprint, hashed};
+use crate::seal::{files_print, hashed};
 use crate::tools::{self, PDF_VERSION};
 use crate::waits::BUILD;
 
@@ -38,6 +38,7 @@ pub const TRIMMING: Option<&str> = if cfg!(windows) { Some("/d1trimfile:") } els
 const NO_HOST: &str = "rustc -vV names no host";
 const NO_RELEASE: &str = "rustc -vV names no release";
 const NO_STANDARD: &str = "the notice of the Rust standard library, which every program holds, could not be found";
+pub const NO_TOOLCHAIN: &str = "rustc did not say where its toolchain lies, so nothing was built";
 const STANDARD_NAME: &str = "the Rust standard library";
 const STANDARD_NOTICE: &str = "share/doc/rust/COPYRIGHT-library.html";
 const NO_SURVEY: &str = "the crates of the package could not be listed";
@@ -259,7 +260,7 @@ fn searched(parcel: &Parcel, root: &Path, builder: &[Rewritten]) -> Vec<String> 
 fn made(parcel: &Parcel, site: &Site<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let builder = match builder(parcel, site) {
         Ok(builder) => builder,
-        Err(error) => return told(&[format!("{NO_STANDARD}: {error}")], say),
+        Err(error) => return told(&[format!("{NO_TOOLCHAIN}: {error}")], say),
     };
     let install = |install: &Run| {
         let mut command = command(install, site.root);
@@ -283,7 +284,7 @@ fn made(parcel: &Parcel, site: &Site<'_>, say: &mut dyn FnMut(&str)) -> bool {
 }
 
 fn record(parcel: &Parcel, root: &Path, tree: &str) -> io::Result<()> {
-    if fingerprint(root)? != tree {
+    if files_print(root)? != tree {
         return Err(io::Error::other(TREE_CHANGED));
     }
     records::write(root, parcel.folder, tree, &(parcel.c_compiler)()?)
@@ -291,7 +292,7 @@ fn record(parcel: &Parcel, root: &Path, tree: &str) -> io::Result<()> {
 
 pub fn packed(parcel: &Parcel, site: &Site<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let (root, folder) = (site.root, parcel.folder);
-    let tree = match fingerprint(root) {
+    let tree = match files_print(root) {
         Ok(tree) => tree,
         Err(error) => return told(&[format!("the tree cannot be read: {error}")], say),
     };

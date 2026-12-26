@@ -30,6 +30,7 @@ const PROMPT: &str = "cmd";
 const PROMPT_SCRIPTS: &[&str] = &["/c", "/k", "/r", "//c", "//k"];
 const COMMAND_OPTION: &str = "-command";
 const ENCODED_OPTION: &str = "-encodedcommand";
+const ENCODED_ALIASES: &[&str] = &["-ec", "-encodedarguments", "-ea"];
 const FILE_OPTION: &str = "-file";
 const LEAST_OPTION: usize = 2;
 
@@ -87,6 +88,8 @@ fn powershell_script(arguments: &[String]) -> Option<Vec<String>> {
             return Some(vec![words.as_slice().join(" ")]);
         } else if shortens(FILE_OPTION) {
             return Some(Vec::new());
+        } else if option.len() > LEAST_OPTION && POWERSHELL_VALUED.iter().any(|full| full.starts_with(&option)) {
+            let _value = words.next();
         } else if !option.starts_with('-') {
             return Some(vec![[std::slice::from_ref(word), words.as_slice()].concat().join(" ")]);
         }
@@ -112,7 +115,11 @@ fn shell_scripts(name: &str, arguments: &[String], texts: &[String]) -> Vec<Inne
 }
 
 fn encoded(name: &str, arguments: &[String]) -> bool {
-    let short = |word: &String| word.len() >= LEAST_OPTION && ENCODED_OPTION.starts_with(&word.to_lowercase());
+    let short = |word: &String| {
+        let option = word.to_lowercase();
+        ENCODED_ALIASES.contains(&option.as_str())
+            || (word.len() >= LEAST_OPTION && ENCODED_OPTION.starts_with(&option))
+    };
     POWERSHELLS.contains(&name) && arguments.iter().any(short)
 }
 

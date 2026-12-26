@@ -281,6 +281,7 @@ fn every_command_runs_without_inherited_flags_or_wrappers_and_with_the_gates_own
     assert_eq!(
         set,
         [
+            "AWS_LC_SYS_USE_SYSTEM=0".to_owned(),
             "CARGO_ENCODED_RUSTFLAGS=--cfg\u{1f}mail_parser_checked_str".to_owned(),
             format!("CLIPPY_CONF_DIR={}", root.display()),
             "LLVM_PROFILE_FILE_NAME=sift-%m-%p.profraw".to_owned(),

@@ -18,6 +18,9 @@ const TOP_KEYS: &[&str] = &["package", "lib", "bin", "dependencies", "dev-depend
 const PACKAGE_KEYS: &[&str] = &["name", "version", "edition", "rust-version", "license", "publish"];
 const FROM_WORKSPACE: &[&str] = &["version", "edition", "rust-version", "license", "publish"];
 const TARGET_KEYS: &[&str] = &["name", "path"];
+const LIBRARY_TARGET: &str = "lib";
+pub const LIBRARY_RENAMED: &str =
+    "a library keeps the name of its crate, by which the bans and the layers know it: remove the key";
 const DEPENDENCY_KEYS: &[&str] = &["workspace", "features", "optional"];
 const DEPENDENCY_TABLES: &[&str] = &["dependencies", "dev-dependencies"];
 const PLATFORM_SECTIONS: &[&str] = &["cfg(windows)", "cfg(unix)"];
@@ -57,6 +60,9 @@ impl Reader<'_> {
     fn target(&mut self, target: &Value, within: &str) {
         let Some(target) = target.as_table() else { return self.fault(within, PLACED) };
         self.keys(target, TARGET_KEYS, &format!("{within}."), FIXED);
+        if within == LIBRARY_TARGET && target.contains_key("name") {
+            self.fault(&format!("{within}.name"), LIBRARY_RENAMED);
+        }
         let path = target.get("path").and_then(Value::as_str).unwrap_or("src/");
         if !path.starts_with("src/") || path.contains('\\') || path.split('/').any(|part| part == "..") {
             self.fault(&format!("{within}.path"), PLACED);

@@ -34,7 +34,7 @@ fn the_gate_runs_the_steps_named_in_the_order_of_the_list_and_fails_when_one_fai
     assert_eq!(ran(&["gate", "also", "passes"], folder.path(), &steps), pass(&["pass passes", "pass also"]));
     assert_eq!(ran(&["gate", "fails"], folder.path(), &steps), fail(&["FAIL fails"]));
     let all = ran(&["gate"], folder.path(), &steps);
-    assert_eq!(all, fail(&["pass passes", "FAIL fails", "pass also"]));
+    assert_eq!(all, fail(&["pass passes", "FAIL fails", "pass also", "the steps that failed: fails"]));
     Ok(())
 }
 
@@ -109,6 +109,7 @@ fn a_failing_bar_is_not_stamped_and_runs_again() -> Tested {
         "FAIL unused",
         "AGENTS.md differs from what was sealed: only the reviewer changes the gate, and seals it with `cargo xtask seal`",
         "FAIL secrets",
+        "the steps that failed: format, sealed, dependencies, unused, secrets",
     ]);
     assert_eq!(ran(&["bar"], root, &steps), failed);
     assert_eq!(ran(&["bar"], root, &steps), failed);
@@ -173,7 +174,9 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
         ran(&["prove", "crates/other"], root, &[]),
         fail(&["crates/other has no functions here: name a package by its folder, as crates/core or xtask"])
     );
-    assert_eq!(ran(&["attest", "crates/one", "a model"], root, &[]), pass(&[]));
+    assert_eq!(ran(&["attest", "crates/one", "a model"], root, &[]), fail(&[xtask::commands::USAGE]));
+    crate::snapshot(root)?;
+    assert_eq!(ran(&["attest", "crates/one", "a model", "HEAD"], root, &[]), pass(&[]));
     assert_eq!(ran(&["debt"], root, &[]), pass(&["crates/one: 1 functions never mutated, 0 never attacked"]));
     Ok(())
 }
@@ -218,10 +221,12 @@ fn a_command_that_records_refuses_while_another_records_in_the_same_checkout() -
     crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
     put(root, "xtask/src/lib.rs", "")?;
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
+    crate::snapshot(root)?;
     put(root, "target/recording.lock", "")?;
     let lock = xtask::holds::whole(&root.join("target/recording.lock"))?.ok_or("nobody else holds the lock")?;
     let commands: [&[&str]; 5] =
-        [&["seal"], &["api"], &["sign"], &["adopt", "crates/one"], &["attest", "crates/one", "a model"]];
+        [&["seal"], &["api"], &["sign"], &["adopt", "crates/one"], &["attest", "crates/one", "a model", "HEAD"]];
     for words in commands {
         assert_eq!(ran(words, root, &[]), fail(&[RECORDING_ELSEWHERE]), "{words:?}");
     }
@@ -259,6 +264,14 @@ fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from
     let guard = ["guard".to_owned()];
     assert_eq!(exit(&guard, root, &mut call.as_bytes(), &mut |_| {}), xtask::guard::BLOCKED);
     assert_eq!(exit(&["other".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
+    let pushed = ["pushed".to_owned()];
+    let mut heard = Vec::new();
+    assert_eq!(exit(&pushed, root, &mut &b""[..], &mut |text| heard.push(text.to_owned())), SUCCESS);
+    assert_eq!(exit(&pushed, root, &mut &b"one two"[..], &mut |text| heard.push(text.to_owned())), FAILURE);
+    assert_eq!(exit(&pushed, root, &mut [0xff_u8, 0xfe].as_slice(), &mut |text| heard.push(text.to_owned())), FAILURE);
+    let unread = failure(std::io::Read::read_to_string(&mut [0xff_u8, 0xfe].as_slice(), &mut String::new()));
+    let unheard = xtask::pushes::UNHEARD_PUSH;
+    assert_eq!(heard, [unheard.to_owned(), format!("{unheard}: {unread}")]);
     assert_eq!(exit(&["gate".to_owned(), "format".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
     Ok(())
 }
@@ -317,5 +330,19 @@ fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested
     assert_eq!(spoken(&arguments(&["guard"]), root, &mut &b"{}"[..], &mut ClosedOutput), SUCCESS);
     let refused = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
     assert_eq!(spoken(&arguments(&["guard"]), root, &mut refused.as_bytes(), &mut ClosedOutput), xtask::guard::BLOCKED);
+    Ok(())
+}
+
+#[test]
+fn a_bar_whose_program_is_older_than_the_sources_of_the_gate_judges_nothing() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "xtask/src/lib.rs", "")?;
+    let steps = [Step { name: "passes", check: Check::Command(VERSION) }];
+    assert_eq!(ran(&["bar"], root, &steps), fail(&[xtask::posted::OUTDATED]));
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
+    assert_eq!(ran(&["bar"], root, &steps), pass(&["pass passes"]));
     Ok(())
 }

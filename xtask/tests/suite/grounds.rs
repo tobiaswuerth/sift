@@ -187,7 +187,7 @@ fn a_shell_command_that_stays_inside_reads_or_hides_its_target_passes() {
         "mkdir -p /cygdrive/d/work/one/target/out",
         "rm -rf $S/out",
         "New-Item -ItemType File -Name D:/x -Path docs",
-        "Set-Content docs/new.md 'D:/out'",
+        "Set-Content docs/new.md -Value 'D:/out'",
         "'text' | Set-Content docs/new.md",
         "cd D:/work/two && cat notes.md && cd D:/work/one && rm docs/new.md",
         "cd $S && rm -rf out",

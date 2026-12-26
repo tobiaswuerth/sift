@@ -61,6 +61,14 @@ fn fetched(name: &str, arguments: &[String]) -> Vec<Target> {
     addresses.map(|address| Target::landing(address.split(['?', '#']).next().unwrap_or_default(), &folder)).collect()
 }
 
+fn names_script(word: &str, scripting: &[&str]) -> bool {
+    scripting.iter().any(|option| {
+        let joined = word.strip_prefix(option).is_some_and(|value| value.starts_with('='));
+        let short = option.strip_prefix('-').and_then(|letter| letter.chars().next()).filter(|_| option.len() == 2);
+        word == *option || joined || short.is_some_and(|letter| clustered(word, letter, EDITOR_FLAGS).is_some())
+    })
+}
+
 fn edited(name: &str, arguments: &[String], fed: &[String]) -> Vec<Target> {
     let scripting = match name {
         "sed" => SED_SCRIPTED,
@@ -72,8 +80,9 @@ fn edited(name: &str, arguments: &[String], fed: &[String]) -> Vec<Target> {
     } else {
         arguments.iter().any(|word| word.starts_with(IN_PLACE) || clustered(word, 'i', EDITOR_FLAGS).is_some())
     };
-    let found = sorted(name, arguments, &[scripting, AWK_LIBRARIES].concat()).plain;
-    let scripted = arguments.iter().any(|word| scripting.contains(&word.as_str()));
+    let libraries: &[&str] = if scripting == AWK_SCRIPTED { AWK_LIBRARIES } else { &[] };
+    let found = sorted(name, arguments, &[scripting, libraries].concat()).plain;
+    let scripted = arguments.iter().any(|word| names_script(word, scripting));
     let files: Vec<String> = found.into_iter().skip(usize::from(!scripted)).collect();
     let files = if files.is_empty() { fed.to_vec() } else { files };
     files.iter().filter(|_| edits).map(|word| Target::whole(word)).collect()

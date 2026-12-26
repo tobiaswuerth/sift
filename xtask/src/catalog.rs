@@ -7,7 +7,7 @@ use syn::{
 };
 
 use crate::imports::imports;
-use crate::limits::Limits;
+use crate::limits::{LOCAL, Limits, Tie};
 use crate::syntax::{Parsed, functions, line, tokens};
 
 pub const OWNED_SLICE: &str = "[]";
@@ -28,7 +28,6 @@ const SHARING: &[&str] = &[
     "SyncSender",
 ];
 const ATOMIC_KIND: &str = "Atomic";
-const LOCAL: &str = ".";
 
 pub struct Field {
     pub name: String,
@@ -104,13 +103,13 @@ impl<'a> Visit<'a> for Gather<'_> {
         for imported in imports(item) {
             let named = imported.path.last().filter(|last| **last != imported.alias && imported.alias != "_");
             if let Some(last) = named.filter(|_| !imported.glob()) {
-                self.catalog.aliases.insert(imported.alias.clone(), last.clone());
+                self.catalog.alias(&imported.alias, last);
             }
         }
     }
 
     fn visit_item_type(&mut self, item: &'a ItemType) {
-        self.catalog.aliases.insert(item.ident.to_string(), tokens(&item.ty));
+        self.catalog.alias(&item.ident.to_string(), &tokens(&item.ty));
         visit::visit_item_type(self, item);
     }
 
@@ -188,10 +187,8 @@ fn uses(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeMap<String, BTreeSet<Str
         let fields = found.entry(tree.source.path.clone()).or_default();
         for function in functions(tree) {
             let Some(block) = function.block else { continue };
-            let limits = Limits::of(block);
-            let locals = limits.names().iter().map(|name| format!("{LOCAL}{name}"));
-            for field in limits.fields().iter().cloned().chain(locals) {
-                fields.entry(field).or_default().extend(limits.names().iter().cloned());
+            for Tie { field, name } in Limits::of(block).tied() {
+                fields.entry(field.clone()).or_default().insert(name.clone());
             }
         }
     }
@@ -222,12 +219,17 @@ fn package(path: &str) -> String {
     path.split('/').take(2).collect::<Vec<_>>().join("/")
 }
 
-fn shared(shape: &Shape) -> bool {
-    let mut names = shape.fields.iter().flat_map(|field| names_of(&field.kind));
+fn shared(shape: &Shape, aliases: &BTreeMap<String, String>) -> bool {
+    let mut names = shape.fields.iter().flat_map(|field| referenced(&field.kind, aliases));
     names.any(|name| SHARING.contains(&name.as_str()) || name.starts_with(ATOMIC_KIND))
 }
 
 impl Catalog {
+    fn alias(&mut self, name: &str, meant: &str) {
+        let held = self.aliases.entry(name.to_owned()).or_default();
+        *held = if held.is_empty() { meant.to_owned() } else { format!("({held}, {meant})") };
+    }
+
     #[must_use]
     pub fn of(parsed: &[Parsed<'_>]) -> Self {
         let mut catalog = Self::default();
@@ -254,7 +256,7 @@ impl Catalog {
     #[must_use]
     pub fn lasting(&self) -> Vec<&Shape> {
         let known: BTreeSet<&str> = self.shapes.iter().map(|shape| shape.name.as_str()).collect();
-        let roots = self.shapes.iter().filter(|shape| shared(shape)).map(|shape| shape.name.clone());
+        let roots = self.shapes.iter().filter(|shape| shared(shape, &self.aliases)).map(|shape| shape.name.clone());
         let mut reached: BTreeSet<String> = roots.collect();
         let mut pending: Vec<String> = reached.iter().cloned().collect();
         while let Some(name) = pending.pop() {

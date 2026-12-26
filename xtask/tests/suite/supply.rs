@@ -16,7 +16,7 @@ use crate::{Heard, START, Tested, fail, heard, pass, put, unreadable};
 const SAID: &str = "Not built on any platform that sift supports: a dependency of another crate on macOS.";
 
 const fn chain(root: &Path, recorded: usize) -> Chain<'_> {
-    Chain { root, recorded, now: START }
+    Chain { root, recorded, trusted: 0, now: START }
 }
 
 const BINDER: Member = Member { name: "binder", needs: &["ort-sys"], borrows: &[] };
@@ -82,12 +82,16 @@ fn seven_days_are_counted_from_the_day_of_the_clock() -> Tested {
     put(root, "supply-chain/config.toml", "")?;
     let told = |date: &str| -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let notes = format!("Published {date}. Read whole by one reader, without a finding.");
-        put(root, "supply-chain/audits.toml", &format!("[[audits.one]]\nversion = \"0.1.0\"\nnotes = \"{notes}\"\n"))?;
+        put(
+            root,
+            "supply-chain/audits.toml",
+            &format!("[[audits.plain]]\nversion = \"0.1.0\"\nnotes = \"{notes}\"\n"),
+        )?;
         Ok(faults(&chain(root, 0)))
     };
     assert_eq!(told("2027-01-08")?, Vec::<String>::new());
     let young = "younger than 7 days at this commit: wait or pick an older release";
-    assert_eq!(told("2027-01-09")?, [format!("audits.one names publish date 2027-01-09, {young}")]);
+    assert_eq!(told("2027-01-09")?, [format!("audits.plain names publish date 2027-01-09, {young}")]);
     Ok(())
 }
 
@@ -157,16 +161,41 @@ fn the_step_vet_judges_the_supply_chain_beside_what_the_tool_itself_says() -> Te
         .collect();
     let noted = entries.concat().replace("deploy\"\n", &format!("deploy\"\nnotes = \"{SAID}\"\n"));
     put(root, "supply-chain/config.toml", &noted)?;
+    let one =
+        "[[trusted.plain]]\ncriteria = \"safe-to-deploy\"\nuser-id = 1\nstart = \"2026-01-01\"\nend = \"2027-01-01\"\n";
+    let trusted = one.repeat(exemptions::TRUSTED);
     put(root, "supply-chain/audits.toml", "")?;
+    let fewer =
+        format!("0 publishers are trusted and {} is recorded: {}", exemptions::TRUSTED, exemptions::FEWER_TRUSTED);
+    assert_eq!(vetted(root, CARGO), fail(&[&fewer]));
+    put(root, "supply-chain/audits.toml", &format!("{trusted}{one}"))?;
+    let over = format!(
+        "{} publishers are trusted and {} is recorded: {MORE}",
+        exemptions::TRUSTED.saturating_add(1),
+        exemptions::TRUSTED
+    );
+    assert_eq!(vetted(root, CARGO), fail(&[&over]));
+    let wild = "[[wildcard-audits.plain]]\nwho = \"someone\"\ncriteria = \"safe-to-deploy\"\nuser-id = 1\n";
+    put(root, "supply-chain/audits.toml", &format!("{trusted}{wild}"))?;
+    assert_eq!(vetted(root, CARGO), fail(&[&format!("supply-chain/audits.toml {}", exemptions::WILDCARD)]));
+    put(root, "supply-chain/audits.toml", &trusted)?;
     assert_eq!(vetted(root, CARGO), pass(&[]));
     assert_eq!(vetted(root, UNKNOWN), fail(&[COPIED]));
     put(
         root,
         "supply-chain/audits.toml",
-        "[[audits.plain]]\nversion = \"0.1.0\"\nnotes = \"Published 2020-01-01. Read.\"\n",
+        &format!("{trusted}[[audits.plain]]\nversion = \"0.1.0\"\nnotes = \"Published 2020-01-01. Read.\"\n"),
     )?;
     assert_eq!(vetted(root, CARGO), fail(&[&format!("audits.plain 0.1.0 {NO_SENTENCE}")]));
-    put(root, "supply-chain/audits.toml", "")?;
+    put(
+        root,
+        "supply-chain/audits.toml",
+        &format!(
+            "{trusted}[[audits.gone]]\nversion = \"0.1.0\"\nnotes = \"Published 2020-01-01. Read whole by one reader, without a finding.\"\n"
+        ),
+    )?;
+    assert_eq!(vetted(root, CARGO), fail(&[&format!("audits.gone 0.1.0 {}", xtask::audits::UNHELD_AUDIT)]));
+    put(root, "supply-chain/audits.toml", &trusted)?;
     let one_more = format!("{noted}\n[[exemptions.plain]]\nversion = \"0.1.0\"\nnotes = \"{SAID}\"\n");
     put(root, "supply-chain/config.toml", &one_more)?;
     let recorded = exemptions::RECORDED;

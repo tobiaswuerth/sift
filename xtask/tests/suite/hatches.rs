@@ -209,3 +209,102 @@ trait Marked {
     );
     assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
 }
+
+#[test]
+fn a_derive_by_its_path_and_code_inside_an_attribute_are_refused() {
+    let text = "#[derive(serde::Serialize, Debug)]
+struct Row;
+#[derive(Debug, Clone)]
+struct Asked {
+    #[arg(long, default_value_t = 4000, value_name = \"N\", visible_aliases = [\"in\", \"at\"], required = true)]
+    most: u32,
+    #[arg(value_parser = clap::value_parser!(u32).range(1..=65_535), default_value_t = Kind::Text, long = -1, required = !false)]
+    port: u32,
+    #[arg(default_value_t = std::env::var(\"X\").map_or(1, |_| 2))]
+    one: u32,
+    #[arg(value_parser = |text: &str| { text.len() })]
+    two: u32,
+    #[command(group(ArgGroup::new(\"x\")))]
+    three: u32,
+    #[command(flatten)]
+    four: Inner,
+    #[arg(1 +)]
+    five: u8,
+    #[arg(default_value_t = other!(u32))]
+    six: u8,
+}";
+    let path = "crates/one/src/a.rs";
+    let computed = hatches::COMPUTED;
+    let expected = named(
+        path,
+        &[
+            (1, "#[derive]", hatches::DERIVED),
+            (9, "#[arg]", computed),
+            (11, "#[arg]", computed),
+            (13, "#[command]", computed),
+            (17, "#[arg]", computed),
+            (19, "#[arg]", computed),
+        ],
+    );
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
+}
+
+const CONDITIONED: &str = "#[cfg(unix)]
+fn outer() {
+    #[cfg(windows)]
+    {
+        lost();
+    }
+    #[cfg(windows)]
+    fn inner() {}
+    #[cfg(windows)]
+    let unused = 1;
+    #[cfg(unix)]
+    fn twice() {}
+}
+#[cfg(windows)]
+#[cfg(unix)]
+const NOWHERE: u8 = 1;
+#[cfg(windows)]
+mod held {
+    #[cfg(unix)]
+    struct Never;
+    #[cfg(unix)]
+    use std::fs;
+    impl Kept {
+        #[cfg(unix)]
+        const LOST: u8 = 1;
+    }
+    trait Walk {
+        #[cfg(unix)]
+        type Out;
+        fn step(&self);
+    }
+}
+#[cfg(unix)]
+const FINE: u8 = 1;
+fn free() {
+    #[cfg(unix)]
+    let fine = 1;
+}";
+
+#[test]
+fn a_condition_counts_on_every_item_and_statement_and_inside_a_function() {
+    let path = "crates/one/src/a.rs";
+    let stacked = hatches::STACKED;
+    let expected = named(
+        path,
+        &[
+            (3, "a statement", stacked),
+            (8, "inner", stacked),
+            (9, "a statement", stacked),
+            (12, "twice", stacked),
+            (14, "an item", stacked),
+            (19, "an item", stacked),
+            (21, "an item", stacked),
+            (24, "an item", stacked),
+            (28, "an item", stacked),
+        ],
+    );
+    assert_eq!(parsed_faults(&[source(path, CONDITIONED)], hatches::faults), expected);
+}

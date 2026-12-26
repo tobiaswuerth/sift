@@ -1,4 +1,4 @@
-use crate::arguments::{Sorted, cluster_values, option_values, sorted};
+use crate::arguments::{Sorted, cluster_values, clustered, option_values, sorted};
 use crate::grounds::Extent;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13,6 +13,8 @@ enum Manner {
     Owned,
     Unpacked,
     Packed,
+    Archived,
+    Patched,
 }
 
 struct Writer {
@@ -28,6 +30,9 @@ const CONTENTS: &str = "*";
 pub const HERE_FOLDER: &str = ".";
 const SYNCING: &str = "rsync";
 const SWEEPING: &[&str] = &["robocopy", "xcopy"];
+const INSTALLING: &str = "install";
+const FOLDERS_ONLY: &str = "--directory";
+const LIKE_ANOTHER: &str = "--reference";
 
 const WRITERS: &[Writer] = &[
     Writer {
@@ -55,12 +60,12 @@ const WRITERS: &[Writer] = &[
             "export-csv",
             "epcsv",
             "export-clixml",
-            "zip",
-            "patch",
         ],
         manner: Manner::Filled,
         aside: &["-delimiter", "-width", "-variable", "-depth"],
     },
+    Writer { names: &["zip"], manner: Manner::Archived, aside: &[] },
+    Writer { names: &["patch"], manner: Manner::Patched, aside: &["-i", "--input", "-p", "--strip", "-d"] },
     Writer {
         names: &["cp", "copy", "cpi", "copy-item", "rsync", "scp", "install", "xcopy", "robocopy"],
         manner: Manner::Copied,
@@ -162,6 +167,10 @@ pub fn fed_by_pipe(name: &str) -> bool {
 }
 
 fn copied(name: &str, arguments: &[String], mut found: Sorted) -> Vec<Target> {
+    let folders = |word: &String| word == FOLDERS_ONLY || clustered(word, 'd', COPY_FLAGS).is_some();
+    if name == INSTALLING && arguments.iter().any(folders) {
+        return found.into.iter().chain(&found.plain).map(|word| Target::alone(word)).collect();
+    }
     if swept(name, arguments) {
         return found.into.iter().chain(found.plain.get(1)).map(|word| Target::whole(word)).collect();
     }
@@ -175,16 +184,30 @@ fn second(found: Sorted) -> Option<String> {
     found.into.or_else(|| found.plain.into_iter().nth(1))
 }
 
+fn kept(manner: Manner, arguments: &[String], found: &Sorted) -> Vec<Target> {
+    let alone = |most: usize| found.plain.iter().take(most).map(|word| Target::alone(word)).collect();
+    if manner == Manner::Archived {
+        return alone(1);
+    }
+    if manner == Manner::Patched && found.plain.is_empty() {
+        return vec![Target::whole(HERE_FOLDER)];
+    }
+    if manner == Manner::Owned {
+        let moded = usize::from(!arguments.iter().any(|word| word.starts_with(LIKE_ANOTHER)));
+        return found.plain.iter().skip(moded).map(|word| Target::whole(word)).collect();
+    }
+    alone(usize::MAX)
+}
+
 fn written(writer: &Writer, name: &str, arguments: &[String], found: Sorted) -> Vec<Target> {
     match writer.manner {
         Manner::Removed => found.plain.iter().map(|word| Target::whole(word)).collect(),
         Manner::Made => made(&found, arguments),
-        Manner::Filled => found.plain.iter().take(1).map(|word| Target::alone(word)).collect(),
+        Manner::Filled | Manner::Archived | Manner::Patched | Manner::Owned => kept(writer.manner, arguments, &found),
         Manner::Copied => copied(name, arguments, found),
         Manner::Moved => relocated(found),
         Manner::Renamed => renamed(found),
         Manner::Linked => found.into.iter().chain(&found.plain).map(|word| Target::whole(word)).collect(),
-        Manner::Owned => found.plain.iter().skip(1).map(|word| Target::whole(word)).collect(),
         Manner::Unpacked => vec![Target::whole(&second(found).unwrap_or_else(|| HERE_FOLDER.to_owned()))],
         Manner::Packed => second(found).iter().map(|word| Target::alone(word)).collect(),
     }

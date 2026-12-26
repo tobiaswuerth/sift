@@ -4,11 +4,13 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::excused::{self, Excused, Expected};
+use crate::files::git;
 use crate::ledger::{self, Column, Known};
 use crate::mutations::{self, Fate, Mutation, Selection};
 use crate::seal::{self, hashed};
 use crate::syntax::Platform;
-use crate::{sources, syntax};
+use crate::turns::{Clock, Wall};
+use crate::{recording, sources, syntax};
 
 const ATTACKS: &str = "proof/attacks.txt";
 const LEDGER: &str = "the ledger";
@@ -25,20 +27,36 @@ const WRONG_HOST: &str = "mutants for one platform run on a host of that platfor
 const MUTANTS_LISTED: &str = "the mutants that cargo mutants lists";
 const UNATTACKED: &str = "functions changed since they were last attacked: an agent of another model attacks them \
                           through the real entry points, then the reviewer records it with \
-                          `cargo xtask attest PACKAGE BY`";
-const NAMELESS: &str = "say who attacked: `cargo xtask attest PACKAGE BY`";
+                          `cargo xtask attest PACKAGE BY COMMIT`";
+const NAMELESS: &str = "say who attacked: `cargo xtask attest PACKAGE BY COMMIT`";
+pub const CHANGED_SINCE: &str = "changed since the attack, which therefore does not cover the package as it stands: \
+                                 attest in a checkout of the commit that was attacked, before its mends, or have the \
+                                 package attacked again";
+
+pub struct Attack<'a> {
+    pub package: &'a str,
+    pub by: &'a str,
+    pub commit: &'a str,
+}
 
 pub struct Tool<'a> {
     pub root: &'a Path,
     pub list: &'a dyn Fn(&Path, &[String]) -> io::Result<String>,
     pub mutate: &'a dyn Fn(&Path, &Selection) -> io::Result<i32>,
     pub excused: &'a [Excused],
+    pub clock: &'a dyn Clock,
 }
 
 impl<'a> Tool<'a> {
     #[must_use]
     pub fn installed(root: &'a Path) -> Self {
-        Self { root, list: &mutations::listing, mutate: &mutations::cargo_mutants, excused: excused::EXCUSED }
+        Self {
+            root,
+            list: &mutations::listing,
+            mutate: &mutations::cargo_mutants,
+            excused: excused::EXCUSED,
+            clock: &Wall,
+        }
     }
 }
 
@@ -69,12 +87,15 @@ fn titled(one: &Known) -> String {
 }
 
 fn tell<'l>(lines: impl Iterator<Item = &'l str>, sentence: &str, say: &mut dyn FnMut(&str)) {
-    let mut lines = lines.peekable();
-    let any = lines.peek().is_some();
-    for line in lines.take(SHOWN) {
+    let lines: Vec<&str> = lines.collect();
+    for line in lines.iter().take(SHOWN) {
         say(line);
     }
-    if any {
+    let more = lines.len().saturating_sub(SHOWN);
+    if more > 0 {
+        say(&format!("and {more} more, not shown"));
+    }
+    if !lines.is_empty() {
         say(sentence);
     }
 }
@@ -176,10 +197,16 @@ fn mutated<'a>(
     Some(Proved { proven, sound })
 }
 
-fn settled(root: &Path, known: &[Known], proven: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+fn settled(tool: &Tool<'_>, known: &[Known], proven: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+    let root = tool.root;
     let packages: Vec<&str> = ledger::packages(known).into_iter().collect();
-    let live = surveyed(root, &mut |_| ()).map_or_else(Vec::new, |now| within(now, &packages));
-    recorded(&ledger::settle(root, &live, proven, Column::Mutants), LEDGER, say)
+    let mut written = Ok(());
+    let held = recording::patient(root, tool.clock, say, || {
+        let live = surveyed(root, &mut |_| ()).map_or_else(Vec::new, |now| within(now, &packages));
+        written = ledger::settle(root, &live, proven, Column::Mutants);
+        true
+    });
+    held && recorded(&written, LEDGER, say)
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -192,7 +219,7 @@ fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnM
     if !whole && !run.proven.is_empty() {
         say(&format!("recorded as proven: {} of {} functions; the others stay owed", run.proven.len(), chosen.len()));
     }
-    settled(tool.root, known, &run.proven, say) && whole
+    settled(tool, known, &run.proven, say) && whole
 }
 
 fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&str)) -> bool {
@@ -278,7 +305,7 @@ fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
     }
     say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
     let Some(run) = mutated(tool, &chosen, STAYING, say) else { return false };
-    settled(tool.root, known, &run.proven, say) && run.sound
+    settled(tool, known, &run.proven, say) && run.sound
 }
 
 pub fn attack(root: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
@@ -305,21 +332,41 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     proven(tool, &known, &chosen, say)
 }
 
-pub fn attest(root: &Path, package: &str, by: &str, say: &mut dyn FnMut(&str)) -> bool {
+fn changed_since(root: &Path, attack: &Attack<'_>) -> io::Result<Vec<String>> {
+    let differing = git(root, &["diff", "--name-only", attack.commit, "--", attack.package])?;
+    let fresh = git(root, &["ls-files", "--others", "--exclude-per-directory=.gitignore", "--", attack.package])?;
+    Ok(differing.lines().chain(fresh.lines()).map(str::to_owned).collect())
+}
+
+fn as_attacked(root: &Path, attack: &Attack<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    match changed_since(root, attack) {
+        Ok(changed) => {
+            tell(changed.iter().map(String::as_str), CHANGED_SINCE, say);
+            changed.is_empty()
+        }
+        Err(error) => {
+            say(&format!("{} cannot be compared with the commit that was attacked: {error}", attack.package));
+            false
+        }
+    }
+}
+
+pub fn attest(root: &Path, attack: &Attack<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    let Attack { package, by, commit } = attack;
     if by.trim().is_empty() {
         say(NAMELESS);
         return false;
     }
     let Some(known) = surveyed(root, say) else { return false };
     let all = named(&known, package, say);
-    if all.is_empty() {
+    if all.is_empty() || !as_attacked(root, attack, say) {
         return false;
     }
     let noted = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(root.join(ATTACKS))
-        .and_then(|mut log| writeln!(log, "{package}: {} functions, attacked by {by}", all.len()));
+        .and_then(|mut log| writeln!(log, "{package}: {} functions, attacked by {by} at {commit}", all.len()));
     recorded(&noted, ATTACKS, say) && recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say)
 }
 

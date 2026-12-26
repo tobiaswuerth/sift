@@ -124,6 +124,11 @@ fn choice(word: &str) -> Option<Choice<'_>> {
 }
 
 #[must_use]
+pub fn ranged(word: &str) -> bool {
+    word.split('{').skip(1).any(|opened| opened.split_once('}').is_some_and(|(inner, _)| inner.contains("..")))
+}
+
+#[must_use]
 pub fn spellings(word: &str) -> Vec<String> {
     let (mut ready, mut open) = (Vec::new(), vec![word.to_owned()]);
     while let Some(one) = open.pop() {

@@ -34,6 +34,7 @@ const STANDARD: &[&str] = &[
     "write_all",
     "write_fmt",
 ];
+const ENDING_VERBS: &[&str] = &["close", "discard", "finish", "leave", "publish", "seal", "settle", "stop"];
 const INNOCENT: &[&str] = &[
     "all", "any", "append", "chain", "clear", "collect", "count", "entry", "filter", "find", "first", "fold", "front",
     "get", "insert", "join", "last", "lines", "new", "next", "peek", "position", "push", "remove", "skip", "sort",
@@ -75,13 +76,22 @@ impl Fallible {
     #[must_use]
     pub fn of(parsed: &[&Parsed<'_>]) -> Self {
         let mut results = Results { names: BTreeSet::from([RESULT.to_owned()]) };
-        for tree in parsed {
-            results.visit_file(&tree.file);
+        let mut known = 0;
+        while known < results.names.len() {
+            known = results.names.len();
+            for tree in parsed {
+                results.visit_file(&tree.file);
+            }
         }
         let mut defined: BTreeMap<String, bool> = BTreeMap::new();
         for function in parsed.iter().flat_map(|tree| functions(tree)) {
             let fails = results.returned(function.signature);
-            defined.entry(function.name()).and_modify(|all| *all = *all && fails).or_insert(fails);
+            let name = function.name();
+            let one = ENDING_VERBS.contains(&name.as_str());
+            defined
+                .entry(name)
+                .and_modify(|held| *held = if one { *held || fails } else { *held && fails })
+                .or_insert(fails);
         }
         let own = defined.into_iter().filter(|(_, fails)| *fails).map(|(name, _)| name);
         Self { names: STANDARD.iter().map(|name| (*name).to_owned()).chain(own).collect() }

@@ -26,6 +26,37 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "holds only batches that admit() took and that were not sent yet, at most MOST_PENDING of them",
     },
     Allowed {
+        place: "crates/encode/src/link.rs Waiting",
+        kind: "asked",
+        hash: "fb942c2ce76d9123775c0e11804c9824",
+        reason: "admit() takes a call only while fewer than MOST_PENDING are held, and an answered call leaves",
+    },
+    Allowed {
+        place: "crates/encode/src/link.rs Waiting",
+        kind: "batches",
+        hash: "a38c57e41717c7c6134b1a3248d7265a",
+        reason: "the batches among the calls that admit() took while fewer than MOST_PENDING were held",
+    },
+    Allowed {
+        place: "crates/encode/src/underway.rs Underway",
+        kind: "calls",
+        hash: "42ca7a4895a9eef763f52e13143bb610",
+        reason: "a call is sent only while roomy() finds fewer than CALLS_AHEAD under way, of batches fewer than \
+                 MOST_BATCHES",
+    },
+    Allowed {
+        place: "crates/proto/src/readout.rs Readout",
+        kind: "to_read",
+        hash: "83d92f2a891de57c774f577085fbb03b",
+        reason: "sound() refuses a readout that names more than MOST_VIEWS pages to read",
+    },
+    Allowed {
+        place: "crates/store/src/container.rs Container",
+        kind: "sections",
+        hash: "c3347cce2806138d6281d3a3c4adf40b",
+        reason: "sections() refuses a footer that names more than MOST_FILE_SECTIONS",
+    },
+    Allowed {
         place: "crates/store/src/container.rs Container",
         kind: "footer",
         hash: "7ca12d406413f232c19ac389b0488ae3",
@@ -82,7 +113,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/formula.rs Formula",
         kind: "inputs",
-        hash: "9299b31e502a7b6495f49d85bceb66f5",
+        hash: "f9586690ebc6cdbe44d30eb54b96d34c",
         reason: "the model recipe's inputs: read from package.json and limited to MOST_INPUTS in the same module, or the \
                  two the packer names",
     },
@@ -153,6 +184,18 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "as many locks as the maker asks for, made once and never grown: one for each SHARD_ROOM of the cache's budget, the racks of the open files, SHARD_COUNT for addresses",
     },
     Allowed {
+        place: "crates/infer/src/tether.rs Tethered",
+        kind: "pieces",
+        hash: "0826bf1c503641f547a298ed2a3fca03",
+        reason: "the channel is made for PIECES_AHEAD pieces, and the thread that fills it reads each into PIECE_BYTES",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs Tethered",
+        kind: "held",
+        hash: "1ac4a835d478d6fa90112f7c33fb92f0",
+        reason: "one piece of the channel at a time, which the thread that fills it reads into PIECE_BYTES",
+    },
+    Allowed {
         place: "crates/infer/src/turns.rs WaitingLine",
         kind: "waiting",
         hash: "5d6292818e008df524af388beb862fb2",
@@ -161,7 +204,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/framed.rs Framed",
         kind: "cached",
-        hash: "c155de7b292b0e205ca2856cf3bff20f",
+        hash: "165a1948f6517466f3e024dfde3fc39d",
         reason: "`keep` in the same module drops the frames read longest ago until the rest holds at most MOST_CACHED_BYTES beside the newest",
     },
     Allowed {
@@ -173,13 +216,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/filter.rs Filter",
         kind: "All.0",
-        hash: "52dbd89f3c6043e0508ff0bc6fac9854",
+        hash: "df1fb647a4b724bdf9c7ef4e9bc153d9",
         reason: "a filter holds at most MOST_TESTS tests and nests to MOST_DEPTH, which its reader in the same module refuses beyond, and its text is at most MOST_FILTER bytes",
     },
     Allowed {
         place: "crates/core/src/filter.rs Filter",
         kind: "Any.0",
-        hash: "52dbd89f3c6043e0508ff0bc6fac9854",
+        hash: "9accf5906a6607832a08d5c583e3a04b",
         reason: "a filter holds at most MOST_TESTS tests and nests to MOST_DEPTH, which its reader in the same module refuses beyond, and its text is at most MOST_FILTER bytes",
     },
     Allowed {
@@ -191,7 +234,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/pages.rs LooksHeard",
         kind: "asked",
-        hash: "2f7b20a46e75bfb01942f55ddcda3f0d",
+        hash: "0592846711528ccefc45f1492124700d",
         reason: "the thread that hears waits while `asked` holds as many looks as the decoder's places take ahead, and goes over that by one look only when the other end is gone",
     },
     Allowed {
@@ -215,7 +258,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/reference.rs Case",
         kind: "output",
-        hash: "26fd74ecced0ec22eef70105471ff596",
+        hash: "4c30e564baba0b9895329f5743e8360a",
         reason: "its reader refuses a case of more than MOST_WIDTH numbers",
     },
     Allowed {
@@ -251,31 +294,31 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/message.rs Message",
         kind: "Encode.rows",
-        hash: "0b4591d11bfd07b8521878fecbacdf31",
+        hash: "13dafb87408d6efbc75dbff6cea9d072",
         reason: "its reader refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/message.rs Message",
         kind: "Rank.pairs",
-        hash: "0b4591d11bfd07b8521878fecbacdf31",
+        hash: "9b6b8cd82be8b289676dd2774af682c2",
         reason: "its reader refuses more than MOST_ROWS rows, and a frame holds at most MOST_MESSAGE bytes",
     },
     Allowed {
         place: "crates/proto/src/message.rs Message",
         kind: "Vectors.values",
-        hash: "0b4591d11bfd07b8521878fecbacdf31",
+        hash: "5863d0c825dd360df9a919bf1604ebcb",
         reason: "the answer to one call of at most MOST_ROWS rows, in a frame of at most MOST_MESSAGE bytes, whose block may not say more than the frame holds",
     },
     Allowed {
         place: "crates/proto/src/message.rs Message",
         kind: "Scores.values",
-        hash: "0b4591d11bfd07b8521878fecbacdf31",
+        hash: "9d6981538a2894bf09666151c5bf3d80",
         reason: "the answer to one call of at most MOST_ROWS rows, in a frame of at most MOST_MESSAGE bytes, whose block may not say more than the frame holds",
     },
     Allowed {
         place: "crates/proto/src/message.rs Message",
         kind: "Readouts.readouts",
-        hash: "b83b2baf13f68e20064acdd190de6094",
+        hash: "33a5493cafbf58b308d0942e26c2cc36",
         reason: "its reader refuses more than MOST_READOUTS documents, and the convert worker makes sure of that before it sends them",
     },
     Allowed {
@@ -299,25 +342,25 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/reading.rs PageMessage",
         kind: "Alive.pages",
-        hash: "918ab9780f48469fc2bf7f0c1db23e78",
+        hash: "0acf2fd4de73b8cfc7b58f2b164c6430",
         reason: "its reader refuses more than MOST_PLACES pages, and a worker names those it has seated",
     },
     Allowed {
         place: "crates/proto/src/readout.rs Body",
         kind: "Blocks.0",
-        hash: "7f58ef8c46ccdc7b2985abba0dd34401",
-        reason: "`sound` in the same module refuses more than MOST_BLOCKS blocks, and the convert worker cuts a document at MOST_PIECES pieces and MOST_BLOCK_BYTES bytes",
+        hash: "04872687c32272e76dde837303331513",
+        reason: "`sound` in the same module refuses more than MOST_BLOCKS blocks, and the convert worker refuses a document of more than MOST_PIECES pieces or MOST_TEXT bytes",
     },
     Allowed {
         place: "crates/proto/src/readout.rs Body",
         kind: "Raw.0",
-        hash: "207ac5093cfa989d3980f709550d8cba",
+        hash: "b5091e9ab9dbce0370d48bb21f041c70",
         reason: "its reader and `sound` in the same module refuse more than MOST_RAW bytes",
     },
     Allowed {
         place: "crates/proto/src/sent.rs Sent",
         kind: "Bytes.0",
-        hash: "92413a75b5615cc1795b074183ed30ed",
+        hash: "f200ed1bc0c8f4e8feadd11a3cbb302b",
         reason: "the bytes of one file, which a sync refuses to read beyond MOST_FILE, in a frame of at most MOST_MESSAGE bytes",
     },
 ];

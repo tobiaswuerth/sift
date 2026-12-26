@@ -70,7 +70,7 @@ pub(crate) fn caught(root: &Path, selection: &Selection) -> io::Result<i32> {
 }
 
 pub(crate) fn tool<'a>(root: &'a Path, mutate: &'a dyn Fn(&Path, &Selection) -> io::Result<i32>) -> Tool<'a> {
-    Tool { root, list: &listed, mutate, excused: &[] }
+    Tool { root, list: &listed, mutate, excused: &[], clock: &crate::Still }
 }
 
 const PAIRED: &str = "#[cfg(unix)]\nfn told() -> bool {\n    true\n}\n#[cfg(not(unix))]\nfn told() -> bool {\n    true\n}\nmod inner {\n    fn told() {}\n}\n";

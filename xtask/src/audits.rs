@@ -7,6 +7,7 @@ use toml::Table;
 
 use crate::census::{Dependency, Origin};
 
+pub const UNHELD_AUDIT: &str = "is of a crate that the lockfile holds no more: remove the audit";
 const WEEK: u64 = 7;
 const DATED: &str = "Published ";
 const DELTA: &str = "-> ";
@@ -149,6 +150,13 @@ fn misdated(audit: &Reviewed, dependencies: &[Dependency], today: u64) -> Option
     (told != date).then(|| {
         format!("audits.{name} names publish date {date}, and the registry says {told} of {version}: mend the note")
     })
+}
+
+#[must_use]
+pub fn departed(audited: &[Reviewed], dependencies: &[Dependency]) -> Vec<String> {
+    let held = |audit: &&Reviewed| dependencies.iter().any(|dependency| dependency.name == audit.name);
+    let gone = audited.iter().filter(|audit| !held(audit));
+    gone.map(|audit| format!("audits.{} {} {UNHELD_AUDIT}", audit.name, audit.version)).collect()
 }
 
 #[must_use]

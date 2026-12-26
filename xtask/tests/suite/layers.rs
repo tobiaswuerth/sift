@@ -43,6 +43,7 @@ fn a_dependency_upwards_sideways_on_itself_or_from_outside_the_order_is_named() 
         format!("sift-store must not depend on sift-store: {rule}"),
         format!("sift-store must not depend on {SUPPORT}: {rule}"),
         format!("xtask must not depend on sift-core: {rule}"),
+        format!("xtask must not depend on sift-core: {}", layers::TOOL_ALONE),
         "sift-new has no layer: give it a place in ORDER".to_owned(),
         format!("{SUPPORT} must not depend on sift-new: {rule}"),
     ];
@@ -121,6 +122,7 @@ fn a_crates_tests_use_only_lower_layers_and_the_test_kit_which_may_use_any() {
             format!("sift-core must not test with sift-store: {rule}"),
             format!("sift-core must not test with sift-cli: {rule}"),
             format!("xtask must not test with sift-core: {rule}"),
+            format!("xtask must not depend on sift-core: {}", layers::TOOL_ALONE),
         ]
     );
 }

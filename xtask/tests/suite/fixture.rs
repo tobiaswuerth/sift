@@ -59,7 +59,9 @@ pub(crate) fn gate_tool(root: &Path) -> io::Result<()> {
 
 pub(crate) fn settings(root: &Path) -> io::Result<()> {
     put(root, ".config/nextest.toml", "")?;
-    put(root, ".cargo/config.toml", "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n")
+    let own = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n[env]\nAWS_LC_SYS_USE_SYSTEM = { value = \
+               \"0\", force = true }\n";
+    put(root, ".cargo/config.toml", own)
 }
 
 pub(crate) fn workspace(root: &Path, members: &[Member]) -> io::Result<()> {

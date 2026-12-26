@@ -136,6 +136,9 @@ impl<'a> Visit<'a> for Typed<'a> {
     }
 
     fn visit_type_param(&mut self, parameter: &'a TypeParam) {
+        for bound in &parameter.bounds {
+            self.visit_type_param_bound(bound);
+        }
         let named = usize::from(!self.given);
         self.within = self.within.saturating_add(named);
         if let Some((_, kind)) = &parameter.default {

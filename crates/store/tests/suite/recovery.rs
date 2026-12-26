@@ -153,6 +153,23 @@ fn a_file_that_goes_by_itself_while_a_store_is_swept_is_taken_for_swept() -> Tes
 }
 
 #[test]
+fn while_an_older_manifest_cannot_be_removed_a_sweep_leaves_the_files_it_may_name_to_the_next_one() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let (files, folder) = (Memory::from(clock), Path::new("store"));
+    let left = ["MANIFEST-1", "MANIFEST-2", "seg/1.lex"].map(|name| folder.join(name));
+    for path in &left {
+        files.write(path, b"left")?;
+    }
+    let (older, named) = (folder.join("MANIFEST-1"), BTreeSet::from(["MANIFEST-2".to_owned()]));
+    refuse_a_removal(&files.faults, "MANIFEST-1", Failure::Barred { path: older, tries: 1 });
+    sweep(&files, folder, &named, &["", "seg"])?;
+    assert_eq!(files.faults.paths(), left);
+    sweep(&files, folder, &named, &["", "seg"])?;
+    assert_eq!(files.faults.paths(), [folder.join("MANIFEST-2")]);
+    Ok(())
+}
+
+#[test]
 fn a_newest_manifest_that_reads_back_damaged_once_is_not_given_up_for_the_older_one_beside_it() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
