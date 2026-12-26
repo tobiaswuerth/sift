@@ -78,20 +78,26 @@ fn takes_every_error(pattern: &Pat) -> bool {
         return takes_every_error(&inner.pat);
     }
     let Pat::TupleStruct(shape) = pattern else { return false };
-    if shape.path.segments.last().is_some_and(|last| last.ident == "Err") {
+    let called = |name: &str| shape.path.segments.last().is_some_and(|last| last.ident == name);
+    if called("Err") {
         return matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none())
             && !nameless(&shape.elems);
     }
-    shape.elems.len() == 1 && shape.elems.first().is_some_and(takes_every_error)
+    called("Some") && shape.elems.first().is_some_and(takes_every_error)
 }
 
 fn passes_on(arm: &Arm) -> bool {
     takes_every_error(&arm.pat)
 }
 
+fn ends_raising(last: &Stmt) -> bool {
+    let Stmt::Expr(value, ended) = last else { return false };
+    (ended.is_none() || matches!(value, Expr::Return(_) | Expr::Try(_))) && raises(value)
+}
+
 fn raises(value: &Expr) -> bool {
     if let Expr::Block(held) = value {
-        return matches!(held.block.stmts.last(), Some(Stmt::Expr(last, None)) if raises(last));
+        return held.block.stmts.last().is_some_and(ends_raising);
     }
     if let Expr::Return(left) = value {
         return left.expr.as_deref().is_some_and(raises);

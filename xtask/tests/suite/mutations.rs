@@ -8,12 +8,13 @@ use tempfile::tempdir;
 use xtask::ledger::{self, Known};
 use xtask::mutations::{self, Fate, Mutation, Selection};
 use xtask::programs::Handed;
-use xtask::proof::Tool;
 use xtask::syntax;
+use xtask::tries::Tool;
 
 use crate::{Tested, failure, put, source};
 
 pub(crate) const CAUGHT: &str = "CaughtMutant";
+pub(crate) const LAGGED: &str = "Lagged";
 pub(crate) const MISSED: &str = "MissedMutant";
 pub(crate) const TIMED_OUT: &str = "Timeout";
 pub(crate) const UNVIABLE: &str = "Unviable";
@@ -40,11 +41,20 @@ pub(crate) fn logged(summary: &str) -> String {
     format!("log/{summary}.log")
 }
 
+pub(crate) const FAILED_RUN: &str =
+    "     Summary [   0.031s] 3/845 tests run: 2 passed, 1 failed, 0 skipped\nerror: test run failed\n";
+pub(crate) const LAGGED_RUN: &str =
+    "     Summary [  10.031s] 3/845 tests run: 2 passed, 1 timed out, 0 skipped\nerror: test run failed\n";
+
 pub(crate) fn report(root: &Path, ends: &[Ended<'_>]) -> io::Result<()> {
     let outcome = |end: &Ended<'_>| {
         let mutant = json!({ "Mutant": { "name": end.line } });
-        json!({ "scenario": mutant, "summary": end.summary, "log_path": logged(end.summary) })
+        let summary = if end.summary == LAGGED { CAUGHT } else { end.summary };
+        json!({ "scenario": mutant, "summary": summary, "log_path": logged(end.summary) })
     };
+    for (summary, log) in [(CAUGHT, FAILED_RUN), (LAGGED, LAGGED_RUN)] {
+        put(root, &format!("target/mutants.out/{}", logged(summary)), log)?;
+    }
     let baseline = json!({ "scenario": "Baseline", "summary": "Success", "log_path": "log/baseline.log" });
     let outcomes: Vec<_> = std::iter::once(baseline).chain(ends.iter().map(outcome)).collect();
     put(root, "target/mutants.out/outcomes.json", &json!({ "outcomes": outcomes }).to_string())
@@ -70,7 +80,7 @@ pub(crate) fn caught(root: &Path, selection: &Selection) -> io::Result<i32> {
 }
 
 pub(crate) fn tool<'a>(root: &'a Path, mutate: &'a dyn Fn(&Path, &Selection) -> io::Result<i32>) -> Tool<'a> {
-    Tool { root, list: &listed, mutate, excused: &[], clock: &crate::Still }
+    Tool { root, list: &listed, mutate, print: &|_| Ok(String::new()), excused: &[], clock: &crate::Still }
 }
 
 const PAIRED: &str = "#[cfg(unix)]\nfn told() -> bool {\n    true\n}\n#[cfg(not(unix))]\nfn told() -> bool {\n    true\n}\nmod inner {\n    fn told() {}\n}\n";
@@ -128,6 +138,7 @@ fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_
     let selection = Selection {
         files: vec!["crates/one/src/lib.rs".to_owned(), "crates/one/src/more.rs".to_owned()],
         pattern: "one".to_owned(),
+        alone: false,
     };
     let expected = [
         "mutants",
@@ -136,8 +147,6 @@ fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_
         "nextest",
         "--output",
         "target",
-        "--jobs",
-        "4",
         "--cap-lints",
         "true",
         "--gitignore",
@@ -150,13 +159,16 @@ fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_
         "crates/one/src/more.rs",
         "--re",
         "one",
+        "--jobs",
     ];
-    assert_eq!(mutations::arguments(&selection), expected);
+    assert_eq!(mutations::arguments(&selection), [&expected[..], &["4"]].concat());
+    let alone = Selection { alone: true, ..selection };
+    assert_eq!(mutations::arguments(&alone), [&expected[..], &["1"]].concat());
 }
 
 #[test]
 fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_folder_of_the_gate() -> Tested {
-    let selection = Selection { files: vec!["a.rs".to_owned()], pattern: "one".to_owned() };
+    let selection = Selection { files: vec!["a.rs".to_owned()], pattern: "one".to_owned(), alone: false };
     let handed = [
         Handed { name: "SIFT_TEST_MODEL", path: PathBuf::from("built/sift-model") },
         Handed { name: "SIFT_TEST_CONVERT", path: PathBuf::from("built/sift-convert") },
@@ -166,9 +178,18 @@ fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_fold
     assert_eq!(told("SIFT_TEST_MODEL"), Some(Some("built/sift-model".as_ref())));
     assert_eq!(told("SIFT_TEST_CONVERT"), Some(Some("built/sift-convert".as_ref())));
     assert_eq!(told("CARGO_TARGET_DIR"), Some(None));
+    let share = std::thread::available_parallelism()?.get().div_ceil(4).to_string();
+    assert_eq!(told("NEXTEST_TEST_THREADS"), Some(Some(share.as_ref())));
+    assert_eq!(told("NEXTEST_PROFILE"), Some(Some("mutants".as_ref())));
+    let lone = Selection { files: Vec::new(), pattern: "one".to_owned(), alone: true };
+    let lone = mutations::mutating(Path::new("workspace"), &lone, &handed)?;
+    let set: Vec<_> = lone.get_envs().filter(|(name, _)| name.to_string_lossy().starts_with("NEXTEST_")).collect();
+    assert!(set.contains(&("NEXTEST_PROFILE".as_ref(), Some("mutants".as_ref()))), "{set:?}");
+    assert!(set.iter().all(|(name, _)| *name != "NEXTEST_TEST_THREADS"), "{set:?}");
     assert_eq!(command.get_program(), "cargo");
     assert_eq!(command.get_current_dir(), Some(Path::new("workspace")));
-    assert_eq!(command.get_args().collect::<Vec<_>>(), mutations::arguments(&selection));
+    let given: Vec<_> = command.get_args().map(std::ffi::OsStr::to_string_lossy).collect();
+    assert_eq!(given, mutations::arguments(&selection));
     Ok(())
 }
 
@@ -185,6 +206,29 @@ fn a_mutant_that_was_not_built_is_refused_only_where_the_compiler_names_a_place_
         let folder = tempdir()?;
         report(folder.path(), &[Ended { line: "one", summary: UNVIABLE }])?;
         put(folder.path(), "target/mutants.out/log/Unviable.log", log)?;
+        assert_eq!(mutations::fates(folder.path())?, BTreeMap::from([("one".to_owned(), fate)]), "{log}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_caught_mutant_lagged_only_where_the_summary_names_tests_out_of_time_and_none_that_failed() -> Tested {
+    let cases = [
+        (FAILED_RUN, Fate::Caught),
+        (LAGGED_RUN, Fate::Lagged),
+        ("     Summary [  10.0s] 845 tests run: 842 passed (1 slow), 2 failed, 1 timed out, 0 skipped\n", Fate::Caught),
+        ("     Summary [  10.0s] 9 tests run: 7 passed, 1 exec failed, 1 timed out, 0 skipped\n", Fate::Caught),
+        ("     Summary [  10.0s] 41/845 tests run: 40 passed, 1 timed out, 12 skipped\n", Fate::Lagged),
+        ("     Summary [  10.0s] 1 test run: 0 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
+        ("2 tests run: 1 failed\n     Summary [ 1s] 2 tests run: 1 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
+        ("2 tests run: 1 timed out\n     Summary [ 1s] 2 tests run: 1 passed, 1 failed, 0 skipped\n", Fate::Caught),
+        ("error: creating test list timed out\n", Fate::Caught),
+        ("", Fate::Caught),
+    ];
+    for (log, fate) in cases {
+        let folder = tempdir()?;
+        report(folder.path(), &[Ended { line: "one", summary: CAUGHT }])?;
+        put(folder.path(), "target/mutants.out/log/CaughtMutant.log", log)?;
         assert_eq!(mutations::fates(folder.path())?, BTreeMap::from([("one".to_owned(), fate)]), "{log}");
     }
     Ok(())

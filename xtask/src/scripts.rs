@@ -45,12 +45,6 @@ const BACKTICK: char = '`';
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
 const PATTERN_MARKS: &[char] = &['*', '?'];
-const WALKING_SIGNS: &[&str] = &["glob(", "walk("];
-const HERE_NAMES: &[&str] = &[".", "./"];
-const HERE_PREFIX: &str = "./";
-const HERE_CALLS: &[&str] = &["path()", "cwd()"];
-const MODULES: &[&str] = &["glob.", "os.", "fs.", "dir."];
-const RECEIVING: &str = "). ";
 const LIST_OPEN: &[char] = &['[', '('];
 const OUTPUT_CALLS: &[&str] = &["stdout.write", "stderr.write"];
 const WRITING_SIGNS: &[&str] = &[
@@ -85,7 +79,6 @@ pub struct Scripted {
     pub places: Vec<String>,
     pub commands: Vec<Vec<String>>,
     pub reserved: Option<String>,
-    pub walked: bool,
 }
 
 struct Strung<'script> {
@@ -258,39 +251,6 @@ fn started(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> Opt
     (!said.is_empty()).then_some(words)
 }
 
-fn receiver(lowered: &str, at: usize) -> &str {
-    let before = lowered.get(..at).unwrap_or_default();
-    before.trim_end_matches(|letter: char| letter.is_alphanumeric() || letter == '_')
-}
-
-fn folder_before<'script>(receiver: &str, quoted: &[Strung<'script>]) -> Option<&'script str> {
-    let before = quoted.iter().rev().find(|one| one.at.end < receiver.len())?;
-    let between = receiver.get(before.at.end.saturating_add(1)..)?;
-    between.chars().all(|letter| RECEIVING.contains(letter)).then_some(before.text)
-}
-
-fn stands_here(lowered: &str, quoted: &[Strung<'_>]) -> bool {
-    quoted.iter().any(|one| HERE_NAMES.contains(&one.text)) || HERE_CALLS.iter().any(|call| lowered.contains(call))
-}
-
-fn walked_here(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> bool {
-    let open = lowered.get(at..).and_then(|rest| rest.find('(')).map_or(at, |open| at.saturating_add(open));
-    let within = bracketed(script, open, quoted).within;
-    let Some(first) = quoted.iter().find(|one| within.contains(&one.at.start)) else { return false };
-    let asked = first.text.trim_start_matches(HERE_PREFIX);
-    let receiver = receiver(lowered, at);
-    let own = receiver.ends_with('.') && !MODULES.iter().any(|module| receiver.ends_with(module));
-    let from_here = folder_before(receiver, quoted)
-        .map_or_else(|| !own || stands_here(lowered, quoted), |folder| HERE_NAMES.contains(&folder));
-    (HERE_NAMES.contains(&asked) || asked.is_empty() || asked.starts_with(PATTERN_MARKS)) && from_here
-}
-
-fn walks_here(lowered: &str, script: &str, quoted: &[Strung<'_>]) -> bool {
-    let found =
-        |sign: &&str| signs(lowered, sign, quoted).into_iter().any(|at| walked_here(lowered, script, at, quoted));
-    WALKING_SIGNS.iter().any(found)
-}
-
 fn commands(lowered: &str, script: &str, speaker: Option<&Speaker>, quoted: &[Strung<'_>]) -> Vec<Vec<String>> {
     let ticks = speaker.is_some_and(|speaker| speaker.ticks);
     let ticked = quoted.iter().filter(|one| ticks && one.mark == BACKTICK).map(|one| vec![one.text.to_owned()]);
@@ -319,7 +279,7 @@ fn unreadable(name: &str, lowered: &str, script: &str) -> Scripted {
     let reserved = held_call(&texts).filter(|_| runs);
     let writes = writes(name, lowered) || lowered.contains(RENAMING);
     let places = if writes { words.iter().flat_map(|word| named_in(word)).collect() } else { Vec::new() };
-    Scripted { places, commands: Vec::new(), reserved, walked: false }
+    Scripted { places, commands: Vec::new(), reserved }
 }
 
 #[must_use]
@@ -339,6 +299,5 @@ pub fn read_script(name: &str, script: &str) -> Scripted {
         places: named.flat_map(|one| named_in(one.text)).collect(),
         reserved: held_call(&texts).filter(|_| runs || !commands.is_empty()),
         commands,
-        walked: writes && walks_here(&lowered, script, &quoted),
     }
 }

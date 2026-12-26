@@ -14,7 +14,7 @@ pub const UNHEARD_PUSH: &str = "what git told the push hook is no list of refs, 
                           again, and report it if this stays";
 pub const UNBARRED: &str = "holds commits that no remote has, and the bar did not pass on it in this checkout, as it \
                             lies now and by this build of the gate tool: check it out, let the tree rest (what does \
-                            not rest is named below), run `cargo xtask bar`, and push again";
+                            not rest, if anything, is named below), run `cargo xtask bar`, and push again";
 pub const LEAKING: &str = "the scan for secrets did not pass what is pushed, and says why above: where it found a \
                            secret, rewrite the commit before it is pushed, since what is once public stays so";
 pub const DEEP_TAG: &str = "stands behind more tags than are followed, so it was not read: tag the commit itself";

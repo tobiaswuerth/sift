@@ -40,11 +40,16 @@ pub struct PaperFiles {
     pub key: PathBuf,
 }
 
+fn lay(file: &Path, paper: &str) -> io::Result<()> {
+    let lies = std::fs::read(file).is_ok_and(|held| held == paper.as_bytes());
+    if lies { Ok(()) } else { std::fs::write(file, paper) }
+}
+
 pub fn papers_in(folder: &Path) -> io::Result<PaperFiles> {
     let Papers { certificate, key } = worker_papers();
     let files = PaperFiles { certificate: folder.join(CERTIFICATE_FILE), key: folder.join(KEY_FILE) };
-    std::fs::write(&files.certificate, certificate)?;
-    std::fs::write(&files.key, key)?;
+    lay(&files.certificate, &certificate)?;
+    lay(&files.key, &key)?;
     Ok(files)
 }
 

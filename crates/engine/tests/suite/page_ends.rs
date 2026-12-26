@@ -9,17 +9,16 @@ use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, call_with};
-use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::launcher::start_reader;
-use sift_engine::reply::{PagesByModel, PagesReading, PagesWaiting, Reply};
+use sift_engine::reply::{LeftUndone, PagesByModel, PagesReading, PagesWaiting, Reply};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::reader::PageLot;
 use sift_testkit::scan::scanned;
 
 use crate::rig::{Gate, Tested, Unplugged, gated, options, syncing};
-use crate::scans::{A_SECOND, Remembered, Scans, detail, only, remembered, waits};
+use crate::scans::{A_SECOND, Remembered, Scans, detail, only, read_out, remembered, waits};
 
 const THREE_SCANS: [&str; 3] = ["a.bmp", "b.bmp", "c.bmp"];
 const HURRIED: Duration = Duration::from_millis(150);
@@ -149,7 +148,7 @@ fn a_caller_that_waits_for_pages_is_answered_when_the_engine_is_stopped() -> Tes
     let why = "the engine was stopped while pages were read: `sift sync` goes on with them";
     assert_eq!((one.pages.pages, ended(one.pages.reading)?), (1, why.to_owned()));
     assert_eq!(one.fault, Some(format!("pages: {why}")));
-    assert_eq!(engine.close(), Err(Fault::Failed(why.to_owned())));
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     scans.fake.let_go("a.bmp", 1);
     Ok(())
 }
@@ -160,7 +159,8 @@ fn read_three() -> Result<Scans, Box<dyn Error>> {
     scans.reader()?;
     let engine = scans.engine()?;
     assert_eq!(only(&engine, "scans", Wait::Pages)?.pages.pages, 0);
-    assert_eq!(engine.close(), Ok(()));
+    read_out(&scans);
+    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     Ok(scans)
 }
 
@@ -186,10 +186,10 @@ fn an_engine_closed_while_a_page_is_read_says_so_and_its_stores_are_free_once_th
     let engine = scans.engine()?;
     only(&engine, "scans", Wait::Meaning)?;
     assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
-    let why = "the engine was stopped while pages were read: `sift sync` goes on with them";
-    assert_eq!(engine.close(), Err(Fault::Failed(why.to_owned())));
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     scans.fake.let_go("a.bmp", 1);
-    assert_eq!(engine.close(), Ok(()));
+    read_out(&scans);
+    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     drop(engine);
     let still: Arc<dyn Clock> = Arc::new(Still::default());
     assert_eq!(counted(&scans, &still, Duration::ZERO)?.fault, None);

@@ -79,6 +79,7 @@ pub mod private;
 pub mod staged;
 pub mod commits;
 pub mod pushes;
+pub mod tries;
 pub mod proof;
 pub mod attests;
 pub mod verbs;

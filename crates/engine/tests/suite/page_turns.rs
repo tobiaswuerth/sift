@@ -6,14 +6,14 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_engine::call::{Call, Wait};
 use sift_engine::launcher::start_reader;
-use sift_engine::reply::{ModelPages, ModelStatus, PagesReading, PagesWaiting, SyncPhase};
+use sift_engine::reply::{LeftUndone, ModelPages, ModelStatus, PagesReading, PagesWaiting, SyncPhase};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::reader::{PageLot, whole};
 use sift_testkit::worker::Serving;
 
 use crate::rig::{Tested, listed, refusing, status, sync};
-use crate::scans::{A_SECOND, A_TURN, Scans, detail, let_go, only, text_of, waits};
+use crate::scans::{A_SECOND, A_TURN, Scans, detail, let_go, only, read_out, text_of, waits};
 
 const TWO_SCANS: [&str; 2] = ["a.bmp", "b.bmp"];
 const DONE: PagesWaiting = PagesWaiting { documents: 0, pages: 0, reading: PagesReading::Idle };
@@ -149,7 +149,8 @@ fn an_engine_that_is_stopped_begins_no_page_more_and_the_next_one_reads_what_is_
     let asked = scans.fake.asked(1);
     engine.call(&Call::Stop)?;
     let_go(&scans.fake, &TWO_SCANS);
-    assert_eq!(engine.close(), Ok(()));
+    read_out(&scans);
+    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     assert_eq!(scans.fake.asked(1), asked);
     drop(engine);
     scans.collection("scans", &TWO_SCANS)?;
@@ -189,6 +190,7 @@ fn pages_wait_with_the_reason_where_no_thread_can_be_started_for_them() -> Teste
     assert_eq!(only(&engine, "scans", Wait::Pages)?.fault, Some(format!("pages: {why}")));
     scans.rig.clock.advance(A_SECOND);
     assert_eq!(engine.idle(), A_SECOND);
+    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     Ok(())
 }
 

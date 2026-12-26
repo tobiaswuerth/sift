@@ -3,7 +3,7 @@ use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
@@ -23,12 +23,13 @@ use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
 use sift_testkit::reading_models::lay_stubs;
 use sift_testkit::scan::{copy_folder, one_by_one, scanned, started};
 
-use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, options, status, sync};
+use crate::rig::{PATIENCE, Rig, Unplugged, converter_program, counting, options, status, sync};
 
 pub(crate) struct Scans {
     pub(crate) rig: Rig,
     pub(crate) fake: Arc<ReaderFake>,
     pub(crate) started: Arc<AtomicUsize>,
+    running: Arc<AtomicUsize>,
 }
 
 pub(crate) struct Remembered {
@@ -49,10 +50,14 @@ pub(crate) fn folder_of(scans: &Scans, model: &str) -> Result<ReadingFolder, Box
     Ok(ReadingFolder::open(&files, &folder, Trust::Contents, deadline)?)
 }
 
+pub(crate) fn read_out(scans: &Scans) {
+    until(|| scans.running.load(Ordering::SeqCst) == 0);
+}
+
 impl Scans {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let fake = Arc::new(one_by_one());
-        Ok(Self { rig: Rig::new()?, fake, started: Arc::default() })
+        Ok(Self { rig: Rig::new()?, fake, started: Arc::default(), running: Arc::default() })
     }
 
     pub(crate) fn collection(&self, name: &str, files: &[&str]) -> Result<PathBuf, Box<dyn Error>> {
@@ -96,6 +101,7 @@ impl Scans {
     pub(crate) fn options(&self) -> Result<Options, Box<dyn Error>> {
         let mut chosen = options();
         chosen.converter = converter_program()?;
+        chosen.starter = counting("sift-reading", Arc::clone(&self.running));
         chosen.launcher = Arc::new(started(Arc::clone(&self.fake), Arc::clone(&self.started)));
         Ok(chosen)
     }

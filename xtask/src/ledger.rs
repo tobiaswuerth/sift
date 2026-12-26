@@ -11,6 +11,7 @@ const LEDGERS: &str = "proof/ledger";
 const UNPROVEN: &[&str] = &["crates/testkit/"];
 const NEVER: &str = "-";
 
+#[derive(PartialEq, Eq)]
 pub struct Known {
     pub package: String,
     pub path: String,

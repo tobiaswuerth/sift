@@ -166,6 +166,7 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
     crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
     put(root, "xtask/src/lib.rs", "")?;
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
     let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
     assert_eq!(ran(&["debt"], root, &[]), pass(&[unadopted]));
     assert_eq!(ran(&["adopt", "crates/one"], root, &[]), pass(&["crates/one: 1 functions adopted as inherited"]));

@@ -8,6 +8,7 @@ use sift_index::scan::covered;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{text_name, vector_name};
+use sift_sync::merge::due_join;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
@@ -27,7 +28,8 @@ fn put_long(kit: &Kit) {
 }
 
 fn all_but_the_last(kit: &Kit) -> bool {
-    vectors(kit) > 1 && vectors(kit).saturating_add(1) == rows(kit)
+    let covered = vectors(kit) > 1 && vectors(kit).saturating_add(1) == rows(kit);
+    covered && due_join(&kit.collection.snapshot(), &|_| false).is_none()
 }
 
 fn last_file(kit: &Kit) -> Option<PathBuf> {
@@ -36,12 +38,11 @@ fn last_file(kit: &Kit) -> Option<PathBuf> {
     Some(kit.collection.folder().join(vector_name(segment.id, segment.parts.last()?.id)))
 }
 
-fn lose(kit: &Kit, file: Option<PathBuf>) {
-    let lost = file.is_some_and(|file| {
+fn lost(kit: &Kit, file: Option<PathBuf>) -> bool {
+    file.is_some_and(|file| {
         kit.files.faults.damage(&file, 30);
         forsaken(&kit.collection, &Failure::Damaged(file), kit.collection.working().deadline)
-    });
-    assert!(lost);
+    })
 }
 
 fn assert_no_gap(kit: &Kit) {
@@ -59,9 +60,10 @@ fn a_vector_file_lost_before_the_withheld_ones_of_its_segment_leaves_no_gap() ->
     let kit = Kit::new()?;
     put_long(&kit);
     let reached = || all_but_the_last(&kit) && !unnamed(&kit).is_empty();
-    let losing = || lose(&kit, last_file(&kit));
-    let report = amid(&kit, &Lending::whole(), reached, losing).ended?;
-    assert_eq!((report.meaning, report.numberless), (None, 1));
+    let losing = || lost(&kit, last_file(&kit));
+    let Amid { ended, seen: lost } = amid(&kit, &Lending::whole(), reached, losing);
+    let report = ended?;
+    assert_eq!((lost, report.meaning, report.numberless), (true, None, 1));
     assert_no_gap(&kit);
     assert_eq!((vectors(&kit), blank_rows(&kit)?, leaked(&kit)?), (rows(&kit), 1, Vec::new()));
     Ok(())
@@ -102,14 +104,15 @@ fn a_vector_file_lost_while_its_segment_is_still_encoded_is_encoded_again() -> T
     let fake = Arc::new(Fake::with("m", manner));
     let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
     let lending = Lending::of(encoder);
-    let report = std::thread::scope(|scope| {
+    let Amid { ended, seen: lost } = std::thread::scope(|scope| {
         let running = scope.spawn(|| lent_to(&kit, &lending, Arc::<Tree>::clone(&kit.tree)));
         until(|| all_but_the_last(&kit));
-        lose(&kit, last_file(&kit));
+        let seen = lost(&kit, last_file(&kit));
         fake.resume();
-        running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-    })?;
-    assert_eq!((report.meaning, report.numberless), (None, 1));
+        Amid { ended: running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), seen }
+    });
+    let report = ended?;
+    assert_eq!((lost, report.meaning, report.numberless), (true, None, 1));
     assert_no_gap(&kit);
     assert_eq!((vectors(&kit), blank_rows(&kit)?, leaked(&kit)?), (rows(&kit), 1, Vec::new()));
     Ok(())

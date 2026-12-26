@@ -10,7 +10,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
-        hash: "888551caad8fa3f022abcd9f1cba584a",
+        hash: "e69a34db5ca98701005becb98002518e",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",
     },
     Allowed {
@@ -22,7 +22,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "d877b85625eb058d931978ee6f86ab85",
+        hash: "100acc0d5456c8dae1f04e4e1f385a76",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {
@@ -76,7 +76,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "6732fffce6afa5b1d98c304e5d00a7e9",
+        hash: "80579307d7e91eedef47dcee208fe698",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

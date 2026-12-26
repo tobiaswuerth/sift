@@ -271,9 +271,12 @@ fn a_worker_with_a_wrong_token_fails_the_meaning_leg_with_why() -> Tested {
 fn a_model_folder_that_is_missing_or_a_program_that_does_not_exist_fails_with_where_it_looked() -> Tested {
     let kit = meant()?;
     kit.rig.configure(|config| config.model = ModelChoice::Package(kit.rig.dir.path().join("no-model")))?;
-    let fault = fault_of(&kit.rig.engine()?)?;
+    let first = kit.rig.engine()?;
+    let fault = fault_of(&first)?;
     assert!(fault.starts_with("meaning: the model did not start: "), "{fault}");
     assert!(fault.contains("no-model"), "{fault}");
+    settled(&first);
+    drop(first);
     kit.rig.serve("tok@127.0.0.1:1")?;
     kit.rig.configure(|config| (config.worker, config.worker_certificate) = (None, None))?;
     let again = fault_of(&kit.rig.engine()?)?;

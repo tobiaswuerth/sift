@@ -7,8 +7,9 @@ use tempfile::tempdir;
 use xtask::excused::{self, Excused};
 use xtask::ledger::{self, Known};
 use xtask::mutations::{self, Selection};
-use xtask::proof::{self, Tool};
+use xtask::proof;
 use xtask::seal::hashed;
+use xtask::tries::Tool;
 use xtask::{sources, syntax};
 
 use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, report, tool};
@@ -39,9 +40,7 @@ fn current() -> &'static str {
 
 fn proving(root: &Path, excused: &[Excused], survivors: &[Ended<'_>]) -> Heard {
     let mutate = |at: &Path, selection: &Selection| ended(at, selection, survivors);
-    heard(|say| {
-        proof::prove(&Tool { root, list: &listed, mutate: &mutate, excused, clock: &crate::Still }, "crates/one", say)
-    })
+    heard(|say| proof::prove(&Tool { excused, ..tool(root, &mutate) }, "crates/one", say))
 }
 
 const fn missed(line: &str) -> Ended<'_> {
@@ -111,13 +110,7 @@ fn of_two_equal_mutants_only_the_excused_one_may_survive() -> Tested {
         let summary = |line: &str| if line == survivor { MISSED } else { CAUGHT };
         let ends = || EQUAL.lines().map(|line| Ended { line, summary: summary(line) }).collect::<Vec<_>>();
         let mutate = |at: &Path, _: &Selection| report(at, &ends()).map(|()| 2);
-        heard(|say| {
-            proof::prove(
-                &Tool { root, list: &list, mutate: &mutate, excused: &entry, clock: &crate::Still },
-                "crates/one",
-                say,
-            )
-        })
+        heard(|say| proof::prove(&Tool { list: &list, excused: &entry, ..tool(root, &mutate) }, "crates/one", say))
     };
     let stale = "crates/one/src/lib.rs: `replace > with >= in alpha` is excused and was caught: remove it from \
                  xtask/src/excused.rs";
@@ -260,7 +253,8 @@ fn the_proof_of_named_packages_leaves_the_others_and_the_inherited_debt_alone() 
     assert_eq!(heard(|say| proof::mutants(&tool, &[], say)), fail(&[unadopted.as_str()]));
     assert_eq!(heard(|say| proof::attack(root, &[], say)), fail(&[unadopted.as_str()]));
     assert_eq!(heard(|say| proof::mutants(&tool, &["xtask"], say)), fail(&[unadopted.as_str()]));
-    assert_eq!(heard(|say| proof::mutants(&tool, &["crates/one"], say)), pass(&[]));
+    let idle = "crates/one: 2 functions, and none owes its mutants";
+    assert_eq!(heard(|say| proof::mutants(&tool, &["crates/one"], say)), pass(&[idle]));
     assert_eq!(heard(|say| proof::attack(root, &["crates/one"], say)), pass(&[]));
     assert_eq!(seen.borrow().len(), 0);
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() {}\n")?;

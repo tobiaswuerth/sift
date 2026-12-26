@@ -231,17 +231,20 @@ fn a_model_that_gives_no_sign_of_life_is_started_anew_and_its_pages_are_read_aga
     rig.scanned("a.aa", 2)?;
     rig.kit.sync()?;
     rig.lot("a.aa", 1, PageLot::Silent)?;
+    rig.lot("a.aa", 2, PageLot::Silent)?;
     let told = std::thread::scope(|scope| {
         let reading = scope.spawn(|| rig.read().map_err(|failure| failure.to_string()));
-        assert_ne!(rig.line.fake().asked(1), Vec::<String>::new());
-        rig.lot("a.aa", 1, PageLot::Read(whole("a.aa text 1"))).map_err(|failure| failure.to_string())?;
-        until(|| {
-            still.advance(PATIENCE);
-            rig.line.started() == 2 || reading.is_finished()
-        });
-        reading.join().unwrap_or_else(|_broke| Err("the reading broke".to_owned()))
+        let held = rig.line.fake().asked(2);
+        let readable = rig.readable("a.aa", 2).map_err(|failure| failure.to_string());
+        still.advance(PATIENCE);
+        let told = reading.join().unwrap_or_else(|_broke| Err("the reading broke".to_owned()));
+        assert_eq!((held, readable), (pages_of("a.aa", 1..=2), Ok(())));
+        told
     })?;
     assert_eq!((told, rig.texts("a.aa")?), (report(2, 0), texts_of("a.aa", 1..=2)));
+    let mut asked = rig.asked();
+    asked.sort();
+    assert_eq!((asked, rig.line.started()), (pages_of("a.aa", [1, 1, 2, 2]), 2));
     Ok(())
 }
 

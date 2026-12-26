@@ -1,18 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::path::Path;
 
-use crate::excused::{self, Excused, Expected};
+use crate::excused::{self, Expected};
 use crate::ledger::{self, Column, Known};
-use crate::mutations::{self, Fate, Mutation, Selection};
+use crate::mutations::{self, Fate, Mutation};
 use crate::seal::{self, hashed};
 use crate::syntax::Platform;
-use crate::turns::{Clock, Wall};
+use crate::tries::{MOVED_BENEATH, Tool, printed, readable, tried};
 use crate::{recording, sources, syntax};
 
 pub const LEDGER: &str = "the ledger";
 const SHOWN: usize = 30;
 const BURNED: usize = 5;
+const FUNCTIONS_AT_ONCE: usize = 64;
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 const STAYING: &str =
     "mutants of inherited functions survived: they stay debt until a test tells them from the original";
@@ -21,36 +21,12 @@ const UNBUILT: &str = "mutants were not built and no fault of the compiler says 
                        target/mutants.out/log, mend the cause and run again";
 const IDLE: &str = "functions have no mutant that runs: the tool finds none in them, or the compiler refuses each";
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
+const WHOLE_TREE: &str = "the packages of this tree";
+const HERE_ALONE: &str = "built on this platform alone";
 const MUTANTS_LISTED: &str = "the mutants that cargo mutants lists";
 const UNATTACKED: &str = "functions changed since they were last attacked: an agent of another model attacks them \
                           through the real entry points, then the reviewer records it with \
                           `cargo xtask attest PACKAGE BY COMMIT`";
-
-pub struct Tool<'a> {
-    pub root: &'a Path,
-    pub list: &'a dyn Fn(&Path, &[String]) -> io::Result<String>,
-    pub mutate: &'a dyn Fn(&Path, &Selection) -> io::Result<i32>,
-    pub excused: &'a [Excused],
-    pub clock: &'a dyn Clock,
-}
-
-impl<'a> Tool<'a> {
-    #[must_use]
-    pub fn installed(root: &'a Path) -> Self {
-        Self {
-            root,
-            list: &mutations::listing,
-            mutate: &mutations::cargo_mutants,
-            excused: excused::EXCUSED,
-            clock: &Wall,
-        }
-    }
-}
-
-const CAUGHT: i32 = 0;
-const MISSED: i32 = 2;
-const TIMED_OUT: i32 = 3;
-const UNSOUND: i32 = 4;
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
 
@@ -87,31 +63,6 @@ pub fn tell<'l>(lines: impl Iterator<Item = &'l str>, sentence: &str, say: &mut 
     }
 }
 
-fn readable<T>(read: io::Result<T>, what: &str, say: &mut dyn FnMut(&str)) -> Option<T> {
-    match read {
-        Ok(value) => Some(value),
-        Err(error) => {
-            say(&format!("{what} cannot be read: {error}"));
-            None
-        }
-    }
-}
-
-fn tried(tool: &Tool<'_>, found: &[Mutation<'_>], say: &mut dyn FnMut(&str)) -> Option<BTreeMap<String, Fate>> {
-    if found.is_empty() {
-        return Some(BTreeMap::new());
-    }
-    match (tool.mutate)(tool.root, &mutations::selection(found)) {
-        Ok(CAUGHT | MISSED | TIMED_OUT) => {
-            return readable(mutations::fates(tool.root), "the report of the mutants", say);
-        }
-        Ok(UNSOUND) => say("the tests fail before anything is mutated: make them pass first"),
-        Ok(code) => say(&format!("cargo mutants ended with code {code}")),
-        Err(error) => say(&format!("cargo mutants did not run: {error}")),
-    }
-    None
-}
-
 struct Judged<'f, 'a> {
     found: &'f [Mutation<'a>],
     fates: BTreeMap<String, Fate>,
@@ -136,7 +87,7 @@ impl<'f, 'a> Judged<'f, 'a> {
             let said = match entry.line.map(|line| self.fate(line)) {
                 None => "is excused and names no mutant of its function: correct its text or its occurrence in",
                 Some(Fate::Caught | Fate::Refused) => "is excused and was caught: remove it from",
-                Some(Fate::Survived | Fate::Unbuilt | Fate::Untried) => continue,
+                Some(Fate::Lagged | Fate::Survived | Fate::Unbuilt | Fate::Untried) => continue,
             };
             say(&format!("{}: `{}` {said} {}", entry.one.path, entry.mutant, excused::TABLE));
             found.push(entry.one);
@@ -155,22 +106,37 @@ struct Proved<'a> {
     sound: bool,
 }
 
+fn unchanged(root: &Path, chosen: &[&Known]) -> bool {
+    let now = surveyed(root, &mut |_| ()).unwrap_or_default();
+    chosen.iter().all(|one| now.contains(one))
+}
+
 fn mutated<'a>(
     tool: &Tool<'_>,
     chosen: &[&'a Known],
     surviving: &str,
     say: &mut dyn FnMut(&str),
 ) -> Option<Proved<'a>> {
+    let before = printed(tool, say)?;
+    if !unchanged(tool.root, chosen) {
+        say(MOVED_BENEATH);
+        return None;
+    }
     let files: BTreeSet<&str> = chosen.iter().map(|one| one.path.as_str()).collect();
     let files: Vec<String> = files.into_iter().map(str::to_owned).collect();
     let listing = readable((tool.list)(tool.root, &files), MUTANTS_LISTED, say)?;
     let found = readable(mutations::gathered(chosen, &listing), MUTANTS_LISTED, say)?;
     let expected = excused::expected(chosen, &found, tool.excused);
-    let judged = Judged { found: &found, fates: tried(tool, &found, say)?, expected };
+    let judged = Judged { found: &found, fates: tried(tool, &found, &before, say)?, expected };
     let mut open = Vec::new();
     for (fate, sentence) in [(Fate::Survived, surviving), (Fate::Unbuilt, UNBUILT), (Fate::Untried, UNTRIED)] {
         let left = judged.left(fate);
-        tell(left.iter().map(|one| one.line()), sentence, say);
+        for one in &left {
+            say(one.line());
+        }
+        if !left.is_empty() {
+            say(sentence);
+        }
         open.push(left);
     }
     let stale = judged.stale(say);
@@ -196,17 +162,42 @@ fn settled(tool: &Tool<'_>, known: &[Known], proven: &[&Known], say: &mut dyn Fn
     held && recorded(&written, LEDGER, say)
 }
 
+fn part_proven(tool: &Tool<'_>, known: &[Known], part: &[&Known], say: &mut dyn FnMut(&str)) -> Option<usize> {
+    let run = mutated(tool, part, SURVIVED, say)?;
+    settled(tool, known, &run.proven, say).then_some(run.proven.len())
+}
+
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
     if chosen.is_empty() {
         return true;
     }
-    say(&format!("{} functions are mutated", chosen.len()));
-    let Some(run) = mutated(tool, chosen, SURVIVED, say) else { return false };
-    let whole = run.proven.len() == chosen.len();
-    if !whole && !run.proven.is_empty() {
-        say(&format!("recorded as proven: {} of {} functions; the others stay owed", run.proven.len(), chosen.len()));
+    let all = chosen.len();
+    say(&format!("{all} functions are mutated"));
+    let parts = all.div_ceil(FUNCTIONS_AT_ONCE);
+    let mut count: usize = 0;
+    for (number, part) in (1_usize..).zip(chosen.chunks(FUNCTIONS_AT_ONCE)) {
+        if parts > 1 {
+            say(&format!("part {number} of {parts}: {} functions", part.len()));
+        }
+        let Some(more) = part_proven(tool, known, part, say) else { break };
+        count = count.saturating_add(more);
     }
-    settled(tool, known, &run.proven, say) && whole
+    if count > 0 && count < all {
+        say(&format!("recorded as proven: {count} of {all} functions; the others stay owed"));
+    }
+    count == all
+}
+
+fn idle(whose: &str, functions: usize, elsewhere: usize, say: &mut dyn FnMut(&str)) -> bool {
+    say(&if elsewhere == 0 {
+        format!("{whose}: {functions} functions, and none owes its mutants")
+    } else {
+        format!(
+            "{whose}: {functions} functions, and none that this platform builds owes its mutants; {elsewhere} that \
+             only another platform builds do: `cargo xtask mutants PLATFORM` runs them there"
+        )
+    });
+    true
 }
 
 pub fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&str)) -> bool {
@@ -244,8 +235,14 @@ pub fn mutants(tool: &Tool<'_>, packages: &[&str], say: &mut dyn FnMut(&str)) ->
         return false;
     }
     let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), LEDGER, say) else { return false };
-    let chosen: Vec<&Known> = owed.into_iter().filter(|one| host_built(one)).collect();
-    proven(tool, &known, &chosen, say) && (!packages.is_empty() || burned(tool, &known, say))
+    let (chosen, elsewhere): (Vec<&Known>, Vec<&Known>) = owed.into_iter().partition(|one| host_built(one));
+    let burning = if packages.is_empty() { debt_chosen(root, &known) } else { Ok(Vec::new()) };
+    let Some(debt) = readable(burning, LEDGER, say) else { return false };
+    if chosen.is_empty() && debt.is_empty() {
+        let whose = if packages.is_empty() { WHOLE_TREE.to_owned() } else { packages.join(", ") };
+        return idle(&whose, known.len(), elsewhere.len(), say);
+    }
+    proven(tool, &known, &chosen, say) && burned(tool, &known, &debt, say)
 }
 
 fn host_built(one: &Known) -> bool {
@@ -269,6 +266,9 @@ pub fn platform_mutants(tool: &Tool<'_>, target: Platform, say: &mut dyn FnMut(&
         return false;
     };
     let chosen: Vec<&Known> = candidates.into_iter().filter(|one| one.platform == target).collect();
+    if chosen.is_empty() {
+        return idle(HERE_ALONE, known.iter().filter(|one| one.platform == target).count(), 0, say);
+    }
     proven(tool, &known, &chosen, say)
 }
 
@@ -285,13 +285,12 @@ fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> std::io::Result<Vec<&'a K
     Ok(debt)
 }
 
-fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
-    let Some(chosen) = readable(debt_chosen(tool.root, known), LEDGER, say) else { return false };
+fn burned(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
     if chosen.is_empty() {
         return true;
     }
     say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
-    let Some(run) = mutated(tool, &chosen, STAYING, say) else { return false };
+    let Some(run) = mutated(tool, chosen, STAYING, say) else { return false };
     settled(tool, known, &run.proven, say) && run.sound
 }
 
@@ -308,14 +307,18 @@ pub fn attack(root: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool
 
 pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool {
     let Some(known) = surveyed(tool.root, say) else { return false };
-    if named(&known, package, say).is_empty() {
+    let functions = named(&known, package, say).len();
+    if functions == 0 {
         return false;
     }
     let Some(waiting) = readable(ledger::waiting(tool.root, &known, Column::Mutants), LEDGER, say) else {
         return false;
     };
-    let own = |one: &&Known| one.package == package && host_built(one);
-    let chosen: Vec<&Known> = waiting.into_iter().filter(own).collect();
+    let own = waiting.into_iter().filter(|one| one.package == package);
+    let (chosen, elsewhere): (Vec<&Known>, Vec<&Known>) = own.partition(|one| host_built(one));
+    if chosen.is_empty() {
+        return idle(package, functions, elsewhere.len(), say);
+    }
     proven(tool, &known, &chosen, say)
 }
 
