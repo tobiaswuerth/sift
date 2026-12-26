@@ -422,7 +422,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Hosted
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Rig
 ccdd18707aa77cc5f460bdf0ba5100ff tests/suite/rig.rs::json
 59970cfa01d83f953a842a0a9bf117ad tests/suite/rig.rs::minted
-4e307b719c5e070a2d2aa687d9eb1f13 tests/suite/rig.rs::options
+83869980918f0827b6e68c95a032e66f tests/suite/rig.rs::options
 c548db6b6ab279e38aaac41f9c5d88e1 tests/suite/rig.rs::struct Engines
 f0e44e4cb5a1091258e63d4c0c14fda6 tests/suite/rig.rs::struct Given
 6deda13bfc580161e008239aae9b6c36 tests/suite/rig.rs::struct Hosted

@@ -12,6 +12,7 @@ use sift_engine::home::Home;
 use sift_engine::launcher::start_reader;
 use sift_engine::reply::{ModelStatus, Reply};
 use sift_engine::starter::threaded;
+use sift_sched::pool::Naps;
 use sift_serve::far::HttpFar;
 use sift_serve::host::Doors;
 use sift_store::disk::Disk;
@@ -43,6 +44,7 @@ fn an_engine_that_serves_without_an_end_lets_go_of_a_model_that_nobody_asks() ->
         starter: threaded(),
         launcher: Arc::new(start_reader),
         calendar: machine_calendar(),
+        naps: Naps::default(),
     };
     let engine = Engine::open(home, options, far)?;
     engine.call(&Call::Load(LONG))?;

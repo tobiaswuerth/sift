@@ -17,7 +17,7 @@ use sift_engine::reply::LeftUndone;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
 use sift_model::provided::PROVIDED;
-use sift_sched::pool::cores;
+use sift_sched::pool::{Naps, cores};
 use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
 use sift_serve::identity::Renewal;
@@ -57,7 +57,8 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let (program, converter) = (beside("sift-model")?, beside("sift-convert")?);
     let program = Program { searched: std::env::var_os(SEARCH_PATH), ..Program::new(program) };
     let (starter, launcher) = (threaded(), Arc::new(start_reader));
-    Ok(Options { program, converter, deadline, threads: cores(), starter, launcher, calendar: machine_calendar() })
+    let (threads, calendar, naps) = (cores(), machine_calendar(), Naps::default());
+    Ok(Options { program, converter, deadline, threads, starter, launcher, calendar, naps })
 }
 
 pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outcome, Box<dyn Error>> {

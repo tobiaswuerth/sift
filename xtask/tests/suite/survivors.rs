@@ -11,7 +11,8 @@ use crate::proof::{adopted, attacked, hash_of, ledger, mutating};
 use crate::{Heard, Tested, fail, heard, pass, put};
 
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
-const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
+const UNTRIED: &str = "mutants have no outcome in the report, or their tests could not be started: the functions that \
+                       hold them stay as they were";
 const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: their logs lie in \
                        target/mutants.out/log only until the next part or run replaces them, and `cargo xtask prove \
                        PACKAGE` runs what is still owed again and brings them back";

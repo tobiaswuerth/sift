@@ -133,6 +133,43 @@ fn a_program_that_a_script_starts_from_a_list_is_read_word_by_word() {
 }
 
 #[test]
+fn a_word_of_a_started_program_that_is_no_string_is_read_as_one_that_nobody_knows() {
+    let git =
+        "def git(*words):\n    return subprocess.run(['git', *words], capture_output=True, encoding='utf-8').stdout";
+    let gate = "xtask gate with a step that writes the ledger";
+    let rows = [
+        ("subprocess.run(['git', '-C', root, 'show', 'HEAD:docs/scope.md'])", free()),
+        ("subprocess.run(['git', '-C', str(root / 'sub'), 'log', '-n', str(5)], text=True)", free()),
+        ("subprocess.run(['git', '-C', root, 'log', '--oneline'], encoding='utf-8')\nprint('done')", free()),
+        ("subprocess.run(['git', *words])\nopen('a.md', encoding='utf-8')", free()),
+        ("subprocess.run(['git', 'branch'])\nprint('done')", free()),
+        ("subprocess.run(['git', 'branch'], encoding='utf-8')", free()),
+        ("subprocess.run(['git'] + words, encoding='utf-8')", free()),
+        ("subprocess.run(['git', '-C', root, 'push'])", kept("git push")),
+        ("subprocess.run(['git', '-C', root, 'commit', '-m', text])", kept("git commit")),
+        ("subprocess.run(['git', '-C', str(root / 'sub'), 'push'])", kept("git push")),
+        ("subprocess.run(['git', *options, 'push'])", kept("git push")),
+        ("subprocess.run(['git', 'status' if dry else word, 'push'])", kept("git push")),
+        ("subprocess.run(['git', word or 'status', 'push'])", kept("git push")),
+        ("subprocess.run(['git', '-C', 'a # b', 'push'])", kept("git push")),
+        ("subprocess.run(['git', '-C', root] + ['push'])", kept("git push")),
+        ("subprocess.run([\n    'git',  # don't (ask\n    'push'  # now\n])", kept("git push")),
+        ("subprocess.run([f'git', '-C', f'{root}', r\"push\"])", kept("git push")),
+        ("subprocess.run(['cargo', 'xtask', 'gate', step])", kept(gate)),
+        ("subprocess.run(['cargo', 'xtask', 'gate', 'structure'], encoding='utf-8')", free()),
+        ("command = ['git', 'push']\nsubprocess.run(['git', 'status'])\nsubprocess.run(command)", kept("git push")),
+        ("tool = 'git'\nsubprocess.run([tool, 'push'])", kept("git push")),
+    ];
+    for (body, answer) in rows {
+        assert_eq!(shell(&python(body)).unwrap_or_default(), answer, "{body}");
+    }
+    assert_eq!(shell(&python(&format!("{git}\nprint(git('show', 'HEAD:docs/scope.md'))"))), None);
+    let node = |words: &str| format!("node - <<'EOF'\nrequire('child_process').execFileSync('git', {words});\nEOF");
+    assert_eq!(shell(&node("['-C', root, 'push']")), Some(kept("git push")));
+    assert_eq!(shell(&node("['-C', root, 'branch'], { encoding: 'utf8' }")), None);
+}
+
+#[test]
 fn a_script_that_cannot_be_read_is_judged_by_its_words_as_names_and_not_by_its_patterns() {
     let rows = [
         ("perl -0pi -e \"s/fn write<'a>\\(.*?\\)/x/s\" crates/store/src/a.rs", free()),

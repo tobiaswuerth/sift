@@ -164,6 +164,7 @@ pub fn mutate(root: &Path, target: Option<&OsStr>, selection: &Selection) -> io:
 pub enum Fate {
     Caught,
     Lagged,
+    Unstarted,
     Survived,
     Refused,
     Unbuilt,
@@ -181,22 +182,21 @@ fn refused(log: &str) -> bool {
     false
 }
 
-fn only_leaked(summary: &str) -> bool {
-    let Some((failed, rest)) = summary.split_once(FAILED) else { return false };
-    let leaked = rest.strip_prefix(" (").and_then(|rest| rest.split_once(LEAKED));
-    leaked.is_some_and(|(leaked, _)| failed.ends_with(&format!(" {leaked}")))
+fn failed(counted: &str) -> bool {
+    let Some((count, rest)) = counted.split_once(FAILED) else { return false };
+    count.chars().all(|digit| digit.is_ascii_digit()) && rest != format!(" ({count}{LEAKED}")
 }
 
-fn crowded(summary: &str) -> bool {
-    if summary.contains(FAILED) {
-        return only_leaked(summary) && !summary.contains(UNSTARTED);
-    }
-    summary.contains(OUT_OF_TIME)
-}
-
-fn lagged(log: &str) -> bool {
+fn verdict(log: &str) -> Fate {
     let sums = |line: &&str| SUMMARIES.iter().any(|summary| line.contains(summary));
-    log.lines().rfind(sums).is_some_and(crowded)
+    let summary = log.lines().rfind(sums).unwrap_or_default();
+    if summary.split([',', ':']).any(|counted| failed(counted.trim())) {
+        Fate::Caught
+    } else if !summary.contains(UNSTARTED) && [OUT_OF_TIME, LEAKED].iter().any(|sign| summary.contains(sign)) {
+        Fate::Lagged
+    } else {
+        Fate::Unstarted
+    }
 }
 
 pub fn fates(root: &Path) -> io::Result<BTreeMap<String, Fate>> {
@@ -207,8 +207,7 @@ pub fn fates(root: &Path) -> io::Result<BTreeMap<String, Fate>> {
         let said = |place: &str| outcome.pointer(place).and_then(Value::as_str).unwrap_or_default();
         let log = || fs::read(report.join(said("/log_path"))).map(|log| String::from_utf8_lossy(&log).into_owned());
         let fate = match said("/summary") {
-            "CaughtMutant" if lagged(&log()?) => Fate::Lagged,
-            "CaughtMutant" => Fate::Caught,
+            "CaughtMutant" => verdict(&log()?),
             "MissedMutant" | "Timeout" => Fate::Survived,
             "Unviable" if refused(&log()?) => Fate::Refused,
             "Unviable" => Fate::Unbuilt,

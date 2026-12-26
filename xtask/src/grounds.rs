@@ -30,8 +30,10 @@ fn spelled(path: &Path) -> String {
     placed("", &path.to_string_lossy())
 }
 
-fn worktree(inner: &[&str]) -> bool {
-    WORKTREES.split_terminator('/').zip(inner).all(|(own, part)| part.eq_ignore_ascii_case(own))
+#[must_use]
+pub fn worktree(inner: &[&str]) -> bool {
+    matches!(inner, [_, _, _, ..])
+        && WORKTREES.split_terminator('/').zip(inner).all(|(own, part)| part.eq_ignore_ascii_case(own))
 }
 
 fn gate(tree: &str, place: &str) -> Option<&'static str> {

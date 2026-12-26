@@ -52,16 +52,8 @@ impl Repository {
         let folder = tempdir()?;
         let clock = Acting { at: Cell::new(BEFORE_EVERY_FILE), act: RefCell::new(None) };
         let own = Self { folder, clock };
-        let registered = own.path(".git/worktrees/lane");
-        fs::create_dir_all(&registered)?;
-        put(&registered, "index", "")?;
-        put(&registered, "gitdir", &format!("{}\n", own.path("lane/.git").display()))?;
-        own.put("lane/.git", &format!("gitdir: {}\n", registered.display()))?;
-        for tree in ["one", "lane"] {
-            for file in FILES {
-                own.put(&format!("{tree}/{file}"), &format!("the first text of {file} in {tree}\n"))?;
-            }
-        }
+        filled(&own, "one")?;
+        joined(&own, "lane", "lane")?;
         for file in ["config", "info/private", "hooks/sample", "sift-stamp"] {
             own.put(&format!(".git/{file}"), "as it was made\n")?;
         }
@@ -86,14 +78,7 @@ impl Repository {
     }
 
     pub(super) fn asked(&self, called: &Called<'_>, tool: &str, input: &Value) -> Answer {
-        let root = self.path("one");
-        let mut call = json!({"hook_event_name": called.event, "tool_name": tool, "tool_input": input, "cwd": root});
-        if let Some(fields) = call.as_object_mut() {
-            fields.extend(called.agent.map(|agent| ("agent_id".to_owned(), json!(agent))));
-            fields.extend((!called.id.is_empty()).then(|| ("tool_use_id".to_owned(), json!(called.id))));
-        }
-        let station = Station { root: &root, temp: self.folder.path().join("temp"), clock: &self.clock };
-        events::answer(&station, &call.to_string())
+        stood(self, "one", called, &json!({"tool_name": tool, "tool_input": input}))
     }
 
     pub(super) fn ran(&self, agent: Option<&str>, id: &str, event: &str, command: &str) -> Answer {
@@ -117,6 +102,34 @@ impl Repository {
     pub(super) fn notes(&self) -> io::Result<usize> {
         Ok(fs::read_dir(self.path(".git/sift-guard/calls"))?.count())
     }
+}
+
+fn filled(own: &Repository, tree: &str) -> io::Result<()> {
+    FILES
+        .iter()
+        .try_for_each(|file| own.put(&format!("{tree}/{file}"), &format!("the first text of {file} in {tree}\n")))
+}
+
+pub(super) fn joined(own: &Repository, name: &str, tree: &str) -> io::Result<()> {
+    let registered = own.path(&format!(".git/worktrees/{name}"));
+    fs::create_dir_all(&registered)?;
+    put(&registered, "index", "")?;
+    put(&registered, "gitdir", &format!("{}\n", own.path(tree).join(".git").display()))?;
+    own.put(&format!("{tree}/.git"), &format!("gitdir: {}\n", registered.display()))?;
+    filled(own, tree)
+}
+
+pub(super) fn stood(own: &Repository, stand: &str, called: &Called<'_>, asked: &Value) -> Answer {
+    let root = own.path("one");
+    let mut call = asked.clone();
+    if let Some(fields) = call.as_object_mut() {
+        fields.insert("hook_event_name".to_owned(), json!(called.event));
+        fields.insert("cwd".to_owned(), json!(own.path(stand)));
+        fields.extend(called.agent.map(|agent| ("agent_id".to_owned(), json!(agent))));
+        fields.extend((!called.id.is_empty()).then(|| ("tool_use_id".to_owned(), json!(called.id))));
+    }
+    let station = Station { root: &root, temp: own.folder.path().join("temp"), clock: &own.clock };
+    events::answer(&station, &call.to_string())
 }
 
 pub(super) fn tracked() -> io::Result<Repository> {

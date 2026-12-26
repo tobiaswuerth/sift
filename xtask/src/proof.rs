@@ -16,7 +16,8 @@ const FUNCTIONS_AT_ONCE: usize = 64;
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 const STAYING: &str =
     "mutants of inherited functions survived: they stay debt until a test tells them from the original";
-const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
+const UNTRIED: &str = "mutants have no outcome in the report, or their tests could not be started: the functions that \
+                       hold them stay as they were";
 const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: their logs lie in \
                        target/mutants.out/log only until the next part or run replaces them, and `cargo xtask prove \
                        PACKAGE` runs what is still owed again and brings them back";
@@ -88,7 +89,7 @@ impl<'f, 'a> Judged<'f, 'a> {
             let said = match entry.line.map(|line| self.fate(line)) {
                 None => "is excused and names no mutant of its function: correct its text or its occurrence in",
                 Some(Fate::Caught | Fate::Refused) => "is excused and was caught: remove it from",
-                Some(Fate::Lagged | Fate::Survived | Fate::Unbuilt | Fate::Untried) => continue,
+                Some(Fate::Lagged | Fate::Unstarted | Fate::Survived | Fate::Unbuilt | Fate::Untried) => continue,
             };
             say(&format!("{}: `{}` {said} {}", entry.one.path, entry.mutant, excused::TABLE));
             found.push(entry.one);

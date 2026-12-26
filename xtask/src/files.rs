@@ -88,7 +88,7 @@ fn gather(root: &Path, listed: Vec<fs::DirEntry>, found: &mut Vec<String>) -> io
     Ok(())
 }
 
-const REPLACING: &str = ".writing";
+pub const REPLACING: &str = ".writing";
 
 pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::create_dir_all(path.parent().unwrap_or(path))?;

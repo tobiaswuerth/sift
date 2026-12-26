@@ -181,7 +181,7 @@ fn an_excused_mutant_that_never_ran_leaves_its_function_owed_and_one_the_compile
     let root = folder.path();
     adopted(root, CODE)?;
     put(root, "target/mutants.out/log/Unviable.log", "error: no Default\n --> crates/one/src/lib.rs:1:5\n")?;
-    let untried = "mutants have no outcome in the report: the functions that hold them stay as they were";
+    let untried = "mutants have no outcome in the report, or their tests could not be started: the functions that hold them stay as they were";
     let ended = |summary| proving(root, &[alpha(current())], &[Ended { line: LINE, summary }]);
     assert_eq!(ended("Failure"), fail(&["2 functions are mutated", LINE, untried, RECORDED]));
     let stale =

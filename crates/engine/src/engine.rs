@@ -7,7 +7,7 @@ use sift_core::help::Helpers;
 use sift_core::time::Moment;
 use sift_encode::worker::Program;
 use sift_index::collection::note_doubts;
-use sift_sched::pool::Pool;
+use sift_sched::pool::{Naps, Pool};
 use sift_store::lock::Lock;
 
 use crate::access::Granted;
@@ -42,6 +42,7 @@ pub struct Options {
     pub starter: Starter,
     pub launcher: Arc<dyn ReaderLauncher>,
     pub calendar: Calendar,
+    pub naps: Naps,
 }
 
 struct Usage {
@@ -66,7 +67,7 @@ impl Engine {
         standing(&home)?;
         let lock = Lock::hold(&home.folder)?;
         let loaded = standing(&home)?;
-        let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
+        let pool = Pool::paced(options.threads, Arc::clone(&home.clock), options.naps, options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
         let helpers = pool.spare();
         let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
@@ -110,13 +111,13 @@ impl Engine {
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
         let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
-        closed.map_err(Fault::failed)?;
         noted?;
-        Ok(match (syncing, read_out) {
-            (true, _) => LeftUndone::Sync,
-            (false, false) => LeftUndone::Pages,
-            (false, true) => LeftUndone::Nothing,
-        })
+        match (syncing, closed) {
+            (true, _) => Ok(LeftUndone::Sync),
+            (false, Err(stuck)) => Err(Fault::failed(stuck)),
+            (false, Ok(())) if read_out => Ok(LeftUndone::Nothing),
+            (false, Ok(())) => Ok(LeftUndone::Pages),
+        }
     }
 
     #[must_use]
