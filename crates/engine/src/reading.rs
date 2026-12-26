@@ -19,7 +19,7 @@ use crate::orders::Orders;
 use crate::reply::STOPPED_READING;
 use crate::setup::Setup;
 use crate::starter::Starter;
-use crate::turns::{PagesTurn, TurnBook};
+use crate::turns::{PagesTurn, TurnBook, ended_by};
 
 const TURN_SPAN: Duration = Duration::from_mins(5);
 const QUIET_LOOK: Duration = Duration::from_secs(1);
@@ -234,6 +234,16 @@ impl Readings {
             Err(failure) => ended(&failure.to_string()),
         }
     }
+}
+
+pub(crate) fn given_up(readings: &Readings) -> bool {
+    let names = ended_by(&locked(&readings.book), STOPPED_READING);
+    let setup = Arc::clone(&locked(&readings.orders.live));
+    let left = |local: &Arc<Local>| {
+        let totals = local.collection.snapshot().manifest().totals;
+        totals.waiting.pages > 0 || totals.to_place.pages > 0
+    };
+    names.iter().filter_map(|name| setup.local.get(name)).flatten().any(left)
 }
 
 fn keep_quiet(jobs: &Jobs) {

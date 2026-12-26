@@ -70,13 +70,13 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/turns.rs TurnBook",
         kind: "turns",
-        hash: "204bea05495be6d10892c27cae4df7f2",
+        hash: "0a49db50b543389c44b62f04847828f9",
         reason: "one turn per collection a sync named since the engine began, at most the names sift.toml held, as the jobs beside it",
     },
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "80579307d7e91eedef47dcee208fe698",
+        hash: "7434d7805f5706c649a9ce58013b6565",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {

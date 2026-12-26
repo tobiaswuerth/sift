@@ -1,4 +1,4 @@
-use crate::guard::{assert_answers, free, held, kept, shell};
+use crate::guard::{ROOT, assert_answers, free, held, kept, shell};
 use crate::guard_forms::powershell;
 
 #[test]
@@ -90,6 +90,33 @@ fn what_a_script_walks_from_the_folder_it_stands_in_is_beyond_the_guard() {
     ];
     for body in rows {
         assert_eq!(shell(&python(body)).unwrap_or_default(), free(), "{body}");
+    }
+}
+
+#[test]
+fn a_script_in_a_worktree_of_its_own_is_judged_by_the_places_it_names_and_not_by_the_signs_in_its_texts() {
+    let own = "p = pathlib.Path('crates/sync/tests/suite/a.rs')";
+    let root = format!("{ROOT}/.claude/worktrees/agent-1");
+    let rows = [
+        (
+            format!("{own}\np.write_text(p.read_text().replace('Rig {{ room, .. }}', 'Rig {{ room, held, .. }}'))"),
+            free(),
+        ),
+        (format!("{own}\np.write_text(p.read_text().replace('&names[..]', '&names[1..]'))"), free()),
+        (format!("{own}\nname = p.name.split('.')[0]\np.write_text(name)"), free()),
+        (format!("{own}\np.write_text(p.read_text().replace('Vec<T>', 'Vec<T>: Clone'))"), free()),
+        (format!("{own}\np.write_text(f\"{{p.name}}: {{len(p.read_text())}}\")"), free()),
+        (format!("{own}\nprint('changed :', p.write_text('done)...'))"), free()),
+        (format!("base = pathlib.Path('{root}')\n(base / 'crates/core/src/a.rs').write_text('')"), free()),
+        (format!("os.chdir('{root}')\npathlib.Path('crates/core/src/a.rs').write_text('')"), free()),
+        (format!("base = pathlib.Path('{root}')\n(base / 'xtask/src/lib.rs').write_text('')"), held("xtask")),
+        ("pathlib.Path('xtask/src/lib.rs').write_text('.. ')".to_owned(), held("xtask")),
+        ("pathlib.Path('../../settings.local.json').write_text('')".to_owned(), held(".claude")),
+        ("pathlib.Path('../agent-2/docs/a.md').write_text('')".to_owned(), free()),
+    ];
+    for (body, answer) in rows {
+        let command = format!("cd .claude/worktrees/agent-1 && {}", python(&body));
+        assert_eq!(shell(&command).unwrap_or_default(), answer, "{body}");
     }
 }
 

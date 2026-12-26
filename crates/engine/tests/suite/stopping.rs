@@ -2,13 +2,16 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use sift_core::time::Clock;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
 use sift_engine::engine::{Engine, call_with};
-use sift_engine::fault::Fault;
-use sift_engine::reply::{Reply, Synced};
+use sift_engine::home::Home;
+use sift_engine::reply::{LeftUndone, Reply, Synced};
 use sift_sched::pool::Task;
+use sift_testkit::clock::Still;
 use sift_testkit::kit::VPN;
+use sift_testkit::memory::Memory;
 
 use crate::rig::{Rig, Tested, Unplugged, options, sync, syncing};
 
@@ -45,24 +48,6 @@ fn a_wait_to_see_whether_a_halt_was_asked_answers_once_the_stop_comes() -> Teste
     Ok(())
 }
 
-#[test]
-fn a_stop_during_a_sync_says_what_happened_and_what_to_do() -> Tested {
-    let rig = Rig::new()?;
-    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
-    rig.add("notes", &folder)?;
-    let mut chosen = options();
-    chosen.starter = Arc::new(|name: String, work: Task| {
-        drop(name);
-        drop(work);
-        Ok(())
-    });
-    let engine = Engine::open(rig.home, chosen, Arc::new(Unplugged))?;
-    sync(&engine, &[], Wait::Nothing)?;
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
-    assert_eq!(engine.close(), Err(Fault::Failed(STOPPED.to_owned())));
-    Ok(())
-}
-
 fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
@@ -73,6 +58,31 @@ fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
         Ok(())
     });
     Ok(Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?)
+}
+
+#[test]
+fn an_engine_closed_during_a_sync_says_that_the_sync_was_left_undone() -> Tested {
+    let rig = Rig::new()?;
+    let engine = stalled(&rig)?;
+    sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    Ok(())
+}
+
+#[test]
+fn a_fault_of_the_shutdown_is_told_before_the_sync_it_cut_off() -> Tested {
+    let mut rig = Rig::new()?;
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    rig.home = Home::new(&rig.home.folder, Arc::<Memory>::clone(&files), clock);
+    let engine = stalled(&rig)?;
+    sync(&engine, &[], Wait::Nothing)?;
+    files.faults.refuse_at(files.faults.changes());
+    let told = engine.close().err().ok_or("the notes could not be written")?;
+    assert!(told.to_string().contains("DOUBTED"), "{told}");
+    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    Ok(())
 }
 
 #[test]

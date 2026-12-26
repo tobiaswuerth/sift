@@ -91,6 +91,7 @@ pub struct PagesKnown {
 pub enum LeftUndone {
     Nothing,
     Pages,
+    Sync,
 }
 
 pub(crate) const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";

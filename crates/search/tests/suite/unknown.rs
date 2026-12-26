@@ -252,10 +252,13 @@ fn damage_met_while_a_question_is_refused_is_handed_on_and_the_question_is_asked
     let mut forsaken = 0;
     for place in 0..usize::try_from(kit.files.length(&path)?)? {
         let files = Arc::new(kit.files.faults.restarted());
-        let open = kit.again(&files)?;
+        let storage = Arc::<Memory>::clone(&files);
+        let clock = Arc::clone(&kit.clock);
+        let open = Arc::new(Collection::open(storage, clock, Path::new("store"), Arc::new(Alone))?);
         files.faults.damage(&path, place);
-        let asked = within(&open, &request, &open.scopes(), &Learned::default());
-        let lost = !open.collection.snapshot().damaged().is_empty();
+        let scopes = [Scope { name: "kit".to_owned(), collection: Arc::clone(&open) }];
+        let asked = within(&kit, &request, &scopes, &Learned::default());
+        let lost = !open.snapshot().damaged().is_empty();
         assert_eq!(asked.is_err(), !lost, "byte {place}: {asked:?}");
         forsaken += usize::from(lost);
     }

@@ -6,7 +6,7 @@ use crate::ledger::{self, Column, Known};
 use crate::mutations::{self, Fate, Mutation};
 use crate::seal::{self, hashed};
 use crate::syntax::Platform;
-use crate::tries::{MOVED_BENEATH, Tool, printed, readable, tried};
+use crate::tries::{Halt, MOVED_BENEATH, Tool, printed, readable, tried};
 use crate::{recording, sources, syntax};
 
 pub const LEDGER: &str = "the ledger";
@@ -17,8 +17,9 @@ const SURVIVED: &str = "mutants survived: add the test that tells each from the 
 const STAYING: &str =
     "mutants of inherited functions survived: they stay debt until a test tells them from the original";
 const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
-const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: read their logs in \
-                       target/mutants.out/log, mend the cause and run again";
+const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: their logs lie in \
+                       target/mutants.out/log only until the next part or run replaces them, and `cargo xtask prove \
+                       PACKAGE` runs what is still owed again and brings them back";
 const IDLE: &str = "functions have no mutant that runs: the tool finds none in them, or the compiler refuses each";
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
 const WHOLE_TREE: &str = "the packages of this tree";
@@ -116,16 +117,16 @@ fn mutated<'a>(
     chosen: &[&'a Known],
     surviving: &str,
     say: &mut dyn FnMut(&str),
-) -> Option<Proved<'a>> {
-    let before = printed(tool, say)?;
+) -> Result<Proved<'a>, Halt> {
+    let before = printed(tool, say).ok_or(Halt::Run)?;
     if !unchanged(tool.root, chosen) {
         say(MOVED_BENEATH);
-        return None;
+        return Err(Halt::Run);
     }
     let files: BTreeSet<&str> = chosen.iter().map(|one| one.path.as_str()).collect();
     let files: Vec<String> = files.into_iter().map(str::to_owned).collect();
-    let listing = readable((tool.list)(tool.root, &files), MUTANTS_LISTED, say)?;
-    let found = readable(mutations::gathered(chosen, &listing), MUTANTS_LISTED, say)?;
+    let listing = readable((tool.list)(tool.root, &files), MUTANTS_LISTED, say).ok_or(Halt::Part)?;
+    let found = readable(mutations::gathered(chosen, &listing), MUTANTS_LISTED, say).ok_or(Halt::Part)?;
     let expected = excused::expected(chosen, &found, tool.excused);
     let judged = Judged { found: &found, fates: tried(tool, &found, &before, say)?, expected };
     let mut open = Vec::new();
@@ -147,7 +148,7 @@ fn mutated<'a>(
     let idle: Vec<String> = proven.iter().filter(|one| !judged.ran(one)).map(|one| titled(one)).collect();
     tell(idle.iter().map(String::as_str), &format!("{} {IDLE}", idle.len()), say);
     let sound = stale.is_empty() && open.iter().skip(1).all(Vec::is_empty);
-    Some(Proved { proven, sound })
+    Ok(Proved { proven, sound })
 }
 
 fn settled(tool: &Tool<'_>, known: &[Known], proven: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -162,9 +163,9 @@ fn settled(tool: &Tool<'_>, known: &[Known], proven: &[&Known], say: &mut dyn Fn
     held && recorded(&written, LEDGER, say)
 }
 
-fn part_proven(tool: &Tool<'_>, known: &[Known], part: &[&Known], say: &mut dyn FnMut(&str)) -> Option<usize> {
+fn part_proven(tool: &Tool<'_>, known: &[Known], part: &[&Known], say: &mut dyn FnMut(&str)) -> Result<usize, Halt> {
     let run = mutated(tool, part, SURVIVED, say)?;
-    settled(tool, known, &run.proven, say).then_some(run.proven.len())
+    if settled(tool, known, &run.proven, say) { Ok(run.proven.len()) } else { Err(Halt::Run) }
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -179,8 +180,14 @@ fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnM
         if parts > 1 {
             say(&format!("part {number} of {parts}: {} functions", part.len()));
         }
-        let Some(more) = part_proven(tool, known, part, say) else { break };
-        count = count.saturating_add(more);
+        match part_proven(tool, known, part, say) {
+            Ok(more) => count = count.saturating_add(more),
+            Err(Halt::Part) if parts > 1 => {
+                say(&format!("part {number} of {parts} could not be run: its functions stay owed"));
+            }
+            Err(Halt::Part) => {}
+            Err(Halt::Run) => break,
+        }
     }
     if count > 0 && count < all {
         say(&format!("recorded as proven: {count} of {all} functions; the others stay owed"));
@@ -290,7 +297,7 @@ fn burned(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnM
         return true;
     }
     say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
-    let Some(run) = mutated(tool, chosen, STAYING, say) else { return false };
+    let Ok(run) = mutated(tool, chosen, STAYING, say) else { return false };
     settled(tool, known, &run.proven, say) && run.sound
 }
 

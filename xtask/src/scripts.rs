@@ -191,7 +191,8 @@ fn literals<'script>(script: &'script str, remarks: &[&str]) -> Option<Vec<Strun
 }
 
 fn named_in(text: &str) -> Vec<String> {
-    let named = said(text).into_iter().filter_map(|word| match word.find(PATTERN_MARKS) {
+    let lettered = said(text).into_iter().filter(|word| word.chars().any(char::is_alphanumeric));
+    let named = lettered.filter_map(|word| match word.find(PATTERN_MARKS) {
         None => Some(word),
         Some(at) => word.get(..at).and_then(|start| start.rsplit_once('/')).map(|(folder, _)| folder.to_owned()),
     });

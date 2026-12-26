@@ -254,6 +254,9 @@ Those that no code holds, by the owner unless marked. What was decided and built
   whether a public name may stand is the reviewer's judgment when it reads the diff, and that name may stand as who made
   a commit.
 - **Telemetry:** sift and the libraries it loads send none.
+- **What a person is told:** whatever matters to the person is said, in one line. A command that did what was asked
+  ends with success and names what it cut off or left undone, as `sift serve` does after `sift stop`; a failure is for
+  a fault.
 - **Models:** every model is provided by the project as a package on Hugging Face, under the owner's account. The
   reviewer uploads a package as private once its model is fixed, and it becomes public on the owner's word. A user packs
   nothing, and the project publishes no engine bound to a GPU.

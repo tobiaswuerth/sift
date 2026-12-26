@@ -9,7 +9,7 @@ use sift_engine::engine::{Engine, call_with};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
-use sift_engine::reply::{ModelStatus, Reply};
+use sift_engine::reply::{LeftUndone, ModelStatus, Reply};
 use sift_store::manifest::{FORMAT, Manifest};
 use sift_store::publish::publish;
 use sift_testkit::clock::until;
@@ -130,7 +130,7 @@ fn no_answer_to_a_token_names_a_place_of_the_serving_machine_however_its_home_is
                 leaks.push(format!("{way}, {}: {told}", call.name()));
             }
         }
-        until(|| engine.close().is_ok());
+        until(|| engine.close() == Ok(LeftUndone::Nothing));
     }
     assert_eq!(leaks, Vec::<String>::new());
     Ok(())

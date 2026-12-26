@@ -4,6 +4,7 @@ mod allocating;
 mod caps;
 mod consulting;
 mod detached;
+mod drivers;
 #[cfg(windows)]
 mod fallback;
 mod quitting;

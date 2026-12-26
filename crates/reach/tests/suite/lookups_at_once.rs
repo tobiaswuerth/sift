@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::hint::spin_loop;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::panic::resume_unwind;
@@ -30,7 +31,7 @@ const GAVE_WAY: &str = "the resolver gave way";
 const CALLERS: usize = 96;
 const ROUNDS: usize = 40;
 const SHARED_NAMES: u64 = 80;
-const MOST_TURNS: u64 = 40;
+const MOST_SPINS: u64 = 640;
 const BREAKS_EVERY: usize = 5;
 
 fn name(number: usize) -> String {
@@ -142,7 +143,7 @@ impl Network for Crowd {
         self.twice.fetch_add(usize::from(!fresh), Ordering::SeqCst);
         let number = self.asked.fetch_add(1, Ordering::SeqCst);
         self.gate.closed_after(HELD);
-        thread::yield_now();
+        (0..MOST_SPINS).for_each(|_| spin_loop());
         locked(&self.underway).remove(address);
         if number.is_multiple_of(BREAKS_EVERY) {
             resume_unwind(Box::new(GAVE_WAY));
@@ -163,7 +164,7 @@ fn call(network: &Crowd, dialer: &Dialer, caller: usize) -> Vec<String> {
     for _ in 0..ROUNDS {
         let address = format!("shared-{}.example.org:443", seeded.below(SHARED_NAMES));
         answers.push(said(dialer, &address, HELD));
-        (0..seeded.below(MOST_TURNS)).for_each(|_| thread::yield_now());
+        (0..seeded.below(MOST_SPINS)).for_each(|_| spin_loop());
     }
     answers
 }

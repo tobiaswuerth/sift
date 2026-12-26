@@ -28,7 +28,6 @@ b5c31a8cdaecfdedc25a09f94c707e35 b5c31a8cdaecfdedc25a09f94c707e35 src/pool.rs Lo
 afebcc1c0445af6231170e332fd3de08 afebcc1c0445af6231170e332fd3de08 src/pool.rs Pool::chain
 d8e14bf8f9747a71a86aabcc6a0cc51a - src/pool.rs Pool::close
 d5873ac8808e02a451a97071c59751a0 2d0efbadd5b78693dd90b00ae6005e52 src/pool.rs Pool::drop
-1c76cfc537e84739278989444c17e011 1c76cfc537e84739278989444c17e011 src/pool.rs Pool::next
 d53bb472b87aac49fa4e4b9b91aa0001 0de7f69a6a537685afeefb0ef677ec5b src/pool.rs Pool::paced
 42ed95b18ca3a8583b71041c4dece5ef 42ed95b18ca3a8583b71041c4dece5ef src/pool.rs Pool::release
 081b9c63598fec22eb0d799787007f1d 081b9c63598fec22eb0d799787007f1d src/pool.rs Pool::staffed

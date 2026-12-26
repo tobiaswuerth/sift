@@ -150,7 +150,7 @@ fn an_engine_that_is_stopped_begins_no_page_more_and_the_next_one_reads_what_is_
     engine.call(&Call::Stop)?;
     let_go(&scans.fake, &TWO_SCANS);
     read_out(&scans);
-    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     assert_eq!(scans.fake.asked(1), asked);
     drop(engine);
     scans.collection("scans", &TWO_SCANS)?;
