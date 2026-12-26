@@ -19,7 +19,10 @@ pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
 }
 
 fn listed(root: &Path, arguments: &[&str]) -> io::Result<Vec<String>> {
-    let all = git(root, arguments)?;
+    names(&git(root, arguments)?)
+}
+
+pub fn names(all: &str) -> io::Result<Vec<String>> {
     if let Some(path) = all.split('\0').find(|path| path.contains(char::REPLACEMENT_CHARACTER)) {
         return Err(io::Error::other(format!("{path} {UNFINDABLE}")));
     }

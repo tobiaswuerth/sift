@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use tempfile::tempdir;
-use xtask::commits::{REWRITE, added, all_faults, faults};
+use xtask::commits::{REWRITE, all_faults, faults, read};
 use xtask::private::{LISTED, MISSING};
 use xtask::steps::{BAR, Check, STEPS};
 
@@ -74,12 +74,62 @@ fn a_commit_message_and_a_path_of_a_machine_are_searched_too() -> Tested {
 }
 
 #[test]
+fn a_message_that_quotes_a_patch_and_a_file_that_holds_a_control_sign_hide_nothing() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    let quoting = commit(
+        root,
+        "a quote\n\ndiff --git a/one.md b/one.md\nby Hidden Name\n+++ b/LICENSE\nD:/work/one\n@@ -1 +1 @@",
+    )?;
+    let marked = commit(root, "a sign\n\n\u{1}by Hidden Name")?;
+    put(root, "a page.md", "one\n\u{1}by Hidden Name\ntwo\n")?;
+    let filed = commit(root, "a page")?;
+    let told = |hash: &str, place: &str| format!("commit {hash} adds private word 1 {LISTED}, in {place}: {REWRITE}");
+    assert_eq!(
+        faults(root, &["hidden name".to_owned()]),
+        [
+            told(&filed, "a page.md"),
+            told(&marked, "its message"),
+            told(&quoting, "its message"),
+            format!("commit {quoting} names a folder of a machine in its message: {REWRITE}"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn what_a_merge_adds_beyond_both_of_its_sides_is_searched_too() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "one.md", "one\n")?;
+    commit(root, "one")?;
+    assert!(crate::git(root).args(["branch", "beside"]).status()?.success());
+    put(root, "two.md", "two\n")?;
+    commit(root, "two")?;
+    assert!(crate::git(root).args(["switch", "--quiet", "beside"]).status()?.success());
+    put(root, "three.md", "three\n")?;
+    commit(root, "three")?;
+    assert!(named(root).args(["merge", "--quiet", "--no-commit", "@{-1}"]).status()?.success());
+    put(root, "three.md", "three\nby Hidden Name\n")?;
+    let merged = commit(root, "both")?;
+    put(root, "three.md", "three\n")?;
+    commit(root, "without a name")?;
+    let expected = format!("commit {merged} adds private word 1 {LISTED}, in three.md: {REWRITE}");
+    assert_eq!(all_faults(root), [expected]);
+    Ok(())
+}
+
+#[test]
 fn only_what_a_patch_adds_counts_and_it_stands_under_its_file() {
-    let patch = "a title\n\nmore\ndiff --git a/one.md b/one.md\nindex 1..2 100644\n--- a/one.md\n+++ b/one.md\n\
+    let patch = "\u{1}ab12\n\ndiff --git a/one.md b/one.md\nindex 1..2 100644\n--- a/one.md\n+++ b/one.md\n\
                  @@ -1 +1,2 @@\n-gone\n+new\n+++ b/no-file.md\n@@ -9 +9 @@\n+later\ndiff --git a/two.md b/two.md\n\
                  deleted file mode 100644\n--- a/two.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n\
                  diff --git a/three.md b/three.md\nnew file mode 100644\n--- /dev/null\n+++ b/three.md\n@@ -0,0 +1 @@\n+third\n";
-    let found: Vec<String> = added(patch).into_iter().map(|(place, text)| format!("{place}: {text}")).collect();
+    let found: Vec<String> = read("ab12\na title\n\nmore\n\0", patch)
+        .into_iter()
+        .flat_map(|commit| commit.added)
+        .map(|(place, text)| format!("{place}: {text}"))
+        .collect();
     assert_eq!(found, ["its message: a title\n\nmore\n", "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
 }
 

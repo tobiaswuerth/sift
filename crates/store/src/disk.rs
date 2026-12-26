@@ -135,10 +135,10 @@ fn spoiled(error: &io::Error, path: &Path) -> bool {
     let among = |codes: &[i32]| error.raw_os_error().is_some_and(|code| codes.contains(&code));
     error.kind() == io::ErrorKind::UnexpectedEof
         || among(SPOILED)
-        || (among(SPOILED_OR_GONE) && kept_beside(path).is_ok())
+        || (among(SPOILED_OR_GONE) && write_beside(path).is_ok())
 }
 
-fn kept_beside(path: &Path) -> io::Result<()> {
+fn write_beside(path: &Path) -> io::Result<()> {
     let probe = path.with_added_extension(BESIDE);
     let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&probe)?;
     let kept = file.write_all(BESIDE.as_bytes()).and_then(|()| file.sync_all());

@@ -76,6 +76,44 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookup.rs::impl Network for Hanging
 6e31dd87fac7967cb8d9a6ef3dd89dbd tests/suite/lookup.rs::struct Hung
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/lookup.rs::type Tested
 72a8529328cf9e8ac4de3cb63ad4abdd tests/suite/lookup.rs::while_the_lookup_of_a_name_hangs_further_calls_begin_no_other_for_it
+7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Breaking::connect
+47e5ea5312b95413691689187a3e3715 tests/suite/lookups_at_once.rs::Breaking::places
+7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Crowd::connect
+8c046d5923f65ff378da581fa8bfa96d tests/suite/lookups_at_once.rs::Crowd::places
+7d43d791bfc13869f160ba050ace4535 tests/suite/lookups_at_once.rs::Hanging::connect
+3c852f1b738ef1fce06879f5e7e1d613 tests/suite/lookups_at_once.rs::Hanging::places
+416e36330438af30d42ba488aae88af8 tests/suite/lookups_at_once.rs::a_lookup_that_breaks_off_is_told_to_who_waits_and_the_next_call_looks_anew
+02b13acfd3ea0495ae0458c01d0ee8a4 tests/suite/lookups_at_once.rs::a_name_beyond_the_most_looked_up_at_once_is_refused_until_one_of_them_returns
+a8de9ac2ccb91637527030ff405de9f1 tests/suite/lookups_at_once.rs::await_underway
+c017d280a6643e8d269f10296f531f1f tests/suite/lookups_at_once.rs::call
+9b7daa9fa466854f7ae136e7cfa690bf tests/suite/lookups_at_once.rs::callers_at_once_are_each_answered_or_refused_and_never_more_than_the_most_are_looked_up
+78c71de51e56f8ea68b94f7b3e98485a tests/suite/lookups_at_once.rs::const BREAKS_EVERY
+6a6ca85986c80c6856e4ca722b02700c tests/suite/lookups_at_once.rs::const BROKE
+1baab8a6558045fc032e989e04d08149 tests/suite/lookups_at_once.rs::const CALLERS
+da39cfdb1ac1e9e1f4257befef8c2cfd tests/suite/lookups_at_once.rs::const CROWDED
+ea44f562c2aab0a407eefdecaed66ac6 tests/suite/lookups_at_once.rs::const DIALED
+33a8999cd7974d9867d6109ba8d8ef87 tests/suite/lookups_at_once.rs::const GAVE_WAY
+948b1121177b480efd2e8659f9449334 tests/suite/lookups_at_once.rs::const HELD
+c5456386ccc95855b19e38678e6ee696 tests/suite/lookups_at_once.rs::const LATE
+298014a5b295848500f7bd3496e907ce tests/suite/lookups_at_once.rs::const MOST
+b0795d6c6c70c5bfb7d272feac871708 tests/suite/lookups_at_once.rs::const MOST_TURNS
+ea998817493e34121101a812a45a5f2b tests/suite/lookups_at_once.rs::const NAMED
+c2203ab5ee4aac37e129ea828ac54b52 tests/suite/lookups_at_once.rs::const PATIENT
+03d2dfbf399378f1e8630f9377912129 tests/suite/lookups_at_once.rs::const ROUNDS
+79dfcf87d1ea462da090d495ce21e6a6 tests/suite/lookups_at_once.rs::const SHARED_NAMES
+b5c77e83269f519a2c14c5b188d8a1b9 tests/suite/lookups_at_once.rs::dialed
+4a9151d21910ceca826b8910724b0689 tests/suite/lookups_at_once.rs::dialer
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookups_at_once.rs::impl Network for Breaking
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookups_at_once.rs::impl Network for Crowd
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/lookups_at_once.rs::impl Network for Hanging
+8b0d9ab39628aea902d11095d49350ae tests/suite/lookups_at_once.rs::name
+3176abe4bc183aff8d7c714bf17303d6 tests/suite/lookups_at_once.rs::said
+b7c1406093e69f94a8a8d5629d5e82cc tests/suite/lookups_at_once.rs::somewhere
+bf6fe2b5c3ea74406724ea3b021e360a tests/suite/lookups_at_once.rs::struct Breaking
+0d148ff8f1ae46b6d09fd6d61403d477 tests/suite/lookups_at_once.rs::struct Crowd
+1e2ca031fbfd5cf60efe3de76e3a38bc tests/suite/lookups_at_once.rs::struct Hanging
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/lookups_at_once.rs::type Tested
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dial
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod exchange
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookup
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod lookups_at_once

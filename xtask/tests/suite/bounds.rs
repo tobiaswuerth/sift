@@ -1,8 +1,8 @@
 use xtask::allowed::Allowed;
-use xtask::bans::Scope;
-use xtask::bounds::{self, ROOTS, UNBOUNDED_CHANNEL, UNBOUNDED_FIELD, UNNEEDED_BOUND};
+use xtask::bounds::{self, UNBOUNDED_CHANNEL, UNBOUNDED_FIELD, UNNEEDED_BOUND};
 use xtask::sized::SIZED;
 use xtask::unbounded::BOUNDS;
+use xtask::unbounded_above::BOUNDS_ABOVE;
 
 use crate::{parsed_faults, source};
 
@@ -120,7 +120,7 @@ fn an_allowed_place_is_not_named_and_one_no_longer_needed_is_reported() {
     let path = "crates/one/src/a.rs";
     let sources = [source(
         path,
-        "use std::sync::mpsc;\nstruct Worker { sent: Vec<u8> }\nfn start() { let (tx, _rx) = mpsc::channel(); }\n",
+        "use std::sync::mpsc;\nstruct Worker { sent: Vec<u8>, turn: Mutex<u8> }\nfn start() { let (tx, _rx) = mpsc::channel(); }\n",
     )];
     let faults = parsed_faults(&sources, |parsed| bounds::faults(parsed, &[]));
     assert_eq!(
@@ -141,7 +141,7 @@ fn an_allowed_place_is_not_named_and_one_no_longer_needed_is_reported() {
 #[test]
 fn a_reachable_field_without_a_test_asserting_its_constant_is_named() {
     let path = "crates/two/src/a.rs";
-    let code = "const LIMIT: usize = 2;\nstruct Collection { held: Vec<u8> }\nimpl Collection { fn touch(&self) { self.held.truncate(LIMIT); } }\n";
+    let code = "const LIMIT: usize = 2;\nstruct Collection { held: Vec<u8>, turn: Mutex<u8> }\nimpl Collection { fn touch(&self) { self.held.truncate(LIMIT); } }\n";
     let sources = [source(path, code), source("crates/two/tests/suite/main.rs", "fn helper() {}\n")];
     let faults = parsed_faults(&sources, |parsed| bounds::faults(parsed, &[]));
     assert_eq!(faults, [field(path, 2, "Collection", "held")]);
@@ -156,7 +156,7 @@ fn a_slice_a_long_lived_type_may_own_is_a_collection_in_every_form() {
     let path = "crates/one/src/a.rs";
     let faults = |kind: &str, bound: &str| {
         let code = format!(
-            "const LIMIT: usize = 2;\ntype Row = Box<[u8]>;\nstruct Worker<'a> {{ held: {kind} }}\n\
+            "const LIMIT: usize = 2;\ntype Row = Box<[u8]>;\nstruct Worker<'a> {{ held: {kind}, turn: Mutex<u8> }}\n\
              fn fits(worker: &Worker<'_>) -> bool {{ worker.held.len() <= {bound} }}\n"
         );
         let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); }\n";
@@ -178,14 +178,29 @@ fn a_slice_a_long_lived_type_may_own_is_a_collection_in_every_form() {
 
 #[test]
 fn every_bound_exception_names_its_reason() {
-    assert_eq!(BOUNDS.iter().chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+    assert_eq!(
+        BOUNDS.iter().chain(BOUNDS_ABOVE).chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(),
+        0
+    );
 }
 
 #[test]
 fn a_field_that_grows_with_the_input_is_listed_apart_from_one_bounded_elsewhere() {
     let grows = |reason: &str| reason.contains("input size");
     assert_eq!(SIZED.iter().filter(|entry| !grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
-    assert_eq!(BOUNDS.iter().filter(|entry| grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
+    let elsewhere = BOUNDS.iter().chain(BOUNDS_ABOVE);
+    assert_eq!(elsewhere.filter(|entry| grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
+}
+
+#[test]
+fn a_bound_held_elsewhere_is_listed_by_the_side_of_the_sync_its_crate_stands_on() {
+    let above = |entry: &&Allowed| {
+        ["sync", "search", "engine", "serve", "cli"]
+            .iter()
+            .any(|name| entry.place.starts_with(&format!("crates/{name}/")))
+    };
+    let misplaced = BOUNDS.iter().filter(above).chain(BOUNDS_ABOVE.iter().filter(|entry| !above(entry)));
+    assert_eq!(misplaced.map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
 }
 
 #[test]
@@ -207,7 +222,7 @@ fn a_constant_that_limits_nothing_is_no_bound() {
     let path = "crates/one/src/a.rs";
     let faults = |used: &str| {
         let code = format!(
-            "const LIMIT: usize = 2;\nstruct Worker {{ held: Vec<u8> }}\nfn f(worker: &mut Worker) {{ {used} }}\n"
+            "const LIMIT: usize = 2;\nstruct Worker {{ held: Vec<u8>, turn: Mutex<u8> }}\nfn f(worker: &mut Worker) {{ {used} }}\n"
         );
         let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); }\n";
         parsed_faults(&[source(path, &code), source("crates/one/tests/suite/main.rs", tests)], |parsed| {
@@ -231,27 +246,66 @@ fn a_constant_that_limits_nothing_is_no_bound() {
     assert_eq!(idle.map(faults), std::array::from_fn::<_, 3, _>(|_| vec![field(path, 2, "Worker", "held")]));
 }
 
-#[test]
-fn every_root_of_the_long_lived_types_is_a_type_of_the_product() -> crate::Tested {
-    let sources = xtask::sources::read(crate::real_root())?;
-    let product: Vec<_> = sources.iter().filter(|source| xtask::bans::scoped(source, Scope::Product)).collect();
-    let there = |root: &&&str| {
-        product.iter().any(|source| source.lines.iter().any(|line| line.contains(&format!("struct {root}"))))
-    };
-    assert_eq!(ROOTS.iter().filter(|root| !there(root)).collect::<Vec<_>>(), Vec::<&&str>::new());
-    Ok(())
+fn told(code: &str) -> Vec<String> {
+    parsed_faults(&[source("crates/one/src/a.rs", code)], |parsed| bounds::faults(parsed, &[]))
 }
 
 #[test]
-fn every_collection_and_every_root_is_known() {
+fn every_collection_in_a_type_that_holds_shared_state_is_known() {
     let path = "crates/one/src/a.rs";
     let kinds = ["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList"];
-    let held = |root: &str, kind: &str| {
-        let sources = [source(path, &format!("struct {root} {{ held: {kind}<u8> }}"))];
-        parsed_faults(&sources, |parsed| bounds::faults(parsed, &[]))
+    let held = |shared: &str, kind: &str| told(&format!("struct Held {{ rows: {kind}<u8>, state: {shared} }}"));
+    assert_eq!(kinds.map(|kind| held("Mutex<u8>", kind)), kinds.map(|_| vec![field(path, 1, "Held", "rows")]));
+    let states = [
+        "Arc<Mutex<u8>>",
+        "RwLock<u8>",
+        "Condvar",
+        "OnceLock<u8>",
+        "OnceCell<u8>",
+        "Option<JoinHandle<()>>",
+        "Receiver<u8>",
+        "SyncSender<u8>",
+        "watch::Sender<bool>",
+        "Semaphore",
+        "AtomicU64",
+        "Arc<Notify>",
+        "LazyLock<u8>",
+        "Barrier",
+    ];
+    assert_eq!(states.map(|state| held(state, "Vec")), states.map(|_| vec![field(path, 1, "Held", "rows")]));
+    assert_eq!(["u8", "Arc<u8>", "Clock"].map(|state| held(state, "Vec")), [const { Vec::<String>::new() }; 3]);
+}
+
+#[test]
+fn a_collection_in_a_variant_is_judged_as_one_in_a_struct() {
+    let path = "crates/one/src/a.rs";
+    let text = "struct Engine { state: Mutex<State> }
+enum State { Idle, Waiting(Vec<u8>), Busy { jobs: Vec<u8>, most: u8 }, Deep(Inner) }
+enum Inner { Rows { rows: Vec<u8> } }
+enum Shared { Held(Mutex<u8>, Vec<u8>) }
+enum Loose { Rows(Vec<u8>) }";
+    let expected = [
+        field(path, 2, "State", "Waiting.0"),
+        field(path, 2, "State", "Busy.jobs"),
+        field(path, 3, "Inner", "Rows.rows"),
+        field(path, 4, "Shared", "Held.1"),
+    ];
+    assert_eq!(told(text), expected);
+}
+
+#[test]
+fn a_variant_is_bounded_where_the_name_it_is_taken_by_is_limited() {
+    let path = "crates/one/src/a.rs";
+    let faults = |taken: &str| {
+        let code = format!(
+            "const LIMIT: usize = 2;\nenum Held {{ Busy {{ jobs: Vec<u8>, turn: Mutex<u8> }} }}\nfn f(held: &Held) {{ {taken} }}\n"
+        );
+        let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); }\n";
+        parsed_faults(&[source(path, &code), source("crates/one/tests/suite/main.rs", tests)], |parsed| {
+            bounds::faults(parsed, &[])
+        })
     };
-    assert_eq!(kinds.map(|kind| held("Worker", kind)), kinds.map(|_| vec![field(path, 1, "Worker", "held")]));
-    let roots = ["Engine", "Collection", "Worker", "Process", "Calls", "Run", "Pass", "Chain"];
-    assert_eq!(roots.map(|root| held(root, "Vec")), roots.map(|root| vec![field(path, 1, root, "held")]));
-    assert_eq!(held("Other", "Vec"), Vec::<String>::new());
+    assert_eq!(faults("let Held::Busy { jobs, .. } = held; jobs.len() < LIMIT;"), Vec::<String>::new());
+    let named = [field(path, 2, "Held", "Busy.jobs")];
+    assert_eq!(faults("let Held::Busy { jobs, .. } = held; other.len() < LIMIT;"), named);
 }

@@ -117,7 +117,7 @@ impl NetworkDoor {
         self.dialer.places(&self.address, LISTEN_LOOKUP).map_err(|error| unopened(&self.address, &error))
     }
 
-    fn secured_at(&self, places: &[SocketAddr]) -> Result<(), Fault> {
+    fn require_tls_at(&self, places: &[SocketAddr]) -> Result<(), Fault> {
         let outward = places.iter().any(|place| !place.ip().is_loopback());
         if outward && self.renewal.is_none() { Err(plain(&self.address)) } else { Ok(()) }
     }
@@ -125,12 +125,12 @@ impl NetworkDoor {
 
 pub fn check(home: &Home, config: &Config) -> Result<(), Fault> {
     let Some(network) = network_door(home, config)? else { return Ok(()) };
-    network.places().map_or(Ok(()), |places| network.secured_at(&places))
+    network.places().map_or(Ok(()), |places| network.require_tls_at(&places))
 }
 
 fn networked(listening: &mut Listening, reception: Reception, network: NetworkDoor) -> Result<Outward, Fault> {
     let places = network.places().map_err(Fault::failed)?;
-    network.secured_at(&places)?;
+    network.require_tls_at(&places)?;
     let door = bound(&network.address, &places).map_err(Fault::failed)?;
     let presented = network.renewal.as_ref().map(Renewal::presented);
     listening.serve(tcp_opening(door.listener), Reception { presented, ..reception }).map_err(Fault::failed)?;

@@ -13,8 +13,8 @@ use crate::tools::Kit;
 use crate::turns::{self, Clock, Wall};
 use crate::verdict::Measurement;
 use crate::{
-    commits, compilers, coverage, exemptions, features, layout, linux, posted, proof, ratchet, seal, staged, structure,
-    times, tools, verdict, vetting,
+    commits, compilers, coverage, exemptions, features, layout, linux, notices, posted, proof, ratchet, seal, staged,
+    structure, times, tools, verdict, vetting,
 };
 
 const MEASURING: &str = "llvm-cov";
@@ -199,6 +199,7 @@ pub const PARCEL: Parcel = Parcel {
     crates: &["sift-cli", "sift-infer", "sift-convert"],
     compiler: "rustc",
     licences: tools::PDF_LICENCES,
+    latin: notices::LATIN,
     c_compiler: compilers::c_compiler,
 };
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "--no-tests", "fail", "smoke"];

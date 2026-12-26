@@ -3,17 +3,21 @@ use std::collections::{BTreeSet, HashMap};
 use syn::visit::{self, Visit};
 use syn::{
     Field, Fields, GenericArgument, ImplItemConst, ImplItemType, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemStatic,
-    ItemStruct, ItemTrait, ItemType, ItemUse, PathArguments, ReturnType, Signature, TraitItemConst, Type, TypeParam,
-    TypePath, TypeTuple, Variant,
+    ItemStruct, ItemTrait, ItemType, ItemUse, Path, PathArguments, ReturnType, Signature, TraitItemConst, Type,
+    TypeParam, TypeParamBound, TypePath, TypeTuple, Variant,
 };
 
+use crate::bans::{Scope, owned, scoped};
 use crate::fallible::RESULT;
 use crate::imports::imports;
+use crate::owners::ANY_ERROR_ENDS;
+use crate::paths::path_line;
 use crate::syntax::{Function, Parsed, functions, line};
 use crate::verbs::participle;
 
 pub const TUPLE: &str = "a tuple in a signature, a field or a type name: make it a struct with named fields";
 pub const TEXT_ERROR: &str = "an error as text: return an error type, and make its text where it is shown";
+pub const ANY_ERROR: &str = "an error of any kind: give the crate's own error type, whose cases a caller can tell";
 pub const TWICE: &str = "give each type and each constant a name of its own, so that a name means one thing";
 pub const PARTICIPLE: &str = "a function that only acts is named by a verb: publish, not published";
 
@@ -25,6 +29,7 @@ struct Typed<'a> {
     aliased: &'a Aliased,
     within: usize,
     given: bool,
+    owned_errors: bool,
     found: Vec<String>,
 }
 
@@ -91,9 +96,21 @@ fn aliased(code: &[&Parsed<'_>]) -> Aliased {
     aliases
 }
 
+fn boxed_error(path: &Path) -> bool {
+    let error = |bound: &TypeParamBound| {
+        let TypeParamBound::Trait(given) = bound else { return false };
+        given.path.segments.last().is_some_and(|last| last.ident == "Error")
+    };
+    let any = |kind: &Type| matches!(kind, Type::TraitObject(object) if object.bounds.iter().any(error));
+    path.segments.iter().any(|segment| kinds(&segment.arguments).into_iter().any(any))
+}
+
 fn types(path: &TypePath) -> Vec<&Type> {
-    let Some(last) = path.path.segments.last() else { return Vec::new() };
-    let PathArguments::AngleBracketed(given) = &last.arguments else { return Vec::new() };
+    path.path.segments.last().map_or_else(Vec::new, |last| kinds(&last.arguments))
+}
+
+fn kinds(arguments: &PathArguments) -> Vec<&Type> {
+    let PathArguments::AngleBracketed(given) = arguments else { return Vec::new() };
     let kinds = given
         .args
         .iter()
@@ -186,6 +203,13 @@ impl<'a> Visit<'a> for Typed<'a> {
         self.within = self.within.saturating_add(1);
         self.visit_type(&item.ty);
         self.within = self.within.saturating_sub(1);
+    }
+
+    fn visit_path(&mut self, path: &'a Path) {
+        if self.owned_errors && boxed_error(path) {
+            self.fault(path_line(path), ANY_ERROR);
+        }
+        visit::visit_path(self, path);
     }
 
     fn visit_type_tuple(&mut self, tuple: &'a TypeTuple) {
@@ -296,8 +320,15 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     let aliased = aliased(&code);
     let mut found = Vec::new();
     for tree in &code {
-        let mut typed =
-            Typed { path: &tree.source.path, aliased: &aliased, within: 0, given: false, found: Vec::new() };
+        let owned_errors = scoped(tree.source, Scope::Product) && !owned(ANY_ERROR_ENDS, &tree.source.path);
+        let mut typed = Typed {
+            path: &tree.source.path,
+            aliased: &aliased,
+            within: 0,
+            given: false,
+            owned_errors,
+            found: Vec::new(),
+        };
         typed.visit_file(&tree.file);
         found.append(&mut typed.found);
         found.extend(functions(tree).iter().filter_map(|function| misnamed(function, &aliased.results)));

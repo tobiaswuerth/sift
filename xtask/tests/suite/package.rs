@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use tempfile::{TempDir, tempdir};
+use xtask::notices::Latin;
 use xtask::package::{Parcel, Site, faults, packed, written};
 use xtask::processes::Run;
+use xtask::seal::hashed;
 use xtask::tools;
 
+use crate::lapses::kept;
 use crate::{Tested, fail, failure, heard, pass, put};
 
 pub(crate) const VERSION: &[Run] = &[Run::plain("cargo", &["--version"])];
@@ -55,6 +58,7 @@ pub(crate) const fn parcel(installs: &'static [Run]) -> Parcel {
         crates: &["harbor"],
         compiler: "rustc",
         licences: LICENCES,
+        latin: &[],
         c_compiler: || Ok("Example C Compiler 1.2.3".to_owned()),
     }
 }
@@ -184,6 +188,23 @@ fn the_pdf_licences_are_taken_beside_the_library_before_one_folder_above_and_now
     assert_eq!(written(&named, &site, &above), Ok(nearer));
     let deeper = library.with_file_name("deeper").join("still").join("library");
     assert_eq!(written(&parcel(VERSION), &site, &deeper), Err(vec![format!("{NO_PDF_LICENCE} ({NOT_FOUND})")]));
+    Ok(())
+}
+
+#[test]
+fn a_text_of_the_pdf_library_in_latin_1_is_read_by_the_table_of_the_parcel() -> Tested {
+    let shop = Workshop::new()?;
+    let (root, library) = (shop.root(), shop.library());
+    let site = Site { root: &root, library: Some(&library), folders: &[] };
+    let signed = b"freetype \xa9 terms\n";
+    fs::write(root.with_file_name("pdf").join("licenses/freetype.txt"), signed)?;
+    let told = written(&parcel(VERSION), &site, &library).err().unwrap_or_default().concat();
+    let hash = told.strip_prefix(&format!("{OTHER_LICENCES} (their hash is ")).and_then(|rest| rest.strip_suffix(')'));
+    let licences = kept(hash.ok_or(told.as_str())?.to_owned());
+    let entry = Latin { holder: "PDFium", file: "freetype.txt", hash: kept(hashed(signed)) };
+    let latin: &'static [Latin] = Box::leak(Box::new([entry]));
+    let wanted = noticed()?.replace("freetype terms", "freetype \u{a9} terms");
+    assert_eq!(written(&Parcel { licences, latin, ..parcel(VERSION) }, &site, &library), Ok(wanted));
     Ok(())
 }
 

@@ -65,13 +65,18 @@ pub fn faults(root: &Path) -> Vec<String> {
         Ok(now) => now,
         Err(error) => return vec![format!("the gate's files cannot be read: {error}")],
     };
-    let sealed = fs::read_to_string(root.join(SEAL)).unwrap_or_default().replace('\r', "");
+    unsealed(&now, &fs::read_to_string(root.join(SEAL)).unwrap_or_default())
+}
+
+#[must_use]
+pub fn unsealed(now: &BTreeMap<String, String>, sealed: &str) -> Vec<String> {
+    let sealed = sealed.replace('\r', "");
     let hashed = |hash: &str| hash.len() == HASH_LETTERS && hash.chars().all(|letter| letter.is_ascii_hexdigit());
     let pairs = sealed.lines().filter_map(|line| line.split_once(' ')).filter(|(hash, _)| hashed(hash));
     let before: BTreeMap<&str, &str> = pairs.map(|(hash, path)| (path, hash)).collect();
     let advice = "only the reviewer changes the gate, and seals it with `cargo xtask seal`";
     let mut found = Vec::new();
-    for (path, hash) in &now {
+    for (path, hash) in now {
         if before.get(path.as_str()).copied() != Some(hash.as_str()) {
             found.push(format!("{path} differs from what was sealed: {advice}"));
         }

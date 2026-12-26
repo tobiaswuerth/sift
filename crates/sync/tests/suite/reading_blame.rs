@@ -15,13 +15,13 @@ use crate::reading_rig::{ReadingRig, pages_of, texts_of};
 
 const TELLS: usize = 6;
 
-struct Watched {
-    rig: ReadingRig,
+pub(crate) struct Watched {
+    pub(crate) rig: ReadingRig,
     still: Arc<Still>,
 }
 
 impl Watched {
-    fn holding(pages: u32, holding: &[u32]) -> Tested<Self> {
+    pub(crate) fn holding(pages: u32, holding: &[u32]) -> Tested<Self> {
         let still = Arc::new(Still::default());
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
         Ok(Self { rig: held_at(2, clock, pages, holding)?, still })
@@ -31,7 +31,7 @@ impl Watched {
         assert_eq!(self.rig.line.fake().asked(numbers.len()), pages_of("a.aa", numbers.iter().copied()));
     }
 
-    fn look_on(&self) {
+    pub(crate) fn look_on(&self) {
         for _ in 0..TELLS {
             let told = locked(&self.rig.heard).len();
             self.still.advance(Duration::from_secs(1));

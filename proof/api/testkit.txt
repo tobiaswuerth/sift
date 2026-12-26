@@ -493,7 +493,7 @@ crate::tiny_lines::TINY_CLASSES const usize
 crate::tiny_lines::TINY_LETTERS const [& str ; 6]
 crate::tiny_lines::TONES_A_CLASS const f32
 crate::tiny_lines::lined_page fn lined_page (height : usize , width : usize , lines : & [LinePut < '_ >]) -> Vec < u8 >
-crate::tiny_lines::published_lines fn published_lines (folder : & Path , reach : f32) -> Result < () , Box < dyn Error > >
+crate::tiny_lines::publish_lines fn publish_lines (folder : & Path , reach : f32) -> Result < () , Box < dyn Error > >
 crate::tiny_reader mod
 crate::tiny_reader::DESCRIBER_EPS const f32
 crate::tiny_reader::READER_EPS const f32

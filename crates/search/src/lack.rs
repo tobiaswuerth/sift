@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use sift_core::time::Deadline;
 use sift_index::collection::forsaken;
 use sift_index::snapshot::Snapshot;
@@ -21,9 +19,8 @@ pub(crate) struct Blamed<'a> {
 impl Blamed<'_> {
     pub(crate) fn forsaken(&self, failures: &[Failure]) -> bool {
         let mut any = false;
-        let mut met = HashSet::new();
         for failure in failures {
-            let Some(path) = failure.unusable().filter(|path| met.insert(*path)) else { continue };
+            let Some(path) = failure.unusable() else { continue };
             let mut owners = self.scopes.iter().filter(|scope| path.starts_with(scope.collection.folder()));
             any |= owners.any(|scope| forsaken(&scope.collection, failure, self.deadline));
         }

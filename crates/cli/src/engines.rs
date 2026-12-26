@@ -135,10 +135,10 @@ pub fn run_builder(program: &Path, asked: &EngineAsked<'_>, clock: &dyn Clock) -
     let given = named.into_iter().flat_map(|(option, path)| [OsString::from(option), path.as_os_str().to_owned()]);
     let arguments: Vec<OsString> = std::iter::once(OsString::from("engine")).chain(given).collect();
     let consulting = Consulting { clock, deadline: Deadline::within(clock, BUILDING), most: MOST_BUILT_SAYS };
-    ended_well(consult(program, &arguments, &consulting).map_err(Fault::failed)?)
+    require_good_end(consult(program, &arguments, &consulting).map_err(Fault::failed)?)
 }
 
-fn ended_well(Consulted { code, output }: Consulted) -> Result<(), Fault> {
+fn require_good_end(Consulted { code, output }: Consulted) -> Result<(), Fault> {
     if code == Some(0) {
         return Ok(());
     }
@@ -165,5 +165,5 @@ fn run_trial(runner: &TrialRunner<'_>, asked: &TrialAsked<'_>) -> Result<(), Fau
     let consulting = Consulting { clock, deadline: Deadline::within(clock, MEASURING), most: MOST_BUILT_SAYS };
     let sought = libraries.as_deref().map(|folder| LibraryPath { folder, inherited: runner.searched });
     let consulted = consult_beside(runner.program, &arguments, sought, &consulting);
-    ended_well(consulted.map_err(Fault::failed)?)
+    require_good_end(consulted.map_err(Fault::failed)?)
 }

@@ -8,7 +8,7 @@ use sift_store::files::Files;
 
 use crate::published::{
     CONFIG_FILE, KeyedSize, Sizes, TOKENIZER_FILE, decoder, is_family, json, needed, refuse_biases, require,
-    require_divisor, sizes, switched_on, turn, turned_plainly,
+    require_divisor, require_plain_turn, sizes, switched_on, turn,
 };
 use crate::published_reader::{DecoderShape, MOST_MERGE, MOST_PATCH, MOST_PICTURE, SIGHT_TURN_GRAIN, require_grain};
 use crate::source::{MOST_SETTINGS, ModelFolder};
@@ -91,7 +91,7 @@ fn part<'a>(config: &'a Value, key: &str) -> Result<&'a Value, Unfit> {
 fn writer(config: &Value) -> Result<DecoderShape, Unfit> {
     let words = part(config, WORDS_SETTINGS)?;
     require(words, "model_type", WORDS_FAMILY)?;
-    turned_plainly(words)?;
+    require_plain_turn(words)?;
     let shape = decoder(words, &sizes(words)?)?;
     if !switched_on(words, "tie_word_embeddings") {
         let apart = "does not set `tie_word_embeddings`, where sift writes a describing model with one table of words";
@@ -115,7 +115,7 @@ fn tower(config: &Value, stated: &Value) -> Result<TowerShape, Unfit> {
     require(vision, "hidden_act", "silu")?;
     require(config, "projector_hidden_act", "gelu")?;
     refuse_biases(config, &DESCRIBER_BIASES)?;
-    turned_plainly(vision)?;
+    require_plain_turn(vision)?;
     if config.get("vision_feature_layer").and_then(Value::as_i64).is_some_and(|layer| layer != WHOLE_TOWER) {
         let early = "takes its picture from an earlier layer than the last, where sift writes the whole picture side";
         return Err(Unfit::Config(early.to_owned()));

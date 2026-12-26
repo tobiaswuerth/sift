@@ -1,3 +1,7 @@
+use crate::owners::{
+    ARGUMENT_OWNERS, DISK_OWNERS, HTTP_OWNERS, JSON, MATTER_OWNER, PATH_ASKERS, REAL_CLOCK_TESTS, RUNTIME_OWNERS,
+    RUNTIME_SEAM, WIRE_OWNERS, WORDS_OWNER,
+};
 use crate::sources::Source;
 
 #[derive(Clone, Copy)]
@@ -21,67 +25,6 @@ const WAITS: &str = "a test waits on a fake clock, or through the test kit's wai
 const WORK: &str = "only a collection's own work reads without a moment in time: take its working or bulk reads";
 pub const STARTED: &str = "the gate starts a program through children::program, which keeps from it which repository \
                            the commit is in";
-
-const JSON: &[&str] = &[
-    "crates/convert/src/notebook.rs",
-    "crates/sync/src/records.rs",
-    "crates/engine/src/json/",
-    "crates/serve/src/wire/",
-    "crates/model/src/published.rs",
-    "crates/model/src/published_reader.rs",
-    "crates/model/src/published_layout.rs",
-    "crates/model/src/published_describer.rs",
-    "crates/model/src/reading_recipe.rs",
-    "crates/model/src/reading_package.rs",
-    "crates/model/src/layout_recipe.rs",
-    "crates/model/src/layout_package.rs",
-    "crates/model/src/package.rs",
-    "crates/model/src/formula.rs",
-    "crates/model/src/json.rs",
-    "crates/model/src/weights.rs",
-];
-
-pub const STDIO_OWNERS: &[&str] =
-    &["crates/cli/src/", "crates/convert/src/main.rs", "crates/infer/src/main.rs", "crates/infer/src/program.rs"];
-
-const RUNTIME_SEAM: &[&str] = &[
-    "crates/infer/src/session.rs",
-    "crates/infer/src/session/decoding.rs",
-    "crates/infer/src/session/lining.rs",
-    "crates/infer/src/session/outlining.rs",
-    "crates/infer/src/session/reseating.rs",
-];
-
-const DISK_OWNERS: &[&str] = &[
-    "crates/store/src/disk.rs",
-    "crates/store/src/lock.rs",
-    "crates/sync/src/folder.rs",
-    "crates/convert/src/input.rs",
-    "crates/start/src/launch.rs",
-];
-
-const HTTP_OWNERS: &[&str] =
-    &["crates/reach/src/exchange.rs", "crates/reach/src/unanswered.rs", "crates/serve/src/http/"];
-
-const RUNTIME_OWNERS: &[&str] = &["crates/reach/src/exchange.rs", "crates/reach/src/join.rs", "crates/serve/src/http/"];
-
-const MATTER_OWNER: &[&str] = &["crates/core/src/front_matter.rs"];
-const WORDS_OWNER: &[&str] = &["crates/core/src/words.rs"];
-
-const WIRE_OWNERS: &[&str] = &[
-    "crates/convert/src/notebook.rs",
-    "crates/convert/src/notebook/",
-    "crates/engine/src/json/",
-    "crates/serve/src/wire/",
-];
-
-const ARGUMENT_OWNERS: &[&str] = &[
-    "crates/cli/src/arguments.rs",
-    "crates/cli/src/main.rs",
-    "crates/infer/src/engines.rs",
-    "crates/infer/src/main.rs",
-    "crates/infer/src/program.rs",
-];
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!", within: "crates/", owners: &[], instead: CHECKED },
@@ -111,6 +54,16 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "std::path::Path::symlink_metadata", within: "crates/core/", owners: &[], instead: NO_IO },
     Ban { pattern: "std::path::Path::try_exists", within: "crates/core/", owners: &[], instead: NO_IO },
     Ban { pattern: "std::fs", within: "crates/", owners: DISK_OWNERS, instead: FILES },
+    Ban { pattern: "std::path::Path::canonicalize", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::exists", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::is_dir", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::is_file", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::is_symlink", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::metadata", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::read_dir", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::read_link", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::symlink_metadata", within: "crates/", owners: PATH_ASKERS, instead: FILES },
+    Ban { pattern: "std::path::Path::try_exists", within: "crates/", owners: PATH_ASKERS, instead: FILES },
     Ban { pattern: "std::os::unix::fs", within: "crates/", owners: DISK_OWNERS, instead: FILES },
     Ban { pattern: "std::os::windows::fs", within: "crates/", owners: DISK_OWNERS, instead: FILES },
     Ban {
@@ -271,6 +224,7 @@ pub const TEST_BANS: &[Ban] = &[
     Ban { pattern: "std::thread::park_timeout", within: "", owners: &[], instead: WAITS },
     Ban { pattern: "std::thread::sleep_until", within: "", owners: &[], instead: WAITS },
     Ban { pattern: "tokio::time", within: "", owners: &[], instead: WAITS },
+    Ban { pattern: "sift_store::clock::SystemClock", within: "crates/", owners: REAL_CLOCK_TESTS, instead: WAITS },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]

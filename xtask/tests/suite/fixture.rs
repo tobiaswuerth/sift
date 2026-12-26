@@ -1,6 +1,8 @@
 use std::io;
 use std::path::Path;
 
+use xtask::surfaces::SURFACES;
+
 use crate::{put, repository};
 
 pub(crate) struct Member {
@@ -39,11 +41,20 @@ fn folder(member: &Member) -> String {
     member.name.strip_prefix("sift-").map_or_else(|| format!("vendor/{}", member.name), |name| format!("crates/{name}"))
 }
 
-const GATE_TESTS: &str = "#[test]\nfn hostile_tool_calls_are_judged_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }\n";
+fn gate_tests() -> String {
+    let own = SURFACES.iter().filter(|surface| surface.package == "xtask");
+    let tests = own.map(|surface| {
+        let name = surface.test;
+        format!(
+            "#[test]\nfn {name}() {{ let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }}\n"
+        )
+    });
+    tests.collect::<Vec<_>>().concat()
+}
 
 pub(crate) fn gate_tool(root: &Path) -> io::Result<()> {
     put(root, "xtask/src/lib.rs", "")?;
-    put(root, "xtask/tests/suite/main.rs", GATE_TESTS)
+    put(root, "xtask/tests/suite/main.rs", &gate_tests())
 }
 
 pub(crate) fn settings(root: &Path) -> io::Result<()> {

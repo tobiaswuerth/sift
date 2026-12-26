@@ -905,7 +905,7 @@ b5ff9bc93af144d3a80c7a2b94689999 src/tiny_lines.rs::lined_page
 33a7f1e12a110108b3dc6ae5f376b7c3 src/tiny_lines.rs::named
 a7eb6cbaf69370ee3389b9a68f59fb81 src/tiny_lines.rs::node
 75729950702f40eedd1ee498a184ae65 src/tiny_lines.rs::pooled
-3f7f449479f33c9fc204750fbf91d2f2 src/tiny_lines.rs::published_lines
+fbb194ca2f380a008b5558f658480f27 src/tiny_lines.rs::publish_lines
 30e8c09b92a83ec9467191ed44e64c6c src/tiny_lines.rs::recogniser
 c47ac5e67b4c796f14e699f5a1b3368f src/tiny_lines.rs::save_graph
 b5d1b6a0ff9eaf2fe9e423ce691c08c1 src/tiny_lines.rs::struct LinePut

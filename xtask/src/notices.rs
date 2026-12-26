@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::files::{relative, walked};
+use crate::seal::hashed;
 
 pub const NOTICES_FILE: &str = "NOTICES.txt";
 pub const OWN_LICENCE: &str = "LICENSE";
@@ -29,6 +31,8 @@ pub const NOTHING_SHIPPED: &str = "the programs of the package are built from no
 pub const BUILT_ALONE: &str = "is built from no crate of another, which cannot be: the survey or the parcel is wrong";
 pub const GARBLED: &str = "is no UTF-8, and read as such it would stand damaged in the notices: the reviewer teaches \
                            xtask/src/notices.rs its encoding";
+pub const IDLE_LATIN: &str = "is listed in xtask/src/notices.rs as a text in Latin-1, and no such text is read: it is gone, \
+                          changed or UTF-8 by now, so remove the entry or renew it";
 pub const EMPTY: &str = "is empty: a licence file without its text carries no notice";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,6 +43,16 @@ pub struct Shipped {
     pub folder: PathBuf,
     pub stated: Option<PathBuf>,
 }
+
+pub struct Latin {
+    pub holder: &'static str,
+    pub file: &'static str,
+    pub hash: &'static str,
+}
+
+pub const LATIN: &[Latin] =
+    &[Latin { holder: "PDFium", file: "freetype.txt", hash: "c671c446e14c3f35f204100ebc06c1cb" }];
+const CONTROL_BYTES: RangeInclusive<u8> = 0x80..=0x9f;
 
 pub struct Beside<'a> {
     pub name: &'a str,
@@ -171,7 +185,40 @@ fn titled(one: &Shipped) -> String {
     format!("{} {}{declared}", one.name, one.version)
 }
 
+struct Stand<'a> {
+    place: &'a Path,
+    within: Option<&'a Path>,
+}
+
+struct Readings<'a> {
+    latin: &'a [Latin],
+    read: BTreeSet<usize>,
+}
+
+impl Readings<'_> {
+    fn text(&mut self, holder: &str, name: &str, bytes: Vec<u8>) -> io::Result<String> {
+        let foreign = match String::from_utf8(bytes) {
+            Ok(text) => return Ok(text),
+            Err(foreign) => foreign.into_bytes(),
+        };
+        let hash = hashed(&foreign);
+        let listed = self.latin.iter().position(|one| one.holder == holder && one.file == name && one.hash == hash);
+        let lettered = !foreign.iter().any(|byte| CONTROL_BYTES.contains(byte));
+        let Some(at) = listed.filter(|_| lettered) else {
+            return Err(io::Error::other(format!("{name} {GARBLED} (its hash is {hash})")));
+        };
+        self.read.insert(at);
+        Ok(foreign.into_iter().map(char::from).collect())
+    }
+
+    fn unread(&self) -> impl Iterator<Item = String> {
+        let idle = self.latin.iter().enumerate().filter(|(at, _)| !self.read.contains(at));
+        idle.map(|(_, one)| format!("{} {} {IDLE_LATIN}", one.holder, one.file))
+    }
+}
+
 struct Quoted<'a> {
+    holder: &'a str,
     title: &'a str,
     files: &'a [PathBuf],
     within: Option<&'a Path>,
@@ -183,12 +230,11 @@ fn label(file: &Path, within: Option<&Path>) -> String {
     inside.map_or_else(alone, |folder| relative(folder, file))
 }
 
-fn quoted(asked: &Quoted<'_>) -> io::Result<String> {
+fn quoted(asked: &Quoted<'_>, readings: &mut Readings<'_>) -> io::Result<String> {
     let mut written = format!("\n======== {} ========\n", asked.title);
     for file in asked.files {
         let name = label(file, asked.within);
-        let held = String::from_utf8(fs::read(file)?);
-        let text = held.map_err(|_foreign| io::Error::other(format!("{name} {GARBLED}")))?.replace("\r\n", "\n");
+        let text = readings.text(asked.holder, &name, fs::read(file)?)?.replace("\r\n", "\n");
         if text.trim().is_empty() {
             return Err(io::Error::other(format!("{name} {EMPTY}")));
         }
@@ -198,29 +244,32 @@ fn quoted(asked: &Quoted<'_>) -> io::Result<String> {
     Ok(written)
 }
 
-pub fn notices(own: &Path, shipped: &[Shipped], beside: &[Beside<'_>]) -> Result<String, Vec<String>> {
+pub fn notices(own: &Path, shipped: &[Shipped], beside: &[Beside<'_>], latin: &[Latin]) -> Result<String, Vec<String>> {
     let mut written = format!("{OPENING}\n");
     let mut faults = Vec::new();
-    let mut quote = |title: &str, files: io::Result<Vec<PathBuf>>, place: &Path, within: Option<&Path>| {
-        let quoted = files.and_then(|files| {
+    let mut readings = Readings { latin, read: BTreeSet::new() };
+    let mut quote = |holder: &str, title: &str, files: io::Result<Vec<PathBuf>>, spot: &Stand<'_>| {
+        let part = files.and_then(|files| {
             if files.is_empty() {
                 Err(io::Error::other(UNTEXTED))
             } else {
-                quoted(&Quoted { title, files: &files, within })
+                quoted(&Quoted { holder, title, files: &files, within: spot.within }, &mut readings)
             }
         });
-        match quoted {
+        match part {
             Ok(part) => written.push_str(&part),
-            Err(error) => faults.push(format!("{title} in {}: {error}", place.display())),
+            Err(error) => faults.push(format!("{title} in {}: {error}", spot.place.display())),
         }
     };
-    quote("sift", Ok(vec![own.to_path_buf()]), own, None);
+    quote("sift", "sift", Ok(vec![own.to_path_buf()]), &Stand { place: own, within: None });
     for library in beside {
         let place = library.texts.first().map_or(own, PathBuf::as_path);
-        quote(&format!("{} {}", library.name, library.version), Ok(library.texts.to_vec()), place, None);
+        let title = format!("{} {}", library.name, library.version);
+        quote(library.name, &title, Ok(library.texts.to_vec()), &Stand { place, within: None });
     }
     for one in shipped {
-        quote(&titled(one), texts(one), &one.folder, Some(&one.folder));
+        quote(&one.name, &titled(one), texts(one), &Stand { place: &one.folder, within: Some(&one.folder) });
     }
+    faults.extend(readings.unread());
     if faults.is_empty() { Ok(written) } else { Err(faults) }
 }

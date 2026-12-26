@@ -253,4 +253,34 @@ pub const SIZED: &[Allowed] = &[
         hash: "da6149f0d9f21d9424c1f1f06c532d56",
         reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
     },
+    Allowed {
+        place: "crates/reach/src/lookup.rs Lookup",
+        kind: "found",
+        hash: "7b7bcd8feac4079deabbfbce4e9c6a64",
+        reason: "the addresses the system gives for one name, dropped with its last caller: input size",
+    },
+    Allowed {
+        place: "crates/sched/src/chain.rs Emit",
+        kind: "again",
+        hash: "6f9e2d66e16cb9d4c4bcf722bc093322",
+        reason: "what one step sends back to its own stage, taken over by the pool when the step ends: for a listing the folders inside one folder, input size",
+    },
+    Allowed {
+        place: "crates/sched/src/chain.rs Emit",
+        kind: "next",
+        hash: "893cf81bf314a12c4119fab8f3f633b8",
+        reason: "what one step hands on, gathered until the step ends: input size, since a listing step that finds the chain crowded walks its subtree itself and hands on one unit for each folder, so the stages' rooms do not bound it; noted for the review of sync and sched (#599)",
+    },
+    Allowed {
+        place: "crates/sync/src/reading/picking.rs Picker",
+        kind: "taken",
+        hash: "e8f25c5991efb6c2987c9df0a6c616b2",
+        reason: "one hash of 32 bytes for each document picked during one errand, so that none is picked twice: input size",
+    },
+    Allowed {
+        place: "crates/sync/src/fold.rs Fold",
+        kind: "Join.files",
+        hash: "6e5120ab439fc4849f63da119b357599",
+        reason: "a number of eight bytes for each piece of vectors in one segment, which the join makes one: input size",
+    },
 ];

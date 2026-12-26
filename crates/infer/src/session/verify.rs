@@ -34,7 +34,7 @@ pub(crate) fn verify(session: &mut Session, package: &Package) -> Result<(), Bre
     let rows: Vec<Vec<u32>> = cases.iter().map(|case| case.ids.clone()).collect();
     for (case, answer) in cases.iter().zip(answers(session, formula.kind, &rows)?) {
         if formula.kind == Purpose::Ranking {
-            scored_alike(&answer, &case.output)?;
+            require_like_scores(&answer, &case.output)?;
         } else {
             let found = cosine(&answer, &case.output)?;
             if !found.is_finite() || found < formula.cosine {
@@ -45,7 +45,7 @@ pub(crate) fn verify(session: &mut Session, package: &Package) -> Result<(), Bre
     Ok(())
 }
 
-fn scored_alike(answer: &[f32], wanted: &[f32]) -> Result<(), Breakdown> {
+fn require_like_scores(answer: &[f32], wanted: &[f32]) -> Result<(), Breakdown> {
     let score = |values: &[f32]| values.first().copied().map_or(f64::NAN, f64::from);
     let gap = (score(answer) - score(wanted)).abs();
     let bound = f64::from(SCORE_GAP);

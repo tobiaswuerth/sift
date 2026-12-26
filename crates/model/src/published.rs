@@ -12,7 +12,7 @@ use crate::unfit::{Unfit, piece};
 use crate::wrapping::{
     CUT_SIDE, DEFAULT_PROMPT, EMBEDDED_WIDTH, MODULES_FILE, OLDER_WIDTH, OTHER_PASSAGE, PASSAGE_PROMPT, POOLING_FILE,
     PROMPT_POOLED, PROMPTS_FILE, Prompting, Prompts, QUERY_PROMPT, SIMILARITY, TOKENS_FILE, agreed_passage,
-    agreed_width, held_prompt, no_width, pooled_by_mean, prompts_not_averaged, prompts_of_a_ranker, require_cosine,
+    agreed_width, held_prompt, no_width, prompts_not_averaged, prompts_of_a_ranker, require_cosine, require_mean,
     require_no_prompts, require_right_side, require_sides, require_step, setting,
 };
 
@@ -205,7 +205,7 @@ const TURNING_RULES: [&str; 5] = [
     "/rope_scaling/type",
 ];
 
-pub(crate) fn turned_plainly(config: &Value) -> Result<(), Unfit> {
+pub(crate) fn require_plain_turn(config: &Value) -> Result<(), Unfit> {
     let rules = TURNING_RULES.iter().filter_map(|pointer| config.pointer(pointer).and_then(Value::as_str));
     let other = rules.into_iter().find(|rule| *rule != TURNED_PLAINLY);
     other.map_or(Ok(()), |rule| {
@@ -238,7 +238,7 @@ fn family(config: &Value) -> Result<Family, Unfit> {
 fn shape(config: &Value) -> Result<Shape, Unfit> {
     let family = family(config)?;
     let sizes = sizes(config)?;
-    turned_plainly(config)?;
+    require_plain_turn(config)?;
     match family {
         Family::Qwen3 => both_ways(config, &sizes),
         Family::ModernBert => encoder(config, &sizes),
@@ -376,7 +376,7 @@ fn recipe(config: &Value, shape: &Shape, pooling: &Value, prompts: &Prompts) -> 
         require(config, "classifier_activation", ACTIVATION)?;
         refuse_biases(config, &RANKING_BIASES)?;
     }
-    pooled_by_mean(&if ranks { classified } else { ways_stated(pooling) })?;
+    require_mean(&if ranks { classified } else { ways_stated(pooling) })?;
     let ceiling = if ranks { u64::from(RANKING_TOKENS) } else { MOST_TOKENS };
     let pooled = pooling.get(PROMPT_POOLED).and_then(Value::as_bool) != Some(false);
     if ranks {

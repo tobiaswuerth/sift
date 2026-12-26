@@ -4,8 +4,9 @@ use syn::visit::{self, Visit};
 use syn::{ItemEnum, ItemStatic, ItemStruct, ItemType, ItemUse, TypePath};
 
 use crate::allowed::Allowed;
-use crate::bans::{self, STDIO_OWNERS};
+use crate::bans;
 use crate::imports::{Renames, imports};
+use crate::owners::STDIO_OWNERS;
 use crate::paths;
 use crate::syntax::{Parsed, functions, line};
 

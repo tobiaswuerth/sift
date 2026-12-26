@@ -7,6 +7,7 @@ use xtask::notices::{
     BUILT_ALONE, Beside, EMPTY, GARBLED, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped,
     UNSURVEYED, notices, shipped,
 };
+use xtask::seal::hashed;
 
 use crate::{Tested, failure, put};
 
@@ -209,7 +210,7 @@ fn the_notices_hold_sift_then_the_libraries_beside_it_then_each_crate_with_its_l
     put(root, "pdf/licenses/zlib.txt", "zlib terms\n")?;
     let texts = [root.join("pdf/LICENSE"), root.join("pdf/licenses/zlib.txt")];
     let beside = [Beside { name: "PDFium", version: "chromium/1", texts: &texts }];
-    let written = notices(&root.join("own/LICENSE"), &[unfiled(&root.join("lantern"), "MIT OR Zlib")], &beside);
+    let written = notices(&root.join("own/LICENSE"), &[unfiled(&root.join("lantern"), "MIT OR Zlib")], &beside, &[]);
     let top: Vec<String> = ["COPYING", "Copyright", "Licence.txt", "NOTICE", "license-mit"]
         .iter()
         .map(|name| file(name, &format!("text of {name}")))
@@ -251,7 +252,7 @@ fn every_crate_and_library_without_a_readable_licence_is_a_fault_and_no_text_is_
         format!("lantern 2.1.0 (MIT) in {}: {UNTEXTED}", bare.display()),
         format!("lantern 2.1.0 (Zlib) in {}: {}", gone.display(), failure(fs::read_dir(&gone))),
     ];
-    assert_eq!(notices(&own, &crates, &beside), Err(faults));
+    assert_eq!(notices(&own, &crates, &beside, &[]), Err(faults));
     Ok(())
 }
 
@@ -268,7 +269,7 @@ fn neither_a_source_nor_the_licence_of_code_brought_along_speaks_for_a_crate() -
     let own = root.join("own/LICENSE");
     let untexted = |name: &str| format!("lantern 2.1.0 (MIT) in {}: {UNTEXTED}", root.join(name).display());
     let crates = [unfiled(&root.join("coded"), "MIT"), unfiled(&root.join("lent"), "MIT")];
-    assert_eq!(notices(&own, &crates, &[]), Err(vec![untexted("coded"), untexted("lent")]));
+    assert_eq!(notices(&own, &crates, &[], &[]), Err(vec![untexted("coded"), untexted("lent")]));
     put(root, "coded/LICENSE-2.0", "coded terms\n")?;
     put(root, "lent/Licences/MIT", "lent terms\n")?;
     let whole = [
@@ -285,7 +286,7 @@ fn neither_a_source_nor_the_licence_of_code_brought_along_speaks_for_a_crate() -
         ),
     ]
     .concat();
-    assert_eq!(notices(&own, &crates, &[]), Ok(whole));
+    assert_eq!(notices(&own, &crates, &[], &[]), Ok(whole));
     Ok(())
 }
 
@@ -301,10 +302,12 @@ fn a_licence_text_that_is_no_utf_8_is_a_fault_and_never_quoted_damaged() -> Test
         section("sift", &[&file("LICENSE", "sift terms")]),
         section("lantern 2.1.0 (MIT)", &[&file("LICENSE", "Copyright \u{a9} the lantern makers")]),
     ];
-    assert_eq!(notices(&own, &crates, &[]), Ok(whole.concat()));
+    assert_eq!(notices(&own, &crates, &[], &[]), Ok(whole.concat()));
     fs::write(root.join("lantern/LICENSE"), b"Copyright \xa9 the lantern makers\n")?;
-    let garbled = format!("lantern 2.1.0 (MIT) in {}: LICENSE {GARBLED}", root.join("lantern").display());
-    assert_eq!(notices(&own, &crates, &[]), Err(vec![garbled]));
+    let hash = hashed(b"Copyright \xa9 the lantern makers\n");
+    let place = root.join("lantern");
+    let garbled = format!("lantern 2.1.0 (MIT) in {}: LICENSE {GARBLED} (its hash is {hash})", place.display());
+    assert_eq!(notices(&own, &crates, &[], &[]), Err(vec![garbled]));
     Ok(())
 }
 
@@ -339,7 +342,7 @@ fn a_licence_file_that_the_manifest_names_is_quoted_and_a_crate_that_declares_no
         section("lantern 2.1.0", &[&file("LICENSE", "more terms"), &file("TERMS.md", "lantern terms")]),
     ]
     .concat();
-    assert_eq!(notices(&root.join("own/LICENSE"), &found, &[]), Ok(whole));
+    assert_eq!(notices(&root.join("own/LICENSE"), &found, &[], &[]), Ok(whole));
     Ok(())
 }
 
@@ -351,7 +354,7 @@ fn a_library_without_any_text_is_a_fault_at_the_place_of_sifts_own_licence() -> 
     let own = root.join("own/LICENSE");
     let beside = [Beside { name: "PDFium", version: "chromium/1", texts: &[] }];
     let fault = format!("PDFium chromium/1 in {}: {UNTEXTED}", own.display());
-    assert_eq!(notices(&own, &[], &beside), Err(vec![fault]));
+    assert_eq!(notices(&own, &[], &beside, &[]), Err(vec![fault]));
     Ok(())
 }
 
@@ -370,13 +373,13 @@ fn a_licence_file_without_text_is_a_fault_and_one_the_manifest_names_outside_the
         section("lantern 2.1.0 (MIT)", &[&file("TERMS", "terms kept above the crate")]),
     ]
     .concat();
-    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[]), Ok(whole));
+    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[], &[]), Ok(whole));
     put(root, "lantern/vendored/LICENSE", " \r\n\t\n")?;
     let blank = format!("lantern 2.1.0 (MIT) in {}: vendored/LICENSE {EMPTY}", root.join("lantern").display());
-    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[]), Err(vec![blank]));
+    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[], &[]), Err(vec![blank]));
     put(root, "own/LICENSE", "")?;
     put(root, "lantern/vendored/LICENSE", "terms\n")?;
     let own = format!("sift in {}: LICENSE {EMPTY}", root.join("own/LICENSE").display());
-    assert_eq!(notices(&root.join("own/LICENSE"), &[outside], &[]), Err(vec![own]));
+    assert_eq!(notices(&root.join("own/LICENSE"), &[outside], &[], &[]), Err(vec![own]));
     Ok(())
 }

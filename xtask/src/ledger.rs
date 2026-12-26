@@ -39,6 +39,11 @@ impl Row {
         self.mutants != NEVER && !self.mutants.starts_with('~')
     }
 
+    fn settles(&self, column: Column, hash: &str) -> bool {
+        let mark = self.mark(column);
+        mark.strip_prefix('~').unwrap_or(mark) == hash
+    }
+
     fn mark(&self, column: Column) -> &str {
         match column {
             Column::Mutants => &self.mutants,
@@ -121,8 +126,7 @@ pub fn owed<'a>(root: &Path, known: &'a [Known], column: Column) -> io::Result<V
     let mut found = Vec::new();
     for package in packages(known) {
         let rows = read(root, package)?;
-        let settled =
-            |one: &&Known| rows.get(&one.key).is_some_and(|row| row.mark(column).trim_start_matches('~') == one.hash);
+        let settled = |one: &&Known| rows.get(&one.key).is_some_and(|row| row.settles(column, &one.hash));
         found.extend(known.iter().filter(|one| one.package == package).filter(|one| !settled(one)));
     }
     Ok(found)

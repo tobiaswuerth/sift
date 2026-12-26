@@ -88,7 +88,7 @@ pub(crate) fn assemble(
     let published = Published::open(files, request.from, deadline)?;
     let layout = Layout::read(files, &published.weights(), deadline)?;
     refuse_unused_projection(&published, &layout)?;
-    checked_width(&published, request.width)?;
+    require_width(&published, request.width)?;
     let cpu = drawn(&published, layout.clone(), request.width, Precision::Single)?;
     let tokens = Tokens::load(&published.tokenizer, published.recipe.most_tokens)?;
     if let Some(unknown) = tokens.token_beyond(cpu.vocabulary) {
@@ -201,7 +201,7 @@ fn drawn(published: &Published, layout: Layout, width: u32, precision: Precision
     }
 }
 
-fn checked_width(published: &Published, width: u32) -> Result<(), PackFault> {
+fn require_width(published: &Published, width: u32) -> Result<(), PackFault> {
     if published.recipe.ranks {
         return if width == 1 { Ok(()) } else { Err(PackFault::Width { asked: width, available: 1 }) };
     }

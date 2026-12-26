@@ -1,136 +1,23 @@
-use std::collections::{BTreeMap, BTreeSet};
-
-use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{
-    Expr, ExprCall, Fields, ItemConst, ItemStruct, ItemType, ItemUse, Macro, Type, TypePath, TypeReference, TypeSlice,
-};
+use syn::{Expr, ExprCall, Macro};
 
 use crate::allowed::Allowed;
-use crate::imports::{Renames, Resolver, imports};
-use crate::limits::Limits;
+use crate::catalog::{Catalog, OWNED_SLICE, product};
+use crate::imports::{Renames, Resolver};
 use crate::macros::walk;
 use crate::paths::path_line;
-use crate::syntax::{Parsed, functions, line, loose, tokens};
+use crate::syntax::{Parsed, functions, loose};
 
 pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel with a capacity, such as \
                                      sync_channel(CONST), and give the constant its bound in a test";
 pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare it in \
                                    this module with a constant that a test asserts as its bound, or the reviewer lists the place \
-                                   with its reason in xtask/src/unbounded.rs, or in xtask/src/sized.rs where it \
-                                   grows with the input by design";
-pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs or xtask/src/sized.rs and nothing \
-                                  there needs it: remove the entry";
-const OWNED_SLICE: &str = "[]";
+                                   with its reason in xtask/src/unbounded.rs, for sync and what stands above it in \
+                                   xtask/src/unbounded_above.rs, or in xtask/src/sized.rs where it grows with the input by design";
+pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs, xtask/src/unbounded_above.rs or \
+                                  xtask/src/sized.rs and nothing there needs it: remove the entry";
 const COLLECTIONS: &[&str] =
     &["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList", OWNED_SLICE];
-const INTEGERS: &[&str] = &["usize", "u64", "u32", "u16", "u8", "u128", "isize", "i64", "i32", "i16", "i8", "i128"];
-pub const ROOTS: &[&str] = &["Engine", "Collection", "Worker", "Process", "Calls", "Run", "Pass", "Chain"];
-
-struct Field {
-    name: String,
-    line: usize,
-    kind: String,
-}
-
-struct Shape {
-    path: String,
-    name: String,
-    fields: Vec<Field>,
-}
-
-#[derive(Default)]
-struct Catalog {
-    shapes: Vec<Shape>,
-    aliases: BTreeMap<String, String>,
-    constants: BTreeMap<String, BTreeSet<String>>,
-    uses: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
-    vocabulary: BTreeMap<String, BTreeSet<String>>,
-}
-
-struct Gather<'a> {
-    path: &'a str,
-    catalog: &'a mut Catalog,
-}
-
-impl Gather<'_> {
-    fn fields(fields: &Fields) -> Vec<Field> {
-        match fields {
-            Fields::Named(named) => named
-                .named
-                .iter()
-                .filter_map(|field| {
-                    let ident = field.ident.as_ref()?;
-                    Some(Field { name: ident.to_string(), line: line(ident.span()), kind: tokens(&field.ty) })
-                })
-                .collect(),
-            Fields::Unnamed(unnamed) => unnamed
-                .unnamed
-                .iter()
-                .enumerate()
-                .map(|(index, field)| Field {
-                    name: index.to_string(),
-                    line: line(field.ty.span()),
-                    kind: tokens(&field.ty),
-                })
-                .collect(),
-            Fields::Unit => Vec::new(),
-        }
-    }
-}
-
-impl<'a> Visit<'a> for Gather<'_> {
-    fn visit_item_struct(&mut self, item: &'a ItemStruct) {
-        let shape =
-            Shape { path: self.path.to_owned(), name: item.ident.to_string(), fields: Self::fields(&item.fields) };
-        self.catalog.shapes.push(shape);
-        visit::visit_item_struct(self, item);
-    }
-
-    fn visit_item_use(&mut self, item: &'a ItemUse) {
-        for imported in imports(item) {
-            let named = imported.path.last().filter(|last| **last != imported.alias && imported.alias != "_");
-            if let Some(last) = named.filter(|_| !imported.glob()) {
-                self.catalog.aliases.insert(imported.alias.clone(), last.clone());
-            }
-        }
-    }
-
-    fn visit_item_type(&mut self, item: &'a ItemType) {
-        self.catalog.aliases.insert(item.ident.to_string(), tokens(&item.ty));
-        visit::visit_item_type(self, item);
-    }
-
-    fn visit_item_const(&mut self, item: &'a ItemConst) {
-        if int_type(&item.ty) {
-            self.catalog.constants.entry(self.path.to_owned()).or_default().insert(item.ident.to_string());
-        }
-        visit::visit_item_const(self, item);
-    }
-}
-
-#[derive(Default)]
-struct TypeNames {
-    names: BTreeSet<String>,
-}
-
-impl<'a> Visit<'a> for TypeNames {
-    fn visit_type_path(&mut self, path: &'a TypePath) {
-        let _inserted = path.path.segments.last().map(|last| self.names.insert(last.ident.to_string()));
-        visit::visit_type_path(self, path);
-    }
-
-    fn visit_type_slice(&mut self, slice: &'a TypeSlice) {
-        self.names.insert(OWNED_SLICE.to_owned());
-        visit::visit_type_slice(self, slice);
-    }
-
-    fn visit_type_reference(&mut self, reference: &'a TypeReference) {
-        let behind = reference.elem.as_ref();
-        self.visit_type(if let Type::Slice(borrowed) = behind { &borrowed.elem } else { behind });
-    }
-}
-
 struct Caught {
     line: usize,
     kind: String,
@@ -157,124 +44,6 @@ impl<'a> Visit<'a> for Channels<'_> {
     fn visit_macro(&mut self, called: &'a Macro) {
         walk(self, called);
     }
-}
-
-fn int_type(kind: &Type) -> bool {
-    let Type::Path(path) = kind else { return false };
-    path.path.segments.last().is_some_and(|last| INTEGERS.contains(&last.ident.to_string().as_str()))
-}
-
-fn names_of(text: &str) -> BTreeSet<String> {
-    let Ok(kind) = syn::parse_str::<Type>(text) else { return BTreeSet::new() };
-    let mut named = TypeNames::default();
-    named.visit_type(&kind);
-    named.names
-}
-
-fn referenced(text: &str, aliases: &BTreeMap<String, String>) -> BTreeSet<String> {
-    let mut names = names_of(text);
-    let mut seen = BTreeSet::new();
-    let mut pending: Vec<String> = names.iter().cloned().collect();
-    while let Some(name) = pending.pop() {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        if let Some(alias) = aliases.get(&name) {
-            for next in names_of(alias) {
-                names.insert(next.clone());
-                pending.push(next);
-            }
-        }
-    }
-    names
-}
-
-fn product<'a>(parsed: &'a [Parsed<'a>]) -> Vec<&'a Parsed<'a>> {
-    parsed
-        .iter()
-        .filter(|tree| tree.source.path.starts_with("crates/") && !tree.source.test() && !tree.source.support())
-        .collect()
-}
-
-fn gather(parsed: &[Parsed<'_>]) -> Catalog {
-    let mut catalog = Catalog::default();
-    for tree in product(parsed) {
-        let mut gather = Gather { path: &tree.source.path, catalog: &mut catalog };
-        gather.visit_file(&tree.file);
-    }
-    catalog.vocabulary = vocabulary(parsed);
-    catalog.uses = uses(parsed);
-    catalog
-}
-
-fn uses(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
-    let mut found: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
-    for tree in product(parsed) {
-        let fields = found.entry(tree.source.path.clone()).or_default();
-        for function in functions(tree) {
-            let Some(block) = function.block else { continue };
-            let limits = Limits::of(block);
-            for field in limits.fields() {
-                fields.entry(field.clone()).or_default().extend(limits.names().iter().cloned());
-            }
-        }
-    }
-    found
-}
-
-fn asserting(words: &[&str]) -> bool {
-    words.iter().any(|word| matches!(*word, "assert" | "assert_eq" | "assert_ne") || word.starts_with("assert_"))
-}
-
-fn vocabulary(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeSet<String>> {
-    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for tree in parsed.iter().filter(|tree| tree.source.test() || tree.source.support()) {
-        let words = found.entry(tree.source.package()).or_default();
-        for function in functions(tree) {
-            let Some(block) = function.block else { continue };
-            let text = tokens(block);
-            let split: Vec<&str> = text.split(|letter: char| !(letter.is_alphanumeric() || letter == '_')).collect();
-            if asserting(&split) {
-                words.extend(split.into_iter().filter(|word| !word.is_empty()).map(str::to_owned));
-            }
-        }
-    }
-    found
-}
-
-fn package(path: &str) -> String {
-    path.split('/').take(2).collect::<Vec<_>>().join("/")
-}
-
-fn reachable(catalog: &Catalog) -> BTreeSet<String> {
-    let known_names: BTreeSet<&str> = catalog.shapes.iter().map(|shape| shape.name.as_str()).collect();
-    let mut known: BTreeSet<String> = ROOTS.iter().map(|root| (*root).to_owned()).collect();
-    let mut pending: Vec<String> = known.iter().cloned().collect();
-    while let Some(name) = pending.pop() {
-        let fields = catalog.shapes.iter().filter(|shape| shape.name == name).flat_map(|shape| &shape.fields);
-        let alias = catalog.aliases.get(&name);
-        let referenced: BTreeSet<String> = fields
-            .flat_map(|field| referenced(&field.kind, &catalog.aliases))
-            .chain(alias.map_or_else(BTreeSet::new, |text| referenced(text, &catalog.aliases)))
-            .collect();
-        for next in referenced {
-            if (known_names.contains(next.as_str()) || catalog.aliases.contains_key(&next))
-                && known.insert(next.clone())
-            {
-                pending.push(next);
-            }
-        }
-    }
-    known
-}
-
-fn bounded(catalog: &Catalog, path: &str, field: &str) -> bool {
-    let constants = catalog.constants.get(path);
-    let names = catalog.uses.get(path).and_then(|fields| fields.get(field));
-    let words = catalog.vocabulary.get(&package(path));
-    constants.zip(names).zip(words).is_some_and(|((constants, names), words)| {
-        names.iter().any(|name| constants.contains(name) && words.contains(name))
-    })
 }
 
 fn allowed_out(allowed: &[Allowed], needed: &mut [bool], place: &str, kind: &str) -> bool {
@@ -306,28 +75,16 @@ fn channel_faults(tree: &Parsed<'_>, resolver: &Resolver<'_>, allowed: &[Allowed
     found
 }
 
-fn field_faults(
-    catalog: &Catalog,
-    reachable: &BTreeSet<String>,
-    allowed: &[Allowed],
-    needed: &mut [bool],
-) -> Vec<String> {
+fn field_faults(catalog: &Catalog, allowed: &[Allowed], needed: &mut [bool]) -> Vec<String> {
     let mut found = Vec::new();
-    for shape in &catalog.shapes {
-        if !reachable.contains(&shape.name) {
-            continue;
-        }
+    for shape in catalog.lasting() {
         let place = format!("{} {}", shape.path, shape.name);
         for field in &shape.fields {
-            let collection =
-                referenced(&field.kind, &catalog.aliases).iter().any(|name| COLLECTIONS.contains(&name.as_str()));
-            if !collection {
+            let collection = catalog.referenced(&field.kind).iter().any(|name| COLLECTIONS.contains(&name.as_str()));
+            if !collection || allowed_out(allowed, needed, &place, &field.name) {
                 continue;
             }
-            if allowed_out(allowed, needed, &place, &field.name) {
-                continue;
-            }
-            if !bounded(catalog, &shape.path, &field.name) {
+            if !catalog.bounded(&shape.path, &field.name) {
                 found.push(format!("{}:{}: {}.{}: {UNBOUNDED_FIELD}", shape.path, field.line, shape.name, field.name));
             }
         }
@@ -350,8 +107,7 @@ fn idle(parsed: &[Parsed<'_>], allowed: &[Allowed], needed: &[bool]) -> Vec<Stri
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
-    let catalog = gather(parsed);
-    let reachable = reachable(&catalog);
+    let catalog = Catalog::of(parsed);
     let renames = Renames::of(parsed);
     let mut needed = vec![false; allowed.len()];
     let mut found = Vec::new();
@@ -359,7 +115,7 @@ pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
         let resolver = Resolver::of(tree, &renames);
         found.extend(channel_faults(tree, &resolver, allowed, &mut needed));
     }
-    found.extend(field_faults(&catalog, &reachable, allowed, &mut needed));
+    found.extend(field_faults(&catalog, allowed, &mut needed));
     found.extend(idle(parsed, allowed, &needed));
     found
 }

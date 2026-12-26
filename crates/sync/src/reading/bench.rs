@@ -12,6 +12,7 @@ use sift_store::records::{PageDrawing, PageKey, ReadBy};
 use super::picking::{PageFile, PlannedFile};
 
 const PICTURE_ROOM: u64 = 64 << 20;
+const PAGE_LEAST: u64 = 64 << 10;
 pub(super) const PAGE_LOOK: Duration = Duration::from_millis(20);
 pub(super) const PAGE_TRIES: u32 = 3;
 
@@ -54,8 +55,8 @@ pub(super) struct PageDrawn {
 impl PageDrawn {
     fn weight(&self) -> u64 {
         match &self.sight {
-            PageSight::Shown { picture, .. } => wide(picture.pixels().len()),
-            PageSight::Blank(_) | PageSight::Undrawn(_) => 0,
+            PageSight::Shown { picture, .. } => wide(picture.pixels().len()).max(PAGE_LEAST),
+            PageSight::Blank(_) | PageSight::Undrawn(_) => PAGE_LEAST,
         }
     }
 }
@@ -93,6 +94,7 @@ struct Tray {
 impl Tray {
     fn task(&mut self) -> Option<DrawTask> {
         if let Some(PageAt { file, view, tries }) = self.again.pop_front() {
+            self.weight = self.weight.saturating_sub(PAGE_LEAST);
             return Some(DrawTask::Window(PageWindow { file, pages: [view].into(), tries }));
         }
         while let Some(planned) = self.planned.front_mut() {
@@ -118,8 +120,9 @@ impl Tray {
         self.bare() && self.busy == 0
     }
 
-    const fn full_for(&self, weight: u64) -> bool {
-        self.weight.saturating_add(weight) > PICTURE_ROOM && !self.closed
+    fn full_for(&self, weight: u64) -> bool {
+        let over = self.weight.saturating_add(weight) > PICTURE_ROOM;
+        over && !self.drawn.is_empty() && !self.closed
     }
 }
 
@@ -188,7 +191,10 @@ impl PageBench {
     }
 
     pub(super) fn repeat(&self, page: PageAt) {
-        change(self, |tray| tray.again.push_back(page));
+        change(self, |tray| {
+            tray.weight = tray.weight.saturating_add(PAGE_LEAST);
+            tray.again.push_back(page);
+        });
     }
 
     pub(super) fn leave(&self, file: &Arc<PageFile>) -> Vec<PageView> {

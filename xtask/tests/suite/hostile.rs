@@ -92,7 +92,7 @@ const PIECES: &[&str] = &[
     "=",
 ];
 
-fn drawn(seeded: &mut Seeded, pieces: &[&str]) -> String {
+pub(crate) fn drawn(seeded: &mut Seeded, pieces: &[&str]) -> String {
     (0..seeded.below(LONGEST)).map(|_| seeded.picked(pieces)).collect()
 }
 

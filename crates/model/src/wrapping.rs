@@ -34,7 +34,7 @@ pub(crate) fn setting(name: &'static str, what: impl Into<String>) -> Unfit {
     Unfit::Setting { name, what: what.into() }
 }
 
-pub(crate) fn pooled_by_mean(ways: &[&str]) -> Result<(), Unfit> {
+pub(crate) fn require_mean(ways: &[&str]) -> Result<(), Unfit> {
     if ways.is_empty() {
         return Err(Unfit::Unpooled);
     }

@@ -96,8 +96,12 @@ pub fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<Str
     let mut command = children::program(&tools.profdata);
     command.arg("merge").arg("-sparse").arg(WHOLE_ONES).arg("-f").arg(&list).arg("-o").arg(out);
     let program = tools.profdata.display().to_string();
-    let warned = String::from_utf8_lossy(&succeeded(&program, &mut command)?.stderr).into_owned();
-    Ok(warned.lines().filter_map(cut).map(str::to_owned).collect())
+    Ok(cut_short(&String::from_utf8_lossy(&succeeded(&program, &mut command)?.stderr)))
+}
+
+#[must_use]
+pub fn cut_short(warned: &str) -> Vec<String> {
+    warned.lines().filter_map(cut).map(str::to_owned).collect()
 }
 
 fn cut(warning: &str) -> Option<&str> {

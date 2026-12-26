@@ -6,9 +6,11 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::time::spanned;
-use sift_sched::pool::spawned;
+use sift_sched::pool::{Lost, spawned, unbroken};
 
 use crate::network::Network;
+
+const MOST_UNDERWAY: usize = 64;
 
 struct Unfound {
     kind: io::ErrorKind,
@@ -38,6 +40,18 @@ pub(crate) fn late(what: &str, most: Duration) -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, format!("{what} within {}", spanned(most)))
 }
 
+fn crowded() -> io::Error {
+    let said = format!(
+        "{MOST_UNDERWAY} other names are still being looked up: try again when some have been answered, and check \
+         this machine's name service if this stays"
+    );
+    io::Error::new(io::ErrorKind::ResourceBusy, said)
+}
+
+fn broken_off(lost: &Lost) -> io::Error {
+    io::Error::other(format!("the name was not looked up, as {lost}: try again, and report it if this stays"))
+}
+
 impl Lookups {
     pub(crate) fn places(
         &self,
@@ -59,11 +73,14 @@ impl Lookups {
         if let Some(lookup) = underway.get(address) {
             return Ok(Arc::clone(lookup));
         }
+        if underway.len() >= MOST_UNDERWAY {
+            return Err(crowded());
+        }
         let lookup = Arc::new(Lookup::default());
         let (answering, lookups, network) = (Arc::clone(&lookup), self.clone(), Arc::clone(network));
         let named = address.to_owned();
         let looking = spawned("sift-lookup", move || {
-            let found = network.places(&named);
+            let found = unbroken(|| network.places(&named)).unwrap_or_else(|lost| Err(broken_off(&lost)));
             locked(&lookups.underway).remove(&named);
             answering.answer(found);
         })?;

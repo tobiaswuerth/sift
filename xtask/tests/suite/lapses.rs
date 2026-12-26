@@ -233,7 +233,8 @@ fn an_entry_for_a_whole_file_lapses_when_anything_in_the_file_changes() {
 fn every_entry_of_the_lists_carries_a_hash_and_a_function_is_hashed_as_the_ledger_hashes_it() {
     use xtask::structure::ALLOWLISTS;
     let hashed = |hash: &str| hash.len() == 32 && hash.chars().all(|letter| letter.is_ascii_hexdigit());
-    let all = [ALLOWLISTS.hazards, ALLOWLISTS.globals, ALLOWLISTS.unbounded, ALLOWLISTS.sized];
+    let bounds = [ALLOWLISTS.unbounded, ALLOWLISTS.unbounded_above, ALLOWLISTS.sized].concat();
+    let all = [ALLOWLISTS.hazards, ALLOWLISTS.globals, &bounds];
     let unhashed = all.iter().flat_map(|list| list.iter()).filter(|entry| !hashed(entry.hash));
     let bare: Vec<&str> = unhashed.map(|entry| entry.place).collect();
     assert_eq!(bare, Vec::<&str>::new());
