@@ -21,7 +21,7 @@ use sift_engine::launcher::start_reader;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
 use sift_model::package::{Package, Trust};
-use sift_sched::pool::Task;
+use sift_sched::pool::{Naps, Task};
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
@@ -125,6 +125,7 @@ pub(crate) fn options() -> Options {
         starter: threaded(),
         launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
+        naps: Naps::default(),
     }
 }
 

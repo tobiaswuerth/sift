@@ -58,7 +58,8 @@ const READERS: &[&str] = &[
 ];
 const POWERSHELL: &str = "PowerShell";
 const TERMINAL: &str = "mcp__terminal__run_in_terminal";
-const DOERS: &[&str] = &["Bash", POWERSHELL, "Monitor", TERMINAL, "Write", "Edit", "MultiEdit", "NotebookEdit"];
+const DOERS: &[&str] = &["Bash", POWERSHELL, "Monitor", TERMINAL];
+const WRITERS: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit"];
 const COMMAND: &str = "command";
 const STAND: &str = "cwd";
 const PATHS: &[&str] = &["file_path", "notebook_path", "path"];
@@ -112,6 +113,21 @@ impl ToolCall {
         !READERS.contains(&self.tool.as_str())
     }
 
+    fn named(&self) -> impl Iterator<Item = &str> {
+        PATHS.iter().filter_map(|key| self.input.get(*key).and_then(Value::as_str))
+    }
+
+    fn standing(&self, grounds: &Grounds) -> String {
+        let root = || grounds.trees.first().map_or_default(|tree| tree.to_string_lossy().into_owned());
+        self.stand.clone().unwrap_or_else(root)
+    }
+
+    #[must_use]
+    pub fn files(&self, grounds: &Grounds) -> Option<Vec<String>> {
+        let stand = self.standing(grounds);
+        WRITERS.contains(&self.tool.as_str()).then(|| self.named().map(|path| placed(&stand, path)).collect())
+    }
+
     fn commanded(&self) -> Option<String> {
         let tongue =
             if [POWERSHELL, TERMINAL].contains(&self.tool.as_str()) { Tongue::PowerShell } else { Tongue::Posix };
@@ -127,13 +143,11 @@ impl ToolCall {
         if !self.writes() {
             return None;
         }
-        if !DOERS.contains(&self.tool.as_str()) {
+        if !DOERS.iter().chain(WRITERS).any(|tool| *tool == self.tool) {
             return Some(format!("{}: {UNKNOWN_TOOL}", self.tool));
         }
-        let root = grounds.trees.first().map_or_default(|tree| tree.to_string_lossy().into_owned());
-        let stand = self.stand.as_ref().unwrap_or(&root);
-        let mut paths = PATHS.iter().filter_map(|key| self.input.get(*key).and_then(Value::as_str));
-        paths.find_map(|path| written(grounds, stand, path)).or_else(|| self.commanded())
+        let stand = self.standing(grounds);
+        self.named().find_map(|path| written(grounds, &stand, path)).or_else(|| self.commanded())
     }
 }
 

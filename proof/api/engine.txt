@@ -160,6 +160,7 @@ crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
 crate::engine::Options.deadline field Duration
 crate::engine::Options.launcher field Arc < dyn ReaderLauncher >
+crate::engine::Options.naps field Naps
 crate::engine::Options.program field Program
 crate::engine::Options.starter field Starter
 crate::engine::Options.threads field usize

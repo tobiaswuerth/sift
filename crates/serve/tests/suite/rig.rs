@@ -20,6 +20,7 @@ use sift_engine::launcher::start_reader;
 use sift_engine::reply::Reply;
 use sift_engine::starter::threaded;
 use sift_engine::tokens::{self, Minted};
+use sift_sched::pool::Naps;
 use sift_serve::client::{Caller, EngineStart};
 use sift_serve::far::HttpFar;
 use sift_serve::host::{DoorWaits, Given as Opened, Host};
@@ -46,6 +47,7 @@ pub(crate) fn options() -> Options {
         starter: threaded(),
         launcher: Arc::new(start_reader),
         calendar: Arc::new(|| NOW),
+        naps: Naps::default(),
     }
 }
 

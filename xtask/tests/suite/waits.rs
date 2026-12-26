@@ -115,9 +115,11 @@ fn a_step_that_builds_has_longer_than_the_others_to_end() {
 #[test]
 fn the_gate_waits_for_a_program_in_one_module_only() -> Tested {
     let waiting = [".status()", ".output()", ".spawn()", ".wait()", ".wait_with_output()"];
-    let sources = xtask::sources::read(crate::real_root())?;
-    let own = sources.iter().filter(|source| source.path.starts_with("xtask/src/"));
-    let named = own.filter(|source| source.lines.iter().any(|line| waiting.iter().any(|call| line.contains(call))));
-    assert_eq!(named.map(|source| source.path.as_str()).collect::<Vec<_>>(), ["xtask/src/waits.rs"]);
+    let mut named = Vec::new();
+    for path in xtask::files::walked(crate::real_root(), "xtask/src")? {
+        let text = std::fs::read_to_string(crate::real_root().join(&path))?;
+        named.extend(waiting.iter().any(|call| text.contains(call)).then_some(path));
+    }
+    assert_eq!(named, ["xtask/src/waits.rs"]);
     Ok(())
 }

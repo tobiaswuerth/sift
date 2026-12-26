@@ -44,6 +44,7 @@ const BACKTICK: char = '`';
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
 const LIST_OPEN: &[char] = &['[', '('];
+const UNKNOWN_WORD: &str = "-";
 const RUNNING_SIGNS: &[&str] = &["system", "popen", "subprocess", "spawn", "exec", "run(", "qx"];
 pub struct Scripted {
     pub commands: Vec<Vec<String>>,
@@ -146,6 +147,11 @@ fn literals<'script>(script: &'script str, remarks: &[&str]) -> Option<Vec<Strun
     Some(found)
 }
 
+struct Started {
+    words: Vec<String>,
+    read: Range<usize>,
+}
+
 fn inside(quoted: &[Strung<'_>], at: usize) -> bool {
     quoted.iter().any(|one| one.at.contains(&at))
 }
@@ -173,22 +179,98 @@ fn signs<'text>(lowered: &'text str, sign: &'text str, quoted: &[Strung<'_>]) ->
     lowered.match_indices(sign).map(|(at, _)| at).filter(|at| !inside(quoted, *at)).collect()
 }
 
-fn started(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> Option<Vec<String>> {
-    let line = lowered.get(at..)?.find('\n').map_or(lowered.len(), |end| at.saturating_add(end));
-    let open = lowered.get(at..line)?.find('(').map(|open| at.saturating_add(open));
-    let within = open.map_or(at..line, |open| bracketed(script, open, quoted));
-    let said: Vec<&str> = quoted.iter().filter(|one| within.contains(&one.at.start)).map(|one| one.text).collect();
-    let inner = open.and_then(|open| script.get(open.saturating_add(1)..within.end)).unwrap_or_default();
-    let listed = inner.trim_start().starts_with(LIST_OPEN);
-    let words = if listed { said.iter().map(|word| (*word).to_owned()).collect() } else { vec![said.join(" ")] };
-    (!said.is_empty()).then_some(words)
+fn uncommented(script: &str, remarks: &[&str], quoted: &[Strung<'_>]) -> String {
+    let mut commented = false;
+    let mut code = String::with_capacity(script.len());
+    for (at, letter) in script.char_indices() {
+        commented = letter != '\n' && (commented || (remarked(script, at, remarks) && !inside(quoted, at)));
+        if commented { code.push_str(&" ".repeat(letter.len_utf8())) } else { code.push(letter) }
+    }
+    code
 }
 
-fn commands(lowered: &str, script: &str, speaker: Option<&Speaker>, quoted: &[Strung<'_>]) -> Vec<Vec<String>> {
+fn trimmed(code: &str, part: &Range<usize>) -> Range<usize> {
+    let text = code.get(part.clone()).unwrap_or_default();
+    let start = part.start.saturating_add(text.len().saturating_sub(text.trim_start().len()));
+    start..start.saturating_add(text.trim().len())
+}
+
+fn parts(code: &str, within: &Range<usize>, quoted: &[Strung<'_>]) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let (mut start, mut at) = (within.start, within.start);
+    while let Some(letter) = code.get(at..within.end).and_then(|rest| rest.chars().next()) {
+        if inside(quoted, at) {
+            at = at.saturating_add(letter.len_utf8());
+            continue;
+        }
+        if letter == ',' {
+            found.push(trimmed(code, &(start..at)));
+            start = at.saturating_add(1);
+        }
+        at = if matches!(letter, '(' | '[' | '{') { bracketed(code, at, quoted).end } else { at };
+        at = at.saturating_add(letter.len_utf8());
+    }
+    found.push(trimmed(code, &(start..within.end)));
+    found.retain(|part| !part.is_empty());
+    found
+}
+
+fn plain(code: &str, part: &Range<usize>, quoted: &[Strung<'_>]) -> Option<String> {
+    let one = quoted.iter().find(|one| part.contains(&one.at.start))?;
+    let lead = code.get(part.start..one.at.start)?.trim_end_matches(one.mark);
+    let rest = code.get(one.at.end..part.end)?.trim_start_matches(one.mark);
+    let prefixed = lead.chars().all(|letter| letter.is_ascii_alphabetic());
+    (prefixed && rest.is_empty()).then(|| one.text.to_owned())
+}
+
+fn listed(code: &str, part: &Range<usize>, quoted: &[Strung<'_>]) -> Option<Vec<String>> {
+    let opens = |at: usize| code.get(at..part.end).is_some_and(|rest| rest.starts_with(LIST_OPEN));
+    let mut at = part.start;
+    let mut words = Vec::new();
+    while opens(at) {
+        let within = bracketed(code, at, quoted);
+        let elements = parts(code, &(at.saturating_add(1)..within.end), quoted);
+        words.extend(elements.iter().map(|one| plain(code, one, quoted).unwrap_or_else(|| UNKNOWN_WORD.to_owned())));
+        let rest = trimmed(code, &(within.end.saturating_add(1)..part.end));
+        if rest.is_empty() {
+            return Some(words);
+        }
+        let added = code.get(rest.clone()).and_then(|rest| rest.strip_prefix('+')).unwrap_or_default();
+        at = rest.end.saturating_sub(added.trim_start().len());
+    }
+    words.push(UNKNOWN_WORD.to_owned());
+    (at > part.start).then_some(words)
+}
+
+fn argued(code: &str, within: &Range<usize>, quoted: &[Strung<'_>]) -> Option<Vec<String>> {
+    let arguments = parts(code, within, quoted);
+    let first = arguments.first()?;
+    listed(code, first, quoted).or_else(|| {
+        let program = plain(code, first, quoted)?;
+        Some([vec![program], listed(code, arguments.get(1)?, quoted)?].concat())
+    })
+}
+
+fn started(lowered: &str, code: &str, at: usize, quoted: &[Strung<'_>]) -> Option<Started> {
+    let line = lowered.get(at..)?.find('\n').map_or(lowered.len(), |end| at.saturating_add(end));
+    let open = lowered.get(at..line)?.find('(').map(|open| at.saturating_add(open));
+    let within = open.map_or(at..line, |open| bracketed(code, open, quoted));
+    let said: Vec<&str> = quoted.iter().filter(|one| within.contains(&one.at.start)).map(|one| one.text).collect();
+    if said.is_empty() {
+        return None;
+    }
+    let argued = open.and_then(|open| argued(code, &(open.saturating_add(1)..within.end), quoted));
+    let known = argued.as_ref().is_some_and(|words| words.first().is_some_and(|word| word != UNKNOWN_WORD));
+    let read = if known { within } else { at..at };
+    Some(Started { words: argued.unwrap_or_else(|| vec![said.join(" ")]), read })
+}
+
+fn commands(lowered: &str, code: &str, speaker: Option<&Speaker>, quoted: &[Strung<'_>]) -> Vec<Started> {
     let ticks = speaker.is_some_and(|speaker| speaker.ticks);
-    let ticked = quoted.iter().filter(|one| ticks && one.mark == BACKTICK).map(|one| vec![one.text.to_owned()]);
+    let ticked = quoted.iter().filter(|one| ticks && one.mark == BACKTICK);
+    let ticked = ticked.map(|one| Started { words: vec![one.text.to_owned()], read: 0..0 });
     let run = RUNNING_SIGNS.iter().flat_map(|sign| signs(lowered, sign, quoted));
-    ticked.chain(run.filter_map(|at| started(lowered, script, at, quoted))).collect()
+    ticked.chain(run.filter_map(|at| started(lowered, code, at, quoted))).collect()
 }
 
 fn held_call(texts: &[&str]) -> Option<String> {
@@ -210,11 +292,14 @@ fn unreadable(lowered: &str, script: &str) -> Scripted {
 pub fn read_script(name: &str, script: &str) -> Scripted {
     let lowered = script.to_ascii_lowercase();
     let speaker = speaker(name);
-    let Some(quoted) = literals(script, speaker.map_or(&[], |speaker| speaker.remarks)) else {
+    let remarks = speaker.map_or(&[][..], |speaker| speaker.remarks);
+    let Some(quoted) = literals(script, remarks) else {
         return unreadable(&lowered, script);
     };
-    let commands = commands(&lowered, script, speaker, &quoted);
-    let texts: Vec<&str> = quoted.iter().map(|one| one.text).collect();
+    let started = commands(&lowered, &uncommented(script, remarks, &quoted), speaker, &quoted);
+    let unread = quoted.iter().filter(|one| !started.iter().any(|call| call.read.contains(&one.at.start)));
+    let texts: Vec<&str> = unread.map(|one| one.text).collect();
     let runs = RUNNING_SIGNS.iter().any(|sign| !signs(&lowered, sign, &quoted).is_empty());
-    Scripted { reserved: held_call(&texts).filter(|_| runs || !commands.is_empty()), commands }
+    let reserved = held_call(&texts).filter(|_| runs || !started.is_empty());
+    Scripted { commands: started.into_iter().map(|call| call.words).collect(), reserved }
 }

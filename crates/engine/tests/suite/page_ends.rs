@@ -15,6 +15,7 @@ use sift_engine::reply::{LeftUndone, PagesByModel, PagesReading, PagesWaiting, R
 use sift_sched::pool::Task;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, Ticking, until};
+use sift_testkit::memory::stalled_write;
 use sift_testkit::reader::PageLot;
 use sift_testkit::scan::scanned;
 
@@ -226,6 +227,26 @@ fn a_page_that_ends_after_the_stop_is_read_but_not_put_in_place_and_counts_as_le
     assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     let waiting = detail(&engine, "scans")?.pages.waiting;
     assert_eq!((waiting.documents, waiting.pages), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_stop_between_the_last_page_and_its_placing_counts_the_page_as_left() -> Tested {
+    let Remembered { scans, files } = remembered()?;
+    scans.collection("scans", &["a.bmp"])?;
+    scans.hold("a.bmp")?;
+    let engine = scans.engine()?;
+    only(&engine, "scans", Wait::Meaning)?;
+    assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    let keeping = stalled_write(&files.faults, "pages-");
+    scans.fake.let_go("a.bmp", 1);
+    until(|| keeping.met());
+    engine.call(&Call::Stop)?;
+    keeping.end();
+    read_out(&scans);
+    let waiting = detail(&engine, "scans")?.pages.waiting;
+    assert_eq!((waiting.documents, waiting.pages), (0, 0));
+    assert_eq!(engine.close(), Ok(LeftUndone::Pages));
     Ok(())
 }
 

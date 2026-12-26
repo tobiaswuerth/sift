@@ -85,17 +85,23 @@ struct PagesAt {
 }
 
 impl PagesAt {
-    fn place(&self, jobs: &Arc<Jobs>, orders: &Orders) -> Result<bool, Fault> {
+    fn place(&self, jobs: &Arc<Jobs>, orders: &Orders) -> Result<Option<PagesTurn>, Fault> {
         let Self { name, local, .. } = self;
         let totals = || local.collection.snapshot().manifest().totals;
         let (before, setup) = (totals(), Arc::clone(&locked(&orders.live)));
         let held = matches!(setup.local.get(name), Some(Ok(held)) if Arc::ptr_eq(held, local));
-        if before.to_place.pages == 0 || !held || jobs.stopped() {
-            return Ok(false);
+        if before.to_place.pages == 0 || !held {
+            return Ok(None);
         }
-        jobs.start(orders.order(&setup, name, local))?;
-        keep_quiet(jobs);
-        Ok(totals().waiting.pages > before.waiting.pages)
+        if !jobs.stopped() {
+            jobs.start(orders.order(&setup, name, local))?;
+            keep_quiet(jobs);
+        }
+        let after = totals();
+        if jobs.stopped() && after.to_place.pages > 0 {
+            return Ok(Some(ended(STOPPED_READING)));
+        }
+        Ok((after.waiting.pages > before.waiting.pages).then_some(PagesTurn::Due))
     }
 }
 
@@ -191,11 +197,8 @@ impl Readings {
         if read == PagesTurn::Due && !self.jobs.quiet(Duration::ZERO) {
             return read;
         }
-        match pages.place(&self.jobs, &self.orders) {
-            Ok(true) => PagesTurn::Due,
-            Ok(false) => read,
-            Err(fault) => ended(&format!("{UNPLACED}: {fault}")),
-        }
+        let placed = pages.place(&self.jobs, &self.orders);
+        placed.map_or_else(|fault| ended(&format!("{UNPLACED}: {fault}")), |turn| turn.unwrap_or(read))
     }
 
     fn pages_at(&self, name: &str) -> Result<PagesAt, PagesTurn> {

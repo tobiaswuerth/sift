@@ -9,16 +9,17 @@ use xtask::proof;
 use xtask::seal::files_print;
 use xtask::tries::{MOVED_BENEATH, Tool};
 
-use crate::mutations::{CAUGHT, Ended, LAGGED, MISSED, caught, ended, listed, report, tool};
+use crate::mutations::{CAUGHT, Ended, LAGGED, MISSED, UNSTARTED, caught, ended, listed, report, tool};
 use crate::proof::{adopted, hash_of, ledger, many};
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const ALPHA: &str = "crates/one/src/lib.rs:1:5: replace alpha with ()";
 const BETA: &str = "crates/one/src/lib.rs:2:5: replace beta with ()";
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
-const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
-const AGAIN: &str = "1 mutants met only tests that ran out of time or leaked, which a crowded machine does too: they \
-                     are tried again one at a time";
+const UNTRIED: &str = "mutants have no outcome in the report, or their tests could not be started: the functions that \
+                       hold them stay as they were";
+const AGAIN: &str = "1 mutants met no test that failed, only tests that ran out of time, leaked or were not started, \
+                     which a crowded machine does too: they are tried again one at a time";
 const ONE: &str = "1 functions are mutated";
 const TWO: &str = "2 functions are mutated";
 const LAST: &str = "crates/one/src/lib.rs:65:5: replace item64 with ()";
@@ -45,6 +46,27 @@ fn a_mutant_that_met_only_tests_out_of_time_is_judged_by_a_run_of_its_own() -> T
         };
         assert_eq!(proving(&tool(root, &mutate)), expected, "{alone}");
         assert_eq!(ledger(root)?.matches('~').count(), debt, "{alone}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_mutant_whose_tests_were_not_started_is_tried_again_and_stays_owed_where_that_happens_alone_too() -> Tested {
+    let cases = [
+        (UNSTARTED, CAUGHT, pass(&[ONE, AGAIN]), 1),
+        (UNSTARTED, LAGGED, pass(&[ONE, AGAIN]), 1),
+        (UNSTARTED, UNSTARTED, fail(&[ONE, AGAIN, ALPHA, UNTRIED]), 2),
+        (LAGGED, UNSTARTED, fail(&[ONE, AGAIN, ALPHA, UNTRIED]), 2),
+    ];
+    for (beside, alone, expected, debt) in cases {
+        let folder = tempdir()?;
+        let root = folder.path();
+        adopted(root, "fn alpha() {}\n")?;
+        let mutate = |at: &Path, selection: &Selection| {
+            ended(at, selection, &[Ended { line: ALPHA, summary: if selection.alone { alone } else { beside } }])
+        };
+        assert_eq!(proving(&tool(root, &mutate)), expected, "{beside} {alone}");
+        assert_eq!(ledger(root)?.matches('~').count(), debt, "{beside} {alone}");
     }
     Ok(())
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::UNIX_EPOCH;
 
-use crate::files::walked;
+use crate::files::{REPLACING, walked};
 use crate::places::placed;
 use crate::seal::{HASH_LETTERS, hashed, hashed_whole};
 
@@ -52,6 +52,11 @@ impl Change {
     pub fn place(&self) -> String {
         format!("{}/{}", self.ground, self.path)
     }
+
+    #[must_use]
+    pub fn lost(&self) -> bool {
+        self.hash == NO_FILE
+    }
 }
 
 #[must_use]
@@ -95,7 +100,7 @@ fn gathered(ground: &Ground, before: &States) -> io::Result<GroundSeen> {
     let mut states = States::new();
     for top in &ground.watched {
         let listed = there(walked(&ground.top, top)).map_err(|error| named(&error, &ground.top.join(top)))?;
-        for path in listed.unwrap_or_default() {
+        for path in listed.unwrap_or_default().into_iter().filter(|path| !path.ends_with(REPLACING)) {
             let file = ground.top.join(&path);
             let now = state(&file, before.get(&path)).map_err(|error| named(&error, &file))?;
             states.extend(now.map(|now| (path, now)));

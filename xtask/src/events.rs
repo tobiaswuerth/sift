@@ -45,7 +45,7 @@ fn reviewed(call: &ToolCall, looks: &Looks<'_>) -> io::Result<Answer> {
     if !after(call) {
         return id.map_or(Ok(()), |id| looks.begin(Caller::Reviewer, id)).map(|()| Answer::Passed);
     }
-    id.map_or(Ok(()), |id| looks.end_of_reviewer(id))?;
+    id.map_or(Ok(()), |id| looks.end_of_reviewer(id, call.files(&looks.grounds()).as_deref()))?;
     let news = news(looks.folder, looks.clock)?;
     Ok(if news.is_empty() { Answer::Passed } else { context(&call.event, &format!("{NEWS}: {}", news.join("; "))) })
 }
@@ -66,7 +66,7 @@ fn begun(call: &ToolCall, looks: &Looks<'_>) -> io::Result<Answer> {
 
 fn ended(call: &ToolCall, looks: &Looks<'_>) -> io::Result<Answer> {
     let Some(id) = call.id.as_ref().filter(|_| call.writes()) else { return Ok(Answer::Passed) };
-    let places = looks.end_of_agent(id)?;
+    let places = looks.end_of_agent(id, call.stand.as_deref().unwrap_or_default())?;
     if places.is_empty() {
         return Ok(Answer::Passed);
     }

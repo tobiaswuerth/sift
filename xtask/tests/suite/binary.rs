@@ -1,5 +1,5 @@
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::json;
@@ -77,10 +77,11 @@ fn the_guard_refuses_a_call_it_cannot_read_and_lets_the_main_session_through() -
 
 #[test]
 fn the_guard_blocks_a_sub_agent_that_writes_a_gate_file_with_exit_code_two() -> Tested {
-    let root = real_root();
+    let folder = checkout()?;
+    let root = folder.path();
     let path = root.join("proof/seal").to_string_lossy().into_owned();
     let call = json!({"tool_name": "Write", "tool_input": {"file_path": path}, "agent_id": "agent-1"});
-    let output = guarded(call.to_string().as_bytes(), real_root())?;
+    let output = asked(&placed(root)?, call.to_string().as_bytes(), root)?;
     assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{path}: proof: {GATE_FILE}\n")));
     Ok(())
 }
@@ -89,7 +90,8 @@ fn the_guard_blocks_a_sub_agent_that_writes_a_gate_file_with_exit_code_two() -> 
 fn the_guard_blocks_a_sub_agent_that_runs_a_reserved_command_with_exit_code_two() -> Tested {
     let word = ["git", "push"].join(" ");
     let call = json!({"tool_name": "Bash", "tool_input": {"command": word}, "agent_id": "agent-1"});
-    let output = guarded(call.to_string().as_bytes(), real_root())?;
+    let folder = checkout()?;
+    let output = asked(&placed(folder.path())?, call.to_string().as_bytes(), folder.path())?;
     assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{word}: {RESERVED_COMMAND}\n")));
     Ok(())
 }
@@ -101,6 +103,13 @@ fn checkout() -> std::io::Result<tempfile::TempDir> {
     put(folder.path(), "xtask/Cargo.toml", "")?;
     put(folder.path(), "crates/one/src/lib.rs", "")?;
     Ok(folder)
+}
+
+fn placed(root: &Path) -> std::io::Result<PathBuf> {
+    let program = root.join(".git/sift-guard").join(if cfg!(windows) { "xtask.exe" } else { "xtask" });
+    put(root, ".git/sift-guard/note", "")?;
+    std::fs::copy(env!("CARGO_BIN_EXE_xtask"), &program)?;
+    Ok(program)
 }
 
 #[test]
@@ -132,11 +141,11 @@ fn the_binary_started_outside_every_tree_says_so_and_does_nothing() -> Tested {
 }
 
 #[test]
-fn the_guard_holds_the_repository_it_was_built_in_wherever_a_sub_agent_stands() -> Tested {
-    let folder = checkout()?;
-    let path = real_root().join("proof/seal").to_string_lossy().into_owned();
+fn the_guard_holds_the_repository_it_was_placed_in_wherever_a_sub_agent_stands() -> Tested {
+    let (folder, elsewhere) = (checkout()?, checkout()?);
+    let path = folder.path().join("proof/seal").to_string_lossy().into_owned();
     let call = json!({"tool_name": "Write", "tool_input": {"file_path": path}, "agent_id": "agent-1"});
-    let output = guarded(call.to_string().as_bytes(), folder.path())?;
+    let output = asked(&placed(folder.path())?, call.to_string().as_bytes(), elsewhere.path())?;
     assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{path}: proof: {GATE_FILE}\n")));
     Ok(())
 }
@@ -145,9 +154,7 @@ fn the_guard_holds_the_repository_it_was_built_in_wherever_a_sub_agent_stands() 
 fn the_placed_guard_tells_a_sub_agent_of_its_change_and_the_reviewer_by_what_it_prints() -> Tested {
     let folder = checkout()?;
     let root = folder.path();
-    let program = root.join(".git/sift-guard").join(if cfg!(windows) { "xtask.exe" } else { "xtask" });
-    put(root, ".git/sift-guard/note", "")?;
-    std::fs::copy(env!("CARGO_BIN_EXE_xtask"), &program)?;
+    let program = placed(root)?;
     let ask = |event: &str, fields: serde_json::Value| {
         let mut call = json!({"hook_event_name": event, "tool_name": "Bash", "tool_use_id": "1", "cwd": root});
         if let (Some(call), Some(more)) = (call.as_object_mut(), fields.as_object()) {

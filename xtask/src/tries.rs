@@ -9,8 +9,8 @@ use crate::turns::{Clock, Wall};
 
 pub const MOVED_BENEATH: &str = "the tree changed while its mutants ran, so nothing of this part is recorded: let the tree \
                          rest and run again";
-const LAGGED: &str = "mutants met only tests that ran out of time or leaked, which a crowded machine does too: they \
-                      are tried again one at a time";
+const LAGGED: &str = "mutants met no test that failed, only tests that ran out of time, leaked or were not started, \
+                      which a crowded machine does too: they are tried again one at a time";
 const TREE_READ: &str = "the tree whose mutants run";
 const CAUGHT: i32 = 0;
 const MISSED: i32 = 2;
@@ -76,7 +76,8 @@ fn decided(tool: &Tool<'_>, found: &[Mutation<'_>], say: &mut dyn FnMut(&str)) -
         return Some(BTreeMap::new());
     }
     let mut fates = reported(tool, &mutations::selection(found), say)?;
-    let lagged: Vec<&Mutation<'_>> = found.iter().filter(|one| fates.get(one.line()) == Some(&Fate::Lagged)).collect();
+    let unsure = |one: &&Mutation<'_>| matches!(fates.get(one.line()), Some(Fate::Lagged | Fate::Unstarted));
+    let lagged: Vec<&Mutation<'_>> = found.iter().filter(unsure).collect();
     if lagged.is_empty() {
         return Some(fates);
     }
@@ -85,7 +86,12 @@ fn decided(tool: &Tool<'_>, found: &[Mutation<'_>], say: &mut dyn FnMut(&str)) -
     let again = reported(tool, &alone, say)?;
     for one in lagged {
         let fate = again.get(one.line()).copied().unwrap_or(Fate::Untried);
-        fates.insert(one.line().to_owned(), if fate == Fate::Lagged { Fate::Caught } else { fate });
+        let settled = match fate {
+            Fate::Lagged => Fate::Caught,
+            Fate::Unstarted => Fate::Untried,
+            Fate::Caught | Fate::Survived | Fate::Refused | Fate::Unbuilt | Fate::Untried => fate,
+        };
+        fates.insert(one.line().to_owned(), settled);
     }
     Some(fates)
 }

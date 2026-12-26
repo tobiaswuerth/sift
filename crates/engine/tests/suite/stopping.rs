@@ -5,16 +5,18 @@ use std::time::Duration;
 use sift_core::time::Clock;
 use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
-use sift_engine::engine::{Engine, call_with};
+use sift_engine::engine::{Engine, Options, call_with};
+use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{LeftUndone, Reply, Synced};
-use sift_sched::pool::Task;
-use sift_testkit::clock::Still;
+use sift_sched::pool::{Naps, Task};
+use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::VPN;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, stalled_write};
 
-use crate::rig::{Rig, Tested, Unplugged, options, sync, syncing};
+use crate::rig::{Gate, Rig, Tested, Unplugged, gated, options, settled, sync, syncing};
 
+const SOON_GIVEN_UP: Duration = Duration::from_millis(20);
 const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[test]
@@ -48,6 +50,17 @@ fn a_wait_to_see_whether_a_halt_was_asked_answers_once_the_stop_comes() -> Teste
     Ok(())
 }
 
+fn hasty() -> Options {
+    Options { naps: Naps { patience: SOON_GIVEN_UP, ..Naps::default() }, ..options() }
+}
+
+fn in_memory(rig: &mut Rig) -> Arc<Memory> {
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    rig.home = Home::new(&rig.home.folder, Arc::<Memory>::clone(&files), clock);
+    files
+}
+
 fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
     rig.add("notes", &folder)?;
@@ -73,15 +86,47 @@ fn an_engine_closed_during_a_sync_says_that_the_sync_was_left_undone() -> Tested
 #[test]
 fn a_fault_of_the_shutdown_is_told_before_the_sync_it_cut_off() -> Tested {
     let mut rig = Rig::new()?;
-    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
-    let files = Arc::new(Memory::from(Arc::clone(&clock)));
-    rig.home = Home::new(&rig.home.folder, Arc::<Memory>::clone(&files), clock);
+    let files = in_memory(&mut rig);
     let engine = stalled(&rig)?;
     sync(&engine, &[], Wait::Nothing)?;
     files.faults.refuse_at(files.faults.changes());
     let told = engine.close().err().ok_or("the notes could not be written")?;
     assert!(told.to_string().contains("DOUBTED"), "{told}");
     assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    Ok(())
+}
+
+#[test]
+fn an_engine_closed_while_a_step_of_a_sync_holds_on_says_that_the_sync_was_left_undone() -> Tested {
+    let mut rig = Rig::new()?;
+    let files = in_memory(&mut rig);
+    rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
+    let engine = Engine::open(rig.home.clone(), hasty(), Arc::new(Unplugged))?;
+    let step = stalled_write(&files.faults, ".lex");
+    sync(&engine, &[], Wait::Nothing)?;
+    until(|| step.met());
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    let closed = engine.close();
+    step.end();
+    assert_eq!(closed, Ok(LeftUndone::Sync));
+    settled(&engine);
+    Ok(())
+}
+
+#[test]
+fn a_thread_that_does_not_end_without_a_sync_is_a_fault_told_after_that_of_the_notes() -> Tested {
+    let mut rig = Rig::new()?;
+    let files = in_memory(&mut rig);
+    rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
+    let (gate, mut chosen) = (Gate::closed(), hasty());
+    chosen.starter = gated("sift-pool-0", Arc::clone(&gate));
+    let engine = Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?;
+    files.faults.refuse_at(files.faults.changes());
+    let told = engine.close().err().ok_or("the notes could not be written")?;
+    assert!(told.to_string().contains("DOUBTED"), "{told}");
+    let stuck = "the worker threads did not end in time: sift-pool-0";
+    assert_eq!(engine.close(), Err(Fault::Failed(stuck.to_owned())));
+    gate.open();
     Ok(())
 }
 

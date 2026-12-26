@@ -344,7 +344,7 @@ f714e9b9997db2a084ad0ac22a8fb197 tests/suite/renewed.rs::relayed
 3fb44cfac14d9157dfed5e70581620f1 tests/suite/renewed.rs::struct Relay
 1a1353f307a69bad0b79fd2dd2f2691b tests/suite/renewed.rs::struct Running
 be10f803dae6d3f3a3db9d04f2457765 tests/suite/renewed.rs::struct Started
-13247e6ad90be7e66db46fbd08df6273 tests/suite/resting.rs::an_engine_that_serves_without_an_end_lets_go_of_a_model_that_nobody_asks
+710cacfe9db05ef7effa0e309c3725a5 tests/suite/resting.rs::an_engine_that_serves_without_an_end_lets_go_of_a_model_that_nobody_asks
 601541880bb9afb0d86babf2c0aa8493 tests/suite/resting.rs::const LONG
 8163c2932320df72166d41f7cbba6a20 tests/suite/resting.rs::model_of
 6f17f2ad35695c7e091909ca37105431 tests/suite/rig.rs::Sandbox::drop

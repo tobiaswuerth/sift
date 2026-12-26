@@ -15,6 +15,7 @@ use crate::{Tested, failure, put, source};
 
 pub(crate) const CAUGHT: &str = "CaughtMutant";
 pub(crate) const LAGGED: &str = "Lagged";
+pub(crate) const UNSTARTED: &str = "Unstarted";
 pub(crate) const MISSED: &str = "MissedMutant";
 pub(crate) const TIMED_OUT: &str = "Timeout";
 pub(crate) const UNVIABLE: &str = "Unviable";
@@ -46,13 +47,16 @@ pub(crate) const FAILED_RUN: &str =
 pub(crate) const LAGGED_RUN: &str =
     "     Summary [  10.031s] 3/845 tests run: 2 passed, 1 timed out, 0 skipped\nerror: test run failed\n";
 
+pub(crate) const UNSTARTED_RUN: &str =
+    "     Summary [   0.031s] 3/845 tests run: 2 passed, 1 exec failed, 0 skipped\nerror: test run failed\n";
+
 pub(crate) fn report(root: &Path, ends: &[Ended<'_>]) -> io::Result<()> {
     let outcome = |end: &Ended<'_>| {
         let mutant = json!({ "Mutant": { "name": end.line } });
-        let summary = if end.summary == LAGGED { CAUGHT } else { end.summary };
+        let summary = if [LAGGED, UNSTARTED].contains(&end.summary) { CAUGHT } else { end.summary };
         json!({ "scenario": mutant, "summary": summary, "log_path": logged(end.summary) })
     };
-    for (summary, log) in [(CAUGHT, FAILED_RUN), (LAGGED, LAGGED_RUN)] {
+    for (summary, log) in [(CAUGHT, FAILED_RUN), (LAGGED, LAGGED_RUN), (UNSTARTED, UNSTARTED_RUN)] {
         put(root, &format!("target/mutants.out/{}", logged(summary)), log)?;
     }
     let baseline = json!({ "scenario": "Baseline", "summary": "Success", "log_path": "log/baseline.log" });
@@ -213,12 +217,12 @@ fn a_mutant_that_was_not_built_is_refused_only_where_the_compiler_names_a_place_
 }
 
 #[test]
-fn a_caught_mutant_lagged_only_where_each_test_that_did_not_pass_ran_out_of_time_or_leaked() -> Tested {
+fn only_a_test_that_failed_catches_a_mutant_and_one_out_of_time_leaked_or_not_started_does_not() -> Tested {
     let cases = [
         (FAILED_RUN, Fate::Caught),
         (LAGGED_RUN, Fate::Lagged),
         ("     Summary [  10.0s] 845 tests run: 842 passed (1 slow), 2 failed, 1 timed out, 0 skipped\n", Fate::Caught),
-        ("     Summary [  10.0s] 9 tests run: 7 passed, 1 exec failed, 1 timed out, 0 skipped\n", Fate::Caught),
+        ("     Summary [  10.0s] 9 tests run: 7 passed, 1 exec failed, 1 timed out, 0 skipped\n", Fate::Unstarted),
         ("     Summary [  10.0s] 41/845 tests run: 40 passed, 1 timed out, 12 skipped\n", Fate::Lagged),
         ("     Summary [  10.0s] 1 test run: 0 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
         ("2 tests run: 1 failed\n     Summary [ 1s] 2 tests run: 1 passed, 1 timed out, 0 skipped\n", Fate::Lagged),
@@ -237,11 +241,14 @@ fn a_caught_mutant_lagged_only_where_each_test_that_did_not_pass_ran_out_of_time
         ),
         (
             "     Summary [   2.1s] 9 tests run: 7 passed, 1 failed (1 due to being leaky), 1 exec failed, 0 skipped\n",
-            Fate::Caught,
+            Fate::Unstarted,
         ),
         ("     Summary [   2.1s] 9 tests run: 8 passed (1 leaky), 1 failed, 0 skipped\n", Fate::Caught),
-        ("error: creating test list timed out\n", Fate::Caught),
-        ("", Fate::Caught),
+        ("error: creating test list timed out\n", Fate::Unstarted),
+        ("", Fate::Unstarted),
+        (UNSTARTED_RUN, Fate::Unstarted),
+        ("     Summary [   2.1s] 3/845 tests run: 3 passed, 0 skipped\n", Fate::Unstarted),
+        ("     Summary [   2.1s] 9 tests run: 7 passed, 1 failed, 1 exec failed, 0 skipped\n", Fate::Caught),
     ];
     for (log, fate) in cases {
         let folder = tempdir()?;
