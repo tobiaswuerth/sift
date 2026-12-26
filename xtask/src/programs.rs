@@ -28,12 +28,13 @@ pub fn handed(root: &Path, target: Option<&OsStr>) -> Vec<Handed> {
 }
 
 fn built(root: &Path, target: Option<&OsStr>, program: &Program) -> Option<PathBuf> {
-    let base = target.map_or_else(|| root.join("target"), PathBuf::from);
+    let base = root.join(target.unwrap_or_else(|| OsStr::new("target")));
     let path = base.join("debug").join(format!("{}{}", program.binary, std::env::consts::EXE_SUFFIX));
     if !path.is_file() {
         let status = children::program("cargo")
             .current_dir(root)
-            .args(["build", "--locked", "--package", program.package, "--bin", program.binary])
+            .args(["build", "--locked", "--package", program.package, "--bin", program.binary, "--target-dir"])
+            .arg(&base)
             .status()
             .ok()?;
         if !status.success() {

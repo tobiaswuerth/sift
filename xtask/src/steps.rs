@@ -7,7 +7,9 @@ use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guar
 use crate::proof::Tool;
 use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
-use crate::{coverage, excused, features, layout, private, proof, ratchet, seal, staged, structure, times, tools};
+use crate::{
+    coverage, excused, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools,
+};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -71,7 +73,7 @@ fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         say(&format!("{}: {error}", times::UNCLEARED));
         return false;
     }
-    let folder = coverage::folder(root, std::env::var_os("CARGO_TARGET_DIR").as_deref());
+    let folder = coverage::folder(root, run.build_folder().as_deref());
     let passed = guarded(&mut command(run, root), root, say);
     let whole = passed && (!measured || coverage::covered(root, &folder, run.packages, say));
     if !whole && measured {
@@ -89,12 +91,8 @@ fn advised(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
 
 #[must_use]
 pub fn exported(root: &Path) -> Vec<Exported> {
-    let libraries = tools::LIBRARIES.iter().filter_map(|paired| {
-        let path = std::env::var(paired.linux.variable).ok()?;
-        Some(Exported { variable: paired.here.variable, path })
-    });
     let above = turns::held(root).as_ref().and_then(handed);
-    libraries.chain(above).collect()
+    linux::libraries(&|variable| std::env::var(variable).ok()).into_iter().chain(above).collect()
 }
 
 pub struct Gate<'a> {
@@ -134,7 +132,8 @@ const RATCHET_PROGRAMS: &[&str] =
     &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
 const TESTS: &[&str] =
     &["llvm-cov", "nextest", "--locked", "--failure-mode", "all", "--summary-only", "--output-path", COVERAGE_REPORT];
-const PACKAGE_FOLDER: &str = "target/package";
+const PACKAGE_FOLDER: &str = if cfg!(windows) { "target/package" } else { "target/package-unix" };
+const PACKAGED_PROGRAM: &str = if cfg!(windows) { "target/package/bin/sift" } else { "target/package-unix/bin/sift" };
 const INSTALL_COMMAND: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
 const INSTALL_MODEL: &[&str] =
@@ -206,7 +205,7 @@ pub const STEPS: &[Step] = &[
         check: Check::Command(Run {
             program: "cargo",
             arguments: PACKAGED,
-            environment: &[EnvPair { name: "SIFT_PACKAGED", value: "target/package/bin/sift" }],
+            environment: &[EnvPair { name: "SIFT_PACKAGED", value: PACKAGED_PROGRAM }],
             packages: &[],
         }),
     },

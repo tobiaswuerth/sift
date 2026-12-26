@@ -1,8 +1,12 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use xtask::commands::{Start, started};
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let root = &xtask::sources::lexical(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")));
-    ExitCode::from(xtask::commands::spoken(&arguments, root, &mut std::io::stdin(), &mut std::io::stderr()))
+    let built = xtask::sources::lexical(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")));
+    let stand = std::env::current_dir().unwrap_or_default();
+    let start = Start { stand: &stand, built: &built };
+    ExitCode::from(started(&arguments, &start, &mut std::io::stdin(), &mut std::io::stderr()))
 }

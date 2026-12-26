@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::sources::lexical;
 
-const GIT_FOLDER: &str = ".git";
+pub const GIT_FOLDER: &str = ".git";
 const GIT_POINTER: &str = "gitdir";
 const SCRATCH: &str = "scratchpad";
 const SCRATCH_DEPTH: usize = 3;
@@ -63,7 +63,7 @@ fn within(place: &str, top: &Path) -> bool {
     place.strip_prefix(&top).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-fn pointed(file: &Path) -> io::Result<PathBuf> {
+pub fn pointed(file: &Path) -> io::Result<PathBuf> {
     let written = fs::read_to_string(file)?;
     let named = written.trim();
     Ok(PathBuf::from(named.strip_prefix("gitdir:").unwrap_or(named).trim()))

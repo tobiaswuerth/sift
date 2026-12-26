@@ -40,6 +40,7 @@ mod platform;
 mod selection;
 mod ratchet;
 mod levels;
+mod linux;
 mod lookups;
 mod running;
 mod seal;

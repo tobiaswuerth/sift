@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::grounds::{Grounds, plain};
+use crate::grounds::{Grounds, absolute, plain};
 use crate::seal::SEALED;
 use crate::shell::outside;
 
@@ -133,8 +133,7 @@ fn gated(root: &Path, path: &str) -> Option<&'static str> {
     let canonical = plain(root);
     let spelled = roots(root).into_iter().find_map(|prefix| unprefixed.strip_prefix(&prefix).map(str::to_owned));
     let rooted = spelled.map_or_else(|| unprefixed.to_owned(), |rest| format!("{canonical}{rest}"));
-    let named = Path::new(&rooted);
-    let full = if named.is_absolute() { named.to_path_buf() } else { root.join(named) };
+    let full = if absolute(&rooted) { PathBuf::from(rooted) } else { root.join(rooted) };
     let (root, full) = (plain(root), plain(&full));
     full.strip_prefix(&root).and_then(|rest| rest.strip_prefix('/')).and_then(inside)
 }

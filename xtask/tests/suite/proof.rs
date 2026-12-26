@@ -218,11 +218,9 @@ fn a_ledger_that_cannot_be_written_after_the_mutants_were_caught_is_a_failure() 
     let root = folder.path();
     adopted(root, "fn alpha() {}")?;
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }")?;
-    let file = root.join("proof/ledger/one.txt");
-    let mut permissions = fs::metadata(&file)?.permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&file, permissions)?;
-    let why = failure(fs::write(&file, ""));
+    let blocking = root.join("proof/ledger/one.txt.writing");
+    fs::create_dir(&blocking)?;
+    let why = failure(fs::write(&blocking, ""));
     let caught = |_: &Path, _: &Selection| Some(0);
     let said = fail(&["1 functions are mutated", format!("the ledger cannot be written: {why}").as_str()]);
     assert_eq!(mutating(root, &caught), said);

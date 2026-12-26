@@ -66,6 +66,17 @@ fn a_coverage_step_that_fails_goes_on_to_name_what_no_test_runs() -> Tested {
 }
 
 #[test]
+fn a_coverage_step_that_names_a_build_folder_of_its_own_is_measured_there() -> Tested {
+    let folder = tempdir()?;
+    let elsewhere = &[EnvPair { name: "CARGO_TARGET_DIR", value: "elsewhere" }];
+    let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], elsewhere)) };
+    let measured = folder.path().join("elsewhere").join("llvm-cov-target");
+    let said = format!("the tests wrote no profile under {}: there is nothing to measure", measured.display());
+    assert_eq!(passed(&step, folder.path()).said.first(), Some(&said));
+    Ok(())
+}
+
+#[test]
 fn a_test_step_fails_when_a_test_used_the_home_of_the_environment() -> Tested {
     let folder = tempdir()?;
     let made = Run {
@@ -229,7 +240,8 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
     let folder = tempdir()?;
     let root = folder.path();
     let tools = Step { name: "tools", check: Check::Told(Told::Tools) };
-    assert_eq!(passed(&tools, root), pass(&[]));
+    let missing = xtask::tools::faults(xtask::tools::PINNED);
+    assert_eq!(passed(&tools, root), Heard { green: missing.is_empty(), said: missing });
     let private = Step { name: "private", check: Check::Told(Told::Private) };
     let unversioned = xtask::private::faults(root);
     assert!(unversioned.first().is_some_and(|fault| fault.starts_with(xtask::private::UNVERSIONED)));
@@ -240,55 +252,6 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
         format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
     assert_eq!(passed(&ratchet, root), fail(&[unread.as_str()]));
     Ok(())
-}
-
-#[test]
-fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() -> Tested {
-    use xtask::linux::{Linux, NATIVE, UNMOUNTED, mounted, on_linux};
-    assert_eq!(mounted(std::path::Path::new("D:\\work\\sift")), Some("/mnt/d/work/sift".to_owned()));
-    assert_eq!(mounted(std::path::Path::new("relative/folder")), None);
-    assert_eq!(mounted(std::path::Path::new("AB:/work")), None);
-    let folder = tempdir()?;
-    let here =
-        |host, program| heard(|say| on_linux(&Linux { root: folder.path(), host, program, libraries: &[] }, say));
-    assert_eq!(here("linux", "wsl"), pass(&[NATIVE]));
-    let relative = |say: &mut dyn FnMut(&str)| {
-        on_linux(
-            &Linux { root: std::path::Path::new("relative"), host: "windows", program: "wsl", libraries: &[] },
-            say,
-        )
-    };
-    assert_eq!(heard(relative), fail(&[UNMOUNTED]));
-    let step = Step { name: "linux", check: Check::Linux("no-such-program-for-the-gate") };
-    let through = passed(&step, folder.path());
-    let expected_green = std::env::consts::OS == "linux";
-    assert_eq!(through.green, expected_green);
-    let absent = here("windows", "no-such-program-for-the-gate");
-    assert!(!absent.green);
-    assert!(absent.said.first().is_some_and(|said| said.starts_with("no-such-program-for-the-gate did not start: ")));
-    Ok(())
-}
-
-#[test]
-fn the_linux_step_checks_each_linux_tool_at_its_pinned_version() {
-    let checks = xtask::linux::pinned();
-    for version in ["cargo-nextest 0.9.152", "cargo-llvm-cov 0.9.2", "cargo-mutants 27.1.0"] {
-        assert!(checks.contains(&format!("grep -qwF '{version}'")), "{checks}");
-    }
-    assert!(!checks.contains("cargo-deny"));
-}
-
-#[test]
-fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_one() {
-    use xtask::linux::{Exported, settled};
-    let plain = "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS=$'--cfg\\x1fmail_parser_checked_str' RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= LLVM_PROFILE_FILE_NAME='sift-%m-%p.profraw' ORT_DISABLE_TELEMETRY=1";
-    assert_eq!(settled("/mnt/q/work", &[]), plain);
-    let runtime = Exported { variable: "ORT_DYLIB_PATH", path: "/mnt/q/runtime/libexample.so".to_owned() };
-    let named = format!("{plain} ORT_DYLIB_PATH='/mnt/q/runtime/libexample.so'");
-    assert_eq!(settled("/mnt/q/work", std::slice::from_ref(&runtime)), named);
-    let pdf = Exported { variable: "PDFIUM_DYLIB_PATH", path: "/mnt/q/pdf/libexample.so".to_owned() };
-    let both = format!("{named} PDFIUM_DYLIB_PATH='/mnt/q/pdf/libexample.so'");
-    assert_eq!(settled("/mnt/q/work", &[runtime, pdf]), both);
 }
 
 #[test]

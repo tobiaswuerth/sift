@@ -32,6 +32,13 @@ impl Source {
     }
 }
 
+const TREE_MARK: &str = "xtask/Cargo.toml";
+
+#[must_use]
+pub fn tree(stand: &Path) -> Option<&Path> {
+    stand.ancestors().find(|folder| folder.join(TREE_MARK).is_file())
+}
+
 #[must_use]
 pub fn lexical(path: &Path) -> PathBuf {
     let mut kept = PathBuf::new();

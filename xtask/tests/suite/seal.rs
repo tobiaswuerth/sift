@@ -222,3 +222,17 @@ fn a_file_that_cannot_be_replaced_keeps_what_it_held() -> Tested {
     assert_eq!(fs::read(&file)?, b"");
     Ok(())
 }
+
+#[test]
+fn a_file_whose_place_is_taken_is_not_written_and_leaves_nothing_beside_it() -> Tested {
+    let folder = tempdir()?;
+    let taken = folder.path().join("taken.txt");
+    fs::create_dir_all(taken.join("held"))?;
+    let another = folder.path().join("another.txt");
+    fs::write(&another, "after")?;
+    let why = failure(fs::rename(&another, &taken));
+    assert_eq!(failure(xtask::files::replace(&taken, b"after")), why);
+    assert_ne!(why, "");
+    assert!(!folder.path().join("taken.txt.writing").exists());
+    Ok(())
+}

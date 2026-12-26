@@ -18,9 +18,9 @@ pub const MADE_UP: &[MadeUp] = &[
     MadeUp { file: "xtask/tests/suite/bans.rs", reason: "made-up sources that a ban of whole paths refuses" },
     MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
+    MadeUp { file: "xtask/tests/suite/linux.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
     MadeUp { file: "xtask/tests/suite/plan.rs", reason: "a made-up git folder as Windows and Linux spell it" },
-    MadeUp { file: "xtask/tests/suite/steps.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/tools.rs", reason: "a made-up library that is not there" },
 ];
 
