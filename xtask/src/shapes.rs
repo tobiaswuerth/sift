@@ -3,8 +3,8 @@ use std::collections::{BTreeSet, HashMap};
 use syn::visit::{self, Visit};
 use syn::{
     Field, Fields, GenericArgument, ImplItemConst, ImplItemType, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemStatic,
-    ItemStruct, ItemTrait, ItemType, ItemUse, Path, PathArguments, ReturnType, Signature, TraitItemConst, Type,
-    TypeParam, TypeParamBound, TypePath, TypeTuple, Variant,
+    ItemStruct, ItemTrait, ItemType, ItemUse, Path, PathArguments, PathSegment, ReturnType, Signature, TraitItemConst,
+    Type, TypeParam, TypeParamBound, TypePath, TypeTuple, Variant,
 };
 
 use crate::bans::{Scope, owned, scoped};
@@ -65,6 +65,7 @@ struct Aliased {
     texts: BTreeSet<String>,
     results: BTreeSet<String>,
     errors: BTreeSet<String>,
+    error_objects: BTreeSet<String>,
     grown: bool,
 }
 
@@ -87,7 +88,7 @@ impl<'a> Visit<'a> for Aliased {
         if text(&item.ty, &self.texts) && self.texts.insert(item.ident.to_string()) {
             self.grown = true;
         }
-        if any_error(&item.ty, &self.errors) && self.errors.insert(item.ident.to_string()) {
+        if any_error(&item.ty, self) && self.error_objects.insert(item.ident.to_string()) {
             self.grown = true;
         }
     }
@@ -104,19 +105,21 @@ fn aliased(code: &[&Parsed<'_>]) -> Aliased {
     aliases
 }
 
-fn any_error(kind: &Type, errors: &BTreeSet<String>) -> bool {
+fn any_error(kind: &Type, aliased: &Aliased) -> bool {
     let known = |path: &Path| {
-        path.segments.last().is_some_and(|last| last.ident == ANY_KIND || errors.contains(&last.ident.to_string()))
+        let named = |last: &PathSegment| last.ident == ANY_KIND || aliased.errors.contains(&last.ident.to_string());
+        path.segments.last().is_some_and(named)
     };
     let error = |bound: &TypeParamBound| matches!(bound, TypeParamBound::Trait(given) if known(&given.path));
     if let Type::TraitObject(object) = kind {
         return object.bounds.iter().any(error);
     }
-    matches!(kind, Type::Path(named) if named.path.get_ident().is_some_and(|name| errors.contains(&name.to_string())))
+    let objects = &aliased.error_objects;
+    matches!(kind, Type::Path(named) if named.path.get_ident().is_some_and(|name| objects.contains(&name.to_string())))
 }
 
-fn boxed_error(path: &Path, errors: &BTreeSet<String>) -> bool {
-    path.segments.iter().any(|segment| kinds(&segment.arguments).into_iter().any(|kind| any_error(kind, errors)))
+fn boxed_error(path: &Path, aliased: &Aliased) -> bool {
+    path.segments.iter().any(|segment| kinds(&segment.arguments).into_iter().any(|kind| any_error(kind, aliased)))
 }
 
 fn types(path: &TypePath) -> Vec<&Type> {
@@ -223,7 +226,7 @@ impl<'a> Visit<'a> for Typed<'a> {
     }
 
     fn visit_path(&mut self, path: &'a Path) {
-        if self.owned_errors && boxed_error(path, &self.aliased.errors) {
+        if self.owned_errors && boxed_error(path, self.aliased) {
             self.fault(path_line(path), ANY_ERROR);
         }
         visit::visit_path(self, path);

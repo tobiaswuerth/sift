@@ -52,3 +52,13 @@ fn an_entry_follows_a_function_that_its_reason_names_with_its_type_and_no_plain_
     assert_ne!(of(&text.replace("count > 3", "count > 2")), of(text));
     assert_eq!(of(&text.replace("    1\n", "    2\n")), of(text));
 }
+
+#[test]
+fn a_capital_word_of_a_reason_that_is_no_constant_ties_an_entry_to_no_function() {
+    let entry = bound("an HTTP caller refuses more than MOST_ROWS rows");
+    let far = "fn told() -> &'static str {\n    \"HTTP 404\"\n}\n";
+    let of = |other: &str| hashed(&[written(PATH, ROWS), written(BESIDE, other)], &entry);
+    assert_eq!(of(&far.replace("404", "500")), of(far));
+    let own = "fn far(count: usize) -> bool {\n    count > MOST_ROWS\n}\n";
+    assert_ne!(of(&own.replace("count >", "count >=")), of(own));
+}

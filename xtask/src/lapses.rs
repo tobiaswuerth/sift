@@ -118,8 +118,9 @@ impl<'p> Code<'p> {
         for word in constants(entry.reason) {
             let held = self.nearest(Form::Constant, word, from);
             basis.unheld.extend((held.is_empty() && word.contains('_')).then(|| word.to_owned()));
+            let users = if held.is_empty() { Vec::new() } else { self.users(word, from) };
             followed.extend(held);
-            followed.extend(self.users(word, from));
+            followed.extend(users);
         }
         for word in calls(entry.reason) {
             let held = self.nearest(Form::Function, word, from);

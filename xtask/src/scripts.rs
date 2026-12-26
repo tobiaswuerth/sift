@@ -1,9 +1,7 @@
 use std::ops::Range;
 
 use crate::arguments::sorted;
-use crate::grounds::Extent;
 use crate::reserved::{HELD_PROGRAMS, named, reserved};
-use crate::writers::Target;
 
 struct Speaker {
     names: &'static [&'static str],
@@ -47,6 +45,13 @@ const BACKTICK: char = '`';
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
 const PATTERN_MARKS: &[char] = &['*', '?'];
+const WALKING_SIGNS: &[&str] = &["glob(", "walk("];
+const HERE_NAMES: &[&str] = &[".", "./"];
+const HERE_PREFIX: &str = "./";
+const HERE_CALLS: &[&str] = &["path()", "cwd()"];
+const MODULES: &[&str] = &["glob.", "os.", "fs.", "dir."];
+const RECEIVING: &str = "). ";
+const LIST_OPEN: &[char] = &['[', '('];
 const OUTPUT_CALLS: &[&str] = &["stdout.write", "stderr.write"];
 const WRITING_SIGNS: &[&str] = &[
     "write",
@@ -69,44 +74,18 @@ const WRITING_SIGNS: &[&str] = &[
     "os.replace",
 ];
 const RENAMING: &str = ".replace(";
-const OPENING_CALL: &str = "open";
+pub const OPENING_CALL: &str = "open";
 const WRITING_MODES: &[char] = &['w', 'a', 'x', '+'];
 const MODE_LETTERS: &str = "rwaxbt+";
 const MODE_LEADS: &[&str] = &[",", "mode=", "("];
 const READING_CALLS: &[&str] = &["open(", "readfilesync(", "readfile(", "read_text(", "fopen("];
 const READ_AFTER: &str = ").read";
 const RUNNING_SIGNS: &[&str] = &["system", "popen", "subprocess", "spawn", "exec", "run(", "qx"];
-const TYPE_CALL: &str = "]::";
-const FILE_TYPES: &[&str] = &["file", "directory", "writer"];
-const WRITER_TYPE: &str = "writer";
-const STREAM_TYPE: &str = "filestream";
-const MAKING: &str = "new-object";
-const READING_METHOD: &str = "get";
-const NEW: &str = "new";
-const WRITE: &str = "write";
-struct TypeWriter {
-    method: &'static str,
-    first: usize,
-    count: usize,
-    extent: Extent,
-}
-
-const TYPE_WRITERS: &[TypeWriter] = &[
-    TypeWriter { method: "move", first: 0, count: 2, extent: Extent::Whole },
-    TypeWriter { method: "replace", first: 0, count: 2, extent: Extent::Whole },
-    TypeWriter { method: "copy", first: 1, count: 1, extent: Extent::Alone },
-    TypeWriter { method: "delete", first: 0, count: 1, extent: Extent::Whole },
-    TypeWriter { method: WRITE, first: 0, count: 1, extent: Extent::Alone },
-    TypeWriter { method: "append", first: 0, count: 1, extent: Extent::Alone },
-    TypeWriter { method: "create", first: 0, count: 1, extent: Extent::Alone },
-    TypeWriter { method: "setattributes", first: 0, count: 1, extent: Extent::Alone },
-];
-const OPEN_MODES: &[&str] = &["create", "createnew", "openorcreate", "append", "truncate", "write", "readwrite"];
-
 pub struct Scripted {
     pub places: Vec<String>,
-    pub commands: Vec<String>,
+    pub commands: Vec<Vec<String>>,
     pub reserved: Option<String>,
+    pub walked: bool,
 }
 
 struct Strung<'script> {
@@ -268,17 +247,53 @@ fn renames(lowered: &str, script: &str, quoted: &[Strung<'_>]) -> bool {
     opens.into_iter().any(|open| !bracketed(script, open, quoted).listed)
 }
 
-fn started(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> Option<String> {
+fn started(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> Option<Vec<String>> {
     let line = lowered.get(at..)?.find('\n').map_or(lowered.len(), |end| at.saturating_add(end));
     let open = lowered.get(at..line)?.find('(').map(|open| at.saturating_add(open));
     let within = open.map_or(at..line, |open| bracketed(script, open, quoted).within);
     let said: Vec<&str> = quoted.iter().filter(|one| within.contains(&one.at.start)).map(|one| one.text).collect();
-    (!said.is_empty()).then(|| said.join(" "))
+    let inner = open.and_then(|open| script.get(open.saturating_add(1)..within.end)).unwrap_or_default();
+    let listed = inner.trim_start().starts_with(LIST_OPEN);
+    let words = if listed { said.iter().map(|word| (*word).to_owned()).collect() } else { vec![said.join(" ")] };
+    (!said.is_empty()).then_some(words)
 }
 
-fn commands(lowered: &str, script: &str, speaker: Option<&Speaker>, quoted: &[Strung<'_>]) -> Vec<String> {
+fn receiver(lowered: &str, at: usize) -> &str {
+    let before = lowered.get(..at).unwrap_or_default();
+    before.trim_end_matches(|letter: char| letter.is_alphanumeric() || letter == '_')
+}
+
+fn folder_before<'script>(receiver: &str, quoted: &[Strung<'script>]) -> Option<&'script str> {
+    let before = quoted.iter().rev().find(|one| one.at.end < receiver.len())?;
+    let between = receiver.get(before.at.end.saturating_add(1)..)?;
+    between.chars().all(|letter| RECEIVING.contains(letter)).then_some(before.text)
+}
+
+fn stands_here(lowered: &str, quoted: &[Strung<'_>]) -> bool {
+    quoted.iter().any(|one| HERE_NAMES.contains(&one.text)) || HERE_CALLS.iter().any(|call| lowered.contains(call))
+}
+
+fn walked_here(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> bool {
+    let open = lowered.get(at..).and_then(|rest| rest.find('(')).map_or(at, |open| at.saturating_add(open));
+    let within = bracketed(script, open, quoted).within;
+    let Some(first) = quoted.iter().find(|one| within.contains(&one.at.start)) else { return false };
+    let asked = first.text.trim_start_matches(HERE_PREFIX);
+    let receiver = receiver(lowered, at);
+    let own = receiver.ends_with('.') && !MODULES.iter().any(|module| receiver.ends_with(module));
+    let from_here = folder_before(receiver, quoted)
+        .map_or_else(|| !own || stands_here(lowered, quoted), |folder| HERE_NAMES.contains(&folder));
+    (HERE_NAMES.contains(&asked) || asked.is_empty() || asked.starts_with(PATTERN_MARKS)) && from_here
+}
+
+fn walks_here(lowered: &str, script: &str, quoted: &[Strung<'_>]) -> bool {
+    let found =
+        |sign: &&str| signs(lowered, sign, quoted).into_iter().any(|at| walked_here(lowered, script, at, quoted));
+    WALKING_SIGNS.iter().any(found)
+}
+
+fn commands(lowered: &str, script: &str, speaker: Option<&Speaker>, quoted: &[Strung<'_>]) -> Vec<Vec<String>> {
     let ticks = speaker.is_some_and(|speaker| speaker.ticks);
-    let ticked = quoted.iter().filter(|one| ticks && one.mark == BACKTICK).map(|one| one.text.to_owned());
+    let ticked = quoted.iter().filter(|one| ticks && one.mark == BACKTICK).map(|one| vec![one.text.to_owned()]);
     let run = RUNNING_SIGNS.iter().flat_map(|sign| signs(lowered, sign, quoted));
     ticked.chain(run.filter_map(|at| started(lowered, script, at, quoted))).collect()
 }
@@ -303,7 +318,8 @@ fn unreadable(name: &str, lowered: &str, script: &str) -> Scripted {
     let runs = RUNNING_SIGNS.iter().any(|sign| lowered.contains(sign)) || script.contains(BACKTICK);
     let reserved = held_call(&texts).filter(|_| runs);
     let writes = writes(name, lowered) || lowered.contains(RENAMING);
-    Scripted { places: if writes { words } else { Vec::new() }, commands: Vec::new(), reserved }
+    let places = if writes { words.iter().flat_map(|word| named_in(word)).collect() } else { Vec::new() };
+    Scripted { places, commands: Vec::new(), reserved, walked: false }
 }
 
 #[must_use]
@@ -323,35 +339,6 @@ pub fn read_script(name: &str, script: &str) -> Scripted {
         places: named.flat_map(|one| named_in(one.text)).collect(),
         reserved: held_call(&texts).filter(|_| runs || !commands.is_empty()),
         commands,
+        walked: writes && walks_here(&lowered, script, &quoted),
     }
-}
-
-fn writes_type(kind: &str, method: &str, arguments: &[String]) -> bool {
-    let modes = || arguments.iter().any(|word| OPEN_MODES.contains(&word.to_lowercase().as_str()));
-    (method == NEW && kind.contains(WRITER_TYPE)) || (method == OPENING_CALL && modes())
-}
-
-fn made_writer(words: &[String]) -> Option<Vec<Target>> {
-    let at = words.iter().position(|word| named(word) == MAKING)?;
-    let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
-    let kind = rest.first()?.to_lowercase();
-    let writes = kind.contains(WRITER_TYPE) || kind.contains(STREAM_TYPE);
-    writes.then(|| rest.get(1).map(|word| Target::alone(word)).into_iter().collect())
-}
-
-#[must_use]
-pub fn type_call(words: &[String]) -> Vec<Target> {
-    if let Some(made) = made_writer(words) {
-        return made;
-    }
-    let Some(at) = words.iter().position(|word| word.contains(TYPE_CALL)) else { return Vec::new() };
-    let called = words.get(at).map_or_default(|word| word.to_lowercase());
-    let (kind, method) = called.rsplit_once(TYPE_CALL).unwrap_or_default();
-    let arguments = words.get(at.saturating_add(1)..).unwrap_or_default();
-    let method = if writes_type(kind, method, arguments) { WRITE } else { method };
-    let files = FILE_TYPES.iter().any(|known| kind.contains(known)) && !method.starts_with(READING_METHOD);
-    let writer = TYPE_WRITERS.iter().find(|writer| files && method.contains(writer.method));
-    let Some(TypeWriter { first, count, extent, .. }) = writer else { return Vec::new() };
-    let taken = arguments.iter().skip(*first).take(*count);
-    taken.map(|word| Target { word: word.clone(), landing: None, extent: *extent }).collect()
 }

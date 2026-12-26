@@ -15,6 +15,8 @@ const STAGED: &[&str] = &["diff", "--cached", "--name-only", "-z"];
 const SEEN_MARKS: &[char] = &['H', 'M', 'R', 'C', 'K', '?'];
 const WINDOWS_ENDS: &[&str] = &["w/crlf", "w/mixed"];
 const COMMITTED_ENDS: &str = "i/lf";
+pub const UNCOMMITTED: &str = "is staged and not committed, so what leaves is not the tree the bar judged: commit it or \
+                                take it out of the index";
 pub const UNTRACKED: &str =
     "is not tracked, so the commit would lack what the bar checks: stage it, remove it, or let .gitignore name it";
 
@@ -27,8 +29,10 @@ fn beside(root: &Path) -> io::Result<Vec<String>> {
     if names(root, STAGED)?.is_empty() { Ok(Vec::new()) } else { astray(root) }
 }
 
-pub fn rested(root: &Path) -> io::Result<bool> {
-    Ok(names(root, STAGED)?.is_empty() && astray(root)?.is_empty())
+pub fn unrested(root: &Path) -> io::Result<Vec<String>> {
+    let staged = names(root, STAGED)?;
+    let waiting = staged.iter().map(|path| format!("{path} {UNCOMMITTED}"));
+    Ok(waiting.chain(astray(root)?).collect())
 }
 
 fn astray(root: &Path) -> io::Result<Vec<String>> {

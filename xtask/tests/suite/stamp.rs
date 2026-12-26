@@ -178,6 +178,7 @@ fn a_bar_outside_a_repository_fails_before_its_steps_since_nobody_could_tell_wha
 
 struct Editing<'a> {
     root: &'a Path,
+    written: &'a str,
     lock: RefCell<Option<fs::File>>,
     failed: RefCell<String>,
 }
@@ -189,7 +190,7 @@ impl Clock for Editing<'_> {
 
     fn rest(&self, _span: Duration) {
         drop(self.lock.borrow_mut().take());
-        self.failed.replace(failure(put(self.root, "docs/page.md", "written during the wait")));
+        self.failed.replace(failure(put(self.root, self.written, "written during the wait")));
     }
 }
 
@@ -202,11 +203,30 @@ fn an_edit_while_the_bar_waits_for_its_turn_is_part_of_the_tree_it_checks() -> T
     put(root, ".git/sift-turn/lock", "")?;
     let lock = fs::File::options().write(true).open(root.join(".git/sift-turn/lock"))?;
     lock.try_lock()?;
-    let clock = Editing { root, lock: RefCell::new(Some(lock)), failed: RefCell::new(String::new()) };
+    let written = "docs/page.md";
+    let clock = Editing { root, written, lock: RefCell::new(Some(lock)), failed: RefCell::new(String::new()) };
     let judged = barred(root, &[Step { name: "tests", check: Check::Build(VERSION) }], &clock);
     assert_eq!((judged.green, judged.said.last().map(String::as_str)), (true, Some("pass tests")));
     assert_eq!((clock.failed.into_inner(), root.join("docs/page.md").is_file()), (String::new(), true));
     assert!(stamp::stamped(root, &crate::judge()));
+    Ok(())
+}
+
+#[test]
+fn a_source_of_the_gate_tool_written_while_the_bar_waits_makes_the_tool_too_old_to_judge() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "AGENTS.md", "a")?;
+    put(root, ".git/sift-turn/lock", "")?;
+    let lock = fs::File::options().write(true).open(root.join(".git/sift-turn/lock"))?;
+    lock.try_lock()?;
+    let written = "xtask/src/late.rs";
+    let clock = Editing { root, written, lock: RefCell::new(Some(lock)), failed: RefCell::new(String::new()) };
+    let judged = barred(root, &[Step { name: "tests", check: Check::Build(VERSION) }], &clock);
+    let outdated = format!("{written} {}", xtask::posted::OUTDATED);
+    assert_eq!((judged.green, judged.said.last().map(String::as_str)), (false, Some(outdated.as_str())));
+    assert_eq!((clock.failed.into_inner(), stamp::stamped(root, &crate::judge())), (String::new(), false));
     Ok(())
 }
 

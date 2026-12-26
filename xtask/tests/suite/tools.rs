@@ -331,6 +331,26 @@ fn the_main_checkout_above_a_worktree_is_no_folder_whose_cargo_settings_apply() 
 }
 
 #[test]
+fn the_kit_asked_in_a_worktree_leaves_the_cargo_settings_of_its_main_checkout_aside() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let main = folder.path().join("main");
+    put(&main, "page.md", "one\n")?;
+    crate::snapshot(&main)?;
+    put(&main, ".cargo/config.toml", "[build]\nrustc = \"example\"\n")?;
+    put(&main, ".claude/.cargo/config.toml", "[build]\nrustc = \"example\"\n")?;
+    let added = ["worktree", "add", "--quiet", "--detach", ".claude/worktrees/one"];
+    assert!(crate::git(&main).args(added).status()?.success());
+    let (root, named) = (main.join(".claude").join("worktrees").join("one"), |_: &str| -> Option<OsString> { None });
+    let found =
+        kit_faults(&Kit { root: &root, home: None, pinned: &[], libraries: &[], host: "windows", named: &named });
+    let swayed =
+        found.iter().filter(|fault| fault.ends_with(tools::SWAYED)).filter_map(|fault| fault.split(" sets ").next());
+    let between = main.join(".claude").join(".cargo").join("config.toml").display().to_string();
+    assert_eq!(swayed.collect::<Vec<_>>(), [between.as_str()]);
+    Ok(())
+}
+
+#[test]
 fn a_hook_that_git_stores_as_no_program_is_named_since_git_on_linux_passes_over_it() -> Tested {
     let folder = tempfile::tempdir()?;
     let root = folder.path();

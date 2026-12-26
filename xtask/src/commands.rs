@@ -110,6 +110,10 @@ pub fn outdated(root: &Path, program: io::Result<PathBuf>) -> Option<String> {
 }
 
 fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    if let Some(old) = outdated(root, std::env::current_exe()) {
+        say(&old);
+        return false;
+    }
     let Some(before) = seen(root, say) else { return false };
     let whole = stepped(steps, root, say) && seen(root, say).is_some_and(|after| unmoved(&before, &after, say));
     if whole && let Err(error) = stamp::stamp(root, &before) {

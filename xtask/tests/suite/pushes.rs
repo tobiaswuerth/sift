@@ -24,7 +24,7 @@ pub(super) fn repository() -> Result<TempDir, Box<dyn std::error::Error>> {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     put(folder.path(), ".git/info/private", "hidden name\n")?;
-    for (name, scan) in [("alias.git", SCAN), ("alias.stdin", SCAN_OF_TEXT)] {
+    for (name, scan) in [("alias.git", SCAN), ("alias.stdin", SCAN_OF_TEXT), ("core.autocrlf", "false")] {
         assert!(crate::git(folder.path()).args(["config", name, scan]).status()?.success());
     }
     Ok(folder)
@@ -100,11 +100,23 @@ fn a_tip_that_no_remote_has_leaves_only_from_a_checkout_that_passed_the_bar() ->
     stamp::stamp(root, &Sight::taken(root, &crate::judge())?)?;
     assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
     put(root, "docs/new.md", "not committed\n")?;
-    assert_eq!(pushed_faults(root, &lines, "git"), unbarred);
+    let untracked = format!("docs/new.md {}", xtask::staged::UNTRACKED);
+    assert_eq!(pushed_faults(root, &lines, "git"), [unbarred[0].clone(), untracked]);
     fs::remove_file(root.join("docs/new.md"))?;
     assert!(made(root).args(["notes", "add", "--message", "a note"]).status()?.success());
     let notes = pushed("refs/notes/commits", &named(root, "refs/notes/commits")?);
     assert_eq!(pushed_faults(root, &format!("{lines}{notes}"), "git"), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_push_that_the_scan_does_not_pass_or_whose_commits_cannot_be_read_is_refused() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    let tip = commit(root, "a page")?;
+    let lines = pushed("refs/heads/main", &tip);
+    stamp::stamp(root, &Sight::taken(root, &crate::judge())?)?;
     put(root, ".git/leaking", "")?;
     assert_eq!(pushed_faults(root, &lines, "git"), [LEAKING]);
     let absent = "no-such-scanner-for-the-gate";

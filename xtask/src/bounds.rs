@@ -12,7 +12,7 @@ pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel
                                      sync_channel(CONST), and give the constant its bound in a test";
 pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare the field \
                                    itself, in this file, with a constant of the crate that a test asserts as its \
-                                   bound, or cut it to one, or the reviewer lists the place \
+                                   bound, or cut it to one with `truncate` or `drain`, or the reviewer lists the place \
                                    with its reason in xtask/src/unbounded.rs, for sync and what stands above it in \
                                    xtask/src/unbounded_above.rs, or in xtask/src/sized.rs where it grows with the input by design";
 pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs, xtask/src/unbounded_above.rs or \

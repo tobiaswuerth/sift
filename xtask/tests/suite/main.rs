@@ -31,6 +31,7 @@ mod guard_scripts;
 mod guard_tongues;
 mod guard_bodies;
 mod guard_lists;
+mod guard_everyday;
 mod hostile;
 mod hostile_texts;
 mod links;

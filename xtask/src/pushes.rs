@@ -12,8 +12,9 @@ use crate::waits::{ANSWER, ended, fault};
 
 pub const UNHEARD_PUSH: &str = "what git told the push hook is no list of refs, so nothing of the push was read: push \
                           again, and report it if this stays";
-pub const UNBARRED: &str = "holds commits that no remote has, and the bar did not pass on it in this checkout: check \
-                            it out, let the tree rest, run `cargo xtask bar`, and push again";
+pub const UNBARRED: &str = "holds commits that no remote has, and the bar did not pass on it in this checkout, as it \
+                            lies now and by this build of the gate tool: check it out, let the tree rest (what does \
+                            not rest is named below), run `cargo xtask bar`, and push again";
 pub const LEAKING: &str = "the scan for secrets did not pass what is pushed, and says why above: where it found a \
                            secret, rewrite the commit before it is pushed, since what is once public stays so";
 pub const DEEP_TAG: &str = "stands behind more tags than are followed, so it was not read: tag the commit itself";
@@ -111,7 +112,8 @@ fn tagged(root: &Path, pushed: &[Pushed], words: &[String]) -> Tagged {
 
 fn unbarred(root: &Path, pushed: &[Pushed], judge: &str) -> io::Result<Vec<String>> {
     let head = git(root, &["rev-parse", "--quiet", "--verify", "HEAD"]).unwrap_or_default();
-    let passed = staged::rested(root)? && stamp::stamped(root, judge);
+    let astray = staged::unrested(root)?;
+    let passed = astray.is_empty() && stamp::stamped(root, judge);
     let mut found = Vec::new();
     for one in pushed.iter().filter(|one| !one.name.starts_with(NOTES)) {
         let commit = git(root, &["rev-parse", "--verify", &format!("{}^{{commit}}", one.tip)])?;
@@ -120,6 +122,9 @@ fn unbarred(root: &Path, pushed: &[Pushed], judge: &str) -> io::Result<Vec<Strin
         if !(fresh.trim().is_empty() || barred) {
             found.push(format!("{} {UNBARRED}", one.name));
         }
+    }
+    if !found.is_empty() {
+        found.extend(astray);
     }
     Ok(found)
 }
