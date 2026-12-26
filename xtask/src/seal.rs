@@ -17,11 +17,11 @@ pub const SEALED: &[&str] = &[
     "deny.toml",
     "rustfmt.toml",
     "rust-toolchain.toml",
+    ".gitignore",
     ".gitleaks.toml",
     "AGENTS.md",
     "supply-chain",
 ];
-const STAMP: &str = "target/gate-stamp";
 pub const HASH_LETTERS: usize = 32;
 
 #[must_use]
@@ -97,14 +97,4 @@ pub fn fingerprint(root: &Path) -> io::Result<String> {
     whole.push_str(&git(root, &["ls-files", "--stage"])?);
     whole.push_str(&fs::read_to_string(private_list(root)?).unwrap_or_default());
     Ok(hashed(whole.as_bytes()))
-}
-
-#[must_use]
-pub fn stamped(root: &Path) -> bool {
-    let held = fs::read_to_string(root.join(STAMP)).ok();
-    held.is_some() && held == fingerprint(root).ok()
-}
-
-pub fn stamp(root: &Path) -> io::Result<()> {
-    crate::files::replace(&root.join(STAMP), fingerprint(root)?.as_bytes())
 }

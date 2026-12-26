@@ -6,7 +6,7 @@ use syn::{
     ItemTrait, ItemType, ItemUse, Lit, Macro, Path, Visibility,
 };
 
-use crate::paths::{arguments, captured};
+use crate::macros::{arguments, captured};
 use crate::sources::Source;
 use crate::syntax::{Parsed, line};
 

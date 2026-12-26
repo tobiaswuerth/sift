@@ -2,14 +2,12 @@ use std::fs;
 use std::time::Duration;
 
 use tempfile::tempdir;
-use xtask::processes::EnvPair;
 use xtask::steps::{Check, Step};
-use xtask::times::{Timings, clear, limit, slow, timely, timings};
+use xtask::times::{Timings, clear, limit, slow, tests, timely, timings};
 
-use crate::steps::{cargo, passed};
+use crate::steps::{OWN_FOLDER, cargo, passed};
 use crate::{Tested, fail, failure, put};
 
-const OWN_FOLDER: &[EnvPair] = &[EnvPair { name: "CARGO_TARGET_DIR", value: "target" }];
 const RUNNER: &str = ".config/nextest.toml";
 const REPORT: &str = "target/nextest/default/times.xml";
 const TEN: &str = "[profile.default]\nslow-timeout = { period = \"10s\", terminate-after = 1 }\n";
@@ -97,6 +95,24 @@ fn the_times_of_a_run_before_are_cleared_and_what_cannot_be_read_is_named() -> T
     Ok(())
 }
 
+#[test]
+fn the_tests_of_a_run_are_told_by_program_and_name_and_a_run_that_names_none_says_so() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let report = root.join(REPORT);
+    let unread = format!("{} cannot be read: {}", report.display(), failure(fs::read(&report)));
+    assert_eq!(failure(tests(root)), unread);
+    put(root, REPORT, &told(&[]))?;
+    assert_eq!(failure(tests(root)), UNTIMED);
+    put(
+        root,
+        REPORT,
+        &told(&[format!("{}/>", case("doors::b", "0.100")), format!("{}/>", case("doors::a", "9.000"))]),
+    )?;
+    assert_eq!(tests(root)?, ["sift-one::suite doors::b", "sift-one::suite doors::a"]);
+    Ok(())
+}
+
 fn faulty(faults: &[String]) -> Timings {
     Timings { faults: faults.to_vec(), slow: Vec::new() }
 }
@@ -127,7 +143,7 @@ fn a_coverage_step_that_ran_is_judged_by_its_own_times_and_not_by_those_of_a_run
     let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], OWN_FOLDER)) };
     let judged = passed(&step, root);
     let unread = format!("{} cannot be read: {}", report.display(), failure(fs::read(&report)));
-    assert_eq!((judged.green, judged.said.last()), (false, Some(&unread)));
+    assert_eq!(judged, fail(&[unread.as_str()]));
     fs::create_dir(&report)?;
     let said = format!("the times of an earlier run cannot be removed: {}", failure(fs::remove_file(&report)));
     assert_eq!(passed(&step, root), fail(&[said.as_str()]));

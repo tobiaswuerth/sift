@@ -5,9 +5,17 @@ pub struct Approved {
     pub users: &'static [&'static str],
 }
 
+const HOUSE: &str = "sift-";
 const ANY: &[&str] = &["*"];
 
-pub const APPROVED: &[Approved] = &[
+pub struct Approvals<'a> {
+    pub shipped: &'a [Approved],
+    pub tested: &'a [Approved],
+}
+
+pub const APPROVED: &Approvals<'static> = &Approvals { shipped: SHIPPED, tested: TESTED };
+
+const SHIPPED: &[Approved] = &[
     Approved { name: "anstyle-query", users: &["sift-cli"] },
     Approved { name: "aws-lc-rs", users: &["sift-fetch", "sift-testkit"] },
     Approved { name: "blake3", users: &["sift-core", "xtask"] },
@@ -34,20 +42,18 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "proc-macro2", users: &["xtask"] },
     Approved { name: "quick-xml", users: &["sift-convert"] },
     Approved { name: "quote", users: &["xtask"] },
-    Approved { name: "ruzstd", users: &["sift-index"] },
     Approved { name: "rustls", users: &["sift-testkit", "sift-tls"] },
     Approved { name: "rustls-native-certs", users: &["sift-tls"] },
     Approved { name: "saphyr-parser", users: &["sift-core"] },
-    Approved { name: "serde", users: &["sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync"] },
+    Approved { name: "serde", users: &["sift-convert", "sift-engine", "sift-serve"] },
     Approved {
         name: "serde_json",
-        users: &["sift-cli", "sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync", "xtask"],
+        users: &["sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync", "xtask"],
     },
     Approved { name: "syn", users: &["xtask"] },
-    Approved { name: "tempfile", users: ANY },
     Approved { name: "tokenizers", users: &["sift-model"] },
     Approved { name: "tokio", users: &["sift-reach", "sift-serve"] },
-    Approved { name: "tokio-rustls", users: &["sift-fetch", "sift-reach", "sift-serve"] },
+    Approved { name: "tokio-rustls", users: &["sift-reach", "sift-serve"] },
     Approved { name: "toml", users: &["sift-engine", "xtask"] },
     Approved { name: "toml_edit", users: &["sift-engine"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },
@@ -56,21 +62,58 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "zip", users: &["sift-convert"] },
 ];
 
+const TESTED: &[Approved] = &[
+    Approved { name: "ruzstd", users: &["sift-index"] },
+    Approved { name: "serde_json", users: &["sift-cli"] },
+    Approved { name: "tempfile", users: ANY },
+    Approved { name: "tokio-rustls", users: &["sift-fetch"] },
+];
+
+const UNAPPROVED: &str =
+    "is not approved for it: the owner approves a dependency, and the reviewer lists it in xtask/src/approved.rs";
+const TESTED_ALONE: &str =
+    "is approved for its tests alone: keep it among the dev-dependencies, or the owner approves it for what is shipped";
+
+fn allows(list: &[Approved], need: &str, user: &str) -> bool {
+    list.iter().any(|approved| approved.name == need && (approved.users == ANY || approved.users.contains(&user)))
+}
+
 #[must_use]
-pub fn faults(packages: &[Package], approved: &[Approved]) -> Vec<String> {
+pub fn faults(packages: &[Package], approved: &Approvals<'_>) -> Vec<String> {
+    let member = |need: &str| packages.iter().any(|package| package.name == need);
+    let foreign = |need: &&String| !(need.starts_with(HOUSE) && member(need));
     let mut found = Vec::new();
     for package in packages {
-        let foreign = package.needs.iter().chain(&package.borrowed).filter(|need| !need.starts_with("sift-"));
-        for need in foreign {
-            let allowed = approved
-                .iter()
-                .find(|approved| approved.name == need)
-                .is_some_and(|approved| approved.users == ANY || approved.users.contains(&package.name.as_str()));
-            if !allowed {
-                let advice = "the owner approves a dependency, and the reviewer lists it in xtask/src/approved.rs";
-                found.push(format!("{} depends on {need}, which is not approved for it: {advice}", package.name));
-            }
+        let user = package.name.as_str();
+        let mut named = |need: &str, why: &str| found.push(format!("{user} depends on {need}, which {why}"));
+        for need in package.needs.iter().filter(foreign).filter(|need| !allows(approved.shipped, need, user)) {
+            named(need, if allows(approved.tested, need, user) { TESTED_ALONE } else { UNAPPROVED });
+        }
+        let either = |need: &&String| allows(approved.shipped, need, user) || allows(approved.tested, need, user);
+        for need in package.borrowed.iter().filter(foreign).filter(|need| !either(need)) {
+            named(need, UNAPPROVED);
         }
     }
     found
+}
+
+fn idling(packages: &[Package], list: &[Approved], needs: fn(&Package) -> &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    for approved in list {
+        let users = packages.iter().filter(|package| approved.users.contains(&package.name.as_str()));
+        let idle = users.filter(|package| !needs(package).iter().any(|need| need == approved.name));
+        found.extend(idle.map(|package| format!("{} is approved for {}", package.name, approved.name)));
+    }
+    found
+}
+
+#[must_use]
+pub fn idle(packages: &[Package], approved: &Approvals<'_>) -> Vec<String> {
+    let listed = |found: Vec<String>, list: &str| {
+        let advice = format!("in the list {list} of xtask/src/approved.rs and does not need it: take it off");
+        found.into_iter().map(|said| format!("{said} {advice}")).collect::<Vec<String>>()
+    };
+    let shipped = idling(packages, approved.shipped, |package| &package.needs);
+    let tested = idling(packages, approved.tested, |package| &package.borrowed);
+    [listed(shipped, "SHIPPED"), listed(tested, "TESTED")].concat()
 }

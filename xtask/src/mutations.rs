@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::children::{self, BUILD_FOLDER};
 use crate::ledger::Known;
 use crate::programs::{self, Handed};
+use crate::turns;
 use crate::waits::{ANSWER, DAY, answered, ended};
 
 const JOBS: &str = "4";
@@ -121,14 +122,14 @@ pub fn listing(root: &Path, files: &[String]) -> io::Result<String> {
     Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim()))
 }
 
-#[must_use]
-pub fn mutating(root: &Path, selection: &Selection, handed: &[Handed]) -> Command {
+pub fn mutating(root: &Path, selection: &Selection, handed: &[Handed]) -> io::Result<Command> {
     let mut command = children::program("cargo");
     command.current_dir(root).env_remove(BUILD_FOLDER).args(arguments(selection));
     for program in handed {
         command.env(program.name, &program.path);
     }
-    command
+    turns::lent(root, &mut command)?;
+    Ok(command)
 }
 
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> io::Result<i32> {
@@ -137,7 +138,7 @@ pub fn cargo_mutants(root: &Path, selection: &Selection) -> io::Result<i32> {
 
 pub fn mutate(root: &Path, target: Option<&OsStr>, selection: &Selection) -> io::Result<i32> {
     let handed = programs::handed(root, target)?;
-    let status = ended(&mut mutating(root, selection, &handed), DAY)?;
+    let status = ended(&mut mutating(root, selection, &handed)?, DAY)?;
     Ok(status.code().ok_or(io::ErrorKind::Interrupted)?)
 }
 

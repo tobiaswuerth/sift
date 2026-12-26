@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -6,11 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tempfile::tempdir;
-use xtask::coverage::{
-    CUT_SHORT, Lines, UNCOVERED, covered, executables, fold, folder, gaps, grouped, located, spoken,
-};
+use xtask::coverage::{CUT_SHORT, Lines, UNCOVERED, clear, executables, fold, folder, gaps, grouped, located, spoken};
+use xtask::verdict::{self, Measurement};
 
-use crate::{Tested, fail, heard, pass, put};
+use crate::{Tested, fail, failure, heard, pass, put};
+
+fn covered(root: &Path, folder: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
+    verdict::covered(&Measurement { root, folder, packages, tests: &[] }, say)
+}
 
 const TINY: &str = "fn main() {\n    let wanted = std::env::args().nth(1).unwrap_or_default();\n    if wanted == \"first\" {\n        println!(\"first\");\n    } else {\n        println!(\"second\");\n    }\n}\n";
 
@@ -36,6 +39,19 @@ fn injected(exe: &Path, wanted: &str, profile: &Path) -> Tested {
     Ok(())
 }
 
+fn tool(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let sysroot = spoken("rustc", Command::new("rustc").args(["--print", "sysroot"]))?;
+    let version = spoken("rustc", Command::new("rustc").arg("-vV"))?;
+    let host = version.lines().find_map(|line| line.strip_prefix("host: ")).ok_or("a host")?;
+    let bin = Path::new(sysroot.trim()).join("lib").join("rustlib").join(host).join("bin");
+    Ok(bin.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+}
+
+fn refusal(command: &mut Command) -> String {
+    let program = command.get_program().to_string_lossy().into_owned();
+    failure(spoken(&program, command))
+}
+
 #[test]
 fn a_line_that_ran_in_any_program_counts_as_run_and_one_in_none_is_named() -> Tested {
     let holder = tempdir()?;
@@ -49,9 +65,14 @@ fn a_line_that_ran_in_any_program_counts_as_run_and_one_in_none_is_named() -> Te
     assert_eq!(heard(|say| covered(root, &profiles, &["crates/one"], say)), pass(&[]));
     fs::write(out_folder(root).join("broken"), b"MZ\x90\x00")?;
     let broken = heard(|say| covered(root, &profiles, &["crates/one"], say));
-    assert!(!broken.green);
-    assert_eq!(broken.said.len(), 1);
-    assert!(broken.said.first().is_some_and(|line| line.contains("failed:")));
+    let merged = profiles.join("splits").join("first.profdata");
+    let objects = [out_folder(root).join("broken"), exe];
+    let mut same = Command::new(tool("llvm-cov")?);
+    same.args(["export", "--format=lcov"]).arg("--instr-profile").arg(merged);
+    for object in objects {
+        same.arg("--object").arg(object);
+    }
+    assert_eq!(broken, fail(&[refusal(&mut same).as_str()]));
     Ok(())
 }
 
@@ -97,14 +118,20 @@ fn more_profiles_than_a_command_line_holds_are_merged() -> Tested {
 #[test]
 fn lcov_lines_are_kept_for_measured_files_only_and_any_program_covers_them() {
     let mut lines = Lines::new();
-    let text = "SF:/work/crates/one/src/a.rs\nDA:3,1\nDA:4,0\nDA:5,7,checksum\nDA:,1\nDA:6\nDA:7,x\nend_of_record\nSF:/work/crates/one/tests/suite/a.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/x_tests.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/tests.rs\nDA:1,0\nend_of_record\nSF:/work/crates/two/src/c.rs\nDA:1,0\nend_of_record\nSF:/work/target/gen.rs\nDA:1,0\nend_of_record\nSF:/work\nDA:1,0\nend_of_record\nSF:/elsewhere/x.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/b.rs\nDA:9,0\nend_of_record\n";
-    fold(&mut lines, text, Path::new("/work"), &["crates/one"]);
+    let text = "SF:/work/crates/one/src/a.rs\nDA:3,1\nDA:4,0\nDA:5,7,checksum\nDA:,1\nDA:6\nDA:7,x\nend_of_record\nSF:/work/crates/one/tests/suite/a.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/x_tests.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/tests.rs\nDA:1,0\nend_of_record\nSF:/work/crates/two/src/c.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/examples/one.rs\nDA:2,1\nend_of_record\nSF:/work/target/gen.rs\nDA:1,0\nend_of_record\nSF:/work\nDA:1,0\nend_of_record\nSF:/elsewhere/x.rs\nDA:1,0\nend_of_record\nSF:/work/crates/one/src/b.rs\nDA:9,0\nend_of_record\n";
+    let ran = |path: &str| BTreeSet::from([path.to_owned()]);
+    let both = ["crates/one/src/a.rs", "crates/one/src/examples/one.rs"].map(str::to_owned);
+    assert_eq!(fold(&mut lines, text, Path::new("/work"), &["crates/one"]), BTreeSet::from(both));
     let later =
         "SF:/work/crates/one/src/a.rs\nDA:3,0\nend_of_record\nSF:/work/crates/one/src/b.rs\nDA:9,2\nend_of_record\n";
-    fold(&mut lines, later, Path::new("/work"), &["crates/one"]);
+    assert_eq!(fold(&mut lines, later, Path::new("/work"), &["crates/one"]), ran("crates/one/src/b.rs"));
     let mut wanted = Lines::new();
     wanted.insert("crates/one/src/a.rs".to_owned(), BTreeMap::from([(3, true), (4, false), (5, true)]));
     wanted.insert("crates/one/src/b.rs".to_owned(), BTreeMap::from([(9, true)]));
+    wanted.insert("crates/one/src/examples/one.rs".to_owned(), BTreeMap::from([(2, true)]));
+    for named_like_a_test in ["crates/one/src/tests.rs", "crates/one/src/x_tests.rs"] {
+        wanted.insert(named_like_a_test.to_owned(), BTreeMap::from([(1, false)]));
+    }
     assert_eq!(lines, wanted);
     let mut whole = Lines::new();
     fold(&mut whole, "SF:/work/crates/two/src/c.rs\nDA:1,0\nend_of_record\n", Path::new("/work"), &[]);
@@ -194,6 +221,29 @@ fn programs_are_found_by_their_magic_bytes_under_the_build_folder() -> Tested {
 }
 
 #[test]
+fn what_an_earlier_run_measured_is_cleared_but_for_the_libraries_and_what_stays_is_named() -> Tested {
+    let holder = tempdir()?;
+    let folder = holder.path();
+    clear(folder)?;
+    let out = "debug/build/one/unit/out";
+    let library = format!("{out}/macros{}", std::env::consts::DLL_SUFFIX);
+    let held = ["other.profraw", &library, &format!("{out}/notes.txt"), &format!("{out}/build_script_build")];
+    for path in held.into_iter().chain(["sift-aa_0-1.profraw", &format!("{out}/suite")]) {
+        put(folder, path, "MZ of an earlier run")?;
+    }
+    put(folder, &format!("{out}/notes.txt"), "no program")?;
+    clear(folder)?;
+    let gone = [folder.join("sift-aa_0-1.profraw"), folder.join(out).join("suite")];
+    assert_eq!(gone.map(|path| path.exists()), [false, false]);
+    assert_eq!(held.map(|path| folder.join(path).exists()), [true, true, true, true]);
+    let stuck = folder.join("sift-bb_0-1.profraw");
+    fs::create_dir(&stuck)?;
+    let cause = failure(fs::remove_file(&stuck));
+    assert_eq!(failure(clear(folder)), format!("{} cannot be removed: {cause}", stuck.display()));
+    Ok(())
+}
+
+#[test]
 fn the_profile_folder_follows_the_target_directory_of_the_call() -> Tested {
     let absolute = tempdir()?;
     let root = Path::new("/work");
@@ -208,13 +258,15 @@ fn the_llvm_tools_are_found_in_the_toolchains_sysroot_and_told_when_absent() -> 
     let holder = tempdir()?;
     let root = holder.path();
     let silent = heard(|say| located(None, None, say).is_some());
-    assert!(!silent.green);
-    assert_eq!(silent.said.len(), 1);
-    assert!(silent.said.first().is_some_and(|line| line.starts_with("rustc did not say")));
+    assert_eq!(silent, fail(&["rustc did not say where its sysroot and host are: the coverage tools are found there"]));
     let sysroot = root.to_string_lossy().into_owned();
     let missing = heard(|say| located(Some(&sysroot), Some("no-host"), say).is_some());
-    assert!(!missing.green);
-    assert!(missing.said.first().is_some_and(|line| line.starts_with("llvm-cov and llvm-profdata are not in")));
+    let nowhere = format!(
+        "llvm-cov and llvm-profdata are not in the toolchain: rustup component add llvm-tools: {} holds no llvm-cov and \
+         llvm-profdata",
+        root.join("lib").join("rustlib").join("no-host").join("bin").display()
+    );
+    assert_eq!(missing, fail(&[nowhere.as_str()]));
     let bin = root.join("lib").join("rustlib").join("host").join("bin");
     fs::create_dir_all(&bin)?;
     let suffix = std::env::consts::EXE_SUFFIX;
@@ -226,25 +278,20 @@ fn the_llvm_tools_are_found_in_the_toolchains_sysroot_and_told_when_absent() -> 
 }
 
 #[test]
-fn a_spoken_command_gives_its_output_or_says_it_did_not_start_or_failed() {
-    let mut version = Command::new("cargo");
-    version.arg("--version");
-    let said = spoken("cargo", &mut version).unwrap_or_else(|error| error.to_string());
-    assert!(said.starts_with("cargo "));
-    let mut unknown = Command::new("cargo");
-    unknown.arg("no-such-subcommand-for-the-gate");
-    let failed = match spoken("cargo", &mut unknown) {
-        Ok(text) => text,
-        Err(error) => error.to_string(),
-    };
-    assert!(failed.starts_with("cargo failed:"));
-    let mut absent = Command::new("no-such-program-for-the-gate");
-    absent.arg("--version");
-    let missing = match spoken("no-such-program-for-the-gate", &mut absent) {
-        Ok(text) => text,
-        Err(error) => error.to_string(),
-    };
-    assert!(missing.starts_with("no-such-program-for-the-gate did not start:"));
+fn a_spoken_command_gives_its_output_or_says_it_did_not_start_or_failed() -> Tested {
+    let version = Command::new("cargo").arg("--version").output()?;
+    let said = spoken("cargo", Command::new("cargo").arg("--version"))?;
+    assert_eq!(said.as_bytes(), version.stdout);
+    let unknown = "no-such-subcommand-for-the-gate";
+    let refused = Command::new("cargo").arg(unknown).output()?;
+    let told = String::from_utf8(refused.stderr)?;
+    let failed = failure(spoken("cargo", Command::new("cargo").arg(unknown)));
+    assert_eq!(failed, format!("cargo failed: {}", told.trim()));
+    let nobody = "no-such-program-for-the-gate";
+    let cause = failure(Command::new(nobody).output());
+    let missing = failure(spoken(nobody, &mut Command::new(nobody)));
+    assert_eq!(missing, format!("{nobody} did not start: {cause}"));
+    Ok(())
 }
 
 #[test]
@@ -263,8 +310,10 @@ fn a_run_that_cannot_be_measured_says_why() -> Tested {
     fs::create_dir_all(&out)?;
     fs::write(out.join("pe"), b"MZ\x90\x00")?;
     let broken = heard(|say| covered(empty.path(), &folder_empty, &[], say));
-    assert!(!broken.green);
-    assert!(broken.said.first().is_some_and(|line| line.contains("failed:")));
+    let mut same = Command::new(tool("llvm-profdata")?);
+    same.args(["merge", "-sparse", "--failure-mode=all"]).arg(folder_empty.join("sift-aa_0.profraw"));
+    same.arg("-o").arg(empty.path().join("merged"));
+    assert_eq!(broken, fail(&[refusal(&mut same).as_str()]));
     let blocked = tempdir()?;
     let folder_blocked = folder(blocked.path(), None);
     fs::create_dir_all(&folder_blocked)?;
@@ -273,23 +322,25 @@ fn a_run_that_cannot_be_measured_says_why() -> Tested {
     fs::create_dir_all(&blocked_out)?;
     fs::write(blocked_out.join("pe"), b"MZ\x90\x00")?;
     put(&folder_blocked, "splits", "a file where the folder should be")?;
-    let made = format!("{} cannot be made:", folder_blocked.join("splits").display());
+    let splits = folder_blocked.join("splits");
+    let made = format!("{} cannot be made: {}", splits.display(), failure(fs::remove_dir_all(&splits)));
     let unwritable = heard(|say| covered(blocked.path(), &folder_blocked, &[], say));
-    assert!(!unwritable.green);
-    assert!(unwritable.said.first().is_some_and(|line| line.starts_with(&made)));
+    assert_eq!(unwritable, fail(&[made.as_str()]));
     let as_file = tempdir()?;
     put(as_file.path(), "target/llvm-cov-target", "a file where the folder should be")?;
     let file = folder(as_file.path(), None);
     let unlisted = heard(|say| covered(as_file.path(), &file, &[], say));
-    assert!(!unlisted.green);
-    assert!(unlisted.said.first().is_some_and(|line| line.starts_with("the profiles under ")));
+    let cause = failure(fs::read_dir(&file));
+    let told = format!("the profiles under {} cannot be listed: {cause}", file.display());
+    assert_eq!(unlisted, fail(&[told.as_str()]));
     let bad_objects = tempdir()?;
     let bad_folder = folder(bad_objects.path(), None);
     fs::create_dir_all(&bad_folder)?;
     put(&bad_folder, "sift-aa_0.profraw", "not a profile")?;
     put(&bad_folder, "debug/build", "a file where the folder should be")?;
     let programs = heard(|say| covered(bad_objects.path(), &bad_folder, &[], say));
-    assert!(!programs.green);
-    assert!(programs.said.first().is_some_and(|line| line.starts_with("the programs under ")));
+    let refused = failure(fs::read_dir(bad_folder.join("debug").join("build")));
+    let unread = format!("the programs under {} cannot be listed: {refused}", bad_folder.display());
+    assert_eq!(programs, fail(&[unread.as_str()]));
     Ok(())
 }

@@ -15,6 +15,7 @@ af2aaef4119347bf9d2b2899f1f5d081 tests/suite/blocks.rs::a_text_or_sheet_name_bey
 9634716bc6c2cdc9af8043f2cd3f1f14 tests/suite/convert_path.rs::sent
 1fe5dd411478a5ba3df1618404daf022 tests/suite/convert_path.rs::the_file_a_worker_reads_has_a_path_so_long_and_no_longer
 afeda41216b70fd1f67554fe24bf48e1 tests/suite/frames.rs::called
+572991431dc84f8a15ad2e5521824bef tests/suite/frames.rs::const CALL
 3a0ff1f7fd1c1c54575859c957b0c0fc tests/suite/frames.rs::converted
 81f98f5f3f63033cc2e81959c7e01905 tests/suite/frames.rs::each_message_keeps_its_bytes_and_is_read_from_them
 027939c458c9f23accc6019d7c3b8438 tests/suite/frames.rs::every
@@ -22,10 +23,16 @@ afeda41216b70fd1f67554fe24bf48e1 tests/suite/frames.rs::called
 079eb5557ee9c8ab3a4444d46c47c1d4 tests/suite/frames.rs::paged
 bc29fcf83e46e5ddbbf2b182ac944bcf tests/suite/frames.rs::ready
 78d5f1b7517af2ee1dd04cc066e46c56 tests/suite/frames.rs::the_bounds_and_the_ends_that_two_programs_share_keep_their_values
+9afe23ec9961f9d38a722c04ad0e682e tests/suite/frames.rs::type Named
 e2750c5a64a0ee35b08a56ee8de68bce tests/suite/hostile.rs::a_frame_announcing_exactly_the_limit_is_read_for_its_body_not_refused_for_size
 940fc5c00900b5f841e666e3ad7aace6 tests/suite/hostile.rs::altered
 d26d5a49cf5e105668c6951bc1f5ce4d tests/suite/hostile.rs::case
 f499b4237c4b41a66ac3082502a2b33b tests/suite/hostile.rs::chosen
+0262c721b4d8ee7d973f29132a9fd739 tests/suite/hostile.rs::const FORCED_TAGS
+4040bed306eafef4a084e476e6a2873d tests/suite/hostile.rs::const ROUNDS
+fc827e820a541baff5bff6947aa69ce4 tests/suite/hostile.rs::const SHORT
+57edfc7d37b19d1e8caa45902722f2a9 tests/suite/hostile.rs::const WIDE_COUNT
+afd79a94f0cd1c6879cd119794f69cda tests/suite/hostile.rs::enum Settled
 0d3e109cddedcc4cb8be575bc2ff9e4c tests/suite/hostile.rs::framed
 5f315d23e0c3e5af03c512175cb5d920 tests/suite/hostile.rs::header
 cb2003de312c3b086f25b2b9b8b2bc7e tests/suite/hostile.rs::hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably
@@ -47,8 +54,20 @@ f0e061026ab1eb2c008e94a9900a8f6b tests/suite/inside.rs::asked
 b7d4faa9daeb5a3b3430bb4016db7578 tests/suite/inside.rs::drawn_place
 34035e90059729008af4b10d638bcb01 tests/suite/inside.rs::place
 c21557d5a57ae5d8113be84201a05830 tests/suite/inside.rs::random_terms_and_parts_survive_encoding_and_decoding
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/inside.rs::type Tested
 22e312a0c191421593b43defbe86c3ba tests/suite/inside.rs::walked
 9a03994284e83be56eab3d0adc5a0452 tests/suite/inside.rs::whole
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod blocks
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod convert_path
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod frames
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod inside
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod message
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod reading
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod readout
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod stream
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod timing
 d48a50757bb44318123d802d47397c8c tests/suite/message.rs::a_block_flag_that_is_neither_set_nor_clear_is_refused
 e533587bfa8b8b76ee48cee4cbb0ef08 tests/suite/message.rs::a_number_too_long_or_a_value_out_of_range_is_rejected
 1578aa157ff91d8a999e4a77e6b6c474 tests/suite/message.rs::a_row_count_beyond_the_bound_is_refused
@@ -56,6 +75,7 @@ e533587bfa8b8b76ee48cee4cbb0ef08 tests/suite/message.rs::a_number_too_long_or_a_
 e0b07054733639a0e206c4fdccd4da8e tests/suite/message.rs::announced_counts_beyond_the_bytes_are_rejected_without_exhausting_memory
 4a8a6c8f0daa1515a6e8e4dce00616f6 tests/suite/message.rs::blocks
 bc3e9c52f644b65ce9fbdb2b78ce7a07 tests/suite/message.rs::call
+9cb0ea3b7c8f5fb6e569237da04f64fe tests/suite/message.rs::const MOST_ROWS
 35593ed358ba236f06036d17a10ea2db tests/suite/message.rs::drawn
 d2e124a70ecbc0281842cf269a00bc5a tests/suite/message.rs::empty_extreme_and_large_payloads_survive
 d7e23903eb2eb6aee42a09c7c065a43b tests/suite/message.rs::every_kind
@@ -73,12 +93,19 @@ c9bcc6f1fb8ccaa5bd65f550809377af tests/suite/message.rs::text_that_is_not_utf8_i
 1799f6e147f123e5ddb11e8c953f6181 tests/suite/message.rs::timing
 8fa0d3c3d6526b299236331aefc31c46 tests/suite/message.rs::trailing_bytes_are_rejected_for_every_kind
 313111eb8ab921be45ec5b42762bbbf1 tests/suite/message.rs::truncated_bytes_are_rejected_at_every_cut
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/message.rs::type Tested
 08e76971da27319e876151087820d17a tests/suite/page.rs::a_drawn_page_holds_three_bytes_for_each_pixel_and_no_other_number
 e55ad61e642c6fe37c4cec8ebe21e31b tests/suite/page.rs::a_drawn_page_of_the_most_pixels_is_read_and_a_larger_one_is_refused
 56ebd5e945978bff4dcb1188f4748e72 tests/suite/page.rs::a_figure_without_a_part_or_an_area_and_a_whole_page_with_a_part_are_refused
 5ea19f08a787c108a9787955b75aa2ac tests/suite/page.rs::a_longest_side_beyond_its_range_is_refused
 40253b70bc4e3892c74ae9717673cc58 tests/suite/page.rs::an_unknown_cause_is_refused
 415c05209155097cfa56b75261191f3e tests/suite/page.rs::as_many_pages_and_figures_as_a_file_may_hold_are_read_and_one_more_is_refused
+434fe3850c0d0643cde341402582d7e8 tests/suite/page.rs::const CAUSES
+b11597f7b6ebf7d7064efc38fb83392a tests/suite/page.rs::const DRAW
+0d5c4abbc8dcbd43031057e1996df1b4 tests/suite/page.rs::const DRAWN
+08007d04d28c2c5f4699819835868da7 tests/suite/page.rs::const MOST_VIEWS
+4040bed306eafef4a084e476e6a2873d tests/suite/page.rs::const ROUNDS
+2e149007d5daa97ed0bfcd28116c967a tests/suite/page.rs::const UNDRAWN
 b4bf169b9417d0f575b4a583605a8116 tests/suite/page.rs::decoded
 2fd95ad6f2da83354e5885903e98dae2 tests/suite/page.rs::draw
 45ce1b443d2b57f7f9908c1244578b01 tests/suite/page.rs::draw_views
@@ -91,6 +118,7 @@ e45f4f357bb2cf68b9544ba2c5aea19d tests/suite/page.rs::hostile_pages_are_read_or_
 d89e7ac6ad801d2a56db938c1044c3dc tests/suite/page.rs::the_pages_to_read_of_every_cause_survive
 ee090bb8b99cd5c4b3fe3c54f26e2da5 tests/suite/page.rs::the_reason_for_a_page_not_drawn_holds_at_most_1024_bytes
 d616e7905f8c957f71c834e4e752fe23 tests/suite/page.rs::told
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/page.rs::type Tested
 a2bf6925b9789f9bda08577e0e890345 tests/suite/page.rs::valid
 fc26c508c917e74cee54d026597d4883 tests/suite/page.rs::within_bounds
 ddde443a127424c03a6e507d73a5334a tests/suite/page.rs::wordless
@@ -102,6 +130,11 @@ dba5df0a59ed4b96e9fd005b07f618a3 tests/suite/reading.rs::a_picture_holds_three_b
 1b902644820118f620be1f62338c7d65 tests/suite/reading.rs::a_sign_of_life_names_as_many_pages_as_there_can_be_places_and_no_more
 916b94760aed6ac7a7d370dee15204fc tests/suite/reading.rs::alive
 5495c8c29610c637fab936e0b65f2a7e tests/suite/reading.rs::an_unknown_kind_task_or_end_is_refused
+30845b99e60b2c3f9083428c13ffc015 tests/suite/reading.rs::const ENDS
+0ef0da949e70639bda4d3ec70fa4aba9 tests/suite/reading.rs::const LOOK
+b0f32763cdc407315e87d5308bde2973 tests/suite/reading.rs::const PAGE
+4040bed306eafef4a084e476e6a2873d tests/suite/reading.rs::const ROUNDS
+b5f04efc471c95919570e83140ae0806 tests/suite/reading.rs::const SEEN
 b4bf169b9417d0f575b4a583605a8116 tests/suite/reading.rs::decoded
 2db91858679f24e2ead0ab49d35b4722 tests/suite/reading.rs::every_message_about_a_page_survives_the_wire
 8fb600c799f83c5fc6678b7d6df3f01a tests/suite/reading.rs::hostile
@@ -109,6 +142,7 @@ b4bf169b9417d0f575b4a583605a8116 tests/suite/reading.rs::decoded
 e283b9c9febd30650f8c6861973ceca7 tests/suite/reading.rs::looked
 ef84a077e4d20aeecc75c47904a4c8fc tests/suite/reading.rs::reader
 be7b9982c1e885ca38fa64f0e7104ff5 tests/suite/reading.rs::seen
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/reading.rs::type Tested
 822915fe694d4d5a7c971bfa116d0fa3 tests/suite/reading.rs::valid
 e4734b188dfff274c8b8af3514059518 tests/suite/reading.rs::within_bounds
 31bf6dbb7be21714bc4a79957b8d320b tests/suite/readout.rs::a_field_count_beyond_the_bound_is_refused_and_one_of_the_bound_is_read
@@ -120,6 +154,7 @@ faba852d461335cd48c1e54db18f616d tests/suite/readout.rs::a_reader_refuses_what_s
 5b8e7e9789da516d0a6bf8b1f5bbdf5b tests/suite/readout.rs::an_unknown_source_tag_and_a_source_cut_short_are_refused
 d93cc1dc99cf6cf99fb3a54e25f6e11e tests/suite/readout.rs::blocks_of
 a208ea3780bcf40386132a335e07dafd tests/suite/readout.rs::bytes_that_end_early_are_refused_at_every_position
+08007d04d28c2c5f4699819835868da7 tests/suite/readout.rs::const MOST_VIEWS
 0c66624354b4e0ae2c4cded9d9e5b71a tests/suite/readout.rs::drawn
 8e267e469e5778958a4bf32e6d5ab6b4 tests/suite/readout.rs::every_body
 64e95a71de4a31ac13fb1e6dc0ba3f66 tests/suite/readout.rs::field
@@ -141,6 +176,7 @@ fa6cd99271f61f19bf24b9697f38942f tests/suite/readout.rs::sound_bounds_the_pieces
 4a0d38ef662ddbe3376f3159d62f3b95 tests/suite/readout.rs::sound_refuses_a_message_too_large_to_send_although_each_of_its_parts_fits
 0b113623bf3d32731744bc6fd39e555a tests/suite/readout.rs::sound_refuses_blocks_that_do_not_fit
 e3a6faf2752dfa3feddf9e6115514ffd tests/suite/readout.rs::text_that_is_not_utf8_is_refused_in_a_name_a_field_and_a_reason
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/readout.rs::type Tested
 49bf4df8a6d8e37200efc6e243314d87 tests/suite/readout.rs::with_fields
 a7c2f2e836f5be15f6e832704865d378 tests/suite/readout.rs::written
 faa016fc429108bffdd1dc09f2e328c8 tests/suite/stream.rs::FailsOnce::read
@@ -165,13 +201,23 @@ b0744a59b07051c4ba825dee00644f0e tests/suite/stream.rs::a_reader_claiming_more_b
 6162337376ba4485ebce2cbed5118005 tests/suite/stream.rs::an_empty_stream_ends_cleanly
 f604b6d1d1cff0c14f12edb1a92f34ae tests/suite/stream.rs::failure
 c84d1c688e3aa44697abbc2bb1983c07 tests/suite/stream.rs::framed
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/stream.rs::impl Write for Refusing
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/stream.rs::impl io :: Read for FailsOnce < '_ >
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/stream.rs::impl io :: Read for Interrupting
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/stream.rs::impl io :: Read for Lying
 0a86204c4878db52804e37638778a3bf tests/suite/stream.rs::messages_sent_over_a_stream_arrive_in_order_and_a_clean_end_gives_none
 74726889a62ae0e4ccb5218f235f0820 tests/suite/stream.rs::sample
 f1609b1df4eb6537ee5576d2cbbaa150 tests/suite/stream.rs::sent
+ec89773fb682b851b1f3c459a3fbf9e3 tests/suite/stream.rs::struct FailsOnce
+d682ee3d8bee65f74b2a440cafdc9076 tests/suite/stream.rs::struct Interrupting
+31ed72337e9159b24ad0b4cb3bd09a1b tests/suite/stream.rs::struct Lying
+ab3e3d0d82a02d4bd04612157e4c61f2 tests/suite/stream.rs::struct Refusing
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/stream.rs::type Tested
 f7b25783b88cbdb0d3a01075461f0409 tests/suite/timing.rs::a_ready_always_says_how_many_shapes_were_timed_and_one_that_does_not_is_refused
 7849a04bbac6f8b6abf71a10e56874b5 tests/suite/timing.rs::a_timing_table_beyond_its_bound_or_with_a_zero_shape_is_refused
 66289d92b6dd401c05774f526eb0f335 tests/suite/timing.rs::a_timing_table_estimates_between_and_beyond_its_shapes
 46ab9f21bc474ff44673db3fb3ff1e3b tests/suite/timing.rs::an_estimate_at_a_timed_area_is_its_own_time_and_below_the_first_the_slower_of_two_of_one_area
 dd18801680d9d9ea81d404d4480e9367 tests/suite/timing.rs::an_estimate_does_not_fall_as_the_area_grows_past_two_shapes_of_one_area
 8eda462edfa5ae727b0f75b0b6a31e8f tests/suite/timing.rs::describe
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/timing.rs::type Tested
 33f99e104bddd759e487caf0b165d3a0 tests/suite/timing.rs::write_untimed

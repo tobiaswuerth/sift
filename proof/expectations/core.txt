@@ -5,6 +5,7 @@ ab97b31e641359ca476000367af971b8 tests/suite/alias_costs.rs::a_key_named_by_an_a
 adf4102cbd3916985f02884759b2f486 tests/suite/alias_costs.rs::a_value_named_by_an_alias_is_held_up_to_200_bytes_as_it_is_written
 fc1b0696a10bf83ae34f99f4f8442151 tests/suite/alias_costs.rs::aliases_that_would_copy_gigabytes_are_refused
 6738c9e92cb9250c7f60f90e30b4b5e2 tests/suite/alias_costs.rs::an_alias_is_charged_once_whether_it_stands_under_an_anchor_or_not
+8711c64a2046647311c6892118586b86 tests/suite/alias_costs.rs::const HALF
 56792ee9a78d14616a43662f9adcd8f5 tests/suite/alias_costs.rs::expanding
 9a20a9f4684c8788621fca8cda66cd86 tests/suite/alias_costs.rs::four_thousand_aliases_of_a_blank_or_long_value_cost_no_more_than_one
 618e4b32e0342f8fe80d8416d90c7d32 tests/suite/alias_costs.rs::names_that_aliases_spell_out_are_bounded_as_a_whole
@@ -14,6 +15,9 @@ da6689a07f2937e79f64639aaccc5084 tests/suite/basic_dates.rs::a_date_with_marks_o
 7eb8c97397afbccab40e965633782927 tests/suite/basic_dates.rs::a_day_and_time_written_without_marks_is_the_instant_written_with_them
 84ca258d7b919a7b03f8ae755be73f19 tests/suite/basic_dates.rs::a_moment_without_marks_lies_between_those_before_and_after_it
 63b6d33abd11466dc624a02679322ec0 tests/suite/basic_dates.rs::a_run_of_digits_without_a_time_stays_a_number_beside_numbers
+49ea12deea630c311a01cd569a44e71f tests/suite/basic_dates.rs::const ABOVE
+42b256181d1e869d085c9535fdade75f tests/suite/basic_dates.rs::const BELOW
+d845805b30588bdf103ce2a9315b8a7e tests/suite/basic_dates.rs::const EQUAL
 24708511c97fb57a1840d71145db10eb tests/suite/basic_dates.rs::date
 b1d0528f41a8a39ee5b12728b853444c tests/suite/basic_dates.rs::eight_digits_beside_a_date_are_the_day_they_name
 30c325447b88d97bf3b352da904e7d16 tests/suite/basic_dates.rs::passing
@@ -23,6 +27,8 @@ e8cf74e69d87719a929b4f96fe8cbd18 tests/suite/basic_dates.rs::what_lies_between_t
 c8bca0d67239b05d34b057eac2be5fac tests/suite/crossing.rs::a_block_that_spans_many_lines_is_looked_at_for_every_passage_inside_it
 a4653a084dadd7d77a1939d871c76baa tests/suite/crossing.rs::block
 3d3baab59552166fa570373e7da1c42d tests/suite/crossing.rs::blocks_given_out_of_line_order_are_held_in_line_order
+9664d8e622a06d7c23b61af53bd299b4 tests/suite/crossing.rs::const LINES
+4bfb4d7276868faa66cb90e95c0a1a3c tests/suite/crossing.rs::const ROUNDS
 c1c021511aba4d756c1882879d7f18ad tests/suite/crossing.rs::every_passage_names_the_places_and_the_mark_of_the_blocks_that_cross_its_lines
 03d2881c1ac0fc8934690940dc7313b2 tests/suite/crossing.rs::generated
 630d7df81345a25eabd72699469a2135 tests/suite/crossing.rs::modelled
@@ -63,6 +69,7 @@ c7d9c1c733165a45802cdeb0a4996356 tests/suite/filter_parse.rs::quoted_values_may_
 8e6210f3cead4bc6951fa45530602fff tests/suite/filter_parse.rs::test
 0e19381c4dab5c767bf86441d44dd423 tests/suite/filter_parse.rs::tests_of_names_in_quotes_count_as_tests
 265fd67f9217ad17f213486fac0b4eaa tests/suite/filter_parse.rs::the_keywords_are_read_in_any_case
+2e05f90c613179e039fe7ba7acfc2a33 tests/suite/filter_parse.rs::type Outcome
 f06929644a7a7c1783456f7f96df66fb tests/suite/filter_parse.rs::values_are_folded_and_trimmed
 ec63bf00e2910c1cac51a81e771c9964 tests/suite/filter_passes.rs::a_comparison_stays_within_one_kind_so_that_no_order_runs_in_a_circle
 349dddba776eecf00cc11dd02cbee989 tests/suite/filter_passes.rs::a_date_with_a_time_compares_with_a_date_at_the_precision_of_the_day
@@ -75,6 +82,7 @@ cd22dbccf770db89df5784479a7cd1a9 tests/suite/filter_passes.rs::a_star_matters_on
 d666fcf9ba08be311bd32fecb2858241 tests/suite/filter_passes.rs::a_star_with_equals_matches_any_run
 4af0311c476d0c6d865bd9571346d418 tests/suite/filter_passes.rs::a_time_after_a_month_or_a_year_is_met_by_that_moment_and_not_by_every_day_at_that_time
 b2f0fdbbfa312dfc5857780e4f05ab32 tests/suite/filter_passes.rs::a_time_alone_and_a_time_without_its_day_or_with_a_broken_zone_are_text_and_meet_no_date
+f880f33d0f103a704972330c1bf71602 tests/suite/filter_passes.rs::const OPS
 e5a6c50ae298e0dfb8e5792ab30e799a tests/suite/filter_passes.rs::dates_agree_with_a_model_at_every_precision
 e2a72256612f0b9ecf84aa94a4cb43e1 tests/suite/filter_passes.rs::dates_compare_at_the_precision_of_the_wanted_value
 9e8620ebe79e94c1a614b0100bd30cb4 tests/suite/filter_passes.rs::dates_compare_part_by_part_as_numbers
@@ -176,20 +184,33 @@ a62feaca5ac578323f21493c4ec553aa tests/suite/hash.rs::a_checksum_differs_for_dif
 e3d0bfd2120b69a328d7b67897ea6d5c tests/suite/hash.rs::hashing_pieces_equals_hashing_the_whole
 dcbc7a622672752c1abe7db1bb1a3ee3 tests/suite/hash.rs::nothing_added_hashes_like_empty_bytes_and_done_can_be_asked_twice
 e53e7c9e3cabc04a47b8009dc428829b tests/suite/hash.rs::the_short_form_is_the_first_sixteen_bytes_read_little_endian
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/hash.rs::type Tested
 2f9c8fab42d07e159a2832d86718cae8 tests/suite/held.rs::a_nap_ends_by_itself_and_not_before_its_span
 4910d42b632c45b10e3aaad29fcc1ccf tests/suite/held.rs::awaited_hands_back_a_state_whose_holder_panicked
 32e9463d0ef8b7200d16a5ba7ab9ea3d tests/suite/held.rs::awaited_returns_after_the_most_when_the_condition_never_clears
 f6f058db6ad759bdcc269cdd9d134628 tests/suite/held.rs::awaited_returns_at_once_when_nothing_is_pending
 ad256a459beedf90473a4182573d5c07 tests/suite/held.rs::awaited_returns_once_another_thread_clears_the_condition
+192e3f0d369ec9c142cbb9dfeb5016f7 tests/suite/held.rs::const MOST
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/held.rs::type Tested
 ef42ffaa1115bfa61757ff77ed159a31 tests/suite/help.rs::Dropping::hands
 b80679e8e1c7f271ff30eab0e5f278e1 tests/suite/help.rs::Dropping::share
 ef42ffaa1115bfa61757ff77ed159a31 tests/suite/help.rs::Failing::hands
 f2eafb99b6e0414931660b8b19ac77b9 tests/suite/help.rs::Failing::share
 b0ed147a5b7e72554b297018af8fd234 tests/suite/help.rs::a_helper_that_drops_a_part_of_the_work_leaves_it_unfinished
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/help.rs::impl Helpers for Dropping
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/help.rs::impl Helpers for Failing
 34d611343d74065036b3f1a316f66dd1 tests/suite/help.rs::jobs
 55c346da232490ee48df9e1ae04dde1a tests/suite/help.rs::no_work_shared_gives_no_results
+ba05492d750b6b001dbc3630aa4a01e9 tests/suite/help.rs::struct Dropping
+e54fc32c11573a3f3709584a902b6a7d tests/suite/help.rs::struct Failing
+67a6978cb2702d1ca5c7c11610fd9161 tests/suite/help.rs::type Valued
 ce4b88f1e2d058203264a402d63c81a6 tests/suite/help.rs::what_the_helpers_say_went_wrong_is_passed_on
 a63b6db0a765d2f5235c71baf6a96846 tests/suite/help.rs::work_shared_with_nobody_runs_in_order_and_gives_its_results_in_order
+10f69bf8507f2849f834025b94b522ed tests/suite/hostile.rs::const DOCUMENT_PARTS
+1797dda7a12d83d2c014140c380c0a37 tests/suite/hostile.rs::const FILTER_PARTS
+c1c2dd5c8a09aea6e8a2d5e9f55422b3 tests/suite/hostile.rs::const MOST_PASSAGE_BYTES
+0261b6b06cb0efa08058d111b6506c31 tests/suite/hostile.rs::const QUERY_PARTS
+5e8e80e702832af949690bb906f28b42 tests/suite/hostile.rs::const ROUNDS
 38d075931ac6f3afe50a6c29f17bc9b4 tests/suite/hostile.rs::cut_is_whole
 afb505b0fefb390178c2321bd3544b41 tests/suite/hostile.rs::every_truncation_of_a_row_set_frame_and_every_limit_number_is_read_or_refused
 5bf21e565b8566cb83950b18d73db790 tests/suite/hostile.rs::hostile
@@ -204,6 +225,8 @@ afbe19179779650c685eda160b6627bf tests/suite/hostile.rs::pick
 d58643365b2e28436d35ef8adb052883 tests/suite/long_headings.rs::a_heading_whose_first_word_passes_the_bound_is_shown_as_cut_and_lends_no_word
 e67f7abe2ae6dc8f946ce9f99f9d652b tests/suite/long_headings.rs::a_heading_without_end_gives_each_passage_under_it_only_its_beginning
 5ea3b0ea4da76160b1d4c1d2c610c794 tests/suite/long_headings.rs::assert_bounded
+b749dec345e994bb713fb96885ceb5ce tests/suite/long_headings.rs::const LONG
+d8c630f05390d81414bb30344d81b80b tests/suite/long_headings.rs::const MARK
 fcd3aaa4b450d91c0e75b8687e2868ef tests/suite/long_headings.rs::paths
 0e06aaea06d631b6d081d433d623e28e tests/suite/long_headings.rs::the_title_of_a_record_without_end_is_clipped_alike_and_stays_in_the_text
 78eeae5b5c532890ff45e5d82569e30f tests/suite/long_headings.rs::title
@@ -212,10 +235,46 @@ ea0d907cdff05a2c1e72db7365c0fb77 tests/suite/looping.rs::a_long_copy_is_a_loop_a
 3c2c7e0a5f3f789cdb7dc789b66c0b95 tests/suite/looping.rs::a_loop_longer_than_the_part_that_is_looked_at_is_cut_whole
 ab93d2956f11b26998f56c9bd488b36c tests/suite/looping.rs::a_run_without_a_line_end_is_a_loop_from_four_thousand_and_ninety_six_letters_on
 395515ca09ec54f3d891967ca61f999b tests/suite/looping.rs::a_tail_that_repeats_beyond_what_a_page_holds_is_cut_to_one_copy
+d2d168aa92f45753ff74b597173a5621 tests/suite/looping.rs::const ROW
+74c5fa131cded0b769cd8038a5b70547 tests/suite/looping.rs::const VERSE
 22a63b25f3a0dc2786bd9512e4a951dc tests/suite/looping.rs::equal_rows_of_a_table_are_a_loop_only_where_no_page_holds_as_many
 77c037aedca78c37a354a66104fe6b0b tests/suite/looping.rs::of_a_copy_that_repeats_within_itself_the_shortest_one_stays
 03cc7ef19244c63fead5edf511553deb tests/suite/looping.rs::what_repeats_before_the_end_is_no_loop
 a505bfd168879dd510d3f965f9ef7563 tests/suite/looping.rs::whatever_repeats_what_stays_is_the_start_of_the_text_and_holds_all_that_came_before
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod alias_costs
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod basic_dates
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod counts
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod crossing
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod dates
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_parse
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_passes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod filter_quotes
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod folding
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod formats
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod front_matter
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod front_matter_limits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hash
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod held
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod help
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod long_headings
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod looping
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod markdown
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod marks
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod num
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod page
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod passages
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod place
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod query_marks
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod query_plain
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod raised_digits
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod score
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod secret
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod spans
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod text
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wire
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod words
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wrapped_words
 a4b73ccab634a697ce555e28a90b90fb tests/suite/markdown.rs::a_fence_in_a_list_item_ends_with_the_item
 daabebac27c50139b3e64cb4c79c42a1 tests/suite/markdown.rs::a_fence_opened_in_a_list_item_is_closed_within_it
 7cd2ff40ca78cfb412279fdf9a927006 tests/suite/markdown.rs::a_mark_without_a_fence_after_it_opens_none
@@ -225,6 +284,7 @@ ca25eb23d56cc5a37f0dd1d00617c755 tests/suite/markdown.rs::a_title_of_nothing_but
 7d85834bc8eaf33613360e146e7ac9a5 tests/suite/markdown.rs::code
 320b70d138245d40344a5b6a010262e2 tests/suite/markdown.rs::front_matter_is_one_paragraph_whose_comments_are_no_headings
 45990f1716ecd81b81efa90776f6a5a3 tests/suite/markdown.rs::only_a_markdown_heading_loses_its_marks
+9b45a270cdf3885672f190ce1bd0af92 tests/suite/markdown.rs::struct Shown
 0cf0297a022bce78013fff897e164f31 tests/suite/markdown.rs::titles
 9824dbe98d17a988330b8ed830d0c749 tests/suite/marks.rs::a_letter_beside_those_ranges_stays
 281911a4f19088cde89a6dd5a7e56826 tests/suite/marks.rs::a_repeated_text_is_cut_behind_its_hundredth_byte
@@ -294,11 +354,14 @@ f82259f3c423080a5ac8b1c5c855c13a tests/suite/query_plain.rs::a_prefix_needs_two_
 b43cab715380ce6abb60afe33da0a9da tests/suite/query_plain.rs::a_star_may_only_end_a_prefix
 c49d462655fe1eaf46af70a49b3bf3f9 tests/suite/query_plain.rs::a_word_of_several_words_cannot_be_left_out
 83b9bfd4807c9c76f82293c5993d35f4 tests/suite/query_plain.rs::every_operator_together_leaves_only_the_words
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/query_plain.rs::impl Expected
 8fa4aa23b10fb4e42ad42c2ac1bb02ce tests/suite/query_plain.rs::once
 4b17b31130398de9c093a8b7c1b3fd20 tests/suite/query_plain.rs::only_a_single_whole_word_can_be_left_out
 dd6ce37fa9816bbf422aa6c9f4bfbbcb tests/suite/query_plain.rs::plain
 0d4672b4e9b7be5663130601758bd98a tests/suite/query_plain.rs::plain_words_stay_as_written
 e2397e5d207d6f2f641f396b63e3c723 tests/suite/query_plain.rs::quotes_are_removed_and_the_phrase_stays
+0f0fcbd2db48d61a9182d80987a54e20 tests/suite/query_plain.rs::struct Expected
+2e05f90c613179e039fe7ba7acfc2a33 tests/suite/query_plain.rs::type Outcome
 af07ad8f84550c2ddc2f9ba1838a050e tests/suite/raised_digits.rs::a_question_with_a_raised_digit_is_read_as_it_is_written
 32b63c9a7d6870e3aa48c0e0a9c19b11 tests/suite/raised_digits.rs::a_raised_digit_that_follows_no_letter_joins_nothing
 ff0a0d1e23707c01f58aa4adfffd1d77 tests/suite/raised_digits.rs::a_raised_or_lowered_digit_is_kept_by_itself_and_with_the_letters_around_it
@@ -310,6 +373,9 @@ c0d32d0dc391b77b95da251244b69a67 tests/suite/score.rs::a_length_is_counted_up_to
 4953e62cc7ef54cf5432c4f79eda2308 tests/suite/score.rs::a_scale_keeps_nine_places_of_a_score_and_no_nought_below_nought
 27e307fdc7f8608f16a814957a3d51e9 tests/suite/score.rs::a_scale_keeps_the_order_of_its_scores
 2ba7d65fdbf386a1b8ff29eb16f26da5 tests/suite/score.rs::a_target_is_counted_up_to_the_most_and_not_beyond
+d2d346db033d275cf15e80593775753d tests/suite/score.rs::const LEG
+a4f0ef7baf0414abe971dae75654fdeb tests/suite/score.rs::const MOST_COUNTED
+835df3e31dd79b768ac261fafce5a68c tests/suite/score.rs::const MOST_LENGTH
 29bab536fe1dc698419691e3ed9be03a tests/suite/score.rs::drawn
 22aa179054fae2b313bf0f34c96562f7 tests/suite/score.rs::occurrences_are_counted_up_to_the_most_and_not_beyond
 a81e378de95ee0e50d7ee82743b6bb28 tests/suite/score.rs::scores_beside_passages_that_scored_nothing_are_spread_by_them
@@ -351,6 +417,7 @@ da899d26fedd65f83d08bff537c5f35d tests/suite/wire.rs::a_row_set_holds_the_rows_p
 8cf430258287ab5e72237ea8d2492a7a tests/suite/wire.rs::a_row_set_with_missing_spare_or_stray_bytes_is_damaged
 c4648cfaeb80c4539714d5966d61c61a tests/suite/wire.rs::bytes_that_end_early_or_overflow_are_damaged
 8ee14de777d7efe6dec18f92e069c1c4 tests/suite/wire.rs::numbers_change_width_without_wrapping
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/wire.rs::type Tested
 9dfe60cef9781ccc574b491125dae24c tests/suite/wire.rs::what_a_writer_wrote_a_reader_reads_back
 61407ada720ba574aab5fede122a017d tests/suite/words.rs::a_camel_case_word_is_wanted_by_its_parts_and_whole_in_words_and_phrases
 8560d4db36fba440e40f2b4b12cfaaea tests/suite/words.rs::a_dotted_word_is_wanted_by_its_parts_and_said_whole

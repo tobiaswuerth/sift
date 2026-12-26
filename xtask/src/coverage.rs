@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
@@ -6,17 +6,23 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::children;
+use crate::sources::Source;
 use crate::waits::{self, ANSWER, answered};
 
 const FOLDER: &str = "llvm-cov-target";
 const EXTENSION: &str = "profraw";
 const STEM: &str = "sift-";
-const SPLIT: &str = "splits";
 const WHOLE_ONES: &str = "--failure-mode=all";
 const LIST: &str = "list";
+const NARROWING: &str = "sources";
+pub const LCOV: &str = "lcov";
+pub const STRUCTURED: &str = "text";
 const MOST_REAL_COUNT: u64 = i64::MAX.unsigned_abs();
 const RUSTC_SILENT: &str = "rustc did not say where its sysroot and host are: the coverage tools are found there";
 const TOOLS_ABSENT: &str = "llvm-cov and llvm-profdata are not in the toolchain: rustup component add llvm-tools";
+const MISMATCHED: &str = "functions have mismatched data";
+pub const ANOTHER_BUILD: &str =
+    "llvm-cov passed over functions whose data do not match: a program of another build lies beside those of this run";
 pub const CUT_SHORT: &str = "is no whole profile and is left out: the process that wrote it was ended meanwhile";
 pub const UNCOVERED: &str = "no test runs these lines: write a test, or remove them if nothing can reach them";
 
@@ -27,60 +33,8 @@ pub struct Tools {
     profdata: PathBuf,
 }
 
-#[must_use]
-pub fn covered(root: &Path, folder: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
-    let groups = match grouped(folder) {
-        Ok(groups) => groups,
-        Err(error) => {
-            say(&format!("the profiles under {} cannot be listed: {error}", folder.display()));
-            return false;
-        }
-    };
-    if groups.is_empty() {
-        say(&format!("the tests wrote no profile under {}: there is nothing to measure", folder.display()));
-        return false;
-    }
-    let Some(tools) = Tools::found(say) else { return false };
-    let objects = match executables(folder) {
-        Ok(objects) => objects,
-        Err(error) => {
-            say(&format!("the programs under {} cannot be listed: {error}", folder.display()));
-            return false;
-        }
-    };
-    if objects.is_empty() {
-        say(&format!("no program lies under {} to read the profiles against", folder.display()));
-        return false;
-    }
-    let work = folder.join(SPLIT);
-    if let Err(error) = fs::create_dir_all(&work) {
-        say(&format!("{} cannot be made: {error}", work.display()));
-        return false;
-    }
-    let survey = Survey { root, work: &work, tools: &tools, objects: &objects, packages };
-    let mut lines = Lines::new();
-    for (key, files) in &groups {
-        if !collected(&survey, key, files, &mut lines, say) {
-            return false;
-        }
-    }
-    let missing = gaps(&lines);
-    for line in &missing {
-        say(line);
-    }
-    missing.is_empty()
-}
-
-struct Survey<'a> {
-    root: &'a Path,
-    work: &'a Path,
-    tools: &'a Tools,
-    objects: &'a [PathBuf],
-    packages: &'a [&'a str],
-}
-
 impl Tools {
-    fn found(say: &mut dyn FnMut(&str)) -> Option<Self> {
+    pub fn found(say: &mut dyn FnMut(&str)) -> Option<Self> {
         let mut sysroot = children::program("rustc");
         sysroot.args(["--print", "sysroot"]);
         let sysroot = spoken("rustc", &mut sysroot).ok();
@@ -135,28 +89,7 @@ pub fn folder(root: &Path, target: Option<&OsStr>) -> PathBuf {
     base.join(FOLDER)
 }
 
-fn collected(survey: &Survey<'_>, key: &str, files: &[PathBuf], lines: &mut Lines, say: &mut dyn FnMut(&str)) -> bool {
-    let profdata = survey.work.join(format!("{key}.profdata"));
-    match merge(survey.tools, files, &profdata) {
-        Ok(cut) => cut.iter().for_each(|path| say(&format!("{path} {CUT_SHORT}"))),
-        Err(error) => {
-            say(&error.to_string());
-            return false;
-        }
-    }
-    match exported(survey.tools, &profdata, survey.objects) {
-        Ok(text) => {
-            fold(lines, &text, survey.root, survey.packages);
-            true
-        }
-        Err(error) => {
-            say(&error.to_string());
-            false
-        }
-    }
-}
-
-fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<String>> {
+pub fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<String>> {
     let listed: Vec<String> = files.iter().map(|file| file.display().to_string()).collect();
     let list = out.with_extension(LIST);
     fs::write(&list, listed.join("\n"))?;
@@ -174,44 +107,91 @@ fn cut(warning: &str) -> Option<&str> {
     rest.get(..end)
 }
 
-fn exported(tools: &Tools, profdata: &Path, objects: &[PathBuf]) -> io::Result<String> {
-    let mut command = children::program(&tools.cov);
-    command.args(["export", "--format=lcov"]).arg("--instr-profile").arg(profdata);
-    for object in objects {
-        command.arg("--object").arg(object);
-    }
-    let program = tools.cov.display().to_string();
-    spoken(&program, &mut command)
+pub struct Export<'a> {
+    pub format: &'a str,
+    pub profdata: &'a Path,
+    pub objects: &'a [PathBuf],
+    pub narrowed: Option<&'a Path>,
 }
 
-pub fn fold(lines: &mut Lines, text: &str, root: &Path, packages: &[&str]) {
+pub fn exported(tools: &Tools, export: &Export<'_>) -> io::Result<String> {
+    let mut command = children::program(&tools.cov);
+    command.arg("export").arg(format!("--format={}", export.format)).arg("--instr-profile").arg(export.profdata);
+    for object in export.objects {
+        command.arg("--object").arg(object);
+    }
+    command.args(export.narrowed.map(|list| format!("@{}", list.display())));
+    let output = succeeded(&tools.cov.display().to_string(), &mut command)?;
+    if String::from_utf8_lossy(&output.stderr).contains(MISMATCHED) {
+        return Err(io::Error::other(ANOTHER_BUILD));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+pub fn narrowing(profdata: &Path, root: &Path, files: &BTreeSet<String>) -> io::Result<PathBuf> {
+    let list = profdata.with_extension(NARROWING);
+    let named: Vec<String> = files.iter().map(|file| format!("\"{}\"", root.join(file).display())).collect();
+    fs::write(&list, format!("--sources\n{}\n", named.join("\n")))?;
+    Ok(list)
+}
+
+pub fn empty(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => fs::create_dir_all(folder),
+    }
+}
+
+#[must_use]
+pub fn proves(count: u64) -> bool {
+    (1..=MOST_REAL_COUNT).contains(&count)
+}
+
+pub fn fold(lines: &mut Lines, text: &str, root: &Path, packages: &[&str]) -> BTreeSet<String> {
     let root = root.to_string_lossy().replace('\\', "/");
     let mut current: Option<String> = None;
+    let mut entered = BTreeSet::new();
     for line in text.lines() {
         if let Some(path) = line.strip_prefix("SF:") {
             current = measured(path, &root, packages);
-        } else if let Some(entry) = line.strip_prefix("DA:") {
-            if let (Some(file), Some(found)) = (current.as_ref(), counted(entry)) {
-                let seen = lines.entry(file.clone()).or_default().entry(found.number).or_insert(false);
-                *seen = *seen || (1..=MOST_REAL_COUNT).contains(&found.count);
-            }
         } else if line == "end_of_record" {
             current = None;
+        } else if let (Some(file), Some(found)) = (&current, line.strip_prefix("DA:").and_then(counted)) {
+            let ran = proves(found.count);
+            *lines.entry(file.clone()).or_default().entry(found.number).or_insert(false) |= ran;
+            entered.extend(ran.then(|| file.clone()));
+        }
+    }
+    entered
+}
+
+pub fn join(lines: &mut Lines, others: &Lines) {
+    for (path, entries) in others {
+        let known = lines.entry(path.clone()).or_default();
+        for (number, ran) in entries {
+            *known.entry(*number).or_insert(false) |= ran;
         }
     }
 }
 
+#[must_use]
+pub fn open(lines: &Lines) -> BTreeSet<String> {
+    lines.iter().filter(|(_, entries)| entries.values().any(|ran| !ran)).map(|(path, _)| path.clone()).collect()
+}
+
+#[must_use]
+pub fn within(path: &str, root: &str) -> Option<String> {
+    Some(path.replace('\\', "/").strip_prefix(root)?.trim_start_matches('/').to_owned())
+}
+
 fn measured(path: &str, root: &str, packages: &[&str]) -> Option<String> {
-    let relative = path.replace('\\', "/").strip_prefix(root)?.trim_start_matches('/').to_owned();
+    let relative = within(path, root)?;
     if relative.is_empty() || relative.starts_with("target/") {
         return None;
     }
-    let excluded = relative.split('/').any(|part| matches!(part, "tests" | "examples" | "benches"));
-    let file = relative.rsplit('/').next().unwrap_or_default();
-    let test = file == "tests.rs" || file.ends_with("_tests.rs");
-    let asked = packages.is_empty()
-        || packages.iter().any(|folder| relative.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/')));
-    (!excluded && !test && asked).then_some(relative)
+    let source = Source { path: relative, lines: Vec::new() };
+    let asked = packages.is_empty() || packages.contains(&source.package().as_str());
+    (asked && !source.test()).then_some(source.path)
 }
 
 struct Entry {
@@ -287,6 +267,16 @@ pub fn executables(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
     found.sort();
     Ok(found)
+}
+
+pub fn clear(folder: &Path) -> io::Result<()> {
+    let profiles = grouped(folder)?.into_values().flatten();
+    let library = |path: &PathBuf| path.to_string_lossy().ends_with(std::env::consts::DLL_SUFFIX);
+    for path in profiles.chain(executables(folder)?.into_iter().filter(|path| !library(path))) {
+        fs::remove_file(&path)
+            .map_err(|error| io::Error::other(format!("{} cannot be removed: {error}", path.display())))?;
+    }
+    Ok(())
 }
 
 fn programs_of(out: &Path) -> io::Result<Vec<PathBuf>> {

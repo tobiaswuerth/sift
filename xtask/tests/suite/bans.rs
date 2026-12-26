@@ -1,7 +1,7 @@
 use xtask::bans::{self, Ban, Scope};
 use xtask::paths;
 
-use crate::source;
+use crate::{real_root, source};
 
 const BAN: &[Ban] = &[Ban {
     pattern: "std::fs",
@@ -78,6 +78,36 @@ fn a_renamed_or_grouped_import_is_followed_to_the_path_it_names() {
 }
 
 #[test]
+fn a_banned_path_that_another_crate_or_test_file_hands_on_is_followed_to_where_it_comes_from() {
+    let sources = [
+        source("crates/store/src/disk.rs", "pub use std::fs as kept;"),
+        source("crates/index/src/a.rs", "use sift_store::disk::kept;\nfn f() { kept::read(\"a\"); }"),
+        source(
+            "crates/one/tests/suite/held.rs",
+            "pub(crate) mod slow {\n    pub(crate) use std::thread::sleep as nap;\n}",
+        ),
+        source("crates/one/tests/suite/a.rs", "use crate::held;\nfn f() { held::slow::nap(ONE); }"),
+        source("crates/two/tests/suite/a.rs", "use crate::held;\nfn f() { held::slow::nap(ONE); }"),
+    ];
+    let files = "reach files through sift_store::Files or a Source";
+    assert_eq!(
+        banned(&sources, bans::BANS, Scope::Product),
+        [
+            format!("crates/index/src/a.rs:1: std::fs: {files}"),
+            format!("crates/index/src/a.rs:2: std::fs::read: {files}")
+        ]
+    );
+    let waits = "a test waits on a fake clock, or through the test kit's waits with a deadline";
+    assert_eq!(
+        banned(&sources, bans::TEST_BANS, Scope::Tests),
+        [
+            format!("crates/one/tests/suite/held.rs:2: std::thread::sleep: {waits}"),
+            format!("crates/one/tests/suite/a.rs:2: std::thread::sleep: {waits}")
+        ]
+    );
+}
+
+#[test]
 fn a_test_may_not_sleep_or_read_the_real_clock_under_any_name() {
     let text = "use std::thread::sleep as nap;\nuse std::time::{Instant as Clock, SystemTime};\nfn t() { nap(ONE); Clock::now(); SystemTime::UNIX_EPOCH.elapsed(); tokio::time::sleep(ONE); }";
     let sources = [source("crates/one/tests/suite/a.rs", text), source("crates/one/src/a.rs", "fn t() { nap(ONE); }")];
@@ -98,12 +128,11 @@ fn a_test_may_not_sleep_or_read_the_real_clock_under_any_name() {
 }
 
 #[test]
-fn the_core_does_no_io_and_each_contained_library_has_its_one_owner() {
+fn the_core_does_no_io_and_a_contained_library_is_used_by_its_owner_alone() {
     let sources = [
         source("crates/core/src/a.rs", "use std::fs;\nconst AT: u8 = core::time::SystemTime;"),
         source("crates/core/src/hash.rs", "use blake3::Hasher;"),
         source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;\nfn f() {}"),
-        source("crates/infer/src/ops.rs", "use candle_core::Tensor;"),
     ];
     let found = banned(&sources, bans::BANS, Scope::Product);
     let contained = "this library is used only in the module that owns it";
@@ -151,30 +180,62 @@ fn text_in_a_string_is_no_path_and_trips_no_path_ban() {
     assert_eq!(banned(&sources, bans::TEST_BANS, Scope::Tests), Vec::<String>::new());
 }
 
+fn breach(ban: &Ban, scope: Scope) -> String {
+    let package = match ban.within {
+        "" | "crates/" => "crates/apart",
+        within => within.trim_end_matches('/'),
+    };
+    let used = if ban.pattern.ends_with('!') { ban.pattern.to_owned() } else { format!("{}::part", ban.pattern) };
+    let path = if scope == Scope::Tests { "tests/suite/plan.rs" } else { "src/plan.rs" };
+    let sources = [source(&format!("{package}/{path}"), &format!("fn f() {{ {used}(); }}"))];
+    let found = banned(&sources, std::slice::from_ref(ban), scope);
+    let expected = format!("{package}/{path}:1: {used}: {}", ban.instead);
+    if found == [expected] { String::new() } else { format!("{} in {}: {found:?}", ban.pattern, ban.within) }
+}
+
 #[test]
-fn a_test_sets_homes_only_through_the_test_kit_and_names_no_real_machine() {
-    let text =
-        "let at = \"APPDATA\";\nlet far = \"E:/data\";\nlet near = \"\\\\\\\\server\\\\share\";\nlet fine = \"e:\";";
-    let sources = [
-        source("crates/one/src/a.rs", text),
-        source("crates/testkit/src/homes.rs", text),
-        source("crates/testkit/src/other.rs", text),
-        source("crates/one/tests/suite/main.rs", text),
-    ];
-    let homed =
-        "a test points a program at a home only through sift_testkit::homes, which keeps it in a temporary folder";
-    let reach = "a test reaches only temporary folders of its own and the fakes of the test kit";
-    let trials = bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials);
-    let unc = |path: &str| format!("{path}:3: \"\\\\\\\\: {reach}");
-    let mut expected = vec![unc("crates/testkit/src/homes.rs")];
-    for path in ["crates/testkit/src/other.rs", "crates/one/tests/suite/main.rs"] {
-        expected.extend([format!("{path}:1: APPDATA: {homed}"), unc(path)]);
+fn every_row_of_the_bans_refuses_a_use_of_what_it_names() {
+    let mut unmatched = Vec::new();
+    for (bans, scope) in [(bans::BANS, Scope::Product), (bans::TEST_BANS, Scope::Tests), (bans::EVERYWHERE, Scope::All)]
+    {
+        unmatched.extend(bans.iter().map(|ban| breach(ban, scope)).filter(|said| !said.is_empty()));
     }
-    assert_eq!(trials, expected);
-    let driven: Vec<String> =
-        ["crates/testkit/src/homes.rs", "crates/testkit/src/other.rs", "crates/one/tests/suite/main.rs"]
-            .iter()
-            .map(|path| format!("{path}:2: a drive letter: {reach}"))
-            .collect();
-    assert_eq!(bans::drives(&sources), driven);
+    assert_eq!(unmatched, Vec::<String>::new());
+}
+
+#[test]
+fn every_owner_of_a_row_is_product_code_that_is_there_and_may_use_what_the_row_names() {
+    let mut refused = Vec::new();
+    for ban in bans::BANS {
+        for owner in ban.owners {
+            let path = if owner.ends_with('/') { format!("{owner}src/plan.rs") } else { (*owner).to_owned() };
+            let sources = [source(&path, &format!("fn f() {{ {}::part(); }}", ban.pattern))];
+            let product = bans::scoped(&sources[0], Scope::Product) && real_root().join(owner).exists();
+            if !product || !banned(&sources, std::slice::from_ref(ban), Scope::Product).is_empty() {
+                refused.push(format!("{} {owner}", ban.pattern));
+            }
+        }
+    }
+    assert_eq!(refused, Vec::<String>::new());
+}
+
+#[test]
+fn every_row_of_the_bans_names_its_path_from_the_crate_it_comes_from() -> crate::Tested {
+    let lock = std::fs::read_to_string(real_root().join("Cargo.lock"))?.replace('-', "_");
+    let known = |head: &str| head == "std" || lock.contains(&format!("name = \"{head}\""));
+    let paths = bans::BANS.iter().chain(bans::TEST_BANS).filter(|ban| !ban.pattern.ends_with('!'));
+    let strange = paths.filter(|ban| !known(ban.pattern.split("::").next().unwrap_or_default()));
+    assert_eq!(strange.map(|ban| ban.pattern).collect::<Vec<_>>(), [""; 0]);
+    Ok(())
+}
+
+#[test]
+fn a_deadline_that_never_ends_is_named_where_a_collections_own_work_does_not_ask_for_it() {
+    let text = "use sift_core::time::Deadline;\nfn f() -> Deadline { Deadline::never() }";
+    let sources = [source("crates/index/src/collection.rs", text), source("crates/index/src/rows.rs", text)];
+    let work = "only a collection's own work reads without a moment in time: take its working or bulk reads";
+    assert_eq!(
+        banned(&sources, bans::BANS, Scope::Product),
+        [format!("crates/index/src/rows.rs:2: sift_core::time::Deadline::never: {work}")]
+    );
 }

@@ -8,8 +8,9 @@ use syn::{
 };
 
 use crate::allowed::Allowed;
-use crate::paths::Resolver;
-use crate::syntax::{Parsed, functions, line, tokens};
+use crate::imports::{Renames, Resolver};
+use crate::paths::path_line;
+use crate::syntax::{Parsed, functions, line, loose, tokens};
 
 pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel with a capacity, such as \
                                      sync_channel(CONST), and give the constant its bound in a test";
@@ -146,19 +147,18 @@ struct Caught {
 }
 
 struct Channels<'r> {
-    resolver: &'r Resolver,
+    resolver: &'r Resolver<'r>,
     found: Vec<Caught>,
 }
 
 impl<'a> Visit<'a> for Channels<'_> {
     fn visit_expr_call(&mut self, call: &'a ExprCall) {
         if let Expr::Path(named) = call.func.as_ref() {
-            let resolved = self.resolver.resolved(&named.path);
-            let last = resolved.rsplit("::").next().unwrap_or_default().to_owned();
             let empty = call.args.is_empty();
-            if last == "unbounded_channel" || (last == "channel" && empty) {
-                let at = named.path.segments.first().map_or(0, |first| line(first.ident.span()));
-                self.found.push(Caught { line: at, kind: last });
+            let resolved = self.resolver.resolved(&named.path);
+            let mut lasts = resolved.iter().filter_map(|path| path.rsplit("::").next());
+            if let Some(last) = lasts.find(|last| *last == "unbounded_channel" || (*last == "channel" && empty)) {
+                self.found.push(Caught { line: path_line(&named.path), kind: last.to_owned() });
             }
         }
         visit::visit_expr_call(self, call);
@@ -292,20 +292,23 @@ fn allowed_out(allowed: &[Allowed], needed: &mut [bool], place: &str, kind: &str
     true
 }
 
-fn channel_faults(tree: &Parsed<'_>, resolver: &Resolver, allowed: &[Allowed], needed: &mut [bool]) -> Vec<String> {
+fn channel_faults(tree: &Parsed<'_>, resolver: &Resolver<'_>, allowed: &[Allowed], needed: &mut [bool]) -> Vec<String> {
+    let path = tree.source.path.as_str();
     let mut found = Vec::new();
-    for function in functions(tree) {
-        let Some(block) = function.block else { continue };
+    let mut judge = |titled: &str, visit: &dyn Fn(&mut Channels<'_>)| {
         let mut channels = Channels { resolver, found: Vec::new() };
-        channels.visit_block(block);
-        let place = format!("{} {}", function.path, function.titled());
-        for caught in channels.found {
-            let (at, kind) = (caught.line, caught.kind);
-            if allowed_out(allowed, needed, &place, &kind) {
-                continue;
+        visit(&mut channels);
+        for Caught { line, kind } in channels.found {
+            if !allowed_out(allowed, needed, &format!("{path} {titled}"), &kind) {
+                found.push(format!("{path}:{line}: {titled}: {kind}: {UNBOUNDED_CHANNEL}"));
             }
-            found.push(format!("{}:{at}: {}: {kind}: {UNBOUNDED_CHANNEL}", function.path, function.titled()));
         }
+    };
+    for function in functions(tree) {
+        judge(&function.titled(), &|channels| function.block.into_iter().for_each(|block| channels.visit_block(block)));
+    }
+    for held in loose(tree) {
+        judge(&held.name, &|channels| channels.visit_expr(held.value));
     }
     found
 }
@@ -356,10 +359,11 @@ fn idle(parsed: &[Parsed<'_>], allowed: &[Allowed], needed: &[bool]) -> Vec<Stri
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
     let catalog = gather(parsed);
     let reachable = reachable(&catalog);
+    let renames = Renames::of(parsed);
     let mut needed = vec![false; allowed.len()];
     let mut found = Vec::new();
     for tree in product(parsed) {
-        let resolver = Resolver::of(&tree.file);
+        let resolver = Resolver::of(tree, &renames);
         found.extend(channel_faults(tree, &resolver, allowed, &mut needed));
     }
     found.extend(field_faults(&catalog, &reachable, allowed, &mut needed));

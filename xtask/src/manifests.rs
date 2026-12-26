@@ -58,7 +58,7 @@ impl Reader<'_> {
         let Some(target) = target.as_table() else { return self.fault(within, PLACED) };
         self.keys(target, TARGET_KEYS, &format!("{within}."), FIXED);
         let path = target.get("path").and_then(Value::as_str).unwrap_or("src/");
-        if !path.starts_with("src/") || path.split('/').any(|part| part == "..") {
+        if !path.starts_with("src/") || path.contains('\\') || path.split('/').any(|part| part == "..") {
             self.fault(&format!("{within}.path"), PLACED);
         }
     }

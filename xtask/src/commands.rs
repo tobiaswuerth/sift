@@ -3,12 +3,13 @@ use std::path::Path;
 
 use crate::children::TURN_ABOVE;
 use crate::grounds::Grounds;
+use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
-use crate::{api, expectations, guard, private, proof, seal, sources, syntax};
+use crate::{api, census, expectations, guard, private, proof, seal, sources, syntax};
 
-pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM | census CRATE";
 
 pub const TREELESS: &str = "the gate tool works on the checkout it is started in, and neither this folder nor one above it holds \
                             xtask/Cargo.toml: start it in a checkout of sift";
@@ -37,30 +38,77 @@ fn stepped(chosen: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     green
 }
 
+fn known(steps: &[Step], named: &[String], say: &mut dyn FnMut(&str)) -> bool {
+    let every: Vec<&str> = steps.iter().map(|step| step.name).collect();
+    let strange: Vec<&String> = named.iter().filter(|word| !every.contains(&word.as_str())).collect();
+    for word in &strange {
+        say(&format!("`{word}` is no step of the gate, so nothing was run: name one of {}", every.join(", ")));
+    }
+    strange.is_empty()
+}
+
 fn gate(called: &Called<'_>, steps: &[Step], named: &[String], say: &mut dyn FnMut(&str)) -> bool {
-    let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
-    let chosen: Vec<&Step> = steps.iter().filter(wanted).collect();
-    if chosen.is_empty() {
+    if steps.is_empty() {
         say(USAGE);
         return false;
     }
-    if chosen.iter().any(|step| called.plan.alone.contains(&step.name)) {
-        alone(called, say, |say| stepped(&chosen, called.root, say))
-    } else {
-        stepped(&chosen, called.root, say)
+    let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
+    let chosen: Vec<&Step> = steps.iter().filter(wanted).collect();
+    known(steps, named, say) && in_turn(called, &chosen, say, |say| stepped(&chosen, called.root, say))
+}
+
+fn in_turn(
+    called: &Called<'_>,
+    chosen: &[&Step],
+    say: &mut dyn FnMut(&str),
+    act: impl FnOnce(&mut dyn FnMut(&str)) -> bool,
+) -> bool {
+    if chosen.iter().any(|step| step.check.alone()) { alone(called, say, act) } else { act(say) }
+}
+
+fn seen(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Sight> {
+    match Sight::taken(root) {
+        Ok(sight) => Some(sight),
+        Err(error) => {
+            say(&format!("the tree cannot be read, so nobody could tell what the bar checked: {error}"));
+            None
+        }
     }
 }
 
-fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
-    if seal::stamped(called.root) {
-        say("pass bar: this tree passed it already");
-        return true;
-    }
-    let green = gate(called, called.plan.bar, &[], say);
-    if green && let Err(error) = seal::stamp(called.root) {
+fn unmoved(before: &Sight, after: &Sight, say: &mut dyn FnMut(&str)) -> bool {
+    let changed = after.since(before);
+    let Some(first) = changed.first() else { return true };
+    let others = changed.len().saturating_sub(1);
+    let more = if others == 0 { String::new() } else { format!(" and {others} more") };
+    say(&format!(
+        "the tree changed while the bar ran, so what it checked is not what lies here now: let the tree rest and run \
+         the bar again. Changed: {first}{more}"
+    ));
+    false
+}
+
+fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(before) = seen(root, say) else { return false };
+    let whole = stepped(steps, root, say) && seen(root, say).is_some_and(|after| unmoved(&before, &after, say));
+    if whole && let Err(error) = stamp::stamp(root, &before) {
         say(&format!("the pass could not be stamped: {error}"));
     }
-    green
+    whole
+}
+
+fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    let steps = called.plan.bar.iter();
+    if stamp::stamped(called.root) {
+        let beyond: Vec<&Step> = steps.filter(|step| step.looks_beyond_the_tree()).collect();
+        let green = stepped(&beyond, called.root, say);
+        if green {
+            say("pass bar: this tree passed it already");
+        }
+        return green;
+    }
+    let all: Vec<&Step> = steps.collect();
+    in_turn(called, &all, say, |say| certified(&all, called.root, say))
 }
 
 fn message(root: &Path, file: &Path, say: &mut dyn FnMut(&str)) -> bool {
@@ -135,6 +183,7 @@ fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bo
     let root = called.root;
     let tool = proof::Tool::installed(root);
     match words {
+        ["census", name] => census::told(root, name, say),
         ["debt"] => proof::debt(root, say),
         ["adopt", package] => proof::adopt(root, package, say),
         ["prove", package] => alone(called, say, |say| proof::prove(&tool, package, say)),

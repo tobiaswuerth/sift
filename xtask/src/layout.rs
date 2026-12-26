@@ -33,6 +33,7 @@ pub const UNHOUSED: &str = "is no entry of a crate's folder, which holds Cargo.t
 pub const UNKEPT: &str = "is no file the gate keeps in this folder: remove it, or the reviewer adds it to the list in \
                           xtask/src/layout.rs";
 pub const INDIRECT: &str = "is a symbolic link or a repository of its own: keep the files themselves here";
+pub const ILLEGIBLE: &str = "holds bytes that are no UTF-8, so its links are unknown: save it as UTF-8";
 pub const UNLINKED: &str = "is reached by no link: link it from docs/README.md, README.md or AGENTS.md, or from a \
                             document they lead to, or remove it";
 const CRATE: &[&str] = &["Cargo.toml", "src", "tests"];
@@ -157,14 +158,24 @@ pub fn unlinked(paths: &[String], texts: &BTreeMap<String, String>) -> Vec<Strin
     lying.map(|path| format!("{path} {UNLINKED}")).collect()
 }
 
-fn texts(paths: &[String], read: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, String> {
+type Documents = BTreeMap<String, String>;
+
+fn texts(paths: &[String], read: &dyn Fn(&str) -> io::Result<String>) -> Result<Documents, Vec<String>> {
     let marked =
         |path: &&String| Path::new(path.as_str()).extension().is_some_and(|kind| kind.eq_ignore_ascii_case("md"));
-    let documents = paths.iter().filter(marked);
-    documents.filter_map(|path| Some((path.clone(), read(path)?))).collect()
+    let mut unread = Vec::new();
+    let mut held = Documents::new();
+    for path in paths.iter().filter(marked) {
+        match read(path) {
+            Ok(text) if text.contains(char::REPLACEMENT_CHARACTER) => unread.push(format!("{path} {ILLEGIBLE}")),
+            Ok(text) => drop(held.insert(path.clone(), text)),
+            Err(error) => unread.push(format!("{path} cannot be read, so its links are unknown: {error}")),
+        }
+    }
+    if unread.is_empty() { Ok(held) } else { Err(unread) }
 }
 
-fn judged(root: &Path, listed: io::Result<Vec<String>>, read: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+fn judged(root: &Path, listed: io::Result<Vec<String>>, read: &dyn Fn(&str) -> io::Result<String>) -> Vec<String> {
     let listed = listed.and_then(|paths| Ok(Listing { indirect: indirect(root)?, paths }));
     let Listing { paths, indirect } = match listed {
         Ok(listing) => listing,
@@ -174,18 +185,23 @@ fn judged(root: &Path, listed: io::Result<Vec<String>>, read: &dyn Fn(&str) -> O
     found.extend(unhoused(&paths));
     found.extend(unkept(&paths));
     found.extend(indirect);
-    found.extend(unlinked(&paths, &texts(&paths, read)));
+    found.extend(texts(&paths, read).map_or_else(|unread| unread, |held| unlinked(&paths, &held)));
     found
 }
 
 #[must_use]
 pub fn faults(root: &Path) -> Vec<String> {
-    judged(root, present(root), &|path| fs::read_to_string(root.join(path)).ok())
+    let there = |mut paths: Vec<String>| {
+        paths.retain(|path| root.join(path).symlink_metadata().is_ok());
+        paths
+    };
+    let read = |path: &str| Ok(String::from_utf8_lossy(&fs::read(root.join(path))?).into_owned());
+    judged(root, present(root).map(there), &read)
 }
 
 #[must_use]
 pub fn staged_faults(root: &Path) -> Vec<String> {
     let listed = git(root, &["ls-files", "-z", "--cached"]);
     let paths = listed.map(|said| said.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect());
-    judged(root, paths, &|path| git(root, &["show", &format!(":{path}")]).ok())
+    judged(root, paths, &|path| git(root, &["show", &format!(":{path}")]))
 }

@@ -9,6 +9,7 @@ use xtask::steps::{BAR, Check, GATE, Gate, STEPS, Step, Told};
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 pub(crate) const NO_ENVIRONMENT: &[EnvPair] = &[];
+pub(crate) const OWN_FOLDER: &[EnvPair] = &[EnvPair { name: "CARGO_TARGET_DIR", value: "target" }];
 const BROKEN_TOOLCHAIN: &[EnvPair] = &[EnvPair { name: "RUSTUP_TOOLCHAIN", value: "no-such-toolchain-for-the-gate" }];
 
 pub(crate) const fn cargo(arguments: &'static [&'static str], environment: &'static [EnvPair]) -> Run {
@@ -51,28 +52,36 @@ fn a_program_that_does_not_start_is_named_with_the_reason() -> Tested {
 }
 
 #[test]
-fn a_coverage_step_that_fails_goes_on_to_name_what_no_test_runs() -> Tested {
+fn a_coverage_step_whose_run_did_not_pass_judges_no_line() -> Tested {
     let folder = tempdir()?;
+    put(folder.path(), "target/llvm-cov-target/sift-one_0-1.profraw", "the profile of a run")?;
     let measured = Run {
         program: "cargo",
         arguments: &["llvm-cov", "nextest", "--no-such-option-of-the-tool"],
-        environment: NO_ENVIRONMENT,
+        environment: OWN_FOLDER,
         packages: &[],
     };
     let step = Step { name: "tests", check: Check::Tests(measured) };
-    let said = "the coverage report could not be read: EOF while parsing a value at line 1 column 0";
+    let said = "no line is judged: the run of the tests did not pass, and what it left out is no gap";
     assert_eq!(passed(&step, folder.path()), fail(&[said]));
     Ok(())
 }
 
 #[test]
-fn a_coverage_step_that_names_a_build_folder_of_its_own_is_measured_there() -> Tested {
-    let folder = tempdir()?;
-    let elsewhere = &[EnvPair { name: "CARGO_TARGET_DIR", value: "elsewhere" }];
-    let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], elsewhere)) };
-    let measured = folder.path().join("elsewhere").join("llvm-cov-target");
-    let said = format!("the tests wrote no profile under {}: there is nothing to measure", measured.display());
-    assert_eq!(passed(&step, folder.path()).said.first(), Some(&said));
+fn a_coverage_step_clears_the_build_folder_it_names_and_does_not_start_beside_what_stays() -> Tested {
+    let elsewhere: &[EnvPair] = &[EnvPair { name: "CARGO_TARGET_DIR", value: "elsewhere" }];
+    for (named, environment) in [("target", OWN_FOLDER), ("elsewhere", elsewhere)] {
+        let folder = tempdir()?;
+        let stuck = folder.path().join(named).join("llvm-cov-target").join("sift-one_0-1.profraw");
+        fs::create_dir_all(&stuck)?;
+        let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], environment)) };
+        let said = format!(
+            "what an earlier run measured lies in the way: end the program that holds it: {} cannot be removed: {}",
+            stuck.display(),
+            failure(fs::remove_file(&stuck))
+        );
+        assert_eq!(passed(&step, folder.path()), fail(&[said.as_str()]));
+    }
     Ok(())
 }
 
@@ -132,6 +141,7 @@ fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
 fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
+    crate::fixture::settings(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
@@ -164,7 +174,7 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
         heard(|say| xtask::commands::run(
             &["adopt".to_owned(), "crates/one".to_owned()],
             root,
-            &Gate { full: &[], bar: &[], alone: &[], clock: &crate::Ticking::started() },
+            &Gate { full: &[], bar: &[], clock: &crate::Ticking::started() },
             say
         ))
         .green
@@ -218,7 +228,6 @@ fn the_bar_is_the_cheap_steps_with_the_ratchet() {
             "tools",
             "ratchet",
             "ratchet-lint",
-            "ratchet-programs",
             "ratchet-tests",
             "dependencies",
             "features",
@@ -321,8 +330,9 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
     let ratcheted: Vec<&[&str]> = BAR
         .iter()
         .filter_map(|step| match &step.check {
-            Check::Command(run) | Check::Tests(run) => Some(run.packages),
+            Check::Command(run) | Check::Build(run) | Check::Tests(run) => Some(run.packages),
             Check::Dependencies(_)
+            | Check::Vetted(_)
             | Check::Advisories(_)
             | Check::Told(_)
             | Check::Linux(_)
@@ -347,9 +357,11 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
 #[test]
 fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_on() {
     let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
-        Check::Command(run) => run.arguments,
-        Check::Tests(_)
+        Check::Build(run) => run.arguments,
+        Check::Command(_)
+        | Check::Tests(_)
         | Check::Dependencies(_)
+        | Check::Vetted(_)
         | Check::Advisories(_)
         | Check::Told(_)
         | Check::Linux(_)

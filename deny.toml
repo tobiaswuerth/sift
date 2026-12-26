@@ -4,6 +4,12 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+unsound = "all"
+unmaintained = "all"
+# The owner, 2026-12-26: the one advisory that is accepted.
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; tokenizers needs it, and there is no patched version" },
+]
 # The bar checks against the local copy; `cargo xtask gate advisories` fetches it. The gate's own bound is the same.
 maximum-db-staleness = "P7D"
 

@@ -1,5 +1,7 @@
 993e5e66be59fca6e87e2bdae73b9f01 tests/suite/allocating.rs::allocation
 7ea3e693930439faec717b10d108acb3 tests/suite/allocating.rs::allocation_child
+191415a17d8d87d6c9ee26f9da83c2c1 tests/suite/allocating.rs::const ALLOCATION_FLAG
+8ecb2050c036d8e9aa9daf2b1f160586 tests/suite/allocating.rs::const REFUSED
 d94e6141d65777bab661a0d32dd665e9 tests/suite/allocating.rs::reserved
 bfd29a93d20ff09b6b5ffaa6336f6bc7 tests/suite/caps.rs::a_cap_does_not_hide_a_file_that_is_no_program
 2cc48465f9b6a5fc8a270db5edf7b2a3 tests/suite/caps.rs::a_cap_does_not_hide_a_missing_program
@@ -13,6 +15,13 @@ b3086495ac7a1636841233088c6d7393 tests/suite/caps.rs::a_program_that_passes_the_
 45016f09cb6a758a81cbc141771e7d7a tests/suite/caps.rs::a_stricter_limit_that_the_starter_is_under_stays
 273f348fb4ed4dd86c02c793dafa0583 tests/suite/caps.rs::allocating_arguments
 5eaec52316cf6166f670b961121eaadf tests/suite/caps.rs::capped
+e0072f1192cc46296dcc9dfee42fe39b tests/suite/caps.rs::const ALLOCATION_FAILED
+26ee41d061b21bd5bff33ef97b9afffe tests/suite/caps.rs::const ALLOCATION_REFUSED
+9b1bcae08340d5381e19452c8f090234 tests/suite/caps.rs::const CAP
+757b3b78d699e9da54d753702e96f5a5 tests/suite/caps.rs::const CHILD
+a5a4ba3292f6ad6007f12945e7e3f0d3 tests/suite/caps.rs::const GIBIBYTE
+b11caed3a36d96d45119c7fd6d4bbcdc tests/suite/caps.rs::const LIMITED
+8d5d88ee42c55def2834e532de80e05b tests/suite/caps.rs::const LIMITED_FLAG
 34e11536dad43c5ca040beee4fd4f709 tests/suite/caps.rs::limited_starter
 460ec89a8b95cc1895b05339bbfa456a tests/suite/caps.rs::what_is_written_to_a_child_is_read_by_it_and_what_it_says_is_heard
 25aa682b76dd36ba31d8af175f255741 tests/suite/consulting.rs::Attended::advance
@@ -26,8 +35,22 @@ b10031b34e1a2187ba837020658ab9a7 tests/suite/consulting.rs::a_program_is_heard_t
 a35808e1f68dd6aeef2fcf3ad5b74ce8 tests/suite/consulting.rs::a_program_that_is_not_there_is_refused_with_the_reason_of_the_system
 9d1f0833f3f2c9bc1e99d534597d8577 tests/suite/consulting.rs::a_program_that_says_more_than_it_may_is_refused_with_the_bound_though_it_goes_on
 ef3cb2d66c3e282104ee6fd5fa9662c5 tests/suite/consulting.rs::a_program_that_waits_for_its_input_finds_the_end_of_it
+f96a0bdeb455fc916c1296f47fd8af33 tests/suite/consulting.rs::const AMPLE
+6eb1cae674c8f39f2d9a3740099371e2 tests/suite/consulting.rs::const FAILED
+600d9ccfcc0ad0d03e2cba9292c787ea tests/suite/consulting.rs::const HOLDS
+49fe32d8ffaaefa8bdf12c1eac6a2903 tests/suite/consulting.rs::const LEAVES
+03ab189354056d5781f84a6ad940e3fc tests/suite/consulting.rs::const MUCH
+b431d53a9c51198eae38c750682d4df7 tests/suite/consulting.rs::const NOWHERE
+0afa277910850841e92f231702f7c438 tests/suite/consulting.rs::const SPEAKER
+211676acd474d899e37e6eb6e033143e tests/suite/consulting.rs::const SPEAKS
+03023c5abf3df074dd9ed1eca6629617 tests/suite/consulting.rs::const SPOKEN
 299175bf59a0f1659c7abfeb8118de83 tests/suite/consulting.rs::consulted
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/consulting.rs::impl Attended
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/consulting.rs::impl Clock for Attended
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/consulting.rs::impl Clock for Rested
 1baf4b25eb6d4d79dd7da7f7016ea3cf tests/suite/consulting.rs::speaking_child
+8ccd44e4b271efccfdc22f4e5960dc5e tests/suite/consulting.rs::struct Attended
+89564aeec1c7b34ac3e320ea7c3c2394 tests/suite/consulting.rs::struct Rested
 f82cfd3935120b9482be2688406be1c7 tests/suite/consulting.rs::the_end_of_a_program_is_waited_for_until_it_comes_and_for_five_seconds_at_most
 663bad1c8a5cbd817840c5448964b25d tests/suite/detached.rs::a_detached_child_leads_a_group_of_its_own
 feb886240453de916cf5612d37e1f946 tests/suite/detached.rs::a_detached_child_runs_beside_its_program_and_gets_each_argument_as_it_was_given
@@ -36,19 +59,49 @@ feb886240453de916cf5612d37e1f946 tests/suite/detached.rs::a_detached_child_runs_
 6f05a5483c734a4c68fcd5bdd8e95f79 tests/suite/detached.rs::a_program_named_without_its_folder_is_the_one_in_the_current_folder
 3f7af87fe5b0620b97157f14d3a42b5f tests/suite/detached.rs::after
 2b7ea1da11e3b3748fb9e05c7e0cca52 tests/suite/detached.rs::an_argument_that_no_program_can_be_given_is_refused
+68ec858492b07ea39e93a1f537900c1d tests/suite/detached.rs::const NAMES_FLAG
+a774d075c92056c32f22c6345ef8eb4a tests/suite/detached.rs::const STARTER
+334e5e0e59bd4cd4276f617bda9d6ed2 tests/suite/detached.rs::const TELLER
+9c164d1b03f9d6042a81e1f22afe94e8 tests/suite/detached.rs::const TELLS_FLAG
 cee5c9a5b083ebce98b93772f50d62ed tests/suite/detached.rs::heard
 b3be8e0b63a25a835749a871d6a3ae09 tests/suite/detached.rs::naming_child
+cc0eb01bea63242c9a2d933e3dbd0d0f tests/suite/detached.rs::struct Told
 30691e5f0cf0d188e028245c3422b992 tests/suite/detached.rs::telling
 64b2e5bdb7bf5cd082fd96ce96f90f74 tests/suite/detached.rs::telling_child
 d06d277dc7b6ed6a441fcd5aa376ae23 tests/suite/fallback.rs::a_program_is_started_out_of_its_starters_job_and_only_a_refusal_of_that_is_tried_again_without_it
 b844281ac4626bed436bc3094dcd8035 tests/suite/fallback.rs::assert_tried
+85f78b9b177dfbb0b504e3fb0107df34 tests/suite/fallback.rs::const APART
+3d2cc20df19bebcd82fd2ccf324ca0c2 tests/suite/fallback.rs::const IN_A_GROUP_OF_ITS_OWN
+5d541b577899f98df62f7421bf76e2c5 tests/suite/fallback.rs::const OUT_OF_THE_JOB
+aa8b6ca8985b3c878f1fcea338166ace tests/suite/fallback.rs::const WITHOUT_A_WINDOW
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod allocating
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod caps
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod consulting
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod detached
+36116716615f9a2511d3a436ca806808 tests/suite/main.rs::mod fallback
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod orphans
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod quitting
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod searching
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod staying
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod telemetry
+b793cad056e03067c285c7c2a9d314a9 tests/suite/main.rs::type Tested
 9db47036591a5667eb5bdbaca3d9776c tests/suite/orphans.rs::after
 0a3c3104e3c6bccde3f266966af495c7 tests/suite/orphans.rs::child_arguments
+246090250c9ace90f97df7bcb03bfc03 tests/suite/orphans.rs::const MOST_STARTS
+8905e3cfd214086969b9056871fa0062 tests/suite/orphans.rs::const OWN_STARTS
+1ac962bae0bd80d0f4c2b1d2d63dd36a tests/suite/orphans.rs::const READER
+8f3a819698274a4e9499da3eaa3b2ee6 tests/suite/orphans.rs::const ROUNDS
+0c6929b81870df1a658f17b2a6def89a tests/suite/orphans.rs::const STARTER
+48d93121782995c45277941576c2df39 tests/suite/orphans.rs::const STARTERS
+5d4604a5ef5f3fdb7a3881886f189b09 tests/suite/orphans.rs::const STARTS_FLAG
 6d87b0f405276d5ad60f7a860b2e6922 tests/suite/orphans.rs::every_child_of_a_starter_that_ends_while_it_starts_them_ends_too
 1677ae8a3916513d1c288e9bbd222ce2 tests/suite/orphans.rs::starting_child
 3c9170823bf2262a02b6fb85ea6176ed tests/suite/orphans.rs::told
 51cfe7c03ee2c4e341d8ee810820ec17 tests/suite/quitting.rs::a_child_is_ended_with_the_code_it_is_given
 33381407729a5fb12926bfb9ef612711 tests/suite/quitting.rs::a_program_that_quits_with_a_stuck_thread_ends_with_its_code_and_not_as_a_crash
+c131606423ab4911adeceb6015b51808 tests/suite/quitting.rs::const CODE
+01e1df1e90e4b67cbe0b455830ea413d tests/suite/quitting.rs::const QUITS_FLAG
+4af654ae7881c9a00cee5198b349c9be tests/suite/quitting.rs::const QUITTER
 0dc921467dcac709bbb1283aa019b8a4 tests/suite/quitting.rs::quit
 6aef0cf3dfddfaf6991c3e380a82fb7a tests/suite/quitting.rs::quit#2
 04464a349af9b78092200a64fee71212 tests/suite/quitting.rs::quitting_child
@@ -56,14 +109,24 @@ b844281ac4626bed436bc3094dcd8035 tests/suite/fallback.rs::assert_tried
 80eab54f04f4816437c81ae5ebc3df48 tests/suite/searching.rs::a_folder_with_the_other_mark_at_which_the_loader_parts_its_list_is_refused_too
 a250cac2c6541b6bff14b777b217220a tests/suite/searching.rs::a_program_finds_its_libraries_before_whatever_its_starter_would_find
 2e8bf068bdfae27f1ace10a30b56a31f tests/suite/searching.rs::a_program_that_is_only_asked_something_finds_its_libraries_too
+a780161c5f93990be351a8dc07551f68 tests/suite/searching.rs::const PARTING
+b04d16c01edcdcea65efcc524d6826b6 tests/suite/searching.rs::const SEEKER
+c8f3319be136c0ff6d4fb0de87efc0dd tests/suite/searching.rs::const SEEKS
 38a154ecc2d1e357597ea9f3deb8e5ca tests/suite/searching.rs::every_program_that_is_started_counts_the_gpus_as_the_driver_lists_them
 cc55c8dce20eb6cf54d10b723d9a1bd8 tests/suite/searching.rs::searches
 59ab0eac0fac5e68b01cead6f115e09b tests/suite/searching.rs::seeking_child
 003b0392464af8d1265c0165d5d59a77 tests/suite/staying.rs::a_detached_child_holds_nothing_of_the_program_that_started_it
 5e7f5a8a5e7ff8ec83acc78537185162 tests/suite/staying.rs::answers
 9f046276c5955918eac8bc572974e450 tests/suite/staying.rs::arrived
+1753f11d151ac4fc62392c02e57c737e tests/suite/staying.rs::const LEAVER
+49fe32d8ffaaefa8bdf12c1eac6a2903 tests/suite/staying.rs::const LEAVES
+a9cfd0e1b9d1e7fe1071f726569e864a tests/suite/staying.rs::const PATIENCE
+5014de4390dcc9027c0b6b8f1d16e614 tests/suite/staying.rs::const STAYER
+d0b88d856548064936ca34001c065f92 tests/suite/staying.rs::const STAYS
 39eed74f8e0cd20c800a52473d4d5d1a tests/suite/staying.rs::leaving_child
 6416d43b10a870cdb0163cb15f66e425 tests/suite/staying.rs::staying
 98434a6506dfcafa18e713d890efc009 tests/suite/staying.rs::staying_child
 8564121c5b8576a69cfb249e4cea65b1 tests/suite/telemetry.rs::a_worker_is_started_with_the_telemetry_of_the_model_runtime_turned_off
+0066fe6bfba408e0ce7e8fab8e0595ac tests/suite/telemetry.rs::const LOUD
+1714c46fe02c4ad6a37cb95aee282a19 tests/suite/telemetry.rs::const LOUD_FLAG
 1ca27aea2a49d7990127b944fa857c0a tests/suite/telemetry.rs::loud_starter

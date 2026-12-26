@@ -94,3 +94,16 @@ fn a_shared_dependency_with_a_key_of_its_own_is_named() {
         [of("dependencies.serde", SHARED), of("dependencies.sift-core", SHARED)]
     );
 }
+
+#[test]
+fn a_target_path_written_with_the_other_stroke_is_refused() {
+    let with = |path: &str| {
+        let manifest = format!("{HEAD}\n[lib]\npath = '{path}'\n\n[lints]\nworkspace = true\n");
+        manifests::manifest_faults(ONE, &manifest)
+    };
+    assert_eq!(with("src/lib.rs"), Vec::<String>::new());
+    let refused = [of("lib.path", PLACED)];
+    assert_eq!(with(r"src/..\..\elsewhere\lib.rs"), refused);
+    assert_eq!(with(r"src/inner\lib.rs"), refused);
+    assert_eq!(with(r"src\lib.rs"), refused);
+}

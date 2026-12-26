@@ -17,10 +17,10 @@ const WEAK_CALLS: &[&str] = &["is_ok", "is_some", "is_err", "is_none"];
 const WRAPPERS: &[&str] = &["Ok", "Err", "Some"];
 const SUITE: &str = "suite";
 
-fn target(path: &str) -> Option<&str> {
-    let inner = path.split_once("/tests/")?.1;
+fn target(source: &Source) -> Option<&str> {
+    let inner = source.within().strip_prefix("tests/")?;
     match inner.split_once('/') {
-        None => Some(inner.strip_suffix(".rs").unwrap_or(inner)),
+        None => inner.strip_suffix(".rs").filter(|name| *name != SUITE).or(Some(inner)),
         Some((folder, "main.rs")) => Some(folder),
         Some(_) => None,
     }
@@ -28,19 +28,23 @@ fn target(path: &str) -> Option<&str> {
 
 fn crowded(sources: &[Source]) -> Vec<String> {
     let mut targets: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    for source in sources {
-        if let Some(target) = target(&source.path) {
-            targets.entry(source.package()).or_default().insert(target);
+    for source in sources.iter().filter(|source| source.test()) {
+        targets.entry(source.package()).or_default().extend(target(source));
+    }
+    let mut found = Vec::new();
+    for (package, programs) in targets {
+        let listed = programs.into_iter().collect::<Vec<_>>().join(", ");
+        if listed.is_empty() {
+            found.push(format!(
+                "{package} has tests and no program that runs them: declare them in tests/suite/main.rs"
+            ));
+        } else if listed != SUITE {
+            found.push(format!(
+                "{package} has the test programs {listed}: keep one, tests/suite/main.rs, with the others as its modules"
+            ));
         }
     }
-    let astray = targets.into_iter().filter(|(_, programs)| !(programs.len() == 1 && programs.contains(SUITE)));
-    let said = |(package, programs): (String, BTreeSet<&str>)| {
-        let listed = programs.into_iter().collect::<Vec<_>>().join(", ");
-        format!(
-            "{package} has the test programs {listed}: keep one, tests/suite/main.rs, with the others as its modules"
-        )
-    };
-    astray.map(said).collect()
+    found
 }
 
 fn weak(argument: &Expr) -> bool {

@@ -1,7 +1,7 @@
 use syn::Path;
 use syn::visit::{self, Visit};
 
-use crate::paths::arguments;
+use crate::macros::arguments;
 use crate::syntax::{Function, Parsed, functions, holds};
 
 #[derive(Default)]

@@ -51,7 +51,9 @@ fn the_binary_refuses_a_run_told_of_a_turn_above_it_that_nobody_holds() -> Teste
 fn the_binary_fails_for_a_step_that_does_not_exist() -> Tested {
     let output = Command::new(env!("CARGO_BIN_EXE_xtask")).args(["gate", "no-such-step"]).output()?;
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(shown(&output.stderr), format!("{USAGE}\n"));
+    let steps = xtask::steps::STEPS.iter().map(|step| step.name).collect::<Vec<_>>().join(", ");
+    let unnamed = format!("`no-such-step` is no step of the gate, so nothing was run: name one of {steps}\n");
+    assert_eq!(shown(&output.stderr), unnamed);
     Ok(())
 }
 

@@ -2,12 +2,13 @@ use std::path::Path;
 
 use crate::allowed::Allowed;
 use crate::bans::{self, Scope};
+use crate::excused::Excused;
 use crate::lapses::List;
 use crate::syntax::Parsed;
 use crate::{
-    allowed, api, approved, audits, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
+    allowed, api, approved, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
     expectations, folders, globals, hatches, hazards, lapses, layers, ledger, levels, lookups, manifests, methods,
-    names, paths, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
+    names, outside, paths, reaches, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
 };
 
 pub struct Lists<'a> {
@@ -15,10 +16,16 @@ pub struct Lists<'a> {
     pub globals: &'a [Allowed],
     pub unbounded: &'a [Allowed],
     pub sized: &'a [Allowed],
+    pub excused: &'a [Excused],
 }
 
-pub const ALLOWLISTS: Lists<'static> =
-    Lists { hazards: allowed::ALLOWED, globals: allowed::GLOBALS, unbounded: unbounded::BOUNDS, sized: sized::SIZED };
+pub const ALLOWLISTS: Lists<'static> = Lists {
+    hazards: allowed::ALLOWED,
+    globals: allowed::GLOBALS,
+    unbounded: unbounded::BOUNDS,
+    sized: sized::SIZED,
+    excused: excused::EXCUSED,
+};
 
 fn excepted(parsed: &[Parsed<'_>], lists: &Lists<'_>) -> Vec<String> {
     let mut faults = hazards::faults(parsed, lists.hazards);
@@ -51,7 +58,6 @@ pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
         Err(error) => faults.push(format!("the crates' manifests cannot be read: {error}")),
     }
     faults.extend(configs::faults(root));
-    faults.extend(audits::faults(root));
     let trees = syntax::parse(&sources);
     faults.extend(trees.faults);
     faults.extend(sizes::faults(&sources));
@@ -61,8 +67,7 @@ pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
     faults.extend(paths::faults(&trees.parsed, bans::TEST_BANS, Scope::Tests));
     faults.extend(paths::faults(&trees.parsed, bans::EVERYWHERE, Scope::All));
     faults.extend(paths::globs(&trees.parsed));
-    faults.extend(bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials));
-    faults.extend(bans::drives(&sources));
+    faults.extend(reaches::faults(&trees.parsed));
     faults.extend(hatches::faults(&trees.parsed));
     faults.extend(names::faults(&trees.parsed));
     faults.extend(duplicates::faults(&sources));
@@ -70,6 +75,7 @@ pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
     faults.extend(comments::faults(&sources));
     faults.extend(shapes::faults(&trees.parsed));
     faults.extend(complexity::faults(&trees.parsed));
+    faults.extend(outside::faults(&trees.parsed));
     faults.extend(levels::faults(&trees.parsed));
     faults.extend(folders::faults(&sources));
     faults.extend(excepted(&trees.parsed, lists));
@@ -82,6 +88,6 @@ pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
         Err(error) => faults.push(format!("the golden files cannot be read: {error}")),
     }
     faults.extend(trials::faults(&sources, &trees.parsed));
-    faults.extend(excused::faults(&ledger::known(&trees.parsed), excused::EXCUSED));
+    faults.extend(excused::faults(&ledger::known(&trees.parsed), lists.excused));
     faults
 }

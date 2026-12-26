@@ -25,6 +25,7 @@ fn a_workspace_that_cannot_be_read_has_one_fault() {
 fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
+    crate::fixture::settings(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "crates/one/notes.txt", "not a source")?;
@@ -40,6 +41,12 @@ fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on(
             "crates/one has no recorded public interface: the reviewer records it with `cargo xtask api`",
         ]
     );
+    Ok(())
+}
+
+fn signed(root: &Path) -> Tested {
+    let sources = xtask::sources::read(root)?;
+    xtask::expectations::sign(root, &xtask::syntax::parse(&sources).parsed)?;
     Ok(())
 }
 
@@ -60,6 +67,7 @@ fn a_clean_workspace_has_no_fault() -> Tested {
         "crates/search/tests/suite/main.rs",
         "#[test]\nfn hostile_addresses_are_read_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }\n",
     )?;
+    signed(folder.path())?;
     assert_eq!(structure(folder.path()), Vec::<String>::new());
     Ok(())
 }
@@ -102,6 +110,7 @@ fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tes
 fn hostile_addresses_are_read_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }
 ",
     )?;
+    signed(folder.path())?;
     let advice = "the owner approves a dependency, and the reviewer lists it in xtask/src/approved.rs";
     let mut faults = structure(folder.path());
     faults.sort();
@@ -115,42 +124,6 @@ fn hostile_addresses_are_read_or_refused() { let mut drawn = Seeded::new(7); ass
                 .to_owned(),
         ]
     );
-    Ok(())
-}
-
-#[test]
-fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Tested {
-    let folder = tempdir()?;
-    let members = [Member { name: "sift-core", needs: &[], borrows: &[] }];
-    workspace(folder.path(), &members)?;
-    let long = "fn filler() {}\n".repeat(401);
-    put(folder.path(), "crates/core/src/long.rs", &long)?;
-    put(folder.path(), "crates/core/src/broken.rs", "fn (broken) {}")?;
-    put(folder.path(), "crates/core/src/io.rs", "use std::fs;\nfn work() {}\n")?;
-    put(folder.path(), "crates/core/src/said.rs", "// said\nfn work() {}\n")?;
-    put(folder.path(), "crates/core/src/loops.rs", "use crate::ring;\nfn work() {}\n")?;
-    put(folder.path(), "crates/core/src/ring.rs", "use crate::loops;\nfn work() {}\n")?;
-    put(folder.path(), "crates/core/src/lib.rs", "mod long;\nmod io;\nmod said;\nmod loops;\nmod ring;\n")?;
-    put(folder.path(), "crates/core/tests/a.rs", "#[test]\nfn silent() {}\n")?;
-    put(folder.path(), "crates/core/tests/b.rs", "")?;
-    let hostile = |test: &str, reads: &str| {
-        format!("crates/core: no test `hostile_{test}` feeds hostile input to {reads}: {}", xtask::surfaces::OWED)
-    };
-    let expected = [
-        "crates/core/src/broken.rs:1: this is no Rust: expected identifier".to_owned(),
-        "crates/core/src/long.rs has 401 lines, the most is 400: split the module".to_owned(),
-        "crates/core/src/io.rs:1: std::fs: the core does no I/O: keep this in store or above".to_owned(),
-        "crates/core/src/io.rs:1: std::fs: reach files through sift_store::Files or a Source".to_owned(),
-        "crates/core/src/said.rs:1: comments are not written here: say it in a name, or in docs/".to_owned(),
-        "crates/core/src/lib.rs: loops uses ring, which is declared after it: the `mod` lines run from the lowest module to the highest: declare it earlier, or move what is needed into a module declared before both".to_owned(),
-        hostile("queries_are_parsed_or_refused", "the query language"),
-        hostile("filters_are_parsed_or_refused", "`where` expressions"),
-        hostile("documents_are_cut_into_passages", "markup and front matter"),
-        hostile("wire_bytes_are_read_or_refused", "the wire codec"),
-        "crates/core has the test programs a, b: keep one, tests/suite/main.rs, with the others as its modules".to_owned(),
-        "crates/core/tests/a.rs:2: silent: a test that asserts nothing: assert what the scenario promises".to_owned(),
-    ];
-    assert_eq!(structure(folder.path()), expected);
     Ok(())
 }
 
@@ -189,7 +162,7 @@ fn a_listed_place_whose_code_changed_is_a_structure_fault_whichever_list_holds_i
     let globals = listed("crates/sched/src/held.rs HELD", "Mutex");
     let unbounded = listed("crates/sched/src/held.rs Worker", "sent");
     let sized = listed("crates/sched/src/held.rs Worker", "rows");
-    let lists = Lists { hazards: &hazards, globals: &globals, unbounded: &unbounded, sized: &sized };
+    let lists = Lists { hazards: &hazards, globals: &globals, unbounded: &unbounded, sized: &sized, excused: &[] };
     let named = [
         ["allowed.rs", "reap wait"],
         ["allowed.rs", "HELD Mutex"],

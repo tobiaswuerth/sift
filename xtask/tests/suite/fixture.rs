@@ -39,6 +39,11 @@ fn folder(member: &Member) -> String {
     member.name.strip_prefix("sift-").map_or_else(|| format!("vendor/{}", member.name), |name| format!("crates/{name}"))
 }
 
+pub(crate) fn settings(root: &Path) -> io::Result<()> {
+    put(root, ".config/nextest.toml", "")?;
+    put(root, ".cargo/config.toml", "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n")
+}
+
 pub(crate) fn workspace(root: &Path, members: &[Member]) -> io::Result<()> {
     let paths: Vec<String> = members.iter().map(|member| format!("\"{}\"", folder(member))).collect();
     let shared: Vec<String> =
@@ -52,6 +57,7 @@ pub(crate) fn workspace(root: &Path, members: &[Member]) -> io::Result<()> {
     put(root, "Cargo.toml", &root_manifest)?;
     put(root, "Cargo.lock", &lock(members))?;
     put(root, "xtask/src/lib.rs", "")?;
+    settings(root)?;
     for member in members {
         put(root, &format!("{}/Cargo.toml", folder(member)), &manifest(member))?;
         put(root, &format!("{}/src/lib.rs", folder(member)), "")?;

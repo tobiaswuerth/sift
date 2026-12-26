@@ -226,11 +226,11 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
       WSL2 (known issue NVIDIA/TensorRT-RTX-EP-ABI #13); NVIDIA's documentation says a CPU-only AOT engine is
       portable to Windows and Linux on compute capability 8.6 and later. Not verified on bare-metal Linux.
     - **Built without a GPU:** NVIDIA's documentation says CPU-only AOT needs no GPU, but through ONNX Runtime
-      1.32 the plugin offered no device with `CUDA_VISIBLE_DEVICES=-1` and `add_provider` rejects its name, so a
+      1.32 the plugin offered no device with `CUDA_VISIBLE_DEVICES=-1` and add_provider rejects its name, so a
       compile step through ONNX Runtime needs a visible CUDA device; the file here was produced with the GPU
       visible and targets the default portable compute capabilities, not the device.
-    - **Version refusal:** the 0.5.0 provider refused the 0.5.1 engine with `EP_FAIL: TensorRT EP could not
-      deserialize engine from cache`, its log naming TensorRT library 1.7.1.116 where the file wanted 1.8; the
+    - **Version refusal:** the 0.5.0 provider refused the 0.5.1 engine with "EP_FAIL: TensorRT EP could not
+      deserialize engine from cache", its log naming TensorRT library 1.7.1.116 where the file wanted 1.8; the
       ONNX Runtime error is the same for any unreadable context, so the route must fall back to compiling from
       the graph when the prepared context fails, not by reading the message.
     - **Kernel cache:** NVIDIA's documentation binds it to GPU device properties and SKU, the exact TensorRT-RTX

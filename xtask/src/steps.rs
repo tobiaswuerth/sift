@@ -1,15 +1,25 @@
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
-use crate::advisories::{self, Copy};
+use crate::advisories;
 use crate::linux::{Exported, Linux, handed, on_linux};
 use crate::package::{Parcel, Site, packed};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, guarded, ran, told};
 use crate::proof::Tool;
+use crate::supply::{self, Chain};
 use crate::tools::Kit;
 use crate::turns::{self, Clock, Wall};
-use crate::unrun::{MEASURED, explain};
-use crate::{coverage, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools};
+use crate::verdict::Measurement;
+use crate::{
+    coverage, exemptions, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools,
+    verdict, vetting,
+};
+
+const MEASURING: &str = "llvm-cov";
+const MEASURED_INTO: [&str; 2] = ["CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR"];
+const IN_THE_WAY: &str = "what an earlier run measured lies in the way: end the program that holds it";
+pub const UNJUDGED: &str = "no line is judged: the run of the tests did not pass, and what it left out is no gap";
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -49,8 +59,10 @@ impl Told {
 
 pub enum Check {
     Command(Run),
+    Build(Run),
     Dependencies(Run),
-    Advisories(Run),
+    Vetted(Run),
+    Advisories(&'static [Run]),
     Tests(Run),
     Told(Told),
     Linux(&'static str),
@@ -59,31 +71,61 @@ pub enum Check {
     Package(Parcel),
 }
 
+impl Check {
+    #[must_use]
+    pub const fn alone(&self) -> bool {
+        match self {
+            Self::Build(_) | Self::Tests(_) | Self::Linux(_) | Self::Mutants(_) | Self::Package(_) => true,
+            Self::Command(_)
+            | Self::Vetted(_)
+            | Self::Dependencies(_)
+            | Self::Advisories(_)
+            | Self::Told(_)
+            | Self::Attack(_) => false,
+        }
+    }
+}
+
 pub struct Step {
     pub name: &'static str,
     pub check: Check,
 }
 
 fn covered(run: &Run, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
-    let measured = run.arguments.first() == MEASURED.first();
     if let Err(error) = times::clear(root) {
         say(&format!("{}: {error}", times::UNCLEARED));
         return false;
     }
-    let folder = coverage::folder(root, run.build_folder().as_deref());
-    let passed = guarded(&mut command(run, root), root, limit, say);
-    let whole = passed && (!measured || coverage::covered(root, &folder, run.packages, say));
-    if !whole && measured {
-        explain(&Run { arguments: MEASURED, ..*run }, root, say);
+    if run.arguments.first() != Some(&MEASURING) {
+        return guarded(&mut command(run, root), root, limit, say);
     }
-    let timely = !passed || !measured || times::timely(root, say);
-    whole && timely
+    let folder = coverage::folder(root, run.build_folder().as_deref());
+    if let Err(error) = coverage::clear(&folder) {
+        say(&format!("{IN_THE_WAY}: {error}"));
+        return false;
+    }
+    if !guarded(command(run, root).envs(MEASURED_INTO.map(|name| (name, &folder))), root, limit, say) {
+        say(UNJUDGED);
+        return false;
+    }
+    let tests = match times::tests(root) {
+        Ok(tests) => tests,
+        Err(error) => {
+            say(&error.to_string());
+            return false;
+        }
+    };
+    let whole = verdict::covered(&Measurement { root, folder: &folder, packages: run.packages, tests: &tests }, say);
+    times::timely(root, say) && whole
 }
 
 fn advised(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let copies = advisories::copies(std::env::var_os("CARGO_HOME"), std::env::home_dir());
-    let copy = Copy { copies: &copies, now: Wall.now() };
-    advisories::checked(&copy, &mut command(run, root), root, say)
+    advisories::checked(&mut command(run, root), root, Wall.now(), say)
+}
+
+fn fetched(runs: &[Run], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let mut fetches: Vec<Command> = runs.iter().map(|run| command(run, root)).collect();
+    advisories::fetched_anew(&mut fetches, root, Wall.now(), say)
 }
 
 #[must_use]
@@ -95,7 +137,6 @@ pub fn exported(root: &Path) -> Vec<Exported> {
 pub struct Gate<'a> {
     pub full: &'a [Step],
     pub bar: &'a [Step],
-    pub alone: &'a [&'a str],
     pub clock: &'a dyn Clock,
 }
 
@@ -105,11 +146,20 @@ impl Step {
         allowance(self.name)
     }
 
+    #[must_use]
+    pub fn looks_beyond_the_tree(&self) -> bool {
+        BEYOND_THE_TREE.contains(&self.name)
+    }
+
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
-            Check::Command(run) => ran(&mut command(run, root), root, self.limit(), say),
+            Check::Command(run) | Check::Build(run) => ran(&mut command(run, root), root, self.limit(), say),
             Check::Dependencies(run) => advised(run, root, say),
-            Check::Advisories(run) => advisories::fetched_anew(&mut command(run, root), root, say),
+            Check::Vetted(run) => {
+                let chain = Chain { root, recorded: exemptions::RECORDED, now: Wall.now() };
+                supply::vetted(&mut command(run, root), &chain, self.limit(), say)
+            }
+            Check::Advisories(runs) => fetched(runs, root, say),
             Check::Tests(run) => covered(run, root, self.limit(), say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => {
@@ -127,8 +177,6 @@ impl Step {
 }
 
 const PLAIN: &[EnvPair] = &[];
-const RATCHET_PROGRAMS: &[&str] =
-    &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
 const TESTS: &[&str] =
     &["llvm-cov", "nextest", "--locked", "--failure-mode", "all", "--summary-only", "--output-path", COVERAGE_REPORT];
 const PACKAGE_FOLDER: &str = if cfg!(windows) { "target/package" } else { "target/package-unix" };
@@ -157,12 +205,14 @@ const FORMAT_STEP: Step =
     Step { name: "format", check: Check::Command(Run::plain("cargo", &["fmt", "--all", "--check"])) };
 const SEALED_STEP: Step = Step { name: "sealed", check: Check::Told(Told::Sealed) };
 const TOOLS_STEP: Step = Step { name: "tools", check: Check::Told(Told::Tools) };
-const ADVISORIES_STEP: Step =
-    Step { name: "advisories", check: Check::Advisories(Run::plain("cargo", &["deny", "fetch", "db", "index"])) };
-const DEPENDENCIES_STEP: Step =
-    Step { name: "dependencies", check: Check::Dependencies(Run::plain("cargo", &["deny", "--offline", "check"])) };
+const ASK_INDEX: Run = Run::plain("cargo", &["update", "--dry-run", "--quiet"]);
+const FETCH_DATABASE: Run = Run::plain("cargo", &["deny", "--locked", "fetch", "db"]);
+const ADVISORIES_STEP: Step = Step { name: "advisories", check: Check::Advisories(&[ASK_INDEX, FETCH_DATABASE]) };
+const DENY: Run = Run::plain("cargo", &["deny", "--locked", "--offline", "check", "-D", "warnings"]);
+const DEPENDENCIES_STEP: Step = Step { name: "dependencies", check: Check::Dependencies(DENY) };
 const FEATURES_STEP: Step = Step { name: "features", check: Check::Told(Told::Features) };
-const VET_STEP: Step = Step { name: "vet", check: Check::Command(Run::plain("cargo", &["vet", "--locked"])) };
+const VET: &[&str] = &["vet", "--locked", "--store-path", vetting::AUDITS_COPY];
+const VET_STEP: Step = Step { name: "vet", check: Check::Vetted(Run::plain("cargo", VET)) };
 const UNUSED_STEP: Step =
     Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
 const SECRETS_STEP: Step =
@@ -182,7 +232,7 @@ pub const STEPS: &[Step] = &[
     TOOLS_STEP,
     Step {
         name: "lint",
-        check: Check::Command(Run::plain("cargo", &["clippy", "--workspace", "--all-targets", "--locked"])),
+        check: Check::Build(Run::plain("cargo", &["clippy", "--workspace", "--all-targets", "--locked"])),
     },
     Step { name: "structure", check: Check::Told(Told::Structure) },
     Step { name: "layout", check: Check::Told(Told::Layout) },
@@ -201,7 +251,7 @@ pub const STEPS: &[Step] = &[
     Step { name: "package", check: Check::Package(PARCEL) },
     Step {
         name: "packaged",
-        check: Check::Command(Run {
+        check: Check::Build(Run {
             program: "cargo",
             arguments: PACKAGED,
             environment: &[EnvPair { name: "SIFT_PACKAGED", value: PACKAGED_PROGRAM }],
@@ -217,14 +267,13 @@ pub const BAR: &[Step] = &[
     Step { name: "ratchet", check: Check::Told(Told::Ratchet) },
     Step {
         name: "ratchet-lint",
-        check: Check::Command(Run {
+        check: Check::Build(Run {
             program: "cargo",
             arguments: &["clippy", "--locked", "--all-targets", "--no-deps"],
             environment: PLAIN,
             packages: ratchet::RATCHET,
         }),
     },
-    Step { name: "ratchet-programs", check: Check::Command(Run::plain("cargo", RATCHET_PROGRAMS)) },
     Step {
         name: "ratchet-tests",
         check: Check::Tests(Run { program: "cargo", arguments: TESTS, environment: PLAIN, packages: ratchet::RATCHET }),
@@ -241,7 +290,6 @@ pub const BAR: &[Step] = &[
     STAGED_SECRETS_STEP,
 ];
 
-pub const ALONE: &[&str] =
-    &["lint", "tests", "linux", "mutants", "package", "packaged", "ratchet-lint", "ratchet-programs", "ratchet-tests"];
+const BEYOND_THE_TREE: &[&str] = &["tools", "dependencies", "history", "staged", "staged-secrets"];
 
-pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR, alone: ALONE, clock: &Wall };
+pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR, clock: &Wall };

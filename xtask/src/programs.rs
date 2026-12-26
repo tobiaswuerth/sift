@@ -2,8 +2,8 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::children;
-use crate::waits::{BUILD, ended};
+use crate::waits::BUILD;
+use crate::{children, turns};
 
 struct Program {
     package: &'static str,
@@ -33,7 +33,7 @@ fn built(root: &Path, folder: &Path, program: &Program) -> io::Result<Handed> {
         .current_dir(root)
         .args(["build", "--locked", "--package", program.package, "--bin", program.binary, "--target-dir"])
         .arg(folder);
-    if !ended(&mut build, BUILD)?.success() {
+    if !turns::ended(root, &mut build, BUILD)?.success() {
         let said = format!("{} cannot be built, and the tests under mutation start it", program.binary);
         return Err(io::Error::other(said));
     }

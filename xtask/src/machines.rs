@@ -15,12 +15,12 @@ pub const MADE_UP: &[MadeUp] = &[
     MadeUp { file: "crates/cli/src/graphics.rs", reason: "where Windows itself lies when the system does not say" },
     MadeUp { file: "crates/serve/src/wire/tools.rs", reason: "the example answer an agent reads shows a whole path" },
     MadeUp { file: "crates/serve/tests/golden/tools.txt", reason: "the same example, as the door gives it out" },
-    MadeUp { file: "xtask/tests/suite/bans.rs", reason: "made-up sources that a ban of whole paths refuses" },
     MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/linux.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
     MadeUp { file: "xtask/tests/suite/plan.rs", reason: "a made-up git folder as Windows and Linux spell it" },
+    MadeUp { file: "xtask/tests/suite/reaches.rs", reason: "made-up sources that a ban of whole paths refuses" },
     MadeUp { file: "xtask/tests/suite/tools.rs", reason: "a made-up library that is not there" },
 ];
 
