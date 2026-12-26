@@ -10,6 +10,9 @@ use crate::{api, excused, expectations, guard, private, proof, seal, sources, sy
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
 
+pub const TREELESS: &str = "the gate tool works on the checkout it is started in, and neither this folder nor one above it holds \
+                            xtask/Cargo.toml: start it in a checkout of sift";
+
 struct Called<'a> {
     words: &'a [String],
     root: &'a Path,
@@ -165,11 +168,36 @@ fn platform_target(word: &str) -> Option<Platform> {
 pub const SUCCESS: u8 = 0;
 pub const FAILURE: u8 = 1;
 
+fn written(out: &mut dyn Write, act: impl FnOnce(&mut dyn FnMut(&str)) -> u8) -> u8 {
+    let mut unsaid = false;
+    let code = act(&mut |text| unsaid |= writeln!(out, "{text}").is_err());
+    if unsaid && code == SUCCESS { FAILURE } else { code }
+}
+
 #[must_use]
 pub fn spoken(arguments: &[String], root: &Path, input: &mut dyn Read, out: &mut dyn Write) -> u8 {
-    let mut unsaid = false;
-    let code = exit(arguments, root, input, &mut |text| unsaid |= writeln!(out, "{text}").is_err());
-    if unsaid && code == SUCCESS { FAILURE } else { code }
+    written(out, |say| exit(arguments, root, input, say))
+}
+
+pub struct Start<'a> {
+    pub stand: &'a Path,
+    pub built: &'a Path,
+}
+
+#[must_use]
+pub fn started(arguments: &[String], start: &Start<'_>, input: &mut dyn Read, out: &mut dyn Write) -> u8 {
+    let tree = if guarding(arguments) { Some(start.built) } else { sources::tree(start.stand) };
+    match tree {
+        Some(root) => spoken(arguments, root, input, out),
+        None => written(out, |say| {
+            say(TREELESS);
+            FAILURE
+        }),
+    }
+}
+
+fn guarding(arguments: &[String]) -> bool {
+    arguments == ["guard"]
 }
 
 #[must_use]
@@ -185,7 +213,7 @@ pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> 
 }
 
 pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
-    if arguments == ["guard"] {
+    if guarding(arguments) {
         return guarded(root, input, say);
     }
     if run(arguments, root, &crate::steps::GATE, say) { SUCCESS } else { FAILURE }

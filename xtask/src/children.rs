@@ -22,6 +22,7 @@ pub const REPOSITORY_READERS: &[&str] = &["git", "gitleaks"];
 pub const TURN_ABOVE: &str = "SIFT_GATE_TURN";
 pub const TELEMETRY_SWITCH: &str = "ORT_DISABLE_TELEMETRY";
 pub const TURNED_OFF: &str = "1";
+pub const BUILD_FOLDER: &str = "CARGO_TARGET_DIR";
 pub const FLAGS_VARIABLE: &str = "CARGO_ENCODED_RUSTFLAGS";
 pub const FLAGS: &[&str] = &["--cfg", "mail_parser_checked_str"];
 const BETWEEN_FLAGS: &str = "\u{1f}";

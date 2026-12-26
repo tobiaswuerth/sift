@@ -2,12 +2,14 @@ use std::fs;
 use std::time::Duration;
 
 use tempfile::tempdir;
+use xtask::processes::EnvPair;
 use xtask::steps::{Check, Step};
 use xtask::times::{Timings, clear, limit, slow, timely, timings};
 
-use crate::steps::{NO_ENVIRONMENT, cargo, passed};
+use crate::steps::{cargo, passed};
 use crate::{Tested, fail, failure, put};
 
+const OWN_FOLDER: &[EnvPair] = &[EnvPair { name: "CARGO_TARGET_DIR", value: "target" }];
 const RUNNER: &str = ".config/nextest.toml";
 const REPORT: &str = "target/nextest/default/times.xml";
 const TEN: &str = "[profile.default]\nslow-timeout = { period = \"10s\", terminate-after = 1 }\n";
@@ -122,7 +124,7 @@ fn a_coverage_step_that_ran_is_judged_by_its_own_times_and_not_by_those_of_a_run
     let report = root.join(REPORT);
     put(root, RUNNER, TEN)?;
     put(root, REPORT, &told(&[format!("{}/>", case("doors::a", "9.000"))]))?;
-    let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], NO_ENVIRONMENT)) };
+    let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], OWN_FOLDER)) };
     let judged = passed(&step, root);
     let unread = format!("{} cannot be read: {}", report.display(), failure(fs::read(&report)));
     assert_eq!((judged.green, judged.said.last()), (false, Some(&unread)));

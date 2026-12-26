@@ -27,7 +27,9 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 `rust-toolchain.toml`, the tools pinned in `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by
 `ORT_DYLIB_PATH` and PDFium 8179 named by `PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and
 `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL sees them); the `tools` step says where to get them. `linux`
-repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file that holds a word of
+repeats lint, tests and `package` on Linux, then runs the mutants of the functions that only Linux builds and records
+them in the ledger (WSL from a Windows host, and from the main checkout, since git inside WSL cannot follow a worktree
+that Windows made). The gate tool works on the checkout it is started in. `private` refuses a file that holds a word of
 `.git/info/private`, kept outside the repository, or a path of a machine (a folder on a drive or in a home), but for the
 made-up ones of the files `xtask/src/machines.rs` lists. `vet` requires a recorded audit of every dependency version
 (`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the local copy without the
@@ -452,4 +454,17 @@ By the owner unless marked otherwise.
   larger sizes the reading folder alone filled a card of 24 GB, and a page with a table and pictures failed for
   want of memory. `sift reader` measures what the two large models hold, so that the other models leave them
   their room. Larger sets come with the choice by free memory (#566).
+- 2026-12-26: the gate is finished and closed before any other crate is gone over as thoroughly, since their proof
+  rests on it: its open issues are worked at once, and five readers went over it from five sides (#698). The reviewer
+  uploads the reading packages to Hugging Face itself once the models are fixed; while they still change, nothing is
+  uploaded (#283).
+- 2026-12-26: the advisory checks for unsound and for unmaintained crates hold for every crate, and paste
+  (unmaintained, needed by the tokenizer, no patched version) is the one listed exception. One more compiler setting
+  is allowed: the one that rewrites the builder's paths in shipped programs. A sub-agent may read with `gh` and do
+  nothing else with it. The bar refuses while something is staged and other changes lie in the tree, so that what is
+  tested is what is committed. The guard's hook names every tool that runs a command. Each of these holds from the
+  pull request that builds it (#698).
+- 2026-12-26, by the reviewer: an exemption of a dependency needs a note that says what was read; the large crates
+  of C and assembly stay exempted on those terms (#407). The Linux step keeps a build folder for each checkout, and
+  the parcel of a Unix system lies apart from the one of Windows.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

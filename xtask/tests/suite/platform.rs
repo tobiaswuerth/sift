@@ -221,10 +221,10 @@ fn the_tests_under_mutation_are_told_where_each_built_program_lies_and_nothing_f
         Handed { name: "SIFT_TEST_CONVERT", path: lying(folder.path(), "sift-convert") },
     ];
     assert_eq!(programs::handed(folder.path(), None), both);
-    assert_eq!(proof::cargo_mutants(folder.path(), &selection), Some(1));
+    assert_eq!(proof::mutate(folder.path(), None, &selection), Some(1));
     let empty = tempdir()?;
     assert_eq!(programs::handed(empty.path(), None), []);
-    assert_eq!(proof::cargo_mutants(empty.path(), &selection), Some(1));
+    assert_eq!(proof::mutate(empty.path(), None, &selection), Some(1));
     let crate_root = tempdir()?;
     put(
         crate_root.path(),
@@ -236,7 +236,12 @@ fn the_tests_under_mutation_are_told_where_each_built_program_lies_and_nothing_f
     assert!(locked.success());
     let made = [Handed { name: "SIFT_TEST_MODEL", path: lying(crate_root.path(), "sift-model") }];
     assert_eq!(programs::handed(crate_root.path(), None), made);
-    assert_eq!(proof::cargo_mutants(crate_root.path(), &selection), Some(0));
+    let elsewhere = lying(&crate_root.path().join("elsewhere"), "sift-model");
+    assert!(!elsewhere.exists());
+    assert_eq!(proof::mutate(crate_root.path(), Some("elsewhere/target".as_ref()), &selection), Some(0));
+    assert!(elsewhere.is_file());
+    let named = [Handed { name: "SIFT_TEST_MODEL", path: elsewhere }];
+    assert_eq!(programs::handed(crate_root.path(), Some("elsewhere/target".as_ref())), named);
     Ok(())
 }
 

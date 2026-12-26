@@ -1,9 +1,11 @@
+use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
-use crate::{children, ratchet};
+use crate::children::{self, BUILD_FOLDER};
+use crate::ratchet;
 
 pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
@@ -19,6 +21,12 @@ impl Run {
     #[must_use]
     pub const fn plain(program: &'static str, arguments: &'static [&'static str]) -> Self {
         Self { program, arguments, environment: &[], packages: &[] }
+    }
+
+    #[must_use]
+    pub fn build_folder(&self) -> Option<OsString> {
+        let own = self.environment.iter().find(|pair| pair.name == BUILD_FOLDER).map(|pair| pair.value.into());
+        own.or_else(|| std::env::var_os(BUILD_FOLDER))
     }
 }
 

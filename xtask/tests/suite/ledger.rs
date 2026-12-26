@@ -7,7 +7,7 @@ use xtask::seal::hashed;
 use xtask::sources::Source;
 use xtask::syntax;
 
-use crate::{Tested, put, source};
+use crate::{Tested, failure, put, source};
 
 fn hash_of(text: &str) -> String {
     hashed(text.as_bytes())
@@ -181,10 +181,12 @@ fn settling_writes_a_new_ledger_only_for_a_package_with_proof_or_one_already_ado
 #[test]
 fn a_ledger_that_cannot_be_written_is_an_error() -> Tested {
     let folder = tempdir()?;
-    put(folder.path(), "proof", "a file")?;
+    let blocking = folder.path().join("proof/ledger/one.txt.writing");
+    fs::create_dir_all(&blocking)?;
     let known = known_of(&[source("crates/one/src/a.rs", "fn one() {}")]);
-    let kind = ledger::adopt(folder.path(), &known, "crates/one").map_err(|error| error.kind());
-    assert_eq!(kind, Err(std::io::ErrorKind::AlreadyExists));
+    let why = failure(fs::write(&blocking, ""));
+    assert_eq!(failure(ledger::adopt(folder.path(), &known, "crates/one")), why);
+    assert_ne!(why, "");
     Ok(())
 }
 
