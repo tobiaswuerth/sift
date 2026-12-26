@@ -73,7 +73,7 @@ fn while_something_is_staged_every_file_the_commit_would_not_hold_as_it_lies_her
 }
 
 #[test]
-fn a_file_the_check_of_private_words_leaves_out_is_left_out_as_staged_too() -> Tested {
+fn a_public_file_is_refused_for_a_word_that_is_not_its_own_in_the_tree_and_as_staged() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     crate::repository(root)?;
@@ -82,8 +82,10 @@ fn a_file_the_check_of_private_words_leaves_out_is_left_out_as_staged_too() -> T
     put(root, "crates/model/src/provided.rs", "hidden name/sift-model")?;
     put(root, "crates/model/src/offered.rs", "hidden name/sift-model")?;
     git(root, &["add", "."])?;
-    assert_eq!(staged::faults(root), [format!("crates/model/src/offered.rs as staged holds private word 1 {LISTED}")]);
-    assert_eq!(xtask::private::faults(root), [format!("crates/model/src/offered.rs holds private word 1 {LISTED}")]);
+    let files = ["LICENSE", "crates/model/src/offered.rs", "crates/model/src/provided.rs"];
+    let named = |how: &str| files.map(|file| format!("{file}{how} holds private word 1 {LISTED}"));
+    assert_eq!(staged::faults(root), named(" as staged"));
+    assert_eq!(xtask::private::faults(root), named(""));
     Ok(())
 }
 

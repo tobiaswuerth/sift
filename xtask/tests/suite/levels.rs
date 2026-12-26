@@ -168,3 +168,51 @@ fn a_sibling_reached_through_a_re_export_of_an_item_or_a_module_is_read() {
     let module = files("mod a;\nmod b;\nmod c;\npub use b as second;", "use super::second::g;");
     assert_eq!(faults_of(&module), [later(ONE, "a", "b")]);
 }
+
+#[test]
+fn a_test_file_that_no_mod_line_declares_is_named() {
+    let files = [
+        (ONE, "mod a;"),
+        ("crates/one/src/a.rs", ""),
+        ("crates/one/tests/suite/main.rs", "mod held;\n#[cfg(windows)]\nmod shares;\nfn helper() {}"),
+        ("crates/one/tests/suite/held.rs", "mod deep;\nuse crate::shares;"),
+        ("crates/one/tests/suite/held/deep.rs", ""),
+        ("crates/one/tests/suite/held/lost.rs", ""),
+        ("crates/one/tests/suite/hostile.rs", "#[test]\nfn t() { assert!(true); }"),
+        ("crates/one/tests/suite/shares.rs", ""),
+        ("crates/one/tests/suite/apart/one.rs", ""),
+        ("crates/two/tests/suite/held.rs", ""),
+    ];
+    let expected = [
+        "crates/one/tests/suite/apart/one.rs",
+        "crates/one/tests/suite/held/lost.rs",
+        "crates/one/tests/suite/hostile.rs",
+        "crates/two/tests/suite/held.rs",
+    ];
+    assert_eq!(faults_of(&files), expected.map(|path| format!("{path}: {UNDECLARED}")));
+}
+
+#[test]
+fn a_module_declared_later_is_seen_through_every_way_up() {
+    let used = |text: &str| {
+        let files = [(ONE, "mod a;\nmod b;"), ("crates/one/src/a.rs", text), ("crates/one/src/b.rs", "fn g() {}")];
+        faults_of(&files)
+    };
+    let forward = [
+        "use self::super::b::g;",
+        "use crate as root;\nfn f() { root::b::g(); }",
+        "use super as up;\nuse up::b::g;",
+        "fn f() { use crate as root; root::b::g(); }",
+        "mod inner { use super::super::b::g; }",
+        "mod inner { mod deep { fn f() { super::super::super::b::g(); } } }",
+        "mod inner { use crate::b::g; }",
+    ];
+    assert_eq!(forward.map(used), std::array::from_fn::<_, 7, _>(|_| vec![later(ONE, "a", "b")]));
+    let kept = [
+        "mod inner { use super::b::g; }\nmod b { fn g() {} }",
+        "mod inner { use self::b::g; mod b { fn g() {} } }",
+        "mod inner { mod deep { use super::b::g; } mod b {} }",
+        "use crate as b;\nfn f() { b::a::g(); }",
+    ];
+    assert_eq!(kept.map(used), [const { Vec::<String>::new() }; 4]);
+}

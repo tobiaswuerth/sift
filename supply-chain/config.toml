@@ -22,11 +22,6 @@ url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
-[[exemptions.aws-lc-rs]]
-version = "1.20.0"
-criteria = "safe-to-deploy"
-notes = "Unaudited, by the owner's decision of 2026-12-22 relied on for who makes it (AWS, published 2026-12-12) and how widely it is used: the cryptography provider of rustls, the Rust interface over AWS-LC. Read: its build script, whole, by a lane on Opus: it reads the environment, passes on the variables of aws-lc-sys and starts nothing. Not read: the 32,000 lines of the crate and its 395 unsafe sites."
-
 [[exemptions.aws-lc-sys]]
 version = "0.48.0"
 criteria = "safe-to-deploy"
@@ -55,7 +50,7 @@ notes = "Unaudited and not built on the platforms sift supports now: a dependenc
 [[exemptions.daachorse]]
 version = "3.0.3"
 criteria = "safe-to-deploy"
-notes = "Read whole by a reader on a small model and not audited, since it is unsound: the character-wise matcher, searched leftmost with an empty pattern, slices a text inside a character (reproduced by a lane on Opus), and its safe deserialization trusts a size. sift does not come there: tokenizers, the only user, builds the byte-wise matcher, whose unchecked indices are bounded, and never deserializes one. An empty pattern makes the byte-wise search endless, which only a tokenizer file can bring about. No build script, no input or output."
+notes = "Read whole by a reader on a small model and not audited, since it is unsound: the character-wise matcher, searched leftmost with an empty pattern, slices a text inside a character (reproduced by a lane on Opus; reported to its makers, https://github.com/daac-tools/daachorse/issues/165), and its safe deserialization trusts a size. sift does not come there: tokenizers, the only user, builds the byte-wise matcher, whose unchecked indices are bounded, and never deserializes one. An empty pattern makes the byte-wise search endless, which only a tokenizer file can bring about. No build script, no input or output."
 
 [[exemptions.getrandom]]
 version = "0.2.17"
@@ -66,11 +61,6 @@ notes = "Unaudited and not built: a dependency of ring alone, which is not built
 version = "0.3.107"
 criteria = "safe-to-deploy"
 notes = "Not built for Windows or Linux, by cargo's own tree: the interface to JavaScript, for WebAssembly alone. Not read; it has no build script and no macro of its own."
-
-[[exemptions.libc]]
-version = "0.2.191"
-criteria = "safe-to-deploy"
-notes = "Too large to read whole: 133,000 lines of declarations for every Unix. Built on Linux alone. Read: its build script, by a lane on Opus: it asks the compiler that cargo names for its version, on FreeBSD and Emscripten also theirs, prints cfg lines, writes nothing and uses no network. Not read: the declarations. Provenance: the repository rust-lang/libc, published 2026-10-16, the archive equal to the lockfile's checksum."
 
 [[exemptions.libmimalloc-sys]]
 version = "0.1.49"
@@ -135,7 +125,7 @@ notes = "Unaudited and not built: in the lockfile through the optional ring feat
 [[exemptions.schannel]]
 version = "0.1.31"
 criteria = "safe-to-deploy"
-notes = "Unaudited. The Windows side of rustls-native-certs (published 2026-12-08): reads the certificates of the system's stores through the Windows API, in unsafe code the reviewer has not read. Built on Windows only."
+notes = "Read whole by two readers on small models, each unsafe place checked in the source by a lane on Opus, and not audited, since it is unsound: an empty text given to from_pem or import_pkcs8_pem is read on behind its end (reproduced: a certificate came back for an empty text; reported to its makers, https://github.com/steffengy/schannel-rs/issues/133). sift does not come there: rustls-native-certs, the only user, opens the user's store ROOT, walks its certificates, asks each for its uses and its time and copies it, and that way is sound as read. Built on Windows alone. Published 2026-12-08. No build script, no macro, no dependency."
 
 [[exemptions.security-framework]]
 version = "3.7.0"
@@ -191,11 +181,6 @@ notes = "Not built for Windows or Linux, by cargo's own tree: constants of wasm-
 version = "0.3.107"
 criteria = "safe-to-deploy"
 notes = "Not built: cargo's own tree lists it for neither of the platforms that are built, Windows and Linux on x64."
-
-[[exemptions.zerocopy]]
-version = "0.8.66"
-criteria = "safe-to-deploy"
-notes = "Too large to read whole: 34,000 lines, for the most part macros and proofs in comments, with 607 unsafe sites. Read: its build script, whole, by a lane on Opus: it reads its own Cargo.toml, asks the compiler that cargo names for its version and prints cfg lines. Not read: the crate itself. Provenance: the repository google/zerocopy, published 2026-11-25, the archive equal to the lockfile's checksum. ahash and ppv-lite86 use it to see numbers as bytes."
 
 [[exemptions.zerocopy-derive]]
 version = "0.8.66"

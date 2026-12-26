@@ -11,14 +11,17 @@ crate::client::Caller::new fn new (home : Home , start : EngineStart) -> Self
 crate::client::Caller::reach fn reach (& self , call : & Call) -> Result < Option < Reply > , Fault >
 crate::client::EngineStart type = Arc < dyn Fn (& Home) -> Result < () , Fault > + Send + Sync >
 crate::client::MARK_ANSWER const Duration
+crate::far impl Far for HttpFar
 crate::far mod
 crate::far use crate :: http :: exchange :: Nearness
 crate::far::HttpFar struct
 crate::far::HttpFar::new fn new (home : & Home) -> Self
 crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness , greeting : Duration) -> Self
 crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
+crate::host impl Drop for Host
 crate::host mod
 crate::host use crate :: http :: connection :: DoorWaits
+crate::host::Doors # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::host::Doors enum {Open, Paused}
 crate::host::Given struct
 crate::host::Given.opening field Opening
@@ -33,12 +36,15 @@ crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given :
 crate::host::Host::renewal const fn renewal (& mut self) -> Option < Renewal >
 crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
 crate::host::check fn check (home : & Home , config : & Config) -> Result < () , Fault >
+crate::http::connection impl Default for DoorWaits
+crate::http::connection::DoorWaits # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::http::connection::DoorWaits struct
 crate::http::connection::DoorWaits.asking field Duration
 crate::http::connection::DoorWaits.drain field Duration
 crate::http::connection::DoorWaits.greeting field Duration
 crate::http::connection::DoorWaits.pause field Duration
 crate::http::connection::DoorWaits.taking field Duration
+crate::http::exchange impl From < Posted > for Fault
 crate::http::exchange::Nearness type = fn (& IpAddr) -> bool
 crate::identity mod
 crate::identity::Renewal struct
@@ -47,7 +53,9 @@ crate::mcp mod
 crate::mcp::MCP_DRAIN const Duration
 crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send > , drain : Duration ,) -> io :: Result < () >
 crate::wire mod
+crate::wire::printed impl Serialize for Notice
 crate::wire::printed mod
+crate::wire::printed::Notice # [derive (Default)]
 crate::wire::printed::Notice struct
 crate::wire::printed::Notice::new fn new () -> Self
 crate::wire::printed::Notice::shown fn shown (& self) -> String
@@ -57,10 +65,17 @@ crate::wire::printed::shown fn shown (reply : & Reply) -> String
 crate::wire::printed::token_added fn token_added (name : & str , minted : & Minted) -> String
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String
 crate::wire::printed::token_withdrawn fn token_withdrawn (name : & str) -> String
+crate::wire::requests impl TryFrom < ReadBody > for Call type Error = Fault ;
+crate::wire::requests impl TryFrom < SearchBody > for Call type Error = Fault ;
+crate::wire::requests impl TryFrom < SyncBody > for Call type Error = Fault ;
 crate::wire::setup mod
 crate::wire::setup::ADVISED const & str
 crate::wire::setup::HOMED const & str
+crate::wire::setup::SetupState # [derive (Clone , Copy , Debug , PartialEq , Eq , Serialize)]
+crate::wire::setup::SetupState # [serde (rename_all = "lowercase")]
 crate::wire::setup::SetupState enum {Kept, Wanted, Set, Brought, Failed, Done}
+crate::wire::setup::SetupStep # [derive (Clone , Copy , Debug , PartialEq , Eq , Serialize)]
+crate::wire::setup::SetupStep # [serde (tag = "step" , rename_all = "lowercase")]
 crate::wire::setup::SetupStep enum < 'a > {Home { folder : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Libraries { route : & 'a str , bytes : u64 , disk : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Route { route : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Download { package : & 'a str , publisher : & 'a str , page : & 'a str , bytes : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Model { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ranker { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Start { package : & 'a str , # [serde (skip_serializing_if = "Option::is_none")] device : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] elapsed_ms : Option < u64 > , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ready { ready : bool , missing : & 'a [String] , next : Option < & 'a str > , }}
 crate::wire::setup::SetupStep::line fn line (& self , invoked : & str) -> String
 crate::wire::setup::led fn led (told : & str , invoked : & str) -> String

@@ -55,9 +55,11 @@ pub fn lexical(path: &Path) -> PathBuf {
 pub fn read(root: &Path) -> io::Result<Vec<Source>> {
     let mut found = Vec::new();
     for top in ["crates", "xtask"] {
-        let rust = |path: &String| Path::new(path).extension().is_some_and(|extension| extension == "rs");
+        let rust = |path: &String| Path::new(path).extension().is_some_and(|end| end.eq_ignore_ascii_case("rs"));
         for path in walked(root, top)?.into_iter().filter(rust) {
-            let lines = fs::read_to_string(root.join(&path))?.lines().map(str::to_owned).collect();
+            let text = fs::read_to_string(root.join(&path));
+            let text = text.map_err(|error| io::Error::new(error.kind(), format!("{path}: {error}")))?;
+            let lines = text.lines().map(str::to_owned).collect();
             found.push(Source { path, lines });
         }
     }

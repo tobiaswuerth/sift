@@ -24,13 +24,22 @@ const GATED: &[&str] = &[
     "deny.toml",
     ".gitleaks.toml",
     ".gitleaksignore",
+    ".gitattributes",
     "rust-toolchain",
     "rust-toolchain.toml",
     "build.rs",
 ];
 const CONFIG_FOLDERS: &[&str] = &[".cargo", ".config"];
-const OWN: &[&str] =
-    &["clippy.toml", "rustfmt.toml", "deny.toml", ".gitleaks.toml", "rust-toolchain.toml", COMPILER, RUNNER];
+const OWN: &[&str] = &[
+    "clippy.toml",
+    "rustfmt.toml",
+    "deny.toml",
+    ".gitleaks.toml",
+    ".gitattributes",
+    "rust-toolchain.toml",
+    COMPILER,
+    RUNNER,
+];
 const MARKER: &str = concat!("gitleaks", ":allow");
 
 fn shadowing(path: &str) -> bool {

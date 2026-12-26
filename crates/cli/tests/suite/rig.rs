@@ -48,8 +48,12 @@ pub(crate) fn quiet(home: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
+fn packaged() -> Option<String> {
+    std::env::var("SIFT_PACKAGED").ok()
+}
+
 pub(crate) fn binary() -> PathBuf {
-    let packaged = std::env::var("SIFT_PACKAGED").ok().map(|path| {
+    let packaged = packaged().map(|path| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         root.join(format!("{path}{}", std::env::consts::EXE_SUFFIX))
     });
@@ -60,6 +64,9 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
     let path = binary().with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
     if path.is_file() {
         return Ok(path);
+    }
+    if packaged().is_some() {
+        return Err(format!("the package holds no model worker: {} is not there", path.display()).into());
     }
     let source = MODEL_WORKER.found()?;
     let holding = path.with_file_name(format!("sift-model-{}{}", std::process::id(), std::env::consts::EXE_SUFFIX));
@@ -72,7 +79,7 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 pub(crate) fn pdf_library() -> Result<(), Box<dyn Error>> {
-    if std::env::var_os("SIFT_PACKAGED").is_some() {
+    if packaged().is_some() {
         return Ok(());
     }
     let name = format!("{}pdfium{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
@@ -120,6 +127,9 @@ pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
 
 pub(crate) fn command_of(program: &Path, home: Option<&Path>, arguments: &[&str]) -> Command {
     let mut command = Command::new(program);
+    if packaged().is_some() {
+        homes::bare(&mut command);
+    }
     homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE).env("SIFT4_DEADLINE_MS", PATIENT);
     if let Some(home) = home {
         command.arg("--home").arg(home);

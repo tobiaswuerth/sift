@@ -4,7 +4,7 @@ use std::io::ErrorKind;
 use tempfile::tempdir;
 use xtask::sources;
 
-use crate::{Tested, put, source};
+use crate::{Tested, failure, put, source};
 
 #[test]
 fn a_path_tells_whether_it_is_a_test_support_code_and_which_package() {
@@ -72,6 +72,21 @@ fn a_rust_file_that_is_no_text_cannot_be_read() -> Tested {
     fs::write(folder.path().join("crates/one/src/a.rs"), [0xff_u8, 0xfe, 0x00])?;
     let kind = sources::read(folder.path()).map(|found| found.len()).map_err(|error| error.kind());
     assert_eq!(kind, Err(ErrorKind::InvalidData));
+    let bare = failure(fs::read_to_string(folder.path().join("crates/one/src/a.rs")));
+    assert_eq!(failure(sources::read(folder.path())), format!("crates/one/src/a.rs: {bare}"));
+    Ok(())
+}
+
+#[test]
+fn a_source_whose_ending_is_spelled_otherwise_is_read_and_no_module_line_declares_it() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "crates/one/src/lib.rs", "mod held;")?;
+    put(folder.path(), "crates/one/src/held.RS", "fn f() {}")?;
+    put(folder.path(), "xtask/src/lib.rs", "")?;
+    let read = sources::read(folder.path())?;
+    assert_eq!(read.len(), 3);
+    let said = format!("crates/one/src/held.RS: {}", xtask::levels::UNDECLARED);
+    assert_eq!(crate::parsed_faults(&read, xtask::levels::faults), [said]);
     Ok(())
 }
 

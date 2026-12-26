@@ -12,12 +12,14 @@ crate use crate :: versions :: DRAWING_VERSION
 crate use crate :: weaving :: { FigureRead , FileRead , PageRead , woven }
 crate use crate :: worker :: { ANSWER_QUEUE , Process , TURN_PATIENCES }
 crate use crate :: { kind :: kind , serve :: DrawAsked , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
+crate::chooser impl Converter for Chooser
 crate::chooser::Chooser struct
 crate::chooser::Chooser::new const fn new (inner : Arc < dyn Converter > , unread : BTreeSet < String >) -> Self
 crate::control::Control struct
 crate::control::Control.bytes field & 'static [u8]
 crate::control::Control.name field & 'static str
 crate::control::control fn control (name : & str) -> Control
+crate::converters impl Converter for Converters
 crate::converters::CONVERT_DEADLINE const Duration
 crate::converters::CONVERT_IDLE const Duration
 crate::converters::Converters struct
@@ -27,6 +29,9 @@ crate::converters::Converters::spawned fn spawned (program : & Path , clock : Ar
 crate::converters::MEMORY_CAP const u64
 crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
 crate::drawing::GivePage type < 'a > = dyn FnMut (& PageView , Result < DrawnPage , ConvertFault >) -> ControlFlow < () > + 'a
+crate::fault impl fmt :: Display for ConvertFault
+crate::fault impl std :: error :: Error for ConvertFault
+crate::fault::ConvertFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration), Untaken (String), Changed (String), Inside { path : String , others : usize , fault : Box < Self > }}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
 crate::fault::ConvertFault::passes const fn passes (& self) -> bool
@@ -37,21 +42,26 @@ crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
 crate::pdf::PdfLibrary struct
 crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
 crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString > , file : & str) -> Self
+crate::role::Allotment # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::Allotment struct
 crate::role::Allotment.memory field u64
 crate::role::Allotment.patience field Duration
 crate::role::Converter trait : Send + Sync
 crate::role::Converter::allotment fn allotment (& self) -> Allotment
+crate::role::Converter::broken default
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
 crate::role::Converter::convert fn convert (& self , name : & str , sent : & Sent , unfolding : & mut Unfolding) -> Result < TurnEnd , ConvertFault >
+crate::role::Converter::drawing default
 crate::role::Converter::drawing fn drawing (& self) -> u64
 crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
+crate::role::ConverterKind # [derive (Clone , Debug , PartialEq , Eq)]
 crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
 crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
 crate::role::PageDrawer trait : Send + Sync
 crate::role::PageDrawer::draw fn draw (& self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ >) -> Result < () , ConvertFault >
+crate::role::TurnEnd # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::TurnEnd enum {Read, Paused}
 crate::serve::DrawAsked struct < 'a >
 crate::serve::DrawAsked.alive field & 'a mut dyn FnMut ()
@@ -69,6 +79,7 @@ crate::tour::Tour.id field u64
 crate::tour::Tour.tell field & 'a mut dyn FnMut (Message)
 crate::tour::Tour.terms field & 'a ReadTerms
 crate::unfolding::MOST_LEFT_OUT const usize
+crate::unfolding::Unfolding # [derive (Default)]
 crate::unfolding::Unfolding struct
 crate::unfolding::Unfolding::begin fn begin (& mut self , clock : & dyn Clock , turn : Duration) -> Deadline
 crate::unfolding::Unfolding::enters fn enters (& mut self , path : String , place : InnerPlace) -> bool
@@ -81,18 +92,24 @@ crate::unfolding::Unfolding::stopped fn stopped (& self , fault : ConvertFault) 
 crate::unfolding::Unfolding::terms const fn terms (& self) -> & ReadTerms
 crate::unfolding::finish fn finish (unfolding : & mut Unfolding , readouts : Vec < Readout >) -> Result < () , ConvertFault >
 crate::versions::DRAWING_VERSION const u64
+crate::weaving::FigureRead # [derive (Clone , Debug , PartialEq , Eq)]
 crate::weaving::FigureRead struct
 crate::weaving::FigureRead.above field u32
 crate::weaving::FigureRead.end field PageEnd
 crate::weaving::FigureRead.text field String
+crate::weaving::FileRead # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::weaving::FileRead struct
 crate::weaving::FileRead.figures field BTreeMap < u32 , Vec < FigureRead > >
 crate::weaving::FileRead.pages field BTreeMap < u32 , PageRead >
+crate::weaving::PageRead # [derive (Clone , Debug , PartialEq , Eq)]
 crate::weaving::PageRead struct
 crate::weaving::PageRead.cause field ReadingCause
 crate::weaving::PageRead.end field PageEnd
 crate::weaving::PageRead.text field String
 crate::weaving::woven fn woven (file : Vec < Piece > , read : & FileRead) -> Vec < Piece >
+crate::worker impl Converter for Process
+crate::worker impl Drop for Process
+crate::worker impl PageDrawer for Process
 crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct
 crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >

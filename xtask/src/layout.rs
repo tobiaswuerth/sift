@@ -42,6 +42,8 @@ const KEEPING: &[&str] = &["hooks/", "proof/", "supply-chain/"];
 const GATE_FILES: &[&str] = &[
     "hooks/commit-msg",
     "hooks/pre-commit",
+    "hooks/pre-merge-commit",
+    "hooks/pre-push",
     "proof/attacks.txt",
     "proof/seal",
     "supply-chain/audits.toml",

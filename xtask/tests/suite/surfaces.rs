@@ -40,7 +40,7 @@ fn a_registered_surface_owes_its_named_test_while_its_package_exists() {
         format!("crates/four: no test `hostile_names_are_refused` feeds hostile input to names: {OWED}"),
     ];
     assert_eq!(surfaces::faults(&trees.parsed, &registry), owed);
-    assert_eq!(SURFACES.len(), 40);
+    assert_eq!(SURFACES.len(), 41);
     assert!(SURFACES.iter().all(|surface| surface.test.starts_with("hostile_")));
 }
 
@@ -56,4 +56,13 @@ fn a_surface_test_counts_only_among_the_tests_of_its_own_package() {
     let trees = xtask::syntax::parse(&sources);
     let owed = format!("crates/six: no test `hostile_rows_are_refused` feeds hostile input to rows: {OWED}");
     assert_eq!(surfaces::faults(&trees.parsed, &registry), [owed]);
+}
+
+#[test]
+fn every_surface_belongs_to_a_package_of_the_repository_and_each_is_named_once() {
+    let gone = SURFACES.iter().filter(|surface| !crate::real_root().join(surface.package).join("src").is_dir());
+    assert_eq!(gone.map(|surface| surface.package).collect::<Vec<_>>(), [""; 0]);
+    let tests: std::collections::BTreeSet<&str> = SURFACES.iter().map(|surface| surface.test).collect();
+    let read: std::collections::BTreeSet<&str> = SURFACES.iter().map(|surface| surface.reads).collect();
+    assert_eq!([tests.len(), read.len()], [SURFACES.len(); 2]);
 }

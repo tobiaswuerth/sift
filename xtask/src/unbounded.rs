@@ -302,4 +302,28 @@ pub const BOUNDS: &[Allowed] = &[
         hash: "5d6292818e008df524af388beb862fb2",
         reason: "one place for each connection that waits for the model's turn: at most the callers a worker seats, MOST_CALLERS in seats.rs, and one over standard input",
     },
+    Allowed {
+        place: "crates/index/src/framed.rs Framed",
+        kind: "cached",
+        hash: "c155de7b292b0e205ca2856cf3bff20f",
+        reason: "`keep` in the same module drops the frames read longest ago until the rest holds at most MOST_CACHED_BYTES beside the newest",
+    },
+    Allowed {
+        place: "crates/serve/src/http/exchange.rs Inbound",
+        kind: "body",
+        hash: "654bbc8a740c4bf940672ab226ca6102",
+        reason: "read through a limit of MOST_BODY, one MiB, in connection.rs, and dropped with its call",
+    },
+    Allowed {
+        place: "crates/sync/src/numberless.rs Numberless",
+        kind: "withheld",
+        hash: "356d712f7bd90446deed8df9915a45ef",
+        reason: "for each segment the pieces a sync holds back, each at least a PIECES_A_SEGMENT-th of the segment, until the segment is done or the sync ends",
+    },
+    Allowed {
+        place: "crates/tls/src/duplex.rs Sealing",
+        kind: "arrived",
+        hash: "c9c22fb286921782eac55a7eea438ded",
+        reason: "one piece of at most MOST_ARRIVED bytes: the next is taken from the connection only when this one is used up",
+    },
 ];

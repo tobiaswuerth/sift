@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::files::git;
 use crate::machines::traces;
-use crate::private::{LISTED, held, listed_words, name_faults, spared};
+use crate::private::{LISTED, listed_words, name_faults, refused};
 
 pub const PARTIAL: &str = "differs from what the commit would hold: the bar checks the working tree, so stage it whole or set the change aside";
 pub const UNTRACKED: &str =
@@ -29,10 +29,10 @@ fn beside(root: &Path) -> io::Result<Vec<String>> {
 fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
     let staged = names(root, &["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])?;
     let mut found = beside(root)?;
-    for path in staged.iter().filter(|path| !spared(path)) {
+    for path in &staged {
         found.extend(name_faults(path, words));
         let text = git(root, &["show", &format!(":{path}")])?;
-        let numbers = held(&text, words);
+        let numbers = refused(path, &text, words);
         found
             .extend(numbers.into_iter().map(|number| format!("{path} as staged holds private word {number} {LISTED}")));
         found.extend(traces(path, text.as_bytes()));

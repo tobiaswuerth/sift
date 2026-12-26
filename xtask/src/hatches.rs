@@ -1,16 +1,21 @@
 use syn::visit::{self, Visit};
-use syn::{Attribute, ExprUnsafe, ItemForeignMod, ItemImpl, ItemTrait, Macro, Meta, Safety, Signature};
+use syn::{
+    Attribute, ExprUnsafe, ItemExternCrate, ItemForeignMod, ItemImpl, ItemMod, ItemTrait, Meta, Safety, Signature,
+};
 
+pub use crate::concealed::{CLOSED, CONCEALED, CONDITION, RAW, UNSAFE};
+
+use crate::concealed::{START, Said, concealed, platform};
+use crate::imports::Renames;
 use crate::sources::Source;
-use crate::syntax::{Parsed, dense, functions, line};
+use crate::syntax::{Parsed, Platform, functions, line};
 
 pub const HATCH: &str = "a check is met, not switched off: ask the owner where one is truly wrong";
-pub const CONDITION: &str = "code is compiled on every platform, or on one named: windows, unix";
-pub const UNSAFE: &str = "the one unsafe block starts processes on Windows: nothing else needs one";
 pub const TESTS_ONLY: &str = "a test lives under tests/";
 pub const DOCUMENTED: &str = "the sources hold no comments, doc attributes included: let the code speak";
-pub const STACKED: &str = "two conditions on one function compile it nowhere or under one of them: keep one cfg";
-const START: &str = "crates/start/src/launch.rs";
+pub const STACKED: &str = "two conditions on one item, or one inside another, compile it nowhere or say the same \
+                           twice: keep one cfg";
+pub const EXTERN: &str = "an `extern crate` line gives a library a name that no check follows: import it with `use`";
 const PERMITTED: &[&str] = &[
     "derive",
     "must_use",
@@ -23,21 +28,16 @@ const PERMITTED: &[&str] = &[
     "command",
     "serde",
 ];
-const PLATFORMS: &[&str] = &["windows", "unix", "not(windows)", "not(unix)"];
-const ASKED_BY_TESTS: &str = "mail_parser_checked_str";
-
-fn platform(tokens: &proc_macro2::TokenStream) -> bool {
-    PLATFORMS.contains(&dense(&tokens.to_string()).as_str())
-}
 
 struct Hatches<'s> {
     source: &'s Source,
-    found: Vec<String>,
+    conditions: usize,
+    found: Vec<Said>,
 }
 
 impl Hatches<'_> {
     fn note(&mut self, at: usize, what: &str, said: &str) {
-        self.found.push(format!("{}:{at}: {what}: {said}", self.source.path));
+        self.found.push(Said::at(self.source, at, what, said));
     }
 
     fn commented(&self, at: usize) -> bool {
@@ -59,15 +59,25 @@ impl Hatches<'_> {
         }
     }
 
-    fn asks(&self, tokens: &proc_macro2::TokenStream) -> bool {
-        platform(tokens) || (self.source.test() && dense(&tokens.to_string()) == ASKED_BY_TESTS)
-    }
-
     fn refuse_unsafe(&mut self, at: usize) {
         if self.source.path != START {
             self.note(at, "unsafe", UNSAFE);
         }
     }
+
+    fn enter(&mut self, attributes: &[Attribute], at: usize, name: &str, inside: impl FnOnce(&mut Self)) {
+        let (above, own) = (self.conditions, conditions(attributes));
+        self.conditions = above.saturating_add(own);
+        if own > 0 && self.conditions > 1 {
+            self.note(at, name, STACKED);
+        }
+        inside(self);
+        self.conditions = above;
+    }
+}
+
+fn conditions(attributes: &[Attribute]) -> usize {
+    attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).count()
 }
 
 impl<'a> Visit<'a> for Hatches<'_> {
@@ -79,13 +89,6 @@ impl<'a> Visit<'a> for Hatches<'_> {
             self.note(at, &format!("#[{name}]"), said);
         }
         visit::visit_attribute(self, attribute);
-    }
-
-    fn visit_macro(&mut self, called: &'a Macro) {
-        if called.path.is_ident("cfg") && !self.asks(&called.tokens) {
-            self.note(line(called.bang_token.span), "cfg!", CONDITION);
-        }
-        visit::visit_macro(self, called);
     }
 
     fn visit_expr_unsafe(&mut self, block: &'a ExprUnsafe) {
@@ -104,34 +107,50 @@ impl<'a> Visit<'a> for Hatches<'_> {
         if let Some(token) = &item.unsafety {
             self.refuse_unsafe(line(token.span));
         }
-        visit::visit_item_impl(self, item);
+        let at = line(item.impl_token.span);
+        self.enter(&item.attrs, at, "impl", |inside| visit::visit_item_impl(inside, item));
     }
 
     fn visit_item_trait(&mut self, item: &'a ItemTrait) {
         if let Some(token) = &item.unsafety {
             self.refuse_unsafe(line(token.span));
         }
-        visit::visit_item_trait(self, item);
+        let at = line(item.ident.span());
+        self.enter(&item.attrs, at, &item.ident.to_string(), |inside| visit::visit_item_trait(inside, item));
     }
 
     fn visit_item_foreign_mod(&mut self, item: &'a ItemForeignMod) {
         self.refuse_unsafe(line(item.abi.extern_token.span));
         visit::visit_item_foreign_mod(self, item);
     }
+
+    fn visit_item_mod(&mut self, item: &'a ItemMod) {
+        let at = line(item.ident.span());
+        self.enter(&item.attrs, at, &item.ident.to_string(), |inside| visit::visit_item_mod(inside, item));
+    }
+
+    fn visit_item_extern_crate(&mut self, item: &'a ItemExternCrate) {
+        self.note(line(item.extern_token.span), "extern crate", EXTERN);
+    }
 }
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let renames = Renames::of(parsed);
     let mut found = Vec::new();
     for tree in parsed {
-        let mut hatches = Hatches { source: tree.source, found: Vec::new() };
+        let mut hatches = Hatches { source: tree.source, conditions: 0, found: Vec::new() };
         hatches.visit_file(&tree.file);
-        found.append(&mut hatches.found);
+        hatches.found.append(&mut concealed(tree, &renames));
         for function in functions(tree) {
-            if function.attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).count() > 1 {
-                found.push(format!("{}:{}: {}: {STACKED}", tree.source.path, function.line(), function.titled()));
+            let above = usize::from(function.context != Platform::Any);
+            let own = conditions(function.attributes);
+            if own > 0 && above.saturating_add(own) > 1 {
+                hatches.note(function.line(), &function.titled(), STACKED);
             }
         }
+        hatches.found.sort_by_key(|said| said.line);
+        found.extend(hatches.found.into_iter().map(|said| said.text));
     }
     found
 }

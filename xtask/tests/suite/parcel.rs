@@ -2,6 +2,7 @@ use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::process::Command;
 
 use xtask::package::{Standard, host, library_file, standard};
+use xtask::packaged::Packing;
 use xtask::processes::Run;
 use xtask::steps::{Check, PARCEL, STEPS, Step};
 
@@ -17,7 +18,7 @@ fn words(run: &Run) -> String {
 #[test]
 fn the_parcel_of_the_gate_installs_the_three_programs_and_surveys_their_crates() {
     let installs: Vec<String> = PARCEL.installs.iter().map(words).collect();
-    let into = |path: &str| format!("cargo install --path {path} --locked --root {FOLDER} --force --quiet");
+    let into = |path: &str| format!("cargo install --path {path} --locked --root {FOLDER} --no-track --quiet");
     assert_eq!(installs, ["crates/cli", "crates/infer", "crates/convert"].map(into));
     assert_eq!(words(&PARCEL.survey), "cargo metadata --format-version 1 --locked");
     assert_eq!(PARCEL.folder, FOLDER);
@@ -25,47 +26,39 @@ fn the_parcel_of_the_gate_installs_the_three_programs_and_surveys_their_crates()
     assert_eq!(PARCEL.crates, ["sift-cli", "sift-infer", "sift-convert"]);
 }
 
-#[test]
-fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
-    let held = STEPS.iter().find(|step| step.name == "package").and_then(|step| match &step.check {
-        Check::Package(held) => Some(held.crates),
+fn packing(name: &str) -> Option<String> {
+    STEPS.iter().find(|step| step.name == name).and_then(|step| match &step.check {
+        Check::Package(Packing::Made(held)) => Some(format!("{} in {}", held.crates.join(" "), held.folder)),
+        Check::Package(Packing::Tried(trial)) => Some(format!("{} in {}", words(&trial.tests), trial.parcel.folder)),
         Check::Command(_)
+        | Check::Build(_)
         | Check::Dependencies(_)
         | Check::Vetted(_)
         | Check::Advisories(_)
-        | Check::Build(_)
         | Check::Tests(_)
         | Check::Told(_)
         | Check::Linux(_)
         | Check::Mutants(_)
         | Check::Attack(_) => None,
-    });
-    assert_eq!(held, Some(PARCEL.crates));
+    })
 }
 
 #[test]
-fn the_packaged_step_runs_the_program_of_the_parcel_that_this_system_packs() {
-    let told = STEPS.iter().find(|step| step.name == "packaged").and_then(|step| match &step.check {
-        Check::Build(run) => run.environment.first().map(|pair| format!("{}={}", pair.name, pair.value)),
-        Check::Command(_)
-        | Check::Package(_)
-        | Check::Dependencies(_)
-        | Check::Vetted(_)
-        | Check::Advisories(_)
-        | Check::Tests(_)
-        | Check::Told(_)
-        | Check::Linux(_)
-        | Check::Mutants(_)
-        | Check::Attack(_) => None,
-    });
-    assert_eq!(told, Some(format!("SIFT_PACKAGED={FOLDER}/bin/sift")));
+fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
+    assert_eq!(packing("package"), Some(format!("{} in {FOLDER}", PARCEL.crates.join(" "))));
+}
+
+#[test]
+fn the_packaged_step_tries_the_parcel_that_this_system_packs_with_the_smoke_tests() {
+    let tests = "cargo nextest run --package sift-cli --locked --no-tests fail smoke";
+    assert_eq!(packing("packaged"), Some(format!("{tests} in {FOLDER}")));
 }
 
 #[test]
 fn a_package_step_runs_the_installs_of_its_parcel_and_stops_where_one_fails() -> Tested {
     let shop = Workshop::new()?;
     let root = shop.root();
-    let step = Step { name: "package", check: Check::Package(parcel(SECOND_FAILS)) };
+    let step = Step { name: "package", check: Check::Package(Packing::Made(parcel(SECOND_FAILS))) };
     assert_eq!(heard(|say| step.passed(&root, say)), fail(&[]));
     assert!(!root.join("target/package").exists());
     Ok(())

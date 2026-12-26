@@ -39,6 +39,13 @@ fn folder(member: &Member) -> String {
     member.name.strip_prefix("sift-").map_or_else(|| format!("vendor/{}", member.name), |name| format!("crates/{name}"))
 }
 
+const GATE_TESTS: &str = "#[test]\nfn hostile_tool_calls_are_judged_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }\n";
+
+pub(crate) fn gate_tool(root: &Path) -> io::Result<()> {
+    put(root, "xtask/src/lib.rs", "")?;
+    put(root, "xtask/tests/suite/main.rs", GATE_TESTS)
+}
+
 pub(crate) fn settings(root: &Path) -> io::Result<()> {
     put(root, ".config/nextest.toml", "")?;
     put(root, ".cargo/config.toml", "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n")
@@ -56,7 +63,7 @@ pub(crate) fn workspace(root: &Path, members: &[Member]) -> io::Result<()> {
     repository(root)?;
     put(root, "Cargo.toml", &root_manifest)?;
     put(root, "Cargo.lock", &lock(members))?;
-    put(root, "xtask/src/lib.rs", "")?;
+    gate_tool(root)?;
     settings(root)?;
     for member in members {
         put(root, &format!("{}/Cargo.toml", folder(member)), &manifest(member))?;

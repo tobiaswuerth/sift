@@ -67,11 +67,12 @@ pub fn segments(path: &Path) -> Vec<String> {
 
 #[must_use]
 pub fn canonical(path: &[String]) -> String {
-    let whole = path.join(SEPARATOR);
-    ["core::", "alloc::"]
-        .iter()
-        .find_map(|prefix| whole.strip_prefix(prefix))
-        .map_or_else(|| whole.clone(), |rest| format!("std::{rest}"))
+    match path {
+        [head, rest @ ..] if !rest.is_empty() && ["core", "alloc"].contains(&head.as_str()) => {
+            format!("std{SEPARATOR}{}", rest.join(SEPARATOR))
+        }
+        _ => path.join(SEPARATOR),
+    }
 }
 
 fn placed(path: &str) -> Vec<String> {
@@ -147,6 +148,7 @@ impl<'a> Visit<'a> for Aliases {
 
 #[derive(Default)]
 pub struct Renames {
+    homes: BTreeSet<String>,
     modules: BTreeSet<String>,
     named: BTreeMap<String, BTreeSet<Vec<String>>>,
 }
@@ -157,6 +159,7 @@ impl Renames {
         let (mut renames, mut read) = (Self::default(), Vec::new());
         for tree in parsed {
             let aliases = Aliases::read(&tree.file, &tree.source.path);
+            renames.homes.extend(aliases.place.into_iter().take(1));
             renames.modules.extend(aliases.modules);
             read.extend(aliases.named);
         }
@@ -168,6 +171,12 @@ impl Renames {
             renames.named.entry(joined(&one.place, &one.alias)).or_default().insert(target);
         }
         renames
+    }
+
+    fn beside(&self, place: &[String]) -> BTreeSet<String> {
+        let above = joined(place, "");
+        let names = self.modules.iter().chain(self.named.keys()).filter_map(|name| name.strip_prefix(&above));
+        names.filter(|name| !name.contains(SEPARATOR)).map(str::to_owned).collect()
     }
 
     fn absolute(&self, place: &[String], path: &[String]) -> Vec<String> {
@@ -219,6 +228,7 @@ fn joined(place: &[String], name: &str) -> String {
 pub struct Resolver<'r> {
     renames: &'r Renames,
     place: Vec<String>,
+    beside: BTreeSet<String>,
     local: BTreeMap<String, BTreeSet<Vec<String>>>,
 }
 
@@ -230,7 +240,17 @@ impl<'r> Resolver<'r> {
         for one in aliases.named.into_iter().chain(aliases.local) {
             local.entry(one.alias).or_default().insert(one.path);
         }
-        Self { renames, place: placed(&tree.source.path), local }
+        let place = placed(&tree.source.path);
+        Self { renames, beside: renames.beside(&place), place, local }
+    }
+
+    fn plain(&self, path: &[String]) -> bool {
+        let leading = |head: &String| {
+            let known =
+                self.local.contains_key(head) || self.beside.contains(head) || self.renames.homes.contains(head);
+            known || ["crate", "self", "super"].contains(&head.as_str())
+        };
+        !path.first().is_some_and(leading)
     }
 
     fn spelled(&self, path: Vec<String>, through: &[String]) -> Vec<Vec<String>> {
@@ -243,6 +263,9 @@ impl<'r> Resolver<'r> {
 
     #[must_use]
     pub fn meant(&self, path: &[String]) -> Vec<String> {
+        if self.plain(path) {
+            return vec![canonical(path)];
+        }
         let mut found = Vec::new();
         for spelled in self.spelled(path.to_vec(), &[]) {
             let absolute = self.renames.absolute(&self.place, &spelled);

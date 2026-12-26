@@ -146,6 +146,8 @@ fn a_function_that_only_acts_is_named_by_a_verb_not_a_participle() {
         "fn outer() {",
         "    fn inner_written() {}",
         "}",
+        "fn reseed() {}",
+        "fn reopened() {}",
     ];
     let path = "crates/one/src/a.rs";
     let misnamed = |line, name: &str| format!("{path}:{line}: {name}: {}", shapes::PARTICIPLE);
@@ -158,6 +160,7 @@ fn a_function_that_only_acts_is_named_by_a_verb_not_a_participle() {
         misnamed(14, "Held::sealed"),
         misnamed(20, "Walk::stopped"),
         misnamed(23, "inner_written"),
+        misnamed(26, "reopened"),
     ];
     assert_eq!(faults_of(path, &code.join("\n")), expected);
 }
@@ -203,4 +206,55 @@ fn a_tuple_struct_or_variant_and_a_wrapped_or_aliased_text_error_are_named_but_w
             at(path, 13, tuple),
         ]
     );
+}
+
+#[test]
+fn a_text_error_and_an_action_are_seen_under_another_name_of_the_result_and_in_a_helper() {
+    let path = "crates/one/src/a.rs";
+    let text = [
+        "use std::result::Result as Outcome;",
+        "use std::string::String as Words;",
+        "fn a() -> Outcome<u8, String> {}",
+        "fn b() -> Result<u8, Words> {}",
+        "fn published() -> Outcome<(), Failure> {}",
+        "impl Display for Held {",
+        "    fn fmt(&self) -> (u8, u8) {",
+        "        fn helper() -> Result<(u8, u8), String> {}",
+        "    }",
+        "}",
+        "fn c() -> Outcome<Words, Failure> {}",
+    ]
+    .join("\n");
+    let mut expected = [
+        at(path, 3, shapes::TEXT_ERROR),
+        at(path, 4, shapes::TEXT_ERROR),
+        at(path, 8, shapes::TEXT_ERROR),
+        at(path, 8, shapes::TUPLE),
+        at(path, 5, &format!("published: {}", shapes::PARTICIPLE)),
+    ];
+    let mut found = faults_of(path, &text);
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_tuple_in_a_constant_of_a_type_and_in_the_default_of_a_parameter_is_named() {
+    let path = "crates/one/src/a.rs";
+    let text = [
+        "impl Held {",
+        "    const PAIR: (u8, u8) = (1, 2);",
+        "    const ONE: u8 = 1;",
+        "}",
+        "trait Walk {",
+        "    const PAIR: (u8, u8);",
+        "}",
+        "struct Wide<T = (u8, u8)>(T);",
+        "struct Plain<T>(T);",
+        "impl Walk for Held {",
+        "    const PAIR: (u8, u8) = (1, 2);",
+        "}",
+    ]
+    .join("\n");
+    assert_eq!(faults_of(path, &text), [2, 6, 8, 11].map(|line| at(path, line, shapes::TUPLE)));
 }

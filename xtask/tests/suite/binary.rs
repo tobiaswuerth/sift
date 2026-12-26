@@ -108,10 +108,14 @@ fn the_binary_works_on_the_tree_it_is_started_in_and_not_on_the_one_it_was_built
         Command::new(env!("CARGO_BIN_EXE_xtask")).args(["message", "message.txt"]).current_dir(&below).output()
     };
     let sound = checked("The harbor opens at dawn.\n")?;
-    assert_eq!((sound.status.code(), shown(&sound.stderr)), (Some(0), String::new()));
+    let unscanned = crate::private::unscanned();
+    let code = i32::from(unscanned.is_some());
+    let told = unscanned.map_or_else(String::new, |fault| format!("{fault}\n"));
+    assert_eq!((sound.status.code(), shown(&sound.stderr)), (Some(code), told));
     let named = checked("Ask the harbor master.\n")?;
     let said = format!("the commit message holds private word 1 {}\n", xtask::private::LISTED);
-    assert_eq!((named.status.code(), shown(&named.stderr)), (Some(1), said));
+    assert_eq!(named.status.code(), Some(1));
+    assert!(shown(&named.stderr).starts_with(&said));
     Ok(())
 }
 

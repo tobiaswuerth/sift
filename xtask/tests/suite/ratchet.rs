@@ -2,6 +2,7 @@ use tempfile::tempdir;
 use xtask::ratchet::{self, RATCHET};
 
 use crate::Tested;
+use crate::fixture::{Member, workspace};
 
 #[test]
 fn a_package_is_named_by_its_folder_and_its_cargo_name() {
@@ -33,32 +34,29 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
 }
 
 #[test]
-fn a_fault_counts_when_it_names_a_ratcheted_package_or_no_package_at_all() {
-    let ratcheted = ["crates/core", "xtask"];
-    let counted = [
-        "crates/core/src/a.rs:1: a fault",
-        "crates/core: Held has 11 methods",
-        "crates/core has the test programs a",
-        "sift-core must not depend on sift-store",
-        "xtask/src/a.rs:2: a fault",
-        "cargo metadata could not be read: no cargo",
-    ];
-    let skipped = ["crates/store/src/a.rs:1: a fault", "crates/corey/src/a.rs:1: a fault", "sift-store depends on x"];
-    assert!(counted.iter().all(|fault| ratchet::concerns(fault, &ratcheted)));
-    assert!(!skipped.iter().any(|fault| ratchet::concerns(fault, &ratcheted)));
+fn the_ratchet_tells_every_fault_of_the_structure_and_each_member_that_it_does_not_list() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let member = |name| Member { name, needs: &[], borrows: &[] };
+    workspace(root, &[member("sift-core"), member("sift-store")])?;
+    crate::put(root, "crates/store/src/lib.rs", "// said\n")?;
+    let structure = xtask::structure::faults(root, &xtask::structure::ALLOWLISTS);
+    let said = "comments are not written here: say it in a name, or in docs/";
+    assert!(structure.contains(&format!("crates/store/src/lib.rs:1: {said}")), "{structure:?}");
+    let missing = "sift-store is a member of the workspace that the bar neither lints nor tests: add it to RATCHET in \
+                   xtask/src/ratchet.rs";
+    let with = |own: &[&str]| [structure.clone(), own.iter().map(|text| (*text).to_owned()).collect()].concat();
+    assert_eq!(ratchet::faults(root, &["crates/core"]), with(&[missing]));
+    assert_eq!(ratchet::faults(root, &["crates/core", "crates/store"]), with(&[]));
+    Ok(())
 }
 
 #[test]
-fn the_ratchet_keeps_only_the_faults_it_concerns() -> Tested {
+fn a_workspace_whose_members_cannot_be_listed_is_a_fault_of_its_own() -> Tested {
     let folder = tempdir()?;
-    crate::repository(folder.path())?;
-    crate::fixture::settings(folder.path())?;
-    crate::put(folder.path(), "crates/one/src/lib.rs", "// said\n")?;
-    crate::put(folder.path(), "crates/two/src/lib.rs", "// said\n")?;
-    crate::put(folder.path(), "xtask/src/lib.rs", "")?;
-    let faults = ratchet::faults(folder.path(), &["crates/one"]);
-    let said = "comments are not written here: say it in a name, or in docs/";
-    assert_eq!(faults.get(1), Some(&format!("crates/one/src/lib.rs:1: {said}")));
-    assert_eq!(faults.len(), 2);
+    let why = crate::failure(xtask::layers::packages("cargo", folder.path()));
+    assert!(why.starts_with("cargo metadata failed: "), "{why}");
+    let unlisted = format!("the members of the workspace cannot be listed: {why}");
+    assert_eq!(ratchet::faults(folder.path(), RATCHET).last(), Some(&unlisted));
     Ok(())
 }

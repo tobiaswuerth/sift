@@ -31,6 +31,7 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
         "rustfmt.toml",
         "deny.toml",
         ".gitleaks.toml",
+        ".gitattributes",
         "rust-toolchain.toml",
         ".cargo/config.toml",
         ".config/nextest.toml",
@@ -45,8 +46,10 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
         "crates/one/clippy.toml",
         "crates/one/rust-toolchain",
         "crates/one/rustfmt.toml",
+        "crates/one/src/.gitattributes",
         "crates/store/build.rs",
         "ignored/clippy.toml",
+        "proof/.gitattributes",
     ];
     for path in own.iter().chain(&shadows) {
         put(root, path, "")?;

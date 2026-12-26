@@ -39,3 +39,25 @@ fn tests_may_write_as_they_like() {
     let found = parsed_faults(&[source("crates/one/tests/suite/a.rs", CODE)], lookups::faults);
     assert_eq!(found, Vec::<String>::new());
 }
+
+#[test]
+fn every_lookup_and_a_named_one_are_known_also_inside_a_macro() {
+    let text = "const ONE: usize = 1;
+const TWO: usize = 2;
+fn f(rows: &Rows) {
+    rows.iter().find(wanted).into_iter().for_each(drop);
+    rows.iter().nth(3).into_iter().for_each(drop);
+    rows.iter().next().into_iter().for_each(drop);
+    rows.remove(key).into_iter().for_each(drop);
+    rows.iter().position(wanted).iter().for_each(drop);
+    vec!(rows.last().into_iter().for_each(drop));
+    rows.first_mut().into_iter().for_each(drop);
+    rows.last_mut().into_iter().for_each(drop);
+    rows.iter().skip(4).take(ONE).count();
+    rows.iter().skip(4).take(TWO).count();
+}";
+    let found = parsed_faults(&[source("crates/one/src/a.rs", text)], lookups::faults);
+    let looped = (4..=11).map(|line: usize| format!("crates/one/src/a.rs:{line}: {LOOPED}"));
+    let expected: Vec<String> = looped.chain([format!("crates/one/src/a.rs:12: {PICKED}")]).collect();
+    assert_eq!(found, expected);
+}

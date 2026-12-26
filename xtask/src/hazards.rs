@@ -1,9 +1,16 @@
 use syn::visit::{self, Visit};
-use syn::{BinOp, Expr, ExprCall, ExprIf, ExprMethodCall, ItemFn, Local, Pat, PatTupleStruct};
+use syn::{
+    Block, Expr, ExprCall, ExprForLoop, ExprIf, ExprMethodCall, ExprPath, ExprWhile, ItemFn, Local, Macro,
+    PatTupleStruct,
+};
 
 use crate::allowed::Allowed;
+use crate::fallible::Fallible;
 use crate::imports::{Renames, Resolver};
-use crate::paths::path_line;
+use crate::macros::walk;
+use crate::paths::{path_line, references};
+use crate::receivers::Receivers;
+use crate::swallowed::{bindings, fresh, ignores_error, nameless, ok_pattern, unheard};
 use crate::syntax::{Function, Loose, Parsed, functions, line, loose};
 
 pub const UNBOUND_WAIT: &str = "waits without a deadline: use the form with a timeout";
@@ -15,8 +22,17 @@ const DROP: &str = "::drop";
 pub const OR_LISTED: &str = "or the reviewer lists the place with its reason in xtask/src/allowed.rs";
 const WAITING: &[&str] = &["wait", "wait_while"];
 const WAITING_BARE: &[&str] = &["recv", "join", "accept", "incoming", "output", "wait_with_output"];
+const HANDING: &str = "send";
+const RUNNING: &str = "status";
+const DRAINING: &[&str] = &["iter", "into_iter"];
+const PARKING: &[&str] = &["thread", "park"];
+const JOINED_PLACES: &[&str] = &["Path", "PathBuf"];
+const PROCESS_COMMAND: &str = "std::process::Command";
 const UNBOUNDED: &[&str] = &["channel", "unbounded_channel"];
 const STREAMS: &[&str] = &["TcpStream", "UnixStream"];
+const FALLING_BACK: &[&str] = &["unwrap_or", "unwrap_or_default", "map_or"];
+const RECOVERING: &[&str] = &["or_else", "map_or_else"];
+const EMPTYING: &[&str] = &["ok", "unwrap_or", "unwrap_or_default"];
 
 struct Found {
     kind: String,
@@ -24,8 +40,15 @@ struct Found {
     said: &'static str,
 }
 
+struct Around<'r> {
+    resolver: Resolver<'r>,
+    fallible: &'r Fallible,
+    receivers: Receivers,
+    commands: bool,
+}
+
 struct Hazards<'r> {
-    resolver: &'r Resolver<'r>,
+    around: &'r Around<'r>,
     found: Vec<Found>,
 }
 
@@ -35,7 +58,7 @@ impl Hazards<'_> {
     }
 
     fn judge_call(&mut self, names: &[&str], call: &ExprCall, at: usize) {
-        if matches!(names, ["drop"] | ["std", "mem", "drop"]) && fresh(call.args.first()) {
+        if matches!(names, ["drop"] | ["std", "mem", "drop"]) && call.args.first().is_some_and(fresh) {
             self.note("drop", at, SWALLOWED);
         }
         if let [.., before, last] = names
@@ -48,58 +71,59 @@ impl Hazards<'_> {
             self.note(last, at, UNBOUND_WAIT);
         }
     }
-}
 
-fn ok_pattern(pattern: &Pat) -> bool {
-    matches!(pattern, Pat::TupleStruct(tuple) if tuple.path.is_ident("Ok"))
-}
-
-fn unnamed(pattern: &Pat) -> bool {
-    if let Pat::Ident(named) = pattern {
-        return named.ident.to_string().starts_with('_');
+    fn judge_value(&mut self, names: &[&str], at: usize) {
+        let [.., owner, last] = names else { return };
+        let typed = owner.starts_with(char::is_uppercase) && !JOINED_PLACES.contains(owner);
+        if (typed && (WAITING.contains(last) || WAITING_BARE.contains(last))) || [*owner, *last] == PARKING {
+            self.note(last, at, UNBOUND_WAIT);
+        }
+        if *owner == "Result" && EMPTYING.contains(last) {
+            self.note(last, at, SWALLOWED);
+        }
     }
-    matches!(pattern, Pat::Wild(_) | Pat::Rest(_))
-}
 
-fn bindings(condition: &Expr) -> Vec<&Pat> {
-    if let Expr::Let(binding) = condition {
-        return vec![binding.pat.as_ref()];
+    fn waits(&self, name: &str, call: &ExprMethodCall) -> bool {
+        if !call.args.is_empty() {
+            return WAITING.contains(&name) || (name == HANDING && call.args.len() == 1);
+        }
+        let drains = DRAINING.contains(&name) && self.around.receivers.holds(&call.receiver);
+        let runs = name == RUNNING && self.around.commands;
+        WAITING.contains(&name) || WAITING_BARE.contains(&name) || drains || runs
     }
-    let Expr::Binary(chain) = condition else { return Vec::new() };
-    if matches!(chain.op, BinOp::And(_)) {
-        [bindings(&chain.left), bindings(&chain.right)].concat()
-    } else {
-        Vec::new()
-    }
-}
 
-const fn fresh(argument: Option<&Expr>) -> bool {
-    matches!(argument, Some(Expr::Call(_) | Expr::MethodCall(_)))
-}
-
-fn ignores_error(argument: &Expr) -> bool {
-    let Expr::Closure(closure) = argument else { return false };
-    let [only] = closure.inputs.iter().collect::<Vec<_>>()[..] else { return false };
-    if let Pat::Ident(named) = only {
-        return named.ident.to_string().starts_with('_');
+    fn swallows(&self, name: &str, call: &ExprMethodCall) -> bool {
+        let ignoring = call.args.first().is_some_and(ignores_error);
+        if name == "ok" || name == "unwrap_or_else" {
+            return if name == "ok" { call.args.is_empty() } else { ignoring };
+        }
+        let recovers = RECOVERING.contains(&name) && ignoring;
+        let falls = FALLING_BACK.contains(&name) && self.around.fallible.fails(&call.receiver);
+        (recovers || falls) && !Fallible::converts(&call.receiver)
     }
-    matches!(only, Pat::Wild(_))
 }
 
 impl<'a> Visit<'a> for Hazards<'_> {
     fn visit_item_fn(&mut self, _nested: &'a ItemFn) {}
 
+    fn visit_macro(&mut self, called: &'a Macro) {
+        walk(self, called);
+    }
+
+    fn visit_block(&mut self, block: &'a Block) {
+        for passed in unheard(block, self.around.fallible) {
+            self.note(passed.kind, passed.line, SWALLOWED);
+        }
+        visit::visit_block(self, block);
+    }
+
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
         let name = call.method.to_string();
         let at = line(call.method.span());
-        let bare = call.args.is_empty();
-        if WAITING.contains(&name.as_str()) || (bare && WAITING_BARE.contains(&name.as_str())) {
+        if self.waits(&name, call) {
             self.note(&name, at, UNBOUND_WAIT);
         }
-        if bare && name == "ok" {
-            self.note(&name, at, SWALLOWED);
-        }
-        if name == "unwrap_or_else" && call.args.first().is_some_and(ignores_error) {
+        if self.swallows(&name, call) {
             self.note(&name, at, SWALLOWED);
         }
         visit::visit_expr_method_call(self, call);
@@ -108,11 +132,18 @@ impl<'a> Visit<'a> for Hazards<'_> {
     fn visit_expr_call(&mut self, call: &'a ExprCall) {
         if let Expr::Path(named) = call.func.as_ref() {
             let at = path_line(&named.path);
-            for resolved in self.resolver.resolved(&named.path) {
+            for resolved in self.around.resolver.resolved(&named.path) {
                 self.judge_call(&resolved.split("::").collect::<Vec<_>>(), call, at);
             }
         }
         visit::visit_expr_call(self, call);
+    }
+
+    fn visit_expr_path(&mut self, named: &'a ExprPath) {
+        for resolved in self.around.resolver.resolved(&named.path) {
+            self.judge_value(&resolved.split("::").collect::<Vec<_>>(), path_line(&named.path));
+        }
+        visit::visit_expr_path(self, named);
     }
 
     fn visit_local(&mut self, local: &'a Local) {
@@ -129,11 +160,23 @@ impl<'a> Visit<'a> for Hazards<'_> {
         visit::visit_expr_if(self, branch);
     }
 
+    fn visit_expr_while(&mut self, repeated: &'a ExprWhile) {
+        if bindings(&repeated.cond).into_iter().any(ok_pattern) {
+            self.note("while let Ok", line(repeated.while_token.span), SWALLOWED);
+        }
+        visit::visit_expr_while(self, repeated);
+    }
+
+    fn visit_expr_for_loop(&mut self, repeated: &'a ExprForLoop) {
+        if self.around.receivers.holds(&repeated.expr) {
+            self.note("for", line(repeated.for_token.span), UNBOUND_WAIT);
+        }
+        visit::visit_expr_for_loop(self, repeated);
+    }
+
     fn visit_pat_tuple_struct(&mut self, pattern: &'a PatTupleStruct) {
-        let wild = pattern.elems.iter().all(unnamed);
-        if pattern.path.is_ident("Err") && wild {
-            let at = pattern.path.segments.first().map_or(0, |first| line(first.ident.span()));
-            self.note("Err(_)", at, SWALLOWED);
+        if pattern.path.is_ident("Err") && nameless(&pattern.elems) {
+            self.note("Err(_)", path_line(&pattern.path), SWALLOWED);
         }
         visit::visit_pat_tuple_struct(self, pattern);
     }
@@ -161,15 +204,15 @@ impl Leave<'_> {
     }
 }
 
-fn function_faults(function: &Function<'_>, resolver: &Resolver<'_>, leave: &mut Leave<'_>) -> Vec<String> {
+fn function_faults(function: &Function<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
     let Some(block) = function.block else { return Vec::new() };
-    let mut hazards = Hazards { resolver, found: Vec::new() };
+    let mut hazards = Hazards { around, found: Vec::new() };
     hazards.visit_block(block);
     told(&Spot { path: function.path, titled: function.titled() }, hazards.found, leave)
 }
 
-fn loose_faults(path: &str, held: Loose<'_>, resolver: &Resolver<'_>, leave: &mut Leave<'_>) -> Vec<String> {
-    let mut hazards = Hazards { resolver, found: Vec::new() };
+fn loose_faults(path: &str, held: Loose<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
+    let mut hazards = Hazards { around, found: Vec::new() };
     hazards.visit_expr(held.value);
     told(&Spot { path, titled: held.name }, hazards.found, leave)
 }
@@ -202,15 +245,23 @@ pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
     let product =
         |tree: &&Parsed<'_>| tree.source.path.starts_with("crates/") && !tree.source.test() && !tree.source.support();
     let renames = Renames::of(parsed);
+    let fallible = Fallible::of(&parsed.iter().filter(product).collect::<Vec<_>>());
     let mut leave = Leave { allowed, needed: vec![false; allowed.len()] };
     let mut found = Vec::new();
     for tree in parsed.iter().filter(product) {
-        let resolver = Resolver::of(tree, &renames);
+        let runs = tree.source.lines.iter().any(|line| line.contains(RUNNING));
+        let around = Around {
+            resolver: Resolver::of(tree, &renames),
+            fallible: &fallible,
+            receivers: Receivers::of(&tree.file),
+            commands: runs
+                && references(tree, &renames).iter().any(|reference| reference.path.starts_with(PROCESS_COMMAND)),
+        };
         for function in functions(tree) {
-            found.extend(function_faults(&function, &resolver, &mut leave));
+            found.extend(function_faults(&function, &around, &mut leave));
         }
         for held in loose(tree) {
-            found.extend(loose_faults(&tree.source.path, held, &resolver, &mut leave));
+            found.extend(loose_faults(&tree.source.path, held, &around, &mut leave));
         }
     }
     found.extend(leave.unneeded(parsed));

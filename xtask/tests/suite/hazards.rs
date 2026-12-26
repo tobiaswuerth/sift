@@ -120,6 +120,7 @@ fn f(read: Result<u8, Failure>) {
             named(7, "Err(_)", SWALLOWED),
             named(7, "Err(_)", SWALLOWED),
             named(8, "drop", SWALLOWED),
+            named(8, "send", UNBOUND_WAIT),
             named(10, "drop", SWALLOWED),
         ]
     );
@@ -131,4 +132,187 @@ fn a_let_else_that_keeps_an_option_or_binds_the_error_swallows_nothing() {
     let sources = [source("crates/one/src/a.rs", code)];
     let trees = xtask::syntax::parse(&sources);
     assert_eq!(hazards::faults(&trees.parsed, &[]), Vec::<String>::new());
+}
+
+fn told(text: &str) -> Vec<String> {
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    hazards::faults(&trees.parsed, &[])
+}
+
+fn named(function: &str, found: &[(usize, &str)], said: &str) -> Vec<String> {
+    let shown =
+        |(line, kind): &(usize, &str)| format!("crates/one/src/a.rs:{line}: {function}: {kind}: {said}, {OR_LISTED}");
+    found.iter().map(shown).collect()
+}
+
+#[test]
+fn a_wait_is_named_through_its_type_as_a_value_over_a_receiver_and_inside_a_macro() {
+    let text = "use std::process::Command;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread::{self, JoinHandle};
+struct Held { arrivals: Receiver<u8>, sent: SyncSender<u8> }
+fn f(taking: Receiver<u8>, held: Held, asked: Option<Receiver<u8>>) {
+    held.sent.send(1);
+    for one in &taking {}
+    for one in held.arrivals.iter() {}
+    let all = move |rest: Receiver<u8>| rest.into_iter().count();
+    let (giving, last) = sync_channel(4);
+    for one in (last) {}
+    Command::new(\"tar\").status();
+    thread::park();
+    Receiver::recv(&taking);
+    running.into_iter().map(JoinHandle::join);
+    std::process::Child::wait_with_output(child);
+    std::os::unix::net::UnixStream::connect(address);
+    signal.wait_while(held, pending);
+    if matches!(child.wait(), Kept::Whole) {}
+    format!(\"{}\", child.wait_with_output());
+    parts.iter().map(Path::join);
+    let near = (Path::join(one, two), PathBuf::join(one, two), waits::join(one));
+    for one in parts.iter() {}
+    for one in held.parts {}
+    let (one, two) = (3, 4);
+    link.send(1, 2);
+    one.join(two);
+}";
+    let expected = [
+        (6, "send"),
+        (7, "for"),
+        (8, "iter"),
+        (9, "into_iter"),
+        (11, "for"),
+        (12, "status"),
+        (13, "park"),
+        (14, "recv"),
+        (15, "join"),
+        (16, "wait_with_output"),
+        (17, "connect"),
+        (18, "wait_while"),
+        (19, "wait"),
+        (20, "wait_with_output"),
+    ];
+    assert_eq!(told(text), named("f", &expected, UNBOUND_WAIT));
+}
+
+#[test]
+fn a_status_is_a_wait_only_where_programs_are_started() {
+    assert_eq!(told("fn f(answer: &Answer) -> u16 { answer.status() }"), Vec::<String>::new());
+}
+
+const ANSWERS: &str = "type Answer = Result<u8, Fault>;
+fn asked() -> Answer { one() }
+fn tried() -> io::Result<()> { two() }
+fn mixed() -> Answer { one() }
+mod other { type Row = u8; fn mixed() -> u8 { 1 } fn take() -> Answer { one() } }
+";
+
+#[test]
+fn an_error_bound_to_a_name_and_never_looked_at_is_named() {
+    let text = "fn f(sender: &Sender) {
+    let sent = asked();
+    first();
+    drop(sent);
+    let _told = tried();
+    let _said: io::Result<()> = writeln!(log, \"said\").and_then(|()| log.flush());
+    let ended = match one { Some(_) => tried(), None => Ok(()) };
+    std::mem::drop(ended);
+    let flushed = { first(); log.flush() };
+    drop(flushed);
+    let chosen = if one { asked() } else { Ok(1) };
+    drop(chosen);
+    let awaited = (async_one().await);
+    drop(awaited);
+    let other = tried().await;
+    drop(other);
+    drop((first(), 1));
+    drop([&log.flush()]);
+    drop((writeln!(log, \"said\")));
+}";
+    let expected = [
+        (7, "drop"),
+        (10, "let _"),
+        (11, "let _"),
+        (12, "drop"),
+        (14, "drop"),
+        (16, "drop"),
+        (20, "drop"),
+        (22, "drop"),
+        (23, "drop"),
+        (24, "drop"),
+    ];
+    let mut found = told(&[ANSWERS, text].concat());
+    let mut wanted = named("f", &expected, SWALLOWED);
+    found.sort();
+    wanted.sort();
+    assert_eq!(found, wanted);
+}
+
+#[test]
+fn a_result_that_is_looked_at_and_a_value_that_is_none_may_be_dropped() {
+    let text = "fn f(held: &Held) {
+    let looked = tried();
+    if looked.is_err() { second(); }
+    drop(looked);
+    let _guard = locked(&held);
+    let guard = locked(&held);
+    drop(guard);
+    let _either = mixed();
+    let taken = held.take();
+    drop(taken);
+    let _shown = format!(\"{}\", one);
+    let _called = (make)(1);
+    let kept = tried()?;
+    drop(kept);
+    let _number = 7;
+    let later;
+    let (_one, _two) = tried();
+}";
+    assert_eq!(told(&[ANSWERS, text].concat()), Vec::<String>::new());
+}
+
+#[test]
+fn an_error_passed_over_on_the_way_to_another_value_is_named() {
+    let text = "fn asked() -> Result<u8, Fault> { one() }
+fn f(read: Result<u8, Fault>) {
+    read.or_else(|_| second());
+    read.map_or_else(|_ignored| 0, |held| held);
+    parts.filter_map(Result::ok).map(Result::unwrap_or_default);
+    asked().unwrap_or(0);
+    asked().map(|one| one).unwrap_or_default();
+    log.flush().map_or(1, |()| 2);
+    if let Some(Ok(piece)) = held.next() { first(piece); }
+    if let (true, &Ok(piece)) = (one, &two) { first(piece); }
+    while let Ok(piece) = held.next() { first(piece); }
+    while let Some((Ok(_piece))) = held.next() {}
+    let Some(Ok(piece)) = held.next() else { return };
+    if matches!(read, Err(_)) {}
+    text.parse::<u8>().map_or_else(|_| 0, |number| number);
+    u8::try_from(one).map(|number| number).unwrap_or(0);
+    one.try_into().unwrap_or_default();
+    held.first().unwrap_or(0);
+    (asked)(1).unwrap_or(0);
+    read.or_else(|| second());
+    read.or_else(|error| third(error));
+    read.is_ok_and(|held| held > 1);
+    while let Some(piece) = held.next() {}
+    if let Some(Ok(piece)) = held.next() { first(piece); } else { second(); }
+    parts.map(Result::is_err).map(Option::unwrap_or_default);
+}";
+    let expected = [
+        (3, "or_else"),
+        (4, "map_or_else"),
+        (5, "ok"),
+        (5, "unwrap_or_default"),
+        (6, "unwrap_or"),
+        (7, "unwrap_or_default"),
+        (8, "map_or"),
+        (9, "if let Ok"),
+        (10, "if let Ok"),
+        (11, "while let Ok"),
+        (12, "while let Ok"),
+        (13, "let Ok else"),
+        (14, "Err(_)"),
+    ];
+    assert_eq!(told(text), named("f", &expected, SWALLOWED));
 }

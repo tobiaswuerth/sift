@@ -47,7 +47,7 @@ fn blocks_of_one_owner_add_up_across_files_and_inline_modules_and_packages_stay_
         source("crates/one/tests/c.rs", &five),
         source("crates/two/src/a.rs", &six),
     ];
-    assert_eq!(counted(&sources), ["crates/one: Split has 16 methods, the most is 10: split it"]);
+    assert_eq!(counted(&sources), ["crates/one: Split has 11 methods, the most is 10: split it"]);
 }
 
 #[test]
@@ -86,4 +86,38 @@ fn methods_written_for_a_trait_of_the_workspace_count_and_those_for_a_foreign_tr
     let sources =
         [source("crates/one/src/a.rs", &code), source("crates/two/src/b.rs", "mod inner {\n    pub trait Steps {}\n}")];
     assert_eq!(counted(&sources), ["crates/one: Walker has 11 methods, the most is 10: split it"]);
+}
+
+#[test]
+fn a_type_or_a_trait_under_another_name_is_counted_as_itself() {
+    let held = format!("impl Held {{\n{}}}\n", methods_of(6));
+    let more = format!(
+        "use crate::a::Held;\nuse crate::walk::Walk as Step;\ntype Other = Held;\nimpl Step for Other {{\n{}}}\n",
+        methods_of(5)
+    );
+    let sources = [
+        source("crates/one/src/a.rs", &held),
+        source("crates/one/src/b.rs", &more),
+        source("crates/one/src/walk.rs", "pub trait Walk {}"),
+    ];
+    assert_eq!(counted(&sources), ["crates/one: Held has 11 methods, the most is 10: split it"]);
+}
+
+#[test]
+fn types_of_different_tests_and_types_without_a_name_of_their_own_do_not_add_up() {
+    let fake = format!("impl Fake {{\n{}}}\n", methods_of(6));
+    let written = |kind: &str| format!("impl Walk for {kind} {{\n{}}}\n", methods_of(6));
+    let spread = [written("&One"), written("[Two]"), written("T"), "pub trait Walk {}".to_owned()].concat();
+    let sources = [
+        source("crates/one/tests/suite/a.rs", &fake),
+        source("crates/one/tests/suite/b.rs", &fake),
+        source("crates/one/src/a.rs", &spread.replacen("impl Walk for T", "impl<T> Walk for T", 1)),
+        source("crates/one/src/b.rs", &written("T").replacen("impl", "impl<T>", 1)),
+    ];
+    assert_eq!(counted(&sources), Vec::<String>::new());
+    let crowded = format!("impl Fake {{\n{}}}\n", methods_of(11));
+    assert_eq!(
+        counted(&[source("crates/one/tests/suite/a.rs", &crowded)]),
+        ["crates/one/tests/suite/a.rs: Fake has 11 methods, the most is 10: split it"]
+    );
 }

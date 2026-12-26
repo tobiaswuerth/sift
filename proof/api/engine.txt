@@ -1,21 +1,27 @@
 crate::access mod
+crate::access::Credential # [derive (Clone , Debug , PartialEq , Eq)]
 crate::access::Credential struct
 crate::access::Credential::grant const fn grant (& self) -> & Grant
+crate::access::Grant # [derive (Clone , Debug , PartialEq , Eq)]
 crate::access::Grant struct
 crate::access::Grant::collections const fn collections (& self) -> & BTreeSet < String >
 crate::access::Grant::new fn new (collections : Vec < String > , rights : Rights) -> Result < Self , Fault >
 crate::access::Grant::rights const fn rights (& self) -> Rights
+crate::access::Granted # [derive (Clone , Debug , PartialEq , Eq)]
 crate::access::Granted enum {Everything, Scoped { collections : Vec < String > , sync : bool }}
 crate::access::Granted::admits fn admits (& self , name : & str) -> bool
 crate::access::Granted::may_sync const fn may_sync (& self) -> bool
+crate::access::Rights # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::access::Rights struct
 crate::access::Rights.sync field bool
 crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fault >
 crate::access::Rights::words fn words (self) -> Vec < & 'static str >
 crate::account mod
+crate::account::GpuAccount # [derive (Default)]
 crate::account::GpuAccount struct
 crate::account::GpuAccount::settle fn settle (& self , share : GpuShare , sharer : Option < GpuSharer >)
 crate::account::GpuAccount::spared fn spared (& self , files : & dyn Files , asking : GpuShare , deadline : Deadline) -> u64
+crate::account::GpuShare # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::account::GpuShare enum {Embedding, Ranking, Reading}
 crate::account::GpuSharer struct
 crate::account::GpuSharer.folder field PathBuf
@@ -25,6 +31,7 @@ crate::calendar::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
 crate::calendar::machine_calendar fn machine_calendar () -> Calendar
 crate::call mod
 crate::call use sift_search :: read :: View
+crate::call::Call # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Load (Duration), Status, Stop}
 crate::call::Call::name const fn name (& self) -> & 'static str
 crate::call::Call::patience fn patience (& self) -> Duration
@@ -32,11 +39,13 @@ crate::call::DEFAULT_SIZE const usize
 crate::call::MOST_DEADLINE const Duration
 crate::call::MOST_PATIENCE const Duration
 crate::call::MOST_POINTERS const usize
+crate::call::Reading # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Reading struct
 crate::call::Reading.fields field Vec < String >
 crate::call::Reading.pointers field Vec < String >
 crate::call::Reading.shape field View
 crate::call::Reading.size field usize
+crate::call::Searched # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Searched struct
 crate::call::Searched.collections field Vec < String >
 crate::call::Searched.compact field bool
@@ -46,10 +55,12 @@ crate::call::Searched.filter field Option < String >
 crate::call::Searched.queries field Vec < String >
 crate::call::Searched.size field usize
 crate::call::Searched.timed field bool
+crate::call::Syncing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::call::Syncing struct
 crate::call::Syncing.collections field Vec < String >
 crate::call::Syncing.patience field Duration
 crate::call::Syncing.wait field Wait
+crate::call::Wait # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::call::Wait enum {Nothing, # [default] Words, Meaning, Pages}
 crate::certificate mod
 crate::certificate::PemBytes struct
@@ -66,7 +77,10 @@ crate::certificate::vouching fn vouching (home : & Home , named : & PemFile < '_
 crate::changes mod
 crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::changes::remove fn remove (home : & Home , name : & str) -> Result < () , Fault >
+crate::config impl fmt :: Debug for Secret
+crate::config impl fmt :: Display for Secret
 crate::config mod
+crate::config::Config # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::config::Config struct
 crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
@@ -88,19 +102,24 @@ crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config.worker_certificate field Option < PathBuf >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
 crate::config::MASKED const & str
+crate::config::ModelChoice # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::config::ModelChoice enum {# [default] Open, Without, Package (PathBuf)}
 crate::config::ModelChoice::package const fn package (& self) -> Option < & PathBuf >
 crate::config::NO_COLLECTION const & str
+crate::config::Origin # [derive (Clone , Debug , PartialEq , Eq)]
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
 crate::config::Origin::folder fn folder (& self) -> Option < & Path >
+crate::config::Remote # [derive (Clone , Debug , PartialEq , Eq)]
 crate::config::Remote struct
 crate::config::Remote.address field String
 crate::config::Remote.certificate field Option < PathBuf >
 crate::config::Remote.collection field String
 crate::config::Remote.token field Secret
+crate::config::Secret # [derive (Clone , Default , PartialEq , Eq , PartialOrd , Ord)]
 crate::config::Secret struct
 crate::config::Secret::as_str fn as_str (& self) -> & str
 crate::config::Secret::new fn new (text : impl Into < String >) -> Self
+crate::config::WorkerAt # [derive (Clone , Debug , PartialEq , Eq)]
 crate::config::WorkerAt struct
 crate::config::WorkerAt.address field String
 crate::config::WorkerAt.token field Secret
@@ -111,6 +130,7 @@ crate::config::check_token_name fn check_token_name (name : & str) -> Result < (
 crate::config::unknown fn unknown (name : & str , known : & [& str]) -> Fault
 crate::door mod
 crate::door::DOOR const & str
+crate::door::Door # [derive (Clone , Debug , PartialEq , Eq)]
 crate::door::Door struct
 crate::door::Door.address field String
 crate::door::Door.mark field Option < String >
@@ -123,6 +143,7 @@ crate::door::reason_left fn reason_left (home : & Home) -> Result < Option < Str
 crate::door::vacated fn vacated (home : & Home) -> Result < Lock , Failure >
 crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::withheld fn withheld (home : & Home) -> Result < bool , Fault >
+crate::engine impl Drop for Engine
 crate::engine mod
 crate::engine::Engine struct
 crate::engine::Engine::call fn call (& self , call : & Call) -> Result < Reply , Fault >
@@ -133,6 +154,7 @@ crate::engine::Engine::home const fn home (& self) -> & Home
 crate::engine::Engine::idle fn idle (& self) -> Duration
 crate::engine::Engine::open fn open (home : Home , options : Options , far : Arc < dyn Far >) -> Result < Self , Fault >
 crate::engine::Engine::rest fn rest (& self)
+crate::engine::Options # [derive (Clone)]
 crate::engine::Options struct
 crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
@@ -145,18 +167,28 @@ crate::engine::call_with fn call_with (engine : & Engine , call : & Call , reach
 crate::far mod
 crate::far::Far trait : Send + Sync
 crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , patience : Duration) -> Result < Reply , Fault >
+crate::fault impl From < Failure > for Fault
+crate::fault impl From < Refusal > for Fault
+crate::fault impl From < Unfit > for Fault
+crate::fault impl From < WorkerFault > for Fault
+crate::fault impl fmt :: Display for Fault
+crate::fault impl std :: error :: Error for Fault
 crate::fault mod
+crate::fault::Fault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::Fault enum {Misasked (String), Refused (String), Failed (String), Unreachable (String)}
 crate::fault::Fault::advised fn advised (self , advice : impl fmt :: Display) -> Self
 crate::fault::Fault::at fn at (self , place : impl fmt :: Display) -> Self
 crate::fault::Fault::failed fn failed (reason : impl fmt :: Display) -> Self
 crate::fault::Fault::refused fn refused (reason : impl fmt :: Display) -> Self
 crate::halt mod
+crate::halt::Halt # [derive (Default)]
 crate::halt::Halt struct
 crate::halt::Halt::asked fn asked (& self , span : Duration) -> bool
 crate::handover mod
 crate::handover::MOST_ROUNDS_KEPT const usize
+crate::handover::RoundEnd # [derive (Clone)]
 crate::handover::RoundEnd enum {Settled (Synced), PassedOn (Synced)}
+crate::handover::RoundEnds # [derive (Clone , Default)]
 crate::handover::RoundEnds struct
 crate::handover::RoundEnds::last fn last (& self) -> Option < & Synced >
 crate::handover::RoundEnds::note fn note (& mut self , round : u64 , ending : RoundEnd)
@@ -165,6 +197,7 @@ crate::handover::completed fn completed (done : Option < Synced > , later : Sync
 crate::home mod
 crate::home::CONFIG const & str
 crate::home::DOORLESS const & str
+crate::home::Home # [derive (Clone)]
 crate::home::Home struct
 crate::home::Home.clock field Arc < dyn Clock >
 crate::home::Home.files field Arc < dyn Files >
@@ -181,6 +214,7 @@ crate::home::Home::write fn write (& self , config : & Config) -> Result < () , 
 crate::home::NOTE const & str
 crate::home::PACKAGES const & str
 crate::home::RUNTIMES const & str
+crate::home::Standing # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::home::Standing struct
 crate::home::Standing.config field Config
 crate::home::Standing.fault field Option < String >
@@ -189,13 +223,16 @@ crate::home::holds_folder fn holds_folder (home : & Home , name : & str , folder
 crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
 crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod
+crate::launcher impl < F > ReaderLauncher for F where F : Fn (& Program , & ReadingFolder , & WorkerPatience) -> Result < Arc < dyn PageReader > , WorkerFault > + Send + Sync ,
 crate::launcher mod
 crate::launcher::ReaderLauncher trait : Send + Sync
 crate::launcher::ReaderLauncher::launch fn launch (& self , program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
 crate::launcher::start_reader fn start_reader (program : & Program , model : & ReadingFolder , patience : & WorkerPatience ,) -> Result < Arc < dyn PageReader > , WorkerFault >
 crate::model mod
+crate::model::Anew # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::model::Anew enum {Failed, Stepped}
 crate::model::MODEL_LOADING const Duration
+crate::model::ModelSlot impl < M : Running + ? Sized + 'static >
 crate::model::ModelSlot struct < M : ? Sized >
 crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : Duration) -> Option < Result < Arc < M > , Fault > >
 crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
@@ -211,12 +248,15 @@ crate::model::Stationed.note field Option < String >
 crate::model::require_kind fn require_kind (package : & Package , kind : Purpose) -> Result < () , Fault >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
+crate::reply::CertificateState # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::CertificateState enum {Sound, Early, Ending, Ended, Unfit (String)}
+crate::reply::CertificateStatus # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::CertificateStatus struct
 crate::reply::CertificateStatus.begins field Option < String >
 crate::reply::CertificateStatus.ends field Option < String >
 crate::reply::CertificateStatus.file field String
 crate::reply::CertificateStatus.state field CertificateState
+crate::reply::Described # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Described struct
 crate::reply::Described.documents field u64
 crate::reply::Described.encoded field u64
@@ -229,6 +269,7 @@ crate::reply::Described.numberless field u64
 crate::reply::Described.passages field u64
 crate::reply::Described.source field String
 crate::reply::Described.syncing field Option < SyncPhase >
+crate::reply::Detail # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Detail struct
 crate::reply::Detail.dead field u64
 crate::reply::Detail.described field Described
@@ -241,6 +282,7 @@ crate::reply::Detail.stages field Vec < StageReport >
 crate::reply::Detail.textless field Textless
 crate::reply::Detail.unread field UnreadPages
 crate::reply::Detail.without_vector field WithoutVector
+crate::reply::Documents # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Documents struct
 crate::reply::Documents.failed field Vec < Missed >
 crate::reply::Documents.left_out field Vec < String >
@@ -248,27 +290,34 @@ crate::reply::Documents.read field Vec < Lines >
 crate::reply::MOST_DOCUMENTS_NAMED const usize
 crate::reply::MOST_FIELDS_LISTED const usize
 crate::reply::MOST_WITHOUT_VECTOR_NAMED const usize
+crate::reply::Missed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
+crate::reply::ModelPages # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::ModelPages struct
 crate::reply::ModelPages.model field String
 crate::reply::ModelPages.pages field u64
+crate::reply::ModelStatus # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Failed (String)}
 crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
+crate::reply::Models # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Models struct
 crate::reply::Models.model field ModelStatus
 crate::reply::Models.ranker field ModelStatus
+crate::reply::PageCount # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PageCount struct < D >
 crate::reply::PageCount.documents field u64
 crate::reply::PageCount.fault field Option < String >
 crate::reply::PageCount.named field Vec < D >
 crate::reply::PageCount.pages field u64
 crate::reply::PageCount.whole field bool
+crate::reply::PagesByModel # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PagesByModel struct
 crate::reply::PagesByModel.fault field Option < String >
 crate::reply::PagesByModel.models field Vec < ModelPages >
 crate::reply::PagesByModel.whole field bool
+crate::reply::PagesKnown # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PagesKnown struct
 crate::reply::PagesKnown.by_model field PagesByModel
 crate::reply::PagesKnown.cut field u64
@@ -276,13 +325,17 @@ crate::reply::PagesKnown.left_out field u64
 crate::reply::PagesKnown.read field u64
 crate::reply::PagesKnown.refused field u64
 crate::reply::PagesKnown.waiting field PagesWaiting
+crate::reply::PagesReading # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PagesReading enum {# [default] Idle, Unset, Next, Underway { at_work : u64 , tokens : u64 , }, Ended (String)}
+crate::reply::PagesWaiting # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::PagesWaiting struct
 crate::reply::PagesWaiting.documents field u64
 crate::reply::PagesWaiting.pages field u64
 crate::reply::PagesWaiting.reading field PagesReading
+crate::reply::Reply # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Loaded (Models), Status (Box < Status >), Stopping}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
+crate::reply::Status # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Status struct
 crate::reply::Status.broken field Vec < Described >
 crate::reply::Status.certificate field Option < CertificateStatus >
@@ -296,7 +349,9 @@ crate::reply::Status.ranker field ModelStatus
 crate::reply::Status.reader field ModelStatus
 crate::reply::Status.remote field Vec < Described >
 crate::reply::Status.tokens field Option < String >
+crate::reply::SyncPhase # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
 crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
+crate::reply::Synced # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Synced struct
 crate::reply::Synced.added field u64
 crate::reply::Synced.changed field u64
@@ -327,20 +382,24 @@ crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt 
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
 crate::reply::Synced::stopped fn stopped (& self) -> bool
 crate::reply::Textless type = PageCount < TextlessDocument >
+crate::reply::TextlessDocument # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::TextlessDocument struct
 crate::reply::TextlessDocument.pages field u64
 crate::reply::TextlessDocument.path field String
 crate::reply::TextlessDocument.without field u64
+crate::reply::UnreadDocument # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::UnreadDocument struct
 crate::reply::UnreadDocument.cause field String
 crate::reply::UnreadDocument.pages field u64
 crate::reply::UnreadDocument.path field String
 crate::reply::UnreadDocument.unread field u64
 crate::reply::UnreadPages type = PageCount < UnreadDocument >
+crate::reply::WithoutVector # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::WithoutVector struct
 crate::reply::WithoutVector.fault field Option < String >
 crate::reply::WithoutVector.named field Vec < Skipped >
 crate::routes mod
+crate::routes::WorkerFolders # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::routes::WorkerFolders struct
 crate::routes::WorkerFolders.libraries field Option < PathBuf >
 crate::routes::WorkerFolders.runtime field Option < PathBuf >
@@ -349,8 +408,10 @@ crate::secret mod
 crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
 crate::settings mod
+crate::settings::table impl fmt :: Display for Stated
 crate::settings::table mod
 crate::settings::table::FolderSlot type = fn (& mut Config) -> & mut Option < PathBuf >
+crate::settings::table::InForce # [derive (Clone , Debug , PartialEq , Eq)]
 crate::settings::table::InForce struct
 crate::settings::table::InForce.about field & 'static str
 crate::settings::table::InForce.default field bool
@@ -361,6 +422,7 @@ crate::settings::table::NumberSlot::range const fn range (& self) -> RangeInclus
 crate::settings::table::NumberSlot::set fn set (& self , config : & mut Config , count : u64)
 crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (Readable)}
 crate::settings::table::Read type = fn (& Config) -> Option < Stated >
+crate::settings::table::Stated # [derive (Clone , Debug , PartialEq , Eq)]
 crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
 crate::settings::table::TextSlot enum {Folder (FolderSlot), Package (fn (& mut Config) -> & mut ModelChoice), Worker (WorkerSlot), Route, Address}
@@ -376,6 +438,7 @@ crate::starter mod
 crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
 crate::starter::threaded fn threaded () -> Starter
 crate::tokens mod
+crate::tokens::Minted # [derive (Clone , Debug , PartialEq , Eq)]
 crate::tokens::Minted struct
 crate::tokens::Minted.credential field Credential
 crate::tokens::Minted.secret field Secret
@@ -386,16 +449,20 @@ crate::tokens::fault fn fault (home : & Home) -> Option < String >
 crate::tokens::listed fn listed (home : & Home) -> Result < BTreeMap < String , Credential > , Fault >
 crate::tokens::verified fn verified (home : & Home , given : & str) -> Result < Option < Granted > , Fault >
 crate::tokens::withdraw fn withdraw (home : & Home , name : & str) -> Result < () , Fault >
+crate::tuning impl Default for Tuning
 crate::tuning mod
 crate::tuning::ENGINE_IDLE const Duration
+crate::tuning::LeftOut # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::tuning::LeftOut struct
 crate::tuning::LeftOut::holds const fn holds (self , readable : Readable) -> bool
 crate::tuning::LeftOut::leave const fn leave (& mut self , readable : Readable)
 crate::tuning::LeftOut::take const fn take (& mut self , readable : Readable)
 crate::tuning::MODEL_IDLE const Duration
+crate::tuning::Readable # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::tuning::Readable enum {Pdf, Word, Powerpoint, Excel, Web, Mail, Archives}
 crate::tuning::Readable::EVERY const [Self ; 7]
 crate::tuning::Readable::kinds const fn kinds (self) -> & 'static [& 'static str]
+crate::tuning::Tuning # [derive (Clone , Debug , PartialEq , Eq)]
 crate::tuning::Tuning struct
 crate::tuning::Tuning.convert_memory field u64
 crate::tuning::Tuning.engine_idle field Duration

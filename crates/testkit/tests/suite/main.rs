@@ -4,6 +4,7 @@ mod encoder;
 mod fakes;
 mod golden;
 mod kit;
+mod homes;
 mod programs;
 mod ranker;
 mod reader;

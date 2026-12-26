@@ -3,17 +3,21 @@ crate use crate :: reading :: PagesErrand
 crate use crate :: report :: { Heard , PagesHeard , PagesReport , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
+crate::addresses impl Default for Addresses
 crate::addresses mod
 crate::addresses::AddressHash type = [u8 ; 16]
 crate::addresses::Addresses struct
 crate::addresses::Addresses::owner fn owner (& self , file : & str) -> Result < Owner , Failure >
 crate::addresses::Addresses::take fn take (& self , address : u128 , owner : Owner) -> Option < Owner >
+crate::addresses::Owner # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::addresses::Owner struct
 crate::addresses::Owner::FILE const Self
 crate::addresses::Owner::numbered fn numbered (file : & str , before : usize) -> Result < Self , Failure >
 crate::addresses::Owners type = HashMap < AddressHash , Owner >
 crate::claims mod
+crate::claims::Claimed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::claims::Claimed enum {Never, Pending, Failed (Mishap)}
+crate::claims::Claims # [derive (Default)]
 crate::claims::Claims struct
 crate::claims::Claims::fail fn fail (& self , content : & ContentHash , mishap : Mishap)
 crate::claims::Claims::held fn held (& self) -> usize
@@ -21,6 +25,7 @@ crate::claims::Claims::of fn of (& self , content : & ContentHash) -> Claimed
 crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashSet < ContentHash >
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
 crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
+crate::claims::Mishap # [derive (Clone , Debug , PartialEq , Eq)]
 crate::claims::Mishap struct
 crate::claims::Mishap.passing field bool
 crate::claims::Mishap.reason field String
@@ -36,6 +41,7 @@ crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted ,
 crate::convert::drafted_as fn drafted_as (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy , convert : Option < Conversion > ,) -> Derived
 crate::encode mod
 crate::encode::BATCH_TRIES const u32
+crate::encode::Budget # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::encode::Budget struct
 crate::encode::Budget.area field u64
 crate::encode::Budget::admits fn admits (& self , rows : usize , longest : u64) -> bool
@@ -43,8 +49,10 @@ crate::encode::Budget::fresh const fn fresh () -> Self
 crate::encode::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
 crate::encode::MEANING_STAGES const [& str ; 3]
 crate::encode::borne_ends fn borne_ends (batches : u64) -> u64
+crate::fold::Fold # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fold::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
 crate::fold::Fold::segments fn segments (& self) -> & [u64]
+crate::folder impl Source for Folder
 crate::folder mod
 crate::folder::Folder struct
 crate::folder::Folder::apart fn apart (root : & Path , own : & Path) -> Result < () , Failure >
@@ -59,8 +67,10 @@ crate::marks::Marks::contains fn contains (& self , layer : usize , row : u64) -
 crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -> bool
 crate::marks::Marks::marked fn marked (& self) -> u64
 crate::marks::Marks::new fn new (rows : & [u64]) -> Self
+crate::merge impl Default for Limits
 crate::merge mod
 crate::merge use crate :: fold :: Fold
+crate::merge::Limits # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::merge::Limits struct
 crate::merge::Limits.dead_share field u32
 crate::merge::Limits.fan field usize
@@ -75,6 +85,7 @@ crate::naming::MOST_NAMED_FILES const usize
 crate::naming::NO_VECTOR const & str
 crate::numberless mod
 crate::numberless::MOST_NUMBERLESS const usize
+crate::numberless::Numberless # [derive (Default)]
 crate::numberless::Numberless struct
 crate::numberless::Numberless::released fn released (& mut self , segment : u64) -> Vec < Attached >
 crate::numberless::Numberless::wanted fn wanted (& self , segment : & Segment , from : u32) -> PieceRange
@@ -85,14 +96,18 @@ crate::numberless::PieceRange.end field u32
 crate::numberless::PieceRange.first field u32
 crate::numberless::PieceRange.least field u32
 crate::numberless::PieceRange::worth const fn worth (& self , ready : u32) -> bool
+crate::pass impl fmt :: Display for Stopped
 crate::pass mod
+crate::pass::Stopped # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Restless { fault : WorkerFault , ends : u64 , batches : u64 }, Numberless}
 crate::plan mod
+crate::plan::Drawers # [derive (Clone)]
 crate::plan::Drawers struct
 crate::plan::Drawers.count field usize
 crate::plan::Drawers.open field Arc < OpenDrawer >
 crate::plan::Drawers.version field u64
 crate::plan::OpenDrawer type = dyn Fn () -> Result < Box < dyn PageDrawer > , ConvertFault > + Send + Sync
+crate::plan::Plan # [derive (Clone)]
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
 crate::plan::Plan.dimensions field Option < u32 >
@@ -104,6 +119,7 @@ crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
+crate::plan::ReadingPlan # [derive (Clone)]
 crate::plan::ReadingPlan struct
 crate::plan::ReadingPlan.drawers field Drawers
 crate::plan::ReadingPlan.reader field Arc < dyn Promised < dyn PageReader > >
@@ -112,6 +128,7 @@ crate::promise mod
 crate::promise::Lent enum < M : ? Sized > {Ready (Arc < M >), Loading, Failed (String)}
 crate::promise::Promised trait < M : ? Sized > : Send + Sync
 crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent < M >
+crate::promise::Promised::recalled default
 crate::promise::Promised::recalled fn recalled (& self) -> Option < String >
 crate::reading::PagesErrand struct < 'a >
 crate::reading::PagesErrand.collection field & 'a Collection
@@ -119,6 +136,7 @@ crate::reading::PagesErrand.hear field & 'a (dyn Fn (PagesHeard) + Sync)
 crate::reading::PagesErrand.plan field & 'a ReadingPlan
 crate::reading::PagesErrand.source field & 'a dyn Source
 crate::reading::PagesErrand::read fn read (& self) -> Result < PagesReport , Failure >
+crate::records impl fmt :: Display for Unread
 crate::records mod
 crate::records::Record struct
 crate::records::Record.dropped field u64
@@ -127,30 +145,39 @@ crate::records::Record.first_dropped field Option < String >
 crate::records::Record.id field String
 crate::records::Record.text field String
 crate::records::Record.title field String
+crate::records::Unread # [derive (Debug , PartialEq , Eq)]
 crate::records::Unread enum {NotJson (String), NotObject, NoText}
 crate::records::record fn record (line : & [u8] , number : u64) -> Result < Record , Unread >
+crate::report impl std :: fmt :: Display for Shortfall
 crate::report mod
+crate::report::Dropped # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
+crate::report::Heard # [derive (Clone , Debug , PartialEq , Eq)]
 crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >)}
+crate::report::LongFile # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::LongFile struct
 crate::report::LongFile.path field String
 crate::report::LongFile.turns field u64
+crate::report::Loss # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::Loss struct
 crate::report::Loss.path field String
 crate::report::Loss.reason field String
 crate::report::MOST_NAMED const usize
+crate::report::PagesHeard # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::report::PagesHeard struct
 crate::report::PagesHeard.at_work field u64
 crate::report::PagesHeard.read field u64
 crate::report::PagesHeard.tokens field u64
+crate::report::PagesReport # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::PagesReport struct
 crate::report::PagesReport.cut field u64
 crate::report::PagesReport.ended field Option < String >
 crate::report::PagesReport.left field Option < String >
 crate::report::PagesReport.read field u64
 crate::report::PagesReport.refused field u64
+crate::report::Report # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::report::Report struct
 crate::report::Report.added field u64
 crate::report::Report.changed field u64
@@ -175,26 +202,32 @@ crate::report::Report.skipped_files field Vec < Skipped >
 crate::report::Report.stages field Vec < StageReport >
 crate::report::Report.unchanged field u64
 crate::report::Report.waiting field Option < Shortfall >
+crate::report::Shortfall # [derive (Clone , Debug , PartialEq , Eq)]
 crate::report::Shortfall struct
 crate::report::Shortfall.free field u64
 crate::report::Shortfall.needed field u64
+crate::report::Skipped # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::report::Skipped struct
 crate::report::Skipped.path field String
 crate::report::Skipped.reason field String
 crate::source mod
+crate::source::Extract # [derive (Clone , Debug , PartialEq , Eq)]
 crate::source::Extract struct
 crate::source::Extract.bytes field Vec < u8 >
 crate::source::Extract.stamp field Stamp
+crate::source::Listed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::source::Listed struct
 crate::source::Listed.changed field u64
 crate::source::Listed.name field String
 crate::source::Listed.size field u64
+crate::source::Listing # [derive (Debug , Default)]
 crate::source::Listing struct
 crate::source::Listing.files field Vec < Listed >
 crate::source::Listing.folders field Vec < String >
 crate::source::Listing.unnamed field Vec < String >
 crate::source::Source trait : Send + Sync
 crate::source::Source::list fn list (& self , folder : & str) -> Result < Listing , Failure >
+crate::source::Source::local default
 crate::source::Source::local fn local (& self , _path : & str) -> Option < PathBuf >
 crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Extract , Failure >
 crate::stages::WORD_STAGES const [& str ; 6]

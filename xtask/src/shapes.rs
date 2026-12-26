@@ -2,96 +2,27 @@ use std::collections::{BTreeSet, HashMap};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Field, Fields, GenericArgument, ImplItemType, ItemConst, ItemEnum, ItemImpl, ItemStatic, ItemStruct, ItemTrait,
-    ItemType, PathArguments, ReturnType, Signature, Type, TypePath, TypeTuple, Variant,
+    Field, Fields, GenericArgument, ImplItemConst, ImplItemType, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemStatic,
+    ItemStruct, ItemTrait, ItemType, ItemUse, PathArguments, ReturnType, Signature, TraitItemConst, Type, TypeParam,
+    TypePath, TypeTuple, Variant,
 };
 
+use crate::fallible::RESULT;
+use crate::imports::imports;
 use crate::syntax::{Function, Parsed, functions, line};
+use crate::verbs::participle;
 
 pub const TUPLE: &str = "a tuple in a signature, a field or a type name: make it a struct with named fields";
 pub const TEXT_ERROR: &str = "an error as text: return an error type, and make its text where it is shown";
 pub const TWICE: &str = "give each type and each constant a name of its own, so that a name means one thing";
 pub const PARTICIPLE: &str = "a function that only acts is named by a verb: publish, not published";
 
-const VERBS_ON_ED: &[&str] = &[
-    "bed", "bleed", "breed", "embed", "exceed", "feed", "heed", "need", "proceed", "seed", "shed", "shred", "speed",
-    "succeed", "wed", "weed",
-];
-const IRREGULAR: &[&str] = &[
-    "begun",
-    "born",
-    "bought",
-    "bound",
-    "broken",
-    "brought",
-    "built",
-    "caught",
-    "chosen",
-    "dealt",
-    "done",
-    "drawn",
-    "driven",
-    "eaten",
-    "fallen",
-    "fed",
-    "felt",
-    "flown",
-    "forgotten",
-    "fought",
-    "found",
-    "frozen",
-    "given",
-    "gone",
-    "gotten",
-    "grown",
-    "heard",
-    "held",
-    "hidden",
-    "kept",
-    "known",
-    "laid",
-    "led",
-    "left",
-    "lost",
-    "made",
-    "meant",
-    "met",
-    "paid",
-    "ridden",
-    "risen",
-    "said",
-    "sat",
-    "seen",
-    "sent",
-    "shown",
-    "slept",
-    "sold",
-    "sought",
-    "spent",
-    "spoken",
-    "stolen",
-    "stood",
-    "sworn",
-    "swept",
-    "taken",
-    "taught",
-    "thought",
-    "thrown",
-    "told",
-    "torn",
-    "understood",
-    "woken",
-    "won",
-    "worn",
-    "written",
-];
-
 const TEXTS: &[&str] = &["String", "str"];
 const HOLDERS: &[&str] = &["Box", "Cow", "Rc", "Arc"];
 
 struct Typed<'a> {
     path: &'a str,
-    texts: &'a BTreeSet<String>,
+    aliased: &'a Aliased,
     within: usize,
     given: bool,
     found: Vec<String>,
@@ -124,12 +55,24 @@ fn text(kind: &Type, texts: &BTreeSet<String>) -> bool {
 }
 
 #[derive(Default)]
-struct TextAliases {
+struct Aliased {
     texts: BTreeSet<String>,
+    results: BTreeSet<String>,
     grown: bool,
 }
 
-impl<'a> Visit<'a> for TextAliases {
+impl<'a> Visit<'a> for Aliased {
+    fn visit_item_use(&mut self, item: &'a ItemUse) {
+        for imported in imports(item).into_iter().filter(|imported| !imported.glob() && imported.alias != "_") {
+            let last = imported.path.last().cloned().unwrap_or_default();
+            if last == RESULT {
+                self.results.insert(imported.alias.clone());
+            }
+            let text = TEXTS.contains(&last.as_str()) || self.texts.contains(&last);
+            self.grown |= text && self.texts.insert(imported.alias);
+        }
+    }
+
     fn visit_item_type(&mut self, item: &'a ItemType) {
         if text(&item.ty, &self.texts) && self.texts.insert(item.ident.to_string()) {
             self.grown = true;
@@ -137,15 +80,15 @@ impl<'a> Visit<'a> for TextAliases {
     }
 }
 
-fn texts(code: &[&Parsed<'_>]) -> BTreeSet<String> {
-    let mut aliases = TextAliases { texts: BTreeSet::new(), grown: true };
+fn aliased(code: &[&Parsed<'_>]) -> Aliased {
+    let mut aliases = Aliased { grown: true, ..Aliased::default() };
     while aliases.grown {
         aliases.grown = false;
         for tree in code {
             aliases.visit_file(&tree.file);
         }
     }
-    aliases.texts
+    aliases
 }
 
 fn types(path: &TypePath) -> Vec<&Type> {
@@ -158,8 +101,8 @@ fn types(path: &TypePath) -> Vec<&Type> {
     kinds.collect()
 }
 
-fn result(path: &TypePath) -> bool {
-    path.path.segments.last().is_some_and(|last| last.ident == "Result")
+fn result(path: &TypePath, results: &BTreeSet<String>) -> bool {
+    path.path.segments.last().is_some_and(|last| last.ident == RESULT || results.contains(&last.ident.to_string()))
 }
 
 impl<'a> Visit<'a> for Typed<'a> {
@@ -167,6 +110,33 @@ impl<'a> Visit<'a> for Typed<'a> {
         let given = std::mem::replace(&mut self.given, item.trait_.is_some());
         visit::visit_item_impl(self, item);
         self.given = given;
+    }
+
+    fn visit_item_fn(&mut self, item: &'a ItemFn) {
+        let given = std::mem::replace(&mut self.given, false);
+        visit::visit_item_fn(self, item);
+        self.given = given;
+    }
+
+    fn visit_type_param(&mut self, parameter: &'a TypeParam) {
+        let named = usize::from(!self.given);
+        self.within = self.within.saturating_add(named);
+        if let Some((_, kind)) = &parameter.default {
+            self.visit_type(kind);
+        }
+        self.within = self.within.saturating_sub(named);
+    }
+
+    fn visit_impl_item_const(&mut self, item: &'a ImplItemConst) {
+        self.within = self.within.saturating_add(1);
+        self.visit_type(&item.ty);
+        self.within = self.within.saturating_sub(1);
+    }
+
+    fn visit_trait_item_const(&mut self, item: &'a TraitItemConst) {
+        self.within = self.within.saturating_add(1);
+        self.visit_type(&item.ty);
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_signature(&mut self, signature: &'a Signature) {
@@ -226,7 +196,10 @@ impl<'a> Visit<'a> for Typed<'a> {
     }
 
     fn visit_type_path(&mut self, path: &'a TypePath) {
-        if self.within > 0 && result(path) && matches!(types(path).as_slice(), [_, error] if text(error, self.texts)) {
+        if self.within > 0
+            && result(path, &self.aliased.results)
+            && matches!(types(path).as_slice(), [_, error] if text(error, &self.aliased.texts))
+        {
             let at = path.path.segments.first().map_or(0, |first| line(first.ident.span()));
             self.fault(at, TEXT_ERROR);
         }
@@ -302,36 +275,32 @@ fn nothing(kind: &Type) -> bool {
     matches!(kind, Type::Tuple(tuple) if tuple.elems.is_empty())
 }
 
-fn acts(signature: &Signature) -> bool {
+fn acts(signature: &Signature, results: &BTreeSet<String>) -> bool {
     let ReturnType::Type(_, kind) = &signature.output else { return true };
     if let Type::Path(path) = kind.as_ref()
-        && result(path)
+        && result(path, results)
     {
         return types(path).first().is_none_or(|first| nothing(first));
     }
     nothing(kind)
 }
 
-fn participle(name: &str) -> bool {
-    let last = name.rsplit('_').next().unwrap_or(name);
-    IRREGULAR.contains(&last) || (last.ends_with("ed") && !VERBS_ON_ED.contains(&last))
-}
-
-fn misnamed(function: &Function<'_>) -> Option<String> {
-    let named = !function.given && acts(function.signature) && participle(&function.name());
+fn misnamed(function: &Function<'_>, results: &BTreeSet<String>) -> Option<String> {
+    let named = !function.given && acts(function.signature, results) && participle(&function.name());
     named.then(|| format!("{}:{}: {}: {PARTICIPLE}", function.path, function.line(), function.titled()))
 }
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     let code: Vec<&Parsed<'_>> = parsed.iter().filter(|tree| !tree.source.test()).collect();
-    let texts = texts(&code);
+    let aliased = aliased(&code);
     let mut found = Vec::new();
     for tree in &code {
-        let mut typed = Typed { path: &tree.source.path, texts: &texts, within: 0, given: false, found: Vec::new() };
+        let mut typed =
+            Typed { path: &tree.source.path, aliased: &aliased, within: 0, given: false, found: Vec::new() };
         typed.visit_file(&tree.file);
         found.append(&mut typed.found);
-        found.extend(functions(tree).iter().filter_map(misnamed));
+        found.extend(functions(tree).iter().filter_map(|function| misnamed(function, &aliased.results)));
     }
     for top in ["crates/", "xtask/"] {
         let mut named = Named { path: "", types: Vec::new(), constants: Vec::new() };

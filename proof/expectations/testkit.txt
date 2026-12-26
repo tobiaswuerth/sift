@@ -186,8 +186,10 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Gated
 af1349b9f5f9a1a6a0404dea36dcc949 src/gated.rs::impl Source for Gated
 ee011e1bd8b14c1742cc4ba036d6ed24 src/gated.rs::struct Gated
 d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
+327927f0b7ff552fc0e7b07575110737 src/homes.rs::bare
 6e326fd705485909763d1ec36c3dd6bc src/homes.rs::beside_data
 282d3d03ab557b3ee87b60e908d3b8e7 src/homes.rs::const HOME_VARIABLE
+19a3feeec861c1ce28131a094d0517cc src/homes.rs::const NEEDED
 3722cb5dcc320d356e047964eb35afe5 src/homes.rs::const NOTHING
 f2ade271fc200217e309e19cf1e71b1f src/homes.rs::const QUIETING
 ce658969cbbe98b100984b65c76ec310 src/homes.rs::const TOOLKIT_VARIABLE
@@ -1114,6 +1116,9 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/fakes.rs::type Tested
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/golden.rs::type Tested
+b1bb19935b20146bcd1c59e7b8aef592 tests/suite/homes.rs::a_bare_command_gets_what_the_system_needs_and_nothing_of_the_developer
+e11556b1bfd193fa44cc91ce24aaa43d tests/suite/homes.rs::const OWN_OF_THE_SHELL
+3656fb134f4ebaa186da8fc223a9fa63 tests/suite/homes.rs::const SHOWING
 8ba827714f76106e5c4848bb7fd913e4 tests/suite/kit.rs::FirstReadLast::list
 444611b27246e5cfe6cd374ec50e2bb1 tests/suite/kit.rs::FirstReadLast::read
 f9931b0cbbbc787ba566ebf4ff75f465 tests/suite/kit.rs::const PATIENCE
@@ -1128,6 +1133,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod drawer
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod encoder
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod fakes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod golden
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod homes
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod kit
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod papers
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod programs

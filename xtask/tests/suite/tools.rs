@@ -15,9 +15,9 @@ fn a_tool_whose_version_line_holds_the_pinned_version_passes_and_another_is_name
     let absent = Pinned { program: "no-such-tool-for-the-gate", arguments: &[], version: "1", install: "fetch it" };
     let faults = tools::faults(&[held, other, absent]);
     assert_eq!(faults.first(), Some(&format!("cargo found `{shown}`, the gate is pinned to cargo 0.0.0: rustup")));
-    let missing = faults.get(1).map_or("", String::as_str);
-    assert!(missing.starts_with("no-such-tool-for-the-gate found `nothing ("));
-    assert!(missing.ends_with("`, the gate is pinned to 1: fetch it"));
+    let why = crate::failure(Command::new("no-such-tool-for-the-gate").status());
+    let missing = format!("no-such-tool-for-the-gate found `nothing ({why})`, the gate is pinned to 1: fetch it");
+    assert_eq!(faults.get(1), Some(&missing));
     assert_eq!(faults.len(), 2);
     Ok(())
 }
@@ -118,7 +118,9 @@ fn the_runtime_is_checked_for_this_host_and_on_windows_also_for_wsl_on_a_windows
 
 #[test]
 fn the_pdf_library_is_pinned_like_the_runtime_and_checked_under_its_own_variables() {
-    use xtask::tools::{LIBRARIES, PDF, PDF_LINUX, PDF_PAIR, paired_faults};
+    use xtask::tools::{LIBRARIES, PDF, PDF_LINUX, PDF_PAIR, PDF_VERSION, paired_faults};
+    let named = format!("download PDFium {PDF_VERSION} of github.com/bblanchon/pdfium-binaries/releases, ");
+    assert!(PDF.install.starts_with(&named) && PDF_LINUX.install == PDF.install, "{}", PDF.install);
     let unset = |library: &xtask::tools::Library| format!("{} is not set: {}", library.variable, library.install);
     assert_eq!(paired_faults(&PDF_PAIR, "linux", None, None), [unset(&PDF)]);
     assert_eq!(paired_faults(&PDF_PAIR, "windows", None, None), [unset(&PDF), unset(&PDF_LINUX)]);
@@ -181,6 +183,22 @@ fn a_checkout_in_which_git_runs_no_hook_of_the_repository_is_a_fault() -> Tested
 }
 
 #[test]
+fn attributes_kept_in_the_git_folder_are_a_fault_since_no_commit_shows_them() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "hooks/pre-commit", "#!/bin/sh\nexec example\n")?;
+    assert!(crate::git(root).args(["config", "core.hooksPath", "hooks"]).status()?.success());
+    assert_eq!(hook_faults(root), Vec::<String>::new());
+    put(root, ".git/info/attributes", "*.toml -diff\n")?;
+    let place = xtask::files::git_folder(root)?.display().to_string();
+    assert_eq!(hook_faults(root), [format!("{place}/info/attributes {}", xtask::tools::ATTRIBUTED)]);
+    std::fs::remove_file(root.join(".git/info/attributes"))?;
+    assert_eq!(hook_faults(root), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
 fn the_whole_kit_is_asked_the_compiler_the_hooks_the_tools_and_every_library() -> Tested {
     use xtask::tools::{Library, Paired};
     let folder = tempfile::tempdir()?;
@@ -197,12 +215,19 @@ fn the_whole_kit_is_asked_the_compiler_the_hooks_the_tools_and_every_library() -
             _ => None,
         }
     };
-    let kit = Kit { root, pinned: &[absent], libraries: &[Paired { here, linux }], host: "windows", named: &named };
+    let home = Some(root.join("user"));
+    put(root, "user/.cargo/config.toml", "[build]\nrustc = \"example\"\n")?;
+    let kit =
+        Kit { root, home, pinned: &[absent], libraries: &[Paired { here, linux }], host: "windows", named: &named };
     let found = kit_faults(&kit);
+    let settings = root.join("user").join(".cargo").join("config.toml").display().to_string();
     let begun: Vec<Option<&str>> = found.iter().map(|fault| fault.split(' ').next()).collect();
-    assert_eq!(begun, ["rust-toolchain.toml", "the", "cargo", "EXAMPLE_HERE", "EXAMPLE_LINUX"].map(Some));
-    assert!(found.get(3).is_some_and(|fault| fault.contains("is not the library the gate is pinned to")), "{found:?}");
-    assert!(found.get(4).is_some_and(|fault| fault.contains("/opt/example/runtime.bin, which WSL does not see")));
+    assert_eq!(
+        begun,
+        ["rust-toolchain.toml", "the", settings.as_str(), "cargo", "EXAMPLE_HERE", "EXAMPLE_LINUX"].map(Some)
+    );
+    assert!(found.get(4).is_some_and(|fault| fault.contains("is not the library the gate is pinned to")), "{found:?}");
+    assert!(found.get(5).is_some_and(|fault| fault.contains("/opt/example/runtime.bin, which WSL does not see")));
     Ok(())
 }
 
@@ -218,5 +243,33 @@ fn the_step_of_the_tools_reports_through_the_gate() -> Tested {
     let judged = crate::steps::passed(step, root);
     assert!(!judged.green);
     assert_eq!(judged.said.get(..2), Some(expected.as_slice()));
+    Ok(())
+}
+
+#[test]
+fn settings_of_the_users_own_cargo_that_change_what_is_built_are_named_and_others_are_not() -> Tested {
+    use xtask::tools::{SWAYED, cargo_home, settings_faults};
+    let folder = tempfile::tempdir()?;
+    let cargo = folder.path();
+    assert_eq!(settings_faults(cargo), Vec::<String>::new());
+    put(cargo, "config.toml", "[net]\nretry = 3\n[build]\njobs = 4\n[registries.harbor]\nindex = \"example\"\n")?;
+    assert_eq!(settings_faults(cargo), Vec::<String>::new());
+    let settings =
+        "[build]\ntarget-dir = \"elsewhere\"\njobs = 4\n[profile.release]\nlto = false\n[env]\nCC = \"example\"\n";
+    put(cargo, "config.toml", settings)?;
+    put(cargo, "config", "source = 1\n")?;
+    let (new, old) = (cargo.join("config.toml"), cargo.join("config"));
+    let sets = |path: &std::path::Path, key: &str| format!("{} sets {key}, {SWAYED}", path.display());
+    let expected =
+        [sets(&new, "build.target-dir"), sets(&new, "env.CC"), sets(&new, "profile.release"), sets(&old, "source")];
+    assert_eq!(settings_faults(cargo), expected);
+    std::fs::remove_file(&old)?;
+    put(cargo, "config.toml", "no settings")?;
+    let why = "no settings".parse::<toml::Table>().err().map(|error| error.message().to_owned());
+    assert_eq!(settings_faults(cargo), [format!("{} cannot be read: {}", new.display(), why.unwrap_or_default())]);
+    let home = || Some(std::path::PathBuf::from("user"));
+    assert_eq!(cargo_home(None, home()), Some(std::path::Path::new("user").join(".cargo")));
+    assert_eq!(cargo_home(Some("named".into()), home()), Some("named".into()));
+    assert_eq!(cargo_home(None, None), None);
     Ok(())
 }

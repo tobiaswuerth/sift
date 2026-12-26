@@ -231,6 +231,6 @@ fn the_steps_that_look_beyond_the_tree_are_the_machine_the_advisories_the_commit
     let beyond = |steps: &[Step]| -> Vec<&str> {
         steps.iter().filter(|step| step.looks_beyond_the_tree()).map(|step| step.name).collect()
     };
-    assert_eq!(beyond(BAR), ["tools", "dependencies", "history", "staged", "staged-secrets"]);
-    assert_eq!(beyond(STEPS), ["tools", "dependencies", "history"]);
+    assert_eq!(beyond(BAR), ["tools", "guard", "dependencies", "history", "private", "staged", "staged-secrets"]);
+    assert_eq!(beyond(STEPS), ["tools", "dependencies", "history", "private"]);
 }

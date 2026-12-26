@@ -1,10 +1,27 @@
 use syn::visit::{self, Visit};
-use syn::{ExprPath, ItemUse, Macro, Path, QSelf, Type, TypePath};
+use syn::{ExprMethodCall, ExprPath, ItemUse, Macro, Path, QSelf, Type, TypePath};
 
 use crate::bans::{Ban, Scope, applies, scoped};
-use crate::imports::{Renames, Resolver, canonical, imports, segments};
-use crate::macros::arguments;
+use crate::imports::{Imported, Renames, Resolver, canonical, imports, segments};
+use crate::macros::{nested, walk};
 use crate::syntax::{Parsed, line};
+
+const ANY_PATH: &str = "std::path::Path";
+const OWNED_PATH: &str = "std::path::PathBuf";
+const PATH_ASKED: &[&str] = &[
+    "canonicalize",
+    "exists",
+    "is_dir",
+    "is_file",
+    "is_symlink",
+    "metadata",
+    "read_dir",
+    "read_link",
+    "symlink_metadata",
+    "try_exists",
+];
+const CLOCK_ASKED: &str = "elapsed";
+const WALL_CLOCK: &str = "std::time::SystemTime";
 
 pub const GLOB: &str = "a glob import hides where a name comes from: import each name";
 
@@ -18,14 +35,21 @@ pub struct Reference {
     pub line: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sought {
+    Everything,
+    Macros,
+}
+
 struct Referrer<'r> {
     resolver: &'r Resolver<'r>,
+    sought: Sought,
     found: Vec<Reference>,
 }
 
 impl Referrer<'_> {
     fn refer(&mut self, paths: Vec<String>, line: usize) {
-        self.found.extend(paths.into_iter().map(|path| Reference { path, line }));
+        self.found.extend(paths.into_iter().map(|path| Reference { path: path.replace(OWNED_PATH, ANY_PATH), line }));
     }
 
     fn refer_through(&mut self, owner: Option<&QSelf>, path: &Path) {
@@ -39,10 +63,18 @@ impl Referrer<'_> {
 impl<'a> Visit<'a> for Referrer<'_> {
     fn visit_item_use(&mut self, item: &'a ItemUse) {
         for imported in imports(item) {
-            let glob = || vec![format!("{}*", canonical(&imported.path))];
-            let paths = if imported.glob() { glob() } else { self.resolver.meant(&imported.path) };
-            self.refer(paths, imported.line);
+            self.refer(self.resolver.meant(&imported.path), imported.line);
         }
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
+        let name = call.method.to_string();
+        let owner = if name == CLOCK_ASKED { WALL_CLOCK } else { ANY_PATH };
+        let asks = name == CLOCK_ASKED || PATH_ASKED.contains(&name.as_str());
+        if asks && call.args.is_empty() && self.sought == Sought::Everything {
+            self.refer(vec![format!("{owner}::{name}")], line(call.method.span()));
+        }
+        visit::visit_expr_method_call(self, call);
     }
 
     fn visit_expr_path(&mut self, spelled: &'a ExprPath) {
@@ -56,6 +88,9 @@ impl<'a> Visit<'a> for Referrer<'_> {
     }
 
     fn visit_path(&mut self, path: &'a Path) {
+        if self.sought == Sought::Macros {
+            return;
+        }
         self.refer(self.resolver.resolved(path), path_line(path));
         visit::visit_path(self, path);
     }
@@ -63,16 +98,25 @@ impl<'a> Visit<'a> for Referrer<'_> {
     fn visit_macro(&mut self, called: &'a Macro) {
         let named = self.resolver.resolved(&called.path).into_iter().map(|path| format!("{path}!"));
         self.refer(named.collect(), line(called.bang_token.span));
-        for argument in arguments(&called.tokens) {
-            self.visit_expr(&argument);
+        if self.sought == Sought::Macros {
+            for one in nested(called.tokens.clone()) {
+                let inner = self.resolver.meant(&[one.name]).into_iter().map(|path| format!("{path}!"));
+                self.refer(inner.collect(), one.line);
+            }
+            return;
         }
+        walk(self, called);
     }
 }
 
 #[must_use]
 pub fn references(parsed: &Parsed<'_>, renames: &Renames) -> Vec<Reference> {
+    referred(parsed, renames, Sought::Everything)
+}
+
+fn referred(parsed: &Parsed<'_>, renames: &Renames, sought: Sought) -> Vec<Reference> {
     let resolver = Resolver::of(parsed, renames);
-    let mut referrer = Referrer { resolver: &resolver, found: Vec::new() };
+    let mut referrer = Referrer { resolver: &resolver, sought, found: Vec::new() };
     referrer.visit_file(&parsed.file);
     referrer.found
 }
@@ -87,10 +131,12 @@ fn matched(reference: &str, ban: &Ban) -> bool {
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>], bans: &[Ban], scope: Scope) -> Vec<String> {
     let renames = Renames::of(parsed);
+    let macros = bans.iter().all(|ban| ban.pattern.ends_with('!'));
+    let sought = if macros { Sought::Macros } else { Sought::Everything };
     let mut found = Vec::new();
     for tree in parsed.iter().filter(|tree| scoped(tree.source, scope)) {
         let applying: Vec<&Ban> = bans.iter().filter(|ban| applies(ban, &tree.source.path)).collect();
-        for reference in references(tree, &renames) {
+        for reference in referred(tree, &renames, sought) {
             for ban in applying.iter().filter(|ban| matched(&reference.path, ban)) {
                 found.push(format!("{}:{}: {}: {}", tree.source.path, reference.line, reference.path, ban.instead));
             }
@@ -99,13 +145,27 @@ pub fn faults(parsed: &[Parsed<'_>], bans: &[Ban], scope: Scope) -> Vec<String> 
     found
 }
 
+struct Globs<'a> {
+    path: &'a str,
+    found: Vec<String>,
+}
+
+impl<'a> Visit<'a> for Globs<'_> {
+    fn visit_item_use(&mut self, item: &'a ItemUse) {
+        for imported in imports(item).into_iter().filter(Imported::glob) {
+            let named = canonical(&imported.path);
+            self.found.push(format!("{}:{}: {named}*: {GLOB}", self.path, imported.line));
+        }
+    }
+}
+
 #[must_use]
 pub fn globs(parsed: &[Parsed<'_>]) -> Vec<String> {
-    let renames = Renames::default();
     let mut found = Vec::new();
     for tree in parsed {
-        let globbed = references(tree, &renames).into_iter().filter(|reference| reference.path.ends_with('*'));
-        found.extend(globbed.map(|glob| format!("{}:{}: {}: {GLOB}", tree.source.path, glob.line, glob.path)));
+        let mut globs = Globs { path: &tree.source.path, found: Vec::new() };
+        globs.visit_file(&tree.file);
+        found.append(&mut globs.found);
     }
     found
 }

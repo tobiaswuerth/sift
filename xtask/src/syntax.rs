@@ -115,11 +115,6 @@ impl Function<'_> {
     }
 
     #[must_use]
-    pub const fn method(&self) -> bool {
-        !self.owner.is_empty() && !self.given
-    }
-
-    #[must_use]
     pub fn test(&self) -> bool {
         self.attributes
             .iter()

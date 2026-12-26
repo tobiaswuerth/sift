@@ -24,6 +24,10 @@ fn a_module_root_inside_its_folder_and_a_folder_of_one_module_are_named() {
         "crates/one/src/e/mod.rs",
         "crates/one/tests/suite/main.rs",
         "crates/one/tests/suite/lone/only.rs",
+        "crates/one/tests/suite/deep/mod.rs",
+        "crates/one/tests/suite/deep/first.rs",
+        "crates/one/tests/suite/deep/second.rs",
+        "crates/one/tests/data/only.rs",
         "xtask/src/lib.rs",
         "xtask/src/f/only.rs",
         "notes/src/g/only.rs",
@@ -31,8 +35,10 @@ fn a_module_root_inside_its_folder_and_a_folder_of_one_module_are_named() {
     let expected = [
         format!("crates/one/src/c/mod.rs: {MOD_FILE}"),
         format!("crates/one/src/e/mod.rs: {MOD_FILE}"),
+        format!("crates/one/tests/suite/deep/mod.rs: {MOD_FILE}"),
         format!("crates/one/src/b: {LONE}"),
         format!("crates/one/src/d: {LONE}"),
+        format!("crates/one/tests/suite/lone: {LONE}"),
         format!("xtask/src/f: {LONE}"),
     ];
     assert_eq!(found, expected);

@@ -98,12 +98,19 @@ pub fn command(run: &Run, root: &Path) -> Command {
     command
 }
 
-pub fn guarded(command: &mut Command, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
-    let guard = root.join(GUARD_HOME);
-    if let Err(error) = fs::remove_dir_all(&guard)
+pub fn cleared(folder: &Path, named: &str, say: &mut dyn FnMut(&str)) -> bool {
+    if let Err(error) = fs::remove_dir_all(folder)
         && error.kind() != ErrorKind::NotFound
     {
-        say(&format!("{GUARD_HOME} could not be cleared: {error}"));
+        say(&format!("{named} could not be cleared: {error}"));
+        return false;
+    }
+    true
+}
+
+pub fn guarded(command: &mut Command, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
+    let guard = root.join(GUARD_HOME);
+    if !cleared(&guard, GUARD_HOME, say) {
         return false;
     }
     let passed = ran(command, root, limit, say);

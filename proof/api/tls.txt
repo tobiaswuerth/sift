@@ -1,35 +1,50 @@
+crate::duplex impl Read for TlsLink
+crate::duplex impl Write for TlsLink
 crate::duplex mod
+crate::duplex::Hurry # [derive (Clone)]
 crate::duplex::Hurry struct
 crate::duplex::Hurry.clock field Arc < dyn Clock >
 crate::duplex::Hurry.deadline field Deadline
 crate::duplex::MOST_ARRIVED const usize
+crate::duplex::TlsLink # [derive (Clone)]
 crate::duplex::TlsLink struct
 crate::duplex::TlsLink::cut fn cut (& self)
 crate::duplex::TlsLink::joined fn joined (stream : TcpStream , trusted : & Trusted , address : & str , hurry : Hurry) -> Result < Self , Mistrust >
 crate::duplex::TlsLink::received fn received (stream : TcpStream , presented : & Presented , hurry : Hurry) -> Result < Self , Mistrust >
 crate::duplex::TlsLink::settle fn settle (& self , idle : Option < Duration > , reply : Option < Duration >) -> io :: Result < () >
 crate::expiry mod
+crate::expiry::CertificateMoment # [derive (Clone , Debug , PartialEq , Eq)]
 crate::expiry::CertificateMoment struct
 crate::expiry::CertificateMoment.since_1970 field Duration
 crate::expiry::CertificateMoment.written field String
+crate::expiry::Validity # [derive (Clone , Debug , PartialEq , Eq)]
 crate::expiry::Validity struct
 crate::expiry::Validity.begins field CertificateMoment
 crate::expiry::Validity.ends field CertificateMoment
 crate::expiry::expiry fn expiry (certificate : & Sourced < '_ >) -> Result < Validity , Mistrust >
 crate::expiry::validity fn validity (certificate : & [u8]) -> Option < Validity >
 crate::identity mod
+crate::identity::Presented # [derive (Clone , Debug)]
 crate::identity::Presented struct
 crate::identity::Presented::config fn config (& self) -> Arc < ServerConfig >
 crate::identity::Presented::read fn read (certificate : & Sourced < '_ > , key : & Sourced < '_ >) -> Result < Self , Mistrust >
 crate::identity::Presented::renew fn renew (& self , certificate : & Sourced < '_ > , key : & Sourced < '_ >) -> Result < () , Mistrust >
+crate::identity::Sourced # [derive (Clone , Copy , Debug)]
 crate::identity::Sourced struct < 'a >
 crate::identity::Sourced.bytes field & 'a [u8]
 crate::identity::Sourced.file field & 'a Path
+crate::mistrust impl fmt :: Display for Blemish
+crate::mistrust impl fmt :: Display for Lapse
+crate::mistrust impl fmt :: Display for Mistrust
+crate::mistrust impl std :: error :: Error for Mistrust
 crate::mistrust mod
+crate::mistrust::Blemish # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::mistrust::Blemish enum {Expired, Early, Misnamed, Authority, Aimless}
 crate::mistrust::LOCKED_KEY const & str
+crate::mistrust::Lapse # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::mistrust::Lapse enum {Plain, Closed, Late, Outdated}
 crate::mistrust::MISORDERED const & str
+crate::mistrust::Mistrust # [derive (Clone , Debug , PartialEq , Eq)]
 crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Unread (String), Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Lapsed (Lapse), Broken (String)}
 crate::mistrust::Mistrust::advice const fn advice (& self) -> & 'static str
 crate::mistrust::NO_AUTHORITY const & str
@@ -42,6 +57,7 @@ crate::mistrust::UNUSABLE_KEY const & str
 crate::pem mod
 crate::pem::pem fn pem (files : & dyn Files , clock : & dyn Clock , file : & Path) -> Result < Vec < u8 > , Mistrust >
 crate::trust mod
+crate::trust::Trusted # [derive (Clone , Debug)]
 crate::trust::Trusted struct
 crate::trust::Trusted::among fn among (certificates : Vec < CertificateDer < 'static > > , lack : Option < String >) -> Result < Self , Mistrust >
 crate::trust::Trusted::config fn config (& self) -> Arc < ClientConfig >

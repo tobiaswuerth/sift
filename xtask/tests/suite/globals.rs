@@ -96,3 +96,56 @@ fn program_edges_hold_stdio_and_imports_and_macros_are_followed() {
 fn every_global_exception_names_its_reason() {
     assert_eq!(GLOBALS.iter().filter(|entry| entry.reason.trim().is_empty()).count(), 0);
 }
+
+#[test]
+fn a_static_whose_state_hides_behind_a_name_is_named() {
+    let path = "crates/one/src/a.rs";
+    let text = "use std::sync::Mutex as Guarded;
+use crate::held::Registry;
+type Shared = Guarded<u8>;
+static ALIASED: Shared = Shared::new(0);
+static HELD: Registry = Registry::new();
+static CHOSEN: Choice = Choice::Idle;
+static DEEP: [Option<Outer>; 1] = [None];
+static PLAIN: Settings = Settings::new();
+static RENAMED: Guarded<u8> = Guarded::new(0);";
+    let held = "pub struct Outer(Registry);
+pub struct Registry { rows: Mutex<u8> }
+pub enum Choice { Idle, Busy(AtomicBool), Waiting { until: u8 } }
+pub struct Settings { most: u8 }";
+    let sources = [source(path, text), source("crates/one/src/held.rs", held)];
+    let trees = xtask::syntax::parse(&sources);
+    let kinds = [
+        (4, "ALIASED", "Mutex"),
+        (5, "HELD", "Mutex"),
+        (6, "CHOSEN", "AtomicBool"),
+        (7, "DEEP", "Mutex"),
+        (9, "RENAMED", "Mutex"),
+    ];
+    let expected = kinds.map(|(line, name, kind)| format!("{path}:{line}: {name}: {kind}: {PROCESS_STATIC}"));
+    assert_eq!(globals::faults(&trees.parsed, &[]), expected);
+}
+
+#[test]
+fn every_kind_of_state_inside_a_static_is_known() {
+    let kinds = [
+        "Mutex",
+        "RwLock",
+        "Once",
+        "OnceLock",
+        "OnceCell",
+        "LazyLock",
+        "LazyCell",
+        "Cell",
+        "RefCell",
+        "UnsafeCell",
+        "SyncUnsafeCell",
+        "AtomicU8",
+    ];
+    let named = |kind: &str| {
+        let sources = [source("crates/one/src/a.rs", &format!("static HELD: {kind}<u8> = {kind}::new(0);"))];
+        globals::faults(&xtask::syntax::parse(&sources).parsed, &[])
+    };
+    let expected = kinds.map(|kind| vec![format!("crates/one/src/a.rs:1: HELD: {kind}: {PROCESS_STATIC}")]);
+    assert_eq!(kinds.map(named), expected);
+}

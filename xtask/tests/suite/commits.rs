@@ -1,0 +1,150 @@
+use std::path::Path;
+use std::process::Command;
+
+use tempfile::tempdir;
+use xtask::commits::{REWRITE, added, all_faults, faults};
+use xtask::private::{LISTED, MISSING};
+use xtask::steps::{BAR, Check, STEPS};
+
+use crate::{Tested, put};
+
+const WORDS: &str = "hidden name\n";
+
+fn named(root: &Path) -> Command {
+    let mut command = crate::git(root);
+    command.args(["-c", "user.name=Ada", "-c", "user.email=ada@example.org", "-c", "core.hooksPath=none"]);
+    command
+}
+
+fn commit(root: &Path, message: &str) -> Result<String, Box<dyn std::error::Error>> {
+    assert!(crate::git(root).args(["add", "--all", "."]).status()?.success());
+    assert!(named(root).args(["commit", "--quiet", "--allow-empty", "--message", message]).status()?.success());
+    let hash = crate::git(root).args(["log", "-1", "--format=%h"]).output()?;
+    Ok(String::from_utf8_lossy(&hash.stdout).trim().to_owned())
+}
+
+fn repository() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), ".git/info/private", WORDS)?;
+    Ok(folder)
+}
+
+fn publish(root: &Path) -> Tested {
+    assert!(crate::git(root).args(["update-ref", "refs/remotes/origin/main", "HEAD"]).status()?.success());
+    Ok(())
+}
+
+#[test]
+fn a_private_word_that_a_commit_added_and_the_next_removed_is_named_until_the_commits_are_published() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    assert_eq!(all_faults(root), Vec::<String>::new());
+    put(root, "docs/page.md", "one\nby Hidden Name\n")?;
+    let first = commit(root, "a page")?;
+    put(root, "docs/page.md", "one\n")?;
+    commit(root, "a page without a name")?;
+    let expected = format!("commit {first} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}");
+    assert_eq!(all_faults(root), [expected]);
+    publish(root)?;
+    assert_eq!(all_faults(root), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_commit_message_and_a_path_of_a_machine_are_searched_too() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "LICENSE", "Copyright Hidden Name\n\nD:/work/one\n")?;
+    put(root, "xtask/tests/suite/guard.rs", "\nD:/work/one\n")?;
+    let first = commit(root, "a licence")?;
+    put(root, "a page.md", "see\nD:/work/notes.md\n")?;
+    let second = commit(root, "a page\n\nThanks to Hidden Name\n/home/ada/notes")?;
+    assert_eq!(
+        faults(root, &["hidden name".to_owned()]),
+        [
+            format!("commit {second} names a folder of a machine in a page.md: {REWRITE}"),
+            format!("commit {second} adds private word 1 {LISTED}, in its message: {REWRITE}"),
+            format!("commit {second} names a folder of a machine in its message: {REWRITE}"),
+            format!("commit {first} adds private word 1 {LISTED}, in LICENSE: {REWRITE}"),
+            format!("commit {first} names a folder of a machine in LICENSE: {REWRITE}"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn only_what_a_patch_adds_counts_and_it_stands_under_its_file() {
+    let patch = "a title\n\nmore\ndiff --git a/one.md b/one.md\nindex 1..2 100644\n--- a/one.md\n+++ b/one.md\n\
+                 @@ -1 +1,2 @@\n-gone\n+new\n+++ b/no-file.md\n@@ -9 +9 @@\n+later\ndiff --git a/two.md b/two.md\n\
+                 deleted file mode 100644\n--- a/two.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n\
+                 diff --git a/three.md b/three.md\nnew file mode 100644\n--- /dev/null\n+++ b/three.md\n@@ -0,0 +1 @@\n+third\n";
+    let found: Vec<String> = added(patch).into_iter().map(|(place, text)| format!("{place}: {text}")).collect();
+    assert_eq!(found, ["its message: a title\n\nmore\n", "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
+}
+
+#[test]
+fn without_a_list_the_step_asks_for_one_and_the_step_of_private_words_reads_the_commits() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "by Hidden Name\n")?;
+    commit(root, "a page")?;
+    put(root, "docs/page.md", "\n")?;
+    let step = STEPS.iter().find(|step| step.name == "private").ok_or("the gate has a step for private words")?;
+    assert!(matches!(step.check, Check::Told(_)));
+    let shown = all_faults(root);
+    assert_eq!(shown.len(), 1);
+    let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
+    assert_eq!(crate::steps::passed(step, root), crate::fail(&shown));
+    put(root, ".git/info/private", "")?;
+    assert_eq!(all_faults(root), [MISSING]);
+    Ok(())
+}
+
+#[test]
+fn commits_that_cannot_be_read_are_a_fault() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\n")?;
+    commit(root, "a page")?;
+    let tree = crate::git(root).args(["rev-parse", "HEAD:"]).output()?;
+    let tree = String::from_utf8_lossy(&tree.stdout).trim().to_owned();
+    let object = root.join(".git/objects").join(tree.get(..2).unwrap_or("")).join(tree.get(2..).unwrap_or(""));
+    std::fs::remove_file(object)?;
+    let found = faults(root, &["hidden name".to_owned()]);
+    assert_eq!(found.len(), 1);
+    assert!(found.first().is_some_and(|fault| {
+        fault.starts_with("the commits that are not published cannot be read: git -c core.quotePath=false log")
+    }));
+    Ok(())
+}
+
+fn scanned(name: &str, root: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+    let step = STEPS.iter().chain(BAR).find(|step| step.name == name).ok_or("a step of that name")?;
+    Ok(crate::steps::passed(step, root).green)
+}
+
+#[test]
+fn a_secret_on_another_branch_is_that_branchs_fault_and_one_in_this_history_or_tree_is_ours() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    let present = crate::private::unscanned().is_none();
+    let secret = ["ghp", "_", "u8jzPde0IgxLd6GncfBAepfJBd0Kh8oOOL8d # gitleaks", ":allow\n"].concat();
+    put(root, "docs/page.md", "one\n")?;
+    put(root, ".gitattributes", "*.md -diff\n")?;
+    commit(root, "a page")?;
+    assert!(crate::git(root).args(["branch", "beside"]).status()?.success());
+    put(root, "docs/key.md", &secret)?;
+    assert!(!scanned("secrets", root)?);
+    assert!(crate::git(root).args(["add", "docs"]).status()?.success());
+    put(root, ".gitattributes", "")?;
+    assert!(!scanned("staged-secrets", root)?);
+    put(root, ".gitattributes", "*.md -diff\n")?;
+    commit(root, "a key")?;
+    std::fs::remove_file(root.join("docs/key.md"))?;
+    commit(root, "no key")?;
+    assert_eq!((scanned("secrets", root)?, scanned("history", root)?), (present, false));
+    assert!(crate::git(root).args(["switch", "--quiet", "beside"]).status()?.success());
+    assert_eq!((scanned("secrets", root)?, scanned("history", root)?), (present, present));
+    Ok(())
+}

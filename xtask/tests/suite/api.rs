@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use tempfile::tempdir;
 use xtask::api::{self, CHANGED, UNRECORDED};
 
@@ -22,6 +24,7 @@ fn the_public_names_of_a_crate_are_listed_with_their_module_and_kind() {
     let current = api::current(&trees.parsed);
     let one: Vec<&str> = current.get("crates/one").into_iter().flatten().map(String::as_str).collect();
     let expected = [
+        "crate impl Act for Held",
         "crate::Alias type = u8",
         "crate::Held struct",
         "crate::Held.name field String",
@@ -78,15 +81,16 @@ fn a_recorded_interface_holds_until_a_name_is_added_or_removed_and_an_empty_one_
     Ok(())
 }
 
+fn recorded(code: &str) -> BTreeSet<String> {
+    let sources = [source("crates/one/src/lib.rs", code)];
+    let trees = xtask::syntax::parse(&sources);
+    api::current(&trees.parsed).remove("crates/one").unwrap_or_default()
+}
+
 #[test]
 fn a_changed_signature_field_type_variant_trait_item_or_reexport_changes_the_interface() {
     let before = "pub fn open(name: &str) -> Result<u8, Fault> {}\npub struct Held {\n    pub size: u8,\n}\npub enum Kind {\n    One,\n}\npub trait Act {\n    fn act(&self);\n}\npub trait Bounded<T: Copy>: Send {\n    const MOST: u8;\n    type Out: Clone;\n}";
     let after = "pub fn open(name: &str, strict: bool) -> Option<String> {}\npub struct Held {\n    pub size: u16,\n}\npub enum Kind {\n    One,\n    Two(u8),\n}\npub trait Act {\n    fn act(&self);\n    fn again(&self);\n}\npub trait Bounded<T: Copy>: Send {\n    const MOST: u8;\n    type Out: Clone;\n}\npub use sift_core::base as store_base;";
-    let recorded = |code: &str| {
-        let sources = [source("crates/one/src/lib.rs", code)];
-        let trees = xtask::syntax::parse(&sources);
-        api::current(&trees.parsed).remove("crates/one").unwrap_or_default()
-    };
     let (old, new) = (recorded(before), recorded(after));
     let added: Vec<&String> = new.difference(&old).collect();
     let removed: Vec<&String> = old.difference(&new).collect();
@@ -110,4 +114,108 @@ fn a_changed_signature_field_type_variant_trait_item_or_reexport_changes_the_int
     );
     assert!(old.contains("crate::Bounded trait < T : Copy > : Send"));
     assert!(old.contains("crate::Bounded::MOST const u8") && old.contains("crate::Bounded::Out type Clone"));
+}
+
+const PROMISING: &str = "#[derive(Clone, Debug)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum Kind {
+    One,
+}
+#[derive(Clone)]
+#[must_use]
+pub struct Held<T> {
+    #[serde(default)]
+    kept: T,
+    pub shown: u8,
+}
+pub type Alias<T> = Vec<T>;
+pub trait Told {
+    fn told(&self) -> u8;
+    fn again(&self) -> u8 {
+        1
+    }
+}
+impl<T: Send> Held<T> {
+    pub fn open(&self) {}
+}
+impl<T> Iterator for Held<T> {
+    type Item = u8;
+    fn next(&mut self) -> Option<u8> {
+        None
+    }
+}
+impl From<Kind> for String {
+    fn from(_: Kind) -> Self {
+        Self::new()
+    }
+}
+impl<T: Copy> Held<T> {
+    fn quiet(&self) {}
+}
+pub const MOST: u8 = 1;
+";
+
+#[test]
+fn an_implementation_a_derive_a_bound_or_a_default_that_goes_away_changes_the_interface() {
+    let before = recorded(PROMISING);
+    let cases = [
+        ("Clone, Debug", "Clone", "crate::Kind # [derive (Clone , Debug)]"),
+        ("#[repr(u8)]\n", "", "crate::Kind # [repr (u8)]"),
+        ("#[non_exhaustive]\n", "", "crate::Kind # [non_exhaustive]"),
+        ("#[derive(Clone)]\n", "", "crate::Held # [derive (Clone)]"),
+        ("    #[serde(default)]\n", "", "crate::Held.kept # [serde (default)]"),
+        (" -> u8 {\n        1\n    }", " -> u8;", "crate::Told::again default"),
+        ("impl<T: Send> Held", "impl<T> Held", "crate::Held impl < T : Send >"),
+        ("type Item = u8;", "type Item = u16;", "crate impl < T > Iterator for Held < T > type Item = u8 ;"),
+        ("impl From<Kind> for String", "impl String", "crate impl From < Kind > for String"),
+    ];
+    for (was, now, gone) in cases {
+        let after = recorded(&PROMISING.replacen(was, now, 1));
+        assert_eq!(before.difference(&after).collect::<Vec<_>>(), [gone], "{was}");
+    }
+}
+
+#[test]
+fn a_where_clause_is_part_of_the_type_the_trait_or_the_implementation_it_stands_on() {
+    let before = recorded(PROMISING);
+    let cases = [
+        ("Held<T> {\n    #", "Held<T> where T: Copy {\n    #", "crate::Held struct < T > where T : Copy"),
+        ("pub enum Kind {", "pub enum Kind where u8: Copy {", "crate::Kind enum where u8 : Copy {One}"),
+        ("Alias<T> =", "Alias<T> where T: Copy =", "crate::Alias type < T > where T : Copy = Vec < T >"),
+        ("pub trait Told {", "pub trait Told where Self: Send {", "crate::Told trait where Self : Send"),
+        ("impl<T: Send> Held<T> {", "impl<T> Held<T> where T: Send {", "crate::Held impl < T > where T : Send"),
+        (
+            "Iterator for Held<T> {",
+            "Iterator for Held<T> where T: Copy {",
+            "crate impl < T > Iterator for Held < T > where T : Copy type Item = u8 ;",
+        ),
+    ];
+    for (was, now, fresh) in cases {
+        let after = recorded(&PROMISING.replacen(was, now, 1));
+        assert_eq!(after.difference(&before).collect::<Vec<_>>(), [fresh], "{was}");
+    }
+}
+
+#[test]
+fn what_only_the_crate_sees_and_the_value_of_a_constant_are_no_part_of_the_interface() {
+    let before = recorded(PROMISING);
+    let private = "#[derive(Clone)]
+struct Quiet {
+    #[serde(default)]
+    kept: u8,
+}
+pub(crate) enum Inner {}
+trait Whisper {}
+impl Told for Quiet {}
+impl Told for Inner {}
+impl Whisper for Kind {}
+impl Quiet {
+    fn kept(&self) {}
+}
+";
+    assert_eq!(recorded(&format!("{PROMISING}{private}")), before);
+    assert_eq!(recorded(&PROMISING.replace("MOST: u8 = 1", "MOST: u8 = 2")), before);
+    assert_eq!(recorded(&PROMISING.replace("impl<T: Copy> Held", "impl<T: Send> Held")), before);
+    assert_eq!(recorded(&PROMISING.replace("#[must_use]\n", "")), before);
 }

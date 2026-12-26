@@ -1,9 +1,14 @@
+use crate::texts::readings;
+
 const DRIVE_MARKS: [char; 2] = ['/', '\\'];
 const USERS: &str = "/Users/";
 const HOME: &str = "/home/";
+const NO_ROOT: &[char] = &['.', '~', '*', ')', '}', ']', '/', '$', '-'];
+const LONGEST_ENDING: usize = 80;
 const MOUNTS: &[&str] = &["/mnt/", "/cygdrive/"];
 pub const TRACED: &str = "names a folder of a machine: write a relative path, a temporary folder or a made-up name \
                           without a drive or a home, or list the file with its reason in xtask/src/machines.rs";
+pub const TRACED_WITHIN: &str = "is no text and names the home folder of a machine: make it anew where none is named";
 pub const UNTRACED: &str = "is listed in xtask/src/machines.rs and names no folder of a machine: remove the entry";
 
 pub struct MadeUp {
@@ -17,6 +22,7 @@ pub const MADE_UP: &[MadeUp] = &[
     MadeUp { file: "crates/serve/tests/golden/tools.txt", reason: "the same example, as the door gives it out" },
     MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
+    MadeUp { file: "xtask/tests/suite/leaks.rs", reason: "made-up programs that hold the paths this check refuses" },
     MadeUp { file: "xtask/tests/suite/linux.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
     MadeUp { file: "xtask/tests/suite/plan.rs", reason: "a made-up git folder as Windows and Linux spell it" },
@@ -52,6 +58,15 @@ fn mounted(line: &str) -> bool {
     })
 }
 
+fn shell_drives(line: &str) -> bool {
+    line.match_indices('/').any(|(at, _)| {
+        let (before, rest) = line.split_at(at);
+        let folder = rest.strip_prefix('/').and_then(|rest| rest.strip_prefix(|letter| ('c'..='z').contains(&letter)));
+        let alone = lone(before) && !before.ends_with(NO_ROOT);
+        alone && folder.and_then(|behind| behind.strip_prefix('/')).is_some_and(named)
+    })
+}
+
 fn homes(line: &str) -> bool {
     let behind = |mark: &str, at: usize| named(line.get(at.saturating_add(mark.len())..).unwrap_or_default());
     line.match_indices(USERS).any(|(at, _)| behind(USERS, at))
@@ -62,7 +77,7 @@ fn homes(line: &str) -> bool {
 pub fn traced(text: &str) -> Vec<usize> {
     (1_usize..)
         .zip(text.lines())
-        .filter(|(_, line)| drives(line) || mounted(line) || homes(line))
+        .filter(|(_, line)| drives(line) || mounted(line) || shell_drives(line) || homes(line))
         .map(|(number, _)| number)
         .collect()
 }
@@ -71,9 +86,45 @@ fn listed(path: &str) -> bool {
     MADE_UP.iter().any(|entry| entry.file == path)
 }
 
+fn spelled(text: &str) -> String {
+    text.to_lowercase().replace('\\', "/").replace("//", "/")
+}
+
+fn behind<'t>(text: &'t str, mark: &str) -> Vec<&'t str> {
+    text.match_indices(mark).filter_map(|(at, _)| text.get(at.saturating_add(mark.len())..)).collect()
+}
+
+fn ending(rest: &str) -> String {
+    rest.chars().take_while(|letter| !letter.is_control()).take(LONGEST_ENDING).collect()
+}
+
+#[must_use]
+pub fn endings(text: &str, folders: &[String]) -> Vec<String> {
+    let homes = [USERS, HOME].map(spelled);
+    let others: Vec<String> = folders.iter().map(|folder| spelled(folder)).collect();
+    let mut found = Vec::new();
+    for read in readings(text).iter().map(|read| spelled(read)) {
+        let owned = homes.iter().flat_map(|mark| behind(&read, mark)).filter(|rest| named(rest));
+        found.extend(owned.filter_map(|rest| rest.split_once('/')).map(|(_, rest)| ending(rest)));
+        let foreign = others.iter().filter(|folder| !homes.iter().any(|mark| folder.contains(mark.as_str())));
+        found.extend(foreign.flat_map(|folder| behind(&read, folder)).map(ending));
+    }
+    found
+}
+
+#[must_use]
+pub fn names_machine(path: &str, text: &str) -> bool {
+    let named = if text.contains('\0') { !endings(text, &[]).is_empty() } else { !traced(text).is_empty() };
+    named && !listed(path)
+}
+
 #[must_use]
 pub fn traces(path: &str, bytes: &[u8]) -> Vec<String> {
-    let lines = std::str::from_utf8(bytes).map_or_else(|_binary| Vec::new(), traced);
+    let text = String::from_utf8_lossy(bytes);
+    if text.contains('\0') {
+        return if endings(&text, &[]).is_empty() { Vec::new() } else { vec![format!("{path} {TRACED_WITHIN}")] };
+    }
+    let lines = traced(&text);
     if listed(path) {
         return if lines.is_empty() { vec![format!("{path} {UNTRACED}")] } else { Vec::new() };
     }

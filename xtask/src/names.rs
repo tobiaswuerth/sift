@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemStatic, ItemStruct,
-    ItemTrait, ItemType, ItemUse, Lit, Macro, Path, Visibility,
+    Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemStatic,
+    ItemStruct, ItemTrait, ItemType, ItemUnion, ItemUse, Lit, Macro, Path, TraitItem, Type, Visibility,
 };
 
-use crate::macros::{arguments, captured};
+use crate::macros::{captured, inside};
 use crate::sources::Source;
 use crate::syntax::{Parsed, line};
 
@@ -18,6 +18,7 @@ const REFUSED_WORDS: &[&str] = &["legacy", "oldest"];
 #[derive(Default)]
 struct Mentions {
     counted: BTreeMap<String, usize>,
+    own: Vec<String>,
 }
 
 impl Mentions {
@@ -40,7 +41,27 @@ impl Mentions {
 impl<'a> Visit<'a> for Mentions {
     fn visit_item_use(&mut self, _imported: &'a ItemUse) {}
 
+    fn visit_item_fn(&mut self, item: &'a ItemFn) {
+        self.own.push(item.sig.ident.to_string());
+        visit::visit_item_fn(self, item);
+        self.own.pop();
+    }
+
+    fn visit_item_impl(&mut self, item: &'a ItemImpl) {
+        if let Type::Path(named) = item.self_ty.as_ref() {
+            named.path.segments.iter().for_each(|segment| self.visit_path_arguments(&segment.arguments));
+        } else {
+            self.visit_type(&item.self_ty);
+        }
+        self.visit_generics(&item.generics);
+        item.trait_.iter().for_each(|promise| self.visit_path(&promise.0));
+        item.items.iter().for_each(|held| self.visit_impl_item(held));
+    }
+
     fn visit_path(&mut self, path: &'a Path) {
+        if path.get_ident().is_some_and(|name| self.own.contains(&name.to_string())) {
+            return;
+        }
         path.segments.iter().for_each(|segment| self.mention(segment.ident.to_string()));
         visit::visit_path(self, path);
     }
@@ -51,9 +72,11 @@ impl<'a> Visit<'a> for Mentions {
     }
 
     fn visit_macro(&mut self, called: &'a Macro) {
-        for argument in arguments(&called.tokens) {
-            self.count_captures(&argument);
-            self.visit_expr(&argument);
+        if let Some(inside) = inside(called) {
+            for argument in &inside.expressions {
+                self.count_captures(argument);
+            }
+            inside.visit(self);
         }
         visit::visit_macro(self, called);
     }
@@ -88,9 +111,21 @@ impl<'a> Visit<'a> for Declarations {
 
     fn visit_item_enum(&mut self, item: &'a ItemEnum) {
         self.declare(&item.vis, &item.ident);
+        for variant in &item.variants {
+            self.declare(&item.vis, &variant.ident);
+        }
     }
 
     fn visit_item_trait(&mut self, item: &'a ItemTrait) {
+        self.declare(&item.vis, &item.ident);
+        for held in &item.items {
+            if let TraitItem::Fn(method) = held {
+                self.declare(&item.vis, &method.sig.ident);
+            }
+        }
+    }
+
+    fn visit_item_union(&mut self, item: &'a ItemUnion) {
         self.declare(&item.vis, &item.ident);
     }
 
@@ -115,8 +150,11 @@ impl<'a> Visit<'a> for Declarations {
     }
 }
 
-fn mentions<'a>(trees: impl Iterator<Item = &'a Parsed<'a>>) -> BTreeMap<String, usize> {
-    let mut mentions = Mentions::default();
+fn mentions<'a>(
+    trees: impl Iterator<Item = &'a Parsed<'a>>,
+    before: BTreeMap<String, usize>,
+) -> BTreeMap<String, usize> {
+    let mut mentions = Mentions { counted: before, own: Vec::new() };
     for tree in trees {
         mentions.visit_file(&tree.file);
     }
@@ -158,8 +196,9 @@ fn refusals(parsed: &[Parsed<'_>]) -> Vec<String> {
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
-    let product = mentions(parsed.iter().filter(|tree| !tree.source.test() && !tree.source.support()));
-    let all = mentions(parsed.iter());
+    let of_product = |tree: &&Parsed<'_>| !tree.source.test() && !tree.source.support();
+    let product = mentions(parsed.iter().filter(of_product), BTreeMap::new());
+    let all = mentions(parsed.iter().filter(|tree| !of_product(tree)), product.clone());
     let mut found = Vec::new();
     for tree in parsed.iter().filter(|tree| !tree.source.test()) {
         let seen = if tree.source.support() { &all } else { &product };

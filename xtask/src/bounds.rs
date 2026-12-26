@@ -3,19 +3,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Expr, ExprCall, ExprField, ExprPath, Fields, ItemConst, ItemStruct, ItemType, Member, Type, TypePath,
-    TypeReference, TypeSlice,
+    Expr, ExprCall, Fields, ItemConst, ItemStruct, ItemType, ItemUse, Macro, Type, TypePath, TypeReference, TypeSlice,
 };
 
 use crate::allowed::Allowed;
-use crate::imports::{Renames, Resolver};
+use crate::imports::{Renames, Resolver, imports};
+use crate::limits::Limits;
+use crate::macros::walk;
 use crate::paths::path_line;
 use crate::syntax::{Parsed, functions, line, loose, tokens};
 
 pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel with a capacity, such as \
                                      sync_channel(CONST), and give the constant its bound in a test";
-pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: name a constant in \
-                                   this module that a test asserts as its bound, or the reviewer lists the place \
+pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: compare it in \
+                                   this module with a constant that a test asserts as its bound, or the reviewer lists the place \
                                    with its reason in xtask/src/unbounded.rs, or in xtask/src/sized.rs where it \
                                    grows with the input by design";
 pub const UNNEEDED_BOUND: &str = "is listed as a bound in xtask/src/unbounded.rs or xtask/src/sized.rs and nothing \
@@ -24,7 +25,7 @@ const OWNED_SLICE: &str = "[]";
 const COLLECTIONS: &[&str] =
     &["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList", OWNED_SLICE];
 const INTEGERS: &[&str] = &["usize", "u64", "u32", "u16", "u8", "u128", "isize", "i64", "i32", "i16", "i8", "i128"];
-const ROOTS: &[&str] = &["Engine", "Collection", "Worker", "Process", "Calls", "Run", "Pass", "Chain"];
+pub const ROOTS: &[&str] = &["Engine", "Collection", "Worker", "Process", "Calls", "Run", "Pass", "Chain"];
 
 struct Field {
     name: String,
@@ -86,6 +87,15 @@ impl<'a> Visit<'a> for Gather<'_> {
         visit::visit_item_struct(self, item);
     }
 
+    fn visit_item_use(&mut self, item: &'a ItemUse) {
+        for imported in imports(item) {
+            let named = imported.path.last().filter(|last| **last != imported.alias && imported.alias != "_");
+            if let Some(last) = named.filter(|_| !imported.glob()) {
+                self.catalog.aliases.insert(imported.alias.clone(), last.clone());
+            }
+        }
+    }
+
     fn visit_item_type(&mut self, item: &'a ItemType) {
         self.catalog.aliases.insert(item.ident.to_string(), tokens(&item.ty));
         visit::visit_item_type(self, item);
@@ -96,26 +106,6 @@ impl<'a> Visit<'a> for Gather<'_> {
             self.catalog.constants.entry(self.path.to_owned()).or_default().insert(item.ident.to_string());
         }
         visit::visit_item_const(self, item);
-    }
-}
-
-#[derive(Default)]
-struct Used {
-    fields: BTreeSet<String>,
-    names: BTreeSet<String>,
-}
-
-impl<'a> Visit<'a> for Used {
-    fn visit_expr_field(&mut self, field: &'a ExprField) {
-        if let Member::Named(name) = &field.member {
-            self.fields.insert(name.to_string());
-        }
-        visit::visit_expr_field(self, field);
-    }
-
-    fn visit_expr_path(&mut self, path: &'a ExprPath) {
-        let _inserted = path.path.segments.last().map(|last| self.names.insert(last.ident.to_string()));
-        visit::visit_expr_path(self, path);
     }
 }
 
@@ -162,6 +152,10 @@ impl<'a> Visit<'a> for Channels<'_> {
             }
         }
         visit::visit_expr_call(self, call);
+    }
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        walk(self, called);
     }
 }
 
@@ -219,10 +213,9 @@ fn uses(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeMap<String, BTreeSet<Str
         let fields = found.entry(tree.source.path.clone()).or_default();
         for function in functions(tree) {
             let Some(block) = function.block else { continue };
-            let mut used = Used::default();
-            used.visit_block(block);
-            for field in &used.fields {
-                fields.entry(field.clone()).or_default().extend(used.names.iter().cloned());
+            let limits = Limits::of(block);
+            for field in limits.fields() {
+                fields.entry(field.clone()).or_default().extend(limits.names().iter().cloned());
             }
         }
     }

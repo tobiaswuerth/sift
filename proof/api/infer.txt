@@ -1,7 +1,9 @@
 crate::asking mod
+crate::asking::PictureSizing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::asking::PictureSizing enum {Within (PixelBounds), Edged (usize)}
 crate::asking::PictureSizing::sides fn sides (self , height : usize , width : usize , block : usize) -> Option < [usize ; 2] >
 crate::asking::REFERENCE_WORDS const usize
+crate::asking::SeatPrompts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::asking::SeatPrompts enum {Reader, Describer (DescriberPrompt)}
 crate::asking::SeatPrompts::ends fn ends (& self , tokens : & Tokens) -> Result < Vec < i64 > , Unfit >
 crate::asking::SeatPrompts::laid fn laid (& self , features : Vec < f32 > , columns : usize , hidden : usize) -> Vec < f32 >
@@ -9,6 +11,7 @@ crate::asking::SeatPrompts::reference_words const fn reference_words (& self) ->
 crate::asking::SeatPrompts::row fn row (& self , tokens : & Tokens , ask : ReadingAsk , blocks : [usize ; 2]) -> Result < PromptRow , Unfit >
 crate::asking::SeatPrompts::shown fn shown (& self , reference : & ReadingReference) -> Vec < u8 >
 crate::describer mod
+crate::describer::DescriptionRead # [derive (Clone , Debug , Default , PartialEq)]
 crate::describer::DescriptionRead struct
 crate::describer::DescriptionRead.sure field Vec < f32 >
 crate::describer::DescriptionRead.words field Vec < u32 >
@@ -22,15 +25,20 @@ crate::describer::describing_parts fn describing_parts (package : & DescribingPa
 crate::describer::describing_reader fn describing_reader (runtime : & Runtime , package : & DescribingPackage , device : Device , batching : ReaderBatching ,) -> Result < RegionReader , Breakdown >
 crate::describing mod
 crate::describing::DESCRIBED_WORDS const usize
+crate::describing::DescriberPrompt # [derive (Clone , Debug , PartialEq , Eq)]
 crate::describing::DescriberPrompt struct
 crate::describing::DescriberPrompt::of fn of (tokens : & Tokens) -> Result < Self , Unfit >
 crate::describing::DescriberPrompt::row fn row (& self , blocks : [usize ; 2]) -> PromptRow
 crate::describing::laid_by_row fn laid_by_row (features : & [f32] , columns : usize , hidden : usize) -> Vec < f32 >
+crate::engine_sizes impl EngineBench for GpuBench < '_ >
+crate::engine_sizes impl fmt :: Display for FitFault
+crate::engine_sizes impl std :: error :: Error for FitFault
 crate::engine_sizes mod
 crate::engine_sizes::EngineBench trait
 crate::engine_sizes::EngineBench::build fn build (& self , rows : u32) -> Result < PathBuf , PackFault >
 crate::engine_sizes::EngineBench::free fn free (& self) -> Result < u64 , StartFault >
 crate::engine_sizes::EngineBench::tried fn tried (& self , engine : & Path) -> Result < EngineTrial , TrialFault >
+crate::engine_sizes::FitFault # [derive (Debug)]
 crate::engine_sizes::FitFault enum {Driver (StartFault), Unbuilt (PackFault), Untried (TrialFault), Unremoved (Failure), Roomless (Misfit), Unsaid (io :: Error)}
 crate::engine_sizes::GpuBench struct < 'a >
 crate::engine_sizes::GpuBench.builder field & 'a Path
@@ -40,6 +48,7 @@ crate::engine_sizes::GpuBench.libraries field Option < & 'a Path >
 crate::engine_sizes::GpuBench.package field & 'a Path
 crate::engine_sizes::GpuBench.runtime field Option < & 'a Path >
 crate::engine_sizes::GpuBench.trying field & 'a Path
+crate::engine_sizes::Ladder # [derive (Clone , Copy)]
 crate::engine_sizes::Ladder struct < 'a >
 crate::engine_sizes::Ladder.bench field & 'a dyn EngineBench
 crate::engine_sizes::Ladder.files field & 'a dyn Files
@@ -47,6 +56,7 @@ crate::engine_sizes::Ladder.kind field Purpose
 crate::engine_sizes::Ladder.tokens field u32
 crate::engine_sizes::Ladder::climb fn climb (self , shown : & mut dyn Write) -> Result < () , FitFault >
 crate::fitting mod
+crate::fitting::PixelBounds # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::fitting::PixelBounds struct
 crate::fitting::PixelBounds.least field usize
 crate::fitting::PixelBounds.most field usize
@@ -59,6 +69,7 @@ crate::hands::hands_for fn hands_for (count : usize , least_each : usize , hands
 crate::hands::work_groups fn work_groups (count : usize , hands : usize) -> Vec < usize >
 crate::inbox::QUEUED const usize
 crate::journal mod
+crate::journal::Journal # [derive (Clone)]
 crate::journal::Journal struct
 crate::journal::Journal::new fn new (log : WorkerLog , clock : Arc < dyn Clock >) -> Self
 crate::journal::LINES_A_SPAN const u32
@@ -80,12 +91,14 @@ crate::lines::detected mod
 crate::lines::detected::DetectorMaps struct < 'a >
 crate::lines::detected::DetectorMaps.dist field & 'a [f32]
 crate::lines::detected::DetectorMaps.seg field & 'a [f32]
+crate::lines::detected::TextLine # [derive (Clone , Copy , Debug , PartialEq)]
 crate::lines::detected::TextLine struct
 crate::lines::detected::TextLine.bounds field [f64 ; 4]
 crate::lines::detected::TextLine.corners field [[f64 ; 2] ; 4]
 crate::lines::detected::closer_plan fn closer_plan (page : & GreyPage , sheet : & DetectorSheet , maps : & DetectorMaps < '_ >) -> Option < SheetPlan >
 crate::lines::detected::text_lines fn text_lines (page : & GreyPage , sheet : & DetectorSheet , maps : & DetectorMaps < '_ >) -> Vec < TextLine >
 crate::lines::grey mod
+crate::lines::grey::GreyPage # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines::grey::GreyPage struct
 crate::lines::grey::GreyPage::bytes fn bytes (& self) -> & [u8]
 crate::lines::grey::GreyPage::height const fn height (& self) -> usize
@@ -98,11 +111,13 @@ crate::lines::letters::LineAlphabet::read fn read (& self , width : usize , fram
 crate::lines::letters::LineFrames struct < 'a >
 crate::lines::letters::LineFrames.classes field & 'a [i64]
 crate::lines::letters::LineFrames.sure field & 'a [f32]
+crate::lines::letters::LineRead # [derive (Clone , Debug , PartialEq)]
 crate::lines::letters::LineRead struct
 crate::lines::letters::LineRead.sure field f32
 crate::lines::letters::LineRead.text field String
 crate::lines::letters::surest fn surest (lines : usize , strips : & [LineStrip] , reads : Vec < LineRead >) -> Vec < String >
 crate::lines::page_text mod
+crate::lines::page_text::PageWriting # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::lines::page_text::PageWriting struct
 crate::lines::page_text::PageWriting.pictures field Vec < usize >
 crate::lines::page_text::PageWriting.text field String
@@ -114,28 +129,34 @@ crate::lines::page_text::every_region fn every_region (regions : & [PageRegion] 
 crate::lines::page_text::page_text fn page_text (regions : & [RegionSaid < '_ >]) -> PageWriting
 crate::lines::page_text::standing fn standing (regions : Vec < PageRegion > , labels : & [String]) -> Vec < PageRegion >
 crate::lines::region_texts mod
+crate::lines::region_texts::RegionText # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines::region_texts::RegionText struct
 crate::lines::region_texts::RegionText.region field Option < usize >
 crate::lines::region_texts::RegionText.text field String
 crate::lines::region_texts::region_texts fn region_texts (regions : & [PageRegion] , lines : & [TextLine] , texts : & [String]) -> Vec < RegionText >
 crate::lines::sheet mod
+crate::lines::sheet::DetectorSheet # [derive (Clone , Debug , PartialEq)]
 crate::lines::sheet::DetectorSheet struct
 crate::lines::sheet::DetectorSheet.ink field Vec < f32 >
 crate::lines::sheet::DetectorSheet.plan field SheetPlan
 crate::lines::sheet::DetectorSheet.scale field f64
 crate::lines::sheet::DetectorSheet::laid fn laid (page : & GreyPage , plan : SheetPlan , hands : usize) -> Result < Self , Breakdown >
 crate::lines::sheet::LONGEST_SHEET_SIDE const usize
+crate::lines::sheet::Print # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::lines::sheet::Print enum {Usual, Dense}
 crate::lines::sheet::SHEET_LONG const usize
 crate::lines::sheet::SHEET_SHORT const usize
+crate::lines::sheet::SheetPlan # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::lines::sheet::SheetPlan struct
 crate::lines::sheet::SheetPlan.print field Print
 crate::lines::sheet::SheetPlan.size field SheetSize
 crate::lines::sheet::SheetPlan::usual fn usual (page : & GreyPage) -> Self
+crate::lines::sheet::SheetSize # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::lines::sheet::SheetSize struct
 crate::lines::sheet::SheetSize.height field usize
 crate::lines::sheet::SheetSize.width field usize
 crate::lines::strips mod
+crate::lines::strips::LineStrip # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines::strips::LineStrip struct
 crate::lines::strips::LineStrip.bytes field Vec < u8 >
 crate::lines::strips::LineStrip.line field usize
@@ -143,6 +164,8 @@ crate::lines::strips::LineStrip.width field usize
 crate::lines::strips::STRIP_HEIGHT const usize
 crate::lines::strips::line_strips fn line_strips (page : & GreyPage , lines : & [TextLine]) -> Vec < LineStrip >
 crate::lines::strips::strips_ink fn strips_ink (strips : & [LineStrip] , width : usize) -> Vec < f32 >
+crate::listening impl CallerService for Runnable
+crate::listening impl Default for CallerPatience
 crate::listening mod
 crate::listening use crate :: journal :: WorkerLog
 crate::listening use crate :: seats :: { MOST_ARRIVALS , MOST_CALLERS , MOST_UNGREETED }
@@ -152,6 +175,7 @@ crate::listening::CallerAt.clock field & 'a Arc < dyn Clock >
 crate::listening::CallerAt.journal field & 'a Journal
 crate::listening::CallerAt.link field & 'a TlsLink
 crate::listening::CallerAt.patience field & 'a CallerPatience
+crate::listening::CallerPatience # [derive (Clone , Copy)]
 crate::listening::CallerPatience struct
 crate::listening::CallerPatience.greeting field Duration
 crate::listening::CallerPatience.idle field Duration
@@ -171,6 +195,7 @@ crate::listening::ModelDoor.log field WorkerLog
 crate::listening::ModelDoor.presented field Presented
 crate::listening::ModelDoor.token field String
 crate::listening::ModelDoor::serve fn serve < Fault , Service > (self , load : impl FnOnce () -> Result < Service , Fault >) -> Result < () , Fault > where Fault : From < io :: Error > , Service : CallerService + 'static ,
+crate::listening::ModelReception # [derive (Clone)]
 crate::listening::ModelReception struct
 crate::listening::ModelReception.clock field Arc < dyn Clock >
 crate::listening::ModelReception.journal field Journal
@@ -184,6 +209,7 @@ crate::listening::Runnable struct
 crate::listening::Runnable.described field Model
 crate::listening::Runnable.model field Loaded
 crate::loaded mod
+crate::loaded::Loaded # [derive (Clone)]
 crate::loaded::Loaded struct
 crate::loaded::Loaded::device fn device (& self) -> & str
 crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
@@ -202,18 +228,28 @@ crate::outlines::PageOutliner::outline fn outline (& mut self , pixels : & [f32]
 crate::outlines::PageOutliner::regions fn regions (& mut self , pages : & [Raster < '_ >]) -> Result < Vec < Vec < PageRegion > > , Breakdown >
 crate::outlines::PageOutliner::reread fn reread (& mut self) -> Result < LayoutReference , Breakdown >
 crate::outlines::candidates fn candidates (outlines : & Outlines , kinds : usize) -> Vec < LayoutCandidate >
+crate::pack impl From < Breakdown > for PackFault
+crate::pack impl From < BuilderFault > for PackFault
+crate::pack impl From < Failure > for PackFault
+crate::pack impl From < Flaw > for PackFault
+crate::pack impl From < Unfit > for PackFault
+crate::pack impl fmt :: Display for PackFault
+crate::pack impl std :: error :: Error for PackFault
 crate::pack mod
 crate::pack use engine :: { BuiltEngine , EngineWanted }
 crate::pack use package :: PackRequest
 crate::pack use precision :: { halved , narrowed }
 crate::pack use unbuilt :: BuilderFault
+crate::pack::PackFault # [derive (Debug)]
 crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), Biased (String), Unused (String), Unprojected (u64), Labelled (u64), Unlike (Breakdown), Crowded (PathBuf), Unbuilt (BuilderFault)}
+crate::pack::PackedPackage # [derive (Debug)]
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String
 crate::pack::build_engine fn build_engine (files : & dyn Files , clock : & dyn Clock , deadline : Deadline , wanted : & EngineWanted < '_ > ,) -> Result < BuiltEngine , PackFault >
 crate::pack::build_package fn build_package (files : & dyn Files , deadline : Deadline , request : & PackRequest < '_ > ,) -> Result < PackedPackage , PackFault >
 crate::pack::engine fn engine (package : & Path , builder : & Path) -> Result < BuiltEngine , PackFault >
+crate::pack::engine::BuiltEngine # [derive (Debug)]
 crate::pack::engine::BuiltEngine struct
 crate::pack::engine::BuiltEngine.context field PathBuf
 crate::pack::engine::BuiltEngine.device field String
@@ -226,6 +262,7 @@ crate::pack::engine::EngineWanted.package field & 'a Path
 crate::pack::engine::EngineWanted.rows field Option < u32 >
 crate::pack::engine_at fn engine_at (package : & Path , builder : & Path , rows : u32) -> Result < BuiltEngine , PackFault >
 crate::pack::pack fn pack (from : & Path , to : & Path , width : u32 , runtime : & Runtime) -> Result < PackedPackage , PackFault >
+crate::pack::package::PackRequest # [derive (Clone , Copy)]
 crate::pack::package::PackRequest struct < 'a >
 crate::pack::package::PackRequest.from field & 'a Path
 crate::pack::package::PackRequest.runtime field & 'a Runtime
@@ -233,6 +270,8 @@ crate::pack::package::PackRequest.to field & 'a Path
 crate::pack::package::PackRequest.width field u32
 crate::pack::precision::halved fn halved (value : f32) -> Option < u16 >
 crate::pack::precision::narrowed fn narrowed (value : f64) -> f32
+crate::pack::unbuilt impl fmt :: Display for BuilderFault
+crate::pack::unbuilt::BuilderFault # [derive (Debug)]
 crate::pack::unbuilt::BuilderFault enum {Missing (PathBuf), Unstarted { program : String , cause : String }, Late (String), Wordy { program : String , most : usize }, Failed { program : String , code : Option < i32 > , said : String }, Unreported { program : String , missing : String }, Rungless { asked : u32 , offered : String }}
 crate::package_trial mod
 crate::package_trial::PackageTrial struct < 'a >
@@ -246,6 +285,7 @@ crate::package_trial::PackageTrial.runtime field & 'a Runtime
 crate::package_trial::PackageTrial::note fn note (& self , shown : & mut dyn Write) -> Result < () , TrialFault >
 crate::package_trial::lines_run fn lines_run (mut reader : LinesReader) -> impl FnMut () -> Result < u64 , Breakdown >
 crate::package_trial::outline_run fn outline_run (mut outliner : PageOutliner , side : usize , pages : usize) -> impl FnMut () -> Result < u64 , Breakdown >
+crate::page_door impl CallerService for ReadingService
 crate::page_door mod
 crate::page_door::LoadFault type = Box < dyn Error + Send + Sync >
 crate::page_door::LoadedPlaces type = Result < ReadyPlaces , LoadFault >
@@ -265,11 +305,13 @@ crate::page_regions::PageAnswer.boxes field & 'a [f32]
 crate::page_regions::PageAnswer.logits field & 'a [f32]
 crate::page_regions::PageAnswer.relative field & 'a [f32]
 crate::page_regions::PageAnswer.successor field & 'a [f32]
+crate::page_regions::PageFrame # [derive (Clone , Copy , Debug , PartialEq)]
 crate::page_regions::PageFrame struct
 crate::page_regions::PageFrame.height field usize
 crate::page_regions::PageFrame.kinds field usize
 crate::page_regions::PageFrame.least_sure field f32
 crate::page_regions::PageFrame.width field usize
+crate::page_regions::PageRegion # [derive (Clone , Debug , PartialEq)]
 crate::page_regions::PageRegion struct
 crate::page_regions::PageRegion.corners field [f32 ; CORNER_NUMBERS]
 crate::page_regions::PageRegion.kind field usize
@@ -287,6 +329,7 @@ crate::pages::PageServing.sign_every field Duration
 crate::pages::PageServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut (dyn Write + Send) ,) -> io :: Result < () >
 crate::patches mod
 crate::patches::PLACE_AXES const usize
+crate::patches::PatchBatch # [derive (Clone , Debug , Default , PartialEq)]
 crate::patches::PatchBatch struct
 crate::patches::PatchBatch.blocks field Vec < usize >
 crate::patches::PatchBatch.patches field usize
@@ -296,10 +339,12 @@ crate::patches::PatchBatch.shares field Vec < f32 >
 crate::patches::PatchBatch.taps field Vec < i64 >
 crate::patches::PatchBatch.values field Vec < f32 >
 crate::patches::PatchBatch::of fn of (pictures : & [Patched] , grid : PatchGrid) -> Self
+crate::patches::PatchGrid # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::patches::PatchGrid struct
 crate::patches::PatchGrid.merge field usize
 crate::patches::PatchGrid.patch field usize
 crate::patches::PatchGrid.side field usize
+crate::patches::Patched # [derive (Clone , Debug , Default , PartialEq)]
 crate::patches::Patched struct
 crate::patches::Patched.columns field usize
 crate::patches::Patched.places field Vec < i64 >
@@ -310,15 +355,18 @@ crate::patches::Patched.values field Vec < f32 >
 crate::patches::Patched::count const fn count (& self) -> usize
 crate::patches::Patched::cut fn cut (raster : & Raster < '_ > , grid : PatchGrid) -> Option < Self >
 crate::patches::RASTER_COLOURS const usize
+crate::patches::Raster # [derive (Clone , Copy , Debug)]
 crate::patches::Raster struct < 'a >
 crate::patches::Raster.height field usize
 crate::patches::Raster.pixels field & 'a [u8]
 crate::patches::Raster.width field usize
 crate::patches::TAPS_EACH const usize
+crate::program impl From < RouteChoice > for ModelRoute
 crate::prompting mod
 crate::prompting::MOST_ROWS_WRITING const usize
 crate::prompting::MOST_WORDS_A_ROW const usize
 crate::prompting::PLACE_NUMBERS const usize
+crate::prompting::PromptBatch # [derive (Clone , Debug , Default , PartialEq)]
 crate::prompting::PromptBatch struct
 crate::prompting::PromptBatch.features field Vec < f32 >
 crate::prompting::PromptBatch.ids field Vec < i64 >
@@ -327,15 +375,19 @@ crate::prompting::PromptBatch.positions field Vec < i64 >
 crate::prompting::PromptBatch.real field Vec < i64 >
 crate::prompting::PromptBatch.tokens field usize
 crate::prompting::PromptBatch::of fn of (rows : & [PromptRow] , seen : & [Vec < f32 >] , hidden : usize) -> Self
+crate::prompting::PromptRow # [derive (Clone , Debug , PartialEq , Eq)]
 crate::prompting::PromptRow struct
 crate::prompting::PromptRow.ids field Vec < i64 >
 crate::prompting::PromptRow.next field i64
 crate::prompting::PromptRow.pictured field Vec < i64 >
 crate::prompting::PromptRow.places field Vec < [i64 ; PLACE_NUMBERS] >
+crate::prompting::ReaderPrompt # [derive (Clone , Debug , PartialEq , Eq)]
 crate::prompting::ReaderPrompt struct
 crate::prompting::ReaderPrompt::of fn of (tokens : & Tokens , ask : ReadingAsk) -> Result < Self , Unfit >
 crate::prompting::ReaderPrompt::row fn row (& self , blocks : [usize ; 2]) -> PromptRow
+crate::prompting::ReadingAsk # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::prompting::ReadingAsk enum {Text, Table, Formula, Chart}
+crate::prompting::RowWritten # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::prompting::RowWritten struct
 crate::prompting::RowWritten.whole field bool
 crate::prompting::RowWritten.words field Vec < u32 >
@@ -354,6 +406,7 @@ crate::reader_engines::DESCRIBING_PICTURES const u32
 crate::reader_engines::DESCRIBING_ROWS const u32
 crate::reader_engines::DESCRIBING_RUNGS const [u32 ; 2]
 crate::reader_engines::ENGINE_PARTS const [EnginePart ; 6]
+crate::reader_engines::EnginePart # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reader_engines::EnginePart enum {Sight, Prompt, Step, Fold, Stack, Seat}
 crate::reader_engines::EnginePart::folder const fn folder (self) -> & 'static str
 crate::reader_engines::PROMPT_WORDS const u32
@@ -361,6 +414,7 @@ crate::reader_engines::READING_PICTURES const u32
 crate::reader_engines::READING_ROOM const u32
 crate::reader_engines::READING_ROWS const u32
 crate::reader_engines::READING_RUNGS const [u32 ; 4]
+crate::reader_engines::ReaderBoxes # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reader_engines::ReaderBoxes struct
 crate::reader_engines::ReaderBoxes.block field u32
 crate::reader_engines::ReaderBoxes.held field u32
@@ -389,13 +443,17 @@ crate::reading::PagePlaces trait
 crate::reading::PagePlaces::fill fn fill (& mut self , place : usize , task : PageTask , picture : & Picture) -> Result < () , Breakdown >
 crate::reading::PagePlaces::free fn free (& mut self , place : usize)
 crate::reading::PagePlaces::step fn step (& mut self , at_work : & [usize]) -> Result < Vec < PageStep > , Breakdown >
+crate::reading::PagePlaces::taken_a_turn default
 crate::reading::PagePlaces::taken_a_turn fn taken_a_turn (& self) -> usize
+crate::reading::PageStep # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading::PageStep enum {Piece (String), End (PageEnd)}
+crate::reading::PagesUnread # [derive (Debug)]
 crate::reading::PagesUnread struct
 crate::reading::PagesUnread.error field Breakdown
 crate::reading::PagesUnread.ids field Vec < u64 >
 crate::regions mod
 crate::regions use crate :: asking :: REFERENCE_WORDS
+crate::regions::ReaderBatching # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::regions::ReaderBatching struct
 crate::regions::ReaderBatching.hands field usize
 crate::regions::ReaderBatching.prompt_rows field usize
@@ -404,6 +462,7 @@ crate::regions::ReaderBatching.rows field usize
 crate::regions::ReaderBatching.sight_rows field usize
 crate::regions::ReaderBatching::on_engines fn on_engines (boxes : & ReaderBoxes , runtime : & Runtime) -> Self
 crate::regions::ReaderBatching::whole const fn whole (room : usize) -> Self
+crate::regions::ReaderSettings # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::regions::ReaderSettings struct
 crate::regions::ReaderSettings.batching field ReaderBatching
 crate::regions::ReaderSettings.grid field PatchGrid
@@ -421,6 +480,7 @@ crate::regions::ReadingSeats::turn fn turn (& mut self , reader : & mut RegionRe
 crate::regions::RegionAsked struct < 'a >
 crate::regions::RegionAsked.ask field ReadingAsk
 crate::regions::RegionAsked.raster field Raster < 'a >
+crate::regions::RegionRead # [derive (Clone , Debug , Default , PartialEq)]
 crate::regions::RegionRead struct
 crate::regions::RegionRead.sure field Vec < f32 >
 crate::regions::RegionRead.ticket field usize
@@ -450,17 +510,20 @@ crate::regions::SeatedParts.tokens field Tokens
 crate::regions::reading_parts fn reading_parts (package : & ReadingPackage , batching : ReaderBatching) -> Result < SeatedParts , Breakdown >
 crate::regions::seated fn seated (runtime : & Runtime , files : & ReaderFiles < '_ > , parts : SeatedParts) -> Result < RegionReader , Breakdown >
 crate::room mod
+crate::room::GpuAsked # [derive (Clone , Debug , Default)]
 crate::room::GpuAsked struct
 crate::room::GpuAsked.drivers field Vec < Prober >
 crate::room::GpuAsked.ordered field bool
 crate::room::GpuAsked.visible field Option < String >
 crate::room::GpuAsked::free fn free (& self , clock : & dyn Clock) -> Result < u64 , StartFault >
 crate::room::GpuAsked::room fn room (self , clock : Arc < dyn Clock > , tell : impl Fn (& StartFault) + Send + Sync + 'static) -> FreeMemory
+crate::scans impl PagePlaces for ScanReader
 crate::scans mod
 crate::scans::ScanReader struct
 crate::scans::ScanReader::described fn described (mut self , describer : RegionReader , rows : usize) -> Self
 crate::scans::ScanReader::lined fn lined (mut self , lines : LinesReader) -> Self
 crate::scans::ScanReader::new fn new (outliner : PageOutliner , reader : RegionReader , labels : Vec < String > , sizes : ScanSizes) -> Self
+crate::scans::ScanSizes # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::scans::ScanSizes struct
 crate::scans::ScanSizes.places field usize
 crate::scans::ScanSizes.region_words field usize
@@ -471,20 +534,26 @@ crate::seats::MOST_UNGREETED const usize
 crate::serve mod
 crate::serve use crate :: inbox :: QUEUED
 crate::serve::MOST_TOKEN const usize
+crate::serve::ModelServing # [derive (Clone , Copy)]
 crate::serve::ModelServing struct < 'a >
 crate::serve::ModelServing.clock field & 'a Arc < dyn Clock >
 crate::serve::ModelServing.described field & 'a Model
 crate::serve::ModelServing.journal field Option < & 'a Journal >
 crate::serve::ModelServing.model field & 'a Loaded
 crate::serve::ModelServing::serve fn serve (self , token : & str , mut from : impl Read + Send + 'static , to : & mut dyn Write) -> io :: Result < () >
+crate::session impl From < std :: io :: Error > for Breakdown
+crate::session impl std :: error :: Error for Breakdown
 crate::session mod
 crate::session use providers :: check_provider
+crate::session::Breakdown # [derive (Debug)]
 crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Picture { width : usize , height : usize }, Misread { word : usize }, Mislaid { place : usize }, Seating (SeatFault), Unprepared (Lost), Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unrecorded (Unfit), Roomless (Misfit), Unranked, Unembedded, Overdue}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
+crate::session::EngineRefusal # [derive (Debug)]
 crate::session::EngineRefusal struct
 crate::session::EngineRefusal.failure field Breakdown
 crate::session::EngineRefusal.path field PathBuf
 crate::session::FreeMemory type = Arc < dyn Fn () -> Option < u64 > + Send + Sync >
+crate::session::Runtime # [derive (Clone)]
 crate::session::Runtime struct
 crate::session::Runtime::engine fn engine (& self , package : & Package , context : & Path) -> Result < Session , Breakdown >
 crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
@@ -504,6 +573,7 @@ crate::session::batches::BatchedCall.bounds field Bounds
 crate::session::batches::BatchedCall.due field Option < CallDue >
 crate::session::batches::BatchedCall.lengths field & 'a [usize]
 crate::session::batches::BatchedCall::run fn run (& self , mut run : impl FnMut (& [usize]) -> Result < Produced , Breakdown >) -> Result < Produced , Breakdown >
+crate::session::batches::CallDue # [derive (Clone)]
 crate::session::batches::CallDue struct
 crate::session::batches::CallDue.clock field Arc < dyn Clock >
 crate::session::batches::CallDue.until field Deadline
@@ -519,6 +589,7 @@ crate::session::decoding mod
 crate::session::decoding::Decoding struct
 crate::session::decoding::Decoding::open fn open (runtime : & Runtime , files : & ReaderFiles < '_ > , sizes : DecodingSizes) -> Result < Self , Breakdown >
 crate::session::decoding::Decoding::step fn step (& mut self , fed : & TokensFed < '_ >) -> Result < WordsChosen , Breakdown >
+crate::session::decoding::DecodingSizes # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::decoding::DecodingSizes struct
 crate::session::decoding::DecodingSizes.layers field usize
 crate::session::decoding::DecodingSizes.prompt_rows field usize
@@ -532,6 +603,7 @@ crate::session::decoding::ReaderFiles.route field ReaderRoute
 crate::session::decoding::ReaderFiles.seat field & 'a Path
 crate::session::decoding::ReaderFiles.sight field & 'a Path
 crate::session::decoding::ReaderFiles.stack field & 'a Path
+crate::session::decoding::ReaderRoute # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::decoding::ReaderRoute enum {Processor, Engine}
 crate::session::decoding::TokensFed struct < 'a >
 crate::session::decoding::TokensFed.features field & 'a [f32]
@@ -544,10 +616,12 @@ crate::session::decoding::TokensFed::of fn of (batch : & 'a PromptBatch) -> Self
 crate::session::decoding::Viewing struct
 crate::session::decoding::Viewing::look fn look (& mut self , batch : & PatchBatch) -> Result < Vec < Vec < f32 > > , Breakdown >
 crate::session::decoding::Viewing::open fn open (runtime : & Runtime , graph : & Path , route : ReaderRoute) -> Result < Self , Breakdown >
+crate::session::decoding::WordsChosen # [derive (Clone , Debug , PartialEq)]
 crate::session::decoding::WordsChosen struct
 crate::session::decoding::WordsChosen.ids field Vec < i64 >
 crate::session::decoding::WordsChosen.sure field Vec < f32 >
 crate::session::lining mod
+crate::session::lining::FramesRead # [derive (Clone , Debug , PartialEq)]
 crate::session::lining::FramesRead struct
 crate::session::lining::FramesRead.classes field Vec < i64 >
 crate::session::lining::FramesRead.frames field usize
@@ -560,6 +634,7 @@ crate::session::lining::PictureFed struct < 'a >
 crate::session::lining::PictureFed.height field usize
 crate::session::lining::PictureFed.ink field & 'a [f32]
 crate::session::lining::PictureFed.width field usize
+crate::session::lining::SpotsFound # [derive (Clone , Debug , PartialEq)]
 crate::session::lining::SpotsFound struct
 crate::session::lining::SpotsFound.dist field Vec < f32 >
 crate::session::lining::SpotsFound.seg field Vec < f32 >
@@ -567,6 +642,7 @@ crate::session::outlining mod
 crate::session::outlining::LAYOUT_PAGES const u32
 crate::session::outlining::LAYOUT_PART const & str
 crate::session::outlining::OUTLINE_COLOURS const usize
+crate::session::outlining::Outlines # [derive (Clone , Debug , Default , PartialEq)]
 crate::session::outlining::Outlines struct
 crate::session::outlining::Outlines.boxes field Vec < f32 >
 crate::session::outlining::Outlines.logits field Vec < f32 >
@@ -581,6 +657,7 @@ crate::session::outlining::PagesGiven struct < 'a >
 crate::session::outlining::PagesGiven.pixels field & 'a [f32]
 crate::session::outlining::PagesGiven.side field usize
 crate::session::padding mod
+crate::session::padding::Bounds # [derive (Clone , Copy)]
 crate::session::padding::Bounds struct
 crate::session::padding::Bounds.area field usize
 crate::session::padding::Bounds.fewest field usize
@@ -595,12 +672,14 @@ crate::session::padding::Padded.mask field Vec < i64 >
 crate::session::padding::Padded.rows field usize
 crate::session::padding::Padded.tokens field usize
 crate::session::padding::Padded::kept fn kept < 'a > (& self , width : usize , values : & 'a [f32]) -> Option < & 'a [f32] >
+crate::session::padding::Shapes # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::padding::Shapes enum {Exact, Laddered}
 crate::session::padding::TOKEN_STEP const usize
 crate::session::padding::padded fn padded (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < Padded , Breakdown >
 crate::session::padding::require_sound fn require_sound (rows : & [Vec < u32 >] , bounds : Bounds) -> Result < () , Breakdown >
 crate::session::padding::rung const fn rung (rows : usize) -> usize
 crate::session::plugged mod
+crate::session::plugged::Plugged # [derive (Clone , Default)]
 crate::session::plugged::Plugged struct
 crate::session::plugged::Plugged::once fn once (& self , plug : impl FnOnce () -> Result < () , Breakdown >) -> Result < () , Breakdown >
 crate::session::providers::check_provider fn check_provider (route : ModelRoute , folder : & Path) -> Result < () , Breakdown >
@@ -615,23 +694,32 @@ crate::session::reseating::reseat fn reseat (decoding : & mut Decoding , filled 
 crate::session::rungs mod
 crate::session::rungs::first_rung fn first_rung < T > (runtime : & Runtime , package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown > ,) -> Result < T , Breakdown >
 crate::session::seating mod
+crate::session::seating::SeatFault # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::seating::SeatFault enum {Full { came : usize , free : usize }, Midway { at : usize }, Unfolded { room : usize }}
 crate::session::sparing mod
+crate::session::sparing::GpuRoom # [derive (Clone)]
 crate::session::sparing::GpuRoom struct
 crate::session::sparing::GpuRoom.free field FreeMemory
 crate::session::sparing::GpuRoom.spared field u64
 crate::session::sparing::GpuRoom::beside fn beside (& self , more : u64) -> Self
 crate::session::staffing mod
+crate::session::staffing::Staffing # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::session::staffing::Staffing struct
 crate::session::staffing::Staffing.most field Option < NonZeroU32 >
 crate::session::staffing::Staffing::staff fn staff (self , runtime : & Runtime) -> Runtime
 crate::session::staffing::Staffing::told fn told (self , route : ModelRoute , device : & str , runtime : & Runtime) -> String
 crate::session::staffing::threads const fn threads (runtime : & Runtime) -> usize
+crate::session::wording impl fmt :: Display for Breakdown
+crate::session::wording impl fmt :: Display for SeatFault
 crate::stretching mod
+crate::stretching::StretchedPage # [derive (Clone , Debug , PartialEq)]
 crate::stretching::StretchedPage struct
 crate::stretching::StretchedPage.pixels field Vec < f32 >
 crate::stretching::StretchedPage.rows_crossed field usize
 crate::stretching::stretched fn stretched (raster : & Raster < '_ > , side : usize , hands : usize) -> Result < StretchedPage , Breakdown >
+crate::tether impl Drop for Passing
+crate::tether impl Drop for Tethered
+crate::tether impl Read for Tethered
 crate::tether mod
 crate::tether use sift_proto :: ending :: { LOADING , STUCK_EXIT , UNLOADED_EXIT }
 crate::tether::CutOff struct < 'a >
@@ -650,16 +738,25 @@ crate::tether::Vigil::running fn running (& self) -> Passing
 crate::tether::Vigil::watch fn watch (& self) -> Watch
 crate::tether::Watch struct
 crate::tether::Watch::keep fn keep (self , cutting : CutOff < '_ >)
+crate::tether::WayOut # [derive (Clone , Copy)]
 crate::tether::WayOut struct
 crate::tether::WayOut.last field fn () -> !
 crate::tether::WayOut.leave field fn (u8) -> io :: Result < () >
 crate::tether::attended fn attended < Held , Fault : From < io :: Error > + Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , load : impl FnOnce () -> Result < Held , Fault > + Send + 'static , serve : impl FnOnce (& mut Held , Tethered) -> io :: Result < () > + Send + 'static ,) -> io :: Result < Result < () , Fault > >
 crate::tether::tethered fn tethered < Outcome : Send + 'static > (input : impl Read + Send + 'static , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered) -> Outcome + Send + 'static ,) -> io :: Result < Outcome >
 crate::timing mod
+crate::timing::Largest # [derive (Clone , Copy)]
 crate::timing::Largest struct
 crate::timing::Largest.rows field u32
 crate::timing::Largest.tokens field u32
 crate::timing::measured fn measured (largest : Largest , clock : & dyn Clock , mut run : impl FnMut (& [Vec < u32 >]) -> Result < () , Breakdown > ,) -> Result < Timing , Breakdown >
+crate::trial impl From < Breakdown > for TrialFault
+crate::trial impl From < Failure > for TrialFault
+crate::trial impl From < StartFault > for TrialFault
+crate::trial impl From < Unfit > for TrialFault
+crate::trial impl fmt :: Display for TrialFault
+crate::trial impl fmt :: Display for UsualMemory
+crate::trial impl std :: error :: Error for TrialFault
 crate::trial mod
 crate::trial::BATCH_RUNS const u32
 crate::trial::EngineTrying struct < 'a >
@@ -672,16 +769,20 @@ crate::trial::EngineTrying::note fn note < R > (& self , engine : & Path , open 
 crate::trial::EngineTrying::tried fn tried < R > (& self , open : impl FnOnce () -> Result < R , Breakdown >) -> Result < EngineTrial , TrialFault > where R : FnMut () -> Result < u64 , Breakdown > ,
 crate::trial::FILLED_WORDS const u32
 crate::trial::SEATS_RUNS const u32
+crate::trial::SeatsAsked # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::trial::SeatsAsked struct
 crate::trial::SeatsAsked.rows field u32
 crate::trial::SeatsAsked.side field u32
 crate::trial::SeatsAsked::of_describer const fn of_describer (recipe : & DescribingRecipe) -> Self
 crate::trial::SeatsAsked::of_reader const fn of_reader (recipe : & ReadingRecipe) -> Self
+crate::trial::TrialFault # [derive (Debug)]
 crate::trial::TrialFault enum {Driver (StartFault), Session (Breakdown), Unlike { held : u64 , usual : UsualMemory }, Unfit (Unfit), Lacking (Failure), Unwritten (Failure), Unsaid (io :: Error), Unended (Option < i32 >), Unreadable (Unfit)}
+crate::trial::UsualMemory # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::trial::UsualMemory enum {About (u64), AtLeast (u64)}
 crate::trial::rows_run fn rows_run (mut session : Session , formula : & Formula) -> impl FnMut () -> Result < u64 , Breakdown > + use < >
 crate::trial::seats_run fn seats_run (reader : RegionReader , asked : SeatsAsked) -> impl FnMut () -> Result < u64 , Breakdown >
 crate::trial::trial_told fn trial_told (consulted : Result < Consulted , StartFault >) -> Result < EngineTrial , TrialFault >
+crate::turns impl Drop for RunTurn
 crate::turns::CallerLine struct
 crate::turns::CallerLine::join fn join (& self , call : & Ticket , until : Deadline)
 crate::turns::CallerLine::turn fn turn (& self , clock : & dyn Clock) -> Option < RunTurn >

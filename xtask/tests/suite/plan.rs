@@ -1,5 +1,7 @@
 use tempfile::tempdir;
+use xtask::packaged::Packing;
 use xtask::processes::Run;
+use xtask::ratchet::RATCHET;
 use xtask::steps::{BAR, Check, STEPS, Step};
 
 use crate::Tested;
@@ -17,6 +19,104 @@ const LIGHT: &[&str] = &[
     "gitleaks dir",
     "gitleaks git",
 ];
+
+fn told(run: &Run) -> String {
+    let set: Vec<String> = run.environment.iter().map(|pair| format!("{}={} ", pair.name, pair.value)).collect();
+    let scope = match run.packages {
+        [] => String::new(),
+        packages if packages == RATCHET => " for the ratchet".to_owned(),
+        packages => format!(" for {packages:?}"),
+    };
+    format!("{}{} {}{scope}", set.concat(), run.program, run.arguments.join(" "))
+}
+
+fn described(step: &Step) -> String {
+    let does = match &step.check {
+        Check::Command(run) => format!("runs {}", told(run)),
+        Check::Build(run) => format!("builds with {}", told(run)),
+        Check::Dependencies(run) => format!("asks the age of the advisories and runs {}", told(run)),
+        Check::Vetted(run) => format!("copies the audits and runs {}", told(run)),
+        Check::Advisories(runs) => {
+            format!("fetches with {}", runs.iter().map(told).collect::<Vec<String>>().join(" and "))
+        }
+        Check::Tests(run) => format!("measures {}", told(run)),
+        Check::Told(check) => format!("asks {check:?}"),
+        Check::Linux(program) => format!("goes through {program}"),
+        Check::Mutants(packages) => format!("mutates {packages:?}"),
+        Check::Attack(packages) => format!("asks for the attack on {packages:?}"),
+        Check::Package(Packing::Made(parcel)) => format!("packs {:?} into {}", parcel.programs, parcel.folder),
+        Check::Package(Packing::Tried(trial)) => {
+            format!("tries {} with {}", trial.parcel.folder, told(&trial.tests))
+        }
+    };
+    format!("{} {does}", step.name)
+}
+
+const SHARED: [&str; 9] = [
+    "format runs cargo fmt --all --check",
+    "sealed asks Sealed",
+    "tools asks Tools",
+    "dependencies asks the age of the advisories and runs cargo deny --locked --offline check -D warnings",
+    "features asks Features",
+    "vet copies the audits and runs cargo vet --locked --store-path target/vet-store",
+    "unused runs cargo-machete --skip-target-dir",
+    "secrets runs gitleaks dir . --no-banner --redact --ignore-gitleaks-allow --max-archive-depth 2",
+    "history runs gitleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts=--full-history --text HEAD",
+];
+
+fn whole(own: &[&'static str]) -> Vec<&'static str> {
+    let mut lines = [&SHARED[..], &["private asks Private"], own].concat();
+    lines.sort_unstable();
+    lines
+}
+
+fn sorted(steps: &[Step]) -> Vec<String> {
+    let mut lines: Vec<String> = steps.iter().map(described).collect();
+    lines.sort();
+    lines
+}
+
+#[test]
+fn every_step_of_the_gate_runs_exactly_this_program_with_these_words_or_asks_this_check() {
+    let own = [
+        "lint builds with cargo clippy --workspace --all-targets --locked",
+        "structure asks Structure",
+        "layout asks Layout",
+        "advisories fetches with cargo update --dry-run --quiet and cargo deny --locked fetch db",
+        "tests measures cargo llvm-cov nextest --workspace --locked --failure-mode all --summary-only --output-path \
+         target/llvm-cov-report.txt",
+        "linux goes through wsl",
+        "mutants mutates []",
+        "attack asks for the attack on []",
+    ];
+    let parcel = if cfg!(windows) {
+        [
+            "package packs [\"sift\", \"sift-model\", \"sift-convert\"] into target/package",
+            "packaged tries target/package with cargo nextest run --package sift-cli --locked --no-tests fail smoke",
+        ]
+    } else {
+        [
+            "package packs [\"sift\", \"sift-model\", \"sift-convert\"] into target/package-unix",
+            "packaged tries target/package-unix with cargo nextest run --package sift-cli --locked --no-tests fail smoke",
+        ]
+    };
+    assert_eq!(sorted(STEPS), whole(&[&own[..], &parcel[..]].concat()));
+}
+
+#[test]
+fn every_step_of_the_bar_runs_exactly_this_program_with_these_words_or_asks_this_check() {
+    let own = [
+        "guard asks Guard",
+        "ratchet asks Ratchet",
+        "ratchet-lint builds with cargo clippy --locked --all-targets --no-deps for the ratchet",
+        "ratchet-tests measures cargo llvm-cov nextest --locked --failure-mode all --summary-only --output-path \
+         target/llvm-cov-report.txt for the ratchet",
+        "staged asks Staged",
+        "staged-layout asks StagedLayout",
+        "staged-secrets runs gitleaks git . --pre-commit --staged --no-banner --redact --ignore-gitleaks-allow",
+    ];
+    assert_eq!(sorted(BAR), whole(&own));
+}
 
 #[test]
 fn every_step_that_builds_or_runs_tests_is_one_that_runs_alone() {

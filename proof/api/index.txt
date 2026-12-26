@@ -2,6 +2,7 @@ crate::best mod
 crate::best::Best struct
 crate::best::Best.found field Vec < Found >
 crate::best::Best.whole field bool
+crate::best::Found # [derive (Clone , Copy , Debug)]
 crate::best::Found struct
 crate::best::Found.row field u32
 crate::best::Found.score field f64
@@ -15,6 +16,7 @@ crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wa
 crate::blanks mod
 crate::blanks::blank fn blank (bytes : & [u8]) -> bool
 crate::cluster mod
+crate::cluster::Clusters # [derive (Debug , Default , PartialEq , Eq)]
 crate::cluster::Clusters struct
 crate::cluster::Clusters.centres field Vec < u8 >
 crate::cluster::Clusters.members field Vec < u8 >
@@ -24,10 +26,12 @@ crate::cluster::Coarse struct
 crate::cluster::Coarse::cell fn cell (& self , code : & [u8]) -> u32
 crate::cluster::Coarse::cells const fn cells (& self) -> u32
 crate::cluster::Coarse::grown fn grown (sample : & [Coded < '_ >] , width : usize , most : usize) -> Self
+crate::cluster::Coded # [derive (Clone , Copy)]
 crate::cluster::Coded struct < 'a >
 crate::cluster::Coded.code field & 'a [u8]
 crate::cluster::Coded.row field u32
 crate::cluster::LEAF_ROWS const usize
+crate::cluster::Widths # [derive (Clone , Copy)]
 crate::cluster::Widths struct
 crate::cluster::Widths.short field usize
 crate::cluster::Widths.width field usize
@@ -73,6 +77,7 @@ crate::collection::prove_doubts fn prove_doubts (collection : & Collection , dea
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32
+crate::columns::ColumnKind # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::columns::ColumnKind enum {Number, Date, Text}
 crate::columns::ColumnKind::joined fn joined (self , other : Self) -> Self
 crate::columns::ColumnKind::name const fn name (self) -> & 'static str
@@ -88,6 +93,7 @@ crate::columns::Summary.held field u32
 crate::columns::Summary.kind field ColumnKind
 crate::columns::Summary.listed field & 'a [Tallied]
 crate::contents mod
+crate::contents::Content # [derive (Clone , Debug , PartialEq , Eq)]
 crate::contents::Content struct
 crate::contents::Content.fields field Range < u64 >
 crate::contents::Content.frame field u32
@@ -97,6 +103,7 @@ crate::contents::Content.lines field u32
 crate::contents::Content.marks field Range < u64 >
 crate::contents::Content.offset field u32
 crate::framed mod
+crate::framed::Frame # [derive (Clone , Debug , PartialEq , Eq)]
 crate::framed::Frame struct
 crate::framed::Frame.bytes field Range < u64 >
 crate::framed::Frame.checksum field u64
@@ -110,12 +117,15 @@ crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec
 crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frames::squeezing fn squeezing (config : EncoderConfig , bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frequent mod
+crate::frequent::Commonest # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::frequent::Commonest struct
 crate::frequent::Commonest::values fn values (& self) -> & [Tallied]
 crate::frequent::LISTED const usize
+crate::frequent::Tallied # [derive (Clone , Debug , PartialEq , Eq)]
 crate::frequent::Tallied struct
 crate::frequent::Tallied.count field u64
 crate::frequent::Tallied.value field String
+crate::lex impl From < bool > for Marking
 crate::lex mod
 crate::lex use crate :: rows :: RANGE
 crate::lex::LexWriter struct < 'a >
@@ -124,6 +134,7 @@ crate::lex::LexWriter::keyed fn keyed (mut self) -> Result < Ordered , Failure >
 crate::lex::LexWriter::posting fn posting (& mut self , row : u32 , impact : u8) -> Result < () , Failure >
 crate::lex::LexWriter::row fn row (& mut self , span : & Span , touched : & Touched , key : & [u8 ; 16] , marking : Marking) -> Result < () , Failure >
 crate::lex::LexWriter::term fn term (& mut self , term : & str) -> Result < () , Failure >
+crate::lex::Marking # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::lex::Marking enum {Plain, Marked}
 crate::lex::RULES const u64
 crate::lex::Row struct
@@ -142,6 +153,7 @@ crate::merge::Merged struct
 crate::merge::Merged.contents field u32
 crate::merge::Merged.kept field Vec < Kept >
 crate::merge::Merged.segment field Segment
+crate::merge::Target # [derive (Clone , Copy)]
 crate::merge::Target struct
 crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
@@ -152,12 +164,14 @@ crate::merge::wanted fn wanted (io : Io < '_ > , content : & ContentHash , snaps
 crate::probe mod
 crate::probe::ENTRIES const u64
 crate::probe::ESTIMATED_LOT const usize
+crate::probe::Guess # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::probe::Guess struct
 crate::probe::Guess.nearness field u32
 crate::probe::Guess.row field u32
 crate::probe::Guessed struct
 crate::probe::Guessed.found field Vec < Guess >
 crate::probe::Guessed.whole field bool
+crate::probe::Nearby # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::probe::Nearby struct
 crate::probe::Nearby.cluster field u32
 crate::probe::Nearby.rows field u32
@@ -183,6 +197,7 @@ crate::residue::Residue.scale field f32
 crate::residue::Residue.signs field Vec < u8 >
 crate::residue::residue fn residue (code : & [u8] , centre : & [u8] , short : usize) -> Residue
 crate::rows mod
+crate::rows::Keyed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::rows::Keyed struct
 crate::rows::Keyed.key field [u8 ; 16]
 crate::rows::Keyed.marked field bool
@@ -200,16 +215,19 @@ crate::rows::Rows::open fn open (io : Io < '_ > , container : Arc < Container >)
 crate::rows::Rows::rows_of fn rows_of (& self , io : Io < '_ > , content : u32) -> Result < Range < u32 > , Failure >
 crate::rows::Rows::span fn span (& self , io : Io < '_ > , row : u32) -> Result < Option < Span > , Failure >
 crate::rows::Rows::spans fn spans (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < Span > , Failure >
+crate::rows::Span # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::rows::Span struct
 crate::rows::Span.content field u32
 crate::rows::Span.first_line field u32
 crate::rows::Span.from field u32
 crate::rows::Span.last_line field u32
 crate::rows::Span.to field u32
+crate::rows::Touched # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::rows::Touched struct
 crate::rows::Touched.first field Option < Place >
 crate::rows::Touched.last field Option < Place >
 crate::scan mod
+crate::scan::Near # [derive (Clone , Copy , Debug , PartialEq)]
 crate::scan::Near struct
 crate::scan::Near.row field u32
 crate::scan::Near.score field f32
@@ -248,6 +266,7 @@ crate::snapshot::Opened.texts field Texts
 crate::snapshot::Opened.words field Words
 crate::snapshot::Opened::document fn document (& self , io : Io < '_ > , row : u32) -> Result < Option < ContentHash > , Failure >
 crate::snapshot::Opened::passages fn passages (& self , io : Io < '_ > , spans : & [Span]) -> Result < Vec < String > , Failure >
+crate::snapshot::Part # [derive (Clone)]
 crate::snapshot::Part struct
 crate::snapshot::Part.buried field Option < Buried >
 crate::snapshot::Part.converts field Vec < Conversion >
@@ -256,6 +275,7 @@ crate::snapshot::Part.opened field Arc < Opened >
 crate::snapshot::Part.rules field u64
 crate::snapshot::Part.vectors field Vec < Arc < Vectors > >
 crate::snapshot::Part::holding fn holding (& self , vectors : Vec < Arc < Vectors > >) -> Self
+crate::snapshot::Seat # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::snapshot::Seat struct
 crate::snapshot::Seat.content field u32
 crate::snapshot::Seat.part field u32
@@ -274,6 +294,7 @@ crate::snapshot::vectorless fn vectorless (part : & Part) -> impl Iterator < Ite
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags
+crate::sorted::Numbered # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::sorted::Numbered struct < const N : usize >
 crate::sorted::Numbered.key field [u8 ; N]
 crate::sorted::Numbered.number field u32
@@ -284,8 +305,11 @@ crate::sorted::Sorted struct < const N : usize >
 crate::sorted::Sorted::at fn at (& self , io : Io < '_ > , places : Range < u32 >) -> Result < Vec < Numbered < N > > , Failure >
 crate::sorted::Sorted::count const fn count (& self) -> u32
 crate::sorted::Sorted::find fn find (& self , io : Io < '_ > , key : & [u8 ; N]) -> Result < Option < u32 > , Failure >
+crate::sorted::Tags # [derive (Clone , Copy)]
 crate::sorted::Tags struct
+crate::stream impl Default for Allowance
 crate::stream mod
+crate::stream::Allowance # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::stream::Allowance struct
 crate::stream::Allowance.cell_rows field u32
 crate::stream::Allowance.run_rows field usize
@@ -304,6 +328,7 @@ crate::stream::Pouring.span field Extent
 crate::stream::Sink type < 'a > = dyn FnMut (& [u8]) -> Result < () , Failure > + 'a
 crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ >) -> Result < Poured , Failure >
 crate::terms mod
+crate::terms::Term # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::terms::Term struct
 crate::terms::Term.heads field Range < u64 >
 crate::terms::Term.held field u32
@@ -317,6 +342,7 @@ crate::text::TextWriter::copy fn copy (& mut self , raw : & Raw) -> Result < () 
 crate::text::TextWriter::count const fn count (& self) -> u32
 crate::text::TextWriter::indexed fn indexed (mut self) -> Result < Ordered , Failure >
 crate::texts mod
+crate::texts::Mark # [derive (Clone , Debug , PartialEq , Eq)]
 crate::texts::Mark struct
 crate::texts::Mark.block field Block
 crate::texts::Mark.title field String
@@ -338,12 +364,15 @@ crate::texts::Texts::raw fn raw (& self , io : Io < '_ > , number : u32) -> Resu
 crate::texts::Texts::under fn under (& self , io : Io < '_ > , content : u32 , line : u32) -> Result < Vec < String > , Failure >
 crate::texts::Texts::unders fn unders (& self , io : Io < '_ > , content : u32 , lines : & [u32]) -> Result < Vec < Vec < String > > , Failure >
 crate::vectors mod
+crate::vectors::Centred # [derive (Default)]
 crate::vectors::Centred struct
 crate::vectors::Centred.centres field Vec < u8 >
 crate::vectors::Centred.starts field Vec < u32 >
+crate::vectors::Clustering # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::vectors::Clustering struct
 crate::vectors::Clustering.clusters field u32
 crate::vectors::Clustering.short field u32
+crate::vectors::Extent # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::vectors::Extent struct
 crate::vectors::Extent.first field u32
 crate::vectors::Extent.rows field u32
@@ -366,20 +395,25 @@ crate::vectors::coded fn coded (span : Extent , codes : & [u8]) -> Packed
 crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < u8 >
 crate::vectors::shortened fn shortened (vector : & [f32] , width : u32) -> Vec < f32 >
 crate::vectors::stride fn stride (width : u32) -> usize
+crate::wording impl < 'a > Iterator for Ratings < 'a > type Item = Rated < 'a > ;
 crate::wording mod
+crate::wording::Rated # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::wording::Rated struct < 'a >
 crate::wording::Rated.impact field u8
 crate::wording::Rated.text field & 'a str
 crate::wording::Ratings struct < 'a >
+crate::wording::Weighted # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::wording::Weighted struct
 crate::wording::Weighted.impact field u8
 crate::wording::Weighted.text field String
+crate::wording::Wording # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::wording::Wording struct
 crate::wording::Wording::held fn held (& self) -> u64
 crate::wording::Wording::of fn of (mut terms : Vec < Weighted >) -> Self
 crate::wording::Wording::rated fn rated (& self) -> Ratings < '_ >
 crate::words mod
 crate::words::HitsAt struct
+crate::words::InRange # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::words::InRange struct
 crate::words::InRange.impact field u8
 crate::words::InRange.offset field u8
@@ -393,6 +427,7 @@ crate::words::List::live fn live (& self , io : Io < '_ > , dead : & RowSet , su
 crate::words::List::postings fn postings (& self) -> impl Iterator < Item = Posting > + '_
 crate::words::List::range fn range (& self , io : Io < '_ > , head : & RangeHead , survey : & Survey) -> Result < Vec < InRange > , Failure >
 crate::words::List::rows fn rows (& self) -> impl Iterator < Item = u32 > + '_
+crate::words::Posting # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::words::Posting struct
 crate::words::Posting.impact field u8
 crate::words::Posting.row field u32
@@ -400,6 +435,7 @@ crate::words::RangeHead struct
 crate::words::RangeHead.most field u8
 crate::words::RangeHead.range field u32
 crate::words::RangeHead.span field Range < usize >
+crate::words::Survey # [derive (Default)]
 crate::words::Survey struct
 crate::words::Survey::add_bytes fn add_bytes (& self , count : u64)
 crate::words::Survey::add_postings fn add_postings (& self , count : u64)
@@ -407,6 +443,7 @@ crate::words::Survey::add_ranges fn add_ranges (& self , count : u64)
 crate::words::Survey::note_pointer fn note_pointer (& self)
 crate::words::Survey::note_score fn note_score (& self , count : u64)
 crate::words::Survey::surveyed fn surveyed (& self) -> Surveyed
+crate::words::Surveyed # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::words::Surveyed struct
 crate::words::Surveyed.bytes field u64
 crate::words::Surveyed.pointers field u64
