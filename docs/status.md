@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 27 issues open, 233 closed; 88,776 lines in eighteen crates, 6,501 tests. Decisions:
+The branch v4 on 2026-12-26: 26 issues open, 235 closed; 88,781 lines in eighteen crates, 6,515 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -10,7 +10,7 @@ owner · 🖥 needs the GPU
 
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
-| 🟡 | 1 Tests and gate | 55 | 8 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 1 Tests and gate | 57 | 7 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
 | 🟡 | 2 Runtime | 43 | 9 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
@@ -47,9 +47,8 @@ owner · 🖥 needs the GPU
 | [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
 | [#466](../../../issues/466) | 🚧 | Allowlist hashes, layout and notices: what their review found | 17 findings |
 | [#698](../../../issues/698) |  | The gate read from five sides: what the readers found | four rounds of reading mended; closes with #709 |
-| [#711](../../../issues/711) |  | The sixth read of the gate: what the readers and the runs on Linux found | every box mended; closes with a seventh read that finds no major |
 | [#712](../../../issues/712) |  | The guard is rebuilt around an exact look at the gate's files after each call | built, placed and tried in a live session; closes with the read that finds no major in it |
-| [#715](../../../issues/715) |  | The seventh read of the gate: what the readers found in the new guard, the proof machinery and the stop | three majors and nine minors mended; closes with an eighth read that finds no major |
+| [#717](../../../issues/717) |  | The eighth read of the gate: the whole gate from five perspectives | one major and eight minors mended; closes with a read of the whole gate that finds no major |
 
 ### 2 Runtime
 

@@ -1,10 +1,30 @@
+use crate::children::REPOSITORY_NAMING;
+use crate::signs::Tongue;
+
 const PROGRAM_ENDINGS: &[&str] = &[".exe", ".cmd", ".bat"];
 pub const HELD_PROGRAMS: &[&str] = &["git", "cargo", "xtask", "gh"];
 const GIT_DASHED: &str = "git-";
-const GIT_VARIABLES: &str = "git_";
+const GIT_REDIRECTING: &[&str] = &[
+    "GIT_ALLOW_PROTOCOL",
+    "GIT_ASKPASS",
+    "GIT_ATTR_SOURCE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    "GIT_EDITOR",
+    "GIT_EXEC_PATH",
+    "GIT_NAMESPACE",
+    GIT_PAGER,
+    "GIT_PROXY_COMMAND",
+    "GIT_REFERENCE_BACKEND",
+    "GIT_REF_STORAGE_FORMAT",
+    "GIT_SEQUENCE_EDITOR",
+    "GIT_TEMPLATE_DIR",
+];
+const GIT_FAMILIES: &[&str] = &["GIT_CONFIG", "GIT_EXTERNAL_DIFF", "GIT_REDIRECT_", "GIT_SSH", "GIT_TRACE"];
+const GIT_PAGER: &str = "GIT_PAGER";
+const HARMLESS_PAGERS: &[&str] = &["", "cat"];
 const ENVIRONMENTS: &[&str] = &["$env:", "env:"];
 pub const GIT_ENVIRONMENT: &str = "git environment";
-const HARMLESS_SETTINGS: &[&str] = &["git_pager=cat", "git_pager=", "git_optional_locks=0", "git_terminal_prompt=0"];
 const GIT_FOLDER_OPTION: &str = "-C";
 const GIT_REFUSED_OPTIONS: &[&str] = &["-c", "--config-env", "--git-dir", "--work-tree", "--namespace", "--exec-path"];
 const GIT_WRITING_OPTIONS: &[&str] = &["--output", "--ext-diff", "--open-files-in-pager", "--refresh"];
@@ -140,6 +160,7 @@ const CARGO_RUNS: &[&str] = &["run", "r"];
 const GATE_TOOL: &str = "xtask";
 const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove", "mutants"];
 const GATE_COMMAND: &str = "gate";
+pub const UNKNOWN_WORD: &str = "-\u{fffd}";
 const LEDGER_STEPS: &[&str] = &["mutants", "linux"];
 const REFLOG: &str = "reflog";
 const REFLOG_WRITING: &[&str] = &["expire", "delete", "drop", "write"];
@@ -164,21 +185,30 @@ pub enum GitWords {
     OfSetter,
 }
 
+fn sways_git(written: &str, value: &str, tongue: Tongue) -> bool {
+    let name = written.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_').next();
+    let name = name.unwrap_or_default();
+    let name = if tongue == Tongue::PowerShell { name.to_ascii_uppercase() } else { name.to_owned() };
+    let known = REPOSITORY_NAMING.iter().chain(GIT_REDIRECTING).any(|one| *one == name)
+        || GIT_FAMILIES.iter().any(|lead| name.starts_with(lead));
+    let harmless = name == GIT_PAGER && HARMLESS_PAGERS.iter().any(|pager| value.eq_ignore_ascii_case(pager));
+    known && !harmless
+}
+
 #[must_use]
-pub fn git_set(words: &[String], read_as: GitWords) -> bool {
+pub fn git_set(words: &[String], read_as: GitWords, tongue: Tongue) -> bool {
     let named = read_as == GitWords::OfSetter;
     (0..words.len()).any(|at| {
-        let later = |step: usize| words.get(at.saturating_add(step)).map_or_default(|word| word.to_lowercase());
+        let later = |step: usize| words.get(at.saturating_add(step)).map_or_default(String::as_str);
         let word = later(0);
-        let name = ENVIRONMENTS.iter().find_map(|lead| word.strip_prefix(lead));
-        let whole = match (name, word.contains('=')) {
-            (_, true) => name.unwrap_or(&word).to_owned(),
-            (Some(name), false) if later(1) == "=" => format!("{name}={}", later(2)),
-            (Some(name), false) if named => format!("{name}={}", later(1)),
-            (None, false) if named => format!("{word}={}", later(1)),
-            _ => return false,
-        };
-        whole.starts_with(GIT_VARIABLES) && !HARMLESS_SETTINGS.contains(&whole.as_str())
+        let begins = |lead: &&&str| word.get(..lead.len()).is_some_and(|start| start.eq_ignore_ascii_case(lead));
+        let lead = ENVIRONMENTS.iter().find(begins);
+        let bare = lead.and_then(|lead| word.get(lead.len()..)).unwrap_or(word);
+        match bare.split_once('=') {
+            Some((name, value)) => sways_git(name, value, tongue),
+            None if lead.is_some() && later(1) == "=" => sways_git(bare, later(2), tongue),
+            None => named && sways_git(bare, later(1), tongue),
+        }
     })
 }
 
@@ -262,10 +292,11 @@ pub fn unvalued<'word>(words: &'word [String], valued: &[&str]) -> Vec<&'word St
     found
 }
 
-fn tool(words: &[&String]) -> Option<String> {
+fn tool(words: &[&String], said: &[String]) -> Option<String> {
     let command = words.first()?.to_lowercase();
     let steps = words.get(1..).unwrap_or_default();
-    let records = steps.is_empty() || steps.iter().any(|step| LEDGER_STEPS.contains(&step.as_str()));
+    let unread = said.iter().skip_while(|word| *word != GATE_COMMAND).any(|word| word == UNKNOWN_WORD);
+    let records = (steps.is_empty() && !unread) || steps.iter().any(|step| LEDGER_STEPS.contains(&step.as_str()));
     if command == GATE_COMMAND && records {
         return Some(format!("{GATE_TOOL} {GATE_COMMAND} with a step that writes the ledger"));
     }
@@ -290,14 +321,17 @@ fn cargo(arguments: &[String]) -> Option<String> {
     let plain = unvalued(arguments, CARGO_VALUED);
     let (verb, rest) = plain.split_first()?;
     if *verb == GATE_TOOL {
-        return tool(rest);
+        return tool(rest, arguments);
     }
     if *verb == VETTING {
         let writes = rest.first().filter(|word| !VET_READING.contains(&word.as_str()));
         return writes.map(|word| format!("cargo {VETTING} {word}"));
     }
     let handed = arguments.iter().skip_while(|word| *word != "--").skip(1).collect::<Vec<_>>();
-    CARGO_RUNS.contains(&verb.as_str()).then(|| tool(if handed.is_empty() { rest } else { &handed })).flatten()
+    CARGO_RUNS
+        .contains(&verb.as_str())
+        .then(|| tool(if handed.is_empty() { rest } else { &handed }, arguments))
+        .flatten()
 }
 
 fn sends(word: &str) -> bool {
@@ -348,7 +382,7 @@ pub fn reserved(name: &str, arguments: &[String]) -> Option<String> {
     match name {
         "git" => git(arguments),
         "cargo" => cargo(arguments),
-        GATE_TOOL => tool(&unvalued(arguments, &[])),
+        GATE_TOOL => tool(&unvalued(arguments, &[]), arguments),
         "gh" => gh(arguments),
         _ => name
             .strip_prefix(GIT_DASHED)

@@ -10,8 +10,8 @@ use crate::imports::{Renames, Resolver};
 use crate::macros::walk;
 use crate::paths::{path_line, references};
 use crate::receivers::Receivers;
-use crate::swallowed::{bindings, fresh, ignores_error, nameless, ok_pattern, unheard};
-use crate::syntax::{Function, Loose, Parsed, functions, line, loose};
+use crate::swallowed::{bindings, emptied, fresh, ignores_error, nameless, ok_pattern, unheard};
+use crate::syntax::{Function, Loose, Parsed, constant, functions, line, loose};
 
 pub const UNBOUND_WAIT: &str = "waits without a deadline: use the form with a timeout";
 pub const SWALLOWED: &str = "turns an error into nothing: pass it on with its cause";
@@ -80,7 +80,7 @@ fn takes_every_error(pattern: &Pat) -> bool {
     let Pat::TupleStruct(shape) = pattern else { return false };
     let called = |name: &str| shape.path.segments.last().is_some_and(|last| last.ident == name);
     if called("Err") {
-        return matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none())
+        return matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none() && !constant(named))
             && !nameless(&shape.elems);
     }
     called("Some") && shape.elems.first().is_some_and(takes_every_error)
@@ -170,7 +170,8 @@ impl Hazards<'_> {
     fn swallows(&self, name: &str, call: &ExprMethodCall) -> bool {
         let ignoring = call.args.first().is_some_and(ignores_error);
         if name == "ok" || name == "unwrap_or_else" {
-            return if name == "ok" { call.args.is_empty() } else { ignoring };
+            let lost = call.args.is_empty() && !Fallible::conversion(&call.receiver);
+            return if name == "ok" { lost } else { ignoring };
         }
         let recovers = RECOVERING.contains(&name) && ignoring;
         let falls = FALLING_BACK.contains(&name) && self.around.fallible.fails(&call.receiver);
@@ -235,6 +236,9 @@ impl<'a> Visit<'a> for Hazards<'_> {
     fn visit_expr_assign(&mut self, assigned: &'a ExprAssign) {
         if matches!(assigned.left.as_ref(), Expr::Infer(_)) && self.around.fallible.fails(&assigned.right) {
             self.note("_ =", line(assigned.eq_token.span), SWALLOWED);
+        }
+        if let Some(lost) = emptied(&assigned.right).filter(|_| matches!(assigned.left.as_ref(), Expr::Infer(_))) {
+            self.note(lost.kind, lost.line, SWALLOWED);
         }
         visit::visit_expr_assign(self, assigned);
     }

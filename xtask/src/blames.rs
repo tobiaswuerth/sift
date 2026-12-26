@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 
-use crate::credits::{Credit, credit};
+use crate::credits::{Credit, Excuses, credit};
 use crate::files::replace;
 use crate::guard_folder::GuardFolder;
 use crate::seal::{hashed, hashed_whole};
@@ -34,7 +34,8 @@ pub fn named(places: &[String]) -> String {
 }
 
 fn put(folder: &GuardFolder, name: &str, text: &str) -> io::Result<()> {
-    credit(folder, vec![Credit { place: folder.place(name), hash: hashed(text.as_bytes()) }])?;
+    let own = Credit { place: folder.place(name), hash: hashed(text.as_bytes()), excuses: Excuses::Everybody };
+    credit(folder, vec![own])?;
     replace(&folder.file(name), text.as_bytes())
 }
 

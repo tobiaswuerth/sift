@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::reserved::{HELD_PROGRAMS, named, reserved, unvalued};
+use crate::reserved::{HELD_PROGRAMS, UNKNOWN_WORD, named, reserved, unvalued};
 
 struct Speaker {
     names: &'static [&'static str],
@@ -44,7 +44,6 @@ const BACKTICK: char = '`';
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
 const LIST_OPEN: &[char] = &['[', '('];
-const UNKNOWN_WORD: &str = "-";
 const RUNNING_SIGNS: &[&str] = &["system", "popen", "subprocess", "spawn", "exec", "run(", "qx"];
 pub struct Scripted {
     pub commands: Vec<Vec<String>>,

@@ -1,4 +1,5 @@
 use std::iter::successors;
+use std::mem::replace;
 
 use crate::calls::{called, handed_text, parted};
 use crate::drafts::Spoken;
@@ -23,6 +24,7 @@ pub struct Walk {
     depth: usize,
     nested: usize,
     git_set: bool,
+    tongue: Tongue,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,10 +33,10 @@ enum WalkedFor {
     Substitutions,
 }
 
-fn sets_git(words: &[String], at: usize, name: &str) -> bool {
+fn sets_git(words: &[String], at: usize, name: &str, tongue: Tongue) -> bool {
     let leading = words.get(..at.saturating_add(1).min(words.len())).unwrap_or_default();
     let setting = SETTING.contains(&name) || words.iter().any(|word| word.to_lowercase().contains(SET_BY_CALL));
-    git_set(leading, GitWords::Leading) || (setting && git_set(words, GitWords::OfSetter))
+    git_set(leading, GitWords::Leading, tongue) || (setting && git_set(words, GitWords::OfSetter, tongue))
 }
 
 fn command_at(steps: &[ShellStep], at: Option<usize>) -> Option<&Spoken> {
@@ -50,7 +52,10 @@ fn handed_over(steps: &[ShellStep], spoken: &Spoken) -> Vec<String> {
 impl Walk {
     pub fn text(&mut self, script: &ShellText) -> Option<Refused> {
         let Some(steps) = steps(&script.text, script.tongue) else { return Some(Refused::Unread) };
-        self.walk(&steps, WalkedFor::Commands)
+        let outer = replace(&mut self.tongue, script.tongue);
+        let refused = self.walk(&steps, WalkedFor::Commands);
+        self.tongue = outer;
+        refused
     }
 
     fn walk(&mut self, steps: &[ShellStep], sought: WalkedFor) -> Option<Refused> {
@@ -91,11 +96,11 @@ impl Walk {
 
     fn call(&mut self, words: &[String], texts: &[String]) -> Option<Refused> {
         let Some(called) = called(words) else {
-            self.git_set |= sets_git(words, words.len(), "");
+            self.git_set |= sets_git(words, words.len(), "", self.tongue);
             return None;
         };
         let name = called.name.as_str();
-        self.git_set |= sets_git(words, called.at, name);
+        self.git_set |= sets_git(words, called.at, name, self.tongue);
         if name == GIT_PROGRAM && self.git_set {
             return Some(Refused::Reserved(GIT_ENVIRONMENT.to_owned()));
         }

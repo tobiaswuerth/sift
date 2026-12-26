@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::blames::{FAULTS, HELD};
-use crate::credits::{Credit, credit, credited};
+use crate::credits::{Credit, Excuses, credit, credited};
 use crate::files::replace;
 use crate::grounds::{GIT_FOLDER, Grounds, pointed, worktree};
 use crate::guard_folder::{GUARD_FOLDER, GuardFolder, MOMENT};
@@ -44,13 +44,13 @@ fn gone(grounds: &Grounds) -> BTreeSet<String> {
     grounds.trees.iter().filter(|tree| !tree.join(GIT_FOLDER).exists()).map(|tree| key(tree)).collect()
 }
 
-fn lent(grounds: &Grounds, stand: Option<&str>) -> BTreeSet<String> {
+fn lent(grounds: &Grounds, stand: &str) -> BTreeSet<String> {
     let main = grounds.trees.first().map_or_default(|main| key(main));
-    let stand = stand.map(|stand| key(Path::new(stand)));
+    let stand = key(Path::new(stand));
     let mut found = BTreeSet::new();
     for tree in &grounds.trees {
         let place = key(tree);
-        let stood = stand.as_ref().is_some_and(|stand| beneath(stand, &place).is_some());
+        let stood = beneath(&stand, &place).is_some();
         if !stood && beneath(&place, &main).is_some_and(|inner| worktree(&inner)) {
             found.extend(registered(tree).map(|own| key(&own)));
             found.insert(place);
@@ -62,6 +62,12 @@ fn lent(grounds: &Grounds, stand: Option<&str>) -> BTreeSet<String> {
 fn names(files: &[String], change: &Change) -> bool {
     let place = change.place();
     files.iter().any(|file| beneath(&place_of(Path::new(file)), &place).is_some_and(|below| below.is_empty()))
+}
+
+pub struct Ended<'a> {
+    pub id: &'a str,
+    pub stand: &'a str,
+    pub files: Option<&'a [String]>,
 }
 
 struct Left {
@@ -111,17 +117,19 @@ impl Looks<'_> {
         self.note(caller, id).write(&self.look(&self.grounds())?, self.clock)
     }
 
-    pub fn end_of_reviewer(&self, id: &str, files: Option<&[String]>) -> io::Result<()> {
+    pub fn end_of_reviewer(&self, call: &Ended<'_>) -> io::Result<()> {
         let own = |before: &Look| {
             let grounds = self.grounds();
             let mut changed = changes(before, &self.look(&grounds)?);
-            let lent = lent(&grounds, None);
-            changed.retain(|change| {
-                files.map_or_else(|| change.lost() || !lent.contains(&change.ground), |files| names(files, change))
-            });
-            self.folder.alone(self.clock, || credit(self.folder, changed.into_iter().map(Credit::from).collect()))
+            let lent = lent(&grounds, call.stand);
+            changed.retain(|change| call.files.is_none_or(|files| names(files, change)));
+            let beside = |change: &Change| call.files.is_none() && !change.lost() && lent.contains(&change.ground);
+            let (theirs, own): (Vec<Change>, Vec<Change>) = changed.into_iter().partition(beside);
+            let theirs = theirs.into_iter().map(|change| Credit::of(change, Excuses::AllButItsAgent));
+            let credits = own.into_iter().map(Credit::from).chain(theirs).collect();
+            self.folder.alone(self.clock, || credit(self.folder, credits))
         };
-        ended(&self.note(Caller::Reviewer, id), own).map(|_done| ())
+        ended(&self.note(Caller::Reviewer, call.id), own).map(|_done| ())
     }
 
     pub fn end_of_agent(&self, id: &str, stand: &str) -> io::Result<Vec<String>> {
@@ -146,7 +154,7 @@ impl Looks<'_> {
         let now = self.look(&grounds)?;
         let works = reviewer_works(self.folder)?;
         let own = credited(self.folder)?;
-        let (gone, lent) = (gone(&grounds), lent(&grounds, Some(stand)));
+        let (gone, lent) = (gone(&grounds), lent(&grounds, stand));
         let main = grounds.trees.first().map_or_default(|main| key(main));
         let copied = |change: &Change| {
             let same = now.get(&main).and_then(|states| states.get(&change.path));
@@ -154,8 +162,12 @@ impl Looks<'_> {
         };
         let removed =
             |change: &Change| change.lost() && (gone.contains(&change.ground) || lent.contains(&change.ground));
+        let excused = |change: &Change| {
+            let own = own.get(&change.place()).filter(|credit| credit.hash == change.hash);
+            own.is_some_and(|credit| credit.excuses == Excuses::Everybody || lent.contains(&change.ground))
+        };
         let mut found = changes(before, &now);
-        found.retain(|change| own.get(&change.place()) != Some(&change.hash) && !copied(change) && !removed(change));
+        found.retain(|change| !excused(change) && !copied(change) && !removed(change));
         let moving = works || own != known || found.iter().any(|change| gone.contains(&change.ground));
         Ok(Left { changes: found, moving })
     }

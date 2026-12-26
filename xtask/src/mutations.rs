@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread::available_parallelism;
 
@@ -11,6 +11,8 @@ use serde_json::Value;
 use crate::children::{self, BUILD_FOLDER};
 use crate::ledger::Known;
 use crate::programs::{self, Handed};
+use crate::seal::hashed;
+use crate::states::there;
 use crate::turns;
 use crate::waits::{ANSWER, DAY, answered, ended};
 
@@ -29,6 +31,9 @@ const COLOURLESS: &str = "never";
 const LONGEST_RUN: &str = "60";
 const REPORT: &str = "target/mutants.out";
 const OUTCOMES: &str = "outcomes.json";
+const COPIES: &str = "sift-mutants";
+const CHECKOUT_LETTERS: usize = 8;
+const TEMPORARY_FOLDER: &[&str] = if cfg!(windows) { &["TMP", "TEMP"] } else { &["TMPDIR"] };
 const LISTING: &[&str] = &["mutants", "--list", "--colors", "never"];
 const SETTINGS: &[&str] = &[
     "mutants",
@@ -136,10 +141,26 @@ pub fn listing(root: &Path, files: &[String]) -> io::Result<String> {
     Err(io::Error::other(String::from_utf8_lossy(&output.stderr).trim()))
 }
 
+fn copies(root: &Path) -> PathBuf {
+    let checkout: String = hashed(root.as_os_str().as_encoded_bytes()).chars().take(CHECKOUT_LETTERS).collect();
+    std::env::temp_dir().join(format!("{COPIES}-{checkout}"))
+}
+
+pub fn clear_copies(root: &Path) -> io::Result<()> {
+    let place = copies(root);
+    let gone = there(fs::remove_dir_all(&place)).map(|_gone| ());
+    gone.map_err(|error| io::Error::new(error.kind(), format!("{} could not be cleared: {error}", place.display())))
+}
+
+pub fn make_room(root: &Path) -> io::Result<()> {
+    clear_copies(root)?;
+    fs::create_dir_all(copies(root))
+}
+
 pub fn mutating(root: &Path, selection: &Selection, handed: &[Handed]) -> io::Result<Command> {
     let mut command = children::program("cargo");
     command.current_dir(root).env_remove(BUILD_FOLDER).args(arguments(selection)).env(PROFILE, FIRST_FAILURE);
-    command.env(TERMINAL_COLOURS, COLOURLESS);
+    command.env(TERMINAL_COLOURS, COLOURLESS).envs(TEMPORARY_FOLDER.iter().map(|name| (name, copies(root))));
     if !selection.alone {
         command.env(THREADS, available_parallelism()?.get().div_ceil(JOBS).to_string());
     }

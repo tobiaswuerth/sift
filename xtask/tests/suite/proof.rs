@@ -112,7 +112,9 @@ fn the_debt_counts_what_was_never_mutated_or_attacked_per_package() -> Tested {
     assert_eq!(before, pass(&[one.as_str(), tool.as_str()]));
     assert!(heard(|say| proof::adopt(root, "crates/one", say)).green);
     let after = heard(|say| proof::debt(root, say));
-    assert_eq!(after, pass(&["crates/one: 2 functions never mutated, 2 never attacked", tool.as_str()]));
+    let inherited = "crates/one: mutants are owed by 0 functions that are new or changed and 2 inherited ones, an \
+                     attack by 0 and 2";
+    assert_eq!(after, pass(&[inherited, tool.as_str()]));
     Ok(())
 }
 

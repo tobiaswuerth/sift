@@ -105,3 +105,22 @@ fn a_ledger_that_is_no_text_or_holds_a_broken_line_fails_the_step_and_stays_as_i
     }
     Ok(())
 }
+
+#[test]
+fn the_debt_counts_what_is_new_or_changed_beside_what_is_inherited() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    let told = |fresh: usize, inherited: usize| {
+        format!(
+            "crates/one: mutants are owed by {fresh} functions that are new or changed and {inherited} inherited ones, \
+             an attack by 3 and 1"
+        )
+    };
+    let grown = "fn alpha() {}\nfn beta() { alpha(); }\nfn gamma() {}\nfn delta() {}\n";
+    crate::put(root, "crates/one/src/lib.rs", grown)?;
+    assert_eq!(heard(|say| proof::debt(root, say)), pass(&[told(3, 1).as_str()]));
+    assert!(mutating(root, &caught).green);
+    assert_eq!(heard(|say| proof::debt(root, say)), pass(&[told(0, 0).as_str()]));
+    Ok(())
+}

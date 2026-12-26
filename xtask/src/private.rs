@@ -23,6 +23,10 @@ pub const PUBLIC: &[Spared] = &[
 pub const MAKERS: &[Spared] = &[Spared { file: IDENTITY, word: "47f18dc619e4a1ae8e63c2926a6e7dd5" }];
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
                            addresses, folders of this machine); it is never tracked";
+pub const SPOILED_LIST: &str = "the git folder's info/private holds a control character, as a file does that a power cut \
+                           spoiled: write its words anew, one per line";
+const BYTE_ORDER_MARK: char = '\u{feff}';
+const PARTING: &[char] = &['\n', '\r', '\t'];
 pub const LISTED: &str = "of the git folder's info/private: remove it";
 pub const SCANNER: &str = "gitleaks";
 pub const SECRET: &str = "the commit message holds a secret: write it without";
@@ -36,6 +40,7 @@ const SCISSORS: &str = "------------------------ >8 ------------------------";
 pub enum Unlisted {
     Unversioned { error: io::Error },
     Unreadable { list: PathBuf, error: io::Error },
+    Spoiled,
     Missing,
 }
 
@@ -44,6 +49,7 @@ impl fmt::Display for Unlisted {
         match self {
             Self::Unversioned { error } => write!(formatter, "{UNVERSIONED}: {error}"),
             Self::Unreadable { list, error } => write!(formatter, "{} cannot be read: {error}", list.display()),
+            Self::Spoiled => formatter.write_str(SPOILED_LIST),
             Self::Missing => formatter.write_str(MISSING),
         }
     }
@@ -56,6 +62,10 @@ pub fn listed_words(root: &Path) -> Result<Vec<String>, Unlisted> {
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => return Err(Unlisted::Unreadable { list, error }),
     };
+    let text = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(&text);
+    if text.contains(|letter: char| letter.is_control() && !PARTING.contains(&letter)) {
+        return Err(Unlisted::Spoiled);
+    }
     let words: Vec<String> =
         text.lines().map(|line| line.trim().to_lowercase()).filter(|line| !line.is_empty()).collect();
     if words.is_empty() { Err(Unlisted::Missing) } else { Ok(words) }

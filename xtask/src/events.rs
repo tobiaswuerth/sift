@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::blames::{Blame, blame, held, named, news};
 use crate::guard::{Answer, ToolCall, UNREAD, of_the_main_session};
 use crate::guard_folder::GuardFolder;
-use crate::looks::Looks;
+use crate::looks::{Ended, Looks};
 use crate::notes::Caller;
 use crate::turns::Clock;
 
@@ -45,7 +45,8 @@ fn reviewed(call: &ToolCall, looks: &Looks<'_>) -> io::Result<Answer> {
     if !after(call) {
         return id.map_or(Ok(()), |id| looks.begin(Caller::Reviewer, id)).map(|()| Answer::Passed);
     }
-    id.map_or(Ok(()), |id| looks.end_of_reviewer(id, call.files(&looks.grounds()).as_deref()))?;
+    let (files, stand) = (call.files(&looks.grounds()), call.stand.as_deref().unwrap_or_default());
+    id.map_or(Ok(()), |id| looks.end_of_reviewer(&Ended { id, stand, files: files.as_deref() }))?;
     let news = news(looks.folder, looks.clock)?;
     Ok(if news.is_empty() { Answer::Passed } else { context(&call.event, &format!("{NEWS}: {}", news.join("; "))) })
 }

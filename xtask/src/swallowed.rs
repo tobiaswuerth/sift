@@ -5,6 +5,8 @@ use crate::fallible::{Fallible, writes};
 use crate::macros::{captured, every, inside, walk};
 use crate::syntax::line;
 
+const OPTIONAL: &str = "ok";
+
 pub struct Passed {
     pub kind: &'static str,
     pub line: usize,
@@ -179,16 +181,37 @@ fn bound<'a>(pattern: &'a Pat, value: &'a Expr) -> Vec<Beheld<'a>> {
 }
 
 #[must_use]
+pub fn emptied(value: &Expr) -> Option<Passed> {
+    if let Expr::Paren(inner) = value {
+        return emptied(&inner.expr);
+    }
+    let Expr::MethodCall(call) = value else { return None };
+    let lost = call.method == OPTIONAL && Fallible::conversion(&call.receiver);
+    lost.then(|| Passed { kind: OPTIONAL, line: line(call.method.span()) })
+}
+
+fn thrown(statement: &Stmt) -> Option<Passed> {
+    if let Stmt::Expr(value, Some(_)) = statement {
+        return emptied(value);
+    }
+    let Stmt::Local(local) = statement else { return None };
+    let pattern = if let Pat::Type(typed) = &local.pat { typed.pat.as_ref() } else { &local.pat };
+    local.init.as_ref().filter(|_| matches!(pattern, Pat::Wild(_))).and_then(|init| emptied(&init.expr))
+}
+
+#[must_use]
 pub fn unheard(block: &Block, fallible: &Fallible) -> Vec<Passed> {
     let mut found = Vec::new();
     let mut rest = block.stmts.as_slice();
     while let Some((statement, after)) = rest.split_first() {
         rest = after;
+        found.extend(thrown(statement));
         let Stmt::Local(local) = statement else { continue };
         let Some(init) = local.init.as_ref().filter(|init| init.diverge.is_none()) else { continue };
         for Beheld { name, value } in bound(&local.pat, &init.expr) {
-            let kind = left(rest, name).filter(|_| fallible.fails(value));
-            found.extend(kind.map(|kind| Passed { kind, line: line(local.let_token.span) }));
+            let Some(kind) = left(rest, name) else { continue };
+            let failing = fallible.fails(value).then(|| Passed { kind, line: line(local.let_token.span) });
+            found.extend(failing.or_else(|| emptied(value)));
         }
     }
     found
