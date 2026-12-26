@@ -14,6 +14,7 @@ use sift_engine::engine::{Engine, Options, call_with};
 use sift_engine::home::RUNTIMES;
 use sift_engine::model::{Anew, ModelSlot, Start, Stationed};
 use sift_engine::reply::{ModelStatus, Models, Reply};
+use sift_engine::routes::{WorkerFolders, worker_folders};
 use sift_engine::starter::threaded;
 use sift_model::libraries::ModelRoute;
 use sift_model::supplied::{folders, supplied as listed};
@@ -238,5 +239,27 @@ fn a_token_holder_is_told_nothing_of_the_route_a_model_runs_on_and_the_owner_sti
     let own = answered(&engine, &searching(&["amber"], &[], 1000))?;
     assert_eq!(own.partial, Some(format!("the model is {note}")));
     abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn a_worker_is_given_the_runtime_that_is_named_or_supplied_and_the_libraries_supplied_for_its_route() -> Tested {
+    let rig = Rig::new()?;
+    assert_eq!(worker_folders(&rig.home, ModelRoute::TensorRt)?, WorkerFolders::default());
+    let laid = |route: ModelRoute| -> Result<PathBuf, Box<dyn std::error::Error>> {
+        let name = folders(route).into_iter().next().ok_or("a folder for the route")?;
+        let folder = rig.home.folder.join(RUNTIMES).join(name);
+        fs::create_dir_all(&folder)?;
+        Ok(folder)
+    };
+    let (own, libraries) = (laid(ModelRoute::Cpu)?, laid(ModelRoute::TensorRt)?);
+    let supplied = WorkerFolders { runtime: Some(own.clone()), libraries: Some(libraries.clone()) };
+    assert_eq!(worker_folders(&rig.home, ModelRoute::TensorRt)?, supplied);
+    assert_eq!(worker_folders(&rig.home, ModelRoute::Cpu)?.libraries, Some(own));
+    let named = PathBuf::from("a-runtime-of-my-own");
+    rig.configure(|config| config.runtime = Some(named.clone()))?;
+    let beside = WorkerFolders { runtime: Some(named.clone()), libraries: Some(libraries) };
+    assert_eq!(worker_folders(&rig.home, ModelRoute::TensorRt)?, beside);
+    assert_eq!(worker_folders(&rig.home, ModelRoute::Cpu)?, WorkerFolders { runtime: Some(named), libraries: None });
     Ok(())
 }

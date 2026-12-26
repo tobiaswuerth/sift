@@ -283,7 +283,7 @@ impl Preparing<'_> {
 }
 
 pub(crate) fn tell(arguments: &WorkerArguments, error: &dyn Error, to: &mut dyn Write) -> io::Result<()> {
-    if let Some(PackCommand::Engine(_)) = arguments.command {
+    if let Some(PackCommand::Engine(_) | PackCommand::Trial(_)) = arguments.command {
         return writeln!(to, "{error}");
     }
     let WorkerArguments { command: None, package: Some(_), listen: None, .. } = arguments else { return Ok(()) };

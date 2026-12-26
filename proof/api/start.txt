@@ -1,4 +1,4 @@
-crate use crate :: consulting :: { Consulted , Consulting , consult }
+crate use crate :: consulting :: { Consulted , Consulting , consult , consult_beside }
 crate use crate :: drivers :: { Prober , probers }
 crate use crate :: fault :: StartFault
 crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , await_end , spawn , spawn_beside , start }
@@ -13,6 +13,7 @@ crate::consulting::Consulting.clock field & 'a dyn Clock
 crate::consulting::Consulting.deadline field Deadline
 crate::consulting::Consulting.most field usize
 crate::consulting::consult fn consult (program : & Path , arguments : & [OsString] , consulting : & Consulting < '_ >) -> Result < Consulted , StartFault >
+crate::consulting::consult_beside fn consult_beside (program : & Path , arguments : & [OsString] , sought : Option < LibraryPath < '_ > > , consulting : & Consulting < '_ > ,) -> Result < Consulted , StartFault >
 crate::drivers::Prober struct
 crate::drivers::Prober.hosted field bool
 crate::drivers::Prober.program field PathBuf

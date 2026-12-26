@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::Elsewhere;
-use sift_cli::engines::{EngineAsked, EngineMaker, found_builder, run_builder};
+use sift_cli::engines::{EngineAsked, EngineMaker, TrialAsked, TrialRun, TrialRunner, found_builder, run_builder};
 use sift_cli::models::choose_reader;
 use sift_cli::watching::Look;
 use sift_core::time::{Clock, Deadline};
@@ -42,6 +42,7 @@ struct Bench {
     files: Arc<Memory>,
     folder: PathBuf,
     asked: RefCell<Vec<PathBuf>>,
+    measured: RefCell<Vec<PathBuf>>,
     said: Vec<u8>,
 }
 
@@ -49,9 +50,26 @@ struct Lacking {
     gpu: bool,
     builder: bool,
     broken: Option<usize>,
+    restless: Option<&'static str>,
 }
 
-const WHOLE: Lacking = Lacking { gpu: false, builder: false, broken: None };
+const WHOLE: Lacking = Lacking { gpu: false, builder: false, broken: None, restless: None };
+
+struct FakeTrial<'a> {
+    measured: &'a RefCell<Vec<PathBuf>>,
+    files: &'a Memory,
+    restless: Option<&'static str>,
+}
+
+impl TrialRun for FakeTrial<'_> {
+    fn run(&self, asked: &TrialAsked<'_>) -> Result<(), Fault> {
+        self.measured.borrow_mut().push(asked.engine.to_owned());
+        if let Some(why) = self.restless {
+            return Err(Fault::Failed(why.to_owned()));
+        }
+        Ok(self.files.write(&asked.engine.join("trial.json"), b"{}")?)
+    }
+}
 
 fn gpu() -> Gpu {
     let (name, driver, generation) = (DEVICE.to_owned(), "580.88".to_owned(), "sm89".to_owned());
@@ -75,7 +93,8 @@ impl Bench {
             config.route = Some(route);
             Ok(())
         })?;
-        Ok(Self { _place: place, home, files, folder, asked: RefCell::default(), said: Vec::new() })
+        let (asked, measured) = (RefCell::default(), RefCell::default());
+        Ok(Self { _place: place, home, files, folder, asked, measured, said: Vec::new() })
     }
 
     fn model(&self) -> Result<ReadingFolder, Box<dyn Error>> {
@@ -84,7 +103,7 @@ impl Bench {
     }
 
     fn set(&mut self, elsewhere: Elsewhere, lacking: &Lacking) -> Result<Value, Fault> {
-        let Self { home, files, folder, asked, said, .. } = self;
+        let Self { home, files, folder, asked, measured, said, .. } = self;
         let build = |engine: &EngineAsked<'_>| {
             assert_eq!(engine.builder, Path::new("trtexec"));
             asked.borrow_mut().push(engine.package.to_owned());
@@ -93,11 +112,13 @@ impl Bench {
             }
             Ok(files.write(&record(engine.package, HERE), b"{}")?)
         };
+        let measure = FakeTrial { measured, files: files.as_ref(), restless: lacking.restless };
         let absent = |what: &str| Fault::Refused(format!("there is no {what}"));
         let mut maker = EngineMaker {
             probe: &|| if lacking.gpu { Err(absent("GPU")) } else { Ok(gpu()) },
             builder: &|| if lacking.builder { Err(absent("builder")) } else { Ok(PathBuf::from("trtexec")) },
             build: &build,
+            measure: &measure,
             look: Look { said, every: None },
         };
         let told = choose_reader(home, Some(folder.clone()), elsewhere, &mut maker)?;
@@ -122,13 +143,34 @@ fn a_reading_folder_gets_the_engines_it_lacks_for_this_gpu_one_after_the_other_a
     let steps = ["reading", "lines"].map(|kind| {
         format!("Building the engine of the {kind} package for the NVIDIA GeForce RTX 4090\n  built in 1 s\n")
     });
-    assert_eq!(bench.shown(), steps.concat());
+    let measuring = "Measuring what the engine of the reading package holds of the GPU's memory\n  measured\n";
+    let shown = format!("{}{measuring}", steps.concat());
+    assert_eq!(bench.shown(), shown);
+    let set = record(model.reader(), HERE).parent().map(Path::to_owned);
+    assert_eq!(*bench.measured.borrow(), [set.ok_or("the folder of a set")?]);
     let folder = bench.folder.to_string_lossy().into_owned();
-    assert_eq!(told, json!({ "reader": folder, "worker": null, "engines": "2 built, 1 there before" }));
+    let engines = "2 built, 1 there before, 1 measured";
+    assert_eq!(told, json!({ "reader": folder, "worker": null, "engines": engines }));
     assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
     let idle = Lacking { builder: true, ..WHOLE };
     assert_eq!(at(&bench.set(Elsewhere::default(), &idle)?, "/engines"), json!("0 built, 3 there before"));
-    assert_eq!((bench.asked.borrow().len(), bench.shown()), (2, steps.concat()));
+    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len(), bench.shown()), (2, 1, shown));
+    Ok(())
+}
+
+#[test]
+fn a_measurement_that_fails_is_said_with_its_reason_and_the_folder_is_set_all_the_same() -> Tested {
+    let mut bench = Bench::on(ModelRoute::TensorRt)?;
+    let moved = Some("the free memory moved while it was measured");
+    let told = bench.set(Elsewhere::default(), &Lacking { restless: moved, ..WHOLE })?;
+    assert_eq!(at(&told, "/engines"), json!("3 built, 0 there before"));
+    let unsure = "  not measured, and other models on this GPU may then take its room: the free memory moved while \
+                  it was measured\n";
+    assert!(bench.shown().ends_with(unsure), "{}", bench.shown());
+    assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
+    let again = bench.set(Elsewhere::default(), &WHOLE)?;
+    assert_eq!(at(&again, "/engines"), json!("0 built, 3 there before, 1 measured"));
+    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len()), (3, 2));
     Ok(())
 }
 
@@ -145,7 +187,9 @@ fn a_model_that_describes_pictures_gets_its_engine_like_the_others() -> Tested {
     let expected = [lines.ok_or("a line model")?, describer.ok_or("a describing model")?];
     assert_eq!((*bench.asked.borrow()).as_slice(), expected);
     assert!(bench.shown().contains("Building the engine of the describing package for the NVIDIA GeForce RTX 4090"));
-    assert_eq!(at(&told, "/engines"), json!("2 built, 2 there before"));
+    assert_eq!(at(&told, "/engines"), json!("2 built, 2 there before, 2 measured"));
+    let kinds = ["reading", "describing"].map(|kind| format!("Measuring what the engine of the {kind} package holds"));
+    assert!(kinds.iter().all(|line| bench.shown().contains(line)), "{}", bench.shown());
     Ok(())
 }
 
@@ -160,8 +204,9 @@ fn a_build_that_fails_names_its_package_and_what_was_said_and_sets_nothing() -> 
     );
     assert_eq!(fault, Err(Fault::Failed(said)));
     assert_eq!((bench.asked.borrow().len(), bench.home.read()?.reader), (2, ModelChoice::Open));
+    assert_eq!(bench.measured.borrow().len(), 0);
     let told = bench.set(Elsewhere::default(), &WHOLE)?;
-    assert_eq!(at(&told, "/engines"), json!("2 built, 1 there before"));
+    assert_eq!(at(&told, "/engines"), json!("2 built, 1 there before, 1 measured"));
     Ok(())
 }
 
@@ -172,6 +217,7 @@ fn a_reading_folder_is_not_set_where_what_is_built_cannot_be_said() -> Tested {
         probe: &|| Ok(gpu()),
         builder: &|| Ok(PathBuf::from("trtexec")),
         build: &|_| Err(Fault::Failed("nothing is built that was not said".to_owned())),
+        measure: &FakeTrial { measured: &bench.measured, files: bench.files.as_ref(), restless: None },
         look: Look { said: &mut Broken, every: None },
     };
     let ended = choose_reader(&bench.home, Some(bench.folder.clone()), Elsewhere::default(), &mut maker);
@@ -194,7 +240,7 @@ fn a_reading_folder_is_not_set_on_tensorrt_without_a_gpu_or_a_builder() -> Teste
 #[test]
 fn no_engine_is_built_on_another_route_nor_for_a_worker_on_another_machine() -> Tested {
     let far = Some("tok@models.example.org:7000".to_owned());
-    let nothing = Lacking { gpu: true, builder: true, broken: Some(1) };
+    let nothing = Lacking { gpu: true, builder: true, broken: Some(1), restless: Some("nothing is measured here") };
     for (route, machine) in [(ModelRoute::Cpu, None), (ModelRoute::Rtx, None), (ModelRoute::TensorRt, far)] {
         let mut bench = Bench::on(route)?;
         let told = bench.set(Elsewhere { worker: machine, certificate: None }, &nothing)?;
@@ -245,6 +291,30 @@ fn what_the_builder_says_reaches_the_caller_through_the_worker_program() -> Test
     assert_eq!(run_builder(&built, &asked, clock.as_ref()), Ok(()));
     let absent = run_builder(&place.path().join("no-program"), &asked, clock.as_ref());
     assert!(matches!(absent, Err(Fault::Failed(_))), "{absent:?}");
+    Ok(())
+}
+
+#[test]
+fn a_measurement_asks_the_worker_program_for_a_trial_with_the_folders_of_this_home_s_route() -> Tested {
+    let place = tempfile::tempdir()?;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let at_home = |folder: &Path| Home::new(folder, Arc::new(Disk::from(Arc::clone(&clock))), Arc::clone(&clock));
+    let (package, engine) = (place.path().join("a-package"), place.path().join("a-set"));
+    let asked = TrialAsked { package: &package, engine: &engine };
+    let supplied = folders(ModelRoute::TensorRt).into_iter().next().ok_or("a folder of libraries")?;
+    let (bare, parted) = (at_home(&place.path().join("bare")), if cfg!(windows) { "two;parts" } else { "two:parts" });
+    let fine = standing_in(place.path(), "worker", "a note was written", 0)?;
+    assert_eq!(TrialRunner { program: &fine, home: &bare, searched: None }.run(&asked), Ok(()));
+    let home = at_home(&place.path().join("home"));
+    fs::create_dir_all(home.folder.join("runtimes").join(&supplied))?;
+    let program = worker()?;
+    let failed = TrialRunner { program: &program, home: &home, searched: None }.run(&asked);
+    let failed = failed.err().ok_or("a failure")?.to_string();
+    assert!(failed.contains(&supplied), "{failed}");
+    let odd = at_home(&place.path().join(parted));
+    fs::create_dir_all(odd.folder.join("runtimes").join(&supplied))?;
+    let unsought = TrialRunner { program: &fine, home: &odd, searched: None }.run(&asked);
+    assert!(matches!(&unsought, Err(Fault::Failed(why)) if why.contains(parted)), "{unsought:?}");
     Ok(())
 }
 

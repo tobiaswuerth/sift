@@ -28,7 +28,17 @@ crate::engines::EngineMaker struct < 'a >
 crate::engines::EngineMaker.build field & 'a dyn Fn (& EngineAsked < '_ >) -> Result < () , Fault >
 crate::engines::EngineMaker.builder field & 'a dyn Fn () -> Result < PathBuf , Fault >
 crate::engines::EngineMaker.look field Look < 'a >
+crate::engines::EngineMaker.measure field & 'a dyn TrialRun
 crate::engines::EngineMaker.probe field & 'a dyn Fn () -> Result < Gpu , Fault >
+crate::engines::TrialAsked struct < 'a >
+crate::engines::TrialAsked.engine field & 'a Path
+crate::engines::TrialAsked.package field & 'a Path
+crate::engines::TrialRun trait
+crate::engines::TrialRun::run fn run (& self , asked : & TrialAsked < '_ >) -> Result < () , Fault >
+crate::engines::TrialRunner struct < 'a >
+crate::engines::TrialRunner.home field & 'a Home
+crate::engines::TrialRunner.program field & 'a Path
+crate::engines::TrialRunner.searched field Option < & 'a OsStr >
 crate::engines::found_builder fn found_builder (home : & Home , named : Option < & Path > , searched : & [PathBuf]) -> Result < PathBuf , Fault >
 crate::engines::run_builder fn run_builder (program : & Path , asked : & EngineAsked < '_ > , clock : & dyn Clock) -> Result < () , Fault >
 crate::graphics mod

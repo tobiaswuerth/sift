@@ -579,6 +579,7 @@ crate::trial::EngineTrial::needs fn needs (self) -> u64
 crate::trial::EngineTrial::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::trial::EngineTrial::written fn written (self) -> String
 crate::trial::TRIAL_RECORD const & str
+crate::trial::untried fn untried (files : & dyn Files , package : & Path , device : & str) -> Result < Vec < PathBuf > , Failure >
 crate::unfit mod
 crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unwhole { folder : PathBuf , what : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self

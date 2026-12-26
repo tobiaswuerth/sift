@@ -29,7 +29,7 @@ use sift_sync::source::Source;
 
 use crate::addresses::{check_address, check_far};
 use crate::arguments::{Adding, Change, Elsewhere, TokenAdding, TokenCommand};
-use crate::engines::{EngineMaker, found_builder, run_builder};
+use crate::engines::{EngineMaker, TrialRunner, found_builder, run_builder};
 use crate::graphics::{probed, probers};
 use crate::home::check_unicode;
 use crate::models::{Chosen, choose, choose_reader};
@@ -103,10 +103,13 @@ fn set_reader(
     let (program, clock, said) = (beside("sift-model")?, home.clock.as_ref(), &mut std::io::stderr());
     let searched: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     let every = screen(said).drawn().then_some(WATCHED_EVERY);
+    let inherited = std::env::var_os(SEARCH_PATH);
+    let runner = TrialRunner { program: &program, home, searched: inherited.as_deref() };
     let mut maker = EngineMaker {
         probe: &|| probed(&probers(), clock),
         builder: &|| found_builder(home, builder, &searched),
         build: &|asked| run_builder(&program, asked, clock),
+        measure: &runner,
         look: Look { said, every },
     };
     Ok(choose_reader(home, folder, elsewhere, &mut maker)?)

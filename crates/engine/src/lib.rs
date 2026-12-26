@@ -26,7 +26,7 @@ mod jobs;
 mod turns;
 mod pages;
 mod vectorless;
-mod routes;
+pub mod routes;
 pub mod account;
 mod slots;
 mod setup;

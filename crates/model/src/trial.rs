@@ -1,9 +1,11 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sift_core::num::{far, thin};
 use sift_core::time::Deadline;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+use crate::engines::recorded;
 use crate::rung::{CountsAsked, counts, noted};
 use crate::unfit::Unfit;
 
@@ -47,4 +49,14 @@ impl EngineTrial {
     pub fn written(self) -> String {
         format!("{{\"mebibytes\":{},\"tokens_a_second\":{}}}", self.mebibytes, self.tokens_a_second)
     }
+}
+
+pub fn untried(files: &dyn Files, package: &Path, device: &str) -> Result<Vec<PathBuf>, Failure> {
+    let mut lacking = Vec::new();
+    for set in recorded(files, package, device)? {
+        if !files.list(&set)?.iter().any(|name| name == TRIAL_RECORD) {
+            lacking.push(set);
+        }
+    }
+    Ok(lacking)
 }

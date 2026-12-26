@@ -1,5 +1,5 @@
 use std::iter::once;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sift_model::libraries::ModelRoute;
 use sift_model::supplied::folders;
@@ -30,6 +30,27 @@ pub(crate) fn supplied(home: &Home, route: ModelRoute) -> Result<Option<PathBuf>
     let runtimes = home.folder.join(RUNTIMES);
     let lying = home.files.list(&runtimes)?;
     Ok(folders(route).into_iter().find(|name| lying.contains(name)).map(|name| runtimes.join(name)))
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkerFolders {
+    pub runtime: Option<PathBuf>,
+    pub libraries: Option<PathBuf>,
+}
+
+pub(crate) fn runtime_of(home: &Home, named: Option<&Path>) -> Result<Option<PathBuf>, Fault> {
+    named.map_or_else(|| supplied(home, ModelRoute::Cpu), |folder| Ok(Some(folder.to_owned())))
+}
+
+pub(crate) fn libraries_of(home: &Home, named: Option<&Path>, route: ModelRoute) -> Result<Option<PathBuf>, Fault> {
+    let own = route == ModelRoute::Cpu && named.is_some();
+    if own { Ok(None) } else { supplied(home, route) }
+}
+
+pub fn worker_folders(home: &Home, route: ModelRoute) -> Result<WorkerFolders, Fault> {
+    let named = home.read()?.runtime;
+    let runtime = runtime_of(home, named.as_deref())?;
+    Ok(WorkerFolders { runtime, libraries: libraries_of(home, named.as_deref(), route)? })
 }
 
 pub(crate) fn routed<W>(
