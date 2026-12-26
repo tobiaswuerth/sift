@@ -179,7 +179,9 @@ fn a_replacement_that_does_not_fit_is_told_once_by_the_serving_engine() -> Teste
     let served = command(Some(&kit.home), &["serve", "--idle", "300"]);
     let serving = { served }.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
     crate::rig::waited(|| kit.home.join("door.json").is_file());
-    fs::write(&laid.key, papers(2).key)?;
+    let fresh = laid.key.with_extension("fresh");
+    fs::write(&fresh, papers(2).key)?;
+    fs::rename(&fresh, &laid.key)?;
     assert_eq!(at(&json(&sift(&kit.home, &["stop"])?)?, "/stopping"), json!(true));
     let said = String::from_utf8(serving.wait_with_output()?.stderr)?;
     let told = format!("sift: `door.key`: {} {OTHER_KEY}; {GOES_ON}", laid.key.display());

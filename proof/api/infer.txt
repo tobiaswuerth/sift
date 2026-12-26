@@ -244,6 +244,8 @@ crate::package_trial::PackageTrial.opening field Deadline
 crate::package_trial::PackageTrial.package field & 'a Path
 crate::package_trial::PackageTrial.runtime field & 'a Runtime
 crate::package_trial::PackageTrial::note fn note (& self , shown : & mut dyn Write) -> Result < () , TrialFault >
+crate::package_trial::lines_run fn lines_run (mut reader : LinesReader) -> impl FnMut () -> Result < u64 , Breakdown >
+crate::package_trial::outline_run fn outline_run (mut outliner : PageOutliner , side : usize , pages : usize) -> impl FnMut () -> Result < u64 , Breakdown >
 crate::page_door mod
 crate::page_door::LoadFault type = Box < dyn Error + Send + Sync >
 crate::page_door::LoadedPlaces type = Result < ReadyPlaces , LoadFault >

@@ -143,18 +143,20 @@ fn a_reading_folder_gets_the_engines_it_lacks_for_this_gpu_one_after_the_other_a
     let steps = ["reading", "lines"].map(|kind| {
         format!("Building the engine of the {kind} package for the NVIDIA GeForce RTX 4090\n  built in 1 s\n")
     });
-    let measuring = "Measuring what the engine of the reading package holds of the GPU's memory\n  measured\n";
-    let shown = format!("{}{measuring}", steps.concat());
+    let measuring = ["reading", "layout", "lines"]
+        .map(|kind| format!("Measuring what the engine of the {kind} package holds of the GPU's memory\n  measured\n"));
+    let shown = format!("{}{}", steps.concat(), measuring.concat());
     assert_eq!(bench.shown(), shown);
-    let set = record(model.reader(), HERE).parent().map(Path::to_owned);
-    assert_eq!(*bench.measured.borrow(), [set.ok_or("the folder of a set")?]);
+    let sets =
+        [model.reader(), model.layout(), lines].map(|package| record(package, HERE).parent().map(Path::to_owned));
+    assert_eq!(bench.measured.borrow().iter().cloned().map(Some).collect::<Vec<_>>(), sets);
     let folder = bench.folder.to_string_lossy().into_owned();
-    let engines = "2 built, 1 there before, 1 measured";
+    let engines = "2 built, 1 there before, 3 measured";
     assert_eq!(told, json!({ "reader": folder, "worker": null, "engines": engines }));
     assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
     let idle = Lacking { builder: true, ..WHOLE };
     assert_eq!(at(&bench.set(Elsewhere::default(), &idle)?, "/engines"), json!("0 built, 3 there before"));
-    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len(), bench.shown()), (2, 1, shown));
+    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len(), bench.shown()), (2, 3, shown));
     Ok(())
 }
 
@@ -169,8 +171,8 @@ fn a_measurement_that_fails_is_said_with_its_reason_and_the_folder_is_set_all_th
     assert!(bench.shown().ends_with(unsure), "{}", bench.shown());
     assert_eq!(bench.home.read()?.reader, ModelChoice::Package(bench.folder.clone()));
     let again = bench.set(Elsewhere::default(), &WHOLE)?;
-    assert_eq!(at(&again, "/engines"), json!("0 built, 3 there before, 1 measured"));
-    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len()), (3, 2));
+    assert_eq!(at(&again, "/engines"), json!("0 built, 3 there before, 3 measured"));
+    assert_eq!((bench.asked.borrow().len(), bench.measured.borrow().len()), (3, 6));
     Ok(())
 }
 
@@ -187,8 +189,9 @@ fn a_model_that_describes_pictures_gets_its_engine_like_the_others() -> Tested {
     let expected = [lines.ok_or("a line model")?, describer.ok_or("a describing model")?];
     assert_eq!((*bench.asked.borrow()).as_slice(), expected);
     assert!(bench.shown().contains("Building the engine of the describing package for the NVIDIA GeForce RTX 4090"));
-    assert_eq!(at(&told, "/engines"), json!("2 built, 2 there before, 2 measured"));
-    let kinds = ["reading", "describing"].map(|kind| format!("Measuring what the engine of the {kind} package holds"));
+    assert_eq!(at(&told, "/engines"), json!("2 built, 2 there before, 4 measured"));
+    let kinds = ["reading", "layout", "lines", "describing"]
+        .map(|kind| format!("Measuring what the engine of the {kind} package holds"));
     assert!(kinds.iter().all(|line| bench.shown().contains(line)), "{}", bench.shown());
     Ok(())
 }
@@ -206,7 +209,7 @@ fn a_build_that_fails_names_its_package_and_what_was_said_and_sets_nothing() -> 
     assert_eq!((bench.asked.borrow().len(), bench.home.read()?.reader), (2, ModelChoice::Open));
     assert_eq!(bench.measured.borrow().len(), 0);
     let told = bench.set(Elsewhere::default(), &WHOLE)?;
-    assert_eq!(at(&told, "/engines"), json!("2 built, 1 there before, 1 measured"));
+    assert_eq!(at(&told, "/engines"), json!("2 built, 1 there before, 3 measured"));
     Ok(())
 }
 

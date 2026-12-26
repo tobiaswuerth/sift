@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,576 lines in eighteen crates, 5,980 tests. Decisions:
+The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,581 lines in eighteen crates, 5,982 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -61,7 +61,7 @@ owner · 🖥 needs the GPU
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the engine's rows hold 4,096 tokens; at every load the engine is chosen by the GPU's free memory from sizes that `sift-model trial` measured, and the models of one engine share one account, all seen on a GPU; the reading folder holds 18 to 20 GB of a 24 GB card with engines for 16 regions, runs of 16 lines and 2 pictures, and `sift reader` measures the reading and the describing model, so that embedding, ranking and reading share the card; owed: a measurement of the layout and the line model, and smaller sets for smaller cards |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the engine's rows hold 4,096 tokens; at every load the engine is chosen by the GPU's free memory from sizes that `sift-model trial` measured, and the models of one engine share one account, all seen on a GPU; the reading folder holds 18 to 20 GB of a 24 GB card with engines for 16 regions, runs of 16 lines and 2 pictures, and `sift reader` measures each of its four models, so that embedding, ranking and reading share the card; owed: smaller sets for smaller cards |
 
 ### 3 Ranking and 4 A build that finishes
 

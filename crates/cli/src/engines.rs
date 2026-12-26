@@ -19,7 +19,6 @@ use crate::watching::{Look, watched};
 
 const BUILDING: Duration = Duration::from_mins(35);
 const MEASURING: Duration = Duration::from_mins(10);
-const MEASURED_KINDS: [&str; 2] = ["reading", "describing"];
 const MOST_BUILT_SAYS: usize = 1 << 20;
 const BUILDER: &str = "trtexec";
 const NO_BUILDER: &str = "a GPU runs a reading model on engines that TensorRT's own builder makes from it, and none \
@@ -90,7 +89,7 @@ impl EngineMaker<'_> {
 
     fn measure_parts(&mut self, home: &Home, parts: &[ReadingPart<'_>], gpu: &Gpu) -> Result<usize, Fault> {
         let mut measured = 0_usize;
-        for part in parts.iter().filter(|part| MEASURED_KINDS.contains(&part.kind)) {
+        for part in parts {
             for engine in untried(home.files.as_ref(), part.folder, &gpu.name)? {
                 measured = measured.saturating_add(self.measure_set(*part, &engine, home.clock.as_ref())?);
             }
