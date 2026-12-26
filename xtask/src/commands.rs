@@ -2,12 +2,13 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::children::TURN_ABOVE;
-use crate::grounds::Grounds;
+use crate::grounds::{Grounds, homestead};
+use crate::posted::{self, Placed};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
-use crate::{api, census, expectations, guard, private, proof, seal, sources, syntax};
+use crate::{api, census, expectations, guard, private, proof, recording, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM | census CRATE";
 
@@ -113,7 +114,9 @@ fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
 
 fn message(root: &Path, file: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let faults = match std::fs::read_to_string(file) {
-        Ok(text) => private::message_faults(root, &text),
+        Ok(text) => {
+            [private::message_faults(root, &text), private::message_leaks(root, file, private::SCANNER)].concat()
+        }
         Err(error) => vec![format!("the commit message {} cannot be read: {error}", file.display())],
     };
     for fault in &faults {
@@ -123,17 +126,24 @@ fn message(root: &Path, file: &Path, say: &mut dyn FnMut(&str)) -> bool {
 }
 
 fn sealed(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let placed = seal::seal(root).and_then(|()| seal::place_guard(root, &std::env::current_exe()?));
-    match placed {
-        Ok(guard) => {
-            say(&format!("sealed; the guard runs from {}", guard.display()));
-            true
-        }
-        Err(error) => {
-            say(&format!("the seal could not be written: {error}"));
-            false
-        }
+    if let Err(error) = seal::seal(root) {
+        say(&format!("the seal could not be written: {error}"));
+        return false;
     }
+    let placed = std::env::current_exe().and_then(|program| posted::place(root, &program));
+    say(&match &placed {
+        Ok(Placed::Here(guard)) => format!("sealed; the guard runs from {}", guard.display()),
+        Ok(Placed::Elsewhere(checkout)) => format!(
+            "sealed; the guard is placed from the main checkout alone: once this change has landed there, run \
+             `cargo xtask seal` in {}",
+            checkout.display()
+        ),
+        Err(error) => format!(
+            "the seal is written, but the guard could not be placed, so the one before it still stands: {error}: run \
+             `cargo xtask seal` again"
+        ),
+    });
+    placed.is_ok()
 }
 
 type Record = fn(&Path, &[Parsed<'_>]) -> std::io::Result<usize>;
@@ -172,9 +182,9 @@ pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnM
         ["gate", ..] => gate(&called, plan.full, arguments.get(1..).unwrap_or_default(), say),
         ["bar"] => bar(&called, say),
         ["message", file] => message(root, Path::new(file), say),
-        ["seal"] => sealed(root, say),
-        ["api"] => recorded(root, "public interfaces", api::record, say),
-        ["sign"] => recorded(root, "expectations", expectations::sign, say),
+        ["seal"] => recording::alone(root, say, |say| sealed(root, say)),
+        ["api"] => recording::alone(root, say, |say| recorded(root, "public interfaces", api::record, say)),
+        ["sign"] => recording::alone(root, say, |say| recorded(root, "expectations", expectations::sign, say)),
         _ => proving(&words, &called, say),
     }
 }
@@ -185,9 +195,9 @@ fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bo
     match words {
         ["census", name] => census::told(root, name, say),
         ["debt"] => proof::debt(root, say),
-        ["adopt", package] => proof::adopt(root, package, say),
+        ["adopt", package] => recording::alone(root, say, |say| proof::adopt(root, package, say)),
         ["prove", package] => alone(called, say, |say| proof::prove(&tool, package, say)),
-        ["attest", package, by] => proof::attest(root, package, by, say),
+        ["attest", package, by] => recording::alone(root, say, |say| proof::attest(root, package, by, say)),
         ["mutants", word] => {
             let Some(target) = platform_target(word) else {
                 say(USAGE);
@@ -255,7 +265,12 @@ pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> 
     if input.read_to_string(&mut call).is_err() {
         call.clear();
     }
-    guard::refusal(&Grounds::read(root, std::env::temp_dir()), &call).map_or(SUCCESS, |reason| {
+    if guard::of_the_main_session(&call) {
+        return SUCCESS;
+    }
+    let root = std::env::current_exe().map_or_else(|_unnamed| root.to_path_buf(), |program| homestead(root, &program));
+    let judge = move || guard::refusal(&Grounds::read(&root, std::env::temp_dir()), &call);
+    guard::answered(judge, guard::JUDGING_TIME).map_or(SUCCESS, |reason| {
         say(&reason);
         guard::BLOCKED
     })

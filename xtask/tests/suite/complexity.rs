@@ -84,3 +84,15 @@ fn a_guard_on_a_match_arm_is_one_more_path() {
     let faults = parsed_faults(&[source("crates/one/src/a.rs", &code)], xtask::complexity::faults);
     assert_eq!(faults, ["crates/one/src/a.rs:1: guarded has 13 paths, the most is 10: split it"]);
 }
+
+#[test]
+fn the_paths_inside_a_macro_count() {
+    let branches = "if a { b() } ".repeat(5);
+    let guarded = "matches!(a, Some(one) if one > 1 && one < 9);";
+    let faults = |more: &str| {
+        let text = format!("fn f() {{ {branches} format!(\"{{}}\", {{ {branches} 1 }}); {more} }}");
+        parsed_faults(&[source("crates/one/src/a.rs", &text)], xtask::complexity::faults)
+    };
+    assert_eq!(faults(""), ["crates/one/src/a.rs:1: f has 11 paths, the most is 10: split it"]);
+    assert_eq!(faults(guarded), ["crates/one/src/a.rs:1: f has 12 paths, the most is 10: split it"]);
+}

@@ -7,7 +7,7 @@ use xtask::ratchet;
 use xtask::steps::Told;
 use xtask::structure::{ALLOWLISTS, Lists, faults};
 
-use crate::fixture::{Member, workspace};
+use crate::fixture::{Member, gate_tool, workspace};
 use crate::{Tested, UNLISTED, failure, put};
 
 fn structure(root: &Path) -> Vec<String> {
@@ -29,7 +29,7 @@ fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on(
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "crates/one/notes.txt", "not a source")?;
-    put(folder.path(), "xtask/src/lib.rs", "")?;
+    gate_tool(folder.path())?;
     let metadata =
         format!("cargo metadata could not be read: {}", failure(xtask::layers::packages("cargo", folder.path())));
     assert!(metadata.contains("cargo metadata failed: error: could not find `Cargo.toml`"));
@@ -133,7 +133,7 @@ fn golden_files_that_cannot_be_read_are_named() -> Tested {
     crate::repository(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "")?;
     put(folder.path(), "crates/one/tests/golden/inner/file.txt", "a golden file in a folder of its own")?;
-    put(folder.path(), "xtask/src/lib.rs", "")?;
+    gate_tool(folder.path())?;
     let file = folder.path().join("crates/one/tests/golden/inner/file.txt");
     let lock = crate::unreadable(&file)?;
     let why = failure(std::fs::read(&file));

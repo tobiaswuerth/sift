@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
-use syn::{ItemStatic, Type, TypePath};
+use syn::{ItemEnum, ItemStatic, ItemStruct, ItemType, ItemUse, TypePath};
 
 use crate::allowed::Allowed;
 use crate::bans::{self, STDIO_OWNERS};
-use crate::imports::Renames;
+use crate::imports::{Renames, imports};
 use crate::paths;
 use crate::syntax::{Parsed, functions, line};
 
@@ -32,27 +32,75 @@ const INTERIOR: &[&str] = &[
 ];
 const ATOMIC: &str = "Atomic";
 
+#[derive(Default)]
 struct Interior {
     found: Vec<String>,
 }
 
 impl<'a> Visit<'a> for Interior {
     fn visit_type_path(&mut self, path: &'a TypePath) {
-        for segment in &path.path.segments {
-            let name = segment.ident.to_string();
-            let mutable = INTERIOR.contains(&name.as_str()) || name.starts_with(ATOMIC);
-            if mutable && !self.found.contains(&name) {
-                self.found.push(name);
-            }
-        }
+        self.found.extend(path.path.segments.iter().map(|segment| segment.ident.to_string()));
         visit::visit_type_path(self, path);
     }
 }
 
-fn mutable_kind(kind: &Type) -> Option<String> {
-    let mut interior = Interior { found: Vec::new() };
-    interior.visit_type(kind);
-    interior.found.into_iter().next()
+fn named(visited: impl FnOnce(&mut Interior)) -> Vec<String> {
+    let mut interior = Interior::default();
+    visited(&mut interior);
+    interior.found
+}
+
+#[derive(Default)]
+struct Mutable {
+    behind: BTreeMap<String, String>,
+    grown: bool,
+}
+
+impl Mutable {
+    fn of(parsed: &[Parsed<'_>]) -> Self {
+        let mut mutable = Self { grown: true, ..Self::default() };
+        while mutable.grown {
+            mutable.grown = false;
+            for tree in parsed {
+                mutable.visit_file(&tree.file);
+            }
+        }
+        mutable
+    }
+
+    fn kind(&self, names: &[String]) -> Option<String> {
+        names.iter().find_map(|name| {
+            let mutable = INTERIOR.contains(&name.as_str()) || name.starts_with(ATOMIC);
+            if mutable { Some(name.clone()) } else { self.behind.get(name).cloned() }
+        })
+    }
+
+    fn keep(&mut self, name: String, names: &[String]) {
+        if let Some(kind) = self.kind(names).filter(|_| !self.behind.contains_key(&name)) {
+            self.behind.insert(name, kind);
+            self.grown = true;
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Mutable {
+    fn visit_item_struct(&mut self, item: &'a ItemStruct) {
+        self.keep(item.ident.to_string(), &named(|interior| interior.visit_fields(&item.fields)));
+    }
+
+    fn visit_item_enum(&mut self, item: &'a ItemEnum) {
+        self.keep(item.ident.to_string(), &named(|interior| interior.visit_item_enum(item)));
+    }
+
+    fn visit_item_type(&mut self, item: &'a ItemType) {
+        self.keep(item.ident.to_string(), &named(|interior| interior.visit_type(&item.ty)));
+    }
+
+    fn visit_item_use(&mut self, item: &'a ItemUse) {
+        for imported in imports(item).into_iter().filter(|imported| !imported.glob()) {
+            self.keep(imported.alias, &imported.path);
+        }
+    }
 }
 
 struct StaticFound {
@@ -61,13 +109,14 @@ struct StaticFound {
     kind: String,
 }
 
-struct Statics {
+struct Statics<'m> {
+    mutable: &'m Mutable,
     found: Vec<StaticFound>,
 }
 
-impl<'a> Visit<'a> for Statics {
+impl<'a> Visit<'a> for Statics<'_> {
     fn visit_item_static(&mut self, item: &'a ItemStatic) {
-        if let Some(kind) = mutable_kind(&item.ty) {
+        if let Some(kind) = self.mutable.kind(&named(|interior| interior.visit_type(&item.ty))) {
             let found = StaticFound { name: item.ident.to_string(), line: line(item.ident.span()), kind };
             self.found.push(found);
         }
@@ -104,8 +153,8 @@ impl<'a> Exemptions<'a> {
     }
 }
 
-fn static_faults(tree: &Parsed<'_>, exemptions: &mut Exemptions<'_>) -> Vec<String> {
-    let mut statics = Statics { found: Vec::new() };
+fn static_faults(tree: &Parsed<'_>, mutable: &Mutable, exemptions: &mut Exemptions<'_>) -> Vec<String> {
+    let mut statics = Statics { mutable, found: Vec::new() };
     statics.visit_file(&tree.file);
     let path = tree.source.path.as_str();
     let mut found = Vec::new();
@@ -157,11 +206,11 @@ fn stdio_faults(tree: &Parsed<'_>, renames: &Renames, exemptions: &mut Exemption
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
-    let renames = Renames::of(parsed);
+    let (renames, mutable) = (Renames::of(parsed), Mutable::of(parsed));
     let mut exemptions = Exemptions::new(allowed);
     let mut found = Vec::new();
     for tree in parsed.iter().filter(|tree| tree.source.path.starts_with("crates/")) {
-        found.extend(static_faults(tree, &mut exemptions));
+        found.extend(static_faults(tree, &mutable, &mut exemptions));
         found.extend(stdio_faults(tree, &renames, &mut exemptions));
     }
     found.extend(exemptions.unneeded(parsed));

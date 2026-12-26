@@ -1,0 +1,264 @@
+const PROGRAM_ENDINGS: &[&str] = &[".exe", ".cmd", ".bat"];
+pub const HELD_PROGRAMS: &[&str] = &["git", "cargo", "xtask", "gh"];
+const GIT_DASHED: &str = "git-";
+const GIT_VARIABLES: &str = "git_";
+const ENVIRONMENTS: &[&str] = &["$env:", "env:"];
+pub const GIT_ENVIRONMENT: &str = "git environment";
+const HARMLESS_SETTINGS: &[&str] = &["git_pager=cat", "git_pager=", "git_optional_locks=0", "git_terminal_prompt=0"];
+const GIT_FOLDER_OPTION: &str = "-C";
+const GIT_REFUSED_OPTIONS: &[&str] = &["-c", "--config-env", "--git-dir", "--work-tree", "--namespace", "--exec-path"];
+const GIT_WRITING_OPTIONS: &[&str] = &["--output", "--ext-diff", "--open-files-in-pager", "--refresh"];
+const GREP_PAGER: &str = "-O";
+const GREP_VALUED: &[char] = &['e', 'f', 'm', 'A', 'B', 'C'];
+const GIT_READING: &[&str] = &[
+    "status",
+    "diff",
+    "log",
+    "show",
+    "blame",
+    "annotate",
+    "grep",
+    "ls-files",
+    "ls-tree",
+    "rev-parse",
+    "rev-list",
+    "cat-file",
+    "check-attr",
+    "check-ignore",
+    "check-ref-format",
+    "cherry",
+    "count-objects",
+    "describe",
+    "diff-files",
+    "diff-index",
+    "diff-tree",
+    "for-each-ref",
+    "help",
+    "merge-base",
+    "name-rev",
+    "range-diff",
+    "shortlog",
+    "show-branch",
+    "show-ref",
+    "var",
+    "version",
+    "whatchanged",
+];
+const SCOPES: &[&str] =
+    &["--global", "--local", "--system", "--worktree", "--show-origin", "--show-scope", "--name-only", "-z", "--null"];
+const LISTING_OPTIONS: &[&str] =
+    &["--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--show-current"];
+const SHAPING_OPTIONS: &[&str] = &[
+    "-a",
+    "-r",
+    "-v",
+    "-vv",
+    "-av",
+    "-avv",
+    "-rv",
+    "--all",
+    "--remotes",
+    "--verbose",
+    "--format",
+    "--sort",
+    "--color",
+    "--no-color",
+    "--column",
+    "--no-column",
+    "--no-abbrev",
+];
+
+struct ReadingForm {
+    command: &'static str,
+    bare: bool,
+    words: &'static [&'static str],
+}
+
+const READING_FORMS: &[ReadingForm] = &[
+    ReadingForm {
+        command: "config",
+        bare: false,
+        words: &["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "get", "list"],
+    },
+    ReadingForm { command: "notes", bare: true, words: &["list", "show"] },
+    ReadingForm { command: "reflog", bare: true, words: &["show", "list", "exists"] },
+    ReadingForm { command: "remote", bare: true, words: &["show", "get-url"] },
+    ReadingForm { command: "stash", bare: false, words: &["list", "show"] },
+    ReadingForm { command: "submodule", bare: true, words: &["status", "summary"] },
+    ReadingForm { command: "worktree", bare: false, words: &["list"] },
+];
+
+const GH_VALUED: &[&str] = &["-R", "--repo", "-X", "--method"];
+const GH_READING: &[ReadingForm] = &[
+    ReadingForm { command: "issue", bare: true, words: &["list", "status", "view"] },
+    ReadingForm { command: "label", bare: true, words: &["list"] },
+    ReadingForm { command: "pr", bare: true, words: &["checks", "diff", "list", "status", "view"] },
+    ReadingForm { command: "release", bare: true, words: &["list", "view"] },
+    ReadingForm { command: "repo", bare: true, words: &["list", "view"] },
+    ReadingForm { command: "run", bare: true, words: &["list", "view", "watch"] },
+    ReadingForm { command: "search", bare: true, words: &["code", "commits", "issues", "prs", "repos"] },
+    ReadingForm { command: "workflow", bare: true, words: &["list", "view"] },
+];
+const GH_CALL: &str = "api";
+const GH_SENDING: &[&str] = &["--method", "--raw-field", "--field", "--input"];
+const GH_SENDING_LETTERS: &[char] = &['X', 'f', 'F'];
+const GH_SWITCH: char = 'i';
+const GH_OVERRIDE: &str = "method-override";
+const GH_ALWAYS: &[&str] = &["help", "status", "version"];
+
+const CARGO_VALUED: &[&str] = &[
+    "-p",
+    "--package",
+    "--bin",
+    "--example",
+    "-F",
+    "--features",
+    "--target",
+    "--target-dir",
+    "--profile",
+    "-j",
+    "--jobs",
+    "--manifest-path",
+    "--config",
+    "-Z",
+    "-C",
+    "--message-format",
+    "--color",
+    "--lockfile-path",
+];
+const CARGO_RUNS: &[&str] = &["run", "r"];
+const GATE_TOOL: &str = "xtask";
+const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove"];
+
+#[must_use]
+pub fn named(word: &str) -> String {
+    let written = word.to_lowercase().replace('\\', "/");
+    let name = written.rsplit('/').next().unwrap_or_default();
+    PROGRAM_ENDINGS.iter().find_map(|ending| name.strip_suffix(ending)).unwrap_or(name).to_owned()
+}
+
+fn optioned(word: &str) -> &str {
+    word.split_once('=').map_or(word, |(option, _)| option)
+}
+
+#[must_use]
+pub fn git_setting(word: &str) -> bool {
+    let said = word.to_lowercase();
+    let bare = ENVIRONMENTS.iter().find_map(|lead| said.strip_prefix(lead));
+    let sets = bare.is_some() || said.contains('=');
+    let name = bare.unwrap_or(&said);
+    sets && name.starts_with(GIT_VARIABLES) && !HARMLESS_SETTINGS.contains(&name)
+}
+
+fn reads_form(forms: &[ReadingForm], command: &str, arguments: &[String]) -> bool {
+    let Some(form) = forms.iter().find(|form| form.command == command) else { return false };
+    let passed = |word: &&String| if form.bare { word.starts_with('-') } else { SCOPES.contains(&word.as_str()) };
+    let first = arguments.iter().find(|word| !passed(word));
+    first.map_or(form.bare, |word| form.words.contains(&word.as_str()))
+}
+
+fn lists(arguments: &[String]) -> bool {
+    arguments.iter().any(|word| LISTING_OPTIONS.contains(&optioned(word)))
+        || arguments.iter().all(|word| SHAPING_OPTIONS.contains(&optioned(word)))
+}
+
+fn asks_one_setting(arguments: &[String]) -> bool {
+    let asked: Vec<&String> = arguments.iter().filter(|word| !SCOPES.contains(&word.as_str())).collect();
+    matches!(asked[..], [key] if key.contains('.') && !key.starts_with('-'))
+}
+
+fn writing_option(command: &str, arguments: &[String]) -> Option<&'static str> {
+    arguments.iter().take_while(|word| *word != "--").find_map(|word| {
+        if word.starts_with("--") {
+            return GIT_WRITING_OPTIONS.iter().find(|option| option.starts_with(optioned(word))).copied();
+        }
+        let mut letters = word.strip_prefix('-')?.chars().take_while(|letter| !GREP_VALUED.contains(letter));
+        (command == "grep" && letters.any(|letter| letter == 'O')).then_some(GREP_PAGER)
+    })
+}
+
+fn git_command(command: &str, arguments: &[String]) -> Option<String> {
+    let command = command.to_lowercase();
+    let reads = GIT_READING.contains(&command.as_str())
+        || reads_form(READING_FORMS, &command, arguments)
+        || (matches!(command.as_str(), "branch" | "tag") && lists(arguments))
+        || (command == "config" && asks_one_setting(arguments));
+    if !reads {
+        return Some(format!("git {command}"));
+    }
+    writing_option(&command, arguments).map(|option| format!("git {option}"))
+}
+
+fn git(arguments: &[String]) -> Option<String> {
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        if word == GIT_FOLDER_OPTION {
+            let _folder = words.next();
+        } else if GIT_REFUSED_OPTIONS.contains(&optioned(word)) {
+            return Some(format!("git {}", optioned(word)));
+        } else if !word.starts_with('-') {
+            return git_command(word, words.as_slice());
+        }
+    }
+    None
+}
+
+fn unvalued<'word>(words: &'word [String], valued: &[&str]) -> Vec<&'word String> {
+    let mut found = Vec::new();
+    let mut rest = words.iter();
+    while let Some(word) = rest.next() {
+        if valued.contains(&word.as_str()) {
+            let _value = rest.next();
+        } else if !word.starts_with(['-', '+']) {
+            found.push(word);
+        }
+    }
+    found
+}
+
+fn tool(words: &[&String]) -> Option<String> {
+    let command = words.first()?.to_lowercase();
+    RESERVED_XTASK.contains(&command.as_str()).then(|| format!("{GATE_TOOL} {command}"))
+}
+
+fn cargo(arguments: &[String]) -> Option<String> {
+    let plain = unvalued(arguments, CARGO_VALUED);
+    let (verb, rest) = plain.split_first()?;
+    if *verb == GATE_TOOL {
+        return tool(rest);
+    }
+    let handed = arguments.iter().skip_while(|word| *word != "--").skip(1).collect::<Vec<_>>();
+    CARGO_RUNS.contains(&verb.as_str()).then(|| tool(if handed.is_empty() { rest } else { &handed })).flatten()
+}
+
+fn sends(word: &str) -> bool {
+    let letters = word.strip_prefix('-').unwrap_or_default().trim_start_matches(GH_SWITCH);
+    letters.starts_with(GH_SENDING_LETTERS)
+        || GH_SENDING.contains(&optioned(word))
+        || word.to_lowercase().contains(GH_OVERRIDE)
+}
+
+fn gh(arguments: &[String]) -> Option<String> {
+    let plain = unvalued(arguments, GH_VALUED);
+    let (group, rest) = plain.split_first()?;
+    if *group == GH_CALL {
+        return arguments.iter().any(|word| sends(word)).then(|| format!("gh {GH_CALL}"));
+    }
+    let words: Vec<String> = rest.iter().take(1).map(|word| (*word).clone()).collect();
+    let reads = GH_ALWAYS.contains(&group.as_str()) || reads_form(GH_READING, group, &words);
+    (!reads).then(|| ["gh".to_owned(), (*group).clone()].into_iter().chain(words).collect::<Vec<_>>().join(" "))
+}
+
+#[must_use]
+pub fn reserved(name: &str, arguments: &[String]) -> Option<String> {
+    match name {
+        "git" => git(arguments),
+        "cargo" => cargo(arguments),
+        GATE_TOOL => tool(&unvalued(arguments, &[])),
+        "gh" => gh(arguments),
+        _ => name
+            .strip_prefix(GIT_DASHED)
+            .filter(|command| !command.contains('.'))
+            .and_then(|command| git_command(command, arguments)),
+    }
+}

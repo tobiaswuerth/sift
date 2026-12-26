@@ -148,9 +148,8 @@ fn the_seal_command_writes_the_seal_and_names_a_failure() -> Tested {
     assert!(sealed.green);
     assert!(sealed.said.first().is_some_and(|said| said.starts_with("sealed; the guard runs from ")));
     assert_eq!(sealed.said.len(), 1);
-    let program = std::env::current_exe()?;
-    let placed = root.join(".git/sift-guard").join(program.file_name().unwrap_or_default());
-    assert_eq!(fs::read(&placed)?, fs::read(&program)?);
+    let placed = root.join(if cfg!(windows) { ".git/sift-guard/xtask.exe" } else { ".git/sift-guard/xtask" });
+    assert_eq!(fs::read(&placed)?, fs::read(std::env::current_exe()?)?);
     assert_eq!(fs::read_to_string(root.join(seal::SEAL))?, format!("{} AGENTS.md\n", seal::hashed(b"a")));
     fs::remove_dir_all(root.join("proof"))?;
     put(root, "proof", "a file")?;
@@ -212,6 +211,41 @@ fn the_api_and_sign_commands_record_what_they_name_and_report_why_they_cannot() 
 }
 
 #[test]
+fn a_command_that_records_refuses_while_another_records_in_the_same_checkout() -> Tested {
+    use xtask::recording::RECORDING_ELSEWHERE;
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
+    put(root, "xtask/src/lib.rs", "")?;
+    put(root, "target/recording.lock", "")?;
+    let lock = xtask::holds::whole(&root.join("target/recording.lock"))?.ok_or("nobody else holds the lock")?;
+    let commands: [&[&str]; 5] =
+        [&["seal"], &["api"], &["sign"], &["adopt", "crates/one"], &["attest", "crates/one", "a model"]];
+    for words in commands {
+        assert_eq!(ran(words, root, &[]), fail(&[RECORDING_ELSEWHERE]), "{words:?}");
+    }
+    assert!(!root.join("proof").exists());
+    drop(lock);
+    for words in commands {
+        assert!(ran(words, root, &[]).green, "{words:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_command_that_cannot_hold_the_checkout_records_nothing_and_says_why() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "target", "a file where the folder should be")?;
+    let why = failure(fs::create_dir_all(root.join("target")));
+    let said = format!("the checkout cannot be held for recording: {why}");
+    assert_eq!(ran(&["api"], root, &[]), fail(&[said.as_str()]));
+    assert!(!root.join("proof").exists());
+    Ok(())
+}
+
+#[test]
 fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from_input() -> Tested {
     use xtask::commands::{FAILURE, SUCCESS, exit, guarded};
     let folder = tempdir()?;
@@ -239,12 +273,13 @@ fn the_message_command_reads_the_commit_message_for_private_words() -> Tested {
     put(root, "plain.txt", "A plain message")?;
     let listed = "of the git folder's info/private: remove it";
     let message = root.join("message.txt").to_string_lossy().into_owned();
-    assert_eq!(
-        ran(&["message", &message], root, &[]),
-        fail(&[format!("the commit message holds private word 1 {listed}").as_str()])
-    );
+    let named = format!("the commit message holds private word 1 {listed}");
+    let said = std::iter::once(named).chain(crate::private::unscanned()).collect();
+    assert_eq!(ran(&["message", &message], root, &[]), Heard { green: false, said });
     let plain = root.join("plain.txt").to_string_lossy().into_owned();
-    assert_eq!(ran(&["message", &plain], root, &[]), pass(&[]));
+    let unscanned = crate::private::unscanned();
+    let expected = Heard { green: unscanned.is_none(), said: unscanned.into_iter().collect() };
+    assert_eq!(ran(&["message", &plain], root, &[]), expected);
     let missing = root.join("missing.txt");
     let why = failure(fs::read_to_string(&missing));
     let shown = missing.to_string_lossy().into_owned();

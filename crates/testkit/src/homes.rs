@@ -5,6 +5,7 @@ const NOTHING: &str = "";
 pub const HOME_VARIABLE: &str = "SIFT4_HOME";
 const TOOLKIT_VARIABLE: &str = "CUDA_PATH";
 const UNTRUSTING: &str = "no-server-is-trusted-in-a-test";
+const NEEDED: &[&str] = &["SystemRoot", "TEMP", "TMP", "TMPDIR", "ORT_DISABLE_TELEMETRY"];
 const QUIETING: &[&str] = &["ORT_DISABLE_TELEMETRY", "ORT_RUNNING_UNIT_TESTS", "CI", "GITHUB_ACTIONS"];
 
 pub fn sealed(command: &mut Command) -> &mut Command {
@@ -16,6 +17,11 @@ pub fn sealed(command: &mut Command) -> &mut Command {
         .env("LOCALAPPDATA", NOTHING)
         .env("XDG_DATA_HOME", NOTHING)
         .env("HOME", NOTHING)
+}
+
+pub fn bare(command: &mut Command) -> &mut Command {
+    let needed = NEEDED.iter().filter_map(|name| std::env::var_os(name).map(|value| (name, value)));
+    command.env_clear().envs(needed)
 }
 
 pub fn of_a_user<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {

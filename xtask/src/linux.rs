@@ -9,7 +9,8 @@ use crate::tools::{LIBRARIES, PINNED, Pinned};
 use crate::turns::Above;
 use crate::waits::DAY;
 
-const LINUX_TOOLS: &[&str] = &["rustc", "cargo 1", "clippy", "cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
+const LINUX_TOOLS: &[&str] =
+    &["rustc", "cargo 1", "clippy", "cargo-nextest", "cargo-llvm-cov", "cargo-mutants", "cargo-vet"];
 
 #[must_use]
 pub fn settled(folder: &str, libraries: &[Exported]) -> String {
@@ -68,9 +69,9 @@ pub fn handed(above: &Above) -> Option<Exported> {
     mounted(&above.record).map(|record| Exported { variable: TURN_ABOVE, path: above.told(&record) })
 }
 
-pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint, tests, package and mutants cover it";
+pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint, tests, package, packaged and mutants cover it";
 pub const UNMOUNTED: &str =
-    "the Linux step runs lint, tests, package and mutants in WSL, for a workspace on a Windows drive";
+    "the Linux step runs lint, tests, package, packaged and mutants in WSL, for a workspace on a Windows drive";
 
 #[must_use]
 pub fn mounted(root: &Path) -> Option<String> {
@@ -86,7 +87,7 @@ pub const FOREIGN: &str = "the Linux step cannot run in a worktree that Windows 
 #[must_use]
 pub fn script(folder: &str, libraries: &[Exported]) -> String {
     format!(
-        "{} && cd {} && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests package && cargo build --locked --package sift-infer --bin sift-model --package sift-convert --bin sift-convert && cargo xtask mutants unix",
+        "{} && cd {} && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests package packaged && cargo build --locked --package sift-infer --bin sift-model --package sift-convert --bin sift-convert && cargo xtask mutants unix",
         settled(folder, libraries),
         quoted(folder),
         pinned()

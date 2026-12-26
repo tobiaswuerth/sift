@@ -1,4 +1,5 @@
 crate::cache mod
+crate::cache::BlockKey # [derive (Clone , Copy , Debug , PartialEq , Eq , Hash)]
 crate::cache::BlockKey struct
 crate::cache::BlockKey.block field u64
 crate::cache::BlockKey.file field u64
@@ -10,6 +11,7 @@ crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] 
 crate::cache::Cache::reading_ahead fn reading_ahead (budget : u64) -> Self
 crate::catalog mod
 crate::catalog use crate :: entries :: { Entry , Stamp , State , Trial }
+crate::catalog::Catalog # [derive (Clone , Default)]
 crate::catalog::Catalog struct
 crate::catalog::Catalog::due fn due (& self) -> Option < usize >
 crate::catalog::Catalog::fold fn fold (& self , io : Io < '_ > , from : usize , take : & mut dyn FnMut (Entry) -> Result < () , Failure > ,) -> Result < () , Failure >
@@ -27,6 +29,8 @@ crate::catalog::Position struct
 crate::catalog::Position.entry field Entry
 crate::catalog::Position.layer field usize
 crate::catalog::Position.row field u64
+crate::clock impl Clock for SystemClock
+crate::clock impl Default for SystemClock
 crate::clock mod
 crate::clock::SystemClock struct
 crate::container mod
@@ -40,6 +44,7 @@ crate::container::Container::open fn open (io : Io < '_ > , path : & Path) -> Re
 crate::container::Container::read fn read (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Vec < u8 > , Failure >
 crate::container::Container::sound fn sound (io : Io < '_ > , path : & Path , named : Imprint) -> Result < () , Failure >
 crate::container::Container::whole fn whole (& self , io : Io < '_ > , tag : & str) -> Result < Vec < u8 > , Failure >
+crate::container::Imprint # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::container::Imprint struct
 crate::container::Imprint.identity field u64
 crate::container::Imprint.length field u64
@@ -60,26 +65,37 @@ crate::container::Tagged struct < 'a >
 crate::container::Tagged.bytes field & 'a [u8]
 crate::container::Tagged.tag field & 'a str
 crate::container::packed fn packed (sections : & [Tagged < '_ >]) -> Packed
+crate::disk impl < T : Clock + 'static > From < Arc < T > > for Disk
+crate::disk impl Files for Disk
+crate::disk impl From < Arc < dyn Clock > > for Disk
+crate::disk impl Space for Disk
 crate::disk mod
 crate::disk::Disk struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::disk::checked_read fn checked_read < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::disk::whole fn whole < T > (read : io :: Result < T > , path : & Path) -> Result < T , Failure >
+crate::entries::Entry # [derive (Clone , Debug , PartialEq , Eq)]
 crate::entries::Entry struct
 crate::entries::Entry.path field String
 crate::entries::Entry.state field State
+crate::entries::Stamp # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::entries::Stamp struct
 crate::entries::Stamp.changed field u64
 crate::entries::Stamp.size field u64
+crate::entries::State # [derive (Clone , Debug , PartialEq , Eq)]
 crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Unfolded { size : u64 , changed : u64 , content : ContentHash , converter : Conversion }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
 crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
 crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
 crate::entries::State::stamped fn stamped (self , stamp : Stamp) -> Self
+crate::entries::Trial # [derive (Clone , Debug , PartialEq , Eq)]
 crate::entries::Trial struct
 crate::entries::Trial.converter field Conversion
 crate::entries::Trial.memory field Option < u64 >
 crate::entries::Trial.millis field Option < u64 >
+crate::failure impl fmt :: Display for Failure
+crate::failure impl std :: error :: Error for Failure
 crate::failure mod
+crate::failure::Failure # [derive (Clone , Debug , PartialEq , Eq)]
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Denied (PathBuf), Barred { path : PathBuf , tries : u32 }, Refused { path : PathBuf , reason : String }}
 crate::failure::Failure::unusable fn unusable (& self) -> Option < & Path >
 crate::files mod
@@ -88,6 +104,7 @@ crate::files::Draft::append fn append (& mut self , bytes : & [u8]) -> Result < 
 crate::files::Draft::seal fn seal (self : Box < Self >) -> Result < () , Failure >
 crate::files::Files trait : Space + Send + Sync
 crate::files::Files::create fn create (& self , path : & Path) -> Result < Box < dyn Draft > , Failure >
+crate::files::Files::erase default
 crate::files::Files::erase fn erase (& self , folder : & Path) -> Result < () , Failure >
 crate::files::Files::length fn length (& self , path : & Path) -> Result < u64 , Failure >
 crate::files::Files::link fn link (& self , from : & Path , to : & Path) -> Result < () , Failure >
@@ -96,7 +113,9 @@ crate::files::Files::read fn read (& self , path : & Path , from : u64 , length 
 crate::files::Files::remove fn remove (& self , path : & Path) -> Result < () , Failure >
 crate::files::Files::rename fn rename (& self , from : & Path , to : & Path) -> Result < () , Failure >
 crate::files::Files::settle fn settle (& self , folder : & Path) -> Result < () , Failure >
+crate::files::Files::write default
 crate::files::Files::write fn write (& self , path : & Path , bytes : & [u8]) -> Result < () , Failure >
+crate::files::Io # [derive (Clone , Copy)]
 crate::files::Io struct < 'a >
 crate::files::Io.cache field & 'a Cache
 crate::files::Io.deadline field Deadline
@@ -108,7 +127,9 @@ crate::files::OpenFiles trait
 crate::files::OpenFiles::read fn read (& self , path : & Path , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
 crate::files::OpenFiles::remove_now fn remove_now (& self , path : & Path) -> Result < () , Failure >
 crate::files::Space trait
+crate::files::Space::free default
 crate::files::Space::free fn free (& self , _folder : & Path) -> Result < u64 , Failure >
+crate::files::Space::kept default
 crate::files::Space::kept fn kept (& self) -> Option < & dyn OpenFiles >
 crate::handles mod
 crate::handles::Handles struct < T >
@@ -129,21 +150,26 @@ crate::lock::Lock struct
 crate::lock::Lock::file fn file (path : & Path) -> Result < Self , Failure >
 crate::lock::Lock::hold fn hold (folder : & Path) -> Result < Self , Failure >
 crate::manifest mod
+crate::manifest::Attached # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::manifest::Attached struct
 crate::manifest::Attached.first field u32
 crate::manifest::Attached.id field u64
 crate::manifest::Attached.imprint field Imprint
 crate::manifest::Attached.rows field u32
+crate::manifest::Buried # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::manifest::Buried struct
 crate::manifest::Buried.imprint field Imprint
 crate::manifest::Buried.version field u64
+crate::manifest::Conversion # [derive (Clone , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::manifest::Conversion struct
 crate::manifest::Conversion.name field String
 crate::manifest::Conversion.version field u64
 crate::manifest::FORMAT const u64
+crate::manifest::Layered # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::manifest::Layered struct
 crate::manifest::Layered.id field u64
 crate::manifest::Layered.imprint field Imprint
+crate::manifest::Manifest # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::manifest::Manifest struct
 crate::manifest::Manifest.catalogs field Vec < Layered >
 crate::manifest::Manifest.documents field u64
@@ -159,6 +185,7 @@ crate::manifest::Manifest.totals field PageTotals
 crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
 crate::manifest::Manifest::names fn names (& self) -> Vec < String >
+crate::manifest::Segment # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::manifest::Segment struct
 crate::manifest::Segment.converts field Vec < Conversion >
 crate::manifest::Segment.dead field Option < Buried >
@@ -186,6 +213,7 @@ crate::page_layer::PageLayerWriter::finish fn finish (mut self) -> Result < Impr
 crate::page_layer::PageLayerWriter::keep fn keep (& mut self , record : PageRecord , packed : & [u8]) -> Result < () , Failure >
 crate::page_layer::PageLayerWriter::note fn note (& mut self , document : & PagedDocument) -> Result < () , Failure >
 crate::pages mod
+crate::pages::Pages # [derive (Clone , Default)]
 crate::pages::Pages struct
 crate::pages::Pages::document fn document (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < PagedDocument > , Failure >
 crate::pages::Pages::documents fn documents (& self , io : Io < '_ > , visit : & mut dyn FnMut (PagedDocument) -> Result < bool , Failure > ,) -> Result < () , Failure >
@@ -196,6 +224,7 @@ crate::pages::Pages::records fn records (& self , io : Io < '_ > , content : & C
 crate::pages::Pages::rows fn rows (& self) -> Vec < u64 >
 crate::pages::Pages::text fn text < T > (& self , io : Io < '_ > , key : & PageKey , unpack : impl FnOnce (& [u8]) -> Result < T , Damaged > ,) -> Result < Option < T > , Failure >
 crate::pages::Pages::without fn without (& self , lost : u64) -> Self
+crate::pages::PictureText # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pages::PictureText struct
 crate::pages::PictureText.end field PageEnd
 crate::pages::PictureText.packed field Vec < u8 >
@@ -222,24 +251,30 @@ crate::publish::publish fn publish < 'a > (files : & 'a dyn Files , folder : & '
 crate::publish::resumed fn resumed (io : Io < '_ > , folder : & Path) -> Result < Resumed , Failure >
 crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
 crate::records mod
+crate::records::PageDrawing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::records::PageDrawing struct
 crate::records::PageDrawing.area field PageArea
 crate::records::PageDrawing.version field u64
+crate::records::PageKey # [derive (Clone , Copy , Debug , Default , PartialEq , Eq , PartialOrd , Ord)]
 crate::records::PageKey struct
 crate::records::PageKey.content field ContentHash
 crate::records::PageKey.page field u32
 crate::records::PageKey.part field u32
 crate::records::PageKey::awaited_by fn awaited_by (& self , document : & PagedDocument) -> bool
+crate::records::PageOutcome # [derive (Clone , Debug , PartialEq , Eq)]
 crate::records::PageOutcome enum {Read { picture : ContentHash , end : PageEnd }, Refused { reason : String }}
+crate::records::PageRecord # [derive (Clone , Debug , PartialEq , Eq)]
 crate::records::PageRecord struct
 crate::records::PageRecord.by field ReadBy
 crate::records::PageRecord.drawing field PageDrawing
 crate::records::PageRecord.key field PageKey
 crate::records::PageRecord.outcome field PageOutcome
+crate::records::PageSpan # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::records::PageSpan struct
 crate::records::PageSpan.cause field ReadingCause
 crate::records::PageSpan.first field u32
 crate::records::PageSpan.last field u32
+crate::records::PagedDocument # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::records::PagedDocument struct
 crate::records::PagedDocument.cause field String
 crate::records::PagedDocument.content field ContentHash
@@ -258,15 +293,18 @@ crate::records::PagedDocument::advanced fn advanced (self , records : & [PageRec
 crate::records::PagedDocument::awaiting fn awaiting (self , to_read : & [PageToRead] , kept : & [PageRecord]) -> Self
 crate::records::PagedDocument::to_place fn to_place (& self) -> u64
 crate::records::PagedDocument::totals fn totals (& self) -> PageTotals
+crate::records::ReadBy # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::records::ReadBy struct
 crate::records::ReadBy.longest field u16
 crate::records::ReadBy.model field ContentHash
 crate::records::ReadBy.task field PageTask
 crate::section::BLOCK const u64
 crate::section::FINE const u64
+crate::section::Grain # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::section::Grain enum {Coarse, Fine, Scattered}
 crate::section::Grain::block const fn block (self) -> u64
 crate::shards mod
+crate::shards::Shards impl < T : Default >
 crate::shards::Shards struct < T >
 crate::shards::Shards::new fn new (count : usize) -> Self
 crate::shards::Shards::of fn of (& self , key : & (impl Hash + ? Sized)) -> MutexGuard < '_ , T >
@@ -283,6 +321,7 @@ crate::sieve::Sifting struct
 crate::sieve::Sifting::add fn add (& mut self , probe : & Probe)
 crate::sieve::Sifting::finish fn finish (self) -> Vec < u8 >
 crate::sieve::Sifting::new fn new (entries : u64) -> Self
+crate::spool impl Drop for Spool < '_ >
 crate::spool mod
 crate::spool::Spool struct < 'a >
 crate::spool::Spool::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
@@ -297,15 +336,18 @@ crate::spool::Spooled::length const fn length (& self) -> u64
 crate::spool::Spooled::read fn read (& self , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
 crate::swaths mod
 crate::swaths::BRIDGED const u64
+crate::swaths::Swath # [derive (Clone , Debug , PartialEq , Eq)]
 crate::swaths::Swath struct
 crate::swaths::Swath.blocks field Range < u64 >
 crate::swaths::Swath.pieces field Vec < Range < u64 > >
 crate::swaths::swaths fn swaths (ranges : & [Range < u64 >] , block : u64 , most : u64) -> Vec < Swath >
 crate::totals mod
+crate::totals::PageSum # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::totals::PageSum struct
 crate::totals::PageSum.documents field u64
 crate::totals::PageSum.pages field u64
 crate::totals::PageSum::of const fn of (pages : u64) -> Self
+crate::totals::PageTotals # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::totals::PageTotals struct
 crate::totals::PageTotals.cut field u64
 crate::totals::PageTotals.left_out field PageSum

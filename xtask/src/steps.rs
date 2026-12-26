@@ -1,10 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
 use crate::advisories;
 use crate::linux::{Exported, Linux, handed, on_linux};
-use crate::package::{Parcel, Site, packed};
+use crate::package::Parcel;
+use crate::packaged::{Packing, Trial};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, guarded, ran, told};
 use crate::proof::Tool;
 use crate::supply::{self, Chain};
@@ -12,8 +13,8 @@ use crate::tools::Kit;
 use crate::turns::{self, Clock, Wall};
 use crate::verdict::Measurement;
 use crate::{
-    coverage, exemptions, features, layout, linux, private, proof, ratchet, seal, staged, structure, times, tools,
-    verdict, vetting,
+    commits, compilers, coverage, exemptions, features, layout, linux, posted, proof, ratchet, seal, staged, structure,
+    times, tools, verdict, vetting,
 };
 
 const MEASURING: &str = "llvm-cov";
@@ -21,10 +22,11 @@ const MEASURED_INTO: [&str; 2] = ["CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_B
 const IN_THE_WAY: &str = "what an earlier run measured lies in the way: end the program that holds it";
 pub const UNJUDGED: &str = "no line is judged: the run of the tests did not pass, and what it left out is no gap";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Told {
     Structure,
     Sealed,
+    Guard,
     Tools,
     Private,
     Staged,
@@ -40,14 +42,16 @@ impl Told {
         match self {
             Self::Structure => structure::faults(root, &structure::ALLOWLISTS),
             Self::Sealed => seal::faults(root),
+            Self::Guard => posted::faults(root),
             Self::Tools => tools::kit_faults(&Kit {
                 root,
+                home: std::env::home_dir(),
                 pinned: tools::PINNED,
                 libraries: tools::LIBRARIES,
                 host: std::env::consts::OS,
                 named: &|variable| std::env::var_os(variable),
             }),
-            Self::Private => private::faults(root),
+            Self::Private => commits::all_faults(root),
             Self::Staged => staged::faults(root),
             Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
             Self::Layout => layout::faults(root),
@@ -68,7 +72,7 @@ pub enum Check {
     Linux(&'static str),
     Mutants(&'static [&'static str]),
     Attack(&'static [&'static str]),
-    Package(Parcel),
+    Package(Packing),
 }
 
 impl Check {
@@ -168,10 +172,7 @@ impl Step {
             }
             Check::Mutants(packages) => proof::mutants(&Tool::installed(root), packages, say),
             Check::Attack(packages) => proof::attack(root, packages, say),
-            Check::Package(parcel) => {
-                let library = std::env::var_os(tools::PDF.variable).map(PathBuf::from);
-                packed(parcel, &Site { root, library: library.as_deref() }, say)
-            }
+            Check::Package(packing) => packing.passed(root, self.limit(), say),
         }
     }
 }
@@ -180,13 +181,12 @@ const PLAIN: &[EnvPair] = &[];
 const TESTS: &[&str] =
     &["llvm-cov", "nextest", "--locked", "--failure-mode", "all", "--summary-only", "--output-path", COVERAGE_REPORT];
 const PACKAGE_FOLDER: &str = if cfg!(windows) { "target/package" } else { "target/package-unix" };
-const PACKAGED_PROGRAM: &str = if cfg!(windows) { "target/package/bin/sift" } else { "target/package-unix/bin/sift" };
 const INSTALL_COMMAND: &[&str] =
-    &["install", "--path", "crates/cli", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+    &["install", "--path", "crates/cli", "--locked", "--root", PACKAGE_FOLDER, "--no-track", "--quiet"];
 const INSTALL_MODEL: &[&str] =
-    &["install", "--path", "crates/infer", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+    &["install", "--path", "crates/infer", "--locked", "--root", PACKAGE_FOLDER, "--no-track", "--quiet"];
 const INSTALL_CONVERT: &[&str] =
-    &["install", "--path", "crates/convert", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+    &["install", "--path", "crates/convert", "--locked", "--root", PACKAGE_FOLDER, "--no-track", "--quiet"];
 pub const PARCEL: Parcel = Parcel {
     installs: &[
         Run::plain("cargo", INSTALL_COMMAND),
@@ -198,8 +198,10 @@ pub const PARCEL: Parcel = Parcel {
     programs: &["sift", "sift-model", "sift-convert"],
     crates: &["sift-cli", "sift-infer", "sift-convert"],
     compiler: "rustc",
+    licences: tools::PDF_LICENCES,
+    c_compiler: compilers::c_compiler,
 };
-const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
+const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "--no-tests", "fail", "smoke"];
 
 const FORMAT_STEP: Step =
     Step { name: "format", check: Check::Command(Run::plain("cargo", &["fmt", "--all", "--check"])) };
@@ -215,15 +217,27 @@ const VET: &[&str] = &["vet", "--locked", "--store-path", vetting::AUDITS_COPY];
 const VET_STEP: Step = Step { name: "vet", check: Check::Vetted(Run::plain("cargo", VET)) };
 const UNUSED_STEP: Step =
     Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
-const SECRETS_STEP: Step =
-    Step { name: "secrets", check: Check::Command(Run::plain("gitleaks", &["dir", ".", "--no-banner", "--redact"])) };
-const HISTORY_STEP: Step =
-    Step { name: "history", check: Check::Command(Run::plain("gitleaks", &["git", ".", "--no-banner", "--redact"])) };
+const UNMARKED: &str = "--ignore-gitleaks-allow";
+const OWN_HISTORY: &str = "--log-opts=--full-history --text HEAD";
+const SECRETS_STEP: Step = Step {
+    name: "secrets",
+    check: Check::Command(Run::plain(
+        "gitleaks",
+        &["dir", ".", "--no-banner", "--redact", UNMARKED, "--max-archive-depth", "2"],
+    )),
+};
+const HISTORY_STEP: Step = Step {
+    name: "history",
+    check: Check::Command(Run::plain("gitleaks", &["git", ".", "--no-banner", "--redact", UNMARKED, OWN_HISTORY])),
+};
 const PRIVATE_STEP: Step = Step { name: "private", check: Check::Told(Told::Private) };
 const STAGED_STEP: Step = Step { name: "staged", check: Check::Told(Told::Staged) };
 const STAGED_SECRETS_STEP: Step = Step {
     name: "staged-secrets",
-    check: Check::Command(Run::plain("gitleaks", &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact"])),
+    check: Check::Command(Run::plain(
+        "gitleaks",
+        &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact", UNMARKED],
+    )),
 };
 
 pub const STEPS: &[Step] = &[
@@ -248,15 +262,10 @@ pub const STEPS: &[Step] = &[
     Step { name: "linux", check: Check::Linux("wsl") },
     Step { name: "mutants", check: Check::Mutants(&[]) },
     Step { name: "attack", check: Check::Attack(&[]) },
-    Step { name: "package", check: Check::Package(PARCEL) },
+    Step { name: "package", check: Check::Package(Packing::Made(PARCEL)) },
     Step {
         name: "packaged",
-        check: Check::Build(Run {
-            program: "cargo",
-            arguments: PACKAGED,
-            environment: &[EnvPair { name: "SIFT_PACKAGED", value: PACKAGED_PROGRAM }],
-            packages: &[],
-        }),
+        check: Check::Package(Packing::Tried(Trial { parcel: PARCEL, tests: Run::plain("cargo", PACKAGED) })),
     },
 ];
 
@@ -264,6 +273,7 @@ pub const BAR: &[Step] = &[
     FORMAT_STEP,
     SEALED_STEP,
     TOOLS_STEP,
+    Step { name: "guard", check: Check::Told(Told::Guard) },
     Step { name: "ratchet", check: Check::Told(Told::Ratchet) },
     Step {
         name: "ratchet-lint",
@@ -290,6 +300,6 @@ pub const BAR: &[Step] = &[
     STAGED_SECRETS_STEP,
 ];
 
-const BEYOND_THE_TREE: &[&str] = &["tools", "dependencies", "history", "staged", "staged-secrets"];
+const BEYOND_THE_TREE: &[&str] = &["tools", "guard", "dependencies", "history", "private", "staged", "staged-secrets"];
 
 pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR, clock: &Wall };

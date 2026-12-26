@@ -20,8 +20,11 @@ fn a_crate_depends_only_on_lower_layers() {
         package("xtask", &["serde_json"]),
     ];
     assert_eq!(layers::faults(&sound), Vec::<String>::new());
-    assert_eq!(ORDER.first(), Some(&"sift-core"));
-    assert_eq!(ORDER.last(), Some(&"sift-cli"));
+    let order = [
+        "core", "store", "index", "sched", "proto", "start", "tls", "reach", "convert", "model", "fetch", "infer",
+        "encode", "sync", "search", "engine", "serve", "cli",
+    ];
+    assert_eq!(ORDER, order.map(|name| format!("sift-{name}")));
 }
 
 #[test]

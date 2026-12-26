@@ -122,3 +122,30 @@ fn keywords_numbers_and_operators_tell_code_apart_and_blank_use_and_attribute_li
     ];
     assert_eq!(duplicates::faults(&sources), expected);
 }
+
+fn told(lines: &[&str]) -> usize {
+    let text = lines.join("\n");
+    duplicates::faults(&[source("crates/one/src/a.rs", &text), source("crates/one/src/b.rs", &text)]).len()
+}
+
+#[test]
+fn eight_lines_of_six_shapes_are_a_repeat_and_one_line_or_one_shape_less_is_none() {
+    let shapes = ["let a = 1;", "a += 2;", "f(a);", "if a > 3 {", "return a;", "while b {", "a.g();", "h[a] = 4;"];
+    assert_eq!(told(&shapes), 1);
+    assert_eq!(told(shapes.get(..7).unwrap_or_default()), 0);
+    let [one, two, three, four, five, six, ..] = shapes;
+    assert_eq!(told(&[one, two, three, four, five, six, one, two]), 1);
+    assert_eq!(told(&[one, two, three, four, five, one, two, three]), 0);
+}
+
+#[test]
+fn a_function_of_three_statements_is_a_twin_and_one_of_two_is_none() {
+    let twins = |body: &str| {
+        let sources = [
+            source("crates/one/src/a.rs", &format!("fn one(a: u8) {{ {body} }}")),
+            source("crates/one/src/b.rs", &format!("fn two(b: u8) {{ {} }}", body.replace('a', "b"))),
+        ];
+        duplicates::twins(&xtask::syntax::parse(&sources).parsed).len()
+    };
+    assert_eq!([twins("f(a); g(a); h(a)"), twins("f(a); g(a)")], [1, 0]);
+}

@@ -5,20 +5,27 @@ crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , await_end , spa
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { attempts , end }
 crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
+crate::consulting::Consulted # [derive (Clone , Debug , PartialEq , Eq)]
 crate::consulting::Consulted struct
 crate::consulting::Consulted.code field Option < i32 >
 crate::consulting::Consulted.output field Vec < u8 >
+crate::consulting::Consulting # [derive (Clone , Copy)]
 crate::consulting::Consulting struct < 'a >
 crate::consulting::Consulting.clock field & 'a dyn Clock
 crate::consulting::Consulting.deadline field Deadline
 crate::consulting::Consulting.most field usize
 crate::consulting::consult fn consult (program : & Path , arguments : & [OsString] , consulting : & Consulting < '_ >) -> Result < Consulted , StartFault >
 crate::consulting::consult_beside fn consult_beside (program : & Path , arguments : & [OsString] , sought : Option < LibraryPath < '_ > > , consulting : & Consulting < '_ > ,) -> Result < Consulted , StartFault >
+crate::drivers::Prober # [derive (Clone , Debug , PartialEq , Eq)]
 crate::drivers::Prober struct
 crate::drivers::Prober.hosted field bool
 crate::drivers::Prober.program field PathBuf
 crate::drivers::probers fn probers (_system : Option < PathBuf >) -> Vec < Prober >
 crate::drivers::probers fn probers (system : Option < PathBuf >) -> Vec < Prober >
+crate::fault impl From < std :: io :: Error > for StartFault
+crate::fault impl fmt :: Display for StartFault
+crate::fault impl std :: error :: Error for StartFault
+crate::fault::StartFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Unsought { folder : PathBuf , parting : & 'static str }}
 crate::launch::AS_THE_DRIVER_LISTS const & str
 crate::launch::GPU_ORDER const & str
@@ -31,6 +38,7 @@ crate::launch::leave fn leave (code : u8) -> io :: Result < () >
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >
 crate::launch::spawn_beside fn spawn_beside (program : & Path , arguments : & [OsString] , sought : LibraryPath < '_ >) -> Result < Child , StartFault >
 crate::launch::start fn start (program : & Path , arguments : & [OsString]) -> Result < () , StartFault >
+crate::searched::LibraryPath # [derive (Clone , Copy , Debug)]
 crate::searched::LibraryPath struct < 'a >
 crate::searched::LibraryPath.folder field & 'a Path
 crate::searched::LibraryPath.inherited field Option < & 'a OsStr >

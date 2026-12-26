@@ -1,7 +1,7 @@
 use crate::audits::{NO_SENTENCE, Reviewed, sentence};
 use crate::census::Dependency;
 
-pub const RECORDED: usize = 36;
+pub const RECORDED: usize = 33;
 pub const MORE: &str = "the number only falls: read the crate and record an audit, or leave the crate out";
 pub const FEWER: &str = "lower RECORDED in xtask/src/exemptions.rs to it, so that the number cannot rise again";
 pub const UNTOLD: &str = "that runs while sift is built: say in its note what of it was read (`Read: ...`) and what was not (`Not read: ...`)";

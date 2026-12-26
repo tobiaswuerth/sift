@@ -18,18 +18,25 @@ crate::checked::encoding fn encoding (encoder : & dyn Encoder , rows : Vec < Vec
 crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
 crate::checked::unwhole fn unwhole () -> WorkerFault
 crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
+crate::ends impl Attended for Child
 crate::ends::Attended trait : Send
 crate::ends::Attended::ended fn ended (& mut self) -> std :: io :: Result < Option < ExitStatus > >
 crate::ends::Attended::kill fn kill (& mut self) -> std :: io :: Result < () >
 crate::ends::Wires struct
 crate::ends::Wires.from field Box < dyn Read + Send >
 crate::ends::Wires.to field Box < dyn Write + Send >
+crate::fault impl fmt :: Display for WorkerFault
+crate::fault impl std :: error :: Error for WorkerFault
 crate::fault::CROWDED const & str
+crate::fault::WorkerFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Crowded, Refused (String)}
 crate::link::MOST_PENDING const usize
+crate::link::WorkerPatience # [derive (Clone)]
 crate::link::WorkerPatience struct
 crate::link::WorkerPatience.clock field Arc < dyn Clock >
 crate::link::WorkerPatience.most field Duration
+crate::reader impl PageReader for PageWorker
+crate::reader impl Running for PageWorker
 crate::reader mod
 crate::reader::PageWorker struct
 crate::reader::PageWorker::attended fn attended (wires : Wires , greeting : & Greeting < '_ > , patience : & WorkerPatience) -> Result < Self , WorkerFault >
@@ -37,6 +44,7 @@ crate::reader::PageWorker::joined fn joined (remote : & RemoteWorker , model : &
 crate::reader::PageWorker::joined_within fn joined_within (remote : & RemoteWorker , model : & ReadingFolder , trusted : & Trusted , patience : & WorkerPatience , silent : Duration ,) -> Result < Self , WorkerFault >
 crate::reader::PageWorker::start fn start (program : & Program , model : & ReadingFolder , patience : & WorkerPatience) -> Result < Self , WorkerFault >
 crate::role::Encoder trait : Running
+crate::role::Encoder::encode default
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
 crate::role::Encoder::tokens fn tokens (& self , text : & str , query : Queried) -> Result < Vec < u32 > , WorkerFault >
@@ -48,16 +56,22 @@ crate::role::Ranker trait : Running
 crate::role::Ranker::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
 crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
 crate::role::Running trait : Send + Sync
+crate::role::Running::broken default
 crate::role::Running::broken fn broken (& self) -> Option < WorkerFault >
 crate::role::Running::model fn model (& self) -> & Model
 crate::role::Submitted struct < Answer = Vec < Vec < f32 > > >
 crate::role::Submitted::arrived fn arrived (& self , patience : Duration) -> bool
 crate::role::Submitted::finish fn finish (self) -> Result < Answer , WorkerFault >
 crate::role::Submitted::new fn new (answer : impl FnOnce () -> Result < Answer , WorkerFault > + Send + 'static) -> Self
+crate::role::Urgency # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::role::Urgency::shared fn shared (self , parts : usize) -> Self
 crate::underway::MOST_BATCHES const usize
+crate::worker impl Encoder for Worker
+crate::worker impl Ranker for Worker
+crate::worker impl Running for Worker
 crate::worker mod
+crate::worker::Program # [derive (Clone , Debug , PartialEq , Eq)]
 crate::worker::Program struct
 crate::worker::Program.libraries field Option < PathBuf >
 crate::worker::Program.path field PathBuf

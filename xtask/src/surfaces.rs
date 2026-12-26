@@ -1,7 +1,7 @@
 use syn::Path;
 use syn::visit::{self, Visit};
 
-use crate::macros::arguments;
+use crate::macros::walk;
 use crate::syntax::{Function, Parsed, functions, holds};
 
 #[derive(Default)]
@@ -16,9 +16,7 @@ impl<'a> Visit<'a> for Drawn {
     }
 
     fn visit_macro(&mut self, called: &'a syn::Macro) {
-        for argument in arguments(&called.tokens) {
-            self.visit_expr(&argument);
-        }
+        walk(self, called);
     }
 }
 
@@ -137,6 +135,11 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/serve", test: "hostile_requests_are_refused", reads: "HTTP requests" },
     Surface { package: "crates/serve", test: "hostile_greetings_are_turned_away", reads: "TLS greetings" },
     Surface { package: "crates/serve", test: "hostile_mcp_lines_are_refused", reads: "MCP lines" },
+    Surface {
+        package: "xtask",
+        test: "hostile_tool_calls_are_judged_or_refused",
+        reads: "the tool calls of sub-agents, drawn from the suite's own `Seeded`",
+    },
 ];
 
 #[must_use]

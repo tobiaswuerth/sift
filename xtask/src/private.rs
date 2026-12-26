@@ -3,13 +3,28 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use crate::children;
 use crate::files::{present, private_list};
-use crate::machines::traces;
+use crate::machines::{traced, traces};
+use crate::seal::hashed;
+use crate::texts::readings;
+use crate::waits::{ANSWER, ended, fault};
 
-pub const PUBLIC: &[&str] = &["LICENSE", "crates/model/src/provided.rs"];
+pub struct Spared {
+    pub file: &'static str,
+    pub word: &'static str,
+}
+
+pub const PUBLIC: &[Spared] = &[
+    Spared { file: "LICENSE", word: "91a524a2760a84841a82a907b084d1f1" },
+    Spared { file: "crates/model/src/provided.rs", word: "47f18dc619e4a1ae8e63c2926a6e7dd5" },
+];
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
                            addresses, folders of this machine); it is never tracked";
 pub const LISTED: &str = "of the git folder's info/private: remove it";
+pub const SCANNER: &str = "gitleaks";
+pub const SECRET: &str = "the commit message holds a secret: write it without";
+pub const MACHINE_NAMED: &str = "names a folder of a machine: write it without a drive or a home";
 pub const UNVERSIONED: &str = "the private-word check needs a git repository";
 
 #[derive(Debug)]
@@ -53,14 +68,22 @@ fn gathered(root: &Path) -> Result<Gathered, Unlisted> {
 }
 
 #[must_use]
-pub fn spared(path: &str) -> bool {
-    PUBLIC.contains(&path)
+pub fn open(public: &[Spared], path: &str, words: &[String]) -> Vec<usize> {
+    let named = |word: &str| public.iter().any(|entry| entry.file == path && entry.word == hashed(word.as_bytes()));
+    (1_usize..).zip(words).filter(|(_, word)| named(word)).map(|(number, _)| number).collect()
+}
+
+#[must_use]
+pub fn refused(path: &str, text: &str, words: &[String]) -> Vec<usize> {
+    let open = open(PUBLIC, path, words);
+    held(text, words).into_iter().filter(|number| !open.contains(number)).collect()
 }
 
 #[must_use]
 pub fn held(text: &str, words: &[String]) -> Vec<usize> {
-    let lowered = text.to_lowercase();
-    (1_usize..).zip(words).filter(|(_, word)| lowered.contains(word.as_str())).map(|(number, _)| number).collect()
+    let lowered: Vec<String> = readings(text).iter().map(|read| read.to_lowercase()).collect();
+    let within = |word: &str| lowered.iter().any(|read| read.contains(word));
+    (1_usize..).zip(words).filter(|(_, word)| within(word)).map(|(number, _)| number).collect()
 }
 
 #[must_use]
@@ -78,14 +101,14 @@ pub fn faults(root: &Path) -> Vec<String> {
         Err(unlisted) => return vec![unlisted.to_string()],
     };
     let mut found = Vec::new();
-    for path in listed.iter().filter(|path| !spared(path)) {
+    for path in &listed {
         found.extend(name_faults(path, &words));
         if !root.join(path).is_file() {
             continue;
         }
         match fs::read(root.join(path)) {
             Ok(bytes) => {
-                let numbers = held(&String::from_utf8_lossy(&bytes), &words);
+                let numbers = refused(path, &String::from_utf8_lossy(&bytes), &words);
                 found.extend(numbers.into_iter().map(|number| format!("{path} holds private word {number} {LISTED}")));
                 found.extend(traces(path, &bytes));
             }
@@ -97,11 +120,24 @@ pub fn faults(root: &Path) -> Vec<String> {
 
 #[must_use]
 pub fn message_faults(root: &Path, message: &str) -> Vec<String> {
-    match listed_words(root) {
-        Ok(words) => held(message, &words)
-            .into_iter()
-            .map(|number| format!("the commit message holds private word {number} {LISTED}"))
-            .collect(),
-        Err(unlisted) => vec![unlisted.to_string()],
+    let words = match listed_words(root) {
+        Ok(words) => words,
+        Err(unlisted) => return vec![unlisted.to_string()],
+    };
+    let private = held(message, &words).into_iter();
+    let named = private.map(|number| format!("the commit message holds private word {number} {LISTED}"));
+    let placed =
+        traced(message).into_iter().map(|number| format!("line {number} of the commit message {MACHINE_NAMED}"));
+    named.chain(placed).collect()
+}
+
+#[must_use]
+pub fn message_leaks(root: &Path, file: &Path, scanner: &str) -> Vec<String> {
+    let mut scan = children::program(scanner);
+    scan.args(["stdin", "--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"]);
+    match fs::File::open(file).and_then(|message| ended(scan.current_dir(root).stdin(message), ANSWER)) {
+        Ok(status) if status.success() => Vec::new(),
+        Ok(_) => vec![SECRET.to_owned()],
+        Err(error) => vec![fault(scanner, &error)],
     }
 }

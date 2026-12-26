@@ -1,7 +1,9 @@
+crate::chain impl < T : Send > Drop for Lease < T >
 crate::chain mod
 crate::chain use crate :: stage :: { Fits , Unit }
 crate::chain use crate :: tally :: Tally
 crate::chain::By enum < T > {Pool (Step < T >), PoolHolding (Step < T >), Lease}
+crate::chain::Chain impl < T : Send >
 crate::chain::Chain struct < T >
 crate::chain::Chain::broken fn broken (& self) -> Option < String >
 crate::chain::Chain::feed fn feed (& self , place : usize , item : T , weight : u64)
@@ -14,6 +16,7 @@ crate::chain::Emit::again fn again (& mut self , item : T , weight : u64)
 crate::chain::Emit::crowded const fn crowded (& self) -> bool
 crate::chain::Emit::on fn on (& mut self , item : T , weight : u64)
 crate::chain::Emit::rouse const fn rouse (& mut self)
+crate::chain::Lease impl < T : Send >
 crate::chain::Lease struct < T : Send >
 crate::chain::Lease::finish fn finish (mut self , next : Vec < Unit < T > >)
 crate::chain::Lease::units fn units (& self) -> & [Unit < T >]
@@ -21,17 +24,26 @@ crate::chain::Spec struct < T >
 crate::chain::Spec.by field By < T >
 crate::chain::Spec.name field & 'static str
 crate::chain::Spec.room field u64
+crate::chain::StageReport # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::chain::StageReport struct
 crate::chain::StageReport.name field & 'static str
 crate::chain::StageReport.tally field Tally
 crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Sync >
 crate::chain::dry fn dry < T > (chain : & Chain < T >) -> bool
+crate::pool impl Drop for Pool
+crate::pool impl fmt :: Display for Lost
+crate::pool impl fmt :: Display for Stuck
+crate::pool impl fmt :: Display for Unended
+crate::pool impl std :: error :: Error for Lost
+crate::pool impl std :: error :: Error for Stuck
+crate::pool impl std :: error :: Error for Unended
 crate::pool mod
 crate::pool use crate :: signal :: { Job , Naps }
 crate::pool::Alongside struct < T , R >
 crate::pool::Alongside.jobs field Vec < Result < T , Lost > >
 crate::pool::Alongside.main field R
 crate::pool::Joined type = JoinHandle < () >
+crate::pool::Lost # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pool::Lost enum {Late, Broke (String)}
 crate::pool::Pool struct
 crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec < Spec < T > >) -> Arc < Chain < T > >
@@ -44,9 +56,11 @@ crate::pool::Pool::staffed fn staffed (threads : usize , clock : Arc < dyn Clock
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
 crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
 crate::pool::Spawn type < 'a > = & 'a dyn Fn (String , Task) -> std :: io :: Result < () >
+crate::pool::Stuck # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pool::Stuck struct
 crate::pool::Stuck.names field Vec < String >
 crate::pool::Task type = Box < dyn FnOnce () + Send >
+crate::pool::Unended # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::pool::Unended struct
 crate::pool::Unended.after field Duration
 crate::pool::alongside fn alongside < T : Send , R > (name : & str , jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce (Option < & Lost >) -> R ,) -> Alongside < T , R >
@@ -56,18 +70,23 @@ crate::pool::detach fn detach (name : String , work : Task) -> std :: io :: Resu
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::pool::threads const fn threads (pool : & Pool) -> usize
 crate::pool::unbroken fn unbroken < T > (work : impl FnOnce () -> T) -> Result < T , Lost >
+crate::signal impl Default for Naps
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
 crate::signal::MOST_SPARE const usize
+crate::signal::Naps # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::signal::Naps struct
 crate::signal::Naps.idle field Duration
 crate::signal::Naps.patience field Duration
+crate::spare impl Helpers for Spare
 crate::spare mod
 crate::spare use crate :: signal :: MOST_SPARE
 crate::spare::Spare struct
 crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool
+crate::stage::Unit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::stage::Unit struct < T >
 crate::stage::Unit.item field T
 crate::stage::Unit.weight field u64
+crate::tally::Tally # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::tally::Tally struct
 crate::tally::Tally.blocked field Duration
 crate::tally::Tally.busy field Duration

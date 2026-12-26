@@ -7,7 +7,7 @@ use syn::{
 };
 
 use crate::imports::{Imported, imports};
-use crate::macros::arguments;
+use crate::macros::walk;
 use crate::syntax::{Parsed, line};
 
 pub const THIN: &str = "a crate root holds only `mod` and `use` lines, a program's also its `fn main` and allocator: \
@@ -17,6 +17,9 @@ pub const LATER: &str = "the `mod` lines run from the lowest module to the highe
 pub const UNDECLARED: &str = "no `mod` line declares this module: declare it or remove the file";
 const LIBRARY: &str = "lib.rs";
 const PROGRAM: &str = "main.rs";
+const ABOVE: &[&str] = &["crate", "self", "super"];
+const SOURCE_FOLDER: &str = "/src/";
+const SUITE_FOLDER: &str = "/tests/suite/";
 
 struct RootItem {
     name: String,
@@ -38,6 +41,7 @@ struct Module {
     imported: Vec<Imported>,
     held: Vec<RootItem>,
     uses: Vec<Vec<String>>,
+    above: BTreeMap<String, Vec<String>>,
 }
 
 struct Gatherer<'m> {
@@ -57,6 +61,14 @@ impl Gatherer<'_> {
     }
 }
 
+fn raise(used: &mut Vec<String>) {
+    match used.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["super", "super", ..] => drop(used.remove(0)),
+        ["super", ..] => used.splice(..1, ["self".to_owned()]).for_each(drop),
+        _ => {}
+    }
+}
+
 impl<'a> Visit<'a> for Gatherer<'_> {
     fn visit_item_mod(&mut self, item: &'a ItemMod) {
         if self.depth == 0 {
@@ -66,13 +78,22 @@ impl<'a> Visit<'a> for Gatherer<'_> {
             self.hold_ident(&item.ident);
         }
         self.depth = self.depth.saturating_add(1);
+        let before = self.module.uses.len();
         visit::visit_item_mod(self, item);
+        for used in self.module.uses.iter_mut().skip(before) {
+            raise(used);
+        }
         self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_use(&mut self, item: &'a ItemUse) {
         let mut found = imports(item);
         self.module.uses.extend(found.iter().map(|imported| imported.path.clone()));
+        for imported in &found {
+            if imported.path.iter().all(|segment| ABOVE.contains(&segment.as_str())) {
+                self.module.above.insert(imported.alias.clone(), imported.path.clone());
+            }
+        }
         if self.depth == 0 {
             self.module.imported.append(&mut found);
         }
@@ -140,9 +161,7 @@ impl<'a> Visit<'a> for Gatherer<'_> {
     }
 
     fn visit_macro(&mut self, called: &'a Macro) {
-        for argument in arguments(&called.tokens) {
-            self.visit_expr(&argument);
-        }
+        walk(self, called);
         visit::visit_macro(self, called);
     }
 
@@ -159,8 +178,8 @@ struct Located<'a> {
     inner: Vec<String>,
 }
 
-fn located(path: &str) -> Option<Located<'_>> {
-    let (package, inner) = path.split_once("/src/")?;
+fn located<'a>(path: &'a str, below: &str) -> Option<Located<'a>> {
+    let (package, inner) = path.split_once(below)?;
     let mut parts: Vec<String> = inner.trim_end_matches(".rs").split('/').map(str::to_owned).collect();
     if parts.last().is_some_and(|last| last == "mod") {
         parts.pop();
@@ -174,13 +193,21 @@ fn read(tree: &Parsed<'_>, role: Role) -> Module {
     let mut module = Module { file: tree.source.path.clone(), role, ..Module::default() };
     let mut reader = Gatherer { module: &mut module, depth: 0 };
     reader.visit_file(&tree.file);
+    for used in &mut module.uses {
+        if let Some(meant) = used.first().and_then(|head| module.above.get(head)) {
+            used.splice(..1, meant.iter().cloned());
+        }
+        if used.first().is_some_and(|head| head == "self") && used.get(1).is_some_and(|next| next == "super") {
+            used.remove(0);
+        }
+    }
     module
 }
 
 fn roots(code: &[&Parsed<'_>]) -> BTreeMap<String, Tree> {
     let mut crates: BTreeMap<String, Tree> = BTreeMap::new();
     for tree in code {
-        let Some(placed) = located(&tree.source.path) else { continue };
+        let Some(placed) = located(&tree.source.path, SOURCE_FOLDER) else { continue };
         let [root] = placed.inner.as_slice() else { continue };
         let role = if format!("{root}.rs") == PROGRAM { Role::Program } else { Role::Library };
         if role == Role::Program || format!("{root}.rs") == LIBRARY {
@@ -204,7 +231,7 @@ fn home(crates: &BTreeMap<String, Tree>, package: &str, top: &str) -> String {
 fn tree(code: &[&Parsed<'_>]) -> BTreeMap<String, Tree> {
     let mut crates = roots(code);
     for tree in code {
-        let Some(placed) = located(&tree.source.path) else { continue };
+        let Some(placed) = located(&tree.source.path, SOURCE_FOLDER) else { continue };
         let Some(top) = placed.inner.first() else { continue };
         if placed.inner.len() == 1 && [LIBRARY, PROGRAM].contains(&format!("{top}.rs").as_str()) {
             continue;
@@ -267,6 +294,26 @@ fn ordered(tree: &Tree, from: &[String], to: &[String]) -> Option<String> {
     later.then(|| format!("{}: {user} uses {wanted}, which is declared after it: {LATER}", parent.file))
 }
 
+fn declared(tree: &Tree, path: &[String]) -> bool {
+    let Some((name, above)) = path.split_last() else { return true };
+    tree.get(above).is_some_and(|owner| owner.children.contains(name))
+}
+
+fn suite_faults(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let mut suites: BTreeMap<&str, Tree> = BTreeMap::new();
+    for tree in parsed {
+        let Some(placed) = located(&tree.source.path, SUITE_FOLDER) else { continue };
+        let inner = if format!("{}.rs", placed.inner.join("/")) == PROGRAM { Vec::new() } else { placed.inner };
+        suites.entry(placed.package).or_default().insert(inner, read(tree, Role::Program));
+    }
+    let mut found = Vec::new();
+    for suite in suites.values() {
+        let undeclared = suite.iter().filter(|(path, _)| !declared(suite, path));
+        found.extend(undeclared.map(|(_, module)| format!("{}: {UNDECLARED}", module.file)));
+    }
+    found
+}
+
 fn tree_faults(key: &str, tree: &Tree) -> Vec<String> {
     let mut found = Vec::new();
     if let Some(root) = tree.get(&Vec::new()) {
@@ -274,9 +321,7 @@ fn tree_faults(key: &str, tree: &Tree) -> Vec<String> {
     }
     let mut later = BTreeSet::new();
     for (path, module) in tree.iter().filter(|(path, _)| !path.is_empty()) {
-        let (above, last) = (path.get(..path.len().saturating_sub(1)).unwrap_or_default(), path.last());
-        let declared = tree.get(above).is_some_and(|owner| last.is_some_and(|name| owner.children.contains(name)));
-        if !declared {
+        if !declared(tree, path) {
             found.push(format!("{}: {UNDECLARED}", module.file));
         }
         for used in &module.uses {
@@ -291,5 +336,7 @@ fn tree_faults(key: &str, tree: &Tree) -> Vec<String> {
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     let code: Vec<&Parsed<'_>> = parsed.iter().filter(|tree| !tree.source.test()).collect();
-    tree(&code).iter().flat_map(|(key, tree)| tree_faults(key, tree)).collect()
+    let mut found: Vec<String> = tree(&code).iter().flat_map(|(key, tree)| tree_faults(key, tree)).collect();
+    found.extend(suite_faults(parsed));
+    found
 }

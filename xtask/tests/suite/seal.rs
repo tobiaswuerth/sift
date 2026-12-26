@@ -26,6 +26,28 @@ fn the_hash_is_the_first_half_of_blake3_and_ignores_carriage_returns() {
 }
 
 #[test]
+fn the_gates_own_files_are_the_tool_the_hooks_the_configurations_the_rules_and_the_audits() {
+    let sealed = [
+        "xtask",
+        "hooks",
+        ".claude",
+        ".cargo",
+        ".config",
+        "Cargo.toml",
+        "clippy.toml",
+        "deny.toml",
+        "rustfmt.toml",
+        "rust-toolchain.toml",
+        ".gitignore",
+        ".gitleaks.toml",
+        ".gitattributes",
+        "AGENTS.md",
+        "supply-chain",
+    ];
+    assert_eq!(seal::SEALED, sealed);
+}
+
+#[test]
 fn sealing_lists_every_sealed_file_with_its_hash_and_leaves_the_others_out() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;

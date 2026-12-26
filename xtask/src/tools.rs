@@ -119,6 +119,8 @@ pdfium-win-x64.tgz and pdfium-linux-x64.tgz, unpack both whole outside the repos
 LICENSE and the folder licenses from beside the library or one folder above), set PDFIUM_DYLIB_PATH to the library \
 of this system (bin/pdfium.dll or lib/libpdfium.so) and, on Windows, PDFIUM_DYLIB_PATH_LINUX to the Linux library as \
 WSL sees it on a Windows drive (/mnt/d/...)";
+pub const PDF_VERSION: &str = "chromium/8179";
+pub const PDF_LICENCES: &str = "700144d8f1a993c56e6f97fb0c24ba12";
 const WINDOWS_PDF: &str = "ccabdc935b1465f11f3cda9c0e27ebb65708353b464ee7718ee1592111463c20";
 const LINUX_PDF: &str = "61c66f2e319f2f9da12fab48ad58a6ec0f19edb86041e96947ba21ad86e402ac";
 
@@ -210,6 +212,8 @@ const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
 const HOOKS: &str = "hooks";
 pub const UNHOOKED: &str =
     "git runs no such hook here, so a commit passes unread: run `git config core.hooksPath hooks`";
+pub const ATTRIBUTED: &str =
+    "can hide a text from the scans that read git's patches, and no commit shows it: remove it";
 
 #[must_use]
 pub fn toolchain_faults(root: &Path) -> Vec<String> {
@@ -239,6 +243,10 @@ fn hooked(root: &Path) -> io::Result<Vec<String>> {
         }
     }
     found.sort();
+    let attributes = git(root, &["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"])?;
+    if Path::new(attributes.trim()).exists() {
+        found.push(format!("{} {ATTRIBUTED}", attributes.trim()));
+    }
     Ok(found)
 }
 
@@ -247,8 +255,42 @@ pub fn hook_faults(root: &Path) -> Vec<String> {
     hooked(root).unwrap_or_else(|error| vec![format!("the hooks of the repository cannot be read: {error}")])
 }
 
+const CARGO_SETTINGS: &[&str] = &["config.toml", "config"];
+const SWAYING_TABLES: &[&str] = &["build", "env", "patch", "profile", "source", "target", "unstable"];
+const HARMLESS_KEYS: &[&str] = &["build.jobs"];
+pub const SWAYED: &str = "which changes what the gate builds: remove it, or run the gate with a CARGO_HOME without it";
+
+#[must_use]
+pub fn cargo_home(named: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    named.map(PathBuf::from).or_else(|| home.map(|home| home.join(".cargo")))
+}
+
+fn swaying(settings: &toml::Table) -> Vec<String> {
+    let tables = SWAYING_TABLES.iter().filter_map(|name| Some((name, settings.get(*name)?)));
+    let named = tables.flat_map(|(name, held)| {
+        let keys = held.as_table().map(|inner| inner.keys().map(|key| format!("{name}.{key}")).collect());
+        keys.unwrap_or_else(|| vec![(*name).to_owned()])
+    });
+    named.filter(|key| !HARMLESS_KEYS.contains(&key.as_str())).collect()
+}
+
+#[must_use]
+pub fn settings_faults(cargo_home: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for path in CARGO_SETTINGS.iter().map(|name| cargo_home.join(name)).filter(|path| path.is_file()) {
+        let shown = path.display();
+        let read = fs::read_to_string(&path).map_err(|error| error.to_string());
+        match read.and_then(|text| text.parse::<toml::Table>().map_err(|error| error.message().to_owned())) {
+            Ok(settings) => found.extend(swaying(&settings).iter().map(|key| format!("{shown} sets {key}, {SWAYED}"))),
+            Err(error) => found.push(format!("{shown} cannot be read: {error}")),
+        }
+    }
+    found
+}
+
 pub struct Kit<'a> {
     pub root: &'a Path,
+    pub home: Option<PathBuf>,
     pub pinned: &'a [Pinned],
     pub libraries: &'a [Paired],
     pub host: &'a str,
@@ -259,6 +301,7 @@ pub struct Kit<'a> {
 pub fn kit_faults(kit: &Kit<'_>) -> Vec<String> {
     let mut found = toolchain_faults(kit.root);
     found.extend(hook_faults(kit.root));
+    found.extend(cargo_home((kit.named)("CARGO_HOME"), kit.home.clone()).as_deref().map_or_default(settings_faults));
     found.extend(faults(kit.pinned));
     for paired in kit.libraries {
         let here = (kit.named)(paired.here.variable).map(PathBuf::from);

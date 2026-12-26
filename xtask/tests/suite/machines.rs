@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use xtask::machines::{MADE_UP, TRACED, UNTRACED, traced, traces};
+use xtask::machines::{MADE_UP, TRACED, TRACED_WITHIN, UNTRACED, traced, traces};
 
 #[test]
 fn a_line_that_names_a_drive_a_mounted_drive_or_the_home_of_somebody_is_found() {
@@ -19,6 +19,9 @@ fn a_line_that_names_a_drive_a_mounted_drive_or_the_home_of_somebody_is_found() 
         "/Users/ada/Library",
         "/c/Users/ada",
         "a: b, c:/d",
+        "/d/work/notes.md",
+        "cd /c/work",
+        "\"/z/_hidden\"",
     ] {
         assert_eq!(traced(line), [1], "{line}");
     }
@@ -44,6 +47,14 @@ fn what_only_looks_like_such_a_path_is_left_alone() {
         "/home/",
         "/Users/{name}",
         "docs/home/page.md",
+        "GET /a/b HTTP/1.1",
+        "crates/c/src",
+        "./d/work",
+        "~/d/work",
+        "https://example.org//d/work",
+        "/d/",
+        "/data/work",
+        "/d/{name}",
         "",
     ] {
         assert_eq!(traced(line), [0_usize; 0], "{line}");
@@ -55,11 +66,26 @@ fn a_file_is_refused_with_each_line_unless_it_is_listed_and_a_listed_one_needs_i
     let text = "one\nD:/work\nthree\n/home/ada/x";
     let faults = [format!("docs/new.md:2: {TRACED}"), format!("docs/new.md:4: {TRACED}")];
     assert_eq!(traces("docs/new.md", text.as_bytes()), faults);
-    assert_eq!(traces("docs/new.md", b"\xff D:/work"), Vec::<String>::new());
     for entry in MADE_UP {
         assert_eq!(traces(entry.file, text.as_bytes()), Vec::<String>::new());
         assert_eq!(traces(entry.file, b"nothing"), [format!("{} {UNTRACED}", entry.file)]);
     }
+}
+
+#[test]
+fn a_text_that_is_not_whole_utf_8_is_searched_line_by_line_all_the_same() {
+    let latin = b"Gr\xfc\xdfe\nfrom D:/work/notes.md\n";
+    assert_eq!(traces("docs/new.eml", latin), [format!("docs/new.eml:2: {TRACED}")]);
+    assert_eq!(traces("docs/new.eml", b"\xff nothing"), Vec::<String>::new());
+}
+
+#[test]
+fn a_file_that_is_no_text_is_refused_for_the_home_of_somebody_and_not_for_letters_that_look_like_a_drive() {
+    let refused = [format!("docs/new.bin {TRACED_WITHIN}")];
+    assert_eq!(traces("docs/new.bin", b"\x00\x01/home/ada/notes\x00"), refused);
+    let wide: Vec<u8> = "\u{feff}C:\\Users\\ada\\notes".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(traces("docs/new.bin", &wide), refused);
+    assert_eq!(traces("docs/new.bin", b"\x00\x01A:/T\x00"), Vec::<String>::new());
 }
 
 #[test]

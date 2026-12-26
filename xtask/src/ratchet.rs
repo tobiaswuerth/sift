@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::structure;
+use crate::{layers, structure};
 
 pub const RATCHET: &[&str] = &[
     "crates/core",
@@ -24,27 +24,29 @@ pub const RATCHET: &[&str] = &[
     "crates/reach",
     "xtask",
 ];
-const NAMED: &[&str] = &["crates/", "xtask", "sift-"];
 
 #[must_use]
 pub fn name(package: &str) -> String {
     package.strip_prefix("crates/").map_or_else(|| package.to_owned(), |inner| format!("sift-{inner}"))
 }
 
-fn about(fault: &str, package: &str) -> bool {
-    let name = name(package);
-    [format!("{package}/"), format!("{package}:"), format!("{package} "), format!("{name} ")]
-        .iter()
-        .any(|start| fault.starts_with(start.as_str()))
-}
-
-#[must_use]
-pub fn concerns(fault: &str, ratchet: &[&str]) -> bool {
-    let general = !NAMED.iter().any(|start| fault.starts_with(start));
-    general || ratchet.iter().any(|package| about(fault, package))
+fn unlisted(member: &str) -> String {
+    format!(
+        "{member} is a member of the workspace that the bar neither lints nor tests: add it to RATCHET in \
+         xtask/src/ratchet.rs"
+    )
 }
 
 #[must_use]
 pub fn faults(root: &Path, ratchet: &[&str]) -> Vec<String> {
-    structure::faults(root, &structure::ALLOWLISTS).into_iter().filter(|fault| concerns(fault, ratchet)).collect()
+    let mut found = structure::faults(root, &structure::ALLOWLISTS);
+    let listed: Vec<String> = ratchet.iter().map(|package| name(package)).collect();
+    match layers::packages("cargo", root) {
+        Ok(members) => {
+            let missing = members.iter().filter(|member| !listed.contains(&member.name));
+            found.extend(missing.map(|member| unlisted(&member.name)));
+        }
+        Err(error) => found.push(format!("the members of the workspace cannot be listed: {error}")),
+    }
+    found
 }

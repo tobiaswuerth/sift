@@ -1,4 +1,5 @@
 crate::context mod
+crate::context::ContextModel # [derive (Clone , Debug , PartialEq , Eq)]
 crate::context::ContextModel struct
 crate::context::ContextModel.engine field String
 crate::context::ContextModel.hardware field String
@@ -8,6 +9,7 @@ crate::context::ContextModel.name field String
 crate::context::ContextModel.outputs field Vec < ValueInfo >
 crate::context::ContextModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
 crate::describing_package mod
+crate::describing_package::DescribingPackage # [derive (Clone)]
 crate::describing_package::DescribingPackage struct
 crate::describing_package::DescribingPackage::files fn files (& self , device : Device) -> ReaderPieces
 crate::describing_package::DescribingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
@@ -20,6 +22,7 @@ crate::describing_package::DescribingPackage::reference const fn reference (& se
 crate::describing_package::DescribingPackage::tokenizer fn tokenizer (& self) -> & [u8]
 crate::describing_recipe mod
 crate::describing_recipe::DESCRIBING_KIND const & str
+crate::describing_recipe::DescribingRecipe # [derive (Clone , Debug , PartialEq , Eq)]
 crate::describing_recipe::DescribingRecipe struct
 crate::describing_recipe::DescribingRecipe.files field ReaderNames
 crate::describing_recipe::DescribingRecipe.head_dim field u32
@@ -47,6 +50,7 @@ crate::engines::has_engine fn has_engine (files : & dyn Files , package : & Path
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::EMBEDDING_TOKENS const u32
+crate::formula::Formula # [derive (Clone , Debug , PartialEq)]
 crate::formula::Formula struct
 crate::formula::Formula.cosine field f64
 crate::formula::Formula.files field Names
@@ -63,23 +67,29 @@ crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::formula::Formula::text fn text (& self) -> String
 crate::formula::MASK_INPUT const & str
+crate::formula::Names # [derive (Clone , Debug , PartialEq , Eq)]
 crate::formula::Names struct
 crate::formula::Names.cpu field Pair
 crate::formula::Names.gpu field Pair
 crate::formula::Names.reference field String
 crate::formula::Names.tokenizer field String
+crate::formula::Pair # [derive (Clone , Debug , PartialEq , Eq)]
 crate::formula::Pair struct
 crate::formula::Pair.graph field String
 crate::formula::Pair.weights field String
+crate::formula::Purpose # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::formula::Purpose enum {Embedding, Ranking}
 crate::formula::Purpose::word const fn word (self) -> & 'static str
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
 crate::formula::TOKEN_INPUT const & str
+crate::gpu impl fmt :: Display for Misfit
 crate::gpu mod
+crate::gpu::FreeListed # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::FreeListed struct
 crate::gpu::FreeListed.free field Option < u64 >
 crate::gpu::FreeListed.mark field String
+crate::gpu::Gpu # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::Gpu struct
 crate::gpu::Gpu.driver field String
 crate::gpu::Gpu.generation field String
@@ -87,6 +97,7 @@ crate::gpu::Gpu.hosted field bool
 crate::gpu::Gpu.memory field u64
 crate::gpu::Gpu.name field String
 crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
+crate::gpu::Misfit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }, Room { free : u64 , needs : u64 , beside : u64 }}
 crate::gpu::free_listed fn free_listed (said : & str) -> Vec < FreeListed >
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
@@ -103,10 +114,12 @@ crate::layout_package mod
 crate::layout_package::BOUNDS_NUMBERS const usize
 crate::layout_package::LAYOUT_BOX_SLACK const f64
 crate::layout_package::LAYOUT_SURE_SLACK const f64
+crate::layout_package::LayoutCandidate # [derive (Clone , Copy , Debug , PartialEq)]
 crate::layout_package::LayoutCandidate struct
 crate::layout_package::LayoutCandidate.bounds field [f64 ; BOUNDS_NUMBERS]
 crate::layout_package::LayoutCandidate.kind field u32
 crate::layout_package::LayoutCandidate.sure field f64
+crate::layout_package::LayoutPackage # [derive (Clone)]
 crate::layout_package::LayoutPackage struct
 crate::layout_package::LayoutPackage::files fn files (& self , device : Device) -> Pieces
 crate::layout_package::LayoutPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
@@ -115,6 +128,7 @@ crate::layout_package::LayoutPackage::name const fn name (& self) -> ContentHash
 crate::layout_package::LayoutPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::layout_package::LayoutPackage::recipe const fn recipe (& self) -> & LayoutRecipe
 crate::layout_package::LayoutPackage::reference const fn reference (& self) -> & LayoutReference
+crate::layout_package::LayoutReference # [derive (Clone , Debug , PartialEq)]
 crate::layout_package::LayoutReference struct
 crate::layout_package::LayoutReference.found field Vec < LayoutCandidate >
 crate::layout_package::LayoutReference::pixels fn pixels (side : u32) -> Vec < u8 >
@@ -123,13 +137,16 @@ crate::layout_package::LayoutReference::text fn text (& self) -> String
 crate::layout_package::LayoutReference::unlike fn unlike (& self , seen : & [LayoutCandidate]) -> Option < usize >
 crate::layout_recipe mod
 crate::layout_recipe::LAYOUT_KIND const & str
+crate::layout_recipe::LayoutNames # [derive (Clone , Debug , PartialEq , Eq)]
 crate::layout_recipe::LayoutNames struct
 crate::layout_recipe::LayoutNames.cpu field LayoutParts
 crate::layout_recipe::LayoutNames.gpu field LayoutParts
 crate::layout_recipe::LayoutNames.reference field String
+crate::layout_recipe::LayoutParts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::layout_recipe::LayoutParts struct
 crate::layout_recipe::LayoutParts.graph field String
 crate::layout_recipe::LayoutParts.weights field String
+crate::layout_recipe::LayoutRecipe # [derive (Clone , Debug , PartialEq , Eq)]
 crate::layout_recipe::LayoutRecipe struct
 crate::layout_recipe::LayoutRecipe.files field LayoutNames
 crate::layout_recipe::LayoutRecipe.labels field Vec < String >
@@ -139,6 +156,7 @@ crate::layout_recipe::LayoutRecipe::listed fn listed (& self) -> Vec < & str >
 crate::layout_recipe::LayoutRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::layout_recipe::LayoutRecipe::text fn text (& self) -> String
 crate::libraries mod
+crate::libraries::Libraries # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Libraries struct
 crate::libraries::Libraries.generations field & 'static [& 'static str]
 crate::libraries::Libraries.hosted field bool
@@ -152,6 +170,7 @@ crate::libraries::Libraries.wheels field & 'static [Wheel]
 crate::libraries::Libraries::fit fn fit (& self , gpu : & Gpu) -> Result < () , Misfit >
 crate::libraries::Libraries::kinds fn kinds (& self) -> Vec < Vec < Needed > >
 crate::libraries::Libraries::needed fn needed (& self , generation : & str) -> Vec < Needed >
+crate::libraries::Library # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Library struct
 crate::libraries::Library.digest field & 'static str
 crate::libraries::Library.first field u64
@@ -160,17 +179,22 @@ crate::libraries::Library.length field u64
 crate::libraries::Library.name field & 'static str
 crate::libraries::Library.packed field u64
 crate::libraries::Library.packing field Packing
+crate::libraries::ModelRoute # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::libraries::ModelRoute enum {TensorRt, Rtx, # [default] Cpu}
 crate::libraries::ModelRoute::named fn named (word : & str) -> Option < Self >
 crate::libraries::ModelRoute::sized fn sized (self , rows : usize) -> String
 crate::libraries::ModelRoute::slower fn slower (self) -> impl Iterator < Item = Self >
 crate::libraries::ModelRoute::word const fn word (self) -> & 'static str
+crate::libraries::Needed # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Needed struct
 crate::libraries::Needed.address field & 'static str
 crate::libraries::Needed.library field Library
 crate::libraries::Needed.whole field u64
+crate::libraries::Packing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Packing enum {Stored, Deflated}
+crate::libraries::System # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::System enum {Windows, Linux}
+crate::libraries::Wheel # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Wheel struct
 crate::libraries::Wheel.address field & 'static str
 crate::libraries::Wheel.length field u64
@@ -178,6 +202,7 @@ crate::libraries::Wheel.libraries field & 'static [Library]
 crate::libraries::folder fn folder (route : ModelRoute , needed : & [Needed]) -> String
 crate::lines_package mod
 crate::lines_package::CLASSES_BESIDE_SIGNS const u32
+crate::lines_package::LinesPackage # [derive (Clone)]
 crate::lines_package::LinesPackage struct
 crate::lines_package::LinesPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::lines_package::LinesPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
@@ -190,6 +215,7 @@ crate::lines_package::LinesPackage::reference const fn reference (& self) -> & L
 crate::lines_package::LinesPieces struct
 crate::lines_package::LinesPieces.detector field PathBuf
 crate::lines_package::LinesPieces.recogniser field PathBuf
+crate::lines_package::LinesReference # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::lines_package::LinesReference struct
 crate::lines_package::LinesReference.lines field Vec < String >
 crate::lines_package::LinesReference::page fn page () -> ReferencePage
@@ -198,11 +224,13 @@ crate::lines_package::LinesReference::text fn text (& self) -> String
 crate::lines_package::letters_text fn letters_text (letters : & [String]) -> String
 crate::lines_recipe mod
 crate::lines_recipe::LINES_KIND const & str
+crate::lines_recipe::LinesNames # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines_recipe::LinesNames struct
 crate::lines_recipe::LinesNames.detector field String
 crate::lines_recipe::LinesNames.letters field String
 crate::lines_recipe::LinesNames.recogniser field String
 crate::lines_recipe::LinesNames.reference field String
+crate::lines_recipe::LinesRecipe # [derive (Clone , Debug , PartialEq , Eq)]
 crate::lines_recipe::LinesRecipe struct
 crate::lines_recipe::LinesRecipe.classes field u32
 crate::lines_recipe::LinesRecipe.files field LinesNames
@@ -213,10 +241,12 @@ crate::lines_recipe::LinesRecipe::text fn text (& self) -> String
 crate::needs mod
 crate::needs::usual_need fn usual_need (files : & dyn Files , package : & Path , deadline : Deadline) -> Result < u64 , Unfit >
 crate::offered mod
+crate::offered::FilePin # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::offered::FilePin struct
 crate::offered::FilePin.hash field & 'static str
 crate::offered::FilePin.length field u64
 crate::offered::FilePin.name field & 'static str
+crate::offered::Provided # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::offered::Provided struct
 crate::offered::Provided.files field & 'static [FilePin]
 crate::offered::Provided.hash field & 'static str
@@ -234,23 +264,32 @@ crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
 crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
 crate::offered::plain fn plain (text : & str) -> bool
+crate::onnx impl fmt :: Display for Flaw
+crate::onnx impl std :: error :: Error for Flaw
 crate::onnx mod
+crate::onnx::Attribute # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Attribute struct
 crate::onnx::Attribute.name field String
 crate::onnx::Attribute.setting field Setting
+crate::onnx::Contents # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Contents enum {Raw (Vec < u8 >), External (External)}
+crate::onnx::Dimension # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Dimension enum {Fixed (u64), Named (String)}
+crate::onnx::Element # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::onnx::Element enum {Float, Float16, Int64}
+crate::onnx::External # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::External struct
 crate::onnx::External.length field u64
 crate::onnx::External.location field String
 crate::onnx::External.offset field u64
+crate::onnx::Flaw # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Flaw enum {Repeated (String), Missing { node : String , input : String }, Unmade (String)}
 crate::onnx::GRAPH_INITIALIZER const u32
 crate::onnx::GRAPH_INPUT const u32
 crate::onnx::GRAPH_NAME const u32
 crate::onnx::GRAPH_NODE const u32
 crate::onnx::GRAPH_OUTPUT const u32
+crate::onnx::Graph # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Graph struct
 crate::onnx::Graph.inputs field Vec < ValueInfo >
 crate::onnx::Graph.name field String
@@ -262,11 +301,13 @@ crate::onnx::NODE_INPUT const u32
 crate::onnx::NODE_NAME const u32
 crate::onnx::NODE_OPERATOR const u32
 crate::onnx::NODE_OUTPUT const u32
+crate::onnx::NetworkModel # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::NetworkModel struct
 crate::onnx::NetworkModel.graph field Graph
 crate::onnx::NetworkModel.ir_version field u64
 crate::onnx::NetworkModel.opsets field Vec < Opset >
 crate::onnx::NetworkModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
+crate::onnx::Node # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Node struct
 crate::onnx::Node.attributes field Vec < Attribute >
 crate::onnx::Node.domain field String
@@ -274,21 +315,27 @@ crate::onnx::Node.inputs field Vec < String >
 crate::onnx::Node.name field String
 crate::onnx::Node.operator field String
 crate::onnx::Node.outputs field Vec < String >
+crate::onnx::Opset # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Opset struct
 crate::onnx::Opset.domain field String
 crate::onnx::Opset.version field u64
+crate::onnx::Setting # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Setting enum {Int (i64), Ints (Vec < i64 >), Text (String)}
+crate::onnx::Tensor # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::Tensor struct
 crate::onnx::Tensor.contents field Contents
 crate::onnx::Tensor.dims field Vec < u64 >
 crate::onnx::Tensor.element field Element
 crate::onnx::Tensor.name field String
+crate::onnx::ValueInfo # [derive (Clone , Debug , PartialEq , Eq)]
 crate::onnx::ValueInfo struct
 crate::onnx::ValueInfo.element field Element
 crate::onnx::ValueInfo.name field String
 crate::onnx::ValueInfo.shape field Vec < Dimension >
 crate::package mod
+crate::package::Device # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::package::Device enum {Gpu, Cpu}
+crate::package::Package # [derive (Clone)]
 crate::package::Package struct
 crate::package::Package::files fn files (& self , device : Device) -> Pieces
 crate::package::Package::formula const fn formula (& self) -> & Formula
@@ -298,11 +345,14 @@ crate::package::Package::name const fn name (& self) -> ContentHash
 crate::package::Package::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::package::Package::reference const fn reference (& self) -> & Reference
 crate::package::Package::tokenizer fn tokenizer (& self) -> & [u8]
+crate::package::Pieces # [derive (Clone , Debug , PartialEq , Eq)]
 crate::package::Pieces struct
 crate::package::Pieces.graph field PathBuf
 crate::package::Pieces.weights field PathBuf
+crate::package::Trust # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::package::Trust enum {Name, Contents}
 crate::protobuf mod
+crate::protobuf::Emitter # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::protobuf::Emitter struct
 crate::protobuf::Emitter::bytes fn bytes (& mut self , number : u32 , payload : & [u8])
 crate::protobuf::Emitter::field fn field (& mut self , field : & MessageField < '_ >)
@@ -312,6 +362,7 @@ crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner 
 crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
 crate::protobuf::Emitter::text fn text (& mut self , number : u32 , text : & str)
 crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
+crate::protobuf::MessageField # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::protobuf::MessageField struct < 'a >
 crate::protobuf::MessageField.body field & 'a [u8]
 crate::protobuf::MessageField.number field u64
@@ -322,6 +373,7 @@ crate::protobuf::fields fn fields (message : & [u8]) -> Option < Vec < MessageFi
 crate::provided mod
 crate::provided::PROVIDED const & [Provided]
 crate::published mod
+crate::published::Family # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::published::Family enum {Qwen3, ModernBert}
 crate::published::Published struct
 crate::published::Published.folder field PathBuf
@@ -330,12 +382,14 @@ crate::published::Published.shape field Shape
 crate::published::Published.tokenizer field Vec < u8 >
 crate::published::Published::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published::Published::weights fn weights (& self) -> PathBuf
+crate::published::Recipe # [derive (Clone , Debug , PartialEq , Eq)]
 crate::published::Recipe struct
 crate::published::Recipe.most_tokens field u32
 crate::published::Recipe.passage field String
 crate::published::Recipe.pooled field u32
 crate::published::Recipe.query field String
 crate::published::Recipe.ranks field bool
+crate::published::Shape # [derive (Clone , Debug , PartialEq)]
 crate::published::Shape struct
 crate::published::Shape.eps field f32
 crate::published::Shape.family field Family
@@ -349,6 +403,7 @@ crate::published::Shape.theta_full field f64
 crate::published::Shape.theta_near field f64
 crate::published::Shape.window field usize
 crate::published_describer mod
+crate::published_describer::DescriberShape # [derive (Clone , Debug , PartialEq)]
 crate::published_describer::DescriberShape struct
 crate::published_describer::DescriberShape.decoder field DecoderShape
 crate::published_describer::DescriberShape.tower field TowerShape
@@ -359,6 +414,7 @@ crate::published_describer::PublishedDescriber.tokenizer field Vec < u8 >
 crate::published_describer::PublishedDescriber::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::published_describer::PublishedDescriber::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published_describer::PublishedDescriber::weights fn weights (& self) -> PathBuf
+crate::published_describer::TowerShape # [derive (Clone , Debug , PartialEq)]
 crate::published_describer::TowerShape struct
 crate::published_describer::TowerShape.eps field f32
 crate::published_describer::TowerShape.heads field usize
@@ -373,6 +429,7 @@ crate::published_describer::TowerShape.theta field f64
 crate::published_layout mod
 crate::published_layout::BOX_NUMBERS const usize
 crate::published_layout::LAYOUT_LEVELS const usize
+crate::published_layout::LayoutShape # [derive (Clone , Debug , PartialEq)]
 crate::published_layout::LayoutShape struct
 crate::published_layout::LayoutShape.damping field f32
 crate::published_layout::LayoutShape.decoder_inner field usize
@@ -396,6 +453,7 @@ crate::published_layout::PublishedLayout.shape field LayoutShape
 crate::published_layout::PublishedLayout::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::published_layout::PublishedLayout::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published_layout::PublishedLayout::weights fn weights (& self) -> PathBuf
+crate::published_layout::StageShape # [derive (Clone , Debug , PartialEq , Eq)]
 crate::published_layout::StageShape struct
 crate::published_layout::StageShape.blocks field usize
 crate::published_layout::StageShape.downsample field bool
@@ -413,6 +471,7 @@ crate::published_lines::PublishedLines::letters fn letters (& self) -> & [String
 crate::published_lines::PublishedLines::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published_lines::PublishedLines::recogniser fn recogniser (& self) -> PathBuf
 crate::published_reader mod
+crate::published_reader::DecoderShape # [derive (Clone , Debug , PartialEq)]
 crate::published_reader::DecoderShape struct
 crate::published_reader::DecoderShape.eps field f32
 crate::published_reader::DecoderShape.head_dim field usize
@@ -429,6 +488,7 @@ crate::published_reader::PublishedReader.tokenizer field Vec < u8 >
 crate::published_reader::PublishedReader::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::published_reader::PublishedReader::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::published_reader::PublishedReader::weights fn weights (& self) -> PathBuf
+crate::published_reader::ReaderShape # [derive (Clone , Debug , PartialEq)]
 crate::published_reader::ReaderShape struct
 crate::published_reader::ReaderShape.eps field f32
 crate::published_reader::ReaderShape.head_dim field usize
@@ -439,6 +499,7 @@ crate::published_reader::ReaderShape.layers field usize
 crate::published_reader::ReaderShape.sight field SightShape
 crate::published_reader::ReaderShape.theta field f64
 crate::published_reader::ReaderShape::decoder const fn decoder (& self) -> DecoderShape
+crate::published_reader::SightShape # [derive (Clone , Debug , PartialEq)]
 crate::published_reader::SightShape struct
 crate::published_reader::SightShape.eps field f32
 crate::published_reader::SightShape.heads field usize
@@ -451,6 +512,7 @@ crate::published_reader::SightShape.patch field usize
 crate::published_reader::SightShape.side field usize
 crate::published_reader::SightShape.theta field f64
 crate::reading_folder mod
+crate::reading_folder::ReadingFolder # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_folder::ReadingFolder struct
 crate::reading_folder::ReadingFolder::describer fn describer (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
@@ -460,11 +522,13 @@ crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder
 crate::reading_folder::ReadingFolder::parts fn parts (& self) -> Vec < ReadingPart < '_ > >
 crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path
 crate::reading_folder::ReadingFolder::weights const fn weights (& self) -> ContentHash
+crate::reading_folder::ReadingPart # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::reading_folder::ReadingPart struct < 'a >
 crate::reading_folder::ReadingPart.folder field & 'a Path
 crate::reading_folder::ReadingPart.kind field & 'static str
 crate::reading_folder::joined_names fn joined_names (names : & [ContentHash]) -> ContentHash
 crate::reading_package mod
+crate::reading_package::ReaderPieces # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_package::ReaderPieces struct
 crate::reading_package::ReaderPieces.blank field PathBuf
 crate::reading_package::ReaderPieces.decoder field PathBuf
@@ -472,6 +536,7 @@ crate::reading_package::ReaderPieces.fold field PathBuf
 crate::reading_package::ReaderPieces.seat field PathBuf
 crate::reading_package::ReaderPieces.sight field PathBuf
 crate::reading_package::ReaderPieces.stack field PathBuf
+crate::reading_package::ReadingPackage # [derive (Clone)]
 crate::reading_package::ReadingPackage struct
 crate::reading_package::ReadingPackage::files fn files (& self , device : Device) -> ReaderPieces
 crate::reading_package::ReadingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
@@ -481,6 +546,7 @@ crate::reading_package::ReadingPackage::open fn open (files : & dyn Files , fold
 crate::reading_package::ReadingPackage::recipe const fn recipe (& self) -> & ReadingRecipe
 crate::reading_package::ReadingPackage::reference const fn reference (& self) -> & ReadingReference
 crate::reading_package::ReadingPackage::tokenizer fn tokenizer (& self) -> & [u8]
+crate::reading_package::ReadingReference # [derive (Clone , Debug , Default , PartialEq)]
 crate::reading_package::ReadingReference struct
 crate::reading_package::ReadingReference.height field u32
 crate::reading_package::ReadingReference.sure field Vec < f64 >
@@ -495,11 +561,13 @@ crate::reading_package::SURE_SLACK const f64
 crate::reading_package::TIE_SHARE const f64
 crate::reading_recipe mod
 crate::reading_recipe::READING_KIND const & str
+crate::reading_recipe::ReaderNames # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_recipe::ReaderNames struct
 crate::reading_recipe::ReaderNames.cpu field ReaderParts
 crate::reading_recipe::ReaderNames.gpu field ReaderParts
 crate::reading_recipe::ReaderNames.reference field String
 crate::reading_recipe::ReaderNames.tokenizer field String
+crate::reading_recipe::ReaderParts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_recipe::ReaderParts struct
 crate::reading_recipe::ReaderParts.blank field String
 crate::reading_recipe::ReaderParts.decoder field String
@@ -510,6 +578,7 @@ crate::reading_recipe::ReaderParts.sight_weights field String
 crate::reading_recipe::ReaderParts.stack field String
 crate::reading_recipe::ReaderParts.weights field String
 crate::reading_recipe::ReaderParts::all fn all (& self) -> [& str ; 8]
+crate::reading_recipe::ReadingRecipe # [derive (Clone , Debug , PartialEq , Eq)]
 crate::reading_recipe::ReadingRecipe struct
 crate::reading_recipe::ReadingRecipe.files field ReaderNames
 crate::reading_recipe::ReadingRecipe.head_dim field u32
@@ -527,9 +596,11 @@ crate::reading_recipe::ReadingRecipe::listed fn listed (& self) -> Vec < & str >
 crate::reading_recipe::ReadingRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::reading_recipe::ReadingRecipe::text fn text (& self) -> String
 crate::reference mod
+crate::reference::Case # [derive (Clone , Debug , PartialEq)]
 crate::reference::Case struct
 crate::reference::Case.ids field Vec < u32 >
 crate::reference::Case.output field Vec < f32 >
+crate::reference::Reference # [derive (Clone , Debug , PartialEq)]
 crate::reference::Reference struct
 crate::reference::Reference::bytes fn bytes (& self) -> Vec < u8 >
 crate::reference::Reference::cases fn cases (& self) -> & [Case]
@@ -540,6 +611,7 @@ crate::rung mod
 crate::rung::EMBEDDING_RUNGS const [u32 ; 4]
 crate::rung::ENGINE_RECORD const & str
 crate::rung::RANKING_RUNGS const [u32 ; 2]
+crate::rung::Rung # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::rung::Rung struct
 crate::rung::Rung.rows field u32
 crate::rung::Rung.tokens field u32
@@ -570,6 +642,7 @@ crate::tokens::Tokens::plain_ids fn plain_ids (& self , text : & str) -> Result 
 crate::tokens::Tokens::text fn text (& self , ids : & [u32]) -> Result < String , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
 crate::trial mod
+crate::trial::EngineTrial # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::trial::EngineTrial struct
 crate::trial::EngineTrial.mebibytes field u32
 crate::trial::EngineTrial.tokens_a_second field u32
@@ -580,16 +653,22 @@ crate::trial::EngineTrial::read fn read (bytes : & [u8]) -> Result < Self , Unfi
 crate::trial::EngineTrial::written fn written (self) -> String
 crate::trial::TRIAL_RECORD const & str
 crate::trial::untried fn untried (files : & dyn Files , package : & Path , device : & str) -> Result < Vec < PathBuf > , Failure >
+crate::unfit impl From < Failure > for Unfit
+crate::unfit impl fmt :: Display for Unfit
+crate::unfit impl std :: error :: Error for Unfit
 crate::unfit mod
+crate::unfit::Unfit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Setting { name : & 'static str , what : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Unpacked (PathBuf), Altered { named : String , found : String }, Unwhole { folder : PathBuf , what : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }, Record (String)}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
+crate::weights::Layout # [derive (Clone , Debug , PartialEq , Eq)]
 crate::weights::Layout struct
 crate::weights::Layout::narrowed fn narrowed (& self , kept : impl Fn (& str) -> bool) -> Self
 crate::weights::Layout::read fn read (files : & dyn Files , path : & Path , deadline : Deadline) -> Result < Self , Unfit >
 crate::weights::Layout::tensor fn tensor (& self , name : & str) -> Option < & Recorded >
 crate::weights::Layout::tensors fn tensors (& self) -> & [Recorded]
 crate::weights::Layout::values fn values (& self , files : & dyn Files , path : & Path , tensor : & Recorded , deadline : Deadline ,) -> Result < Vec < u8 > , Unfit >
+crate::weights::Recorded # [derive (Clone , Debug , PartialEq , Eq)]
 crate::weights::Recorded struct
 crate::weights::Recorded.from field u64
 crate::weights::Recorded.name field String
@@ -597,6 +676,7 @@ crate::weights::Recorded.scalar field Scalar
 crate::weights::Recorded.shape field Vec < u64 >
 crate::weights::Recorded.to field u64
 crate::weights::Recorded::text fn text (& self) -> String
+crate::weights::Scalar # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::weights::Scalar enum {Bool, U8, I8, U16, I16, F16, Bf16, U32, I32, F32, U64, I64, F64}
 crate::weights::Scalar::size const fn size (self) -> u64
 crate::weights::Scalar::spelling fn spelling (self) -> & 'static str

@@ -1,4 +1,6 @@
+crate::arguments impl From < Question > for Call
 crate::arguments mod
+crate::arguments::Adding # [derive (Args , Clone , Debug , Default)]
 crate::arguments::Adding struct
 crate::arguments::Adding.certificate field Option < PathBuf >
 crate::arguments::Adding.collection field Option < String >
@@ -7,19 +9,25 @@ crate::arguments::Adding.folder field Option < PathBuf >
 crate::arguments::Adding.name field String
 crate::arguments::Adding.remote field Option < String >
 crate::arguments::Adding.token field Option < String >
+crate::arguments::Arguments # [derive (Parser)]
 crate::arguments::Arguments struct
+crate::arguments::Caution # [derive (Args , Clone , Copy , Debug , Default)]
 crate::arguments::Caution struct
 crate::arguments::Caution.check field bool
 crate::arguments::Caution.verify field bool
+crate::arguments::Elsewhere # [derive (Args , Default)]
 crate::arguments::Elsewhere struct
 crate::arguments::Elsewhere.certificate field Option < PathBuf >
 crate::arguments::Elsewhere.worker field Option < String >
+crate::arguments::Hardware # [derive (Clone , Copy , Debug , PartialEq , Eq , ValueEnum)]
 crate::arguments::Hardware enum {Gpu, Cpu}
+crate::arguments::SetupArguments # [derive (Args , Clone , Debug , Default)]
 crate::arguments::SetupArguments struct
 crate::arguments::SetupArguments.caution field Caution
 crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
 crate::arguments::SetupArguments.device field Option < Hardware >
+crate::engines impl TrialRun for TrialRunner < '_ >
 crate::engines mod
 crate::engines::EngineAsked struct < 'a >
 crate::engines::EngineAsked.builder field & 'a Path
@@ -63,15 +71,18 @@ crate::named::Offering.dial field Dial < 'a >
 crate::named::Offering.entries field & 'a [Provided]
 crate::named::Offering.libraries field & 'a [Libraries]
 crate::named::Offering.onlooker field & 'a mut dyn Onlooker
+crate::named::Packages # [derive (Clone , Copy)]
 crate::named::Packages struct < 'a >
 crate::named::Packages.entries field & 'a [Provided]
 crate::named::Packages.home field & 'a Home
 crate::named::Packages.trust field Trust
 crate::named::Packages::whereabouts fn whereabouts (& self , written : & Path , kind : Purpose) -> Result < Whereabouts < 'a > , Fault >
+crate::named::Parcel # [derive (Clone , Debug , PartialEq , Eq)]
 crate::named::Parcel struct < 'a >
 crate::named::Parcel.entry field & 'a Provided
 crate::named::Parcel.here field bool
 crate::named::Parcel.place field PathBuf
+crate::named::Whereabouts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::named::Whereabouts enum < 'a > {Folder (PathBuf), Offered (Parcel < 'a >)}
 crate::named::hauled fn hauled (home : & Home , libraries : & [RouteLibraries < '_ >] , packages : & [& Provided] , offering : & mut Offering < '_ > ,) -> Deliveries
 crate::outcome mod
@@ -100,6 +111,7 @@ crate::setup::console::Console.told field & 'a mut dyn Write
 crate::setup::console::Console.watched_every field Duration
 crate::setup::console::Console::open fn open (& mut self) -> Result < () , Fault >
 crate::setup::directions::GpuProbe type < 'a > = & 'a dyn Fn () -> Result < Gpu , Fault >
+crate::setup::dwelling::Dwelling # [derive (Clone , Debug , PartialEq , Eq)]
 crate::setup::dwelling::Dwelling struct
 crate::setup::dwelling::Dwelling.folder field PathBuf
 crate::setup::dwelling::Dwelling.left field Option < String >

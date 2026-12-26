@@ -72,15 +72,6 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "xtask",
-        key: "src/guard.rs written",
-        hash: "925dfba71e2cf73bc15a14d73870c7d1",
-        mutant: "replace > with >= in written",
-        occurrence: 1,
-        reason: "the case added at index zero only skips the command word cargo itself, which never \
-                 names a path of the gate",
-    },
-    Excused {
-        package: "xtask",
         key: "src/levels.rs Gatherer::visit_path",
         hash: "369c0494b31a54a00fa6961b3de552a0",
         mutant: "replace > with >= in <impl Visit<'a> for Gatherer<'_>>::visit_path",

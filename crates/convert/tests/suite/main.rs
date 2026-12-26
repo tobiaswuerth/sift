@@ -8,6 +8,7 @@ mod excel_formats;
 mod excel_odd;
 mod excel_shown;
 mod excel_workbook;
+mod excel_columns;
 mod excel_hostile;
 mod raised_figures;
 mod terminal_text;

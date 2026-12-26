@@ -53,17 +53,17 @@ fn the_linux_step_refuses_a_worktree_whose_git_folder_only_windows_finds() -> Te
 }
 
 #[test]
-fn the_linux_step_lints_tests_packs_and_mutates_the_tree_it_was_started_for() {
+fn the_linux_step_lints_tests_packs_tries_and_mutates_the_tree_it_was_started_for() {
     let said = script("/mnt/q/work", &[]);
     let before = format!("{} && cd '/mnt/q/work' && {} && ", settled("/mnt/q/work", &[]), pinned());
     assert_eq!(
         said.strip_prefix(&before),
         Some(
-            "cargo clippy --workspace --all-targets --locked && cargo xtask gate tests package && cargo build --locked \
+            "cargo clippy --workspace --all-targets --locked && cargo xtask gate tests package packaged && cargo build --locked \
              --package sift-infer --bin sift-model --package sift-convert --bin sift-convert && cargo xtask mutants unix"
         )
     );
-    for named in ["tests", "package"] {
+    for named in ["tests", "package", "packaged"] {
         assert!(STEPS.iter().any(|step| step.name == named), "{named}");
     }
 }
@@ -100,7 +100,8 @@ fn the_linux_step_checks_each_linux_tool_at_its_pinned_version() {
             "clippy 0.1.100 (20ddd01716 2026-11-25)",
             "cargo-nextest 0.9.152",
             "cargo-llvm-cov 0.9.2",
-            "cargo-mutants 27.1.0"
+            "cargo-mutants 27.1.0",
+            "cargo-vet 0.10.5"
         ]
     );
 }

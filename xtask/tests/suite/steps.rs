@@ -226,6 +226,7 @@ fn the_bar_is_the_cheap_steps_with_the_ratchet() {
             "format",
             "sealed",
             "tools",
+            "guard",
             "ratchet",
             "ratchet-lint",
             "ratchet-tests",
@@ -257,7 +258,8 @@ fn the_steps_of_private_words_and_the_ratchet_report_through_the_gate() -> Teste
     let ratchet = Step { name: "ratchet", check: Check::Told(Told::Ratchet) };
     let unread =
         format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
-    assert_eq!(passed(&ratchet, root), fail(&[unread.as_str()]));
+    let told = passed(&ratchet, root);
+    assert_eq!((told.green, told.said.first(), told.said.len()), (false, Some(&unread), 2));
     Ok(())
 }
 

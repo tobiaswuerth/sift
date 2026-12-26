@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::files::{git, git_folder, present, private_list};
+use crate::files::{git, present, private_list};
 
 pub const SEAL: &str = "proof/seal";
 pub const SEALED: &[&str] = &[
@@ -19,6 +19,7 @@ pub const SEALED: &[&str] = &[
     "rust-toolchain.toml",
     ".gitignore",
     ".gitleaks.toml",
+    ".gitattributes",
     "AGENTS.md",
     "supply-chain",
 ];
@@ -52,16 +53,6 @@ fn sealed_hashes(root: &Path) -> io::Result<BTreeMap<String, String>> {
 fn listed(hashes: &BTreeMap<String, String>) -> String {
     let lines: Vec<String> = hashes.iter().map(|(path, hash)| format!("{hash} {path}\n")).collect();
     lines.concat()
-}
-
-const GUARD_FOLDER: &str = "sift-guard";
-
-pub fn place_guard(root: &Path, program: &Path) -> io::Result<PathBuf> {
-    let folder = git_folder(root)?.join(GUARD_FOLDER);
-    fs::create_dir_all(&folder)?;
-    let placed = folder.join(program.file_name().unwrap_or_default());
-    fs::copy(program, &placed)?;
-    Ok(placed)
 }
 
 pub fn seal(root: &Path) -> io::Result<()> {

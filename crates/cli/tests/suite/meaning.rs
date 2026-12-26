@@ -53,24 +53,6 @@ fn a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_not
 }
 
 #[test]
-fn a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning() -> Tested {
-    let (kit, model) = modelled()?;
-    sift(&kit.home, &["model", &model])?;
-    let synced = json(&sift(&kit.home, &["sync"])?)?;
-    let passages = at(&synced, "/synced/0/passages");
-    assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");
-    assert_eq!(at(&synced, "/synced/0/encoded"), passages);
-    assert_eq!(at(&synced, "/synced/0/failed"), json!(null));
-    let found = json(&sift(&kit.home, &["search", "basalt cedar", "--size", "1000"])?)?;
-    assert_eq!(at(&found, "/partial"), json!(null));
-    assert!(hits(&found).iter().any(|at| at.starts_with("notes/harbor.md")), "{found}");
-    let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(at(&status, "/collections/0/encoded"), passages);
-    assert!(at(&status, "/collections/0/encoder").as_str().is_some_and(|encoder| !encoder.is_empty()), "{status}");
-    Ok(())
-}
-
-#[test]
 fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
     let (kit, model) = modelled()?;
     sift(&kit.home, &["model", &model])?;

@@ -2,14 +2,22 @@ crate::catalogs mod
 crate::catalogs::encoded fn encoded (entries : & [Entry]) -> Result < Packed , Failure >
 crate::catalogs::sifted fn sifted < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
 crate::catalogs::trial fn trial (seeded : & mut Seeded) -> Option < Trial >
+crate::clock impl Clock for Counting
+crate::clock impl Clock for Eventful
+crate::clock impl Clock for Still
+crate::clock impl Clock for Ticking
+crate::clock impl Clock for Together
 crate::clock mod
+crate::clock::Counting # [derive (Default)]
 crate::clock::Counting struct
 crate::clock::Counting::reads fn reads (& self) -> u64
 crate::clock::Eventful struct
 crate::clock::Eventful::at_first_rest fn at_first_rest (event : Occurrence) -> Self
 crate::clock::Occurrence type = Box < dyn FnOnce () + Send >
+crate::clock::Still # [derive (Default)]
 crate::clock::Still struct
 crate::clock::Still::advance fn advance (& self , span : Duration)
+crate::clock::Ticking # [derive (Default)]
 crate::clock::Ticking struct
 crate::clock::Ticking::tick fn tick (& self , step : Duration)
 crate::clock::Together struct
@@ -17,6 +25,9 @@ crate::clock::Together::leave fn leave (& self)
 crate::clock::Together::of fn of (working : usize) -> Self
 crate::clock::Together::rests fn rests (& self) -> u64
 crate::clock::until fn until (holds : impl Fn () -> bool)
+crate::converter impl Converter for ConverterFake
+crate::converter impl Converter for FilingConverter
+crate::converter impl Default for ConverterFake
 crate::converter mod
 crate::converter use sift_convert :: Converter
 crate::converter use sift_proto :: block :: Piece
@@ -29,6 +40,7 @@ crate::converter::ConverterFake::new fn new () -> Self
 crate::converter::ConverterFake::release fn release (& self)
 crate::converter::ConverterFake::supporting fn supporting (& self , extension : & str , name : & str , version : u64)
 crate::converter::DRAWN_AT_FIRST const u64
+crate::converter::FileCall # [derive (Clone , Debug , PartialEq , Eq)]
 crate::converter::FileCall struct
 crate::converter::FileCall.name field String
 crate::converter::FileCall.path field PathBuf
@@ -36,6 +48,7 @@ crate::converter::FileCall.size field u64
 crate::converter::FilingConverter struct
 crate::converter::FilingConverter::located fn located (& self) -> Vec < FileCall >
 crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake >) -> Self
+crate::converter::Trouble # [derive (Clone , Debug , PartialEq , Eq)]
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Missing, Garbage, Gigabyte, EndsOnce, Overtaken (usize)}
 crate::converter::allot fn allot (fake : & ConverterFake , allotment : Allotment)
 crate::converter::change fn change (fake : & ConverterFake , extension : & str , version : u64)
@@ -50,6 +63,7 @@ crate::converter::script fn script (fake : & ConverterFake , name : & str , bloc
 crate::converter::stop_on fn stop_on (fake : & ConverterFake , path : & str , fault : ConvertFault)
 crate::converter::tell_last fn tell_last (fake : & ConverterFake)
 crate::converter::turn_after fn turn_after (fake : & ConverterFake , files : usize)
+crate::depot impl Transport for Depot
 crate::depot mod
 crate::depot::Depot struct
 crate::depot::Depot::asked fn asked (& self) -> Vec < String >
@@ -58,7 +72,9 @@ crate::depot::Depot::entry const fn entry (& self) -> & Provided
 crate::depot::Depot::file fn file (& self , address : & str) -> Option < String >
 crate::depot::Depot::stocked fn stocked (package : & Path , name : & str , kind : Purpose) -> io :: Result < Self >
 crate::drawer mod
+crate::drawer::DrawLot # [derive (Clone , Debug , PartialEq , Eq)]
 crate::drawer::DrawLot enum {Like { file : String , number : u32 }, Narrow { file : String , number : u32 }, Blank, Large, Misshapen, Undrawn (String), Stops (ConvertFault), StopsOnce (ConvertFault)}
+crate::drawer::DrawerFake # [derive (Default)]
 crate::drawer::DrawerFake struct
 crate::drawer::DrawerFake::at_page fn at_page (& self , name : & str , number : u32 , event : Occurrence)
 crate::drawer::DrawerFake::calls fn calls (& self) -> Vec < WindowCall >
@@ -70,6 +86,7 @@ crate::drawer::DrawerFake::opened fn opened (& self) -> u64
 crate::drawer::DrawerFake::page fn page (& self , name : & str , number : u32 , lot : DrawLot)
 crate::drawer::DrawerFake::refuse_file fn refuse_file (& self , name : & str , fault : ConvertFault)
 crate::drawer::LARGE_SIDE const u32
+crate::drawer::WindowCall # [derive (Clone , Debug , PartialEq , Eq)]
 crate::drawer::WindowCall struct
 crate::drawer::WindowCall.longest field u16
 crate::drawer::WindowCall.name field String
@@ -77,6 +94,8 @@ crate::drawer::WindowCall.pages field Vec < u32 >
 crate::drawer::WindowCall.path field Option < String >
 crate::drawer::drawers fn drawers (fake : & Arc < DrawerFake > , count : usize , version : u64) -> Drawers
 crate::drawer::late const fn late () -> ConvertFault
+crate::encoder impl Encoder for Fake
+crate::encoder impl Running for Fake
 crate::encoder mod
 crate::encoder::Fake struct
 crate::encoder::Fake::encoded fn encoded (& self) -> Fed
@@ -85,9 +104,11 @@ crate::encoder::Fake::new fn new (key : & str) -> Self
 crate::encoder::Fake::resume fn resume (& self)
 crate::encoder::Fake::widest fn widest (& self) -> u64
 crate::encoder::Fake::with fn with (key : & str , manner : Manner) -> Self
+crate::encoder::Fed # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::encoder::Fed struct
 crate::encoder::Fed.rows field u64
 crate::encoder::Fed.tokens field u64
+crate::encoder::Manner # [derive (Default)]
 crate::encoder::Manner struct
 crate::encoder::Manner.aliases field BTreeMap < String , String >
 crate::encoder::Manner.closed_from field Option < u64 >
@@ -111,6 +132,7 @@ crate::encoder::times fn times (fake : & Fake , text : & str) -> Result < u64 , 
 crate::far_reader mod
 crate::far_reader::WRONG_TOKEN const & str
 crate::far_reader::listening fn listening (fake : & Arc < ReaderFake > , token : & 'static str) -> io :: Result < Acceptor >
+crate::gated impl Source for Gated
 crate::gated mod
 crate::gated::Gated struct
 crate::gated::Gated::holding fn holding (tree : Arc < Tree > , held : & str) -> Self
@@ -120,6 +142,7 @@ crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::homes mod
 crate::homes::HOME_VARIABLE const & str
+crate::homes::bare fn bare (command : & mut Command) -> & mut Command
 crate::homes::beside_data fn beside_data (command : & mut Command , folder : & Path , named : & str) -> PathBuf
 crate::homes::data fn data (command : & mut Command , folder : & Path) -> PathBuf
 crate::homes::environment fn environment < 'a > (command : & 'a mut Command , home : & Path) -> & 'a mut Command
@@ -128,6 +151,7 @@ crate::homes::sealed fn sealed (command : & mut Command) -> & mut Command
 crate::imprints mod
 crate::imprints::imprint fn imprint (io : Io < '_ > , path : & Path) -> Result < Imprint , Failure >
 crate::imprints::layers fn layers (io : Io < '_ > , folder : & Path , ids : & [u64]) -> Result < Vec < Layered > , Failure >
+crate::kit impl Drop for Kit
 crate::kit mod
 crate::kit use sift_sync :: convert :: drafted
 crate::kit::Kit struct
@@ -166,10 +190,14 @@ crate::laid::LaidOut.successor field Vec < f32 >
 crate::laid::LaidOut.warp field Vec < f32 >
 crate::laid::laid_out fn laid_out (model : & TinyLayout , picture : & [f32]) -> LaidOut
 crate::latch mod
+crate::latch::Latch # [derive (Default)]
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
 crate::latch::Latch::release fn release (& self)
+crate::lingering impl Drop for Lingering
+crate::lingering impl Running for Lingering
 crate::lingering mod
+crate::lingering::Leaving # [derive (Default)]
 crate::lingering::Leaving struct
 crate::lingering::Leaving::allow fn allow (& self)
 crate::lingering::Leaving::begun_within fn begun_within (& self , most : Duration) -> bool
@@ -177,6 +205,7 @@ crate::lingering::Leaving::break_off fn break_off (& self , why : & 'static str)
 crate::lingering::Leaving::ended fn ended (& self) -> bool
 crate::lingering::Lingering struct
 crate::lingering::Lingering::new fn new (leaving : & Arc < Leaving >) -> Self
+crate::listen impl Drop for Guard
 crate::listen mod
 crate::listen::Acceptor struct
 crate::listen::Acceptor.address field String
@@ -188,6 +217,11 @@ crate::meaning mod
 crate::meaning use crate :: kit :: encoded_sync as encode
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
+crate::memory impl Files for Memory
+crate::memory impl Files for Spaced
+crate::memory impl From < Arc < dyn Clock > > for Memory
+crate::memory impl Space for Memory
+crate::memory impl Space for Spaced
 crate::memory mod
 crate::memory::Faults struct
 crate::memory::Faults::changes fn changes (& self) -> u64
@@ -214,9 +248,11 @@ crate::memory::settle_move fn settle_move (faults : & Faults , from : & Path , t
 crate::memory::spoil_openings fn spoil_openings (faults : & Faults , name : & str , times : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
 crate::pages mod
+crate::pages::PackedPage # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pages::PackedPage struct
 crate::pages::PackedPage.packed field Vec < u8 >
 crate::pages::PackedPage.record field PageRecord
+crate::pages::PageRows # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::pages::PageRows struct
 crate::pages::PageRows.documents field BTreeMap < ContentHash , PagedDocument >
 crate::pages::PageRows.pages field BTreeMap < PageKey , PackedPage >
@@ -228,6 +264,7 @@ crate::pages::page_writer fn page_writer < 'a > (files : & 'a dyn Files , folder
 crate::pages::put_pages fn put_pages (files : & dyn Files , folder : & Path , id : u64 , rows : & PageRows , deadline : Deadline ,) -> Result < Layered , Failure >
 crate::pages::unopened fn unopened (packed : & [u8]) -> Result < Vec < u8 > , Damaged >
 crate::papers mod
+crate::papers::Papers # [derive (Default)]
 crate::papers::Papers struct
 crate::papers::Papers.certificate field String
 crate::papers::Papers.key field String
@@ -240,14 +277,20 @@ crate::papers::authority fn authority (subject : & Subject < '_ >) -> Papers
 crate::papers::issued fn issued (subject : & Subject < '_ >) -> Papers
 crate::pdfium mod
 crate::pdfium::library fn library () -> Option < PathBuf >
+crate::programs impl Error for Unbuilt
+crate::programs impl fmt :: Display for Unbuilt
 crate::programs mod
 crate::programs::CONVERT_WORKER const Companion
+crate::programs::Companion # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::programs::Companion struct
 crate::programs::Companion::found fn found (& self) -> Result < PathBuf , Unbuilt >
 crate::programs::Companion::located fn located (& self , named : Option < & Path > , tests : & Path) -> Result < PathBuf , Unbuilt >
 crate::programs::MODEL_WORKER const Companion
+crate::programs::Unbuilt # [derive (Clone , Debug)]
 crate::programs::Unbuilt struct
 crate::programs::standing_in fn standing_in (folder : & Path , name : & str , says : & str , code : u8) -> Result < PathBuf , std :: io :: Error >
+crate::ranker impl Ranker for FakeRanker
+crate::ranker impl Running for FakeRanker
 crate::ranker mod
 crate::ranker::Expiry struct
 crate::ranker::Expiry.clock field Arc < Still >
@@ -260,9 +303,11 @@ crate::ranker::FakeRanker::new fn new (key : & str) -> Self
 crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64
 crate::ranker::FakeRanker::urged fn urged (& self) -> Vec < Urgency >
 crate::ranker::FakeRanker::with fn with (key : & str , taste : Taste) -> Self
+crate::ranker::Pairing # [derive (Clone , Debug , PartialEq , Eq)]
 crate::ranker::Pairing struct
 crate::ranker::Pairing.passage field String
 crate::ranker::Pairing.query field String
+crate::ranker::Taste # [derive (Default)]
 crate::ranker::Taste struct
 crate::ranker::Taste.expiring field Option < Expiry >
 crate::ranker::Taste.liked field Option < String >
@@ -270,6 +315,7 @@ crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
 crate::reader mod
 crate::reader::FIGURE_AS_A_PAGE const & str
+crate::reader::PageLot # [derive (Clone , Debug)]
 crate::reader::PageLot enum {Read (PageText), Refused, EndsOnce (PageText), Ends, Silent, Held (PageText)}
 crate::reader::ReaderFake struct
 crate::reader::ReaderFake::asked fn asked (& self , count : usize) -> Vec < String >
@@ -294,8 +340,10 @@ crate::reader::sign_idle fn sign_idle (fake : & ReaderFake)
 crate::reader::sign_was_heard fn sign_was_heard (fake : & ReaderFake) -> bool
 crate::reader::view_name fn view_name (file : & str , view : & PageView) -> String
 crate::reader::whole fn whole (text : & str) -> PageText
+crate::reader_line impl Promised < dyn PageReader > for ReaderLine
 crate::reader_line mod
 crate::reader_line::Following enum {Fails (String), Loads}
+crate::reader_line::LineRecall # [derive (Default)]
 crate::reader_line::LineRecall struct
 crate::reader_line::LineRecall::begin fn begin (& self , why : & str)
 crate::reader_line::LineRecall::end fn end (& self)
@@ -318,16 +366,21 @@ crate::reading_models::lines_stub fn lines_stub (files : & dyn Files , shelf : &
 crate::reading_models::pack_both fn pack_both (folder : & Path) -> Result < () , Box < dyn Error > >
 crate::reading_models::reader_stub fn reader_stub (files : & dyn Files , shelf : & Path , word : & str) -> Stubbed
 crate::recited mod
+crate::recited::PromptToken # [derive (Clone , Debug , PartialEq)]
 crate::recited::PromptToken struct
 crate::recited::PromptToken.place field [u32 ; 3]
 crate::recited::PromptToken.sight field TokenSight
+crate::recited::TokenSight # [derive (Clone , Debug , PartialEq)]
 crate::recited::TokenSight enum {Word (u32), Picture (Vec < f32 >)}
 crate::recited::next_share fn next_share (reader : & TinyReader , tokens : & [PromptToken]) -> f32
 crate::recited::next_word fn next_word (reader : & TinyReader , tokens : & [PromptToken]) -> Option < u32 >
 crate::recited::recited fn recited (reader : & TinyReader , prompt : & [PromptToken] , count : usize) -> Vec < u32 >
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
+crate::runtime impl Error for Unopened
+crate::runtime impl fmt :: Display for Unopened
 crate::runtime mod
+crate::runtime::Unopened # [derive (Clone , Debug)]
 crate::runtime::Unopened struct
 crate::runtime::library fn library () -> Option < PathBuf >
 crate::runtime::open_from fn open_from (library : Option < PathBuf >) -> Result < Runtime , Unopened >
@@ -358,6 +411,7 @@ crate::sighted::PictureGiven.pixels field & 'a [u8]
 crate::sighted::PictureGiven.rows field usize
 crate::sighted::sighted fn sighted (reader : & TinyReader , picture : & PictureGiven < '_ >) -> Vec < Vec < f32 > >
 crate::stall mod
+crate::stall::Stall # [derive (Default)]
 crate::stall::Stall struct
 crate::stall::Stall::end fn end (& self)
 crate::stall::Stall::met fn met (& self) -> bool
@@ -365,6 +419,7 @@ crate::stuck mod
 crate::stuck::stuck_on fn stuck_on (package : & Path , word : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::stuck::stuck_on_black fn stuck_on_black (layout : & Path) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny mod
+crate::tiny::TinyModel # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Wide, ModernBert, Ranker}
 crate::tiny::WIDE const usize
 crate::tiny::id fn id (word : & str) -> Option < u32 >
@@ -390,6 +445,7 @@ crate::tiny_describer::describer_tokenizer fn describer_tokenizer () -> String
 crate::tiny_describer::published_describer fn published_describer (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tiny_describer::published_loud_describer fn published_loud_describer (folder : & Path) -> Result < TinyReader , Box < dyn Error > >
 crate::tiny_layout mod
+crate::tiny_layout::CellScores # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::tiny_layout::CellScores enum {Varied, Alike}
 crate::tiny_layout::PLAN_BOX_NUMBERS const usize
 crate::tiny_layout::PLAN_CLASSES const usize
@@ -412,6 +468,7 @@ crate::tiny_layout::PLAN_WARP_WIDTH const usize
 crate::tiny_layout::TinyLayout struct
 crate::tiny_layout::TinyLayout::side const fn side (& self) -> usize
 crate::tiny_layout::TinyLayout::weight fn weight (& self , name : & str) -> & [f32]
+crate::tiny_layout::TinyStage # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::tiny_layout::TinyStage struct
 crate::tiny_layout::TinyStage.blocks field usize
 crate::tiny_layout::TinyStage.downsample field bool
@@ -468,8 +525,11 @@ crate::tiny_reader::published fn published (folder : & Path) -> Result < TinyRea
 crate::tiny_reader::reader_tokenizer fn reader_tokenizer () -> String
 crate::towered mod
 crate::towered::towered fn towered (reader : & TinyReader , picture : & PictureGiven < '_ >) -> Vec < Vec < f32 > >
+crate::tree impl Source for Tree
 crate::tree mod
+crate::tree::Leaf # [derive (Clone)]
 crate::tree::Leaf struct
+crate::tree::Tree # [derive (Default)]
 crate::tree::Tree struct
 crate::tree::Tree::breaks fn breaks (& self , paths : & [& str])
 crate::tree::Tree::exchange fn exchange (& self , path : & str , other : Option < Leaf >) -> Option < Leaf >
@@ -490,6 +550,8 @@ crate::vouched::presented fn presented () -> io :: Result < Presented >
 crate::vouched::received fn received (stream : TcpStream) -> io :: Result < TlsLink >
 crate::vouched::trusted fn trusted () -> io :: Result < Trusted >
 crate::vouched::worker_papers fn worker_papers () -> Papers
+crate::wire impl Deref for Canned type Target = Acceptor ;
+crate::wire impl Write for Shared
 crate::wire mod
 crate::wire::Canned struct
 crate::wire::Canned::marked fn marked (mark : & str , reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >
@@ -501,8 +563,10 @@ crate::wire::Fixed.log field Log
 crate::wire::Fixed::seen fn seen (& self) -> Vec < Seen >
 crate::wire::Fixed::slow fn slow (routes : Vec < Route > , pause : Duration) -> io :: Result < Self >
 crate::wire::Fixed::start fn start (routes : Vec < Route >) -> io :: Result < Self >
+crate::wire::Log # [derive (Clone , Default)]
 crate::wire::Log struct
 crate::wire::Log::seen fn seen (& self) -> Vec < Seen >
+crate::wire::Response # [derive (Clone , Debug , PartialEq , Eq)]
 crate::wire::Response struct
 crate::wire::Response.body field Vec < u8 >
 crate::wire::Response.status field u16
@@ -511,20 +575,25 @@ crate::wire::Route struct
 crate::wire::Route.body field String
 crate::wire::Route.path field & 'static str
 crate::wire::Route.status field u16
+crate::wire::Seen # [derive (Clone , Debug , PartialEq , Eq)]
 crate::wire::Seen struct
 crate::wire::Seen.bearer field String
 crate::wire::Seen.body field String
 crate::wire::Seen.path field String
+crate::wire::Shared # [derive (Clone , Default)]
 crate::wire::Shared struct
 crate::wire::Shared::text fn text (& self) -> String
 crate::wire::exchange fn exchange (address : & str , bytes : & [u8]) -> io :: Result < Response >
 crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
+crate::withheld impl Files for Withheld
+crate::withheld impl Space for Withheld
 crate::withheld mod
 crate::withheld::Withheld struct
 crate::withheld::Withheld.given field Latch
 crate::withheld::Withheld.inner field Arc < Memory >
 crate::withheld::Withheld.name field & 'static str
 crate::withheld::Withheld.waiting field AtomicUsize
+crate::worker impl Deref for Serving type Target = Acceptor ;
 crate::worker mod
 crate::worker::Serving struct
 crate::worker::Serving::asked fn asked (& self) -> Vec < u64 >

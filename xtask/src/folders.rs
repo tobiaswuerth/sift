@@ -7,14 +7,16 @@ pub const MOD_FILE: &str = "a module's root lies beside its folder and is named 
 pub const LONE: &str = "a folder that holds one module groups nothing: put the module beside its parent, or split \
                         the parent so that what belongs together lies in the folder";
 const JUDGED: [&str; 2] = ["crates/", "xtask/"];
-const CODE: &str = "src/";
+const CODE: &[&str] = &["src/", "tests/suite/"];
 const ROOT_FILE: &str = "mod.rs";
 const SUFFIX: &str = ".rs";
 
 #[must_use]
 pub fn faults(sources: &[Source]) -> Vec<String> {
-    let judged =
-        |source: &&Source| JUDGED.iter().any(|top| source.path.starts_with(top)) && source.within().starts_with(CODE);
+    let judged = |source: &&Source| {
+        JUDGED.iter().any(|top| source.path.starts_with(top))
+            && CODE.iter().any(|below| source.within().starts_with(below))
+    };
     let paths: Vec<&str> = sources.iter().filter(judged).map(|source| source.path.as_str()).collect();
     let roots = paths.iter().filter(|path| path.ends_with(&format!("/{ROOT_FILE}")));
     let mut found: Vec<String> = roots.map(|path| format!("{path}: {MOD_FILE}")).collect();
@@ -38,5 +40,6 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
 }
 
 fn sources_folder(path: &str) -> usize {
-    path.find(&format!("/{CODE}")).map_or(path.len(), |start| start.saturating_add(CODE.len()))
+    let ends = CODE.iter().filter_map(|below| Some(path.find(&format!("/{below}"))?.saturating_add(below.len())));
+    ends.min().unwrap_or(path.len())
 }

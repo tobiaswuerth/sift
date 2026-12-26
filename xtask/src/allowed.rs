@@ -129,6 +129,182 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "a worker waits for what its caller says next for as long as the caller is there: the end of the \
                  input ends the wait, and the tether ends the program once the caller is gone",
     },
+    Allowed {
+        place: "crates/convert/src/main.rs main",
+        kind: "drop",
+        hash: "be8957dd03d250bf4e4e31f24444baa3",
+        reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody \
+                 reads it changes nothing, and the exit code says that it failed",
+    },
+    Allowed {
+        place: "crates/convert/src/notebook.rs parse",
+        kind: "or_else",
+        hash: "84923fd1aa9dd8f60115e365a92ccbf6",
+        reason: "the same bytes are read once more without the numbers that no float holds: the error of that \
+                 reading is passed on, and the first one is told by nothing else",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf.rs printed",
+        kind: "map_or",
+        hash: "4b714c64d2cc54d38f8641eaa940721a",
+        reason: "a letter whose place the PDF library cannot tell lies nowhere on the page: it is left out like a \
+                 blank",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf/filled.rs visible",
+        kind: "map_or",
+        hash: "8432e3876f7b3c9ef90a09d8226436ec",
+        reason: "a field whose place the PDF library cannot tell is seen nowhere on the page",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf/objects.rs place",
+        kind: "map_or",
+        hash: "ce9c474d3e855616bf4549c48c0a4ba4",
+        reason: "an object whose bounds the PDF library cannot tell counts as large as what is seen around it, so \
+                 that it is not lost",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf/objects.rs visit_stamp",
+        kind: "map_or",
+        hash: "7721956ad80b0e428809a41f8dba2be6",
+        reason: "an object of a stamp whose bounds the PDF library cannot tell adds nothing to the stamp's frame",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf/objects.rs visit_stamp",
+        kind: "let Ok else",
+        hash: "7721956ad80b0e428809a41f8dba2be6",
+        reason: "a stamp whose place the PDF library cannot tell is seen nowhere on the page",
+    },
+    Allowed {
+        place: "crates/convert/src/worker.rs leave",
+        kind: "drop",
+        hash: "a2d8af3a254e1503ab647928a8cf79be",
+        reason: "a goodbye to a worker that is stopped right after: one that does not hear it is ended all the \
+                 same",
+    },
+    Allowed {
+        place: "crates/convert/src/worker.rs read_answers",
+        kind: "send",
+        hash: "192dcb6283252b07b7d091ca85b524f9",
+        reason: "the thread of the worker's answers waits while ANSWER_QUEUE of them lie untaken: the wait ends \
+                 when one is taken, or when the other end is dropped with the worker",
+    },
+    Allowed {
+        place: "crates/convert/src/worker.rs stop",
+        kind: "unwrap_or_default",
+        hash: "06bd575b6e785d15aa4fdd7231b3a294",
+        reason: "a process that cannot be killed has ended already, and the tries after it ask whether it did",
+    },
+    Allowed {
+        place: "crates/core/src/filter.rs value_order",
+        kind: "if let Ok",
+        hash: "8044a8c0dc6618766a25c247d51ff2ea",
+        reason: "a text that is no such number is no error: the two are compared as days or as words then",
+    },
+    Allowed {
+        place: "crates/encode/src/ends.rs kill",
+        kind: "unwrap_or_default",
+        hash: "9cd26d4acb833d65692735ecc23f2bef",
+        reason: "a process that cannot be killed has ended already, and `await_death` asks whether it did",
+    },
+    Allowed {
+        place: "crates/engine/src/account.rs needed",
+        kind: "unwrap_or",
+        hash: "a5791ca59fea40004079ecfcd13e75d5",
+        reason: "the account is advice to the models that start first: a package whose need cannot be read, or not \
+                 within the deadline, has nothing kept free for it, and its own load says why it cannot be read or \
+                 that it found no room",
+    },
+    Allowed {
+        place: "crates/engine/src/reading.rs Readings::pages_at",
+        kind: "let Ok else",
+        hash: "9435dbe65129a3d3aee9ed9a24d1b80b",
+        reason: "a collection whose store cannot be opened has no pages to read: `status` and its sync say why it \
+                 cannot",
+    },
+    Allowed {
+        place: "crates/engine/src/setup.rs kept",
+        kind: "if let Ok",
+        hash: "4486a40f9c4e4a9420cfb9ae635add43",
+        reason: "asked is whether the collection was open: one whose store cannot be opened keeps its fault in the \
+                 setup, where the listing names it",
+    },
+    Allowed {
+        place: "crates/infer/src/program.rs room",
+        kind: "drop",
+        hash: "0053ae0bc7225f6bccd3038e8a9e32a3",
+        reason: "the line goes to standard error, the last place this program has to tell anyone: the model runs \
+                 on all the same",
+    },
+    Allowed {
+        place: "crates/infer/src/scanning.rs ScanPreparing::after_describer",
+        kind: "unwrap_or",
+        hash: "139af336b35c30ec3e895adb07d7a49e",
+        reason: "the account is advice to the models that start first: a package whose need cannot be read, or not \
+                 within the deadline, has nothing kept free for it, and its own load says why it cannot be read or \
+                 that it found no room",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs hand_on",
+        kind: "send",
+        hash: "c90fe66143bcb3c575d42c43e46a8a32",
+        reason: "the thread of the input waits while PIECES_AHEAD pieces lie untaken: the wait ends when one is \
+                 taken, or when the other end is dropped with the work",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs CutOff::say",
+        kind: "drop",
+        hash: "c8385229629c590613de44d44e3af04f",
+        reason: "the line goes to the log of a program that is about to end: there is nobody left to tell that it \
+                 could not be written",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs tethered",
+        kind: "send",
+        hash: "76063f4a4c94795e7a86eb37ef94812c",
+        reason: "the thread's one message: the channel holds one and nothing was sent before, so it never waits",
+    },
+    Allowed {
+        place: "crates/infer/src/tether.rs tethered",
+        kind: "drop",
+        hash: "76063f4a4c94795e7a86eb37ef94812c",
+        reason: "the message fails only where the program has stopped waiting for the work, which the tether \
+                 decides",
+    },
+    Allowed {
+        place: "crates/search/src/lookup.rs tried",
+        kind: "if let Ok",
+        hash: "e2913d66f30db87071a21d93e96d71c0",
+        reason: "a try that failed goes back with its error: beside it only an answer is kept, for a later try \
+                 that finds less",
+    },
+    Allowed {
+        place: "crates/serve/src/http/connection.rs discard",
+        kind: "while let Ok",
+        hash: "d60459b83f91a3c6f3fb2cc19d99994f",
+        reason: "the rest of a refused body is thrown away so that the caller reads the refusal: a body that \
+                 breaks off is at its end",
+    },
+    Allowed {
+        place: "crates/serve/src/http/door.rs Entrance::admitted",
+        kind: "or_else",
+        hash: "e0d5caf5a49bdfe0ad751934be73a2df",
+        reason: "a caller that finds no place gets one among those that are told to come back, and an error there \
+                 is passed on",
+    },
+    Allowed {
+        place: "crates/start/src/launch.rs cut",
+        kind: "unwrap_or_default",
+        hash: "32dd0c3b63ed0a46d370c22e8e9d70ee",
+        reason: "a process that cannot be killed has ended already, and the wait after it asks whether it did",
+    },
+    Allowed {
+        place: "crates/start/src/launch.rs spawn",
+        kind: "unwrap_or_default",
+        hash: "cd6c5b5eb1d9ca0fbb2bd7e9f5a409f2",
+        reason: "the error passed on is why the cap could not be set: a process that cannot be killed has ended \
+                 already",
+    },
 ];
 
 pub const GLOBALS: &[Allowed] = &[Allowed {

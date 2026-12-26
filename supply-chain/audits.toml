@@ -25,6 +25,12 @@ criteria = "safe-to-deploy"
 delta = "0.7.6 -> 0.7.9"
 notes = "Published 2026-11-28. extend_from_iter writes the length back through a drop guard; Clone copies whole arrays only for types without drop; IntoIter::as_slice avoids a slice over moved-out items."
 
+[[audits.aws-lc-rs]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.20.0"
+notes = "Published 2026-12-12. Read whole by seven readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, every unsafe place of product code. The Rust interface over AWS-LC, for rustls: owned pointers refuse null and free once, lengths are those of the slices, return codes are looked at first, and no signature is valid and no plaintext given out without the library's word. The library beneath it, aws-lc-sys, is C and assembly and stays unread on trust in its makers. less_safe_update of the streaming ciphers rests on the inside of that library: look at it again when aws-lc-sys changes. Bytes behind a key in DER are accepted. The build script reads the environment, prints lines for cargo and starts nothing. Not read: examples, util."
+
 [[audits.bitflags]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -367,6 +373,12 @@ criteria = "safe-to-deploy"
 version = "0.1.35"
 notes = "Published 2026-07-06. Read whole but for its tests (src, 1,808 lines), since cc uses it while aws-lc-sys is built: no build script; libc on Unix, getrandom on Windows for the name of its semaphore. It reads CARGO_MAKEFLAGS, MAKEFLAGS and MFLAGS and opens what they name: a named semaphore on Windows, a fifo or two file descriptors on Unix. Unsafe: on Windows the calls for semaphores and events, their handles closed on drop; on Unix pipe2, fcntl, fstat, poll, ioctl(FIONREAD), a SIGUSR1 handler that does nothing and pthread_kill to wake its helper thread, and descriptors taken over from the environment, for which from_env is itself unsafe. It writes no file and uses no network. Used while building only. Not read: tests/."
 
+[[audits.libc]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.191"
+notes = "Published 2026-10-16. Read by seven readers on small models: the build script, every macro, every function with a body, and whole every file that the compiler names when it builds the crate for Windows and for Linux on x64; the code of those files checked in the source by a lane on Opus. Their declarations were compared with the headers as the readers know them, not with headers. The declarations for other systems were not read. Sound with the features default and std, which are the ones used here; the feature extra_traits compares unions by members that may never have been written, so do not turn it on. Wrong results, used by nobody here: ELF32_R_INFO, ELF64_R_INFO, SCTP_PR_INDEX and CPU_ALLOC_SIZE on Linux. The build script asks the compiler that cargo names for its version and prints cfg lines; it writes nothing and uses no network."
+
 [[audits.libloading]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -618,6 +630,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.8.0 -> 0.8.4"
 notes = "Published 2026-10-22. The unsafe changes were read twice. Send and Sync bounds of CartableOptionPointer corrected (they were swapped); map_with_cart and its variants repeat the safety argument of attach_to_cart; transmutes replaced by equivalent pointer casts; replace_cart leaks the yokeable if its closure panics."
+
+[[audits.zerocopy]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.8.66"
+notes = "Published 2026-11-25. Read whole by seven readers on small models; what was reported of unsafe code and of the build script checked in the source by a lane on Opus, every unsafe place of product code with the reason it states. Numbers seen as bytes and bytes as numbers, for ahash and ppv-lite86. Sizes, alignment and the claims for each type hold. Unsound for calling code that wants to be: traits hidden from the documentation can be claimed falsely without unsafe (reproduced for Read; known to its makers as issues 3613, 3614 and 3758); its users here claim none, and no data leads there. The build script reads its own manifest, asks the compiler that cargo names for its version and prints cfg lines. Not read: tests, benches."
 
 [[audits.zerofrom]]
 who = "sift reviewer"

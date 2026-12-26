@@ -1,6 +1,7 @@
 use syn::visit::{self, Visit};
-use syn::{BinOp, ExprBinary, ExprForLoop, ExprIf, ExprMatch, ExprWhile, ItemFn, Local, PatGuard};
+use syn::{BinOp, ExprBinary, ExprForLoop, ExprIf, ExprMatch, ExprWhile, ItemFn, Local, Macro, PatGuard};
 
+use crate::macros::walk;
 use crate::syntax::{Parsed, functions};
 
 pub const MOST_PATHS: usize = 10;
@@ -48,6 +49,10 @@ impl<'a> Visit<'a> for Paths {
     }
 
     fn visit_item_fn(&mut self, _nested: &'a ItemFn) {}
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        walk(self, called);
+    }
 }
 
 #[must_use]

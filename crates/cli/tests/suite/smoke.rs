@@ -4,6 +4,7 @@ use std::process::Output;
 
 use serde_json::json;
 
+use crate::meaning::modelled;
 use crate::pdf::pdf;
 use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
 use crate::setup::{lines, worded};
@@ -249,5 +250,23 @@ fn a_home_is_set_up_given_a_first_folder_and_answers_a_search_by_the_calls_that_
     json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!(next(&sift(&kit.home, &["setup"])?)?, Some(json!(null)));
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "basalt"])?)?), ["notes/harbor.md:1-3"]);
+    Ok(())
+}
+
+#[test]
+fn a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning() -> Tested {
+    let (kit, model) = modelled()?;
+    sift(&kit.home, &["model", &model])?;
+    let synced = json(&sift(&kit.home, &["sync"])?)?;
+    let passages = at(&synced, "/synced/0/passages");
+    assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");
+    assert_eq!(at(&synced, "/synced/0/encoded"), passages);
+    assert_eq!(at(&synced, "/synced/0/failed"), json!(null));
+    let found = json(&sift(&kit.home, &["search", "basalt cedar", "--size", "1000"])?)?;
+    assert_eq!(at(&found, "/partial"), json!(null));
+    assert!(hits(&found).iter().any(|at| at.starts_with("notes/harbor.md")), "{found}");
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&status, "/collections/0/encoded"), passages);
+    assert!(at(&status, "/collections/0/encoder").as_str().is_some_and(|encoder| !encoder.is_empty()), "{status}");
     Ok(())
 }

@@ -200,7 +200,6 @@ c7e235cce7f2278cbd72935d2f94c1a8 tests/suite/meaning.rs::a_model_of_the_other_ki
 70f111fb879468126b6742acc2e5ec04 tests/suite/meaning.rs::a_ranking_model_is_set_with_ranker_and_cleared_again
 32037527375e5fc4812942915bcc22d9 tests/suite/meaning.rs::a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears_the_worker
 9b5bfc2a4991278c059c8a9d6bebfdc7 tests/suite/meaning.rs::a_sync_that_waits_for_words_only_still_finds_by_words
-30cc01675ae10ded4a5c1fb53529bc0c tests/suite/meaning.rs::a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning
 f04258b4ae215f0e2e0a6d36dbc03fa4 tests/suite/meaning.rs::modelled
 36d5bb08cbcb62a59bcdd0d28260b490 tests/suite/meaning.rs::ranking
 fba16df8eb5a47e0a9046c64824b49d2 tests/suite/mending.rs::Silence::read
@@ -339,9 +338,9 @@ be10f803dae6d3f3a3db9d04f2457765 tests/suite/renewed.rs::struct Started
 94d6271b222d70f6aa4797c5e7177550 tests/suite/resting.rs::model_of
 6f17f2ad35695c7e091909ca37105431 tests/suite/rig.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/rig.rs::at
-90f6146fe0a5555221f386467f319718 tests/suite/rig.rs::binary
+925f50135c17d77823e5fec480bee941 tests/suite/rig.rs::binary
 621c8312a6a703d11011959b54d486a6 tests/suite/rig.rs::command
-977bbf9ceb5f5db0faa7f8c9e803fd55 tests/suite/rig.rs::command_of
+4572b75dfd516cf45440bd2c3c473a1b tests/suite/rig.rs::command_of
 a375f53ca097e97aeb87f29c4df6652c tests/suite/rig.rs::configure_runtime
 083bb4d7bf6821bcc16efc077f829181 tests/suite/rig.rs::const IDLE
 0107e8ed1bbf90b57cccc765083b5a7c tests/suite/rig.rs::const PATIENCE
@@ -351,7 +350,8 @@ fbe26ea3aaf308fdfd40da0bbe508c14 tests/suite/rig.rs::hinted
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/rig.rs::impl Drop for Sandbox
 2715bab1a0de6a5253679aea9161b497 tests/suite/rig.rs::json
 050605026a7e3c15046dd48da737e366 tests/suite/rig.rs::led
-62495393ec5e30f1955f850f6a468cb8 tests/suite/rig.rs::pdf_library
+4f1699c855846e7b94bb156c38a870fe tests/suite/rig.rs::packaged
+81154d77a832245ef3d06990f3a4307b tests/suite/rig.rs::pdf_library
 5e68bd3bcd33a97852e48efcd1da080f tests/suite/rig.rs::quiet
 eb3df694373533b5285dd7790f888b3b tests/suite/rig.rs::refused
 a966dd2c510b21b697efd4eb4386e31c tests/suite/rig.rs::released
@@ -361,7 +361,7 @@ f94710c659ef00f0125a3e396a5d6be6 tests/suite/rig.rs::sandbox
 6a2c42e47bc903cd5b88e2d176cf5efe tests/suite/rig.rs::text
 e49c7e4926dd252a4ef10078de16779c tests/suite/rig.rs::type Tested
 dd81c11670fc14aa077114406d5787fc tests/suite/rig.rs::waited
-ae8981b55f0e17129a95622c5ff9aafc tests/suite/rig.rs::worker
+a3117bc845ea1e7a151f2789d6b3bf0b tests/suite/rig.rs::worker
 49ef02d8b7df0961bdcd5d6b5dd0f76e tests/suite/routes.rs::a_change_of_the_route_keeps_the_libraries_of_the_other_and_sweeps_an_older_folder_no_engine_holds
 34a1e6578e1be5f265364943ea82fed3 tests/suite/routes.rs::a_check_names_the_libraries_and_the_route_and_brings_nothing
 9ed7fcbc7285f0bb8086d35c789bb51a tests/suite/routes.rs::a_fetch_that_was_cut_short_leaves_the_route_as_it_was_and_the_call_it_names_ends_it
@@ -495,6 +495,7 @@ a2ee7bae285c895ecfb74a27a477ca21 tests/suite/smoke.rs::a_pdf_is_read_searched_by
 776ea852e2b578c0222285e873f5ea7d tests/suite/smoke.rs::a_search_of_a_collection_not_yet_synced_says_it_holds_nothing_yet
 a36d2a9a8bf7b787246d9d965ec6a067 tests/suite/smoke.rs::a_sync_that_waits_for_pages_says_that_no_reading_model_is_set_and_fails_where_one_cannot_start
 b5a423076272e33cbaae3efaae49aca7 tests/suite/smoke.rs::a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one
+30cc01675ae10ded4a5c1fb53529bc0c tests/suite/smoke.rs::a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning
 cfb06ab58f56875ba4b6d6b64d70fce1 tests/suite/smoke.rs::const ONE_DOT
 faf2ea60913511c704a81f96099af984 tests/suite/smoke.rs::searched
 920e0bc3df481cb9b4259bff7133f858 tests/suite/start.rs::a_command_starts_its_engine_to_end_after_five_idle_minutes_unless_told_otherwise

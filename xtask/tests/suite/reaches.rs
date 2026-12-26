@@ -99,7 +99,9 @@ fn f() {
         source("xtask/tests/suite/shared.rs", shared),
         source(path, text),
         source("xtask/tests/suite/b.rs", elsewhere),
+        source("xtask/tests/suite/c.rs", "use std::process::Command;\nfn f() { Command::new(crate::SHARED); }"),
     ];
-    let expected: Vec<String> = [5, 6, 11, 12, 13, 14].iter().map(|at| format!("{path}:{at}: git: {APART}")).collect();
+    let own = [5, 6, 11, 12, 13, 14].map(|at| format!("{path}:{at}: git: {APART}"));
+    let expected: Vec<String> = own.into_iter().chain([format!("xtask/tests/suite/c.rs:2: git: {APART}")]).collect();
     assert_eq!(parsed_faults(&sources, reaches::faults), expected);
 }

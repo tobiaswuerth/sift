@@ -247,4 +247,10 @@ pub const SIZED: &[Allowed] = &[
         hash: "c9a1f5945e42f0ea5ba952159bc3de49",
         reason: "the path of each file that holds one of these documents, at most four for a document as MOST_HOLDERS in the same module says: input size",
     },
+    Allowed {
+        place: "crates/serve/src/http/exchange.rs Answered",
+        kind: "body",
+        hash: "da6149f0d9f21d9424c1f1f06c532d56",
+        reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
+    },
 ];

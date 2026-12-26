@@ -2,15 +2,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::sources::lexical;
+use crate::places::{beneath, fits, placed};
+use crate::seal::SEALED;
 
 pub const GIT_FOLDER: &str = ".git";
 const GIT_POINTER: &str = "gitdir";
+const GIT_HEAD: &str = "HEAD";
 const SCRATCH: &str = "scratchpad";
 const SCRATCH_DEPTH: usize = 3;
 const SESSIONS: &str = "claude";
-const LOCAL_SHARES: &[&str] = &["//?/", "//./", "//localhost/", "//127.0.0.1/"];
-const DRIVE_MOUNTS: &[&str] = &["/cygdrive/", "/mnt/", "/"];
+const GUARDED: &[&str] = &["proof", GIT_FOLDER];
+const WORKTREES: &str = ".claude/worktrees/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grounds {
@@ -18,49 +20,53 @@ pub struct Grounds {
     pub temp: PathBuf,
 }
 
-fn component(part: &str) -> &str {
-    if matches!(part, "." | "..") || (part.len() == 2 && part.ends_with(':')) {
-        return part;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Extent {
+    Alone,
+    Whole,
+}
+
+pub enum Ruling {
+    Free,
+    Held(&'static str),
+    Outside,
+}
+
+fn spelled(path: &Path) -> String {
+    placed("", &path.to_string_lossy())
+}
+
+fn worktree(inner: &[&str]) -> bool {
+    WORKTREES.split_terminator('/').zip(inner).all(|(own, part)| part.eq_ignore_ascii_case(own))
+}
+
+fn gate(tree: &str, place: &str, extent: Extent) -> Option<&'static str> {
+    let (own, parts): (Vec<&str>, Vec<&str>) = (tree.split('/').collect(), place.split('/').collect());
+    if !own.iter().zip(&parts).all(|(own, part)| fits(part, own)) {
+        return None;
     }
-    part.split(':').next().unwrap_or(part).trim_end_matches(['.', ' '])
+    let inner = parts.get(own.len()..).unwrap_or_default();
+    let inner = match inner {
+        [_, _, _, rest @ ..] if !rest.is_empty() && worktree(inner) => rest,
+        _ => inner,
+    };
+    let mut tops = SEALED.iter().chain(GUARDED).copied();
+    inner.first().map_or_else(
+        || SEALED.first().copied().filter(|_| extent == Extent::Whole),
+        |first| tops.find(|top| fits(first, top)),
+    )
 }
 
-#[must_use]
-pub fn plain(path: &Path) -> String {
-    let written = lexical(path).to_string_lossy().replace('\\', "/").to_lowercase();
-    written.split('/').map(component).collect::<Vec<&str>>().join("/")
-}
-
-fn drive(rest: &str) -> Option<String> {
-    let mut letters = rest.chars();
-    let letter = letters.next().filter(char::is_ascii_alphabetic)?;
-    let behind = letters.as_str().trim_start_matches(['$', ':']);
-    (behind.is_empty() || behind.starts_with('/')).then(|| format!("{letter}:/{}", behind.trim_start_matches('/')))
-}
-
-fn spelled(word: &str) -> String {
-    let written = word.replace('\\', "/").to_lowercase();
-    if let Some(rest) = LOCAL_SHARES.iter().find_map(|share| written.strip_prefix(share)) {
-        return drive(rest).unwrap_or_else(|| written.clone());
+fn real(named: &Path) -> Option<PathBuf> {
+    for at in named.ancestors() {
+        if let Ok(real) = fs::canonicalize(at) {
+            return named.strip_prefix(at).map(|rest| real.join(rest)).ok();
+        }
+        if fs::symlink_metadata(at).is_ok_and(|entry| entry.file_type().is_symlink()) {
+            return None;
+        }
     }
-    DRIVE_MOUNTS.iter().find_map(|mount| written.strip_prefix(mount).and_then(drive)).unwrap_or(written)
-}
-
-#[must_use]
-pub fn absolute(spelled: &str) -> bool {
-    spelled.starts_with(['/', '~']) || spelled.chars().nth(1) == Some(':')
-}
-
-#[must_use]
-pub fn placed(stand: &str, word: &str) -> String {
-    let named = spelled(word);
-    let full = if absolute(&named) { named } else { format!("{}/{named}", spelled(stand)) };
-    plain(Path::new(&full))
-}
-
-fn within(place: &str, top: &Path) -> bool {
-    let top = placed("", &top.to_string_lossy());
-    place.strip_prefix(&top).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    Some(named.to_path_buf())
 }
 
 pub fn pointed(file: &Path) -> io::Result<PathBuf> {
@@ -86,10 +92,17 @@ fn trees(root: &Path) -> io::Result<Vec<PathBuf>> {
         return Ok(found);
     }
     for entry in fs::read_dir(listed)? {
-        let pointer = pointed(&entry?.path().join(GIT_POINTER))?;
-        found.extend(pointer.parent().map(Path::to_path_buf));
+        if let Ok(pointer) = pointed(&entry?.path().join(GIT_POINTER)) {
+            found.extend(pointer.parent().map(Path::to_path_buf));
+        }
     }
     Ok(found)
+}
+
+#[must_use]
+pub fn homestead(root: &Path, program: &Path) -> PathBuf {
+    let kept = program.ancestors().nth(2).filter(|folder| folder.join(GIT_HEAD).is_file());
+    kept.and_then(Path::parent).unwrap_or(root).to_path_buf()
 }
 
 impl Grounds {
@@ -99,19 +112,50 @@ impl Grounds {
     }
 
     fn scratch(&self, place: &str) -> bool {
-        let temp = placed("", &self.temp.to_string_lossy());
-        let Some(rest) = place.strip_prefix(&temp).and_then(|rest| rest.strip_prefix('/')) else { return false };
-        let parts: Vec<&str> = rest.split('/').collect();
-        parts.first().is_some_and(|first| first.starts_with(SESSIONS)) && parts.get(SCRATCH_DEPTH) == Some(&SCRATCH)
+        let parts = beneath(place, &spelled(&self.temp)).unwrap_or_default();
+        parts.first().is_some_and(|first| first.to_lowercase().starts_with(SESSIONS))
+            && parts.get(SCRATCH_DEPTH).is_some_and(|part| part.eq_ignore_ascii_case(SCRATCH))
+    }
+
+    fn gate(&self, place: &str, extent: Extent) -> Option<&'static str> {
+        self.trees.iter().find_map(|tree| gate(&spelled(tree), place, extent))
+    }
+
+    fn hold(&self, place: &str) -> bool {
+        self.trees.iter().any(|tree| beneath(place, &spelled(tree)).is_some()) || self.scratch(place)
+    }
+
+    fn followed(&self, place: &str) -> Option<String> {
+        let tops = self.trees.iter().chain([&self.temp]);
+        let named = tops.into_iter().find_map(|top| {
+            beneath(place, &spelled(top)).map(|parts| parts.iter().fold(top.clone(), |path, part| path.join(part)))
+        });
+        real(&named?).map(|path| spelled(&path))
+    }
+
+    fn resolved(&self) -> Self {
+        let followed = |path: &PathBuf| real(path).unwrap_or_else(|| path.clone());
+        Self { trees: self.trees.iter().map(followed).collect(), temp: followed(&self.temp) }
     }
 
     #[must_use]
-    pub fn hold(&self, stand: Option<&str>, word: &str) -> bool {
-        if stand.is_none() && !absolute(&spelled(word)) {
-            return true;
+    pub fn ruled(&self, place: &str, extent: Extent) -> Ruling {
+        if let Some(top) = self.gate(place, extent) {
+            return Ruling::Held(top);
         }
-        let place = placed(stand.unwrap_or_default(), word);
-        self.trees.iter().any(|tree| within(&place, tree)) || self.scratch(&place)
+        let Some(followed) = self.followed(place).filter(|_| self.hold(place)) else { return Ruling::Outside };
+        let resolved = self.resolved();
+        match resolved.gate(&followed, extent) {
+            Some(top) => Ruling::Held(top),
+            None if resolved.hold(&followed) => Ruling::Free,
+            None => Ruling::Outside,
+        }
+    }
+
+    #[must_use]
+    pub fn tree(&self, place: &str) -> Option<String> {
+        let trees = self.trees.iter().map(|tree| spelled(tree));
+        trees.filter(|tree| beneath(place, tree).is_some()).max_by_key(String::len)
     }
 
     #[must_use]

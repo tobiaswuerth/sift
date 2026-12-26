@@ -32,7 +32,10 @@ const TOOLCHAIN: &str = "RUSTUP_TOOLCHAIN";
 const SWAYING: &[&str] = &[
     "CARGO",
     "__CARGO",
+    "CFLAGS",
     "CLIPPY",
+    "CPPFLAGS",
+    "CXXFLAGS",
     "GITLEAKS",
     "LLVM_COV",
     "LLVM_PROFDATA",
@@ -61,6 +64,12 @@ fn sways(variable: &OsStr) -> bool {
 }
 
 #[must_use]
+pub fn flags(more: &[String]) -> String {
+    let own = FLAGS.iter().map(|flag| (*flag).to_owned());
+    own.chain(more.iter().cloned()).collect::<Vec<_>>().join(BETWEEN_FLAGS)
+}
+
+#[must_use]
 pub fn program(name: impl AsRef<OsStr>) -> Command {
     started(name, std::env::vars_os().map(|(variable, _)| variable))
 }
@@ -73,7 +82,7 @@ pub fn started(name: impl AsRef<OsStr>, inherited: impl Iterator<Item = OsString
         command.env_remove(variable);
     }
     command.env(TOOLCHAIN, CHANNEL);
-    command.env_remove(TURN_ABOVE).env(TELEMETRY_SWITCH, TURNED_OFF).env(FLAGS_VARIABLE, FLAGS.join(BETWEEN_FLAGS));
+    command.env_remove(TURN_ABOVE).env(TELEMETRY_SWITCH, TURNED_OFF).env(FLAGS_VARIABLE, flags(&[]));
     let reads = REPOSITORY_READERS.iter().any(|reader| name == *reader);
     for variable in REPOSITORY_NAMING.iter().filter(|_| !reads) {
         command.env_remove(variable);

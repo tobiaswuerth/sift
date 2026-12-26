@@ -124,3 +124,29 @@ fn a_name_that_only_holds_old_is_not_refused() {
     let sources = [source("crates/one/src/lib.rs", "fn older() { let golden = 1; let _ = golden; }")];
     assert_eq!(dead(&sources), Vec::<String>::new());
 }
+
+#[test]
+fn a_name_that_only_its_own_code_mentions_is_dead() {
+    let lib = "crates/one/src/lib.rs";
+    let text = [
+        "pub struct Spare;",
+        "impl Spare { fn inner(&self) {} }",
+        "impl fmt::Display for Spare {}",
+        "pub fn again(left: u8) { again(left); }",
+        "pub union Mixed { one: u8 }",
+        "pub trait Walk { type Out; fn step(&self); fn pause(&self); }",
+        "pub enum Kind { Whole, Halved }",
+        "impl Walk for Held { fn step(&self) {} fn pause(&self) {} }",
+        "fn f(held: &Held) { held.step(); g(Kind::Whole); }",
+        "pub struct Given;",
+        "impl Wide<Given> {}",
+        "impl Walk for [Given] {}",
+        "trait Quiet { fn hushed(&self); }",
+        "enum Inner { Left }",
+        "fn g(kind: Kind) { strange!(let); }",
+    ]
+    .join("\n");
+    let expected = [unused(lib, 1, "Spare"), unused(lib, 4, "again"), unused(lib, 5, "Mixed")];
+    let more = [unused(lib, 6, "pause"), unused(lib, 7, "Halved")];
+    assert_eq!(dead(&[source(lib, &text)]), [expected.as_slice(), more.as_slice()].concat());
+}

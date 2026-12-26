@@ -52,7 +52,17 @@ fn the_arguments_of_a_macro_are_read_as_expressions_where_they_parse() {
     let shown: Vec<String> = tree.unwrap_or_default().into_iter().map(|reference| reference.path).collect();
     assert_eq!(
         shown,
-        ["format!", "crate::later::last", "matches!", "std::env::var", "Ok", "matches!", "crate::first::one"]
+        [
+            "format!",
+            "crate::later::last",
+            "matches!",
+            "std::env::var",
+            "Ok",
+            "matches!",
+            "crate::first::one",
+            "n",
+            "Some"
+        ]
     );
 }
 
@@ -61,4 +71,31 @@ fn a_format_string_captures_only_names_that_start_with_a_letter_or_underscore() 
     let open = '{';
     let text = format!("{open}0}} {open}{open}kept}}}} {open}_hidden:>4}} x{open}tail}} {open}}} {open}9lives}}");
     assert_eq!(captured(&text), ["_hidden", "tail"]);
+}
+
+#[test]
+fn what_a_document_a_repeated_value_and_a_pair_hold_is_read_as_well() {
+    let text = "fn f() {
+    json!({ \"a\": [1, { \"b\": crate::one::held() }], (crate::two::key()): crate::three::VALUE });
+    vec![crate::four::made(); crate::five::MOST];
+    ort::inputs![crate::six::NAME => crate::seven::given()];
+    assert_matches!(crate::eight::asked(), Some(crate::nine::KIND), \"{}\", crate::ten::told());
+}";
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    let read = trees.parsed.first().map_or_else(Vec::new, |tree| paths::references(tree, &Renames::default()));
+    let own = read.iter().filter_map(|reference| reference.path.strip_prefix("crate::"));
+    let expected = [
+        "one::held",
+        "two::key",
+        "three::VALUE",
+        "four::made",
+        "five::MOST",
+        "six::NAME",
+        "seven::given",
+        "eight::asked",
+        "ten::told",
+        "nine::KIND",
+    ];
+    assert_eq!(own.collect::<Vec<_>>(), expected);
 }

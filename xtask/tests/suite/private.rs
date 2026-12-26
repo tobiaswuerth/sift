@@ -2,7 +2,9 @@ use std::path::Path;
 
 use tempfile::tempdir;
 use xtask::machines::TRACED;
-use xtask::private::{self, LISTED, MISSING, PUBLIC, UNVERSIONED};
+use xtask::private::{
+    self, LISTED, MACHINE_NAMED, MISSING, PUBLIC, SCANNER, SECRET, Spared, UNVERSIONED, message_leaks, open,
+};
 
 use crate::{Tested, put};
 
@@ -10,6 +12,11 @@ fn git(root: &Path, arguments: &[&str]) -> Tested {
     let status = crate::git(root).args(arguments).status()?;
     assert!(status.success());
     Ok(())
+}
+
+pub(crate) fn unscanned() -> Option<String> {
+    let started = xtask::children::program(SCANNER).arg("version").output();
+    started.err().map(|error| xtask::waits::fault(SCANNER, &error))
 }
 
 #[test]
@@ -47,13 +54,13 @@ fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> 
     git(root, &["add", "gone.md"])?;
     std::fs::remove_file(root.join("gone.md"))?;
     let expected = [
+        format!("LICENSE holds private word 1 {LISTED}"),
         format!("crates/one/src/lib.rs holds private word 2 {LISTED}"),
         format!("docs/page.md holds private word 1 {LISTED}"),
     ];
     let mut faults = private::faults(root);
     faults.sort();
     assert_eq!(faults, expected);
-    assert_eq!(PUBLIC, ["LICENSE", "crates/model/src/provided.rs"]);
     let file = root.join("docs/page.md");
     let lock = crate::unreadable(&file)?;
     let why = crate::failure(std::fs::read(&file));
@@ -61,7 +68,11 @@ fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> 
     locked.sort();
     assert_eq!(
         locked,
-        [format!("crates/one/src/lib.rs holds private word 2 {LISTED}"), format!("docs/page.md cannot be read: {why}")]
+        [
+            format!("LICENSE holds private word 1 {LISTED}"),
+            format!("crates/one/src/lib.rs holds private word 2 {LISTED}"),
+            format!("docs/page.md cannot be read: {why}"),
+        ]
     );
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())
@@ -85,15 +96,88 @@ fn a_file_name_or_a_commit_message_that_holds_a_private_word_is_named() -> Teste
 }
 
 #[test]
+fn a_public_file_may_hold_the_one_word_it_names_by_its_hash_and_no_other_file_may() {
+    let words = ["hidden name", "harbor-account"].map(str::to_owned);
+    let public =
+        [Spared { file: "LICENSE", word: "3b97f48fc21540a1659dc30a4a26464e" }, Spared { file: "one.rs", word: "0000" }];
+    assert_eq!(xtask::seal::hashed(b"hidden name"), "3b97f48fc21540a1659dc30a4a26464e");
+    assert_eq!(open(&public, "LICENSE", &words), [1]);
+    assert_eq!(open(&public, "one.rs", &words), [0_usize; 0]);
+    assert_eq!(open(&public, "docs/page.md", &words), [0_usize; 0]);
+}
+
+#[test]
+fn two_files_are_public_and_each_names_one_word() {
+    let files: Vec<&str> = PUBLIC.iter().map(|entry| entry.file).collect();
+    assert_eq!(files, ["LICENSE", "crates/model/src/provided.rs"]);
+    assert!(PUBLIC.iter().all(|entry| entry.word.len() == xtask::seal::HASH_LETTERS));
+    assert!(files.iter().all(|file| crate::real_root().join(file).is_file()));
+}
+
+#[test]
+fn a_private_word_is_found_in_a_file_of_wide_letters_in_the_tree_and_as_staged() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    let little: Vec<u8> = "\u{feff}by Hidden Name".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let big: Vec<u8> = "\u{feff}by Hidden Name".encode_utf16().flat_map(u16::to_be_bytes).collect();
+    std::fs::write(root.join("little.txt"), little)?;
+    std::fs::write(root.join("big.txt"), big)?;
+    let named = |how: &str| ["big.txt", "little.txt"].map(|path| format!("{path}{how} holds private word 1 {LISTED}"));
+    assert_eq!(private::faults(root), named(""));
+    git(root, &["add", "little.txt", "big.txt"])?;
+    assert_eq!(xtask::staged::faults(root), named(" as staged"));
+    Ok(())
+}
+
+#[test]
+fn a_commit_message_that_names_a_folder_of_a_machine_is_refused_by_its_line() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), ".git/info/private", "hidden name\n")?;
+    let message = "A title by Hidden Name\n\nD:/work/one\n/home/ada/two\n";
+    let expected = [
+        format!("the commit message holds private word 1 {LISTED}"),
+        format!("line 3 of the commit message {MACHINE_NAMED}"),
+        format!("line 4 of the commit message {MACHINE_NAMED}"),
+    ];
+    assert_eq!(private::message_faults(folder.path(), message), expected);
+    Ok(())
+}
+
+#[test]
+fn a_commit_message_that_holds_a_secret_is_refused_even_with_the_marker_that_silences_the_scanner() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let secret = ["ghp", "_", "u8jzPde0IgxLd6GncfBAepfJBd0Kh8oOOL8d"].concat();
+    let silenced = [secret.as_str(), " # gitleaks", ":allow"].concat();
+    for (text, refused) in [("A plain title\n", false), (secret.as_str(), true), (silenced.as_str(), true)] {
+        put(root, "message.txt", text)?;
+        let expected = unscanned().or_else(|| refused.then(|| SECRET.to_owned()));
+        let found = message_leaks(root, &root.join("message.txt"), SCANNER);
+        assert_eq!(found, expected.into_iter().collect::<Vec<_>>());
+    }
+    let unstarted = message_leaks(root, &root.join("message.txt"), "no-such-program-for-the-gate");
+    let why = crate::failure(std::process::Command::new("no-such-program-for-the-gate").status());
+    assert_eq!(unstarted, [format!("no-such-program-for-the-gate did not start: {why}")]);
+    Ok(())
+}
+
+#[test]
 fn a_path_of_a_machine_is_named_by_its_line_in_the_tree_and_as_staged() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     crate::repository(root)?;
     put(root, ".git/info/private", "hidden name\n")?;
     put(root, "docs/page.md", "plain\nD:/work/notes.md")?;
-    git(root, &["add", "docs"])?;
-    let expected = [format!("docs/page.md:2: {TRACED}")];
-    assert_eq!(private::faults(root), expected);
-    assert_eq!(xtask::staged::faults(root), expected);
+    put(root, "LICENSE", "Copyright Hidden Name\nD:/work/notes.md")?;
+    git(root, &["add", "docs", "LICENSE"])?;
+    let expected = |how: &str| {
+        let named = format!("LICENSE{how} holds private word 1 {LISTED}");
+        [named, format!("LICENSE:2: {TRACED}"), format!("docs/page.md:2: {TRACED}")]
+    };
+    assert_eq!(private::faults(root), expected(""));
+    assert_eq!(xtask::staged::faults(root), expected(" as staged"));
     Ok(())
 }

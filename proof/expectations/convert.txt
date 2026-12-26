@@ -108,6 +108,8 @@ fc05532d83618e0ea07dfdd667f3d53a tests/suite/excel.rs::struct BookSheet
 ac5dc7dd95cb27a8b87192af945c68aa tests/suite/excel.rs::styles_xml
 c3edb5262af306f5e35a80cb46885a93 tests/suite/excel.rs::workbook_xml
 20714adf66398ad0a7b28df09c1a330d tests/suite/excel.rs::worksheet
+9e72586437b9904f24d51c57b269051d tests/suite/excel_columns.rs::excel_hidden_column_ranges_are_checked
+9b3c96616dbf1d37908033c061561de9 tests/suite/excel_columns.rs::excel_hidden_column_ranges_that_touch_are_joined
 3cb695a08175022aec6a4a265fbc127d tests/suite/excel_formats.rs::builtin_line
 a5972dec7af6e3b7b2daf42bf1d97d75 tests/suite/excel_formats.rs::excel_1904_workbooks_count_days_from_1904
 c71feb5995bc12315fe09ccb50fa6248 tests/suite/excel_formats.rs::excel_builtin_number_formats_are_rendered
@@ -171,14 +173,12 @@ daa3e574e2eb58cc846d809b7e0d047a tests/suite/excel_shown.rs::const SIGNED_FORMAT
 0cd2ae55ce6512ee2355805db3fca326 tests/suite/excel_shown.rs::excel_cells_show_what_excel_itself_shows
 64ad165caa5554c6f6431f7332e14d42 tests/suite/excel_shown.rs::listed
 38b36553754aec67035923bd217ab7db tests/suite/excel_workbook.rs::a_sheet_name_past_two_hundred_bytes_is_cut_where_it_is_read
-2726a7bc52e9c658994b6125bacbc1bc tests/suite/excel_workbook.rs::assert_body_refusal
+538285d1c9642217944c2cf754d1eb36 tests/suite/excel_workbook.rs::assert_body_refusal
 2a9bb6fde1e9861c0935cd25fdb6f35f tests/suite/excel_workbook.rs::const MOST_CELL
 117371d398c5b17a2628da562b1db9a7 tests/suite/excel_workbook.rs::excel_bad_archives_and_xml_are_refused
 904299f526ff9827b0e6ae1e11b0eb4a tests/suite/excel_workbook.rs::excel_bad_cell_values_are_refused
 f47ca6de5b734658a8ba7b39d02e6a25 tests/suite/excel_workbook.rs::excel_bad_references_are_refused
 b62524c2184e5ddc6a67d198e9094ec4 tests/suite/excel_workbook.rs::excel_bounds_on_cells_and_merges_are_enforced
-9e72586437b9904f24d51c57b269051d tests/suite/excel_workbook.rs::excel_hidden_column_ranges_are_checked
-9b3c96616dbf1d37908033c061561de9 tests/suite/excel_workbook.rs::excel_hidden_column_ranges_that_touch_are_joined
 0647c706ac65fcc7f6b2dd41e406640a tests/suite/excel_workbook.rs::excel_odd_cells_are_skipped_without_loss
 51fb97bfac81d2c4b4dacc489000dbcd tests/suite/excel_workbook.rs::excel_parts_skip_the_elements_they_do_not_read
 4c24459a715fd586465ad06056a79a94 tests/suite/excel_workbook.rs::excel_rows_and_cells_out_of_their_order_are_refused
@@ -945,6 +945,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod chooser
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod controls
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod described_pictures
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_columns
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_formats
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod excel_languages
