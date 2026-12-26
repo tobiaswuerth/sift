@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use sift_core::looping::unlooped;
 use sift_core::page::{PageEnd, PageTask};
 use sift_proto::page::Picture;
 
@@ -304,9 +305,13 @@ impl ScanReader {
     fn read_on(&mut self) -> Result<(), Breakdown> {
         for RegionKept { place, index, text, whole, pictured } in self.desks.read_on()? {
             let Some(scan) = self.places.get_mut(place).and_then(Option::as_mut) else { continue };
-            if !whole {
+            let once = unlooped(&text).map(str::to_owned);
+            if once.is_some() {
+                scan.end = PageEnd::InLoop;
+            } else if !whole && scan.end == PageEnd::Whole {
                 scan.end = PageEnd::AtBound;
             }
+            let text = once.unwrap_or(text);
             let ruled = pictured && scan.lined.is_empty();
             let Some(held) = scan.texts.as_mut().and_then(|texts| texts.get_mut(index)) else { continue };
             *held = Some(if ruled { described_text(&text) } else { text });
