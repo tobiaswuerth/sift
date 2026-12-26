@@ -5,13 +5,15 @@ use std::process::Command;
 use tempfile::{TempDir, tempdir};
 use xtask::commits::REWRITE;
 use xtask::private::LISTED;
-use xtask::pushes::{self, Judging, LEAKING, UNBARRED, UNHEARD_PUSH, told};
+use xtask::pushes::{self, Judging, LEAKING, Remote, UNBARRED, UNHEARD_PUSH, told};
 use xtask::stamp::{self, Sight};
 
 use crate::{Tested, failure, put};
 
 const SCAN: &str = "!scan() { printf '%s\\n' \"$@\" > .git/asked; test ! -e .git/leaking; }; scan";
 const SCAN_OF_TEXT: &str = "!scan() { cat > .git/handed; ! grep -q hidden-key .git/handed; }; scan";
+pub(super) const ORIGIN: &str = "https://example.org/one.git";
+const MIRROR: &str = "https://example.org/mirror.git";
 const NOBODY: &str = "0000000000000000000000000000000000000000";
 
 pub(super) fn made(root: &Path) -> Command {
@@ -24,8 +26,10 @@ pub(super) fn repository() -> Result<TempDir, Box<dyn std::error::Error>> {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     put(folder.path(), ".git/info/private", "hidden name\n")?;
-    for (name, scan) in [("alias.git", SCAN), ("alias.stdin", SCAN_OF_TEXT), ("core.autocrlf", "false")] {
-        assert!(crate::git(folder.path()).args(["config", name, scan]).status()?.success());
+    let settings =
+        [("alias.git", SCAN), ("alias.stdin", SCAN_OF_TEXT), ("core.autocrlf", "false"), ("remote.origin.url", ORIGIN)];
+    for (name, value) in settings {
+        assert!(crate::git(folder.path()).args(["config", name, value]).status()?.success());
     }
     Ok(folder)
 }
@@ -47,7 +51,23 @@ pub(super) fn pushed(name: &str, tip: &str) -> String {
 
 pub(super) fn pushed_faults(root: &Path, lines: &str, scanner: &str) -> Vec<String> {
     let judge = crate::judge();
-    pushes::faults(root, lines, &Judging { scanner, judge: &judge })
+    let remote = Remote { name: "origin", address: ORIGIN };
+    pushes::faults(root, lines, &Judging { scanner, judge: &judge, remote })
+}
+
+fn pushed_to(root: &Path, lines: &str, remote: Remote<'_>) -> Vec<String> {
+    let judge = crate::judge();
+    pushes::faults(root, lines, &Judging { scanner: "git", judge: &judge, remote })
+}
+
+fn configured(root: &Path, name: &str, value: &str) -> Tested {
+    assert!(crate::git(root).args(["config", name, value]).status()?.success());
+    Ok(())
+}
+
+fn tracked(root: &Path, name: &str, at: &str) -> Tested {
+    assert!(crate::git(root).args(["update-ref", &format!("refs/remotes/{name}"), at]).status()?.success());
+    Ok(())
 }
 
 #[test]
@@ -80,7 +100,7 @@ fn a_push_is_judged_by_the_commits_that_leave_whatever_is_checked_out() -> Teste
     let found = pushed_faults(root, &pushed("refs/heads/beside", &tip), "git");
     assert_eq!(found, [adds, format!("refs/heads/beside {UNBARRED}")]);
     let asked = fs::read_to_string(root.join(".git/asked"))?;
-    let range = format!("--log-opts=--full-history --text --diff-merges=remerge {tip} --not --remotes");
+    let range = format!("--log-opts=--full-history --text --diff-merges=remerge {tip} --not --remotes=origin");
     let words = [".", "--no-banner", "--redact", "--ignore-gitleaks-allow", range.as_str()];
     assert_eq!(asked.lines().collect::<Vec<_>>(), words);
     assert_eq!(pushed_faults(root, &pushed("refs/heads/main", &published), "git"), Vec::<String>::new());
@@ -129,5 +149,95 @@ fn a_push_that_the_scan_does_not_pass_or_whose_commits_cannot_be_read_is_refused
     let begun: Vec<&str> = unread.iter().filter_map(|fault| fault.split(':').next()).collect();
     let unchecked = "what is pushed cannot be read, so it was not checked";
     assert_eq!(begun, ["the commits that are not published cannot be read", unchecked, unchecked]);
+    Ok(())
+}
+
+#[test]
+fn a_commit_that_one_remote_holds_is_read_on_its_way_to_another_that_lacks_it() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    configured(root, "remote.mirror.url", MIRROR)?;
+    put(root, "docs/page.md", "one\n")?;
+    tracked(root, "origin/main", &commit(root, "a page")?)?;
+    put(root, "docs/page.md", "one\nby Hidden Name\n")?;
+    let naming = commit(root, "a name")?;
+    put(root, "docs/page.md", "one\n")?;
+    let tip = commit(root, "no name")?;
+    tracked(root, "mirror/side", &tip)?;
+    let lines = pushed("refs/heads/side", &tip);
+    let adds = format!("commit {naming} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}");
+    assert_eq!(pushed_faults(root, &lines, "git"), std::slice::from_ref(&adds));
+    assert_eq!(pushed_to(root, &lines, Remote { name: "mirror", address: MIRROR }), Vec::<String>::new());
+    configured(root, "remote.fresh.url", "https://example.org/fresh.git")?;
+    let fresh = Remote { name: "fresh", address: "https://example.org/fresh.git" };
+    assert_eq!(pushed_to(root, &lines, fresh), [adds]);
+    let asked = fs::read_to_string(root.join(".git/asked"))?;
+    let range = format!("--log-opts=--full-history --text --diff-merges=remerge {tip} --not --remotes=fresh");
+    assert_eq!(asked.lines().last(), Some(range.as_str()));
+    Ok(())
+}
+
+#[test]
+fn what_an_address_holds_is_known_from_its_own_remote_and_from_what_git_says_the_push_replaces() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\nby Hidden Name\n")?;
+    let naming = commit(root, "a name")?;
+    put(root, "docs/page.md", "one\n")?;
+    let tip = commit(root, "no name")?;
+    tracked(root, "origin/main", &tip)?;
+    let adds = [format!("commit {naming} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}")];
+    let lines = pushed("refs/heads/main", &tip);
+    let over = |replaced: &str| format!("refs/heads/main {tip} refs/heads/main {replaced}\n");
+    let elsewhere = || Remote { name: "origin", address: MIRROR };
+    let unnamed = || Remote { name: MIRROR, address: MIRROR };
+    assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
+    assert_eq!(pushed_to(root, &lines, elsewhere()), adds);
+    assert_eq!(pushed_to(root, &lines, unnamed()), adds);
+    assert_eq!(pushed_to(root, &over(&naming), unnamed()), Vec::<String>::new());
+    assert_eq!(pushed_to(root, &over("1234567890123456789012345678901234567890"), unnamed()), adds);
+    configured(root, "remote.two words.url", MIRROR)?;
+    assert_eq!(pushed_to(root, &lines, Remote { name: "two words", address: MIRROR }), adds);
+    let asked = fs::read_to_string(root.join(".git/asked"))?;
+    let range = format!("--log-opts=--full-history --text --diff-merges=remerge {tip} --not");
+    assert_eq!(asked.lines().last(), Some(range.as_str()));
+    Ok(())
+}
+
+#[test]
+fn a_push_through_the_hook_stops_what_only_a_mirror_holds_and_lets_go_what_the_remote_has() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path().join("work");
+    fs::create_dir(&root)?;
+    crate::repository(&root)?;
+    put(&root, ".git/info/private", "hidden name\n")?;
+    let program = env!("CARGO_BIN_EXE_xtask").replace('\\', "/");
+    put(folder.path(), "hooks/pre-push", &format!("#!/bin/sh\nexec '{program}' pushed \"$1\" \"$2\"\n"))?;
+    configured(&root, "alias.ready", "!chmod +x ../hooks/pre-push")?;
+    assert!(crate::git(&root).arg("ready").status()?.success());
+    put(&root, "xtask/Cargo.toml", "")?;
+    crate::aged(&root.join("xtask/Cargo.toml"))?;
+    for name in ["origin", "mirror"] {
+        assert!(crate::git(folder.path()).args(["init", "--quiet", "--bare", name]).status()?.success());
+        assert!(crate::git(&root).args(["remote", "add", name]).arg(folder.path().join(name)).status()?.success());
+    }
+    put(&root, "docs/page.md", "by Hidden Name\n")?;
+    let naming = commit(&root, "a name")?;
+    put(&root, "docs/page.md", "by nobody\n")?;
+    let tip = commit(&root, "no name")?;
+    let through = |remote: &str, hooks: &str, to: &str| {
+        let hooks = format!("core.hooksPath={hooks}");
+        crate::git(&root).args(["-c", &hooks, "push", remote, &format!("{tip}:refs/heads/{to}")]).output()
+    };
+    assert!(through("mirror", "none", "side")?.status.success());
+    let refused = through("origin", "../hooks", "copied")?;
+    let said = String::from_utf8_lossy(&[refused.stdout, refused.stderr].concat()).into_owned();
+    let adds = format!("commit {naming} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}");
+    assert!(said.lines().any(|line| line == adds), "{said}");
+    assert!(!refused.status.success());
+    assert!(!folder.path().join("origin/refs/heads/copied").exists());
+    let known = through("mirror", "../hooks", "copied")?;
+    let answer = String::from_utf8_lossy(&[known.stdout, known.stderr].concat()).into_owned();
+    assert_eq!(known.status.success(), crate::private::unscanned().is_none(), "{answer}");
     Ok(())
 }

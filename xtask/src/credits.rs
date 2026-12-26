@@ -1,12 +1,11 @@
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
 use std::path::Path;
 
 use crate::files::replace;
 use crate::guard_folder::GuardFolder;
 use crate::seal::hashed;
-use crate::states::{Change, place_of, there};
+use crate::states::{Change, place_of};
 use crate::turns::Wall;
 
 pub const REVIEWED: &str = "reviewed";
@@ -60,7 +59,7 @@ fn listed(text: &str) -> Vec<Credit> {
 }
 
 pub fn credited(folder: &GuardFolder) -> io::Result<BTreeMap<String, Credit>> {
-    let text = there(fs::read_to_string(folder.file(REVIEWED)))?.unwrap_or_default();
+    let text = folder.text(REVIEWED)?.unwrap_or_default();
     Ok(listed(&text).into_iter().map(|credit| (credit.place.clone(), credit)).collect())
 }
 
@@ -68,7 +67,7 @@ pub fn credit(folder: &GuardFolder, mut more: Vec<Credit>) -> io::Result<()> {
     if more.is_empty() {
         return Ok(());
     }
-    let mut kept = listed(&there(fs::read_to_string(folder.file(REVIEWED)))?.unwrap_or_default());
+    let mut kept = listed(&folder.text(REVIEWED)?.unwrap_or_default());
     for credit in more.iter_mut().filter(|credit| kept.iter().any(|held| held.covers(credit))) {
         credit.excuses = Excuses::Everybody;
     }

@@ -63,6 +63,7 @@ pub mod scripts;
 pub mod inners;
 pub mod calls;
 pub mod walks;
+pub mod fields;
 pub mod guard;
 pub mod events;
 pub mod ledger;

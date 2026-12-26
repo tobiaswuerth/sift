@@ -112,6 +112,24 @@ fn a_file_that_is_no_text_is_refused_for_the_home_of_somebody_and_not_for_letter
     let wide: Vec<u8> = "\u{feff}C:\\Users\\ada\\notes".encode_utf16().flat_map(u16::to_le_bytes).collect();
     assert_eq!(traces("docs/new.bin", &wide), refused);
     assert_eq!(traces("docs/new.bin", b"\x00\x01A:/T\x00"), Vec::<String>::new());
+    let places = "D:\\work\\one /mnt/d/ada/x /d/ada/x\0\u{1}";
+    for text in [places, "\0C:\\Users\\ada", "\0c:/users/ada\0", "\0C:\\\\Users\\\\ada", "\0/cygdrive/d/work\0"] {
+        assert_eq!(traces("docs/new.bin", text.as_bytes()), refused, "{text:?}");
+        assert!(xtask::machines::names_machine("docs/new.bin", text.as_bytes()), "{text:?}");
+    }
+    let ended: Vec<u8> = "C:\\Users\\ada".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(traces("docs/new.bin", &ended), refused);
+    for text in ["\0C:\\Users\\", "\0C:\\Users\\%NAME%", "\0 :\\Users\\ada", "\0/mnt/data/one"] {
+        assert_eq!(traces("docs/new.bin", text.as_bytes()), Vec::<String>::new(), "{text:?}");
+    }
+}
+
+#[test]
+fn a_file_of_chance_bytes_names_no_folder_of_a_machine() {
+    let mut seeded = Seeded::new(20_270_104);
+    let drawn = (0..40_000).map(|_| u8::try_from(seeded.below(256)).unwrap_or_default());
+    let bytes: Vec<u8> = std::iter::once(0).chain(drawn).collect();
+    assert_eq!(traces("docs/new.bin", &bytes), Vec::<String>::new());
 }
 
 #[test]

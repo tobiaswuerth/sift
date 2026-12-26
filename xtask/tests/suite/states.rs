@@ -1,7 +1,8 @@
 use std::fs;
 
 use tempfile::tempdir;
-use xtask::states::{FileState, Ground, Look, States, parsed, taken, written};
+use xtask::seal::hashed;
+use xtask::states::{FileState, Ground, LARGEST_READ, Look, States, TOO_LARGE, changes, parsed, taken, written};
 
 use crate::{Tested, dated, put};
 
@@ -44,5 +45,40 @@ fn a_file_is_read_again_only_when_its_size_or_its_time_changed() -> Tested {
     dated(&root.join("xtask/b.rs"), std::time::Duration::from_hours(1))?;
     let last = taken(&grounds(), &again.look)?;
     assert_eq!(last.read, 2);
+    Ok(())
+}
+
+#[test]
+fn a_file_beyond_the_largest_that_is_read_is_judged_by_its_size_and_its_time() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let hour = std::time::Duration::from_hours(1);
+    let sized = |name: &str, size: u64| -> std::io::Result<()> {
+        put(root, name, "")?;
+        fs::File::options().write(true).open(root.join(name))?.set_len(size)?;
+        dated(&root.join(name), hour)
+    };
+    let look = || taken(&[Ground { top: root.to_path_buf(), watched: vec!["proof".to_owned()] }], &Look::new());
+    let hash = |seen: &Look, name: &str| {
+        seen.values().find_map(|states| states.get(name)).map_or_default(|state| state.hash.clone())
+    };
+    sized("proof/most", LARGEST_READ)?;
+    sized("proof/over", LARGEST_READ.saturating_add(1))?;
+    let first = look()?.look;
+    assert_eq!(hash(&first, "proof/most"), hashed(&fs::read(root.join("proof/most"))?));
+    let over = hash(&first, "proof/over");
+    assert_eq!((over.starts_with(TOO_LARGE), hash(&first, "proof/most").starts_with(TOO_LARGE)), (true, false));
+    assert_eq!(parsed(&written(&first)).as_ref(), Some(&first));
+    fs::remove_file(root.join("proof/most"))?;
+    let before = look()?.look;
+    assert_eq!(changes(&before, &look()?.look), []);
+    dated(&root.join("proof/over"), hour.saturating_mul(2))?;
+    let later = look()?.look;
+    sized("proof/over", LARGEST_READ.saturating_add(2))?;
+    let larger = look()?.look;
+    for (then, now) in [(&before, &later), (&before, &larger)] {
+        let told: Vec<String> = changes(then, now).into_iter().map(|change| change.path).collect();
+        assert_eq!(told, ["proof/over"]);
+    }
     Ok(())
 }

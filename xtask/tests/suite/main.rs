@@ -29,6 +29,8 @@ mod guard_forms;
 mod guard_named;
 mod guard_after;
 mod guard_beside;
+mod guard_events;
+mod guard_unlooked;
 mod states;
 mod guard_scripts;
 mod guard_tongues;
@@ -109,6 +111,9 @@ mod parcel;
 mod packing;
 mod compilers;
 mod leaks;
+mod adopting;
+mod attesting;
+mod unused;
 
 use std::cell::{Cell, RefCell};
 use std::fs;

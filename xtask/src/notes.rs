@@ -58,11 +58,16 @@ impl Note<'_> {
 
 fn sweep(folder: &GuardFolder, clock: &dyn Clock) -> io::Result<()> {
     for entry in entries(&folder.file(CALLS))? {
-        let Some(met) = there(entry.metadata())? else { continue };
-        let written = met.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default();
-        if clock.now().saturating_sub(written) > NOTE_KEPT {
-            let _gone = there(fs::remove_file(entry.path()))?;
-        }
+        lapse(&entry, NOTE_KEPT, clock)?;
+    }
+    Ok(())
+}
+
+pub fn lapse(entry: &fs::DirEntry, kept: Duration, clock: &dyn Clock) -> io::Result<()> {
+    let Some(met) = there(entry.metadata())? else { return Ok(()) };
+    let written = met.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default();
+    if clock.now().saturating_sub(written) > kept {
+        let _gone = there(fs::remove_file(entry.path()))?;
     }
     Ok(())
 }

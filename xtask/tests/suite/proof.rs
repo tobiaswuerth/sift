@@ -14,13 +14,14 @@ use xtask::sources;
 use crate::mutations::{Ended, MISSED, TIMED_OUT, caught, ended, tool};
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
-const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+const UNADOPTED: &str = "has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
 
 pub(crate) fn hash_of(text: &str) -> String {
     hashed(text.as_bytes())
 }
 
 pub(crate) fn project(root: &Path, code: &str) -> io::Result<()> {
+    crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", code)?;
     put(root, "xtask/src/lib.rs", "")
 }

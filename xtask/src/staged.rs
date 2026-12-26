@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::files::{OWN_IGNORES, git, git_bytes};
 use crate::machines::traces;
-use crate::private::{LISTED, listed_words, name_faults, refused};
+use crate::private::{LISTED, listed_words, name_faults, refused, unscannable};
 
 pub const PARTIAL: &str = "differs from what the commit would hold: the bar checks the working tree, so stage it whole or set the change aside";
 pub const UNWATCHED: &str = "is marked so that git does not look at it, so the commit may lack what the bar checks: clear \
@@ -70,6 +70,7 @@ fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
         let numbers = refused(path, &text, words);
         found
             .extend(numbers.into_iter().map(|number| format!("{path} as staged holds private word {number} {LISTED}")));
+        found.extend(unscannable(path, &text));
         found.extend(traces(path, &text));
     }
     Ok(found)

@@ -39,15 +39,17 @@ what a person has to know to work with the gate.
   it, and on a stamped tree only the steps that look beyond the tree run again. While something is staged, the working
   tree has to be what the commit will hold: no tracked file that differs from the index and no untracked file that the
   tree's own `.gitignore` does not name. The bar is started through `cargo xtask`, so that it is as new as its sources.
-- **A push** goes through `hooks/pre-push`, which reads what git says is pushed: the commits that no remote has, with
-  their messages, the names of their files and who made them, a tag's text with the tags behind it, and the name pushed
-  to, for private words; what a commit adds, its message and a tag's text also for machine paths and secrets. A commit
-  with more than two parents is refused, since no scan reads what such a merge adds. A tip that no remote has leaves
-  only from a clean checkout whose tree passed the bar.
+- **A push** goes through `hooks/pre-push`, which reads what git says is pushed: the commits that the remote pushed to
+  lacks (as its tracking names and git's own word tell), with their messages, the names of their files and who made
+  them, a tag's text with the tags behind it, and the name pushed to, for private words; what a commit adds, its message
+  and a tag's text also for machine paths and secrets. A commit with more than two parents is refused, since no scan
+  reads what such a merge adds. A tip that no remote has leaves only from a clean checkout whose tree passed the bar.
 - **Private words.** `private` refuses a word of `.git/info/private`, the owner's list outside the repository, and a
   path of a machine (a folder on a drive or in a home), but in the files `xtask/src/machines.rs` lists, whose paths are
   made up and which the reviewer reads. The list is the owner's alone: an agent never prints or edits it and names a hit
-  by its number. An entry of several words is found where it stands on one line; broken over two lines it is not.
+  by its number. An entry is found across line ends and runs of blanks and through soft hyphens and zero-width letters;
+  a letter composed otherwise or taken from another script hides it. A file that begins with a UTF-16 mark is refused in
+  the tree, as staged and in a push, since the scan for secrets cannot read it.
 - **Linux.** `linux` repeats lint, tests, `package` and `packaged` in WSL and runs the mutants of the functions that
   only Linux builds. It runs from the main checkout, since git inside WSL cannot follow a worktree that Windows made.
 - **Turns.** A run that builds or tests, and the commands `prove` and `mutants`, take the turn of the repository, which
@@ -66,12 +68,13 @@ and when it was last attacked, and a new or changed function is owed. `mutants` 
 and records those whose mutants were all caught; `attack` fails until the reviewer attests (`cargo xtask attest PACKAGE
 BY COMMIT`, for the package as it stood when it was attacked). A function's two marks share one line of its ledger: the
 marks of a proof run land first, and the commit that is attacked holds them. A hash marked `~` is debt from when the
-crate was adopted (`cargo xtask adopt PACKAGE`); `cargo xtask prove PACKAGE` mutates what one package owes, and `cargo
-xtask debt` shows what is left. A run mutates in parts and records each as it ends, and its tree rests until the run is
-over: an edit voids the part at hand, so survivors are mended in another checkout. A mutant that no test can tell from
-the original is first made visible (a value a test sets, a seam, a crash mode of the fakes); only what then remains is
-listed in `xtask/src/excused.rs` with the reason why no input can tell the two apart. That a test would be large, slow
-or dependent on scheduling is no reason.
+crate was adopted (`cargo xtask adopt PACKAGE`, for a new crate alone: a package whose ledger git's history holds, or
+which the log of attests names, is refused and its ledger restored from git); `cargo xtask prove PACKAGE` mutates what
+one package owes, and `cargo xtask debt` shows what is left. A run mutates in parts and records each as it ends, and its
+tree rests until the run is over: an edit voids the part at hand, so survivors are mended in another checkout. A mutant
+that no test can tell from the original is first made visible (a value a test sets, a seam, a crash mode of the fakes);
+only what then remains is listed in `xtask/src/excused.rs` with the reason why no input can tell the two apart. That a
+test would be large, slow or dependent on scheduling is no reason.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
 interface is recorded in `proof/api/<crate>.txt`, its tests with their helpers and golden files in
@@ -92,9 +95,12 @@ lies outside the trees of the repository and the scratch folder of its session; 
 ones; a command of the reviewer; and a command line it cannot read to its end. After the call it compares the gate's
 files in every tree, and those in the git folder, with what they were before it. Whatever the command was, a sub-agent's
 call during which one of them changed is told so, the reviewer is told at its next call, and that agent's further calls
-that write or run are refused until the reviewer deletes the file that holds it. The guard finds a change and does not
-undo it: the reviewer restores the file. Until then the seal keeps the bar red for the files it holds; a change of the
-ledger, of the log of attests or of the git folder shows only in what the guard tells and in the diff.
+that write or run are refused until the reviewer deletes the file that holds it. Where the guard cannot look after a
+sub-agent's call (a file held open, its records busy), the agent is told and not held, and the reviewer is told at its
+next call to run `cargo xtask gate sealed`. A file over 32 MiB is judged by its size and its time alone. The guard finds
+a change and does not undo it: the reviewer restores the file. Until then the seal keeps the bar red for the files it
+holds; a change of the ledger, of the log of attests or of the git folder shows only in what the guard tells and in the
+diff.
 
 Beyond the guard are a change that keeps a file's size and its time, what a program writes after the call that started
 it has ended, a call that was cut off, what a sub-agent removes in a worktree under `.claude/worktrees/` that it does
@@ -116,19 +122,20 @@ removed when the run ends in order, and a killed run leaves it for the next to o
 guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves; and what the
 guard keeps: under `calls/` a note for each call that runs, removed when the call ends or once it is a day old;
 `reviewed`, the files the reviewer changed last; `faults`, what the calls of sub-agents changed; under `held/` a file
-for each held agent, which stays until the reviewer deletes it; `hashes`, written anew when a file of the gate changed;
-and `lock`, which is empty and stays); and `sift-advisories/fetched` (when the advisories were last fetched; it stays).
-In each checkout's own git folder: `sift-stamp` (the tree that last passed the bar there and the gate tool that judged
-it) and `sift-scanned` (what a push or a commit message hands the scan for secrets; written and removed by each scan).
-In the tree: `proof/attacks.txt`, the log of the attests, which stays. Under `target/`: `vet-store` (made anew by each
-`vet`), `package.record` (`package-unix.record` on Linux; written when `package` passes and anew by the next),
-`recording.lock` (held while a recording command or a proof run writes), `guard-home` (the tests' home, which must never
-appear), and what the tools leave and the next run writes anew: `package` (`package-unix`), `mutants.out`,
-`llvm-cov-report.txt`, `llvm-cov-target/`, whose `splits/` the judging of lines makes anew, and the tests' times under
-`nextest/`. Inside WSL each checkout has a build folder of its own under `~/.cache`, which stays. The copy that
-`packaged` tries, and the folder in which a mutation run keeps its tool's copies of the tree, lie in the system's
-temporary folder, each named by its checkout, and go when the step or the run ends; the next run clears what a killed
-one left.
+for each held agent, which stays until the reviewer deletes it; under `unlooked/` a file for each look that failed after
+a call, which goes once the reviewer is told; `hashes`, written anew when a file of the gate changed; and `lock`, which
+is empty and stays); and `sift-advisories/fetched` (when the advisories were last fetched; it stays). In each checkout's
+own git folder: `sift-stamp` (the tree that last passed the bar there and the gate tool that judged it) and for each
+scan for secrets a file whose name begins with `sift-scanned` (what a push or a commit message hands it; removed when
+the scan ends, and a later scan clears those older than an hour). In the tree: `proof/attacks.txt`, the log of the
+attests, which stays. Under `target/`: `vet-store` (made anew by each `vet`), `package.record` (`package-unix.record` on
+Linux; written when `package` passes and anew by the next), `recording.lock` (held while a recording command or a proof
+run writes), `guard-home` (the tests' home, which must never appear), and what the tools leave and the next run writes
+anew: `package` (`package-unix`), `mutants.out`, `llvm-cov-report.txt`, `llvm-cov-target/`, whose `splits/` the judging
+of lines makes anew, and the tests' times under `nextest/`. Inside WSL each checkout has a build folder of its own under
+`~/.cache`, which stays. The copy that `packaged` tries, and the folder in which a mutation run keeps its tool's copies
+of the tree, lie in the system's temporary folder, each named by its checkout, and go when the step or the run ends; the
+next run clears what a killed one left.
 
 ## What the gate refuses
 
@@ -170,7 +177,12 @@ end something, as `close` and `stop`, one failing definition makes every use cou
 falls back, an error taken by its type alone, a fallback after `parse` or `try_from`, `is_ok` and its kin, `flatten`,
 and a wait or a loss under a spelling the checks do not know pass unnamed; a field counts as bounded where its
 comparison is about one element; two functions that differ by a blank between two words share a hash; a noun is not told
-from a verb, and a method of `Path` that asks the disk is known by its name on any type. The reviewer reads for these.
+from a verb, and a method of `Path` that asks the disk is known by its name on any type. Integer arithmetic through
+`sum`, `product`, `pow`, `abs` and the methods of the operator traits is not told from checked arithmetic; a capacity or
+a deadline that is the largest value of its type counts as one; a result handed to a function that drops it, a channel
+made through a function value and a collection behind a type parameter pass; public functions that only call each other
+are not unused; and an assertion that stands inside a branch, or compares a call with itself, counts as an assertion.
+The reviewer reads for these.
 
 ## Style
 

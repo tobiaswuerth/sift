@@ -3,11 +3,13 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::files::{OWN_IGNORES, git};
-use crate::ledger::{self, Column};
-use crate::proof::{LEDGER, named, recorded, surveyed, tell};
+use crate::ledger::{self, ATTACKS, Column};
+use crate::proof::{LEDGER, named, recorded, surveyed, tell, within};
+use crate::tries::readable;
 
-const ATTACKS: &str = "proof/attacks.txt";
 const NAMELESS: &str = "say who attacked: `cargo xtask attest PACKAGE BY COMMIT`";
+const CONTROLLED: &str = "the name of who attacked holds a line end, a tab or another control character: write it as \
+                          plain text on one line";
 pub const CHANGED_SINCE: &str = "changed since the attack, which therefore does not cover the package as it stands: \
                                  attest in a checkout of the commit that was attacked, before its mends, or have the \
                                  package attacked again";
@@ -50,15 +52,25 @@ pub fn attest(root: &Path, attack: &Attack<'_>, say: &mut dyn FnMut(&str)) -> bo
         say(NAMELESS);
         return false;
     }
-    let Some(known) = surveyed(root, say) else { return false };
+    if by.contains(char::is_control) {
+        say(CONTROLLED);
+        return false;
+    }
+    let Some(known) = surveyed(root, say).map(|known| within(known, &[*package])) else { return false };
     let all = named(&known, package, say);
     let Some(commit) = Some(&all).filter(|all| !all.is_empty()).and_then(|_| as_attacked(root, attack, say)) else {
         return false;
     };
-    let noted = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(root.join(ATTACKS))
-        .and_then(|mut log| writeln!(log, "{package}: {} functions, attacked by {by} at {commit}", all.len()));
-    recorded(&noted, ATTACKS, say) && recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say)
+    if readable(ledger::read(root, package), LEDGER, say).is_none() {
+        return false;
+    }
+    let mut log = match fs::OpenOptions::new().create(true).append(true).open(root.join(ATTACKS)) {
+        Ok(log) => log,
+        Err(error) => return recorded(&Err(error), ATTACKS, say),
+    };
+    if !recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say) {
+        return false;
+    }
+    let noted = writeln!(log, "{package}: {} functions, attacked by {by} at {commit}", all.len());
+    recorded(&noted, ATTACKS, say)
 }

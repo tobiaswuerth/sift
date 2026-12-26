@@ -7,12 +7,15 @@ use std::thread;
 use std::time::UNIX_EPOCH;
 
 use crate::files::{REPLACING, walked};
+use crate::holds::in_use;
 use crate::places::placed;
 use crate::seal::{HASH_LETTERS, hashed, hashed_whole};
 
 const ENTRY_END: char = '\0';
 const GROUND_MARK: char = '=';
 pub const NO_FILE: &str = "gone";
+pub const LARGEST_READ: u64 = 32 << 20;
+pub const TOO_LARGE: &str = "unread:";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileState {
@@ -84,7 +87,10 @@ fn state(file: &Path, known: Option<&FileState>) -> io::Result<Option<FileState>
     if let Some(known) = known.filter(|known| known.size == size && known.changed == changed) {
         return Ok(Some(known.clone()));
     }
-    let hash = if met.is_symlink() {
+    let hash = if size > LARGEST_READ {
+        let dated = hashed_whole(format!("{size} {changed}").as_bytes());
+        Some(format!("{TOO_LARGE}{dated}").chars().take(HASH_LETTERS).collect())
+    } else if met.is_symlink() {
         there(fs::read_link(file))?.map(|target| hashed_whole(target.to_string_lossy().as_bytes()))
     } else {
         there(fs::read(file))?.map(|bytes| hashed(&bytes))
@@ -93,7 +99,8 @@ fn state(file: &Path, known: Option<&FileState>) -> io::Result<Option<FileState>
 }
 
 fn named(error: &io::Error, file: &Path) -> io::Error {
-    io::Error::new(error.kind(), format!("{}: {error}", file.display()))
+    let kind = if in_use(error) { io::ErrorKind::ResourceBusy } else { error.kind() };
+    io::Error::new(kind, format!("{}: {error}", file.display()))
 }
 
 fn gathered(ground: &Ground, before: &States) -> io::Result<GroundSeen> {

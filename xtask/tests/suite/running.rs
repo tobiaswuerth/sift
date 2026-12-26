@@ -17,7 +17,7 @@ fn arguments(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-fn ran(words: &[&str], root: &Path, steps: &[Step]) -> Heard {
+pub(crate) fn ran(words: &[&str], root: &Path, steps: &[Step]) -> Heard {
     let plan = Gate { full: steps, bar: steps, clock: &Ticking::started() };
     heard(|say| run(&arguments(words), root, &plan, say))
 }
@@ -167,7 +167,7 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
     put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
     put(root, "xtask/src/lib.rs", "")?;
     crate::aged(&root.join("xtask/src/lib.rs"))?;
-    let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+    let unadopted = "crates/one has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
     assert_eq!(ran(&["debt"], root, &[]), pass(&[unadopted]));
     assert_eq!(ran(&["adopt", "crates/one"], root, &[]), pass(&["crates/one: 1 functions adopted as inherited"]));
     let owing = "crates/one: mutants are owed by 0 functions that are new or changed and 1 inherited ones, an attack by \
@@ -190,6 +190,7 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
 fn the_api_and_sign_commands_record_what_they_name_and_report_why_they_cannot() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", "pub fn open() {}")?;
     put(root, "crates/one/tests/suite/main.rs", "#[test]\nfn holds() { assert_eq!(1, 1); }")?;
     put(root, "xtask/src/lib.rs", "")?;
@@ -268,7 +269,7 @@ fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from
     assert_eq!(guarded(root, &mut &b"{}"[..]), Answer::Passed);
     assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice()), Answer::Refused(UNREAD.to_owned()));
     assert_eq!(exit(&["other".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
-    let pushed = ["pushed".to_owned()];
+    let pushed = ["pushed", "origin", "https://example.org/one.git"].map(str::to_owned);
     let mut heard = Vec::new();
     assert_eq!(exit(&pushed, root, &mut &b""[..], &mut |text| heard.push(text.to_owned())), SUCCESS);
     assert_eq!(exit(&pushed, root, &mut &b"one two"[..], &mut |text| heard.push(text.to_owned())), FAILURE);
@@ -276,6 +277,13 @@ fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from
     let unread = failure(std::io::Read::read_to_string(&mut [0xff_u8, 0xfe].as_slice(), &mut String::new()));
     let unheard = xtask::pushes::UNHEARD_PUSH;
     assert_eq!(heard, [unheard.to_owned(), format!("{unheard}: {unread}")]);
+    let mut misnamed = Vec::new();
+    for words in [&pushed[..1], &pushed[..2]] {
+        assert_eq!(exit(words, root, &mut &b""[..], &mut |text| misnamed.push(text.to_owned())), FAILURE);
+    }
+    let three = ["pulled", "origin", "one"].map(str::to_owned);
+    assert_eq!(exit(&three, root, &mut &b""[..], &mut |text| misnamed.push(text.to_owned())), FAILURE);
+    assert_eq!(misnamed, [xtask::commands::USAGE; 3]);
     assert_eq!(exit(&["gate".to_owned(), "format".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
     Ok(())
 }

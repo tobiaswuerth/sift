@@ -10,6 +10,7 @@ const TESTS: &str =
 fn a_signed_test_or_golden_file_that_changes_or_goes_away_is_named_and_new_ones_are_free() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/tests/golden/tools.json", "[]")?;
     put(root, "crates/one/tests/golden/tools.json.new", "[1]")?;
     put(root, "crates/notes/readme.md", "no tests")?;
@@ -35,6 +36,7 @@ fn a_signed_test_or_golden_file_that_changes_or_goes_away_is_named_and_new_ones_
 fn a_file_where_the_golden_or_the_crates_folder_should_be_holds_nothing_and_what_was_signed_is_missed() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     let none = xtask::syntax::parse(&[]);
     put(root, "crates/one/tests/golden/shape.txt", "a")?;
     assert_eq!(expectations::sign(root, &none.parsed)?, 1);
@@ -52,6 +54,7 @@ fn a_file_where_the_golden_or_the_crates_folder_should_be_holds_nothing_and_what
 fn a_golden_file_or_a_record_that_cannot_be_read_is_an_error_and_none_that_is_missing() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     let none = xtask::syntax::parse(&[]);
     put(root, "crates/one/tests/golden/shape.txt", "a")?;
     expectations::sign(root, &none.parsed)?;
@@ -84,6 +87,7 @@ fn a_record_that_cannot_be_written_is_an_error() -> Tested {
 fn helpers_fakes_conditions_modules_golden_folders_and_vanished_tests_are_all_held() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/tests/golden/inner/shape.txt", "a")?;
     let tests = "mod reads {\n    #[test]\n    fn works() { assert_eq!(1, 1); }\n}\nmod writes {\n    #[test]\n    fn works() { assert_eq!(2, 2); }\n}\nfn assert_kept(value: u8) { assert_eq!(value, 1); }\n";
     let kit = "pub fn fake() -> u8 { 1 }";
@@ -127,8 +131,7 @@ fn helpers_fakes_conditions_modules_golden_folders_and_vanished_tests_are_all_he
         ]
     );
     std::fs::remove_dir_all(root.join("crates/one/tests"))?;
-    let none = xtask::syntax::parse(&[]);
-    let vanished = expectations::faults(root, &none.parsed)?;
+    let vanished = expectations::faults(root, &xtask::syntax::parse(&[]).parsed)?;
     assert_eq!(vanished.len(), 7);
     assert_eq!(vanished.first(), Some(&moved("crates/one", "golden/inner/shape.txt")));
     Ok(())
@@ -253,6 +256,7 @@ fn a_test_never_signed_is_named_at_the_landing_and_a_record_without_its_crate_go
     use xtask::expectations::NEVER_SIGNED;
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/tests/golden/shape.txt", "a\r\nb")?;
     let signed = [source("crates/one/tests/suite/main.rs", TESTS)];
     let trees = xtask::syntax::parse(&signed);
@@ -272,5 +276,29 @@ fn a_test_never_signed_is_named_at_the_landing_and_a_record_without_its_crate_go
     expectations::sign(root, &trees.parsed)?;
     assert_eq!(expectations::faults(root, &trees.parsed)?, Vec::<String>::new());
     assert!(!root.join("proof/expectations/gone.txt").exists());
+    Ok(())
+}
+
+#[test]
+fn a_golden_file_that_the_tree_ignores_is_not_signed_so_that_a_fresh_checkout_misses_nothing() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    let golden = "crates/one/tests/golden";
+    put(root, &format!("{golden}/shape.txt"), "a")?;
+    put(root, &format!("{golden}/gone.txt"), "b")?;
+    crate::snapshot(root)?;
+    put(root, &format!("{golden}/.gitignore"), "*.orig\n")?;
+    put(root, &format!("{golden}/shape.txt.orig"), "left by an editor")?;
+    put(root, &format!("{golden}/fresh.txt"), "not tracked yet")?;
+    let none = xtask::syntax::parse(&[]);
+    assert_eq!(expectations::sign(root, &none.parsed)?, 4);
+    let signed = std::fs::read_to_string(root.join("proof/expectations/one.txt"))?;
+    let keys: Vec<&str> = signed.lines().filter_map(|line| line.split_once(' ').map(|(_, key)| key)).collect();
+    assert_eq!(keys, ["golden/.gitignore", "golden/fresh.txt", "golden/gone.txt", "golden/shape.txt"]);
+    std::fs::remove_file(root.join(golden).join("shape.txt.orig"))?;
+    assert_eq!(expectations::faults(root, &none.parsed)?, Vec::<String>::new());
+    std::fs::remove_file(root.join(golden).join("gone.txt"))?;
+    assert_eq!(expectations::faults(root, &none.parsed)?, [format!("crates/one: golden/gone.txt: {MOVED}")]);
     Ok(())
 }

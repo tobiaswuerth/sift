@@ -2,12 +2,15 @@ use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::children;
-use crate::files::{own_folder, present, private_list, replace};
+use crate::files::{entries, own_folder, present, private_list};
 use crate::machines::{traced, traces};
+use crate::notes::lapse;
 use crate::seal::hashed;
-use crate::texts::readings;
+use crate::texts::{folded, readings, wide_marked};
+use crate::turns::Wall;
 use crate::waits::{ANSWER, ended, fault};
 
 pub struct Spared {
@@ -32,7 +35,14 @@ pub const SCANNER: &str = "gitleaks";
 pub const SECRET: &str = "the commit message holds a secret: write it without";
 pub const MACHINE_NAMED: &str = "names a folder of a machine: write it without a drive or a home";
 pub const UNVERSIONED: &str = "the private-word check needs a git repository";
+pub const WIDE: &str =
+    "begins with the byte-order mark of UTF-16, which the scan for secrets cannot read: save it as UTF-8";
+pub const UNWRITTEN: &str = "cannot be written, so the scan for secrets had nothing to read: remove what lies there, or make \
+                             room for it";
+pub const UNREMOVED: &str = "holds what a scan for secrets read and cannot be removed: remove it by hand";
 const SCANNED: &str = "sift-scanned";
+const SCAN_KEPT: Duration = Duration::from_hours(1);
+const MOST_SCANS: usize = 64;
 const STDIN_SCAN: &[&str] = &["stdin", "--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"];
 const SCISSORS: &str = "------------------------ >8 ------------------------";
 
@@ -67,7 +77,7 @@ pub fn listed_words(root: &Path) -> Result<Vec<String>, Unlisted> {
         return Err(Unlisted::Spoiled);
     }
     let words: Vec<String> =
-        text.lines().map(|line| line.trim().to_lowercase()).filter(|line| !line.is_empty()).collect();
+        text.lines().map(|line| line.trim().to_lowercase()).filter(|line| !folded(line).is_empty()).collect();
     if words.is_empty() { Err(Unlisted::Missing) } else { Ok(words) }
 }
 
@@ -102,9 +112,9 @@ pub fn made_by(makers: &[u8], words: &[String]) -> Vec<usize> {
 
 #[must_use]
 pub fn held(text: &[u8], words: &[String]) -> Vec<usize> {
-    let lowered: Vec<String> = readings(text).iter().map(|read| read.to_lowercase()).collect();
-    let within = |word: &str| lowered.iter().any(|read| read.contains(word));
-    (1_usize..).zip(words).filter(|(_, word)| within(word)).map(|(number, _)| number).collect()
+    let texts: Vec<String> = readings(text).iter().map(|read| folded(read)).collect();
+    let within = |word: &str| texts.iter().any(|read| read.contains(word));
+    (1_usize..).zip(words).filter(|(_, word)| within(&folded(word))).map(|(number, _)| number).collect()
 }
 
 #[must_use]
@@ -113,6 +123,11 @@ pub fn name_faults(path: &str, words: &[String]) -> Vec<String> {
         .into_iter()
         .map(|number| format!("{path}: its name holds private word {number} {LISTED}"))
         .collect()
+}
+
+#[must_use]
+pub fn unscannable(path: &str, text: &[u8]) -> Option<String> {
+    wide_marked(text).then(|| format!("{path} {WIDE}"))
 }
 
 #[must_use]
@@ -131,6 +146,7 @@ pub fn faults(root: &Path) -> Vec<String> {
             Ok(bytes) => {
                 let numbers = refused(path, &bytes, &words);
                 found.extend(numbers.into_iter().map(|number| format!("{path} holds private word {number} {LISTED}")));
+                found.extend(unscannable(path, &bytes));
                 found.extend(traces(path, &bytes));
             }
             Err(error) => found.push(format!("{path} cannot be read: {error}")),
@@ -152,14 +168,51 @@ pub fn message_faults(root: &Path, message: &str) -> Vec<String> {
     named.chain(placed).collect()
 }
 
+fn at_path(path: &Path, what: &str, error: &io::Error) -> io::Error {
+    io::Error::other(format!("{} {what}: {error}", path.display()))
+}
+
+fn clear_scans(folder: &Path) -> io::Result<()> {
+    for entry in entries(folder)? {
+        let left = entry.file_name().to_string_lossy().starts_with(SCANNED) && entry.path().is_file();
+        if left {
+            lapse(&entry, SCAN_KEPT, &Wall).map_err(|error| at_path(&entry.path(), UNREMOVED, &error))?;
+        }
+    }
+    Ok(())
+}
+
+fn made_scan(folder: &Path, number: usize) -> io::Result<PathBuf> {
+    let path = folder.join(format!("{SCANNED}-{}-{number}", std::process::id()));
+    match fs::File::create_new(&path) {
+        Ok(_made) => Ok(path),
+        Err(error) => Err(at_path(&path, UNWRITTEN, &error)),
+    }
+}
+
+fn own_scan(folder: &Path) -> io::Result<PathBuf> {
+    let mut made = made_scan(folder, 0);
+    for number in 1..MOST_SCANS {
+        if made.is_ok() {
+            break;
+        }
+        made = made_scan(folder, number);
+    }
+    made
+}
+
 pub fn leaking(root: &Path, text: &[u8], scanner: &str) -> io::Result<bool> {
-    let held = own_folder(root)?.join(SCANNED);
-    replace(&held, text)?;
+    let folder = own_folder(root)?;
+    clear_scans(&folder)?;
+    let held = own_scan(&folder)?;
     let mut scan = children::program(scanner);
     scan.args(STDIN_SCAN).current_dir(root);
-    let status = fs::File::open(&held).and_then(|scanned| ended(scan.stdin(scanned), ANSWER));
-    fs::remove_file(&held)?;
-    Ok(!status.map_err(|error| io::Error::other(fault(scanner, &error)))?.success())
+    let written = fs::write(&held, text).and_then(|()| fs::File::open(&held));
+    let status = written.map_err(|error| at_path(&held, UNWRITTEN, &error)).and_then(|scanned| {
+        ended(scan.stdin(scanned), ANSWER).map_err(|error| io::Error::other(fault(scanner, &error)))
+    });
+    fs::remove_file(&held).map_err(|error| at_path(&held, UNREMOVED, &error))?;
+    Ok(!status?.success())
 }
 
 #[must_use]
