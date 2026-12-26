@@ -21,7 +21,7 @@ const MUTANT: &str = "replace alpha with ()";
 const LINE: &str = "crates/one/src/lib.rs:1:5: replace alpha with ()";
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 const RECORDED: &str = "recorded as proven: 1 of 2 functions; the others stay owed";
-const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+const UNADOPTED: &str = "has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
 
 const fn alpha(hash: &'static str) -> Excused {
     Excused {

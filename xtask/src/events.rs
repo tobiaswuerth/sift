@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use crate::blames::{Blame, blame, held, named, news};
+use crate::blames::{Blame, Unseen, blame, held, named, news, unseen};
 use crate::guard::{Answer, ToolCall, UNREAD, of_the_main_session};
 use crate::guard_folder::GuardFolder;
 use crate::looks::{Ended, Looks};
@@ -16,13 +16,14 @@ pub const CHANGED_FILES: &str = "changed while this call ran, and a sub-agent do
                            further calls that write or run are refused";
 pub const HOLDING: &str = "changed while an earlier call of yours ran, so the calls of this agent that write or run are \
                            refused: read what you still need, and end with a report that says so";
-pub const NEWS: &str = "a sub-agent's call changed files of the gate: look at them, and restore them or \
-                        keep them";
+pub const NEWS: &str = "a sub-agent's call changed files of the gate, or the guard could not tell whether it did: \
+                        look at the files, and restore them or keep them";
 pub const UNLOOKED: &str = "the guard could not look at the gate's files before this call, so it refuses it";
 pub const UNLOOKED_AFTER: &str = "the guard could not look at the gate's files after this call, so nobody knows whether \
                                   it changed one: stop and say so in your report";
 pub const UNNOTED: &str = "the guard could not note what this call of the reviewer changes, so a sub-agent that works \
                            beside it may be blamed for it";
+pub const UNTOLD_REVIEWER: &str = "and the guard could not note it for the reviewer either";
 
 const TOO_SLOW: &str = "it took too long";
 
@@ -93,6 +94,17 @@ fn untaken(call: &ToolCall, caller: Caller, why: &str) -> Answer {
     }
 }
 
+fn missed(station: &Station<'_>, call: &ToolCall, caller: Caller, why: &str) -> Answer {
+    let id = call.id.as_deref().filter(|_| caller == Caller::Agent && after(call) && call.writes());
+    let noted = id.map_or(Ok(()), |id| {
+        GuardFolder::of(station.root).and_then(|folder| unseen(&folder, &Unseen { agent: &call.agent, id, why }))
+    });
+    match noted {
+        Ok(()) => untaken(call, caller, why),
+        Err(error) => untaken(call, caller, &format!("{why}, {UNTOLD_REVIEWER}: {error}")),
+    }
+}
+
 fn caller(call: &str) -> Caller {
     if of_the_main_session(call) { Caller::Reviewer } else { Caller::Agent }
 }
@@ -105,13 +117,13 @@ pub fn answer(station: &Station<'_>, said: &str) -> Answer {
         (None, Caller::Agent) => Answer::Refused(UNREAD.to_owned()),
         (Some(call), Caller::Reviewer) if !call.writes() && !after(&call) => Answer::Passed,
         (Some(call), _) => {
-            judged(station, &call, caller).unwrap_or_else(|error| untaken(&call, caller, &error.to_string()))
+            judged(station, &call, caller).unwrap_or_else(|error| missed(station, &call, caller, &error.to_string()))
         }
     }
 }
 
 #[must_use]
-pub fn silence(said: &str) -> Answer {
+pub fn silence(station: &Station<'_>, said: &str) -> Answer {
     let untold = || Answer::Refused(UNREAD.to_owned());
-    ToolCall::read(said).map_or_else(untold, |call| untaken(&call, caller(said), TOO_SLOW))
+    ToolCall::read(said).map_or_else(untold, |call| missed(station, &call, caller(said), TOO_SLOW))
 }

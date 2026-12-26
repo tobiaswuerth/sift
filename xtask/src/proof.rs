@@ -30,7 +30,11 @@ const UNATTACKED: &str = "functions changed since they were last attacked: an ag
                           through the real entry points, then the reviewer records it with \
                           `cargo xtask attest PACKAGE BY COMMIT`";
 
-const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+const UNADOPTED: &str = "has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from \
+                         git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
+const HISTORY: &str = "the history of the ledger";
+const UNOWING: &str = "holds what the tests share: its functions owe neither mutants nor an attack, so nothing is \
+                       recorded for it";
 
 pub fn surveyed(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Vec<Known>> {
     let sources = match sources::read(root) {
@@ -217,7 +221,9 @@ pub fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&
 
 pub fn named<'a>(known: &'a [Known], package: &str, say: &mut dyn FnMut(&str)) -> Vec<&'a Known> {
     let own: Vec<&Known> = known.iter().filter(|one| one.package == package).collect();
-    if own.is_empty() {
+    if ledger::UNPROVEN.contains(&package) {
+        say(&format!("{package} {UNOWING}"));
+    } else if own.is_empty() {
         say(&format!("{package} has no functions here: name a package by its folder, as crates/core or xtask"));
     }
     own
@@ -232,7 +238,8 @@ fn unadopted(root: &Path, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
     !missing.is_empty()
 }
 
-fn within(known: Vec<Known>, packages: &[&str]) -> Vec<Known> {
+#[must_use]
+pub fn within(known: Vec<Known>, packages: &[&str]) -> Vec<Known> {
     known.into_iter().filter(|one| packages.is_empty() || packages.contains(&one.package.as_str())).collect()
 }
 
@@ -330,9 +337,25 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     proven(tool, &known, &chosen, say)
 }
 
-pub fn adopt(root: &Path, package: &str, say: &mut dyn FnMut(&str)) -> bool {
+fn restorable(package: &str) -> String {
+    let place = ledger::place(package);
+    format!(
+        "{package} had a ledger, as git's history or {} shows, and adopted anew it would count what it owes as \
+         inherited: restore {place} from the last commit that holds it, the first that `git log --all \
+         --full-history --diff-filter=d -- {place}` names",
+        ledger::ATTACKS
+    )
+}
+
+pub fn adopt(root: &Path, named_as: &str, say: &mut dyn FnMut(&str)) -> bool {
+    let package = named_as.strip_suffix('/').unwrap_or(named_as);
     let Some(known) = surveyed(root, say) else { return false };
     if named(&known, package, say).is_empty() {
+        return false;
+    }
+    let Some(lost) = readable(ledger::lost(root, package), HISTORY, say) else { return false };
+    if lost {
+        say(&restorable(package));
         return false;
     }
     match ledger::adopt(root, &known, package) {

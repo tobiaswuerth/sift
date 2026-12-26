@@ -37,7 +37,7 @@ fn a_secret_in_a_message_or_in_the_text_of_a_tag_is_handed_to_the_scan() -> Test
     assert_eq!(pushed_faults(root, &release, "git"), [LEAKING]);
     let tagged = fs::read_to_string(root.join(".git/handed"))?;
     assert_eq!(tagged.rsplit_once("\n\na release").map(|(_, text)| text), Some("\n\nwith a hidden-key in it\n"));
-    assert!(!root.join(".git/sift-scanned").exists());
+    assert_eq!(crate::private::scans(root)?, [""; 0]);
     let keyed = commit(root, "another page\n\nits message holds a hidden-key")?;
     barred(root)?;
     assert_eq!(pushed_faults(root, &pushed("refs/heads/main", &keyed), "git"), [LEAKING]);

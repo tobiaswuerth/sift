@@ -10,6 +10,9 @@ use crate::configs::GUARD_HOME;
 use crate::{ratchet, turns, waits};
 
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
+const UNSEARCHED: &str = "the search for unused dependencies left out what it could not read, so its verdict covers \
+                          less than the workspace: mend what it names above";
+const CHATTER: EnvPair = EnvPair { name: "RUST_LOG", value: "off" };
 
 pub struct Run {
     pub program: &'static str,
@@ -84,6 +87,25 @@ pub fn ran(command: &mut Command, root: &Path, limit: Duration, say: &mut dyn Fn
             false
         }
     }
+}
+
+pub fn faultless(command: &mut Command, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> bool {
+    let output = match waits::answered(command.env(CHATTER.name, CHATTER.value).current_dir(root), limit) {
+        Ok(output) => output,
+        Err(error) => {
+            say(&waits::fault(&command.get_program().to_string_lossy(), &error));
+            return false;
+        }
+    };
+    let errors = String::from_utf8_lossy(&output.stderr);
+    for line in String::from_utf8_lossy(&output.stdout).lines().chain(errors.lines()) {
+        say(line);
+    }
+    let whole = errors.trim().is_empty();
+    if !whole {
+        say(UNSEARCHED);
+    }
+    whole && output.status.success()
 }
 
 const CLEARED: &[&str] = &["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];

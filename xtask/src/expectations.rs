@@ -8,7 +8,7 @@ use syn::{
     ImplItem, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemMod, ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion,
 };
 
-use crate::files::{relative, walked};
+use crate::files::{present, relative, walked};
 use crate::ledger;
 use crate::seal::{hashed, hashed_whole};
 use crate::syntax::{Parsed, keyed, tokens};
@@ -119,7 +119,7 @@ fn goldens(root: &Path, into: &mut BTreeMap<String, Signed>) -> io::Result<()> {
     if !root.join("crates").is_dir() {
         return Ok(());
     }
-    for path in walked(root, "crates")? {
+    for path in present(root)?.into_iter().filter(|path| root.join(path).is_file()) {
         let Some((package, inner)) = path.strip_prefix("crates/").and_then(|rest| rest.split_once('/')) else {
             continue;
         };

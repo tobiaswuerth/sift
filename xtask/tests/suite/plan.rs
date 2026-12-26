@@ -33,6 +33,7 @@ fn told(run: &Run) -> String {
 fn described(step: &Step) -> String {
     let does = match &step.check {
         Check::Command(run) => format!("runs {}", told(run)),
+        Check::Unused(run) => format!("runs and hears {}", told(run)),
         Check::Build(run) => format!("builds with {}", told(run)),
         Check::Dependencies(run) => format!("asks the age of the advisories and runs {}", told(run)),
         Check::Vetted(run) => format!("copies the audits and runs {}", told(run)),
@@ -59,7 +60,7 @@ const SHARED: [&str; 9] = [
     "dependencies asks the age of the advisories and runs cargo deny --locked --offline check -D warnings",
     "features asks Features",
     "vet copies the audits and runs cargo vet --locked --store-path target/vet-store",
-    "unused runs cargo-machete --skip-target-dir",
+    "unused runs and hears cargo-machete --skip-target-dir",
     "secrets runs gitleaks dir . --no-banner --redact --ignore-gitleaks-allow --max-archive-depth 2",
     "history runs gitleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts=--full-history --text --diff-merges=remerge HEAD",
 ];
@@ -128,7 +129,9 @@ fn every_step_that_builds_or_runs_tests_is_one_that_runs_alone() {
 #[test]
 fn a_step_that_takes_no_turn_starts_only_a_program_known_to_build_nothing() {
     let started = |check: &'static Check| match check {
-        Check::Command(run) | Check::Vetted(run) | Check::Dependencies(run) => std::slice::from_ref(run),
+        Check::Command(run) | Check::Unused(run) | Check::Vetted(run) | Check::Dependencies(run) => {
+            std::slice::from_ref(run)
+        }
         Check::Advisories(runs) => *runs,
         Check::Build(_)
         | Check::Tests(_)
@@ -159,6 +162,7 @@ fn the_dependencies_are_checked_without_a_network_and_the_fetch_is_a_step_of_the
                 Some(format!("{} fetches with {}", step.name, fetches.join(" and ")))
             }
             Check::Command(_)
+            | Check::Unused(_)
             | Check::Vetted(_)
             | Check::Build(_)
             | Check::Tests(_)

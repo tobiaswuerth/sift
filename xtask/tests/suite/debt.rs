@@ -91,8 +91,11 @@ fn a_ledger_that_is_no_text_or_holds_a_broken_line_fails_the_step_and_stays_as_i
         let file = root.join("proof/ledger").join("one.txt");
         fs::write(&file, written)?;
         let why = String::from_utf8(written.to_vec()).map_or_else(
-            |_| failure(fs::read_to_string(&file)),
-            |_| format!("{}:1 holds no mutation mark, attack mark and function", file.display()),
+            |_| format!("proof/ledger/one.txt: {}: restore the file from git", failure(fs::read_to_string(&file))),
+            |_| {
+                "proof/ledger/one.txt:1 holds no mutation mark, attack mark and function: restore the file from git"
+                    .to_owned()
+            },
         );
         let said = format!("the ledger cannot be read: {why}");
         let caught = |_: &Path, _: &Selection| Ok(0);

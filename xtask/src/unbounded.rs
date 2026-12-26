@@ -229,8 +229,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/inbox.rs WorkerCall",
         kind: "rows",
-        hash: "424352a017a960abd778c8ef25ae6f67",
-        reason: "the judge beside it refuses a call of more rows, or of a longer row, than the model it serves states, and MOST_ROWS holds on the wire before that",
+        hash: "d5dad100c5712bbcb5c70def9c5b10ef",
+        reason: "the judge beside it refuses in refusal() a call of more rows, or of a longer row, than the model it serves states, and MOST_ROWS holds on the wire before that",
     },
     Allowed {
         place: "crates/infer/src/pages.rs LooksHeard",
@@ -247,8 +247,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/package.rs Package",
         kind: "tokenizer",
-        hash: "0d91259127109c58bced420523315dfe",
-        reason: "read by a reader that refuses a file of more than MOST_TOKENIZER bytes",
+        hash: "5d5a6098175ef2b1b43307954f25371c",
+        reason: "its reader refuses in bounded(), through within(), a file of more than MOST_TOKENIZER bytes",
     },
     Allowed {
         place: "crates/model/src/reference.rs Case",
@@ -283,14 +283,14 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/inside.rs InnerPlace",
         kind: "steps",
-        hash: "70e423f1be40208bf8fa5dfc645bff52",
-        reason: "its reader refuses more than MOST_STEPS steps, and the convert worker opens no file deeper than MOST_ENCLOSING",
+        hash: "ae0afce6324dfecdf371cfc66fb49264",
+        reason: "its reader refuses in read_listed() more than MOST_STEPS steps, and the convert worker opens no file deeper than MOST_ENCLOSING",
     },
     Allowed {
         place: "crates/proto/src/inside.rs ReadTerms",
         kind: "unread",
-        hash: "71135fb33daecabc96d4358a4c892ba1",
-        reason: "its reader refuses more than MOST_FAMILIES families, and the engine names them from the fixed set of those sift reads",
+        hash: "23d9d203df8a9a9c2613c09a1cd14ff7",
+        reason: "its reader refuses in read_listed() more than MOST_FAMILIES families, and the engine names them from the fixed set of those sift reads",
     },
     Allowed {
         place: "crates/proto/src/message.rs Message",
@@ -325,8 +325,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/page.rs PagesWanted",
         kind: "pages",
-        hash: "9319f1887b043afe49725e59fc6f9bcd",
-        reason: "its reader refuses more than MOST_VIEWS pages, and a sync asks for at most MOST_WINDOW at once",
+        hash: "925b6eb11bd241986e26214a595834c3",
+        reason: "read_listed() refuses more than MOST_VIEWS pages, and a sync asks for at most MOST_WINDOW at once",
     },
     Allowed {
         place: "crates/proto/src/page.rs DrawnPage",
@@ -343,8 +343,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/reading.rs PageMessage",
         kind: "Alive.pages",
-        hash: "9880ca4765780908cbd58f2badb186ae",
-        reason: "its reader refuses more than MOST_PLACES pages, and a worker names those it has seated",
+        hash: "15c4026fcb33bcf8cce4ce4b890d7944",
+        reason: "read_listed() refuses more than MOST_PLACES pages, and a worker names those it has seated",
     },
     Allowed {
         place: "crates/proto/src/readout.rs Body",

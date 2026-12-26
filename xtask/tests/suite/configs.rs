@@ -70,6 +70,27 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
 }
 
 #[test]
+fn a_configuration_beside_the_gates_own_is_named_in_any_case_of_its_letters() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    settled(root)?;
+    let shadows = [
+        "crates/one/.Cargo/config.toml",
+        "crates/one/src/Rustfmt.toml",
+        "crates/one/tests/CLIPPY.TOML",
+        "crates/two/Build.rs",
+    ];
+    for path in shadows {
+        put(root, path, "")?;
+    }
+    put(root, "crates/one/src/Configs.rs", "fn config() {}")?;
+    let expected: Vec<String> = shadows.iter().map(|path| format!("{path}: {SHADOW}")).collect();
+    assert_eq!(configs::faults(root), expected);
+    Ok(())
+}
+
+#[test]
 fn the_walk_of_the_repository_never_enters_another_worktree_and_takes_a_vanished_folder_for_empty() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();

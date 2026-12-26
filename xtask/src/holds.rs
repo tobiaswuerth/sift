@@ -10,10 +10,16 @@ const NOBODY: u32 = 0;
 const ONLY_READERS: u32 = 1;
 
 #[cfg(windows)]
+#[must_use]
+pub fn in_use(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(IN_USE)
+}
+
+#[cfg(windows)]
 pub fn whole(path: &Path) -> io::Result<Option<File>> {
     use std::os::windows::fs::OpenOptionsExt;
     match OpenOptions::new().create(true).truncate(false).read(true).write(true).share_mode(NOBODY).open(path) {
-        Err(error) if error.raw_os_error() == Some(IN_USE) => Ok(None),
+        Err(error) if in_use(&error) => Ok(None),
         opened => opened.map(Some),
     }
 }
@@ -22,6 +28,12 @@ pub fn whole(path: &Path) -> io::Result<Option<File>> {
 pub fn shared(path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     OpenOptions::new().read(true).share_mode(ONLY_READERS).open(path)
+}
+
+#[cfg(unix)]
+#[must_use]
+pub fn in_use(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::ResourceBusy
 }
 
 #[cfg(unix)]

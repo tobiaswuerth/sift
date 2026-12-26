@@ -1,3 +1,17 @@
+const WIDE_MARKS: [&[u8]; 2] = [&[0xff, 0xfe], &[0xfe, 0xff]];
+const INVISIBLE: &[char] = &['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}'];
+
+#[must_use]
+pub fn wide_marked(bytes: &[u8]) -> bool {
+    WIDE_MARKS.iter().any(|mark| bytes.starts_with(mark))
+}
+
+#[must_use]
+pub fn folded(text: &str) -> String {
+    let seen: String = text.chars().filter(|letter| !INVISIBLE.contains(letter)).collect();
+    seen.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[must_use]
 pub fn wide(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes).collect();

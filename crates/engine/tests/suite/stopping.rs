@@ -118,7 +118,7 @@ fn a_thread_that_does_not_end_without_a_sync_is_a_fault_told_after_that_of_the_n
     let mut rig = Rig::new()?;
     let files = in_memory(&mut rig);
     rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
-    let (gate, mut chosen) = (Gate::closed(), hasty());
+    let (gate, mut chosen) = (Gate::closed(), Options { threads: 1, ..hasty() });
     chosen.starter = gated("sift-pool-0", Arc::clone(&gate));
     let engine = Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?;
     files.faults.refuse_at(files.faults.changes());

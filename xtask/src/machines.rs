@@ -3,6 +3,7 @@ use crate::texts::{readings, wide_readings};
 const DRIVE_MARKS: [char; 2] = ['/', '\\'];
 const USERS: &str = "/Users/";
 const HOME: &str = "/home/";
+const DRIVE_HOME: &str = ":/users/";
 const NO_ROOT: &[char] = &['.', '~', '*', ')', '}', ']', '/', '$', '-'];
 const LONGEST_ENDING: usize = 80;
 const ESCAPES: &[char] = &['n', 't', 'r', '0'];
@@ -10,7 +11,8 @@ const QUOTED_ROOTS: &[&str] = &[":/", ":\\\\"];
 const MOUNTS: &[&str] = &["/mnt/", "/cygdrive/"];
 pub const TRACED: &str = "names a folder of a machine: write a relative path, a temporary folder or a made-up name \
                           without a drive or a home, or list the file with its reason in xtask/src/machines.rs";
-pub const TRACED_WITHIN: &str = "is no text and names the home folder of a machine: make it anew where none is named";
+pub const TRACED_WITHIN: &str =
+    "is no text and names a home or a mounted drive of a machine: make it anew where none is named";
 pub const UNTRACED: &str = "is listed in xtask/src/machines.rs and names no folder of a machine: remove the entry";
 
 pub struct MadeUp {
@@ -126,8 +128,17 @@ pub fn endings(text: &[u8], folders: &[String]) -> Vec<String> {
     found
 }
 
+fn drive_home(text: &str) -> bool {
+    let read = spelled(text);
+    let rooted = |at: usize| read.split_at(at).0.ends_with(|letter: char| letter.is_ascii_alphabetic());
+    read.match_indices(DRIVE_HOME)
+        .any(|(at, mark)| rooted(at) && named(read.get(at.saturating_add(mark.len())..).unwrap_or_default()))
+}
+
 fn named_within(bytes: &[u8]) -> bool {
-    !endings(bytes, &[]).is_empty() || wide_readings(bytes).iter().any(|read| !traced(read).is_empty())
+    !endings(bytes, &[]).is_empty()
+        || readings(bytes).iter().any(|read| drive_home(read) || mounted(read))
+        || wide_readings(bytes).iter().any(|read| !traced(read).is_empty())
 }
 
 #[must_use]

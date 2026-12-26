@@ -132,6 +132,11 @@ pub(super) fn stood(own: &Repository, stand: &str, called: &Called<'_>, asked: &
     events::answer(&station, &call.to_string())
 }
 
+pub(super) fn silence(own: &Repository, call: &str) -> Answer {
+    let root = own.path("one");
+    events::silence(&Station { root: &root, temp: own.folder.path().join("temp"), clock: &own.clock }, call)
+}
+
 pub(super) fn tracked() -> io::Result<Repository> {
     let clock = Acting { at: Cell::new(BEFORE_EVERY_FILE), act: RefCell::new(None) };
     let own = Repository { folder: tempdir()?, clock };
@@ -260,7 +265,7 @@ fn a_long_list_of_changed_files_is_cut_where_it_is_told() -> Tested {
     Ok(())
 }
 
-fn told(event: &str, text: &str) -> Answer {
+pub(super) fn told(event: &str, text: &str) -> Answer {
     Answer::Told(json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}).to_string())
 }
 
@@ -370,10 +375,10 @@ fn what_can_be_told_before_a_call_is_refused_before_it_and_leaves_no_note() -> T
     assert_eq!(own.asked(&call, "Read", &gate), Answer::Passed);
     assert!(!own.path(".git/sift-guard/calls").exists());
     let silent =
-        |agent: Value| events::silence(&json!({"tool_name": "Bash", "tool_input": {}, "agent_id": agent}).to_string());
+        |agent: Value| silence(&own, &json!({"tool_name": "Bash", "tool_input": {}, "agent_id": agent}).to_string());
     assert_eq!(silent(json!("a")), refused(format!("{UNLOOKED}: it took too long")));
     assert_eq!(silent(Value::Null), told("PreToolUse", &format!("{UNNOTED}: it took too long")));
-    assert_eq!(events::silence("no call"), refused(UNREAD.to_owned()));
+    assert_eq!(silence(&own, "no call"), refused(UNREAD.to_owned()));
     Ok(())
 }
 

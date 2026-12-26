@@ -31,6 +31,7 @@ fn packing(name: &str) -> Option<String> {
         Check::Package(Packing::Made(held)) => Some(format!("{} in {}", held.crates.join(" "), held.folder)),
         Check::Package(Packing::Tried(trial)) => Some(format!("{} in {}", words(&trial.tests), trial.parcel.folder)),
         Check::Command(_)
+        | Check::Unused(_)
         | Check::Build(_)
         | Check::Dependencies(_)
         | Check::Vetted(_)

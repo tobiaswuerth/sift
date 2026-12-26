@@ -233,6 +233,7 @@ fn the_gate_checks_the_layout_of_the_tree_and_the_bar_that_of_what_is_staged() {
             Check::Told(Told::StagedLayout) => "staged",
             Check::Told(_)
             | Check::Command(_)
+            | Check::Unused(_)
             | Check::Dependencies(_)
             | Check::Vetted(_)
             | Check::Advisories(_)

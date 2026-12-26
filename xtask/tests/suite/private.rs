@@ -1,9 +1,11 @@
 use std::path::Path;
+use std::time::Duration;
 
 use tempfile::tempdir;
 use xtask::machines::TRACED;
 use xtask::private::{
-    self, LISTED, MACHINE_NAMED, MISSING, PUBLIC, SCANNER, SECRET, Spared, UNVERSIONED, message_leaks, open,
+    self, LISTED, MACHINE_NAMED, MISSING, PUBLIC, SCANNER, SECRET, Spared, UNREMOVED, UNVERSIONED, UNWRITTEN, WIDE,
+    message_leaks, open,
 };
 
 use crate::{Tested, put};
@@ -157,9 +159,14 @@ fn a_private_word_is_found_in_a_file_of_wide_letters_in_the_tree_and_as_staged()
     let big: Vec<u8> = "\u{feff}by Hidden Name".encode_utf16().flat_map(u16::to_be_bytes).collect();
     std::fs::write(root.join("little.txt"), little)?;
     std::fs::write(root.join("big.txt"), big)?;
-    let named = |how: &str| ["big.txt", "little.txt"].map(|path| format!("{path}{how} holds private word 1 {LISTED}"));
+    std::fs::write(root.join("later.bin"), b"\x00one\n\xff\xfetwo")?;
+    put(root, "marked.md", "\u{feff}saved as UTF-8")?;
+    let named = |how: &str| {
+        let both = ["big.txt", "little.txt"];
+        both.map(|path| [format!("{path}{how} holds private word 1 {LISTED}"), format!("{path} {WIDE}")]).concat()
+    };
     assert_eq!(private::faults(root), named(""));
-    git(root, &["add", "little.txt", "big.txt"])?;
+    git(root, &["add", "."])?;
     assert_eq!(xtask::staged::faults(root), named(" as staged"));
     Ok(())
 }
@@ -245,4 +252,109 @@ fn what_git_cuts_from_a_message_begins_at_the_line_of_the_scissors() {
     ] {
         assert_eq!(private::kept(&whole), whole);
     }
+}
+
+#[test]
+fn a_private_word_is_found_across_a_line_end_and_behind_letters_nobody_sees() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n\u{200b}\nharbour\u{200b}side  inn\n")?;
+    let spellings = ["Hidden\nName", "hidden \r\n\t name", "hidden\u{a0}name", "HIDDEN\n\nNAME"];
+    let unseen = ["\u{ad}", "\u{200b}", "\u{200c}", "\u{200d}", "\u{2060}", "\u{feff}"];
+    let hidden = unseen.map(|letter| format!("hid{letter}den name"));
+    for text in spellings.into_iter().chain(hidden.iter().map(String::as_str)) {
+        put(root, "docs/page.md", &format!("one\nby {text}, once\n"))?;
+        assert_eq!(private::faults(root), [format!("docs/page.md holds private word 1 {LISTED}")], "{text:?}");
+        let said = private::message_faults(root, &format!("A title\n\nby {text}\n"));
+        assert_eq!(said, [format!("the commit message holds private word 1 {LISTED}")], "{text:?}");
+    }
+    put(root, "docs/page.md", "at the Harbourside Inn")?;
+    assert_eq!(private::faults(root), [format!("docs/page.md holds private word 2 {LISTED}")]);
+    for text in ["hiddenname", "hidden, name", "hidden\n- name", "hidden the name"] {
+        put(root, "docs/page.md", text)?;
+        assert_eq!(private::faults(root), Vec::<String>::new(), "{text:?}");
+    }
+    put(root, ".git/info/private", "\u{200b}\n")?;
+    assert_eq!(private::faults(root), [MISSING]);
+    Ok(())
+}
+
+pub(crate) fn scans(root: &Path) -> std::io::Result<Vec<String>> {
+    let entries: Vec<std::fs::DirEntry> = std::fs::read_dir(root.join(".git"))?.collect::<Result<_, _>>()?;
+    let names = entries.iter().map(|entry| entry.file_name().to_string_lossy().into_owned());
+    let mut found: Vec<String> = names.filter(|name| name.starts_with("sift-scanned")).collect();
+    found.sort();
+    Ok(found)
+}
+
+const MEETING_SCANNER: &str = "!scan() { : > .git/met-$$; until set -- .git/met-*; [ $# -ge 2 ]; do :; done; \
+                               ls .git > .git/listed-$$; ! grep -q hidden-key; }; scan";
+
+#[test]
+fn two_scans_at_once_have_each_a_file_of_its_own_and_read_their_own_text() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    git(root, &["config", "alias.stdin", MEETING_SCANNER])?;
+    let (keyed, plain) = std::thread::scope(|scope| {
+        let keyed = scope.spawn(|| message_leaks(root, "A title\n\nby hidden-key\n", "git"));
+        let plain = message_leaks(root, "A plain title\n", "git");
+        (keyed.join().unwrap_or_default(), plain)
+    });
+    assert_eq!((keyed, plain), (vec![SECRET.to_owned()], Vec::new()));
+    let process = std::process::id();
+    let both = [0, 1].map(|number| format!("sift-scanned-{process}-{number}"));
+    let entries: Vec<std::fs::DirEntry> = std::fs::read_dir(root.join(".git"))?.collect::<Result<_, _>>()?;
+    let lists = entries.iter().filter(|entry| entry.file_name().to_string_lossy().starts_with("listed-"));
+    let listed = lists.map(|list| std::fs::read_to_string(list.path())).collect::<Result<Vec<_>, _>>()?;
+    let met = |list: &&String| both.iter().all(|name| list.lines().any(|line| line == name));
+    assert_eq!((listed.len(), listed.iter().any(|list| met(&list))), (2, true));
+    assert_eq!(scans(root)?, [""; 0]);
+    Ok(())
+}
+
+#[test]
+fn a_scan_leaves_the_file_of_another_and_clears_what_a_killed_one_left_an_hour_ago() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    git(root, &["config", "alias.stdin", MADE_UP_SCANNER])?;
+    git(root, &["config", "alias.age", "!touch -d 2015-01-01T00:00:00 .git/sift-scanned"])?;
+    let own = format!("sift-scanned-{}-0", std::process::id());
+    put(root, &format!(".git/{own}"), "by hidden-key")?;
+    put(root, ".git/sift-scanned-1-0", "by hidden-key")?;
+    crate::aged(&root.join(".git/sift-scanned-1-0"))?;
+    std::fs::create_dir(root.join(".git/sift-scanned"))?;
+    git(root, &["age"])?;
+    assert_eq!(message_leaks(root, "A plain title\n", "git"), Vec::<String>::new());
+    assert_eq!(scans(root)?, ["sift-scanned".to_owned(), own.clone()]);
+    assert_eq!(std::fs::read_to_string(root.join(".git").join(own))?, "by hidden-key");
+    let left = root.join(".git/sift-scanned-1-0");
+    put(root, ".git/sift-scanned-1-0", "by hidden-key")?;
+    crate::dated(&left, crate::LONG_AGO.saturating_add(Duration::from_hours(1)))?;
+    let lock = crate::unreadable(&left)?;
+    let found = message_leaks(root, "A plain title\n", "git");
+    assert_eq!(found.len(), usize::from(lock.held()));
+    assert!(found.iter().all(|fault| fault.contains(&format!("sift-scanned-1-0 {UNREMOVED}: "))));
+    Ok(())
+}
+
+#[test]
+fn a_scan_that_finds_no_place_for_its_file_names_the_place_and_what_to_do() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    git(root, &["config", "alias.stdin", MADE_UP_SCANNER])?;
+    let place = |number: usize| root.join(format!(".git/sift-scanned-{}-{number}", std::process::id()));
+    for number in 0..63 {
+        std::fs::create_dir(place(number))?;
+    }
+    assert_eq!(message_leaks(root, "by hidden-key", "git"), [SECRET]);
+    std::fs::create_dir(place(63))?;
+    let found = message_leaks(root, "A plain title\n", "git");
+    assert_eq!(found.len(), 1);
+    let named = format!("sift-scanned-{}-63 {UNWRITTEN}: ", std::process::id());
+    assert!(found.iter().all(|fault| fault.contains(&named)), "{found:?}");
+    Ok(())
 }

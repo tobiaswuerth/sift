@@ -144,7 +144,7 @@ fn only_what_a_patch_adds_counts_and_it_stands_under_its_file() {
         .map(|(place, text)| format!("{place}: {}", String::from_utf8_lossy(&text)))
         .collect();
     let message = "its message:     a title\n\n    more\n\n";
-    assert_eq!(found, [message, "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
+    assert_eq!(found, [message, "one.md: new\n++ b/no-file.md\n@@\nlater\n", "three.md: third\n"]);
 }
 
 #[test]
@@ -248,9 +248,9 @@ fn who_made_a_commit_the_names_of_its_files_and_the_text_of_a_tag_are_searched_t
     for scan in ["alias.git", "alias.stdin"] {
         assert!(crate::git(root).args(["config", scan, "!true"]).status()?.success());
     }
-    let judge = crate::judge();
+    assert!(crate::git(root).args(["config", "remote.origin.url", crate::pushes::ORIGIN]).status()?.success());
     assert_eq!(
-        xtask::pushes::faults(root, &lines, &xtask::pushes::Judging { scanner: "git", judge: &judge }),
+        crate::pushes::pushed_faults(root, &lines, "git"),
         [
             format!("docs/hidden name.md: its name holds private word 1 {LISTED}"),
             format!("the tag refs/tags/v1 holds private word 1 {LISTED}"),
@@ -293,5 +293,42 @@ fn a_commit_put_in_the_place_of_another_hides_nothing_of_the_one_that_leaves() -
     assert!(crate::git(root).args(["update-ref", "--no-deref", "HEAD", &naming]).status()?.success());
     let expected = format!("commit {naming} adds private word 1 {LISTED}, in docs/page.md: {REWRITE}");
     assert_eq!(faults(root, &["hidden name".to_owned()]), [expected]);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_a_commit_adds_in_utf_16_is_refused_and_one_that_holds_the_mark_later_on_is_not() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    let wide = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    std::fs::write(root.join("later.bin"), b"\x00one\n\xff\xfetwo\n\xfe\xffthree\n")?;
+    commit(root, "a file with the mark within")?;
+    std::fs::write(root.join("later.bin"), b"\x00one\n\xff\xfefour\n\xfe\xffthree\n")?;
+    commit(root, "a line with the mark is changed")?;
+    assert_eq!(faults(root, &["hidden name".to_owned()]), Vec::<String>::new());
+    std::fs::write(root.join("wide.txt"), wide("\u{feff}one\ntwo\n"))?;
+    let marked = commit(root, "a wide file")?;
+    put(root, "wide.txt", "one\ntwo\n")?;
+    commit(root, "a plain file")?;
+    let expected = format!("commit {marked} adds wide.txt, which {}, and {REWRITE}", xtask::private::WIDE);
+    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected]);
+    Ok(())
+}
+
+#[test]
+fn a_wrapped_name_is_found_in_a_message_and_a_file_and_lines_from_two_places_of_a_file_make_none() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/page.md", "one\ntwo\nthree\n")?;
+    commit(root, "a page")?;
+    put(root, "docs/page.md", "one\nby hidden\ntwo\nname it\nthree\n")?;
+    commit(root, "two lines apart")?;
+    let words = ["hidden name".to_owned()];
+    assert_eq!(faults(root, &words), Vec::<String>::new());
+    let wrapped = commit(root, "a title\n\nThis was written by Hidden\nName and others")?;
+    put(root, "docs/other.md", "by Hid\u{ad}den\r\n\tName\n")?;
+    let filed = commit(root, "a file")?;
+    let told = |hash: &str, place: &str| format!("commit {hash} adds private word 1 {LISTED}, in {place}: {REWRITE}");
+    assert_eq!(faults(root, &words), [told(&filed, "docs/other.md"), told(&wrapped, "its message")]);
     Ok(())
 }

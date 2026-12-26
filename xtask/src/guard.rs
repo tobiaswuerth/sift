@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use crate::fields::fields;
 use crate::grounds::{Grounds, Ruling};
 use crate::inners::ShellText;
 use crate::places::placed;
@@ -64,6 +65,8 @@ const DOERS: &[&str] = &["Bash", POWERSHELL, "Monitor", TERMINAL];
 const WRITERS: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit"];
 const COMMAND: &str = "command";
 const STAND: &str = "cwd";
+const AGENT: &str = "agent_id";
+const NOTHING: &str = "null";
 const PATHS: &[&str] = &["file_path", "notebook_path", "path"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,12 +85,18 @@ pub struct ToolCall {
     pub stand: Option<String>,
 }
 
-fn unread(input: &Map<String, Value>) -> bool {
-    [COMMAND, STAND]
-        .iter()
-        .chain(PATHS)
-        .filter_map(|key| input.get(*key))
-        .any(|value| !(value.is_string() || value.is_null()))
+fn asked(input: &str) -> Option<Map<String, Value>> {
+    let mut asked = Map::new();
+    if !input.starts_with('{') {
+        return Some(asked);
+    }
+    let said = fields(input)?;
+    for key in [COMMAND, STAND].iter().chain(PATHS) {
+        let Some(raw) = said.get(*key) else { continue };
+        let Ok(value @ (Value::String(_) | Value::Null)) = serde_json::from_str(raw) else { return None };
+        asked.insert((*key).to_owned(), value);
+    }
+    Some(asked)
 }
 
 fn written(grounds: &Grounds, stand: &str, path: &str) -> Option<String> {
@@ -101,13 +110,18 @@ fn written(grounds: &Grounds, stand: &str, path: &str) -> Option<String> {
 impl ToolCall {
     #[must_use]
     pub fn read(call: &str) -> Option<Self> {
-        let Ok(Value::Object(call)) = serde_json::from_str::<Value>(call) else { return None };
-        let said = |key: &str| call.get(key).and_then(Value::as_str).map(str::to_owned);
-        let input = call.get("tool_input").and_then(Value::as_object).cloned().unwrap_or_default();
-        let agent = said("agent_id").or_else(|| call.get("agent_id").map(Value::to_string)).unwrap_or_default();
+        let call = fields(call)?;
+        let mut said = Map::new();
+        for key in ["tool_name", AGENT, "tool_use_id", "hook_event_name", STAND] {
+            let Ok(value) = serde_json::from_str::<Value>(call.get(key).unwrap_or(&NOTHING)) else { return None };
+            said.insert(key.to_owned(), value);
+        }
+        let input = asked(call.get("tool_input").unwrap_or(&NOTHING))?;
+        let said = |key: &str| said.get(key).and_then(Value::as_str).map(str::to_owned);
+        let agent = said(AGENT).or_else(|| call.get(AGENT).map(|raw| (*raw).to_owned())).unwrap_or_default();
         let event = said("hook_event_name").unwrap_or_else(|| BEFORE.to_owned());
         let (tool, id, stand) = (said("tool_name")?, said("tool_use_id"), said(STAND));
-        (!unread(&input)).then_some(Self { tool, agent, id, event, input, stand })
+        Some(Self { tool, agent, id, event, input, stand })
     }
 
     #[must_use]
@@ -155,8 +169,7 @@ impl ToolCall {
 
 #[must_use]
 pub fn of_the_main_session(call: &str) -> bool {
-    let read = serde_json::from_str::<Value>(call);
-    read.is_ok_and(|read| read.is_object() && read.get("agent_id").is_none_or(Value::is_null))
+    fields(call).is_some_and(|said| said.get(AGENT).is_none_or(|agent| *agent == NOTHING))
 }
 
 #[must_use]

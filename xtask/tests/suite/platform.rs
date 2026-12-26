@@ -17,7 +17,7 @@ use crate::proof::project;
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
-const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+const UNADOPTED: &str = "has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
 const CODE: &str = "#[cfg(unix)]\nfn on_unix() {}\n#[cfg(not(windows))]\nfn not_windows() {}\n#[cfg(windows)]\nfn on_windows() {}\n#[cfg(not(unix))]\nfn not_unix() {}\n#[cfg(feature = \"odd\")]\nfn odd() {}\n#[must_use]\nfn plain() {}\n#[must_use]\n#[cfg(unix)]\nfn later() {}\nfn bare() {}\n#[cfg(windows)]\nimpl Thing { fn born_on_windows() {} }\nimpl Thing { fn born_everywhere() {} }\n#[cfg(unix)]\nmod hidden { fn nested() {} }\n#[cfg(unix)]\ntrait Hidden { fn promised() {} }\n";
 const BOTH: &str = "#[cfg(unix)]\nfn only_unix() {}\n#[cfg(windows)]\nfn only_windows() {}\nfn both() {}\n";
 const BOTH_CHANGED: &str =

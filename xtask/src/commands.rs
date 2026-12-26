@@ -7,7 +7,7 @@ use crate::events::{self, Station};
 use crate::grounds::homestead;
 use crate::guard::{self, Answer};
 use crate::posted::{self, Placed};
-use crate::pushes::{self, Judging};
+use crate::pushes::{self, Judging, Remote};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
@@ -15,7 +15,7 @@ use crate::tries::Tool;
 use crate::turns::{self, Above, Asked, Wall};
 use crate::{api, census, expectations, private, proof, recording, seal, sources, syntax};
 
-pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | pushed | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY COMMIT | mutants PLATFORM | census CRATE";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | pushed REMOTE ADDRESS | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY COMMIT | mutants PLATFORM | census CRATE";
 
 pub const FAILED_STEPS: &str = "the steps that failed:";
 
@@ -311,6 +311,10 @@ pub fn started(arguments: &[String], start: &Start<'_>, input: &mut dyn Read, ou
     }
 }
 
+fn stationed(root: &Path) -> Station<'_> {
+    Station { root, temp: std::env::temp_dir(), clock: &Wall }
+}
+
 #[must_use]
 pub fn guarded(root: &Path, input: &mut dyn Read) -> Answer {
     let mut call = String::new();
@@ -318,16 +322,16 @@ pub fn guarded(root: &Path, input: &mut dyn Read) -> Answer {
         call.clear();
     }
     let root = std::env::current_exe().map_or_else(|_unnamed| root.to_path_buf(), |program| homestead(root, &program));
-    let silent = events::silence(&call);
-    let judge = move || events::answer(&Station { root: &root, temp: std::env::temp_dir(), clock: &Wall }, &call);
-    guard::answered(judge, guard::JUDGING_TIME).unwrap_or(silent)
+    let (place, said) = (root.clone(), call.clone());
+    let judge = move || events::answer(&stationed(&place), &said);
+    guard::answered(judge, guard::JUDGING_TIME).unwrap_or_else(|| events::silence(&stationed(&root), &call))
 }
 
-fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
+fn pushed(root: &Path, remote: Remote<'_>, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     let mut told = String::new();
     let heard = input.read_to_string(&mut told).and_then(|_| judge());
     let faults = match heard {
-        Ok(judge) => pushes::faults(root, &told, &Judging { scanner: private::SCANNER, judge: &judge }),
+        Ok(judge) => pushes::faults(root, &told, &Judging { scanner: private::SCANNER, judge: &judge, remote }),
         Err(error) => vec![format!("{}: {error}", pushes::UNHEARD_PUSH)],
     };
     for fault in &faults {
@@ -340,8 +344,10 @@ pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut d
     if !current(root, say) {
         return FAILURE;
     }
-    if arguments == ["pushed"] {
-        return pushed(root, input, say);
+    if let [word, name, address] = arguments
+        && word == "pushed"
+    {
+        return pushed(root, Remote { name, address }, input, say);
     }
     if run(arguments, root, &crate::steps::GATE, say) { SUCCESS } else { FAILURE }
 }

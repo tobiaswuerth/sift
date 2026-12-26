@@ -169,7 +169,7 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
     put(root, "xtask/src/lib.rs", "")?;
     let mutants = Step { name: "mutants", check: Check::Mutants(&[]) };
     let attack = Step { name: "attack", check: Check::Attack(&[]) };
-    let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+    let unadopted = "crates/one has no ledger: where it had one, the reviewer restores its file under proof/ledger/ from git, and where it is new, adopts it with `cargo xtask adopt PACKAGE`";
     assert_eq!(passed(&mutants, root), fail(&[unadopted]));
     assert_eq!(passed(&attack, root), fail(&[unadopted]));
     assert!(
@@ -336,6 +336,7 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
         .filter_map(|step| match &step.check {
             Check::Command(run) | Check::Build(run) | Check::Tests(run) => Some(run.packages),
             Check::Dependencies(_)
+            | Check::Unused(_)
             | Check::Vetted(_)
             | Check::Advisories(_)
             | Check::Told(_)
@@ -363,6 +364,7 @@ fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_
     let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
         Check::Build(run) => run.arguments,
         Check::Command(_)
+        | Check::Unused(_)
         | Check::Tests(_)
         | Check::Dependencies(_)
         | Check::Vetted(_)

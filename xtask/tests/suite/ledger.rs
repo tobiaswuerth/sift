@@ -217,3 +217,14 @@ fn the_attributes_above_a_function_are_part_of_its_text() {
         Some(hash_of("#[cfg(unix)]#[must_use]pubfnlast()->u8{1}"))
     );
 }
+
+#[test]
+fn a_ledger_that_the_system_withholds_is_named_without_the_advice_to_restore_it() -> Tested {
+    let folder = tempdir()?;
+    let place = folder.path().join("proof/ledger/one.txt");
+    std::fs::create_dir_all(&place)?;
+    let why = failure(std::fs::read_to_string(&place));
+    assert_ne!(why, "");
+    assert_eq!(failure(ledger::read(folder.path(), "crates/one")), format!("proof/ledger/one.txt: {why}"));
+    Ok(())
+}

@@ -4,11 +4,14 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use crate::files::git;
 use crate::seal::hashed;
 use crate::syntax::{Parsed, Platform, keyed};
 
 const LEDGERS: &str = "proof/ledger";
-const UNPROVEN: &[&str] = &["crates/testkit/"];
+pub const ATTACKS: &str = "proof/attacks.txt";
+pub const UNPROVEN: &[&str] = &["crates/testkit"];
+const RESTORE: &str = ": restore the file from git";
 const NEVER: &str = "-";
 
 #[derive(PartialEq, Eq)]
@@ -65,8 +68,7 @@ pub type Rows = BTreeMap<String, Row>;
 #[must_use]
 pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
     let mut found = Vec::new();
-    let proven =
-        |tree: &&Parsed<'_>| !tree.source.test() && !UNPROVEN.iter().any(|prefix| tree.source.path.starts_with(prefix));
+    let proven = |tree: &&Parsed<'_>| !tree.source.test() && !UNPROVEN.contains(&tree.source.package().as_str());
     for tree in parsed.iter().filter(proven) {
         let package = tree.source.package();
         for keyed in keyed(tree, " ") {
@@ -85,8 +87,13 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
     found
 }
 
+#[must_use]
+pub fn place(package: &str) -> String {
+    format!("{LEDGERS}/{}.txt", package.rsplit('/').next().unwrap_or(package))
+}
+
 fn file(root: &Path, package: &str) -> PathBuf {
-    root.join(LEDGERS).join(format!("{}.txt", package.rsplit('/').next().unwrap_or(package)))
+    root.join(place(package))
 }
 
 #[must_use]
@@ -94,18 +101,41 @@ pub fn adopted(root: &Path, package: &str) -> bool {
     file(root, package).is_file()
 }
 
+fn attacked(root: &Path, package: &str) -> io::Result<bool> {
+    let log = root.join(ATTACKS);
+    if !log.is_file() {
+        return Ok(false);
+    }
+    let logged =
+        fs::read_to_string(log).map_err(|error| io::Error::new(error.kind(), format!("{ATTACKS}: {error}")))?;
+    let own = format!("{package}: ");
+    Ok(logged.lines().any(|line| line.starts_with(&own)))
+}
+
+pub fn lost(root: &Path, package: &str) -> io::Result<bool> {
+    if adopted(root, package) {
+        return Ok(false);
+    }
+    let place = place(package);
+    let held = git(root, &["log", "--all", "--full-history", "--max-count=1", "--format=%H", "--", &place])?;
+    Ok(!held.is_empty() || attacked(root, package)?)
+}
+
 pub fn read(root: &Path, package: &str) -> io::Result<Rows> {
-    let path = file(root, package);
-    let text = match fs::read_to_string(&path) {
+    let place = place(package);
+    let text = match fs::read_to_string(root.join(&place)) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Rows::new()),
-        Err(error) => return Err(error),
+        Err(error) => {
+            let advice = if error.kind() == io::ErrorKind::InvalidData { RESTORE } else { "" };
+            return Err(io::Error::new(error.kind(), format!("{place}: {error}{advice}")));
+        }
     };
     let mut rows = Rows::new();
     for (number, line) in (1_usize..).zip(text.lines()) {
         let mut parts = line.splitn(3, ' ');
         let (Some(mutants), Some(attack), Some(key)) = (parts.next(), parts.next(), parts.next()) else {
-            let said = format!("{}:{number} holds no mutation mark, attack mark and function", path.display());
+            let said = format!("{place}:{number} holds no mutation mark, attack mark and function{RESTORE}");
             return Err(io::Error::new(io::ErrorKind::InvalidData, said));
         };
         rows.insert(key.to_owned(), Row { mutants: mutants.to_owned(), attack: attack.to_owned() });

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::grounds::common;
 use crate::holds::whole;
-use crate::states::key;
+use crate::states::{key, there};
 use crate::turns::Clock;
 
 pub const GUARD_FOLDER: &str = "sift-guard";
@@ -13,6 +13,7 @@ const LOCK: &str = "lock";
 const LOCK_PATIENCE: Duration = Duration::from_secs(2);
 pub const MOMENT: Duration = Duration::from_millis(50);
 pub const BUSY: &str = "another call holds the records of the guard and does not let go";
+pub const UNUSABLE: &str = "the guard cannot use this record of its own: if it stays so, delete it";
 
 pub struct GuardFolder {
     pub git: PathBuf,
@@ -36,6 +37,16 @@ impl GuardFolder {
     #[must_use]
     pub fn place(&self, name: &str) -> String {
         format!("{}/{GUARD_FOLDER}/{name}", key(&self.git))
+    }
+
+    pub fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        let told =
+            |error: io::Error| io::Error::new(error.kind(), format!("{}: {UNUSABLE}: {error}", self.place(name)));
+        there(fs::read(self.file(name))).map_err(told)
+    }
+
+    pub fn text(&self, name: &str) -> io::Result<Option<String>> {
+        Ok(self.read(name)?.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     pub fn alone<T>(&self, clock: &dyn Clock, act: impl FnOnce() -> io::Result<T>) -> io::Result<T> {

@@ -51,7 +51,8 @@ const OWN: &[&str] = &[
 const MARKER: &str = concat!("gitleaks", ":allow");
 
 fn shadowing(path: &str) -> bool {
-    let mut parts = path.split('/');
+    let lowered = path.to_ascii_lowercase();
+    let mut parts = lowered.split('/');
     let name = parts.next_back().unwrap_or_default();
     let foldered = parts.any(|part| CONFIG_FOLDERS.contains(&part));
     (GATED.contains(&name) || foldered) && !OWN.contains(&path)

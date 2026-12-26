@@ -17,6 +17,7 @@ fn vet() -> Option<Run> {
     let found = BAR.iter().find(|step| step.name == "vet").map(|step| match &step.check {
         Check::Vetted(run) | Check::Command(run) => Some(Run { ..*run }),
         Check::Dependencies(_)
+        | Check::Unused(_)
         | Check::Advisories(_)
         | Check::Tests(_)
         | Check::Build(_)

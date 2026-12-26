@@ -1,2 +1,2 @@
 #!/bin/sh
-exec cargo xtask pushed
+exec cargo xtask pushed "$1" "$2"

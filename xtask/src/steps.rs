@@ -6,7 +6,7 @@ use crate::advisories;
 use crate::linux::{Exported, Linux, handed, on_linux};
 use crate::package::Parcel;
 use crate::packaged::{Packing, Trial};
-use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, guarded, ran, told};
+use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, faultless, guarded, ran, told};
 use crate::supply::{self, Chain};
 use crate::tools::Kit;
 use crate::tries::Tool;
@@ -63,6 +63,7 @@ impl Told {
 
 pub enum Check {
     Command(Run),
+    Unused(Run),
     Build(Run),
     Dependencies(Run),
     Vetted(Run),
@@ -81,6 +82,7 @@ impl Check {
         match self {
             Self::Build(_) | Self::Tests(_) | Self::Linux(_) | Self::Mutants(_) | Self::Package(_) => true,
             Self::Command(_)
+            | Self::Unused(_)
             | Self::Vetted(_)
             | Self::Dependencies(_)
             | Self::Advisories(_)
@@ -155,9 +157,17 @@ impl Step {
         BEYOND_THE_TREE.contains(&self.name)
     }
 
+    fn started(&self, run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+        let mut command = command(run, root);
+        if matches!(self.check, Check::Unused(_)) {
+            return faultless(&mut command, root, self.limit(), say);
+        }
+        ran(&mut command, root, self.limit(), say)
+    }
+
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
-            Check::Command(run) | Check::Build(run) => ran(&mut command(run, root), root, self.limit(), say),
+            Check::Command(run) | Check::Build(run) | Check::Unused(run) => self.started(run, root, say),
             Check::Dependencies(run) => advised(run, root, say),
             Check::Vetted(run) => {
                 let chain =
@@ -218,7 +228,7 @@ const FEATURES_STEP: Step = Step { name: "features", check: Check::Told(Told::Fe
 const VET: &[&str] = &["vet", "--locked", "--store-path", vetting::AUDITS_COPY];
 const VET_STEP: Step = Step { name: "vet", check: Check::Vetted(Run::plain("cargo", VET)) };
 const UNUSED_STEP: Step =
-    Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
+    Step { name: "unused", check: Check::Unused(Run::plain("cargo-machete", &["--skip-target-dir"])) };
 const UNMARKED: &str = "--ignore-gitleaks-allow";
 const OWN_HISTORY: &str = "--log-opts=--full-history --text --diff-merges=remerge HEAD";
 const SECRETS_STEP: Step = Step {
