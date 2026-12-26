@@ -7,6 +7,7 @@ mod children;
 mod comments;
 mod attendance;
 mod audits;
+mod blanks;
 mod bounds;
 mod configs;
 mod coverage;

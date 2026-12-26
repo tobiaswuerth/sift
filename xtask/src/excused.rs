@@ -102,7 +102,7 @@ pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "xtask",
         key: "src/levels.rs ordered",
-        hash: "b7db206b36531342e108f872608268d1",
+        hash: "07124ed3b1a59ea89be18faf2c902cc6",
         mutant: "replace > with >= in ordered",
         occurrence: 1,
         reason: "the two segments at the shared prefix differ by construction, so their declaration \

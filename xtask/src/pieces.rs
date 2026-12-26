@@ -8,8 +8,9 @@ use syn::{
     Field, ImplItemConst, Item, ItemConst, ItemEnum, ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion, Visibility,
 };
 
+use crate::blanks::packed;
 use crate::sources::Source;
-use crate::syntax::{Function, Parsed, dense, functions, last_line, line, owner_of};
+use crate::syntax::{Function, Parsed, functions, last_line, line, owner_of};
 
 const JOINT: char = '.';
 
@@ -115,7 +116,7 @@ struct Title {
 fn piece<'a>(source: &'a Source, title: Title, lines: &'a [String]) -> Piece<'a> {
     let Title { name, form } = title;
     let place = if form == Form::File { source.path.clone() } else { format!("{} {name}", source.path) };
-    let (text, words) = (dense(&lines.concat()), words(lines));
+    let (text, words) = (packed(lines), words(lines));
     Piece { source, place, name, form, text, members: Vec::new(), words, touched: BTreeSet::new() }
 }
 

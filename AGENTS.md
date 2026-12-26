@@ -56,29 +56,29 @@ an entry that no program needs any more is a fault too. `layout` refuses an entr
 `docs/` that no document links, on the tree; the bar does the same on what is staged. `package` empties its folder,
 builds the programs with the builder's folders rewritten (`--remap-path-prefix`, and on Windows `/d1trimfile` for C
 code, which Microsoft does not document; both in this step alone), holds the PDF library and its licence texts to their
-hashes, and fails on a file that does not belong there, a folder of a machine or a private word in what is packed. It
-writes the notices of what the programs are built from: every licence file a crate holds, also beside code it brings
-along in a folder of its own, and the Rust project's own notice of the standard library; a crate of the parcel that is
-no member, a survey without a graph and a licence file without text fail it, and so does a text that is no UTF-8, unless
-`LATIN` in `xtask/src/notices.rs` names it with its hash as one in Latin-1. Beside the package it writes
-`target/package.record` (`package-unix.record` on Linux), the hash of the tree, the version of the C compiler and the
-hash of each file, when the step passes; the next `package` run writes it anew. `packaged` refuses a package whose
-record does not fit, and runs the smoke tests on a copy outside the repository, with a bare environment. The `tests`
-step clears what an earlier run measured, and judges lines only when every test passed and each left its measures;
-otherwise it says so and names no line. A line counts as run once one process ran it. A test waits for the threads it
-starts, since a process that ends inside a call can lose the proof of a line. `cargo xtask bar` runs the cheap steps,
-the ratchet (the packages of `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean
-package joins and never leaves, and the bar names a member of the workspace that is missing) and the checks of what is
-staged; the commit hook runs it, `hooks/pre-merge-commit` runs it for a merge, `hooks/commit-msg` reads the message, and
-`hooks/pre-push` reads the tree and the commits that leave for private words and the history for secrets (`git config
-core.hooksPath hooks`). A tree that passed the bar is stamped in the git folder of its checkout: on a stamped tree the
-bar still runs the steps that look beyond the tree (`tools`, `guard`, `dependencies`, `history`, `private`, `staged`,
-`staged-secrets`), and a tree that changed while the bar ran is neither passed nor stamped. While something is staged,
-the bar refuses, naming each file, if a tracked file differs from the index or an untracked file that is not ignored
-lies in the tree, so that what is tested is what is committed: a part of a folder can no longer be committed without
-setting the rest aside. A test that starts `sift-model` or `sift-convert` finds it beside the test program, where a
-build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which the mutation step sets: no test
-starts a build.
+hashes, and fails on a file that does not belong there, a folder of a machine or a private word in what is packed; in a
+program a private word counts where it stands as a whole word of readable text, narrow or wide. It writes the notices of
+what the programs are built from: every licence file a crate holds, also beside code it brings along in a folder of its
+own, and the Rust project's own notice of the standard library; a crate of the parcel that is no member, a survey
+without a graph and a licence file without text fail it, and so does a text that is no UTF-8, unless `LATIN` in
+`xtask/src/notices.rs` names it with its hash as one in Latin-1. Beside the package it writes `target/package.record`
+(`package-unix.record` on Linux), the hash of the tree, the version of the C compiler and the hash of each file, when
+the step passes; the next `package` run writes it anew. `packaged` refuses a package whose record does not fit, and runs
+the smoke tests on a copy outside the repository, with a bare environment. The `tests` step clears what an earlier run
+measured, and judges lines only when every test passed and each left its measures; otherwise it says so and names no
+line. A line counts as run once one process ran it. A test waits for the threads it starts, since a process that ends
+inside a call can lose the proof of a line. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
+`RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never leaves,
+and the bar names a member of the workspace that is missing) and the checks of what is staged; the commit hook runs it,
+`hooks/pre-merge-commit` runs it for a merge, `hooks/commit-msg` reads the message, and `hooks/pre-push` reads the tree
+and the commits that leave for private words and the history for secrets (`git config core.hooksPath hooks`). A tree
+that passed the bar is stamped in the git folder of its checkout: on a stamped tree the bar still runs the steps that
+look beyond the tree (`tools`, `guard`, `dependencies`, `history`, `private`, `staged`, `staged-secrets`), and a tree
+that changed while the bar ran is neither passed nor stamped. While something is staged, the bar refuses, naming each
+file, if a tracked file differs from the index or an untracked file that is not ignored lies in the tree, so that what
+is tested is what is committed: a part of a folder can no longer be committed without setting the rest aside. A test
+that starts `sift-model` or `sift-convert` finds it beside the test program, where a build of the workspace puts it, or
+by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which the mutation step sets: no test starts a build.
 
 Runs take turns. A run with a step that builds or runs tests (`alone` in `xtask/src/steps.rs`: each kind of check says
 it; so the bar, unless this tree passed it already) and the commands `prove` and `mutants` first take the turn of the
@@ -98,16 +98,17 @@ waits for it under a deadline (`xtask/src/waits.rs`), after which the gate ends 
 the step.
 
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all caught
-and when it was last attacked. A new or changed function is owed: `mutants` builds `sift-model` and `sift-convert`, asks
-the tool which mutants the owed functions hold and runs those; a function is recorded only if each was caught, excused
-or refused by the compiler, and one that was not tried or not built leaves it owed; the step fails while one survives;
-`attack` fails until the reviewer attests (`cargo xtask attest PACKAGE BY`). A hash marked `~` is debt from when the
-crate was adopted (`cargo xtask adopt PACKAGE`); every `mutants` run burns down five of them, and `cargo xtask prove
-PACKAGE` mutates everything one package owes or inherited. `cargo xtask debt` shows what is left. A package is named by
-its folder. A mutant no test can tell from the original is listed in `xtask/src/excused.rs` with its reason and the
-function's hash: a run passes only if exactly the listed ones survive, and an entry lapses when its function changes,
-and says by its `occurrence` which of several equal mutants it means, counted from the top of the function. A reason
-says why no input can tell the two apart; that a test would be large, slow or dependent on scheduling is no reason.
+and when it was last attacked; a function is hashed without its blanks, but for those inside a string or a character. A
+new or changed function is owed: `mutants` builds `sift-model` and `sift-convert`, asks the tool which mutants the owed
+functions hold and runs those; a function is recorded only if each was caught, excused or refused by the compiler, and
+one that was not tried or not built leaves it owed; the step fails while one survives; `attack` fails until the reviewer
+attests (`cargo xtask attest PACKAGE BY`). A hash marked `~` is debt from when the crate was adopted (`cargo xtask adopt
+PACKAGE`); every `mutants` run burns down five of them, and `cargo xtask prove PACKAGE` mutates everything one package
+owes or inherited. `cargo xtask debt` shows what is left. A package is named by its folder. A mutant no test can tell
+from the original is listed in `xtask/src/excused.rs` with its reason and the function's hash: a run passes only if
+exactly the listed ones survive, and an entry lapses when its function changes, and says by its `occurrence` which of
+several equal mutants it means, counted from the top of the function. A reason says why no input can tell the two apart;
+that a test would be large, slow or dependent on scheduling is no reason.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
 interface, signatures included, with what its types promise (their derives, the traits they implement with the bounds,
@@ -567,4 +568,8 @@ By the owner unless marked otherwise.
   weight, and at most 1,024 pages gather at the desk), and what one listing step hands on stays unbounded until its
   cut has been measured (#599). `Box<dyn Error>`, the real clock in tests and the methods of `Path` that ask the disk
   are refused outside the files that use them today, and those lists only fall.
+- 2026-12-26, at the end of the sweep: a function's hash holds the blanks inside its strings too, and the rows of the
+  ledger that lapse by that are owed again (#466). The scan of a packed program looks for a private word as a whole
+  word of readable text, since a short entry of the list matched by chance where two names lie end to end; the
+  owner's list and the rule for sources, documents and commits stay as they are.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

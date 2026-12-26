@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "fcaf437c83255aca42c6bddc297f277b",
+        hash: "55e7118c74818a2f8282d9604b7c1079",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -70,7 +70,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/pool.rs Stuck",
         kind: "names",
-        hash: "5dfc6602ba2e28dc2914dcc0f6ba2502",
+        hash: "ebecf6e320afd9fdd0bcf97641aae18c",
         reason: "one name per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
@@ -202,7 +202,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/naming.rs VectorlessFound",
         kind: "passages",
-        hash: "ce0218a8947c6db185ab86db72893faa",
+        hash: "156bcd0b0f5da371817369b05240a50c",
         reason: "one place of 40 bytes for each passage that one sync published without a vector, which its report counts, at most the passages it encoded: input size",
     },
     Allowed {
@@ -214,7 +214,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "8c0078f76d7d61f2200ef2aa8e323946",
+        hash: "fa0dbd3fc282c804da1da7e6fbd8e8b6",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
@@ -226,7 +226,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/noting.rs NotedPages",
         kind: "to_read",
-        hash: "e88b3a892d1eb50c1ba96b2c660b3cda",
+        hash: "faf84d459414311997a6c6d2a206a122",
         reason: "the pages and figures of one document that wait for the reading model, at most the MOST_PAGES and the MOST_FIGURES_A_FILE the convert worker takes of a file: input size",
     },
     Allowed {
@@ -250,13 +250,13 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Answered",
         kind: "body",
-        hash: "da6149f0d9f21d9424c1f1f06c532d56",
+        hash: "df31c592771be7b4525fce9f5e470f78",
         reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
     },
     Allowed {
         place: "crates/reach/src/lookup.rs Lookup",
         kind: "found",
-        hash: "7b7bcd8feac4079deabbfbce4e9c6a64",
+        hash: "b1ee580ece4c1556faff98a415a5143f",
         reason: "the addresses the system gives for one name, dropped with its last caller: input size",
     },
     Allowed {

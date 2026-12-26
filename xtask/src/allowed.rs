@@ -24,7 +24,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/pool.rs alongside",
         kind: "join",
-        hash: "f00f06c06ab13c1a7e627268658acca6",
+        hash: "622ea16195623f61d65b9240078a7a02",
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",
     },
     Allowed {
@@ -92,7 +92,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/cli/src/words.rs say",
         kind: "ok",
-        hash: "dbce688b837cfd00279d1cb57a1a86aa",
+        hash: "82a94d945d1c402a787f48f9666ab39b",
         reason: "the last words go to standard error, and a write to it that fails has nowhere left to be told",
     },
     Allowed {
@@ -105,7 +105,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "0a37cef8303c6c89109e752904848311",
+        hash: "084faa4fe9ca16bf3453f17d62642254",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
     Allowed {
@@ -132,47 +132,47 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/convert/src/main.rs main",
         kind: "drop",
-        hash: "be8957dd03d250bf4e4e31f24444baa3",
+        hash: "f00088d03ca24bec1e329834804d0953",
         reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody \
                  reads it changes nothing, and the exit code says that it failed",
     },
     Allowed {
         place: "crates/convert/src/notebook.rs parse",
         kind: "or_else",
-        hash: "84923fd1aa9dd8f60115e365a92ccbf6",
+        hash: "50fef5d70fd1916de01c696e7fffd6a1",
         reason: "the same bytes are read once more without the numbers that no float holds: the error of that \
                  reading is passed on, and the first one is told by nothing else",
     },
     Allowed {
         place: "crates/convert/src/pdf.rs printed",
         kind: "map_or",
-        hash: "4b714c64d2cc54d38f8641eaa940721a",
+        hash: "21b1ab702f95b23fde33235314eb2e05",
         reason: "a letter whose place the PDF library cannot tell lies nowhere on the page: it is left out like a \
                  blank",
     },
     Allowed {
         place: "crates/convert/src/pdf/filled.rs visible",
         kind: "map_or",
-        hash: "8432e3876f7b3c9ef90a09d8226436ec",
+        hash: "947c3a87f21daaa18f83f805cc4c2ce4",
         reason: "a field whose place the PDF library cannot tell is seen nowhere on the page",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs place",
         kind: "map_or",
-        hash: "ce9c474d3e855616bf4549c48c0a4ba4",
+        hash: "93e5e85eb1ce0deed08f0e9b6c1eb3f0",
         reason: "an object whose bounds the PDF library cannot tell counts as large as what is seen around it, so \
                  that it is not lost",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "map_or",
-        hash: "7721956ad80b0e428809a41f8dba2be6",
+        hash: "b80b441c0a83372a0852a7b69d9af15b",
         reason: "an object of a stamp whose bounds the PDF library cannot tell adds nothing to the stamp's frame",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "let Ok else",
-        hash: "7721956ad80b0e428809a41f8dba2be6",
+        hash: "b80b441c0a83372a0852a7b69d9af15b",
         reason: "a stamp whose place the PDF library cannot tell is seen nowhere on the page",
     },
     Allowed {
@@ -232,7 +232,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/program.rs room",
         kind: "drop",
-        hash: "0053ae0bc7225f6bccd3038e8a9e32a3",
+        hash: "b19c5e078ed6cfea596cb4774611e916",
         reason: "the line goes to standard error, the last place this program has to tell anyone: the model runs \
                  on all the same",
     },
@@ -254,20 +254,20 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/tether.rs CutOff::say",
         kind: "drop",
-        hash: "c8385229629c590613de44d44e3af04f",
+        hash: "c78ad83e73ca8b7f3a49f552b6b7ebe2",
         reason: "the line goes to the log of a program that is about to end: there is nobody left to tell that it \
                  could not be written",
     },
     Allowed {
         place: "crates/infer/src/tether.rs tethered",
         kind: "send",
-        hash: "76063f4a4c94795e7a86eb37ef94812c",
+        hash: "b32303f249e4fbf962d81f8dab97af06",
         reason: "the thread's one message: the channel holds one and nothing was sent before, so it never waits",
     },
     Allowed {
         place: "crates/infer/src/tether.rs tethered",
         kind: "drop",
-        hash: "76063f4a4c94795e7a86eb37ef94812c",
+        hash: "b32303f249e4fbf962d81f8dab97af06",
         reason: "the message fails only where the program has stopped waiting for the work, which the tether \
                  decides",
     },
