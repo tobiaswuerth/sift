@@ -161,7 +161,7 @@ fn recogniser() -> Graph {
     }
 }
 
-pub fn published_lines(folder: &Path, reach: f32) -> Result<(), Box<dyn Error>> {
+pub fn publish_lines(folder: &Path, reach: f32) -> Result<(), Box<dyn Error>> {
     let graphs = folder.join("onnx");
     fs::create_dir_all(&graphs)?;
     fs::write(folder.join("config.json"), "{\"model_type\":\"pleias-ocr\"}")?;

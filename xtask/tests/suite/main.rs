@@ -22,6 +22,7 @@ mod folders;
 mod grounds;
 mod guard;
 mod hostile;
+mod hostile_texts;
 mod links;
 mod hooks;
 mod globals;
@@ -30,6 +31,7 @@ mod hazards;
 mod keepers;
 mod holds;
 mod lapses;
+mod latin;
 mod layers;
 mod layout;
 mod ledger;
@@ -106,7 +108,8 @@ use xtask::turns::Clock;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const UNLISTED: Lists<'static> = Lists { hazards: &[], globals: &[], unbounded: &[], sized: &[], excused: &[] };
+const UNLISTED: Lists<'static> =
+    Lists { hazards: &[], globals: &[], unbounded: &[], unbounded_above: &[], sized: &[], excused: &[] };
 
 fn source(path: &str, text: &str) -> Source {
     Source { path: path.to_owned(), lines: text.lines().map(str::to_owned).collect() }

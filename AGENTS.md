@@ -59,7 +59,8 @@ code, which Microsoft does not document; both in this step alone), holds the PDF
 hashes, and fails on a file that does not belong there, a folder of a machine or a private word in what is packed. It
 writes the notices of what the programs are built from: every licence file a crate holds, also beside code it brings
 along in a folder of its own, and the Rust project's own notice of the standard library; a crate of the parcel that is
-no member, a survey without a graph and a licence file without text fail it. Beside the package it writes
+no member, a survey without a graph and a licence file without text fail it, and so does a text that is no UTF-8, unless
+`LATIN` in `xtask/src/notices.rs` names it with its hash as one in Latin-1. Beside the package it writes
 `target/package.record` (`package-unix.record` on Linux), the hash of the tree, the version of the C compiler and the
 hash of each file, when the step passes; the next `package` run writes it anew. `packaged` refuses a package whose
 record does not fit, and runs the smoke tests on a copy outside the repository, with a bare environment. The `tests`
@@ -142,22 +143,25 @@ Each fault names its fix. In short:
 - **Size and shape:** modules over 400 lines, a line counting once for each 120 letters, types over 10 methods (those
   for a trait of the workspace count), functions over 50 lines, 5 parameters, 10 paths (tests left out) or nesting 4;
   any comment, doc comments included; a tuple in a signature, field or type name, or a tuple struct or variant of two
-  fields; an error returned as text (each crate has its error type: `Failure` in store, `Refusal` in search,
-  `WorkerFault` in encode, `Fault` above); a type or constant name defined twice; a function that only acts whose name
-  ends in a past form (`published`); a function that repeats another but for its names (trait impls, functions under
-  three statements and tests left out); logic written twice.
+  fields; an error returned as text or as a boxed `dyn Error` (each crate has its error type: `Failure` in store,
+  `Refusal` in search, `WorkerFault` in encode, `Fault` above; the two programs make their text in the files that
+  `ANY_ERROR_ENDS` of `xtask/src/owners.rs` lists); a type or constant name defined twice; a function that only acts
+  whose name begins or ends in a past form (`published`, `published_rows`), though a noun is not told from a verb; a
+  function that repeats another but for its names (trait impls, functions under three statements and tests left out);
+  logic written twice.
 - **Architecture:** a crate using a later one; a crate root holding more than `mod` and `use` lines (a program's also
   `fn main` and its allocator); a module using one declared after it (the `mod` lines of a root or module folder run
   from the lowest module up); an undeclared module file, among the tests too; a module root inside its folder (it lies
-  beside it, named like it) or a folder that holds one module, among the tests too; I/O in `core`, also through a method
-  of `Path`; `std::env` outside the command line; a contained library outside its owning module (every library of the
-  product has its owners in `xtask/src/bans.rs`); a dependency `xtask/src/approved.rs` does not list for that crate;
-  tests that use a higher layer than the test kit; a crate manifest with any key beyond its name, inherited package
-  fields, shared dependencies, features, targets under `src/` and the workspace's lints; a build script, or a
-  configuration file beside the gate's own (`clippy.toml`, `rustfmt.toml`, `.cargo/`, `.gitleaksignore` and the like);
-  any setting in `.cargo/config.toml` beside the gate's own: its alias, the guard's home, and the one compiler flag by
-  which the mail library checks every text it reads (the package step alone adds those that rewrite the builder's
-  paths); a secret silenced by its marker.
+  beside it, named like it) or a folder that holds one module, among the tests too; I/O in `core`; a method of `Path`
+  that asks the disk outside the files that `PATH_ASKERS` lists; `std::env` outside the command line; a contained
+  library outside its owning module (every library of the product has its owners in `xtask/src/owners.rs`, named by the
+  bans of `xtask/src/bans.rs`); a dependency `xtask/src/approved.rs` does not list for that crate; tests that use a
+  higher layer than the test kit; a crate manifest with any key beyond its name, inherited package fields, shared
+  dependencies, features, targets under `src/` and the workspace's lints; a build script, or a configuration file beside
+  the gate's own (`clippy.toml`, `rustfmt.toml`, `.cargo/`, `.gitleaksignore` and the like); any setting in
+  `.cargo/config.toml` beside the gate's own: its alias, the guard's home, and the one compiler flag by which the mail
+  library checks every text it reads (the package step alone adds those that rewrite the builder's paths); a secret
+  silenced by its marker.
 - **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
   `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix` (a test may also ask for that
   compiler flag), `#[test]` stands only under `tests/`, `#[expect]` and `unsafe` only in `crates/start/src/launch.rs`; a
@@ -172,22 +176,26 @@ Each fault names its fix. In short:
   are waits. Refused too: a public name that only its own code or tests mention; a name that holds `legacy` or `oldest`;
   a static with state inside, also behind a type; standard output and error below a program's edge. A listed place that
   no longer needs its leave is a fault, and so is one whose code changed since its hash was recorded: an entry of
-  `xtask/src/allowed.rs`, `xtask/src/unbounded.rs` or `xtask/src/sized.rs` (a field that grows with the input by design,
-  apart from one bounded elsewhere in the code) carries the hash of the function it names, or of the type with its
-  methods, as the ledger hashes a function. To renew an entry, read its reason against the code as it is now, put the
-  hash the fault prints into the entry and run `cargo xtask seal`; where the reason no longer holds, mend the code or
-  the reason first. A constant bounds a field where the module compares or cuts something with it and a test asserts it.
-  A lookup turned into a loop (`get_mut(..).into_iter().for_each(..)`, `skip(n).take(1)`): write `let Some(..) = .. else
-  { return };`. A banned path is found under any name that an import, a type or another module of the workspace gives
-  it, and inside a macro; a macro is known by the last part of its path.
+  `xtask/src/allowed.rs`, `xtask/src/unbounded.rs`, `xtask/src/unbounded_above.rs` (a field bounded elsewhere in the
+  code, the second for `sync` and what stands above it) or `xtask/src/sized.rs` (one that grows with the input by
+  design) carries the hash of the function it names, or of the type with its methods, as the ledger hashes a function.
+  To renew an entry, read its reason against the code as it is now, put the hash the fault prints into the entry and run
+  `cargo xtask seal`; where the reason no longer holds, mend the code or the reason first. A constant bounds a field
+  where the module compares or cuts something with it and a test asserts it. Judged are the collections in every type
+  that holds shared state (a lock, a channel, a join handle, a cell, an atomic number) and in what such a type holds,
+  the variants of an enum included. A lookup turned into a loop (`get_mut(..).into_iter().for_each(..)`,
+  `skip(n).take(1)`): write `let Some(..) = .. else { return };`. A banned path is found under any name that an import,
+  a type or another module of the workspace gives it, and inside a macro; a macro is known by the last part of its path.
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); a test without an assertion, or with
-  one that holds for many values; a sleep or the real clock; a function under two conditions; a home set anywhere but
-  through `sift_testkit::homes`; a real machine's path. A helper named `assert_*` that asserts counts as an assertion;
-  generated text is compared with a golden file through `sift_testkit::golden::assert_golden`, which writes `NAME.new`
-  for review. Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its named property test of hostile
-  input, drawn from `sift_testkit::seeded::Seeded` (the gate tool draws from the `Seeded` of its own suite, so that it
-  can test itself while the product does not build). Tests run with `SIFT4_HOME` at `target/guard-home`, and the `tests`
-  step fails if that folder appears.
+  one that holds for many values; a sleep or the real clock (`SystemClock` too, but in the files that `REAL_CLOCK_TESTS`
+  of `xtask/src/owners.rs` lists, which drive real programs, disks or threads); a function under two conditions; a home
+  set anywhere but through `sift_testkit::homes`; a real machine's path. A helper named `assert_*` that asserts counts
+  as an assertion; generated text is compared with a golden file through `sift_testkit::golden::assert_golden`, which
+  writes `NAME.new` for review. Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its named property
+  test of hostile input, drawn from `sift_testkit::seeded::Seeded` (the gate tool draws from the `Seeded` of its own
+  suite, so that it can test itself while the product does not build). Tests run with `SIFT4_HOME` at
+  `target/guard-home`, and the `tests` step fails if that folder appears. The three lists of files that are spared a ban
+  can only fall: a file that no longer needs its place is a fault.
 - **Docs:** a name in backticks in `docs/`, `AGENTS.md` or `README.md` that the code or the repository lacks: a type, a
   name with an underscore, a call, a path of the code or of a file, also inside a span of several words. A name of
   others is written without backticks.
@@ -553,4 +561,10 @@ By the owner unless marked otherwise.
   is built builds it. The released programs need Microsoft's C runtime, and no flag links it in for now: the
   documentation of the setup is to name it (#501). Each of the two files that the check of private words spares is
   spared for its one word alone, and a push is read by a hook before it leaves.
+- 2026-12-26, by the reviewer, when the check of sizes was widened to every type that holds shared state: four
+  fields that nothing bounded are bounded now (a search attempt keeps one failure for each damaged file; at most 64
+  names are looked up at once by one dialer, and a further one is refused; every page on the reading tray has a least
+  weight, and at most 1,024 pages gather at the desk), and what one listing step hands on stays unbounded until its
+  cut has been measured (#599). `Box<dyn Error>`, the real clock in tests and the methods of `Path` that ask the disk
+  are refused outside the files that use them today, and those lists only fall.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

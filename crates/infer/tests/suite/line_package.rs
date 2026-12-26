@@ -17,7 +17,7 @@ use sift_model::protobuf::fields;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::tiny_lines::{
-    LINE_REACH, LinePut, TINY_CLASSES, TINY_LETTERS, TONES_A_CLASS, lined_page, published_lines,
+    LINE_REACH, LinePut, TINY_CLASSES, TINY_LETTERS, TONES_A_CLASS, lined_page, publish_lines,
 };
 
 use crate::Tested;
@@ -45,7 +45,7 @@ pub(crate) fn lines_bench() -> Result<LinesBench, Box<dyn std::error::Error>> {
 fn lines_bench_of(reach: f32) -> Result<LinesBench, Box<dyn std::error::Error>> {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
-    published_lines(&source, reach)?;
+    publish_lines(&source, reach)?;
     let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 0, sift_testkit::runtime::shared()?)?;
     Ok(LinesBench { package: opened_lines(&packed.path, Trust::Contents)?, kept })
 }
@@ -108,7 +108,7 @@ fn a_packed_line_model_holds_the_published_graphs_node_for_node_and_gives_only_w
 fn a_published_line_model_whose_networks_do_not_fit_is_not_packed_and_told_why() -> Tested {
     let kept = tempfile::tempdir()?;
     let source = kept.path().join("published");
-    published_lines(&source, LINE_REACH)?;
+    publish_lines(&source, LINE_REACH)?;
     let graphs = source.join("onnx");
     let refused = |file: &str, bytes: &[u8]| -> Result<String, Box<dyn std::error::Error>> {
         let whole = fs::read(graphs.join(file))?;
@@ -246,7 +246,7 @@ fn a_line_model_that_reads_its_own_line_otherwise_is_refused() -> Tested {
 #[test]
 fn a_line_model_that_reads_nothing_of_the_drawn_line_is_not_packed() -> Tested {
     let kept = tempfile::tempdir()?;
-    published_lines(kept.path(), BLIND_REACH)?;
+    publish_lines(kept.path(), BLIND_REACH)?;
     let packed = sift_infer::pack::pack(kept.path(), &kept.path().join("packed"), 0, sift_testkit::runtime::shared()?);
     let said = "the package file `reference.json` cannot be used, as it holds no line, since the networks read \
                 nothing of the one that sift draws: build the package again with the packer";

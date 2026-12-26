@@ -148,6 +148,11 @@ fn a_function_that_only_acts_is_named_by_a_verb_not_a_participle() {
         "}",
         "fn reseed() {}",
         "fn reopened() {}",
+        "fn published_rows(&mut self) {}",
+        "fn checked_width(width: u32) -> Result<(), Unfit> {}",
+        "fn kept_rows() -> u32 { 1 }",
+        "fn put_done_rows() {}",
+        "fn seed_rows() {}",
     ];
     let path = "crates/one/src/a.rs";
     let misnamed = |line, name: &str| format!("{path}:{line}: {name}: {}", shapes::PARTICIPLE);
@@ -156,11 +161,14 @@ fn a_function_that_only_acts_is_named_by_a_verb_not_a_participle() {
         misnamed(2, "load_done"),
         misnamed(3, "closed"),
         misnamed(7, "read_closed"),
+        misnamed(9, "closed_by"),
         misnamed(11, "shown"),
         misnamed(14, "Held::sealed"),
         misnamed(20, "Walk::stopped"),
         misnamed(23, "inner_written"),
         misnamed(26, "reopened"),
+        misnamed(27, "published_rows"),
+        misnamed(28, "checked_width"),
     ];
     assert_eq!(faults_of(path, &code.join("\n")), expected);
 }
@@ -257,4 +265,34 @@ fn a_tuple_in_a_constant_of_a_type_and_in_the_default_of_a_parameter_is_named() 
     ]
     .join("\n");
     assert_eq!(faults_of(path, &text), [2, 6, 8, 11].map(|line| at(path, line, shapes::TUPLE)));
+}
+
+#[test]
+fn an_error_of_any_kind_is_refused_in_the_product_but_where_the_text_is_made() {
+    let text = [
+        "use std::error::Error;",
+        "fn a() -> Result<u8, Box<dyn Error>> {}",
+        "type Loaded = Arc<dyn std::error::Error + Send + Sync>;",
+        "struct Held { cause: Option<Box<dyn Send + Error>> }",
+        "fn b(cause: &dyn Error) -> Box<dyn Shown> { Box::<dyn Error>::from(cause) }",
+        "impl Error for Held { fn source(&self) -> Option<&(dyn Error + 'static)> {} }",
+        "fn c() -> Box<Failure> {}",
+    ]
+    .join("\n");
+    let path = "crates/one/src/a.rs";
+    let refused = [2, 3, 4, 5].map(|line| at(path, line, shapes::ANY_ERROR));
+    assert_eq!(faults_of(path, &text), refused);
+    for spared in ["crates/cli/src/run.rs", "crates/testkit/src/kit.rs", "crates/one/tests/suite/a.rs"] {
+        assert_eq!(faults_of(spared, &text), Vec::<String>::new(), "{spared}");
+    }
+}
+
+#[test]
+fn every_file_that_is_spared_an_error_of_any_kind_still_holds_one() -> crate::Tested {
+    for path in xtask::owners::ANY_ERROR_ENDS {
+        let text = std::fs::read_to_string(crate::real_root().join(path))?;
+        let elsewhere = faults_of("crates/one/src/a.rs", &text);
+        assert!(elsewhere.iter().any(|fault| fault.ends_with(shapes::ANY_ERROR)), "{path} needs its place no more");
+    }
+    Ok(())
 }

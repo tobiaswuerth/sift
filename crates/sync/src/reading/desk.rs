@@ -28,6 +28,7 @@ const UNPROVEN: &str = "the reading model ended on every page it had to write fo
 const WITHOUT_WORDS: &str = "the reading model no longer writes the text of a page it had read, so no page is blamed";
 const WORDLESS: &str = "it answers without a letter";
 const MOST_UNPROVEN: usize = 8;
+const MOST_GATHERED: usize = 1 << 10;
 
 type PageLooked = Result<Submitted<PageText>, WorkerFault>;
 
@@ -235,8 +236,8 @@ fn unproven(lost: &LostPages) -> String {
 }
 
 fn full(at_reader: &[AtReader], places: ReadingPlaces) -> bool {
-    let alone = at_reader.iter().flat_map(|one| &one.pages).any(PageAt::alone);
-    alone || at_reader.len() >= at(places.count)
+    let pages = || at_reader.iter().flat_map(|one| &one.pages);
+    pages().any(PageAt::alone) || pages().count() >= MOST_GATHERED || at_reader.len() >= at(places.count)
 }
 
 fn control() -> Result<Picture, Damaged> {

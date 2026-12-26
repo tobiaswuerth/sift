@@ -140,6 +140,28 @@ pub const SURFACES: &[Surface] = &[
         test: "hostile_tool_calls_are_judged_or_refused",
         reads: "the tool calls of sub-agents, drawn from the suite's own `Seeded`",
     },
+    Surface { package: "xtask", test: "hostile_ledgers_settle_only_what_they_name", reads: "the ledger of proof" },
+    Surface { package: "xtask", test: "hostile_seals_vouch_only_for_what_they_hold", reads: "the seal of the gate" },
+    Surface {
+        package: "xtask",
+        test: "hostile_names_from_git_come_back_whole_or_are_refused",
+        reads: "the file names that git lists",
+    },
+    Surface { package: "xtask", test: "hostile_commits_hide_nothing_they_add", reads: "commits not yet published" },
+    Surface { package: "xtask", test: "hostile_commit_messages_hide_no_private_word", reads: "commit messages" },
+    Surface { package: "xtask", test: "hostile_run_reports_lose_no_slow_test", reads: "the runner's times" },
+    Surface { package: "xtask", test: "hostile_line_reports_prove_only_what_ran", reads: "the lines that ran" },
+    Surface {
+        package: "xtask",
+        test: "hostile_symbols_name_only_tests_that_are_spelled_in_them",
+        reads: "the functions that ran",
+    },
+    Surface {
+        package: "xtask",
+        test: "hostile_warnings_of_the_profile_tool_name_every_profile_cut_short",
+        reads: "what the profile tool warns of",
+    },
+    Surface { package: "xtask", test: "hostile_metadata_of_cargo_is_read_or_told", reads: "cargo's metadata" },
 ];
 
 #[must_use]

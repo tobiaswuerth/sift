@@ -12,7 +12,7 @@ use crate::children::{self, BUILD_FOLDER, FLAGS_VARIABLE};
 use crate::coverage::spoken;
 use crate::files::walked;
 use crate::leaks::{self, Unwelcome};
-use crate::notices::{Beside, NOTICES_FILE, OWN_LICENCE, notices, shipped};
+use crate::notices::{Beside, Latin, NOTICES_FILE, OWN_LICENCE, notices, shipped};
 use crate::private::PUBLIC;
 use crate::processes::{Run, cleared, command, ran, told};
 use crate::records;
@@ -55,6 +55,7 @@ pub struct Parcel {
     pub crates: &'static [&'static str],
     pub compiler: &'static str,
     pub licences: &'static str,
+    pub latin: &'static [Latin],
     pub c_compiler: fn() -> io::Result<String>,
 }
 
@@ -153,7 +154,7 @@ pub fn written(parcel: &Parcel, site: &Site<'_>, library: &Path) -> Result<Strin
         Beside { name: PDF_NAME, version: PDF_VERSION, texts: &texts },
         Beside { name: STANDARD_NAME, version: &standard.release, texts: &noticed },
     ];
-    notices(&site.root.join(OWN_LICENCE), &shipped(&survey, parcel.crates)?, &beside)
+    notices(&site.root.join(OWN_LICENCE), &shipped(&survey, parcel.crates)?, &beside, parcel.latin)
 }
 
 fn builder(parcel: &Parcel, site: &Site<'_>) -> io::Result<Vec<Rewritten>> {

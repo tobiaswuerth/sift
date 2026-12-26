@@ -90,6 +90,7 @@ mod reading_troubles;
 mod reading_ends;
 mod reading_witness;
 mod reading_blame;
+mod reading_room;
 mod reading_files;
 mod passing_parts;
 mod long_headings;

@@ -542,6 +542,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unread
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod unreadable
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod widths
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod words_broken
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wounds
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod written_alike
 2e342205882c1559f4e3bb459a0c6b31 tests/suite/many_fields.rs::a_cut_listing_holds_the_widest_held_fields_first_and_counts_the_rest_and_a_whole_one_goes_by_name
 22b857ffe4cb72a48f84c0e6fe7df717 tests/suite/many_fields.rs::a_mistyped_field_among_a_thousand_is_refused_with_the_nearest_names_and_their_number
@@ -973,6 +974,22 @@ bf9f7166dfc5860aef75e66da5b24ee6 tests/suite/words_broken.rs::const VOCABULARY_R
 4b1ad7e148da94cad2c74d58344f721c tests/suite/words_broken.rs::pair
 98117287df4f87ca725931355af9eb9e tests/suite/words_broken.rs::struct Pair
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/words_broken.rs::type Tested
+f85cd404c741329e1c0b790c004eb923 tests/suite/wounds.rs::a_damaged_file_that_many_phrasings_meet_is_named_once
+4ec820ee0a7a40fa09e6013c777750d4 tests/suite/wounds.rs::a_store_without_damage_answers_many_phrasings_whole
+bb9c0409ac62f943acfed50bd87c9617 tests/suite/wounds.rs::asked
+57f7d42406c453811320e60da032b594 tests/suite/wounds.rs::const A_BYTE_OF_THE_WORDS
+3bf2655d7031cfbf79f0761009b6b385 tests/suite/wounds.rs::const DAMAGED
+e40ce3a264a65bb666dade802d479042 tests/suite/wounds.rs::const GULL
+b0b1c7743e5ad54cb1ad01c8242963a3 tests/suite/wounds.rs::const PHRASINGS
+c1a9972c968f64a144b06eae1ed5ffd8 tests/suite/wounds.rs::const ZEBRA
+543ba13b540ec9246c30b78ae24daad5 tests/suite/wounds.rs::copied
+d43530c85026fc1b2e8ab49783fd620b tests/suite/wounds.rs::hurt
+7a426d3456a94b806177429b08c98cc2 tests/suite/wounds.rs::more_damaged_files_than_a_search_has_tries_are_all_named_by_one_search
+2e4eb4273381367a5fb6f5935afbbab3 tests/suite/wounds.rs::named
+03c5d63abb7312c4db578c7d03227c6a tests/suite/wounds.rs::sorted
+5653b5a801ad3006ca959a57eba3365d tests/suite/wounds.rs::two_damaged_files_that_one_search_meets_are_both_named
+d6eb465976d3b12043b76371f2bdfe33 tests/suite/wounds.rs::type Tested
+7361c6dcabeca91e0fc25883ff2a354f tests/suite/wounds.rs::word_files
 9418f1083211dce539fb21f7c4e16a51 tests/suite/written_alike.rs::a_field_is_met_by_its_value_whatever_marks_stand_in_it
 620cb3f9fa3159e1a34fc99d238dda5e tests/suite/written_alike.rs::a_name_in_underscores_is_found_and_left_out_by_the_name_alone
 244e1fa88e706a37b6dedc3afb1d0341 tests/suite/written_alike.rs::a_phrase_meets_no_part_of_a_word_in_a_heading_that_was_cut_short

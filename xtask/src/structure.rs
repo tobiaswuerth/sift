@@ -9,12 +9,14 @@ use crate::{
     allowed, api, approved, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
     expectations, folders, globals, hatches, hazards, lapses, layers, ledger, levels, lookups, manifests, methods,
     names, outside, paths, reaches, shapes, sized, sizes, sources, surfaces, syntax, trials, unbounded,
+    unbounded_above,
 };
 
 pub struct Lists<'a> {
     pub hazards: &'a [Allowed],
     pub globals: &'a [Allowed],
     pub unbounded: &'a [Allowed],
+    pub unbounded_above: &'a [Allowed],
     pub sized: &'a [Allowed],
     pub excused: &'a [Excused],
 }
@@ -23,6 +25,7 @@ pub const ALLOWLISTS: Lists<'static> = Lists {
     hazards: allowed::ALLOWED,
     globals: allowed::GLOBALS,
     unbounded: unbounded::BOUNDS,
+    unbounded_above: unbounded_above::BOUNDS_ABOVE,
     sized: sized::SIZED,
     excused: excused::EXCUSED,
 };
@@ -30,11 +33,12 @@ pub const ALLOWLISTS: Lists<'static> = Lists {
 fn excepted(parsed: &[Parsed<'_>], lists: &Lists<'_>) -> Vec<String> {
     let mut faults = hazards::faults(parsed, lists.hazards);
     faults.extend(globals::faults(parsed, lists.globals));
-    faults.extend(bounds::faults(parsed, &[lists.unbounded, lists.sized].concat()));
+    faults.extend(bounds::faults(parsed, &[lists.unbounded, lists.unbounded_above, lists.sized].concat()));
     let listed = [
         List { file: "xtask/src/allowed.rs", entries: lists.hazards },
         List { file: "xtask/src/allowed.rs", entries: lists.globals },
         List { file: "xtask/src/unbounded.rs", entries: lists.unbounded },
+        List { file: "xtask/src/unbounded_above.rs", entries: lists.unbounded_above },
         List { file: "xtask/src/sized.rs", entries: lists.sized },
     ];
     faults.extend(lapses::faults(parsed, &listed));

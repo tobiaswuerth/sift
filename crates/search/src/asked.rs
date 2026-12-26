@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use sift_core::filter::Filter;
@@ -88,7 +89,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) phrase_checks: u32,
     pub(crate) reasons: Reasons,
     pub(crate) lacking: bool,
-    wounds: Mutex<Vec<Failure>>,
+    wounds: Mutex<BTreeMap<PathBuf, Failure>>,
     unread: Mutex<BTreeSet<u32>>,
     broken: Mutex<BTreeSet<u32>>,
 }
@@ -120,7 +121,8 @@ impl<'a> Asked<'a> {
 
     pub(crate) fn note_unread(&self, scope: u32, failure: &Failure) {
         locked(&self.unread).insert(scope);
-        locked(&self.wounds).extend(failure.unusable().map(|_| failure.clone()));
+        let Some(path) = failure.unusable() else { return };
+        locked(&self.wounds).entry(path.to_owned()).or_insert_with(|| failure.clone());
     }
 
     pub(crate) fn note_break(&self, scope: u32) {
@@ -139,7 +141,7 @@ impl<'a> Asked<'a> {
     }
 
     pub(crate) fn wounded(&self) -> Vec<Failure> {
-        std::mem::take(&mut *locked(&self.wounds))
+        std::mem::take(&mut *locked(&self.wounds)).into_values().collect()
     }
 
     pub(crate) fn unread(&self) -> Vec<String> {

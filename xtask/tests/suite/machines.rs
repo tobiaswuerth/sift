@@ -1,6 +1,11 @@
 use std::path::Path;
 
 use xtask::machines::{MADE_UP, TRACED, TRACED_WITHIN, UNTRACED, traced, traces};
+use xtask::private::held;
+
+use crate::hostile::drawn;
+use crate::hostile_texts::{ROUNDS, SIGNS};
+use crate::seeded::Seeded;
 
 #[test]
 fn a_line_that_names_a_drive_a_mounted_drive_or_the_home_of_somebody_is_found() {
@@ -96,4 +101,21 @@ fn every_file_on_the_list_of_made_up_paths_is_there_and_is_listed_once() {
     assert_eq!(MADE_UP.iter().filter(|entry| entry.reason.is_empty()).count(), 0);
     files.dedup();
     assert_eq!((files.len(), files.is_sorted()), (MADE_UP.len(), true));
+}
+
+#[test]
+fn hostile_commit_messages_hide_no_private_word() {
+    let mut seeded = Seeded::new(20_270_101);
+    let words = ["other".to_owned(), "hidden name".to_owned()];
+    for _ in 0..ROUNDS {
+        let (before, after) = (drawn(&mut seeded, SIGNS), drawn(&mut seeded, SIGNS));
+        let spread: String = "Hidden Name".chars().flat_map(|letter| [letter, '\0']).collect();
+        for word in ["Hidden Name", "HIDDEN NAME", spread.as_str()] {
+            let message = format!("{before}{word}{after}");
+            assert_eq!(held(&message, &words), [2], "{message:?}");
+        }
+        let line = before.lines().count().saturating_add(1);
+        let message = format!("{before}\nsee D:/work/one\n{after}");
+        assert!(traced(&message).iter().any(|number| line.abs_diff(*number) <= 1), "{message:?}");
+    }
 }

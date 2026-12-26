@@ -22,7 +22,7 @@ use crate::folding::{MERGE, finish_fold};
 use crate::gaps::{Cause, Gap};
 use crate::noting::Noting;
 use crate::records::record;
-use crate::run::{Run, done_work, note_fields, owner, resend, send, skip};
+use crate::run::{Run, finish_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::{Extract, Listed};
 use crate::standing::{Sort, UNSETTLED, Unchanged, cut_off, fail_folder, fail_unread, spared, unchanged};
@@ -64,7 +64,7 @@ fn words(run: Arc<Run>) -> Step<Work> {
         if !run.stopped() {
             step(&run, word, emit);
         }
-        done_work(&run, emit);
+        finish_work(&run, emit);
     })
 }
 

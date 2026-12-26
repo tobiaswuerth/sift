@@ -27,7 +27,7 @@ const PLANTED: &[Written<'static>] = &[
     written("crates/core/src/deep/only.rs", "fn work() {}\n"),
     written("crates/core/src/waits.rs", "fn work(from: From) {\n    from.recv();\n}\n"),
     written("crates/core/src/shared.rs", "static HELD: Mutex<u8> = Mutex::new(0);\n"),
-    written("crates/core/src/grown.rs", "struct Engine {\n    kept: Vec<u8>,\n}\n"),
+    written("crates/core/src/grown.rs", "struct Engine {\n    kept: Vec<u8>,\n    turn: AtomicU64,\n}\n"),
     written("crates/core/src/picked.rs", "fn work(rows: Rows) {\n    rows.skip(1).take(1);\n}\n"),
     written("crates/core/tests/a.rs", "#[test]\nfn silent() {}\n"),
     written("crates/core/clippy.toml", ""),

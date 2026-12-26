@@ -1,4 +1,5 @@
 use xtask::bans::{self, Ban, Scope};
+use xtask::owners::{PATH_ASKERS, REAL_CLOCK_TESTS};
 use xtask::paths;
 
 use crate::{real_root, source};
@@ -289,7 +290,7 @@ fn h() { format!(\"{}\", { part!(\"hidden.txt\"); if one != (two) { !(three) } e
 }
 
 #[test]
-fn the_core_asks_the_disk_nothing_through_a_path_either() {
+fn the_disk_is_asked_through_a_path_only_where_it_is_listed_and_in_the_core_nowhere() {
     let text = "use std::path::{Path, PathBuf};
 fn f(path: &Path) -> bool {
     path.exists() || path.is_dir() || path.exists(1)
@@ -299,18 +300,46 @@ fn h() { std::os::unix::fs::symlink(one, two); std::time::UNIX_EPOCH.elapsed(); 
     let sources = [source("crates/core/src/a.rs", text), source("crates/one/src/a.rs", text)];
     let no_io = "the core does no I/O: keep this in store or above";
     let files = "reach files through sift_store::Files or a Source";
-    let core = [
+    let asked = [
         "3: std::path::Path::exists",
         "3: std::path::Path::is_dir",
         "5: std::path::Path::is_file",
         "5: std::path::Path::read_dir",
         "6: std::os::unix::fs::symlink",
     ];
-    let mut expected: Vec<String> = core.iter().map(|place| format!("crates/core/src/a.rs:{place}: {no_io}")).collect();
-    expected.push(format!("crates/core/src/a.rs:6: std::os::unix::fs::symlink: {files}"));
-    expected.push(format!("crates/core/src/a.rs:6: std::time::SystemTime::elapsed: {no_io}"));
-    expected.push(format!("crates/one/src/a.rs:6: std::os::unix::fs::symlink: {files}"));
+    let core =
+        asked.iter().flat_map(|place| [no_io, files].map(|said| format!("crates/core/src/a.rs:{place}: {said}")));
+    let clock = std::iter::once(format!("crates/core/src/a.rs:6: std::time::SystemTime::elapsed: {no_io}"));
+    let other = asked.iter().map(|place| format!("crates/one/src/a.rs:{place}: {files}"));
+    let expected: Vec<String> = core.chain(clock).chain(other).collect();
     assert_eq!(banned(&sources, bans::BANS, Scope::Product), expected);
+}
+
+#[test]
+fn every_way_a_path_asks_the_disk_is_refused_as_a_call_and_as_a_name() {
+    let ways = [
+        "canonicalize",
+        "exists",
+        "is_dir",
+        "is_file",
+        "is_symlink",
+        "metadata",
+        "read_dir",
+        "read_link",
+        "symlink_metadata",
+        "try_exists",
+    ];
+    for way in ways {
+        let text = format!("fn f(path: &Path) {{ path.{way}(); }}\nfn g() {{ paths.map(std::path::Path::{way}); }}");
+        let told = |path: &str| banned(&[source(path, &text)], bans::BANS, Scope::Product);
+        let named = |line: u8| {
+            format!(
+                "crates/one/src/a.rs:{line}: std::path::Path::{way}: reach files through sift_store::Files or a Source"
+            )
+        };
+        assert_eq!(told("crates/one/src/a.rs"), [named(1), named(2)]);
+        assert_eq!(told("crates/store/src/disk.rs"), Vec::<String>::new(), "{way}");
+    }
 }
 
 #[test]
@@ -320,4 +349,32 @@ fn every_library_of_the_product_has_its_owners() {
     let owned = |name: &str| bans::BANS.iter().any(|ban| ban.pattern == name.replace('-', "_"));
     let free: Vec<&str> = used.map(|approved| approved.name).filter(|name| !owned(name)).collect();
     assert_eq!(free, [""; 0]);
+}
+
+#[test]
+fn a_test_reads_the_systems_clock_only_where_it_is_listed() {
+    let text = "use sift_store::clock::SystemClock as Real;\nfn t() { Real::default(); }";
+    let sources = [source("crates/one/tests/suite/a.rs", text), source("crates/sched/tests/suite/pool.rs", text)];
+    let waits = "a test waits on a fake clock, or through the test kit's waits with a deadline";
+    let expected = ["1: sift_store::clock::SystemClock", "2: sift_store::clock::SystemClock::default"];
+    assert_eq!(
+        banned(&sources, bans::TEST_BANS, Scope::Tests),
+        expected.map(|place| format!("crates/one/tests/suite/a.rs:{place}: {waits}"))
+    );
+}
+
+#[test]
+fn every_file_that_is_spared_a_ban_still_needs_it() -> crate::Tested {
+    let lists = [
+        (PATH_ASKERS, "std::path::Path::", bans::BANS, Scope::Product, "crates/one/src/a.rs"),
+        (REAL_CLOCK_TESTS, "sift_store::clock::", bans::TEST_BANS, Scope::Tests, "crates/one/tests/suite/a.rs"),
+    ];
+    for (spared, beginning, bans, scope, elsewhere) in lists {
+        let rows: Vec<Ban> = bans.iter().filter(|ban| ban.pattern.starts_with(beginning)).copied().collect();
+        for path in spared {
+            let text = std::fs::read_to_string(real_root().join(path))?;
+            assert_ne!(banned(&[source(elsewhere, &text)], &rows, scope), Vec::<String>::new(), "{path}");
+        }
+    }
+    Ok(())
 }

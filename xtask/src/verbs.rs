@@ -78,5 +78,6 @@ fn past(word: &str) -> bool {
 
 #[must_use]
 pub fn participle(name: &str) -> bool {
-    name.rsplit('_').next().is_some_and(past)
+    let mut words = name.split('_');
+    words.next().is_some_and(past) || words.next_back().is_some_and(past)
 }
