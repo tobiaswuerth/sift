@@ -1,7 +1,6 @@
 use std::ops::Range;
 
-use crate::arguments::sorted;
-use crate::reserved::{HELD_PROGRAMS, named, reserved};
+use crate::reserved::{HELD_PROGRAMS, named, reserved, unvalued};
 
 struct Speaker {
     names: &'static [&'static str],
@@ -44,39 +43,9 @@ const QUOTE_MARKS: &[char] = &['"', '\'', '`'];
 const BACKTICK: char = '`';
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
-const PATTERN_MARKS: &[char] = &['*', '?'];
 const LIST_OPEN: &[char] = &['[', '('];
-const OUTPUT_CALLS: &[&str] = &["stdout.write", "stderr.write"];
-const WRITING_SIGNS: &[&str] = &[
-    "write",
-    "unlink",
-    "remove",
-    "rmtree",
-    "rmdir",
-    "rename",
-    "truncate",
-    "mkdir",
-    "makedirs",
-    "touch",
-    "copy",
-    "move(",
-    "delete",
-    "appendfile",
-    "rmsync",
-    "symlink",
-    "chmod",
-    "os.replace",
-];
-const RENAMING: &str = ".replace(";
-pub const OPENING_CALL: &str = "open";
-const WRITING_MODES: &[char] = &['w', 'a', 'x', '+'];
-const MODE_LETTERS: &str = "rwaxbt+";
-const MODE_LEADS: &[&str] = &[",", "mode=", "("];
-const READING_CALLS: &[&str] = &["open(", "readfilesync(", "readfile(", "read_text(", "fopen("];
-const READ_AFTER: &str = ").read";
 const RUNNING_SIGNS: &[&str] = &["system", "popen", "subprocess", "spawn", "exec", "run(", "qx"];
 pub struct Scripted {
-    pub places: Vec<String>,
     pub commands: Vec<Vec<String>>,
     pub reserved: Option<String>,
 }
@@ -85,11 +54,6 @@ struct Strung<'script> {
     text: &'script str,
     at: Range<usize>,
     mark: char,
-}
-
-struct Bracketed {
-    within: Range<usize>,
-    listed: bool,
 }
 
 fn speaker(name: &str) -> Option<&'static Speaker> {
@@ -118,7 +82,7 @@ impl Speaker {
 pub fn scripts(name: &str, arguments: &[String], handed: &[String]) -> Vec<String> {
     let Some(speaker) = speaker(name) else { return Vec::new() };
     if AWKS.contains(&name) {
-        return sorted(name, arguments, AWK_ASIDE).plain.into_iter().take(1).collect();
+        return unvalued(arguments, AWK_ASIDE).into_iter().take(1).cloned().collect();
     }
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
@@ -135,14 +99,6 @@ pub fn scripts(name: &str, arguments: &[String], handed: &[String]) -> Vec<Strin
         }
     }
     handed.to_vec()
-}
-
-fn writing_mode(call: &str) -> bool {
-    let pieces: Vec<&str> = call.split(QUOTE_MARKS).collect();
-    let mode = |piece: &str| piece.contains(WRITING_MODES) && piece.chars().all(|letter| MODE_LETTERS.contains(letter));
-    pieces.windows(2).any(|pair| {
-        matches!(pair, [before, piece] if mode(piece) && MODE_LEADS.iter().any(|lead| before.trim_end().ends_with(lead)))
-    })
 }
 
 fn said(script: &str) -> Vec<String> {
@@ -190,29 +146,12 @@ fn literals<'script>(script: &'script str, remarks: &[&str]) -> Option<Vec<Strun
     Some(found)
 }
 
-fn named_in(text: &str) -> Vec<String> {
-    let lettered = said(text).into_iter().filter(|word| word.chars().any(char::is_alphanumeric));
-    let named = lettered.filter_map(|word| match word.find(PATTERN_MARKS) {
-        None => Some(word),
-        Some(at) => word.get(..at).and_then(|start| start.rsplit_once('/')).map(|(folder, _)| folder.to_owned()),
-    });
-    named.collect()
-}
-
-fn only_read(lowered: &str, quoted: &Strung<'_>) -> bool {
-    let before = lowered.get(..quoted.at.start.saturating_sub(1)).unwrap_or_default().trim_end();
-    let after = lowered.get(quoted.at.end.saturating_add(1)..).unwrap_or_default();
-    let call = after.split(')').next().unwrap_or_default();
-    let opened = READING_CALLS.iter().any(|reader| before.ends_with(reader)) && !writing_mode(call);
-    opened || after.trim_start().starts_with(READ_AFTER)
-}
-
 fn inside(quoted: &[Strung<'_>], at: usize) -> bool {
     quoted.iter().any(|one| one.at.contains(&at))
 }
 
-fn bracketed(script: &str, open: usize, quoted: &[Strung<'_>]) -> Bracketed {
-    let (mut depth, mut listed) = (0_usize, false);
+fn bracketed(script: &str, open: usize, quoted: &[Strung<'_>]) -> Range<usize> {
+    let mut depth = 0_usize;
     for (offset, letter) in script.get(open..).unwrap_or_default().char_indices() {
         let at = open.saturating_add(offset);
         if inside(quoted, at) {
@@ -221,30 +160,23 @@ fn bracketed(script: &str, open: usize, quoted: &[Strung<'_>]) -> Bracketed {
         match letter {
             '(' | '[' | '{' => depth = depth.saturating_add(1),
             ')' | ']' | '}' => depth = depth.saturating_sub(1),
-            ',' if depth == 1 => listed = true,
             _ => {}
         }
         if depth == 0 {
-            return Bracketed { within: open..at, listed };
+            return open..at;
         }
     }
-    Bracketed { within: open..script.len(), listed }
+    open..script.len()
 }
 
 fn signs<'text>(lowered: &'text str, sign: &'text str, quoted: &[Strung<'_>]) -> Vec<usize> {
     lowered.match_indices(sign).map(|(at, _)| at).filter(|at| !inside(quoted, *at)).collect()
 }
 
-fn renames(lowered: &str, script: &str, quoted: &[Strung<'_>]) -> bool {
-    let opens =
-        signs(lowered, RENAMING, quoted).into_iter().map(|at| at.saturating_add(RENAMING.len()).saturating_sub(1));
-    opens.into_iter().any(|open| !bracketed(script, open, quoted).listed)
-}
-
 fn started(lowered: &str, script: &str, at: usize, quoted: &[Strung<'_>]) -> Option<Vec<String>> {
     let line = lowered.get(at..)?.find('\n').map_or(lowered.len(), |end| at.saturating_add(end));
     let open = lowered.get(at..line)?.find('(').map(|open| at.saturating_add(open));
-    let within = open.map_or(at..line, |open| bracketed(script, open, quoted).within);
+    let within = open.map_or(at..line, |open| bracketed(script, open, quoted));
     let said: Vec<&str> = quoted.iter().filter(|one| within.contains(&one.at.start)).map(|one| one.text).collect();
     let inner = open.and_then(|open| script.get(open.saturating_add(1)..within.end)).unwrap_or_default();
     let listed = inner.trim_start().starts_with(LIST_OPEN);
@@ -267,38 +199,22 @@ fn held_call(texts: &[&str]) -> Option<String> {
     })
 }
 
-fn writes(name: &str, lowered: &str) -> bool {
-    (AWKS.contains(&name) && lowered.contains('>'))
-        || WRITING_SIGNS.iter().any(|sign| lowered.contains(sign))
-        || (lowered.contains(OPENING_CALL) && writing_mode(lowered))
-}
-
-fn unreadable(name: &str, lowered: &str, script: &str) -> Scripted {
+fn unreadable(lowered: &str, script: &str) -> Scripted {
     let words = said(script);
     let texts: Vec<&str> = words.iter().map(String::as_str).collect();
     let runs = RUNNING_SIGNS.iter().any(|sign| lowered.contains(sign)) || script.contains(BACKTICK);
-    let reserved = held_call(&texts).filter(|_| runs);
-    let writes = writes(name, lowered) || lowered.contains(RENAMING);
-    let places = if writes { words.iter().flat_map(|word| named_in(word)).collect() } else { Vec::new() };
-    Scripted { places, commands: Vec::new(), reserved }
+    Scripted { commands: Vec::new(), reserved: held_call(&texts).filter(|_| runs) }
 }
 
 #[must_use]
 pub fn read_script(name: &str, script: &str) -> Scripted {
-    let blank = |text: String, call: &&str| text.replace(*call, &" ".repeat(call.len()));
-    let lowered = OUTPUT_CALLS.iter().fold(script.to_ascii_lowercase(), blank);
+    let lowered = script.to_ascii_lowercase();
     let speaker = speaker(name);
     let Some(quoted) = literals(script, speaker.map_or(&[], |speaker| speaker.remarks)) else {
-        return unreadable(name, &lowered, script);
+        return unreadable(&lowered, script);
     };
-    let writes = writes(name, &lowered) || renames(&lowered, script, &quoted);
-    let named = quoted.iter().filter(|one| writes && !only_read(&lowered, one));
     let commands = commands(&lowered, script, speaker, &quoted);
     let texts: Vec<&str> = quoted.iter().map(|one| one.text).collect();
     let runs = RUNNING_SIGNS.iter().any(|sign| !signs(&lowered, sign, &quoted).is_empty());
-    Scripted {
-        places: named.flat_map(|one| named_in(one.text)).collect(),
-        reserved: held_call(&texts).filter(|_| runs || !commands.is_empty()),
-        commands,
-    }
+    Scripted { reserved: held_call(&texts).filter(|_| runs || !commands.is_empty()), commands }
 }

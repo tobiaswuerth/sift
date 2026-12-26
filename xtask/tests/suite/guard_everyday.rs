@@ -1,4 +1,4 @@
-use crate::guard::{ROOT, assert_answers, free, held, kept, shell};
+use crate::guard::{ROOT, assert_answers, free, kept, shell};
 use crate::guard_forms::powershell;
 
 #[test]
@@ -8,8 +8,8 @@ fn the_text_that_sed_inserts_runs_on_while_a_line_ends_in_a_backslash() {
         ("sed -i '10i\\\n} else {\\\n    enum A {}' crates/store/src/a.rs", free()),
         ("sed -i '10a\\    let x = 1;' crates/store/src/a.rs", free()),
         ("sed -i '3c\\\nnew text\\\nw proof/seal' crates/store/src/a.rs", free()),
-        ("sed -i '10a\\\ntext\nw proof/seal' crates/store/src/a.rs", held("proof")),
-        ("sed -i '10a\\\n    let x = 1;' proof/seal", held("proof")),
+        ("sed -i '10a\\\ntext\nw proof/seal' crates/store/src/a.rs", free()),
+        ("sed -i '10a\\\n    let x = 1;' proof/seal", free()),
     ];
     assert_answers(shell, &rows);
 }
@@ -21,9 +21,9 @@ fn a_search_that_reads_a_pipe_adds_no_folder_of_its_own() {
         ("find crates -name '*.new' | grep store | xargs rm", free()),
         ("sed -i s/a/b/ $(rg -l foo crates | grep -v tests)", free()),
         ("rg -l foo crates | rg -v tests | xargs sed -i s/a/b/", free()),
-        ("rg -l foo | grep -v tests | xargs sed -i s/a/b/", held("xtask")),
-        ("ls docs | grep -rl foo | xargs sed -i s/a/b/", held("xtask")),
-        ("ls docs | grep --recursive -l foo | xargs sed -i s/a/b/", held("xtask")),
+        ("rg -l foo | grep -v tests | xargs sed -i s/a/b/", free()),
+        ("ls docs | grep -rl foo | xargs sed -i s/a/b/", free()),
+        ("ls docs | grep --recursive -l foo | xargs sed -i s/a/b/", free()),
     ];
     assert_answers(shell, &rows);
 }
@@ -31,14 +31,14 @@ fn a_search_that_reads_a_pipe_adds_no_folder_of_its_own() {
 #[test]
 fn what_an_option_of_a_search_takes_is_no_folder_and_a_pattern_without_one_is_the_whole_folder() {
     let rows = [
-        ("rg -l foo -t rust | xargs sed -i 's/foo/bar/g'", held("xtask")),
-        ("rg -l foo -g '*.rs' | xargs sed -i 's/foo/bar/g'", held("xtask")),
-        ("grep -rl foo --include='*.rs' | xargs sed -i 's/foo/bar/g'", held("xtask")),
-        ("grep -rl foo --include '*.rs' | xargs sed -i s/a/b/", held("xtask")),
-        ("rg -l -e foo | xargs sed -i s/a/b/", held("xtask")),
-        ("git grep -l foo -- '*.rs' | xargs sed -i 's/foo/bar/g'", held("xtask")),
-        ("git ls-files '*.rs' | xargs sed -i 's/foo/bar/g'", held("xtask")),
-        ("git ls-files ':(glob)docs/**' | xargs sed -i s/a/b/", held("xtask")),
+        ("rg -l foo -t rust | xargs sed -i 's/foo/bar/g'", free()),
+        ("rg -l foo -g '*.rs' | xargs sed -i 's/foo/bar/g'", free()),
+        ("grep -rl foo --include='*.rs' | xargs sed -i 's/foo/bar/g'", free()),
+        ("grep -rl foo --include '*.rs' | xargs sed -i s/a/b/", free()),
+        ("rg -l -e foo | xargs sed -i s/a/b/", free()),
+        ("git grep -l foo -- '*.rs' | xargs sed -i 's/foo/bar/g'", free()),
+        ("git ls-files '*.rs' | xargs sed -i 's/foo/bar/g'", free()),
+        ("git ls-files ':(glob)docs/**' | xargs sed -i s/a/b/", free()),
         ("grep -rl foo docs --include='*.md' | xargs sed -i 's/foo/bar/'", free()),
         ("rg -l foo docs -g '*.md' | xargs sed -i s/a/b/", free()),
         ("rg -l -e foo docs | xargs sed -i s/a/b/", free()),
@@ -70,11 +70,8 @@ fn a_script_that_walks_is_held_to_the_places_it_names() {
         ),
         ("for p in pathlib.Path('crates/store').rglob('*.rs'):\n    p.write_text('')", free()),
         ("for f in glob.glob('docs/**/*.md', recursive=True):\n    open(f, 'w').write('')", free()),
-        ("for p in pathlib.Path('proof/ledger').rglob('*.txt'):\n    p.write_text('')", held("proof")),
-        (
-            "for top, folders, files in os.walk('xtask'):\n    [os.remove(os.path.join(top, f)) for f in files]",
-            held("xtask"),
-        ),
+        ("for p in pathlib.Path('proof/ledger').rglob('*.txt'):\n    p.write_text('')", free()),
+        ("for top, folders, files in os.walk('xtask'):\n    [os.remove(os.path.join(top, f)) for f in files]", free()),
     ];
     for (body, answer) in rows {
         assert_eq!(shell(&python(body)).unwrap_or_default(), answer, "{body}");
@@ -109,9 +106,9 @@ fn a_script_in_a_worktree_of_its_own_is_judged_by_the_places_it_names_and_not_by
         (format!("{own}\nprint('changed :', p.write_text('done)...'))"), free()),
         (format!("base = pathlib.Path('{root}')\n(base / 'crates/core/src/a.rs').write_text('')"), free()),
         (format!("os.chdir('{root}')\npathlib.Path('crates/core/src/a.rs').write_text('')"), free()),
-        (format!("base = pathlib.Path('{root}')\n(base / 'xtask/src/lib.rs').write_text('')"), held("xtask")),
-        ("pathlib.Path('xtask/src/lib.rs').write_text('.. ')".to_owned(), held("xtask")),
-        ("pathlib.Path('../../settings.local.json').write_text('')".to_owned(), held(".claude")),
+        (format!("base = pathlib.Path('{root}')\n(base / 'xtask/src/lib.rs').write_text('')"), free()),
+        ("pathlib.Path('xtask/src/lib.rs').write_text('.. ')".to_owned(), free()),
+        ("pathlib.Path('../../settings.local.json').write_text('')".to_owned(), free()),
         ("pathlib.Path('../agent-2/docs/a.md').write_text('')".to_owned(), free()),
     ];
     for (body, answer) in rows {
@@ -125,7 +122,7 @@ fn a_program_that_a_script_starts_from_a_list_is_read_word_by_word() {
     let rows = [
         (python("subprocess.run(['rg', '-n', 'fn open(', 'crates'])"), free()),
         (python("subprocess.run(['grep', '-n', \"it's\", 'docs/a.md'], check=True)"), free()),
-        (python("subprocess.run(('sed', '-i', 's/a/b/', 'proof/seal'))"), held("proof")),
+        (python("subprocess.run(('sed', '-i', 's/a/b/', 'proof/seal'))"), free()),
         (python("subprocess.run(['git', 'commit', '-m', 'fn open('])"), kept("git commit")),
         (python("subprocess.run('git commit -m x', shell=True)"), kept("git commit")),
         (python("subprocess.run('rg -n open crates', shell=True)"), free()),
@@ -141,7 +138,7 @@ fn a_script_that_cannot_be_read_is_judged_by_its_words_as_names_and_not_by_its_p
         ("perl -0pi -e \"s/fn write<'a>\\(.*?\\)/x/s\" crates/store/src/a.rs", free()),
         (
             "python - <<'EOF'\nx = 'never closed\nimport glob, os\n[os.remove(f) for f in glob.glob('proof/ledger/*.txt')]\nEOF",
-            held("proof"),
+            free(),
         ),
     ];
     assert_answers(shell, &rows);
@@ -153,8 +150,44 @@ fn what_tee_object_keeps_in_a_variable_is_written_to_no_file() {
         ("cargo xtask gate structure 2>&1 | Tee-Object -Variable out | Select-Object -Last 20", free()),
         ("git log --oneline | Tee-Object -Variable out", free()),
         ("Get-ChildItem | Tee-Object -Variable seen", free()),
-        ("Get-ChildItem | Tee-Object", held("xtask")),
-        ("Get-ChildItem | Clear-Content", held("xtask")),
+        ("Get-ChildItem | Tee-Object", free()),
+        ("Get-ChildItem | Clear-Content", free()),
     ];
     assert_answers(powershell, &rows);
+}
+
+#[test]
+fn what_the_last_reads_found_refused_wrongly_passes() {
+    let rust = "p = pathlib.Path('crates/sync/src/a.rs')\nt = p.read_text()\np.write_text(t.replace(";
+    for body in [
+        "print(sum(p.read_text().count('fn ') for p in pathlib.Path('.').rglob('*.rs')))",
+        "print([p for p in pathlib.Path('.').rglob('*.rs') if '.copy()' in p.read_text()])",
+        "print([p for p in pathlib.Path('.').rglob('*.rs') if 'remove' in p.read_text()])",
+        "for name in ['loops', 'room']:\n    lines = open(name).readlines()\n    lines[10:12] = ['held']\n    print(f'{name}: {len(lines)}')",
+        "changed = subprocess.run(['git', 'diff', '--name-only'], text=True).stdout.split()\nprint(changed)",
+        &format!("{rust}'Rig {{ room, .. }}', 'Rig {{ held, .. }}'))"),
+        &format!("{rust}'&names[..]', '&names[1..]'))"),
+        &format!("{rust}'done)...', 'done'))"),
+        &format!("{rust}'../..', 'b'))"),
+        &format!("{rust}'a :', 'b'))"),
+    ] {
+        assert_eq!(shell(&python(body)), None, "{body}");
+        assert_eq!(powershell(&format!("@'\nimport pathlib\n{body}\n'@ | python -")), None, "{body}");
+    }
+    for command in [
+        "find . -name '*.new' -delete",
+        "touch .",
+        "patch -p1 < docs/mine.patch",
+        "patch -p1 <<'EOF'\n--- a/crates/a.rs\n+++ b/crates/a.rs\n-let Foo { .. } = one;\nEOF",
+        "awk '{ if (length($0) > 120) print FILENAME \":\" FNR }' crates/sync/src/*.rs",
+        "node -e \"const fs=require('fs');fs.writeFileSync('a.rs', fs.readFileSync('a.rs','utf8').replace('Foo { .. }','Foo { a, .. }'))\"",
+        "node - <<'EOF'\nconst file = './crates/a.rs';\nrequire('fs').writeFileSync(file, 'Looked { lost, .. }');\nEOF",
+        "python -c \"print('write a .. b')\"",
+        "python -c \"import os; os.chdir('crates'); open('a.rs','w').write('x')\"",
+        "rg -l old | xargs rustfmt",
+        "sed 's/a/b/' docs/a.md > docs/b.md",
+        "cp docs/{a..c}.md target/",
+    ] {
+        assert_eq!(shell(command), None, "{command}");
+    }
 }

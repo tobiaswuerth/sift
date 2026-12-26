@@ -3,15 +3,17 @@ use std::path::{Path, PathBuf};
 
 use crate::attests::{self, Attack};
 use crate::children::TURN_ABOVE;
-use crate::grounds::{Grounds, homestead};
+use crate::events::{self, Station};
+use crate::grounds::homestead;
+use crate::guard::{self, Answer};
 use crate::posted::{self, Placed};
 use crate::pushes::{self, Judging};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::tries::Tool;
-use crate::turns::{self, Above, Asked};
-use crate::{api, census, expectations, guard, private, proof, recording, seal, sources, syntax};
+use crate::turns::{self, Above, Asked, Wall};
+use crate::{api, census, expectations, private, proof, recording, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | pushed | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY COMMIT | mutants PLATFORM | census CRATE";
 
@@ -275,37 +277,50 @@ pub struct Start<'a> {
     pub built: &'a Path,
 }
 
+pub struct Outputs<'a> {
+    pub said: &'a mut dyn Write,
+    pub answered: &'a mut dyn Write,
+}
+
 #[must_use]
-pub fn started(arguments: &[String], start: &Start<'_>, input: &mut dyn Read, out: &mut dyn Write) -> u8 {
-    let tree = if guarding(arguments) { Some(start.built) } else { sources::tree(start.stand) };
-    match tree {
-        Some(root) => spoken(arguments, root, input, out),
-        None => written(out, |say| {
+pub fn handed(answer: Answer, outputs: &mut Outputs<'_>) -> u8 {
+    match answer {
+        Answer::Passed => SUCCESS,
+        Answer::Refused(reason) => written(outputs.said, |say| {
+            say(&reason);
+            guard::BLOCKED
+        }),
+        Answer::Told(context) => written(outputs.answered, |say| {
+            say(&context);
+            SUCCESS
+        }),
+    }
+}
+
+#[must_use]
+pub fn started(arguments: &[String], start: &Start<'_>, input: &mut dyn Read, outputs: &mut Outputs<'_>) -> u8 {
+    if arguments == ["guard"] {
+        return handed(guarded(start.built, input), outputs);
+    }
+    match sources::tree(start.stand) {
+        Some(root) => spoken(arguments, root, input, outputs.said),
+        None => written(outputs.said, |say| {
             say(TREELESS);
             FAILURE
         }),
     }
 }
 
-fn guarding(arguments: &[String]) -> bool {
-    arguments == ["guard"]
-}
-
 #[must_use]
-pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
+pub fn guarded(root: &Path, input: &mut dyn Read) -> Answer {
     let mut call = String::new();
     if input.read_to_string(&mut call).is_err() {
         call.clear();
     }
-    if guard::of_the_main_session(&call) {
-        return SUCCESS;
-    }
     let root = std::env::current_exe().map_or_else(|_unnamed| root.to_path_buf(), |program| homestead(root, &program));
-    let judge = move || guard::refusal(&Grounds::read(&root, std::env::temp_dir()), &call);
-    guard::answered(judge, guard::JUDGING_TIME).map_or(SUCCESS, |reason| {
-        say(&reason);
-        guard::BLOCKED
-    })
+    let silent = events::silence(&call);
+    let judge = move || events::answer(&Station { root: &root, temp: std::env::temp_dir(), clock: &Wall }, &call);
+    guard::answered(judge, guard::JUDGING_TIME).unwrap_or(silent)
 }
 
 fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
@@ -322,9 +337,6 @@ fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
 }
 
 pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
-    if guarding(arguments) {
-        return guarded(root, input, say);
-    }
     if !current(root, say) {
         return FAILURE;
     }

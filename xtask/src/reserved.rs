@@ -248,7 +248,8 @@ fn git(arguments: &[String]) -> Option<String> {
     None
 }
 
-fn unvalued<'word>(words: &'word [String], valued: &[&str]) -> Vec<&'word String> {
+#[must_use]
+pub fn unvalued<'word>(words: &'word [String], valued: &[&str]) -> Vec<&'word String> {
     let mut found = Vec::new();
     let mut rest = words.iter();
     while let Some(word) = rest.next() {

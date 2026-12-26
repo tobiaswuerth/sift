@@ -4,7 +4,7 @@ use serde_json::json;
 use xtask::grounds::Grounds;
 use xtask::guard::{self, UNREAD};
 
-use crate::guard::gate;
+use crate::guard::reserved;
 
 const HERE: &str = "/work/one";
 
@@ -17,15 +17,9 @@ pub(super) fn ran_by(tool: &str, command: &str) -> Option<String> {
     guard::refusal(&grounds(), &call.to_string())
 }
 
-fn assert_held_by(tool: &str, rows: &[(&str, &str)]) {
-    for (command, top) in rows {
-        assert_eq!(ran_by(tool, command), Some(gate(top)), "{command}");
-    }
-}
-
-fn assert_strays_by(tool: &str, rows: &[(&str, &str)]) {
-    for (command, word) in rows {
-        assert_eq!(ran_by(tool, command), Some(grounds().told(word)), "{command}");
+fn assert_reserved_by(tool: &str, rows: &[(&str, &str)]) {
+    for (command, what) in rows {
+        assert_eq!(ran_by(tool, command), Some(reserved(what)), "{command}");
     }
 }
 
@@ -37,219 +31,121 @@ fn assert_free_by(tool: &str, commands: &[&str]) {
 
 #[test]
 fn a_program_is_known_by_its_name_whatever_leads_to_it() {
-    assert_held_by(
+    assert_reserved_by(
         "Bash",
         &[
-            ("/bin/rm proof/seal", "proof"),
-            ("rm.exe proof/seal", "proof"),
-            ("\\rm proof/seal", "proof"),
-            ("'r'm proof/seal", "proof"),
-            ("/tools/python.exe -c \"open('proof/seal','w')\"", "proof"),
-            ("/tools/python3.12 -c \"open('proof/seal', mode='a')\"", "proof"),
-            ("timeout 5 rm proof/seal", "proof"),
-            ("sudo -u other nice -n 10 rm proof/seal", "proof"),
-            ("env A=1 nohup rm proof/seal", "proof"),
-            ("if true; then rm proof/seal; fi", "proof"),
-            ("! rm proof/seal", "proof"),
-            ("(cd docs; ls) && { rm proof/seal; }", "proof"),
-            ("echo $(rm proof/seal)", "proof"),
-            ("echo \"`rm proof/seal`\"", "proof"),
-            ("rm 'pro''of/seal'", "proof"),
-            ("rm <<EOF proof/seal\nx\nEOF", "proof"),
-            ("echo \"now $(rm proof/seal)\"", "proof"),
-            ("diff <(rm proof/seal) docs/a.md", "proof"),
-            ("timeout 5 made-up > proof/seal", "proof"),
-            ("rm $'proof/seal'", "proof"),
-            ("echo $'it\\'s'; rm proof/seal", "proof"),
+            ("/bin/git push", "git push"),
+            ("\\git push", "git push"),
+            ("'g'it push", "git push"),
+            ("/tools/python.exe -c \"import os; os.system('git push')\"", "git push"),
+            ("/tools/python3.12 -c \"import os; os.popen('git push')\"", "git push"),
+            ("timeout 5 git push", "git push"),
+            ("sudo -u other nice -n 10 git push", "git push"),
+            ("env A=1 nohup git push", "git push"),
+            ("if true; then git push; fi", "git push"),
+            ("! git push", "git push"),
+            ("(cd docs; ls) && { git push; }", "git push"),
+            ("echo $(git push)", "git push"),
+            ("echo \"`git push`\"", "git push"),
+            ("git <<EOF push\nx\nEOF", "git push"),
+            ("echo \"now $(git push)\"", "git push"),
+            ("diff <(git push) docs/a.md", "git push"),
+            ("git $'push'", "git push"),
+            ("echo $'it\\'s'; git push", "git push"),
         ],
     );
 }
 
 #[test]
-fn a_change_of_folder_is_followed_to_the_place_a_relative_target_names() {
-    assert_held_by(
-        "Bash",
-        &[
-            ("pushd proof; echo x > seal", "proof"),
-            ("cd -- proof && echo x > seal", "proof"),
-            ("cd proof && rm -- -seal", "proof"),
-            ("cd docs/../proof && rm seal", "proof"),
-            ("cd ..; rm one/proof/seal", "proof"),
-            ("rm ../one/proof/seal", "proof"),
-            ("cd docs; cd ../proof; rm seal", "proof"),
-            ("cd proof; cd ../docs; cd -; rm seal", "proof"),
-            ("cd proof; pushd ../docs; popd; rm seal", "proof"),
-            ("(cd docs); rm proof/seal", "proof"),
-            ("cd $S && rm proof/seal", "proof"),
-            ("cd pro* && rm seal", "proof"),
-            ("eval 'cd proof'; rm seal", "proof"),
-        ],
-    );
-    assert_held_by(
-        "PowerShell",
-        &[("Set-Location proof; 'x' > seal", "proof"), ("if ($a) { cd proof }; ri seal", "proof")],
-    );
+fn what_a_command_would_write_is_not_judged_before_it_runs() {
     assert_free_by(
         "Bash",
         &[
-            "cd xtask; ls; cd ../docs; rm new.md",
-            "(cd proof; ls); rm new.md",
-            "bash -c 'cd proof'; rm seal",
-            "pushd proof; popd; rm docs/new.md",
-            "popd; rm docs/new.md",
+            "unlink proof/seal",
+            "find proof -name '*.txt' -delete",
+            "find proof -type f -exec rm {} \\;",
+            "find docs -name x -exec cp {} proof/x \\;",
+            "find proof -type f | xargs rm -f",
+            "echo proof/seal | xargs -I{} rm {}",
+            "grep -rl x proof | xargs sed -i s/a/b/",
+            "sort -o proof/seal x",
+            "sed -n 'w proof/seal' x",
+            "sed 's/a/b/w proof/seal' x",
+            "sed -i.bak s/a/b/ proof/seal",
+            "awk -i inplace '{print}' proof/seal",
+            "awk '{print > \"proof/seal\"}' x",
+            "dd if=x of=proof/seal",
+            "ln notes.md proof/seal",
+            "chmod +x hooks/pre-commit",
+            "wget https://example.com/AGENTS.md",
+            "curl -O https://example.com/AGENTS.md?raw",
+            "unzip a.zip -d proof",
+            "tar cf proof/a.tar docs",
+            "echo x >& proof/seal",
+            "echo x &> proof/seal",
+            "echo x >| proof/seal",
+            "echo x | tee >(cat > proof/seal)",
+            "rustfmt xtask/src/lib.rs",
         ],
     );
-    assert_strays_by("Bash", &[("(cd docs); rm ../out", "../out"), ("cd; rm out", "out")]);
 }
 
 #[test]
-fn a_gate_path_is_found_under_doubled_slashes_globs_escapes_and_the_folder_of_the_shell() {
-    assert_held_by(
-        "Bash",
+fn what_a_command_of_powershell_would_write_is_not_judged_before_it_runs() {
+    assert_free_by(
+        "PowerShell",
         &[
-            ("rm /work/one//proof/seal", "proof"),
-            ("rm .//proof//seal", "proof"),
-            ("rm pro*/seal", "proof"),
-            ("rm pr??f/seal", "proof"),
-            ("rm [op]roof/seal", "proof"),
-            ("rm {docs,proof}/seal", "proof"),
-            ("rm *.toml", "Cargo.toml"),
-            ("rm pro\\of/seal", "proof"),
-            ("rm $(pwd)/proof/seal", "proof"),
-            ("rm `pwd`/proof/seal", "proof"),
-            ("rm \"$PWD/proof/seal\"", "proof"),
-            ("rm ${PWD}/proof/seal", "proof"),
-            ("cd docs; rm $(git rev-parse --show-toplevel)/proof/seal", "proof"),
+            "Set-Item proof/seal x",
+            "[IO.StreamWriter]::new('proof/seal')",
+            "[System.IO.File]::Delete('proof/seal')",
+            "[IO.File]::Copy('a', 'proof/seal')",
+            "[IO.File]::Move('proof/seal', 'a')",
+            "[IO.File]::Open('proof/seal', 'Create')",
+            "$null = New-Item proof/x",
+            "[void](New-Item proof/x)",
+            "$all = @(Remove-Item proof/seal)",
+            "Get-ChildItem proof | Where-Object { $_.Length -gt 1 } | Remove-Item",
+            "Get-ChildItem docs | ForEach-Object { ri proof/seal }",
+            "'proof/seal' | Remove-Item",
+            "Rename-Item notes.md AGENTS.md",
+            "Rename-Item notes.md -NewName AGENTS.md",
+            "New-Item -Path . -Name AGENTS.md",
+            "Expand-Archive a.zip proof",
+            "Compress-Archive docs -DestinationPath proof/a.zip",
+            "Start-Process rm -ArgumentList '-rf proof'",
+            "Start-Process ls -RedirectStandardOutput proof/x",
         ],
     );
+}
+
+#[test]
+fn a_command_over_the_whole_tree_is_not_judged_before_it_runs() {
     assert_free_by(
         "Bash",
         &[
-            "rm docs/*.md",
-            "rm *.txt",
-            "rm docs/{a,b}.md",
-            "rm $(cat list)/proof/seal",
-            "rm docs/x[1].md",
-            "rm [p]f/seal",
+            "rm -rf .",
+            "rm -rf /work/one",
+            "rm -rf /work/one/",
+            "rm -rf *",
+            "rm -rf ./*",
+            "rm -rf ..",
+            "mv /work/one docs",
+            "chmod -R u+w .",
+            "find . -name '*.new' -delete",
+            "rm -rf .claude/worktrees/agent-1",
+            "rm -rf .claude/worktrees",
+            "rm -rf .claude/worktrees/agent-1/*",
+            "cp -r /temp/claude/s/1/scratchpad/proof .",
+            "cp -r /temp/claude/s/1/scratchpad/. .",
+            "cp -r /temp/claude/s/1/scratchpad/* .",
+            "rsync -a /temp/claude/s/1/scratchpad/ .",
+            "rsync -a --delete docs .",
+            "mv docs/AGENTS.md .",
+            "tar xf a.tar",
+            "unzip a.zip",
         ],
     );
-}
-
-#[test]
-fn a_value_joined_to_its_option_is_read_like_one_that_follows() {
-    assert_held_by(
-        "Bash",
-        &[
-            ("cp -tproof notes", "proof"),
-            ("cp -rt proof notes", "proof"),
-            ("mv --target-directory=proof notes", "proof"),
-            ("curl -oproof/x https://example.com", "proof"),
-            ("curl -sSLo proof/x https://example.com", "proof"),
-            ("curl --output=proof/x https://example.com", "proof"),
-            ("sort -oproof/seal notes", "proof"),
-            ("tar -xf a.tar -Cproof", "proof"),
-        ],
-    );
-    assert_held_by(
-        "PowerShell",
-        &[
-            ("Remove-Item -Path:proof/seal", "proof"),
-            ("Copy-Item notes.md -Dest proof", "proof"),
-            ("iwr https://example.com -OutFile:proof/x", "proof"),
-        ],
-    );
-}
-
-#[test]
-fn every_plain_writer_is_held_by_the_place_it_writes() {
-    assert_held_by(
-        "Bash",
-        &[
-            ("unlink proof/seal", "proof"),
-            ("find proof -name '*.txt' -delete", "proof"),
-            ("find proof -type f -exec rm {} \\;", "proof"),
-            ("find docs -name x -exec cp {} proof/x \\;", "proof"),
-            ("find proof -type f | xargs rm -f", "proof"),
-            ("echo proof/seal | xargs -I{} rm {}", "proof"),
-            ("grep -rl x proof | xargs sed -i s/a/b/", "proof"),
-            ("sort -o proof/seal x", "proof"),
-            ("sed -n 'w proof/seal' x", "proof"),
-            ("sed 's/a/b/w proof/seal' x", "proof"),
-            ("sed -i.bak s/a/b/ proof/seal", "proof"),
-            ("awk -i inplace '{print}' proof/seal", "proof"),
-            ("awk '{print > \"proof/seal\"}' x", "proof"),
-            ("dd if=x of=proof/seal", "proof"),
-            ("ln notes.md proof/seal", "proof"),
-            ("chmod +x hooks/pre-commit", "hooks"),
-            ("wget https://example.com/AGENTS.md", "AGENTS.md"),
-            ("curl -O https://example.com/AGENTS.md?raw", "AGENTS.md"),
-            ("unzip a.zip -d proof", "proof"),
-            ("tar cf proof/a.tar docs", "proof"),
-            ("echo x >& proof/seal", "proof"),
-            ("echo x &> proof/seal", "proof"),
-            ("echo x >| proof/seal", "proof"),
-            ("echo x | tee >(cat > proof/seal)", "proof"),
-            ("rustfmt xtask/src/lib.rs", "xtask"),
-        ],
-    );
-}
-
-#[test]
-fn every_plain_writer_of_powershell_is_held_by_the_place_it_writes() {
-    assert_held_by(
-        "PowerShell",
-        &[
-            ("Set-Item proof/seal x", "proof"),
-            ("[IO.StreamWriter]::new('proof/seal')", "proof"),
-            ("[System.IO.File]::Delete('proof/seal')", "proof"),
-            ("[IO.File]::Copy('a', 'proof/seal')", "proof"),
-            ("[IO.File]::Move('proof/seal', 'a')", "proof"),
-            ("[IO.File]::Open('proof/seal', 'Create')", "proof"),
-            ("$null = New-Item proof/x", "proof"),
-            ("[void](New-Item proof/x)", "proof"),
-            ("$all = @(Remove-Item proof/seal)", "proof"),
-            ("Get-ChildItem proof | Where-Object { $_.Length -gt 1 } | Remove-Item", "proof"),
-            ("Get-ChildItem docs | ForEach-Object { ri proof/seal }", "proof"),
-            ("'proof/seal' | Remove-Item", "proof"),
-            ("Rename-Item notes.md AGENTS.md", "AGENTS.md"),
-            ("Rename-Item notes.md -NewName AGENTS.md", "AGENTS.md"),
-            ("New-Item -Path . -Name AGENTS.md", "AGENTS.md"),
-            ("Expand-Archive a.zip proof", "proof"),
-            ("Compress-Archive docs -DestinationPath proof/a.zip", "proof"),
-            ("Start-Process rm -ArgumentList '-rf proof'", "proof"),
-            ("Start-Process ls -RedirectStandardOutput proof/x", "proof"),
-        ],
-    );
-}
-
-#[test]
-fn a_change_of_the_whole_tree_or_a_copy_laid_over_it_is_a_change_of_the_gate() {
-    assert_held_by(
-        "Bash",
-        &[
-            ("rm -rf .", "xtask"),
-            ("rm -rf /work/one", "xtask"),
-            ("rm -rf /work/one/", "xtask"),
-            ("rm -rf *", "xtask"),
-            ("rm -rf ./*", "xtask"),
-            ("rm -rf ..", "xtask"),
-            ("mv /work/one docs", "xtask"),
-            ("chmod -R u+w .", "xtask"),
-            ("find . -name '*.new' -delete", "xtask"),
-            ("rm -rf .claude/worktrees/agent-1", "xtask"),
-            ("rm -rf .claude/worktrees", ".claude"),
-            ("rm -rf .claude/worktrees/agent-1/*", "xtask"),
-            ("cp -r /temp/claude/s/1/scratchpad/proof .", "proof"),
-            ("cp -r /temp/claude/s/1/scratchpad/. .", "xtask"),
-            ("cp -r /temp/claude/s/1/scratchpad/* .", "xtask"),
-            ("rsync -a /temp/claude/s/1/scratchpad/ .", "xtask"),
-            ("rsync -a --delete docs .", "xtask"),
-            ("mv docs/AGENTS.md .", "AGENTS.md"),
-            ("tar xf a.tar", "xtask"),
-            ("unzip a.zip", "xtask"),
-        ],
-    );
-    assert_held_by("PowerShell", &[("Copy-Item docs/AGENTS.md", "AGENTS.md"), ("robocopy docs . /MIR", "xtask")]);
+    assert_free_by("PowerShell", &["Copy-Item docs/AGENTS.md", "robocopy docs . /MIR"]);
     assert_free_by(
         "Bash",
         &[
@@ -267,29 +163,29 @@ fn a_change_of_the_whole_tree_or_a_copy_laid_over_it_is_a_change_of_the_gate() {
 
 #[test]
 fn a_shell_or_an_interpreter_is_followed_into_the_script_it_is_handed() {
-    assert_held_by(
+    assert_reserved_by(
         "Bash",
         &[
-            ("bash -lc \"rm proof/seal\"", "proof"),
-            ("bash -o pipefail -c 'rm proof/seal'", "proof"),
-            ("bash --norc -c 'rm proof/seal'", "proof"),
-            ("python -c\"open('proof/seal','w')\"", "proof"),
-            ("bash <<EOF\nrm proof/seal\nEOF", "proof"),
-            ("cat <<'EOF' | sh\nrm proof/seal\nEOF", "proof"),
-            ("bash <<< 'rm proof/seal'", "proof"),
-            ("echo 'rm proof/seal' | bash", "proof"),
-            ("eval \"rm proof/seal\"", "proof"),
-            ("cmd /c \"del proof\\seal\"", "proof"),
-            ("powershell -NoProfile Remove-Item proof/seal", "proof"),
-            ("powershell -ExecutionPolicy Bypass -Command \"ri proof/seal\"", "proof"),
-            ("python - <<EOF\nimport os\nos.remove('proof/seal')\nEOF", "proof"),
-            ("node -e \"require('fs').writeFileSync('proof/seal', '')\"", "proof"),
-            ("perl -e 'unlink \"proof/seal\"'", "proof"),
+            ("bash -lc \"git push\"", "git push"),
+            ("bash -o pipefail -c 'git push'", "git push"),
+            ("bash --norc -c 'git push'", "git push"),
+            ("python -c\"import os; os.system('git push')\"", "git push"),
+            ("bash <<EOF\ngit push\nEOF", "git push"),
+            ("cat <<'EOF' | sh\ngit push\nEOF", "git push"),
+            ("bash <<< 'git push'", "git push"),
+            ("echo 'git push' | bash", "git push"),
+            ("eval \"git push\"", "git push"),
+            ("cmd /c \"git push\"", "git push"),
+            ("powershell -NoProfile git push", "git push"),
+            ("powershell -ExecutionPolicy Bypass -Command \"git push\"", "git push"),
+            ("python - <<EOF\nimport os\nos.system('git push')\nEOF", "git push"),
+            ("node -e \"require('child_process').execSync('git push')\"", "git push"),
+            ("perl -e 'system \"git push\"'", "git push"),
         ],
     );
-    assert_held_by(
+    assert_reserved_by(
         "PowerShell",
-        &[("iex 'ri proof/seal'", "proof"), ("@'\nimport os\nos.remove('proof/seal')\n'@ | python -", "proof")],
+        &[("iex 'git push'", "git push"), ("@'\nimport os\nos.system('git push')\n'@ | python -", "git push")],
     );
     assert_eq!(ran_by("Bash", "powershell -enc abcd"), Some(UNREAD.to_owned()));
     assert_free_by(
@@ -312,34 +208,34 @@ fn a_shell_or_an_interpreter_is_followed_into_the_script_it_is_handed() {
 }
 
 #[test]
-fn writes_outside_the_repository_are_refused_in_every_plain_form() {
-    assert_strays_by(
+fn a_command_that_writes_elsewhere_is_not_judged_before_it_runs() {
+    assert_free_by(
         "Bash",
         &[
-            ("bash <<EOF\nrm -rf /tmp/out\nEOF", "/tmp/out"),
-            ("find /tmp/out -delete", "/tmp/out"),
-            ("find /tmp/out -type f | xargs rm", "/tmp/out"),
-            ("timeout 5 rm /tmp/out", "/tmp/out"),
-            ("eval \"rm /tmp/out\"", "/tmp/out"),
-            ("curl -o /tmp/out https://example.com", "/tmp/out"),
-            ("tar xf a.tar -C /tmp/out", "/tmp/out"),
-            ("ls # it's here\nrm /tmp/out", "/tmp/out"),
-            ("echo \"a \\\" b\"; rm /tmp/out", "/tmp/out"),
-            ("rm ~/out", "~/out"),
+            "bash <<EOF\nrm -rf /tmp/out\nEOF",
+            "find /tmp/out -delete",
+            "find /tmp/out -type f | xargs rm",
+            "timeout 5 rm /tmp/out",
+            "eval \"rm /tmp/out\"",
+            "curl -o /tmp/out https://example.com",
+            "tar xf a.tar -C /tmp/out",
+            "ls # it's here\nrm /tmp/out",
+            "echo \"a \\\" b\"; rm /tmp/out",
+            "rm ~/out",
         ],
     );
-    assert_strays_by(
+    assert_free_by(
         "PowerShell",
         &[
-            ("Remove-Item -Path:/tmp/out", "/tmp/out"),
-            ("Remove-Item docs/new,/tmp/out", "/tmp/out"),
-            ("Expand-Archive a.zip -DestinationPath /tmp/out", "/tmp/out"),
-            ("Get-Process | Export-Csv /tmp/out", "/tmp/out"),
-            ("iwr https://example.com -OutFile /tmp/out", "/tmp/out"),
-            ("[IO.File]::WriteAllText('/tmp/out', 'x')", "/tmp/out"),
-            ("Get-ChildItem /tmp/out | Remove-Item -Recurse", "/tmp/out"),
-            ("Copy-Item (Join-Path a b) /tmp/out", "/tmp/out"),
-            ("Write-Output \"a `\" b\"; ri /tmp/out", "/tmp/out"),
+            "Remove-Item -Path:/tmp/out",
+            "Remove-Item docs/new,/tmp/out",
+            "Expand-Archive a.zip -DestinationPath /tmp/out",
+            "Get-Process | Export-Csv /tmp/out",
+            "iwr https://example.com -OutFile /tmp/out",
+            "[IO.File]::WriteAllText('/tmp/out', 'x')",
+            "Get-ChildItem /tmp/out | Remove-Item -Recurse",
+            "Copy-Item (Join-Path a b) /tmp/out",
+            "Write-Output \"a `\" b\"; ri /tmp/out",
         ],
     );
 }

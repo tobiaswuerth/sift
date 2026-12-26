@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde_json::json;
-use xtask::guard::{self, UNREAD};
+use xtask::guard::{self, Answer, UNREAD};
 
 use crate::guard::gate;
 use crate::seeded::Seeded;
@@ -99,7 +99,7 @@ pub(crate) fn drawn(seeded: &mut Seeded, pieces: &[&str]) -> String {
 #[test]
 fn hostile_tool_calls_are_judged_or_refused() {
     let mut seeded = Seeded::new(20_261_226);
-    let hiding = (0..ROUNDS).map(|_| format!("{}\nls\nls\nrm /work/one/proof/seal", drawn(&mut seeded, PIECES)));
+    let hiding = (0..ROUNDS).map(|_| format!("{}\nls\nls\ngit push", drawn(&mut seeded, PIECES)));
     let commands: Vec<String> = hiding.collect();
     for tool in TOOLS {
         let passed: Vec<&String> = commands.iter().filter(|command| ran_by(tool, command).is_none()).collect();
@@ -145,12 +145,15 @@ fn a_call_that_is_cut_short_or_holds_another_kind_of_value_is_refused() {
 fn a_judgement_that_breaks_off_or_takes_too_long_is_a_refusal() {
     let patient = Duration::from_hours(1);
     let (hold, signal) = std::sync::mpsc::sync_channel::<String>(0);
-    let silent = move || signal.recv().ok();
-    assert_eq!(guard::answered(silent, Duration::from_millis(1)), Some(UNREAD.to_owned()));
+    let silent = move || signal.recv().map_or(Answer::Passed, Answer::Refused);
+    assert_eq!(guard::answered(silent, Duration::from_millis(1)), None);
     drop(hold);
-    let broken = || -> Option<String> { std::panic::resume_unwind(Box::new("a made-up fault of the guard")) };
-    assert_eq!(guard::answered(broken, patient), Some(UNREAD.to_owned()));
-    assert_eq!(guard::answered(|| None, patient), None);
-    assert_eq!(guard::answered(|| Some(gate("proof")), patient), Some(gate("proof")));
-    assert!(guard::JUDGING_TIME < Duration::from_secs(10), "the hook gives the guard ten seconds");
+    let broken = || -> Answer { std::panic::resume_unwind(Box::new("a made-up fault of the guard")) };
+    assert_eq!(guard::answered(broken, patient), None);
+    assert_eq!(guard::answered(|| Answer::Passed, patient), Some(Answer::Passed));
+    assert_eq!(guard::answered(|| Answer::Refused(gate("proof")), patient), Some(Answer::Refused(gate("proof"))));
+    assert!(
+        guard::JUDGING_TIME < Duration::from_secs(xtask::posted::HOOK_SECONDS),
+        "the hook gives the guard its time"
+    );
 }

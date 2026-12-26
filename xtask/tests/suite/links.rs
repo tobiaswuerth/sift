@@ -10,7 +10,7 @@ use crate::Tested;
 use crate::guard::gate;
 
 #[cfg(windows)]
-fn link(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn link(from: &Path, to: &Path) -> io::Result<()> {
     let native = |path: &Path| path.components().collect::<PathBuf>();
     let mut maker = std::process::Command::new("cmd");
     let status = maker.args(["/c", "mklink", "/J"]).arg(native(from)).arg(native(to)).output()?.status;
@@ -18,7 +18,7 @@ fn link(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn link(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn link(from: &Path, to: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(to, from)
 }
 
@@ -73,32 +73,6 @@ fn a_link_is_followed_to_the_place_it_leads_to() -> Tested {
     for path in ["docs/away/new.md", "docs/dangling/new.md", "docs/dangling"] {
         assert_eq!(linked.wrote(path), Some(linked.told(path)), "{path}");
     }
-    for (command, top) in [("rm docs/held/seal", "proof"), ("echo x > docs/whole/AGENTS.md", "AGENTS.md")] {
-        assert_eq!(linked.asked("Bash", &json!({"command": command})), Some(gate(top)), "{command}");
-    }
-    Ok(())
-}
-
-#[test]
-fn a_link_to_the_gate_or_out_of_the_repository_is_not_made() -> Tested {
-    let linked = Linked::new()?;
-    for (tool, command, top) in [
-        ("Bash", "ln -s .. docs/x", "xtask"),
-        ("Bash", "cd docs && ln -s ../proof x", "proof"),
-        ("Bash", "ln AGENTS.md docs/x", "AGENTS.md"),
-        ("PowerShell", "New-Item -ItemType Junction -Path docs/x -Target .", "xtask"),
-        ("PowerShell", "New-Item -ItemType SymbolicLink -Path docs/x -Value proof", "proof"),
-        ("PowerShell", "cmd /c mklink /J docs\\x .", "xtask"),
-    ] {
-        assert_eq!(linked.asked(tool, &json!({"command": command})), Some(gate(top)), "{command}");
-    }
-    let away = json!({"command": "ln -s /tmp/out docs/x"});
-    assert_eq!(linked.asked("Bash", &away), Some(linked.grounds.told("/tmp/out")));
-    assert_eq!(
-        linked.asked("Bash", &json!({"command": "ln -s ../crates docs/x"})),
-        Some(linked.grounds.told("../crates"))
-    );
-    assert_eq!(linked.asked("Bash", &json!({"command": "ln -s crates docs/x"})), None);
     Ok(())
 }
 

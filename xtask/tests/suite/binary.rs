@@ -9,7 +9,11 @@ use xtask::guard::{GATE_FILE, RESERVED_COMMAND, UNREAD};
 use crate::{Tested, put, real_root, repository};
 
 fn guarded(input: &[u8], stand: &Path) -> std::io::Result<Output> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
+    asked(Path::new(env!("CARGO_BIN_EXE_xtask")), input, stand)
+}
+
+fn asked(program: &Path, input: &[u8], stand: &Path) -> std::io::Result<Output> {
+    let mut child = Command::new(program)
         .arg("guard")
         .current_dir(stand)
         .stdin(Stdio::piped())
@@ -134,5 +138,36 @@ fn the_guard_holds_the_repository_it_was_built_in_wherever_a_sub_agent_stands() 
     let call = json!({"tool_name": "Write", "tool_input": {"file_path": path}, "agent_id": "agent-1"});
     let output = guarded(call.to_string().as_bytes(), folder.path())?;
     assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{path}: proof: {GATE_FILE}\n")));
+    Ok(())
+}
+
+#[test]
+fn the_placed_guard_tells_a_sub_agent_of_its_change_and_the_reviewer_by_what_it_prints() -> Tested {
+    let folder = checkout()?;
+    let root = folder.path();
+    let program = root.join(".git/sift-guard").join(if cfg!(windows) { "xtask.exe" } else { "xtask" });
+    put(root, ".git/sift-guard/note", "")?;
+    std::fs::copy(env!("CARGO_BIN_EXE_xtask"), &program)?;
+    let ask = |event: &str, fields: serde_json::Value| {
+        let mut call = json!({"hook_event_name": event, "tool_name": "Bash", "tool_use_id": "1", "cwd": root});
+        if let (Some(call), Some(more)) = (call.as_object_mut(), fields.as_object()) {
+            call.extend(more.clone());
+        }
+        let output = asked(&program, call.to_string().as_bytes(), root)?;
+        Ok::<_, std::io::Error>((output.status.code(), shown(&output.stdout), shown(&output.stderr)))
+    };
+    let agent = || json!({"agent_id": "agent-1", "tool_input": {"command": "sh docs/run.sh"}});
+    assert_eq!(ask("PreToolUse", agent())?, (Some(0), String::new(), String::new()));
+    put(root, "hooks/pre-commit", "changed")?;
+    let place = format!("{}/hooks/pre-commit", xtask::states::key(root));
+    let told = format!("{place} {}\n", xtask::events::CHANGED_FILES);
+    assert_eq!(ask("PostToolUse", agent())?, (Some(2), String::new(), told));
+    let (code, news, said) = ask("PostToolUse", json!({}))?;
+    assert_eq!((code, said), (Some(0), String::new()));
+    let news: serde_json::Value = serde_json::from_str(&news)?;
+    assert_eq!(news.pointer("/hookSpecificOutput/hookEventName"), Some(&json!("PostToolUse")));
+    let context = news.pointer("/hookSpecificOutput/additionalContext").and_then(serde_json::Value::as_str);
+    assert!(context.is_some_and(|text| text.contains(&format!("agent-1 changed {place};"))), "{news}");
+    assert_eq!(ask("PostToolUse", json!({}))?, (Some(0), String::new(), String::new()));
     Ok(())
 }

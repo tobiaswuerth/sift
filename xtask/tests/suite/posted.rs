@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::{Value, json};
 use tempfile::tempdir;
 use xtask::commands::run;
 use xtask::posted::{self, Placed};
@@ -129,7 +130,7 @@ fn a_guard_is_replaced_whole_under_its_one_name_and_nothing_is_left_beside_it() 
     let mut held: Vec<_> = fs::read_dir(root.join(".git/sift-guard"))?.collect::<Result<Vec<_>, _>>()?;
     held.sort_by_key(fs::DirEntry::file_name);
     let names: Vec<String> = held.iter().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, [PROGRAM.to_owned(), format!("{PROGRAM}.placed")]);
+    assert_eq!(names, ["lock".to_owned(), "reviewed".to_owned(), PROGRAM.to_owned(), format!("{PROGRAM}.placed")]);
     Ok(())
 }
 
@@ -167,8 +168,19 @@ fn a_guard_that_cannot_be_placed_is_told_apart_from_a_seal_that_cannot_be_writte
     assert_eq!(told, crate::fail(&[said.as_str()]));
     assert!(root.join("proof/seal").is_file());
     let left: Vec<_> = fs::read_dir(root.join(".git/sift-guard"))?.collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(left.len(), 1);
+    let mut names: Vec<String> = left.iter().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["calls", "lock", "reviewed", PROGRAM]);
     Ok(())
+}
+
+fn hook(command: &str, word: &str, failing: &str, waits: u64) -> Value {
+    json!({"type": "command", "command": command, "args": [word], "onFailure": failing, "timeout": waits})
+}
+
+fn hooked(matcher: &str, hook: &Value) -> Value {
+    let every = json!([{"matcher": matcher, "hooks": [hook]}]);
+    json!({"hooks": {"PreToolUse": every, "PostToolUse": every, "PostToolUseFailure": every}})
 }
 
 #[test]
@@ -187,8 +199,14 @@ fn the_settings_of_the_agent_tool_must_call_the_guard_for_every_tool_and_block_w
     let named = crate::fail(&[unhooked.as_str()]);
     assert_eq!(passed(&STEP, &root), named);
     let settings = |matcher: &str, command: &str, word: &str, failing: &str| {
-        let hook = serde_json::json!({"type": "command", "command": command, "args": [word], "onFailure": failing});
-        serde_json::json!({"hooks": {"PreToolUse": [{"matcher": matcher, "hooks": [hook]}]}}).to_string()
+        hooked(matcher, &hook(command, word, failing, posted::HOOK_SECONDS)).to_string()
+    };
+    let without = |event: &str| {
+        let mut held = hooked("*", &hook(&program, "guard", "block", posted::HOOK_SECONDS));
+        if let Some(events) = held.pointer_mut("/hooks").and_then(Value::as_object_mut) {
+            let _gone = events.remove(event);
+        }
+        held.to_string()
     };
     let windows = program.replace('/', "\\");
     for (matcher, command) in [("*", program.as_str()), ("", program.as_str()), ("*", windows.as_str())] {
@@ -200,6 +218,10 @@ fn the_settings_of_the_agent_tool_must_call_the_guard_for_every_tool_and_block_w
         settings("*", "elsewhere/xtask", "guard", "block"),
         settings("*", &program, "other", "block"),
         settings("*", &program, "guard", "allow"),
+        hooked("*", &hook(&program, "guard", "block", posted::HOOK_SECONDS.saturating_sub(1))).to_string(),
+        without("PreToolUse"),
+        without("PostToolUse"),
+        without("PostToolUseFailure"),
         "{\"hooks\": {}}".to_owned(),
         "no settings".to_owned(),
     ];
@@ -245,10 +267,10 @@ fn settings_that_switch_every_hook_off_or_run_the_guard_as_no_command_hold_nobod
     let program = program.to_string_lossy().replace('\\', "/");
     let unhooked = format!(".claude/settings.local.json of {} {} {program}", checkout.display(), posted::UNCALLED);
     let settings = |kind: &str, off: Option<bool>| {
-        let hook = serde_json::json!({"type": kind, "command": program, "args": ["guard"], "onFailure": "block"});
-        let mut held = serde_json::json!({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}});
+        let hook = json!({"type": kind, "command": program, "args": ["guard"], "onFailure": "block", "timeout": 10});
+        let mut held = hooked("*", &hook);
         if let (Some(off), Some(fields)) = (off, held.as_object_mut()) {
-            let _before = fields.insert("disableAllHooks".to_owned(), serde_json::json!(off));
+            let _before = fields.insert("disableAllHooks".to_owned(), json!(off));
         }
         held.to_string()
     };

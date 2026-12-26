@@ -1,11 +1,7 @@
-use crate::arguments::sorted;
 use crate::drafts::Spoken;
 use crate::inners::SHELLS;
-use crate::outlets::{FINDING, gives_out, searched};
 use crate::reserved::{HELD_PROGRAMS, named};
 use crate::scripts::interprets;
-use crate::standings::moves;
-use crate::writers::{HERE_FOLDER, writes};
 
 const LEAST_CAST: usize = 2;
 const KEYWORDS: &[&str] =
@@ -13,94 +9,10 @@ const KEYWORDS: &[&str] =
 const ASSIGNING: &[&str] = &["=", "+=", "-="];
 const COMPOUND: &[char] = &['+', '-', '*', '/', '%', '?'];
 const PROGRAM_PATHS: &[&str] = &["./", "../", "/", "~/", ".\\", "..\\"];
-const MOVING_OPTIONS: &[&str] = &["--cd", "--chdir", "-C", "-D"];
-const FED_MARK: &str = "{}";
-const MARKING: &[&str] = &["-I", "-i", "--replace"];
-const GIT_NAME: &str = "git";
-const GIT_SEARCH: &str = "grep";
-const GIT_LIST: &str = "ls-files";
-const OPTIONS_END: &str = "--";
-const PATTERN_SIGNS: &[char] = &['*', '?', '['];
-const STDIN_SEARCHERS: &[&str] = &["grep", "egrep", "fgrep", "rg", "select-string", "sls"];
-const PATTERN_OPTIONS: &[&str] = &["-e", "--regexp", "-f", "--file"];
-const RECURSIVE_WORDS: &[&str] = &["--recursive", "--dereference-recursive"];
-const SEARCH_VALUED: &[&str] = &[
-    "--after-context",
-    "--before-context",
-    "--context",
-    "--exclude",
-    "--exclude-dir",
-    "--extension",
-    "--file",
-    "--glob",
-    "--iglob",
-    "--include",
-    "--max-count",
-    "--max-depth",
-    "--regexp",
-    "--threads",
-    "--type",
-    "--type-not",
-    "-A",
-    "-B",
-    "-C",
-    "-T",
-    "-d",
-    "-e",
-    "-f",
-    "-g",
-    "-j",
-    "-m",
-    "-t",
-];
-const GIT_SWITCHES: &[&str] = &[
-    "--cached",
-    "--exclude-standard",
-    "--extended-regexp",
-    "--files-with-matches",
-    "--fixed-strings",
-    "--ignore-case",
-    "--modified",
-    "--name-only",
-    "--others",
-    "--perl-regexp",
-    "--untracked",
-    "--word-regexp",
-    "-E",
-    "-F",
-    "-I",
-    "-P",
-    "-c",
-    "-i",
-    "-l",
-    "-n",
-    "-o",
-    "-w",
-    "-z",
-];
-const PATH_JOINING: &str = "join-path";
-const NAMING: &[&str] = &[
-    "ls",
-    "dir",
-    "get-childitem",
-    "gci",
-    "git",
-    "cat",
-    "get-content",
-    "gc",
-    "get-item",
-    "gi",
-    "join-path",
-    "resolve-path",
-    "rvpa",
-    "convert-path",
-    "cvpa",
-];
 const PROGRAM_LEADS: &[&str] = &[
     "sudo", "command", "builtin", "env", "time", "nohup", "exec", "timeout", "nice", "ionice", "stdbuf", "setsid",
     "winpty", "xargs", "start", "busybox", "wsl",
 ];
-const FEEDING: &str = "xargs";
 const TAKING_WORDS: &[&str] = &[
     "echo",
     "printf",
@@ -160,14 +72,93 @@ const TAKING_WORDS: &[&str] = &[
     "declare",
     "find",
 ];
-const PATTERNED: &[&str] = &["grep", "egrep", "fgrep", "rg", "fd", "fdfind", "select-string", "sls"];
-const LISTERS: &[&str] = &["ls", "dir", "get-childitem", "gci"];
+const HANDLING_FILES: &[&str] = &[
+    "cd",
+    "chdir",
+    "set-location",
+    "sl",
+    "pushd",
+    "push-location",
+    "popd",
+    "pop-location",
+    "rm",
+    "ri",
+    "remove-item",
+    "rmdir",
+    "rd",
+    "del",
+    "erase",
+    "unlink",
+    "shred",
+    "gzip",
+    "gunzip",
+    "mkdir",
+    "md",
+    "ni",
+    "new-item",
+    "tee",
+    "sponge",
+    "clear-item",
+    "cli",
+    "touch",
+    "truncate",
+    "rustfmt",
+    "set-content",
+    "sc",
+    "add-content",
+    "ac",
+    "out-file",
+    "clear-content",
+    "clc",
+    "tee-object",
+    "set-item",
+    "si",
+    "export-csv",
+    "epcsv",
+    "export-clixml",
+    "zip",
+    "patch",
+    "cp",
+    "copy",
+    "cpi",
+    "copy-item",
+    "rsync",
+    "scp",
+    "install",
+    "xcopy",
+    "robocopy",
+    "mv",
+    "move",
+    "mi",
+    "move-item",
+    "ren",
+    "rni",
+    "rename-item",
+    "ln",
+    "mklink",
+    "chmod",
+    "chown",
+    "chgrp",
+    "expand-archive",
+    "compress-archive",
+    "curl",
+    "wget",
+    "iwr",
+    "invoke-webrequest",
+    "irm",
+    "invoke-restmethod",
+    "sort",
+    "start-process",
+    "saps",
+    "sed",
+    "tar",
+    "unzip",
+    "dd",
+];
 
 pub struct Invoked {
     pub name: String,
     pub at: usize,
-    pub feeding: bool,
-    pub moved: bool,
 }
 
 fn uncast(word: &str) -> &str {
@@ -229,112 +220,26 @@ fn program_after(rest: &[String]) -> Option<usize> {
 fn known(word: &str) -> bool {
     let name = named(word);
     let name = name.as_str();
-    [PROGRAM_LEADS, TAKING_WORDS, HELD_PROGRAMS, SHELLS].iter().any(|programs| programs.contains(&name))
-        || moves(name)
-        || writes(name)
-        || gives_out(name)
-        || interprets(name)
+    let programs = [PROGRAM_LEADS, TAKING_WORDS, HANDLING_FILES, HELD_PROGRAMS, SHELLS];
+    programs.iter().any(|programs| programs.contains(&name)) || interprets(name)
 }
 
 #[must_use]
 pub fn called(words: &[String]) -> Option<Invoked> {
-    let (mut at, mut feeding, mut moved) = (0_usize, false, false);
+    let mut at = 0_usize;
     loop {
         at = at.saturating_add(leads(words.get(at..)?));
         let word = words.get(at)?;
         let name = named(word);
         let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
         let next = if PROGRAM_LEADS.contains(&name.as_str()) {
-            feeding |= name == FEEDING;
-            let next = program_after(rest)?;
-            moved |= rest.iter().take(next).any(|option| MOVING_OPTIONS.contains(&optioned(option)));
-            Some(next)
+            Some(program_after(rest)?)
         } else {
             rest.iter().position(|later| HELD_PROGRAMS.contains(&named(later).as_str())).filter(|_| !known(word))
         };
-        let Some(next) = next else { return Some(Invoked { name, at, feeding, moved }) };
+        let Some(next) = next else { return Some(Invoked { name, at }) };
         at = at.saturating_add(next).saturating_add(1);
     }
-}
-
-fn optioned(word: &str) -> &str {
-    word.split_once('=').map_or(word, |(option, _)| option)
-}
-
-#[must_use]
-pub fn fed_mark(leading: &[String]) -> String {
-    let mut words = leading.iter().skip_while(|word| named(word) != FEEDING);
-    let mut mark = None;
-    while let Some(word) = words.next() {
-        let joined =
-            MARKING.iter().find_map(|option| word.strip_prefix(option)).map(|rest| rest.trim_start_matches('='));
-        mark = match joined {
-            Some("") if word == "-I" => words.next().cloned(),
-            Some("") => Some(FED_MARK.to_owned()),
-            Some(named) => Some(named.to_owned()),
-            None => mark,
-        };
-    }
-    mark.unwrap_or_else(|| FED_MARK.to_owned())
-}
-
-#[must_use]
-pub fn naming(spoken: &Spoken) -> Vec<String> {
-    let name = spoken.words.first().map_or_default(|first| named(first));
-    let names = name == FINDING || NAMING.contains(&name.as_str()) || PATTERNED.contains(&name.as_str());
-    if names { listed(spoken) } else { Vec::new() }
-}
-
-fn tracked(rest: &[String]) -> Vec<String> {
-    let here = vec![HERE_FOLDER.to_owned()];
-    let Some((verb, later)) = rest.split_first() else { return here };
-    let plain: Vec<String> = later.iter().filter(|word| !word.starts_with('-')).cloned().collect();
-    let switches = later.iter().filter(|word| word.starts_with('-') && word.as_str() != OPTIONS_END);
-    let known = switches.map(String::as_str).all(|switch| GIT_SWITCHES.contains(&switch));
-    let paths = match verb.as_str() {
-        GIT_SEARCH => plain.into_iter().skip(1).collect(),
-        GIT_LIST => plain,
-        _ => Vec::new(),
-    };
-    let wide = |path: &String| path.starts_with(':') || (path.contains(PATTERN_SIGNS) && !path.contains('/'));
-    if known && !paths.is_empty() && !paths.iter().any(wide) { paths } else { here }
-}
-
-fn recursive(word: &str) -> bool {
-    let cluster = word.starts_with('-') && !word.starts_with("--");
-    RECURSIVE_WORDS.contains(&word) || (cluster && word.contains(['r', 'R']))
-}
-
-fn plain_words(name: &str, rest: &[String]) -> Vec<String> {
-    let searching = PATTERNED.contains(&name);
-    let patterned = searching && !rest.iter().any(|word| PATTERN_OPTIONS.contains(&word.as_str()));
-    let aside = if searching { SEARCH_VALUED } else { &[] };
-    sorted(name, rest, aside).plain.into_iter().skip(usize::from(patterned)).collect()
-}
-
-fn filters(name: &str, spoken: &Spoken, rest: &[String]) -> bool {
-    STDIN_SEARCHERS.contains(&name) && spoken.source.is_some() && !rest.iter().any(|word| recursive(word))
-}
-
-#[must_use]
-pub fn listed(spoken: &Spoken) -> Vec<String> {
-    let Some((first, rest)) = spoken.words.split_first() else { return Vec::new() };
-    let name = named(first);
-    if name == FINDING {
-        return searched(rest);
-    }
-    if name == GIT_NAME {
-        return tracked(rest);
-    }
-    let plain = plain_words(&name, rest);
-    if name == PATH_JOINING {
-        return vec![plain.join("/")];
-    }
-    if (PATTERNED.contains(&name.as_str()) || LISTERS.contains(&name.as_str())) && plain.is_empty() {
-        return if filters(&name, spoken, rest) { Vec::new() } else { vec![HERE_FOLDER.to_owned()] };
-    }
-    let said = (!TAKING_WORDS.contains(&name.as_str())).then(|| first.clone());
-    said.into_iter().chain(plain).collect()
 }
 
 #[must_use]
