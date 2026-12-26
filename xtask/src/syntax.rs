@@ -9,6 +9,7 @@ use syn::{
     ItemTrait, Meta, Signature, TraitItemConst, TraitItemFn, Type,
 };
 
+use crate::blanks::packed;
 use crate::sources::Source;
 
 #[must_use]
@@ -314,7 +315,7 @@ pub fn keyed<'a>(parsed: &'a Parsed<'a>, joint: &str) -> Vec<Keyed<'a>> {
     let mut found = Vec::new();
     for function in functions(parsed) {
         let Some(lines) = function.whole() else { continue };
-        let text = dense(&parsed.source.lines.get(lines).unwrap_or_default().concat());
+        let text = packed(parsed.source.lines.get(lines).unwrap_or_default());
         let plain = format!("{}{joint}{}", parsed.source.within(), function.qualified());
         let count = seen.entry(plain.clone()).or_default();
         *count = usize::saturating_add(*count, 1);

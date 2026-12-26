@@ -12,6 +12,7 @@ pub mod folders;
 pub mod owners;
 pub mod bans;
 pub mod comments;
+pub mod blanks;
 pub mod syntax;
 pub mod macros;
 pub mod imports;

@@ -5,6 +5,8 @@ const USERS: &str = "/Users/";
 const HOME: &str = "/home/";
 const NO_ROOT: &[char] = &['.', '~', '*', ')', '}', ']', '/', '$', '-'];
 const LONGEST_ENDING: usize = 80;
+const ESCAPES: &[char] = &['n', 't', 'r', '0'];
+const QUOTED_ROOTS: &[&str] = &[":/", ":\\\\"];
 const MOUNTS: &[&str] = &["/mnt/", "/cygdrive/"];
 pub const TRACED: &str = "names a folder of a machine: write a relative path, a temporary folder or a made-up name \
                           without a drive or a home, or list the file with its reason in xtask/src/machines.rs";
@@ -20,12 +22,14 @@ pub const MADE_UP: &[MadeUp] = &[
     MadeUp { file: "crates/cli/src/graphics.rs", reason: "where Windows itself lies when the system does not say" },
     MadeUp { file: "crates/serve/src/wire/tools.rs", reason: "the example answer an agent reads shows a whole path" },
     MadeUp { file: "crates/serve/tests/golden/tools.txt", reason: "the same example, as the door gives it out" },
+    MadeUp { file: "xtask/tests/suite/commits.rs", reason: "made-up commits that hold the paths this check refuses" },
     MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/leaks.rs", reason: "made-up programs that hold the paths this check refuses" },
     MadeUp { file: "xtask/tests/suite/linux.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
     MadeUp { file: "xtask/tests/suite/plan.rs", reason: "a made-up git folder as Windows and Linux spell it" },
+    MadeUp { file: "xtask/tests/suite/private.rs", reason: "made-up files and messages that hold such paths" },
     MadeUp { file: "xtask/tests/suite/reaches.rs", reason: "made-up sources that a ban of whole paths refuses" },
     MadeUp { file: "xtask/tests/suite/tools.rs", reason: "a made-up library that is not there" },
 ];
@@ -34,8 +38,17 @@ fn named(rest: &str) -> bool {
     rest.trim_start_matches('.').starts_with(|first: char| first.is_alphanumeric() || first == '_')
 }
 
-fn lone(before: &str) -> bool {
+fn escaped(before: &str) -> bool {
+    let head = before.strip_suffix(ESCAPES).unwrap_or_default();
+    head.chars().rev().take_while(|letter| *letter == '\\').count() % 2 == 1
+}
+
+fn apart(before: &str) -> bool {
     !before.ends_with(char::is_alphanumeric)
+}
+
+fn lone(before: &str) -> bool {
+    apart(before) || escaped(before)
 }
 
 fn drives(line: &str) -> bool {
@@ -44,7 +57,8 @@ fn drives(line: &str) -> bool {
         let folder = rest.trim_start_matches(':').trim_start_matches(DRIVE_MARKS);
         let marked = rest.chars().nth(1).is_some_and(|mark| DRIVE_MARKS.contains(&mark));
         let letter = before.strip_suffix(|letter: char| letter.is_ascii_alphabetic());
-        marked && named(folder) && letter.is_some_and(lone)
+        let doubled = QUOTED_ROOTS.iter().any(|root| rest.starts_with(root));
+        marked && named(folder) && letter.is_some_and(|head| apart(head) || (doubled && escaped(head)))
     })
 }
 

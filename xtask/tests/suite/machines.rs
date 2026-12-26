@@ -33,6 +33,27 @@ fn a_line_that_names_a_drive_a_mounted_drive_or_the_home_of_somebody_is_found() 
 }
 
 #[test]
+fn a_path_right_behind_an_escape_of_a_string_is_found_and_one_behind_an_escaped_stroke_is_none() {
+    for path in ["D:/work", "D:\\\\work", "/home/ada", "/d/work/notes.md", "/mnt/d/work"] {
+        for escape in ["\\n", "\\t", "\\r", "\\0", "\\\"", "\\\\\\n"] {
+            let line = format!("say(\"one{escape}{path}\")");
+            assert_eq!(traced(&line), [1], "{line}");
+        }
+    }
+    for line in [
+        "say(\"one\\\\nD:/work\")",
+        "say(\"one\\\\n/home/ada\")",
+        "say(\"one\\qD:/work\")",
+        "say(\"c: one\\nd:\\ne: two\")",
+        "say(\"one\\nd:\\work\")",
+        "nD:/work",
+        "n/home/ada",
+    ] {
+        assert_eq!(traced(line), [0_usize; 0], "{line}");
+    }
+}
+
+#[test]
 fn what_only_looks_like_such_a_path_is_left_alone() {
     for line in [
         "https://example.org/home/ada",

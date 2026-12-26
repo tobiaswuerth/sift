@@ -16,13 +16,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "urgent",
-        hash: "36715afb2f4af7632733ed3d9b2c4316",
+        hash: "4d08888b71f3e2806634b99d6a605aa4",
         reason: "holds only calls that admit() took and that were not sent yet, at most MOST_PENDING of them, and the one farewell of close()",
     },
     Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "bulk",
-        hash: "f1edf4eb22c5a6beca42981ee9a6f705",
+        hash: "0f4039e48d41546a72b4f73d8a98e0ed",
         reason: "holds only batches that admit() took and that were not sent yet, at most MOST_PENDING of them",
     },
     Allowed {
@@ -64,7 +64,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/segment.rs Derived",
         kind: "fields",
-        hash: "f025d7e770ed9bdd4dc06376073dd555",
+        hash: "8ad362b2225490bed7c461e653aa816c",
         reason: "fields of one document being derived, bounded by the 64 MiB document and its front matter: call life",
     },
     Allowed {
@@ -82,7 +82,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/formula.rs Formula",
         kind: "inputs",
-        hash: "a792958a576014f2213ea1eb8e6c6966",
+        hash: "9299b31e502a7b6495f49d85bceb66f5",
         reason: "the model recipe's inputs: read from package.json and limited to MOST_INPUTS in the same module, or the \
                  two the packer names",
     },
@@ -185,7 +185,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/inbox.rs WorkerCall",
         kind: "rows",
-        hash: "25695219341135ea1338d768eabe5000",
+        hash: "0902b4b6c31fe7fb2a50358530986cae",
         reason: "the judge beside it refuses a call of more rows, or of a longer row, than the model it serves states, and MOST_ROWS holds on the wire before that",
     },
     Allowed {
@@ -197,7 +197,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/reach/src/lookup.rs Lookups",
         kind: "underway",
-        hash: "14808ff34aad745da8772e373a174b50",
+        hash: "47ac8f50d10f8635d4a857227411625c",
         reason: "a name is refused while MOST_UNDERWAY others are being looked up, and each is taken out once it is answered or its lookup breaks off",
     },
     Allowed {
@@ -209,31 +209,31 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/reference.rs Case",
         kind: "ids",
-        hash: "c1db6cb6687d8ea33d710e347a868b79",
+        hash: "a9ed2e5b3923a316dea4a19131f09195",
         reason: "its reader refuses a case of more than MOST_TOKENS tokens",
     },
     Allowed {
         place: "crates/model/src/reference.rs Case",
         kind: "output",
-        hash: "535a77a932427082d00c3b3f35e98e89",
+        hash: "26fd74ecced0ec22eef70105471ff596",
         reason: "its reader refuses a case of more than MOST_WIDTH numbers",
     },
     Allowed {
         place: "crates/model/src/reference.rs Reference",
         kind: "cases",
-        hash: "33a5e399f761cb6f1e06b1d4c49c49c5",
+        hash: "79a348cf93b2e3bd9394c332badb6cd4",
         reason: "its reader refuses more than MOST_CASES cases",
     },
     Allowed {
         place: "crates/model/src/weights.rs Recorded",
         kind: "shape",
-        hash: "7809e5ef3ac14b8e776468f47056987e",
+        hash: "2286d17acf023b04d8db5f822614e8d0",
         reason: "its reader refuses a tensor of more than MOST_DIMENSIONS dimensions",
     },
     Allowed {
         place: "crates/model/src/weights.rs Layout",
         kind: "tensors",
-        hash: "f8995e16b4fa3d25a0147260a47f318d",
+        hash: "ecbfeb543a37ceffdb1e122a73b17b20",
         reason: "its reader refuses a file that describes more than MOST_TENSORS tensors",
     },
     Allowed {
@@ -281,13 +281,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/proto/src/page.rs PagesWanted",
         kind: "pages",
-        hash: "5adccab647f03e7f1c77cc40a1be3e25",
+        hash: "3f3754342a8601a3f23e32443cd529fe",
         reason: "its reader refuses more than MOST_VIEWS pages, and a sync asks for at most MOST_WINDOW at once",
     },
     Allowed {
         place: "crates/proto/src/page.rs DrawnPage",
         kind: "pixels",
-        hash: "bb212b11dbdafc1033858d05bb4dfb22",
+        hash: "bbf8075fb7c26deb7e3306508e908d5d",
         reason: "its reader refuses a page of more than MOST_PIXELS pixels, each of PIXEL_BYTES bytes",
     },
     Allowed {

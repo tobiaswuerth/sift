@@ -59,6 +59,110 @@ fn a_private_word_in_a_program_is_named_unless_a_public_source_holds_it() {
     assert_eq!(faults("bin/sift", &spelled, &sought(&words, &[], &[])), [private(1)]);
 }
 
+fn found(program: &[u8], words: &[&str]) -> Vec<usize> {
+    let told = faults("bin/sift", program, &sought(words, &[], &[]));
+    let private = |number: &usize| told.contains(&format!("bin/sift holds private word {number} {LISTED}"));
+    let numbers: Vec<usize> = (1..=words.len()).filter(private).collect();
+    assert_eq!(numbers.len(), told.len(), "{told:?}");
+    numbers
+}
+
+fn everywhere(text: &str) -> [Vec<u8>; 3] {
+    let spelled = wide(text);
+    [
+        [b"\x01\x00", text.as_bytes(), b"\x00\x02"].concat(),
+        [b"\x01\x00\x00", &*spelled, b"\x00\x00"].concat(),
+        [b"\x4e\x9f\x00", &*spelled, b"\x4e\x9f"].concat(),
+    ]
+}
+
+const WHOLE: &[&str] = &[
+    "hidden",
+    "HIDDEN",
+    "Q:/work/hidden/one.rs",
+    "by hidden, 1996",
+    "write to hidden@example.org",
+    "one_hidden_two",
+    "oneHiddenTwo",
+    "HiddenTwo",
+    "one-Hidden",
+    "7.hidden.9",
+    "unhidden or hidden",
+];
+const CHANCE: &[&str] = &[
+    "unhidden",
+    "hiddenness",
+    "OnehiddenTwo",
+    "Hidden7",
+    "7hidden",
+    "hid den",
+    "oneHIDDENtwo",
+    "h_idden",
+    "HIDDENTwo",
+];
+
+#[test]
+fn a_private_word_counts_in_a_program_where_it_stands_as_a_whole_word_narrow_or_wide() {
+    for text in WHOLE {
+        let read = everywhere(text).map(|program| found(&program, &["hidden"]));
+        assert_eq!(read, [vec![1], vec![1], vec![1]], "{text}");
+    }
+    for text in CHANCE {
+        let read = everywhere(text).map(|program| found(&program, &["hidden"]));
+        assert_eq!(read, [const { Vec::<usize>::new() }; 3], "{text}");
+    }
+}
+
+#[test]
+fn the_end_of_one_name_and_the_start_of_the_next_make_no_word_and_one_whole_place_is_enough() {
+    let laid = "UnreachableGrapeHarborLantern";
+    let words = ["peharb", "grape", "harborlantern", "eh", "lantern", "unreach"];
+    assert_eq!(everywhere(laid).map(|program| found(&program, &words)), [vec![2, 3, 5], vec![2, 3, 5], vec![2, 3, 5]]);
+    assert_eq!(found(b"\x00peharbor grapeharb\x00to peharb now\x00", &words), [1]);
+}
+
+#[test]
+fn an_entry_of_several_words_is_found_whole_and_only_where_both_its_ends_are_whole() {
+    let words = ["hidden name", "hidden.name", "ada@harbor.example", "\\hidden\\"];
+    let laid = "of Hidden Name; hidden.name=1; <ada@harbor.example> Q:\\hidden\\one";
+    assert_eq!(
+        everywhere(laid).map(|program| found(&program, &words)),
+        [vec![1, 2, 3, 4], vec![1, 2, 3, 4], vec![1, 2, 3, 4]]
+    );
+    let parted = "unhidden name; hidden.names; hidden  name; granada@harbor.example";
+    assert_eq!(everywhere(parted).map(|program| found(&program, &words)), [const { Vec::<usize>::new() }; 3]);
+}
+
+#[test]
+fn letters_with_marks_are_read_narrow_and_wide_and_a_word_in_other_letters_is_sought_everywhere() {
+    let words = ["j\u{f6}rgsen", "\u{4e2d}\u{6587}"];
+    for text in ["Q:/work/J\u{f6}rgsen/one", "J\u{d6}RGSEN", "oneJ\u{f6}rgsen", "\u{c4}\u{f6} j\u{f6}rgsen now"] {
+        assert_eq!(everywhere(text).map(|program| found(&program, &words)), [vec![1], vec![1], vec![1]], "{text}");
+    }
+    assert_eq!(found("\0xj\u{f6}rgsen\0".as_bytes(), &words), [0_usize; 0]);
+    let other = "a\u{4e2d}\u{6587}b";
+    assert_eq!(everywhere(other).map(|program| found(&program, &words)), [vec![2], vec![2], vec![2]]);
+    let bounds = ["wide\u{24f}n", "wide\u{250}n"];
+    let run = "xwide\u{24f}n xwide\u{250}n";
+    assert_eq!(everywhere(run).map(|program| found(&program, &bounds)), [vec![2], vec![2], vec![2]]);
+}
+
+#[test]
+fn a_run_of_fewer_letters_than_a_text_has_is_no_text() {
+    for (run, read) in [("hid", vec![]), ("hid.", vec![1]), (".hid.", vec![1]), ("abc", vec![])] {
+        assert_eq!(
+            everywhere(run).map(|program| found(&program, &["hid"])),
+            [read.clone(), read.clone(), read],
+            "{run}"
+        );
+    }
+    assert_eq!(found(b"\x07hid\x01\x02\x03hid\xff", &["hid"]), [0_usize; 0]);
+    assert_eq!(
+        everywhere("h\u{ef}d").map(|program| found(&program, &["h\u{ef}d"])),
+        [const { Vec::<usize>::new() }; 3]
+    );
+}
+
 #[test]
 fn the_notices_are_searched_for_folders_alone_since_they_are_texts_that_others_published() {
     let words = sought(&["hidden name"], &[], &[]);
