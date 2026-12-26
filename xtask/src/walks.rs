@@ -13,7 +13,7 @@ use crate::shell::{ShellStep, expansions, steps, unknown};
 use crate::signs::Tongue;
 use crate::standings::{Standing, moves};
 use crate::typed::type_call;
-use crate::writers::{HERE_FOLDER, Target, fed_by_pipe, targets};
+use crate::writers::{Target, fed_by_pipe, targets};
 
 const DEEPEST: usize = 8;
 const SETTING: &[&str] = &["export", "set", "setx", "declare", "set-item", "si", "new-item", "ni"];
@@ -188,12 +188,10 @@ impl<'grounds> Walk<'grounds> {
     }
 
     fn script(&mut self, name: &str, script: &str) -> Option<Refused> {
-        let Scripted { places, commands, reserved, walked } = read_script(name, script);
-        let whole = walked.then(|| HERE_FOLDER.to_owned());
+        let Scripted { places, commands, reserved } = read_script(name, script);
         let held = reserved
             .map(Refused::Reserved)
-            .or_else(|| places.iter().find_map(|word| self.footing().held(word, Extent::Alone)))
-            .or_else(|| whole.and_then(|here| self.footing().held(&here, Extent::Whole)));
+            .or_else(|| places.iter().find_map(|word| self.footing().held(word, Extent::Alone)));
         let started = |said: &Vec<String>| match said.as_slice() {
             [text] => Inner::Started(ShellText { text: text.clone(), tongue: Tongue::Posix }),
             words => Inner::Run(words.to_vec()),

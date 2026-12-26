@@ -68,6 +68,35 @@ fn a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody() -> Tested {
 }
 
 #[test]
+fn a_sign_of_life_given_after_the_worker_has_ended_is_said_to_nobody() -> Tested {
+    let fake = ReaderFake::with(PLACES);
+    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
+    let worker = fake.worker(&patience)?;
+    let deadly = worker.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Ends)?)?;
+    let ended = "the model worker ended without an answer: run it by hand to see why";
+    assert_eq!(deadly.finish().map_err(|fault| fault.to_string()), Err(ended.to_owned()));
+    fake.sign(7);
+    assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(ended));
+    assert_eq!(fake.asked(1), [page_name("quay.pdf", 1)]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_asked_after_a_newer_one_was_started_answers_its_own_caller_and_not_the_newer_ones() -> Tested {
+    let fake = ReaderFake::with(ReadingPlaces { count: 2, ..PLACES });
+    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
+    let (first, second) = (fake.worker(&patience)?, fake.worker(&patience)?);
+    let held = second.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?)?;
+    assert_eq!(fake.asked(1).len(), 1);
+    let late = first.look(PageTask::Page, fake.page("quay.pdf", 2, PageLot::Read(whole("chalk")))?)?;
+    assert_eq!(late.finish()?, whole("chalk"));
+    fake.let_go("quay.pdf", 1);
+    assert_eq!(held.finish()?, whole("marl"));
+    assert_eq!((first.broken(), second.broken(), fake.most_side_by_side()), (None, None, 1));
+    Ok(())
+}
+
+#[test]
 fn a_line_whose_reader_greets_with_no_place_lends_none() {
     let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
     let line = ReaderLine::of(ReaderFake::with(ReadingPlaces { count: 0, ..PLACES }), patience);

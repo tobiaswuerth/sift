@@ -110,6 +110,11 @@ fn proving_and_mutating_skip_functions_another_platform_builds() -> Tested {
     let done = ledger_text(root)?;
     assert!(!row(&done, "both").starts_with('~'));
     assert!(row(&done, other_name).starts_with('~'));
+    let elsewhere = "crates/one: 3 functions, and none that this platform builds owes its mutants; 1 that only \
+                     another platform builds do: `cargo xtask mutants PLATFORM` runs them there";
+    assert_eq!(heard(|say| proof::prove(&proving, "crates/one", say)), pass(&[elsewhere]));
+    let whole = "the packages of this tree: 3 functions, and none owes its mutants";
+    assert_eq!(heard(|say| proof::mutants(&proving, &[], say)), pass(&[whole]));
     Ok(())
 }
 
@@ -167,6 +172,8 @@ fn changed_platform_functions_are_mutated_by_their_platform_command() -> Tested 
     assert_eq!(*seen.borrow(), chosen("2"));
     let done = ledger_text(root)?;
     assert!(!row(&done, name).starts_with('~'));
+    let idle = "built on this platform alone: 1 functions, and none owes its mutants";
+    assert_eq!(heard(|say| proof::platform_mutants(&proving, Platform::host(), say)), pass(&[idle]));
     Ok(())
 }
 
@@ -238,7 +245,8 @@ fn a_program_that_cannot_be_built_is_named_and_no_mutant_runs() -> Tested {
     programs(root)?;
     put(root, "convert/src/main.rs", "fn main() { broken }\n")?;
     let unbuilt = "sift-convert cannot be built, and the tests under mutation start it";
-    let selection = Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned() };
+    let selection =
+        Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned(), alone: false };
     assert_eq!(failure(mutations::mutate(root, None, &selection)), unbuilt);
     assert!(!root.join("target/mutants.out").exists());
     let empty = tempdir()?;
@@ -252,7 +260,8 @@ fn the_real_mutation_tool_starts_once_the_programs_are_built() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     programs(root)?;
-    let selection = Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned() };
+    let selection =
+        Selection { files: vec!["infer/src/main.rs".to_owned()], pattern: "nothing".to_owned(), alone: false };
     assert_eq!(mutations::mutate(root, None, &selection)?, 0);
     assert!(root.join("target/mutants.out/mutants.json").is_file());
     Ok(())
@@ -272,6 +281,7 @@ fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
     };
     crate::repository(root)?;
     project(root, "fn alpha() {}\n")?;
+    crate::aged(&root.join("xtask/src/lib.rs"))?;
     assert!(call(&["mutants", host], root).green);
     assert!(call(&["adopt", "crates/one"], root).green);
     assert!(call(&["mutants", host], root).green);

@@ -199,7 +199,7 @@ impl Jobs {
         let job = held.get(&name).map_or_else(|| SyncJob::first(&name, now), |former| former.next(now));
         let round = job.round;
         let jobs = Arc::clone(self);
-        (self.starter)(format!("sift-sync-{name}"), Box::new(move || Rounds { jobs: &jobs, order }.run()))
+        (self.starter)(format!("sift-sync-{name}"), Box::new(move || run_rounds(&jobs, order)))
             .map_err(|error| Fault::Failed(format!("no thread could be started for the sync: {error}")))?;
         held.insert(name.clone(), job);
         Ok(Started { name, round, begun: true })
@@ -260,42 +260,47 @@ impl Jobs {
     }
 }
 
-struct Rounds<'a> {
+fn run_rounds(jobs: &Arc<Jobs>, first: Order) {
+    let name = first.name.clone();
+    let mut next = Some(first);
+    while let Some(order) = next {
+        SyncRound { jobs, order }.run();
+        next = followed(jobs, &name);
+    }
+}
+
+fn followed(jobs: &Jobs, name: &str) -> Option<Order> {
+    let mut held = locked(&jobs.held);
+    let job = held.get_mut(name)?;
+    let next = job.again.take();
+    if next.is_some() {
+        *job = job.next(jobs.clock.now());
+    } else {
+        job.synced.phase = SyncPhase::Done;
+    }
+    drop(held);
+    jobs.changed.notify_all();
+    next
+}
+
+struct SyncRound<'a> {
     jobs: &'a Arc<Jobs>,
     order: Order,
 }
 
-impl Rounds<'_> {
+impl SyncRound<'_> {
     fn update(&self, change: impl FnOnce(&mut SyncJob)) {
         self.jobs.update(&self.order.name, change);
     }
 
-    fn run(mut self) {
-        loop {
-            if let Err(lost) = unbroken(|| self.round()) {
-                let now = self.jobs.clock.now();
-                self.update(|job| job.break_off(lost.to_string(), now));
-            }
-            let Some(next) = self.followed() else { break };
-            self.order = next;
+    fn run(self) {
+        if let Err(lost) = unbroken(|| self.sync()) {
+            let now = self.jobs.clock.now();
+            self.update(|job| job.break_off(lost.to_string(), now));
         }
     }
 
-    fn followed(&self) -> Option<Order> {
-        let mut held = locked(&self.jobs.held);
-        let job = held.get_mut(&self.order.name)?;
-        let next = job.again.take();
-        if next.is_some() {
-            *job = job.next(self.jobs.clock.now());
-        } else {
-            job.synced.phase = SyncPhase::Done;
-        }
-        drop(held);
-        self.jobs.changed.notify_all();
-        next
-    }
-
-    fn round(&self) {
+    fn sync(&self) {
         let order = &self.order;
         let promised = order.encoders.clone().map(|lender| {
             let borrower = SyncBorrower { jobs: Arc::clone(self.jobs), name: order.name.clone() };

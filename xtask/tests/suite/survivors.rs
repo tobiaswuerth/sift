@@ -3,7 +3,8 @@ use std::path::Path;
 use tempfile::tempdir;
 use xtask::attests::{self, Attack};
 use xtask::mutations::Selection;
-use xtask::proof::{self, Tool};
+use xtask::proof;
+use xtask::tries::Tool;
 
 use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, logged, report, tool};
 use crate::proof::{adopted, attacked, hash_of, ledger, mutating};
@@ -19,7 +20,7 @@ const BETA: &str = "crates/one/src/lib.rs:2:5: replace beta with ()";
 const RECORDED: &str = "recorded as proven: 1 of 2 functions; the others stay owed";
 
 #[test]
-fn surviving_mutants_are_listed_thirty_at_most_and_leave_the_ledger_alone() -> Tested {
+fn every_surviving_mutant_is_named_however_many_and_the_ledger_is_left_alone() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     let code =
@@ -32,8 +33,7 @@ fn surviving_mutants_are_listed_thirty_at_most_and_leave_the_ledger_alone() -> T
     let ends = || lines.lines().enumerate().map(|(place, line)| Ended { line, summary: summary(place) });
     let survived = |at: &Path, selection: &Selection| ended(at, selection, &ends().collect::<Vec<_>>());
     let mut said = vec!["31 functions are mutated".to_owned()];
-    said.extend(lines.lines().take(30).map(str::to_owned));
-    said.push("and 1 more, not shown".to_owned());
+    said.extend(lines.lines().map(str::to_owned));
     said.push(SURVIVED.to_owned());
     assert_eq!(mutating(root, &survived), Heard { green: false, said });
     assert_eq!(ledger(root)?, before);
@@ -86,7 +86,7 @@ fn functions_in_which_the_tool_finds_nothing_are_named_and_need_no_run() -> Test
     adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
     let nothing = |_: &Path, _: &[String]| Ok(String::new());
     let run = |_: &Path, _: &Selection| Ok(1);
-    let empty = Tool { root, list: &nothing, mutate: &run, excused: &[], clock: &crate::Still };
+    let empty = Tool { list: &nothing, ..tool(root, &run) };
     let idle = format!("2 {IDLE}");
     let said = ["2 functions are mutated", "crates/one src/lib.rs alpha", "crates/one src/lib.rs beta", idle.as_str()];
     assert_eq!(heard(|say| proof::prove(&empty, "crates/one", say)), pass(&said));
@@ -102,7 +102,7 @@ fn mutants_that_cannot_be_listed_stop_the_run_with_the_reason() -> Tested {
     let mutate = |_: &Path, _: &Selection| Ok(0);
     let broken = |_: &Path, _: &[String]| Err(std::io::Error::other("no project"));
     let astray = |_: &Path, _: &[String]| Ok("elsewhere.rs:1:1: replace alpha with ()\n".to_owned());
-    let unlisted = Tool { root, list: &broken, mutate: &mutate, excused: &[], clock: &crate::Still };
+    let unlisted = Tool { list: &broken, ..tool(root, &mutate) };
     let said = "the mutants that cargo mutants lists cannot be read: no project";
     assert_eq!(heard(|say| proof::prove(&unlisted, "crates/one", say)), fail(&["1 functions are mutated", said]));
     let foreign = Tool { list: &astray, ..unlisted };

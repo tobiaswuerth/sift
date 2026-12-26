@@ -7,9 +7,9 @@ use crate::linux::{Exported, Linux, handed, on_linux};
 use crate::package::Parcel;
 use crate::packaged::{Packing, Trial};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, allowance, command, guarded, ran, told};
-use crate::proof::Tool;
 use crate::supply::{self, Chain};
 use crate::tools::Kit;
+use crate::tries::Tool;
 use crate::turns::{self, Clock, Wall};
 use crate::verdict::Measurement;
 use crate::{

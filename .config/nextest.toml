@@ -6,6 +6,9 @@ leak-timeout = { period = "2s", result = "fail" }
 [profile.default.junit]
 path = "times.xml"
 
+[profile.mutants]
+fail-fast = true
+
 [test-groups.heavy]
 max-threads = 4
 

@@ -65,9 +65,11 @@ and when it was last attacked, and a new or changed function is owed. `mutants` 
 and records those whose mutants were all caught; `attack` fails until the reviewer attests (`cargo xtask attest PACKAGE
 BY COMMIT`, for the package as it stood when it was attacked). A hash marked `~` is debt from when the crate was adopted
 (`cargo xtask adopt PACKAGE`); `cargo xtask prove PACKAGE` mutates what one package owes, and `cargo xtask debt` shows
-what is left. A mutant that no test can tell from the original is first made visible (a value a test sets, a seam, a
-crash mode of the fakes); only what then remains is listed in `xtask/src/excused.rs` with the reason why no input can
-tell the two apart. That a test would be large, slow or dependent on scheduling is no reason.
+what is left. A run mutates in parts and records each as it ends, and its tree rests until the run is over: an edit
+voids the part at hand, so survivors are mended in another checkout. A mutant that no test can tell from the original
+is first made visible (a value a test sets, a seam, a crash mode of the fakes); only what then remains is listed in
+`xtask/src/excused.rs` with the reason why no input can tell the two apart. That a test would be large, slow or
+dependent on scheduling is no reason.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
 interface is recorded in `proof/api/<crate>.txt`, its tests with their helpers and golden files in

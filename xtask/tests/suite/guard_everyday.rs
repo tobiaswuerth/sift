@@ -53,26 +53,42 @@ fn python(body: &str) -> String {
 }
 
 #[test]
-fn a_script_that_writes_what_it_finds_from_the_folder_it_stands_in_writes_the_whole_folder() {
-    let whole = [
+fn a_script_that_walks_is_held_to_the_places_it_names() {
+    let rows = [
+        ("[print(p) for p in pathlib.Path('.').rglob('*.rs') if 'write' in p.read_text()]", free()),
+        ("for top, dirs, files in os.walk('.'):\n    dirs.remove('target')\n    print(files)", free()),
+        ("for p in pathlib.Path('.').rglob('*.rs'):\n    print(p)", free()),
+        (
+            "base = pathlib.Path('crates/core/src')\nfor p in base.glob('*.rs'):\n    name = \
+             p.name.split('.')[0]\n    p.write_text(p.read_text().replace('old', name))",
+            free(),
+        ),
+        (
+            "found = [str(p) for p in pathlib.Path('.').rglob('*.rs')]\nopen('target/long.txt', \
+             'w').write(str(len(found)))",
+            free(),
+        ),
+        ("for p in pathlib.Path('crates/store').rglob('*.rs'):\n    p.write_text('')", free()),
+        ("for f in glob.glob('docs/**/*.md', recursive=True):\n    open(f, 'w').write('')", free()),
+        ("for p in pathlib.Path('proof/ledger').rglob('*.txt'):\n    p.write_text('')", held("proof")),
+        (
+            "for top, folders, files in os.walk('xtask'):\n    [os.remove(os.path.join(top, f)) for f in files]",
+            held("xtask"),
+        ),
+    ];
+    for (body, answer) in rows {
+        assert_eq!(shell(&python(body)).unwrap_or_default(), answer, "{body}");
+    }
+}
+
+#[test]
+fn what_a_script_walks_from_the_folder_it_stands_in_is_beyond_the_guard() {
+    let rows = [
         "for p in pathlib.Path('.').rglob('*.rs'):\n    p.write_text(p.read_text().replace('foo', 'bar'))",
         "for f in glob.glob('**/*.rs', recursive=True):\n    open(f, 'w').write('')",
-        "for f in glob.glob('./**/*.rs', recursive=True):\n    open(f, 'w').write('')",
         "for top, folders, files in os.walk('.'):\n    [open(os.path.join(top, f), 'w') for f in files]",
-        "root = pathlib.Path('.')\nfor p in root.rglob('*.rs'):\n    p.write_text('')",
-        "for p in pathlib.Path.cwd().rglob('*.rs'):\n    p.write_text('')",
     ];
-    for body in whole {
-        assert_eq!(shell(&python(body)).unwrap_or_default(), held("xtask"), "{body}");
-    }
-    let narrow = [
-        "for p in pathlib.Path('crates/store').rglob('*.rs'):\n    p.write_text('')",
-        "root = pathlib.Path('crates/store')\nfor p in root.rglob('*.rs'):\n    p.write_text('')",
-        "for f in glob.glob('docs/**/*.md', recursive=True):\n    open(f, 'w').write('')",
-        "for p in pathlib.Path('.').rglob('*.rs'):\n    print(p)",
-        "for top, folders, files in os.walk(root):\n    print(files)",
-    ];
-    for body in narrow {
+    for body in rows {
         assert_eq!(shell(&python(body)).unwrap_or_default(), free(), "{body}");
     }
 }

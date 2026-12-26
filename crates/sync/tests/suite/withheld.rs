@@ -83,6 +83,16 @@ pub(crate) struct Amid<T> {
     pub(crate) seen: T,
 }
 
+struct Opening<'a> {
+    gated: &'a Gated,
+}
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        self.gated.open();
+    }
+}
+
 pub(crate) fn amid<T>(
     kit: &Kit,
     lending: &Arc<Lending>,
@@ -94,9 +104,10 @@ pub(crate) fn amid<T>(
     let source: Arc<dyn Source> = Arc::<Gated>::clone(&gated);
     std::thread::scope(|scope| {
         let running = scope.spawn(|| lent_to(kit, lending, source));
+        let opening = Opening { gated: &gated };
         until(reached);
         let seen = act();
-        gated.open();
+        drop(opening);
         Amid { ended: running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), seen }
     })
 }

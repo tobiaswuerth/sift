@@ -165,3 +165,42 @@ fn an_arm_that_hands_the_error_on_loses_nothing_and_a_guarded_one_excuses_no_oth
 }";
     assert_eq!(told(text), named("f", &[(21, "_ =>"), (25, "Err(_)")], SWALLOWED));
 }
+
+#[test]
+fn an_error_inside_success_excuses_no_other_arm_and_a_block_raises_with_or_without_its_semicolon() {
+    let text = "fn g(read: Result<u8, Failure>, nested: Result<Result<u8, Failure>, Lost>) -> Result<u8, Failure> {
+    let one = match nested {
+        Ok(Ok(found)) => found,
+        Ok(Err(error)) => return Err(error),
+        _ => 0,
+    };
+    let two = match read {
+        Ok(found) => found,
+        _ => {
+            tidy();
+            return Err(Failure::Late);
+        }
+    };
+    let three = match read {
+        Ok(found) => found,
+        _ => {
+            Err(Failure::Late);
+        }
+    };
+    let four = match read {
+        Ok(found) => found,
+        Err(_late) => {
+            tidy();
+            return Err(Failure::Late);
+        }
+    };
+    let five = match read {
+        Ok(found) => found,
+        _ => {
+            Err(Failure::Late)?;
+        }
+    };
+    Ok(one)
+}";
+    assert_eq!(told(text), named("g", &[(5, "_ =>"), (16, "_ =>")], SWALLOWED));
+}

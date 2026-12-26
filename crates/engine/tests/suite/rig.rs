@@ -200,6 +200,22 @@ pub(crate) fn gated(prefix: &'static str, gate: Arc<Gate>) -> Starter {
     })
 }
 
+pub(crate) fn counting(prefix: &'static str, running: Arc<AtomicUsize>) -> Starter {
+    let standard = threaded();
+    Arc::new(move |name, work| {
+        if !name.starts_with(prefix) {
+            return standard(name, work);
+        }
+        running.fetch_add(1, Ordering::SeqCst);
+        let ended = Arc::clone(&running);
+        let counted = move || {
+            work();
+            ended.fetch_sub(1, Ordering::SeqCst);
+        };
+        standard(name, Box::new(counted))
+    })
+}
+
 fn held_work(gate: Arc<Gate>, work: Task) -> Task {
     Box::new(move || {
         gate.pass();

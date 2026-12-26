@@ -565,22 +565,24 @@ bfdbbe7b40b72c75980f65dd54a1f3f5 src/ranker.rs::struct Expiry
 bf8d456f3f3dea851b6efa59ef7e40ca src/ranker.rs::struct FakeRanker
 fcda12c1f6cb514ac901ff43f2bde5d1 src/ranker.rs::struct Pairing
 645c948c63f0ea3bf2687aa93292c3c7 src/ranker.rs::struct Taste
-eccec684ffdc68325384eab0e488bfad src/reader.rs::Desk::answer
+901811cf2c62558d176b3ff6c99aa301 src/reader.rs::Desk::answer
+9b52185ee2743d8123fa71815c67e940 src/reader.rs::Desk::begin
+86ff4777b1b9478df2bba7f1cce29f0b src/reader.rs::Desk::end
 2d5f0edf96111961420cbf7497629a5c src/reader.rs::Desk::named
-7a9c6704d97d6cade2f1212834a14e36 src/reader.rs::Desk::say
-9b4f09ce98260d265e7175028142da77 src/reader.rs::Desk::take
+ae9107af12b7be2950ec198ed81ae154 src/reader.rs::Desk::say
+e5179ce7deda358a1fcb242928828d83 src/reader.rs::Desk::take
 33e3401a7282876bea47af05a3072eb4 src/reader.rs::ReaderFake::asked
 00f14227acf4ee9622cc2bd307753c1f src/reader.rs::ReaderFake::become_model
-59bb00ff995d8add8ba3fbb3aff508ec src/reader.rs::ReaderFake::end
-3476a7867396394406192649ad17b4d9 src/reader.rs::ReaderFake::let_go
+a130de08e8298e6852d9434c75bce001 src/reader.rs::ReaderFake::end
+b3e4e102e2eb3234425a914bde5cdd57 src/reader.rs::ReaderFake::let_go
 3e2e499a9c0545655b3baf3ca3faf1fa src/reader.rs::ReaderFake::most_side_by_side
 7fc356e2b1c19f808acfe1a27bbe5f19 src/reader.rs::ReaderFake::page
-c8db3205d45c59d31d52ee07850ff8af src/reader.rs::ReaderFake::sign
+93c9458c5a641bcc7a5829831deb50a1 src/reader.rs::ReaderFake::sign
 279744952c8998d91ead8b6996067415 src/reader.rs::ReaderFake::stranger
 0293efe63ddab04c011252f1c2fc2d4f src/reader.rs::ReaderFake::with
-e754034040cd5937d381dce09a816e93 src/reader.rs::ReaderFake::worker
-76ee97a325b863561461a19316a5613a src/reader.rs::attend
-7a0709b06dac09903b916dd9893e1b0e src/reader.rs::attend_caller
+04ef10a45dbcd56b5945f3e6a05efcb3 src/reader.rs::ReaderFake::worker
+193bc2e75d01a86796b4cbcf6761eb61 src/reader.rs::attend
+101721b112f39ee7e3ee88dd6dc3ef0c src/reader.rs::attend_caller
 69037e1b77ad6e20c7f16a444d38c9a7 src/reader.rs::become_folder
 9daba719e7d19e1d59045b7cbf55438e src/reader.rs::const FIGURE_AS_A_PAGE
 1abf94e40f32ad0ecdab1b349c664be1 src/reader.rs::const FIGURE_MARK
@@ -597,17 +599,17 @@ c20261dc736396affd856edc85327666 src/reader.rs::const PICTURE_SIDE
 dcfdb89067f1373286e9646fa31f0bda src/reader.rs::figure_name
 af1349b9f5f9a1a6a0404dea36dcc949 src/reader.rs::impl Desk
 af1349b9f5f9a1a6a0404dea36dcc949 src/reader.rs::impl ReaderFake
-764dd5915086c6d0fb4dc79bf541cd5d src/reader.rs::open
 0457d7cec11194675b6c0d466aa2ca55 src/reader.rs::page_name
 e08725df2a884150683de44c7c245135 src/reader.rs::pictured
 6cef861153ac89f69a2b0dcbd1941060 src/reader.rs::reading_model
 e81caaa2c6f524d4103a5a81d0efc557 src/reader.rs::refused
 085021ac838912ede380bcec2d62ed38 src/reader.rs::seen
-0d08acfa742965519e08f6bcee0ab9bf src/reader.rs::served
+2c8500ac5f34f1d8b373673d438fb5ac src/reader.rs::served
 bc0e116dac69e4ffd792963e98d4d529 src/reader.rs::shown_as
-ef5137f531b99f64890aaf24fdf1ab12 src/reader.rs::sign_idle
+2b19af208099179537ca9d40060abcc5 src/reader.rs::sign_idle
 07ab84e40e3489a2b3fd989e4a161adb src/reader.rs::sign_was_heard
-4ed1ffdcdc85f2b35a4583d2c0bbda3d src/reader.rs::struct Desk
+e8cbbd7f50ce6fcc18bf7aaa2d15ae6d src/reader.rs::struct Desk
+4636e72d7ff0a786f12912206f0a08b5 src/reader.rs::struct PageCall
 1bc55d8c1c16b449bfd327afe3248cf7 src/reader.rs::struct ReaderFake
 6ae1a3b3939cb4eb9349734235c3b894 src/reader.rs::struct ReadingRoom
 c137eb76a9fa69bc0245c41d21772fe0 src/reader.rs::view_name
@@ -1001,7 +1003,8 @@ aefb79302e1b1ef4d6d3351248c0737e src/vouched.rs::const VOUCHED_UNTIL
 f3dcd461176a8dd4f913df38b36628dd src/vouched.rs::hang_up_on
 3dcf48aad72132567453b8787adcbf50 src/vouched.rs::hurry
 8819e92abf2d08440cd067c7d779a35e src/vouched.rs::joined
-ca295485bd1951451781106aa210daf7 src/vouched.rs::papers_in
+9f08aa89cf3c8c19da5ec4d7a171ef14 src/vouched.rs::lay
+41461aa6bdcbae6acf30a76ddd6744ca src/vouched.rs::papers_in
 e919d8e74ad178eedf7b837d28cf76cc src/vouched.rs::presented
 8fca52d1b866fc907a2799dad1125977 src/vouched.rs::received
 93f086ffb6e38d8e5425aacee6ffccc5 src/vouched.rs::struct PaperFiles
@@ -1169,7 +1172,9 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 4a469ba0c713975dcdcada141ff77d6c tests/suite/reader.rs::a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read
 c840290e18442f9bc09d9e63e5995d9c tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
 c2d7c710ea1fd59c66040b19b8c5b956 tests/suite/reader.rs::a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody
+466f301a744a2a41b4e6bfd6f3027b3f tests/suite/reader.rs::a_sign_of_life_given_after_the_worker_has_ended_is_said_to_nobody
 4f428176a17f1d0486cc717670e728fc tests/suite/reader.rs::a_silent_page_gives_its_place_to_nobody_until_the_worker_is_ended
+2535191dbac611d6200650f488813ca2 tests/suite/reader.rs::a_worker_asked_after_a_newer_one_was_started_answers_its_own_caller_and_not_the_newer_ones
 5e2ac42de45dbf8a75bf75a1cf508d8a tests/suite/reader.rs::const PATIENCE
 dee2633b7b7bc31af392e7915d4334e3 tests/suite/reader.rs::const PLACES
 7e034b97879c5875769ddbbe318b126c tests/suite/reader.rs::the_picture_of_a_fake_page_tells_its_file_and_its_number

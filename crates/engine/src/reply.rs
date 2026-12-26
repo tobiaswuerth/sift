@@ -87,6 +87,12 @@ pub struct PagesKnown {
     pub by_model: PagesByModel,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftUndone {
+    Nothing,
+    Pages,
+}
+
 pub(crate) const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
 pub(crate) const SYNCED_THERE: &str =
     "the engine that serves this collection syncs it: the token it is reached with here may not";

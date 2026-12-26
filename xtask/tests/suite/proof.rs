@@ -143,7 +143,10 @@ fn nothing_changed_mutates_only_inherited_debt_once_and_then_nothing() -> Tested
     };
     assert_eq!(mutating(folder.path(), &counted), pass(&["1 inherited functions are mutated to burn down the debt"]));
     assert_eq!(*calls.borrow(), 1);
-    assert_eq!(mutating(folder.path(), &counted), pass(&[]));
+    assert_eq!(
+        mutating(folder.path(), &counted),
+        pass(&["the packages of this tree: 1 functions, and none owes its mutants"])
+    );
     assert_eq!(*calls.borrow(), 1);
     Ok(())
 }
@@ -179,7 +182,7 @@ fn changed_and_new_functions_are_mutated_and_recorded_when_every_mutant_is_caugh
             "{alpha} ~{old} src/lib.rs alpha\n{beta} ~{beta} src/lib.rs beta\n{gamma} - src/lib.rs gamma\n{more} - src/more.rs alpha\n"
         )
     );
-    assert_eq!(mutating(root, &caught), pass(&[]));
+    assert_eq!(mutating(root, &caught), pass(&["the packages of this tree: 4 functions, and none owes its mutants"]));
     assert_eq!(seen.borrow().len(), 2);
     Ok(())
 }
@@ -198,7 +201,7 @@ fn a_ledger_that_cannot_be_written_after_the_mutants_were_caught_is_a_failure() 
     Ok(())
 }
 
-fn many(count: usize) -> String {
+pub(crate) fn many(count: usize) -> String {
     let lines: Vec<String> = (0..count).map(|number| format!("fn item{number:02}() {{}}\n")).collect();
     lines.concat()
 }
@@ -284,7 +287,7 @@ fn proving_mutates_only_the_inherited_debt_of_the_package_and_clears_it() -> Tes
     let beta = hash_of("fnbeta(){}");
     assert_eq!(ledger(root)?, format!("{alpha} ~{alpha} src/lib.rs alpha\n{beta} ~{beta} src/lib.rs beta\n"));
     let again = heard(|say| proof::prove(&tool(root, &caught), "crates/one", say));
-    assert_eq!(again, pass(&[]));
+    assert_eq!(again, pass(&["crates/one: 2 functions, and none owes its mutants"]));
     assert_eq!(seen.borrow().len(), 1);
     let other = heard(|say| proof::prove(&tool(root, &caught), "crates/other", say));
     assert_eq!(
@@ -382,7 +385,7 @@ fn each_run_burns_down_five_inherited_functions_until_none_are_left() -> Tested 
     };
     assert_eq!(mutating(root, &caught), pass(&["5 inherited functions are mutated to burn down the debt"]));
     assert_eq!(mutating(root, &caught), pass(&["2 inherited functions are mutated to burn down the debt"]));
-    assert_eq!(mutating(root, &caught), pass(&[]));
+    assert_eq!(mutating(root, &caught), pass(&["the packages of this tree: 7 functions, and none owes its mutants"]));
     let burned: Vec<usize> = seen.borrow().iter().map(|pattern| pattern.split('|').count()).collect();
     assert_eq!(burned, [5, 2]);
     assert_eq!(ledger(root)?.matches('~').count(), 7);

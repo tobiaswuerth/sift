@@ -231,6 +231,29 @@ fn a_source_of_the_gate_tool_written_while_the_bar_waits_makes_the_tool_too_old_
 }
 
 #[test]
+fn a_source_of_the_gate_tool_written_while_a_run_waits_stops_a_gate_and_a_proof_alike() -> Tested {
+    for words in [&["gate"][..], &["prove", "crates/one"]] {
+        let folder = tempdir()?;
+        let root = folder.path();
+        crate::repository(root)?;
+        put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
+        put(root, ".git/sift-turn/lock", "")?;
+        let lock = fs::File::options().write(true).open(root.join(".git/sift-turn/lock"))?;
+        lock.try_lock()?;
+        let written = "xtask/src/late.rs";
+        let clock = Editing { root, written, lock: RefCell::new(Some(lock)), failed: RefCell::new(String::new()) };
+        let steps = [Step { name: "tests", check: Check::Build(VERSION) }];
+        let plan = Gate { full: &steps, bar: &[], clock: &clock };
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let judged = heard(|say| run(&words, root, &plan, say));
+        let outdated = format!("{written} {}", xtask::posted::OUTDATED);
+        assert_eq!((judged.green, judged.said.last(), judged.said.len()), (false, Some(&outdated), 2));
+        assert_eq!(clock.failed.into_inner(), "");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_stamped_tree_still_runs_the_steps_that_look_beyond_it_and_fails_with_them() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();

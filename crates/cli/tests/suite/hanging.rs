@@ -19,7 +19,9 @@ use sift_testkit::tiny::{TinyModel, packaged};
 use sift_testkit::wire::request;
 
 use crate::meaning::modelled;
-use crate::rig::{Tested, at, command, configure_runtime, hits, json, sandbox, sift, text, waited, worker};
+use crate::rig::{
+    Sandbox, Tested, at, command, configure_runtime, hits, json, led, sandbox, sift, text, waited, worker,
+};
 
 const PARTED: &str = "sift-model: the caller is gone and the model did not come to an end within 1 s: the program ends \
                       without it";
@@ -46,7 +48,7 @@ impl Serving {
     fn begin(home: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let door = home.join("door.json");
         let mut serving = command(Some(home), &["serve", "--deadline", "300"]);
-        let mut engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?);
+        let mut engine = Killed(serving.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?);
         let log = engine.0.stderr.take().ok_or("a log")?;
         waited(|| door.is_file());
         Ok(Self { door, engine, log })
@@ -104,8 +106,7 @@ fn a_ranking_worker_whose_call_never_ends_is_gone_soon_after_its_engine_was_kill
     serving.assert_worker_ends_after_the_kill()
 }
 
-#[test]
-fn a_reading_worker_whose_page_never_ends_is_gone_soon_after_its_engine_was_killed() -> Tested {
+fn with_a_page_that_never_ends() -> Result<Sandbox, Box<dyn std::error::Error>> {
     worker()?;
     let kit = sandbox()?;
     configure_runtime(&kit.home)?;
@@ -119,11 +120,34 @@ fn a_reading_worker_whose_page_never_ends_is_gone_soon_after_its_engine_was_kill
     let model = ReadingFolder::open(&Disk::from(Arc::clone(&clock)), &folder, Trust::Contents, deadline)?;
     stuck_on_black(model.layout())?;
     json(&sift(&kit.home, &["reader", &text(&folder)])?)?;
+    Ok(kit)
+}
+
+fn reading(kit: &Sandbox) -> Result<Serving, Box<dyn std::error::Error>> {
     let serving = Serving::begin(&kit.home)?;
     json(&sift(&kit.home, &["sync"])?)?;
     waited(|| {
         let status = sift(&kit.home, &["status"]).ok().and_then(|output| json(&output).ok());
         status.is_some_and(|status| at(&status, "/collections/0/pages/at_work") == json!(1))
     });
-    serving.assert_worker_ends_after_the_kill()
+    Ok(serving)
+}
+
+#[test]
+fn a_reading_worker_whose_page_never_ends_is_gone_soon_after_its_engine_was_killed() -> Tested {
+    let kit = with_a_page_that_never_ends()?;
+    reading(&kit)?.assert_worker_ends_after_the_kill()
+}
+
+#[test]
+fn a_stop_that_cuts_off_a_page_ends_serve_with_success_and_names_the_sync_that_goes_on() -> Tested {
+    let kit = with_a_page_that_never_ends()?;
+    let Serving { mut engine, log: _log, .. } = reading(&kit)?;
+    json(&sift(&kit.home, &["stop"])?)?;
+    let mut told = String::new();
+    engine.0.stdout.take().ok_or("the output")?.read_to_string(&mut told)?;
+    let note = format!("pages were still being read: `{} sync` goes on with them", led(&kit.home));
+    assert_eq!(serde_json::from_str::<Value>(&told)?, json!({ "stopped": text(&kit.home), "note": note }));
+    assert_eq!(engine.0.wait()?.code(), Some(0));
+    Ok(())
 }

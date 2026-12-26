@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::Command;
+use std::thread::available_parallelism;
 
 use serde_json::Value;
 
@@ -13,7 +14,14 @@ use crate::programs::{self, Handed};
 use crate::turns;
 use crate::waits::{ANSWER, DAY, answered, ended};
 
-const JOBS: &str = "4";
+const JOBS: usize = 4;
+const ONE_JOB: usize = 1;
+const THREADS: &str = "NEXTEST_TEST_THREADS";
+const PROFILE: &str = "NEXTEST_PROFILE";
+const FIRST_FAILURE: &str = "mutants";
+const SUMMARIES: &[&str] = &["tests run:", "test run:"];
+const OUT_OF_TIME: &str = "timed out";
+const FAILED: &str = "failed";
 const LONGEST_RUN: &str = "60";
 const REPORT: &str = "target/mutants.out";
 const OUTCOMES: &str = "outcomes.json";
@@ -25,8 +33,6 @@ const SETTINGS: &[&str] = &[
     "nextest",
     "--output",
     "target",
-    "--jobs",
-    JOBS,
     "--cap-lints",
     "true",
     "--gitignore",
@@ -38,6 +44,7 @@ const SETTINGS: &[&str] = &[
 pub struct Selection {
     pub files: Vec<String>,
     pub pattern: String,
+    pub alone: bool,
 }
 
 pub struct Mutation<'a> {
@@ -92,7 +99,7 @@ pub fn gathered<'a>(chosen: &[&'a Known], listing: &'a str) -> io::Result<Vec<Mu
 }
 
 #[must_use]
-pub fn selection(found: &[Mutation<'_>]) -> Selection {
+pub fn selection<'m, 'a: 'm>(found: impl IntoIterator<Item = &'m Mutation<'a>>) -> Selection {
     let mut rows: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
     for one in found {
         rows.entry(one.path).or_default().insert(one.row);
@@ -102,7 +109,8 @@ pub fn selection(found: &[Mutation<'_>]) -> Selection {
         let numbers: Vec<String> = held.iter().map(ToString::to_string).collect();
         places.push(format!("{}:(?:{})", path.replace('.', r"\."), numbers.join("|")));
     }
-    Selection { files: rows.into_keys().map(str::to_owned).collect(), pattern: format!("^(?:{}):", places.join("|")) }
+    let files = rows.into_keys().map(str::to_owned).collect();
+    Selection { files, pattern: format!("^(?:{}):", places.join("|")), alone: false }
 }
 
 fn filed(files: &[String]) -> impl Iterator<Item = &str> {
@@ -110,8 +118,10 @@ fn filed(files: &[String]) -> impl Iterator<Item = &str> {
 }
 
 #[must_use]
-pub fn arguments(selection: &Selection) -> Vec<&str> {
-    SETTINGS.iter().copied().chain(filed(&selection.files)).chain(["--re", selection.pattern.as_str()]).collect()
+pub fn arguments(selection: &Selection) -> Vec<String> {
+    let jobs = if selection.alone { ONE_JOB } else { JOBS }.to_string();
+    let chosen = filed(&selection.files).chain(["--re", selection.pattern.as_str(), "--jobs", jobs.as_str()]);
+    SETTINGS.iter().copied().chain(chosen).map(str::to_owned).collect()
 }
 
 pub fn listing(root: &Path, files: &[String]) -> io::Result<String> {
@@ -124,7 +134,10 @@ pub fn listing(root: &Path, files: &[String]) -> io::Result<String> {
 
 pub fn mutating(root: &Path, selection: &Selection, handed: &[Handed]) -> io::Result<Command> {
     let mut command = children::program("cargo");
-    command.current_dir(root).env_remove(BUILD_FOLDER).args(arguments(selection));
+    command.current_dir(root).env_remove(BUILD_FOLDER).args(arguments(selection)).env(PROFILE, FIRST_FAILURE);
+    if !selection.alone {
+        command.env(THREADS, available_parallelism()?.get().div_ceil(JOBS).to_string());
+    }
     for program in handed {
         command.env(program.name, &program.path);
     }
@@ -145,6 +158,7 @@ pub fn mutate(root: &Path, target: Option<&OsStr>, selection: &Selection) -> io:
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
     Caught,
+    Lagged,
     Survived,
     Refused,
     Unbuilt,
@@ -162,18 +176,23 @@ fn refused(log: &str) -> bool {
     false
 }
 
+fn lagged(log: &str) -> bool {
+    let sums = |line: &&str| SUMMARIES.iter().any(|summary| line.contains(summary));
+    log.lines().rfind(sums).is_some_and(|summary| summary.contains(OUT_OF_TIME) && !summary.contains(FAILED))
+}
+
 pub fn fates(root: &Path) -> io::Result<BTreeMap<String, Fate>> {
     let report = root.join(REPORT);
     let read: Value = serde_json::from_str(&fs::read_to_string(report.join(OUTCOMES))?)?;
     let mut found = BTreeMap::new();
     for outcome in read.get("outcomes").and_then(Value::as_array).into_iter().flatten() {
         let said = |place: &str| outcome.pointer(place).and_then(Value::as_str).unwrap_or_default();
+        let log = || fs::read(report.join(said("/log_path"))).map(|log| String::from_utf8_lossy(&log).into_owned());
         let fate = match said("/summary") {
+            "CaughtMutant" if lagged(&log()?) => Fate::Lagged,
             "CaughtMutant" => Fate::Caught,
             "MissedMutant" | "Timeout" => Fate::Survived,
-            "Unviable" if refused(&String::from_utf8_lossy(&fs::read(report.join(said("/log_path")))?)) => {
-                Fate::Refused
-            }
+            "Unviable" if refused(&log()?) => Fate::Refused,
             "Unviable" => Fate::Unbuilt,
             _ => continue,
         };

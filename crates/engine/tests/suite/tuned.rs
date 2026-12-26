@@ -13,8 +13,8 @@ use crate::rig::{
 };
 
 const COMMENT_BYTES: usize = 40_000_000;
-const ATTACHED_ROWS: usize = 250_000;
-const ATTACHED_COMMENT_BYTES: usize = 4 << 20;
+const ATTACHED_COMMENT_BYTES: usize = 12 << 20;
+const UNDEFINED_LETTER: &[u8] = b"\x81";
 const HEAD: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
 Content-Type: multipart/mixed; boundary=\"cut\"\r\n\r\n";
 const LETTER: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
@@ -105,19 +105,21 @@ fn a_memory_cap_changed_while_the_engine_runs_is_taken_up_by_the_next_call() -> 
 #[test]
 fn an_attachment_that_breaks_the_memory_cap_is_left_out_alone_until_the_cap_is_raised() -> Tested {
     let rig = Rig::new()?;
-    let part = |name: &str, kind: &str, body: &str| {
+    let part = |name: &str, kind: &str, body: &[u8]| {
         let disposition = format!("Content-Disposition: attachment; filename=\"{name}\"");
-        format!("--cut\r\nContent-Type: {kind}\r\n{disposition}\r\n\r\n{body}\r\n")
+        [format!("--cut\r\nContent-Type: {kind}\r\n{disposition}\r\n\r\n").as_bytes(), body, b"\r\n"].concat()
     };
-    let (rows, comment) = ("<tr><td></tr>".repeat(ATTACHED_ROWS), "x".repeat(ATTACHED_COMMENT_BYTES));
-    let large = format!("<p>marble</p><!-- {comment} --><table>{rows}</table>");
-    let parts = [
-        part("first.txt", "text/plain", "basalt"),
+    let half = [UNDEFINED_LETTER, "x".repeat(ATTACHED_COMMENT_BYTES / 2).as_bytes()].concat();
+    let large = [b"<meta charset=\"windows-1252\"><p>marble</p><!-- ", half.as_slice(), &half, b" -->"].concat();
+    let letter = [
+        format!("{HEAD}--cut\r\nContent-Type: text/plain\r\n\r\ngranite\r\n").into_bytes(),
+        part("first.txt", "text/plain", b"basalt"),
         part("large.html", "text/html", &large),
-        part("last.txt", "text/plain", "quartz"),
+        part("last.txt", "text/plain", b"quartz"),
+        b"--cut--\r\n".to_vec(),
     ];
-    let letter = format!("{HEAD}--cut\r\nContent-Type: text/plain\r\n\r\ngranite\r\n{}--cut--\r\n", parts.concat());
-    let folder = rig.folder("notes", &[("letter.eml", letter.as_str())])?;
+    let folder = rig.folder("notes", &[])?;
+    fs::write(folder.join("letter.eml"), letter.concat())?;
     rig.add("notes", &folder)?;
     rig.configure(|config| config.tuning.convert_memory = 64 << 20)?;
     let engine = converting(&rig)?;

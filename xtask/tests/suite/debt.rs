@@ -5,7 +5,8 @@ use std::path::Path;
 use tempfile::tempdir;
 use xtask::excused::Excused;
 use xtask::mutations::Selection;
-use xtask::proof::{self, Tool};
+use xtask::proof;
+use xtask::tries::Tool;
 
 use crate::mutations::{Ended, MISSED, UNVIABLE, caught, ended, tool};
 use crate::proof::{adopted, hash_of, ledger, mutating};

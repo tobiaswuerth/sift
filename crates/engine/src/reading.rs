@@ -33,16 +33,36 @@ struct StillReading {
     released: Condvar,
 }
 
-impl StillReading {
-    fn take(&self) {
-        let mut threads = locked(&self.threads);
-        *threads = threads.saturating_add(1);
-    }
+struct CountedThread {
+    still: Arc<StillReading>,
+}
 
-    fn release(&self) {
-        let mut threads = locked(&self.threads);
+impl CountedThread {
+    fn among(still: &Arc<StillReading>) -> Self {
+        let mut threads = locked(&still.threads);
+        *threads = threads.saturating_add(1);
+        drop(threads);
+        Self { still: Arc::clone(still) }
+    }
+}
+
+impl Drop for CountedThread {
+    fn drop(&mut self) {
+        let mut threads = locked(&self.still.threads);
         *threads = threads.saturating_sub(1);
-        self.released.notify_all();
+        drop(threads);
+        self.still.released.notify_all();
+    }
+}
+
+struct ReadingThread {
+    readings: Arc<Readings>,
+    _counted: CountedThread,
+}
+
+impl ReadingThread {
+    fn run(self) {
+        while self.readings.go_on() {}
     }
 }
 
@@ -115,15 +135,8 @@ impl Readings {
         if !idle {
             return;
         }
-        let (readings, still) = (Arc::clone(self), Arc::clone(&self.still));
-        let work = move || {
-            while readings.go_on() {}
-            drop(readings);
-            still.release();
-        };
-        self.still.take();
-        if let Err(error) = (self.starter)("sift-reading".to_owned(), Box::new(work)) {
-            self.still.release();
+        let thread = ReadingThread { readings: Arc::clone(self), _counted: CountedThread::among(&self.still) };
+        if let Err(error) = (self.starter)("sift-reading".to_owned(), Box::new(move || thread.run())) {
             self.update(|book| {
                 book.abandon(&format!("no thread could be started to read pages: {error}"));
                 book.leave();

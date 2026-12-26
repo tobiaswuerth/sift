@@ -182,7 +182,7 @@ fn runs_that_start_together_go_one_at_a_time() -> Tested {
 fn a_program_that_cannot_be_given_a_hold_on_the_turn_is_not_started() -> Tested {
     let folder = repository()?;
     let root = folder.path();
-    let selection = Selection { files: vec!["src/lib.rs".to_owned()], pattern: "one".to_owned() };
+    let selection = Selection { files: vec!["src/lib.rs".to_owned()], pattern: "one".to_owned(), alone: false };
     let started = beside_the_record(root, "started")?;
     let mut lost = Ok(());
     let (mut mutated, mut built) = (String::new(), String::new());
@@ -204,7 +204,7 @@ fn a_program_that_cannot_be_given_a_hold_on_the_turn_is_not_started() -> Tested 
 fn the_mutation_run_is_given_the_turn_of_the_run_that_starts_it_and_none_without_one() -> Tested {
     let folder = repository()?;
     let root = folder.path();
-    let selection = Selection { files: Vec::new(), pattern: "one".to_owned() };
+    let selection = Selection { files: Vec::new(), pattern: "one".to_owned(), alone: false };
     let told = || -> io::Result<Option<String>> {
         let command = mutating(root, &selection, &[])?;
         let said = command.get_envs().find(|(name, _)| *name == "SIFT_GATE_TURN").and_then(|(_, value)| value);

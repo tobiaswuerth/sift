@@ -9,6 +9,7 @@ use crate::pushes::{self, Judging};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
+use crate::tries::Tool;
 use crate::turns::{self, Above, Asked};
 use crate::{api, census, expectations, guard, private, proof, recording, seal, sources, syntax};
 
@@ -30,7 +31,15 @@ fn alone(called: &Called<'_>, say: &mut dyn FnMut(&str), act: impl FnOnce(&mut d
     let above = told.map(|said| Above::read(&said.to_string_lossy()).unwrap_or_default());
     let run = called.words.join(" ");
     let asked = Asked { root: called.root, run: &run, clock: called.plan.clock, above: above.as_ref() };
-    turns::alone(&asked, say, act)
+    turns::alone(&asked, say, |say| current(called.root, say) && act(say))
+}
+
+fn current(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let old = outdated(root, std::env::current_exe());
+    if let Some(old) = &old {
+        say(old);
+    }
+    old.is_none()
 }
 
 fn stepped(chosen: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
@@ -110,10 +119,6 @@ pub fn outdated(root: &Path, program: io::Result<PathBuf>) -> Option<String> {
 }
 
 fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    if let Some(old) = outdated(root, std::env::current_exe()) {
-        say(&old);
-        return false;
-    }
     let Some(before) = seen(root, say) else { return false };
     let whole = stepped(steps, root, say) && seen(root, say).is_some_and(|after| unmoved(&before, &after, say));
     if whole && let Err(error) = stamp::stamp(root, &before) {
@@ -216,7 +221,7 @@ pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnM
 
 fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let root = called.root;
-    let tool = proof::Tool::installed(root);
+    let tool = Tool::installed(root);
     match words {
         ["census", name] => census::told(root, name, say),
         ["debt"] => proof::debt(root, say),
@@ -320,8 +325,7 @@ pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut d
     if guarding(arguments) {
         return guarded(root, input, say);
     }
-    if let Some(old) = outdated(root, std::env::current_exe()) {
-        say(&old);
+    if !current(root, say) {
         return FAILURE;
     }
     if arguments == ["pushed"] {

@@ -164,6 +164,7 @@ fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested 
 fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_fails() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", "fn alpha() {}")?;
     put(root, "xtask/src/lib.rs", "")?;
     let mutants = Step { name: "mutants", check: Check::Mutants(&[]) };

@@ -76,10 +76,17 @@ struct Desk {
     weights: Option<ContentHash>,
     lots: BTreeMap<String, PageLot>,
     asked: Vec<String>,
-    waiting: BTreeMap<u64, String>,
+    waiting: BTreeMap<PageCall, String>,
     most_waiting: usize,
     signs_heard: usize,
-    to: Option<Box<dyn Write + Send>>,
+    workers: u64,
+    wires: BTreeMap<u64, Box<dyn Write + Send>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PageCall {
+    worker: u64,
+    id: u64,
 }
 
 impl Desk {
@@ -87,36 +94,49 @@ impl Desk {
         self.lots.keys().find(|name| ContentHash::of(name.as_bytes()).bytes().starts_with(picture.pixels())).cloned()
     }
 
-    fn answer(&mut self, id: u64, message: &Message) {
-        self.waiting.remove(&id);
-        self.say(message);
+    fn begin(&mut self, said: Box<dyn Write + Send>) -> u64 {
+        self.workers = self.workers.saturating_add(1);
+        self.wires.insert(self.workers, said);
+        self.workers
     }
 
-    fn say(&mut self, message: &Message) {
-        if let Some(to) = self.to.as_mut() {
+    fn end(&mut self, worker: u64) {
+        self.wires.remove(&worker);
+        self.waiting.retain(|call, _| call.worker != worker);
+    }
+
+    fn answer(&mut self, call: PageCall, message: &Message) {
+        self.waiting.remove(&call);
+        self.say(call.worker, message);
+    }
+
+    fn say(&mut self, worker: u64, message: &Message) {
+        if let Some(to) = self.wires.get_mut(&worker) {
             send(to, message).ok();
         }
     }
 
-    fn take(&mut self, id: u64, task: PageTask, picture: &Picture) {
+    fn take(&mut self, call: PageCall, task: PageTask, picture: &Picture) {
+        let PageCall { worker, id } = call;
         let stranger = || self.lots.contains_key(STRANGER).then(|| STRANGER.to_owned());
         let Some(name) = self.named(picture).or_else(stranger) else {
-            return self.answer(id, &refused(id, UNKNOWN_PAGE));
+            return self.answer(call, &refused(id, UNKNOWN_PAGE));
         };
         if name.contains(FIGURE_MARK) && task != PageTask::Figure {
-            return self.answer(id, &refused(id, FIGURE_AS_A_PAGE));
+            return self.answer(call, &refused(id, FIGURE_AS_A_PAGE));
         }
         self.asked.push(name.clone());
-        self.waiting.insert(id, name.clone());
-        self.most_waiting = self.most_waiting.max(self.waiting.len());
+        self.waiting.insert(call, name.clone());
+        let beside = self.waiting.keys().filter(|waiting| waiting.worker == worker).count();
+        self.most_waiting = self.most_waiting.max(beside);
         match self.lots.get(&name).cloned() {
-            Some(PageLot::Read(text)) => self.answer(id, &seen(id, text)),
+            Some(PageLot::Read(text)) => self.answer(call, &seen(id, text)),
             Some(PageLot::EndsOnce(text)) => {
                 self.lots.insert(name, PageLot::Read(text));
-                self.to = None;
+                self.end(worker);
             }
-            Some(PageLot::Ends) => self.to = None,
-            Some(PageLot::Refused) => self.answer(id, &refused(id, REFUSED_PAGE)),
+            Some(PageLot::Ends) => self.end(worker),
+            Some(PageLot::Refused) => self.answer(call, &refused(id, REFUSED_PAGE)),
             Some(PageLot::Silent | PageLot::Held(_)) | None => {}
         }
     }
@@ -156,21 +176,27 @@ impl ReaderFake {
         let name = page_name(file, number);
         let mut desk = locked(&self.room.desk);
         let Some(PageLot::Held(text)) = desk.lots.get(&name).cloned() else { return };
-        let found: Vec<u64> = desk.waiting.iter().filter(|(_, held)| **held == name).map(|(id, _)| *id).collect();
-        for id in found {
-            desk.answer(id, &seen(id, text.clone()));
+        let found: Vec<PageCall> =
+            desk.waiting.iter().filter(|(_, held)| **held == name).map(|(call, _)| *call).collect();
+        for call in found {
+            desk.answer(call, &seen(call.id, text.clone()));
         }
     }
 
     pub fn end(&self) {
-        locked(&self.room.desk).to = None;
+        let mut desk = locked(&self.room.desk);
+        desk.wires.clear();
+        desk.waiting.clear();
+        drop(desk);
         self.room.changed.notify_all();
     }
 
     pub fn sign(&self, tokens: u32) {
         let mut desk = locked(&self.room.desk);
-        let pages = desk.waiting.keys().map(|id| PageAtWork { id: *id, tokens }).collect();
-        desk.say(&Message::Page(PageMessage::Alive { pages }));
+        let newest = desk.workers;
+        let held = desk.waiting.keys().filter(|call| call.worker == newest);
+        let pages = held.map(|call| PageAtWork { id: call.id, tokens }).collect();
+        desk.say(newest, &Message::Page(PageMessage::Alive { pages }));
     }
 
     #[must_use]
@@ -187,9 +213,9 @@ impl ReaderFake {
     pub fn worker(&self, patience: &WorkerPatience) -> Result<PageWorker, Box<dyn Error>> {
         let (heard, to) = pipe()?;
         let (from, said) = pipe()?;
-        open(&self.room, Box::new(said));
+        let worker = locked(&self.room.desk).begin(Box::new(said));
         let room = Arc::clone(&self.room);
-        std::thread::spawn(move || attend(&room, heard));
+        std::thread::spawn(move || attend(&room, worker, heard));
         let model = locked(&self.room.desk).model.unwrap_or_else(reading_model);
         let greeting = Greeting { model, token: "", allowance: None };
         Ok(PageWorker::attended(Wires { to: Box::new(to), from: Box::new(from) }, &greeting, patience)?)
@@ -201,43 +227,36 @@ pub fn reading_model() -> ContentHash {
     ContentHash::of(b"the fake reading model")
 }
 
-fn open(room: &ReadingRoom, said: Box<dyn Write + Send>) {
-    let mut desk = locked(&room.desk);
-    desk.to = Some(said);
-    desk.waiting.clear();
-}
-
 pub(crate) fn attend_caller(fake: &ReaderFake, said: Box<dyn Write + Send>, heard: impl Read) {
-    open(&fake.room, said);
-    attend(&fake.room, heard);
+    let worker = locked(&fake.room.desk).begin(said);
+    attend(&fake.room, worker, heard);
 }
 
-fn attend(room: &ReadingRoom, mut heard: impl Read) {
+fn attend(room: &ReadingRoom, worker: u64, mut heard: impl Read) {
     while let Ok(Some(message)) = receive(&mut heard) {
         let mut desk = locked(&room.desk);
-        if !served(&mut desk, message, room.places) {
-            desk.to = None;
-        }
-        let closed = desk.to.is_none();
+        let staying = served(&mut desk, worker, message, room.places) && desk.wires.contains_key(&worker);
         drop(desk);
         room.changed.notify_all();
-        if closed {
-            return;
+        if !staying {
+            break;
         }
     }
+    locked(&room.desk).end(worker);
 }
 
-fn served(desk: &mut MutexGuard<'_, Desk>, message: Message, places: ReadingPlaces) -> bool {
+fn served(desk: &mut MutexGuard<'_, Desk>, worker: u64, message: Message, places: ReadingPlaces) -> bool {
     match message {
         Message::Hello { .. } => {
             let model = desk.model.unwrap_or_else(reading_model);
             let weights = desk.weights.unwrap_or(model);
-            desk.say(&Message::Ready(Model { weights, ..described(model, places) }));
+            desk.say(worker, &Message::Ready(Model { weights, ..described(model, places) }));
         }
-        Message::Page(PageMessage::Look { id, task, picture }) => desk.take(id, task, &picture),
+        Message::Page(PageMessage::Look { id, task, picture }) => desk.take(PageCall { worker, id }, task, &picture),
         Message::Page(PageMessage::TakeBack { id }) => {
-            if desk.waiting.get(&id).is_some_and(|name| !matches!(desk.lots.get(name), Some(PageLot::Silent))) {
-                desk.answer(id, &refused(id, TAKEN_BACK));
+            let call = PageCall { worker, id };
+            if desk.waiting.get(&call).is_some_and(|name| !matches!(desk.lots.get(name), Some(PageLot::Silent))) {
+                desk.answer(call, &refused(id, TAKEN_BACK));
             }
         }
         Message::Page(PageMessage::Heard) => desk.signs_heard = desk.signs_heard.saturating_add(1),
@@ -294,5 +313,7 @@ pub fn become_folder(fake: &ReaderFake, folder: &ReadingFolder) {
 }
 
 pub fn sign_idle(fake: &ReaderFake) {
-    locked(&fake.room.desk).say(&Message::Page(PageMessage::Alive { pages: Vec::new() }));
+    let mut desk = locked(&fake.room.desk);
+    let newest = desk.workers;
+    desk.say(newest, &Message::Page(PageMessage::Alive { pages: Vec::new() }));
 }

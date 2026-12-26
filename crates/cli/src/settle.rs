@@ -13,6 +13,7 @@ use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
 use sift_engine::launcher::start_reader;
+use sift_engine::reply::LeftUndone;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
 use sift_model::provided::PROVIDED;
@@ -354,7 +355,10 @@ pub(crate) fn serve(
         ended(&engine, idle, doors)
     });
     let shut = host.close();
-    engine.close()?;
-    served.and(shut)?;
-    Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))
+    let closed = engine.close();
+    let left = served.and(shut).and(closed)?;
+    let note =
+        (left == LeftUndone::Pages).then(|| format!("pages were still being read: `{invoked} sync` goes on with them"));
+    let notice = Notice::new().with("stopped", Some(&folder.to_string())).with("note", note.as_deref());
+    Ok(Outcome::whole(notice.shown()))
 }

@@ -23,7 +23,7 @@ use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
 use crate::orders::Orders;
 use crate::reading::Readings;
-use crate::reply::{Reply, STOPPED_READING, STOPPED_SYNC};
+use crate::reply::{LeftUndone, Reply, STOPPED_SYNC};
 use crate::setup::Setup;
 use crate::slots::{Outfit, Tending};
 use crate::starter::Starter;
@@ -104,7 +104,7 @@ impl Engine {
         setup.converters.rest();
     }
 
-    pub fn close(&self) -> Result<(), Fault> {
+    pub fn close(&self) -> Result<LeftUndone, Fault> {
         let syncing = !self.jobs.quiet(Duration::ZERO);
         let read_out = self.readings.stop(READING_END);
         let closed = self.orders.pool.close();
@@ -115,7 +115,7 @@ impl Engine {
         }
         closed.map_err(Fault::failed)?;
         noted?;
-        if read_out { Ok(()) } else { Err(Fault::Failed(STOPPED_READING.to_owned())) }
+        Ok(if read_out { LeftUndone::Nothing } else { LeftUndone::Pages })
     }
 
     #[must_use]

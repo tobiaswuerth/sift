@@ -13,6 +13,8 @@ use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
 use crate::joining::craft_scattered;
+use crate::observed::{EVERY, Observed};
+use crate::space::{space, spaced};
 use crate::support::{plan, put, run, segments, sized};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -84,12 +86,43 @@ fn files(kit: &Kit) -> usize {
 
 #[test]
 fn a_join_that_ends_while_the_model_holds_its_first_call_makes_the_loop_look_no_sooner() -> Tested {
-    let kit = Kit::new()?;
+    let kit = spaced()?;
     craft_scattered(&kit.collection, 0)?;
     assert_eq!(files(&kit), 4);
-    let told = told(&kit, &|| until(|| files(&kit) == 1))?;
-    assert_eq!((told.report.encoded, told.encoded_before_the_words, told.looks), (12, 0, 3));
-    assert_eq!(files(&kit), 1);
+    let told = told(&kit, &|| {
+        until(|| files(&kit) == 1);
+        space(&kit, 0);
+    })?;
+    assert_eq!((told.report.encoded, told.encoded_before_the_words, told.looks), (12, 0, 2));
+    assert_eq!(files(&kit), 2);
+    Ok(())
+}
+
+#[test]
+fn the_loop_looks_again_while_the_files_of_the_last_vectors_are_being_joined() -> Tested {
+    let observed = Observed::new()?;
+    let Observed { kit, published } = &observed;
+    craft_scattered(&kit.collection, 0)?;
+    let fake = Arc::new(Fake::with("m", Manner { pausing_bulk_at: Some(0), ..Manner::default() }));
+    let looks_amid_the_join = AtomicU64::default();
+    let hear = |heard: Heard| match heard {
+        Heard::Stages(_) if published.begun.load(Ordering::SeqCst) > 0 => {
+            let amid = published.stalled.swap(false, Ordering::SeqCst);
+            looks_amid_the_join.fetch_add(u64::from(amid), Ordering::SeqCst);
+        }
+        Heard::Stages(_) => {}
+        Heard::Words(_) => {
+            until(|| files(kit) == 1);
+            published.begun.store(0, Ordering::SeqCst);
+            published.stalled.store(true, Ordering::SeqCst);
+            fake.resume();
+        }
+    };
+    let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
+    let planned = Plan { encoder: Some(at_hand(encoder)), dimensions: Some(8), ..plan(1, EVERY) };
+    let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
+    assert_eq!((report.encoded, looks_amid_the_join.into_inner(), files(kit)), (12, 1, 1));
+    assert_eq!(published.overdue.load(Ordering::SeqCst), 0);
     Ok(())
 }
 

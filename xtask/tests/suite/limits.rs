@@ -23,6 +23,9 @@ junit = { path = "times.xml" }
 filter = 'package(sift-infer) | (package(sift-engine) & test(/meaning|syncs/)) | (package(sift-sync) & test(/merge_crash|killed/))'
 test-group = 'heavy'
 
+[profile.mutants]
+fail-fast = true
+
 [test-groups.heavy]
 max-threads = 4
 "#;

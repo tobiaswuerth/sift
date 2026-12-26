@@ -59,6 +59,7 @@ mod private;
 mod pushes;
 mod commits;
 mod proof;
+mod tries;
 mod mutations;
 mod survivors;
 mod platform;
