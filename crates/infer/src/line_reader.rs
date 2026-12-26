@@ -23,8 +23,8 @@ use crate::session::{Breakdown, Runtime};
 
 pub(crate) const DETECTOR_PART: &str = "detector";
 pub(crate) const RECOGNISER_PART: &str = "recogniser";
-pub(crate) const LINE_RUNG: Rung = Rung { rows: 64, tokens: 8192 };
-const MOST_STRIPS: usize = 64;
+const RUN_STRIPS: u32 = 16;
+pub(crate) const LINE_RUNG: Rung = Rung { rows: RUN_STRIPS, tokens: 8192 };
 const MOST_BATCH_WIDTH: usize = 8192;
 const FRAME_STEP: usize = 4;
 const LINE_HANDS: &str = "sift-model-lines";
@@ -42,22 +42,23 @@ struct ReadLines {
     texts: Vec<String>,
 }
 
-fn batched(widths: &[usize]) -> Vec<Vec<usize>> {
+#[must_use]
+pub fn line_runs(widths: &[usize]) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..widths.len()).collect();
     let width = |place: usize| widths.get(place).copied().unwrap_or(0);
     order.sort_by_key(|place| width(*place));
-    let mut batches: Vec<Vec<usize>> = Vec::new();
+    let mut runs: Vec<Vec<usize>> = Vec::new();
     for place in order {
-        let fits = |batch: &&mut Vec<usize>| {
-            let rows = batch.len().saturating_add(1);
-            rows <= MOST_STRIPS && rows.saturating_mul(width(place)) <= MOST_BATCH_WIDTH
+        let fits = |run: &&mut Vec<usize>| {
+            let rows = run.len().saturating_add(1);
+            rows <= at(RUN_STRIPS) && rows.saturating_mul(width(place)) <= MOST_BATCH_WIDTH
         };
-        match batches.last_mut().filter(fits) {
-            Some(batch) => batch.push(place),
-            None => batches.push(vec![place]),
+        match runs.last_mut().filter(fits) {
+            Some(run) => run.push(place),
+            None => runs.push(vec![place]),
         }
     }
-    batches
+    runs
 }
 
 fn cut_strips(page: &GreyPage, lines: &[TextLine], hands: usize) -> Result<Vec<LineStrip>, Breakdown> {
@@ -130,7 +131,7 @@ impl LinesReader {
     fn letters(&mut self, strips: &[LineStrip]) -> Result<Vec<LineRead>, Breakdown> {
         let widths: Vec<usize> = strips.iter().map(|strip| strip.width).collect();
         let mut reads: BTreeMap<usize, LineRead> = BTreeMap::new();
-        for places in batched(&widths) {
+        for places in line_runs(&widths) {
             let held: Vec<LineStrip> = places.iter().filter_map(|place| strips.get(*place).cloned()).collect();
             reads.extend(places.into_iter().zip(self.batch(&held)?));
         }

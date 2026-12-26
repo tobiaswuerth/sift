@@ -1038,4 +1038,26 @@ ten pages a second is measured apart (#221).
   between the two measurements. The small print is bounded by the recogniser's runs, about 300 a page, the maths
   page by the reading model's steps for its formulas. The describing model passes its doubled load check on
   TensorRT in half precision and wrote of a drawing what it shows; `sift reader` built the line model's two
-  engines in 71 seconds. The share of each step for the two slow kinds is owed (#224).
+  engines in 71 seconds.
+- **Where a page's time goes (2026-12-26, the worker alone on raw pictures, eight pages in flight).** The worker
+  reads 27 plain pages a second, 4.7 of small print and 4.1 of maths, so drawing the PDF, the engine and storing
+  add little. In milliseconds a page: a plain page takes 40 (layout 13, lines 23). Small print takes 214: layout
+  11, lines 108, of which the recogniser's 39 runs take 66, and 88 for its one picture, which the describing
+  model describes alone in 14 steps of 6.2 ms. A maths page takes 256: layout 12, lines 22, and 214 in the
+  reading model for five regions (sight 58, prompts and seating 27, 26 steps of 4.7 ms). A step costs the same
+  with one seat busy as with all, and pages come in one by one, so most seats stay empty: with 32 places in the
+  worker in place of 8, maths pages rose from 4.1 to 5.9 a second in a trial. A page's own steps and the models'
+  turns take turns on one thread, and on small print the GPU is busy less than half of the time (#224).
+- **What the reading folder holds of the GPU's memory (2026-12-26).** With engines for 64 seats and for runs of
+  64 lines the worker held 12.0 GB with the reading model and the layout network, 16.2 GB with the line model
+  and all 24 GB of the card with the describing model. A page with a table and pictures then failed for want of
+  memory, and with the embedding model set as well, sixteen maths pages took 30 seconds instead of 4.5. The
+  weights are 5.8 GB; the rest is what the engines reserve: the recogniser 3.2 GB for 64 lines of 8,192 dots
+  where a run holds 8,192 dots in all, the reading model's 64 seats 5.9 GB, the two prompts 2.2 and 2.0 GB, the
+  describing model's step 1.8 GB, the layout network 1.1 GB, the detector 0.9 GB. With runs of 16 lines the
+  recogniser reserves 0.8 GB and the three kinds are read as fast; on 19 public pages its engine finds 1,353 of
+  the original pipeline's 1,410 lines whole where the engine for 64 found 1,359, and how the lines are grouped
+  into runs changes no letter, so the six lines are what two builds of one engine differ by. With 16 seats the
+  worker holds at most 19.3 GB on maths pages and 21.0 GB on the page that failed, which is read; maths pages
+  run at 3.7 a second instead of 4.1. Both sizes are the engines' now. A number for the whole folder that the
+  account of memory can use, and sets for other cards, are owed (#566).

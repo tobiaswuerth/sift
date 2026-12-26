@@ -4,7 +4,7 @@ use sift_model::rung::Rung;
 
 const USUAL_PROMPT_ROWS: u32 = 8;
 pub const READING_RUNGS: [u32; 4] = [1, 2, 4, USUAL_PROMPT_ROWS];
-pub const READING_ROWS: u32 = 64;
+pub const READING_ROWS: u32 = 16;
 pub const READING_ROOM: u32 = 16;
 pub const READING_PICTURES: u32 = 4;
 pub const PROMPT_WORDS: u32 = 64;

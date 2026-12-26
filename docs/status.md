@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,443 lines in eighteen crates, 5,972 tests. Decisions:
+The branch v4 on 2026-12-26: 25 issues open, 230 closed; 88,454 lines in eighteen crates, 5,974 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -61,7 +61,7 @@ owner · 🖥 needs the GPU
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the engine's rows hold 4,096 tokens (8.2 GB in a sync, 15.6 before); at every load the engine is chosen by the GPU's free memory from sizes that `sift-model trial` measured, and the models of one engine share one account; none of that has run on a GPU yet; the reading folder's four models fill 24 GB and have no smaller sets to choose |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the engine's rows hold 4,096 tokens; at every load the engine is chosen by the GPU's free memory from sizes that `sift-model trial` measured, and the models of one engine share one account, all seen on a GPU; the reading folder held all of a 24 GB card and holds 19 to 21 GB with engines for 16 seats and runs of 16 lines; owed: a measured number for the whole folder, so that the other models leave it its room, and smaller sets for smaller cards |
 
 ### 3 Ranking and 4 A build that finishes
 
@@ -82,7 +82,7 @@ owner · 🖥 needs the GPU
 | Issue | | What | Where it stands |
 |---|---|---|---|
 | [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | the worker reads a page with four models: a layout network finds the regions, two small networks read text line by line, the reading model reads tables, charts and formulas many side by side, the describing model the pictures; all on TensorRT engines, each proven at its load; through the engine on a quiet machine a plain page passes the bar twice over, small print and maths do not (#224); a region in which the reader repeats itself is not cut short |
-| [#224](../../../issues/224) | 📏🖥 | Scans end to end | measured on a quiet machine, three rounds of sixteen pages: plain text 20.2 pages a second, small print 4.6, maths 3.6; owed: the share of each step for the two slow kinds, then their levers, and from #221 the describing model's speed and the joined design's scores |
+| [#224](../../../issues/224) | 📏🖥 | Scans end to end | measured on a quiet machine: plain text 20.2 pages a second, small print 4.6, maths 3.6, and the share of each step; owed: the levers (more pages in flight, a page's own steps beside the models' turns, sight, a wider run of the recogniser), and from #221 the describing model's speed and the joined design's scores |
 | [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model | pictures are described by LightOnOCR-3-1B on the reader's seats and stand in the page by one rule, seen on the GPU; the bar's run is owed: a fact that stands only in a plot, found by a search |
 | [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker | `sift reader FOLDER` sets the folder of the four packages and builds the engines it lacks, seen on the GPU; a worker on another machine over TLS notices a silent link within thirty seconds and is refused when it runs other packages; fetching by name waits for the packages' upload, and two real machines are owed |
 

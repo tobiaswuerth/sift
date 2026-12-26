@@ -212,7 +212,7 @@ fn a_trial_of_a_reader_fills_every_seat_with_a_region_of_the_most_pixels_and_cou
         };
         trying.tried(open).map_err(|fault| fault.to_string())
     };
-    assert_eq!(SeatsAsked::of_reader(recipe), SeatsAsked { rows: 64, side: 64 });
+    assert_eq!(SeatsAsked::of_reader(recipe), SeatsAsked { rows: 16, side: 64 });
     let words = 3_u32.saturating_mul(FILLED_WORDS.min(recipe.most_words));
     let wanted = EngineTrial { mebibytes: 12_288, tokens_a_second: words.saturating_mul(1_000) };
     assert_eq!(tried([20 << 30, 8 << 30]), Ok(wanted));

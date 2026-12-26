@@ -94,20 +94,20 @@ fn expected_calls() -> String {
         Call {
             part: "step",
             graph: "decoder.onnx",
-            shapes: [decoding(1, 1, 1), decoding(64, 1, 512), decoding(64, 1, 4416)],
+            shapes: [decoding(1, 1, 1), decoding(16, 1, 512), decoding(16, 1, 4416)],
         },
         Call {
             part: "fold",
             graph: "fold.onnx",
-            shapes: [folding([1, 1], [1, 1]), folding([64, 512], [1, 1]), folding([64, 4416], [320, 4416])],
+            shapes: [folding([1, 1], [1, 1]), folding([16, 512], [1, 1]), folding([16, 4416], [320, 4416])],
         },
         Call {
             part: "stack",
             graph: "stack.onnx",
             shapes: [
                 both(block("o", 1, 1), block("f", 1, 1)),
-                both(block("o", 32, 256), block("f", 8, 256)),
-                both(block("o", 64, 320), block("f", 8, 320)),
+                both(block("o", 8, 256), block("f", 8, 256)),
+                both(block("o", 16, 320), block("f", 8, 320)),
             ],
         },
         Call {
@@ -115,8 +115,8 @@ fn expected_calls() -> String {
             graph: "seat.onnx",
             shapes: [
                 seating([1, 1], [1, 1], 1),
-                seating([64, 512], [8, 256], 256),
-                seating([64, 4416], [64, 320], 4416),
+                seating([16, 512], [8, 256], 256),
+                seating([16, 4416], [16, 320], 4416),
             ],
         },
     ];
@@ -154,7 +154,7 @@ fn the_boxes_of_a_reader_s_engines_follow_from_its_recipe() -> Tested {
     let bench = bench()?;
     let tiny = ReaderBoxes::of(bench.package.recipe(), 8);
     let wanted = ReaderBoxes {
-        rows: 64,
+        rows: 16,
         prompt_rows: 8,
         prompt: 320,
         held: 4416,
