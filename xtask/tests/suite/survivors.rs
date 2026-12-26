@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::Path;
 
 use tempfile::tempdir;
@@ -6,9 +7,10 @@ use xtask::mutations::Selection;
 use xtask::proof;
 use xtask::tries::Tool;
 
-use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, logged, report, tool};
+use crate::mutations::{CAUGHT, Ended, LAGGED, LEFT, MISSED, STAYING, TIMED_OUT, UNVIABLE};
+use crate::mutations::{caught, copies, ended, listed, logged, report, tool};
 use crate::proof::{adopted, attacked, hash_of, ledger, mutating};
-use crate::{Heard, Tested, fail, heard, pass, put};
+use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 const UNTRIED: &str = "mutants have no outcome in the report, or their tests could not be started: the functions that \
@@ -199,5 +201,31 @@ fn an_attestation_names_one_commit_and_refuses_what_is_none() -> Tested {
         );
     }
     assert!(!root.join("proof/attacks.txt").exists());
+    Ok(())
+}
+
+#[test]
+fn copies_that_a_program_still_holds_before_each_run_cost_no_verdict_and_are_said() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    let place = copies(root);
+    put(&place, "cargo-mutants-left.tmp/lib.rs", "held by a program that a test left")?;
+    let inside = if cfg!(windows) { "cargo-mutants-left.tmp/lib.rs" } else { "cargo-mutants-left.tmp" };
+    let held = crate::unreadable(&place.join(inside))?;
+    let uncleared = format!("{} could not be cleared: {}", place.display(), failure(fs::remove_dir_all(&place)));
+    let lagging = |at: &Path, selection: &Selection| {
+        ended(at, selection, &[Ended { line: ALPHA, summary: if selection.alone { CAUGHT } else { LAGGED } }])
+    };
+    let again = "1 mutants met no test that failed, only tests that ran out of time, leaked or were not started, \
+                 which a crowded machine does too: they are tried again one at a time";
+    let (stays, left) = (format!("{STAYING}: {uncleared}"), format!("{LEFT}: {uncleared}"));
+    let mutated = "2 inherited functions are mutated to burn down the debt";
+    let said = [mutated, stays.as_str(), left.as_str(), again, stays.as_str(), left.as_str()];
+    assert_eq!(mutating(root, &lagging), pass(&said));
+    assert_eq!(ledger(root)?.matches('~').count(), 2);
+    drop(held);
+    fs::set_permissions(place.join("cargo-mutants-left.tmp"), fs::metadata(&place)?.permissions())?;
+    fs::remove_dir_all(&place)?;
     Ok(())
 }

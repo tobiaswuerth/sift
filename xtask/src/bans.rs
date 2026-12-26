@@ -14,7 +14,8 @@ pub struct Ban {
 
 const NO_IO: &str = "the core does no I/O: keep this in store or above";
 const FILES: &str = "reach files through sift_store::Files or a Source";
-const CONTAINED: &str = "this library is used only in the module that owns it";
+pub const OWNERS: &str = "OWNERS";
+const CONTAINED: &str = "this library is used only in OWNERS, so call what is offered there";
 const EDGE: &str = "the environment is read by the command line and passed in";
 const CHECKED: &str = "product code returns an error where a check fails; assertions live in tests";
 const PROGRAMS: &str = "a program is started only where the engine starts its workers or the command line its engine";

@@ -14,7 +14,7 @@ use crate::places::beneath;
 use crate::posted::{GUARD_PROGRAM, PLACED_RECORD};
 use crate::seal::SEALED;
 use crate::stamp::STAMP;
-use crate::states::{Change, Ground, Look, changes, key, parsed, place_of, taken, there, written};
+use crate::states::{Change, Ground, Look, Taken, changes, key, parsed, place_of, taken, there, written};
 use crate::turns::Clock;
 
 const HASHES: &str = "hashes";
@@ -102,11 +102,23 @@ impl Looks<'_> {
         trees.chain(stamps).chain([Ground { top: self.folder.git.clone(), watched: shared }]).collect()
     }
 
+    fn settled(&self, grounds: &Grounds, known: &Look) -> io::Result<Taken> {
+        let since = self.clock.now();
+        loop {
+            let taken = taken(&self.watched(grounds), known);
+            let going = taken.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
+            if !going || self.clock.now().saturating_sub(since) >= REVIEWERS_TIME {
+                return taken;
+            }
+            self.clock.rest(MOMENT);
+        }
+    }
+
     fn look(&self, grounds: &Grounds) -> io::Result<Look> {
         let file = self.folder.file(HASHES);
         let kept = there(fs::read(&file))?.and_then(|bytes| String::from_utf8(bytes).ok());
         let known = kept.and_then(|text| parsed(&text)).unwrap_or_default();
-        let taken = taken(&self.watched(grounds), &known)?;
+        let taken = self.settled(grounds, &known)?;
         if taken.read > 0 {
             self.folder.alone(self.clock, || replace(&file, written(&taken.look).as_bytes()))?;
         }

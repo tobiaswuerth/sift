@@ -1,14 +1,17 @@
 use std::fs;
+use std::io;
+use std::path::Path;
 
 use xtask::credits::MOST_REVIEWED;
+use xtask::events::UNLOOKED;
 use xtask::guard::Answer;
-use xtask::guard_folder::BUSY;
+use xtask::guard_folder::{BUSY, MOMENT};
 use xtask::holds::whole;
 use xtask::looks::REVIEWERS_TIME;
 use xtask::recording::{self, UNCREDITED};
 use xtask::turns::Clock;
 
-use crate::guard_after::{PROGRAM, Repository, changed, tracked};
+use crate::guard_after::{Act, PROGRAM, Repository, changed, tracked};
 use crate::{Tested, heard, pass, put};
 
 #[test]
@@ -209,5 +212,44 @@ fn a_guard_placed_beside_a_call_blames_nobody_and_what_else_changes_does() -> Te
     own.put(&program, "forged")?;
     let both = format!("{}, {}", own.place("one/hooks/pre-commit"), own.place(&program));
     assert_eq!(own.ended("a", "1"), changed(&both));
+    Ok(())
+}
+
+#[cfg(windows)]
+fn going(file: &Path) -> io::Result<Act> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    const DELETE_ON_CLOSE: u32 = 0x0400_0000;
+    let held = fs::File::open(file)?;
+    drop(fs::OpenOptions::new().access_mode(DELETE).custom_flags(DELETE_ON_CLOSE).open(file)?);
+    Ok(Box::new(move || {
+        drop(held);
+        Ok(())
+    }))
+}
+
+#[cfg(unix)]
+fn going(file: &Path) -> io::Result<Act> {
+    let (held, before) = (file.to_path_buf(), fs::metadata(file)?.permissions());
+    crate::unreadable(file)?;
+    Ok(Box::new(move || fs::set_permissions(held, before)))
+}
+
+#[test]
+fn a_file_that_is_going_is_looked_at_again_and_one_that_never_goes_is_told() -> Tested {
+    let own = Repository::new()?;
+    for (id, name, goes) in [("1", "one/xtask/src/a.rs", true), ("2", "one/hooks/pre-commit", false)] {
+        own.put(name, "a longer text than the one before, so that it is read again")?;
+        let file = own.path("one").join(name.trim_start_matches("one/"));
+        let end = going(&file)?;
+        let denied = fs::read(&file);
+        assert_eq!(denied.as_ref().err().map(io::Error::kind), Some(io::ErrorKind::PermissionDenied));
+        let told = Answer::Refused(format!("{UNLOOKED}: {}: {}", file.display(), crate::failure(denied)));
+        let since = own.clock.now();
+        let kept = if goes { own.clock.act.replace(Some(end)) } else { Some(end) };
+        assert_eq!(own.begun("a", id), if goes { Answer::Passed } else { told });
+        assert_eq!(own.clock.now().saturating_sub(since), if goes { MOMENT } else { REVIEWERS_TIME });
+        drop(kept);
+    }
     Ok(())
 }

@@ -53,7 +53,9 @@ fn a_spelling_that_the_guard_cannot_follow_is_refused_unread_and_one_it_can_is_f
 
 #[test]
 fn the_gate_tool_writes_no_ledger_for_a_sub_agent_and_a_reading_call_passes() {
-    let ledger = reserved("xtask gate with a step that writes the ledger");
+    let ledger = reserved(
+        "xtask gate with mutants or linux, or with no step named, which runs them too (name the steps you want)",
+    );
     for (command, refused) in [
         ("cargo xtask gate mutants", Some(ledger.clone())),
         ("cargo xtask gate", Some(ledger.clone())),

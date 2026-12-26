@@ -7,8 +7,8 @@ use crate::sources::Source;
 use crate::syntax::Parsed;
 
 pub const LAPSED: &str = "speaks of code that changed: read its reason against the code as it is now, and where it no \
-                          longer holds, mend the code or the reason first; then run `cargo xtask seal` with the \
-                          entry's hash set to";
+                          longer holds, mend the code or the reason first; then the reviewer, to whom a \
+                          sub-agent reports it, runs `cargo xtask seal` with the entry's hash set to";
 pub const GONE: &str = "speaks of a place that holds no code: remove the entry, or name the place as it is now";
 pub const UNHELD: &str = "has a reason that names what no crate holds, so correct the reason:";
 const CALL: &str = "()";

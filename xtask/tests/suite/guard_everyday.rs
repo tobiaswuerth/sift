@@ -136,7 +136,7 @@ fn a_program_that_a_script_starts_from_a_list_is_read_word_by_word() {
 fn a_word_of_a_started_program_that_is_no_string_is_read_as_one_that_nobody_knows() {
     let git =
         "def git(*words):\n    return subprocess.run(['git', *words], capture_output=True, encoding='utf-8').stdout";
-    let gate = "xtask gate with a step that writes the ledger";
+    let gate = "xtask gate with mutants or linux, or with no step named, which runs them too (name the steps you want)";
     let rows = [
         ("subprocess.run(['git', '-C', root, 'show', 'HEAD:docs/scope.md'])", free()),
         ("subprocess.run(['git', '-C', str(root / 'sub'), 'log', '-n', str(5)], text=True)", free()),

@@ -153,7 +153,6 @@ pub fn clear_copies(root: &Path) -> io::Result<()> {
 }
 
 pub fn make_room(root: &Path) -> io::Result<()> {
-    clear_copies(root)?;
     fs::create_dir_all(copies(root))
 }
 

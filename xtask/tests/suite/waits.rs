@@ -33,7 +33,7 @@ fn a_program_that_ends_in_its_time_gives_its_status_and_what_it_said() -> Tested
 #[test]
 fn a_program_that_is_answered_reads_nothing_from_the_terminal() -> Tested {
     let (mut command, open) = waiting()?;
-    let empty = answered(&mut command, Duration::from_secs(5))?;
+    let empty = answered(&mut command, LONG)?;
     assert_eq!(String::from_utf8_lossy(&empty.stdout).trim(), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
     drop(open);
     Ok(())

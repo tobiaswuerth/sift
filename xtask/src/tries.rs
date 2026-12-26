@@ -11,6 +11,7 @@ pub const MOVED_BENEATH: &str = "the tree changed while its mutants ran, so noth
                          rest and run again";
 const LAGGED: &str = "mutants met no test that failed, only tests that ran out of time, leaked or were not started, \
                       which a crowded machine does too: they are tried again one at a time";
+const COPIES_STAY: &str = "what an earlier run left in the folder of the copies stays for now and costs room only";
 const COPIES_LEFT: &str = "the copies of this run stay until the next one clears them";
 const TREE_READ: &str = "the tree whose mutants run";
 const CAUGHT: i32 = 0;
@@ -60,12 +61,17 @@ pub fn printed(tool: &Tool<'_>, say: &mut dyn FnMut(&str)) -> Option<String> {
     readable((tool.print)(tool.root), TREE_READ, say)
 }
 
+fn sweep(tool: &Tool<'_>, left: &str, say: &mut dyn FnMut(&str)) {
+    if let Err(error) = mutations::clear_copies(tool.root) {
+        say(&format!("{left}: {error}"));
+    }
+}
+
 fn reported(tool: &Tool<'_>, selection: &Selection, say: &mut dyn FnMut(&str)) -> Option<BTreeMap<String, Fate>> {
+    sweep(tool, COPIES_STAY, say);
     let ran = mutations::make_room(tool.root).and_then(|()| {
         let ran = (tool.mutate)(tool.root, selection);
-        if let Err(error) = mutations::clear_copies(tool.root) {
-            say(&format!("{COPIES_LEFT}: {error}"));
-        }
+        sweep(tool, COPIES_LEFT, say);
         ran
     });
     match ran {

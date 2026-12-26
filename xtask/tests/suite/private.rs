@@ -197,7 +197,7 @@ fn a_commit_message_that_holds_a_secret_is_refused_even_with_the_marker_that_sil
     Ok(())
 }
 
-const MADE_UP_SCANNER: &str = "!scan() { ! grep -q hidden-key; }; scan";
+const MADE_UP_SCANNER: &str = "!scan() { printf '%s\\n' \"$@\" > .git/asked; ! grep -q hidden-key; }; scan";
 
 #[test]
 fn what_a_scanner_answers_decides_whether_a_commit_message_holds_a_secret() -> Tested {
@@ -208,6 +208,9 @@ fn what_a_scanner_answers_decides_whether_a_commit_message_holds_a_secret() -> T
     for (text, expected) in [("A plain title\n", vec![]), ("A title\n\nby hidden-key\n", vec![SECRET]), ("", vec![])] {
         assert_eq!(message_leaks(root, text, "git"), expected, "{text}");
     }
+    let asked = std::fs::read_to_string(root.join(".git/asked"))?;
+    let words = ["--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"];
+    assert_eq!(asked.lines().collect::<Vec<_>>(), words);
     Ok(())
 }
 

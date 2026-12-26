@@ -25,7 +25,7 @@ fn landed(root: &Path) -> Tested {
     put(root, "xtask/src/guard.rs", "fn judge() {}")?;
     crate::aged(&root.join("xtask/src/guard.rs"))?;
     xtask::files::git(root, &["add", "--all"])?;
-    let known = ["-c", "user.name=nobody", "-c", "user.email=nobody@example.org"];
+    let known = ["-c", "user.name=nobody", "-c", "user.email=nobody@example.org", "-c", "commit.gpgsign=false"];
     xtask::files::git(root, &[&known[..], &["commit", "--quiet", "--message", "one"]].concat())?;
     Ok(())
 }
