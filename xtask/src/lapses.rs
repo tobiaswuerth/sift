@@ -1,100 +1,146 @@
-use std::collections::BTreeMap;
-
-use syn::spanned::Spanned;
-use syn::visit::{self, Visit};
-use syn::{ItemConst, ItemEnum, ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::allowed::Allowed;
+use crate::pieces::{Form, Member, Piece, Visible, joined, pieces};
 use crate::seal::hashed;
-use crate::syntax::{Parsed, dense, keyed, last_line, line};
+use crate::sources::Source;
+use crate::syntax::Parsed;
 
-pub const LAPSED: &str = "the code this entry speaks about changed: read its reason against the code as it is now, \
-                          then set its hash in the list to";
+pub const LAPSED: &str = "speaks of code that changed: read its reason against the code as it is now, and where it no \
+                          longer holds, mend the code or the reason first; then run `cargo xtask seal` with the \
+                          entry's hash set to";
+pub const GONE: &str = "speaks of a place that holds no code: remove the entry, or name the place as it is now";
+pub const UNHELD: &str = "has a reason that names what no crate holds, so correct the reason:";
+const CALL: &str = "()";
+const CRATE_ROOTS: &[&str] = &["src/lib.rs", "src/main.rs"];
 
-struct Spanning {
-    name: String,
-    first: usize,
-    last: usize,
+pub struct List<'a> {
+    pub file: &'a str,
+    pub entries: &'a [Allowed],
 }
 
-#[derive(Default)]
-struct Items {
-    found: Vec<Spanning>,
+struct Basis<'p> {
+    texts: BTreeSet<&'p str>,
+    unheld: Vec<String>,
 }
 
-impl Items {
-    fn note(&mut self, name: String, item: &impl Spanned) {
-        let span = item.span();
-        self.found.push(Spanning { name, first: line(span).saturating_sub(1), last: last_line(span) });
-    }
+struct Code<'p> {
+    places: BTreeMap<&'p str, Vec<&'p Piece<'p>>>,
+    named: BTreeMap<&'p str, Vec<&'p Piece<'p>>>,
 }
 
-impl<'a> Visit<'a> for Items {
-    fn visit_item_struct(&mut self, item: &'a ItemStruct) {
-        self.note(item.ident.to_string(), item);
-        visit::visit_item_struct(self, item);
-    }
-
-    fn visit_item_enum(&mut self, item: &'a ItemEnum) {
-        self.note(item.ident.to_string(), item);
-        visit::visit_item_enum(self, item);
-    }
-
-    fn visit_item_static(&mut self, item: &'a ItemStatic) {
-        self.note(item.ident.to_string(), item);
-        visit::visit_item_static(self, item);
-    }
-
-    fn visit_item_union(&mut self, item: &'a ItemUnion) {
-        self.note(item.ident.to_string(), item);
-    }
-
-    fn visit_item_const(&mut self, item: &'a ItemConst) {
-        self.note(item.ident.to_string(), item);
-    }
-
-    fn visit_item_type(&mut self, item: &'a ItemType) {
-        self.note(item.ident.to_string(), item);
-    }
-
-    fn visit_item_trait(&mut self, item: &'a ItemTrait) {
-        self.note(item.ident.to_string(), item);
-    }
+fn last(name: &str) -> &str {
+    name.rsplit("::").next().unwrap_or(name)
 }
 
-fn texts(parsed: &[Parsed<'_>]) -> BTreeMap<String, String> {
-    let mut found: BTreeMap<String, String> = BTreeMap::new();
-    for tree in parsed {
-        let path = tree.source.path.as_str();
-        let mut hold = |name: &str, text: &str| found.entry(format!("{path} {name}")).or_default().push_str(text);
-        for keyed in keyed(tree, " ") {
-            hold(&keyed.function.titled(), &keyed.text);
-            if !keyed.function.owner.is_empty() {
-                hold(&keyed.function.owner, &keyed.text);
+fn below(root: &Source, source: &Source) -> bool {
+    let inside = root.path.strip_suffix(".rs").and_then(|folder| source.path.strip_prefix(folder));
+    CRATE_ROOTS.contains(&root.within()) || inside.is_some_and(|rest| rest == ".rs" || rest.starts_with('/'))
+}
+
+fn constants(reason: &str) -> impl Iterator<Item = &str> {
+    let capital = |letter: char| letter.is_ascii_uppercase() || letter.is_ascii_digit() || letter == '_';
+    let words = reason.split(|letter: char| !(letter.is_alphanumeric() || letter == '_'));
+    words.filter(move |word| word.starts_with(|letter: char| letter.is_ascii_uppercase()) && word.chars().all(capital))
+}
+
+fn calls(reason: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = reason.split(CALL).collect();
+    parts.pop();
+    let named = |letter: char| letter.is_alphanumeric() || letter == '_' || letter == ':';
+    parts.into_iter().filter_map(|part| part.rsplit(|letter: char| !named(letter)).next()).collect()
+}
+
+impl<'p> Code<'p> {
+    fn of(pieces: &'p [Piece<'p>]) -> Self {
+        let mut code = Self { places: BTreeMap::new(), named: BTreeMap::new() };
+        for piece in pieces {
+            code.places.entry(piece.place.as_str()).or_default().push(piece);
+            code.named.entry(last(&piece.name)).or_default().push(piece);
+        }
+        code
+    }
+
+    fn nearest(&self, form: Form, word: &str, from: &Source) -> Vec<&'p Piece<'p>> {
+        let whole = format!("::{word}");
+        let fits = |piece: &&&Piece<'_>| {
+            piece.form == form && piece.product() && (piece.name == word || piece.name.ends_with(&whole))
+        };
+        let held = self.named.get(last(word)).into_iter().flatten().filter(fits).copied();
+        let (near, far): (Vec<_>, Vec<_>) = held.partition(|piece| piece.source.package() == from.package());
+        if near.is_empty() { far } else { near }
+    }
+
+    fn sees(&self, piece: &Piece<'_>, shape: &Piece<'_>, member: &Member) -> bool {
+        let near = piece.source.package() == shape.source.package();
+        match member.visible {
+            Visible::Module => near && below(shape.source, piece.source),
+            Visible::Crate => near,
+            Visible::Everywhere => {
+                let files = self.places.get(piece.source.path.as_str()).into_iter().flatten();
+                near || files.into_iter().any(|file| file.words.contains(shape.name.as_str()))
             }
         }
-        let mut items = Items::default();
-        items.visit_file(&tree.file);
-        for item in items.found {
-            hold(&item.name, &dense(&tree.source.lines.get(item.first..item.last).unwrap_or_default().concat()));
-        }
-        found.insert(path.to_owned(), dense(&tree.source.lines.concat()));
     }
-    found
+
+    fn keepers(&self, shape: &Piece<'_>, kind: &str) -> Vec<&'p Piece<'p>> {
+        let Some(member) = shape.members.iter().find(|member| member.name == kind) else { return Vec::new() };
+        let forms = [joined("", kind), joined(&shape.name, kind)];
+        let touches = |piece: &Piece<'_>| forms.iter().any(|form| piece.touched.contains(form));
+        let keeps = |piece: &&&Piece<'_>| match piece.form {
+            Form::Shape => piece.place == shape.place,
+            Form::Methods => piece.name == shape.name && piece.source.package() == shape.source.package(),
+            Form::Function => touches(piece) && piece.product() && self.sees(piece, shape, member),
+            Form::File | Form::Constant => false,
+        };
+        self.places.values().flatten().filter(keeps).copied().collect()
+    }
+
+    fn basis(&self, entry: &Allowed) -> Option<Basis<'p>> {
+        let own = self.places.get(entry.place)?;
+        let from = own.first()?.source;
+        let mut basis = Basis { texts: own.iter().map(|piece| piece.text.as_str()).collect(), unheld: Vec::new() };
+        let mut followed: Vec<&Piece<'_>> = own.iter().flat_map(|shape| self.keepers(shape, entry.kind)).collect();
+        for word in constants(entry.reason) {
+            let held = self.nearest(Form::Constant, word, from);
+            basis.unheld.extend((held.is_empty() && word.contains('_')).then(|| word.to_owned()));
+            followed.extend(held);
+        }
+        for word in calls(entry.reason) {
+            let held = self.nearest(Form::Function, word, from);
+            basis.unheld.extend(held.is_empty().then(|| format!("{word}{CALL}")));
+            followed.extend(held);
+        }
+        let mut seen = BTreeSet::new();
+        while let Some(piece) = followed.pop() {
+            if seen.insert(piece.text.as_str()) {
+                followed.extend(piece.words.iter().flat_map(|word| self.nearest(Form::Constant, word, piece.source)));
+            }
+        }
+        basis.texts.append(&mut seen);
+        Some(basis)
+    }
+
+    fn fault(&self, entry: &Allowed) -> Option<String> {
+        let Some(basis) = self.basis(entry) else { return Some(GONE.to_owned()) };
+        if !basis.unheld.is_empty() {
+            return Some(format!("{UNHELD} {}", basis.unheld.join(", ")));
+        }
+        let hash = hashed(basis.texts.into_iter().collect::<String>().as_bytes());
+        (hash != entry.hash).then(|| format!("{LAPSED} {hash}"))
+    }
 }
 
 #[must_use]
-pub fn hashes(parsed: &[Parsed<'_>]) -> BTreeMap<String, String> {
-    texts(parsed).into_iter().map(|(place, text)| (place, hashed(text.as_bytes()))).collect()
-}
-
-#[must_use]
-pub fn faults(parsed: &[Parsed<'_>], lists: &[&[Allowed]]) -> Vec<String> {
-    let current = hashes(parsed);
+pub fn faults(parsed: &[Parsed<'_>], lists: &[List<'_>]) -> Vec<String> {
+    let pieces = pieces(parsed);
+    let code = Code::of(&pieces);
     let mut found = Vec::new();
-    for entry in lists.iter().flat_map(|list| list.iter()) {
-        let Some(hash) = current.get(entry.place).filter(|hash| hash.as_str() != entry.hash) else { continue };
-        found.push(format!("{} {}: {LAPSED} {hash}", entry.place, entry.kind));
+    for list in lists {
+        for entry in list.entries {
+            let fault = code.fault(entry);
+            found.extend(fault.map(|said| format!("{}: {} {} {said}", list.file, entry.place, entry.kind)));
+        }
     }
     found
 }

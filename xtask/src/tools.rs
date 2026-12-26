@@ -1,7 +1,12 @@
+use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::children;
+use crate::children::{self, CHANNEL};
+use crate::files::git;
+use crate::seal::hashed;
+use crate::waits::{ANSWER, answered};
 
 pub struct Pinned {
     pub program: &'static str,
@@ -10,7 +15,33 @@ pub struct Pinned {
     pub install: &'static str,
 }
 
+const COMPILER_INSTALL: &str = "rustup toolchain install 1.100.1 --component clippy,rustfmt,llvm-tools";
+
 pub const PINNED: &[Pinned] = &[
+    Pinned {
+        program: "rustc",
+        arguments: &["--version"],
+        version: "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        install: COMPILER_INSTALL,
+    },
+    Pinned {
+        program: "cargo",
+        arguments: &["--version"],
+        version: "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        install: COMPILER_INSTALL,
+    },
+    Pinned {
+        program: "cargo",
+        arguments: &["clippy", "--version"],
+        version: "clippy 0.1.100 (20ddd01716 2026-11-25)",
+        install: COMPILER_INSTALL,
+    },
+    Pinned {
+        program: "cargo",
+        arguments: &["fmt", "--version"],
+        version: "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)",
+        install: COMPILER_INSTALL,
+    },
     Pinned {
         program: "cargo",
         arguments: &["nextest", "--version"],
@@ -75,8 +106,11 @@ ORT_DYLIB_PATH_LINUX to the Linux library as WSL sees it on a Windows drive (/mn
 const WINDOWS_RUNTIME: &str = "671463172bb78afb2790fbcbfbdf5340ddbbd242397855d0e5db67bc66a78a8d";
 const LINUX_RUNTIME: &str = "13d7c89b62030f1ad467c102e3bf47bc77552a465eca41d2fb4aac68278daf59";
 
-pub const RUNTIME: Library =
-    Library { variable: "ORT_DYLIB_PATH", hashes: &[WINDOWS_RUNTIME, LINUX_RUNTIME], install: RUNTIME_INSTALL };
+pub const RUNTIME: Library = Library {
+    variable: "ORT_DYLIB_PATH",
+    hashes: if cfg!(windows) { &[WINDOWS_RUNTIME] } else { &[LINUX_RUNTIME] },
+    install: RUNTIME_INSTALL,
+};
 pub const RUNTIME_LINUX: Library =
     Library { variable: "ORT_DYLIB_PATH_LINUX", hashes: &[LINUX_RUNTIME], install: RUNTIME_INSTALL };
 
@@ -88,8 +122,11 @@ WSL sees it on a Windows drive (/mnt/d/...)";
 const WINDOWS_PDF: &str = "ccabdc935b1465f11f3cda9c0e27ebb65708353b464ee7718ee1592111463c20";
 const LINUX_PDF: &str = "61c66f2e319f2f9da12fab48ad58a6ec0f19edb86041e96947ba21ad86e402ac";
 
-pub const PDF: Library =
-    Library { variable: "PDFIUM_DYLIB_PATH", hashes: &[WINDOWS_PDF, LINUX_PDF], install: PDF_INSTALL };
+pub const PDF: Library = Library {
+    variable: "PDFIUM_DYLIB_PATH",
+    hashes: if cfg!(windows) { &[WINDOWS_PDF] } else { &[LINUX_PDF] },
+    install: PDF_INSTALL,
+};
 pub const PDF_LINUX: Library =
     Library { variable: "PDFIUM_DYLIB_PATH_LINUX", hashes: &[LINUX_PDF], install: PDF_INSTALL };
 
@@ -157,7 +194,7 @@ pub fn paired_faults(paired: &Paired, host: &str, here: Option<&Path>, linux: Op
 pub fn faults(pinned: &[Pinned]) -> Vec<String> {
     let mut found = Vec::new();
     for tool in pinned {
-        let output = children::program(tool.program).args(tool.arguments).output();
+        let output = answered(children::program(tool.program).args(tool.arguments), ANSWER);
         let said = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
         let held = said.as_deref().is_ok_and(|said| said.lines().next().is_some_and(|line| states(line, tool.version)));
         if !held {
@@ -165,6 +202,68 @@ pub fn faults(pinned: &[Pinned]) -> Vec<String> {
             let (version, install) = (tool.version, tool.install);
             found.push(format!("{} found `{found_text}`, the gate is pinned to {version}: {install}", tool.program));
         }
+    }
+    found
+}
+
+const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
+const HOOKS: &str = "hooks";
+pub const UNHOOKED: &str =
+    "git runs no such hook here, so a commit passes unread: run `git config core.hooksPath hooks`";
+
+#[must_use]
+pub fn toolchain_faults(root: &Path) -> Vec<String> {
+    let text = match fs::read_to_string(root.join(TOOLCHAIN_FILE)) {
+        Ok(text) => text,
+        Err(error) => return vec![format!("{TOOLCHAIN_FILE} cannot be read: {error}")],
+    };
+    let parsed: Option<toml::Value> = toml::from_str(&text).ok();
+    let channel = parsed.as_ref().and_then(|file| file.get("toolchain")?.get("channel")?.as_str()).unwrap_or("none");
+    if channel == CHANNEL {
+        return Vec::new();
+    }
+    vec![format!(
+        "{TOOLCHAIN_FILE} names the toolchain {channel}, and the gate runs {CHANNEL}: raise CHANNEL in \
+         xtask/src/children.rs and the versions in xtask/src/tools.rs with it"
+    )]
+}
+
+fn hooked(root: &Path) -> io::Result<Vec<String>> {
+    let run = PathBuf::from(git(root, &["rev-parse", "--path-format=absolute", "--git-path", HOOKS])?.trim());
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root.join(HOOKS))? {
+        let held = entry?;
+        let wanted = hashed(&fs::read(held.path())?);
+        if fs::read(run.join(held.file_name())).map(|bytes| hashed(&bytes)).ok() != Some(wanted) {
+            found.push(format!("{HOOKS}/{}: {UNHOOKED}", held.file_name().to_string_lossy()));
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+#[must_use]
+pub fn hook_faults(root: &Path) -> Vec<String> {
+    hooked(root).unwrap_or_else(|error| vec![format!("the hooks of the repository cannot be read: {error}")])
+}
+
+pub struct Kit<'a> {
+    pub root: &'a Path,
+    pub pinned: &'a [Pinned],
+    pub libraries: &'a [Paired],
+    pub host: &'a str,
+    pub named: &'a dyn Fn(&str) -> Option<OsString>,
+}
+
+#[must_use]
+pub fn kit_faults(kit: &Kit<'_>) -> Vec<String> {
+    let mut found = toolchain_faults(kit.root);
+    found.extend(hook_faults(kit.root));
+    found.extend(faults(kit.pinned));
+    for paired in kit.libraries {
+        let here = (kit.named)(paired.here.variable).map(PathBuf::from);
+        let linux = (kit.named)(paired.linux.variable).map(|path| path.to_string_lossy().into_owned());
+        found.extend(paired_faults(paired, kit.host, here.as_deref(), linux.as_deref()));
     }
     found
 }

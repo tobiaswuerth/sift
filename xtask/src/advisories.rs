@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, UNIX_EPOCH};
 
-use crate::processes::ran;
+use crate::processes::{USUAL, ran};
 use crate::turns::spoken;
 
 pub const OLDEST: Duration = Duration::from_hours(7 * 24);
@@ -72,11 +72,11 @@ pub struct Copy<'a> {
 }
 
 pub fn checked(copy: &Copy<'_>, check: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    fresh(copy.copies, copy.now, say) && ran(check, root, say)
+    fresh(copy.copies, copy.now, say) && ran(check, root, USUAL, say)
 }
 
 pub fn fetched_anew(fetch: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let fetched = ran(fetch, root, say);
+    let fetched = ran(fetch, root, USUAL, say);
     if !fetched {
         say(UNFETCHED);
     }

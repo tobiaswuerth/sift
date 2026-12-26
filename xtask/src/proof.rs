@@ -1,80 +1,51 @@
-use std::collections::BTreeSet;
-use std::ffi::OsStr;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 
-use crate::children::{self, BUILD_FOLDER};
 use crate::excused::{self, Excused, Expected};
 use crate::ledger::{self, Column, Known};
+use crate::mutations::{self, Fate, Mutation, Selection};
 use crate::seal::{self, hashed};
 use crate::syntax::Platform;
-use crate::{programs, sources, syntax};
+use crate::{sources, syntax};
 
 const ATTACKS: &str = "proof/attacks.txt";
 const LEDGER: &str = "the ledger";
 const SHOWN: usize = 30;
 const BURNED: usize = 5;
-const JOBS: &str = "4";
-const LONGEST_RUN: &str = "60";
-const REPORT: &str = "target/mutants.out";
-const LISTS: [&str; 2] = ["missed.txt", "timeout.txt"];
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
+const STAYING: &str =
+    "mutants of inherited functions survived: they stay debt until a test tells them from the original";
+const UNTRIED: &str = "mutants have no outcome in the report: the functions that hold them stay as they were";
+const UNBUILT: &str = "mutants were not built and no fault of the compiler says why: read their logs in \
+                       target/mutants.out/log, mend the cause and run again";
+const IDLE: &str = "functions have no mutant that runs: the tool finds none in them, or the compiler refuses each";
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
-pub struct Selection {
-    pub files: Vec<String>,
-    pub pattern: String,
-}
+const MUTANTS_LISTED: &str = "the mutants that cargo mutants lists";
+const UNATTACKED: &str = "functions changed since they were last attacked: an agent of another model attacks them \
+                          through the real entry points, then the reviewer records it with \
+                          `cargo xtask attest PACKAGE BY`";
+const NAMELESS: &str = "say who attacked: `cargo xtask attest PACKAGE BY`";
 
 pub struct Tool<'a> {
     pub root: &'a Path,
-    pub mutate: &'a dyn Fn(&Path, &Selection) -> Option<i32>,
+    pub list: &'a dyn Fn(&Path, &[String]) -> io::Result<String>,
+    pub mutate: &'a dyn Fn(&Path, &Selection) -> io::Result<i32>,
     pub excused: &'a [Excused],
+}
+
+impl<'a> Tool<'a> {
+    #[must_use]
+    pub fn installed(root: &'a Path) -> Self {
+        Self { root, list: &mutations::listing, mutate: &mutations::cargo_mutants, excused: excused::EXCUSED }
+    }
 }
 
 const CAUGHT: i32 = 0;
 const MISSED: i32 = 2;
 const TIMED_OUT: i32 = 3;
 const UNSOUND: i32 = 4;
-
-const SETTINGS: &[&str] = &[
-    "mutants",
-    "--no-shuffle",
-    "--test-tool",
-    "nextest",
-    "--output",
-    "target",
-    "--jobs",
-    JOBS,
-    "--cap-lints",
-    "true",
-    "--gitignore",
-    "true",
-    "--minimum-test-timeout",
-    LONGEST_RUN,
-];
-
-#[must_use]
-pub fn arguments(selection: &Selection) -> Vec<String> {
-    let files = selection.files.iter().flat_map(|file| ["--file", file.as_str()]);
-    let chosen = SETTINGS.iter().copied().chain(files).chain(["--re", selection.pattern.as_str()]);
-    chosen.map(str::to_owned).collect()
-}
-
-#[must_use]
-pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
-    mutate(root, std::env::var_os(BUILD_FOLDER).as_deref(), selection)
-}
-
-#[must_use]
-pub fn mutate(root: &Path, target: Option<&OsStr>, selection: &Selection) -> Option<i32> {
-    let mut command = children::program("cargo");
-    command.current_dir(root).env_remove(BUILD_FOLDER);
-    for program in programs::handed(root, target) {
-        command.env(program.name, program.path);
-    }
-    command.args(arguments(selection)).status().ok().and_then(|status| status.code())
-}
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
 
@@ -93,107 +64,122 @@ fn surveyed(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Vec<Known>> {
     trees.faults.is_empty().then(|| ledger::known(&trees.parsed))
 }
 
-fn spelled(known: &Known) -> String {
-    let titled = known.key.split_once(' ').map_or(known.name.as_str(), |(_, titled)| titled);
-    titled
-        .rsplit_once("::")
-        .map_or_else(|| titled.to_owned(), |(owner, name)| format!(r"{owner}(?:<[^>]*>)?>?::{name}"))
+fn titled(one: &Known) -> String {
+    format!("{} {}", one.package, one.key)
 }
 
-fn selection(chosen: &[&Known]) -> Selection {
-    let spellings: BTreeSet<String> = chosen.iter().map(|known| spelled(known)).collect();
-    let files: BTreeSet<&str> = chosen.iter().map(|known| known.path.as_str()).collect();
-    let alternatives = spellings.into_iter().collect::<Vec<_>>().join("|");
-    Selection {
-        files: files.into_iter().map(str::to_owned).collect(),
-        pattern: format!(r"(?:replace |in )(?:<impl .+? for )?(?:{alternatives})\b"),
+fn tell<'l>(lines: impl Iterator<Item = &'l str>, sentence: &str, say: &mut dyn FnMut(&str)) {
+    let mut lines = lines.peekable();
+    let any = lines.peek().is_some();
+    for line in lines.take(SHOWN) {
+        say(line);
+    }
+    if any {
+        say(sentence);
     }
 }
 
-struct Survivors<'a> {
-    seen: usize,
-    held: Vec<&'a Known>,
-}
-
-fn survivors<'a>(
-    tool: &Tool<'_>,
-    chosen: &[&'a Known],
-    expected: &mut Vec<Expected<'_>>,
-    say: &mut dyn FnMut(&str),
-) -> Survivors<'a> {
-    let mut found = Survivors { seen: 0, held: Vec::new() };
-    for list in LISTS {
-        let listed = fs::read_to_string(tool.root.join(REPORT).join(list)).unwrap_or_default();
-        let ours = listed.lines().map(|line| Survivor { line, held: holders(chosen, line) });
-        let left: Vec<Survivor<'_, 'a>> =
-            ours.filter(|one| !one.held.is_empty() && !excused::taken(expected, one.line)).collect();
-        left.iter().take(SHOWN).for_each(|one| say(one.line));
-        found.seen = found.seen.saturating_add(listed.lines().count());
-        found.held.extend(left.into_iter().flat_map(|one| one.held));
+fn readable<T>(read: io::Result<T>, what: &str, say: &mut dyn FnMut(&str)) -> Option<T> {
+    match read {
+        Ok(value) => Some(value),
+        Err(error) => {
+            say(&format!("{what} cannot be read: {error}"));
+            None
+        }
     }
-    found
 }
 
-struct Survivor<'l, 'a> {
-    line: &'l str,
-    held: Vec<&'a Known>,
-}
-
-fn holders<'a>(chosen: &[&'a Known], line: &str) -> Vec<&'a Known> {
-    let Some((place, _)) = line.split_once(": ") else { return chosen.to_vec() };
-    let mut parts = place.rsplitn(3, ':');
-    let (Some(_), Some(number), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
-        return chosen.to_vec();
-    };
-    let Ok(number) = number.parse::<usize>() else { return chosen.to_vec() };
-    let path = path.replace('\\', "/");
-    let index = number.saturating_sub(1);
-    chosen.iter().copied().filter(|one| one.path == path && one.lines.contains(&index)).collect()
-}
-
-enum Verdict {
-    Caught,
-    Survived,
-    Broken,
-}
-
-fn verdict(code: Option<i32>, say: &mut dyn FnMut(&str)) -> Verdict {
-    match code {
-        Some(CAUGHT) => return Verdict::Caught,
-        Some(MISSED | TIMED_OUT) => return Verdict::Survived,
-        Some(UNSOUND) => say("the tests fail before anything is mutated: make them pass first"),
-        Some(code) => say(&format!("cargo mutants ended with code {code}")),
-        None => say("cargo mutants did not start: install it as AGENTS.md says"),
+fn tried(tool: &Tool<'_>, found: &[Mutation<'_>], say: &mut dyn FnMut(&str)) -> Option<BTreeMap<String, Fate>> {
+    if found.is_empty() {
+        return Some(BTreeMap::new());
     }
-    Verdict::Broken
+    match (tool.mutate)(tool.root, &mutations::selection(found)) {
+        Ok(CAUGHT | MISSED | TIMED_OUT) => {
+            return readable(mutations::fates(tool.root), "the report of the mutants", say);
+        }
+        Ok(UNSOUND) => say("the tests fail before anything is mutated: make them pass first"),
+        Ok(code) => say(&format!("cargo mutants ended with code {code}")),
+        Err(error) => say(&format!("cargo mutants did not run: {error}")),
+    }
+    None
+}
+
+struct Judged<'f, 'a> {
+    found: &'f [Mutation<'a>],
+    fates: BTreeMap<String, Fate>,
+    expected: Vec<Expected<'a>>,
+}
+
+impl<'f, 'a> Judged<'f, 'a> {
+    fn fate(&self, line: &str) -> Fate {
+        self.fates.get(line).copied().unwrap_or(Fate::Untried)
+    }
+
+    fn left(&self, wanted: Fate) -> Vec<&'f Mutation<'a>> {
+        let excused = |one: &Mutation<'_>| {
+            wanted == Fate::Survived && self.expected.iter().any(|entry| entry.line == Some(one.line()))
+        };
+        self.found.iter().filter(|one| self.fate(one.line()) == wanted && !excused(one)).collect()
+    }
+
+    fn stale(&self, say: &mut dyn FnMut(&str)) -> Vec<&'a Known> {
+        let mut found = Vec::new();
+        for entry in &self.expected {
+            let said = match entry.line.map(|line| self.fate(line)) {
+                None => "is excused and names no mutant of its function: correct its text or its occurrence in",
+                Some(Fate::Caught | Fate::Refused) => "is excused and was caught: remove it from",
+                Some(Fate::Survived | Fate::Unbuilt | Fate::Untried) => continue,
+            };
+            say(&format!("{}: `{}` {said} {}", entry.one.path, entry.mutant, excused::TABLE));
+            found.push(entry.one);
+        }
+        found
+    }
+
+    fn ran(&self, one: &Known) -> bool {
+        let run = |held: &Mutation<'_>| matches!(self.fate(held.line()), Fate::Caught | Fate::Survived);
+        self.found.iter().any(|held| held.within(one) && run(held))
+    }
 }
 
 struct Proved<'a> {
     proven: Vec<&'a Known>,
-    whole: bool,
+    sound: bool,
 }
 
-fn mutated<'a>(tool: &Tool<'_>, chosen: &[&'a Known], say: &mut dyn FnMut(&str)) -> Option<Proved<'a>> {
-    let mut expected = excused::expected(chosen, tool.excused);
-    let found = match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
-        Verdict::Caught => Survivors { seen: 1, held: Vec::new() },
-        Verdict::Survived => survivors(tool, chosen, &mut expected, say),
-        Verdict::Broken => return None,
-    };
-    let unseen = found.seen == 0;
-    if unseen || !found.held.is_empty() {
-        say(SURVIVED);
+fn mutated<'a>(
+    tool: &Tool<'_>,
+    chosen: &[&'a Known],
+    surviving: &str,
+    say: &mut dyn FnMut(&str),
+) -> Option<Proved<'a>> {
+    let files: BTreeSet<&str> = chosen.iter().map(|one| one.path.as_str()).collect();
+    let files: Vec<String> = files.into_iter().map(str::to_owned).collect();
+    let listing = readable((tool.list)(tool.root, &files), MUTANTS_LISTED, say)?;
+    let found = readable(mutations::gathered(chosen, &listing), MUTANTS_LISTED, say)?;
+    let expected = excused::expected(chosen, &found, tool.excused);
+    let judged = Judged { found: &found, fates: tried(tool, &found, say)?, expected };
+    let mut open = Vec::new();
+    for (fate, sentence) in [(Fate::Survived, surviving), (Fate::Unbuilt, UNBUILT), (Fate::Untried, UNTRIED)] {
+        let left = judged.left(fate);
+        tell(left.iter().map(|one| one.line()), sentence, say);
+        open.push(left);
     }
-    for stale in &expected {
-        let (path, mutant, table) = (stale.path, stale.mutant, excused::TABLE);
-        say(&format!("{path}: `{mutant}` is excused and was caught: remove it from {table}"));
-    }
-    let held = |one: &&&Known| {
-        let excused = expected.iter().any(|stale| stale.path == one.path);
-        unseen || excused || found.held.iter().any(|other| std::ptr::eq(*other, **one))
+    let stale = judged.stale(say);
+    let closed = |one: &&Known| {
+        !open.iter().flatten().any(|held| held.within(one)) && !stale.iter().any(|held| std::ptr::eq(*held, *one))
     };
-    let proven: Vec<&Known> = chosen.iter().filter(|one| !held(one)).copied().collect();
-    Some(Proved { whole: proven.len() == chosen.len() && expected.is_empty(), proven })
+    let proven: Vec<&Known> = chosen.iter().copied().filter(closed).collect();
+    let idle: Vec<String> = proven.iter().filter(|one| !judged.ran(one)).map(|one| titled(one)).collect();
+    tell(idle.iter().map(String::as_str), &format!("{} {IDLE}", idle.len()), say);
+    let sound = stale.is_empty() && open.iter().skip(1).all(Vec::is_empty);
+    Some(Proved { proven, sound })
+}
+
+fn settled(root: &Path, known: &[Known], proven: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+    let packages: Vec<&str> = ledger::packages(known).into_iter().collect();
+    let live = surveyed(root, &mut |_| ()).map_or_else(Vec::new, |now| within(now, &packages));
+    recorded(&ledger::settle(root, &live, proven, Column::Mutants), LEDGER, say)
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -201,14 +187,12 @@ fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnM
         return true;
     }
     say(&format!("{} functions are mutated", chosen.len()));
-    let Some(run) = mutated(tool, chosen, say) else { return false };
-    if run.proven.is_empty() {
-        return false;
-    }
-    if run.proven.len() < chosen.len() {
+    let Some(run) = mutated(tool, chosen, SURVIVED, say) else { return false };
+    let whole = run.proven.len() == chosen.len();
+    if !whole && !run.proven.is_empty() {
         say(&format!("recorded as proven: {} of {} functions; the others stay owed", run.proven.len(), chosen.len()));
     }
-    recorded(&ledger::settle(tool.root, known, &run.proven, Column::Mutants), LEDGER, say) && run.whole
+    settled(tool.root, known, &run.proven, say) && whole
 }
 
 fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&str)) -> bool {
@@ -235,16 +219,6 @@ fn unadopted(root: &Path, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
     !missing.is_empty()
 }
 
-fn readable<T>(read: std::io::Result<T>, say: &mut dyn FnMut(&str)) -> Option<T> {
-    match read {
-        Ok(value) => Some(value),
-        Err(error) => {
-            say(&format!("{LEDGER} cannot be read: {error}"));
-            None
-        }
-    }
-}
-
 fn within(known: Vec<Known>, packages: &[&str]) -> Vec<Known> {
     known.into_iter().filter(|one| packages.is_empty() || packages.contains(&one.package.as_str())).collect()
 }
@@ -255,7 +229,7 @@ pub fn mutants(tool: &Tool<'_>, packages: &[&str], say: &mut dyn FnMut(&str)) ->
     if unadopted(root, &known, say) {
         return false;
     }
-    let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), say) else { return false };
+    let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), LEDGER, say) else { return false };
     let chosen: Vec<&Known> = owed.into_iter().filter(|one| host_built(one)).collect();
     proven(tool, &known, &chosen, say) && (!packages.is_empty() || burned(tool, &known, say))
 }
@@ -277,7 +251,9 @@ pub fn platform_mutants(tool: &Tool<'_>, target: Platform, say: &mut dyn FnMut(&
             return false;
         }
     }
-    let Some(candidates) = readable(ledger::waiting(tool.root, &known, Column::Mutants), say) else { return false };
+    let Some(candidates) = readable(ledger::waiting(tool.root, &known, Column::Mutants), LEDGER, say) else {
+        return false;
+    };
     let chosen: Vec<&Known> = candidates.into_iter().filter(|one| one.platform == target).collect();
     proven(tool, &known, &chosen, say)
 }
@@ -296,19 +272,13 @@ fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> std::io::Result<Vec<&'a K
 }
 
 fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
-    let Some(chosen) = readable(debt_chosen(tool.root, known), say) else { return false };
+    let Some(chosen) = readable(debt_chosen(tool.root, known), LEDGER, say) else { return false };
     if chosen.is_empty() {
         return true;
     }
     say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
-    match verdict((tool.mutate)(tool.root, &selection(&chosen)), say) {
-        Verdict::Caught => recorded(&ledger::settle(tool.root, known, &chosen, Column::Mutants), LEDGER, say),
-        Verdict::Survived => {
-            say("mutants of inherited functions survived: they stay debt until a test tells them from the original");
-            true
-        }
-        Verdict::Broken => false,
-    }
+    let Some(run) = mutated(tool, &chosen, STAYING, say) else { return false };
+    settled(tool.root, known, &run.proven, say) && run.sound
 }
 
 pub fn attack(root: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
@@ -316,15 +286,9 @@ pub fn attack(root: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool
     if unadopted(root, &known, say) {
         return false;
     }
-    let Some(owed) = readable(ledger::owed(root, &known, Column::Attack), say) else { return false };
-    for one in owed.iter().take(SHOWN) {
-        say(&format!("{} {}", one.package, one.key));
-    }
-    if !owed.is_empty() {
-        let advice = "an agent of another model attacks them through the real entry points, then the reviewer \
-                      records it with `cargo xtask attest PACKAGE BY`";
-        say(&format!("{} functions changed since they were last attacked: {advice}", owed.len()));
-    }
+    let Some(owed) = readable(ledger::owed(root, &known, Column::Attack), LEDGER, say) else { return false };
+    let changed: Vec<String> = owed.iter().map(|one| titled(one)).collect();
+    tell(changed.iter().map(String::as_str), &format!("{} {UNATTACKED}", owed.len()), say);
     owed.is_empty()
 }
 
@@ -333,16 +297,22 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     if named(&known, package, say).is_empty() {
         return false;
     }
-    let Some(waiting) = readable(ledger::waiting(tool.root, &known, Column::Mutants), say) else { return false };
+    let Some(waiting) = readable(ledger::waiting(tool.root, &known, Column::Mutants), LEDGER, say) else {
+        return false;
+    };
     let own = |one: &&Known| one.package == package && host_built(one);
     let chosen: Vec<&Known> = waiting.into_iter().filter(own).collect();
     proven(tool, &known, &chosen, say)
 }
 
 pub fn attest(root: &Path, package: &str, by: &str, say: &mut dyn FnMut(&str)) -> bool {
+    if by.trim().is_empty() {
+        say(NAMELESS);
+        return false;
+    }
     let Some(known) = surveyed(root, say) else { return false };
     let all = named(&known, package, say);
-    if all.is_empty() || !recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say) {
+    if all.is_empty() {
         return false;
     }
     let noted = fs::OpenOptions::new()
@@ -350,7 +320,7 @@ pub fn attest(root: &Path, package: &str, by: &str, say: &mut dyn FnMut(&str)) -
         .append(true)
         .open(root.join(ATTACKS))
         .and_then(|mut log| writeln!(log, "{package}: {} functions, attacked by {by}", all.len()));
-    recorded(&noted, ATTACKS, say)
+    recorded(&noted, ATTACKS, say) && recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say)
 }
 
 pub fn adopt(root: &Path, package: &str, say: &mut dyn FnMut(&str)) -> bool {
@@ -376,7 +346,7 @@ pub fn debt(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         }
         let read = ledger::inherited(root, &known, package, Column::Mutants)
             .and_then(|mutants| Ok((mutants.len(), ledger::inherited(root, &known, package, Column::Attack)?.len())));
-        let Some((mutants, attack)) = readable(read, say) else { return false };
+        let Some((mutants, attack)) = readable(read, LEDGER, say) else { return false };
         say(&format!("{package}: {mutants} functions never mutated, {attack} never attacked"));
     }
     true

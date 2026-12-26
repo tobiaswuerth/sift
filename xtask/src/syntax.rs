@@ -186,7 +186,8 @@ impl<'a> Collector<'a> {
     }
 }
 
-fn owner_of(owner: &Type) -> String {
+#[must_use]
+pub fn owner_of(owner: &Type) -> String {
     let Type::Path(path) = owner else { return "impl".to_owned() };
     path.path.segments.last().map_or_else(String::new, |last| last.ident.to_string())
 }

@@ -10,8 +10,8 @@ eece4cfc568fecdb0307a553eaa6320d eece4cfc568fecdb0307a553eaa6320d src/answer.rs 
 8f89264004223fc26161d89d68d66a31 8f89264004223fc26161d89d68d66a31 src/answer.rs Hit::cost
 6ea24f6871ffe200d4664677f1882173 6ea24f6871ffe200d4664677f1882173 src/answer.rs Refusal::fmt
 3c3b34b185f6eca1e5ce4beaa5f0386f 3c3b34b185f6eca1e5ce4beaa5f0386f src/answer.rs Refusal::from
-81aeaa90cf2e3466d5b94ce07a1f74c7 81aeaa90cf2e3466d5b94ce07a1f74c7 src/answer.rs Refusal::from#2
-89bba35f3121cf6118fb032e45d8843c 89bba35f3121cf6118fb032e45d8843c src/answer.rs Refusal::from#3
+- 81aeaa90cf2e3466d5b94ce07a1f74c7 src/answer.rs Refusal::from#2
+- 89bba35f3121cf6118fb032e45d8843c src/answer.rs Refusal::from#3
 3ac474777be1350eb0984df162113ef9 3ac474777be1350eb0984df162113ef9 src/answer.rs Refusal::store
 dde82c662376773abebeb53c72abca64 dde82c662376773abebeb53c72abca64 src/answer.rs Request::one
 8e77b360562324463d18da10f91678aa 8e77b360562324463d18da10f91678aa src/answer.rs check

@@ -3,6 +3,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::children;
+use crate::waits::{ANSWER, answered};
 
 pub const ORDER: &[&str] = &[
     "sift-core",
@@ -81,7 +82,7 @@ fn place(name: &str) -> Option<usize> {
 pub fn packages(program: &str, root: &Path) -> std::io::Result<Vec<Package>> {
     let mut command = children::program(program);
     command.args(["metadata", "--format-version", "1", "--no-deps", "--locked"]).current_dir(root);
-    let output = command.output()?;
+    let output = answered(&mut command, ANSWER)?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(std::io::Error::other(format!("{program} metadata failed: {said}")));

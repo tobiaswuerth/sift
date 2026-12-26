@@ -12,6 +12,7 @@ use crate::coverage::spoken;
 use crate::notices::{Beside, NOTICES_FILE, OWN_LICENCE, notices, shipped};
 use crate::processes::{Run, command, ran, told};
 use crate::tools;
+use crate::waits::BUILD;
 
 const PROGRAMS_FOLDER: &str = "bin";
 const PDF_NAME: &str = "PDFium";
@@ -154,7 +155,7 @@ pub fn faults(parcel: &Parcel, site: &Site<'_>, text: &str) -> Vec<String> {
 }
 
 pub fn packed(parcel: &Parcel, site: &Site<'_>, say: &mut dyn FnMut(&str)) -> bool {
-    if !parcel.installs.iter().all(|install| ran(&mut command(install, site.root), site.root, say)) {
+    if !parcel.installs.iter().all(|install| ran(&mut command(install, site.root), site.root, BUILD, say)) {
         return false;
     }
     let Some(library) = site.library else { return told(&tools::library_faults(&tools::PDF, None), say) };

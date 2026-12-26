@@ -57,7 +57,7 @@ d2b8ce8a7e84ee1b9dd3f828bbc43410 - src/front_matter.rs front
 0e87d9127b51367b5541ee2e4e9a24b2 - src/front_matter.rs syntax
 76194acdc9638513a419c447986bf088 76194acdc9638513a419c447986bf088 src/hash.rs ContentHash::bytes
 948071cb7e1f9a648be49fd83d9e75b1 948071cb7e1f9a648be49fd83d9e75b1 src/hash.rs ContentHash::fmt
-69f3683f82a314e261bfedec12d9cc2b 69f3683f82a314e261bfedec12d9cc2b src/hash.rs ContentHash::fmt#2
+- 69f3683f82a314e261bfedec12d9cc2b src/hash.rs ContentHash::fmt#2
 73613909ec4e35746c312a22f3c23f76 73613909ec4e35746c312a22f3c23f76 src/hash.rs ContentHash::from_bytes
 ed73737b9ba8a2a87a124f00f1ad78c0 ed73737b9ba8a2a87a124f00f1ad78c0 src/hash.rs ContentHash::of
 30fd2f1bd13b2d596064273db14042e6 - src/hash.rs ContentHash::parsed
@@ -158,7 +158,7 @@ f01ff7ebfe60ecadb49369bff6568b37 f01ff7ebfe60ecadb49369bff6568b37 src/time.rs Mo
 99d3c689d15558d936491ecd49f4ab98 99d3c689d15558d936491ecd49f4ab98 src/time.rs Moment::since
 33c8f714c4d4fa37a403d5f180238d18 33c8f714c4d4fa37a403d5f180238d18 src/wire.rs Damaged::fmt
 36513cdcec7b3225a50e24803b398429 36513cdcec7b3225a50e24803b398429 src/wire.rs Damaged::from
-6b781d0b0f152f38117003568ae29767 6b781d0b0f152f38117003568ae29767 src/wire.rs Damaged::from#2
+- 6b781d0b0f152f38117003568ae29767 src/wire.rs Damaged::from#2
 b05d6f86d86653944070856078088d4c b05d6f86d86653944070856078088d4c src/wire.rs Reader::byte
 7a23532fa1d63232ecbce3781240c5e8 7a23532fa1d63232ecbce3781240c5e8 src/wire.rs Reader::bytes
 31f2b33bca05716da47118cdc98c3692 31f2b33bca05716da47118cdc98c3692 src/wire.rs Reader::is_empty

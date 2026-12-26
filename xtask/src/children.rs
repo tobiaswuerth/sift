@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::process::Command;
 
 pub const REPOSITORY_NAMING: &[&str] = &[
@@ -27,10 +27,52 @@ pub const FLAGS_VARIABLE: &str = "CARGO_ENCODED_RUSTFLAGS";
 pub const FLAGS: &[&str] = &["--cfg", "mail_parser_checked_str"];
 const BETWEEN_FLAGS: &str = "\u{1f}";
 
+pub const CHANNEL: &str = "1.100.1";
+const TOOLCHAIN: &str = "RUSTUP_TOOLCHAIN";
+const SWAYING: &[&str] = &[
+    "CARGO",
+    "__CARGO",
+    "CLIPPY",
+    "GITLEAKS",
+    "LLVM_COV",
+    "LLVM_PROFDATA",
+    "NEXTEST",
+    "RUSTC",
+    "RUSTDOC",
+    "RUSTFLAGS",
+    "RUSTFMT",
+    "RUST_",
+    "SIFT",
+];
+const HARMLESS: &[&str] = &[
+    "CARGO_BUILD_JOBS",
+    "CARGO_HOME",
+    "CARGO_HTTP_",
+    "CARGO_NET_",
+    "CARGO_TARGET_DIR",
+    "CARGO_TERM_",
+    "NEXTEST_TEST_THREADS",
+];
+
+fn sways(variable: &OsStr) -> bool {
+    let named = variable.to_string_lossy().to_uppercase();
+    let begins = |families: &[&str]| families.iter().any(|family| named.starts_with(family));
+    begins(SWAYING) && !begins(HARMLESS)
+}
+
 #[must_use]
 pub fn program(name: impl AsRef<OsStr>) -> Command {
+    started(name, std::env::vars_os().map(|(variable, _)| variable))
+}
+
+#[must_use]
+pub fn started(name: impl AsRef<OsStr>, inherited: impl Iterator<Item = OsString>) -> Command {
     let name = name.as_ref();
     let mut command = Command::new(name);
+    for variable in inherited.filter(|variable| sways(variable)) {
+        command.env_remove(variable);
+    }
+    command.env(TOOLCHAIN, CHANNEL);
     command.env_remove(TURN_ABOVE).env(TELEMETRY_SWITCH, TURNED_OFF).env(FLAGS_VARIABLE, FLAGS.join(BETWEEN_FLAGS));
     let reads = REPOSITORY_READERS.iter().any(|reader| name == *reader);
     for variable in REPOSITORY_NAMING.iter().filter(|_| !reads) {

@@ -1,7 +1,9 @@
 use std::ffi::OsStr;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::children;
+use crate::waits::{BUILD, ended};
 
 struct Program {
     package: &'static str,
@@ -20,26 +22,21 @@ pub struct Handed {
     pub path: PathBuf,
 }
 
-#[must_use]
-pub fn handed(root: &Path, target: Option<&OsStr>) -> Vec<Handed> {
-    let found =
-        COMPANIONS.iter().map(|program| built(root, target, program).map(|path| Handed { name: program.named, path }));
-    found.flatten().collect()
+pub fn handed(root: &Path, target: Option<&OsStr>) -> io::Result<Vec<Handed>> {
+    let folder = root.join(target.unwrap_or_else(|| OsStr::new("target")));
+    COMPANIONS.iter().map(|program| built(root, &folder, program)).collect()
 }
 
-fn built(root: &Path, target: Option<&OsStr>, program: &Program) -> Option<PathBuf> {
-    let base = root.join(target.unwrap_or_else(|| OsStr::new("target")));
-    let path = base.join("debug").join(format!("{}{}", program.binary, std::env::consts::EXE_SUFFIX));
-    if !path.is_file() {
-        let status = children::program("cargo")
-            .current_dir(root)
-            .args(["build", "--locked", "--package", program.package, "--bin", program.binary, "--target-dir"])
-            .arg(&base)
-            .status()
-            .ok()?;
-        if !status.success() {
-            return None;
-        }
+fn built(root: &Path, folder: &Path, program: &Program) -> io::Result<Handed> {
+    let mut build = children::program("cargo");
+    build
+        .current_dir(root)
+        .args(["build", "--locked", "--package", program.package, "--bin", program.binary, "--target-dir"])
+        .arg(folder);
+    if !ended(&mut build, BUILD)?.success() {
+        let said = format!("{} cannot be built, and the tests under mutation start it", program.binary);
+        return Err(io::Error::other(said));
     }
-    path.is_file().then_some(path)
+    let name = format!("{}{}", program.binary, std::env::consts::EXE_SUFFIX);
+    Ok(Handed { name: program.named, path: folder.join("debug").join(name) })
 }

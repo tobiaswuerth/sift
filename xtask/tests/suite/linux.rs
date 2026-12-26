@@ -94,7 +94,14 @@ fn the_linux_step_checks_each_linux_tool_at_its_pinned_version() {
     let every = xtask::tools::PINNED.iter().map(|tool| tool.version);
     assert_eq!(
         every.filter(named).collect::<Vec<_>>(),
-        ["cargo-nextest 0.9.152", "cargo-llvm-cov 0.9.2", "cargo-mutants 27.1.0"]
+        [
+            "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "clippy 0.1.100 (20ddd01716 2026-11-25)",
+            "cargo-nextest 0.9.152",
+            "cargo-llvm-cov 0.9.2",
+            "cargo-mutants 27.1.0"
+        ]
     );
 }
 

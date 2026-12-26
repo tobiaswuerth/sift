@@ -1,10 +1,12 @@
 use crate::ledger::Known;
+use crate::mutations::Mutation;
 
 pub struct Excused {
     pub package: &'static str,
     pub key: &'static str,
     pub hash: &'static str,
     pub mutant: &'static str,
+    pub occurrence: usize,
     pub reason: &'static str,
 }
 
@@ -14,6 +16,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/vectors.rs bits",
         hash: "58fdc86da7cfd8ff6d11ca73f0074e3f",
         mutant: "replace | with ^ in bits",
+        occurrence: 1,
         reason: "each bit of a byte is set at most once, so setting it with or and with exclusive or gives the same byte",
     },
     Excused {
@@ -21,6 +24,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/collection.rs Filing::sweep",
         hash: "35acd9bd2e3aa4784a0ab8c48a401221",
         mutant: "replace > with >= in Filing<'a>::sweep",
+        occurrence: 1,
         reason: "it decides only whether references to snapshots nobody holds are dropped from the list of issued ones; a sweep skips such references either way, and nothing outside reads the list",
     },
     Excused {
@@ -28,6 +32,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/merge.rs Merge::least",
         hash: "2bad9754089dba9a575a3e2ca179ec11",
         mutant: "replace < with <= in Merge<'_>::least",
+        occurrence: 1,
         reason: "the two differ only when both terms are equal, and then either assigns the same text",
     },
     Excused {
@@ -35,6 +40,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/publish.rs newer",
         hash: "48d9ba2b531c406695671fe004d013c0",
         mutant: "replace > with >= in newer",
+        occurrence: 1,
         reason: "the manifest whose number equals the newest named one is itself named, and the sweep keeps a named file before it asks whether one is newer",
     },
     Excused {
@@ -42,6 +48,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/disk.rs Written::seal",
         hash: "886e7a405f822539359a86974facfaf5",
         mutant: "replace <impl Draft for Written>::seal -> Result<(), Failure> with Ok(())",
+        occurrence: 1,
         reason: "making the written file durable is invisible on a healthy file system; no test can fail when \
                  the flush is omitted without cutting power to the machine",
     },
@@ -50,6 +57,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/wire/texts.rs TextList::visit_unit",
         hash: "16babc3651da8f35f147af9102411c95",
         mutant: "replace <impl Visitor<'de> for TextList>::visit_unit -> Result<Self::Value, E> with Ok(Default::default())",
+        occurrence: 1,
         reason: "the value type is Vec<String> whose Default::default() is Vec::new(), so the mutant \
                  returns the same empty list when a null is read as a text list",
     },
@@ -58,6 +66,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/comments.rs Scanner::holds_comment",
         hash: "f1e0b4b65f0e5bf97412258f9b2bbc55",
         mutant: "replace < with <= in Scanner::holds_comment",
+        occurrence: 1,
         reason: "at the end of a line the extra pass reads beyond the line and every state advances past \
                  the end, returning the same commented flag, so no source changes its verdict",
     },
@@ -66,6 +75,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/guard.rs written",
         hash: "925dfba71e2cf73bc15a14d73870c7d1",
         mutant: "replace > with >= in written",
+        occurrence: 1,
         reason: "the case added at index zero only skips the command word cargo itself, which never \
                  names a path of the gate",
     },
@@ -74,6 +84,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/levels.rs Gatherer::visit_path",
         hash: "369c0494b31a54a00fa6961b3de552a0",
         mutant: "replace > with >= in <impl Visit<'a> for Gatherer<'_>>::visit_path",
+        occurrence: 1,
         reason: "a single-segment path is crate, self, super or a local name; under its own module it \
                  never resolves to a sibling declared later, so no order fault changes",
     },
@@ -82,6 +93,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/levels.rs absolute",
         hash: "53d22c03696b17529a553aab6818e433",
         mutant: "replace match guard children.iter().any(|child| child == named) with true in absolute",
+        occurrence: 1,
         reason: "a first segment that is not a child resolves to a path inside the same module; every \
                  caller then requires a child there or a divergence between two different modules, \
                  which that path cannot produce",
@@ -91,6 +103,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/levels.rs absolute",
         hash: "53d22c03696b17529a553aab6818e433",
         mutant: "replace == with != in absolute",
+        occurrence: 2,
         reason: "only a module holding exactly one child differs, and there a relative or aliased name \
                  changes no module order or undeclared fault: the divergence or declaration place it \
                  would change does not exist in that module",
@@ -100,6 +113,7 @@ pub const EXCUSED: &[Excused] = &[
         key: "src/levels.rs ordered",
         hash: "b7db206b36531342e108f872608268d1",
         mutant: "replace > with >= in ordered",
+        occurrence: 1,
         reason: "the two segments at the shared prefix differ by construction, so their declaration \
                  places can never be equal and the comparison is the same",
     },
@@ -112,26 +126,23 @@ fn names(entry: &Excused, one: &Known) -> bool {
 }
 
 pub struct Expected<'a> {
-    pub path: &'a str,
+    pub one: &'a Known,
     pub mutant: &'a str,
+    pub line: Option<&'a str>,
 }
 
 #[must_use]
-pub fn expected<'a>(chosen: &[&'a Known], excused: &'a [Excused]) -> Vec<Expected<'a>> {
-    let mut found = Vec::new();
+pub fn expected<'a>(chosen: &[&'a Known], found: &[Mutation<'a>], excused: &'a [Excused]) -> Vec<Expected<'a>> {
+    let mut expected = Vec::new();
     for entry in excused {
-        let current = |one: &&&Known| names(entry, one) && one.hash == entry.hash;
-        found.extend(chosen.iter().find(current).map(|one| Expected { path: one.path.as_str(), mutant: entry.mutant }));
+        let current = |one: &&Known| names(entry, one) && one.hash == entry.hash;
+        let Some(one) = chosen.iter().copied().find(current) else { continue };
+        let equal = found.iter().filter(|mutation| mutation.change() == entry.mutant && mutation.within(one));
+        let line =
+            equal.zip(1_usize..).find(|(_, place)| *place == entry.occurrence).map(|(mutation, _)| mutation.line());
+        expected.push(Expected { one, mutant: entry.mutant, line });
     }
-    found
-}
-
-pub fn taken(expected: &mut Vec<Expected<'_>>, line: &str) -> bool {
-    let Some((place, mutant)) = line.split_once(": ") else { return false };
-    let Some(path) = place.rsplitn(3, ':').nth(2).map(|path| path.replace('\\', "/")) else { return false };
-    let Some(at) = expected.iter().position(|one| one.path == path && one.mutant == mutant) else { return false };
-    expected.swap_remove(at);
-    true
+    expected
 }
 
 fn fault(known: &[Known], entry: &Excused) -> Option<String> {
@@ -148,14 +159,9 @@ fn fault(known: &[Known], entry: &Excused) -> Option<String> {
     unexplained.then(|| "is excused without a reason: say why no test can tell the mutant".to_owned())
 }
 
-fn file(key: &str) -> &str {
-    key.split_once(' ').map_or(key, |(file, _)| file)
-}
-
 #[must_use]
 pub fn faults(known: &[Known], excused: &[Excused]) -> Vec<String> {
-    let present =
-        |entry: &&Excused| known.iter().any(|one| one.package == entry.package && file(&one.key) == file(entry.key));
-    let faulty = excused.iter().filter(present).filter_map(|entry| Some((entry, fault(known, entry)?)));
+    let held = |entry: &&Excused| known.iter().any(|one| one.package == entry.package || one.path == TABLE);
+    let faulty = excused.iter().filter(held).filter_map(|entry| Some((entry, fault(known, entry)?)));
     faulty.map(|(entry, said)| format!("{TABLE}: {} {} {said}", entry.package, entry.key)).collect()
 }

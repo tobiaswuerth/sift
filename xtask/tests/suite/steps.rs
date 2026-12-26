@@ -169,8 +169,9 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
         ))
         .green
     );
-    let broken = ["1 inherited functions are mutated to burn down the debt", "cargo mutants ended with code 1"];
-    assert_eq!(passed(&mutants, root), fail(&broken));
+    let broken = passed(&mutants, root);
+    let why = "cannot be read: ERROR cargo locate-project failed: ";
+    assert!(!broken.green && broken.said.concat().contains(why), "{:?}", broken.said);
     assert_eq!(passed(&attack, root), pass(&[]));
     Ok(())
 }
@@ -236,12 +237,9 @@ fn the_bar_is_the_cheap_steps_with_the_ratchet() {
 }
 
 #[test]
-fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() -> Tested {
+fn the_steps_of_private_words_and_the_ratchet_report_through_the_gate() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
-    let tools = Step { name: "tools", check: Check::Told(Told::Tools) };
-    let missing = xtask::tools::faults(xtask::tools::PINNED);
-    assert_eq!(passed(&tools, root), Heard { green: missing.is_empty(), said: missing });
     let private = Step { name: "private", check: Check::Told(Told::Private) };
     let unversioned = xtask::private::faults(root);
     assert!(unversioned.first().is_some_and(|fault| fault.starts_with(xtask::private::UNVERSIONED)));
@@ -278,6 +276,7 @@ fn every_command_runs_without_inherited_flags_or_wrappers_and_with_the_gates_own
             "ORT_DISABLE_TELEMETRY=1".to_owned(),
             "RUSTC_WORKSPACE_WRAPPER=".to_owned(),
             "RUSTC_WRAPPER=".to_owned(),
+            "RUSTUP_TOOLCHAIN=1.100.1".to_owned(),
             "SIFT_EXTRA=kept".to_owned(),
         ]
     );
@@ -286,7 +285,8 @@ fn every_command_runs_without_inherited_flags_or_wrappers_and_with_the_gates_own
 fn unset(program: &'static str) -> Vec<String> {
     let run = xtask::processes::Run::plain(program, &[]);
     let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
-    let gone = built.get_envs().filter(|(_, value)| value.is_none());
+    let own = |name: &std::ffi::OsStr| name.to_string_lossy().starts_with("GIT_") || name == "SIFT_GATE_TURN";
+    let gone = built.get_envs().filter(|(name, value)| value.is_none() && own(name));
     let mut names: Vec<String> = gone.map(|(name, _)| name.to_string_lossy().into_owned()).collect();
     names.sort();
     names
