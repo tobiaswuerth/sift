@@ -1059,5 +1059,9 @@ ten pages a second is measured apart (#221).
   the original pipeline's 1,410 lines whole where the engine for 64 found 1,359, and how the lines are grouped
   into runs changes no letter, so the six lines are what two builds of one engine differ by. With 16 seats the
   worker holds at most 19.3 GB on maths pages and 21.0 GB on the page that failed, which is read; maths pages
-  run at 3.7 a second instead of 4.1. Both sizes are the engines' now. A number for the whole folder that the
-  account of memory can use, and sets for other cards, are owed (#566).
+  run at 3.7 a second instead of 4.1. Measured with every seat full of the largest picture, the describing
+  model held 17.2 GB with four seats and wrote 104 tokens a second, and holds 11.1 GB with two at 95: a step
+  of four such seats costs twice a step of two. These three sizes are the engines' now, and `sift reader`
+  measures the two large models, so that the embedding model comes up with 4 rows beside them and sixteen
+  maths pages are read and embedded in 5.8 seconds. A measurement of the layout and the line model, and sets
+  for other cards, are owed (#566).

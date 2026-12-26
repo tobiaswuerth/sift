@@ -10,7 +10,7 @@ pub const READING_PICTURES: u32 = 4;
 pub const PROMPT_WORDS: u32 = 64;
 const USUAL_DESCRIBED_ROWS: u32 = 2;
 pub const DESCRIBING_RUNGS: [u32; 2] = [1, USUAL_DESCRIBED_ROWS];
-pub const DESCRIBING_ROWS: u32 = 4;
+pub const DESCRIBING_ROWS: u32 = 2;
 pub const DESCRIBING_PICTURES: u32 = 1;
 pub const DESCRIBED_MOST: u32 = 1024;
 
