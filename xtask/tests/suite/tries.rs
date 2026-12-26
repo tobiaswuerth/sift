@@ -9,7 +9,8 @@ use xtask::proof;
 use xtask::seal::files_print;
 use xtask::tries::{MOVED_BENEATH, Tool};
 
-use crate::mutations::{CAUGHT, Ended, LAGGED, MISSED, UNSTARTED, caught, copies, ended, listed, report, tool};
+use crate::mutations::{CAUGHT, Ended, LAGGED, LEFT, MISSED, STAYING, UNSTARTED};
+use crate::mutations::{caught, copies, ended, listed, report, tool};
 use crate::proof::{adopted, hash_of, ledger, many};
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
@@ -360,7 +361,8 @@ fn the_copies_of_a_mutation_run_lie_in_a_folder_that_is_made_empty_for_it_and_go
 }
 
 #[test]
-fn a_folder_of_copies_that_cannot_be_cleared_stops_a_run_before_it_and_loses_nothing_after_it() -> Tested {
+fn a_folder_of_copies_that_cannot_be_made_stops_a_run_and_one_that_cannot_be_cleared_after_it_loses_nothing() -> Tested
+{
     let folder = tempdir()?;
     let root = folder.path();
     adopted(root, "fn alpha() {}\n")?;
@@ -369,15 +371,16 @@ fn a_folder_of_copies_that_cannot_be_cleared_stops_a_run_before_it_and_loses_not
     let why = failure(fs::remove_dir_all(&place));
     let uncleared = format!("{} could not be cleared: {why}", place.display());
     let never = |_: &Path, _: &Selection| Err(io::Error::other("the tool was started"));
-    let stopped = format!("cargo mutants did not run: {uncleared}");
-    assert_eq!(proving(&tool(root, &never)), fail(&[ONE, stopped.as_str()]));
+    let stays = format!("{STAYING}: {uncleared}");
+    let stopped = format!("cargo mutants did not run: {}", failure(fs::create_dir_all(&place)));
+    assert_eq!(proving(&tool(root, &never)), fail(&[ONE, stays.as_str(), stopped.as_str()]));
     fs::remove_file(&place)?;
     let leaving = |at: &Path, selection: &Selection| {
         fs::remove_dir(&place)?;
         fs::write(&place, "a file where the copies went")?;
         caught(at, selection)
     };
-    let left = format!("the copies of this run stay until the next one clears them: {uncleared}");
+    let left = format!("{LEFT}: {uncleared}");
     assert_eq!(proving(&tool(root, &leaving)), pass(&[ONE, left.as_str()]));
     fs::remove_file(&place)?;
     Ok(())

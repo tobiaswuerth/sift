@@ -1,7 +1,7 @@
 use syn::visit::{self, Visit};
 use syn::{Attribute, ExprMethodCall, ExprPath, ItemUse, Macro, Path, QSelf, Type, TypePath};
 
-use crate::bans::{Ban, Scope, applies, scoped};
+use crate::bans::{Ban, OWNERS, Scope, applies, scoped};
 use crate::imports::{Imported, Renames, Resolver, canonical, imports, segments};
 use crate::macros::{attributed, nested, walk};
 use crate::syntax::{Parsed, line};
@@ -146,7 +146,8 @@ pub fn faults(parsed: &[Parsed<'_>], bans: &[Ban], scope: Scope) -> Vec<String> 
         let applying: Vec<&Ban> = bans.iter().filter(|ban| applies(ban, &tree.source.path)).collect();
         for reference in referred(tree, &renames, sought) {
             for ban in applying.iter().filter(|ban| matched(&reference.path, ban)) {
-                found.push(format!("{}:{}: {}: {}", tree.source.path, reference.line, reference.path, ban.instead));
+                let instead = ban.instead.replace(OWNERS, &ban.owners.join(", "));
+                found.push(format!("{}:{}: {}: {instead}", tree.source.path, reference.line, reference.path));
             }
         }
     }

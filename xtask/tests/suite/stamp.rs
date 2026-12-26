@@ -99,7 +99,7 @@ fn the_stamp_lies_in_the_git_folder_of_its_own_checkout_and_not_in_the_build_out
     crate::repository(&root)?;
     put(&root, "AGENTS.md", "a")?;
     xtask::files::git(&root, &["add", "--all"])?;
-    let known = ["-c", "user.name=nobody", "-c", "user.email=nobody@example.org"];
+    let known = ["-c", "user.name=nobody", "-c", "user.email=nobody@example.org", "-c", "commit.gpgsign=false"];
     xtask::files::git(&root, &[&known[..], &["commit", "--quiet", "--message", "one"]].concat())?;
     let place = other.to_string_lossy().into_owned();
     xtask::files::git(&root, &["worktree", "add", "--quiet", "--detach", &place])?;

@@ -64,13 +64,14 @@ what a person has to know to work with the gate.
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all caught
 and when it was last attacked, and a new or changed function is owed. `mutants` runs the mutants of the owed functions
 and records those whose mutants were all caught; `attack` fails until the reviewer attests (`cargo xtask attest PACKAGE
-BY COMMIT`, for the package as it stood when it was attacked). A hash marked `~` is debt from when the crate was adopted
-(`cargo xtask adopt PACKAGE`); `cargo xtask prove PACKAGE` mutates what one package owes, and `cargo xtask debt` shows
-what is left. A run mutates in parts and records each as it ends, and its tree rests until the run is over: an edit
-voids the part at hand, so survivors are mended in another checkout. A mutant that no test can tell from the original
-is first made visible (a value a test sets, a seam, a crash mode of the fakes); only what then remains is listed in
-`xtask/src/excused.rs` with the reason why no input can tell the two apart. That a test would be large, slow or
-dependent on scheduling is no reason.
+BY COMMIT`, for the package as it stood when it was attacked). A function's two marks share one line of its ledger: the
+marks of a proof run land first, and the commit that is attacked holds them. A hash marked `~` is debt from when the
+crate was adopted (`cargo xtask adopt PACKAGE`); `cargo xtask prove PACKAGE` mutates what one package owes, and `cargo
+xtask debt` shows what is left. A run mutates in parts and records each as it ends, and its tree rests until the run is
+over: an edit voids the part at hand, so survivors are mended in another checkout. A mutant that no test can tell from
+the original is first made visible (a value a test sets, a seam, a crash mode of the fakes); only what then remains is
+listed in `xtask/src/excused.rs` with the reason why no input can tell the two apart. That a test would be large, slow
+or dependent on scheduling is no reason.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
 interface is recorded in `proof/api/<crate>.txt`, its tests with their helpers and golden files in
@@ -102,12 +103,12 @@ apart: two sub-agents can both be held for what one of them changed; a sub-agent
 reviewer changed that ran on for more than the two seconds the guard waits or that wrote in that sub-agent's own
 worktree, for what the Linux gate recorded from inside WSL, and for what was changed outside every tool call (the
 owner's editor or terminal, a program that writes the git folder's configuration by itself); and what a sub-agent
-changes in the main checkout or in a worktree made by hand while a shell command of the reviewer runs is taken for the
-reviewer's own, so that only the seal and the reviewer's reading of the diff show it. The app copies the settings file
-into each worktree it makes: a session started in a worktree made by hand has no guard. If the guard's program is ever
-gone, every call of every session is refused: take the `hooks` block out of the settings file in an editor, run `cargo
-xtask seal` in a terminal and put the block back. A worktree under `.claude/worktrees/` is a sub-agent's own, but for
-the gate's files in it.
+changes while a shell command of the reviewer runs, in the main checkout, in a worktree made by hand or in one under
+`.claude/worktrees/` that it does not stand in, is taken for the reviewer's own, so that only the seal and the
+reviewer's reading of the diff show it. The app copies the settings file into each worktree it makes: a session started
+in a worktree made by hand has no guard. If the guard's program is ever gone, every call of every session is refused:
+take the `hooks` block out of the settings file in an editor, run `cargo xtask seal` in a terminal and put the block
+back. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the gate's files in it.
 
 The gate owns these files. In the git folder that every worktree shares: `sift-turn/` (its `lock` is the turn; `line-1`
 to `line-15`, the places behind it, and `started` are empty and stay; `holder` is written when a run takes the turn and
@@ -202,7 +203,8 @@ consistent than you found it.
   report the case; do not work around it. A place `xtask/src/allowed.rs` should list goes into your report with its
   reason. No new dependency: report the need.
 - Never commit, stage, stash, reset, check out or restore, and never run `cargo xtask seal`, `api`, `sign`, `adopt`,
-  `prove` or `attest`. Other agents work in the same folder: a file you did not change is not yours.
+  `prove` or `attest`, nor `cargo xtask gate` without a step or with the steps `mutants` or `linux`, which write the
+  ledger. Other agents work in the same folder: a file you did not change is not yours.
 - Test first where behaviour changes; where it must stay, existing expectations stay unchanged.
 - Check narrowly and print only failures: `cargo check -p sift-NAME`, `cargo clippy -p sift-NAME --lib --bins --locked`,
   `cargo xtask gate structure`, `cargo nextest run -p sift-NAME --locked`, `cargo fmt -p sift-NAME`. If cargo waits for

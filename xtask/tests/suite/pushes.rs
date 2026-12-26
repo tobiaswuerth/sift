@@ -81,7 +81,8 @@ fn a_push_is_judged_by_the_commits_that_leave_whatever_is_checked_out() -> Teste
     assert_eq!(found, [adds, format!("refs/heads/beside {UNBARRED}")]);
     let asked = fs::read_to_string(root.join(".git/asked"))?;
     let range = format!("--log-opts=--full-history --text --diff-merges=remerge {tip} --not --remotes");
-    assert_eq!(asked.lines().last(), Some(range.as_str()));
+    let words = [".", "--no-banner", "--redact", "--ignore-gitleaks-allow", range.as_str()];
+    assert_eq!(asked.lines().collect::<Vec<_>>(), words);
     assert_eq!(pushed_faults(root, &pushed("refs/heads/main", &published), "git"), Vec::<String>::new());
     put(root, ".git/info/private", "")?;
     assert_eq!(pushed_faults(root, &pushed("refs/heads/beside", &tip), "git"), [xtask::private::MISSING]);

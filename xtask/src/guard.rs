@@ -14,7 +14,9 @@ pub const GATE_FILE: &str = "a sub-agent does not change the gate's files: repor
                              and keep files of your own in the scratch folder, by their full path";
 pub const RESERVED_COMMAND: &str =
     "a sub-agent does not commit, move branches, undo files or sign off proof: the reviewer does";
-pub const UNREAD: &str = "the guard cannot read this tool call, so it refuses it";
+pub const UNREAD: &str = "the guard cannot read this tool call, so it refuses it: write the command plainly, one \
+                          command a line, with its quotes and brackets closed and no coded letters, or put the script \
+                          in a file of its own in the scratch folder and start that";
 pub const UNKNOWN_TOOL: &str = "the guard does not know this tool, so a sub-agent does not use it: read, write and run \
                                 with the tools for files and the shell, or report what you need";
 pub const BEFORE: &str = "PreToolUse";

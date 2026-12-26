@@ -139,7 +139,7 @@ fn the_core_does_no_io_and_a_contained_library_is_used_by_its_owner_alone() {
         source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;\nfn f() {}"),
     ];
     let found = banned(&sources, bans::BANS, Scope::Product);
-    let contained = "this library is used only in the module that owns it";
+    let contained = "this library is used only in crates/core/src/hash.rs, so call what is offered there";
     let wall = "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given";
     assert_eq!(
         found,
@@ -195,7 +195,7 @@ fn breach(ban: &Ban, scope: Scope) -> String {
     let path = if scope == Scope::Tests { "tests/suite/plan.rs" } else { "src/plan.rs" };
     let sources = [source(&format!("{package}/{path}"), &format!("fn f() {{ {used}(); }}"))];
     let found = banned(&sources, std::slice::from_ref(ban), scope);
-    let expected = format!("{package}/{path}:1: {used}: {}", ban.instead);
+    let expected = format!("{package}/{path}:1: {used}: {}", ban.instead.replace("OWNERS", &ban.owners.join(", ")));
     if found == [expected] { String::new() } else { format!("{} in {}: {found:?}", ban.pattern, ban.within) }
 }
 

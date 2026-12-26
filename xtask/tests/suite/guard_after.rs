@@ -17,7 +17,7 @@ const BEFORE_EVERY_FILE: Duration = Duration::from_hours(490_000);
 pub(super) const PROGRAM: &str = if cfg!(windows) { "xtask.exe" } else { "xtask" };
 const FILES: &[&str] = &["xtask/src/a.rs", "proof/seal", "proof/ledger/core.txt", "hooks/pre-commit", "AGENTS.md"];
 
-type Act = Box<dyn FnOnce() -> io::Result<()>>;
+pub(super) type Act = Box<dyn FnOnce() -> io::Result<()>>;
 
 pub(super) struct Acting {
     at: Cell<Duration>,

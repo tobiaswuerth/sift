@@ -161,6 +161,7 @@ const GATE_TOOL: &str = "xtask";
 const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove", "mutants"];
 const GATE_COMMAND: &str = "gate";
 pub const UNKNOWN_WORD: &str = "-\u{fffd}";
+const UNNAMED_STEPS: &str = "or with no step named, which runs them too (name the steps you want)";
 const LEDGER_STEPS: &[&str] = &["mutants", "linux"];
 const REFLOG: &str = "reflog";
 const REFLOG_WRITING: &[&str] = &["expire", "delete", "drop", "write"];
@@ -298,7 +299,8 @@ fn tool(words: &[&String], said: &[String]) -> Option<String> {
     let unread = said.iter().skip_while(|word| *word != GATE_COMMAND).any(|word| word == UNKNOWN_WORD);
     let records = (steps.is_empty() && !unread) || steps.iter().any(|step| LEDGER_STEPS.contains(&step.as_str()));
     if command == GATE_COMMAND && records {
-        return Some(format!("{GATE_TOOL} {GATE_COMMAND} with a step that writes the ledger"));
+        let recording = LEDGER_STEPS.join(" or ");
+        return Some(format!("{GATE_TOOL} {GATE_COMMAND} with {recording}, {UNNAMED_STEPS}"));
     }
     RESERVED_XTASK.contains(&command.as_str()).then(|| format!("{GATE_TOOL} {command}"))
 }

@@ -19,6 +19,9 @@ pub(crate) const UNSTARTED: &str = "Unstarted";
 pub(crate) const MISSED: &str = "MissedMutant";
 pub(crate) const TIMED_OUT: &str = "Timeout";
 pub(crate) const UNVIABLE: &str = "Unviable";
+pub(crate) const STAYING: &str =
+    "what an earlier run left in the folder of the copies stays for now and costs room only";
+pub(crate) const LEFT: &str = "the copies of this run stay until the next one clears them";
 
 pub(crate) fn listed(root: &Path, files: &[String]) -> io::Result<String> {
     let mut found = String::new();

@@ -155,12 +155,15 @@ fn unreadable(path: &Path) -> io::Result<Unreadable> {
     Ok(Unreadable { held: None })
 }
 
+const NO_SETTINGS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+
 fn git(root: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(root);
     for variable in REPOSITORY_NAMING {
         command.env_remove(variable);
     }
+    command.env("GIT_CONFIG_GLOBAL", NO_SETTINGS).env("GIT_CONFIG_NOSYSTEM", "1");
     command
 }
 
