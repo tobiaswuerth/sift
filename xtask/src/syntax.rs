@@ -6,7 +6,7 @@ use proc_macro2::Span;
 use syn::visit::{self, Visit};
 use syn::{
     Attribute, Block, Expr, File, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemFn, ItemImpl, ItemMod, ItemStatic,
-    ItemTrait, Meta, Signature, TraitItemConst, TraitItemFn, Type, TypeParamBound,
+    ItemTrait, Meta, PatIdent, Signature, TraitItemConst, TraitItemFn, Type, TypeParamBound,
 };
 
 use crate::blanks::packed;
@@ -15,6 +15,11 @@ use crate::sources::Source;
 #[must_use]
 pub fn line(span: Span) -> usize {
     span.start().line
+}
+
+#[must_use]
+pub fn constant(named: &PatIdent) -> bool {
+    named.subpat.is_none() && named.ident.to_string().starts_with(char::is_uppercase)
 }
 
 #[must_use]

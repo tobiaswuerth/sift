@@ -31,8 +31,12 @@ fn standing(own: &Repository, stand: &str, event: &str) -> Answer {
     stood(own, stand, &Called { agent: Some("a"), id: "1", event }, &shell())
 }
 
+fn reviewing(own: &Repository, stand: &str, event: &str, asked: &Value) -> Answer {
+    stood(own, stand, &Called { agent: None, id: "2", event }, asked)
+}
+
 fn reviewer(own: &Repository, event: &str, asked: &Value) -> Answer {
-    stood(own, "one", &Called { agent: None, id: "2", event }, asked)
+    reviewing(own, "one", event, asked)
 }
 
 fn emptied(own: &Repository, tree: &str) -> io::Result<()> {
@@ -111,28 +115,31 @@ fn a_file_changed_in_a_worktree_that_goes_is_told_unless_the_worktree_is_gone_in
     Ok(())
 }
 
+#[derive(Clone, Copy)]
 struct Beside<'a> {
+    agent: &'a str,
+    reviewer: &'a str,
     asked: &'a Value,
     files: &'a [&'a str],
     agent_waits: bool,
 }
 
 fn overlapped(own: &Rc<Repository>, beside: &Beside<'_>) -> io::Result<Answer> {
-    assert_eq!(own.begun("a", "1"), Answer::Passed);
-    assert_eq!(reviewer(own, "PreToolUse", beside.asked), Answer::Passed);
+    assert_eq!(standing(own, beside.agent, "PreToolUse"), Answer::Passed);
+    assert_eq!(reviewing(own, beside.reviewer, "PreToolUse", beside.asked), Answer::Passed);
     for file in beside.files {
         own.put(file, "changed meanwhile")?;
     }
     if beside.agent_waits {
-        let (within, asked) = (Rc::clone(own), beside.asked.clone());
+        let (within, stand, asked) = (Rc::clone(own), beside.reviewer.to_owned(), beside.asked.clone());
         *own.clock.act.borrow_mut() = Some(Box::new(move || {
-            assert_eq!(reviewer(&within, "PostToolUse", &asked), Answer::Passed);
+            assert_eq!(reviewing(&within, &stand, "PostToolUse", &asked), Answer::Passed);
             Ok(())
         }));
     } else {
-        assert_eq!(reviewer(own, "PostToolUse", beside.asked), Answer::Passed);
+        assert_eq!(reviewing(own, beside.reviewer, "PostToolUse", beside.asked), Answer::Passed);
     }
-    let answer = own.ended("a", "1");
+    let answer = standing(own, beside.agent, "PostToolUse");
     assert!(own.clock.act.borrow().is_none(), "the call of the reviewer ended");
     Ok(answer)
 }
@@ -153,7 +160,7 @@ fn a_tool_of_the_reviewer_that_names_its_file_is_credited_with_that_file_alone()
                 let asked = json!({"tool_name": tool, "tool_input": {key: named}});
                 own.put(file, "as it was before")?;
                 own.put("one/hooks/pre-commit", "as it was before")?;
-                let alone = Beside { asked: &asked, files: &[file], agent_waits };
+                let alone = Beside { agent: "one", reviewer: "one", asked: &asked, files: &[file], agent_waits };
                 assert_eq!(overlapped(&own, &alone)?, Answer::Passed, "{tool} {file}");
                 own.put(file, "as it was before")?;
                 let more = Beside { files: &[file, "one/hooks/pre-commit"], ..alone };
@@ -167,24 +174,97 @@ fn a_tool_of_the_reviewer_that_names_its_file_is_credited_with_that_file_alone()
 }
 
 #[test]
-fn a_shell_call_of_the_reviewer_is_credited_with_no_change_in_the_worktree_of_an_agent() -> Tested {
-    let (changes, comes) = (format!("{AGENTS}/AGENTS.md"), format!("{AGENTS}/hooks/new"));
+fn a_change_a_shell_call_of_the_reviewer_spans_in_the_worktree_of_an_agent_blames_only_who_stands_there() -> Tested {
+    let within = format!("{AGENTS}/xtask/src");
+    let (changes, adds, comes) =
+        (format!("{AGENTS}/AGENTS.md"), format!("{AGENTS}/proof/new"), format!("{AGENTS}/hooks/new"));
     let elsewhere = ["one/AGENTS.md", "one/hooks/new", "lane/AGENTS.md", ".git/config"];
-    let kept = [&changes, "one/.claude/worktrees/agent/proof/new", AGENTS_STAMP];
+    let kept = [changes.as_str(), adds.as_str(), AGENTS_STAMP];
+    let all = [&elsewhere[..], &kept].concat();
     let cases = [
-        (elsewhere.to_vec(), Vec::new()),
-        ([&elsewhere[..], &kept].concat(), kept.to_vec()),
-        (vec![comes.as_str()], vec![comes.as_str()]),
+        ("one", "one", &all[..], &[][..]),
+        ("lane", "one", &all, &[]),
+        ("one/.claude/worktrees/agent-2", "one", &all, &[]),
+        ("one", AGENTS, &all, &[]),
+        ("lane", AGENTS, &all, &[]),
+        (AGENTS, AGENTS, &all, &[]),
+        (AGENTS, within.as_str(), &all, &[]),
+        (AGENTS, "one", &elsewhere, &[]),
+        (AGENTS, "one", &all, &kept),
+        (AGENTS, "lane", &all, &kept),
+        (AGENTS, "one/.claude/worktrees/agent-2", &all, &kept),
+        (within.as_str(), "one", &[comes.as_str()], &[comes.as_str()]),
     ];
     for agent_waits in [true, false] {
-        for (files, told) in &cases {
+        for (agent, reviewer, files, told) in cases {
             let own = Rc::new(lent()?);
-            let answer = overlapped(&own, &Beside { asked: &shell(), files, agent_waits })?;
+            let answer = overlapped(&own, &Beside { agent, reviewer, asked: &shell(), files, agent_waits })?;
             let places: Vec<String> = told.iter().map(|file| own.place(file)).collect();
             let expected = if places.is_empty() { Answer::Passed } else { changed(&places.join(", ")) };
-            assert_eq!(answer, expected, "{files:?}");
+            assert_eq!(answer, expected, "{agent} beside {reviewer}: {files:?}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_worktree_that_a_shell_call_of_the_reviewer_brings_up_to_date_holds_no_call_that_stands_elsewhere() -> Tested {
+    for stand in ["one", "lane"] {
+        let own = lent()?;
+        let brought = || {
+            for file in ["AGENTS.md", "proof/ledger/core.txt"] {
+                fs::copy(own.path("one").join(file), own.path(AGENTS).join(file))?;
+            }
+            own.put(&format!("{AGENTS}/proof/expectations/core.txt"), "signed")
+        };
+        assert_eq!(standing(&own, stand, "PreToolUse"), Answer::Passed);
+        assert_eq!(own.reviewed("2", brought)?, Answer::Passed);
+        assert_eq!(standing(&own, stand, "PostToolUse"), Answer::Passed, "{stand}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_the_reviewer_named_stays_its_own_when_a_shell_call_of_the_reviewer_spans_it() -> Tested {
+    let file = format!("{AGENTS}/AGENTS.md");
+    for shell_ends_last in [true, false] {
+        let own = lent()?;
+        let edit = json!({"tool_name": "Edit", "tool_input": {"file_path": own.path(&file)}});
+        let named = |event: &str| stood(&own, "one", &Called { agent: None, id: "3", event }, &edit);
+        assert_eq!(standing(&own, AGENTS, "PreToolUse"), Answer::Passed);
+        assert_eq!((reviewer(&own, "PreToolUse", &shell()), named("PreToolUse")), (Answer::Passed, Answer::Passed));
+        own.put(&file, "by the reviewer")?;
+        let ended = || reviewer(&own, "PostToolUse", &shell());
+        let ends = if shell_ends_last { [named("PostToolUse"), ended()] } else { [ended(), named("PostToolUse")] };
+        assert_eq!(ends, [Answer::Passed, Answer::Passed]);
+        assert_eq!(standing(&own, AGENTS, "PostToolUse"), Answer::Passed, "{shell_ends_last}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_the_reviewer_named_before_is_told_when_the_agent_that_stands_there_changes_it_again() -> Tested {
+    let file = format!("{AGENTS}/AGENTS.md");
+    let own = lent()?;
+    let edit = json!({"tool_name": "Edit", "tool_input": {"file_path": own.path(&file)}});
+    assert_eq!(reviewer(&own, "PreToolUse", &edit), Answer::Passed);
+    own.put(&file, "by the reviewer")?;
+    assert_eq!(reviewer(&own, "PostToolUse", &edit), Answer::Passed);
+    assert_eq!(standing(&own, AGENTS, "PreToolUse"), Answer::Passed);
+    assert_eq!(own.reviewed("3", || own.put(&file, "by the agent"))?, Answer::Passed);
+    assert_eq!(standing(&own, AGENTS, "PostToolUse"), changed(&own.place(&file)));
+    Ok(())
+}
+
+#[test]
+fn a_credit_without_a_mark_as_an_older_guard_wrote_it_excuses_the_agent_that_stands_in_the_worktree_too() -> Tested {
+    let own = lent()?;
+    let file = format!("{AGENTS}/AGENTS.md");
+    let (hash, place) = (xtask::seal::hashed(b"by the reviewer"), xtask::states::place_of(&own.path(&file)));
+    own.put(".git/sift-guard/reviewed", &format!("{hash} {place}\0"))?;
+    assert_eq!(standing(&own, AGENTS, "PreToolUse"), Answer::Passed);
+    own.put(&file, "by the reviewer")?;
+    assert_eq!(standing(&own, AGENTS, "PostToolUse"), Answer::Passed);
     Ok(())
 }
 

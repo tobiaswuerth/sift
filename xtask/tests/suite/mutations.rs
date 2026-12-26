@@ -87,6 +87,11 @@ pub(crate) fn tool<'a>(root: &'a Path, mutate: &'a dyn Fn(&Path, &Selection) -> 
     Tool { root, list: &listed, mutate, print: &|_| Ok(String::new()), excused: &[], clock: &crate::Still }
 }
 
+pub(crate) fn copies(root: &Path) -> PathBuf {
+    let key: String = xtask::seal::hashed(root.as_os_str().as_encoded_bytes()).chars().take(8).collect();
+    std::env::temp_dir().join(format!("sift-mutants-{key}"))
+}
+
 const PAIRED: &str = "#[cfg(unix)]\nfn told() -> bool {\n    true\n}\n#[cfg(not(unix))]\nfn told() -> bool {\n    true\n}\nmod inner {\n    fn told() {}\n}\n";
 
 fn known() -> Vec<Known> {
@@ -182,6 +187,10 @@ fn the_tests_under_mutation_are_told_where_the_programs_lie_and_build_in_no_fold
     assert_eq!(told("SIFT_TEST_MODEL"), Some(Some("built/sift-model".as_ref())));
     assert_eq!(told("SIFT_TEST_CONVERT"), Some(Some("built/sift-convert".as_ref())));
     assert_eq!(told("CARGO_TARGET_DIR"), Some(None));
+    let named = if cfg!(windows) { &["TMP", "TEMP"][..] } else { &["TMPDIR"] };
+    let place = copies(Path::new("workspace"));
+    assert!(named.iter().all(|name| told(name) == Some(Some(place.as_os_str()))), "{place:?}");
+    assert_ne!(place, copies(Path::new("another")));
     let share = std::thread::available_parallelism()?.get().div_ceil(4).to_string();
     assert_eq!(told("NEXTEST_TEST_THREADS"), Some(Some(share.as_ref())));
     assert_eq!(told("NEXTEST_PROFILE"), Some(Some("mutants".as_ref())));

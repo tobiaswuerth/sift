@@ -98,13 +98,22 @@ impl Fallible {
     }
 
     #[must_use]
-    pub fn converts(value: &Expr) -> bool {
+    pub fn conversion(value: &Expr) -> bool {
         let converting = |name: String| CONVERTING.contains(&name.as_str());
         if let Expr::MethodCall(call) = value {
-            let name = call.method.to_string();
-            return if PASSING.contains(&name.as_str()) { Self::converts(&call.receiver) } else { converting(name) };
+            return converting(call.method.to_string());
         }
         matches!(value, Expr::Call(call) if called(call).is_some_and(converting))
+    }
+
+    #[must_use]
+    pub fn converts(value: &Expr) -> bool {
+        if let Expr::MethodCall(call) = value
+            && PASSING.contains(&call.method.to_string().as_str())
+        {
+            return Self::converts(&call.receiver);
+        }
+        Self::conversion(value)
     }
 
     fn ends(&self, block: &Block) -> bool {

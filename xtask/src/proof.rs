@@ -344,6 +344,16 @@ pub fn adopt(root: &Path, package: &str, say: &mut dyn FnMut(&str)) -> bool {
     }
 }
 
+struct Owing {
+    fresh: usize,
+    inherited: usize,
+}
+
+fn owing(root: &Path, known: &[Known], package: &str, column: Column) -> std::io::Result<Owing> {
+    let fresh = ledger::owed(root, known, column)?.iter().filter(|one| one.package == package).count();
+    Ok(Owing { fresh, inherited: ledger::inherited(root, known, package, column)?.len() })
+}
+
 pub fn debt(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let Some(known) = surveyed(root, say) else { return false };
     for package in ledger::packages(&known) {
@@ -351,10 +361,14 @@ pub fn debt(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
             say(&format!("{package} {UNADOPTED}"));
             continue;
         }
-        let read = ledger::inherited(root, &known, package, Column::Mutants)
-            .and_then(|mutants| Ok((mutants.len(), ledger::inherited(root, &known, package, Column::Attack)?.len())));
-        let Some((mutants, attack)) = readable(read, LEDGER, say) else { return false };
-        say(&format!("{package}: {mutants} functions never mutated, {attack} never attacked"));
+        let owing = |column| owing(root, &known, package, column);
+        let Some(mutants) = readable(owing(Column::Mutants), LEDGER, say) else { return false };
+        let Some(attack) = readable(owing(Column::Attack), LEDGER, say) else { return false };
+        say(&format!(
+            "{package}: mutants are owed by {} functions that are new or changed and {} inherited ones, an attack by {} \
+             and {}",
+            mutants.fresh, mutants.inherited, attack.fresh, attack.inherited
+        ));
     }
     true
 }

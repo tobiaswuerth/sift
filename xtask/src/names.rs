@@ -3,12 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::visit::{self, Visit};
 use syn::{
     Attribute, Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemImpl,
-    ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion, ItemUse, Lit, Macro, Path, TraitItem, Type, Visibility,
+    ItemStatic, ItemStruct, ItemTrait, ItemType, ItemUnion, ItemUse, Lit, Macro, PatIdent, Path, TraitItem, Type,
+    Visibility,
 };
 
 use crate::macros::{attributed, captured, inside};
 use crate::sources::Source;
-use crate::syntax::{Parsed, line};
+use crate::syntax::{Parsed, constant, line};
 
 pub const UNUSED: &str = "is public and unused: remove it or use it";
 pub const REFUSED: &str =
@@ -83,6 +84,13 @@ impl<'a> Visit<'a> for Mentions {
         }
         path.segments.iter().for_each(|segment| self.mention(segment.ident.to_string()));
         visit::visit_path(self, path);
+    }
+
+    fn visit_pat_ident(&mut self, named: &'a PatIdent) {
+        if constant(named) {
+            self.mention(named.ident.to_string());
+        }
+        visit::visit_pat_ident(self, named);
     }
 
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {

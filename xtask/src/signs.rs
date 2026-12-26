@@ -8,8 +8,9 @@ const CURLED_DOUBLE: &[char] = &['\u{201c}', '\u{201d}', '\u{201e}'];
 const CURLED_SINGLE: &[char] = &['\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
 const LONG_DASHES: &[char] = &['\u{2013}', '\u{2014}', '\u{2015}'];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Tongue {
+    #[default]
     Posix,
     PowerShell,
 }

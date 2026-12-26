@@ -67,6 +67,15 @@ fn a_name_used_by_the_test_kit_only_is_dead_for_the_product_but_alive_for_the_ki
 }
 
 #[test]
+fn a_bare_name_in_a_pattern_is_a_use_where_it_begins_with_a_capital_and_a_binding_where_it_does_not() {
+    let lib = "crates/one/src/lib.rs";
+    let consts = "pub const LIMIT: u8 = 1;\npub const FIRST: u8 = 2;\npub const LAST: u8 = 3;\npub const HELD: u8 = 4;\npub const BOUND: u8 = 5;\npub fn quiet() {}\npub enum Late { Timeout }";
+    let user = "fn f(tag: u8) -> u8 { match tag { LIMIT => 1, FIRST | LAST => 2, quiet => 3 } }\nfn g(tag: Option<u8>) -> bool { matches!(tag, Some(HELD)) }\nfn h(tag: u8) -> u8 { match tag { BOUND @ 1 => 1, _ => 2 } }\nfn i(late: Late) { let Timeout = late; }";
+    let sources = [source(lib, consts), source("crates/one/src/user.rs", user)];
+    assert_eq!(dead(&sources), [unused(lib, 5, "BOUND"), unused(lib, 6, "quiet")]);
+}
+
+#[test]
 fn a_name_that_only_contains_another_is_not_a_use() {
     let sources = [source("crates/one/src/lib.rs", "pub fn run() {}\nfn caller() { runner(); run_all(); }")];
     assert_eq!(dead(&sources), [unused("crates/one/src/lib.rs", 1, "run")]);

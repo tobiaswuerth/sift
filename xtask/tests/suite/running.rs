@@ -170,7 +170,9 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
     let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
     assert_eq!(ran(&["debt"], root, &[]), pass(&[unadopted]));
     assert_eq!(ran(&["adopt", "crates/one"], root, &[]), pass(&["crates/one: 1 functions adopted as inherited"]));
-    assert_eq!(ran(&["debt"], root, &[]), pass(&["crates/one: 1 functions never mutated, 1 never attacked"]));
+    let owing = "crates/one: mutants are owed by 0 functions that are new or changed and 1 inherited ones, an attack by \
+                 0 and 1";
+    assert_eq!(ran(&["debt"], root, &[]), pass(&[owing]));
     assert_eq!(
         ran(&["prove", "crates/other"], root, &[]),
         fail(&["crates/other has no functions here: name a package by its folder, as crates/core or xtask"])
@@ -178,7 +180,9 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
     assert_eq!(ran(&["attest", "crates/one", "a model"], root, &[]), fail(&[xtask::commands::USAGE]));
     crate::snapshot(root)?;
     assert_eq!(ran(&["attest", "crates/one", "a model", "HEAD"], root, &[]), pass(&[]));
-    assert_eq!(ran(&["debt"], root, &[]), pass(&["crates/one: 1 functions never mutated, 0 never attacked"]));
+    let attacked = "crates/one: mutants are owed by 0 functions that are new or changed and 1 inherited ones, an attack \
+                    by 0 and 0";
+    assert_eq!(ran(&["debt"], root, &[]), pass(&[attacked]));
     Ok(())
 }
 

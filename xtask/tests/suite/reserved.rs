@@ -59,6 +59,34 @@ fn git_is_refused_in_every_place_that_runs_it() {
 }
 
 #[test]
+fn a_variable_counts_for_git_only_where_git_knows_its_name() {
+    let set = "git environment";
+    assert_reserved(&[
+        ("GIT_DIR=x git status", set),
+        ("GIT_DIR=x; git status", set),
+        ("GIT_DIR+=x; git status", set),
+        ("export GIT_WORK_TREE=..; git status", set),
+        ("export GIT_INDEX_FILE; git status", set),
+        ("GIT_SSH_COMMAND=./p.sh git ls-remote", set),
+        ("GIT_TRACE2_EVENT=proof/x git status", set),
+        ("GIT_REDIRECT_STDOUT=proof/x git status", set),
+        ("GIT_CONFIG_KEY_0=core.pager git log", set),
+        ("GIT_EXEC_PATH=. git log", set),
+        ("GIT_ASKPASS=./p.sh git ls-remote", set),
+        ("cmd /c \"set git_dir=x&& git status\"", set),
+    ]);
+    assert_free(&[
+        "GIT_ROOT=$(git rev-parse --show-toplevel); git -C \"$GIT_ROOT\" log",
+        "git_dir=$(git rev-parse --git-dir) && git status",
+        "GIT_SHA=$(git rev-parse HEAD); git log \"$GIT_SHA\"",
+        "GIT_DIRTY=$(git status --short); git log -1",
+        "export GIT_BRANCH=v4; git log \"$GIT_BRANCH\"",
+        "GIT_OPTIONAL_LOCKS=0 git status",
+        "GIT_TERMINAL_PROMPT=0 git ls-remote",
+    ]);
+}
+
+#[test]
 fn git_reads_in_every_form_that_changes_nothing() {
     assert_free(&[
         "git -C /elsewhere log --oneline -3",

@@ -204,3 +204,90 @@ fn an_error_inside_success_excuses_no_other_arm_and_a_block_raises_with_or_witho
 }";
     assert_eq!(told(text), named("g", &[(5, "_ =>"), (16, "_ =>")], SWALLOWED));
 }
+
+#[test]
+fn a_conversion_that_failed_may_be_made_an_option_and_any_other_error_may_not() {
+    let text = "fn f(text: &str, one: u64, read: Result<u8, Failure>) -> Option<u8> {
+    let port = text.parse().ok();
+    let typed = text.trim().parse::<u8>().ok()?;
+    let small = u32::try_from(one).ok();
+    let into: Option<u8> = one.try_into().ok();
+    let number = parts.next()?.parse().ok()?;
+    let within = found.and_then(|one| u8::try_from(one).ok());
+    let lost = read.ok();
+    let gone = std::fs::read_to_string(text).ok();
+    let sent = file.flush().ok();
+    let later = std::fs::read_to_string(text).and_then(|text| text.parse()).ok();
+    let written = text.parse().and_then(|one| keep(one)).ok();
+    first(port, small, into)
+}";
+    let lost = [(8, "ok"), (9, "ok"), (10, "ok"), (11, "ok"), (12, "ok")];
+    assert_eq!(told(text), named("f", &lost, SWALLOWED));
+}
+
+#[test]
+fn an_arm_for_one_kind_of_error_excuses_no_arm_that_loses_the_others() {
+    let text = "fn f(got: Result<u8, RecvTimeoutError>, next: Option<Result<u8, Failure>>) -> Result<u8, Failure> {
+    let one = match got {
+        Ok(found) => found,
+        Err(Timeout) => return Err(Failure::Late),
+        _ => 0,
+    };
+    let two = match next {
+        Some(Ok(found)) => found,
+        Some(Err(GONE)) => return Err(Failure::Late),
+        _ => 0,
+    };
+    let three = match got {
+        Ok(found) => found,
+        Err(late) => return Err(late.into()),
+        _ => 0,
+    };
+    let four = match got {
+        Ok(found) => found,
+        Err(Timeout) => 0,
+        Err(Disconnected) => return Err(Failure::Gone),
+    };
+    let five = match got {
+        Ok(found) => found,
+        Err(Timeout) => 0,
+        _ => return Err(Failure::Gone),
+    };
+    Ok(one)
+}";
+    assert_eq!(told(text), named("f", &[(5, "_ =>"), (10, "_ =>")], SWALLOWED));
+}
+
+#[test]
+fn a_conversion_made_an_option_that_nobody_uses_is_a_lost_error_and_one_that_is_used_is_not() {
+    let text = "fn f(text: &str, one: u64, ports: &mut Vec<u16>, last: &mut Option<u16>) -> Option<u16> {
+    text.parse::<u16>().ok();
+    (u16::try_from(one).ok());
+    let _ = text.parse::<u16>().ok();
+    let _: Option<u16> = one.try_into().ok();
+    _ = text.parse::<u16>().ok();
+    let _unread = text.parse::<u16>().ok();
+    let dropped = text.parse::<u16>().ok();
+    drop(dropped);
+    drop(text.parse::<u16>().ok());
+    ports.iter().for_each(|_| {
+        text.parse::<u16>().ok();
+    });
+    let bound = text.parse::<u16>().ok();
+    ports.extend(text.parse::<u16>().ok());
+    ports.extend(bound);
+    text.parse().ok().map(|port| ports.push(port));
+    *last = text.parse().ok();
+    if text.is_empty() {
+        return text.parse().ok();
+    }
+    keep(text.parse::<u16>().ok());
+    let read = |text: &str| text.parse::<u16>().ok();
+    read(text);
+    text.parse().ok()
+}";
+    let lost = [(2, "ok"), (3, "ok"), (4, "ok"), (5, "ok"), (6, "ok"), (7, "ok"), (8, "ok"), (10, "drop"), (12, "ok")];
+    let mut found = told(text);
+    found.sort_by_key(|fault| fault.split(':').nth(1).and_then(|row| row.parse::<usize>().ok()));
+    assert_eq!(found, named("f", &lost, SWALLOWED));
+}

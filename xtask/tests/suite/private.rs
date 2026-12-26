@@ -39,6 +39,39 @@ fn a_folder_outside_git_and_a_repository_without_a_list_are_named() -> Tested {
     Ok(())
 }
 
+const GARBLED: &str = "the git folder's info/private holds a control character, as a file does that a power cut spoiled: \
+                       write its words anew, one per line";
+
+#[test]
+fn a_list_saved_with_a_byte_order_mark_keeps_its_first_word_and_its_other_letters() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    git(root, &["init", "--quiet"])?;
+    put(root, ".git/info/private", "\u{feff}Hidden Name\r\n\tJ\u{fc}rgen Example\t\r\n\r\n")?;
+    assert_eq!(private::listed_words(root).map_err(|error| error.to_string())?, ["hidden name", "j\u{fc}rgen example"]);
+    put(root, "docs/page.md", "Written by hidden name.")?;
+    assert_eq!(private::faults(root), [format!("docs/page.md holds private word 1 {LISTED}")]);
+    put(root, ".git/info/private", "\u{feff}\n")?;
+    assert_eq!(private::faults(root), [MISSING]);
+    Ok(())
+}
+
+#[test]
+fn a_list_that_holds_a_control_character_is_no_list_and_every_check_says_so() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    let zeros = [1, 2, 25, 4096].map(|length| "\0".repeat(length));
+    let others = ["hidden name\n\0\0\0", "h\0i\0d\0", "hidden\u{1b}name\n", "\u{feff}\0"].map(str::to_owned);
+    for text in zeros.iter().chain(&others) {
+        put(root, ".git/info/private", text)?;
+        assert_eq!(private::faults(root), [GARBLED], "{text:?}");
+        assert_eq!(private::message_faults(root, "A plain message"), [GARBLED], "{text:?}");
+        assert_eq!(xtask::staged::faults(root), [GARBLED], "{text:?}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> Tested {
     let folder = tempdir()?;

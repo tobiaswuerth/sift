@@ -9,7 +9,7 @@ use xtask::proof;
 use xtask::seal::files_print;
 use xtask::tries::{MOVED_BENEATH, Tool};
 
-use crate::mutations::{CAUGHT, Ended, LAGGED, MISSED, UNSTARTED, caught, ended, listed, report, tool};
+use crate::mutations::{CAUGHT, Ended, LAGGED, MISSED, UNSTARTED, caught, copies, ended, listed, report, tool};
 use crate::proof::{adopted, hash_of, ledger, many};
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
@@ -330,5 +330,55 @@ fn a_ledger_that_cannot_be_written_ends_the_run_at_its_part() -> Tested {
     let why = format!("the ledger cannot be written: {}", failure(fs::write(&blocking, "")));
     let said = ["65 functions are mutated", "part 1 of 2: 64 functions", why.as_str()];
     assert_eq!(proving(&tool(root, &caught)), fail(&said));
+    Ok(())
+}
+
+#[test]
+fn the_copies_of_a_mutation_run_lie_in_a_folder_that_is_made_empty_for_it_and_gone_after_it() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\n")?;
+    let place = copies(root);
+    put(&place, "cargo-mutants-killed.tmp/src/lib.rs", "left by a killed run")?;
+    let met = RefCell::new(Vec::new());
+    let mutate = |at: &Path, selection: &Selection| {
+        met.borrow_mut().push(fs::read_dir(&place)?.count());
+        put(&place, "cargo-mutants-own.tmp/src/lib.rs", "a copy")?;
+        ended(at, selection, &[Ended { line: ALPHA, summary: LAGGED }])
+    };
+    assert_eq!(proving(&tool(root, &mutate)), pass(&[ONE, AGAIN]));
+    assert_eq!(*met.borrow(), [0, 0]);
+    assert!(!place.exists());
+    let broken = |_: &Path, _: &Selection| {
+        put(&place, "cargo-mutants-own.tmp/src/lib.rs", "a copy")?;
+        Err(io::Error::other("no such program"))
+    };
+    put(root, "crates/one/src/lib.rs", "fn beta() {}\n")?;
+    assert_eq!(proving(&tool(root, &broken)), fail(&[ONE, "cargo mutants did not run: no such program"]));
+    assert!(!place.exists());
+    Ok(())
+}
+
+#[test]
+fn a_folder_of_copies_that_cannot_be_cleared_stops_a_run_before_it_and_loses_nothing_after_it() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\n")?;
+    let place = copies(root);
+    fs::write(&place, "a file where the copies go")?;
+    let why = failure(fs::remove_dir_all(&place));
+    let uncleared = format!("{} could not be cleared: {why}", place.display());
+    let never = |_: &Path, _: &Selection| Err(io::Error::other("the tool was started"));
+    let stopped = format!("cargo mutants did not run: {uncleared}");
+    assert_eq!(proving(&tool(root, &never)), fail(&[ONE, stopped.as_str()]));
+    fs::remove_file(&place)?;
+    let leaving = |at: &Path, selection: &Selection| {
+        fs::remove_dir(&place)?;
+        fs::write(&place, "a file where the copies went")?;
+        caught(at, selection)
+    };
+    let left = format!("the copies of this run stay until the next one clears them: {uncleared}");
+    assert_eq!(proving(&tool(root, &leaving)), pass(&[ONE, left.as_str()]));
+    fs::remove_file(&place)?;
     Ok(())
 }

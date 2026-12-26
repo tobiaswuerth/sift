@@ -41,12 +41,13 @@ what a person has to know to work with the gate.
   tree's own `.gitignore` does not name. The bar is started through `cargo xtask`, so that it is as new as its sources.
 - **A push** goes through `hooks/pre-push`, which reads what git says is pushed: the commits that no remote has, with
   their messages, the names of their files and who made them, a tag's text with the tags behind it, and the name pushed
-  to, for private words, machine paths and secrets. A commit with more than two parents is refused, since no scan reads
-  what such a merge adds. A tip that no remote has leaves only from a clean checkout whose tree passed the bar.
+  to, for private words; what a commit adds, its message and a tag's text also for machine paths and secrets. A commit
+  with more than two parents is refused, since no scan reads what such a merge adds. A tip that no remote has leaves
+  only from a clean checkout whose tree passed the bar.
 - **Private words.** `private` refuses a word of `.git/info/private`, the owner's list outside the repository, and a
   path of a machine (a folder on a drive or in a home), but in the files `xtask/src/machines.rs` lists, whose paths are
   made up and which the reviewer reads. The list is the owner's alone: an agent never prints or edits it and names a hit
-  by its number.
+  by its number. An entry of several words is found where it stands on one line; broken over two lines it is not.
 - **Linux.** `linux` repeats lint, tests, `package` and `packaged` in WSL and runs the mutants of the functions that
   only Linux builds. It runs from the main checkout, since git inside WSL cannot follow a worktree that Windows made.
 - **Turns.** A run that builds or tests, and the commands `prove` and `mutants`, take the turn of the repository, which
@@ -91,7 +92,8 @@ ones; a command of the reviewer; and a command line it cannot read to its end. A
 files in every tree, and those in the git folder, with what they were before it. Whatever the command was, a sub-agent's
 call during which one of them changed is told so, the reviewer is told at its next call, and that agent's further calls
 that write or run are refused until the reviewer deletes the file that holds it. The guard finds a change and does not
-undo it: the reviewer restores the file, and until then the seal keeps the bar red.
+undo it: the reviewer restores the file. Until then the seal keeps the bar red for the files it holds; a change of the
+ledger, of the log of attests or of the git folder shows only in what the guard tells and in the diff.
 
 Beyond the guard are a change that keeps a file's size and its time, what a program writes after the call that started
 it has ended, a call that was cut off, what a sub-agent removes in a worktree under `.claude/worktrees/` that it does
@@ -121,9 +123,11 @@ In the tree: `proof/attacks.txt`, the log of the attests, which stays. Under `ta
 `vet`), `package.record` (`package-unix.record` on Linux; written when `package` passes and anew by the next),
 `recording.lock` (held while a recording command or a proof run writes), `guard-home` (the tests' home, which must never
 appear), and what the tools leave and the next run writes anew: `package` (`package-unix`), `mutants.out`,
-`llvm-cov-report.txt` and the tests' times under `nextest/`. Inside WSL each checkout has a build folder of its own
-under `~/.cache`, which stays. The copy that `packaged` tries lies in the system's temporary folder, named by its
-checkout, and goes when the step ends; the next run clears what a killed one left.
+`llvm-cov-report.txt`, `llvm-cov-target/`, whose `splits/` the judging of lines makes anew, and the tests' times under
+`nextest/`. Inside WSL each checkout has a build folder of its own under `~/.cache`, which stays. The copy that
+`packaged` tries, and the folder in which a mutation run keeps its tool's copies of the tree, lie in the system's
+temporary folder, each named by its checkout, and go when the step or the run ends; the next run clears what a killed
+one left.
 
 ## What the gate refuses
 

@@ -62,6 +62,13 @@ fn a_git_variable_set_in_powershell_counts_however_it_is_set() {
         ("$env:GIT_PAGER='cat'; git log", free()),
         ("Set-Item Env:GIT_PAGER cat; git log", free()),
         ("$env:PAGER = 'cat'; git log", free()),
+        ("$env:git_dir = '..'; git status", kept("git environment")),
+        ("$env:Git_Work_Tree='..'; git status", kept("git environment")),
+        ("[Environment]::SetEnvironmentVariable('git_dir', 'x'); git log", kept("git environment")),
+        ("bash -c 'ls'; $env:git_dir = '..'; git status", kept("git environment")),
+        ("$env:git_pager = 'cat'; git log", free()),
+        ("$env:GIT_ROOT = git rev-parse --show-toplevel; git -C $env:GIT_ROOT log", free()),
+        ("$git_dir = git rev-parse --git-dir; git status", free()),
     ];
     assert_answers(powershell, &rows);
 }
