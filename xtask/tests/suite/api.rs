@@ -219,3 +219,23 @@ impl Quiet {
     assert_eq!(recorded(&PROMISING.replace("impl<T: Copy> Held", "impl<T: Send> Held")), before);
     assert_eq!(recorded(&PROMISING.replace("#[must_use]\n", "")), before);
 }
+
+#[test]
+fn a_record_of_a_crate_that_is_gone_is_named_and_goes_with_the_next_recording() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let sources = parsed_of(&[("crates/one/src/lib.rs", "pub fn open() {}")]);
+    let trees = xtask::syntax::parse(&sources);
+    assert_eq!(api::faults(root, &trees.parsed), [format!("crates/one {}", api::UNRECORDED)]);
+    api::record(root, &trees.parsed)?;
+    put(root, "proof/api/gone.txt", "crate::old fn old ()\n")?;
+    assert_eq!(api::faults(root, &trees.parsed), [format!("proof/api/gone.txt {}", api::LEFT_BEHIND)]);
+    api::record(root, &trees.parsed)?;
+    assert_eq!((api::faults(root, &trees.parsed), root.join("proof/api/gone.txt").exists()), (Vec::new(), false));
+    std::fs::remove_dir_all(root.join("proof/api"))?;
+    put(root, "proof/api", "a file where the folder should be")?;
+    let why = failure(std::fs::read_dir(root.join("proof/api")));
+    let found = api::faults(root, &trees.parsed);
+    assert_eq!(found.first(), Some(&format!("proof/api cannot be listed: {why}")));
+    Ok(())
+}

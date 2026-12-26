@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::allowed::Allowed;
-use crate::pieces::{Form, Member, Piece, Visible, joined, pieces};
+use crate::pieces::{Form, Member, Piece, Visible, pieces};
 use crate::seal::hashed;
 use crate::sources::Source;
 use crate::syntax::Parsed;
@@ -12,6 +12,7 @@ pub const LAPSED: &str = "speaks of code that changed: read its reason against t
 pub const GONE: &str = "speaks of a place that holds no code: remove the entry, or name the place as it is now";
 pub const UNHELD: &str = "has a reason that names what no crate holds, so correct the reason:";
 const CALL: &str = "()";
+const TICK: char = '`';
 const CRATE_ROOTS: &[&str] = &["src/lib.rs", "src/main.rs"];
 
 pub struct List<'a> {
@@ -51,6 +52,11 @@ fn calls(reason: &str) -> Vec<&str> {
     parts.into_iter().filter_map(|part| part.rsplit(|letter: char| !named(letter)).next()).collect()
 }
 
+fn ticked(reason: &str) -> impl Iterator<Item = &str> {
+    let named = |word: &&str| !word.is_empty() && word.chars().all(|letter| letter.is_alphanumeric() || letter == '_');
+    reason.split(TICK).skip(1).step_by(2).filter(named)
+}
+
 impl<'p> Code<'p> {
     fn of(pieces: &'p [Piece<'p>]) -> Self {
         let mut code = Self { places: BTreeMap::new(), named: BTreeMap::new() };
@@ -85,8 +91,7 @@ impl<'p> Code<'p> {
 
     fn keepers(&self, shape: &Piece<'_>, kind: &str) -> Vec<&'p Piece<'p>> {
         let Some(member) = shape.members.iter().find(|member| member.name == kind) else { return Vec::new() };
-        let forms = [joined("", kind), joined(&shape.name, kind)];
-        let touches = |piece: &Piece<'_>| forms.iter().any(|form| piece.touched.contains(form));
+        let touches = |piece: &Piece<'_>| member.forms.iter().any(|form| piece.touched.contains(form));
         let keeps = |piece: &&&Piece<'_>| match piece.form {
             Form::Shape => piece.place == shape.place,
             Form::Methods => piece.name == shape.name && piece.source.package() == shape.source.package(),
@@ -111,6 +116,7 @@ impl<'p> Code<'p> {
             basis.unheld.extend(held.is_empty().then(|| format!("{word}{CALL}")));
             followed.extend(held);
         }
+        followed.extend(ticked(entry.reason).flat_map(|word| self.nearest(Form::Function, word, from)));
         let mut seen = BTreeSet::new();
         while let Some(piece) = followed.pop() {
             if seen.insert(piece.text.as_str()) {

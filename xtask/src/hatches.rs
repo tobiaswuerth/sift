@@ -1,6 +1,11 @@
+use proc_macro2::{TokenStream, TokenTree};
+use quote::ToTokens;
+use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
-    Attribute, ExprUnsafe, ItemExternCrate, ItemForeignMod, ItemImpl, ItemMod, ItemTrait, Meta, Safety, Signature,
+    Attribute, Expr, ExprUnsafe, ImplItem, ImplItemFn, Item, ItemExternCrate, ItemFn, ItemForeignMod, ItemImpl,
+    ItemMod, ItemTrait, Meta, Safety, Signature, Stmt, Token, TraitItem,
 };
 
 pub use crate::concealed::{CLOSED, CONCEALED, CONDITION, RAW, UNSAFE};
@@ -16,6 +21,15 @@ pub const DOCUMENTED: &str = "the sources hold no comments, doc attributes inclu
 pub const STACKED: &str = "two conditions on one item, or one inside another, compile it nowhere or say the same \
                            twice: keep one cfg";
 pub const EXTERN: &str = "an `extern crate` line gives a library a name that no check follows: import it with `use`";
+pub const DERIVED: &str = "a derive is written by its name alone and imported with `use`, so that the bans see its \
+                           library";
+pub const COMPUTED: &str = "an attribute holds names and plain values, and a closure, a call or a block there is read \
+                            by no check: name a function instead";
+const DERIVE: &str = "derive";
+const ITEM: &str = "an item";
+const STATEMENT: &str = "a statement";
+const VALUED: &[&str] = &["arg", "command"];
+const VALUE_PARSER: &str = "value_parser";
 const PERMITTED: &[&str] = &[
     "derive",
     "must_use",
@@ -29,10 +43,57 @@ const PERMITTED: &[&str] = &[
     "serde",
 ];
 
+fn plain(value: &Expr) -> bool {
+    if let Expr::Array(array) = value {
+        return array.elems.iter().all(plain);
+    }
+    if let Expr::Range(range) = value {
+        return [&range.start, &range.end].into_iter().flatten().all(|end| plain(end));
+    }
+    if let Expr::MethodCall(call) = value {
+        return plain(&call.receiver) && call.args.iter().all(plain);
+    }
+    if let Expr::Macro(called) = value {
+        return called.mac.path.segments.last().is_some_and(|last| last.ident == VALUE_PARSER);
+    }
+    if let Expr::Unary(signed) = value {
+        return plain(&signed.expr);
+    }
+    matches!(value, Expr::Lit(_) | Expr::Path(_))
+}
+
+fn computed(attribute: &Attribute) -> bool {
+    let Ok(held) = attribute.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated) else { return true };
+    held.iter().any(|meta| match meta {
+        Meta::Path(_) => false,
+        Meta::NameValue(named) => !plain(&named.value),
+        Meta::List(_) => true,
+    })
+}
+
+fn inside(name: &str, attribute: &Attribute) -> Option<&'static str> {
+    let Meta::List(list) = &attribute.meta else { return None };
+    if name == DERIVE {
+        return list.tokens.to_string().contains("::").then_some(DERIVED);
+    }
+    (VALUED.contains(&name) && computed(attribute)).then_some(COMPUTED)
+}
+
 struct Hatches<'s> {
     source: &'s Source,
     conditions: usize,
+    bodies: usize,
     found: Vec<Said>,
+}
+
+fn leading(tokens: TokenStream) -> usize {
+    let mut found = 0_usize;
+    let mut tokens = tokens.into_iter();
+    while let (Some(TokenTree::Punct(mark)), Some(TokenTree::Group(held))) = (tokens.next(), tokens.next()) {
+        let conditional = matches!(held.stream().into_iter().next(), Some(TokenTree::Ident(name)) if name == "cfg");
+        found = found.saturating_add(usize::from(mark.as_char() == '#' && conditional));
+    }
+    found
 }
 
 impl Hatches<'_> {
@@ -54,7 +115,7 @@ impl Hatches<'_> {
             },
             "test" => (!self.source.test()).then_some(TESTS_ONLY),
             "expect" => (self.source.path != START).then_some(HATCH),
-            kept if PERMITTED.contains(&kept) => None,
+            kept if PERMITTED.contains(&kept) => inside(kept, attribute),
             _ => Some(HATCH),
         }
     }
@@ -66,12 +127,28 @@ impl Hatches<'_> {
     }
 
     fn enter(&mut self, attributes: &[Attribute], at: usize, name: &str, inside: impl FnOnce(&mut Self)) {
-        let (above, own) = (self.conditions, conditions(attributes));
+        self.nest(conditions(attributes), at, name, inside);
+    }
+
+    fn nest(&mut self, own: usize, at: usize, name: &str, inside: impl FnOnce(&mut Self)) {
+        let above = self.conditions;
         self.conditions = above.saturating_add(own);
         if own > 0 && self.conditions > 1 {
             self.note(at, name, STACKED);
         }
         inside(self);
+        self.conditions = above;
+    }
+
+    fn body(&mut self, attributes: &[Attribute], signature: &Signature, inside: impl FnOnce(&mut Self)) {
+        let (above, own) = (self.conditions, conditions(attributes));
+        self.conditions = above.saturating_add(own);
+        if self.bodies > 0 && own > 0 && self.conditions > 1 {
+            self.note(line(signature.ident.span()), &signature.ident.to_string(), STACKED);
+        }
+        self.bodies = self.bodies.saturating_add(1);
+        inside(self);
+        self.bodies = self.bodies.saturating_sub(1);
         self.conditions = above;
     }
 }
@@ -132,6 +209,37 @@ impl<'a> Visit<'a> for Hatches<'_> {
     fn visit_item_extern_crate(&mut self, item: &'a ItemExternCrate) {
         self.note(line(item.extern_token.span), "extern crate", EXTERN);
     }
+
+    fn visit_item(&mut self, item: &'a Item) {
+        if matches!(item, Item::Impl(_) | Item::Trait(_) | Item::Mod(_) | Item::Fn(_)) {
+            return visit::visit_item(self, item);
+        }
+        let own = leading(item.to_token_stream());
+        self.nest(own, line(item.span()), ITEM, |inside| visit::visit_item(inside, item));
+    }
+
+    fn visit_impl_item(&mut self, item: &'a ImplItem) {
+        let own = if matches!(item, ImplItem::Fn(_)) { 0 } else { leading(item.to_token_stream()) };
+        self.nest(own, line(item.span()), ITEM, |inside| visit::visit_impl_item(inside, item));
+    }
+
+    fn visit_trait_item(&mut self, item: &'a TraitItem) {
+        let own = if matches!(item, TraitItem::Fn(_)) { 0 } else { leading(item.to_token_stream()) };
+        self.nest(own, line(item.span()), ITEM, |inside| visit::visit_trait_item(inside, item));
+    }
+
+    fn visit_stmt(&mut self, statement: &'a Stmt) {
+        let own = if matches!(statement, Stmt::Item(_)) { 0 } else { leading(statement.to_token_stream()) };
+        self.nest(own, line(statement.span()), STATEMENT, |inside| visit::visit_stmt(inside, statement));
+    }
+
+    fn visit_item_fn(&mut self, item: &'a ItemFn) {
+        self.body(&item.attrs, &item.sig, |inside| visit::visit_item_fn(inside, item));
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'a ImplItemFn) {
+        self.body(&item.attrs, &item.sig, |inside| visit::visit_impl_item_fn(inside, item));
+    }
 }
 
 #[must_use]
@@ -139,7 +247,7 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     let renames = Renames::of(parsed);
     let mut found = Vec::new();
     for tree in parsed {
-        let mut hatches = Hatches { source: tree.source, conditions: 0, found: Vec::new() };
+        let mut hatches = Hatches { source: tree.source, conditions: 0, bodies: 0, found: Vec::new() };
         hatches.visit_file(&tree.file);
         hatches.found.append(&mut concealed(tree, &renames));
         for function in functions(tree) {

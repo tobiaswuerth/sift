@@ -286,9 +286,11 @@ crate::programs::Companion struct
 crate::programs::Companion::found fn found (& self) -> Result < PathBuf , Unbuilt >
 crate::programs::Companion::located fn located (& self , named : Option < & Path > , tests : & Path) -> Result < PathBuf , Unbuilt >
 crate::programs::MODEL_WORKER const Companion
+crate::programs::PROGRAM_AS_INPUT const & str
 crate::programs::Unbuilt # [derive (Clone , Debug)]
 crate::programs::Unbuilt struct
 crate::programs::standing_in fn standing_in (folder : & Path , name : & str , says : & str , code : u8) -> Result < PathBuf , std :: io :: Error >
+crate::programs::vanished fn vanished (program : & Path , folder : & Path) -> Result < fs :: File , std :: io :: Error >
 crate::ranker impl Ranker for FakeRanker
 crate::ranker impl Running for FakeRanker
 crate::ranker mod

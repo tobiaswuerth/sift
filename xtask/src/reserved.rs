@@ -128,7 +128,14 @@ const CARGO_VALUED: &[&str] = &[
 ];
 const CARGO_RUNS: &[&str] = &["run", "r"];
 const GATE_TOOL: &str = "xtask";
-const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove"];
+const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove", "mutants"];
+const GATE_COMMAND: &str = "gate";
+const LEDGER_STEPS: &[&str] = &["mutants", "linux"];
+const REFLOG: &str = "reflog";
+const REFLOG_WRITING: &[&str] = &["expire", "delete", "drop", "write"];
+const GH_METHODS: &[&str] = &["-X", "--method"];
+const GH_ASKING: &str = "GET";
+const GH_BODY: &str = "--input";
 
 #[must_use]
 pub fn named(word: &str) -> String {
@@ -181,6 +188,7 @@ fn git_command(command: &str, arguments: &[String]) -> Option<String> {
     let command = command.to_lowercase();
     let reads = GIT_READING.contains(&command.as_str())
         || reads_form(READING_FORMS, &command, arguments)
+        || (command == REFLOG && !arguments.iter().any(|word| REFLOG_WRITING.contains(&word.as_str())))
         || (matches!(command.as_str(), "branch" | "tag") && lists(arguments))
         || (command == "config" && asks_one_setting(arguments));
     if !reads {
@@ -218,6 +226,11 @@ fn unvalued<'word>(words: &'word [String], valued: &[&str]) -> Vec<&'word String
 
 fn tool(words: &[&String]) -> Option<String> {
     let command = words.first()?.to_lowercase();
+    let steps = words.get(1..).unwrap_or_default();
+    let records = steps.is_empty() || steps.iter().any(|step| LEDGER_STEPS.contains(&step.as_str()));
+    if command == GATE_COMMAND && records {
+        return Some(format!("{GATE_TOOL} {GATE_COMMAND} with a step that writes the ledger"));
+    }
     RESERVED_XTASK.contains(&command.as_str()).then(|| format!("{GATE_TOOL} {command}"))
 }
 
@@ -238,11 +251,36 @@ fn sends(word: &str) -> bool {
         || word.to_lowercase().contains(GH_OVERRIDE)
 }
 
+fn methods(arguments: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        let cluster = word.strip_prefix('-').filter(|_| !word.starts_with("--")).unwrap_or_default();
+        let short = cluster.trim_start_matches(GH_SWITCH).strip_prefix('X');
+        let joined = word.strip_prefix("--method=").or(short).filter(|method| !method.is_empty());
+        match joined {
+            Some(method) => found.push(method.to_owned()),
+            None if short.is_some() || GH_METHODS.contains(&word.as_str()) => found.extend(words.next().cloned()),
+            None => {}
+        }
+    }
+    found
+}
+
+fn asks_only(arguments: &[String]) -> bool {
+    let methods = methods(arguments);
+    let forced = |word: &String| word.to_lowercase().contains(GH_OVERRIDE) || optioned(word) == GH_BODY;
+    if arguments.iter().any(forced) || methods.iter().any(|method| !method.eq_ignore_ascii_case(GH_ASKING)) {
+        return false;
+    }
+    !methods.is_empty() || !arguments.iter().any(|word| sends(word))
+}
+
 fn gh(arguments: &[String]) -> Option<String> {
     let plain = unvalued(arguments, GH_VALUED);
     let (group, rest) = plain.split_first()?;
     if *group == GH_CALL {
-        return arguments.iter().any(|word| sends(word)).then(|| format!("gh {GH_CALL}"));
+        return (!asks_only(arguments)).then(|| format!("gh {GH_CALL}"));
     }
     let words: Vec<String> = rest.iter().take(1).map(|word| (*word).clone()).collect();
     let reads = GH_ALWAYS.contains(&group.as_str()) || reads_form(GH_READING, group, &words);

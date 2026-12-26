@@ -89,7 +89,6 @@ fn a_wait_and_a_swallowed_error_outside_a_function_are_named_under_their_constan
         said(11, "within", "recv", UNBOUND_WAIT),
         said(1, "TAKE", "ok", SWALLOWED),
         said(1, "TAKE", "recv", UNBOUND_WAIT),
-        said(3, "PAIR", "channel", UNBOUND_WAIT),
         said(6, "KEPT", "unwrap_or_else", SWALLOWED),
         said(9, "HELD", "ok", SWALLOWED),
     ];

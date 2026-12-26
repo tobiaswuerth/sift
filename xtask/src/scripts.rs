@@ -15,6 +15,7 @@ const FROM_INPUT: &str = "-";
 const QUOTE_MARKS: &[char] = &['"', '\'', '`'];
 const WORD_ENDS: &[char] =
     &['"', '\'', '`', ' ', '\t', '\n', '\r', ';', ',', '(', ')', '[', ']', '{', '}', '=', '+', '>', '<'];
+const PATTERN_MARKS: &[char] = &['*', '?'];
 const OUTPUT_CALL: &str = "stdout.write";
 const WRITING_SIGNS: &[&str] = &[
     "write",
@@ -34,12 +35,12 @@ const WRITING_SIGNS: &[&str] = &[
     "rmsync",
     "symlink",
     "chmod",
-    "os.replace",
+    "replace(",
 ];
 const OPENING_CALL: &str = "open";
 const WRITING_MODES: &[char] = &['w', 'a', 'x', '+'];
 const MODE_LETTERS: &str = "rwaxbt+";
-const MODE_LEADS: &[&str] = &[",", "mode="];
+const MODE_LEADS: &[&str] = &[",", "mode=", "("];
 const RUNNING_SIGNS: &[&str] = &["system", "popen", "subprocess", "spawn", "exec", "run(", "`", "qx"];
 const TYPE_CALL: &str = "]::";
 const FILE_TYPES: &[&str] = &["file", "directory", "writer"];
@@ -102,23 +103,37 @@ fn said(script: &str) -> Vec<String> {
     script.split(WORD_ENDS).filter(|word| !word.is_empty()).map(str::to_owned).collect()
 }
 
+fn quoted(script: &str) -> Vec<String> {
+    let inside = script.split(QUOTE_MARKS).skip(1).step_by(2);
+    inside.flat_map(said).filter(|word| !word.contains(PATTERN_MARKS)).collect()
+}
+
+fn started(line: &str) -> Vec<&str> {
+    RUNNING_SIGNS.iter().filter_map(|sign| line.split_once(sign)).map(|(_, rest)| rest).collect()
+}
+
+fn run(script: &str) -> Vec<&str> {
+    script.lines().flat_map(started).collect()
+}
+
 #[must_use]
 pub fn script_places(name: &str, script: &str) -> Vec<String> {
     let lowered = script.to_lowercase().replace(OUTPUT_CALL, "");
     let writes = (AWKS.contains(&name) && lowered.contains('>'))
         || WRITING_SIGNS.iter().any(|sign| lowered.contains(sign))
         || opens_to_write(&lowered);
-    if writes { said(script) } else { Vec::new() }
+    if writes { quoted(script) } else { Vec::new() }
 }
 
 #[must_use]
 pub fn script_reserved(script: &str) -> Option<String> {
-    let words = said(script);
-    let running = RUNNING_SIGNS.iter().any(|sign| script.contains(sign));
-    words.iter().enumerate().filter(|_| running).find_map(|(at, word)| {
-        let name = named(word);
-        let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
-        HELD_PROGRAMS.contains(&name.as_str()).then(|| reserved(&name, rest)).flatten()
+    run(script).into_iter().find_map(|started| {
+        let words = said(started);
+        words.iter().enumerate().find_map(|(at, word)| {
+            let name = named(word);
+            let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
+            HELD_PROGRAMS.contains(&name.as_str()).then(|| reserved(&name, rest)).flatten()
+        })
     })
 }
 

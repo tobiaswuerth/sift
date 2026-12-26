@@ -10,9 +10,12 @@ use syn::{
     Visibility,
 };
 
+use crate::files::relative;
 use crate::syntax::{Parsed, tokens};
 
 pub const CHANGED: &str = "the public interface changed: the reviewer records it with `cargo xtask api`";
+pub const LEFT_BEHIND: &str = "records the interface of a crate that is gone or has none: the reviewer records anew with \
+                         `cargo xtask api`, which removes it";
 pub const UNRECORDED: &str = "has no recorded public interface: the reviewer records it with `cargo xtask api`";
 const RECORDS: &str = "proof/api";
 const PROMISES: &[&str] = &["derive", "non_exhaustive", "repr", "serde"];
@@ -236,10 +239,28 @@ fn record_path(root: &Path, package: &str) -> std::path::PathBuf {
     root.join(RECORDS).join(format!("{}.txt", package.rsplit('/').next().unwrap_or(package)))
 }
 
+fn stale(root: &Path, packages: &BTreeMap<String, BTreeSet<String>>) -> io::Result<Vec<String>> {
+    let folder = root.join(RECORDS);
+    if !folder.exists() {
+        return Ok(Vec::new());
+    }
+    let held: BTreeSet<_> = packages.keys().map(|package| relative(root, &record_path(root, package))).collect();
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        found.extend(Some(relative(root, &entry?.path())).filter(|path| !held.contains(path)));
+    }
+    found.sort();
+    Ok(found)
+}
+
 #[must_use]
 pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
-    let mut found = Vec::new();
-    for (package, names) in current(parsed) {
+    let packages = current(parsed);
+    let mut found = match stale(root, &packages) {
+        Ok(stale) => stale.into_iter().map(|path| format!("{path} {LEFT_BEHIND}")).collect(),
+        Err(error) => vec![format!("{RECORDS} cannot be listed: {error}")],
+    };
+    for (package, names) in packages {
         let Ok(text) = fs::read_to_string(record_path(root, &package)) else {
             if !names.is_empty() {
                 found.push(format!("{package} {UNRECORDED}"));
@@ -256,6 +277,9 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
 pub fn record(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<usize> {
     let packages = current(parsed);
     fs::create_dir_all(root.join(RECORDS))?;
+    for gone in stale(root, &packages)? {
+        fs::remove_file(root.join(gone))?;
+    }
     for (package, names) in &packages {
         let lines: Vec<String> = names.iter().map(|name| format!("{name}\n")).collect();
         crate::files::replace(&record_path(root, package), lines.concat().as_bytes())?;

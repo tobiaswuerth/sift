@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 26 issues open, 230 closed; 88,650 lines in eighteen crates, 6,316 tests. Decisions:
+The branch v4 on 2026-12-26: 24 issues open, 232 closed; 88,650 lines in eighteen crates, 6,360 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -10,7 +10,7 @@ owner · 🖥 needs the GPU
 
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
-| 🟡 | 1 Tests and gate | 52 | 7 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 1 Tests and gate | 54 | 5 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
 | 🟡 | 2 Runtime | 43 | 9 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
@@ -44,9 +44,7 @@ owner · 🖥 needs the GPU
 |---|---|---|---|
 | [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | decided: the reading step of the bar comes after the pass of #195 |
 | [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
-| [#407](../../../issues/407) | 🚧 | Every dependency is read or exempted for a stated reason, and exemptions only fall | 67 dependencies exempted |
 | [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
-| [#465](../../../issues/465) | 🚧 | The gate's turns, advisories and bans: what their review found | 20 findings; 2 fixed |
 | [#466](../../../issues/466) | 🚧 | Allowlist hashes, layout and notices: what their review found | 17 findings |
 | [#698](../../../issues/698) |  | The gate read from five sides: what the readers found |  |
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 use crate::files::walked;
 use crate::package::{PROGRAMS_FOLDER, Parcel, Site, outside, packed};
 use crate::processes::{Run, cleared, command, ran};
+use crate::seal::hashed;
 use crate::{records, tools};
 
 pub const PACKAGED_VARIABLE: &str = "SIFT_PACKAGED";
@@ -46,7 +47,7 @@ fn copy(root: &Path, folder: &str, place: &Path) -> io::Result<()> {
 }
 
 fn tested(trial: &Trial, root: &Path, limit: Duration, say: &mut dyn FnMut(&str)) -> io::Result<bool> {
-    let place = std::env::temp_dir().join(format!("{PLACE}-{}", std::process::id()));
+    let place = std::env::temp_dir().join(format!("{PLACE}-{}", hashed(root.as_os_str().as_encoded_bytes())));
     let shown = place.display().to_string();
     if !cleared(&place, &shown, say) {
         return Ok(false);

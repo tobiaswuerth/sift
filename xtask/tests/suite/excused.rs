@@ -39,7 +39,9 @@ fn current() -> &'static str {
 
 fn proving(root: &Path, excused: &[Excused], survivors: &[Ended<'_>]) -> Heard {
     let mutate = |at: &Path, selection: &Selection| ended(at, selection, survivors);
-    heard(|say| proof::prove(&Tool { root, list: &listed, mutate: &mutate, excused }, "crates/one", say))
+    heard(|say| {
+        proof::prove(&Tool { root, list: &listed, mutate: &mutate, excused, clock: &crate::Still }, "crates/one", say)
+    })
 }
 
 const fn missed(line: &str) -> Ended<'_> {
@@ -109,7 +111,13 @@ fn of_two_equal_mutants_only_the_excused_one_may_survive() -> Tested {
         let summary = |line: &str| if line == survivor { MISSED } else { CAUGHT };
         let ends = || EQUAL.lines().map(|line| Ended { line, summary: summary(line) }).collect::<Vec<_>>();
         let mutate = |at: &Path, _: &Selection| report(at, &ends()).map(|()| 2);
-        heard(|say| proof::prove(&Tool { root, list: &list, mutate: &mutate, excused: &entry }, "crates/one", say))
+        heard(|say| {
+            proof::prove(
+                &Tool { root, list: &list, mutate: &mutate, excused: &entry, clock: &crate::Still },
+                "crates/one",
+                say,
+            )
+        })
     };
     let stale = "crates/one/src/lib.rs: `replace > with >= in alpha` is excused and was caught: remove it from \
                  xtask/src/excused.rs";

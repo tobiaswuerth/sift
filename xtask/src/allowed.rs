@@ -90,6 +90,19 @@ pub const ALLOWED: &[Allowed] = &[
                  the runtime",
     },
     Allowed {
+        place: "crates/serve/src/http/door.rs Listening::drain",
+        kind: "await",
+        hash: "8c637719197170a85c9b0b2c9745441d",
+        reason: "the places are awaited inside the future that the same function runs under the drain's timeout",
+    },
+    Allowed {
+        place: "crates/serve/src/http/door.rs Listening::stop",
+        kind: "await",
+        hash: "a8610f5109eac1790dd5eab67311d6fd",
+        reason: "every task was aborted before it is awaited, and an aborted task ends at its next await, which \
+                 the accept it waits in is",
+    },
+    Allowed {
         place: "crates/cli/src/words.rs say",
         kind: "ok",
         hash: "82a94d945d1c402a787f48f9666ab39b",
@@ -135,6 +148,13 @@ pub const ALLOWED: &[Allowed] = &[
         hash: "f00088d03ca24bec1e329834804d0953",
         reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody \
                  reads it changes nothing, and the exit code says that it failed",
+    },
+    Allowed {
+        place: "crates/infer/src/main.rs main",
+        kind: "drop",
+        hash: "b7f570b6975a4dba1c7ed8f75c6589ed",
+        reason: "the line goes to standard error and the report to the engine, the last places this program has \
+                 to tell anyone: that nobody reads them changes nothing, and the exit code says that it failed",
     },
     Allowed {
         place: "crates/convert/src/notebook.rs parse",
@@ -204,7 +224,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/encode/src/ends.rs kill",
         kind: "unwrap_or_default",
-        hash: "9cd26d4acb833d65692735ecc23f2bef",
+        hash: "b83747b3e95cdc3319a9edcbff8da02b",
         reason: "a process that cannot be killed has ended already, and `await_death` asks whether it did",
     },
     Allowed {
@@ -218,7 +238,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reading.rs Readings::pages_at",
         kind: "let Ok else",
-        hash: "9435dbe65129a3d3aee9ed9a24d1b80b",
+        hash: "de94a25b37db92fd6048bccb4e3d859c",
         reason: "a collection whose store cannot be opened has no pages to read: `status` and its sync say why it \
                  cannot",
     },

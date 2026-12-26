@@ -13,6 +13,9 @@ use crate::sources::Source;
 use crate::syntax::{Function, Parsed, functions, last_line, line, owner_of};
 
 const JOINT: char = '.';
+const PATH: char = ':';
+const BETWEEN: char = ',';
+const UNTAKEN: &[&str] = &["_", "."];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Form {
@@ -32,6 +35,7 @@ pub enum Visible {
 
 pub struct Member {
     pub name: String,
+    pub forms: Vec<String>,
     pub visible: Visible,
 }
 
@@ -53,9 +57,12 @@ impl Piece<'_> {
     }
 }
 
-#[must_use]
-pub fn joined(before: &str, name: &str) -> String {
+fn joined(before: &str, name: &str) -> String {
     format!("{before}{JOINT}{name}")
+}
+
+fn built(owner: &str) -> String {
+    format!("{owner}()")
 }
 
 fn grouped(tree: Option<&TokenTree>, kind: Delimiter) -> Option<&Group> {
@@ -65,12 +72,25 @@ fn grouped(tree: Option<&TokenTree>, kind: Delimiter) -> Option<&Group> {
     }
 }
 
+fn marked(tree: Option<&TokenTree>, sign: char) -> bool {
+    matches!(tree, Some(TokenTree::Punct(mark)) if mark.as_char() == sign)
+}
+
+fn builds(trees: &[TokenTree], at: usize) -> bool {
+    let before = |back: usize| at.checked_sub(back).and_then(|at| trees.get(at));
+    let after = trees.get(at.saturating_add(1));
+    if let Some(group) = grouped(after, Delimiter::Parenthesis) {
+        return group.stream().into_iter().any(|held| !UNTAKEN.contains(&held.to_string().as_str()));
+    }
+    let alone = |tree: Option<&TokenTree>| tree.is_none() || marked(tree, BETWEEN);
+    (marked(before(1), PATH) && marked(before(2), PATH)) || (alone(before(1)) && alone(after))
+}
+
 fn gather(stream: TokenStream, touched: &mut BTreeSet<String>) {
     let trees: Vec<TokenTree> = stream.into_iter().collect();
     let before = |at: usize, back: usize| at.checked_sub(back).and_then(|at| trees.get(at));
-    let joint = |tree: Option<&TokenTree>| matches!(tree, Some(TokenTree::Punct(mark)) if mark.as_char() == JOINT);
     for (at, tree) in trees.iter().enumerate() {
-        let member = joint(before(at, 1)) && !joint(before(at, 2));
+        let member = marked(before(at, 1), JOINT) && !marked(before(at, 2), JOINT);
         let called = grouped(trees.get(at.saturating_add(1)), Delimiter::Parenthesis).is_some();
         if member && !called {
             touched.extend(tree.to_string().split(JOINT).map(|number| joined("", number)));
@@ -78,6 +98,9 @@ fn gather(stream: TokenStream, touched: &mut BTreeSet<String>) {
         if let (Some(TokenTree::Ident(shape)), Some(group)) = (before(at, 1), grouped(Some(tree), Delimiter::Brace)) {
             let inside = group.stream().into_iter().filter(|held| matches!(held, TokenTree::Ident(_)));
             touched.extend(inside.map(|held| joined(&shape.to_string(), &held.to_string())));
+        }
+        if let TokenTree::Ident(owner) = tree {
+            touched.extend(builds(&trees, at).then(|| built(&owner.to_string())));
         }
         if let TokenTree::Group(group) = tree {
             gather(group.stream(), touched);
@@ -96,16 +119,42 @@ fn words(lines: &[String]) -> BTreeSet<&str> {
     lines.iter().flat_map(|line| line.split(|letter: char| !(letter.is_alphanumeric() || letter == '_'))).collect()
 }
 
-fn members<'a>(fields: impl Iterator<Item = &'a Field>) -> Vec<Member> {
-    let member = |(number, field): (usize, &Field)| Member {
-        name: field.ident.as_ref().map_or_else(|| number.to_string(), ToString::to_string),
-        visible: match field.vis {
-            Visibility::Inherited => Visible::Module,
-            Visibility::Restricted(_) => Visible::Crate,
-            Visibility::Public(_) => Visible::Everywhere,
-        },
+const fn visible(written: &Visibility) -> Visible {
+    match written {
+        Visibility::Inherited => Visible::Module,
+        Visibility::Restricted(_) => Visible::Crate,
+        Visibility::Public(_) => Visible::Everywhere,
+    }
+}
+
+fn titled(number: usize, field: &Field) -> String {
+    field.ident.as_ref().map_or_else(|| number.to_string(), ToString::to_string)
+}
+
+fn made(owner: &str, field: &Field) -> String {
+    field.ident.as_ref().map_or_else(|| built(owner), |name| joined(owner, &name.to_string()))
+}
+
+fn members(shape: &ItemStruct) -> Vec<Member> {
+    let owner = shape.ident.to_string();
+    let member = |(number, field): (usize, &Field)| {
+        let name = titled(number, field);
+        Member { forms: vec![joined("", &name), made(&owner, field)], visible: visible(&field.vis), name }
     };
-    fields.enumerate().map(member).collect()
+    shape.fields.iter().enumerate().map(member).collect()
+}
+
+fn variants(shape: &ItemEnum) -> Vec<Member> {
+    let mut found = Vec::new();
+    for variant in &shape.variants {
+        let owner = variant.ident.to_string();
+        found.extend(variant.fields.iter().enumerate().map(|(number, field)| Member {
+            name: joined(&owner, &titled(number, field)),
+            forms: vec![made(&owner, field)],
+            visible: visible(&shape.vis),
+        }));
+    }
+    found
 }
 
 struct Title {
@@ -138,7 +187,13 @@ impl<'a> Visit<'a> for Cutter<'_> {
         | Item::Type(ItemType { ident, .. })
         | Item::Trait(ItemTrait { ident, .. }) = item
         {
-            let members = if let Item::Struct(shape) = item { members(shape.fields.iter()) } else { Vec::new() };
+            let members = if let Item::Struct(shape) = item {
+                members(shape)
+            } else if let Item::Enum(shape) = item {
+                variants(shape)
+            } else {
+                Vec::new()
+            };
             let title = Title { name: ident.to_string(), form: Form::Shape };
             self.found.push(Piece { members, ..cut(self.source, title, item) });
         }

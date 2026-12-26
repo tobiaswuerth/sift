@@ -40,6 +40,7 @@ fn unlisted(member: &str) -> String {
 #[must_use]
 pub fn faults(root: &Path, ratchet: &[&str]) -> Vec<String> {
     let mut found = structure::faults(root, &structure::ALLOWLISTS);
+    found.extend(structure::unsigned(root));
     let listed: Vec<String> = ratchet.iter().map(|package| name(package)).collect();
     match layers::packages("cargo", root) {
         Ok(members) => {

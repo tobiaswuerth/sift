@@ -14,11 +14,11 @@ fn call(tool: &str, input: &Value) -> String {
     json!({"tool_name": tool, "tool_input": input, "agent_id": "agent-1"}).to_string()
 }
 
-fn said(tool: &str, input: &Value) -> Option<String> {
+pub(super) fn said(tool: &str, input: &Value) -> Option<String> {
     guard::refusal(&grounds(ROOT), &call(tool, input))
 }
 
-fn shell(command: &str) -> Option<String> {
+pub(super) fn shell(command: &str) -> Option<String> {
     said("Bash", &json!({"command": command}))
 }
 

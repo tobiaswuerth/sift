@@ -111,3 +111,40 @@ fn a_repository_whose_index_git_cannot_read_is_named_by_both_checks() -> Tested 
     assert_eq!(heard.said, shown);
     Ok(())
 }
+
+#[test]
+fn what_git_would_not_show_is_named_while_something_is_staged() -> Tested {
+    use xtask::staged::{OTHER_ENDS, UNWATCHED};
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, ".gitattributes", "* text=auto eol=lf\n")?;
+    for path in ["docs/watched.md", "docs/ends.md", "docs/plain.md"] {
+        put(root, path, "one\ntwo\n")?;
+    }
+    git(root, &["add", "."])?;
+    git(root, &["-c", "user.name=nobody", "-c", "user.email=nobody@example.org", "commit", "-qm", "one"])?;
+    git(root, &["update-index", "--assume-unchanged", "docs/watched.md"])?;
+    put(root, "docs/watched.md", "changed and unseen\n")?;
+    std::fs::write(root.join("docs/ends.md"), "one\r\ntwo\r\n")?;
+    put(root, ".git/info/exclude", "hidden.md\n")?;
+    put(root, "docs/hidden.md", "ignored by the checkout alone\n")?;
+    assert_eq!(staged::faults(root), Vec::<String>::new());
+    put(root, "docs/plain.md", "one\ntwo\nthree\n")?;
+    git(root, &["add", "docs/plain.md"])?;
+    let mut found = staged::faults(root);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            format!("docs/ends.md {OTHER_ENDS}"),
+            format!("docs/hidden.md {UNTRACKED}"),
+            format!("docs/watched.md {UNWATCHED}"),
+        ]
+    );
+    git(root, &["update-index", "--no-assume-unchanged", "docs/watched.md"])?;
+    git(root, &["update-index", "--skip-worktree", "docs/watched.md"])?;
+    assert!(staged::faults(root).contains(&format!("docs/watched.md {UNWATCHED}")));
+    Ok(())
+}

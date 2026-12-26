@@ -430,7 +430,7 @@ b1e8facc94d6432fa3a4ed62a34e42ab tests/suite/patience.rs::denied
 848665f93fd07a547a6496704b3fdc34 tests/suite/patience.rs::passed
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/patience.rs::type Tested
 32875a7650a6087acba6ce73b649c444 tests/suite/patience.rs::what_is_denied_once_is_done_on_the_second_try
-3382fcf2bef179d002e37a6390fc2a41 tests/suite/patience.rs::what_stays_denied_is_given_up_after_two_seconds_and_says_how_often_it_was_tried
+c86f877f95f37122ecf1cd89500a5d62 tests/suite/patience.rs::what_stays_denied_is_given_up_after_two_seconds_and_says_how_often_it_was_tried
 7de405576917792876317a5e765f2b66 tests/suite/publish.rs::a_crash_at_any_write_leaves_a_whole_state
 cc66472b290d109aa69caf4497556f5c tests/suite/publish.rs::a_damaged_newest_manifest_is_passed_over_and_keeps_its_number_until_a_later_publish_sweeps_it
 512fdbbe4532cefe52d7844ab3faacd4 tests/suite/publish.rs::a_draft_waits_in_the_tmp_folder_under_its_flattened_name_until_it_is_promoted
@@ -477,6 +477,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/recovery.rs::impl Files for Short <
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/recovery.rs::impl Space for Short < '_ >
 f5c8e8bdeb1829cc4d8556956b3a8778 tests/suite/recovery.rs::struct Short
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/recovery.rs::type Tested
+8a586f1d176ffaf84ed9ce87b1908df0 tests/suite/recovery.rs::while_an_older_manifest_cannot_be_removed_a_sweep_leaves_the_files_it_may_name_to_the_next_one
 be08e367faebce713be27d44556f8cbd tests/suite/scattered.rs::Scene::at
 87cad3f6b40304a3687208ee359b1b2a tests/suite/scattered.rs::Scene::container
 6b6364635900f319f089ff0fe5425038 tests/suite/scattered.rs::Scene::io

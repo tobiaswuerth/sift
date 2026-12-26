@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::children::FLAGS;
+use crate::children::{FLAGS, FROM_SOURCE, OWN_CRYPTOGRAPHY};
 use crate::files::{present, walked};
 
 pub const SHADOW: &str = "a configuration beside the gate's own changes how a check runs: remove it";
@@ -15,7 +15,10 @@ pub const NEEDED: &str = "the gate's settings for the compiler and the tests sta
 pub(crate) const RUNNER: &str = ".config/nextest.toml";
 const COMPILER: &str = ".cargo/config.toml";
 const OWN_FLAGS: &str = "build.rustflags";
-const OWN_SETTINGS: &[&str] = &["alias.xtask", OWN_FLAGS, "env.SIFT4_HOME"];
+const OWN_LIBRARY: &str = "env.AWS_LC_SYS_USE_SYSTEM";
+const OWN_SETTINGS: &[&str] = &["alias.xtask", OWN_FLAGS, OWN_LIBRARY, "env.SIFT4_HOME"];
+pub const MACHINES_LIBRARY: &str = "the cryptography is built from the sources its crate brings and never taken from the \
+                                 machine: keep `AWS_LC_SYS_USE_SYSTEM = { value = \"0\", force = true }` under `[env]`";
 const GATED: &[&str] = &[
     "clippy.toml",
     ".clippy.toml",
@@ -114,6 +117,13 @@ fn flagged(parsed: &toml::Value) -> bool {
     flags.is_some_and(|flags| flags.iter().map(toml::Value::as_str).eq(FLAGS.iter().copied().map(Some)))
 }
 
+fn from_source(parsed: &toml::Value) -> bool {
+    let held = parsed.get("env").and_then(|env| env.get(OWN_CRYPTOGRAPHY));
+    let value = held.and_then(|held| held.get("value")).and_then(toml::Value::as_str);
+    let forced = held.and_then(|held| held.get("force")).and_then(toml::Value::as_bool);
+    value == Some(FROM_SOURCE) && forced == Some(true)
+}
+
 fn owned(place: &str) -> bool {
     OWN_SETTINGS.iter().any(|own| place.strip_prefix(own).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
 }
@@ -122,10 +132,11 @@ fn owned(place: &str) -> bool {
 pub fn compiler(root: &Path) -> Vec<String> {
     judged(root, COMPILER, |parsed| {
         let own = (!flagged(parsed)).then(|| format!("{COMPILER}: {OWN_FLAGS}: {OTHER_FLAGS}"));
+        let library = (!from_source(parsed)).then(|| format!("{COMPILER}: {OWN_LIBRARY}: {MACHINES_LIBRARY}"));
         let strange = leaves(parsed, "").into_iter().filter(|place| !owned(place)).map(|place| {
             let why = if named(&place, "rustflags") { OTHER_FLAGS } else { OTHER_SETTING };
             format!("{COMPILER}: {place}: {why}")
         });
-        own.into_iter().chain(strange).collect()
+        own.into_iter().chain(library).chain(strange).collect()
     })
 }

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use tempfile::tempdir;
-use xtask::commits::{REWRITE, all_faults, faults, read};
+use xtask::commits::{Logs, REWRITE, all_faults, faults, read};
 use xtask::private::{LISTED, MISSING};
 use xtask::steps::{BAR, Check, STEPS};
 
@@ -125,10 +125,14 @@ fn only_what_a_patch_adds_counts_and_it_stands_under_its_file() {
                  @@ -1 +1,2 @@\n-gone\n+new\n+++ b/no-file.md\n@@ -9 +9 @@\n+later\ndiff --git a/two.md b/two.md\n\
                  deleted file mode 100644\n--- a/two.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n\
                  diff --git a/three.md b/three.md\nnew file mode 100644\n--- /dev/null\n+++ b/three.md\n@@ -0,0 +1 @@\n+third\n";
-    let found: Vec<String> = read("ab12\na title\n\nmore\n\0", patch)
+    let told = "ab12\nAda\nada@example.org\nBo\nbo@example.org\na title\n\nmore\n\0";
+    let read = read(&Logs { told, patches: patch.as_bytes(), names: "\u{1}ab12\n\none.md\nthree.md\n" });
+    let seen: Vec<_> = read.iter().map(|commit| (commit.makers.as_str(), commit.named.join(" "))).collect();
+    assert_eq!(seen, [("Ada\nada@example.org\nBo\nbo@example.org", "one.md three.md".to_owned())]);
+    let found: Vec<String> = read
         .into_iter()
         .flat_map(|commit| commit.added)
-        .map(|(place, text)| format!("{place}: {text}"))
+        .map(|(place, text)| format!("{place}: {}", String::from_utf8_lossy(&text)))
         .collect();
     assert_eq!(found, ["its message: a title\n\nmore\n", "one.md: new\n++ b/no-file.md\nlater\n", "three.md: third\n"]);
 }
@@ -196,5 +200,49 @@ fn a_secret_on_another_branch_is_that_branchs_fault_and_one_in_this_history_or_t
     assert_eq!((scanned("secrets", root)?, scanned("history", root)?), (present, false));
     assert!(crate::git(root).args(["switch", "--quiet", "beside"]).status()?.success());
     assert_eq!((scanned("secrets", root)?, scanned("history", root)?), (present, present));
+    Ok(())
+}
+
+#[test]
+fn who_made_a_commit_the_names_of_its_files_and_the_text_of_a_tag_are_searched_too() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "docs/hidden name.md", "")?;
+    let filed = commit(root, "an empty page")?;
+    assert!(crate::git(root).args(["add", "--all", "."]).status()?.success());
+    let mut by = crate::git(root);
+    by.args(["-c", "user.name=Hidden Name", "-c", "user.email=ada@example.org", "-c", "core.hooksPath=none"]);
+    assert!(by.args(["commit", "--quiet", "--allow-empty", "--message", "by someone"]).status()?.success());
+    let made = crate::git(root).args(["log", "-1", "--format=%h"]).output()?;
+    let made = String::from_utf8_lossy(&made.stdout).trim().to_owned();
+    let told = |hash: &str, place: &str| format!("commit {hash} adds private word 1 {LISTED}, in {place}: {REWRITE}");
+    assert_eq!(
+        faults(root, &["hidden name".to_owned()]),
+        [told(&made, xtask::private::IDENTITY), told(&filed, "the name of docs/hidden name.md")]
+    );
+    publish(root)?;
+    let tagged = ["tag", "--annotate", "v1", "--message", "a release\n\nby Hidden Name\nsee D:/work/one"];
+    assert!(named(root).args(tagged).status()?.success());
+    assert!(named(root).args(["tag", "light"]).status()?.success());
+    let object = |name: &str| -> Result<String, Box<dyn std::error::Error>> {
+        let said = crate::git(root).args(["rev-parse", name]).output()?;
+        Ok(String::from_utf8_lossy(&said.stdout).trim().to_owned())
+    };
+    let nobody = "0".repeat(40);
+    let lines = format!(
+        "refs/tags/v1 {} refs/tags/v1 {nobody}\nrefs/tags/light {} refs/tags/light {nobody}\n",
+        object("refs/tags/v1")?,
+        object("refs/tags/light")?
+    );
+    assert!(crate::git(root).args(["config", "alias.git", "!true"]).status()?.success());
+    assert_eq!(
+        xtask::pushes::faults(root, &lines, "git"),
+        [
+            format!("docs/hidden name.md: its name holds private word 1 {LISTED}"),
+            format!("the tag refs/tags/v1 holds private word 1 {LISTED}"),
+            format!("line 9 of the tag refs/tags/v1 {}", xtask::private::MACHINE_NAMED),
+        ]
+    );
+    assert_eq!(xtask::private::MAKERS.iter().map(|spared| spared.file).collect::<Vec<_>>(), [xtask::private::IDENTITY]);
     Ok(())
 }

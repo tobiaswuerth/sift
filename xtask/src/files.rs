@@ -5,17 +5,22 @@ use std::path::{Path, PathBuf};
 use crate::children;
 use crate::waits::{ANSWER, answered};
 
+pub const OWN_IGNORES: &str = "--exclude-per-directory=.gitignore";
 const SKIPPED: &[&str] = &[".git", ".claude/worktrees", "target"];
 pub const UNFINDABLE: &str = "has a name that is no valid text, so no check could find the file again: rename it";
 const PRIVATE_LIST: &str = "info/private";
 
-pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
+pub fn git_bytes(root: &Path, arguments: &[&str]) -> io::Result<Vec<u8>> {
     let output = answered(children::program("git").args(arguments).current_dir(root), ANSWER)?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         return Err(io::Error::other(format!("git {} failed: {}", arguments.join(" "), said.trim())));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output.stdout)
+}
+
+pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
+    Ok(String::from_utf8_lossy(&git_bytes(root, arguments)?).into_owned())
 }
 
 fn listed(root: &Path, arguments: &[&str]) -> io::Result<Vec<String>> {
@@ -30,7 +35,7 @@ pub fn names(all: &str) -> io::Result<Vec<String>> {
 }
 
 pub fn present(root: &Path) -> io::Result<Vec<String>> {
-    listed(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+    listed(root, &["ls-files", "-z", "--cached", "--others", OWN_IGNORES])
 }
 
 pub fn git_folder(root: &Path) -> io::Result<PathBuf> {

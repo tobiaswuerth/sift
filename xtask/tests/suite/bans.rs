@@ -378,3 +378,12 @@ fn every_file_that_is_spared_a_ban_still_needs_it() -> crate::Tested {
     }
     Ok(())
 }
+
+#[test]
+fn a_library_is_banned_once_in_each_place() {
+    let mut rows: Vec<_> = xtask::bans::BANS.iter().map(|ban| (ban.pattern, ban.within)).collect();
+    let all = rows.len();
+    rows.sort_unstable();
+    rows.dedup();
+    assert_eq!(rows.len(), all);
+}

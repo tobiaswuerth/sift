@@ -46,6 +46,13 @@ fn excepted(parsed: &[Parsed<'_>], lists: &Lists<'_>) -> Vec<String> {
 }
 
 #[must_use]
+pub fn unsigned(root: &Path) -> Vec<String> {
+    let Ok(sources) = sources::read(root) else { return Vec::new() };
+    let judged = expectations::unsigned(root, &syntax::parse(&sources).parsed);
+    judged.unwrap_or_else(|error| vec![format!("which tests were never signed cannot be judged: {error}")])
+}
+
+#[must_use]
 pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
     let sources = match sources::read(root) {
         Ok(sources) => sources,
@@ -89,7 +96,7 @@ pub fn faults(root: &Path, lists: &Lists<'_>) -> Vec<String> {
     faults.extend(docnames::faults(root, &trees.parsed));
     match expectations::faults(root, &trees.parsed) {
         Ok(found) => faults.extend(found),
-        Err(error) => faults.push(format!("the golden files cannot be read: {error}")),
+        Err(error) => faults.push(format!("the records of the tests cannot be judged: {error}")),
     }
     faults.extend(trials::faults(&sources, &trees.parsed));
     faults.extend(excused::faults(&ledger::known(&trees.parsed), lists.excused));

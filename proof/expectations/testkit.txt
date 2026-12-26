@@ -524,12 +524,13 @@ c36f1f8a33210089940fb12fc2ad2e0f src/papers.rs::timed
 c6cae840a5d919f0014a6e53cb4805b0 src/pdfium.rs::const PDF_LIBRARY
 cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 0370caa4acee825b878ce7592a308c72 src/programs.rs::Companion::found
-6682bcdf87f4ae93c3c0ddbff4b98df2 src/programs.rs::Companion::located
+4f5dc4e4f2f6445dcd5ec3154f239556 src/programs.rs::Companion::located
 971e38fba83c6d65d3ac17d129490ca3 src/programs.rs::Unbuilt::fmt
 70d872ca216cb5c7f28fa358e53ddbaf src/programs.rs::allow
 8e43f135c82d0b39221f79fd2b7559e8 src/programs.rs::allow#2
 8423912de581627cdca1723e78f4ce8e src/programs.rs::const CONVERT_WORKER
 ecc9a7570e829baaa55ebd1222e3fa16 src/programs.rs::const MODEL_WORKER
+618919cb9d1c1e34d42e5bcac2b2ab27 src/programs.rs::const PROGRAM_AS_INPUT
 f0363fc330adfd800bb569bd8f2f1482 src/programs.rs::const REACH
 11b7afaaa0468b40069a96f74e463d1a src/programs.rs::const SCRIPT_ENDING
 af1349b9f5f9a1a6a0404dea36dcc949 src/programs.rs::impl Companion
@@ -540,6 +541,7 @@ ce8d5874ceb3a7eb6dda8d25de574e74 src/programs.rs::script
 286a92c577b143f39072186688e7ef11 src/programs.rs::standing_in
 7e7ddf4da5f4b9335e9e442a23922261 src/programs.rs::struct Companion
 dc3548e2683dc586b1c8ae2db60ce2dd src/programs.rs::struct Unbuilt
+a626fac022c57b7e5e8e2bf3b9a4af62 src/programs.rs::vanished
 1429a1fb6c6b38dd2c111160a5d13593 src/ranker.rs::FakeRanker::asked
 80a0acf2b10db8d854310acb19e73a3d src/ranker.rs::FakeRanker::faulty
 c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
@@ -784,14 +786,14 @@ c2739a8d803e75b91dea6f400c0403e6 src/tiny.rs::Maker::bias
 9fdb1cb088ece40f4d676c2e86b0a891 src/tiny.rs::Maker::matrix
 e66819e665ecceb6c703cf31255725dc src/tiny.rs::Maker::put
 6534af45b0480421a6154fbb7639b996 src/tiny.rs::Maker::scale
-bd090c358d4c8d35c2c45c195bc2291e src/tiny.rs::config
+e66214da5bf31a0ba2461f22bc491c48 src/tiny.rs::config
 12b5084d727d9486553f79246c6296d8 src/tiny.rs::const HEAD
 2708df3e711d3ba17d90dab45a6999f8 src/tiny.rs::const HEADER_LENGTH_BYTES
 0d515660a36613d8b9da548c7a272d0f src/tiny.rs::const HIDDEN
 2186538d0c77e4f9400f3f1baeae23bc src/tiny.rs::const INNER
 9643ab55b92031ec21cb04c0c2ba8b41 src/tiny.rs::const SPECIALS
 5cf1f6ea0a7c348b4a0710a82ecfc1da src/tiny.rs::const WIDE
-c7f5c3f59e804a708dc41d65d4946901 src/tiny.rs::embeds
+f538f28b5af6ce7a6da86ed1ecb11c9f src/tiny.rs::embeds
 5879005833d12a5bbc8bff03c695ae7b src/tiny.rs::enum TinyModel
 584aaf1b7cbbb65f9ca168e15c2f1f29 src/tiny.rs::id
 af1349b9f5f9a1a6a0404dea36dcc949 src/tiny.rs::impl Maker
@@ -806,7 +808,7 @@ bad14ce900171a80956cbd891e260dc9 src/tiny.rs::save
 e889f1b88de79c2a0100d5c5ca6aa5d8 src/tiny.rs::seed
 6c0ce333e01241f86c770c6b66e565f1 src/tiny.rs::struct Maker
 7d998de3efba4990a0da4a58f03e5766 src/tiny.rs::struct Weight
-6c41f441945ba78859cd7cbc549498af src/tiny.rs::tokenizer
+94fce5f309937107e1b7c60e9b88bd5c src/tiny.rs::tokenizer
 563fcbb6db4212a61edbe659bcbd1471 src/tiny.rs::type Made
 0535a1ec74560ea1f1def3474afd1bb0 src/tiny.rs::vocabulary
 4df9cdbe511072b8efeaea34f413a0da src/tiny.rs::write
@@ -825,8 +827,8 @@ b74f1792ddc7a885f9e79636065a1199 src/tiny_describer.rs::const TOWER_HEADS
 2ae3c385b1142ffb7e83b18188c93f47 src/tiny_describer.rs::const TOWER_PATCH
 cee49b473224df462ece39cb81d84691 src/tiny_describer.rs::const TOWER_SIDE
 721c109109b4ff3b7821bd4eb51bdfbb src/tiny_describer.rs::const TOWER_SPREAD
-ee1e45061527d2c0f03c2f71c8fbfd9e src/tiny_describer.rs::describer_config
-b75f22f5c80db91b3a5a296a9281c89b src/tiny_describer.rs::describer_processing
+38e66a98159c349f2ec564c481881094 src/tiny_describer.rs::describer_config
+12c843ed9155d7dd80209610a24c6d71 src/tiny_describer.rs::describer_processing
 b2dc810dfb6549527cdf3fc5e1aa1e31 src/tiny_describer.rs::describer_tokenizer
 fb4deda82f2a51d19d16868a421a2a16 src/tiny_describer.rs::make_loud_tower
 992ef3c53dbec953ce755a50922d94bd src/tiny_describer.rs::make_tower
@@ -864,8 +866,8 @@ e50078e4f9a4005bc358026c630d6bc0 src/tiny_layout.rs::enum CellScores
 15272cd571a7e705da3ae9696eb2d8a3 src/tiny_layout.rs::fused
 af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_layout.rs::impl TinyLayout
 4c01ce190b05a5813467ded97ddcecdf src/tiny_layout.rs::layer_norm
-0620c4b6b93af1c3c619579f03a449b3 src/tiny_layout.rs::layout_config
-4cbacfe633af78a44ae4db987d27574d src/tiny_layout.rs::layout_picturing
+9d0b44affa923c307f285f61765935ce src/tiny_layout.rs::layout_config
+7aa4c547e2395fbf89337cc76ba36f45 src/tiny_layout.rs::layout_picturing
 d7d8b2bc10d6db2721fe6f9aef44db36 src/tiny_layout.rs::linear
 69b56933918c7b624c02f493db27117e src/tiny_layout.rs::listed
 1bb101f80b647cb35a97928d9352b4ae src/tiny_layout.rs::norm
@@ -913,7 +915,7 @@ b5d1b6a0ff9eaf2fe9e423ce691c08c1 src/tiny_lines.rs::struct LinePut
 487945a25c59903de54b4ec7fc022eb6 src/tiny_reader.rs::TinyMaking::publish
 9e549bf31ffa78e27510c65f2eb254f6 src/tiny_reader.rs::TinyReader::of
 b576f73bc34adeb25811a0886587c387 src/tiny_reader.rs::TinyReader::weight
-107ffb83f57f5474f36ff6014825a576 src/tiny_reader.rs::config
+f2e12b369ba983a1905dad4479fb4970 src/tiny_reader.rs::config
 7e3a2134bdba25a259b02f8b8fba21fc src/tiny_reader.rs::const DESCRIBER_EPS
 5932aef2e675c11090e06517e2eda601 src/tiny_reader.rs::const READER_EPS
 d8cda47521fb55a5aeb021e3dfca8a21 src/tiny_reader.rs::const READER_HEAD
@@ -950,13 +952,13 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/tiny_reader.rs::impl TinyReader
 720ab7dbe25ac1d2b120fc75e3d15f9c src/tiny_reader.rs::make_linear
 769bd9ce66877248e91c55426d854ae0 src/tiny_reader.rs::make_norm
 ee45d4a730227544bce709d59b5fb4ac src/tiny_reader.rs::make_sight
-317ffe40bb0a6d232344470d49b43bd1 src/tiny_reader.rs::picturing
+5d4550286b8d5b8d7fa88dac74e42c57 src/tiny_reader.rs::picturing
 530c73c1d3067a44432a844e6189423b src/tiny_reader.rs::published
 db51efcf23ebde9ec61863a10f9588ec src/tiny_reader.rs::reader_tokenizer
 077bc0efc5fe55829f74724153e53b14 src/tiny_reader.rs::struct TinyMaking
 899cc0e842dc567d5ab4c6dde8e3de1a src/tiny_reader.rs::struct TinyManner
 b6506cd02cf032b07533a243260ef9b2 src/tiny_reader.rs::struct TinyReader
-e1fb4dd2f476a379d9e3b178e9518254 src/tiny_reader.rs::worded_tokenizer
+70953453179392a5d665178dbe6981f0 src/tiny_reader.rs::worded_tokenizer
 d4cb3329094a43d3d53fda3c24b5f167 src/towered.rs::added
 18ff131775cab17c11be4af3ba76ed95 src/towered.rs::asking
 910577c1c226f17b041f2a44ef8b4c4a src/towered.rs::const TOWER_EVENNESS
@@ -1016,7 +1018,7 @@ e6e307c4fdf75f4122ef294eb867a03a src/wire.rs::Fixed::start
 8c0b7587d879d8d5bdf3df754489ecda src/wire.rs::Shared::flush
 6208f6b6a93fefd2665719fa60c5875d src/wire.rs::Shared::text
 bc426147f9bbbec9a1fa418ebc8794b9 src/wire.rs::Shared::write
-1ca2d4edad5913fb2a1a2cbc8983e932 src/wire.rs::answer
+3fe383ac04685d78ea6d2567b642039b src/wire.rs::answer
 7fbd578c97cd6c8f15ee41777648e995 src/wire.rs::answer_late
 cfb0e0e833fe4e2b902db75e147a12ae src/wire.rs::answer_with_mark
 49c045a65d4cb8100ed0557acbab4bdf src/wire.rs::const ASKED_MARK
@@ -1157,14 +1159,14 @@ bcbc48384117ff6a03f2d7da208314d5 tests/suite/papers.rs::greeted
 0460ca8f77b0d13588de2360a426f8c8 tests/suite/papers.rs::papers_without_a_usable_key_start_no_host
 f6a1e58c3d6108dbb49fbd9ac090fb8a tests/suite/papers.rs::trusting
 362e112b32d63897c2133306a2a96898 tests/suite/papers.rs::type Tried
-df98ebe95ab9713ac05110bee7325955 tests/suite/programs.rs::a_program_that_lies_nowhere_near_says_which_command_builds_it
+410202c133a718744e6c5b20f14b5d1e tests/suite/programs.rs::a_program_that_lies_nowhere_near_says_which_command_builds_it
 9b304d2585e4c816e2d406ce76ea5d21 tests/suite/programs.rs::a_program_the_gate_names_is_taken_before_the_one_beside_the_tests
 b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
 3f2696275a6d2b70c069086b3e06f7a8 tests/suite/programs.rs::put
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/programs.rs::type Tested
 70871967fa3d72eeefe238e18f891fb5 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 4a469ba0c713975dcdcada141ff77d6c tests/suite/reader.rs::a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read
-be972f23b25a25be15cf1fd452503607 tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
+c840290e18442f9bc09d9e63e5995d9c tests/suite/reader.rs::a_line_whose_reader_greets_with_no_place_lends_none
 c2d7c710ea1fd59c66040b19b8c5b956 tests/suite/reader.rs::a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody
 4f428176a17f1d0486cc717670e728fc tests/suite/reader.rs::a_silent_page_gives_its_place_to_nobody_until_the_worker_is_ended
 5e2ac42de45dbf8a75bf75a1cf508d8a tests/suite/reader.rs::const PATIENCE

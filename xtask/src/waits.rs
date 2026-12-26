@@ -42,8 +42,13 @@ pub fn waited(command: &mut Command, ending: &Ending<'_>) -> io::Result<Output> 
         return ended;
     }
     let gone = (ending.end)(process) && told.recv_timeout(ending.grace).is_ok();
-    let how =
-        if gone { "was ended".to_owned() } else { format!("could not be ended: end the process {process} by hand") };
+    let how = if gone {
+        "was ended".to_owned()
+    } else {
+        format!(
+            "could not be ended, or a program it started still holds its output: end the process {process} and what it started by hand"
+        )
+    };
     let (program, limit) = (command.get_program().to_string_lossy(), ending.limit);
     Err(io::Error::new(ErrorKind::TimedOut, format!("{program} did not end within {limit:?} and {how}")))
 }

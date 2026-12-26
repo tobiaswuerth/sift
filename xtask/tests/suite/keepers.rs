@@ -103,6 +103,130 @@ fn a_numbered_field_is_touched_by_its_number() {
     assert_eq!(of(&text.replace("+ 3", "+ 4")), of(text));
 }
 
+const FOLD: &str = "pub(crate) enum Fold {
+    Merge(Vec<u64>),
+    Join { segment: u64, files: Vec<u64> },
+    Rest,
+}
+
+fn merged(rows: &[u64]) -> Fold {
+    Fold::Merge(rows.iter().copied().take(4).collect())
+}
+
+fn joined(rows: &[u64]) -> Fold {
+    Fold::Join { segment: 1, files: rows.iter().copied().take(5).collect() }
+}
+
+fn counted(fold: &Fold) -> usize {
+    match fold {
+        Fold::Merge(ids) => ids.len() + 10,
+        Fold::Join { files, .. } => files.len(),
+        Fold::Rest => 0,
+    }
+}
+
+fn turned(rows: Vec<Vec<u64>>) -> Vec<Fold> {
+    rows.into_iter().map(Fold::Merge).take(40).collect()
+}
+
+fn first(fold: &Fold) -> bool {
+    matches!(fold, Fold::Join { segment: 50, .. })
+}
+
+fn merging(fold: &Fold) -> usize {
+    if matches!(fold, Fold::Merge(_)) || matches!(fold, Fold::Merge(..)) { 60 } else { 0 }
+}
+
+fn rested(merge: usize) -> Fold {
+    if merge > 70 { Fold::Rest } else { Fold::Rest }
+}
+";
+
+#[test]
+fn an_entry_on_a_field_of_a_variant_lapses_when_any_function_that_touches_the_field_changes() {
+    let place = "crates/one/src/a.rs Fold";
+    let of = |text: &str| {
+        ["Merge.0", "Join.files"].map(|kind| hashed(&[written(PATH, text)], &bound(place, kind, "fictional")))
+    };
+    let before = of(FOLD);
+    let changes = [
+        ("take(4)", "take(3)", [true, false]),
+        ("take(5)", "take(3)", [false, true]),
+        ("+ 10", "+ 11", [true, true]),
+        ("take(40)", "take(41)", [true, false]),
+        ("segment: 50", "segment: 51", [false, false]),
+        ("{ 60 }", "{ 61 }", [false, false]),
+        ("> 70", "> 71", [false, false]),
+    ];
+    for (from, to, lapsing) in changes {
+        assert_eq!(FOLD.matches(from).count(), 1, "{from}");
+        let [merge, join] = of(&FOLD.replace(from, to));
+        assert_eq!([merge != before[0], join != before[1]], lapsing, "{from}");
+    }
+}
+
+#[test]
+fn a_field_of_a_variant_is_followed_as_far_as_its_type_can_be_seen() {
+    let reach = |visible: &str, path: &str| {
+        let text = format!("{visible}enum Table {{\n    Rows(Vec<u8>),\n}}\n");
+        let entry = bound("crates/one/src/a.rs Table", "Rows.0", "fictional");
+        let of = |row: u8| {
+            let other = format!("fn filled() -> Table {{\n    Table::Rows(vec![{row}])\n}}\n");
+            hashed(&[written(PATH, &text), written(path, &other)], &entry)
+        };
+        of(1) != of(2)
+    };
+    let (below, away) = ("crates/one/src/a/deep.rs", "crates/two/src/c.rs");
+    assert_eq!([reach("", below), reach("", BESIDE)], [true, false]);
+    assert_eq!([reach("pub(crate) ", BESIDE), reach("pub(crate) ", away)], [true, false]);
+    assert_eq!([reach("pub ", BESIDE), reach("pub ", away)], [true, true]);
+}
+
+const STAGES: &str = "struct Stages(Vec<u8>);
+
+fn made() -> Stages {
+    Stages(vec![1])
+}
+
+fn taken(stages: Stages) -> usize {
+    let Stages(held) = stages;
+    held.len() + 2
+}
+
+fn turned(rows: Vec<Vec<u8>>) -> Vec<Stages> {
+    rows.into_iter().map(Stages).take(3).collect()
+}
+
+fn poured(rows: Vec<u8>) -> Stages {
+    apply(rows, Stages, 4)
+}
+
+fn told(stages: &Stages) -> usize {
+    size_of_val(stages) + 5
+}
+
+fn dropped(stages: Stages) -> usize {
+    6
+}
+
+fn room() -> usize {
+    Stages::room() + 7
+}
+";
+
+#[test]
+fn a_numbered_field_is_touched_where_its_type_is_made_or_taken_apart() {
+    let entry = bound("crates/one/src/a.rs Stages", "0", "fixed when it is made");
+    let of = |text: &str| hashed(&[written(PATH, text)], &entry);
+    for (from, to) in [("vec![1]", "vec![0]"), ("+ 2", "+ 0"), ("take(3)", "take(0)"), ("Stages, 4", "Stages, 0")] {
+        assert_ne!(of(&STAGES.replace(from, to)), of(STAGES), "{from}");
+    }
+    for (from, to) in [("+ 5", "+ 0"), ("    6", "    0"), ("+ 7", "+ 0")] {
+        assert_eq!(STAGES.matches(from).count(), 1, "{from}");
+        assert_eq!(of(&STAGES.replace(from, to)), of(STAGES), "{from}");
+    }
+}
+
 #[test]
 fn a_field_is_followed_as_far_as_it_can_be_seen() {
     let touching = |said: &str| format!("fn fill(held: &mut {said}) {{\n    held.rows.push(1);\n}}\n");
@@ -207,4 +331,16 @@ fn a_reason_that_names_what_no_crate_holds_is_a_fault_also_where_the_hash_is_rig
     assert_eq!(lapsed(&[written(PATH, BEFORE)], &[sound]), Vec::<String>::new());
     let named = Allowed { reason: "held to MOST_GONE by HTTP and by gone(), see close()", ..sound };
     assert_eq!(lapsed(&[written(PATH, BEFORE)], &[named]), [said(&named, &format!("{UNHELD} MOST_GONE, gone()"))]);
+}
+
+#[test]
+fn a_function_that_a_reason_names_in_backticks_is_followed_and_another_word_there_is_not() {
+    let text = "struct Shard { order: Vec<u8> }\n\nfn sound(shard: &Shard) -> bool {\n    shard.order.len() < 9\n}\n";
+    let ticked =
+        bound("crates/one/src/a.rs Shard", "order", "`sound` in the same module refuses more, and `drop` no one");
+    let plain = bound("crates/one/src/a.rs Shard", "order", "sound in the same module refuses more");
+    let of = |entry: &Allowed, changed: &str| hashed(&[written(PATH, changed)], entry);
+    let loosened = text.replace("< 9", "< 99");
+    assert_ne!(of(&ticked, text), of(&ticked, &loosened));
+    assert_eq!(of(&plain, text).len(), 32);
 }

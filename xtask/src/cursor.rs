@@ -21,6 +21,10 @@ impl Cursor<'_> {
         self.rest = self.rest.find(mark).and_then(|at| self.rest.get(at..)).unwrap_or_default();
     }
 
+    pub fn skip_past(&mut self, mark: &str) {
+        self.rest = self.rest.split_once(mark).map_or("", |(_, after)| after);
+    }
+
     pub fn continued(&mut self) -> bool {
         LINE_ENDS.iter().any(|end| self.took(end))
     }

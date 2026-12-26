@@ -93,7 +93,7 @@ fn a_record_left_by_a_holder_that_is_gone_holds_nobody_up() -> Tested {
     let steps =
         [Step { name: "tests", check: Check::Build(VERSION) }, Step { name: "more", check: Check::Command(UNKNOWN) }];
     let plan = Gate { full: &steps, bar: &steps, clock: &clock };
-    assert_eq!(ran(&["gate"], root, &plan), fail(&["pass tests", "FAIL more"]));
+    assert_eq!(ran(&["gate"], root, &plan), fail(&["pass tests", "FAIL more", "the steps that failed: more"]));
     assert_eq!(clock.now(), START);
     assert_eq!((turns::record(root)?.exists(), free(root)?), (false, true));
     Ok(())
@@ -210,5 +210,32 @@ fn a_run_waits_for_the_programs_a_killed_run_left_and_not_for_those_of_one_that_
     let lingering = shared(&beside_the_record(root, "started")?)?;
     assert_eq!(waited(root, &Ticking::started()), pass(&[]));
     drop(lingering);
+    Ok(())
+}
+
+#[test]
+fn a_run_that_writes_the_ledger_waits_for_a_recording_command_and_gives_up_after_ten_minutes() -> Tested {
+    use xtask::recording::{RECORDING_ELSEWHERE, RECORDING_PATIENCE, patient};
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let lock = root.join("target/recording.lock");
+    crate::put(root, "target/recording.lock", "")?;
+    let held = xtask::holds::whole(&lock)?.ok_or("nobody else holds the lock")?;
+    let freeing = Ticking::freeing(3, held);
+    let mut acted = 0_u8;
+    let waited = heard(|say| {
+        patient(root, &freeing, say, || {
+            acted = acted.saturating_add(1);
+            true
+        })
+    });
+    assert_eq!((waited, acted), (pass(&[]), 1));
+    assert_eq!(freeing.now().saturating_sub(START), GLANCE.saturating_mul(3));
+    let again = xtask::holds::whole(&lock)?.ok_or("nobody else holds the lock")?;
+    let waiting = Ticking::started();
+    assert_eq!(heard(|say| patient(root, &waiting, say, || true)), fail(&[RECORDING_ELSEWHERE]));
+    assert_eq!(waiting.now().saturating_sub(START), RECORDING_PATIENCE);
+    drop(again);
+    assert_eq!(heard(|say| patient(root, &Ticking::started(), say, || false)), fail(&[]));
     Ok(())
 }

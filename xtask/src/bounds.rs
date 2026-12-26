@@ -81,10 +81,8 @@ fn field_faults(catalog: &Catalog, allowed: &[Allowed], needed: &mut [bool]) -> 
         let place = format!("{} {}", shape.path, shape.name);
         for field in &shape.fields {
             let collection = catalog.referenced(&field.kind).iter().any(|name| COLLECTIONS.contains(&name.as_str()));
-            if !collection || allowed_out(allowed, needed, &place, &field.name) {
-                continue;
-            }
-            if !catalog.bounded(&shape.path, &field.name) {
+            let unbounded = collection && !catalog.bounded(&shape.path, &field.name);
+            if unbounded && !allowed_out(allowed, needed, &place, &field.name) {
                 found.push(format!("{}:{}: {}.{}: {UNBOUNDED_FIELD}", shape.path, field.line, shape.name, field.name));
             }
         }

@@ -31,7 +31,11 @@ pub fn handed<'text>(text: &'text str, mark: &str) -> Option<Cut<'text>> {
 
 #[must_use]
 pub fn here_string(text: &str, quote: char) -> Option<Cut<'_>> {
-    let (opening, lines) = text.split_once('\n')?;
-    let (taken, rest) = lines.split_once(&format!("\n{quote}@")).filter(|_| opening.trim().is_empty())?;
+    let (_, lines) = text.split_once('\n').filter(|(opening, _)| opening.trim().is_empty())?;
+    let closing = format!("{quote}@");
+    if let Some(rest) = lines.strip_prefix(&closing) {
+        return Some(Cut { taken: "", rest });
+    }
+    let (taken, rest) = lines.split_once(&format!("\n{closing}"))?;
     Some(Cut { taken, rest })
 }

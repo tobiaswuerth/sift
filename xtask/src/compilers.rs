@@ -12,6 +12,9 @@ const PROGRAMS_VARIABLE: &str = "ProgramFiles(x86)";
 const VERSION_WORDS: &[&str] = if cfg!(windows) { &[] } else { &["--version"] };
 const UNLOCATED: &str = "Visual Studio names no C compiler";
 const NO_VERSION: &str = "the C compiler does not say its version";
+const ASSEMBLER: &str = "nasm";
+const ASSEMBLED: bool = cfg!(windows);
+pub const NO_ASSEMBLER: &str = "no nasm, so the cryptography links the objects its crate brings";
 
 #[must_use]
 pub fn locator(programs: Option<OsString>) -> Command {
@@ -33,8 +36,15 @@ pub fn version(compiler: &mut Command) -> io::Result<String> {
     first.ok_or_else(|| io::Error::other(NO_VERSION))
 }
 
+#[must_use]
+pub fn assembler(asked: &mut Command) -> String {
+    version(asked).unwrap_or_else(|_absent| NO_ASSEMBLER.to_owned())
+}
+
 pub fn c_compiler() -> io::Result<String> {
     let locator = &mut locator(std::env::var_os(PROGRAMS_VARIABLE));
     let program = if cfg!(windows) { located(locator)? } else { "cc".to_owned() };
-    version(children::program(program).args(VERSION_WORDS))
+    let compiler = version(children::program(program).args(VERSION_WORDS))?;
+    let assembler = ASSEMBLED.then(|| assembler(children::program(ASSEMBLER).arg("-v")));
+    Ok(assembler.map_or_else(|| compiler.clone(), |assembler| format!("{compiler}; {assembler}")))
 }

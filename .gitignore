@@ -1,4 +1,5 @@
 /target
 .vscode/
+/.claude/plan/
 /.claude/worktrees/
 /.claude/settings.local.json

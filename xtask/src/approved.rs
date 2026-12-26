@@ -1,4 +1,4 @@
-use crate::layers::Package;
+use crate::layers::{ORDER, Package};
 
 pub struct Approved {
     pub name: &'static str,
@@ -98,11 +98,21 @@ pub fn faults(packages: &[Package], approved: &Approvals<'_>) -> Vec<String> {
 }
 
 fn idling(packages: &[Package], list: &[Approved], needs: fn(&Package) -> &[String]) -> Vec<String> {
+    let whole = ORDER.iter().all(|layer| packages.iter().any(|package| package.name == *layer));
     let mut found = Vec::new();
     for approved in list {
+        let wants = |package: &&Package| needs(package).iter().any(|need| need == approved.name);
         let users = packages.iter().filter(|package| approved.users.contains(&package.name.as_str()));
-        let idle = users.filter(|package| !needs(package).iter().any(|need| need == approved.name));
+        let idle = users.filter(|package| !wants(package));
         found.extend(idle.map(|package| format!("{} is approved for {}", package.name, approved.name)));
+        let member = |user: &&&str| packages.iter().any(|package| package.name == **user);
+        let strangers = approved.users.iter().filter(|user| whole && approved.users != ANY && !member(user));
+        let named =
+            strangers.map(|user| format!("{user}, no member of the workspace, is approved for {}", approved.name));
+        found.extend(named);
+        if whole && approved.users == ANY && !packages.iter().any(|package| wants(&package)) {
+            found.push(format!("every crate is approved for {}", approved.name));
+        }
     }
     found
 }

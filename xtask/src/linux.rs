@@ -1,7 +1,10 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::children::{self, BUILD_FOLDER, FLAGS, FLAGS_VARIABLE, TELEMETRY_SWITCH, TURN_ABOVE, TURNED_OFF};
+use crate::children::{
+    self, BUILD_FOLDER, FLAGS, FLAGS_VARIABLE, FROM_SOURCE, HARMLESS, OWN_CRYPTOGRAPHY, SWAYING, SWAYING_ALONE,
+    TELEMETRY_SWITCH, TURN_ABOVE, TURNED_OFF,
+};
 use crate::grounds::{GIT_FOLDER, pointed};
 use crate::processes::{PROFILES, guarded};
 use crate::seal::hashed;
@@ -9,8 +12,32 @@ use crate::tools::{LIBRARIES, PINNED, Pinned};
 use crate::turns::Above;
 use crate::waits::DAY;
 
+pub const UNJUDGED_SETTINGS: &str = "is a cargo configuration that the Linux step does not judge, and it may change what is \
+                            built there: remove it";
 const LINUX_TOOLS: &[&str] =
     &["rustc", "cargo 1", "clippy", "cargo-nextest", "cargo-llvm-cov", "cargo-mutants", "cargo-vet"];
+
+#[must_use]
+pub fn cleared() -> String {
+    let patterns =
+        |names: &[&str], ending: &str| names.iter().map(|name| format!("{name}{ending}")).collect::<Vec<_>>();
+    let kept = patterns(HARMLESS, "*").join("|");
+    let gone = [patterns(SWAYING, "*"), patterns(SWAYING_ALONE, ""), vec!["RUSTUP_TOOLCHAIN".to_owned()]].concat();
+    format!(
+        "for each in $(compgen -e); do case \"$each\" in {kept}) ;; {}) unset \"$each\";; esac; done",
+        gone.join("|")
+    )
+}
+
+#[must_use]
+pub fn unswayed(folder: &str) -> String {
+    format!(
+        "{{ judge() {{ for name in config.toml config; do if [ -e \"$1/$name\" ]; then echo \"$1/$name {UNJUDGED_SETTINGS}\"; \
+         exit 1; fi; done; }}; judge \"${{CARGO_HOME:-$HOME/.cargo}}\"; at={}; while [ \"$at\" != / ]; do at=$(dirname \
+         \"$at\"); judge \"$at/.cargo\"; done; }}",
+        quoted(folder)
+    )
+}
 
 #[must_use]
 pub fn settled(folder: &str, libraries: &[Exported]) -> String {
@@ -20,7 +47,11 @@ pub fn settled(folder: &str, libraries: &[Exported]) -> String {
     let flags = FLAGS.join("\\x1f");
     let (tree, place) = (hashed(folder.as_bytes()), quoted(folder));
     format!(
-        "unset RUSTC RUSTUP_TOOLCHAIN \"${{!CARGO_PROFILE_@}}\" && export PATH=\"$HOME/.cargo/bin:$PATH\" {BUILD_FOLDER}=\"$HOME/.cache/sift4-target-{tree}\" CLIPPY_CONF_DIR={place} {FLAGS_VARIABLE}=$'{flags}' RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= {profiles}='{pattern}' {TELEMETRY_SWITCH}={TURNED_OFF}{library}"
+        "{} && {} && export PATH=\"$HOME/.cargo/bin:$PATH\" {BUILD_FOLDER}=\"$HOME/.cache/sift4-target-{tree}\" \
+         CLIPPY_CONF_DIR={place} {FLAGS_VARIABLE}=$'{flags}' RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= \
+         {profiles}='{pattern}' {TELEMETRY_SWITCH}={TURNED_OFF} {OWN_CRYPTOGRAPHY}={FROM_SOURCE}{library}",
+        cleared(),
+        unswayed(folder)
     )
 }
 

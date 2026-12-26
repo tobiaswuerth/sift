@@ -15,10 +15,12 @@ pub struct Spared {
     pub word: &'static str,
 }
 
+pub const IDENTITY: &str = "the name or address of who made it";
 pub const PUBLIC: &[Spared] = &[
     Spared { file: "LICENSE", word: "91a524a2760a84841a82a907b084d1f1" },
     Spared { file: "crates/model/src/provided.rs", word: "47f18dc619e4a1ae8e63c2926a6e7dd5" },
 ];
+pub const MAKERS: &[Spared] = &[Spared { file: IDENTITY, word: "47f18dc619e4a1ae8e63c2926a6e7dd5" }];
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
                            addresses, folders of this machine); it is never tracked";
 pub const LISTED: &str = "of the git folder's info/private: remove it";
@@ -74,13 +76,19 @@ pub fn open(public: &[Spared], path: &str, words: &[String]) -> Vec<usize> {
 }
 
 #[must_use]
-pub fn refused(path: &str, text: &str, words: &[String]) -> Vec<usize> {
+pub fn refused(path: &str, text: &[u8], words: &[String]) -> Vec<usize> {
     let open = open(PUBLIC, path, words);
     held(text, words).into_iter().filter(|number| !open.contains(number)).collect()
 }
 
 #[must_use]
-pub fn held(text: &str, words: &[String]) -> Vec<usize> {
+pub fn made_by(makers: &[u8], words: &[String]) -> Vec<usize> {
+    let open = open(MAKERS, IDENTITY, words);
+    held(makers, words).into_iter().filter(|number| !open.contains(number)).collect()
+}
+
+#[must_use]
+pub fn held(text: &[u8], words: &[String]) -> Vec<usize> {
     let lowered: Vec<String> = readings(text).iter().map(|read| read.to_lowercase()).collect();
     let within = |word: &str| lowered.iter().any(|read| read.contains(word));
     (1_usize..).zip(words).filter(|(_, word)| within(word)).map(|(number, _)| number).collect()
@@ -88,7 +96,7 @@ pub fn held(text: &str, words: &[String]) -> Vec<usize> {
 
 #[must_use]
 pub fn name_faults(path: &str, words: &[String]) -> Vec<String> {
-    held(path, words)
+    held(path.as_bytes(), words)
         .into_iter()
         .map(|number| format!("{path}: its name holds private word {number} {LISTED}"))
         .collect()
@@ -108,7 +116,7 @@ pub fn faults(root: &Path) -> Vec<String> {
         }
         match fs::read(root.join(path)) {
             Ok(bytes) => {
-                let numbers = refused(path, &String::from_utf8_lossy(&bytes), &words);
+                let numbers = refused(path, &bytes, &words);
                 found.extend(numbers.into_iter().map(|number| format!("{path} holds private word {number} {LISTED}")));
                 found.extend(traces(path, &bytes));
             }
@@ -124,7 +132,7 @@ pub fn message_faults(root: &Path, message: &str) -> Vec<String> {
         Ok(words) => words,
         Err(unlisted) => return vec![unlisted.to_string()],
     };
-    let private = held(message, &words).into_iter();
+    let private = held(message.as_bytes(), &words).into_iter();
     let named = private.map(|number| format!("the commit message holds private word {number} {LISTED}"));
     let placed =
         traced(message).into_iter().map(|number| format!("line {number} of the commit message {MACHINE_NAMED}"));

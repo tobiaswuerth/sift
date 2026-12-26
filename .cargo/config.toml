@@ -7,4 +7,7 @@ xtask = "run --quiet --locked --package xtask --"
 rustflags = ["--cfg", "mail_parser_checked_str"]
 
 [env]
+# The cryptography is built from the sources its crate brings: a library of the machine is never taken in its place
+# (#698). The gate sets the same for what it starts (xtask/src/children.rs).
+AWS_LC_SYS_USE_SYSTEM = { value = "0", force = true }
 SIFT4_HOME = { value = "target/guard-home", force = true, relative = true }

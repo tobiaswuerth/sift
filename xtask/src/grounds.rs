@@ -143,7 +143,9 @@ impl Grounds {
         if let Some(top) = self.gate(place, extent) {
             return Ruling::Held(top);
         }
-        let Some(followed) = self.followed(place).filter(|_| self.hold(place)) else { return Ruling::Outside };
+        let Some(followed) = Some(place).filter(|place| self.hold(place)).and_then(|place| self.followed(place)) else {
+            return Ruling::Outside;
+        };
         let resolved = self.resolved();
         match resolved.gate(&followed, extent) {
             Some(top) => Ruling::Held(top),

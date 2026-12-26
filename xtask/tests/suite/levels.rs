@@ -216,3 +216,14 @@ fn a_module_declared_later_is_seen_through_every_way_up() {
     ];
     assert_eq!(kept.map(used), [const { Vec::<String>::new() }; 4]);
 }
+
+#[test]
+fn a_module_written_inside_its_root_declares_no_file() {
+    let files = [
+        (ONE, "mod a;\nmod waits { pub fn everything() {} }"),
+        ("crates/one/src/a.rs", "fn f() {}"),
+        ("crates/one/src/waits.rs", "fn g() {}"),
+    ];
+    let undeclared = "crates/one/src/waits.rs: no `mod` line declares this module: declare it or remove the file";
+    assert_eq!(faults_of(&files), [format!("{ONE}:2: waits: {THIN}"), undeclared.to_owned()]);
+}

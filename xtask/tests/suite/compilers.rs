@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use xtask::compilers::{c_compiler, located, locator, version};
+use xtask::compilers::{NO_ASSEMBLER, assembler, c_compiler, located, locator, version};
 
 use crate::parcel::scripted;
 use crate::{Tested, failure};
@@ -37,5 +37,12 @@ fn the_c_compiler_of_this_machine_says_its_name_and_version() -> Tested {
     let said = c_compiler()?;
     let named = if cfg!(windows) { said.contains("C/C++") } else { said.starts_with("cc ") || said.contains("clang") };
     assert!(named && said.chars().any(|letter| letter.is_ascii_digit()), "{said}");
+    assert_eq!(said.contains("; "), cfg!(windows), "{said}");
     Ok(())
+}
+
+#[test]
+fn the_assembler_is_named_by_what_it_says_and_its_absence_is_said_too() {
+    assert_eq!(assembler(&mut scripted("echo 'NASM version 2.16.03'")), "NASM version 2.16.03");
+    assert_eq!(assembler(&mut std::process::Command::new("no-such-assembler-for-the-gate")), NO_ASSEMBLER);
 }

@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use tempfile::tempdir;
 use xtask::attendance::attended;
 use xtask::census::dependencies;
-use xtask::commits::read;
+use xtask::commits::{Logs, read};
 use xtask::coverage::{Lines, cut_short, fold};
 use xtask::files::names;
 use xtask::layers;
@@ -115,23 +115,23 @@ fn hostile_names_from_git_come_back_whole_or_are_refused() {
 struct Drawn {
     messages: String,
     patches: String,
-    wanted: Vec<(String, BTreeMap<String, String>)>,
+    wanted: Vec<(String, BTreeMap<String, Vec<u8>>)>,
 }
 
 fn commits(seeded: &mut Seeded) -> Drawn {
     let mut commits = Drawn { messages: String::new(), patches: String::new(), wanted: Vec::new() };
     for hash in ["ab12", "cd34"] {
         let message = drawn(seeded, SIGNS);
-        commits.messages.extend([hash, "\n", &message, "\0"]);
+        commits.messages.extend([hash, "\nAda\nada@example.org\nBo\nbo@example.org\n", &message, "\0"]);
         commits.patches.extend(["\u{1}", hash, "\n\n"]);
-        let mut added = BTreeMap::from([("its message".to_owned(), message)]);
+        let mut added = BTreeMap::from([("its message".to_owned(), message.into_bytes())]);
         for path in ["one.md", "two.md"] {
             let text = drawn(seeded, SIGNS);
             let heading = format!("diff --git a/{path} b/{path}\nindex 1..2 100644\n--- a/{path}\n+++ b/{path}\n");
             commits.patches.extend([heading.as_str(), "@@ -3 +3,9 @@ fn one()\n-+++ b/gone.md\n"]);
             commits.patches.extend(text.lines().flat_map(|line| ["+", line, "\n"]));
             let whole: String = text.lines().flat_map(|line| [line, "\n"]).collect();
-            added.extend(Some((path.to_owned(), whole)).filter(|(_, whole)| !whole.is_empty()));
+            added.extend(Some((path.to_owned(), whole.into_bytes())).filter(|(_, whole)| !whole.is_empty()));
         }
         commits.wanted.push((hash.to_owned(), added));
     }
@@ -143,7 +143,8 @@ fn hostile_commits_hide_nothing_they_add() {
     let mut seeded = Seeded::new(20_261_231);
     for _ in 0..ROUNDS {
         let Drawn { messages, patches, wanted } = commits(&mut seeded);
-        let found: Vec<_> = read(&messages, &patches).into_iter().map(|commit| (commit.hash, commit.added)).collect();
+        let logs = Logs { told: &messages, patches: patches.as_bytes(), names: "" };
+        let found: Vec<_> = read(&logs).into_iter().map(|commit| (commit.hash, commit.added)).collect();
         assert_eq!(found, wanted);
     }
 }

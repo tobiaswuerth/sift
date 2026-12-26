@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use crate::rig::{Tested, at, command, json, refused, sandbox, sift, text, waited};
 
+const LONGER_THAN_A_NAME: usize = 256;
+
 struct Killing(RefCell<Vec<Child>>);
 
 impl Drop for Killing {
@@ -53,11 +55,8 @@ fn a_home_under_a_file_is_refused_at_once_with_the_plain_reason() -> Tested {
 
 #[test]
 fn a_home_whose_path_cannot_be_read_says_so() -> Tested {
-    if !cfg!(windows) {
-        return Ok(());
-    }
     let kit = sandbox()?;
-    let bad = kit.root.join("bad<name");
+    let bad = kit.root.join(if cfg!(windows) { "bad<name".to_owned() } else { "h".repeat(LONGER_THAN_A_NAME) });
     let (code, said) = refused_home(&bad, &["collections"])?;
     let prefix = format!("sift: the home folder `{}` cannot be read: ", text(&bad));
     assert_eq!(code, Some(1));

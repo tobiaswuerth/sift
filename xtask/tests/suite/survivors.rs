@@ -2,10 +2,10 @@ use std::path::Path;
 
 use tempfile::tempdir;
 use xtask::mutations::Selection;
-use xtask::proof::{self, Tool};
+use xtask::proof::{self, Attack, Tool};
 
 use crate::mutations::{CAUGHT, Ended, MISSED, TIMED_OUT, UNVIABLE, caught, ended, listed, logged, report, tool};
-use crate::proof::{adopted, hash_of, ledger, mutating};
+use crate::proof::{adopted, attacked, hash_of, ledger, mutating};
 use crate::{Heard, Tested, fail, heard, pass, put};
 
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
@@ -32,6 +32,7 @@ fn surviving_mutants_are_listed_thirty_at_most_and_leave_the_ledger_alone() -> T
     let survived = |at: &Path, selection: &Selection| ended(at, selection, &ends().collect::<Vec<_>>());
     let mut said = vec!["31 functions are mutated".to_owned()];
     said.extend(lines.lines().take(30).map(str::to_owned));
+    said.push("and 1 more, not shown".to_owned());
     said.push(SURVIVED.to_owned());
     assert_eq!(mutating(root, &survived), Heard { green: false, said });
     assert_eq!(ledger(root)?, before);
@@ -84,7 +85,7 @@ fn functions_in_which_the_tool_finds_nothing_are_named_and_need_no_run() -> Test
     adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
     let nothing = |_: &Path, _: &[String]| Ok(String::new());
     let run = |_: &Path, _: &Selection| Ok(1);
-    let empty = Tool { root, list: &nothing, mutate: &run, excused: &[] };
+    let empty = Tool { root, list: &nothing, mutate: &run, excused: &[], clock: &crate::Still };
     let idle = format!("2 {IDLE}");
     let said = ["2 functions are mutated", "crates/one src/lib.rs alpha", "crates/one src/lib.rs beta", idle.as_str()];
     assert_eq!(heard(|say| proof::prove(&empty, "crates/one", say)), pass(&said));
@@ -100,7 +101,7 @@ fn mutants_that_cannot_be_listed_stop_the_run_with_the_reason() -> Tested {
     let mutate = |_: &Path, _: &Selection| Ok(0);
     let broken = |_: &Path, _: &[String]| Err(std::io::Error::other("no project"));
     let astray = |_: &Path, _: &[String]| Ok("elsewhere.rs:1:1: replace alpha with ()\n".to_owned());
-    let unlisted = Tool { root, list: &broken, mutate: &mutate, excused: &[] };
+    let unlisted = Tool { root, list: &broken, mutate: &mutate, excused: &[], clock: &crate::Still };
     let said = "the mutants that cargo mutants lists cannot be read: no project";
     assert_eq!(heard(|say| proof::prove(&unlisted, "crates/one", say)), fail(&["1 functions are mutated", said]));
     let foreign = Tool { list: &astray, ..unlisted };
@@ -117,7 +118,9 @@ fn a_row_written_while_the_mutants_ran_is_kept_and_one_of_a_function_that_went_a
     let beside = |at: &Path, selection: &Selection| {
         let code = caught(at, selection)?;
         put(at, "crates/one/src/lib.rs", "fn alpha() {}\nfn beta() {}\n")?;
-        assert!(heard(|say| proof::attest(at, "crates/one", "another model", say)).green);
+        crate::snapshot(at)?;
+        let attack = Attack { package: "crates/one", by: "another model", commit: "HEAD" };
+        assert!(heard(|say| proof::attest(at, &attack, say)).green);
         Ok(code)
     };
     assert!(heard(|say| proof::prove(&tool(root, &beside), "crates/one", say)).green);
@@ -155,5 +158,24 @@ fn a_function_whose_mutants_are_all_caught_is_recorded_beside_one_that_keeps_a_s
         format!("~{gamma} ~{gamma} src/lib.rs gamma\n"),
     ];
     assert_eq!(ledger(root)?, rows.concat());
+    Ok(())
+}
+
+#[test]
+fn an_attestation_is_refused_where_the_package_changed_since_the_attack_or_the_commit_is_unknown() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\n")?;
+    crate::snapshot(root)?;
+    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\n")?;
+    put(root, "crates/one/src/fresh.rs", "fn beta() {}\n")?;
+    let before = ledger(root)?;
+    let changed = heard(|say| proof::attest(root, &attacked("crates/one", "a model"), say));
+    assert_eq!(changed, fail(&["crates/one/src/lib.rs", "crates/one/src/fresh.rs", proof::CHANGED_SINCE]));
+    let unknown = Attack { package: "crates/one", by: "a model", commit: "no-such-commit" };
+    let refused = heard(|say| proof::attest(root, &unknown, say));
+    let begun: Vec<Option<&str>> = refused.said.iter().map(|said| said.split(": ").next()).collect();
+    assert_eq!(begun, [Some("crates/one cannot be compared with the commit that was attacked")]);
+    assert_eq!((ledger(root)?, root.join("proof/attacks.txt").exists()), (before, false));
     Ok(())
 }

@@ -1,40 +1,57 @@
 use std::collections::BTreeSet;
 
 use syn::visit::{self, Visit};
-use syn::{Expr, Field, Ident, Local, Macro, Member, Pat, PatType, Type, TypePath};
+use syn::{Expr, Field, Ident, ItemType, Local, Macro, Member, Pat, PatType, Type, TypePath};
 
 use crate::macros::walk;
 
 const RECEIVER: &str = "Receiver";
 const CHANNELS: &[&str] = &["channel", "sync_channel"];
 
-#[derive(Default)]
-struct Holds {
+struct Holds<'k> {
+    kinds: &'k BTreeSet<String>,
     receiver: bool,
 }
 
-impl<'a> Visit<'a> for Holds {
+impl<'a> Visit<'a> for Holds<'_> {
     fn visit_type_path(&mut self, path: &'a TypePath) {
-        self.receiver |= path.path.segments.last().is_some_and(|last| last.ident == RECEIVER);
+        let named = path.path.segments.last().map(|last| last.ident.to_string());
+        self.receiver |= named.is_some_and(|name| name == RECEIVER || self.kinds.contains(&name));
         visit::visit_type_path(self, path);
     }
 }
 
-fn holds(kind: &Type) -> bool {
-    let mut holds = Holds::default();
+fn holds(kind: &Type, kinds: &BTreeSet<String>) -> bool {
+    let mut holds = Holds { kinds, receiver: false };
     holds.visit_type(kind);
     holds.receiver
 }
 
 #[derive(Default)]
+struct KindAliases {
+    kinds: BTreeSet<String>,
+}
+
+impl<'a> Visit<'a> for KindAliases {
+    fn visit_item_type(&mut self, item: &'a ItemType) {
+        if holds(&item.ty, &self.kinds) {
+            self.kinds.insert(item.ident.to_string());
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Receivers {
     names: BTreeSet<String>,
+    kinds: BTreeSet<String>,
 }
 
 impl Receivers {
     #[must_use]
     pub fn of(file: &syn::File) -> Self {
-        let mut receivers = Self::default();
+        let mut renamed = KindAliases::default();
+        renamed.visit_file(file);
+        let mut receivers = Self { names: BTreeSet::new(), kinds: renamed.kinds };
         receivers.visit_file(file);
         receivers
     }
@@ -62,7 +79,7 @@ impl Receivers {
 impl<'a> Visit<'a> for Receivers {
     fn visit_pat_type(&mut self, typed: &'a PatType) {
         if let Pat::Ident(named) = typed.pat.as_ref()
-            && holds(&typed.ty)
+            && holds(&typed.ty, &self.kinds)
         {
             self.keep(&named.ident);
         }
@@ -70,7 +87,7 @@ impl<'a> Visit<'a> for Receivers {
     }
 
     fn visit_field(&mut self, field: &'a Field) {
-        if let Some(name) = field.ident.as_ref().filter(|_| holds(&field.ty)) {
+        if let Some(name) = field.ident.as_ref().filter(|_| holds(&field.ty, &self.kinds)) {
             self.keep(name);
         }
         visit::visit_field(self, field);

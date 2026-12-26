@@ -22,6 +22,7 @@ mod fixture;
 mod folders;
 mod grounds;
 mod guard;
+mod guard_forms;
 mod hostile;
 mod hostile_texts;
 mod links;
@@ -45,6 +46,7 @@ mod planted;
 mod posted;
 mod machines;
 mod private;
+mod pushes;
 mod commits;
 mod proof;
 mod mutations;
@@ -153,7 +155,47 @@ fn repository(root: &Path) -> io::Result<()> {
     if status.success() { Ok(()) } else { Err(io::Error::other("git init failed")) }
 }
 
+fn snapshot(root: &Path) -> io::Result<()> {
+    if !root.join(".git").exists() {
+        repository(root)?;
+    }
+    let made = ["-c", "user.name=Ada", "-c", "user.email=ada@example.org", "-c", "core.hooksPath=none", "commit"];
+    let steps: [&[&str]; 2] =
+        [&["add", "--all", "."], &[&made[..], &["--quiet", "--allow-empty", "--message", "as it stands"]].concat()];
+    for step in steps {
+        if !git(root).args(step).status()?.success() {
+            return Err(io::Error::other("the tree could not be committed"));
+        }
+    }
+    Ok(())
+}
+
+const LONG_AGO: Duration = Duration::from_hours(400_000);
+
+fn dated(file: &Path, since: Duration) -> io::Result<()> {
+    let at = std::time::UNIX_EPOCH.checked_add(since).unwrap_or(std::time::UNIX_EPOCH);
+    fs::File::options().append(true).open(file)?.set_modified(at)
+}
+
+fn aged(file: &Path) -> io::Result<()> {
+    dated(file, LONG_AGO)
+}
+
+fn built_later(file: &Path) -> io::Result<()> {
+    dated(file, LONG_AGO.saturating_add(Duration::from_hours(1)))
+}
+
 const START: Duration = Duration::from_hours(500_000);
+
+struct Still;
+
+impl Clock for Still {
+    fn now(&self) -> Duration {
+        START
+    }
+
+    fn rest(&self, _span: Duration) {}
+}
 
 struct Freed {
     after: u32,

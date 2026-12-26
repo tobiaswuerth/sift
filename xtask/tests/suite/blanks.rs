@@ -58,12 +58,33 @@ fn a_blank_counts_inside_every_kind_of_literal_and_nowhere_else() {
 fn how_far_a_continued_string_is_indented_does_not_count() {
     let near = "say(\"the first \\\n  second\\\\\n x\")";
     let far = "say(\"the first \\\n\n        second\\\\\n x\")";
-    assert_eq!(packed(&lines(near)), "say(\"the first \\second\\\\\n x\")");
+    assert_eq!(packed(&lines(near)), "say(\"the first second\\\\\n x\")");
     assert_eq!(packed(&lines(far)), packed(&lines(near)));
     assert_eq!(
         [alike(near, &near.replace("first \\", "first\\")), alike(near, &near.replace("\n x", "\nx"))],
         [false; 2]
     );
+}
+
+#[test]
+fn a_continued_line_is_the_string_it_makes_and_no_other() {
+    let continued = "say(\"one \\\n    next\")";
+    assert!(alike(continued, "say(\"one next\")"));
+    assert!(!alike(continued, "say(\"one \\next\")"));
+    assert!(!alike(continued, "say(\"one\\next\")"));
+}
+
+#[test]
+fn two_equal_marks_that_a_blank_keeps_apart_stay_apart() {
+    for mark in ['&', '|', '<', '>', '=', ':', '.'] {
+        let (apart, joined) = (format!("a {mark} {mark}b"), format!("a {mark}{mark} b"));
+        assert_eq!(packed(&lines(&apart)), format!("a{mark} {mark}b"), "{mark}");
+        assert_eq!(packed(&lines(&joined)), format!("a{mark}{mark}b"), "{mark}");
+        assert!(alike(&apart, &format!("a  {mark}\n   {mark}  b")), "{mark}");
+    }
+    assert_eq!(packed(&lines("a = &b; c - -d; (e, f) ; g * *h")), "a=&b;c--d;(e,f);g**h");
+    assert_eq!(packed(&lines("\"a\" & &b")), "\"a\"& &b");
+    assert_eq!(packed(&lines("a & \"&\"")), "a&\"&\"");
 }
 
 #[test]

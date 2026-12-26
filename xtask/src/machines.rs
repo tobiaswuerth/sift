@@ -1,4 +1,4 @@
-use crate::texts::readings;
+use crate::texts::{readings, wide_readings};
 
 const DRIVE_MARKS: [char; 2] = ['/', '\\'];
 const USERS: &str = "/Users/";
@@ -113,7 +113,7 @@ fn ending(rest: &str) -> String {
 }
 
 #[must_use]
-pub fn endings(text: &str, folders: &[String]) -> Vec<String> {
+pub fn endings(text: &[u8], folders: &[String]) -> Vec<String> {
     let homes = [USERS, HOME].map(spelled);
     let others: Vec<String> = folders.iter().map(|folder| spelled(folder)).collect();
     let mut found = Vec::new();
@@ -126,19 +126,22 @@ pub fn endings(text: &str, folders: &[String]) -> Vec<String> {
     found
 }
 
+fn named_within(bytes: &[u8]) -> bool {
+    !endings(bytes, &[]).is_empty() || wide_readings(bytes).iter().any(|read| !traced(read).is_empty())
+}
+
 #[must_use]
-pub fn names_machine(path: &str, text: &str) -> bool {
-    let named = if text.contains('\0') { !endings(text, &[]).is_empty() } else { !traced(text).is_empty() };
+pub fn names_machine(path: &str, text: &[u8]) -> bool {
+    let named = if text.contains(&0) { named_within(text) } else { !traced(&String::from_utf8_lossy(text)).is_empty() };
     named && !listed(path)
 }
 
 #[must_use]
 pub fn traces(path: &str, bytes: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(bytes);
-    if text.contains('\0') {
-        return if endings(&text, &[]).is_empty() { Vec::new() } else { vec![format!("{path} {TRACED_WITHIN}")] };
+    if bytes.contains(&0) {
+        return if named_within(bytes) { vec![format!("{path} {TRACED_WITHIN}")] } else { Vec::new() };
     }
-    let lines = traced(&text);
+    let lines = traced(&String::from_utf8_lossy(bytes));
     if listed(path) {
         return if lines.is_empty() { vec![format!("{path} {UNTRACED}")] } else { Vec::new() };
     }

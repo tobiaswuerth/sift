@@ -255,29 +255,52 @@ pub fn hook_faults(root: &Path) -> Vec<String> {
     hooked(root).unwrap_or_else(|error| vec![format!("the hooks of the repository cannot be read: {error}")])
 }
 
+const CARGO_FOLDER: &str = ".cargo";
 const CARGO_SETTINGS: &[&str] = &["config.toml", "config"];
-const SWAYING_TABLES: &[&str] = &["build", "env", "patch", "profile", "source", "target", "unstable"];
+const HARMLESS_TABLES: &[&str] = &[
+    "cache",
+    "cargo-new",
+    "credential-alias",
+    "future-incompat-report",
+    "http",
+    "net",
+    "registries",
+    "registry",
+    "term",
+];
 const HARMLESS_KEYS: &[&str] = &["build.jobs"];
-pub const SWAYED: &str = "which changes what the gate builds: remove it, or run the gate with a CARGO_HOME without it";
+pub const SWAYED: &str = "which may change what the gate builds or runs: remove it. Cargo reads the settings of its \
+                          home and of every folder above the checkout, and the gate lets them hold only the network, \
+                          the terminal, the registries with their credentials and `build.jobs`";
 
 #[must_use]
 pub fn cargo_home(named: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
-    named.map(PathBuf::from).or_else(|| home.map(|home| home.join(".cargo")))
+    named.map(PathBuf::from).or_else(|| home.map(|home| home.join(CARGO_FOLDER)))
+}
+
+#[must_use]
+pub fn applying(root: &Path, cargo_home: Option<&Path>) -> Vec<PathBuf> {
+    let above = root.ancestors().skip(1).map(|folder| folder.join(CARGO_FOLDER));
+    let mut folders: Vec<PathBuf> = above.chain(cargo_home.map(Path::to_path_buf)).collect();
+    folders.sort();
+    folders.dedup();
+    folders
 }
 
 fn swaying(settings: &toml::Table) -> Vec<String> {
-    let tables = SWAYING_TABLES.iter().filter_map(|name| Some((name, settings.get(*name)?)));
-    let named = tables.flat_map(|(name, held)| {
+    let judged = settings.iter().filter(|(name, _)| !HARMLESS_TABLES.contains(&name.as_str()));
+    let named = judged.flat_map(|(name, held)| {
         let keys = held.as_table().map(|inner| inner.keys().map(|key| format!("{name}.{key}")).collect());
-        keys.unwrap_or_else(|| vec![(*name).to_owned()])
+        keys.unwrap_or_else(|| vec![name.clone()])
     });
     named.filter(|key| !HARMLESS_KEYS.contains(&key.as_str())).collect()
 }
 
 #[must_use]
-pub fn settings_faults(cargo_home: &Path) -> Vec<String> {
+pub fn settings_faults(folders: &[PathBuf]) -> Vec<String> {
     let mut found = Vec::new();
-    for path in CARGO_SETTINGS.iter().map(|name| cargo_home.join(name)).filter(|path| path.is_file()) {
+    let named = folders.iter().flat_map(|folder| CARGO_SETTINGS.iter().map(|name| folder.join(name)));
+    for path in named.filter(|path| path.is_file()) {
         let shown = path.display();
         let read = fs::read_to_string(&path).map_err(|error| error.to_string());
         match read.and_then(|text| text.parse::<toml::Table>().map_err(|error| error.message().to_owned())) {
@@ -301,7 +324,8 @@ pub struct Kit<'a> {
 pub fn kit_faults(kit: &Kit<'_>) -> Vec<String> {
     let mut found = toolchain_faults(kit.root);
     found.extend(hook_faults(kit.root));
-    found.extend(cargo_home((kit.named)("CARGO_HOME"), kit.home.clone()).as_deref().map_or_default(settings_faults));
+    let home = cargo_home((kit.named)("CARGO_HOME"), kit.home.clone());
+    found.extend(settings_faults(&applying(kit.root, home.as_deref())));
     found.extend(faults(kit.pinned));
     for paired in kit.libraries {
         let here = (kit.named)(paired.here.variable).map(PathBuf::from);

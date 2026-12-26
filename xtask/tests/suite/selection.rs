@@ -28,7 +28,7 @@ fn the_real_tool_chooses_the_mutants_of_a_twin_and_of_a_method_of_a_nested_type_
     put(root, "Cargo.toml", "[workspace]\nmembers = [\"crates/one\"]\nresolver = \"3\"\n")?;
     put(root, "crates/one/Cargo.toml", "[package]\nname = \"one\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")?;
     adopted(root, CODE)?;
-    let tool = Tool { root, list: &mutations::listing, mutate: &mutated, excused: &[] };
+    let tool = Tool { root, list: &mutations::listing, mutate: &mutated, excused: &[], clock: &crate::Still };
     let row = if cfg!(unix) { 12 } else { 16 };
     let survivor = format!("crates/one/src/lib.rs:{row}:5: replace told -> bool with false");
     let recorded = "recorded as proven: 1 of 2 functions; the others stay owed";

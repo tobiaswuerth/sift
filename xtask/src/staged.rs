@@ -2,11 +2,18 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 
-use crate::files::git;
+use crate::files::{OWN_IGNORES, git, git_bytes};
 use crate::machines::traces;
 use crate::private::{LISTED, listed_words, name_faults, refused};
 
 pub const PARTIAL: &str = "differs from what the commit would hold: the bar checks the working tree, so stage it whole or set the change aside";
+pub const UNWATCHED: &str = "is marked so that git does not look at it, so the commit may lack what the bar checks: clear \
+                          the mark with `git update-index --no-assume-unchanged --no-skip-worktree`";
+pub const OTHER_ENDS: &str = "holds line ends of Windows, which the commit will not hold, so the bar checks other \
+                              bytes than are committed: write it with plain line ends";
+const SEEN_MARKS: &[char] = &['H', 'M', 'R', 'C', 'K', '?'];
+const WINDOWS_ENDS: &[&str] = &["w/crlf", "w/mixed"];
+const COMMITTED_ENDS: &str = "i/lf";
 pub const UNTRACKED: &str =
     "is not tracked, so the commit would lack what the bar checks: stage it, remove it, or let .gitignore name it";
 
@@ -20,10 +27,28 @@ fn beside(root: &Path) -> io::Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let changed = names(root, &["diff", "--name-only", "-z"])?;
-    let untracked = names(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let untracked = names(root, &["ls-files", "--others", OWN_IGNORES, "-z"])?;
     let changed = changed.iter().map(|path| format!("{path} {PARTIAL}"));
     let untracked = untracked.iter().map(|path| format!("{path} {UNTRACKED}"));
-    Ok(changed.chain(untracked).collect())
+    Ok(changed.chain(untracked).chain(unseen(root)?).chain(other_ends(root)?).collect())
+}
+
+fn unseen(root: &Path) -> io::Result<Vec<String>> {
+    let marked = names(root, &["ls-files", "-v", "-z"])?.into_iter().filter_map(|entry| {
+        let (mark, path) = entry.split_once(' ')?;
+        (!mark.starts_with(SEEN_MARKS)).then(|| format!("{path} {UNWATCHED}"))
+    });
+    Ok(marked.collect())
+}
+
+fn other_ends(root: &Path) -> io::Result<Vec<String>> {
+    let differing = names(root, &["ls-files", "--eol", "-z"])?.into_iter().filter_map(|entry| {
+        let (ends, path) = entry.split_once('\t')?;
+        let mut held = ends.split_whitespace();
+        let apart = held.next() == Some(COMMITTED_ENDS) && held.next().is_some_and(|tree| WINDOWS_ENDS.contains(&tree));
+        apart.then(|| format!("{path} {OTHER_ENDS}"))
+    });
+    Ok(differing.collect())
 }
 
 fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
@@ -31,11 +56,11 @@ fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
     let mut found = beside(root)?;
     for path in &staged {
         found.extend(name_faults(path, words));
-        let text = git(root, &["show", &format!(":{path}")])?;
+        let text = git_bytes(root, &["show", &format!(":{path}")])?;
         let numbers = refused(path, &text, words);
         found
             .extend(numbers.into_iter().map(|number| format!("{path} as staged holds private word {number} {LISTED}")));
-        found.extend(traces(path, text.as_bytes()));
+        found.extend(traces(path, &text));
     }
     Ok(found)
 }

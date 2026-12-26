@@ -1,5 +1,5 @@
-use std::io::{Read, Write};
-use std::path::Path;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 
 use crate::children::TURN_ABOVE;
 use crate::grounds::{Grounds, homestead};
@@ -8,9 +8,11 @@ use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
 use crate::turns::{self, Above, Asked};
-use crate::{api, census, expectations, guard, private, proof, recording, seal, sources, syntax};
+use crate::{api, census, expectations, guard, private, proof, pushes, recording, seal, sources, syntax};
 
-pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM | census CRATE";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | pushed | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY COMMIT | mutants PLATFORM | census CRATE";
+
+pub const FAILED_STEPS: &str = "the steps that failed:";
 
 pub const TREELESS: &str = "the gate tool works on the checkout it is started in, and neither this folder nor one above it holds \
                             xtask/Cargo.toml: start it in a checkout of sift";
@@ -30,13 +32,16 @@ fn alone(called: &Called<'_>, say: &mut dyn FnMut(&str), act: impl FnOnce(&mut d
 }
 
 fn stepped(chosen: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let mut green = true;
+    let mut failed = Vec::new();
     for step in chosen {
         let passed = step.passed(root, say);
         say(&format!("{} {}", if passed { "pass" } else { "FAIL" }, step.name));
-        green &= passed;
+        failed.extend((!passed).then_some(step.name));
     }
-    green
+    if chosen.len() > 1 && !failed.is_empty() {
+        say(&format!("{FAILED_STEPS} {}", failed.join(", ")));
+    }
+    failed.is_empty()
 }
 
 fn known(steps: &[Step], named: &[String], say: &mut dyn FnMut(&str)) -> bool {
@@ -89,7 +94,20 @@ fn unmoved(before: &Sight, after: &Sight, say: &mut dyn FnMut(&str)) -> bool {
     false
 }
 
+#[must_use]
+pub fn outdated(root: &Path, program: io::Result<PathBuf>) -> Option<String> {
+    match program.and_then(|program| posted::stale(root, &program)) {
+        Ok(false) => None,
+        Ok(true) => Some(posted::OUTDATED.to_owned()),
+        Err(error) => Some(format!("whether this gate tool is as new as its sources cannot be told: {error}")),
+    }
+}
+
 fn certified(steps: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    if let Some(old) = outdated(root, std::env::current_exe()) {
+        say(&old);
+        return false;
+    }
     let Some(before) = seen(root, say) else { return false };
     let whole = stepped(steps, root, say) && seen(root, say).is_some_and(|after| unmoved(&before, &after, say));
     if whole && let Err(error) = stamp::stamp(root, &before) {
@@ -197,7 +215,9 @@ fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bo
         ["debt"] => proof::debt(root, say),
         ["adopt", package] => recording::alone(root, say, |say| proof::adopt(root, package, say)),
         ["prove", package] => alone(called, say, |say| proof::prove(&tool, package, say)),
-        ["attest", package, by] => recording::alone(root, say, |say| proof::attest(root, package, by, say)),
+        ["attest", package, by, commit] => {
+            recording::alone(root, say, |say| proof::attest(root, &proof::Attack { package, by, commit }, say))
+        }
         ["mutants", word] => {
             let Some(target) = platform_target(word) else {
                 say(USAGE);
@@ -276,9 +296,24 @@ pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> 
     })
 }
 
+fn pushed(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
+    let mut told = String::new();
+    let faults = match input.read_to_string(&mut told) {
+        Ok(_) => pushes::faults(root, &told, private::SCANNER),
+        Err(error) => vec![format!("{}: {error}", pushes::UNHEARD_PUSH)],
+    };
+    for fault in &faults {
+        say(fault);
+    }
+    if faults.is_empty() { SUCCESS } else { FAILURE }
+}
+
 pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     if guarding(arguments) {
         return guarded(root, input, say);
+    }
+    if arguments == ["pushed"] {
+        return pushed(root, input, say);
     }
     if run(arguments, root, &crate::steps::GATE, say) { SUCCESS } else { FAILURE }
 }

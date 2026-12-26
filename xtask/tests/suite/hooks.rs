@@ -18,7 +18,7 @@ fn the_hooks_run_the_bar_before_a_commit_and_a_merge_read_the_message_and_read_a
     assert_eq!(runs("commit-msg")?, "#!/bin/sh\nexec cargo xtask message \"$1\"\n");
     assert_eq!(runs("pre-commit")?, "#!/bin/sh\nexec cargo xtask bar\n");
     assert_eq!(runs("pre-merge-commit")?, "#!/bin/sh\nexec cargo xtask bar\n");
-    assert_eq!(runs("pre-push")?, "#!/bin/sh\nexec cargo xtask gate private history\n");
+    assert_eq!(runs("pre-push")?, "#!/bin/sh\nexec cargo xtask pushed\n");
     let light = |step: &&Step| ["private", "history"].contains(&step.name) && !step.check.alone();
     assert_eq!(STEPS.iter().filter(light).count(), 2);
     Ok(())

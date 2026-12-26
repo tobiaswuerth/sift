@@ -1,5 +1,7 @@
 use tempfile::tempdir;
-use xtask::manifests::{self, FIXED, INHERITED, LINTED, MISNAMED, PLACED, PLATFORM, SHARED, UNREADABLE};
+use xtask::manifests::{
+    self, FIXED, INHERITED, LIBRARY_RENAMED, LINTED, MISNAMED, PLACED, PLATFORM, SHARED, UNREADABLE,
+};
 
 use crate::{Tested, failure, put};
 
@@ -56,7 +58,13 @@ fn other_lints_tables_cargo_does_not_need_and_text_that_is_no_toml_are_named() {
     );
     assert_eq!(
         manifests::manifest_faults(ONE, &changed),
-        [of("profile", FIXED), of("test", FIXED), of("lib.test", FIXED), of("lints", LINTED)]
+        [
+            of("profile", FIXED),
+            of("test", FIXED),
+            of("lib.test", FIXED),
+            of("lib.name", LIBRARY_RENAMED),
+            of("lints", LINTED)
+        ]
     );
     let broken = manifests::manifest_faults(ONE, "[package\nname = 1");
     assert_eq!(broken.len(), 1);

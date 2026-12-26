@@ -121,14 +121,26 @@ pub(crate) fn listening_with(
     runnable: Runnable,
 ) -> Result<Listening, Box<dyn std::error::Error>> {
     let told = Told::default();
-    let Receiving { reception, model, clock } = receiving(patience, told.log(), runnable)?;
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    let serving = std::thread::spawn(move || reception.receive(&mut listener.incoming().take(callers)));
-    Ok(Listening { address, told, model, clock, serving })
+    let receiving = receiving(patience, told.log(), runnable)?;
+    Ok(Listening::begin(callers, receiving, told)?)
+}
+
+pub(crate) fn listening_by(callers: usize, greeting: Arc<dyn Clock>) -> Result<Listening, Box<dyn std::error::Error>> {
+    let told = Told::default();
+    let Receiving { reception, model, clock } = receiving(CallerPatience::default(), told.log(), small()?)?;
+    let reception = ModelReception { clock: greeting, ..reception };
+    Ok(Listening::begin(callers, Receiving { reception, model, clock }, told)?)
 }
 
 impl Listening {
+    fn begin(callers: usize, receiving: Receiving, told: Told) -> io::Result<Self> {
+        let Receiving { reception, model, clock } = receiving;
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?.to_string();
+        let serving = std::thread::spawn(move || reception.receive(&mut listener.incoming().take(callers)));
+        Ok(Self { address, told, model, clock, serving })
+    }
+
     pub(crate) fn ended(self) -> Result<String, Box<dyn std::error::Error>> {
         self.serving.join().map_err(|_broke| "the listening thread broke off")?;
         Ok(self.told.text())

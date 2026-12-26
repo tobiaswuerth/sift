@@ -2,8 +2,8 @@ use std::path::Path;
 
 use tempfile::tempdir;
 use xtask::linux::{
-    Exported, FOREIGN, Linux, NATIVE, UNMOUNTED, call, checked, libraries, mounted, on_linux, pinned, quoted, script,
-    settled,
+    Exported, FOREIGN, Linux, NATIVE, UNJUDGED_SETTINGS, UNMOUNTED, call, checked, cleared, libraries, mounted,
+    on_linux, pinned, quoted, script, settled, unswayed,
 };
 use xtask::steps::{Check, STEPS, Step};
 use xtask::tools::Pinned;
@@ -155,9 +155,25 @@ fn wsl_is_handed_each_library_of_linux_under_the_name_that_the_tests_there_ask_f
 fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_one() {
     let key = xtask::seal::hashed(b"/mnt/q/work");
     let plain = format!(
-        "unset RUSTC RUSTUP_TOOLCHAIN \"${{!CARGO_PROFILE_@}}\" && export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target-{key}\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS=$'--cfg\\x1fmail_parser_checked_str' RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= LLVM_PROFILE_FILE_NAME='sift-%m-%p.profraw' ORT_DISABLE_TELEMETRY=1"
+        "{} && {} && export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target-{key}\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS=$'--cfg\\x1fmail_parser_checked_str' RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= LLVM_PROFILE_FILE_NAME='sift-%m-%p.profraw' ORT_DISABLE_TELEMETRY=1 AWS_LC_SYS_USE_SYSTEM=0",
+        cleared(),
+        unswayed("/mnt/q/work")
     );
     assert_eq!(settled("/mnt/q/work", &[]), plain);
+    let kept =
+        "CARGO_BUILD_JOBS*|CARGO_HOME*|CARGO_HTTP_*|CARGO_NET_*|CARGO_TARGET_DIR*|CARGO_TERM_*|NEXTEST_TEST_THREADS*";
+    let gone = "ARFLAGS*|AR_*|AWS_LC_SYS*|CARGO*|__CARGO*|CC_*|CFLAGS*|CLIPPY*|CPPFLAGS*|CRATE_CC*|CXXFLAGS*|CXX_*|GITLEAKS*|\
+                HOST_*|LLVM_COV*|LLVM_PROFDATA*|NEXTEST*|RANLIB_*|RUSTC*|RUSTDOC*|RUSTFLAGS*|RUSTFMT*|RUST_*|SIFT*|TARGET_*|AR|CC|\
+                CL|CXX|LINK|RANLIB|_CL_|_LINK_|RUSTUP_TOOLCHAIN";
+    let clearing =
+        format!("for each in $(compgen -e); do case \"$each\" in {kept}) ;; {gone}) unset \"$each\";; esac; done");
+    assert_eq!(cleared(), clearing);
+    let judging = format!(
+        "{{ judge() {{ for name in config.toml config; do if [ -e \"$1/$name\" ]; then echo \"$1/$name {UNJUDGED_SETTINGS}\"; \
+         exit 1; fi; done; }}; judge \"${{CARGO_HOME:-$HOME/.cargo}}\"; at='/mnt/q/it'\\''s'; while [ \"$at\" != / ]; do \
+         at=$(dirname \"$at\"); judge \"$at/.cargo\"; done; }}"
+    );
+    assert_eq!(unswayed("/mnt/q/it's"), judging);
     let runtime = Exported { variable: "ORT_DYLIB_PATH", path: "/mnt/q/runtime/libexample.so".to_owned() };
     let named = format!("{plain} ORT_DYLIB_PATH='/mnt/q/runtime/libexample.so'");
     assert_eq!(settled("/mnt/q/work", std::slice::from_ref(&runtime)), named);

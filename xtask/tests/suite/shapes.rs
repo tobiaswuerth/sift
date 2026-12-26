@@ -296,3 +296,11 @@ fn every_file_that_is_spared_an_error_of_any_kind_still_holds_one() -> crate::Te
     }
     Ok(())
 }
+
+#[test]
+fn what_a_type_parameter_is_bound_to_is_read_like_the_rest_of_a_signature() {
+    let path = "crates/one/src/a.rs";
+    let code = "fn each<F: Fn((u8, u8)) -> Result<(), String>>(f: F) {}\nfn plain<T: Clone + Send>(one: T) {}\n";
+    let found = parsed_faults(&[source(path, code)], shapes::faults);
+    assert_eq!(found, [at(path, 1, shapes::TUPLE), at(path, 1, shapes::TEXT_ERROR)]);
+}

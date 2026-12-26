@@ -29,25 +29,37 @@ const BETWEEN_FLAGS: &str = "\u{1f}";
 
 pub const CHANNEL: &str = "1.100.1";
 const TOOLCHAIN: &str = "RUSTUP_TOOLCHAIN";
-const SWAYING: &[&str] = &[
+pub const OWN_CRYPTOGRAPHY: &str = "AWS_LC_SYS_USE_SYSTEM";
+pub const FROM_SOURCE: &str = "0";
+pub const SWAYING: &[&str] = &[
+    "ARFLAGS",
+    "AR_",
+    "AWS_LC_SYS",
     "CARGO",
     "__CARGO",
+    "CC_",
     "CFLAGS",
     "CLIPPY",
     "CPPFLAGS",
+    "CRATE_CC",
     "CXXFLAGS",
+    "CXX_",
     "GITLEAKS",
+    "HOST_",
     "LLVM_COV",
     "LLVM_PROFDATA",
     "NEXTEST",
+    "RANLIB_",
     "RUSTC",
     "RUSTDOC",
     "RUSTFLAGS",
     "RUSTFMT",
     "RUST_",
     "SIFT",
+    "TARGET_",
 ];
-const HARMLESS: &[&str] = &[
+pub const SWAYING_ALONE: &[&str] = &["AR", "CC", "CL", "CXX", "LINK", "RANLIB", "_CL_", "_LINK_"];
+pub const HARMLESS: &[&str] = &[
     "CARGO_BUILD_JOBS",
     "CARGO_HOME",
     "CARGO_HTTP_",
@@ -60,7 +72,7 @@ const HARMLESS: &[&str] = &[
 fn sways(variable: &OsStr) -> bool {
     let named = variable.to_string_lossy().to_uppercase();
     let begins = |families: &[&str]| families.iter().any(|family| named.starts_with(family));
-    begins(SWAYING) && !begins(HARMLESS)
+    (begins(SWAYING) || SWAYING_ALONE.contains(&named.as_str())) && !begins(HARMLESS)
 }
 
 #[must_use]
@@ -83,6 +95,7 @@ pub fn started(name: impl AsRef<OsStr>, inherited: impl Iterator<Item = OsString
     }
     command.env(TOOLCHAIN, CHANNEL);
     command.env_remove(TURN_ABOVE).env(TELEMETRY_SWITCH, TURNED_OFF).env(FLAGS_VARIABLE, flags(&[]));
+    command.env(OWN_CRYPTOGRAPHY, FROM_SOURCE);
     let reads = REPOSITORY_READERS.iter().any(|reader| name == *reader);
     for variable in REPOSITORY_NAMING.iter().filter(|_| !reads) {
         command.env_remove(variable);

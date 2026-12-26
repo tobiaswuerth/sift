@@ -5,7 +5,7 @@ use crate::drafts::Spoken;
 use crate::grounds::{Extent, Grounds, Ruling};
 use crate::inners::{Inner, ShellText, filled, inners};
 use crate::outlets::outlets;
-use crate::places::spellings;
+use crate::places::{ranged, spellings};
 use crate::reserved::{GIT_ENVIRONMENT, git_setting, reserved};
 use crate::scripts::{script_places, script_reserved, type_call};
 use crate::shell::{ShellStep, steps};
@@ -142,6 +142,9 @@ impl<'grounds> Walk<'grounds> {
     }
 
     fn refused(&self, written: &[Target]) -> Option<Refused> {
+        if written.iter().any(|target| ranged(&target.word)) {
+            return Some(Refused::Unread);
+        }
         written.iter().find_map(|target| {
             spellings(&target.place()).iter().find_map(|word| {
                 let held = self.held(word, target.extent);

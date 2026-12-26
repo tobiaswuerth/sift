@@ -66,7 +66,10 @@ fn a_program_that_cannot_be_ended_is_named_by_its_process() -> Tested {
     let over = waited(&mut command, &ending);
     let process = told.get();
     assert_ne!(process, 0);
-    let said = format!("git did not end within 100ms and could not be ended: end the process {process} by hand");
+    let said = format!(
+        "git did not end within 100ms and could not be ended, or a program it started still holds its output: end \
+         the process {process} and what it started by hand"
+    );
     assert_eq!(failure(over), said);
     assert!(end(process));
     drop(open);

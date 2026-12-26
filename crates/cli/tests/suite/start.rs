@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Output;
 use std::sync::{Arc, Mutex};
 
 use sift_cli::start::{Launcher, engine_start};
@@ -9,27 +10,45 @@ use sift_engine::home::Home;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::homes::HOME_VARIABLE;
+#[cfg(unix)]
+use sift_testkit::programs::{PROGRAM_AS_INPUT, vanished};
 
-use crate::rig::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
+#[cfg(unix)]
+use crate::rig::command_of;
+use crate::rig::{Sandbox, Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
 
+#[cfg(windows)]
 const VERBATIM: &str = r"\\?\";
+#[cfg(windows)]
 const PART: &str = "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh";
+#[cfg(windows)]
+const PARTED: usize = PART.len() + "\\".len();
+#[cfg(windows)]
 const LINE: usize = 32_765;
+#[cfg(windows)]
 const OTHER_ARGUMENTS: usize = "\"\"".len() + " --home ".len() + " collections".len();
+
+#[cfg(windows)]
+fn without_an_engine(kit: &Sandbox) -> Result<Output, std::io::Error> {
+    let program = text(&binary()).len();
+    let prefix = format!("{VERBATIM}{}", text(&kit.root));
+    let remaining = LINE.saturating_sub([program, OTHER_ARGUMENTS, prefix.len()].iter().sum());
+    let rest = "h".repeat((remaining % PARTED).saturating_sub(1));
+    let parts = [vec![PART; remaining / PARTED], vec![rest.as_str()]].concat();
+    let home = format!("{prefix}\\{}", parts.join("\\"));
+    command(Some(Path::new(&home)), &["collections"]).output()
+}
+
+#[cfg(unix)]
+fn without_an_engine(kit: &Sandbox) -> Result<Output, std::io::Error> {
+    let program = vanished(&binary(), &kit.root)?;
+    command_of(Path::new(PROGRAM_AS_INPUT), Some(&kit.home), &["collections"]).stdin(program).output()
+}
 
 #[test]
 fn an_engine_that_cannot_be_started_says_so_and_exits_with_one() -> Tested {
-    if !cfg!(windows) {
-        return Ok(());
-    }
     let kit = sandbox()?;
-    let program = text(&binary()).len();
-    let prefix = format!("{VERBATIM}{}", text(&kit.root));
-    let remaining = LINE.saturating_sub(program + OTHER_ARGUMENTS + prefix.len());
-    let rest = "h".repeat((remaining % (PART.len() + 1)).saturating_sub(1));
-    let parts = [vec![PART; remaining / (PART.len() + 1)], vec![rest.as_str()]].concat();
-    let home = format!("{prefix}\\{}", parts.join("\\"));
-    let (code, said) = refused(&command(Some(Path::new(&home)), &["collections"]).output()?);
+    let (code, said) = refused(&without_an_engine(&kit)?);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("sift: the engine could not be started: "), "{said}");
     Ok(())

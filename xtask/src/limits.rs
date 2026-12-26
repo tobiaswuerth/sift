@@ -5,6 +5,7 @@ use syn::{BinOp, Block, ExprBinary, ExprField, ExprMethodCall, ExprPath, Macro, 
 
 use crate::macros::walk;
 
+pub const LOCAL: &str = ".";
 const LIMITING: &[&str] =
     &["checked_sub", "chunks", "clamp", "drain", "min", "saturating_sub", "split_off", "take", "truncate"];
 
@@ -13,6 +14,13 @@ pub struct Limits {
     fields: BTreeSet<String>,
     names: BTreeSet<String>,
     limiting: usize,
+    tied: BTreeSet<Tie>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Tie {
+    pub field: String,
+    pub name: String,
 }
 
 impl Limits {
@@ -24,13 +32,16 @@ impl Limits {
     }
 
     #[must_use]
-    pub const fn fields(&self) -> &BTreeSet<String> {
-        &self.fields
+    pub const fn tied(&self) -> &BTreeSet<Tie> {
+        &self.tied
     }
 
-    #[must_use]
-    pub const fn names(&self) -> &BTreeSet<String> {
-        &self.names
+    fn tie(&mut self) {
+        let (fields, names) = (std::mem::take(&mut self.fields), std::mem::take(&mut self.names));
+        let locals = names.iter().map(|name| format!("{LOCAL}{name}"));
+        for field in fields.into_iter().chain(locals) {
+            self.tied.extend(names.iter().map(|name| Tie { field: field.clone(), name: name.clone() }));
+        }
     }
 
     fn enter(&mut self, limits: usize, inside: impl FnOnce(&mut Self)) {
@@ -38,6 +49,9 @@ impl Limits {
         self.limiting = before.saturating_add(limits);
         inside(self);
         self.limiting = before;
+        if before == 0 && limits > 0 {
+            self.tie();
+        }
     }
 }
 
@@ -56,7 +70,9 @@ impl<'a> Visit<'a> for Limits {
     }
 
     fn visit_expr_field(&mut self, field: &'a ExprField) {
-        if let Member::Named(name) = &field.member {
+        if let Member::Named(name) = &field.member
+            && self.limiting > 0
+        {
             self.fields.insert(name.to_string());
         }
         visit::visit_expr_field(self, field);

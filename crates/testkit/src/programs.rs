@@ -69,6 +69,18 @@ pub fn standing_in(folder: &Path, name: &str, says: &str, code: u8) -> Result<Pa
 }
 
 #[cfg(unix)]
+pub const PROGRAM_AS_INPUT: &str = "/proc/self/fd/0";
+
+#[cfg(unix)]
+pub fn vanished(program: &Path, folder: &Path) -> Result<fs::File, std::io::Error> {
+    let copy = folder.join("vanished");
+    fs::copy(program, &copy)?;
+    let opened = fs::File::open(&copy)?;
+    fs::remove_file(&copy)?;
+    Ok(opened)
+}
+
+#[cfg(unix)]
 fn allow(place: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     fs::set_permissions(place, fs::Permissions::from_mode(0o755))
