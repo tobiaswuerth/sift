@@ -340,6 +340,11 @@ crate::reply::UnreadPages type = PageCount < UnreadDocument >
 crate::reply::WithoutVector struct
 crate::reply::WithoutVector.fault field Option < String >
 crate::reply::WithoutVector.named field Vec < Skipped >
+crate::routes mod
+crate::routes::WorkerFolders struct
+crate::routes::WorkerFolders.libraries field Option < PathBuf >
+crate::routes::WorkerFolders.runtime field Option < PathBuf >
+crate::routes::worker_folders fn worker_folders (home : & Home , route : ModelRoute) -> Result < WorkerFolders , Fault >
 crate::secret mod
 crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >

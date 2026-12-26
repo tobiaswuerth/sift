@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -29,15 +29,20 @@ pub(crate) fn sized(rung: &str) -> bool {
     rung.split_once('x').is_some_and(|(rows, tokens)| numbered(rows) && numbered(tokens))
 }
 
-pub fn has_engine(files: &dyn Files, package: &Path, device: &str) -> Result<bool, Failure> {
+pub(crate) fn recorded(files: &dyn Files, package: &Path, device: &str) -> Result<Vec<PathBuf>, Failure> {
     let (engines, device) = (package.join(PACKAGE_ENGINES), gpu_folder(device));
+    let mut sets = Vec::new();
     for folder in files.list(&engines)?.iter().filter(|folder| built_for(folder, &device)) {
         let built = engines.join(folder);
         for rung in files.list(&built)?.iter().filter(|rung| sized(rung)) {
             if files.list(&built.join(rung))?.iter().any(|name| name == ENGINE_RECORD) {
-                return Ok(true);
+                sets.push(built.join(rung));
             }
         }
     }
-    Ok(false)
+    Ok(sets)
+}
+
+pub fn has_engine(files: &dyn Files, package: &Path, device: &str) -> Result<bool, Failure> {
+    Ok(!recorded(files, package, device)?.is_empty())
 }

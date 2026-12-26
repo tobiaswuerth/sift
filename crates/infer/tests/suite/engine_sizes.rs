@@ -229,10 +229,7 @@ fn a_trial_or_a_climb_on_a_machine_that_cannot_run_the_engine_ends_with_the_reas
     let advice = "cannot be loaded: it is not there: `sift setup` brings the libraries of a route";
     let blind = "sift-model: the driver does not say how much of the GPU's memory is free: `CUDA_VISIBLE_DEVICES` \
                  shows the runtime no GPU\n";
-    let on_output = |asked: &[&OsStr], reason: &str| {
-        let builds = asked.first() == Some(&OsStr::new("engine"));
-        if builds { reason.replacen("sift-model: ", "", 1) } else { String::new() }
-    };
+    let on_output = |_: &[&OsStr], reason: &str| reason.replacen("sift-model: ", "", 1);
     for asked in [trial.as_slice(), climb.as_slice()] {
         let (shown, absent, code) = run(asked, tools.path())?;
         assert!(absent.contains(advice), "{absent}");

@@ -22,7 +22,7 @@ use crate::home::Home;
 use crate::launcher::ReaderLauncher;
 use crate::model::{Anew, MODEL_LOADING, ModelSlot, Start, Stationed, require_kind};
 use crate::reply::ModelStatus;
-use crate::routes::{Routed, routed, supplied};
+use crate::routes::{Routed, libraries_of, routed, runtime_of};
 use crate::starter::Starter;
 
 const RECKONING: Duration = Duration::from_secs(10);
@@ -130,13 +130,12 @@ impl Starting {
 
     fn launched<W>(&self, launch: &dyn Fn(&Program) -> Result<W, WorkerFault>) -> Result<Routed<W>, Fault> {
         let set = self.program.route;
-        let named = self.program.runtime.clone();
-        let runtime = named.map_or_else(|| supplied(&self.home, ModelRoute::Cpu), |folder| Ok(Some(folder)))?;
+        let named = self.program.runtime.as_deref();
+        let runtime = runtime_of(&self.home, named)?;
         let deadline = Deadline::within(self.home.clock.as_ref(), RECKONING);
         let spare = self.account.spared(self.home.files.as_ref(), self.share, deadline);
         routed(set, &|route| {
-            let own = route == ModelRoute::Cpu && self.program.runtime.is_some();
-            let libraries = if own { None } else { supplied(&self.home, route)? };
+            let libraries = libraries_of(&self.home, named, route)?;
             if route != set && route != ModelRoute::Cpu && libraries.is_none() {
                 return Ok(None);
             }

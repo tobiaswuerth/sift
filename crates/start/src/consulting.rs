@@ -9,7 +9,8 @@ use sift_core::time::{Clock, Deadline};
 use sift_sched::pool::detach;
 
 use crate::fault::StartFault;
-use crate::launch::{NAP, cut, spawn};
+use crate::launch::{NAP, cut, spawn, spawn_beside};
+use crate::searched::LibraryPath;
 
 type Hearing = Arc<Mutex<Option<io::Result<Vec<u8>>>>>;
 
@@ -71,7 +72,18 @@ fn attended(
 }
 
 pub fn consult(program: &Path, arguments: &[OsString], consulting: &Consulting<'_>) -> Result<Consulted, StartFault> {
-    let mut child = spawn(program, arguments, None)?;
+    consult_beside(program, arguments, None, consulting)
+}
+
+pub fn consult_beside(
+    program: &Path,
+    arguments: &[OsString],
+    sought: Option<LibraryPath<'_>>,
+    consulting: &Consulting<'_>,
+) -> Result<Consulted, StartFault> {
+    let started =
+        sought.map_or_else(|| spawn(program, arguments, None), |sought| spawn_beside(program, arguments, sought));
+    let mut child = started?;
     child.stdin = None;
     let hearing = hearing(child.stdout.take(), consulting.most);
     let mut ended = || Ok(child.try_wait()?.map(|status| Exited { code: status.code() }));

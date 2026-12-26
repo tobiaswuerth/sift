@@ -2,7 +2,12 @@ use std::env;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use sift_start::{AS_THE_DRIVER_LISTS, GPU_ORDER, LibraryPath, SEARCH_PATH, StartFault, spawn, spawn_beside};
+use sift_core::time::Deadline;
+use sift_start::{
+    AS_THE_DRIVER_LISTS, Consulting, GPU_ORDER, LibraryPath, SEARCH_PATH, StartFault, consult_beside, spawn,
+    spawn_beside,
+};
+use sift_store::clock::SystemClock;
 
 use crate::Tested;
 use crate::orphans::{after, child_arguments};
@@ -33,6 +38,20 @@ fn a_program_finds_its_libraries_before_whatever_its_starter_would_find() -> Tes
     let wanted = format!("the-libraries{PARTING}{}", inherited.to_string_lossy());
     assert_eq!((searches(Some(&inherited), &wanted)?, searches(Some(&inherited), "the-libraries")?), (true, false));
     assert_eq!((searches(None, "the-libraries")?, searches(Some(OsStr::new("")), "the-libraries")?), (true, true));
+    Ok(())
+}
+
+#[test]
+fn a_program_that_is_only_asked_something_finds_its_libraries_too() -> Tested {
+    let clock = SystemClock::default();
+    let asked = |wanted: &str| {
+        let beside = LibraryPath { folder: Path::new("the-libraries"), inherited: None };
+        let deadline = Deadline::within(&clock, std::time::Duration::from_secs(5));
+        let consulting = Consulting { clock: &clock, deadline, most: 64 << 10 };
+        let arguments = child_arguments(SEEKER, &format!("{SEEKS}{wanted}"));
+        consult_beside(&env::current_exe()?, &arguments, Some(beside), &consulting).map(|consulted| consulted.code)
+    };
+    assert_eq!([asked("the-libraries")?, asked("another-folder")?], [Some(0), Some(101)]);
     Ok(())
 }
 
