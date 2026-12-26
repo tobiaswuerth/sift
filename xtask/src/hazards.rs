@@ -1,7 +1,7 @@
 use syn::visit::{self, Visit};
 use syn::{
     Arm, Block, Expr, ExprAssign, ExprAwait, ExprCall, ExprForLoop, ExprIf, ExprMatch, ExprMethodCall, ExprPath,
-    ExprWhile, ItemFn, Local, Macro, Pat, PatTupleStruct,
+    ExprWhile, ItemFn, Local, Macro, Pat, PatTupleStruct, Stmt,
 };
 
 use crate::allowed::Allowed;
@@ -66,20 +66,33 @@ struct Hazards<'r> {
     found: Vec<Found>,
     timed: usize,
     bounded: bool,
+    raising: bool,
 }
 
 fn waiting(name: &str) -> bool {
     WAITING.contains(&name) || WAITING_BARE.contains(&name) || name == HANDING
 }
 
+fn takes_every_error(pattern: &Pat) -> bool {
+    if let Pat::Paren(inner) = pattern {
+        return takes_every_error(&inner.pat);
+    }
+    let Pat::TupleStruct(shape) = pattern else { return false };
+    if shape.path.segments.last().is_some_and(|last| last.ident == "Err") {
+        return matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none())
+            && !nameless(&shape.elems);
+    }
+    shape.elems.len() == 1 && shape.elems.first().is_some_and(takes_every_error)
+}
+
 fn passes_on(arm: &Arm) -> bool {
-    let Pat::TupleStruct(shape) = &arm.pat else { return false };
-    let erring = shape.path.segments.last().is_some_and(|last| last.ident == "Err");
-    let named = matches!(shape.elems.first(), Some(Pat::Ident(named)) if named.subpat.is_none());
-    erring && named && !nameless(&shape.elems)
+    takes_every_error(&arm.pat)
 }
 
 fn raises(value: &Expr) -> bool {
+    if let Expr::Block(held) = value {
+        return matches!(held.block.stmts.last(), Some(Stmt::Expr(last, None)) if raises(last));
+    }
     if let Expr::Return(left) = value {
         return left.expr.as_deref().is_some_and(raises);
     }
@@ -264,8 +277,16 @@ impl<'a> Visit<'a> for Hazards<'_> {
         visit::visit_expr_for_loop(self, repeated);
     }
 
+    fn visit_arm(&mut self, arm: &'a Arm) {
+        let before = std::mem::replace(&mut self.raising, raises(&arm.body));
+        self.visit_pat(&arm.pat);
+        self.raising = before;
+        self.visit_expr(&arm.body);
+    }
+
     fn visit_pat_tuple_struct(&mut self, pattern: &'a PatTupleStruct) {
-        if pattern.path.segments.last().is_some_and(|last| last.ident == "Err") && nameless(&pattern.elems) {
+        let erring = pattern.path.segments.last().is_some_and(|last| last.ident == "Err");
+        if erring && nameless(&pattern.elems) && !self.raising {
             self.note("Err(_)", path_line(&pattern.path), SWALLOWED);
         }
         visit::visit_pat_tuple_struct(self, pattern);
@@ -296,13 +317,13 @@ impl Leave<'_> {
 
 fn function_faults(function: &Function<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
     let Some(block) = function.block else { return Vec::new() };
-    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false };
+    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false, raising: false };
     hazards.visit_block(block);
     told(&Spot { path: function.path, titled: function.titled() }, hazards.found, leave)
 }
 
 fn loose_faults(path: &str, held: Loose<'_>, around: &Around<'_>, leave: &mut Leave<'_>) -> Vec<String> {
-    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false };
+    let mut hazards = Hazards { around, found: Vec::new(), timed: 0, bounded: false, raising: false };
     hazards.visit_expr(held.value);
     told(&Spot { path, titled: held.name }, hazards.found, leave)
 }

@@ -28,6 +28,7 @@ const COPY_FLAGS: &str = "abdfilnprsuvxHLPRTZ";
 const LINK_KINDS: &[&str] = &["symboliclink", "junction", "hardlink"];
 const VALUE: &str = "-value";
 const CONTENTS: &str = "*";
+const INTO_VARIABLE: &str = "-variable";
 pub const HERE_FOLDER: &str = ".";
 const SYNCING: &str = "rsync";
 const SWEEPING: &[&str] = &["robocopy", "xcopy"];
@@ -254,7 +255,8 @@ pub fn targets(name: &str, arguments: &[String], fed: &[String]) -> Vec<Target> 
         found.into = cluster_values(arguments, 't', COPY_FLAGS).pop().or(found.into);
     }
     if found.plain.is_empty() && writer.manner == Manner::Filled {
-        return fed.iter().map(|word| Target::whole(word)).collect();
+        let kept = arguments.iter().any(|word| word.eq_ignore_ascii_case(INTO_VARIABLE));
+        return if kept { Vec::new() } else { fed.iter().map(|word| Target::whole(word)).collect() };
     }
     if found.plain.is_empty() {
         found.plain = fed.to_vec();

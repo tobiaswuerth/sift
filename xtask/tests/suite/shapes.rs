@@ -320,3 +320,20 @@ fn an_error_of_any_kind_is_known_under_another_name_and_behind_an_alias() {
     let path = "crates/one/src/a.rs";
     assert_eq!(faults_of(path, &text), [3, 4, 5].map(|line| at(path, line, shapes::ANY_ERROR)));
 }
+
+#[test]
+fn a_type_that_is_only_named_like_the_trait_is_no_error_of_any_kind() {
+    let text = [
+        "use std::io::Error;",
+        "use crate::fault::Error as TlsError;",
+        "fn a() -> Result<u8, Error> { Ok(1) }",
+        "fn b() -> Result<u8, TlsError> { Ok(1) }",
+        "fn c() -> Result<u8, Box<dyn std::error::Error>> { Ok(1) }",
+        "type Other = Any;",
+        "type Any = dyn std::error::Error;",
+        "fn d() -> Result<u8, Box<Other>> { Ok(1) }",
+    ]
+    .join("\n");
+    let path = "crates/one/src/a.rs";
+    assert_eq!(faults_of(path, &text), [5, 8].map(|line| at(path, line, shapes::ANY_ERROR)));
+}

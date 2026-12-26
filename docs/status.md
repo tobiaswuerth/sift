@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 24 issues open, 232 closed; 88,662 lines in eighteen crates, 6,435 tests. Decisions:
+The branch v4 on 2026-12-26: 24 issues open, 232 closed; 88,668 lines in eighteen crates, 6,449 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the

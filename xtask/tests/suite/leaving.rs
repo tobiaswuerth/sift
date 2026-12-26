@@ -4,6 +4,7 @@ use std::path::Path;
 use xtask::commits::{Logs, MANY_PARENTS, Stored, UNSHOWN, log_faults, stored};
 use xtask::private::LISTED;
 use xtask::pushes::{DEEP_TAG, LEAKING, UNBARRED, told};
+use xtask::staged::{PARTIAL, UNCOMMITTED, UNTRACKED, UNWATCHED};
 use xtask::stamp::{self, Sight};
 
 use crate::pushes::{commit, made, named, pushed, pushed_faults, repository};
@@ -92,21 +93,34 @@ fn a_merge_of_more_than_two_parents_is_refused_by_its_name() -> Tested {
 }
 
 #[test]
-fn a_push_from_a_tree_that_does_not_rest_is_not_one_from_a_tree_that_passed() -> Tested {
+fn a_push_from_a_tree_that_does_not_rest_is_refused_though_the_bar_passed_on_it_and_names_what_does_not_rest() -> Tested
+{
     let folder = repository()?;
     let root = folder.path();
     put(root, "docs/page.md", "one\n")?;
     let tip = commit(root, "a page")?;
     barred(root)?;
     let lines = pushed("refs/heads/main", &tip);
-    let unbarred = [format!("refs/heads/main {UNBARRED}")];
+    let refused = |what: &str| vec![format!("refs/heads/main {UNBARRED}"), what.to_owned()];
     assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
     put(root, "docs/page.md", "changed\n")?;
-    assert_eq!(pushed_faults(root, &lines, "git"), unbarred);
+    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {PARTIAL}")));
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {PARTIAL}")));
     assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
-    assert_eq!(pushed_faults(root, &lines, "git"), unbarred);
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {UNCOMMITTED}")));
     put(root, "docs/page.md", "one\n")?;
     assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
+    put(root, "docs/new.md", "not committed\n")?;
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/new.md {UNTRACKED}")));
+    fs::remove_file(root.join("docs/new.md"))?;
+    assert!(crate::git(root).args(["update-index", "--assume-unchanged", "docs/page.md"]).status()?.success());
+    barred(root)?;
+    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {UNWATCHED}")));
+    assert!(crate::git(root).args(["update-index", "--no-assume-unchanged", "docs/page.md"]).status()?.success());
+    barred(root)?;
     assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
     Ok(())
 }

@@ -57,6 +57,7 @@ pub mod arguments;
 pub mod writers;
 pub mod outlets;
 pub mod scripts;
+pub mod typed;
 pub mod standings;
 pub mod inners;
 pub mod calls;

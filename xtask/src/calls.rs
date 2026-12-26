@@ -20,6 +20,39 @@ const GIT_NAME: &str = "git";
 const GIT_SEARCH: &str = "grep";
 const GIT_LIST: &str = "ls-files";
 const OPTIONS_END: &str = "--";
+const PATTERN_SIGNS: &[char] = &['*', '?', '['];
+const STDIN_SEARCHERS: &[&str] = &["grep", "egrep", "fgrep", "rg", "select-string", "sls"];
+const PATTERN_OPTIONS: &[&str] = &["-e", "--regexp", "-f", "--file"];
+const RECURSIVE_WORDS: &[&str] = &["--recursive", "--dereference-recursive"];
+const SEARCH_VALUED: &[&str] = &[
+    "--after-context",
+    "--before-context",
+    "--context",
+    "--exclude",
+    "--exclude-dir",
+    "--extension",
+    "--file",
+    "--glob",
+    "--iglob",
+    "--include",
+    "--max-count",
+    "--max-depth",
+    "--regexp",
+    "--threads",
+    "--type",
+    "--type-not",
+    "-A",
+    "-B",
+    "-C",
+    "-T",
+    "-d",
+    "-e",
+    "-f",
+    "-g",
+    "-j",
+    "-m",
+    "-t",
+];
 const GIT_SWITCHES: &[&str] = &[
     "--cached",
     "--exclude-standard",
@@ -263,7 +296,24 @@ fn tracked(rest: &[String]) -> Vec<String> {
         GIT_LIST => plain,
         _ => Vec::new(),
     };
-    if known && !paths.is_empty() { paths } else { here }
+    let wide = |path: &String| path.starts_with(':') || (path.contains(PATTERN_SIGNS) && !path.contains('/'));
+    if known && !paths.is_empty() && !paths.iter().any(wide) { paths } else { here }
+}
+
+fn recursive(word: &str) -> bool {
+    let cluster = word.starts_with('-') && !word.starts_with("--");
+    RECURSIVE_WORDS.contains(&word) || (cluster && word.contains(['r', 'R']))
+}
+
+fn plain_words(name: &str, rest: &[String]) -> Vec<String> {
+    let searching = PATTERNED.contains(&name);
+    let patterned = searching && !rest.iter().any(|word| PATTERN_OPTIONS.contains(&word.as_str()));
+    let aside = if searching { SEARCH_VALUED } else { &[] };
+    sorted(name, rest, aside).plain.into_iter().skip(usize::from(patterned)).collect()
+}
+
+fn filters(name: &str, spoken: &Spoken, rest: &[String]) -> bool {
+    STDIN_SEARCHERS.contains(&name) && spoken.source.is_some() && !rest.iter().any(|word| recursive(word))
 }
 
 #[must_use]
@@ -276,13 +326,12 @@ pub fn listed(spoken: &Spoken) -> Vec<String> {
     if name == GIT_NAME {
         return tracked(rest);
     }
-    let searching = PATTERNED.contains(&name.as_str());
-    let plain: Vec<String> = sorted(&name, rest, &[]).plain.into_iter().skip(usize::from(searching)).collect();
+    let plain = plain_words(&name, rest);
     if name == PATH_JOINING {
         return vec![plain.join("/")];
     }
-    if (searching || LISTERS.contains(&name.as_str())) && plain.is_empty() {
-        return vec![HERE_FOLDER.to_owned()];
+    if (PATTERNED.contains(&name.as_str()) || LISTERS.contains(&name.as_str())) && plain.is_empty() {
+        return if filters(&name, spoken, rest) { Vec::new() } else { vec![HERE_FOLDER.to_owned()] };
     }
     let said = (!TAKING_WORDS.contains(&name.as_str())).then(|| first.clone());
     said.into_iter().chain(plain).collect()

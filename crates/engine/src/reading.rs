@@ -27,9 +27,29 @@ const NO_READER_SET: &str = "no reading model is set any more: the pages wait";
 const UNPLACED: &str = "what was read is not found yet, and the next `sift sync` puts it in place";
 const NO_LONGER_THERE: &str = "the collection was removed: its pages are read no further";
 
+#[derive(Default)]
+struct StillReading {
+    threads: Mutex<usize>,
+    released: Condvar,
+}
+
+impl StillReading {
+    fn take(&self) {
+        let mut threads = locked(&self.threads);
+        *threads = threads.saturating_add(1);
+    }
+
+    fn release(&self) {
+        let mut threads = locked(&self.threads);
+        *threads = threads.saturating_sub(1);
+        self.released.notify_all();
+    }
+}
+
 pub(crate) struct Readings {
     book: Mutex<TurnBook>,
     changed: Condvar,
+    still: Arc<StillReading>,
     jobs: Arc<Jobs>,
     orders: Arc<Orders>,
     clock: Arc<dyn Clock>,
@@ -84,7 +104,7 @@ impl Borrower for PagesBorrower {
 
 impl Readings {
     pub(crate) fn new(jobs: Arc<Jobs>, orders: Arc<Orders>, clock: Arc<dyn Clock>, starter: Starter) -> Self {
-        Self { book: Mutex::default(), changed: Condvar::new(), jobs, orders, clock, starter }
+        Self { book: Mutex::default(), changed: Condvar::new(), still: Arc::default(), jobs, orders, clock, starter }
     }
 
     pub(crate) fn begin(self: &Arc<Self>, names: impl Iterator<Item = String>) {
@@ -95,9 +115,15 @@ impl Readings {
         if !idle {
             return;
         }
-        let readings = Arc::clone(self);
-        let work = move || while readings.go_on() {};
+        let (readings, still) = (Arc::clone(self), Arc::clone(&self.still));
+        let work = move || {
+            while readings.go_on() {}
+            drop(readings);
+            still.release();
+        };
+        self.still.take();
         if let Err(error) = (self.starter)("sift-reading".to_owned(), Box::new(work)) {
+            self.still.release();
             self.update(|book| {
                 book.abandon(&format!("no thread could be started to read pages: {error}"));
                 book.leave();
@@ -115,11 +141,14 @@ impl Readings {
         if self.jobs.stopped() && book.open(name) { Some(ended(STOPPED_READING)) } else { book.turn(name).cloned() }
     }
 
-    pub(crate) fn stop(&self, patience: Duration) {
+    pub(crate) fn stop(&self, patience: Duration) -> bool {
         self.jobs.stop();
         let book = locked(&self.book);
         self.changed.notify_all();
-        awaited(&self.changed, book, patience, |book| book.attended()).abandon(STOPPED_READING);
+        drop(book);
+        let ended = *awaited(&self.still.released, locked(&self.still.threads), patience, |threads| *threads > 0) == 0;
+        locked(&self.book).abandon(STOPPED_READING);
+        ended
     }
 
     fn update<T>(&self, change: impl FnOnce(&mut TurnBook) -> T) -> T {

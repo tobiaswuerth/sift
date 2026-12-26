@@ -9,6 +9,7 @@ use sift_engine::access::Granted;
 use sift_engine::call::{Call, Wait};
 use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, call_with};
+use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::launcher::start_reader;
 use sift_engine::reply::{PagesByModel, PagesReading, PagesWaiting, Reply};
@@ -148,7 +149,7 @@ fn a_caller_that_waits_for_pages_is_answered_when_the_engine_is_stopped() -> Tes
     let why = "the engine was stopped while pages were read: `sift sync` goes on with them";
     assert_eq!((one.pages.pages, ended(one.pages.reading)?), (1, why.to_owned()));
     assert_eq!(one.fault, Some(format!("pages: {why}")));
-    assert_eq!(engine.close(), Ok(()));
+    assert_eq!(engine.close(), Err(Fault::Failed(why.to_owned())));
     scans.fake.let_go("a.bmp", 1);
     Ok(())
 }
@@ -174,6 +175,25 @@ fn counted(scans: &Scans, disk: &Arc<dyn Clock>, step: Duration) -> Result<Pages
     let found = detail(&engine, "scans");
     clock.tick(Duration::ZERO);
     Ok(found?.pages.by_model)
+}
+
+#[test]
+fn an_engine_closed_while_a_page_is_read_says_so_and_its_stores_are_free_once_the_reader_let_go() -> Tested {
+    let scans = Scans::new()?;
+    scans.collection("scans", &["a.bmp"])?;
+    scans.hold("a.bmp")?;
+    scans.reader()?;
+    let engine = scans.engine()?;
+    only(&engine, "scans", Wait::Meaning)?;
+    assert_eq!(scans.fake.asked(1), ["a.bmp page 1"]);
+    let why = "the engine was stopped while pages were read: `sift sync` goes on with them";
+    assert_eq!(engine.close(), Err(Fault::Failed(why.to_owned())));
+    scans.fake.let_go("a.bmp", 1);
+    assert_eq!(engine.close(), Ok(()));
+    drop(engine);
+    let still: Arc<dyn Clock> = Arc::new(Still::default());
+    assert_eq!(counted(&scans, &still, Duration::ZERO)?.fault, None);
+    Ok(())
 }
 
 #[test]

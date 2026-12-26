@@ -42,13 +42,6 @@ pub const ALLOWED: &[Allowed] = &[
                  on, and a door left behind is found stale by the next caller",
     },
     Allowed {
-        place: "crates/serve/src/host.rs named_guard",
-        kind: "Err(_)",
-        hash: "7c6f8dd5f9e08323f85a3ed69c30ced0",
-        reason: "why the tokens cannot be read names the home's path, which a network caller must not learn: the \
-                 caller hears only that tokens cannot be checked, and status tells the operator the cause",
-    },
-    Allowed {
         place: "crates/serve/src/http/connection.rs aside",
         kind: "await",
         hash: "e5d8a64928e3ec4cf79d41b951e46fc5",
@@ -59,9 +52,10 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/search/src/placed.rs range",
         kind: "_ =>",
-        hash: "dbaf723d38d09dad352565de8bead577",
+        hash: "53f7b5c403cea30a7958823d22d3bfd1",
         reason: "a token that is no range of lines is no place: place_token() then reads it as a sheet without \
-                 rows or refuses it, and why a number did not parse would tell the caller nothing more",
+                 rows or refuses it, pointed() takes it for the rest of a path, and why a number did not parse \
+                 would tell the caller nothing more",
     },
     Allowed {
         place: "crates/serve/src/http/connection.rs Connection::serve",
@@ -133,7 +127,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/listening.rs ModelDoor::serve",
         kind: "incoming",
-        hash: "cf6a3fd2322a75986c361d63614a1f37",
+        hash: "084faa4fe9ca16bf3453f17d62642254",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
     Allowed {
@@ -181,34 +175,34 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/convert/src/pdf.rs printed",
         kind: "map_or",
-        hash: "73844893041ce15621d6b69904e44b9d",
-        reason: "a letter whose place the PDF library cannot tell lies nowhere on the page: it is left out like a \
+        hash: "c13ca8c7a7617d649e83b7111545222d",
+        reason: "a letter whose place PDFium cannot tell lies nowhere on the page: it is left out like a \
                  blank",
     },
     Allowed {
         place: "crates/convert/src/pdf/filled.rs visible",
         kind: "map_or",
-        hash: "9334a4d486a1946a351f87da62f5eee8",
-        reason: "a field whose place the PDF library cannot tell is seen nowhere on the page",
+        hash: "a6e07d10029e55bdf8686ddc18864087",
+        reason: "a field whose place PDFium cannot tell is seen nowhere on the page",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs place",
         kind: "map_or",
-        hash: "ec8fd016aaf1407a313dbfe2d3b347cf",
-        reason: "an object whose bounds the PDF library cannot tell counts as large as what is seen around it, so \
+        hash: "eba08ca46cb0048479cae6dc50714881",
+        reason: "an object whose bounds PDFium cannot tell counts as large as what is seen around it, so \
                  that it is not lost",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "map_or",
-        hash: "3fb38bf997d7d4613eca74e123bbb64f",
-        reason: "an object of a stamp whose bounds the PDF library cannot tell adds nothing to the stamp's frame",
+        hash: "d0d9b06160d87c2f93ada4082a55e1c2",
+        reason: "an object of a stamp whose bounds PDFium cannot tell adds nothing to the stamp's frame",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
         kind: "let Ok else",
-        hash: "3fb38bf997d7d4613eca74e123bbb64f",
-        reason: "a stamp whose place the PDF library cannot tell is seen nowhere on the page",
+        hash: "d0d9b06160d87c2f93ada4082a55e1c2",
+        reason: "a stamp whose place PDFium cannot tell is seen nowhere on the page",
     },
     Allowed {
         place: "crates/convert/src/worker.rs leave",

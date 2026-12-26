@@ -54,7 +54,8 @@ const SED_BETWEEN: &[char] = &[' ', '\t', '\n', ';', '{', '}'];
 const SED_ADDRESS: &[char] = &['$', ',', '!', '~', '+'];
 const SED_FLAGS: &str = "gpIiMm";
 const SED_LABELLED: &[char] = &['b', 't', 'T', ':'];
-const SED_TEXT: &[char] = &['a', 'i', 'c', 'r', 'R', '#'];
+const SED_INSERTING: &[char] = &['a', 'i', 'c'];
+const SED_TEXT: &[char] = &['r', 'R', '#'];
 const SED_SINGLE: &str = "dDgGhHnNpPxz=FlLqQ";
 
 fn stated(name: &str, arguments: &[String]) -> Vec<String> {
@@ -205,9 +206,24 @@ fn commanded<'script>(command: char, after: &'script str, found: &mut Vec<Target
     }
 }
 
+fn inserted(after: &str) -> &str {
+    let mut rest = after;
+    for _ in 0..MOST_COMMANDS {
+        let Cut { taken, rest: later } = line(rest);
+        rest = later;
+        if !taken.ends_with('\\') {
+            break;
+        }
+    }
+    rest
+}
+
 fn passed(command: char, after: &str) -> &str {
     if SED_LABELLED.contains(&command) {
         return after.split_once([';', '\n']).map_or("", |(_, later)| later);
+    }
+    if SED_INSERTING.contains(&command) {
+        return inserted(after);
     }
     if SED_TEXT.contains(&command) {
         return line(after).rest;

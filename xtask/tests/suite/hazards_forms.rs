@@ -127,3 +127,41 @@ fn every_verb_that_ends_something_fails_where_one_of_its_definitions_does() {
     }
     assert_eq!(told(&written("sweep")), Vec::<String>::new());
 }
+
+#[test]
+fn an_arm_that_hands_the_error_on_loses_nothing_and_a_guarded_one_excuses_no_other() {
+    let text = "fn f(read: Result<u8, Failure>, next: Option<Result<u8, Failure>>) -> Result<u8, Failure> {
+    let one = match read {
+        Ok(found) => found,
+        Err(_late) => return Err(Failure::Late),
+    };
+    let two = match next {
+        Some(Ok(found)) => found,
+        Some(Err(error)) => return Err(error),
+        _ => 0,
+    };
+    let three = match read {
+        Ok(found) => found,
+        _ => {
+            tidy();
+            Err(Failure::Late)?
+        }
+    };
+    let four = match read {
+        Ok(found) => Some(found),
+        Err(error) if error.absent() => None,
+        _ => None,
+    };
+    let five = match read {
+        Ok(found) => found,
+        Err(_) => 0,
+    };
+    let six = match read {
+        Ok(found) => found,
+        (Err(error)) => return Err(error),
+        _ => 0,
+    };
+    Ok(one)
+}";
+    assert_eq!(told(text), named("f", &[(21, "_ =>"), (25, "Err(_)")], SWALLOWED));
+}

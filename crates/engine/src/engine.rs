@@ -23,7 +23,7 @@ use crate::jobs::Jobs;
 use crate::launcher::ReaderLauncher;
 use crate::orders::Orders;
 use crate::reading::Readings;
-use crate::reply::{Reply, STOPPED_SYNC};
+use crate::reply::{Reply, STOPPED_READING, STOPPED_SYNC};
 use crate::setup::Setup;
 use crate::slots::{Outfit, Tending};
 use crate::starter::Starter;
@@ -106,7 +106,7 @@ impl Engine {
 
     pub fn close(&self) -> Result<(), Fault> {
         let syncing = !self.jobs.quiet(Duration::ZERO);
-        self.readings.stop(READING_END);
+        let read_out = self.readings.stop(READING_END);
         let closed = self.orders.pool.close();
         let setup = Arc::clone(&locked(&self.orders.live));
         let noted = setup.local.values().flatten().map(|held| note_doubts(&held.collection)).fold(Ok(()), Result::and);
@@ -114,7 +114,8 @@ impl Engine {
             return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
         }
         closed.map_err(Fault::failed)?;
-        Ok(noted?)
+        noted?;
+        if read_out { Ok(()) } else { Err(Fault::Failed(STOPPED_READING.to_owned())) }
     }
 
     #[must_use]
