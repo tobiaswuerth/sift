@@ -10,6 +10,7 @@ use sift_model::formula::TOKEN_INPUT;
 use crate::patches::{PLACE_AXES, PatchBatch, TAPS_EACH};
 use crate::prompting::{PLACE_NUMBERS, PromptBatch};
 use crate::session::seating::SeatFault;
+use crate::session::vectors::sound;
 use crate::session::{Breakdown, CPU_PLAN, Runtime, TENSORRT_PLAN, fault, listed, planned};
 
 pub(crate) const FEATURES_INPUT: &str = "features";
@@ -356,7 +357,7 @@ impl Decoding {
 fn read_chosen(ids: Option<DynValue>, sure: Option<DynValue>) -> Result<WordsChosen, Breakdown> {
     let (Some(ids), Some(sure)) = (ids, sure) else { return Err(Breakdown::Shape(String::from("no word chosen"))) };
     let ids = ids.try_extract_tensor::<i64>().map_err(fault)?.1.to_vec();
-    let sure = sure.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec();
+    let sure = sound(sure.try_extract_tensor::<f32>().map_err(fault)?.1)?;
     Ok(WordsChosen { ids, sure })
 }
 
@@ -388,7 +389,7 @@ impl Viewing {
         let flat = features.try_extract_tensor::<f32>().map_err(fault)?.1;
         let each = flat.len().checked_div(rows).unwrap_or(0).max(1);
         let width = each.checked_div(batch.blocks.iter().copied().max().unwrap_or(0)).unwrap_or(0);
-        let kept = |row: &[f32], blocks: &usize| row.iter().take(blocks.saturating_mul(width)).copied().collect();
-        Ok(flat.chunks(each).zip(&batch.blocks).map(|(row, blocks)| kept(row, blocks)).collect())
+        let kept = |row: &[f32], blocks: &usize| sound(row.get(..blocks.saturating_mul(width)).unwrap_or(row));
+        flat.chunks(each).zip(&batch.blocks).map(|(row, blocks)| kept(row, blocks)).collect()
     }
 }

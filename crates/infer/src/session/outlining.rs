@@ -4,6 +4,7 @@ use ort::session::Session as Inner;
 use ort::value::TensorRef;
 
 use crate::session::decoding::{GivenValues, ReaderRoute, one, opened};
+use crate::session::vectors::sound;
 use crate::session::{Breakdown, Runtime, fault};
 
 pub(crate) const PIXELS_INPUT: &str = "pixels";
@@ -51,7 +52,7 @@ impl Outlining {
         fed.give(PIXELS_INPUT, TensorRef::from_array_view((sides, given.pixels)).map_err(fault)?);
         let mut outputs = fed.run(&mut self.graph)?;
         let mut read = |name: &str| -> Result<Vec<f32>, Breakdown> {
-            Ok(one(&mut outputs, name)?.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec())
+            sound(one(&mut outputs, name)?.try_extract_tensor::<f32>().map_err(fault)?.1)
         };
         Ok(Outlines {
             pages,

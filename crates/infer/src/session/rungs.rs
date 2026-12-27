@@ -7,9 +7,34 @@ use sift_model::trial::EngineTrial;
 
 use super::scanning::{ENGINES, contexts};
 use super::sparing::GpuRoom;
+use super::wording::refusal_said;
 use super::{Breakdown, CONTEXT_FILE, EngineRefusal, Runtime};
+use crate::journal::Journal;
 
 const RUNG_PATIENCE: Duration = Duration::from_secs(10);
+
+#[must_use]
+pub fn noting(runtime: &Runtime, journal: Journal) -> Runtime {
+    Runtime { journal: Some(journal), ..runtime.clone() }
+}
+
+pub(super) fn pass_over(runtime: &Runtime, folder: &Path, refused: &[EngineRefusal]) {
+    for refusal in refused {
+        let said = format!("an engine was passed over: {}", refusal_said(folder, refusal));
+        runtime.journal.iter().for_each(|journal| journal.note_run(&said));
+    }
+}
+
+pub(super) fn taken_engine<T>(
+    runtime: &Runtime,
+    folder: PathBuf,
+    opened: Option<T>,
+    refused: Vec<EngineRefusal>,
+) -> Result<T, Breakdown> {
+    let passed = if opened.is_some() { refused.as_slice() } else { &[] };
+    pass_over(runtime, &folder, passed);
+    opened.ok_or(Breakdown::Engines { folder, refused })
+}
 
 pub(crate) fn engine_rung(runtime: &Runtime, rung: &Path) -> Result<Rung, Breakdown> {
     let deadline = Deadline::within(runtime.clock.as_ref(), RUNG_PATIENCE);
@@ -51,11 +76,12 @@ pub fn first_rung<T>(
         }
     }
     ordered.sort_by_key(|(needs, _)| *needs);
-    for (_, rung) in ordered {
-        match open(&rung) {
-            Ok(opened) => return Ok(opened),
-            Err(failure) => refused.push(EngineRefusal { path: rung, failure }),
+    let opened = ordered.into_iter().find_map(|(_, rung)| match open(&rung) {
+        Ok(opened) => Some(opened),
+        Err(failure) => {
+            refused.push(EngineRefusal { path: rung, failure });
+            None
         }
-    }
-    Err(Breakdown::Engines { folder, refused })
+    });
+    taken_engine(runtime, folder, opened, refused)
 }

@@ -325,7 +325,11 @@ impl Flights<'_> {
         } else {
             Some(judged)
         };
-        let Some(judged) = judged else { return self.run.fail(Stopped::Model(unwhole())) };
+        let Some(judged) = judged else {
+            let fault = unwhole();
+            sent_to.retire(&fault.to_string());
+            return self.run.fail(Stopped::Model(fault));
+        };
         let places = batch.places();
         let without =
             deposit(self.run, sent_to.as_ref(), JudgedRows { units: batch.lease.units(), places: &places, judged });

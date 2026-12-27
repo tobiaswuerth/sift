@@ -149,7 +149,7 @@ fn engines_said(folder: &Path, refused: &[EngineRefusal]) -> String {
     format!("every engine context under {} was refused: {}", folder.display(), listed.join("; "))
 }
 
-fn refusal_said(folder: &Path, refusal: &EngineRefusal) -> String {
+pub(super) fn refusal_said(folder: &Path, refusal: &EngineRefusal) -> String {
     let named = refusal.path.strip_prefix(folder).unwrap_or(&refusal.path);
     format!("{}: {}", named.display(), refusal.failure)
 }

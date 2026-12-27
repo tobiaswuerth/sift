@@ -74,6 +74,20 @@ fn a_file_written_is_read_back_listed_renamed_linked_and_removed() -> Tested {
     Ok(())
 }
 
+#[test]
+fn a_file_that_another_program_wrote_settles_as_it_is_and_one_that_is_not_there_is_missing() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let path = folder.path().join("engine.bin");
+    std::fs::write(&path, b"built elsewhere")?;
+    disk.settle(&path)?;
+    assert_eq!(std::fs::read(&path)?, b"built elsewhere");
+    let absent = folder.path().join("absent.bin");
+    assert_eq!(disk.settle(&absent), Err(Failure::Missing(absent.clone())));
+    assert!(!absent.exists());
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn created_files_and_folders_are_private_to_their_owner() -> Tested {

@@ -229,7 +229,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/inbox.rs WorkerCall",
         kind: "rows",
-        hash: "d5dad100c5712bbcb5c70def9c5b10ef",
+        hash: "f3bad9f91f1f29164fcfbc3373ef4386",
         reason: "the judge beside it refuses in refusal() a call of more rows, or of a longer row, than the model it serves states, and MOST_ROWS holds on the wire before that",
     },
     Allowed {

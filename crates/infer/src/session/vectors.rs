@@ -22,6 +22,10 @@ pub(super) fn finite(values: &[f32]) -> bool {
     values.iter().all(|value| value.is_finite())
 }
 
+pub(super) fn sound(values: &[f32]) -> Result<Vec<f32>, Breakdown> {
+    if finite(values) { Ok(values.to_vec()) } else { Err(Breakdown::Number) }
+}
+
 pub(crate) fn meaningless(vectors: &[Vec<f32>]) -> bool {
     !vectors.is_empty() && !vectors.iter().any(|vector| unit(vector))
 }

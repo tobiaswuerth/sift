@@ -7,6 +7,7 @@ use sift_model::rung::{Rung, roomy};
 use sift_model::trial::EngineTrial;
 use sift_model::unfit::Unfit;
 
+use super::rungs::{pass_over, taken_engine};
 use super::scanning::{contexts, engines_folder, kernels_folder};
 use super::sparing::{GpuRoom, RoomFound};
 use super::{
@@ -55,8 +56,7 @@ pub(super) fn tensorrt(runtime: &Runtime, package: &Package) -> Result<Session, 
     held.sort_by_cached_key(|graph| turn(runtime, package, graph, found).unwrap_or(EngineTurn::Unsized));
     let graphs = held.into_iter().map(|graph| GraphPlace { graph, record: None });
     let tried = try_graphs(graphs, |place| open_engine(runtime, package, place, found.map(|found| found.free)));
-    let rejection = Breakdown::Engines { folder, refused: tried.refused };
-    tried.session.ok_or(rejection)
+    taken_engine(runtime, folder, tried.session, tried.refused)
 }
 
 pub(super) fn engine_at(runtime: &Runtime, package: &Package, context: &Path) -> Result<Session, Breakdown> {
@@ -68,6 +68,7 @@ pub(super) fn rtx(runtime: &Runtime, package: &Package) -> Result<Session, Break
     let held = GraphPlace { graph: folder.join(CONTEXT_FILE), record: None };
     let found = held.graph.is_file().then_some(held).into_iter();
     let kept = try_graphs(found, |place| open_on(runtime, package, RTX_PLAN, place));
+    pass_over(runtime, &engines_folder(package), &kept.refused);
     kept.session.is_none().then(|| runtime.files.erase(&folder)).transpose().map_err(fault)?;
     let graph = package.files(PackageDevice::Gpu).graph;
     let fresh = GraphPlace { graph, record: Some(folder) };

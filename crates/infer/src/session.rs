@@ -19,6 +19,7 @@ use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::files::Files;
 
+use crate::journal::Journal;
 use crate::profile::{Compiler, Profile, fewest_tokens, usual_area};
 use crate::session::batches::{BatchedCall, CallDue, Produced, cut};
 use crate::session::padding::{Bounds, Shapes, padded, require_sound};
@@ -32,6 +33,8 @@ pub mod padding;
 pub mod batches;
 pub mod plugged;
 pub mod seating;
+mod wording;
+mod vectors;
 pub mod decoding;
 pub mod reseating;
 pub mod outlining;
@@ -43,9 +46,7 @@ pub mod staffing;
 mod providers;
 mod bare;
 mod routing;
-mod vectors;
 mod verify;
-mod wording;
 
 pub(crate) use bare::bare;
 pub use providers::check_provider;
@@ -182,6 +183,7 @@ pub struct Runtime {
     plugged: Plugged,
     threads: usize,
     room: Option<GpuRoom>,
+    journal: Option<Journal>,
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
 }
@@ -200,6 +202,7 @@ impl Runtime {
             plugged: Plugged::default(),
             threads: DEFAULT_THREADS,
             room: None,
+            journal: None,
             files,
             clock,
         })

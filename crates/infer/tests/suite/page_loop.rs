@@ -148,6 +148,25 @@ fn a_step_that_fails_or_answers_for_too_few_pages_leaves_every_page_at_work_unre
 }
 
 #[test]
+fn a_step_that_fails_leaves_the_pages_that_wait_unread_too_and_a_refused_page_leaves_them_waiting() -> Tested {
+    let (mut desk, mut broken) = (PageLoop::new(3, BOUND), Scripted::of(3).breaking(0));
+    for id in 1..=3 {
+        assert!(desk.take(id, PageTask::Page, page(9)?));
+    }
+    let unread = desk.turn(&mut broken).map_err(|PagesUnread { ids, error }| (ids, error.to_string()));
+    assert_eq!(unread, Err((vec![1, 2, 3], Breakdown::Number.to_string())));
+    assert_eq!((desk.idle(), broken.held()), (true, 0));
+    let (mut patient, mut decoder) = (PageLoop::new(3, BOUND), Scripted::of(3));
+    for (id, length) in [(1, UNFILLED), (2, 1), (3, 2)] {
+        assert!(patient.take(id, PageTask::Page, page(length)?));
+    }
+    assert_eq!(patient.turn(&mut decoder).map_err(|refused| refused.ids), Err(vec![1]));
+    let answers = finished(&mut patient, &mut decoder)?;
+    assert_eq!(answers, [seen(2, &alone(1), PageEnd::Whole), seen(3, &alone(2), PageEnd::Whole)]);
+    Ok(())
+}
+
+#[test]
 fn any_mix_of_page_lengths_gives_each_page_the_text_it_would_have_alone() -> Tested {
     let mut seeded = Seeded::new(22_209);
     for _ in 0..40 {

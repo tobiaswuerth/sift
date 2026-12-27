@@ -59,6 +59,8 @@ pub trait Encoder: Running {
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault>;
 
+    fn retire(&self, _reason: &str) {}
+
     fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
         self.submit(rows, urgency)?.finish()
     }

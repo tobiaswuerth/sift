@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::describer::{describing_on_engines, describing_reader};
+use sift_infer::journal::Journal;
 use sift_infer::line_reader::LinesReader;
 use sift_infer::outlines::PageOutliner;
 use sift_infer::page_door::{LoadFault, LoadedPlaces, ReadyPlaces, accompanied};
@@ -13,7 +14,7 @@ use sift_infer::reader_engines::{DESCRIBING_ROWS, READING_ROWS};
 use sift_infer::regions::{ReaderBatching, RegionReader};
 use sift_infer::scans::{ScanReader, ScanSizes};
 use sift_infer::session::Runtime;
-use sift_infer::session::rungs::first_rung;
+use sift_infer::session::rungs::{first_rung, noting};
 use sift_infer::session::sparing::GpuRoom;
 use sift_infer::session::staffing::Staffing;
 use sift_model::describing_package::DescribingPackage;
@@ -49,6 +50,7 @@ pub(crate) struct ScanPreparing {
     pub(crate) route: ModelRoute,
     pub(crate) staffing: Staffing,
     pub(crate) room: GpuRoom,
+    pub(crate) journal: Journal,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -147,6 +149,7 @@ impl ScanPreparing {
 
     pub(crate) fn ready(&self) -> LoadedPlaces {
         let runtime = self.staffing.staff(&Runtime::open(&self.library)?).roomed(self.room.clone());
+        let runtime = noting(&runtime, self.journal.clone());
         let files = Disk::from(Arc::clone(&self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), SCAN_PATIENCE);
         if !ReadingPackage::is_one(&files, &self.reader, deadline)? {

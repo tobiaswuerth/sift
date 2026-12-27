@@ -126,7 +126,7 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
 
 pub(crate) fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
     match files.length(engine) {
-        Ok(length) if length > 0 => Ok(()),
+        Ok(length) if length > 0 => files.settle(engine).map_err(PackFault::Unreadable),
         Ok(_) | Err(Failure::Missing(_)) => Err(BuilderFault::Missing(engine.to_owned()).into()),
         Err(other) => Err(PackFault::Unreadable(other)),
     }

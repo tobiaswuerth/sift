@@ -83,6 +83,17 @@ fn an_engine_that_works_is_replaced_by_a_new_one_and_kept_where_that_cannot_be_p
 }
 
 #[test]
+fn an_engine_that_did_not_settle_on_the_disk_takes_the_place_of_none() -> Tested {
+    let yard = Yard::with("ok")?;
+    let folder = yard.old_engine()?;
+    let said = yard.refusal_where(Step::Settle)?;
+    let drafted = yard.building().join("0").join(ENGINE_FILE);
+    assert!(said.contains(&drafted.display().to_string()), "{said}");
+    assert_eq!((fs::read(folder.join(ENGINE_FILE))?, fs::read(folder.join(CONTEXT_FILE))?), (OLD.into(), OLD.into()));
+    Ok(())
+}
+
+#[test]
 fn a_stage_that_cannot_be_cleared_hides_no_reason_of_the_builder_and_fails_no_engine() -> Tested {
     let yard = Yard::with("fail")?;
     let wanted = format!("the builder `{}` failed with exit code 7", yard.builder.display());

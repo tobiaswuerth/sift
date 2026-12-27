@@ -693,6 +693,7 @@ crate::session::reseating::fold fn fold (decoding : & mut Decoding , idle : & [u
 crate::session::reseating::reseat fn reseat (decoding : & mut Decoding , filled : & SeatsFilled < '_ >) -> Result < WordsChosen , Breakdown >
 crate::session::rungs mod
 crate::session::rungs::first_rung fn first_rung < T > (runtime : & Runtime , package : & Path , open : impl Fn (& Path) -> Result < T , Breakdown > ,) -> Result < T , Breakdown >
+crate::session::rungs::noting fn noting (runtime : & Runtime , journal : Journal) -> Runtime
 crate::session::seating mod
 crate::session::seating::SeatFault # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::session::seating::SeatFault enum {Full { came : usize , free : usize }, Midway { at : usize }, Unfolded { room : usize }}

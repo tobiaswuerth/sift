@@ -15,6 +15,7 @@ const STAGING: &str = ".staging";
 pub(crate) enum Step {
     Length,
     Rename,
+    Settle,
     Erase,
     Install,
     Compare,
@@ -84,6 +85,9 @@ impl Files for Faulty<'_> {
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        if folder.ends_with(ENGINE_FILE) {
+            self.denied(Step::Settle, folder)?;
+        }
         self.inner.settle(folder)
     }
 
