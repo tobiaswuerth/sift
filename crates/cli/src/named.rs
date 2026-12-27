@@ -7,7 +7,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
 use sift_fetch::abreast::FILES_AT_ONCE;
-use sift_fetch::fetch::{STAGING, present};
+use sift_fetch::fetch::{Load, STAGING, WordsLoad, present};
 use sift_fetch::libraries::{RouteLibraries, sweep};
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, ShelvedLoad, shelved};
 use sift_fetch::progress::{Arrived, Headway, Onlooker};
@@ -87,6 +87,14 @@ impl<'a> Packages<'a> {
         let here = present(self.home.files.as_ref(), &place, self.trust, deadline).map_err(Fault::failed)?;
         Ok(Whereabouts::Offered(Parcel { entry, place, here }))
     }
+
+    pub(crate) fn callable(&self, parcel: Parcel<'a>) -> Result<Parcel<'a>, Fault> {
+        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
+        let words = WordsLoad::new(parcel.entry);
+        let here =
+            parcel.here || words.whole(self.home.files.as_ref(), &parcel.place, deadline).map_err(Fault::failed)?;
+        Ok(Parcel { here, ..parcel })
+    }
 }
 
 struct Stopwatch<'a> {
@@ -115,17 +123,17 @@ impl Shelves {
         Self { runtimes: home.folder.join(RUNTIMES), packages: home.folder.join(PACKAGES) }
     }
 
-    fn loads<'a>(&'a self, libraries: &'a [RouteLibraries<'a>], packages: &[&'a Provided]) -> Vec<ShelvedLoad<'a>> {
+    fn loads<'a>(&'a self, libraries: &'a [RouteLibraries<'a>], packages: &[&'a dyn Load]) -> Vec<ShelvedLoad<'a>> {
         let supplied = libraries.iter().map(|load| -> ShelvedLoad<'a> { ShelvedLoad { shelf: &self.runtimes, load } });
         let provided = packages.iter().map(|entry| ShelvedLoad { shelf: &self.packages, load: *entry });
         supplied.chain(provided).collect()
     }
 }
 
-pub(crate) fn room(home: &Home, libraries: &[RouteLibraries<'_>], packages: &[&Provided]) -> Result<u64, Unfetched> {
+pub(crate) fn room(home: &Home, libraries: &[RouteLibraries<'_>], packages: &[&dyn Load]) -> Result<u64, Unfetched> {
     let mut room = 0_u64;
     for ShelvedLoad { shelf, load } in Shelves::of(home).loads(libraries, packages) {
-        let stage = shelf.join(STAGING).join(load.folder());
+        let stage = shelf.join(STAGING).join(load.staged());
         room = room.saturating_add(load.room(home.files.as_ref(), &stage)?);
     }
     Ok(room)
@@ -134,7 +142,7 @@ pub(crate) fn room(home: &Home, libraries: &[RouteLibraries<'_>], packages: &[&P
 pub fn hauled(
     home: &Home,
     libraries: &[RouteLibraries<'_>],
-    packages: &[&Provided],
+    packages: &[&dyn Load],
     offering: &mut Offering<'_>,
 ) -> Deliveries {
     let shelves = Shelves::of(home);

@@ -8,6 +8,7 @@ use sift_engine::changes;
 use sift_engine::config::{ModelChoice, Origin};
 use sift_engine::fault::Fault;
 use sift_fetch::transport::{Arrival, Served};
+use sift_model::libraries::ModelRoute;
 use sift_testkit::homes;
 
 use crate::rig::{Sandbox, Tested, at, command, json as shown, quiet, refused, sandbox, text};
@@ -52,14 +53,14 @@ fn a_folder_given_for_the_data_is_noted_in_the_usual_place_until_the_usual_place
 fn a_person_is_proposed_the_folder_in_use_and_may_give_another() -> Tested {
     let mut scene = Scene::begin()?;
     let (first, second) = (scene.place("first data"), scene.place("second"));
-    let quoted = format!("\"{}\"\n", text(&first));
+    let quoted = format!("\n\"{}\"\n", text(&first));
     assert_eq!(scene.run(&SetupArguments::default(), Some(&quoted)).ready, Ok(true));
     assert_eq!(noted(&scene), Some(first.clone()));
     scene.noted = Ok(Some(first.clone()));
-    let kept = scene.run(&SetupArguments::default(), Some("\n"));
+    let kept = scene.run(&SetupArguments::default(), Some("\n\n"));
     assert!(kept.said.contains("  The folder [PLACE"), "{}", kept.said);
     assert_eq!((kept.ready, noted(&scene)), (Ok(true), Some(first)));
-    let moved = scene.run(&SetupArguments::default(), Some(&format!("{}\n", text(&second))));
+    let moved = scene.run(&SetupArguments::default(), Some(&format!("\n{}\n", text(&second))));
     assert_eq!((moved.ready, noted(&scene)), (Ok(true), Some(second)));
     Ok(())
 }
@@ -94,9 +95,9 @@ fn collections_that_stay_in_the_folder_used_before_are_told_with_the_way_back() 
     let two = format!(
         "2 collections stay in {named}, and sift looks there no more: `sift setup --data \"{named}\"` goes back to it"
     );
-    let person = scene.run(&SetupArguments::default(), Some(&format!("{}\n", text(&other))));
+    let person = scene.run(&SetupArguments::default(), Some(&format!("\n{}\n", text(&other))));
     assert_eq!(at(&at_step(&person.told, "home")?, "/why"), json!(two));
-    let asked = person.said.find("2 of ").ok_or("the second question")?;
+    let asked = person.said.find("3 of ").ok_or("the download")?;
     assert_eq!(person.said.find(&two).map(|at| at < asked), Some(true), "{}", person.said);
     assert_eq!(person.said.matches(&two).count(), 1);
     Ok(())
@@ -194,7 +195,7 @@ fn a_noted_folder_that_is_gone_stops_an_agent_and_a_person_gives_another() -> Te
     assert_eq!(scene.run(&defaults(), None).ready, Err(gone));
     let place = scene.place("data");
     assert_eq!(scene.run(&placed(&place), None).ready, Ok(true));
-    let asked = scene.run(&SetupArguments::default(), Some("\n"));
+    let asked = scene.run(&SetupArguments::default(), Some("\n\n"));
     assert!(asked.said.contains("sift keeps its data in a folder that is not there\n"), "{}", asked.said);
     assert_eq!((asked.ready, noted(&scene)), (Ok(true), None));
     Ok(())
@@ -325,5 +326,22 @@ fn a_note_that_names_no_folder_is_told_with_what_to_do_and_never_replaced_by_the
     let (code, said) = refused(&called(&kit, &["status"]).output()?);
     assert!(code == Some(1) && said.starts_with(&format!("sift: {} cannot be read: ", place.display())), "{said}");
     assert!(!usual.join("sift.toml").exists());
+    Ok(())
+}
+
+#[test]
+fn a_person_whose_settings_are_an_earlier_sifts_is_told_so_first_and_may_choose_another_folder() -> Tested {
+    let scene = Scene::begin()?;
+    fs::create_dir_all(&scene.counter.home.folder)?;
+    fs::write(scene.counter.home.folder.join("sift.json"), "{}")?;
+    let place = scene.place("data");
+    let seen = scene.run(&SetupArguments::default(), Some(&format!("\n{}\n", text(&place))));
+    let told = "\nUSUAL holds `sift.json`, the configuration of an earlier sift 4: delete that file, then add each \
+                collection again under its old name and source with `sift add NAME FOLDER`; no store has been \
+                erased\n\n1 of 5  ";
+    assert!(seen.said.contains(told), "{}", seen.said);
+    assert!(seen.said.contains("  Your choice [1]: "), "{}", seen.said);
+    assert_eq!((seen.ready, scene.housed(&place).read()?.route), (Ok(true), Some(ModelRoute::Cpu)));
+    assert_eq!(noted(&scene), Some(place));
     Ok(())
 }

@@ -32,16 +32,16 @@ fn golden(name: &str, produced: &str) {
 }
 
 #[test]
-fn a_person_without_a_gpu_answers_one_question_and_gets_a_sift_that_is_ready_on_the_processor() -> Tested {
+fn a_person_without_a_gpu_takes_what_is_proposed_and_gets_a_sift_that_is_ready_on_the_processor() -> Tested {
     let scene = Scene::begin()?;
-    let seen = asked(&scene, "\n");
+    let seen = asked(&scene, "\n\n");
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     golden("setup-questions.txt", &seen.said);
     golden("setup-lines.txt", &seen.told);
     assert_eq!(scene.counter.home.read()?, scene.whole());
     let [runtime] = scene.brought(ModelRoute::Cpu)?.try_into().map_err(|found| format!("{found:?}"))?;
     assert_eq!(fs::read_to_string(runtime.join("runtime.bin"))?, "the runtime");
-    let again = at_step(&asked(&scene, "\n").told, "route")?;
+    let again = at_step(&asked(&scene, "\n\n").told, "route")?;
     assert_eq!(again, json!({"step": "route", "route": "cpu", "state": "kept"}));
     Ok(())
 }
@@ -49,7 +49,7 @@ fn a_person_without_a_gpu_answers_one_question_and_gets_a_sift_that_is_ready_on_
 #[test]
 fn a_person_with_a_gpu_chooses_what_runs_the_models_by_its_number_and_sees_what_each_costs() -> Tested {
     let scene = equipped()?;
-    let seen = asked(&scene, "\n1\n");
+    let seen = asked(&scene, "1\n\n");
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     golden("setup-gpu-questions.txt", &seen.said);
     golden("setup-gpu-lines.txt", &seen.told);
@@ -69,7 +69,7 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
     fs::create_dir(&foreign)?;
     fs::write(foreign.join("letter.txt"), "a letter")?;
     let places = [&file, &foreign, &chosen].map(|place| text(place)).join("\n");
-    let seen = asked(&scene, &format!("~/sift\ny\n{places}\nfast\n3\n2\n"));
+    let seen = asked(&scene, &format!("fast\n4\n2\n~/sift\ny\n{places}\n"));
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     for reason in [
         "  `~` stands for your own folder in a shell alone: write the folder out\n",
@@ -77,8 +77,8 @@ fn a_wrong_answer_is_asked_again_with_the_reason() -> Tested {
         "  `PLACE",
         "letter.txt` is a file, not a folder: give a folder for the home\n",
         "letters holds `letter.txt` but no sift.toml, so it is no sift 4 home: give an empty or new folder\n",
-        "  `fast` is no choice: type 1 or 2\n",
-        "  `3` is no choice: type 1 or 2\n",
+        "  `fast` is no choice: type 1, 2 or 3\n",
+        "  `4` is no choice: type 1, 2 or 3\n",
     ] {
         assert!(seen.said.contains(reason), "{reason}: {}", seen.said);
     }
@@ -92,7 +92,7 @@ fn a_folder_may_be_written_in_quotes_and_a_single_mark_is_part_of_its_name() -> 
     for (mark, name) in [("\"", "in quotes"), ("'", "in single ones"), ("", "the owners'")] {
         let scene = Scene::begin()?;
         let place = scene.place(name);
-        let seen = asked(&scene, &format!("{mark}{}{mark}\n", text(&place)));
+        let seen = asked(&scene, &format!("\n{mark}{}{mark}\n", text(&place)));
         assert_eq!((seen.ready, place.join("sift.toml").is_file()), (Ok(true), true), "{}", seen.said);
     }
     Ok(())
@@ -102,7 +102,7 @@ fn a_folder_may_be_written_in_quotes_and_a_single_mark_is_part_of_its_name() -> 
 fn a_choice_may_be_written_in_capitals_or_as_the_other_word() -> Tested {
     for (written, route) in [("GPU", ModelRoute::TensorRt), ("processor", ModelRoute::Cpu)] {
         let scene = equipped()?;
-        assert_eq!(asked(&scene, &format!("\n{written}\n")).ready, Ok(true), "{written}");
+        assert_eq!(asked(&scene, &format!("{written}\n\n")).ready, Ok(true), "{written}");
         assert_eq!(scene.counter.home.read()?.route, Some(route), "{written}");
     }
     Ok(())
@@ -112,7 +112,7 @@ fn a_choice_may_be_written_in_capitals_or_as_the_other_word() -> Tested {
 fn the_choice_that_is_set_is_proposed_the_next_time() -> Tested {
     for (written, route, proposed) in [("gpu", ModelRoute::TensorRt, "[1]"), ("cpu", ModelRoute::Cpu, "[2]")] {
         let scene = equipped()?;
-        assert_eq!(asked(&scene, &format!("\n{written}\n")).ready, Ok(true), "{written}");
+        assert_eq!(asked(&scene, &format!("{written}\n\n")).ready, Ok(true), "{written}");
         let again = asked(&scene, "\n\n");
         assert!(again.said.contains(&format!("  Your choice {proposed}: ")), "{written}: {}", again.said);
         assert_eq!((again.ready, scene.counter.home.read()?.route), (Ok(true), Some(route)), "{written}");
@@ -123,11 +123,11 @@ fn the_choice_that_is_set_is_proposed_the_next_time() -> Tested {
 #[test]
 fn a_person_whose_gpu_no_longer_answers_is_told_that_the_gpu_stays_set() -> Tested {
     let scene = equipped()?;
-    asked(&scene, "\n1\n");
+    asked(&scene, "1\n\n");
     let without = Scene { gpu: Scene::begin()?.gpu, ..scene };
-    let seen = asked(&without, "\n");
-    let said = "2 of 5  What runs the models?\n  The GPU, as it is set: no NVIDIA GPU answers here: nvidia-smi lists none. \
-                `sift setup --device cpu` takes the processor.\n  nothing to download; 500.0 GB are free.\n";
+    let seen = asked(&without, "\n\n");
+    let said = "1 of 5  What runs the models?\n  The GPU is set, and it cannot be offered now: no NVIDIA GPU answers here: \
+                nvidia-smi lists none.\n  1  the GPU        nothing to download";
     assert!(seen.said.contains(said), "{}", seen.said);
     assert_eq!((seen.ready, without.counter.home.read()?.route), (Ok(true), Some(ModelRoute::TensorRt)));
     Ok(())
@@ -159,7 +159,7 @@ fn only_what_no_flag_answers_is_asked() -> Tested {
         (SetupArguments { defaults: true, ..SetupArguments::default() }, "", [false, false]),
     ] {
         let seen = scene.run(&flags, Some(answers));
-        let [folder, choice, told] = ["  The folder [", "  Your choice [", "\n1 of 5  sift keeps its data in "]
+        let [folder, choice, told] = ["  The folder [", "  Your choice [", "\n2 of 5  sift keeps its data in "]
             .map(|line| seen.said.contains(line));
         assert_eq!((seen.ready, [folder, choice]), (Ok(true), questions), "{flags:?}: {}", seen.said);
         assert_ne!(told, folder, "{flags:?}: {}", seen.said);
@@ -187,7 +187,7 @@ fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Teste
 fn a_person_who_wants_words_alone_is_told_that_no_model_starts() -> Tested {
     let scene = Scene::begin()?;
     scene.counter.home.write(&Config { model: ModelChoice::Without, ..kept() })?;
-    let seen = asked(&scene, "\n");
+    let seen = asked(&scene, "\n\n");
     assert_eq!((seen.ready, seen.loads.len()), (Ok(true), 0), "{}", seen.said);
     assert!(seen.said.contains("\n4 of 5  No model to start\n\n5 of 5  sift is ready\n"), "{}", seen.said);
     assert!(seen.said.contains("\n  Models     none\n"), "{}", seen.said);
@@ -284,7 +284,25 @@ fn answers_drawn_at_random_are_taken_or_refused_and_a_check_never_changes_anythi
     let scene = equipped()?;
     let mut seeded = Seeded::new(500);
     let place = text(&scene.place("data"));
-    let words = ["", &place, "1", "2", "3", "gpu", "cpu", "no", "..", "a=b", "\u{0}", "\"", "~", "ß"];
+    let words = [
+        "",
+        &place,
+        "1",
+        "2",
+        "3",
+        "gpu",
+        "cpu",
+        "worker",
+        "tok@models.example.org:7000",
+        "keep",
+        "no",
+        "..",
+        "a=b",
+        "\u{0}",
+        "\"",
+        "~",
+        "ß",
+    ];
     for round in 0..200 {
         let mut answers = String::new();
         for _ in 0..seeded.below(6) {

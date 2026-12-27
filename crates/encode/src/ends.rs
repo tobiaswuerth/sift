@@ -175,5 +175,5 @@ fn parting(child: &WorkerProcess) -> Option<String> {
 }
 
 fn unstarted(error: &std::io::Error) -> WorkerFault {
-    WorkerFault::Unreachable(format!("no thread could be started: {error}"))
+    WorkerFault::Ended(format!("no thread could be started: {error}"))
 }

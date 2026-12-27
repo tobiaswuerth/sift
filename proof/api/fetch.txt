@@ -13,6 +13,7 @@ crate::board::Board struct < W : Write >
 crate::board::Board::new const fn new (to : W , screen : Screen) -> Self
 crate::board::sized fn sized (bytes : u64) -> String
 crate::fetch impl Load for Provided
+crate::fetch impl Load for WordsLoad < '_ >
 crate::fetch mod
 crate::fetch::Fetching # [derive (Clone , Copy)]
 crate::fetch::Fetching struct < 'a >
@@ -29,6 +30,8 @@ crate::fetch::Load::prove default
 crate::fetch::Load::prove fn prove (& self , files : & dyn Files , stage : & Path , deadline : Deadline) -> Result < () , Unfetched >
 crate::fetch::Load::room fn room (& self , files : & dyn Files , stage : & Path) -> Result < u64 , Unfetched >
 crate::fetch::Load::shares fn shares (& self) -> Vec < Box < dyn LoadFile + '_ > >
+crate::fetch::Load::staged default
+crate::fetch::Load::staged fn staged (& self) -> & str
 crate::fetch::Load::whole fn whole (& self , files : & dyn Files , place : & Path , deadline : Deadline) -> Result < bool , Unfetched >
 crate::fetch::LoadFile trait : Send
 crate::fetch::LoadFile::address fn address (& self) -> & str
@@ -40,6 +43,8 @@ crate::fetch::Places struct < 'a >
 crate::fetch::Places.shelf field & 'a Path
 crate::fetch::Places.staging field & 'a Path
 crate::fetch::STAGING const & str
+crate::fetch::WordsLoad struct < 'a >
+crate::fetch::WordsLoad::new fn new (entry : & 'a Provided) -> Self
 crate::fetch::present fn present (files : & dyn Files , place : & Path , trust : Trust , deadline : Deadline) -> Result < bool , Unfetched >
 crate::https impl Transport for Https
 crate::https mod

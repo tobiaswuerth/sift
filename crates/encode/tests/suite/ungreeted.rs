@@ -1,10 +1,10 @@
-use std::io::{self, Write};
+use std::io::{self, ErrorKind, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_encode::WorkerPatience;
 use sift_encode::worker::RemoteWorker;
+use sift_encode::{WorkerFault, WorkerPatience};
 use sift_reach::dial::Dialer;
 use sift_reach::network::{Network, SystemNetwork};
 use sift_testkit::clock::{Still, Ticking};
@@ -12,7 +12,7 @@ use sift_testkit::vouched::trusted;
 
 use crate::{PATIENCE, TOKEN, Tested, opened, patient};
 
-struct Refusing;
+struct Refusing(ErrorKind);
 
 impl Network for Refusing {
     fn places(&self, address: &str) -> io::Result<Vec<SocketAddr>> {
@@ -20,7 +20,7 @@ impl Network for Refusing {
     }
 
     fn connect(&self, _place: &SocketAddr, _most: Duration) -> io::Result<TcpStream> {
-        Err(io::ErrorKind::ConnectionRefused.into())
+        Err(self.0.into())
     }
 }
 
@@ -28,11 +28,33 @@ impl Network for Refusing {
 fn an_address_without_a_port_or_to_a_closed_port_names_the_address() -> Tested {
     let (_folder, package) = opened(None)?;
     for address in ["127.0.0.1", "no port here", "127.0.0.1:7420"] {
-        let dialer = Dialer::new(Arc::new(Refusing), Arc::new(Still::default()));
+        let dialer = Dialer::new(Arc::new(Refusing(ErrorKind::ConnectionRefused)), Arc::new(Still::default()));
         let remote = RemoteWorker::through(dialer, address, TOKEN);
         let said = remote.joined(&package, &trusted()?, &patient()).err().ok_or("an error")?.to_string();
         assert!(said.starts_with(&format!("the model worker {address} could not be reached: ")), "{said}");
     }
+    Ok(())
+}
+
+#[test]
+fn only_an_address_where_nobody_answers_is_a_worker_that_was_not_reached() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let joined = |address: &str, kind: ErrorKind| -> Result<WorkerFault, Box<dyn std::error::Error>> {
+        let dialer = Dialer::new(Arc::new(Refusing(kind)), Arc::new(Still::default()));
+        let remote = RemoteWorker::through(dialer, address, TOKEN);
+        Ok(remote.joined(&package, &trusted()?, &patient()).err().ok_or("an error")?)
+    };
+    let said =
+        |kind: ErrorKind| format!("the model worker 127.0.0.1:7420 could not be reached: {}", io::Error::from(kind));
+    for kind in
+        [ErrorKind::ConnectionRefused, ErrorKind::TimedOut, ErrorKind::HostUnreachable, ErrorKind::NetworkUnreachable]
+    {
+        assert_eq!(joined("127.0.0.1:7420", kind)?, WorkerFault::Unreachable(said(kind)));
+    }
+    let denied = ErrorKind::PermissionDenied;
+    assert_eq!(joined("127.0.0.1:7420", denied)?, WorkerFault::Ended(said(denied)));
+    let portless = joined("127.0.0.1", ErrorKind::ConnectionRefused)?;
+    assert!(matches!(portless, WorkerFault::Ended(_)), "{portless:?}");
     Ok(())
 }
 

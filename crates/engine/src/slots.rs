@@ -9,7 +9,7 @@ use sift_encode::worker::{Program, RemoteWorker, Worker};
 use sift_encode::{Encoder, LOADING, PageReader, Ranker, Running, WorkerFault, WorkerPatience};
 use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
-use sift_model::package::{Package, Trust};
+use sift_model::package::{Package, PackageWords, Trust};
 use sift_model::reading_folder::ReadingFolder;
 use sift_tls::trust::Trusted;
 
@@ -92,9 +92,8 @@ impl Starting {
         self.worker.as_ref().map(|at| RemoteWorker::new(&at.worker.address, at.worker.token.as_str()))
     }
 
-    fn package(&self) -> Result<Package, Fault> {
-        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        Ok(Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?)
+    fn deadline(&self) -> Deadline {
+        Deadline::within(self.home.clock.as_ref(), MODEL_LOADING)
     }
 
     fn patience(&self) -> WorkerPatience {
@@ -102,12 +101,15 @@ impl Starting {
     }
 
     fn worker(&self, kind: Purpose, remote: Option<&RemoteWorker>) -> Result<Routed<Worker>, Fault> {
-        let (package, patience) = (self.package()?, self.patience());
-        require_kind(&package, kind)?;
+        let (files, patience) = (self.home.files.as_ref(), self.patience());
         if let (Some(remote), Some(at)) = (remote, &self.worker) {
+            let words = PackageWords::open(files, &self.folder, Trust::Contents, self.deadline())?;
+            require_kind(words.formula(), kind)?;
             let trusted = at.trusted(&self.home)?;
-            return Ok(Routed { worker: remote.joined(&package, &trusted, &patience)?, note: None });
+            return Ok(Routed { worker: remote.joined(&words, &trusted, &patience)?, note: None });
         }
+        let package = Package::open(files, &self.folder, Trust::Contents, self.deadline())?;
+        require_kind(package.formula(), kind)?;
         self.launched(&|program| Worker::start(program, &package, &self.folder, &patience))
     }
 
@@ -117,8 +119,7 @@ impl Starting {
         remote: Option<&RemoteWorker>,
     ) -> Result<Stationed<dyn PageReader>, Fault> {
         let (files, patience) = (self.home.files.as_ref(), self.patience());
-        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        let model = ReadingFolder::open(files, &self.folder, Trust::Name, deadline)?;
+        let model = ReadingFolder::open(files, &self.folder, Trust::Name, self.deadline())?;
         if let (Some(remote), Some(at)) = (remote, &self.worker) {
             let worker = PageWorker::joined(remote, &model, &at.trusted(&self.home)?, &patience)?;
             return Ok(Stationed { model: Arc::new(worker), note: None });

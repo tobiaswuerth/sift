@@ -15,9 +15,9 @@ use sift_testkit::reading_models::{describer_stub, lay_stubs, layout_stub, lines
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-struct Lying {
-    inner: Memory,
-    odd: Option<PathBuf>,
+pub(crate) struct Lying {
+    pub(crate) inner: Memory,
+    pub(crate) odd: Option<PathBuf>,
 }
 
 impl Space for Lying {}
@@ -60,7 +60,7 @@ impl Files for Lying {
 }
 
 impl Lying {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         Self { inner: Memory::from(clock), odd: None }
     }

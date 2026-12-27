@@ -2,6 +2,7 @@ mod support;
 mod supply;
 mod checking;
 mod fetching;
+mod words;
 mod libraries;
 mod serving;
 mod moves;

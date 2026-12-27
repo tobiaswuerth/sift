@@ -12,6 +12,7 @@ pub enum SetupState {
     Set,
     Brought,
     Failed,
+    Awaited,
     Done,
 }
 

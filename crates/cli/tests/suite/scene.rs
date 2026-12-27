@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, from_str, json};
 use sift_cli::arguments::{Caution, Hardware, SetupArguments};
 use sift_cli::named::Offering;
-use sift_cli::setup::{Abode, Asking, Console, Dwelling, Surroundings, setup};
+use sift_cli::setup::{Abode, Answers, Asking, Console, Premises, Scout, Surroundings, setup};
 use sift_core::time::Deadline;
 use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice};
@@ -185,13 +185,15 @@ impl Scene {
         let housing = &|folder: &Path| self.housed(folder);
         let usual = self.counter.home.folder.clone();
         let abode = self.named.clone().map_or_else(|| Abode::Usual { usual, noted: self.noted.clone() }, Abode::Named);
-        let dwelling = &Dwelling::sought(&mut console, housing, abode, flags)?;
-        let home = &self.housed(&dwelling.folder);
+        let probe = &|| (self.meanwhile)(&self.housed(&self.counter.home.folder)).and_then(|()| self.gpu.clone());
+        let scout = &Scout::new(TABLES, probe);
+        let premises = Premises { housing, entries: self.counter.entries(), scout };
+        let answers = &Answers::sought(&mut console, premises, abode, flags)?;
+        let home = &self.housed(&answers.dwelling().folder);
         let dial = || Ok(self.counter.dialled(self.serving));
         let offering =
             Offering { entries: self.counter.entries(), libraries: TABLES, dial: &dial, onlooker: &mut Silent };
-        let probe = &|| (self.meanwhile)(home).and_then(|()| self.gpu.clone());
-        setup(&mut Surroundings { home, dwelling, housing, offering, probe, console, asking: &mut *asking }, flags)
+        setup(&mut Surroundings { home, answers, housing, offering, scout, console, asking: &mut *asking }, flags)
     }
 
     pub(crate) fn asked(&self, call: &Call) -> Result<Reply, Fault> {

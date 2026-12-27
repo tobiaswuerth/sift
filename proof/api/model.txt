@@ -259,6 +259,7 @@ crate::offered::Provided::address fn address (& self) -> String
 crate::offered::Provided::length fn length (& self) -> u64
 crate::offered::Provided::page fn page (& self) -> String
 crate::offered::Provided::publisher fn publisher (& self) -> & 'static str
+crate::offered::Provided::words fn words (& self) -> impl Iterator < Item = & 'static FilePin >
 crate::offered::SCHEME const & str
 crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
@@ -332,6 +333,8 @@ crate::onnx::ValueInfo struct
 crate::onnx::ValueInfo.element field Element
 crate::onnx::ValueInfo.name field String
 crate::onnx::ValueInfo.shape field Vec < Dimension >
+crate::package impl AsRef < PackageWords > for Package
+crate::package impl AsRef < Self > for PackageWords
 crate::package mod
 crate::package::Device # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::package::Device enum {Gpu, Cpu}
@@ -345,6 +348,12 @@ crate::package::Package::name const fn name (& self) -> ContentHash
 crate::package::Package::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
 crate::package::Package::reference const fn reference (& self) -> & Reference
 crate::package::Package::tokenizer fn tokenizer (& self) -> & [u8]
+crate::package::PackageWords # [derive (Clone)]
+crate::package::PackageWords struct
+crate::package::PackageWords::formula const fn formula (& self) -> & Formula
+crate::package::PackageWords::name const fn name (& self) -> ContentHash
+crate::package::PackageWords::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::package::PackageWords::tokenizer fn tokenizer (& self) -> & [u8]
 crate::package::Pieces # [derive (Clone , Debug , PartialEq , Eq)]
 crate::package::Pieces struct
 crate::package::Pieces.graph field PathBuf

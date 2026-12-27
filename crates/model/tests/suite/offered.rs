@@ -321,3 +321,11 @@ fn a_name_that_a_caller_cannot_tell_from_a_folder_is_no_name_of_a_package() {
     let dots = Provided { name: "..", ..ALPHA };
     assert_eq!(refusal(&dots), Some(wrong("..", &format!("its name {LABEL}"))));
 }
+
+#[test]
+fn every_provided_package_names_the_recipe_and_the_tokenizer_among_its_files() {
+    for entry in PROVIDED {
+        let words: Vec<&str> = entry.words().map(|pin| pin.name).collect();
+        assert_eq!(words, ["package.json", "tokenizer.json"], "{}", entry.name);
+    }
+}

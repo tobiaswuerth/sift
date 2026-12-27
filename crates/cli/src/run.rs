@@ -15,6 +15,7 @@ use sift_model::supplied::LIBRARIES;
 use sift_serve::client::Caller;
 use sift_serve::mcp;
 use sift_serve::wire::printed::shown;
+use sift_store::clock::SystemClock;
 
 use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
 use crate::graphics::{probed, probers};
@@ -22,7 +23,7 @@ use crate::home::{PLAIN, abode, home_folder, home_ready, housed, invoked};
 use crate::named::Offering;
 use crate::outcome::{Outcome, Telling, finish};
 use crate::settle::{DEADLINE, change, serve, settings, tokens};
-use crate::setup::{Abode, Console, Dwelling, Surroundings, WATCHED_EVERY, setup};
+use crate::setup::{Abode, Answers, Console, Premises, Scout, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
 use crate::stop::stop;
 use crate::watching::screen;
@@ -71,15 +72,18 @@ fn establish(abode: Abode, invoked: &str, flags: &SetupArguments) -> Result<Outc
     let (input, said, watched_every) = (&mut stdin.lock(), &mut std::io::stderr(), WATCHED_EVERY);
     let mut console = Console { input, said, told, attended, screen, invoked, watched_every };
     console.open()?;
-    let dwelling = Dwelling::sought(&mut console, &housed, abode, flags)?;
-    home_ready(&dwelling.folder)?;
-    let home = &housed(&dwelling.folder);
+    let clock = SystemClock::default();
+    let probe = &|| probed(&probers(), &clock);
+    let scout = &Scout::new(LIBRARIES, probe);
+    let premises = Premises { housing: &housed, entries: PROVIDED, scout };
+    let answers = &Answers::sought(&mut console, premises, abode, flags)?;
+    home_ready(&answers.dwelling().folder)?;
+    let home = &housed(&answers.dwelling().folder);
     let caller = Caller::new(home.clone(), starter()?);
     let mut board = Board::new(std::io::stderr(), screen);
     let offering = Offering { entries: PROVIDED, libraries: LIBRARIES, dial: &secure, onlooker: &mut board };
-    let probe = &|| probed(&probers(), home.clock.as_ref());
     let asking = &mut |call: &Call| caller.call(call);
-    let mut around = Surroundings { home, dwelling: &dwelling, housing: &housed, offering, probe, console, asking };
+    let mut around = Surroundings { home, answers, housing: &housed, offering, scout, console, asking };
     let whole = setup(&mut around, flags)?;
     Ok(Outcome { whole, ..Outcome::whole(String::new()) })
 }

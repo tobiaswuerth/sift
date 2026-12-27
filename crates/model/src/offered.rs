@@ -8,6 +8,7 @@ use sift_store::files::Files;
 
 use crate::formula::{Purpose, RECIPE_FILE, relative};
 use crate::package::{Package, Trust, listed};
+use crate::published::TOKENIZER_FILE;
 use crate::reading::hashed;
 use crate::unfit::Unfit;
 
@@ -54,6 +55,10 @@ impl Provided {
     #[must_use]
     pub fn publisher(&self) -> &'static str {
         self.repository.split('/').next().unwrap_or(self.repository)
+    }
+
+    pub fn words(&self) -> impl Iterator<Item = &'static FilePin> {
+        self.files.iter().filter(|pin| [RECIPE_FILE, TOKENIZER_FILE].contains(&pin.name))
     }
 
     #[must_use]

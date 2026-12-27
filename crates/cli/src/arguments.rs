@@ -63,12 +63,41 @@ pub enum Hardware {
 pub struct SetupArguments {
     #[arg(long, value_name = "FOLDER", help = "Where sift keeps its data from now on: settings, models, stores")]
     pub data: Option<PathBuf>,
-    #[arg(long, value_enum, help = "What runs the models: an NVIDIA GPU of this machine, or its processor")]
+    #[arg(
+        long,
+        value_enum,
+        conflicts_with_all = ["worker", "ranker_worker"],
+        help = "What runs the models: an NVIDIA GPU of this machine, or its processor"
+    )]
     pub device: Option<Hardware>,
+    #[command(flatten)]
+    pub away: Away,
     #[arg(long, help = "Ask nothing and take what fits this machine for every answer not given")]
     pub defaults: bool,
     #[command(flatten)]
     pub caution: Caution,
+}
+
+#[derive(Args, Clone, Debug, Default)]
+pub struct Away {
+    #[arg(
+        long,
+        value_name = "TOKEN@HOST:PORT",
+        help = "Run the embedding model on another machine's sift-model, over TLS; this machine gets no model"
+    )]
+    pub worker: Option<String>,
+    #[arg(
+        long,
+        value_name = "TOKEN@HOST:PORT",
+        help = "Run the ranking model on another machine's sift-model, one of its own"
+    )]
+    pub ranker_worker: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "The certificate that vouches for those workers, in place of this machine's store"
+    )]
+    pub certificate: Option<PathBuf>,
 }
 
 #[derive(Args, Clone, Copy, Debug, Default)]

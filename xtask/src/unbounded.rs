@@ -245,9 +245,9 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a name is refused while MOST_UNDERWAY others are being looked up, and each is taken out once it is answered or its lookup breaks off",
     },
     Allowed {
-        place: "crates/model/src/package.rs Package",
+        place: "crates/model/src/package.rs PackageWords",
         kind: "tokenizer",
-        hash: "5d5a6098175ef2b1b43307954f25371c",
+        hash: "782d6c4bf95412981a88a43e8a10d6b2",
         reason: "its reader refuses in bounded(), through within(), a file of more than MOST_TOKENIZER bytes",
     },
     Allowed {

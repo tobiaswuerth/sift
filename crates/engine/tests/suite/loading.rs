@@ -60,10 +60,13 @@ fn a_sync_on_a_worker_that_is_not_ready_indexes_its_words_and_its_phase_says_wha
     assert_eq!(listed(&engine)?.first().map(|each| each.syncing), Some(Some(SyncPhase::Meaning)));
     let found = answered(&engine, &searching(&["amber cedar"], &[], 4_000))?;
     assert_eq!(places(&found), ["notes/a.md:1-1"]);
+    let dialled = silent.accept()?;
+    drop(dialled);
     drop(silent);
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.added, last.encoded), (SyncPhase::Done, 3, 0));
-    let ModelStatus::Failed(failed) = status(&engine)?.model else { return Err("a failure".into()) };
+    let seen = status(&engine)?.model;
+    let ModelStatus::Failed(failed) = seen else { return Err(format!("{seen:?}").into()) };
     assert!(failed.starts_with("the model did not start: "), "{failed}");
     assert_eq!(last.fault, Some(format!("meaning: {failed}")));
     Ok(())

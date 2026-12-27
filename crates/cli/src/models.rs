@@ -14,7 +14,7 @@ use sift_model::layout_package::LayoutPackage;
 use sift_model::libraries::ModelRoute;
 use sift_model::lines_package::LinesPackage;
 use sift_model::offered::Provided;
-use sift_model::package::{Package, Trust};
+use sift_model::package::{Package, PackageWords, Trust};
 use sift_model::reading_folder::ReadingFolder;
 use sift_model::reading_package::ReadingPackage;
 use sift_serve::wire::printed::Notice;
@@ -37,9 +37,10 @@ pub struct Chosen {
     pub elsewhere: Elsewhere,
 }
 
-struct RemoteRun {
-    worker: WorkerAt,
-    certificate: Option<PathBuf>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RemoteRun {
+    pub(crate) worker: WorkerAt,
+    pub(crate) certificate: Option<PathBuf>,
 }
 
 pub(crate) struct Fitting {
@@ -62,23 +63,35 @@ fn absent(entry: &Provided) -> Fault {
     ))
 }
 
-fn found(packages: &Packages<'_>, written: &Path, kind: Purpose) -> Result<Fitting, Fault> {
+fn found(packages: &Packages<'_>, written: &Path, kind: Purpose, remote: Option<&RemoteRun>) -> Result<Fitting, Fault> {
     match packages.whereabouts(written, kind)? {
         Whereabouts::Folder(folder) => fitting(packages.home, folder, kind, Trust::Contents),
+        Whereabouts::Offered(parcel) if remote.is_some() => {
+            let Parcel { entry, place, here } = packages.callable(parcel)?;
+            if here { called(packages.home, place, kind) } else { Err(absent(entry)) }
+        }
         Whereabouts::Offered(Parcel { place, here: true, .. }) => fitting(packages.home, place, kind, packages.trust),
         Whereabouts::Offered(Parcel { entry, .. }) => Err(absent(entry)),
     }
 }
 
-fn remote(home: &Home, elsewhere: Elsewhere) -> Result<Option<RemoteRun>, Fault> {
-    let Elsewhere { worker: Some(written), certificate } = elsewhere else { return Ok(None) };
-    let worker = WorkerAt::parse(&written)?;
+pub(crate) fn worker_at(written: &str) -> Result<WorkerAt, Fault> {
+    let worker = WorkerAt::parse(written)?;
     check_far(&worker.address)?;
+    Ok(worker)
+}
+
+pub(crate) fn vouched(home: &Home, certificate: Option<PathBuf>) -> Result<Option<PathBuf>, Fault> {
     let certificate = certificate.map(absolute).transpose().map_err(Fault::refused)?;
     if let Some(file) = &certificate {
         vouching(home, &PemFile { role: "`--certificate`", file })?;
     }
-    Ok(Some(RemoteRun { worker, certificate }))
+    Ok(certificate)
+}
+
+fn remote(home: &Home, elsewhere: Elsewhere) -> Result<Option<RemoteRun>, Fault> {
+    let Elsewhere { worker: Some(written), certificate } = elsewhere else { return Ok(None) };
+    Ok(Some(RemoteRun { worker: worker_at(&written)?, certificate: vouched(home, certificate)? }))
 }
 
 pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<String, Fault> {
@@ -86,7 +99,7 @@ pub fn choose(home: &Home, chosen: Chosen, entries: &[Provided]) -> Result<Strin
     let remote = remote(home, elsewhere)?;
     home.read()?;
     let packages = Packages { home, entries, trust: Trust::Name };
-    let fitting = package.map(|written| found(&packages, &written, kind)).transpose()?;
+    let fitting = package.map(|written| found(&packages, &written, kind, remote.as_ref())).transpose()?;
     changes::change(home, |config| {
         Ok(match kind {
             Purpose::Embedding => modelled(config, fitting, remote),
@@ -99,8 +112,15 @@ pub(crate) fn fitting(home: &Home, folder: PathBuf, kind: Purpose, trust: Trust)
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
     let package = Package::open(home.files.as_ref(), &folder, trust, deadline)
         .map_err(|unfit| sent_to_reader(home, &folder, deadline).unwrap_or_else(|| unfit.into()))?;
-    require_kind(&package, kind)?;
+    require_kind(package.formula(), kind)?;
     Ok(Fitting { folder, width: package.formula().width })
+}
+
+pub(crate) fn called(home: &Home, folder: PathBuf, kind: Purpose) -> Result<Fitting, Fault> {
+    let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
+    let words = PackageWords::open(home.files.as_ref(), &folder, Trust::Name, deadline)?;
+    require_kind(words.formula(), kind)?;
+    Ok(Fitting { folder, width: words.formula().width })
 }
 
 fn sent_to_reader(home: &Home, folder: &Path, deadline: Deadline) -> Option<Fault> {
@@ -158,7 +178,7 @@ pub(crate) const fn held(config: &Config, kind: Purpose) -> Option<&PathBuf> {
     choice(config, kind).package()
 }
 
-fn run_elsewhere(config: &Config, kind: Purpose) -> Option<RemoteRun> {
+pub(crate) fn run_elsewhere(config: &Config, kind: Purpose) -> Option<RemoteRun> {
     let (worker, certificate) = match kind {
         Purpose::Embedding => (&config.worker, &config.worker_certificate),
         Purpose::Ranking => (&config.ranker_worker, &config.ranker_certificate),
@@ -176,6 +196,21 @@ pub(crate) fn exchange(home: &Home, was: &Config, kind: Purpose, fitting: Fittin
             Purpose::Embedding => modelled(config, Some(fitting), remote),
             Purpose::Ranking => ranked(config, Some(fitting), remote),
         };
+        Ok(true)
+    })
+}
+
+pub(crate) fn station(home: &Home, was: &Config, kind: Purpose, remote: Option<&RemoteRun>) -> Result<bool, Fault> {
+    changes::change(home, |config| {
+        if run_elsewhere(config, kind) != run_elsewhere(was, kind) {
+            return Ok(false);
+        }
+        let worker = remote.map(|run| run.worker.clone());
+        let certificate = remote.and_then(|run| run.certificate.clone());
+        match kind {
+            Purpose::Embedding => (config.worker, config.worker_certificate) = (worker, certificate),
+            Purpose::Ranking => (config.ranker_worker, config.ranker_certificate) = (worker, certificate),
+        }
         Ok(true)
     })
 }

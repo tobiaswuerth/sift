@@ -264,6 +264,7 @@ c07c77bb517a8646898642b52d354ca7 tests/suite/offered.rs::const TINY_HASH
 aa778418fa8aa102dbba58781915e1cf tests/suite/offered.rs::const WITH_BAD_PIN
 a96768f34bb5b7664defd6d8faea462d tests/suite/offered.rs::const WITH_EMPTY
 ab6bf83e6bed3222dc3d6662ded67cbb tests/suite/offered.rs::const WITH_ESCAPING
+39c2887f4ee3285190ff991a458edb27 tests/suite/offered.rs::every_provided_package_names_the_recipe_and_the_tokenizer_among_its_files
 d4ff12daf16a36c3f72c5c63a52cea5d tests/suite/offered.rs::every_shipped_entry_bears_the_name_that_its_files_give_the_package
 8efdf29fd98625dbd230b1a9da466d96 tests/suite/offered.rs::hex_well_formed
 229da657d8b36ae22da568a149a43d10 tests/suite/offered.rs::refusal
@@ -281,12 +282,14 @@ bff5821d785b1df12982f5f2059485fe tests/suite/package.rs::a_damaged_reference_is_
 8ef6a28614d117b7fa5be7ecfd914462 tests/suite/package.rs::a_folder_that_is_not_named_by_a_hash_is_refused
 58240cdfeaf7c038720bab243df97678 tests/suite/package.rs::a_package_changed_after_it_was_built_opens_on_trust_but_not_when_its_contents_are_checked
 d5de3d73dcc19b07a8fdd684358c149a tests/suite/package.rs::a_ranking_package_needs_a_graph_that_answers_with_one_value
+ea542cbd1c06fb697328f028a9d9365b tests/suite/package.rs::a_recipe_beside_a_file_that_cannot_be_looked_at_is_refused_with_why
 a239b81c8a60865ea99dbd27ecf702d7 tests/suite/package.rs::a_recipe_that_is_too_large_or_malformed_is_refused
 c8f99d5281a7993dd5b4669b06756067 tests/suite/package.rs::a_recipe_that_names_a_file_outside_the_folder_is_refused
 ede392d968aaaee5ead835403ff010ff tests/suite/package.rs::a_reference_longer_than_the_recipes_most_tokens_is_refused
 6e39b68973a2631ef63a1cff53a979c6 tests/suite/package.rs::a_tokenizer_larger_than_64_mib_is_refused_before_it_is_read
 e09da09fc49fca4f5181d735c59055bf tests/suite/package.rs::a_tokenizer_that_cannot_be_used_is_refused
 fcfd656a16c76568addf6008dcb7ac7b tests/suite/package.rs::a_tokenizer_that_knows_a_token_beyond_the_models_table_is_refused
+80f77272f01b4c1ddfaf3c259f53f060 tests/suite/package.rs::a_tokenizer_that_knows_a_token_the_model_lacks_is_refused_also_alone
 ce9efaaf5bf61b04302594d790046080 tests/suite/package.rs::a_whole_package_opens_and_its_files_hash_to_its_name
 af9aa30564c864d611620d66d05696e6 tests/suite/package.rs::a_width_other_than_the_graphs_is_refused
 8e3db6f63e1b3e777f3a0ded3021c83d tests/suite/package.rs::an_empty_graph_weights_tokenizer_or_reference_is_refused_by_its_name
@@ -301,6 +304,9 @@ cddc67b22480f9de1fa1f4f9fac26793 tests/suite/package.rs::each_missing_file_is_re
 c408a916a39c136151655e4efd551f71 tests/suite/package.rs::text_of
 d39ad038cf689f431bc1aa9209cac42d tests/suite/package.rs::the_identity_changes_with_any_file_and_ignores_the_engines
 2e83c31ea5497a3ca848c88e9188374b tests/suite/package.rs::the_identity_does_not_confuse_where_one_file_ends_and_the_next_begins
+2df9078290e432ec7a01ee3469680437 tests/suite/package.rs::the_recipe_and_the_tokenizer_open_alone_and_a_package_without_them_does_not
+852e9888e5898eee4fa47ff8f5f293d4 tests/suite/package.rs::the_recipe_of_a_whole_package_is_checked_against_its_name
+4e67a0b5eb8ad34371d8227cbb580c9c tests/suite/package.rs::words
 bcd1ebdc2ae75c71845f3d2386ebb3e1 tests/suite/parts.rs::Rig::deadline
 b27c5c29cdf205e0a8c3eb6e2388454b tests/suite/parts.rs::Rig::new
 d70f5102b37cd0d7464e1ea67cca9e20 tests/suite/parts.rs::Rig::put
@@ -443,7 +449,7 @@ a9def3f267a0a13cd467750cd8831028 tests/suite/reader.rs::varint
 c330a3fdab649685b716149ac7d93850 tests/suite/reading_folder.rs::Lying::length
 1ea4ccb0716ba8146a129a7e95a73df0 tests/suite/reading_folder.rs::Lying::link
 2c8cc8d285828a6cabd8e2a52c1083ec tests/suite/reading_folder.rs::Lying::list
-4895771940c2454961b1e337610d6f67 tests/suite/reading_folder.rs::Lying::new
+5a4ec38c309e56b5dc6f23ca0435e707 tests/suite/reading_folder.rs::Lying::new
 effd4b68848233439be42a75d7caa2d0 tests/suite/reading_folder.rs::Lying::opened
 263f6632ee254c161cab85b68da72a5d tests/suite/reading_folder.rs::Lying::read
 79733d529f67e86138345b7afa5812fa tests/suite/reading_folder.rs::Lying::remove
@@ -459,7 +465,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_folder.rs::impl Lying
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/reading_folder.rs::impl Space for Lying
 2e4113597b012bbd0a040f5d63453f1e tests/suite/reading_folder.rs::named
 ecb1dce65e18af29418699d0b4cfc626 tests/suite/reading_folder.rs::refusal
-b69d3777cc830fc907708a990ae48c08 tests/suite/reading_folder.rs::struct Lying
+54630e7b68267224f901e94800d1435c tests/suite/reading_folder.rs::struct Lying
 b831983b6a3b42fff50004b2ffa2baf9 tests/suite/reading_folder.rs::the_packages_of_a_reading_model_are_found_by_their_kind_among_whatever_lies_beside_them
 6d9f84bfb9a8c4c9a31e12721a3a522a tests/suite/reading_folder.rs::the_weights_of_a_folder_name_every_package_of_it_in_the_order_a_worker_tells_them
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/reading_folder.rs::type Tested

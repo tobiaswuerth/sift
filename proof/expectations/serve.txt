@@ -365,7 +365,7 @@ c0d6560d3f77b5da0d263f2585688de4 tests/suite/replies.rs::a_sync_report_with_fail
 379c6faf4476070910769465d46bd95e tests/suite/replies.rs::assert_round
 af5a514b023fdbb64dff1890f888d724 tests/suite/replies.rs::described
 3fdff0cced72247c1f86e7f501f956ef tests/suite/replies.rs::documents
-7d55eecb7b8e9957bdaa0f0c58437e04 tests/suite/replies.rs::every_kind_of_reply_survives_the_trip_through_its_json
+2ada2d7424fc0d858cd5738282d10cbf tests/suite/replies.rs::every_kind_of_reply_survives_the_trip_through_its_json
 64e95a71de4a31ac13fb1e6dc0ba3f66 tests/suite/replies.rs::field
 9955edc82718d9a5d00681e8ab360f50 tests/suite/replies.rs::hit
 d8799c3897146a8a6da67e2eb3a51d48 tests/suite/replies.rs::lines

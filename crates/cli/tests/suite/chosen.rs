@@ -59,6 +59,22 @@ fn a_ranker_that_is_here_is_chosen_by_its_name_and_kept_beside_the_model() -> Te
 }
 
 #[test]
+fn a_model_of_which_only_the_recipe_and_the_tokenizer_are_here_is_chosen_with_a_worker_alone() -> Tested {
+    let counter = Counter::holding(TinyModel::Qwen3, Purpose::Embedding)?;
+    counter.fetch()?;
+    let place = counter.resting_place();
+    let words: Vec<&str> = counter.depot.entry().words().map(|pin| pin.name).collect();
+    for pin in counter.depot.entry().files.iter().filter(|pin| !words.contains(&pin.name)) {
+        fs::remove_file(place.join(pin.name))?;
+    }
+    chosen(&counter, named(Purpose::Embedding, Some(WORKER)))?;
+    assert_eq!(counter.home.read()?.model, ModelChoice::Package(place));
+    let refused = chosen(&counter, named(Purpose::Embedding, None)).err().ok_or("a refusal")?.to_string();
+    assert!(refused.starts_with("`tiny-offered` is not here"), "{refused}");
+    Ok(())
+}
+
+#[test]
 fn a_worker_that_is_written_wrong_is_refused_before_the_package_is_looked_up() -> Tested {
     let counter = Counter::holding(TinyModel::Qwen3, Purpose::Embedding)?;
     for kind in [Purpose::Embedding, Purpose::Ranking] {

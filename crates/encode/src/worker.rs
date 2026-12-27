@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_model::formula::Formula;
 use sift_model::libraries::ModelRoute;
-use sift_model::package::Package;
+use sift_model::package::{Package, PackageWords};
 use sift_model::reading_folder::ReadingFolder;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, ModelWork};
@@ -28,6 +28,8 @@ use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency};
 
 const ONLY_READER: &str =
     "the model reads pages, and one that embeds or ranks is needed here: name the package of such a model";
+const UNANSWERED: [ErrorKind; 4] =
+    [ErrorKind::ConnectionRefused, ErrorKind::TimedOut, ErrorKind::HostUnreachable, ErrorKind::NetworkUnreachable];
 const WORKER_REACH: Duration = Duration::from_secs(5);
 const WORKER_GREETING: Duration = Duration::from_secs(5);
 
@@ -139,7 +141,7 @@ impl Worker {
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
         let behind = Behind { child: Some(process), remote: None };
-        greeted(Ends::open(wires, behind, patience.clone(), &detach)?, package, "")
+        greeted(Ends::open(wires, behind, patience.clone(), &detach)?, package.as_ref(), "")
     }
 
     pub fn paired(
@@ -150,7 +152,7 @@ impl Worker {
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
         let ends = Ends::open(Wires { to, from }, Behind::default(), patience.clone(), &detach)?;
-        greeted(ends, package, token)
+        greeted(ends, package.as_ref(), token)
     }
 }
 
@@ -173,7 +175,7 @@ impl RemoteWorker {
 
     pub fn joined(
         &self,
-        package: &Package,
+        package: &impl AsRef<PackageWords>,
         trusted: &Trusted,
         patience: &WorkerPatience,
     ) -> Result<Worker, WorkerFault> {
@@ -182,12 +184,12 @@ impl RemoteWorker {
 
     pub fn joined_with(
         &self,
-        package: &Package,
+        package: &impl AsRef<PackageWords>,
         trusted: &Trusted,
         patience: &WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Worker, WorkerFault> {
-        greeted(self.called(trusted, patience, spawn)?, package, &self.token)
+        greeted(self.called(trusted, patience, spawn)?, package.as_ref(), &self.token)
     }
 
     pub(crate) fn token(&self) -> &str {
@@ -200,7 +202,7 @@ impl RemoteWorker {
         patience: &WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Ends, WorkerFault> {
-        let refused = |error: std::io::Error| unable(&self.address, &error);
+        let refused = |error: std::io::Error| unconnected(&self.address, &error);
         let stream = self.dialer.connected(&self.address, WORKER_REACH).map_err(refused)?;
         stream.set_nodelay(true).map_err(refused)?;
         let deadline = Deadline::within(patience.clock.as_ref(), WORKER_GREETING);
@@ -216,13 +218,13 @@ impl RemoteWorker {
 
 fn ungreeted(address: &str, mistrust: &Mistrust) -> WorkerFault {
     let advice = mistrust.advice();
-    WorkerFault::Unreachable(format!("the model worker {address} was not greeted over TLS: {mistrust}{advice}"))
+    WorkerFault::Ended(format!("the model worker {address} was not greeted over TLS: {mistrust}{advice}"))
 }
 
-fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {
-    let formula = package.formula().clone();
-    let tokens = Tokens::load(package.tokenizer(), formula.longest_row()).map_err(refused)?;
-    let model = calls::greet(&ends, &Greeting { model: package.name(), token, allowance: None })?;
+fn greeted(ends: Ends, words: &PackageWords, token: &str) -> Result<Worker, WorkerFault> {
+    let formula = words.formula().clone();
+    let tokens = Tokens::load(words.tokenizer(), formula.longest_row()).map_err(refused)?;
+    let model = calls::greet(&ends, &Greeting { model: words.name(), token, allowance: None })?;
     if let ModelWork::Reads(_) = model.work {
         return Err(refused(ONLY_READER));
     }
@@ -291,5 +293,17 @@ impl Ranker for Worker {
 }
 
 fn unable(named: &str, error: impl std::fmt::Display) -> WorkerFault {
-    WorkerFault::Unreachable(format!("the model worker {named} could not be reached: {error}"))
+    WorkerFault::Ended(unreached(named, error))
+}
+
+fn unreached(named: &str, error: impl std::fmt::Display) -> String {
+    format!("the model worker {named} could not be reached: {error}")
+}
+
+fn unconnected(address: &str, error: &std::io::Error) -> WorkerFault {
+    if UNANSWERED.contains(&error.kind()) {
+        WorkerFault::Unreachable(unreached(address, error))
+    } else {
+        unable(address, error)
+    }
 }

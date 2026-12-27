@@ -27,6 +27,7 @@ const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
+const SAID_UNANSWERED: &str = "no answer yet: ";
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
     let hit = |hit: &Hit| HitBody {
@@ -230,6 +231,7 @@ fn loaded(status: &ModelStatus) -> String {
         ModelStatus::Unloaded => SAID_UNLOADED.to_owned(),
         ModelStatus::Loading => SAID_LOADING.to_owned(),
         ModelStatus::Ready { device, .. } => format!("{SAID_READY_ON}{device}"),
+        ModelStatus::Unanswered(reason) => format!("{SAID_UNANSWERED}{reason}"),
         ModelStatus::Failed(reason) => reason.clone(),
     }
 }
@@ -239,10 +241,14 @@ fn model(said: &str, note: Option<String>) -> ModelStatus {
         SAID_UNSET | "" => ModelStatus::Unset,
         SAID_UNLOADED => ModelStatus::Unloaded,
         SAID_LOADING => ModelStatus::Loading,
-        said => said.strip_prefix(SAID_READY_ON).map_or_else(
-            || ModelStatus::Failed(said.to_owned()),
-            |device| ModelStatus::Ready { device: device.to_owned(), note },
-        ),
+        said => {
+            let ready = |device: &str| ModelStatus::Ready { device: device.to_owned(), note };
+            let unanswered = |reason: &str| ModelStatus::Unanswered(reason.to_owned());
+            let known = said.strip_prefix(SAID_READY_ON).map(ready);
+            known
+                .or_else(|| said.strip_prefix(SAID_UNANSWERED).map(unanswered))
+                .unwrap_or_else(|| ModelStatus::Failed(said.to_owned()))
+        }
     }
 }
 

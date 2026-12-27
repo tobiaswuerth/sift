@@ -213,6 +213,8 @@ fn every_kind_of_reply_survives_the_trip_through_its_json() -> Tested {
     assert_round(&Call::Status, &Reply::Status(Box::new(loading)))?;
     let loaded = Models { model: status().model, ranker: ModelStatus::Failed("no library".to_owned()) };
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(loaded))?;
+    let awaited = Models { model: ModelStatus::Unanswered("nobody listens".to_owned()), ..Models::default() };
+    assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(awaited))?;
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(Models::default()))?;
     assert_round(&Call::Stop, &Reply::Stopping)
 }

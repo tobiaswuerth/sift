@@ -35,37 +35,32 @@ pub struct Pieces {
 }
 
 #[derive(Clone)]
-pub struct Package {
-    folder: PathBuf,
+pub struct PackageWords {
     name: ContentHash,
     formula: Formula,
-    reference: Reference,
     tokenizer: Vec<u8>,
-    gpu: Layout,
-    cpu: Layout,
 }
 
-impl Package {
+impl PackageWords {
     pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
-        let name = named_as(files, folder)?;
-        let formula = formula(files, folder, deadline)?;
-        refuse_empty_files(files, folder, &listed(&formula))?;
-        let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
-        let reference = reference(files, folder, &formula, deadline)?;
-        if let Some(unknown) = Tokens::load(&tokenizer, formula.most_tokens)?.token_beyond(formula.vocabulary) {
-            return Err(Unfit::part(&formula.files.tokenizer, unknown));
+        let words = Self::read(files, folder, deadline)?;
+        words.check()?;
+        if trust == Trust::Contents && !alone(files, folder, &words.formula)? {
+            require_same_name(words.name, Package::identity(files, folder, deadline)?)?;
         }
-        let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
-        let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
-        if trust == Trust::Contents {
-            require_same_name(name, Self::identity(files, folder, deadline)?)?;
-        }
-        Ok(Self { folder: folder.to_owned(), name, formula, reference, tokenizer, gpu, cpu })
+        Ok(words)
     }
 
-    pub fn identity(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ContentHash, Unfit> {
+    fn read(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Self, Unfit> {
+        let name = named_as(files, folder)?;
         let formula = formula(files, folder, deadline)?;
-        named_by_contents(files, folder, &listed(&formula), deadline)
+        let tokenizer = bounded(files, folder, &formula.files.tokenizer, MOST_TOKENIZER, deadline)?;
+        Ok(Self { name, formula, tokenizer })
+    }
+
+    fn check(&self) -> Result<(), Unfit> {
+        let beyond = Tokens::load(&self.tokenizer, self.formula.most_tokens)?.token_beyond(self.formula.vocabulary);
+        beyond.map_or(Ok(()), |unknown| Err(Unfit::part(&self.formula.files.tokenizer, unknown)))
     }
 
     #[must_use]
@@ -79,13 +74,81 @@ impl Package {
     }
 
     #[must_use]
+    pub fn tokenizer(&self) -> &[u8] {
+        &self.tokenizer
+    }
+}
+
+impl AsRef<Self> for PackageWords {
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+
+impl AsRef<PackageWords> for Package {
+    fn as_ref(&self) -> &PackageWords {
+        &self.words
+    }
+}
+
+fn alone(files: &dyn Files, folder: &Path, formula: &Formula) -> Result<bool, Unfit> {
+    for file in listed(formula).into_iter().filter(|file| *file != formula.files.tokenizer) {
+        match files.length(&folder.join(file)) {
+            Err(Failure::Missing(_)) => {}
+            Err(failure) => return Err(failure.into()),
+            Ok(_length) => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
+#[derive(Clone)]
+pub struct Package {
+    folder: PathBuf,
+    words: PackageWords,
+    reference: Reference,
+    gpu: Layout,
+    cpu: Layout,
+}
+
+impl Package {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+        let words = PackageWords::read(files, folder, deadline)?;
+        let formula = &words.formula;
+        refuse_empty_files(files, folder, &listed(formula))?;
+        let reference = reference(files, folder, formula, deadline)?;
+        words.check()?;
+        let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
+        let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
+        if trust == Trust::Contents {
+            require_same_name(words.name, Self::identity(files, folder, deadline)?)?;
+        }
+        Ok(Self { folder: folder.to_owned(), words, reference, gpu, cpu })
+    }
+
+    pub fn identity(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ContentHash, Unfit> {
+        let formula = formula(files, folder, deadline)?;
+        named_by_contents(files, folder, &listed(&formula), deadline)
+    }
+
+    #[must_use]
+    pub const fn name(&self) -> ContentHash {
+        self.words.name()
+    }
+
+    #[must_use]
+    pub const fn formula(&self) -> &Formula {
+        self.words.formula()
+    }
+
+    #[must_use]
     pub const fn reference(&self) -> &Reference {
         &self.reference
     }
 
     #[must_use]
     pub fn tokenizer(&self) -> &[u8] {
-        &self.tokenizer
+        self.words.tokenizer()
     }
 
     #[must_use]
@@ -99,8 +162,8 @@ impl Package {
     #[must_use]
     pub fn files(&self, device: Device) -> Pieces {
         let pair: &Pair = match device {
-            Device::Gpu => &self.formula.files.gpu,
-            Device::Cpu => &self.formula.files.cpu,
+            Device::Gpu => &self.formula().files.gpu,
+            Device::Cpu => &self.formula().files.cpu,
         };
         Pieces { graph: self.folder.join(&pair.graph), weights: self.folder.join(&pair.weights) }
     }

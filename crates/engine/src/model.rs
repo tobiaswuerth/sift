@@ -4,8 +4,7 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, Moment, spanned};
 use sift_encode::{LOADING, Running};
-use sift_model::formula::Purpose;
-use sift_model::package::Package;
+use sift_model::formula::{Formula, Purpose};
 use sift_sched::pool::{Lost, unbroken};
 use sift_search::answer::Offer;
 
@@ -22,8 +21,8 @@ const STILL_LOADING: &str = "the model is still loading";
 const ANEW: &str = "the model has ended and is started anew by the next call that needs it";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
 
-pub fn require_kind(package: &Package, kind: Purpose) -> Result<(), Fault> {
-    if package.formula().kind == kind {
+pub fn require_kind(formula: &Formula, kind: Purpose) -> Result<(), Fault> {
+    if formula.kind == kind {
         return Ok(());
     }
     Err(Fault::Refused(match kind {
@@ -129,9 +128,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         kept.untold = matches!(&started, Ok(Stationed { note: Some(_), .. }));
         kept.stage = match started {
             Ok(placed) => ModelStage::Ready(placed),
-            Err(fault) => {
-                ModelStage::Failed { fault: Fault::failed(fault).at("the model did not start"), at: self.clock.now() }
-            }
+            Err(fault) => ModelStage::Failed { fault: unstarted(fault), at: self.clock.now() },
         };
         kept.used = self.clock.now();
         drop(kept);
@@ -193,9 +190,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
                 .model
                 .broken()
                 .map_or_else(|| placed.status(), |fault| ModelStatus::Failed(format!("{fault}; {ANEW}"))),
-            ModelStage::Failed { fault, at } => {
-                ModelStatus::Failed(retried(self.clock.as_ref(), fault, *at).to_string())
-            }
+            ModelStage::Failed { fault, at } => unready(retried(self.clock.as_ref(), fault, *at)),
         }
     }
 }
@@ -211,8 +206,21 @@ pub(crate) fn proven<M: Running + ?Sized + 'static>(
             drop(model);
             status
         }
-        Some(Err(fault)) => ModelStatus::Failed(fault.to_string()),
+        Some(Err(fault)) => unready(fault),
         None => ModelStatus::Loading,
+    }
+}
+
+fn unstarted(fault: Fault) -> Fault {
+    let told = if matches!(fault, Fault::Unreachable(_)) { fault } else { Fault::failed(fault) };
+    told.at("the model did not start")
+}
+
+fn unready(fault: Fault) -> ModelStatus {
+    if let Fault::Unreachable(reason) = fault {
+        ModelStatus::Unanswered(reason)
+    } else {
+        ModelStatus::Failed(fault.to_string())
     }
 }
 
@@ -220,7 +228,7 @@ fn retried(clock: &dyn Clock, fault: &Fault, at: Moment) -> Fault {
     let left = RESTART_AFTER.saturating_sub(clock.now().since(at));
     let whole = Duration::from_secs(left.as_secs().saturating_add(u64::from(left.subsec_nanos() > 0)));
     if whole.is_zero() {
-        return Fault::Failed(format!("{fault}; sift tries again with the next call that needs the model"));
+        return fault.clone().advised("sift tries again with the next call that needs the model");
     }
-    Fault::Failed(format!("{fault}; sift tries again in {}, or at once with `sift sync`", spanned(whole)))
+    fault.clone().advised(format!("sift tries again in {}, or at once with `sift sync`", spanned(whole)))
 }

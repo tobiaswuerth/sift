@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_engine::fault::Fault;
-use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
-use crate::arguments::Caution;
+use crate::arguments::{Caution, Hardware};
 use crate::named::{Deliveries, Delivery};
 use crate::setup::console::Console;
 use crate::setup::surroundings::Gait;
@@ -42,15 +41,18 @@ pub(crate) enum Onward {
 
 pub(crate) struct SetupSummary<'a> {
     pub(crate) folder: &'a Path,
-    pub(crate) route: ModelRoute,
+    pub(crate) runs_on: String,
     pub(crate) models: Vec<&'a str>,
 }
 
 impl SetupSummary<'_> {
     fn summary(&self) -> String {
-        let on = if self.route == ModelRoute::Cpu { "the processor" } else { "the GPU" };
         let models = if self.models.is_empty() { "none".to_owned() } else { self.models.join(", ") };
-        format!("  Its data   {}\n  Runs on    {on}\n  Models     {models}\n\n{NEXT}", self.folder.display())
+        format!(
+            "  Its data   {}\n  Runs on    {}\n  Models     {models}\n\n{NEXT}",
+            self.folder.display(),
+            self.runs_on
+        )
     }
 }
 
@@ -60,7 +62,7 @@ pub(crate) struct Conclusion {
     pub(crate) unfit: Vec<String>,
     pub(crate) unstarted: Vec<String>,
     pub(crate) slowed: Option<Slowed>,
-    pub(crate) routeless: bool,
+    pub(crate) ungiven: Option<Hardware>,
     pub(crate) caution: Caution,
     pub(crate) planned: bool,
     pub(crate) onward: Onward,
@@ -135,7 +137,11 @@ impl Conclusion {
     }
 
     fn again(&self, invoked: &str) -> String {
-        let device = if self.routeless { " --device gpu" } else { "" };
+        let device = match self.ungiven {
+            Some(Hardware::Gpu) => " --device gpu",
+            Some(Hardware::Cpu) => " --device cpu",
+            None => "",
+        };
         let doubtful = self.slowed.is_some() || !self.unstarted.is_empty();
         let verify = if self.caution.verify || doubtful { VERIFY } else { "" };
         format!("{invoked} setup{device}{verify}")

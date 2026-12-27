@@ -96,7 +96,7 @@ impl<'a> LoadOrder<'a> {
         if self.whole(&place)? {
             return Ok(Begun::Here(place));
         }
-        let stage = fetching.places.staging.join(load.folder());
+        let stage = fetching.places.staging.join(load.staged());
         room.promise(&self, &stage)?;
         let shares = load.shares();
         let length = shares.iter().map(|share| share.arriving()).fold(0, u64::saturating_add);
