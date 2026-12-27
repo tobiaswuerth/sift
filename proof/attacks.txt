@@ -8,3 +8,4 @@ crates/search: 113 functions, attacked by deepseek-v4.1-flash M1.18 attacker, re
 crates/engine: 109 functions, attacked by deepseek-v4.1-flash M1.19 attacker, reviewed
 crates/serve: 130 functions, attacked by deepseek-v4.1-flash M1.19 attacker, reviewed
 crates/cli: 41 functions, attacked by deepseek-v4.1-flash M1.19 attacker, reviewed
+xtask: 1425 functions, attacked by sonnet attackers of M1.61 to M1.64, five rounds, the last on the guard alone at 179f1f287fa8640c35745bcb7fdcbddf0b2c24f5
