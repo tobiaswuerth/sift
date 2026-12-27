@@ -32,6 +32,7 @@ mod guard_after;
 mod guard_beside;
 mod guard_events;
 mod guard_unlooked;
+mod guard_room;
 mod states;
 mod guard_scripts;
 mod guard_tongues;

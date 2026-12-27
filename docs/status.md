@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,639 tests. Decisions:
+The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,642 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -45,7 +45,7 @@ owner · 🖥 needs the GPU
 | [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | decided: the reading step of the bar comes after the pass of #195 |
 | [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
 | [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
-| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | four attacks by eleven attackers mended, what is left listed with the reason; the first whole mutation run proved 1,073 of 1,221 functions and its 148 survivors have their verdict; a second run for what stays owed and the attest follow |
+| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | four attacks mended, what is left listed with the reason; two mutation runs proved all but 27 functions and one open mutant, and every other survivor has its verdict; a third short run and the attest follow |
 
 ### 2 Runtime
 
