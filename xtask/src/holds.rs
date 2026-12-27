@@ -10,9 +10,14 @@ const NOBODY: u32 = 0;
 const ONLY_READERS: u32 = 1;
 
 #[cfg(windows)]
-#[must_use]
-pub fn in_use(error: &io::Error) -> bool {
+fn in_use(error: &io::Error) -> bool {
     error.raw_os_error() == Some(IN_USE)
+}
+
+#[cfg(windows)]
+#[must_use]
+pub fn kind_of(error: &io::Error) -> io::ErrorKind {
+    if in_use(error) { io::ErrorKind::ResourceBusy } else { error.kind() }
 }
 
 #[cfg(windows)]
@@ -32,8 +37,8 @@ pub fn shared(path: &Path) -> io::Result<File> {
 
 #[cfg(unix)]
 #[must_use]
-pub fn in_use(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::ResourceBusy
+pub fn kind_of(error: &io::Error) -> io::ErrorKind {
+    error.kind()
 }
 
 #[cfg(unix)]

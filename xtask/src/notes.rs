@@ -12,6 +12,7 @@ use crate::turns::Clock;
 const CALLS: &str = "calls";
 pub const NOTE_KEPT: Duration = Duration::from_hours(24);
 pub const UNREADABLE_NOTE: &str = "what the guard noted before this call cannot be read";
+pub const NOTE_GONE: &str = "what the guard noted before this call is gone";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Caller {

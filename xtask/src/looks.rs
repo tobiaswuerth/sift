@@ -8,7 +8,7 @@ use crate::credits::{Credit, Excuses, credit, credited};
 use crate::files::replace;
 use crate::grounds::{GIT_FOLDER, Grounds, pointed, worktree};
 use crate::guard_folder::{GUARD_FOLDER, GuardFolder, MOMENT};
-use crate::notes::{Caller, Note, reviewer_works};
+use crate::notes::{Caller, NOTE_GONE, Note, reviewer_works};
 use crate::places::beneath;
 use crate::posted::{GUARD_PROGRAM, PLACED_RECORD};
 use crate::seal::SEALED;
@@ -18,7 +18,18 @@ use crate::turns::Clock;
 
 const HASHES: &str = "hashes";
 pub const PROOF: &str = "proof";
-const GIT_WATCHED: &[&str] = &["config", "info/exclude", "info/private", "info/attributes", "hooks", STAMP];
+const GIT_WATCHED: &[&str] = &[
+    "HEAD",
+    "config",
+    "config.worktree",
+    "shallow",
+    "info/exclude",
+    "info/private",
+    "info/attributes",
+    "info/grafts",
+    "hooks",
+    STAMP,
+];
 const OWN_WATCHED: &[&str] = &[GUARD_PROGRAM, PLACED_RECORD, HELD, FAULTS];
 const SHORT_LIVED: &[io::ErrorKind] = &[io::ErrorKind::PermissionDenied, io::ErrorKind::ResourceBusy];
 const GIT_INDEX: &str = "index";
@@ -145,7 +156,8 @@ impl Looks<'_> {
 
     pub fn end_of_agent(&self, id: &str, stand: &str) -> io::Result<Vec<String>> {
         let faults = ended(&self.note(Caller::Agent, id), |before| self.unexplained(before, stand))?;
-        Ok(faults.unwrap_or_default().iter().map(Change::place).collect())
+        let faults = faults.ok_or_else(|| io::Error::other(NOTE_GONE))?;
+        Ok(faults.iter().map(Change::place).collect())
     }
 
     fn unexplained(&self, before: &Look, stand: &str) -> io::Result<Vec<Change>> {

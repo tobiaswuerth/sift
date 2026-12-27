@@ -217,12 +217,10 @@ fn a_call_that_changes_nothing_of_the_gate_passes_before_and_after() -> Tested {
 }
 
 #[test]
-fn a_call_that_failed_is_looked_at_too_and_one_without_a_note_passes() -> Tested {
+fn a_call_that_failed_is_looked_at_too() -> Tested {
     let own = Repository::new()?;
     assert_eq!(own.begun("a", "1"), Answer::Passed);
     own.put("one/AGENTS.md", "cut short")?;
-    assert_eq!(own.ran(Some("a"), "2", "PostToolUseFailure", "false"), Answer::Passed);
-    assert_eq!(own.ran(Some("a"), "", "PostToolUse", "ls"), Answer::Passed);
     assert_eq!(own.ran(Some("a"), "1", "PostToolUseFailure", "false"), changed(&own.place("one/AGENTS.md")));
     Ok(())
 }
