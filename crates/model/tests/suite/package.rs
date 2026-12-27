@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::hash::{ContentHash, Hashing};
 use sift_model::formula::Purpose;
-use sift_model::package::{Device, Package, Trust};
+use sift_model::package::{Device, Package, PackageWords, Trust};
 use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
@@ -13,6 +13,7 @@ use crate::parts::{
     ALL, CPU_GRAPH, CPU_WEIGHTS, FORMULA, GPU_GRAPH, GPU_WEIGHTS, HEADER, Part, REFERENCE, Rig, TOKENIZER, Tested,
     WIDTH, formula, installed, named, opened_by, parts, placed, reference, refused_by, safetensors, with,
 };
+use crate::reading_folder::Lying;
 
 fn opened(rig: &Rig, folder: &Path) -> Result<Package, Unfit> {
     Package::open(&rig.memory, folder, Trust::Name, rig.deadline())
@@ -302,4 +303,72 @@ fn each_refusal_says_what_to_do() {
     assert!(sentence.contains("aa") && sentence.contains("bb") && sentence.contains("build it again"), "{sentence}");
     let name = Unfit::Name("model".to_owned()).to_string();
     assert!(name.contains("`model`") && name.contains("64 hex digits"), "{name}");
+}
+
+fn words(rig: &Rig, folder: &Path) -> Result<PackageWords, Unfit> {
+    PackageWords::open(&rig.memory, folder, Trust::Contents, rig.deadline())
+}
+
+#[test]
+fn the_recipe_and_the_tokenizer_open_alone_and_a_package_without_them_does_not() -> Tested {
+    let whole = parts(&formula())?;
+    let rig = Rig::new();
+    let folder = PathBuf::from(named(&rig, &whole)?.to_string());
+    for part in whole.iter().filter(|part| [FORMULA, TOKENIZER].contains(&part.name)) {
+        rig.put(&folder.join(part.name), &part.bytes)?;
+    }
+    let alone = words(&rig, &folder)?;
+    assert_eq!(alone.name().to_string(), folder.to_string_lossy());
+    assert_eq!((alone.formula().width, alone.tokenizer()), (WIDTH, sift_testkit::tiny::tokenizer().as_bytes()));
+    let graph = opened(&rig, &folder).err();
+    assert!(matches!(&graph, Some(Unfit::Unreadable(Failure::Missing(_)))), "{graph:?}");
+    for missing in [FORMULA, TOKENIZER] {
+        let lacking = Rig::new();
+        for part in whole.iter().filter(|part| [FORMULA, TOKENIZER].contains(&part.name) && part.name != missing) {
+            lacking.put(&folder.join(part.name), &part.bytes)?;
+        }
+        let refused = words(&lacking, &folder).err().ok_or("a refusal")?.to_string();
+        assert!(refused.contains(if missing == FORMULA { "package" } else { missing }), "{missing}: {refused}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_a_whole_package_is_checked_against_its_name() -> Tested {
+    let rig = Rig::new();
+    let whole = parts(&formula())?;
+    let folder = installed(&rig, &whole)?;
+    assert_eq!(words(&rig, &folder)?.name(), named(&rig, &whole)?);
+    let altered = with(whole, CPU_GRAPH, b"another graph");
+    let found = named(&rig, &altered)?.to_string();
+    rig.put(&folder.join(CPU_GRAPH), b"another graph")?;
+    let refused = words(&rig, &folder).err();
+    assert_eq!(refused, Some(Unfit::Altered { named: folder.to_string_lossy().into_owned(), found }));
+    Ok(())
+}
+
+#[test]
+fn a_tokenizer_that_knows_a_token_the_model_lacks_is_refused_also_alone() -> Tested {
+    let highest = Tokens::load(sift_testkit::tiny::tokenizer().as_bytes(), 512)?.highest().ok_or("a vocabulary")?;
+    let rig = Rig::new();
+    let short = formula().replace("\"vocabulary\":4096", &format!("\"vocabulary\":{highest}"));
+    let folder = placed(&rig, &parts(&short)?)?;
+    let what = format!("knows the token {highest}, which the model's table of {highest} rows lacks");
+    assert_eq!(words(&rig, &folder).err(), Some(Unfit::part(TOKENIZER, what)));
+    Ok(())
+}
+
+#[test]
+fn a_recipe_beside_a_file_that_cannot_be_looked_at_is_refused_with_why() -> Tested {
+    let (rig, whole) = (Rig::new(), parts(&formula())?);
+    let folder = PathBuf::from(named(&rig, &whole)?.to_string());
+    let path = folder.join(REFERENCE);
+    let files = Lying { odd: Some(path.clone()), ..Lying::new() };
+    for part in whole.iter().filter(|part| [FORMULA, TOKENIZER].contains(&part.name)) {
+        files.inner.write(&folder.join(part.name), &part.bytes)?;
+    }
+    let refused = PackageWords::open(&files, &folder, Trust::Contents, rig.deadline()).err();
+    let reason = "it is no folder".to_owned();
+    assert_eq!(refused, Some(Unfit::Unreadable(Failure::Refused { path, reason })));
+    Ok(())
 }

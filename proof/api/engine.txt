@@ -246,7 +246,7 @@ crate::model::Start type < M > = Arc < dyn Fn () -> Result < Stationed < M > , F
 crate::model::Stationed struct < M : ? Sized >
 crate::model::Stationed.model field Arc < M >
 crate::model::Stationed.note field Option < String >
-crate::model::require_kind fn require_kind (package : & Package , kind : Purpose) -> Result < () , Fault >
+crate::model::require_kind fn require_kind (formula : & Formula , kind : Purpose) -> Result < () , Fault >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
 crate::reply::CertificateState # [derive (Clone , Debug , PartialEq , Eq)]
@@ -302,7 +302,7 @@ crate::reply::ModelPages struct
 crate::reply::ModelPages.model field String
 crate::reply::ModelPages.pages field u64
 crate::reply::ModelStatus # [derive (Clone , Debug , Default , PartialEq , Eq)]
-crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Failed (String)}
+crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , note : Option < String > , }, Unanswered (String), Failed (String)}
 crate::reply::ModelStatus::note fn note (& self) -> Option < & str >
 crate::reply::Models # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::reply::Models struct

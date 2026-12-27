@@ -84,8 +84,8 @@ crate::worker::Program.spare field u64
 crate::worker::Program.threads field Option < NonZeroU32 >
 crate::worker::Program::new const fn new (path : PathBuf) -> Self
 crate::worker::RemoteWorker struct
-crate::worker::RemoteWorker::joined fn joined (& self , package : & Package , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Worker , WorkerFault >
-crate::worker::RemoteWorker::joined_with fn joined_with (& self , package : & Package , trusted : & Trusted , patience : & WorkerPatience , spawn : Spawn < '_ > ,) -> Result < Worker , WorkerFault >
+crate::worker::RemoteWorker::joined fn joined (& self , package : & impl AsRef < PackageWords > , trusted : & Trusted , patience : & WorkerPatience ,) -> Result < Worker , WorkerFault >
+crate::worker::RemoteWorker::joined_with fn joined_with (& self , package : & impl AsRef < PackageWords > , trusted : & Trusted , patience : & WorkerPatience , spawn : Spawn < '_ > ,) -> Result < Worker , WorkerFault >
 crate::worker::RemoteWorker::new fn new (address : & str , token : & str) -> Self
 crate::worker::RemoteWorker::through fn through (dialer : Dialer , address : & str , token : & str) -> Self
 crate::worker::Worker struct

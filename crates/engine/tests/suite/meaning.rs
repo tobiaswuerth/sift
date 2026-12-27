@@ -120,6 +120,25 @@ fn with_a_worker_a_sync_encodes_every_passage_and_a_search_answers_by_words_and_
 }
 
 #[test]
+fn an_engine_with_a_worker_needs_of_the_package_the_recipe_and_the_tokenizer_alone() -> Tested {
+    let kit = meant()?;
+    let folder = kit.rig.home.read()?.model.package().cloned().ok_or("the package")?;
+    for part in ["graphs.gpu", "graphs.cpu"] {
+        std::fs::remove_dir_all(folder.join(part))?;
+    }
+    std::fs::remove_file(folder.join("reference.bin"))?;
+    let (engine, _served) = working(&kit)?;
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    let one = synced.first().ok_or("one sync")?;
+    assert_eq!((one.phase, one.fault.as_deref(), one.passages, one.encoded), (SyncPhase::Done, None, 3, 3));
+    settled(&engine);
+    let found = answered(&engine, &searching(&["amber cedar"], &[], 4_000))?;
+    assert_eq!((places(&found).first().copied(), found.partial.as_deref()), (Some("notes/a.md:1-1"), None));
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
 fn a_sync_with_the_real_worker_program_encodes_every_passage() -> Tested {
     let kit = meant()?;
     let runtime = runtime_folder()?;
@@ -262,8 +281,11 @@ fn a_worker_with_a_wrong_token_fails_the_meaning_leg_with_why() -> Tested {
     let kit = meant()?;
     let address = refusing_worker(WRONG_TOKEN)?;
     kit.rig.serve(&format!("wrong@{address}"))?;
-    let fault = fault_of(&kit.rig.engine()?)?;
+    let engine = kit.rig.engine()?;
+    let fault = fault_of(&engine)?;
     assert!(fault.contains(WRONG_TOKEN), "{fault}");
+    let shown = status(&engine)?.model;
+    assert!(matches!(&shown, ModelStatus::Failed(why) if why.contains(WRONG_TOKEN)), "{shown:?}");
     Ok(())
 }
 

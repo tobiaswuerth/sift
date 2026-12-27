@@ -28,8 +28,8 @@ fn settings(home: &Path) -> Result<String, std::io::Error> {
 #[test]
 fn a_new_home_without_a_terminal_is_refused_with_the_flags_that_answer_and_nothing_is_made() -> Tested {
     let kit = sandbox()?;
-    let said = "sift: nobody is here to ask, and nothing was changed: say what runs the models with --device gpu or \
-                --device cpu, or take what fits this machine with --defaults";
+    let said = "sift: nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
+                --device cpu or --worker TOKEN@HOST:PORT, or take what fits this machine with --defaults";
     assert_eq!(refused(&sift(&kit.home, &["setup"])?), (Some(1), said.to_owned()));
     assert!(!kit.home.exists());
     Ok(())

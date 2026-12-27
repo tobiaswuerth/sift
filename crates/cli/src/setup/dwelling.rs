@@ -22,6 +22,17 @@ pub struct Dwelling {
     pub left: Option<String>,
 }
 
+struct UsualPlace {
+    usual: PathBuf,
+    noted: Result<Option<PathBuf>, Fault>,
+}
+
+pub(crate) struct Proposal {
+    pub(crate) folder: PathBuf,
+    pub(crate) asks: bool,
+    earlier: Option<UsualPlace>,
+}
+
 pub(crate) fn free(home: &Home) -> Result<u64, Fault> {
     let there = home.folder.ancestors().find(|at| at.is_dir()).unwrap_or(&home.folder);
     Ok(home.files.free(there)?)
@@ -45,7 +56,7 @@ fn partial(written: &str) -> Fault {
 fn asked(console: &mut Console<'_>, housing: Housing<'_>, proposed: &Path) -> Result<PathBuf, Fault> {
     let usual = proposed.to_string_lossy().into_owned();
     let room = gigabytes(free(&housing(proposed))?);
-    console.title(1, "Where should sift keep its data?")?;
+    console.title(2, "Where should sift keep its data?")?;
     console.say(&format!("  {WHAT_LIES_THERE} {room} are free at the folder proposed."))?;
     loop {
         let written = console.ask("  The folder", &usual)?;
@@ -73,7 +84,7 @@ fn proposed<'a>(
 }
 
 fn tell(console: &mut Console<'_>, folder: &Path) -> Result<(), Fault> {
-    console.mark(1, &format!("sift keeps its data in {}", folder.display()))
+    console.mark(2, &format!("sift keeps its data in {}", folder.display()))
 }
 
 fn left_behind(home: &Home) -> Option<String> {
@@ -99,38 +110,43 @@ fn part(console: &mut Console<'_>, home: &Home) -> Result<Option<String>, Fault>
     Ok(left)
 }
 
-impl Dwelling {
-    pub fn sought(
+impl Proposal {
+    pub(crate) fn sought(
         console: &mut Console<'_>,
         housing: Housing<'_>,
         abode: Abode,
         flags: &SetupArguments,
     ) -> Result<Self, Fault> {
-        let asks = console.attended && !flags.defaults;
         let (usual, noted) = match abode {
             Abode::Named(_) if flags.data.is_some() => return Err(Fault::refused(NAMED_TWICE)),
-            Abode::Named(folder) => {
-                tell(console, &folder)?;
-                return Ok(Self { folder, noted_in: None, left: None });
-            }
+            Abode::Named(folder) => return Ok(Self { folder, asks: false, earlier: None }),
             Abode::Usual { usual, noted } => (usual, noted),
         };
+        let asks = console.attended && !flags.defaults && flags.data.is_none();
         let folder = if let Some(written) = &flags.data {
             habitable(housing, written)?
         } else if asks {
-            let proposed = proposed(console, &usual, &noted)?;
-            asked(console, housing, proposed)?
+            proposed(console, &usual, &noted)?.to_owned()
         } else {
             noted.clone()?.unwrap_or_else(|| usual.clone())
         };
-        if !asks || flags.data.is_some() {
+        Ok(Self { folder, asks, earlier: Some(UsualPlace { usual, noted }) })
+    }
+
+    pub(crate) fn settled(self, console: &mut Console<'_>, housing: Housing<'_>) -> Result<Dwelling, Fault> {
+        let Self { folder, asks, earlier } = self;
+        let folder = if asks { asked(console, housing, &folder)? } else { folder };
+        if !asks {
             tell(console, &folder)?;
         }
+        let Some(UsualPlace { usual, noted }) = earlier else {
+            return Ok(Dwelling { folder, noted_in: None, left: None });
+        };
         let before = noted.as_ref().map(|held| held.as_ref().unwrap_or(&usual));
         if before == Ok(&folder) {
-            return Ok(Self { folder, noted_in: None, left: None });
+            return Ok(Dwelling { folder, noted_in: None, left: None });
         }
         let left = before.map_or(Ok(None), |before| part(console, &housing(before)))?;
-        Ok(Self { folder, noted_in: Some(usual), left })
+        Ok(Dwelling { folder, noted_in: Some(usual), left })
     }
 }

@@ -29,6 +29,7 @@ pub(crate) struct Proof {
 pub(crate) struct Startable {
     pub(crate) kind: Purpose,
     pub(crate) package: String,
+    pub(crate) worker: Option<String>,
 }
 
 struct LoadingTime {
@@ -78,19 +79,34 @@ fn unanswered(fault: &Fault) -> Models {
 fn hindrance(status: &ModelStatus) -> Option<String> {
     match status {
         ModelStatus::Ready { .. } => None,
-        ModelStatus::Failed(why) => Some(why.clone()),
+        ModelStatus::Failed(why) | ModelStatus::Unanswered(why) => Some(why.clone()),
         ModelStatus::Loading => Some(format!("it is still loading after {}", spanned(MODEL_LOADING))),
         ModelStatus::Unset | ModelStatus::Unloaded => Some(UNSTARTED.to_owned()),
     }
 }
 
-fn told(package: &str, status: &ModelStatus, took: Duration, console: &mut Console<'_>) -> Result<bool, Fault> {
+pub(crate) fn run_there(worker: &str) -> String {
+    let port = worker.rsplit(':').next().unwrap_or_default();
+    format!("`sift-model --package FOLDER --listen HOST:{port} --token TOKEN --certificate FILE --key FILE`")
+}
+
+fn awaited(one: &Startable, status: &ModelStatus) -> Option<String> {
+    let (ModelStatus::Unanswered(reason), Some(worker)) = (status, &one.worker) else { return None };
+    Some(format!("the worker at {worker} does not answer yet: start there {} ({reason})", run_there(worker)))
+}
+
+fn told(one: &Startable, status: &ModelStatus, took: Duration, console: &mut Console<'_>) -> Result<bool, Fault> {
+    let package = one.package.as_str();
+    let there = one.worker.as_ref().map(|worker| format!("that of the worker at {worker}"));
     let device = if let ModelStatus::Ready { device, .. } = status { Some(device.as_str()) } else { None };
-    let hindrance = hindrance(status);
-    let state = if hindrance.is_none() { SetupState::Done } else { SetupState::Failed };
-    let (elapsed_ms, why) = (Some(millis(took)), hindrance.as_deref().or_else(|| status.note()));
+    let (state, hindrance) = match (awaited(one, status), hindrance(status)) {
+        (Some(why), _) => (SetupState::Awaited, Some(why)),
+        (None, Some(why)) => (SetupState::Failed, Some(why)),
+        (None, None) => (SetupState::Done, None),
+    };
+    let (elapsed_ms, why) = (Some(millis(took)), hindrance.as_deref().or_else(|| status.note()).or(there.as_deref()));
     console.tell(&SetupStep::Start { package, device, state, elapsed_ms, why })?;
-    Ok(hindrance.is_none())
+    Ok(state != SetupState::Failed)
 }
 
 pub(crate) fn plan(startable: &[Startable], console: &mut Console<'_>) -> Result<(), Fault> {
@@ -111,13 +127,13 @@ pub(crate) fn prove(trial: &ModelTrial<'_>, console: &mut Console<'_>, asking: A
         .map_err(unwritten)?;
     let took = trial.clock.now().since(began);
     let models = loaded.and_then(answered).unwrap_or_else(|fault| unanswered(&fault));
-    for Startable { kind, package } in trial.startable {
-        let status = match kind {
+    for one in trial.startable {
+        let status = match one.kind {
             Purpose::Embedding => &models.model,
             Purpose::Ranking => &models.ranker,
         };
-        if !told(package, status, took, console)? {
-            proof.unstarted.push(package.clone());
+        if !told(one, status, took, console)? {
+            proof.unstarted.push(one.package.clone());
         }
         if let ModelStatus::Ready { device, note: Some(_) } = status {
             proof.slowed = Some(device.clone());

@@ -3,10 +3,23 @@ Set sift up: where it keeps its data and what runs the models; the one command t
 Usage: sift setup [OPTIONS]
 
 Options:
-      --data <FOLDER>    Where sift keeps its data from now on: settings, models, stores
-      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
-      --device <DEVICE>  What runs the models: an NVIDIA GPU of this machine, or its processor [possible values: gpu, cpu]
-      --defaults         Ask nothing and take what fits this machine for every answer not given
-      --check            Show what setup would do and download, and change nothing
-      --verify           Read the packages that are here whole, and bring one anew whose contents were altered
-  -h, --help             Print help
+      --data <FOLDER>
+          Where sift keeps its data from now on: settings, models, stores
+      --home <HOME>
+          The folder of configuration and stores (default: SIFT4_HOME, else the one sift setup settled)
+      --device <DEVICE>
+          What runs the models: an NVIDIA GPU of this machine, or its processor [possible values: gpu, cpu]
+      --worker <TOKEN@HOST:PORT>
+          Run the embedding model on another machine's sift-model, over TLS; this machine gets no model
+      --ranker-worker <TOKEN@HOST:PORT>
+          Run the ranking model on another machine's sift-model, one of its own
+      --certificate <FILE>
+          The certificate that vouches for those workers, in place of this machine's store
+      --defaults
+          Ask nothing and take what fits this machine for every answer not given
+      --check
+          Show what setup would do and download, and change nothing
+      --verify
+          Read the packages that are here whole, and bring one anew whose contents were altered
+  -h, --help
+          Print help

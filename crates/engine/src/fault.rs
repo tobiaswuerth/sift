@@ -63,7 +63,7 @@ impl From<Failure> for Fault {
 
 impl From<WorkerFault> for Fault {
     fn from(fault: WorkerFault) -> Self {
-        Self::Failed(fault.to_string())
+        if let WorkerFault::Unreachable(reason) = fault { Self::Unreachable(reason) } else { Self::failed(fault) }
     }
 }
 

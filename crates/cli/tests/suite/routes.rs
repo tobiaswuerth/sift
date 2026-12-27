@@ -33,7 +33,7 @@ fn only(scene: &Scene, route: ModelRoute) -> Result<PathBuf, Box<dyn std::error:
 }
 
 #[test]
-fn without_a_usable_gpu_nothing_is_asked_about_it_and_the_processor_is_set_with_the_reason() -> Tested {
+fn without_a_usable_gpu_none_is_offered_and_the_processor_is_proposed_with_the_reason() -> Tested {
     let old = Gpu { driver: "472.12".to_owned(), ..gpu(SMALL, "sm89") };
     let amiss = "tensorrt is not offered: the GPU's driver is 472.12, and it needs 580 or a newer one; rtx is not \
                  offered: the GPU's driver is 472.12, and it needs 580.88 or a newer one";
@@ -41,9 +41,9 @@ fn without_a_usable_gpu_nothing_is_asked_about_it_and_the_processor_is_set_with_
     for (found, why) in [(Err(Fault::Failed(NO_GPU.to_owned())), NO_GPU), (Ok(old), amiss)] {
         let wanted = json!({"step": "route", "route": "cpu", "state": "set", "why": why});
         let mut scene = Scene { gpu: found.clone(), ..first.elsewhere()? };
-        let asked = scene.run(&SetupArguments::default(), Some("\n"));
-        assert!(asked.said.contains(&format!("  The processor: {why}.\n")), "{}", asked.said);
-        assert!(!asked.said.contains("Your choice"), "{}", asked.said);
+        let asked = scene.run(&SetupArguments::default(), Some("\n\n"));
+        let told = format!("  No GPU of this machine runs the models: {why}.\n  1  the processor  ");
+        assert!(asked.said.contains(&told) && !asked.said.contains("the GPU  "), "{}", asked.said);
         assert_eq!((asked.ready, at_step(&asked.told, "route")?), (Ok(true), wanted.clone()));
         let other = Scene { gpu: found, ..first.elsewhere()? };
         assert_eq!(at_step(&other.run(&defaults(), None).told, "route")?, wanted);

@@ -77,7 +77,8 @@ impl Console<'_> {
     }
 
     pub(crate) fn ask(&mut self, question: &str, usual: &str) -> Result<String, Fault> {
-        write!(self.said, "{question} [{usual}]: ").and_then(|()| self.said.flush()).map_err(unwritten)?;
+        let proposed = if usual.is_empty() { String::new() } else { format!(" [{usual}]") };
+        write!(self.said, "{question}{proposed}: ").and_then(|()| self.said.flush()).map_err(unwritten)?;
         let mut line = Vec::new();
         (&mut *self.input).take(MOST_TYPED).read_until(b'\n', &mut line).map_err(unread)?;
         if line.is_empty() {

@@ -14,6 +14,7 @@ mod scene;
 mod wheels;
 mod wizard;
 mod unattended;
+mod stationed;
 mod started;
 mod mending;
 mod dwellings;

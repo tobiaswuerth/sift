@@ -286,12 +286,13 @@ a21e5d1f74eb43415a3a70c1c4603bb6 tests/suite/stubborn.rs::const SOON
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/stubborn.rs::impl Attended for Stubborn
 516cec519b3dbef8f1ee5ffac0c53bc8 tests/suite/stubborn.rs::struct Stubborn
 9451d2af978e24a67bc5881c1e637baf tests/suite/stubborn.rs::struct Undying
-3780f6e4592adb717db8dd54fdefd5b8 tests/suite/ungreeted.rs::Refusing::connect
+839fb6374c07016f5f59428d6269e6f9 tests/suite/ungreeted.rs::Refusing::connect
 ec309b919fd8454856d9137294f4c82e tests/suite/ungreeted.rs::Refusing::places
 afb005fae920456b387d807bbb9665a4 tests/suite/ungreeted.rs::a_worker_that_speaks_no_tls_or_says_nothing_is_told_with_its_address_and_what_to_do
-ceca8d00a506a378b774bc363ab413ad tests/suite/ungreeted.rs::an_address_without_a_port_or_to_a_closed_port_names_the_address
+20ab9952b73ab172f8878010370938d5 tests/suite/ungreeted.rs::an_address_without_a_port_or_to_a_closed_port_names_the_address
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/ungreeted.rs::impl Network for Refusing
-c2176ac974a65bf40b9ed339b47567a4 tests/suite/ungreeted.rs::struct Refusing
+ba8970073a82a88b2b27d6269d5697a0 tests/suite/ungreeted.rs::only_an_address_where_nobody_answers_is_a_worker_that_was_not_reached
+aeb820ff6ad43801a48e12f7a378c938 tests/suite/ungreeted.rs::struct Refusing
 e3d7f2856289b5f7280bee83984f8ed2 tests/suite/written.rs::Cut::after_greeting
 0f47551ffd8b0637e8922440219e4552 tests/suite/written.rs::Cut::flush
 612ffc177c5cfe1ced74ef789b633b5a tests/suite/written.rs::Cut::write

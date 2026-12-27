@@ -7,8 +7,17 @@ fn unbrought(what: &str, state: SetupState, why: Option<&str>) -> Option<String>
     Some(if state == SetupState::Failed { format!("{what} could not be brought: {why}") } else { why.to_owned() })
 }
 
-fn unusable(package: Option<&str>, why: Option<&str>) -> Option<String> {
-    Some(format!("{} cannot be used: {}", package?, why?))
+fn chosen(package: Option<&str>, state: SetupState, why: Option<&str>) -> Option<String> {
+    let (package, why) = (package?, why?);
+    Some(if state == SetupState::Failed {
+        format!("{package} cannot be used: {why}")
+    } else {
+        format!("{package} {why}")
+    })
+}
+
+fn waits(package: &str, why: Option<&str>) -> String {
+    format!("{package} waits{}", why.map_or_default(|why| format!(": {why}")))
 }
 
 fn started(package: &str, device: Option<&str>, why: Option<&str>) -> String {
@@ -22,8 +31,11 @@ pub(crate) fn spoken(step: &SetupStep<'_>) -> Option<String> {
     match *step {
         SetupStep::Libraries { route, state, why, .. } => unbrought(&labelled(route), state, why),
         SetupStep::Download { package, state, why, .. } => unbrought(package, state, why),
-        SetupStep::Model { package, why, .. } | SetupStep::Ranker { package, why, .. } => unusable(package, why),
+        SetupStep::Model { package, state, why } | SetupStep::Ranker { package, state, why } => {
+            chosen(package, state, why)
+        }
         SetupStep::Start { package, state: SetupState::Wanted, .. } => Some(format!("{package} would be started once")),
+        SetupStep::Start { package, state: SetupState::Awaited, why, .. } => Some(waits(package, why)),
         SetupStep::Start { package, device, why, .. } => Some(started(package, device, why)),
         SetupStep::Home { .. } | SetupStep::Route { .. } | SetupStep::Ready { .. } => None,
     }

@@ -7,14 +7,15 @@
 Search your own files by words and by meaning.
 Two things to settle, then sift gets this machine ready.
 
-1 of 5  Where should sift keep its data?
-  Its settings, its models and what it builds from your files. 500.0 GB are free at the folder proposed.
-  The folder [USUAL]: 
-2 of 5  What runs the models?
+1 of 5  What runs the models?
   This machine has the GPU Harbour RTX with 24.0 GB, driver 591.44.
   1  the GPU        0.1 GB to download, 0.1 GB on the disk, 15.0 GB of its memory
   2  the processor  0.1 GB to download, 0.1 GB on the disk; about 268 times slower
+  3  a worker       on another machine, which holds the models; this one gets none
   Your choice [1]: 
+2 of 5  Where should sift keep its data?
+  Its settings, its models and what it builds from your files. 500.0 GB are free at the folder proposed.
+  The folder [USUAL]: 
 3 of 5  Downloading 0.1 GB
 
 4 of 5  Preparing the models for this GPU

@@ -217,6 +217,7 @@ pub enum ModelStatus {
         device: String,
         note: Option<String>,
     },
+    Unanswered(String),
     Failed(String),
 }
 

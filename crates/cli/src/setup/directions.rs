@@ -42,10 +42,15 @@ pub(crate) struct Routes<'a> {
     absent: Option<String>,
 }
 
+pub struct Scout<'a> {
+    tables: &'a [Libraries],
+    probe: GpuProbe<'a>,
+    found: OnceCell<Result<Gpu, Fault>>,
+}
+
 pub(crate) struct Directions<'a> {
     pub(crate) home: &'a Home,
-    pub(crate) tables: &'a [Libraries],
-    pub(crate) probe: GpuProbe<'a>,
+    pub(crate) scout: &'a Scout<'a>,
     pub(crate) trust: Trust,
     pub(crate) set: Option<ModelRoute>,
     pub(crate) found: OnceCell<Routes<'a>>,
@@ -90,17 +95,29 @@ impl<'a> Routes<'a> {
     }
 }
 
-impl<'a> Directions<'a> {
+impl<'a> Scout<'a> {
+    #[must_use]
+    pub const fn new(tables: &'a [Libraries], probe: GpuProbe<'a>) -> Self {
+        Self { tables, probe, found: OnceCell::new() }
+    }
+
     fn tables(&self) -> impl Iterator<Item = &'a Libraries> {
         self.tables.iter().filter(|libraries| libraries.system == HERE)
     }
 
+    fn gpu(&self) -> &Result<Gpu, Fault> {
+        self.found.get_or_init(self.probe)
+    }
+}
+
+impl<'a> Directions<'a> {
     pub(crate) fn routes(&self) -> &Routes<'a> {
         self.found.get_or_init(|| {
-            let mut tables: Vec<&Libraries> = self.tables().filter(|table| table.route != ModelRoute::Cpu).collect();
+            let mut tables: Vec<&Libraries> =
+                self.scout.tables().filter(|table| table.route != ModelRoute::Cpu).collect();
             tables.sort_by_key(|libraries| Reverse(libraries.speed));
-            match (self.probe)() {
-                Ok(gpu) => Routes::on(gpu, tables),
+            match self.scout.gpu() {
+                Ok(gpu) => Routes::on(gpu.clone(), tables),
                 Err(fault) => Routes { absent: Some(fault.to_string()), ..Routes::default() },
             }
         })
@@ -112,7 +129,7 @@ impl<'a> Directions<'a> {
         let kinds = |libraries| {
             Libraries::kinds(libraries).into_iter().map(|needed| Supplies { libraries, needed, here: true })
         };
-        for supplies in self.tables().filter(|libraries| libraries.route == route).flat_map(kinds) {
+        for supplies in self.scout.tables().filter(|libraries| libraries.route == route).flat_map(kinds) {
             let wanted = RouteLibraries::new(route, &supplies.needed);
             let lies = wanted.lies(self.home.files.as_ref(), &runtimes, self.trust, deadline);
             if lies.map_err(Fault::failed)? {
@@ -125,7 +142,7 @@ impl<'a> Directions<'a> {
     pub(crate) fn runtime(&self) -> Result<Option<Supplies<'a>>, Fault> {
         let lying = self.lying(ModelRoute::Cpu)?;
         let wanted = || {
-            let libraries = self.tables().find(|libraries| libraries.route == ModelRoute::Cpu)?;
+            let libraries = self.scout.tables().find(|libraries| libraries.route == ModelRoute::Cpu)?;
             let needed = libraries.kinds().into_iter().next()?;
             Some(Supplies { libraries, needed, here: false })
         };
@@ -141,7 +158,12 @@ impl<'a> Directions<'a> {
         match device {
             Hardware::Gpu => self.on_gpu(),
             Hardware::Cpu => {
-                let probed = self.found.get().filter(|routes| self.set.is_none() && routes.offered.is_empty());
+                let probed = self
+                    .scout
+                    .found
+                    .get()
+                    .map(|_found| self.routes())
+                    .filter(|routes| self.set.is_none() && routes.offered.is_empty());
                 let why = probed.map(Routes::hindrance);
                 Ok(Course { route: ModelRoute::Cpu, supplies: None, why })
             }

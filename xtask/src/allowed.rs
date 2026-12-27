@@ -247,7 +247,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reading.rs Readings::pages_at",
         kind: "let Ok else",
-        hash: "de94a25b37db92fd6048bccb4e3d859c",
+        hash: "d43ed07bba1b125fcda032c5966d1ea7",
         reason: "a collection whose store cannot be opened has no pages to read: `status` and its sync say why it \
                  cannot",
     },

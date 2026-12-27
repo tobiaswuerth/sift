@@ -265,6 +265,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod supply
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod support
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod telling
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod wire
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod words
 fb62ad914256c986a9624b26d7cb93b5 tests/suite/moves.rs::a_redirect_to_a_secure_address_and_one_to_a_path_are_followed
 ab431d6b5b57b6ecf0fd9099bfbdca4f tests/suite/moves.rs::a_redirect_to_an_unsecured_address_or_to_no_host_is_refused
 3a23dfe4b18c9fb0b51e30658999560a tests/suite/moves.rs::assert_astray
@@ -507,3 +508,11 @@ c8157e4756b780a9cd10ed1d8300113d tests/suite/wire.rs::struct Got
 95d3e17ab9065f48c300a93b1219ee77 tests/suite/wire.rs::struct Host
 1d911da449db591518ae22d1b6b76d08 tests/suite/wire.rs::the_platform_transport_is_built_from_this_machines_store
 b28a87492e0191efa11c9b2252740621 tests/suite/wire.rs::unreached
+a60148e3f618f94c3338bd543a2a9552 tests/suite/words.rs::a_recipe_that_is_damaged_counts_as_not_there_and_one_that_may_not_be_read_as_a_fault
+a5f67bff9d694326b0dc9bf9e6ef971c tests/suite/words.rs::a_tokenizer_that_was_altered_here_is_brought_anew_and_one_altered_on_the_way_is_refused
+9d0fc8b5a0e8cc99ed2867fd1f302b41 tests/suite/words.rs::a_whole_package_that_is_here_holds_them_and_one_fetched_after_them_is_whole
+da6009046b68d3a4ee8215276bd3208c tests/suite/words.rs::asks
+b4ab81a33b494f35eac3443a62d95567 tests/suite/words.rs::brought
+9f7bc685e26a7d3a0fdf89e8709ae371 tests/suite/words.rs::const WORDS
+e4c5b9cf08d401e844ead7dc240121fa tests/suite/words.rs::the_recipe_and_the_tokenizer_are_fetched_alone_and_fetching_again_asks_nothing
+b02e59eb32d6a05b82f0411af79fb3a3 tests/suite/words.rs::what_a_cut_fetch_of_the_whole_package_left_stays_apart_from_them

@@ -22,8 +22,8 @@ const WORKER: &str = "tok@models.example.org:7000";
 fn an_agent_is_refused_until_it_says_what_runs_the_models_and_nothing_is_changed() -> Tested {
     let scene = Scene { gpu: Ok(gpu(24, "sm89")), ..Scene::begin()? };
     let refused = scene.run(&SetupArguments::default(), None);
-    let said = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu or --device \
-                cpu, or take what fits this machine with --defaults";
+    let said = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
+                --device cpu or --worker TOKEN@HOST:PORT, or take what fits this machine with --defaults";
     assert_eq!((refused.ready, refused.told), (Err(Fault::Refused(said.to_owned())), String::new()));
     assert_eq!((scene.counter.dials.get(), scene.counter.home.folder.try_exists()?), (0, false));
     let seen = scene.run(&on(Hardware::Gpu), None);

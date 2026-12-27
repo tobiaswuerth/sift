@@ -82,7 +82,7 @@ fn a_person_is_told_that_the_models_start_and_what_to_do_where_one_does_not() ->
     let mut scene = Scene::begin()?;
     scene.loading =
         |_| Ok(Reply::Loaded(Models { model: ModelStatus::Failed(LIBRARY.to_owned()), ..Models::default() }));
-    let seen = scene.run(&SetupArguments::default(), Some("\n"));
+    let seen = scene.run(&SetupArguments::default(), Some("\n\n"));
     assert_eq!(seen.ready, Ok(false));
     let said = format!(
         "\n4 of 5  Starting the models\n  tiny-offered does not run: {LIBRARY}\n\n5 of 5  sift is not whole yet\n  \

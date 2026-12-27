@@ -171,7 +171,7 @@ fn coloured(flags: &SetupArguments) -> Result<String, Box<dyn std::error::Error>
 fn a_terminal_with_colours_shows_the_header_and_the_titles_in_them() -> Tested {
     let asked = coloured(&on(Hardware::Cpu))?;
     assert!(asked.starts_with("\n\u{1b}[36m     _  __ _\n"), "{asked}");
-    let question = "\n\u{1b}[2m1 of 5\u{1b}[0m  \u{1b}[1mWhere should sift keep its data?\u{1b}[0m\n";
+    let question = "\n\u{1b}[2m2 of 5\u{1b}[0m  \u{1b}[1mWhere should sift keep its data?\u{1b}[0m\n";
     assert!(asked.contains(question), "{asked}");
     let taken = coloured(&defaults())?;
     let reasoned = format!("\u{1b}[1mThe processor runs the models\u{1b}[0m\n  {NO_GPU}");

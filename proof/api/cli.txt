@@ -11,6 +11,11 @@ crate::arguments::Adding.remote field Option < String >
 crate::arguments::Adding.token field Option < String >
 crate::arguments::Arguments # [derive (Parser)]
 crate::arguments::Arguments struct
+crate::arguments::Away # [derive (Args , Clone , Debug , Default)]
+crate::arguments::Away struct
+crate::arguments::Away.certificate field Option < PathBuf >
+crate::arguments::Away.ranker_worker field Option < String >
+crate::arguments::Away.worker field Option < String >
 crate::arguments::Caution # [derive (Args , Clone , Copy , Debug , Default)]
 crate::arguments::Caution struct
 crate::arguments::Caution.check field bool
@@ -23,6 +28,7 @@ crate::arguments::Hardware # [derive (Clone , Copy , Debug , PartialEq , Eq , Va
 crate::arguments::Hardware enum {Gpu, Cpu}
 crate::arguments::SetupArguments # [derive (Args , Clone , Debug , Default)]
 crate::arguments::SetupArguments struct
+crate::arguments::SetupArguments.away field Away
 crate::arguments::SetupArguments.caution field Caution
 crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
@@ -84,7 +90,7 @@ crate::named::Parcel.here field bool
 crate::named::Parcel.place field PathBuf
 crate::named::Whereabouts # [derive (Clone , Debug , PartialEq , Eq)]
 crate::named::Whereabouts enum < 'a > {Folder (PathBuf), Offered (Parcel < 'a >)}
-crate::named::hauled fn hauled (home : & Home , libraries : & [RouteLibraries < '_ >] , packages : & [& Provided] , offering : & mut Offering < '_ > ,) -> Deliveries
+crate::named::hauled fn hauled (home : & Home , libraries : & [RouteLibraries < '_ >] , packages : & [& dyn Load] , offering : & mut Offering < '_ > ,) -> Deliveries
 crate::outcome mod
 crate::outcome::Outcome struct
 crate::run mod
@@ -96,11 +102,20 @@ crate::settle::remove fn remove (home : & Home , name : & str , kept : & str) ->
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::setup mod
 crate::setup use crate :: home :: Abode
+crate::setup use crate :: setup :: answers :: { Answers , Premises }
 crate::setup use crate :: setup :: console :: Console
-crate::setup use crate :: setup :: directions :: GpuProbe
+crate::setup use crate :: setup :: directions :: { GpuProbe , Scout }
 crate::setup use crate :: setup :: dwelling :: { Dwelling , Housing }
 crate::setup use crate :: setup :: surroundings :: { Asking , Surroundings }
 crate::setup use crate :: watching :: WATCHED_EVERY
+crate::setup::answers::Answers struct
+crate::setup::answers::Answers::dwelling const fn dwelling (& self) -> & Dwelling
+crate::setup::answers::Answers::sought fn sought (console : & mut Console < '_ > , premises : Premises < '_ > , abode : Abode , flags : & SetupArguments ,) -> Result < Self , Fault >
+crate::setup::answers::Premises # [derive (Clone , Copy)]
+crate::setup::answers::Premises struct < 'a >
+crate::setup::answers::Premises.entries field & 'a [Provided]
+crate::setup::answers::Premises.housing field Housing < 'a >
+crate::setup::answers::Premises.scout field & 'a Scout < 'a >
 crate::setup::console::Console struct < 'a >
 crate::setup::console::Console.attended field bool
 crate::setup::console::Console.input field & 'a mut dyn BufRead
@@ -111,23 +126,24 @@ crate::setup::console::Console.told field & 'a mut dyn Write
 crate::setup::console::Console.watched_every field Duration
 crate::setup::console::Console::open fn open (& mut self) -> Result < () , Fault >
 crate::setup::directions::GpuProbe type < 'a > = & 'a dyn Fn () -> Result < Gpu , Fault >
+crate::setup::directions::Scout struct < 'a >
+crate::setup::directions::Scout::new const fn new (tables : & 'a [Libraries] , probe : GpuProbe < 'a >) -> Self
 crate::setup::dwelling::Dwelling # [derive (Clone , Debug , PartialEq , Eq)]
 crate::setup::dwelling::Dwelling struct
 crate::setup::dwelling::Dwelling.folder field PathBuf
 crate::setup::dwelling::Dwelling.left field Option < String >
 crate::setup::dwelling::Dwelling.noted_in field Option < PathBuf >
-crate::setup::dwelling::Dwelling::sought fn sought (console : & mut Console < '_ > , housing : Housing < '_ > , abode : Abode , flags : & SetupArguments ,) -> Result < Self , Fault >
 crate::setup::dwelling::Housing type < 'a > = & 'a dyn Fn (& Path) -> Home
 crate::setup::setup fn setup (around : & mut Surroundings < '_ > , flags : & SetupArguments) -> Result < bool , Fault >
 crate::setup::surroundings::Asking type < 'a > = & 'a mut dyn FnMut (& Call) -> Result < Reply , Fault >
 crate::setup::surroundings::Surroundings struct < 'a >
+crate::setup::surroundings::Surroundings.answers field & 'a Answers
 crate::setup::surroundings::Surroundings.asking field Asking < 'a >
 crate::setup::surroundings::Surroundings.console field Console < 'a >
-crate::setup::surroundings::Surroundings.dwelling field & 'a Dwelling
 crate::setup::surroundings::Surroundings.home field & 'a Home
 crate::setup::surroundings::Surroundings.housing field Housing < 'a >
 crate::setup::surroundings::Surroundings.offering field Offering < 'a >
-crate::setup::surroundings::Surroundings.probe field GpuProbe < 'a >
+crate::setup::surroundings::Surroundings.scout field & 'a Scout < 'a >
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
 crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart
