@@ -76,11 +76,19 @@ fn the_version_of_a_file_that_holds_others_rises_with_that_of_every_reader() {
     }
 }
 
+fn empty_rows(count: usize) -> String {
+    format!("<table>{}</table>", "<tr><td>".repeat(count))
+}
+
+#[test]
+fn a_web_table_of_one_column_with_as_many_empty_rows_as_a_file_may_give_blocks_is_read() -> Tested<()> {
+    assert_eq!(page(&empty_rows(MOST_PIECES))?, Vec::new());
+    Ok(())
+}
+
 #[test]
 fn a_web_table_of_one_column_without_end_is_refused() -> Tested<()> {
-    let rows = |count: usize| format!("<table>{}</table>", "<tr><td>".repeat(count));
-    assert_eq!(page(&rows(MOST_PIECES))?, Vec::new());
-    let refusal = page(&rows(MOST_PIECES.saturating_add(1))).err().ok_or("a refusal")?;
+    let refusal = page(&empty_rows(MOST_PIECES.saturating_add(1))).err().ok_or("a refusal")?;
     assert_eq!(refusal.to_string(), "the file holds more blocks than the converter returns");
     Ok(())
 }

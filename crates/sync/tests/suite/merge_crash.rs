@@ -110,20 +110,31 @@ fn finished_merge(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Test
     Ok(())
 }
 
-fn crashed_sync(kit: &Kit, crash: u64, every: Duration) -> Result<Kit, Box<dyn std::error::Error>> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reached {
+    Always,
+    NotInEveryRun,
+}
+
+fn crashed_sync(kit: &Kit, crash: u64, every: Duration, reached: Reached) -> Result<Kit, Box<dyn std::error::Error>> {
     let files = Arc::new(kit.files.faults.restarted());
     let dying = kit.again(&files)?;
     files.faults.crash_at(files.faults.changes().saturating_add(crash));
     let ended = run(&dying, plan(ROWS, every));
-    assert!(files.faults.crashed(), "crash {crash}");
-    let failed = ended.err().map_or_else(String::new, |failure| failure.to_string());
-    assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
+    if reached == Reached::NotInEveryRun && !files.faults.crashed() {
+        let report = ended?;
+        assert_eq!((report.added, report.changed, report.failures), (u64::try_from(NEW)?, 0, 0), "crash {crash}");
+    } else {
+        assert!(files.faults.crashed(), "crash {crash}");
+        let failed = ended.err().map_or_else(String::new, |failure| failure.to_string());
+        assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
+    }
     drop(dying);
     kit.again(&Arc::new(files.faults.restarted()))
 }
 
 fn base_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, before: &[Seen], after: &[Seen]) -> Tested {
-    let opened = crashed_sync(kit, crash, EVERY)?;
+    let opened = crashed_sync(kit, crash, EVERY, Reached::Always)?;
     let seen = answers(&opened, encoder)?;
     assert!(seen == before || seen == after, "crash {crash}: {seen:?}");
     opened.sync()?;
@@ -202,10 +213,12 @@ struct Published {
     merged: Vec<Seen>,
     arrived: Vec<Seen>,
     after: Vec<Seen>,
+    writes: u64,
 }
 
 fn extended_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, published: &Published) -> Tested {
-    let opened = crashed_sync(kit, crash, Duration::ZERO)?;
+    let reached = if crash.saturating_add(1) == published.writes { Reached::NotInEveryRun } else { Reached::Always };
+    let opened = crashed_sync(kit, crash, Duration::ZERO, reached)?;
     let seen = answers(&opened, encoder)?;
     let states = [&published.before, &published.merged, &published.arrived, &published.after];
     assert!(states.contains(&&seen), "crash {crash}: {seen:?}");
@@ -235,7 +248,7 @@ fn assert_merge_during_a_sync_killed_at_every_fourth_write(first: u64) -> Tested
     assert!(changes > 30, "only {changes} writes were killed");
     let after = answers(&cold(&kit, &clean)?, &encoder)?;
     assert_ne!(before, after);
-    let published = Published { before, merged, arrived, after };
+    let published = Published { before, merged, arrived, after, writes: changes };
     for crash in (first..changes).step_by(SHARES) {
         extended_round(&kit, &encoder, crash, &published)?;
     }

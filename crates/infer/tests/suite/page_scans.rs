@@ -26,10 +26,10 @@ use crate::layout_package::{LayoutBench, layout_bench};
 use crate::reading_decoder::{Bench, bench};
 use crate::rig::runtime_folder;
 
-const WIDE: u32 = 96;
-const TALL: u32 = 80;
-const REGION_WORDS: usize = 6;
-const LABEL_SETS: [[&str; 3]; 4] = [
+pub(crate) const WIDE: u32 = 96;
+pub(crate) const TALL: u32 = 80;
+pub(crate) const REGION_WORDS: usize = 6;
+pub(crate) const LABEL_SETS: [[&str; 3]; 4] = [
     ["table", "text", "image"],
     ["chart", "text", "inline_formula"],
     ["text", "seal", "display_formula"],
@@ -191,41 +191,11 @@ pub(crate) fn text_of(answers: &[PageMessage], wanted: u64) -> Option<PageBack> 
 }
 
 #[test]
-fn a_page_comes_back_as_its_regions_read_one_by_one_in_their_order_whoever_sits_beside_it() -> Tested {
-    let models = Models::new()?;
-    let pages = [page(5)?, page(6)?, page(7)?];
-    let (mut outliner, mut reader) = (models.outliner()?, models.reader()?.bounded(REGION_WORDS));
-    let mut kinds = Vec::new();
-    for labels in LABEL_SETS {
-        let seen = models.scanned(&pages, labels)?;
-        for (id, picture) in (1_u64..).zip(&pages) {
-            let raster =
-                Raster { height: usize::try_from(TALL)?, width: usize::try_from(WIDE)?, pixels: picture.pixels() };
-            let regions = outliner.regions(&[raster])?.into_iter().next().unwrap_or_default();
-            kinds.extend(regions.iter().map(|region| region.kind));
-            let mut alone = Alone { reader: &mut reader, page: picture, labels, most: REGION_WORDS };
-            let read: Result<Vec<PageBack>, _> = regions.iter().map(|region| alone.read(region)).collect();
-            let wanted = page_of(read?);
-            assert_eq!(text_of(&seen, id), Some(wanted), "page {id} with {labels:?}");
-        }
-        let single = models.scanned(&pages[..1], labels)?;
-        assert_eq!(text_of(&single, 1), text_of(&seen, 1));
-    }
-    kinds.sort_unstable();
-    kinds.dedup();
-    assert_eq!(kinds, [0, 2]);
-    Ok(())
-}
-
-#[test]
 fn a_page_taken_back_while_its_regions_wait_and_are_read_leaves_no_word_in_the_page_after_it() -> Tested {
     let models = Models::new()?;
     let labels = LABEL_SETS.get(1).copied().unwrap_or_default();
     let pages = [page(5)?, page(6)?, page(7)?, page(8)?];
-    let mut alone = Vec::new();
-    for picture in &pages {
-        alone.push(text_of(&models.scanned(std::slice::from_ref(picture), labels)?, 1));
-    }
+    let alone = alone_reads(&models, &pages, labels, REGION_WORDS)?;
     let slow = ReaderBatching { room: 2, ..ReaderBatching::whole(8) };
     let reader = RegionReader::of(sift_testkit::runtime::shared()?, &models.reading.package, Device::Cpu, slow)?;
     let sizes = ScanSizes { rows: 1, ..SIZES };
@@ -245,22 +215,26 @@ fn a_page_taken_back_while_its_regions_wait_and_are_read_leaves_no_word_in_the_p
     }
     let read = [1, 2, 3, 4].map(|id| text_of(&seen, id));
     let mut wanted = alone.into_iter();
-    assert_eq!(read, [None, wanted.nth(1).flatten(), wanted.next().flatten(), wanted.next().flatten()]);
+    assert_eq!(read, [None, wanted.nth(1), wanted.next(), wanted.next()]);
     Ok(())
 }
 
-fn alone_read(
+fn alone_reads(
     models: &Models,
-    picture: &Picture,
+    pictures: &[Picture],
     labels: [&str; 3],
     most: usize,
-) -> Result<PageBack, Box<dyn std::error::Error>> {
+) -> Result<Vec<PageBack>, Box<dyn std::error::Error>> {
     let (mut outliner, mut reader) = (models.outliner()?, models.reader()?.bounded(most));
-    let (height, width) = (usize::try_from(picture.height())?, usize::try_from(picture.width())?);
-    let found = outliner.regions(&[Raster { height, width, pixels: picture.pixels() }])?;
-    let mut alone = Alone { reader: &mut reader, page: picture, labels, most };
-    let read: Result<Vec<PageBack>, _> = found.iter().flatten().map(|region| alone.read(region)).collect();
-    Ok(page_of(read?))
+    let mut pages = Vec::new();
+    for picture in pictures {
+        let (height, width) = (usize::try_from(picture.height())?, usize::try_from(picture.width())?);
+        let found = outliner.regions(&[Raster { height, width, pixels: picture.pixels() }])?;
+        let mut alone = Alone { reader: &mut reader, page: picture, labels, most };
+        let read: Result<Vec<PageBack>, _> = found.iter().flatten().map(|region| alone.read(region)).collect();
+        pages.push(page_of(read?));
+    }
+    Ok(pages)
 }
 
 #[test]
@@ -268,7 +242,7 @@ fn a_page_ends_at_the_bound_when_one_of_its_regions_was_cut_there_and_whole_when
     let models = Models::new()?;
     let (labels, picture) = (LABEL_SETS.first().copied().unwrap_or_default(), page(2)?);
     for (most, end) in [(40, PageEnd::Whole), (REGION_WORDS, PageEnd::AtBound)] {
-        let wanted = alone_read(&models, &picture, labels, most)?;
+        let wanted = alone_reads(&models, std::slice::from_ref(&picture), labels, most)?.pop().ok_or("a page")?;
         let sizes = ScanSizes { region_words: most, ..SIZES };
         let seen = models.scanned_at(std::slice::from_ref(&picture), labels, sizes)?;
         assert_eq!((text_of(&seen, 1), wanted.end), (Some(wanted), end), "at most {most} words a region");
@@ -283,8 +257,8 @@ fn a_region_too_thin_to_read_is_left_out_and_the_pages_beside_it_are_read() -> T
     let ribbon = noise(9, RIBBON)?;
     let pages = [ribbon.clone(), page(5)?];
     let seen = models.scanned(&pages, labels)?;
-    for (id, picture) in (1_u64..).zip(&pages) {
-        assert_eq!(text_of(&seen, id), Some(alone_read(&models, picture, labels, REGION_WORDS)?), "page {id}");
+    for (id, wanted) in (1_u64..).zip(alone_reads(&models, &pages, labels, REGION_WORDS)?) {
+        assert_eq!(text_of(&seen, id), Some(wanted), "page {id}");
     }
     let reader = models.reader()?;
     let [wide, tall] = RIBBON.map(|side| usize::try_from(side).unwrap_or(usize::MAX));

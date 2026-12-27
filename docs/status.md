@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,642 tests. Decisions:
+The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,654 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -54,12 +54,12 @@ owner · 🖥 needs the GPU
 | [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked |
 | [#197](../../../issues/197) | 🚧 | The whole gate passes | owed by every function changed since its proof |
 | [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there | waits for ONNX Runtime's release with its correction, merged there on 2026-11-17 |
-| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | TLS on the link, with no plain option; a run over the network address on the GPU and one between two machines are owed; a worker on another machine as the setup's third choice waits for the owner |
-| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | a sync stops when its model ends again and again, a call whose time is up ends between two of its batches, a package with too short an input is refused; the timing table and the checks with a real GPU runtime are owed |
+| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | TLS on the link, with no plain option; where workers serve, setup brings only the recipe and the tokenizer (2026-12-27); owed: a run over the network address on the GPU and one between two homes on one machine |
+| [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | the audit's findings were gone through against the code: a failed session is never used again, an answer that is no number fails its page, an engine that is passed over is told (2026-12-27); left: a worker on another machine keeps its session after a failed control sentence, and the timing table, the 16-bit graph and the runs on a GPU |
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
-| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | the setup command stands and says how long each step took; its third choice and one file name of the CUDA runtime on Linux wait |
-| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | the engine's rows hold 4,096 tokens; at every load the engine is chosen by the GPU's free memory from sizes that `sift-model trial` measured, and the models of one engine share one account, all seen on a GPU; the reading folder holds 18 to 20 GB of a 24 GB card with engines for 16 regions, runs of 16 lines and 2 pictures, and `sift reader` measures each of its four models, so that embedding, ranking and reading share the card; owed: smaller sets for smaller cards |
+| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | setup asks first where the models run and, where workers serve, fetches only what the engine reads (2026-12-27); left: a worker that is not started yet is to end setup well and say so (the owner's word of 2026-12-27), the name of the CUDA runtime on Linux, a person's look at the board, TensorRT as the default (#277) |
+| [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | at every load the engine is chosen by the free memory; a table of smaller sets for the reading models was written and is not landed, since the owner wants the memory solved at its root and not by smaller sizes: a design for loading models, using memory and ordering work was made on 2026-12-27 and waits for his decisions |
 
 ### 3 Ranking and 4 A build that finishes
 
@@ -88,7 +88,7 @@ owner · 🖥 needs the GPU
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | the slow tests of eight crates are shortened; by the owner's word of 2026-12-24 a slow test is said and fails nothing, and its list is read at a release; a limit against hangs that follows the machine's speed is owed |
+| [#538](../../../issues/538) | 🚧 | Tests that run for most of their time limit | more slow tests of convert, engine and infer are shortened or split and the merge-crash test no longer fails by chance (2026-12-27); left: the tests of infer that pack tiny models in each test process, the cli test that waits for the product's own patience, and one test of the page counts that proves less than its name says |
 | [#599](../../../issues/599) | 🧪 | Whole crates read before their mutation run: what must be mended first | search, infer and convert read, mended and landed; store, sched, proto, sync, engine, encode and model read whole once more on 2026-12-25: eight majors, six of them in the reading of pages; infer, sync and model are read again before their mutants |
 
 ### Without a milestone
