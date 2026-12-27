@@ -168,12 +168,20 @@ fn what_stands_beside_the_kinds_of_page_gives_no_header() -> Tested<()> {
     Ok(())
 }
 
+fn headed_paragraphs(count: usize) -> Vec<u8> {
+    let header = page("A", "<style:header><text:p>Harbor</text:p></style:header>");
+    flat(&header, "text", &"<text:p>a</text:p>".repeat(count)).into_bytes()
+}
+
+#[test]
+fn a_header_and_paragraphs_that_together_are_as_many_blocks_as_a_file_may_give_are_read() -> Tested<()> {
+    assert_eq!(convert("letter.fodt", headed_paragraphs(MOST_PIECES.saturating_sub(1)))?.len(), MOST_PIECES);
+    Ok(())
+}
+
 #[test]
 fn a_header_counts_among_the_blocks_a_file_may_give() -> Tested<()> {
-    let header = page("A", "<style:header><text:p>Harbor</text:p></style:header>");
-    let text = |count: usize| flat(&header, "text", &"<text:p>a</text:p>".repeat(count)).into_bytes();
-    assert_eq!(convert("letter.fodt", text(MOST_PIECES.saturating_sub(1)))?.len(), MOST_PIECES);
-    let refusal = refusal_of("letter.fodt", text(MOST_PIECES))?;
+    let refusal = refusal_of("letter.fodt", headed_paragraphs(MOST_PIECES))?;
     assert_eq!(refusal, "the file holds more blocks than the converter returns");
     Ok(())
 }

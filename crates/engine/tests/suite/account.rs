@@ -105,10 +105,25 @@ fn told(set: impl FnOnce(&mut Config)) -> Result<Vec<u64>, Box<dyn Error>> {
 #[test]
 fn a_worker_is_told_at_its_start_what_to_leave_free_where_the_models_run_on_tensorrt() -> Tested {
     assert_eq!(told(|_config| {})?, [6_300]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_is_told_to_leave_free_nothing_for_a_model_that_is_not_set() -> Tested {
     assert_eq!(told(|config| config.model = ModelChoice::Without)?, [1_300]);
     assert_eq!(told(|config| config.ranker = ModelChoice::Without)?, [5_000]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_is_told_to_leave_free_nothing_for_a_ranker_that_runs_on_another_machine() -> Tested {
     let elsewhere = WorkerAt { address: "192.0.2.1:7000".to_owned(), token: Secret::new("a-token") };
     assert_eq!(told(|config| config.ranker_worker = Some(elsewhere))?, [5_000]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_is_told_to_leave_nothing_free_where_the_models_run_on_the_processor() -> Tested {
     assert_eq!(told(|config| config.route = Some(ModelRoute::Cpu))?, [0]);
     Ok(())
 }

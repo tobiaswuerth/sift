@@ -92,15 +92,36 @@ fn signs(pack: &Pack) -> Tested<usize> {
     Ok(told.iter().filter(|answer| matches!(answer, Message::Reading { path, .. } if path.is_empty())).count())
 }
 
+fn assert_signs_over_a_film(size: usize, expected: usize) -> Tested<()> {
+    let film = vec![0; size];
+    let bytes = plain(&[("a.txt", b"Alder"), ("film.mkv", &film)]);
+    assert_eq!(signs(&Pack { name: "pack.tar", bytes: bytes.clone() })?, expected, "{size}");
+    assert_eq!(signs(&Pack { name: "pack.tar.gz", bytes: gzip(&bytes) })?, expected, "{size} in a gzip");
+    Ok(())
+}
+
+#[test]
+fn a_tar_that_passes_over_a_file_of_sixteen_mebibytes_gives_one_sign_of_life() -> Tested<()> {
+    assert_signs_over_a_film(PASSED_AT_ONCE, 1)
+}
+
+#[test]
+fn a_tar_that_passes_over_one_byte_more_than_sixteen_mebibytes_gives_two_signs_of_life() -> Tested<()> {
+    assert_signs_over_a_film(PASSED_AT_ONCE + 1, 2)
+}
+
 #[test]
 fn a_tar_that_passes_over_a_large_file_gives_a_sign_of_life_at_every_sixteen_mebibytes() -> Tested<()> {
-    let cases = [(PASSED_AT_ONCE, 1), (PASSED_AT_ONCE + 1, 2), (PASSED_AT_ONCE * 3, 3), (PASSED_AT_ONCE * 3 + 1, 4)];
-    for (size, expected) in cases {
-        let film = vec![0; size];
-        let bytes = plain(&[("a.txt", b"Alder"), ("film.mkv", &film)]);
-        assert_eq!(signs(&Pack { name: "pack.tar", bytes: bytes.clone() })?, expected, "{size}");
-        assert_eq!(signs(&Pack { name: "pack.tar.gz", bytes: gzip(&bytes) })?, expected, "{size} in a gzip");
-    }
+    assert_signs_over_a_film(PASSED_AT_ONCE * 3, 3)
+}
+
+#[test]
+fn a_tar_that_passes_over_one_byte_more_than_three_times_sixteen_mebibytes_gives_four_signs_of_life() -> Tested<()> {
+    assert_signs_over_a_film(PASSED_AT_ONCE * 3 + 1, 4)
+}
+
+#[test]
+fn what_lies_behind_the_end_of_a_tar_is_passed_over_with_signs_of_life_and_is_no_entry() -> Tested<()> {
     let film = vec![0; PASSED_AT_ONCE * 2];
     let mut trailed = plain(&[("a.txt", b"Alder")]);
     trailed.extend_from_slice(&film);

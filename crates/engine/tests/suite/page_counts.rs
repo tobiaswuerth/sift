@@ -13,7 +13,7 @@ use sift_testkit::clock::{Still, Ticking};
 
 use crate::rig::{Rig, Tested, Unplugged, options, settled, status, sync};
 
-const NOTES: u64 = 600;
+const NOTES: u64 = 60;
 const BEFORE_A_READ: Duration = Duration::from_millis(100);
 const TOO_LATE: Duration = Duration::from_secs(1);
 

@@ -30,6 +30,7 @@ mod described_text;
 mod line_scans;
 mod line_engines;
 mod page_scans;
+mod page_alone;
 mod described_pages;
 mod region_loops;
 mod partings;
