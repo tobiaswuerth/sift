@@ -36,14 +36,15 @@ pub const SECRET: &str = "the commit message holds a secret: write it without";
 pub const MACHINE_NAMED: &str = "names a folder of a machine: write it without a drive or a home";
 pub const UNVERSIONED: &str = "the private-word check needs a git repository";
 pub const WIDE: &str =
-    "begins with the byte-order mark of UTF-16, which the scan for secrets cannot read: save it as UTF-8";
+    "begins with the byte-order mark of UTF-16 or UTF-32, which the scan for secrets cannot read: save it as UTF-8";
 pub const UNWRITTEN: &str = "cannot be written, so the scan for secrets had nothing to read: remove what lies there, or make \
                              room for it";
 pub const UNREMOVED: &str = "holds what a scan for secrets read and cannot be removed: remove it by hand";
 const SCANNED: &str = "sift-scanned";
 const SCAN_KEPT: Duration = Duration::from_hours(1);
 const MOST_SCANS: usize = 64;
-const STDIN_SCAN: &[&str] = &["stdin", "--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"];
+const STDIN_SCAN: &[&str] =
+    &["stdin", "--no-banner", "--redact", "--verbose", "--log-level", "warn", "--ignore-gitleaks-allow"];
 const SCISSORS: &str = "------------------------ >8 ------------------------";
 
 #[derive(Debug)]

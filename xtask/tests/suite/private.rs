@@ -159,11 +159,18 @@ fn a_private_word_is_found_in_a_file_of_wide_letters_in_the_tree_and_as_staged()
     let big: Vec<u8> = "\u{feff}by Hidden Name".encode_utf16().flat_map(u16::to_be_bytes).collect();
     std::fs::write(root.join("little.txt"), little)?;
     std::fs::write(root.join("big.txt"), big)?;
+    let coloured = |unit: fn(u32) -> [u8; 4]| -> Vec<u8> {
+        "\u{feff}a \u{1b}[1mlog\u{1b}[0m\u{c}".chars().flat_map(|letter| unit(u32::from(letter))).collect()
+    };
+    std::fs::write(root.join("widest.log"), coloured(u32::to_be_bytes))?;
+    std::fs::write(root.join("widest.txt"), coloured(u32::to_le_bytes))?;
     std::fs::write(root.join("later.bin"), b"\x00one\n\xff\xfetwo")?;
+    std::fs::write(root.join("sound.mp1"), b"\xff\xfe\x90\x00\x00\x00rest")?;
     put(root, "marked.md", "\u{feff}saved as UTF-8")?;
     let named = |how: &str| {
         let both = ["big.txt", "little.txt"];
-        both.map(|path| [format!("{path}{how} holds private word 1 {LISTED}"), format!("{path} {WIDE}")]).concat()
+        let both = both.map(|path| [format!("{path}{how} holds private word 1 {LISTED}"), format!("{path} {WIDE}")]);
+        [both.concat(), ["widest.log", "widest.txt"].map(|path| format!("{path} {WIDE}")).to_vec()].concat()
     };
     assert_eq!(private::faults(root), named(""));
     git(root, &["add", "."])?;
@@ -216,7 +223,7 @@ fn what_a_scanner_answers_decides_whether_a_commit_message_holds_a_secret() -> T
         assert_eq!(message_leaks(root, text, "git"), expected, "{text}");
     }
     let asked = std::fs::read_to_string(root.join(".git/asked"))?;
-    let words = ["--no-banner", "--redact", "--log-level", "warn", "--ignore-gitleaks-allow"];
+    let words = ["--no-banner", "--redact", "--verbose", "--log-level", "warn", "--ignore-gitleaks-allow"];
     assert_eq!(asked.lines().collect::<Vec<_>>(), words);
     Ok(())
 }
@@ -261,9 +268,7 @@ fn a_private_word_is_found_across_a_line_end_and_behind_letters_nobody_sees() ->
     crate::repository(root)?;
     put(root, ".git/info/private", "hidden name\n\u{200b}\nharbour\u{200b}side  inn\n")?;
     let spellings = ["Hidden\nName", "hidden \r\n\t name", "hidden\u{a0}name", "HIDDEN\n\nNAME"];
-    let unseen = ["\u{ad}", "\u{200b}", "\u{200c}", "\u{200d}", "\u{2060}", "\u{feff}"];
-    let hidden = unseen.map(|letter| format!("hid{letter}den name"));
-    for text in spellings.into_iter().chain(hidden.iter().map(String::as_str)) {
+    for text in spellings {
         put(root, "docs/page.md", &format!("one\nby {text}, once\n"))?;
         assert_eq!(private::faults(root), [format!("docs/page.md holds private word 1 {LISTED}")], "{text:?}");
         let said = private::message_faults(root, &format!("A title\n\nby {text}\n"));
@@ -278,6 +283,18 @@ fn a_private_word_is_found_across_a_line_end_and_behind_letters_nobody_sees() ->
     put(root, ".git/info/private", "\u{200b}\n")?;
     assert_eq!(private::faults(root), [MISSING]);
     Ok(())
+}
+
+#[test]
+fn a_letter_that_shows_nothing_parts_no_private_word_and_one_that_shows_does() {
+    let words = ["hidden name".to_owned()];
+    let found = |letter: char| private::held(format!("by hid{letter}den name").as_bytes(), &words).len();
+    let unseen = "\u{ad}\u{34f}\u{61c}\u{180e}\u{200b}\u{200c}\u{200d}\u{200e}\u{200f}\u{202a}\u{202e}\u{2060}\u{2061}\u{2064}\
+                  \u{2066}\u{2069}\u{fe00}\u{fe0f}\u{feff}";
+    let seen = "\u{ac}\u{ae}\u{34e}\u{350}\u{61b}\u{61d}\u{180d}\u{180f}\u{200a}\u{2010}\u{2029}\u{202f}\u{205f}\u{2065}\u{206a}\
+                \u{fdff}\u{fe10}\u{fefe}\u{ff00}";
+    assert_eq!(unseen.chars().filter(|letter| found(*letter) != 1).collect::<Vec<_>>(), []);
+    assert_eq!(seen.chars().filter(|letter| found(*letter) != 0).collect::<Vec<_>>(), []);
 }
 
 pub(crate) fn scans(root: &Path) -> std::io::Result<Vec<String>> {

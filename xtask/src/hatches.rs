@@ -282,7 +282,7 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
         for function in functions(tree) {
             let above = usize::from(function.context != Platform::Any);
             let own = conditions(function.attributes);
-            if own > 0 && above.saturating_add(own) > 1 {
+            if above.saturating_add(own) > 1 {
                 hatches.note(function.line(), &function.titled(), STACKED);
             }
         }

@@ -1,5 +1,6 @@
 use crate::bodies::{Mark, marked};
 use crate::cursor::Cursor;
+use crate::spreads::spread;
 
 #[derive(Clone, Debug, Default)]
 pub struct Spoken {
@@ -8,6 +9,7 @@ pub struct Spoken {
     pub expanded: Vec<String>,
     pub marks: Vec<Mark>,
     pub source: Option<usize>,
+    pub unread: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -35,12 +37,13 @@ pub struct Draft {
     pub role: WordRole,
     pub quote: Option<Quoting>,
     pub braces: usize,
+    pub joints: Vec<usize>,
 }
 
 impl Spoken {
     #[must_use]
     pub const fn silent(&self) -> bool {
-        self.words.is_empty() && self.bodies.is_empty() && self.marks.is_empty()
+        !self.unread && self.words.is_empty() && self.bodies.is_empty() && self.marks.is_empty()
     }
 }
 
@@ -65,8 +68,12 @@ impl Draft {
         }
         let word = std::mem::take(&mut self.word);
         self.braces = 0;
+        let joints = std::mem::take(&mut self.joints);
         match std::mem::take(&mut self.role) {
-            WordRole::Said => self.spoken.words.push(word),
+            WordRole::Said => match spread(&word, joints) {
+                Some(words) => self.spoken.words.extend(words),
+                None => self.spoken.unread = true,
+            },
             WordRole::Body => self.spoken.bodies.push(word),
             WordRole::Aside => {}
         }

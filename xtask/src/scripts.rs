@@ -73,8 +73,7 @@ impl Speaker {
     }
 
     fn joins(&self, word: &str) -> bool {
-        let short = word.strip_prefix('-').filter(|rest| !rest.starts_with('-') && rest.len() > 1);
-        short.is_some_and(|rest| rest.starts_with(self.scripted))
+        word.strip_prefix('-').is_some_and(|rest| rest.starts_with(self.scripted))
     }
 }
 

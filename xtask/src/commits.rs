@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
-use crate::files::{git, git_bytes};
+use crate::files::{git, git_fed};
 use crate::machines::names_machine;
 use crate::private::{self, IDENTITY, LISTED, WIDE, held, listed_words, made_by, refused};
 use crate::texts::wide_marked;
@@ -12,7 +12,7 @@ pub const MANY_PARENTS: &str = "has more than two parents, and what such a merge
                                 merge two at a time";
 pub const UNSHOWN: &str = "was not shown by git with what it changes, so it was not read: look for a setting of git \
                            that changes what `git log` prints";
-pub const UNPUBLISHED: &[&str] = &["--not", "--remotes"];
+const UNPUBLISHED: &[&str] = &["--not", "--remotes"];
 const MESSAGE: &str = "its message";
 const COMMIT_MARK: u8 = 1;
 const HEAD: &str = "HEAD";
@@ -35,6 +35,7 @@ const PATCHES: &[&str] = &[
 const NAMES: &[&str] = &["--name-only", "--no-renames", "--diff-filter=d", "--diff-merges=remerge", "--format=%x01%H"];
 const FIRST_LINE: &[u8] = b"+1";
 const HUNK_GAP: &[u8] = b"@@\n";
+const LONGEST_CUT: usize = 3;
 const PARENT: &[u8] = b"parent ";
 const MAKER_HEADS: &[&[u8]] = &[b"author ", b"committer ", b"tagger "];
 const HASH_HEADS: &[&[u8]] = &[b"tree ", PARENT, b"object ", b"mergetag object ", b"encoding "];
@@ -65,6 +66,11 @@ pub struct Logs<'a> {
     pub stored: &'a [u8],
     pub patches: &'a [u8],
     pub names: &'a [u8],
+}
+
+struct Logged {
+    patches: Vec<u8>,
+    names: Vec<u8>,
 }
 
 pub struct Unpublished {
@@ -136,11 +142,11 @@ pub fn read(logs: &Logs<'_>) -> Vec<Commit> {
     commits.collect()
 }
 
-fn told(root: &Path, range: &[&str]) -> io::Result<Vec<u8>> {
+fn told(root: &Path, range: &[&str], named: &str) -> io::Result<Vec<u8>> {
     if range.first() == Some(&HEAD) && git(root, &["rev-parse", "--quiet", "--verify", HEAD]).is_err() {
         return Ok(Vec::new());
     }
-    git_bytes(root, &[RAW_COMMITS, range].concat())
+    git_fed(root, &[RAW_COMMITS, range].concat(), named)
 }
 
 fn begins_the_file(hunk: &[u8]) -> bool {
@@ -148,17 +154,21 @@ fn begins_the_file(hunk: &[u8]) -> bool {
     place.split(|byte| *byte == b',').next() == Some(FIRST_LINE)
 }
 
+fn opens_wide(added: &[u8]) -> bool {
+    let first = added.windows(HUNK_GAP.len()).position(|part| part == HUNK_GAP).unwrap_or(added.len());
+    (0..=LONGEST_CUT).any(|cut| added.get(..first.saturating_sub(cut)).is_some_and(wide_marked))
+}
+
 fn patched(message: Vec<u8>, patch: &[&[u8]]) -> Patched {
     let mut found = Patched { added: BTreeMap::from([(MESSAGE.to_owned(), message)]), wide: Vec::new() };
     let mut place = String::new();
     let mut heading = false;
-    let mut first = false;
     for line in patch {
         if line.starts_with(b"diff --git ") {
             heading = true;
         } else if line.starts_with(b"@@ ") {
             heading = false;
-            first = begins_the_file(line);
+            found.wide.extend(begins_the_file(line).then(|| place.clone()));
             found.added.entry(place.clone()).and_modify(|text| text.extend_from_slice(HUNK_GAP));
         } else if heading {
             if let Some(named) = line.strip_prefix(b"+++ ") {
@@ -166,14 +176,12 @@ fn patched(message: Vec<u8>, patch: &[&[u8]]) -> Patched {
                 named.trim_end_matches('\t').clone_into(&mut place);
             }
         } else if let Some(text) = line.strip_prefix(b"+") {
-            if std::mem::take(&mut first) && wide_marked(text) {
-                found.wide.push(place.clone());
-            }
             let under = found.added.entry(place.clone()).or_default();
             under.extend_from_slice(text);
             under.push(b'\n');
         }
     }
+    found.wide.retain(|named| found.added.get(named).is_some_and(|added| opens_wide(added)));
     found
 }
 
@@ -207,8 +215,12 @@ fn commit_faults(commit: &Commit, words: &[String]) -> Vec<String> {
 }
 
 #[must_use]
-pub fn leaving(root: &Path, range: &[&str], words: &[String]) -> Unpublished {
-    let read = told(root, range).and_then(|told| Ok(Unpublished { faults: judged(root, &told, range, words)?, told }));
+pub fn leaving(root: &Path, range: &[&str], named: &str, words: &[String]) -> Unpublished {
+    let read = told(root, range, named).and_then(|told| {
+        let logs = logged(root, &told, range, named)?;
+        let faults = log_faults(&Logs { stored: &told, patches: &logs.patches, names: &logs.names }, words);
+        Ok(Unpublished { faults, told })
+    });
     read.unwrap_or_else(|error| Unpublished {
         faults: vec![format!("the commits that are not published cannot be read: {error}")],
         told: Vec::new(),
@@ -220,17 +232,17 @@ pub fn log_faults(logs: &Logs<'_>, words: &[String]) -> Vec<String> {
     read(logs).iter().flat_map(|commit| commit_faults(commit, words)).collect()
 }
 
-fn judged(root: &Path, told: &[u8], range: &[&str], words: &[String]) -> io::Result<Vec<String>> {
+fn logged(root: &Path, told: &[u8], range: &[&str], named: &str) -> io::Result<Logged> {
     if told.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Logged { patches: Vec::new(), names: Vec::new() });
     }
-    let logged = |form: &[&str]| git_bytes(root, &[LOGGED, form, range].concat());
-    Ok(log_faults(&Logs { stored: told, patches: &logged(PATCHES)?, names: &logged(NAMES)? }, words))
+    let log = |form: &[&str]| git_fed(root, &[LOGGED, form, range].concat(), named);
+    Ok(Logged { patches: log(PATCHES)?, names: log(NAMES)? })
 }
 
 #[must_use]
 pub fn faults(root: &Path, words: &[String]) -> Vec<String> {
-    leaving(root, &[&[HEAD], UNPUBLISHED].concat(), words).faults
+    leaving(root, &[&[HEAD], UNPUBLISHED].concat(), "", words).faults
 }
 
 #[must_use]

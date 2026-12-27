@@ -114,3 +114,10 @@ fn a_name_given_with_its_type_hides_git_from_nothing() {
     let sources = [source("xtask/tests/suite/private.rs", typed), source("xtask/tests/suite/staged.rs", other)];
     assert_eq!(parsed_faults(&sources, reaches::faults), [format!("xtask/tests/suite/private.rs:3: git: {APART}")]);
 }
+
+#[test]
+fn git_held_in_a_static_is_git_still() {
+    let text = "static NAMED: &str = \"git\";\nfn f() { Command::new(NAMED); }";
+    let sources = [source("xtask/tests/suite/private.rs", text)];
+    assert_eq!(parsed_faults(&sources, reaches::faults), [format!("xtask/tests/suite/private.rs:2: git: {APART}")]);
+}

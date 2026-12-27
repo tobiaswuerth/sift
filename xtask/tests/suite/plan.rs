@@ -61,8 +61,8 @@ const SHARED: [&str; 9] = [
     "features asks Features",
     "vet copies the audits and runs cargo vet --locked --store-path target/vet-store",
     "unused runs and hears cargo-machete --skip-target-dir",
-    "secrets runs gitleaks dir . --no-banner --redact --ignore-gitleaks-allow --max-archive-depth 2",
-    "history runs gitleaks git . --no-banner --redact --ignore-gitleaks-allow --log-opts=--full-history --text --diff-merges=remerge HEAD",
+    "secrets runs gitleaks dir . --no-banner --redact --verbose --ignore-gitleaks-allow --max-archive-depth 2",
+    "history runs gitleaks git . --no-banner --redact --verbose --ignore-gitleaks-allow --log-opts=--full-history --text --diff-merges=remerge HEAD",
 ];
 
 fn whole(own: &[&'static str]) -> Vec<&'static str> {
@@ -114,7 +114,7 @@ fn every_step_of_the_bar_runs_exactly_this_program_with_these_words_or_asks_this
          target/llvm-cov-report.txt for the ratchet",
         "staged asks Staged",
         "staged-layout asks StagedLayout",
-        "staged-secrets runs gitleaks git . --pre-commit --staged --no-banner --redact --ignore-gitleaks-allow",
+        "staged-secrets runs gitleaks git . --pre-commit --staged --no-banner --redact --verbose --ignore-gitleaks-allow",
     ];
     assert_eq!(sorted(BAR), whole(&own));
 }

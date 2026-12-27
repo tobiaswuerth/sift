@@ -75,6 +75,9 @@ impl Walk {
     }
 
     fn command(&mut self, steps: &[ShellStep], spoken: &Spoken) -> Option<Refused> {
+        if spoken.unread {
+            return Some(Refused::Unread);
+        }
         let refused = self.call(&parted(&spoken.words), &handed_over(steps, spoken));
         refused.or_else(|| spoken.expanded.iter().find_map(|body| self.expanded(body)))
     }

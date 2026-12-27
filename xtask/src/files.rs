@@ -1,9 +1,10 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::process::Output;
 
 use crate::children;
-use crate::waits::{ANSWER, answered};
+use crate::waits::{ANSWER, answered, fed};
 
 pub const OWN_IGNORES: &str = "--exclude-per-directory=.gitignore";
 pub const RUST_FILE: &str = ".rs";
@@ -12,7 +13,15 @@ pub const UNFINDABLE: &str = "has a name that is no valid text, so no check coul
 const PRIVATE_LIST: &str = "info/private";
 
 pub fn git_bytes(root: &Path, arguments: &[&str]) -> io::Result<Vec<u8>> {
-    let output = answered(children::program("git").args(arguments).current_dir(root), ANSWER)?;
+    output_of(arguments, answered(children::program("git").args(arguments).current_dir(root), ANSWER)?)
+}
+
+pub fn git_fed(root: &Path, arguments: &[&str], lines: &str) -> io::Result<Vec<u8>> {
+    let mut command = children::program("git");
+    output_of(arguments, fed(command.args(arguments).current_dir(root), lines.as_bytes().to_vec(), ANSWER)?)
+}
+
+fn output_of(arguments: &[&str], output: Output) -> io::Result<Vec<u8>> {
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         return Err(io::Error::other(format!("git {} failed: {}", arguments.join(" "), said.trim())));

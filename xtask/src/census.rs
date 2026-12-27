@@ -97,12 +97,12 @@ pub fn dependencies(graph: &Value) -> Vec<Dependency> {
     listed("packages").iter().map(|package| dependency(package, members)).collect()
 }
 
-fn gather(stream: TokenStream, words: &mut Vec<Ident>) {
+fn gather(stream: TokenStream, met: &mut Vec<usize>) {
     for tree in stream {
         match tree {
-            TokenTree::Ident(word) if TOPICS.iter().any(|topic| topic.names(&word)) => words.push(word),
-            TokenTree::Group(group) => gather(group.stream(), words),
-            TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            TokenTree::Ident(word) => met.extend(TOPICS.iter().position(|topic| topic.names(&word))),
+            TokenTree::Group(group) => gather(group.stream(), met),
+            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
         }
     }
 }
@@ -110,7 +110,7 @@ fn gather(stream: TokenStream, words: &mut Vec<Ident>) {
 #[derive(Default)]
 struct Facts {
     lines: usize,
-    words: Vec<Ident>,
+    met: Vec<usize>,
     binary: Vec<String>,
     uncounted: Vec<String>,
 }
@@ -127,17 +127,17 @@ impl Facts {
         let text = String::from_utf8_lossy(bytes);
         self.lines = self.lines.saturating_add(text.lines().count());
         match text.parse() {
-            Ok(stream) => gather(stream, &mut self.words),
+            Ok(stream) => gather(stream, &mut self.met),
             Err(_) => self.uncounted.push(path.to_owned()),
         }
     }
 
     fn counted(&self) -> String {
-        let count = |topic: &Topic| {
-            let met = self.words.iter().filter(|word| topic.names(word)).count();
+        let counts = TOPICS.iter().zip(0_usize..).map(|(topic, place)| {
+            let met = self.met.iter().filter(|met| **met == place).count();
             format!("of {} {met}", topic.name)
-        };
-        TOPICS.iter().map(count).collect::<Vec<String>>().join(", ")
+        });
+        counts.collect::<Vec<String>>().join(", ")
     }
 }
 

@@ -57,21 +57,29 @@ fn whatever_a_tool_answered_the_files_are_compared_after_its_call() -> Tested {
     Ok(())
 }
 
-#[test]
-fn whatever_a_call_writes_only_its_path_is_judged_before_it() -> Tested {
+fn assert_only_the_path_is_judged(key: &str, path: &str, answer: &Answer) -> Tested {
     let own = Repository::new()?;
     for content in odd() {
         let shown = content.get(..12).unwrap_or(&content);
-        for (key, path, answer) in [
-            ("content", "docs/new.md", Answer::Passed),
-            ("new_string", "proof/seal", Answer::Refused(format!("proof/seal: proof: {GATE_FILE}"))),
-        ] {
-            let rest = format!(r#""tool_input": {{"{key}": {content}, "file_path": "{path}"}}, "tool_name": "Write""#);
-            assert_eq!(told(&own, &spelled(&own, Some("\"a\""), "PreToolUse", &rest)), answer, "{shown}");
-            assert_eq!(told(&own, &spelled(&own, None, "PreToolUse", &rest)), Answer::Passed, "{shown}");
-        }
+        let rest = format!(r#""tool_input": {{"{key}": {content}, "file_path": "{path}"}}, "tool_name": "Write""#);
+        assert_eq!(&told(&own, &spelled(&own, Some("\"a\""), "PreToolUse", &rest)), answer, "{shown}");
+        assert_eq!(told(&own, &spelled(&own, None, "PreToolUse", &rest)), Answer::Passed, "{shown}");
     }
     Ok(())
+}
+
+#[test]
+fn whatever_a_call_writes_only_its_path_is_judged_before_it() -> Tested {
+    assert_only_the_path_is_judged("content", "docs/new.md", &Answer::Passed)
+}
+
+#[test]
+fn whatever_a_call_puts_in_the_place_of_a_text_only_its_path_is_judged_before_it() -> Tested {
+    assert_only_the_path_is_judged(
+        "new_string",
+        "proof/seal",
+        &Answer::Refused(format!("proof/seal: proof: {GATE_FILE}")),
+    )
 }
 
 #[test]
@@ -99,6 +107,10 @@ fn a_judged_field_that_cannot_be_read_refuses_a_sub_agent_and_never_the_main_ses
     let rest = r#""tool_name": "Bash", "tool_input": {"command": "ls"}"#;
     let lone = spelled(&own, Some(r#""a\ud83d""#), "PreToolUse", rest);
     assert_eq!(told(&own, &lone), Answer::Refused(UNREAD.to_owned()));
+    for named in ["agent_id", "'agent_id'"] {
+        let bare = spelled(&own, Some("\"a\""), "PreToolUse", rest).replace("\"agent_id\"", named);
+        assert_eq!(told(&own, &bare), Answer::Refused(UNREAD.to_owned()), "{bare}");
+    }
     Ok(())
 }
 
@@ -112,6 +124,10 @@ fn who_calls_is_told_by_the_field_of_the_event_itself_however_it_is_spelled() {
         (r#"{"tool_input": {"agent_id": "a"}}"#, true),
         (r#"{"a": "\"agent_id\": 1", "b": "}"}"#, true),
         (r#"{"\ud83d": 1}"#, true),
+        (r#"{agent_id: "a"}"#, false),
+        (r#"{'agent_id': "a"}"#, false),
+        ("{\"a\": 1,\u{c}\"agent_id\": \"a\"}", false),
+        ("{5: 1}", false),
         (r#"{"agent_id": "a"}"#, false),
         (r#"{"agent_id": "null"}"#, false),
         (r#"{"agent_id": ""}"#, false),
@@ -185,5 +201,14 @@ fn the_fields_of_an_object_are_those_the_whole_reader_finds() -> Tested {
             assert_eq!(fields(text.get(..end).unwrap_or_default()), None, "{text:?} cut at {end}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_reading_call_of_the_reviewer_passes_without_a_look_at_the_repository() -> Tested {
+    let own = Repository::new()?;
+    let station = Station { root: &own.path("nowhere"), temp: own.folder.path().join("temp"), clock: &own.clock };
+    let call = spelled(&own, None, "PreToolUse", r#""tool_input": {}, "tool_name": "Read""#);
+    assert_eq!(events::answer(&station, &call), Answer::Passed);
     Ok(())
 }

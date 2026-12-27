@@ -27,6 +27,8 @@ fn an_audit_entry_needs_its_publish_date_and_one_at_least_a_week_old() {
     };
     let unread = |date: &str| [format!("audits.one names an unreadable publish date `{date}`: use YYYY-MM-DD")];
     assert_eq!(check("Published 2026-12-13. Read in full."), Vec::<String>::new());
+    assert_eq!(check("Published 2026-11-30. Read in full."), Vec::<String>::new());
+    assert_eq!(check("Published 2024-02-29. Read in full."), Vec::<String>::new());
     assert_eq!(check("Published 2026-12-14. Read in full."), young("2026-12-14"));
     assert_eq!(check("Published 2027-01-14. Read in full."), young("2027-01-14"));
     assert_eq!(check("Read in full."), [format!("audits.one {MISSING_PUBLISH_DATE}")]);

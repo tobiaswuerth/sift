@@ -144,33 +144,48 @@ fn overlapped(own: &Rc<Repository>, beside: &Beside<'_>) -> io::Result<Answer> {
     Ok(answer)
 }
 
-#[test]
-fn a_tool_of_the_reviewer_that_names_its_file_is_credited_with_that_file_alone() -> Tested {
+fn assert_credited_with_its_file_alone(tool: &str, key: &str) -> Tested {
     let theirs = format!("{AGENTS}/AGENTS.md");
-    for (tool, key) in
-        [("Write", "file_path"), ("Edit", "file_path"), ("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")]
-    {
-        for agent_waits in [true, false] {
-            let own = Rc::new(lent()?);
-            for (named, file) in [
-                (json!("AGENTS.md"), "one/AGENTS.md"),
-                (json!(own.path("lane/proof/seal")), "lane/proof/seal"),
-                (json!(own.path(&theirs)), theirs.as_str()),
-            ] {
-                let asked = json!({"tool_name": tool, "tool_input": {key: named}});
-                own.put(file, "as it was before")?;
-                own.put("one/hooks/pre-commit", "as it was before")?;
-                let alone = Beside { agent: "one", reviewer: "one", asked: &asked, files: &[file], agent_waits };
-                assert_eq!(overlapped(&own, &alone)?, Answer::Passed, "{tool} {file}");
-                own.put(file, "as it was before")?;
-                let more = Beside { files: &[file, "one/hooks/pre-commit"], ..alone };
-                assert_eq!(overlapped(&own, &more)?, changed(&own.place("one/hooks/pre-commit")), "{tool} {file}");
-                fs::remove_dir_all(own.path(".git/sift-guard/held"))?;
-                fs::remove_file(own.path(".git/sift-guard/faults"))?;
-            }
+    for agent_waits in [true, false] {
+        let own = Rc::new(lent()?);
+        for (named, file) in [
+            (json!("AGENTS.md"), "one/AGENTS.md"),
+            (json!(own.path("lane/proof/seal")), "lane/proof/seal"),
+            (json!(own.path(&theirs)), theirs.as_str()),
+        ] {
+            let asked = json!({"tool_name": tool, "tool_input": {key: named}});
+            own.put(file, "as it was before")?;
+            own.put("one/hooks/pre-commit", "as it was before")?;
+            let alone = Beside { agent: "one", reviewer: "one", asked: &asked, files: &[file], agent_waits };
+            assert_eq!(overlapped(&own, &alone)?, Answer::Passed, "{tool} {file}");
+            own.put(file, "as it was before")?;
+            let more = Beside { files: &[file, "one/hooks/pre-commit"], ..alone };
+            assert_eq!(overlapped(&own, &more)?, changed(&own.place("one/hooks/pre-commit")), "{tool} {file}");
+            fs::remove_dir_all(own.path(".git/sift-guard/held"))?;
+            fs::remove_file(own.path(".git/sift-guard/faults"))?;
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_write_of_the_reviewer_is_credited_with_the_file_it_names_alone() -> Tested {
+    assert_credited_with_its_file_alone("Write", "file_path")
+}
+
+#[test]
+fn an_edit_of_the_reviewer_is_credited_with_the_file_it_names_alone() -> Tested {
+    assert_credited_with_its_file_alone("Edit", "file_path")
+}
+
+#[test]
+fn an_edit_of_several_places_of_the_reviewer_is_credited_with_the_file_it_names_alone() -> Tested {
+    assert_credited_with_its_file_alone("MultiEdit", "file_path")
+}
+
+#[test]
+fn an_edit_of_a_notebook_of_the_reviewer_is_credited_with_the_file_it_names_alone() -> Tested {
+    assert_credited_with_its_file_alone("NotebookEdit", "notebook_path")
 }
 
 #[test]

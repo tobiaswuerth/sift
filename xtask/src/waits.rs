@@ -1,4 +1,4 @@
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -59,6 +59,13 @@ pub fn ended(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
 
 pub fn answered(command: &mut Command, limit: Duration) -> io::Result<Output> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    waited(command, &Ending { limit, grace: GRACE, end: &end })
+}
+
+pub fn fed(command: &mut Command, input: Vec<u8>, limit: Duration) -> io::Result<Output> {
+    let (reader, mut writer) = io::pipe()?;
+    command.stdin(reader).stdout(Stdio::piped()).stderr(Stdio::piped());
+    thread::spawn(move || writer.write_all(&input));
     waited(command, &Ending { limit, grace: GRACE, end: &end })
 }
 

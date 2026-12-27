@@ -52,6 +52,9 @@ pub fn fields(object: &str) -> Option<BTreeMap<String, &str>> {
         let (name, after) = rest.split_at_checked(length(rest)?)?;
         let said = after.trim_start_matches(BLANKS).strip_prefix(':')?.trim_start_matches(BLANKS);
         let (value, left) = said.split_at_checked(length(said)?)?;
+        if !name.starts_with('"') {
+            return None;
+        }
         if let Ok(name) = serde_json::from_str::<String>(name) {
             found.insert(name, value);
         }

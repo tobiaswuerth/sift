@@ -27,6 +27,7 @@ pub const MADE_UP: &[MadeUp] = &[
     MadeUp { file: "xtask/tests/suite/commits.rs", reason: "made-up commits that hold the paths this check refuses" },
     MadeUp { file: "xtask/tests/suite/grounds.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
     MadeUp { file: "xtask/tests/suite/guard.rs", reason: "made-up calls of a sub-agent, each with a whole path" },
+    MadeUp { file: "xtask/tests/suite/guard_forms.rs", reason: "a made-up shell program named with its drive" },
     MadeUp { file: "xtask/tests/suite/leaks.rs", reason: "made-up programs that hold the paths this check refuses" },
     MadeUp { file: "xtask/tests/suite/linux.rs", reason: "a made-up folder as Windows and Linux spell it" },
     MadeUp { file: "xtask/tests/suite/machines.rs", reason: "made-up lines that this check refuses" },
@@ -130,7 +131,11 @@ pub fn endings(text: &[u8], folders: &[String]) -> Vec<String> {
 
 fn drive_home(text: &str) -> bool {
     let read = spelled(text);
-    let rooted = |at: usize| read.split_at(at).0.ends_with(|letter: char| letter.is_ascii_alphabetic());
+    let parted = |head: &str| head.strip_suffix(ESCAPES).is_some_and(|before| before.ends_with('/'));
+    let rooted = |at: usize| {
+        let letter = read.split_at(at).0.strip_suffix(|letter: char| letter.is_ascii_alphabetic());
+        letter.is_some_and(|head| apart(head) || parted(head))
+    };
     read.match_indices(DRIVE_HOME)
         .any(|(at, mark)| rooted(at) && named(read.get(at.saturating_add(mark.len())..).unwrap_or_default()))
 }

@@ -7,7 +7,7 @@ use crate::events::{self, Station};
 use crate::grounds::homestead;
 use crate::guard::{self, Answer};
 use crate::posted::{self, Placed};
-use crate::pushes::{self, Judging, Remote};
+use crate::pushes::{self, Judging};
 use crate::stamp::{self, Sight};
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
@@ -327,11 +327,11 @@ pub fn guarded(root: &Path, input: &mut dyn Read) -> Answer {
     guard::answered(judge, guard::JUDGING_TIME).unwrap_or_else(|| events::silence(&stationed(&root), &call))
 }
 
-fn pushed(root: &Path, remote: Remote<'_>, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
+fn pushed(root: &Path, address: &str, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     let mut told = String::new();
     let heard = input.read_to_string(&mut told).and_then(|_| judge());
     let faults = match heard {
-        Ok(judge) => pushes::faults(root, &told, &Judging { scanner: private::SCANNER, judge: &judge, remote }),
+        Ok(judge) => pushes::faults(root, &told, &Judging { scanner: private::SCANNER, judge: &judge, address }),
         Err(error) => vec![format!("{}: {error}", pushes::UNHEARD_PUSH)],
     };
     for fault in &faults {
@@ -344,10 +344,10 @@ pub fn exit(arguments: &[String], root: &Path, input: &mut dyn Read, say: &mut d
     if !current(root, say) {
         return FAILURE;
     }
-    if let [word, name, address] = arguments
+    if let [word, _name, address] = arguments
         && word == "pushed"
     {
-        return pushed(root, Remote { name, address }, input, say);
+        return pushed(root, address, input, say);
     }
     if run(arguments, root, &crate::steps::GATE, say) { SUCCESS } else { FAILURE }
 }

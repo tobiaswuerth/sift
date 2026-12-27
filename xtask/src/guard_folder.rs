@@ -40,9 +40,12 @@ impl GuardFolder {
     }
 
     pub fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        let told =
-            |error: io::Error| io::Error::new(error.kind(), format!("{}: {UNUSABLE}: {error}", self.place(name)));
-        there(fs::read(self.file(name))).map_err(told)
+        there(fs::read(self.file(name))).map_err(|error| self.unusable(name, &error))
+    }
+
+    #[must_use]
+    pub fn unusable(&self, name: &str, error: &io::Error) -> io::Error {
+        io::Error::new(error.kind(), format!("{}: {UNUSABLE}: {error}", self.place(name)))
     }
 
     pub fn text(&self, name: &str) -> io::Result<Option<String>> {

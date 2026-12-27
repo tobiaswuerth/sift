@@ -39,17 +39,21 @@ what a person has to know to work with the gate.
   it, and on a stamped tree only the steps that look beyond the tree run again. While something is staged, the working
   tree has to be what the commit will hold: no tracked file that differs from the index and no untracked file that the
   tree's own `.gitignore` does not name. The bar is started through `cargo xtask`, so that it is as new as its sources.
-- **A push** goes through `hooks/pre-push`, which reads what git says is pushed: the commits that the remote pushed to
-  lacks (as its tracking names and git's own word tell), with their messages, the names of their files and who made
-  them, a tag's text with the tags behind it, and the name pushed to, for private words; what a commit adds, its message
-  and a tag's text also for machine paths and secrets. A commit with more than two parents is refused, since no scan
-  reads what such a merge adds. A tip that no remote has leaves only from a clean checkout whose tree passed the bar.
+- **A push** goes through `hooks/pre-push`, which asks the address pushed to what it holds and reads the commits it
+  lacks, with their messages, the names of their files and who made them, a tag's text with the tags behind it, and the
+  name pushed to, for private words; what a commit adds, its message and a tag's text also for machine paths and
+  secrets. An address that does not answer refuses the push; so does a branch that moved on at the address since it was
+  last fetched, where something would leave: fetch first. A name whose tip is no commit and a commit with more than two
+  parents are refused, since no scan reads what they hold. A tip that the address lacks leaves only from a clean
+  checkout whose tree passed the bar. A first push of the whole history to a new place is read whole, by today's rules.
 - **Private words.** `private` refuses a word of `.git/info/private`, the owner's list outside the repository, and a
   path of a machine (a folder on a drive or in a home), but in the files `xtask/src/machines.rs` lists, whose paths are
   made up and which the reviewer reads. The list is the owner's alone: an agent never prints or edits it and names a hit
-  by its number. An entry is found across line ends and runs of blanks and through soft hyphens and zero-width letters;
-  a letter composed otherwise or taken from another script hides it. A file that begins with a UTF-16 mark is refused in
-  the tree, as staged and in a push, since the scan for secrets cannot read it.
+  by its number. An entry is found across line ends and runs of blanks and through the unseen letters that copying
+  brings along (soft hyphens, zero-width letters, direction marks, variation selectors: the table in
+  `xtask/src/texts.rs`); another unseen letter, a letter composed otherwise or one taken from another script hides it. A
+  file that begins with the mark of UTF-16 or UTF-32 and reads whole as such text is refused in the tree, as staged and
+  in a push, since the scan for secrets cannot read it.
 - **Linux.** `linux` repeats lint, tests, `package` and `packaged` in WSL and runs the mutants of the functions that
   only Linux builds. It runs from the main checkout, since git inside WSL cannot follow a worktree that Windows made.
 - **Turns.** A run that builds or tests, and the commands `prove` and `mutants`, take the turn of the repository, which
@@ -121,10 +125,12 @@ to `line-15`, the places behind it, and `started` are empty and stay; `holder` i
 removed when the run ends in order, and a killed run leaves it for the next to overwrite); `sift-guard/` (the placed
 guard, the record of what it was built from, and `xtask.writing`, which a seal that was cut short leaves; and what the
 guard keeps: under `calls/` a note for each call that runs, removed when the call ends or once it is a day old;
-`reviewed`, the files the reviewer changed last; `faults`, what the calls of sub-agents changed; under `held/` a file
-for each held agent, which stays until the reviewer deletes it; under `unlooked/` a file for each look that failed after
-a call, which goes once the reviewer is told; `hashes`, written anew when a file of the gate changed; and `lock`, which
-is empty and stays); and `sift-advisories/fetched` (when the advisories were last fetched; it stays). In each checkout's
+`reviewed`, the files the reviewer changed last; `faults`, what the calls of sub-agents changed, of which the oldest
+that were told go first and what was not told yet is told at least by its number; under `held/` a file for each held
+agent, which stays until the reviewer deletes it; under `unlooked/` a file for each look that failed after a call and
+for each change that `faults` could not take, which goes once the reviewer is told, at most fifty of them a call;
+`hashes`, written anew when a file of the gate changed; and `lock`, which is empty and stays); and
+`sift-advisories/fetched` (when the advisories were last fetched; it stays). In each checkout's
 own git folder: `sift-stamp` (the tree that last passed the bar there and the gate tool that judged it) and for each
 scan for secrets a file whose name begins with `sift-scanned` (what a push or a commit message hands it; removed when
 the scan ends, and a later scan clears those older than an hour). In the tree: `proof/attacks.txt`, the log of the

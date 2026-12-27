@@ -337,3 +337,13 @@ fn a_type_that_is_only_named_like_the_trait_is_no_error_of_any_kind() {
     let path = "crates/one/src/a.rs";
     assert_eq!(faults_of(path, &text), [5, 8].map(|line| at(path, line, shapes::ANY_ERROR)));
 }
+
+#[test]
+fn a_text_renamed_over_two_files_is_a_text_whichever_file_is_read_first() {
+    let sources = [
+        source("crates/one/src/a.rs", "use crate::b::Middle as Last;\nfn f() -> Result<u8, Last> {}"),
+        source("crates/one/src/b.rs", "use std::string::String as Middle;"),
+    ];
+    let expected = [at("crates/one/src/a.rs", 2, shapes::TEXT_ERROR)];
+    assert_eq!(parsed_faults(&sources, shapes::faults), expected);
+}

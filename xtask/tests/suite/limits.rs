@@ -23,11 +23,18 @@ junit = { path = "times.xml" }
 filter = 'package(sift-infer) | (package(sift-engine) & test(/meaning|syncs/)) | (package(sift-sync) & test(/merge_crash|killed/))'
 test-group = 'heavy'
 
+[[profile.default.overrides]]
+filter = 'package(xtask) & test(/^(commits|guard_after|guard_events|guard_worktrees|hooked|leaving|pushes|pushes_many)::/)'
+test-group = 'spawning'
+
 [profile.mutants]
 fail-fast = true
 
 [test-groups.heavy]
 max-threads = 4
+
+[test-groups.spawning]
+max-threads = 8
 "#;
 const GROUPS: [&str; 3] = ["all", "nursery", "pedantic"];
 const LINTS: &str = "\

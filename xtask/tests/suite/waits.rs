@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use xtask::processes::{USUAL, allowance, guarded, ran};
 use xtask::steps::{BAR, STEPS, Step};
-use xtask::waits::{Ending, answered, end, ended, fault, waited};
+use xtask::waits::{Ending, answered, end, ended, fault, fed, waited};
 
 use crate::{Tested, fail, failure, heard};
 
@@ -36,6 +36,15 @@ fn a_program_that_is_answered_reads_nothing_from_the_terminal() -> Tested {
     let empty = answered(&mut command, LONG)?;
     assert_eq!(String::from_utf8_lossy(&empty.stdout).trim(), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
     drop(open);
+    Ok(())
+}
+
+#[test]
+fn a_program_reads_to_its_end_what_it_is_handed() -> Tested {
+    let mut stripped = crate::git(std::path::Path::new("."));
+    stripped.arg("stripspace");
+    let long = "a line\n".repeat(50_000);
+    assert_eq!(String::from_utf8(fed(&mut stripped, long.clone().into_bytes(), LONG)?.stdout)?, long);
     Ok(())
 }
 

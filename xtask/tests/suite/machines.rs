@@ -119,6 +119,10 @@ fn a_file_that_is_no_text_is_refused_for_the_home_of_somebody_and_not_for_letter
     }
     let ended: Vec<u8> = "C:\\Users\\ada".encode_utf16().flat_map(u16::to_le_bytes).collect();
     assert_eq!(traces("docs/new.bin", &ended), refused);
+    for text in ["\0app://users/me", "\0profile:/users/x", "\0 1c:/users/me", "\0+nc:/users/me"] {
+        assert_eq!(traces("docs/new.bin", text.as_bytes()), Vec::<String>::new(), "{text:?}");
+    }
+    assert_eq!(traces("docs/new.bin", b"\0a line\\nC:\\\\Users\\\\ada"), refused);
     for text in ["\0C:\\Users\\", "\0C:\\Users\\%NAME%", "\0 :\\Users\\ada", "\0/mnt/data/one"] {
         assert_eq!(traces("docs/new.bin", text.as_bytes()), Vec::<String>::new(), "{text:?}");
     }

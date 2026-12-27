@@ -291,3 +291,38 @@ fn a_conversion_made_an_option_that_nobody_uses_is_a_lost_error_and_one_that_is_
     found.sort_by_key(|fault| fault.split(':').nth(1).and_then(|row| row.parse::<usize>().ok()));
     assert_eq!(found, named("f", &lost, SWALLOWED));
 }
+
+#[test]
+fn an_associated_function_named_as_a_value_is_judged_by_its_type_and_name_together() {
+    let text = "fn f(rows: Vec<Vec<u8>>) {
+    let flat = rows.into_iter().flat_map(Vec::into_iter);
+    let sizes = flat.map(Receiver::len);
+}";
+    assert_eq!(told(text), Vec::<String>::new());
+}
+
+#[test]
+fn an_import_named_after_the_first_part_of_its_own_path_is_followed_once() {
+    let text = "use std::thread as std;
+fn f() { std::park(); }";
+    assert_eq!(told(text), named("f", &[(2, "park")], UNBOUND_WAIT));
+}
+
+#[test]
+fn a_receiver_declared_inside_a_macro_is_one_and_a_type_of_another_name_is_none() {
+    let text = "fn f(count: Span) {
+    run!(|taken: Receiver<u8>| { for one in taken {} });
+    for one in count {}
+}";
+    assert_eq!(told(text), named("f", &[(2, "for")], UNBOUND_WAIT));
+}
+
+#[test]
+fn a_result_dropped_inside_a_macro_is_dropped() {
+    let text = "fn f() {
+    let kept = stored();
+    held!(drop(kept));
+}
+fn stored() -> Result<u8, Failure> { Ok(1) }";
+    assert_eq!(told(text), named("f", &[(2, "drop")], SWALLOWED));
+}

@@ -136,6 +136,10 @@ fn lcov_lines_are_kept_for_measured_files_only_and_any_program_covers_them() {
     let mut whole = Lines::new();
     fold(&mut whole, "SF:/work/crates/two/src/c.rs\nDA:1,0\nend_of_record\n", Path::new("/work"), &[]);
     assert_eq!(whole, Lines::from([("crates/two/src/c.rs".to_owned(), BTreeMap::from([(1, false)]))]));
+    let mut built = Lines::new();
+    let generated = "SF:/work/target/gen.rs\nDA:1,0\nend_of_record\nSF:/work\nDA:1,0\nend_of_record\n";
+    fold(&mut built, generated, Path::new("/work"), &[]);
+    assert_eq!(built, Lines::new());
 }
 
 #[test]
@@ -274,6 +278,14 @@ fn the_llvm_tools_are_found_in_the_toolchains_sysroot_and_told_when_absent() -> 
     fs::write(bin.join(format!("llvm-profdata{suffix}")), "")?;
     let found = heard(|say| located(Some(&sysroot), Some(" host "), say).is_some());
     assert_eq!(found, pass(&[]));
+    fs::remove_file(bin.join(format!("llvm-profdata{suffix}")))?;
+    let half = heard(|say| located(Some(&sysroot), Some("host"), say).is_some());
+    let lacking = format!(
+        "llvm-cov and llvm-profdata are not in the toolchain: rustup component add llvm-tools: {} holds no llvm-cov and \
+         llvm-profdata",
+        bin.display()
+    );
+    assert_eq!(half, fail(&[lacking.as_str()]));
     Ok(())
 }
 
