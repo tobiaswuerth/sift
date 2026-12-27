@@ -359,3 +359,20 @@ fn a_field_is_bounded_by_a_comparison_of_its_own_type_and_not_by_a_cut_that_only
     let numbered = faults("(Mutex<u8>, Vec<u8>);", "impl Worker { fn add(&mut self) { self.1.push(1); } }");
     assert_eq!(numbered, [field(path, 2, "Worker", "1")]);
 }
+
+#[test]
+fn a_comparison_ties_all_it_names_and_nothing_that_was_named_outside_it() {
+    let path = "crates/one/src/a.rs";
+    let faults = |used: &str| {
+        let code = format!(
+            "const LIMIT: usize = 2;\nstruct Worker {{ held: Vec<u8>, turn: Mutex<u8> }}\nfn f(worker: &mut Worker) {{ {used} }}\n"
+        );
+        let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); }\n";
+        parsed_faults(&[source(path, &code), source("crates/one/tests/suite/main.rs", tests)], |parsed| {
+            bounds::faults(parsed, &[])
+        })
+    };
+    assert_eq!(faults("if LIMIT.min(other) > worker.held.len() {}"), Vec::<String>::new());
+    let named = [field(path, 2, "Worker", "held")];
+    assert_eq!(faults("drop(LIMIT); if worker.held.len() < 3 {}"), named);
+}

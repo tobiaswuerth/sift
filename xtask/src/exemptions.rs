@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use crate::audits::{NO_SENTENCE, Reviewed, sentence};
 use crate::census::Dependency;
 
@@ -25,9 +27,18 @@ fn untold(entry: &Reviewed, dependency: &Dependency) -> Option<String> {
     missed.map(|(_, verb, kind)| format!("{verb} {kind} {UNTOLD}"))
 }
 
+#[must_use]
+pub fn advised(found: usize, recorded: usize, fewer: &'static str) -> Option<&'static str> {
+    match found.cmp(&recorded) {
+        Ordering::Greater => Some(MORE),
+        Ordering::Less => Some(fewer),
+        Ordering::Equal => None,
+    }
+}
+
 fn counted(exempted: usize, recorded: usize) -> Option<String> {
-    let advice = if exempted > recorded { MORE } else { FEWER };
-    (exempted != recorded).then(|| format!("{exempted} crates are exempted and {recorded} is recorded: {advice}"))
+    let advice = advised(exempted, recorded, FEWER)?;
+    Some(format!("{exempted} crates are exempted and {recorded} is recorded: {advice}"))
 }
 
 #[must_use]

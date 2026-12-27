@@ -196,11 +196,8 @@ fn uses(parsed: &[Parsed<'_>]) -> BTreeMap<String, BTreeMap<String, BTreeSet<Str
         for function in functions(tree) {
             let Some(block) = function.block else { continue };
             for Tie { field, name } in Limits::of(block).tied() {
-                let held = match field.strip_prefix(OWN_FIELD) {
-                    Some(own) if function.owner.is_empty() => own.to_owned(),
-                    Some(own) => format!("{}::{own}", function.owner),
-                    None => field.clone(),
-                };
+                let own = field.strip_prefix(OWN_FIELD).map(|own| format!("{}::{own}", function.owner));
+                let held = own.unwrap_or_else(|| field.clone());
                 fields.entry(held).or_default().insert(name.clone());
             }
         }

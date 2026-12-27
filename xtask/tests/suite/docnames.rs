@@ -261,3 +261,23 @@ fn a_block_fenced_with_tildes_is_no_prose_and_a_page_is_one_whatever_the_case_of
     assert_eq!(docnames::faults(root, &trees.parsed), [format!("docs/page.MD:1: `Absent` {UNNAMED}")]);
     Ok(())
 }
+
+#[test]
+fn what_follows_a_fenced_block_is_prose_again() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), "AGENTS.md", "```\n`Skipped` in a block\n```\n\n`Absent` in prose\n")?;
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:5: `Absent` {UNNAMED}")]);
+    Ok(())
+}
+
+#[test]
+fn prose_after_a_closed_fence_is_read_again() -> Tested {
+    let folder = tempdir()?;
+    crate::repository(folder.path())?;
+    put(folder.path(), "AGENTS.md", "```\n`Hidden`\n```\n\n`Absent`\n")?;
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:5: `Absent` {UNNAMED}")]);
+    Ok(())
+}

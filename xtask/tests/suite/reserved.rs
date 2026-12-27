@@ -1,3 +1,6 @@
+use xtask::reserved::{GitWords, git_set};
+use xtask::signs::Tongue;
+
 use crate::guard::reserved;
 use crate::walks::ran_by;
 
@@ -174,4 +177,43 @@ fn gh_reads_and_does_nothing_else_for_a_sub_agent() {
         ("ls | xargs gh issue close", "gh issue close"),
         ("chronic gh.exe pr merge 7", "gh pr merge"),
     ]);
+}
+
+#[test]
+fn a_posix_shell_takes_one_word_as_its_script_and_the_words_after_it_as_arguments() {
+    assert_reserved(&[("bash -c 'git push' origin", "git push")]);
+    assert_free(&["bash -c 'git' push"]);
+}
+
+#[test]
+fn a_quote_a_dash_a_hash_and_a_backslash_are_read_as_their_shell_reads_them() {
+    let rows = [
+        ("Bash", "\"gi\"\"t\" push", Some("git push")),
+        ("Bash", "\"g\\it\" push", None),
+        ("Bash", "echo a#; git push", Some("git push")),
+        ("Bash", "echo \u{201c}; git push", Some("git push")),
+        ("Bash", "cat <<EOF\n\"; git push\nEOF", None),
+        ("PowerShell", "echo \u{2018}; git push;\u{2019}", None),
+        ("PowerShell", "git \u{2013}\u{2013}git-dir=.git log", Some("git --git-dir")),
+        ("PowerShell", "echo \\\"; git push; \"", None),
+        ("PowerShell", "echo \"a\\\"; git push", Some("git push")),
+    ];
+    for (tool, command, what) in rows {
+        assert_eq!(ran_by(tool, command), what.map(reserved), "{tool} {command}");
+    }
+}
+
+#[test]
+fn a_bare_word_sets_a_variable_of_git_only_after_the_environment_and_an_equals_sign_or_for_a_setter() {
+    let rows: [(&[&str], bool); 5] = [
+        (&["GIT_DIR"], false),
+        (&["GIT_DIR", "=", "x"], false),
+        (&["$env:GIT_DIR", "x"], false),
+        (&["$env:GIT_DIR", "=", "x"], true),
+        (&["GIT_DIR=x"], true),
+    ];
+    for (said, sets) in rows {
+        let words: Vec<String> = said.iter().map(|word| (*word).to_owned()).collect();
+        assert_eq!(git_set(&words, GitWords::Leading, Tongue::PowerShell), sets, "{said:?}");
+    }
 }

@@ -248,7 +248,13 @@ fn who_made_a_commit_the_names_of_its_files_and_the_text_of_a_tag_are_searched_t
     for scan in ["alias.git", "alias.stdin"] {
         assert!(crate::git(root).args(["config", scan, "!true"]).status()?.success());
     }
-    assert!(crate::git(root).args(["config", "remote.origin.url", crate::pushes::ORIGIN]).status()?.success());
+    assert!(crate::git(root).args(["init", "--quiet", "--bare", ".git/origin"]).status()?.success());
+    assert!(
+        crate::git(root)
+            .args(["push", "--quiet", "--no-verify", ".git/origin", "HEAD:refs/heads/main"])
+            .status()?
+            .success()
+    );
     assert_eq!(
         crate::pushes::pushed_faults(root, &lines, "git"),
         [
@@ -309,9 +315,28 @@ fn a_file_that_a_commit_adds_in_utf_16_is_refused_and_one_that_holds_the_mark_la
     std::fs::write(root.join("wide.txt"), wide("\u{feff}one\ntwo\n"))?;
     let marked = commit(root, "a wide file")?;
     put(root, "wide.txt", "one\ntwo\n")?;
-    commit(root, "a plain file")?;
-    let expected = format!("commit {marked} adds wide.txt, which {}, and {REWRITE}", xtask::private::WIDE);
-    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected]);
+    std::fs::write(root.join("sound.mp1"), b"\xff\xfe\n\x00\x90\x00\x00\x00rest\nmore")?;
+    commit(root, "a plain file and a binary that begins as a wide one does")?;
+    let expected =
+        |hash: &str, path: &str| format!("commit {hash} adds {path}, which {}, and {REWRITE}", xtask::private::WIDE);
+    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected(&marked, "wide.txt")]);
+    publish(root)?;
+    let big = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let long = "\u{feff}one\u{c}\r\n\u{1b}[1mtwo\u{1b}[0m\r\nthree \u{1f60a}\r\nfour\r\n";
+    std::fs::write(root.join("big.txt"), big(long))?;
+    std::fs::write(root.join("little.txt"), wide(long))?;
+    commit(root, "two wide files")?;
+    publish(root)?;
+    let widest: Vec<u8> = long.chars().flat_map(|letter| u32::from(letter).to_be_bytes()).collect();
+    std::fs::write(root.join("widest.txt"), widest)?;
+    let third = commit(root, "a file of the widest letters")?;
+    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected(&third, "widest.txt")]);
+    publish(root)?;
+    std::fs::write(root.join("big.txt"), big(&long.replace("one", "six").replace("four", "nine")))?;
+    let first = commit(root, "the first line and the last of one")?;
+    std::fs::write(root.join("little.txt"), wide(&long.replace("two", "ten")))?;
+    commit(root, "a line within the other")?;
+    assert_eq!(faults(root, &["hidden name".to_owned()]), [expected(&first, "big.txt")]);
     Ok(())
 }
 

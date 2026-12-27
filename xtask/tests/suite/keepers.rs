@@ -344,3 +344,11 @@ fn a_function_that_a_reason_names_in_backticks_is_followed_and_another_word_ther
     assert_ne!(of(&ticked, text), of(&ticked, &loosened));
     assert_eq!(of(&plain, text).len(), 32);
 }
+
+#[test]
+fn a_field_that_is_indexed_is_touched_and_not_called() {
+    let text = "struct Held {\n    kept: Vec<u8>,\n}\n\nfn read(held: &Held) -> u8 {\n    held.kept[0] + 1\n}\n";
+    let entry = bound("crates/one/src/a.rs Held", "kept", "filled when it is made");
+    let of = |changed: &str| hashed(&[written(PATH, changed)], &entry);
+    assert_ne!(of(&text.replace("+ 1", "+ 2")), of(text));
+}

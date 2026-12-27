@@ -24,11 +24,9 @@ fn trusted(chain: &Chain<'_>, store: &toml::Table) -> Vec<String> {
     let entries =
         |kind: &str| store.get(kind).and_then(toml::Value::as_table).into_iter().flat_map(toml::Table::values);
     let publishers: usize = entries("trusted").filter_map(toml::Value::as_array).map(Vec::len).sum();
-    let mut found = Vec::new();
-    if publishers != chain.trusted {
-        let advice = if publishers > chain.trusted { exemptions::MORE } else { exemptions::FEWER_TRUSTED };
-        found.push(format!("{publishers} publishers are trusted and {} is recorded: {advice}", chain.trusted));
-    }
+    let advised = exemptions::advised(publishers, chain.trusted, exemptions::FEWER_TRUSTED);
+    let said = |advice| format!("{publishers} publishers are trusted and {} is recorded: {advice}", chain.trusted);
+    let mut found: Vec<String> = advised.map(said).into_iter().collect();
     found.extend(entries("wildcard-audits").next().map(|_| format!("{file} {}", exemptions::WILDCARD)));
     found
 }

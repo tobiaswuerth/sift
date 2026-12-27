@@ -83,3 +83,15 @@ fn a_store_that_cannot_be_copied_fails_the_step_before_it_runs() -> Tested {
     assert_eq!(vetted(root)?, fail(&[said.as_str()]));
     Ok(())
 }
+
+#[test]
+fn a_store_of_a_run_before_that_cannot_be_cleared_away_is_what_the_step_names() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    vetted_project(root)?;
+    put(root, "target/vet-store", "a file where the copy has its folder")?;
+    let why = failure(fs::remove_dir_all(root.join("target/vet-store")));
+    let said = format!("the audits under supply-chain cannot be copied: {why}");
+    assert_eq!(vetted(root)?, fail(&[said.as_str()]));
+    Ok(())
+}

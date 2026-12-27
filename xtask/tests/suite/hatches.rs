@@ -376,3 +376,18 @@ struct Asked {
     let expected = [(3, "#[arg]", hatches::COMPUTED), (11, "#[arg]", hatches::COMPUTED)];
     assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), named(path, &expected));
 }
+
+#[test]
+fn a_method_is_read_like_any_other_function() {
+    let text = "struct Held;\nimpl Held {\n    #[allow(dead_code)]\n    fn touched(&self) {\n        unsafe { go() }\n    }\n}";
+    let path = "crates/one/src/a.rs";
+    let expected = named(path, &[(3, "#[allow]", HATCH), (5, "unsafe", UNSAFE)]);
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
+}
+
+#[test]
+fn a_function_inside_a_function_is_named_only_where_it_brings_a_second_condition() {
+    let text = "#[cfg(windows)]\nmod held {\n    #[cfg(windows)]\n    fn outer() {\n        fn plain() {}\n    }\n}\nfn free() {\n    #[cfg(unix)]\n    fn alone() {}\n}";
+    let path = "crates/one/src/a.rs";
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), named(path, &[(4, "outer", STACKED)]));
+}

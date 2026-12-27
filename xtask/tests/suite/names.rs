@@ -177,3 +177,18 @@ fn a_method_that_names_itself_through_its_own_type_is_dead_still() {
     let sources = [source(lib, text), source("crates/one/src/user.rs", "fn f(tree: &Tree) { tree.width(); }")];
     assert_eq!(dead(&sources), [unused(lib, 3, "depth")]);
 }
+
+#[test]
+fn a_name_of_the_test_kit_that_the_product_alone_uses_is_alive() {
+    let sources = [
+        source("crates/testkit/src/lib.rs", "pub fn shared() {}"),
+        source("crates/one/src/more.rs", "fn caller() { shared(); }"),
+    ];
+    assert_eq!(dead(&sources), Vec::<String>::new());
+}
+
+#[test]
+fn a_method_call_is_a_method_using_itself_only_on_self_under_its_own_name() {
+    let text = "pub struct A;\nimpl A {\n    pub fn go(&self) {}\n    pub fn other(&self) {}\n}\nstruct B;\nimpl B {\n    fn go(&self, held: &A) { held.go(); self.other(); }\n}\nfn f(a: A) {}";
+    assert_eq!(dead(&[source("crates/one/src/lib.rs", text)]), Vec::<String>::new());
+}

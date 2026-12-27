@@ -114,3 +114,35 @@ fn a_cluster_that_ends_in_the_letter_of_the_script_takes_the_script() {
     ];
     assert_answers(shell, &rows);
 }
+
+#[test]
+fn only_a_tripled_or_a_backtick_string_runs_on_over_lines_and_an_escaped_quote_ends_none() {
+    let rows = [
+        ("python - <<'EOF'\nimport os\nos.system('ls')\nnote = \"\"\"\ngit push\n\"\"\"\nEOF", free()),
+        ("node - <<'EOF'\nrequire('child_process').execSync('ls')\nconst note = `\ngit push\n`\nEOF", free()),
+        ("python - <<'EOF'\nimport os\nos.system('ls')\nnote = 'git push\nmore'\nEOF", kept("git push")),
+        ("python - <<'EOF'\nimport os\nos.system('ls')\nprint('git push isn\\'t run')\nEOF", free()),
+    ];
+    assert_answers(shell, &rows);
+}
+
+#[test]
+fn a_string_that_no_part_of_a_script_runs_is_no_command() {
+    let rows = [
+        ("ruby -e \"puts 'git push'\"", free()),
+        ("node - <<'EOF'\nconsole.log(`git push`)\nEOF", free()),
+        ("python - <<'EOF'\nsteps = ['git', 'push']\nprint(steps)\nEOF", free()),
+    ];
+    assert_answers(shell, &rows);
+}
+
+#[test]
+fn an_interpreter_reads_its_input_only_when_no_file_or_module_is_named_as_its_script() {
+    let rows = [
+        ("python doc \"import os; os.system('git push')\"", free()),
+        ("python docs/run.py <<'EOF'\nimport os\nos.system('git push')\nEOF", free()),
+        ("python -m json.tool <<'EOF'\nimport os\nos.system('git push')\nEOF", free()),
+        ("python - docs/a.md <<'EOF'\nimport os\nos.system('git push')\nEOF", kept("git push")),
+    ];
+    assert_answers(shell, &rows);
+}

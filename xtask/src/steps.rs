@@ -235,12 +235,15 @@ const SECRETS_STEP: Step = Step {
     name: "secrets",
     check: Check::Command(Run::plain(
         "gitleaks",
-        &["dir", ".", "--no-banner", "--redact", UNMARKED, "--max-archive-depth", "2"],
+        &["dir", ".", "--no-banner", "--redact", "--verbose", UNMARKED, "--max-archive-depth", "2"],
     )),
 };
 const HISTORY_STEP: Step = Step {
     name: "history",
-    check: Check::Command(Run::plain("gitleaks", &["git", ".", "--no-banner", "--redact", UNMARKED, OWN_HISTORY])),
+    check: Check::Command(Run::plain(
+        "gitleaks",
+        &["git", ".", "--no-banner", "--redact", "--verbose", UNMARKED, OWN_HISTORY],
+    )),
 };
 const PRIVATE_STEP: Step = Step { name: "private", check: Check::Told(Told::Private) };
 const STAGED_STEP: Step = Step { name: "staged", check: Check::Told(Told::Staged) };
@@ -248,7 +251,7 @@ const STAGED_SECRETS_STEP: Step = Step {
     name: "staged-secrets",
     check: Check::Command(Run::plain(
         "gitleaks",
-        &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact", UNMARKED],
+        &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact", "--verbose", UNMARKED],
     )),
 };
 

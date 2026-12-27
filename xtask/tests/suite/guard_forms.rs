@@ -78,3 +78,90 @@ fn the_gate_tool_writes_no_ledger_for_a_sub_agent_and_a_reading_call_passes() {
         assert_eq!(shell(command), refused, "{command}");
     }
 }
+
+#[test]
+fn what_stands_before_a_program_is_passed_over_to_reach_it() {
+    let pushed = Some(reserved("git push"));
+    for command in [
+        "MY_VAR=1 bash -c 'git push'",
+        "$env:A=bash -c 'git push'",
+        "[x] bash -c 'git push'",
+        "$RUNNER echo git push",
+        "sudo -u build bash -c 'git push'",
+        "sudo /usr/bin/bash -c 'git push'",
+        "sudo C:/tools/bash.exe -c 'git push'",
+    ] {
+        assert_eq!(shell(command), pushed, "{command}");
+    }
+    assert_eq!(shell("[] bash -c 'git push'"), None);
+    assert_eq!(shell("sudo -n git-commit -m x"), Some(reserved("git commit")));
+}
+
+#[test]
+fn a_document_whose_mark_begins_with_an_underscore_is_a_document_and_holds_no_commands() {
+    assert_eq!(shell("cat <<_END\ngit push\n_END"), None);
+    assert_eq!(shell("cat <<_END\ntext\n_END\ngit push"), Some(reserved("git push")));
+}
+
+#[test]
+fn only_a_name_or_a_cast_is_passed_over_and_an_option_takes_the_path_after_it_only_when_it_is_no_program() {
+    let pushed = Some(reserved("git push"));
+    for (command, refused) in [
+        ("a.b=1 bash -c 'git push'", None),
+        ("[x]y bash -c 'git push'", None),
+        ("sudo -u /srv/build bash -c 'git push'", pushed.clone()),
+        ("sudo -n /usr/bin/bash -c 'git push'", pushed),
+    ] {
+        assert_eq!(shell(command), refused, "{command}");
+    }
+}
+
+#[test]
+fn a_redirect_takes_its_file_and_descriptor_alone_and_leaves_the_command_around_it() {
+    for command in [
+        "git 2>errors.log push",
+        "git push>errors.log",
+        "cat < input\ngit push\ninput",
+        "git >|out.log push",
+        "git >&out.log push",
+    ] {
+        assert_eq!(shell(command), Some(reserved("git push")), "{command}");
+    }
+    assert_eq!(powershell("Get-ChildItem 2>&1# don't follow"), None);
+}
+
+#[test]
+fn a_variable_in_braces_stays_one_word_of_its_command() {
+    assert_eq!(powershell("gh api repos/o/${name} -f title=x"), Some(reserved("gh api")));
+}
+
+#[test]
+fn a_brace_that_lists_words_is_judged_by_the_words_bash_makes_of_it() {
+    for (command, refused) in [
+        ("{git,push} origin x", Some(reserved("git push"))),
+        ("{gh,pr} merge 1", Some(reserved("gh pr merge"))),
+        ("git {push,origin} x", Some(reserved("git push"))),
+        ("{,git} push", Some(reserved("git push"))),
+        ("{g,x}it push", Some(reserved("git xit"))),
+        ("{\"git\",'push'} x", Some(reserved("git push"))),
+        ("{{git,push},x}", Some(reserved("git push"))),
+        ("git pu{sh,ll}", Some(reserved("git push"))),
+        ("{env,A=${B,,},git,push}", Some(reserved("git push"))),
+        ("bash -c '{git,push} x'", Some(reserved("git push"))),
+        ("{a{git,push}", None),
+        ("'{git,push}' x", None),
+        ("\\{git,push} x", None),
+        ("${git,push} x", None),
+        ("cp docs/a.md{,.bak} && mkdir -p docs/{a,b}/{c,d}", None),
+        ("git log --format={a,b} HEAD@{1}", None),
+        ("find . -name '*.{rs,md}' && echo {} {1..3} {a} ${B:-{c,d}}", None),
+        ("cat <<< {git,push}", None),
+    ] {
+        assert_eq!(shell(command), refused, "{command}");
+    }
+    assert_eq!(powershell("{git,push} x"), None);
+    let doubled = |times: usize| format!("echo {}", "{a,b}".repeat(times));
+    assert_eq!([9, 10].map(|times| shell(&doubled(times))), [None, Some(UNREAD.to_owned())]);
+    let long = |commas: usize| format!("echo {{{}}}", "a,".repeat(commas));
+    assert_eq!([254, 255].map(|commas| shell(&long(commas))), [None, Some(UNREAD.to_owned())]);
+}

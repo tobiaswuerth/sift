@@ -50,7 +50,7 @@ impl Limits {
         self.limiting = before.saturating_add(limits);
         inside(self);
         self.limiting = before;
-        if before == 0 && limits > 0 {
+        if before == 0 {
             self.tie();
         }
     }

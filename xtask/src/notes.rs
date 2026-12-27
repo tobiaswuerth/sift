@@ -48,7 +48,7 @@ impl Note<'_> {
 
     pub fn read(&self) -> io::Result<Option<Look>> {
         let Some(text) = there(fs::read_to_string(self.file()))? else { return Ok(None) };
-        parsed(&text).map(Some).ok_or_else(|| io::Error::other(UNREADABLE_NOTE))
+        parsed(&text).filter(|look| !look.is_empty()).map(Some).ok_or_else(|| io::Error::other(UNREADABLE_NOTE))
     }
 
     pub fn remove(&self) -> io::Result<()> {

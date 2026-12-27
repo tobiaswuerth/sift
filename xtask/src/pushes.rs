@@ -3,28 +3,40 @@ use std::io;
 use std::path::Path;
 
 use crate::children;
-use crate::commits::{self, Stored, UNPUBLISHED};
-use crate::files::{git, git_bytes};
+use crate::commits::{self, Stored, Unpublished};
+use crate::files::{git, git_fed};
 use crate::machines::names_machine;
 use crate::private::{self, LISTED, MACHINE_NAMED, held, listed_words, made_by};
 use crate::staged;
 use crate::stamp;
+use crate::texts::nameless;
+use crate::tips::{Tip, chains, tips};
 use crate::waits::{ANSWER, ended, fault};
 
 pub const UNHEARD_PUSH: &str = "what git told the push hook is no list of refs, so nothing of the push was read: push \
                           again, and report it if this stays";
-pub const UNBARRED: &str = "holds commits that no remote has, and the bar did not pass on it in this checkout, as it \
+pub const UNBARRED: &str = "holds commits that the address pushed to lacks, and the bar did not pass on it in this checkout, as it \
                             lies now and by this build of the gate tool: check it out, let the tree rest (what does \
                             not rest, if anything, is named below), run `cargo xtask bar`, and push again";
 pub const LEAKING: &str = "the scan for secrets did not pass what is pushed, and says why above: where it found a \
                            secret, rewrite the commit before it is pushed, since what is once public stays so";
+pub const UNASKED: &str = "the address pushed to did not say what it holds, so nobody knows which commits leave: see that \
+                           `git ls-remote` with this address answers, and push again";
+pub const MOVED_ON: &str = "of the address pushed to has moved on since it was last fetched, so nobody can tell which \
+                         commits it lacks: fetch from it, and push again";
+const THE_ADDRESS: &str = "ADDRESS";
 pub const DEEP_TAG: &str = "stands behind more tags than are followed, so it was not read: tag the commit itself";
+const BRANCHES: &str = "refs/heads/";
+const TRACKING: &str = "refs/remotes/";
+const DIRECTIONS: &[&str] = &[" (fetch)", " (push)"];
 const NOTES: &str = "refs/notes/";
-const TAG: &str = "tag";
+pub const NO_COMMIT: &str = "points at no commit that this repository holds, and what else it points at is read by no \
+                             scan: put the text into a file, commit it and push that commit";
 const FIELDS: usize = 4;
-const MOST_TAGS: usize = 8;
-const SCAN: &[&str] = &["git", ".", "--no-banner", "--redact", "--ignore-gitleaks-allow"];
-const EVERY_COMMIT: &[&str] = &["--full-history", "--text", "--diff-merges=remerge"];
+pub const NAMED_AT_ONCE: usize = 150;
+const SCAN: &[&str] = &["git", ".", "--no-banner", "--redact", "--verbose", "--ignore-gitleaks-allow"];
+const NAMED_COMMITS: &[&str] = &["--no-walk=unsorted", "--stdin"];
+const EVERY_COMMIT: &[&str] = &["--no-walk=unsorted", "--text", "--diff-merges=remerge"];
 
 pub struct Pushed {
     pub name: String,
@@ -32,15 +44,21 @@ pub struct Pushed {
     pub replaced: Option<String>,
 }
 
-pub struct Remote<'a> {
-    pub name: &'a str,
-    pub address: &'a str,
-}
-
 pub struct Judging<'a> {
     pub scanner: &'a str,
     pub judge: &'a str,
-    pub remote: Remote<'a>,
+    pub address: &'a str,
+}
+
+struct HeldName {
+    hash: String,
+    name: String,
+}
+
+struct Leaving {
+    moved: Option<String>,
+    tips: Vec<Tip>,
+    fresh: Vec<String>,
 }
 
 struct Tagged {
@@ -66,30 +84,6 @@ pub fn told(lines: &str) -> Option<Vec<Pushed>> {
     Some(found)
 }
 
-fn behind(text: &[u8]) -> Option<String> {
-    let mut lines = text.split(|byte| *byte == b'\n');
-    let object = lines.next()?.strip_prefix(b"object ")?;
-    let kind = lines.next()?.strip_prefix(b"type ")?;
-    (kind == TAG.as_bytes()).then(|| String::from_utf8_lossy(object).into_owned())
-}
-
-fn tags(root: &Path, pushed: &Pushed) -> io::Result<Vec<Vec<u8>>> {
-    let mut texts = Vec::new();
-    let mut tip = Some(pushed.tip.clone());
-    while let Some(one) = tip.take() {
-        if git(root, &["cat-file", "-t", &one])?.trim() != TAG {
-            break;
-        }
-        if texts.len() == MOST_TAGS {
-            return Err(io::Error::other(format!("{} {DEEP_TAG}", pushed.name)));
-        }
-        let text = git_bytes(root, &["cat-file", TAG, &one])?;
-        tip = behind(&text);
-        texts.push(text);
-    }
-    Ok(texts)
-}
-
 fn tag_faults(pushed: &Pushed, texts: &[Vec<u8>], words: &[String]) -> Vec<String> {
     let name = &pushed.name;
     let mut found = Vec::new();
@@ -104,64 +98,118 @@ fn tag_faults(pushed: &Pushed, texts: &[Vec<u8>], words: &[String]) -> Vec<Strin
     found
 }
 
-fn tagged(root: &Path, pushed: &[Pushed], words: &[String]) -> Tagged {
-    let mut found = Tagged { faults: Vec::new(), texts: Vec::new() };
-    for one in pushed {
-        let named = held(one.name.as_bytes(), words).into_iter();
-        found.faults.extend(named.map(|number| format!("the name {} holds private word {number} {LISTED}", one.name)));
-        match tags(root, one) {
-            Ok(texts) => {
-                found.faults.extend(tag_faults(one, &texts, words));
-                found.texts.extend(texts.concat());
-            }
-            Err(error) => found.faults.extend(unreadable(&error)),
-        }
+fn name_faults(pushed: &[Pushed], tips: &[Tip], words: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (Pushed { name, .. }, tip) in pushed.iter().zip(tips) {
+        let numbers = held(name.as_bytes(), words).into_iter();
+        found.extend(numbers.map(|number| format!("the name {name} holds private word {number} {LISTED}")));
+        found.extend(tip.commit.is_none().then(|| format!("{name} {NO_COMMIT}")));
     }
     found
 }
 
-fn unbarred(root: &Path, pushed: &[Pushed], judge: &str) -> io::Result<Vec<String>> {
+fn tagged(root: &Path, pushed: &[Pushed], tips: &[Tip], words: &[String]) -> io::Result<Tagged> {
+    let tags: Vec<&Pushed> = pushed.iter().zip(tips).filter(|(_, tip)| tip.tagged).map(|(one, _)| one).collect();
+    let mut found = Tagged { faults: Vec::new(), texts: Vec::new() };
+    for (one, chain) in tags.iter().zip(chains(root, &hashes(&tags))?) {
+        if chain.followed() {
+            found.faults.extend(tag_faults(one, &chain.texts, words));
+            found.texts.extend(chain.texts.concat());
+        } else {
+            found.faults.extend(unreadable(&io::Error::other(format!("{} {DEEP_TAG}", one.name))));
+        }
+    }
+    Ok(found)
+}
+
+fn unbarred(root: &Path, pushed: &[Pushed], leaving: &Leaving, judge: &str) -> io::Result<Vec<String>> {
     let head = git(root, &["rev-parse", "--quiet", "--verify", "HEAD"]).unwrap_or_default();
     let astray = staged::unrested(root)?;
     let passed = astray.is_empty() && stamp::stamped(root, judge);
-    let mut found = Vec::new();
-    for one in pushed.iter().filter(|one| !one.name.starts_with(NOTES)) {
-        let commit = git(root, &["rev-parse", "--verify", &format!("{}^{{commit}}", one.tip)])?;
-        let fresh = git(root, &[&["rev-list", "--max-count=1", commit.trim()], UNPUBLISHED].concat())?;
-        let barred = passed && commit.trim() == head.trim();
-        if !(fresh.trim().is_empty() || barred) {
-            found.push(format!("{} {UNBARRED}", one.name));
-        }
-    }
+    let fresh: BTreeSet<&String> = leaving.fresh.iter().collect();
+    let lacked = |tip: &Tip| tip.commit.as_ref().is_some_and(|commit| fresh.contains(commit));
+    let barred = |tip: &Tip| passed && tip.commit.as_deref() == Some(head.trim());
+    let named = pushed.iter().zip(&leaving.tips).filter(|(one, _)| !one.name.starts_with(NOTES));
+    let unready = named.filter(|(_, tip)| lacked(tip) && !barred(tip));
+    let mut found: Vec<String> = unready.map(|(one, _)| format!("{} {UNBARRED}", one.name)).collect();
     if !found.is_empty() {
         found.extend(astray);
     }
     Ok(found)
 }
 
-fn tracked(root: &Path, remote: &Remote<'_>) -> bool {
-    let known = git(root, &["remote", "get-url", remote.name]).is_ok_and(|address| address.trim() == remote.address);
-    known && git(root, &["check-ref-format", &format!("refs/remotes/{}/HEAD", remote.name)]).is_ok()
+fn answered(root: &Path, address: &str) -> io::Result<Vec<HeldName>> {
+    let unsaid =
+        |error: io::Error| io::Error::other(format!("{UNASKED}: {}", error.to_string().replace(address, THE_ADDRESS)));
+    let answer = git(root, &["ls-remote", "--", address]).map_err(unsaid)?;
+    let named = answer.lines().filter_map(|line| line.split_once('\t'));
+    Ok(named.map(|(hash, name)| HeldName { hash: hash.to_owned(), name: name.to_owned() }).collect())
 }
 
-fn held_there(root: &Path, pushed: &[Pushed], remote: &Remote<'_>) -> Vec<String> {
-    let mut found = vec!["--not".to_owned()];
-    if tracked(root, remote) {
-        found.push(format!("--remotes={}", remote.name));
+fn remotes(root: &Path, address: &str) -> io::Result<BTreeSet<String>> {
+    let listed = git(root, &["remote", "--verbose"])?;
+    let at = |place: &str| {
+        place.strip_prefix(address).is_some_and(|rest| DIRECTIONS.iter().any(|direction| rest.starts_with(direction)))
+    };
+    let named = listed.lines().filter_map(|line| line.split_once('\t')).filter(|(_, place)| at(place));
+    Ok(named.map(|(name, _)| name.to_owned()).collect())
+}
+
+fn moved(root: &Path, address: &str, answer: &[HeldName]) -> io::Result<Option<String>> {
+    let hashes: Vec<&str> = answer.iter().map(|held| held.hash.as_str()).collect();
+    let lacked = answer.iter().zip(tips(root, &hashes)?).filter(|(_, tip)| tip.commit.is_none());
+    let tracking = git(root, &["for-each-ref", "--format=%(refname)", TRACKING])?;
+    let tracking: BTreeSet<&str> = tracking.lines().collect();
+    let remotes = remotes(root, address)?;
+    let followed =
+        |branch: &str| remotes.iter().any(|remote| tracking.contains(format!("{TRACKING}{remote}/{branch}").as_str()));
+    let found = lacked.map(|(held, _)| &held.name).find(|name| name.strip_prefix(BRANCHES).is_some_and(followed));
+    Ok(found.cloned())
+}
+
+fn hashes<'a>(pushed: &[&'a Pushed]) -> Vec<&'a str> {
+    pushed.iter().map(|one| one.tip.as_str()).collect()
+}
+
+fn leaving(root: &Path, pushed: &[Pushed], address: &str) -> io::Result<Leaving> {
+    let answer = answered(root, address)?;
+    let tips = tips(root, &hashes(&pushed.iter().collect::<Vec<_>>()))?;
+    let replaced = pushed.iter().filter_map(|one| one.replaced.as_ref());
+    let held: BTreeSet<&String> = answer.iter().map(|held| &held.hash).chain(replaced).collect();
+    let sought: BTreeSet<&String> = tips.iter().filter_map(|tip| tip.commit.as_ref()).collect();
+    let excluded = held.iter().map(|hash| format!("^{hash}\n"));
+    let asked: Vec<String> = sought.iter().map(|commit| format!("{commit}\n")).chain(excluded).collect();
+    let listed = git_fed(root, &["rev-list", "--ignore-missing", "--stdin"], &asked.concat())?;
+    let fresh: Vec<String> = String::from_utf8_lossy(&listed).lines().map(str::to_owned).collect();
+    let moved = if fresh.is_empty() { None } else { moved(root, address, &answer)? };
+    Ok(Leaving { moved, tips, fresh })
+}
+
+fn read(root: &Path, fresh: &[String], words: &[String]) -> Unpublished {
+    if fresh.is_empty() {
+        return Unpublished { faults: Vec::new(), told: Vec::new() };
     }
-    let replaced: BTreeSet<&String> = pushed.iter().filter_map(|one| one.replaced.as_ref()).collect();
-    let here = |hash: &str| git(root, &["cat-file", "-e", &format!("{hash}^{{commit}}")]).is_ok();
-    found.extend(replaced.into_iter().filter(|hash| here(hash)).cloned());
-    found
+    commits::leaving(root, NAMED_COMMITS, &(fresh.join("\n") + "\n"), words)
 }
 
-fn leaks(root: &Path, range: &[&str], texts: &[u8], scanner: &str) -> Vec<String> {
-    let range = [EVERY_COMMIT, range].concat().join(" ");
+fn part_leaks(root: &Path, commits: &[String], scanner: &str) -> io::Result<bool> {
+    let range = [&EVERY_COMMIT.join(" "), &commits.join(" ")].map(String::as_str).join(" ");
     let mut scan = children::program(scanner);
     scan.args(SCAN).arg(format!("--log-opts={range}"));
-    let changes = ended(scan.current_dir(root), ANSWER).map(|status| !status.success());
-    let started = changes.map_err(|error| io::Error::other(fault(scanner, &error)));
-    match started.and_then(|leaking| Ok(leaking || private::leaking(root, texts, scanner)?)) {
+    let status = ended(scan.current_dir(root), ANSWER).map_err(|error| io::Error::other(fault(scanner, &error)))?;
+    Ok(!status.success())
+}
+
+fn leaking(root: &Path, fresh: &[String], texts: &[u8], scanner: &str) -> io::Result<bool> {
+    let mut found = false;
+    for commits in fresh.chunks(NAMED_AT_ONCE) {
+        found |= part_leaks(root, commits, scanner)?;
+    }
+    Ok(private::leaking(root, texts, scanner)? || found)
+}
+
+fn leaks(root: &Path, fresh: &[String], texts: &[u8], scanner: &str) -> Vec<String> {
+    match leaking(root, fresh, texts, scanner) {
         Ok(false) => Vec::new(),
         Ok(true) => vec![LEAKING.to_owned()],
         Err(error) => vec![error.to_string()],
@@ -172,22 +220,30 @@ fn unreadable(error: &io::Error) -> Vec<String> {
     vec![format!("what is pushed cannot be read, so it was not checked: {error}")]
 }
 
+fn judged(root: &Path, pushed: &[Pushed], judging: &Judging<'_>) -> io::Result<Vec<String>> {
+    let words = match listed_words(root) {
+        Ok(words) => words,
+        Err(unlisted) => return Ok(vec![unlisted.to_string()]),
+    };
+    let leaving = leaving(root, pushed, judging.address)?;
+    if let Some(name) = leaving.moved {
+        return Ok(vec![format!("{name} {MOVED_ON}")]);
+    }
+    let tagged = tagged(root, pushed, &leaving.tips, &words)?;
+    let Unpublished { faults, told } = read(root, &leaving.fresh, &words);
+    let named = name_faults(pushed, &leaving.tips, &words);
+    let mut found = [private::faults(root), faults, named, tagged.faults].concat();
+    found.extend(unbarred(root, pushed, &leaving, judging.judge).unwrap_or_else(|error| unreadable(&error)));
+    found.extend(leaks(root, &leaving.fresh, &[told, tagged.texts].concat(), judging.scanner));
+    Ok(found)
+}
+
 #[must_use]
 pub fn faults(root: &Path, lines: &str, judging: &Judging<'_>) -> Vec<String> {
     let Some(pushed) = told(lines) else { return vec![UNHEARD_PUSH.to_owned()] };
     if pushed.is_empty() {
         return Vec::new();
     }
-    let words = match listed_words(root) {
-        Ok(words) => words,
-        Err(unlisted) => return vec![unlisted.to_string()],
-    };
-    let held = held_there(root, &pushed, &judging.remote);
-    let range: Vec<&str> = pushed.iter().map(|one| one.tip.as_str()).chain(held.iter().map(String::as_str)).collect();
-    let leaving = commits::leaving(root, &range, &words);
-    let tagged = tagged(root, &pushed, &words);
-    let mut found = [private::faults(root), leaving.faults, tagged.faults].concat();
-    found.extend(unbarred(root, &pushed, judging.judge).unwrap_or_else(|error| unreadable(&error)));
-    found.extend(leaks(root, &range, &[leaving.told, tagged.texts].concat(), judging.scanner));
-    found
+    let found = judged(root, &pushed, judging).unwrap_or_else(|error| unreadable(&error));
+    found.iter().map(|fault| nameless(fault)).collect()
 }

@@ -108,6 +108,53 @@ pub const EXCUSED: &[Excused] = &[
         reason: "the two segments at the shared prefix differ by construction, so their declaration \
                  places can never be equal and the comparison is the same",
     },
+    Excused {
+        package: "xtask",
+        key: "src/lapses.rs last",
+        hash: "f7d2bf1d1151de5789d9ab05de13a67a",
+        mutant: "replace last -> &str with \"\"",
+        occurrence: 1,
+        reason: "the last name only picks the list of an index in which a piece is then looked for by its \
+                 whole name, so one list for all finds the same pieces and is only slower",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/lapses.rs last",
+        hash: "f7d2bf1d1151de5789d9ab05de13a67a",
+        mutant: "replace last -> &str with \"xyzzy\"",
+        occurrence: 1,
+        reason: "the last name only picks the list of an index in which a piece is then looked for by its \
+                 whole name, so one list for all finds the same pieces and is only slower",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/shapes.rs Aliased::visit_item_use",
+        hash: "58d35ef8d1f344a435af1b8cd6c3d8f6",
+        mutant: "replace && with || in <impl Visit<'a> for Aliased>::visit_item_use",
+        occurrence: 1,
+        reason: "it lets in only an import of everything, whose alias is empty, and an alias `_`; a type \
+                 is written under neither name, and every reader of the three sets asks for the name of \
+                 a type",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/queue.rs Position::leave",
+        hash: "e2e70f18296e5874e990bc609135d3df",
+        mutant: "replace Position::leave with ()",
+        occurrence: 1,
+        reason: "the position is taken by value, so its file is closed when the call returns whether \
+                 or not the body drops it",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/imports.rs Resolver::plain",
+        hash: "932f6d4886d11d486afcc5486b90f43a",
+        mutant: "replace Resolver<'r>::plain -> bool with false",
+        occurrence: 1,
+        reason: "a shortcut: the long way spells a path whose first name nothing renames as itself and \
+                 follows it to itself; the two differ only for a path without a name, and a path that \
+                 was parsed has one",
+    },
 ];
 
 pub const TABLE: &str = "xtask/src/excused.rs";

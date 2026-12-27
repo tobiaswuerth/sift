@@ -1,10 +1,13 @@
 use std::fs;
 
 use tempfile::tempdir;
+use xtask::guard::Answer;
+use xtask::notes::lapse;
 use xtask::seal::hashed;
 use xtask::states::{FileState, Ground, LARGEST_READ, Look, States, TOO_LARGE, changes, parsed, taken, written};
 
-use crate::{Tested, dated, put};
+use crate::guard_after::Repository;
+use crate::{Still, Tested, dated, put};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef";
 
@@ -79,6 +82,48 @@ fn a_file_beyond_the_largest_that_is_read_is_judged_by_its_size_and_its_time() -
     for (then, now) in [(&before, &later), (&before, &larger)] {
         let told: Vec<String> = changes(then, now).into_iter().map(|change| change.path).collect();
         assert_eq!(told, ["proof/over"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_of_another_size_is_read_again_though_its_time_is_the_same() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let hour = std::time::Duration::from_hours(1);
+    let grounds = || [Ground { top: root.to_path_buf(), watched: vec!["xtask".to_owned()] }];
+    put(root, "xtask/a.rs", "one")?;
+    dated(&root.join("xtask/a.rs"), hour)?;
+    let first = taken(&grounds(), &Look::new())?;
+    fs::write(root.join("xtask/a.rs"), "three")?;
+    dated(&root.join("xtask/a.rs"), hour)?;
+    assert_eq!(taken(&grounds(), &first.look)?.read, 1);
+    Ok(())
+}
+
+#[test]
+fn a_look_that_read_nothing_new_leaves_the_record_of_hashes_alone() -> Tested {
+    let own = Repository::new()?;
+    let hour = std::time::Duration::from_hours(1);
+    let hashes = own.path(".git/sift-guard/hashes");
+    assert_eq!(own.begun("a", "1"), Answer::Passed);
+    dated(&hashes, hour)?;
+    assert_eq!(own.begun("b", "2"), Answer::Passed);
+    assert_eq!(fs::metadata(&hashes)?.modified()?, std::time::UNIX_EPOCH + hour);
+    Ok(())
+}
+
+#[test]
+fn a_note_lapses_only_once_it_is_older_than_it_is_kept() -> Tested {
+    let folder = tempdir()?;
+    let note = folder.path().join("note");
+    let kept = std::time::Duration::from_secs(60);
+    for (age, stays) in [(kept, true), (kept + std::time::Duration::from_secs(1), false)] {
+        put(folder.path(), "note", "")?;
+        dated(&note, crate::START.saturating_sub(age))?;
+        let entry = fs::read_dir(folder.path())?.next().ok_or("no entry")??;
+        lapse(&entry, kept, &Still)?;
+        assert_eq!(note.exists(), stays, "{age:?}");
     }
     Ok(())
 }

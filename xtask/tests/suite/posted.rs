@@ -284,3 +284,15 @@ fn settings_that_switch_every_hook_off_or_run_the_guard_as_no_command_hold_nobod
     }
     Ok(())
 }
+
+#[test]
+fn a_source_written_in_the_instant_of_the_build_is_no_newer_than_the_guard() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "xtask/src/guard.rs", "fn judge() {}")?;
+    put(root, "target/built", "a guard")?;
+    crate::aged(&root.join("xtask/src/guard.rs"))?;
+    crate::aged(&root.join("target/built"))?;
+    assert_eq!(posted::newer(root, &root.join("target/built"))?, None);
+    Ok(())
+}

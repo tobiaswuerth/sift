@@ -81,12 +81,7 @@ fn succeeded(program: &str, command: &mut Command) -> io::Result<Output> {
 
 #[must_use]
 pub fn folder(root: &Path, target: Option<&OsStr>) -> PathBuf {
-    let base = match target {
-        Some(value) if Path::new(value).is_absolute() => PathBuf::from(value),
-        Some(value) => root.join(value),
-        None => root.join("target"),
-    };
-    base.join(FOLDER)
+    target.map_or_else(|| root.join("target"), |value| root.join(value)).join(FOLDER)
 }
 
 pub fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<String>> {

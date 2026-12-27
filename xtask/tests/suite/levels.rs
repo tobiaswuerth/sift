@@ -227,3 +227,14 @@ fn a_module_written_inside_its_root_declares_no_file() {
     let undeclared = "crates/one/src/waits.rs: no `mod` line declares this module: declare it or remove the file";
     assert_eq!(faults_of(&files), [format!("{ONE}:2: waits: {THIN}"), undeclared.to_owned()]);
 }
+
+#[test]
+fn a_path_that_goes_up_twice_is_read_from_two_modules_above() {
+    let files = [
+        (ONE, "mod json;\nmod c;"),
+        ("crates/one/src/json/mod.rs", "mod calls;"),
+        ("crates/one/src/json/calls.rs", "use super::super::c::g;"),
+        ("crates/one/src/c.rs", "pub fn g() {}"),
+    ];
+    assert_eq!(faults_of(&files), [later(ONE, "json", "c")]);
+}

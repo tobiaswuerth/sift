@@ -80,3 +80,14 @@ fn a_command_is_found_behind_a_program_nobody_knows_a_broken_line_and_a_text_wit
     ];
     assert_answers(shell, &rows);
 }
+
+#[test]
+fn a_shell_takes_its_script_by_the_options_of_its_own_kind() {
+    let rows = [
+        ("echo 'git push' | sh -f", kept("git push")),
+        ("eval 'echo `git push`'", kept("git push")),
+        ("pwsh -wor echo -c 'git push'", kept("git push")),
+        ("pwsh -i 'git push'", kept("git push")),
+    ];
+    assert_answers(shell, &rows);
+}

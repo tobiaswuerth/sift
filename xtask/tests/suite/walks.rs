@@ -293,3 +293,8 @@ fn a_command_that_cannot_be_read_to_its_end_is_refused() {
         assert_eq!(ran_by("Bash", command), Some(UNREAD.to_owned()), "{}", command.get(..12).unwrap_or(command));
     }
 }
+
+#[test]
+fn the_text_of_a_here_document_around_its_substitutions_is_not_taken_for_a_command() {
+    assert_free_by("Bash", &["cat <<EOF > docs/new.md\nGIT_DIR=elsewhere\nEOF\ngit status"]);
+}

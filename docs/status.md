@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 24 issues open, 239 closed; 88,781 lines in eighteen crates, 6,556 tests. Decisions:
+The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,639 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -10,7 +10,7 @@ owner · 🖥 needs the GPU
 
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
-| 🟡 | 1 Tests and gate | 61 | 5 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 1 Tests and gate | 62 | 4 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
 | 🟡 | 2 Runtime | 43 | 9 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
@@ -45,8 +45,7 @@ owner · 🖥 needs the GPU
 | [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | decided: the reading step of the bar comes after the pass of #195 |
 | [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
 | [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
-| [#466](../../../issues/466) | 🚧 | Allowlist hashes, layout and notices: what their review found | 17 findings |
-| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | 37 breaks seen by five attackers; those of weight are mended, the rest listed with the reason; a short second attack and the mutation run follow |
+| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | four attacks by eleven attackers mended, what is left listed with the reason; the first whole mutation run proved 1,073 of 1,221 functions and its 148 survivors have their verdict; a second run for what stays owed and the attest follow |
 
 ### 2 Runtime
 

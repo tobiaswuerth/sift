@@ -193,13 +193,13 @@ impl ShellReader<'_> {
     fn brace(&mut self, letter: char) {
         let parting = letter == '}' || self.cursor.rest.starts_with(char::is_whitespace);
         if letter == '}' && self.draft.braces > 0 {
-            self.draft.brace(letter);
+            grip(self, letter);
         } else if self.tongue == Tongue::PowerShell {
             self.block(letter);
         } else if parting && !self.draft.begun {
             self.end();
         } else {
-            self.draft.brace(letter);
+            grip(self, letter);
         }
     }
 
@@ -231,6 +231,13 @@ impl ShellReader<'_> {
     }
 }
 
+fn grip(reader: &mut ShellReader<'_>, letter: char) {
+    if reader.tongue == Tongue::Posix {
+        reader.draft.joints.push(reader.draft.word.len());
+    }
+    reader.draft.brace(letter);
+}
+
 fn bracket(reader: &mut ShellReader<'_>) {
     let assigning = reader.tongue == Tongue::PowerShell && reader.draft.word.ends_with('=');
     if reader.draft.begun && reader.draft.word == ARRAY_LEAD {
@@ -248,6 +255,9 @@ fn comma(reader: &mut ShellReader<'_>) {
     let listing = reader.tongue == Tongue::PowerShell && reader.draft.begun && !called;
     if reader.draft.braces == 0 && !listing {
         return reader.draft.close();
+    }
+    if reader.tongue == Tongue::Posix {
+        reader.draft.joints.push(reader.draft.word.len());
     }
     reader.draft.add(',');
     if reader.draft.braces == 0 {

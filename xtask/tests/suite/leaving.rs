@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use tempfile::TempDir;
 use xtask::commits::{Logs, MANY_PARENTS, Stored, UNSHOWN, log_faults, stored};
 use xtask::private::LISTED;
 use xtask::pushes::{DEEP_TAG, LEAKING, UNBARRED, told};
@@ -92,36 +93,70 @@ fn a_merge_of_more_than_two_parents_is_refused_by_its_name() -> Tested {
     Ok(())
 }
 
+struct Committed {
+    folder: TempDir,
+    lines: String,
+}
+
+impl Committed {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let folder = repository()?;
+        put(folder.path(), "docs/page.md", "one\n")?;
+        let lines = pushed("refs/heads/main", &commit(folder.path(), "a page")?);
+        Ok(Self { folder, lines })
+    }
+
+    fn found(&self) -> Vec<String> {
+        pushed_faults(self.folder.path(), &self.lines, "git")
+    }
+}
+
+fn unrested(what: &str) -> [String; 2] {
+    [format!("refs/heads/main {UNBARRED}"), what.to_owned()]
+}
+
 #[test]
-fn a_push_from_a_tree_that_does_not_rest_is_refused_though_the_bar_passed_on_it_and_names_what_does_not_rest() -> Tested
-{
-    let folder = repository()?;
-    let root = folder.path();
-    put(root, "docs/page.md", "one\n")?;
-    let tip = commit(root, "a page")?;
-    barred(root)?;
-    let lines = pushed("refs/heads/main", &tip);
-    let refused = |what: &str| vec![format!("refs/heads/main {UNBARRED}"), what.to_owned()];
-    assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
+fn a_push_from_a_tree_that_changed_after_the_bar_passed_on_it_is_refused_and_names_the_file() -> Tested {
+    let own = Committed::new()?;
+    barred(own.folder.path())?;
+    assert_eq!(own.found(), Vec::<String>::new());
+    put(own.folder.path(), "docs/page.md", "changed\n")?;
+    assert_eq!(own.found(), unrested(&format!("docs/page.md {PARTIAL}")));
+    Ok(())
+}
+
+#[test]
+fn a_push_from_a_tree_that_holds_a_change_is_refused_though_the_bar_passed_on_it_also_once_it_is_staged() -> Tested {
+    let own = Committed::new()?;
+    let root = own.folder.path();
     put(root, "docs/page.md", "changed\n")?;
-    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {PARTIAL}")));
     barred(root)?;
-    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {PARTIAL}")));
+    assert_eq!(own.found(), unrested(&format!("docs/page.md {PARTIAL}")));
     assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
     barred(root)?;
-    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {UNCOMMITTED}")));
-    put(root, "docs/page.md", "one\n")?;
-    assert!(crate::git(root).args(["add", "docs/page.md"]).status()?.success());
-    put(root, "docs/new.md", "not committed\n")?;
-    barred(root)?;
-    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/new.md {UNTRACKED}")));
-    fs::remove_file(root.join("docs/new.md"))?;
+    assert_eq!(own.found(), unrested(&format!("docs/page.md {UNCOMMITTED}")));
+    Ok(())
+}
+
+#[test]
+fn a_push_from_a_tree_with_a_file_that_git_does_not_know_is_refused_though_the_bar_passed_on_it() -> Tested {
+    let own = Committed::new()?;
+    put(own.folder.path(), "docs/new.md", "not committed\n")?;
+    barred(own.folder.path())?;
+    assert_eq!(own.found(), unrested(&format!("docs/new.md {UNTRACKED}")));
+    Ok(())
+}
+
+#[test]
+fn a_push_from_a_tree_with_a_file_that_git_is_told_not_to_watch_is_refused_until_it_is_watched_again() -> Tested {
+    let own = Committed::new()?;
+    let root = own.folder.path();
     assert!(crate::git(root).args(["update-index", "--assume-unchanged", "docs/page.md"]).status()?.success());
     barred(root)?;
-    assert_eq!(pushed_faults(root, &lines, "git"), refused(&format!("docs/page.md {UNWATCHED}")));
+    assert_eq!(own.found(), unrested(&format!("docs/page.md {UNWATCHED}")));
     assert!(crate::git(root).args(["update-index", "--no-assume-unchanged", "docs/page.md"]).status()?.success());
     barred(root)?;
-    assert_eq!(pushed_faults(root, &lines, "git"), Vec::<String>::new());
+    assert_eq!(own.found(), Vec::<String>::new());
     Ok(())
 }
 
