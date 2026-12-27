@@ -3,20 +3,23 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sift_infer::journal::Journal;
 use sift_infer::outlines::PageOutliner;
 use sift_infer::patches::Raster;
 use sift_infer::regions::RegionReader;
 use sift_infer::session::Breakdown;
-use sift_infer::session::rungs::first_rung;
+use sift_infer::session::rungs::{first_rung, noting};
 use sift_infer::session::sparing::GpuRoom;
 use sift_model::package::Device;
 use sift_model::trial::EngineTrial;
+use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
 
 use crate::Tested;
 use crate::binary::{hello, run};
 use crate::layout_package::layout_bench;
+use crate::network::Told;
 use crate::reading_decoder::bench;
 
 const READER_PARTS: [&str; 6] = ["sight", "prompt", "step", "fold", "stack", "seat"];
@@ -66,6 +69,31 @@ fn the_first_rung_that_opens_is_taken_and_every_rung_is_tried_once() -> Tested {
     let mut named: Vec<PathBuf> = refused.into_iter().map(|refusal| refusal.path).collect();
     named.sort();
     assert_eq!((folder, named), (home.path().join("engines"), vec![small, large]));
+    Ok(())
+}
+
+#[test]
+fn a_rung_that_is_passed_over_for_another_is_told_with_its_reason_and_none_where_none_opens() -> Tested {
+    let (home, told) = (tempfile::tempdir()?, Told::default());
+    let runtime = noting(sift_testkit::runtime::shared()?, Journal::new(told.log(), Arc::new(Still::default())));
+    rung_at(home.path(), "2x64", "", &["sight", "step"])?;
+    rung_at(home.path(), "8x64", "", &["sight", "step"])?;
+    let none = first_rung(&runtime, home.path(), |_| Err::<u8, Breakdown>(Breakdown::Number));
+    assert!(matches!(none, Err(Breakdown::Engines { .. })));
+    assert_eq!(told.text(), "");
+    let refused = RefCell::new(None);
+    let taken = first_rung(&runtime, home.path(), |rung| {
+        let first = refused.borrow().is_none();
+        if first {
+            refused.replace(Some(rung.to_owned()));
+        }
+        if first { Err(Breakdown::Number) } else { Ok(rung.to_owned()) }
+    });
+    let passed = refused.into_inner().ok_or("no rung was tried")?;
+    assert_ne!(taken.map_err(|fault| fault.to_string()), Ok(passed.clone()));
+    let named = passed.strip_prefix(home.path().join("engines"))?.display().to_string();
+    let reason = "the graph answered a value that is not a number";
+    assert_eq!(told.text(), format!("sift-model: an engine was passed over: {named}: {reason}\n"));
     Ok(())
 }
 

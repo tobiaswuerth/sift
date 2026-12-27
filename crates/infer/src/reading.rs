@@ -98,7 +98,17 @@ impl PageLoop {
     }
 
     pub fn turn(&mut self, decoder: &mut dyn PagePlaces) -> Result<Vec<PageMessage>, PagesUnread> {
-        self.seat(decoder)?;
+        let turned = self.seat(decoder).and_then(|()| self.stepped(decoder));
+        turned.map_err(|PagesUnread { mut ids, error }| {
+            if !error.harmless() {
+                ids.extend(self.cleared(decoder));
+                ids.extend(self.waiting.drain(..).map(|waiting| waiting.id));
+            }
+            PagesUnread { ids, error }
+        })
+    }
+
+    fn stepped(&mut self, decoder: &mut dyn PagePlaces) -> Result<Vec<PageMessage>, PagesUnread> {
         let at_work: Vec<usize> =
             self.places.iter().enumerate().filter_map(|(place, held)| held.as_ref().map(|_| place)).collect();
         if at_work.is_empty() {

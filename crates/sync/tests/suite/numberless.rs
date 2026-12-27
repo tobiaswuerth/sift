@@ -1,7 +1,8 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use sift_encode::{Encoder, Running};
+use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
+use sift_proto::message::Model;
 use sift_sync::control::{CONTROL, Judged, accompanied, vouched};
 use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::promise::Promised;
@@ -180,6 +181,52 @@ fn a_model_that_gives_no_vector_for_the_control_either_stops_the_encoding_and_ma
     let broken = Manner { numberless: Some(word.to_lowercase()), ..Manner::default() };
     let report = synced(&kit, broken, None)?.report;
     assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (Some(UNWHOLE), 0, 0));
+    Ok(())
+}
+
+struct Retiring {
+    inner: Fake,
+    reason: OnceLock<String>,
+}
+
+impl Running for Retiring {
+    fn model(&self) -> &Model {
+        self.inner.model()
+    }
+
+    fn broken(&self) -> Option<WorkerFault> {
+        self.reason.get().cloned().map(WorkerFault::Ended)
+    }
+}
+
+impl Encoder for Retiring {
+    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, query)
+    }
+
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        self.inner.submit(rows, urgency)
+    }
+
+    fn retire(&self, reason: &str) {
+        self.reason.get_or_init(|| reason.to_owned());
+    }
+}
+
+#[test]
+fn a_model_that_gives_no_vector_for_the_control_is_let_go_and_the_next_sync_encodes_on_a_fresh_one() -> Tested {
+    let kit = Kit::new()?;
+    let word = CONTROL.split(' ').next().ok_or("a word")?;
+    kit.tree.put("a.txt", &format!("{word} amber"));
+    kit.tree.put("b.txt", &format!("{word} cedar"));
+    let broken = Fake::with("m", Manner { numberless: Some(word.to_lowercase()), ..Manner::default() });
+    let held = Arc::new(Retiring { inner: broken, reason: OnceLock::new() });
+    let lent: Arc<dyn Encoder> = Arc::<Retiring>::clone(&held);
+    let report = run(&kit, Plan { encoder: Some(at_hand(lent)), ..plan(1_000, EVERY) })?;
+    assert_eq!(report.meaning.as_deref(), Some(UNWHOLE));
+    assert_eq!(held.broken(), Some(WorkerFault::Ended(UNWHOLE.to_owned())));
+    let next = synced(&kit, Manner::default(), None)?.report;
+    assert_eq!((next.meaning, next.encoded, next.numberless, next.restarts), (None, 2, 0, 0));
     Ok(())
 }
 

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use sift_encode::worker::{RemoteWorker, Worker};
-use sift_encode::{Encoder, Running, Urgency};
+use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_model::package::Package;
 use sift_proto::message::Message;
 use sift_sched::pool::{Task, detach};
@@ -25,6 +25,19 @@ fn dropping_a_paired_worker_says_bye_before_the_link_ends() -> Tested {
     let reading = stream.clone();
     drop(Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, &patient())?);
     assert_eq!(finished(server)?.last(), Some(&Message::Bye));
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_is_retired_is_hung_up_on_at_once_and_answers_nobody_after_it() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), Talk::drain)?;
+    let worker = joined(&address, &package)?;
+    worker.retire("its vectors are none");
+    finished(server)?;
+    let ended = WorkerFault::Ended("its vectors are none".to_owned());
+    assert_eq!(worker.broken(), Some(ended.clone()));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk), Err(ended));
     Ok(())
 }
 

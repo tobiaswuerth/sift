@@ -3,6 +3,7 @@ use ort::value::TensorRef;
 use sift_model::lines_package::LinesPieces;
 
 use crate::session::decoding::{CHOSEN_OUTPUT, GivenValues, ReaderRoute, SURE_OUTPUT, one, opened};
+use crate::session::vectors::sound;
 use crate::session::{Breakdown, Runtime, fault};
 
 pub(crate) const PICTURE_INPUT: &str = "x";
@@ -53,7 +54,7 @@ impl Lining {
         fed.give(PICTURE_INPUT, TensorRef::from_array_view((sides, sheet.ink)).map_err(fault)?);
         let mut outputs = fed.run(&mut self.detector)?;
         let mut read = |name: &str| -> Result<Vec<f32>, Breakdown> {
-            Ok(one(&mut outputs, name)?.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec())
+            sound(one(&mut outputs, name)?.try_extract_tensor::<f32>().map_err(fault)?.1)
         };
         Ok(SpotsFound { seg: read(SPOTS_OUTPUT)?, dist: read(REACH_OUTPUT)? })
     }
@@ -68,7 +69,7 @@ impl Lining {
             return Err(Breakdown::Shape(UNCHOOSING.to_owned()));
         }
         let chosen = one(&mut outputs, CHOSEN_OUTPUT)?.try_extract_tensor::<i64>().map_err(fault)?.1.to_vec();
-        let sure = one(&mut outputs, SURE_OUTPUT)?.try_extract_tensor::<f32>().map_err(fault)?.1.to_vec();
+        let sure = sound(one(&mut outputs, SURE_OUTPUT)?.try_extract_tensor::<f32>().map_err(fault)?.1)?;
         let known = 0..i64::try_from(classes).unwrap_or(i64::MAX);
         if let Some(beyond) = chosen.iter().find(|class| !known.contains(class)) {
             let what = format!("the recogniser chose the class {beyond}, where its package names {classes}");

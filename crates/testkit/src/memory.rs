@@ -51,6 +51,9 @@ struct MemoryState {
 }
 impl MemoryState {
     fn settle(&mut self, folder: &Path) {
+        if let Some(bytes) = self.files.get(folder).cloned() {
+            self.settled.insert(folder.to_owned(), bytes);
+        }
         self.settled.retain(|path, _| path.parent() != Some(folder));
         let inside = self.files.iter().filter(|(path, _)| path.parent() == Some(folder));
         self.settled.extend(inside.map(|(path, bytes)| (path.clone(), bytes.clone())));

@@ -146,6 +146,7 @@ struct PageTable<'a> {
     longest: u32,
     decoder: &'a mut dyn PagePlaces,
     journal: Option<&'a Journal>,
+    spent: bool,
 }
 
 impl PageTable<'_> {
@@ -177,7 +178,10 @@ impl PageTable<'_> {
     fn turned(&mut self) -> Vec<Message> {
         match self.desk.turn(self.decoder) {
             Ok(seen) => seen.into_iter().map(Message::Page).collect(),
-            Err(PagesUnread { ids, error }) => ids.into_iter().map(unanswered(self.journal, &error)).collect(),
+            Err(PagesUnread { ids, error }) => {
+                self.spent = !error.harmless();
+                ids.into_iter().map(unanswered(self.journal, &error)).collect()
+            }
         }
     }
 
@@ -188,6 +192,9 @@ impl PageTable<'_> {
             let mut answers: Vec<Message> = asked.into_iter().filter_map(|asked| self.taken(asked)).collect();
             answers.extend(self.turned());
             locked(voice).say(&answers, self.desk.at_work())?;
+            if self.spent {
+                return Ok(());
+            }
         }
     }
 }
@@ -215,7 +222,7 @@ impl PageServing<'_> {
         drop(running);
         let desk = PageLoop::new(count, self.described.most_tokens);
         let Self { decoder, journal, sign_every, .. } = self;
-        let mut table = PageTable { desk, longest: u32::from(places.longest), decoder, journal };
+        let mut table = PageTable { desk, longest: u32::from(places.longest), decoder, journal, spent: false };
         let voice = Mutex::new(ReaderVoice { to, at_work: Vec::new() });
         let (reading, read) = sync_channel::<()>(0);
         let (saying, inbox) = (&voice, heard.as_ref());

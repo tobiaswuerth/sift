@@ -184,6 +184,19 @@ fn a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes(
 }
 
 #[test]
+fn a_file_settled_by_its_own_name_outlives_a_restart_that_loses_the_one_beside_it() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    memory.faults.lose_unsettled_on_restart();
+    let kept = Path::new("root/kept");
+    memory.write(kept, b"kept")?;
+    memory.write(Path::new("root/lost"), b"lost")?;
+    memory.settle(kept)?;
+    assert_eq!(memory.faults.restarted().faults.paths(), [kept]);
+    Ok(())
+}
+
+#[test]
 fn a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let memory = Memory::from(clock);

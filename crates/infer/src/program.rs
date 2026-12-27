@@ -13,11 +13,13 @@ use sift_fetch::board::Board;
 use sift_fetch::https::secure;
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce};
 use sift_fetch::screen::Screen;
+use sift_infer::journal::Journal;
 use sift_infer::listening::{ModelDoor, Runnable, WorkerLog};
 use sift_infer::loaded::Loaded;
 use sift_infer::page_door::{ReadingService, ReadyPlaces};
 use sift_infer::pages::PageServing;
 use sift_infer::serve::{MOST_TOKEN, ModelServing};
+use sift_infer::session::rungs::noting;
 use sift_infer::session::sparing::GpuRoom;
 use sift_infer::session::staffing::Staffing;
 use sift_infer::session::{Breakdown, Runtime, check_provider};
@@ -236,6 +238,10 @@ fn room(located: &RuntimePlace, clock: &Arc<dyn Clock>, spared: u64) -> GpuRoom 
     GpuRoom { free, spared }
 }
 
+fn own_log() -> WorkerLog {
+    Arc::new(Mutex::new(Box::new(io::stderr())))
+}
+
 struct Preparing<'a> {
     folder: &'a Path,
     located: &'a RuntimePlace,
@@ -249,7 +255,8 @@ impl Preparing<'_> {
     fn runtime(&self) -> Result<Runtime, Breakdown> {
         let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers);
         let room = room(self.located, self.clock, self.spared);
-        Ok(self.staffing.staff(&runtime).roomed(room))
+        let journal = Journal::new(own_log(), Arc::clone(self.clock));
+        Ok(noting(&self.staffing.staff(&runtime).roomed(room), journal))
     }
 
     fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
@@ -316,8 +323,7 @@ fn door(
     }
     let presented = presented(certificate, key, clock)?;
     let listener = TcpListener::bind(address)?;
-    let log: WorkerLog = Arc::new(Mutex::new(Box::new(io::stderr())));
-    Ok(Some(ModelDoor { listener, token, presented, clock: Arc::clone(clock), log, ending }))
+    Ok(Some(ModelDoor { listener, token, presented, clock: Arc::clone(clock), log: own_log(), ending }))
 }
 
 fn scan_worker(
@@ -354,8 +360,8 @@ fn worker(
     if let Some(layout) = arguments.layout.clone() {
         let (reader, library) = (folder.to_owned(), located.library.clone());
         let (lines, describer) = (arguments.lines.clone(), arguments.describer.clone());
-        let room = room(located, &clock, spared);
-        let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, room, clock };
+        let (room, journal) = (room(located, &clock, spared), Journal::new(own_log(), Arc::clone(&clock)));
+        let scans = ScanPreparing { reader, layout, lines, describer, library, route, staffing, room, journal, clock };
         return scan_worker(scans, door, token, ending);
     }
     if let Some(door) = door {

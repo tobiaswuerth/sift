@@ -251,6 +251,11 @@ impl Encoder for Worker {
         let receipt = calls::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
         Ok(Submitted::forthcoming(Outstanding { ends: Arc::clone(&self.ends), receipt, urgency, count }))
     }
+
+    fn retire(&self, reason: &str) {
+        self.ends.link.end(reason.to_owned());
+        self.ends.cut();
+    }
 }
 
 struct Outstanding {
