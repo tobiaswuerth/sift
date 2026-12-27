@@ -34,7 +34,7 @@ fail-fast = true
 max-threads = 4
 
 [test-groups.spawning]
-max-threads = 8
+max-threads = 3
 "#;
 const GROUPS: [&str; 3] = ["all", "nursery", "pedantic"];
 const LINTS: &str = "\

@@ -13,7 +13,7 @@ fail-fast = true
 max-threads = 4
 
 [test-groups.spawning]
-max-threads = 8
+max-threads = 3
 
 [[profile.default.overrides]]
 filter = 'package(sift-infer) | (package(sift-engine) & test(/meaning|syncs/)) | (package(sift-sync) & test(/merge_crash|killed/))'

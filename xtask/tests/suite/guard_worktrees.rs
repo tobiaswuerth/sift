@@ -188,8 +188,7 @@ fn an_edit_of_a_notebook_of_the_reviewer_is_credited_with_the_file_it_names_alon
     assert_credited_with_its_file_alone("NotebookEdit", "notebook_path")
 }
 
-#[test]
-fn a_change_a_shell_call_of_the_reviewer_spans_in_the_worktree_of_an_agent_blames_only_who_stands_there() -> Tested {
+fn assert_blames_only_who_stands_there(first: usize) -> Tested {
     let within = format!("{AGENTS}/xtask/src");
     let (changes, adds, comes) =
         (format!("{AGENTS}/AGENTS.md"), format!("{AGENTS}/proof/new"), format!("{AGENTS}/hooks/new"));
@@ -211,7 +210,7 @@ fn a_change_a_shell_call_of_the_reviewer_spans_in_the_worktree_of_an_agent_blame
         (within.as_str(), "one", &[comes.as_str()], &[comes.as_str()]),
     ];
     for agent_waits in [true, false] {
-        for (agent, reviewer, files, told) in cases {
+        for (agent, reviewer, files, told) in cases.into_iter().skip(first).step_by(2) {
             let own = Rc::new(lent()?);
             let answer = overlapped(&own, &Beside { agent, reviewer, asked: &shell(), files, agent_waits })?;
             let places: Vec<String> = told.iter().map(|file| own.place(file)).collect();
@@ -220,6 +219,16 @@ fn a_change_a_shell_call_of_the_reviewer_spans_in_the_worktree_of_an_agent_blame
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_change_a_shell_call_of_the_reviewer_spans_in_the_worktree_of_an_agent_blames_only_who_stands_there() -> Tested {
+    assert_blames_only_who_stands_there(0)
+}
+
+#[test]
+fn a_change_a_shell_call_of_the_reviewer_spans_blames_only_who_stands_there_in_every_second_case() -> Tested {
+    assert_blames_only_who_stands_there(1)
 }
 
 #[test]

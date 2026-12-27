@@ -165,3 +165,18 @@ fn a_brace_that_lists_words_is_judged_by_the_words_bash_makes_of_it() {
     let long = |commas: usize| format!("echo {{{}}}", "a,".repeat(commas));
     assert_eq!([254, 255].map(|commas| shell(&long(commas))), [None, Some(UNREAD.to_owned())]);
 }
+
+#[test]
+fn a_brace_lists_words_only_with_a_comma_and_no_dollar_and_leaves_no_empty_word_of_its_own() {
+    for (command, refused) in [
+        ("{git} push x", None),
+        ("git {push,pull,", Some(reserved("git {push,pull,"))),
+        ("git {,push} x", Some(reserved("git push"))),
+        ("git -C '' push x", Some(reserved("git push"))),
+    ] {
+        assert_eq!(shell(command), refused, "{command}");
+    }
+    assert_eq!(shell(&format!("echo {}", "${a,b}".repeat(10))), None);
+    let thousand = format!("echo {}", "{0,1,2,3,4,5,6,7,8,9}".repeat(3));
+    assert_eq!(shell(&thousand), None);
+}
