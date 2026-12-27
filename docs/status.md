@@ -45,7 +45,7 @@ owner · 🖥 needs the GPU
 | [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | decided: the reading step of the bar comes after the pass of #195 |
 | [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
 | [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
-| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | four attacks mended, what is left listed with the reason; two mutation runs proved all but 27 functions and one open mutant, and every other survivor has its verdict; a third short run and the attest follow |
+| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | five attack rounds and three mutation runs: every function but two is proven and the tool is attested as attacked at 179f1f28; open: what the fifth round found in the guard, the last three mends of the push check, which were not attacked again, and one mutant of the coverage step (#195) |
 
 ### 2 Runtime
 
