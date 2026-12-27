@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use sift_core::time::Clock;
@@ -18,6 +19,7 @@ use crate::rig::{WIDTH, apart, load, model, row, work_of};
 use crate::Tested;
 
 pub(crate) const TOKEN: &str = "s3cret";
+const READ_AWAY_WITHIN: Duration = Duration::from_secs(8);
 
 #[test]
 fn the_inbox_holds_at_most_the_stated_number_of_calls() {
@@ -346,12 +348,32 @@ fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
     Ok(())
 }
 
+struct ReadToItsEnd {
+    wire: io::Cursor<Vec<u8>>,
+    ends: Sender<()>,
+}
+
+impl Read for ReadToItsEnd {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.wire.read(buf)?;
+        if read == 0 {
+            self.ends.send(()).map_err(io::Error::other)?;
+        }
+        Ok(read)
+    }
+}
+
 #[test]
-fn bye_ends_the_session_before_later_calls() -> Tested {
+fn bye_ends_the_session_before_later_calls_and_what_came_behind_it_is_read_away() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let ask = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
-    let answered = replies(&loaded, &package, &encoded(&[hello(), Message::Bye, ask])?)?;
-    assert_eq!(answered, [Message::Ready(described(&package))]);
+    let (ends, ended) = channel();
+    let wire = io::Cursor::new(encoded(&[hello(), Message::Bye, ask])?);
+    let Heard { answers, ended: served } = answered(&loaded, &described(&package), ReadToItsEnd { wire, ends })?;
+    served?;
+    assert_eq!(answers, [Message::Ready(described(&package))]);
+    let read_away = [ended.recv_timeout(READ_AWAY_WITHIN), ended.recv_timeout(READ_AWAY_WITHIN)];
+    assert_eq!(read_away, [Ok(()), Ok(())], "once with the call behind the goodbye, once with nothing left");
     Ok(())
 }
 

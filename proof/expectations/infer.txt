@@ -1240,6 +1240,7 @@ f3e9054f4a74d389d04a61b44ecc4c31 tests/suite/scripted.rs::struct Script
 3caa1794a00c0eaeaa87dbd7434a7bdd tests/suite/serve.rs::Closed::write
 8ffe571aa178c95b7812a0f5e8027f01 tests/suite/serve.rs::Counted::read
 e2bef9cfb03f5f6785899c31fbd652d1 tests/suite/serve.rs::Late::read
+e9865dad794b915188e139a7ec65e956 tests/suite/serve.rs::ReadToItsEnd::read
 9fa557828f3836864511c73bce9b4266 tests/suite/serve.rs::a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_answered
 e71371f7962001c505dbb8ce8ab903f6 tests/suite/serve.rs::a_greeting_longer_than_4_kib_is_refused_before_its_body_is_read
 14914a3636fb88fb08f42c6410934869 tests/suite/serve.rs::a_greeting_that_arrives_too_slowly_is_an_error
@@ -1250,8 +1251,9 @@ b14f4907e09e3ddd91677b0dbe3d8136 tests/suite/serve.rs::a_timing_table_holds_the_
 8ee417ce4a6c778c96817e50a4ae777a tests/suite/serve.rs::a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends
 4b25043323118ce43dc1c651cfcd385d tests/suite/serve.rs::answered
 ff60ee5f78890e380d153d063cff02d2 tests/suite/serve.rs::any_other_message_gets_failed_and_the_session_goes_on
-91718a6c670b82dd04793538317b98f5 tests/suite/serve.rs::bye_ends_the_session_before_later_calls
+770084225daf1c836551cd238141c361 tests/suite/serve.rs::bye_ends_the_session_before_later_calls_and_what_came_behind_it_is_read_away
 d72d108c977d6d2a6be86a1109d7c959 tests/suite/serve.rs::call
+8889741a69817c3ea8f7419fcb6c6262 tests/suite/serve.rs::const READ_AWAY_WITHIN
 650c8e682c08e8313653400c9cf64f5a tests/suite/serve.rs::const TOKEN
 44df573625e49b66d1b5b554832c824c tests/suite/serve.rs::described
 198806a041d983cbf66975d5b284527d tests/suite/serve.rs::encode_gets_vectors_of_the_stated_width_with_the_calls_id
@@ -1260,6 +1262,7 @@ baae92d0bf4a9b27620846d1f1bb22c8 tests/suite/serve.rs::failure
 fd23e5293cc91ca284ad4506b9411722 tests/suite/serve.rs::hello
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serve.rs::impl Read for Counted
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serve.rs::impl Read for Late
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serve.rs::impl Read for ReadToItsEnd
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/serve.rs::impl Write for Closed
 f6e0304e72ae504c4b3fbdee3007620d tests/suite/serve.rs::placed_in
 1522d2e28fe576971d5de104b1a0fa84 tests/suite/serve.rs::rank_gets_scores_from_a_ranker_and_a_refusal_from_an_embedder
@@ -1270,6 +1273,7 @@ e983f5b4a7d8d0ca50e308c0685d7b0a tests/suite/serve.rs::struct Closed
 7d590555af75eae6af78fd1c881a6301 tests/suite/serve.rs::struct Counted
 61ca279b5b6d6f5758f10ed535a867ca tests/suite/serve.rs::struct Heard
 7de7659cfdf0f8cec01e9a0c0a25fec3 tests/suite/serve.rs::struct Late
+90b83baba4f787dda15118d54fc7b62e tests/suite/serve.rs::struct ReadToItsEnd
 53fac3dfda8295fe8db61a904ecfade3 tests/suite/serve.rs::talked
 4f1d0e818c8dcc0ae09758226ef8c71d tests/suite/serve.rs::the_inbox_holds_at_most_the_stated_number_of_calls
 164e2d331f6aedcffa99eb47c0950eed tests/suite/serve.rs::the_right_greeting_gets_ready_and_a_clean_end_ends_the_session

@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-26: 23 issues open, 240 closed; 88,781 lines in eighteen crates, 6,667 tests. Decisions:
+The branch v4 on 2026-12-27: 21 issues open, 242 closed; 88,858 lines in eighteen crates, 6,670 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -10,7 +10,7 @@ owner · 🖥 needs the GPU
 
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
-| 🟡 | 1 Tests and gate | 62 | 4 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 1 Tests and gate | 64 | 2 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
 | 🟡 | 2 Runtime | 43 | 9 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
@@ -43,22 +43,20 @@ owner · 🖥 needs the GPU
 | Issue | | What | Where it stands |
 |---|---|---|---|
 | [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | decided: the reading step of the bar comes after the pass of #195 |
-| [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
-| [#443](../../../issues/443) | 🚧 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | decided: the PDF library's archive is fetched anew with its licence folder |
-| [#721](../../../issues/721) |  | The attack on the gate tool: what five attackers broke through its commands | five attack rounds and three mutation runs: every function but two is proven and the tool is attested as attacked at 179f1f28; open: what the fifth round found in the guard, the last three mends of the push check, which were not attacked again, and one mutant of the coverage step (#195) |
+| [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | a verdict that changes between runs of one tree is shown and in part mended (2026-12-27): two lines of the model worker were proven only by a thread that nobody waited for, and their test now waits; of five runs after it three passed, one failed on a search test whose cause is not found and one on three slow tests at the limit of ten seconds (#538); left: six more such threads of the model worker, these four tests, then ten runs in a row |
 
 ### 2 Runtime
 
 | Issue | | What | Where it stands |
 |---|---|---|---|
-| [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked |
+| [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked; the gate tool went first (#721); owed here too: one mutant of its coverage step, its mends that were not attacked again, the side work of 27 December that landed without an adversary, and a way for an attacker to run git in a scratch copy, which the guard refuses |
 | [#197](../../../issues/197) | 🚧 | The whole gate passes | owed by every function changed since its proof |
 | [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there | waits for ONNX Runtime's release with its correction, merged there on 2026-11-17 |
-| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | TLS on the link, with no plain option; where workers serve, setup brings only the recipe and the tokenizer (2026-12-27); owed: a run over the network address on the GPU and one between two homes on one machine |
+| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | TLS on the link, with no plain option; that setup brings only the recipe and the tokenizer where workers serve is written with #562 and not landed; owed: a run over the network address on the GPU and one between two homes on one machine |
 | [#477](../../../issues/477) | 🐞 | The boundary to the GPU runtime: what the audit found | the audit's findings were gone through against the code: a failed session is never used again, an answer that is no number fails its page, an engine that is passed over is told (2026-12-27); left: a worker on another machine keeps its session after a failed control sentence, and the timing table, the 16-bit graph and the runs on a GPU |
 | [#498](../../../issues/498) | 📏 | The fast route on a Mac: Core ML through ONNX Runtime |  |
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
-| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | setup asks first where the models run and, where workers serve, fetches only what the engine reads (2026-12-27); left: a worker that is not started yet is to end setup well and say so (the owner's word of 2026-12-27), the name of the CUDA runtime on Linux, a person's look at the board, TensorRT as the default (#277) |
+| [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | setup that asks first where the models run, fetches only what the engine reads where workers serve, and ends well with a worker that is not started yet is written and tested but not landed (2026-12-27): its bar failed on a test of the engine that depends on timing after the change and on five tests of the command line that ran out of time; the design of #566 replaces the route question, so it is best finished there |
 | [#566](../../../issues/566) | 📏🖥 | The TensorRT route fits the GPU: its engine holds 8.2 GB for the embedding model, 15.6 before | at every load the engine is chosen by the free memory; a table of smaller sets for the reading models was written and is not landed, since the owner wants the memory solved at its root and not by smaller sizes: a design for loading models, using memory and ordering work was made on 2026-12-27 and waits for his decisions |
 
 ### 3 Ranking and 4 A build that finishes

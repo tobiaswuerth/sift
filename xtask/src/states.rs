@@ -7,7 +7,7 @@ use std::thread;
 use std::time::UNIX_EPOCH;
 
 use crate::files::{REPLACING, walked};
-use crate::holds::in_use;
+use crate::holds::kind_of;
 use crate::places::placed;
 use crate::seal::{HASH_LETTERS, hashed, hashed_whole};
 
@@ -99,8 +99,7 @@ fn state(file: &Path, known: Option<&FileState>) -> io::Result<Option<FileState>
 }
 
 fn named(error: &io::Error, file: &Path) -> io::Error {
-    let kind = if in_use(error) { io::ErrorKind::ResourceBusy } else { error.kind() };
-    io::Error::new(kind, format!("{}: {error}", file.display()))
+    io::Error::new(kind_of(error), format!("{}: {error}", file.display()))
 }
 
 fn gathered(ground: &Ground, before: &States) -> io::Result<GroundSeen> {
