@@ -1,4 +1,5 @@
 mod alone;
+mod anew;
 mod bench;
 mod calls;
 mod crowding;
@@ -31,5 +32,7 @@ mod shell;
 mod status;
 mod strays;
 mod threads;
+mod wanting;
+mod nowhere;
 mod parting;
 mod yielding;

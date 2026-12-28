@@ -7,11 +7,9 @@ use sift_plan::planner::{Happening, Reasoned};
 use sift_plan::reckoning::Directive;
 use sift_proto::worker::WorkerOrder;
 
-use crate::asks::supply;
-use crate::known::{LoadTried, folders_of};
+use crate::folders::supply;
+use crate::known::folders_of;
 use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat};
-
-const LOAD_UNORDERED: &str = "the agent knows no form of it for that device, or runs as many workers as it can";
 
 fn accompany(machine: &mut Machine, device: DeviceId) -> LoadCompany {
     let mut company = LoadCompany::Alone;
@@ -78,7 +76,6 @@ pub(crate) fn direct(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffe
                 machine.reasons.insert(hosting, reason);
                 if !load(machine, now, hosting, size, out) {
                     machine.planner.hear(now, Happening::Unloaded { hosting });
-                    machine.registry.record(hosting, LoadTried::Refused { size, reason: LOAD_UNORDERED });
                     supply(machine, now, hosting);
                 }
             }

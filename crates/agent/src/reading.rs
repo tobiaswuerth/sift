@@ -2,7 +2,7 @@ use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, Hosting};
 use sift_plan::lodgings::Supply;
 
-use crate::asks::{price, settle_unable, supply};
+use crate::folders::{price, supply};
 use crate::known::DeviceRead;
 use crate::machine::{AgentEffect, Machine, Stale};
 use crate::news::end;
@@ -33,10 +33,6 @@ fn go(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentE
     machine.devices.remove(&device);
     machine.registry.forget(device);
     machine.planner.supply(now, Supply::Went { device });
-    let models: Vec<_> = machine.registry.models().collect();
-    for model in models {
-        settle_unable(machine, now, model, out);
-    }
     machine.mark(Stale::Now);
 }
 

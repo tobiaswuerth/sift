@@ -256,5 +256,6 @@ fn status_tells_that_a_model_leaves_for_the_work_of_another() {
     rig.read(card(400));
     assert_eq!(rig.sought(1, &[8]), [unload(rowed(), 1)]);
     let told: Vec<_> = hostings(&mut rig).into_iter().map(|hosting| (hosting.stands, hosting.why)).collect();
-    assert_eq!(told, [(HostingStands::Leaving, "another model's work is worth more of the memory".to_owned())]);
+    let leaves = (HostingStands::Leaving, "another model's work is worth more of the memory".to_owned());
+    assert_eq!(told, [leaves, (HostingStands::Awaited, "it is loaded as soon as its turn comes".to_owned())]);
 }

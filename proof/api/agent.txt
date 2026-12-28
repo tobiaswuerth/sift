@@ -1,3 +1,4 @@
+crate::able mod
 crate::asks mod
 crate::calls mod
 crate::calls::MOST_AN_ENGINE const usize
@@ -30,6 +31,7 @@ crate::door::found fn found (files : & dyn Files , folder : & Path , deadline : 
 crate::door::withdraw fn withdraw (files : & dyn Files , folder : & Path) -> Result < () , Failure >
 crate::driving mod
 crate::driving::take fn take (machine : & mut Machine , now : Moment , event : AgentEvent) -> Vec < AgentEffect >
+crate::folders mod
 crate::greeting mod
 crate::greeting::EngineArriving type = Box < dyn FnOnce () -> io :: Result < EngineWires > + Send >
 crate::greeting::EngineDoor trait : Send

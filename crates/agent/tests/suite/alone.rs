@@ -198,8 +198,8 @@ fn a_model_that_the_processor_struck_is_still_told_as_awaited_for_the_card() {
     assert!(rig.read(devices(0)).contains(&load_order(on_processor, READING, &reading())));
     assert_eq!(told(&mut rig).get(1), Some(&(HostingStands::Loading, NO_ROOM.to_owned())));
     assert_eq!(rig.news(on_processor, out_of_memory()), [end(on_processor)]);
-    assert_eq!(nowhere_and_why(&mut rig), [awaited(NO_ROOM)]);
     let struck = "the processor could not load it: out of memory";
+    assert_eq!(nowhere_and_why(&mut rig), [awaited(&format!("{NO_ROOM}; {struck}"))]);
     let left = [end(embedder()), unable(100, struck), unable(0, struck)];
     assert_eq!(rig.read(vec![device(CPU, TOTAL, TOTAL)]), left);
     assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, struck.to_owned())]);
