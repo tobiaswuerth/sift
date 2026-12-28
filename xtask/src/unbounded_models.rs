@@ -22,7 +22,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs ModelKnown",
         kind: "lists",
-        hash: "e26aa6051e0a97eee506e0a6aa3e368c",
+        hash: "1cbfdd43b65094d93a518f8ec18b42a0",
         reason: "one list per device of the machine, which read() truncates to MOST_DEVICES_READ; forget() takes out a device that left",
     },
     Allowed {
@@ -34,7 +34,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs AgentEvent",
         kind: "Read.devices",
-        hash: "33b6878a8ed94983219c81e9e1388bdb",
+        hash: "7b5e745104f3959950a60ed009b7f093",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -58,7 +58,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "97ee39826f07acdcc2f7857a39af93ec",
+        hash: "9d2d8a97622710b1f6869dd9a0b04d36",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
@@ -76,7 +76,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "hands",
-        hash: "0debeae4a87b8d798b23bfeb6ce4f6b4",
+        hash: "e6295920a4f06197bc4181763dea3d43",
         reason: "one hand per device of the machine, at most MOST_DEVICES_READ, taken out with its device",
     },
     Allowed {
@@ -88,7 +88,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "reasons",
-        hash: "b12103db0d6f2d17833406ff4e74b826",
+        hash: "ab903b423b51ba5812db74260b591983",
         reason: "one reason per model and device, at most MOST_MODELS times MOST_DEVICES_READ: vacate() takes one out with its hosting and go() those of a device that left",
     },
     Allowed {

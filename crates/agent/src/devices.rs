@@ -14,6 +14,7 @@ const DRIVER_PATIENCE: Duration = Duration::from_secs(10);
 const MOST_ANSWERED: usize = 16 << 10;
 const DRIVER_UNIT: u64 = 1 << 20;
 const CARD_FIELDS: usize = 4;
+const MEMORY_UNREAD: SystemMemory = SystemMemory { total: u64::MAX >> 1, free: u64::MAX >> 1 };
 const PROCESSOR_NAME: &str = "the processor";
 
 pub trait DeviceReader: Send {
@@ -27,6 +28,7 @@ pub struct DriverReader {
     memory: MemoryRead,
     clock: Arc<dyn Clock>,
     cards: Vec<DeviceRead>,
+    last: SystemMemory,
 }
 
 fn whole(digits: &str) -> Option<u64> {
@@ -45,7 +47,7 @@ pub fn card_listed(line: &str) -> Option<DeviceRead> {
 impl DriverReader {
     #[must_use]
     pub fn new(drivers: Vec<Prober>, memory: MemoryRead, clock: Arc<dyn Clock>) -> Self {
-        Self { drivers, memory, clock, cards: Vec::new() }
+        Self { drivers, memory, clock, cards: Vec::new(), last: MEMORY_UNREAD }
     }
 
     fn listed(&self) -> Option<Vec<DeviceRead>> {
@@ -70,8 +72,8 @@ impl DriverReader {
 
 impl DeviceReader for DriverReader {
     fn read(&mut self) -> Vec<DeviceRead> {
-        let unread = SystemMemory { total: u64::MAX >> 1, free: u64::MAX >> 1 };
-        let SystemMemory { total, free } = (self.memory)().unwrap_or(unread);
+        self.last = (self.memory)().unwrap_or(self.last);
+        let SystemMemory { total, free } = self.last;
         if let Some(cards) = self.listed() {
             self.cards = cards;
         }

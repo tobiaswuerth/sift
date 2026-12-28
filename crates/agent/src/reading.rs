@@ -13,7 +13,6 @@ const DEVICE_GONE: &str = "the device left the machine";
 fn come(machine: &mut Machine, now: Moment, device: &DeviceRead) {
     let id = device.id();
     machine.devices.insert(id, device.clone());
-    machine.planner.supply(now, Supply::Came { device: id, total: device.total });
     let models: Vec<_> = machine.registry.models().collect();
     for model in &models {
         price(machine, now, Hosting { model: *model, device: id });
@@ -64,6 +63,7 @@ pub(crate) fn read(machine: &mut Machine, now: Moment, mut devices: Vec<DeviceRe
         if before.is_some_and(|read| read.free != device.free) {
             machine.mark(Stale::Soon);
         }
+        machine.planner.supply(now, Supply::Came { device: id, total: device.total });
         machine.planner.supply(now, Supply::Read { device: id, free: device.free });
     }
 }

@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
-use crate::ledger::{DeviceLedger, recount, taken};
+use crate::ledger::{DeviceLedger, recount, resize, taken};
 use crate::prices::{Lodged, Prices, Quarters};
 use crate::reckoning::Directive;
 use crate::scales::{FreeRead, Stillness, temper, weigh};
@@ -66,6 +66,21 @@ fn exceed_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, free: u
     }
 }
 
+fn come(lodgings: &mut Lodgings, device: DeviceId, total: u64) {
+    let room = lodgings.ledgers.devices.len() < MOST_DEVICES;
+    match lodgings.ledgers.devices.get_mut(&device) {
+        Some(ledger) => {
+            if resize(ledger, total) {
+                lodgings.scales.remove(&device);
+            }
+        }
+        None if room => {
+            lodgings.ledgers.devices.insert(device, DeviceLedger::new(total));
+        }
+        None => {}
+    }
+}
+
 fn weigh_on(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
     let Some(ledger) = lodgings.ledgers.devices.get_mut(&device) else { return };
     let room = lodgings.scales.len() < MOST_DEVICES || lodgings.scales.contains_key(&device);
@@ -112,10 +127,7 @@ pub(crate) fn offer(lodgings: &mut Lodgings, now: Moment, horizon: Duration) {
 impl Lodgings {
     pub fn supply(&mut self, now: Moment, supply: Supply) {
         match supply {
-            Supply::Came { device, total } if self.ledgers.devices.len() < MOST_DEVICES => {
-                self.ledgers.devices.entry(device).or_insert_with(|| DeviceLedger::new(total));
-            }
-            Supply::Came { .. } => {}
+            Supply::Came { device, total } => come(self, device, total),
             Supply::Went { device } => {
                 self.ledgers.devices.remove(&device);
                 self.scales.remove(&device);

@@ -1,5 +1,5 @@
 68063a1bfd93d6375ef3098c884a3131 68063a1bfd93d6375ef3098c884a3131 src/arguments.rs Call::from
-a610d61a6c515ee0583b52708619ecf6 - src/home.rs data_folder#2
+d2b256f22cd27aaf418ea3d4f30eab9e - src/home.rs data_folder#2
 7fc559f6a8224e3505a9f67b3b966cd9 7fc559f6a8224e3505a9f67b3b966cd9 src/main.rs main
 d198ff3581e0d59df59debddfe61f21c d198ff3581e0d59df59debddfe61f21c src/outcome.rs Outcome::whole
 54b6f0ee36ffbeefc0d7289a24762fde 54b6f0ee36ffbeefc0d7289a24762fde src/outcome.rs finish
