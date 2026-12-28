@@ -18,6 +18,8 @@ const UNABLE: &str = "the model cannot be loaded on any device of this agent";
 const NO_PACKAGE: &str = "the agent holds no files of that model, and it is none that sift provides: put its folder, \
      named by its hash, into the agent's folder of models' files, then end the agent on its machine with \
      `sift agent --end` and start it again";
+const BOTH_REFUSED: &str =
+    "card 0 could not load it: out of memory; the processor could not load it: the file is damaged";
 const CALL_OVERDUE: &str =
     "a call took ten times as long as calls of this model take here, and the model worker was ended";
 
@@ -222,7 +224,7 @@ fn a_model_that_every_device_refused_is_told_as_out_with_the_refusal() {
         })
         .flatten()
         .collect();
-    assert_eq!(out, [(HostingStands::Out, "the processor could not load it: the file is damaged".to_owned())]);
+    assert_eq!(out, [(HostingStands::Out, BOTH_REFUSED.to_owned())]);
 }
 
 #[test]
@@ -354,7 +356,7 @@ fn every_engine_that_uses_a_model_is_told_once_it_cannot_be_loaded_under_its_own
     let failed = |reason: &str| WorkerNews::Failed { call: 0, model: 1, reason: reason.to_owned() };
     rig.news(rowed(), failed("out of memory"));
     let effects = rig.news(worker(ModelKind::Embedding, CPU), failed("the file is damaged"));
-    let reason = format!("{UNABLE}: the processor could not load it: the file is damaged");
+    let reason = format!("{UNABLE}: {BOTH_REFUSED}");
     let unable = |engine, model| tell(engine, AgentTold::Unable { call: 0, model, reason: reason.clone() });
     assert_eq!(effects, [end(worker(ModelKind::Embedding, CPU)), unable(1, 7), unable(2, 3)]);
 }

@@ -11,8 +11,9 @@ use sift_proto::agent::AgentTold;
 use sift_proto::calls::ModelAnswer;
 use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews, WorkerOrder};
 
-use crate::asks::{rebacklog, settle_unable, supply};
+use crate::asks::rebacklog;
 use crate::calls::{HeldAt, InHandCall};
+use crate::folders::supply;
 use crate::known::{LoadTried, ModelFolders, WorkerKey, folders_of};
 use crate::machine::{AgentEffect, Hand, HostedAt, LoadCompany, Machine, Stale, Stands};
 use crate::telling::facts_told;
@@ -141,7 +142,8 @@ struct LoadHeld {
 fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: &LoadHeld) {
     let LoadLost { at, reason, blame } = *lost;
     let LoadHeld { size, company, .. } = *held;
-    let lost_before = machine.registry.model(at.model).is_some_and(|known| known.lost.contains(&at.device));
+    let lost_before = machine.registry.model(at.model).and_then(|known| known.tried.get(&at.device));
+    let lost_before = lost_before.is_some_and(|there| there.lost);
     let tried = if blame == LoadBlame::Worker && !lost_before {
         LoadTried::Lost
     } else if company == LoadCompany::Alone {
@@ -170,7 +172,6 @@ fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec
         machine.planner.supply(now, Supply::Unpriced { hosting: at });
     }
     supply(machine, now, at);
-    settle_unable(machine, now, at.model, out);
 }
 
 struct Ran {

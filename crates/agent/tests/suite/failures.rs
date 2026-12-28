@@ -73,7 +73,10 @@ fn a_load_that_fails_on_every_device_fails_the_calls_that_wait_for_the_model() {
             AgentTold::Unable {
                 call,
                 model: 7,
-                reason: format!("{UNABLE}: the processor could not load it: the file is damaged"),
+                reason: format!(
+                    "{UNABLE}: card 0 could not load it: out of memory; the processor could not load it: the file is \
+                     damaged"
+                ),
             },
         )
     };

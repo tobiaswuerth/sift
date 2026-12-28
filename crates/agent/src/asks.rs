@@ -1,19 +1,18 @@
-use sift_core::hash::ContentHash;
 use sift_core::time::Moment;
-use sift_model::priced::ModelPriced;
 use sift_plan::backlog::Backlog;
-use sift_plan::hosting::{DeviceId, Hosting, ModelId};
-use sift_plan::lodgings::Supply;
+use sift_plan::hosting::{Hosting, ModelId};
 use sift_plan::planner::{Happening, Reason};
 use sift_proto::agent::AgentTold;
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::ModelCall;
-use sift_proto::worker::{ModelKind, VERSION};
+use sift_proto::worker::VERSION;
 
+use crate::able::{coming, unable};
 use crate::calls::QueuedCall;
-use crate::known::{DeviceRead, FolderTaken, ModelKnown, Unpriced, built_on, decodes};
-use crate::machine::{AgentEffect, EngineSeat, MOST_ENGINES, Machine, Stale};
-use crate::telling::{devices_told, facts_told, hindrance, state};
+use crate::folders::place;
+use crate::known::{decodes, tell};
+use crate::machine::{AgentEffect, EngineSeat, MOST_ENGINES, Machine, Stale, UserOf};
+use crate::telling::{devices_told, facts_told, state};
 
 const FULL: &str = "the agent serves as many engines as it can: end one of them first";
 const UNUSED: &str = "the engine did not say which package that model is: use the same sift on both ends";
@@ -33,37 +32,6 @@ pub(crate) fn join(machine: &mut Machine, engine: u32, out: &mut Vec<AgentEffect
     machine.engines.insert(engine, EngineSeat::default());
     let told = AgentTold::Joined { version: VERSION, devices: devices_told(machine) };
     out.push(AgentEffect::Tell { engine, told });
-}
-
-fn priced(machine: &Machine, package: &PackageAt, device: &DeviceRead) -> Result<ModelPriced, Unpriced> {
-    if package.folder.is_empty() {
-        return Err(Unpriced::NoPackage);
-    }
-    let unfetched = || machine.coming.failure(package).map(|reason| Unpriced::Unfetched(reason.to_owned()));
-    match machine.pricer.priced(package, device) {
-        Ok(list) if list.forms.is_empty() => unfetched().map_or(Ok(list), Err),
-        Ok(list) => Ok(list),
-        Err(unfit) => Err(unfetched().unwrap_or(Unpriced::Unfit(unfit))),
-    }
-}
-
-pub(crate) fn price(machine: &mut Machine, now: Moment, hosting: Hosting) {
-    let listed = machine.registry.model(hosting.model).zip(machine.devices.get(&hosting.device));
-    let due = listed.filter(|(known, _)| !machine.coming.awaited(&known.package));
-    let Some((known, device)) = due else { return };
-    let list = priced(machine, &known.package, device);
-    machine.registry.list(hosting, list);
-    supply(machine, now, hosting);
-}
-
-pub(crate) fn supply(machine: &mut Machine, now: Moment, hosting: Hosting) {
-    let alone = machine.registry.model(hosting.model).is_some_and(|known| known.package.kind != ModelKind::Lines);
-    if !alone {
-        return;
-    }
-    let priced = machine.registry.prices(hosting);
-    let supplied = priced.map_or(Supply::Unpriced { hosting }, |prices| Supply::Priced { hosting, prices });
-    machine.planner.supply(now, supplied);
 }
 
 pub(crate) fn rebacklog(machine: &mut Machine, now: Moment, model: ModelId) {
@@ -100,80 +68,38 @@ fn seek(machine: &mut Machine, now: Moment, model: ModelId) {
     keep(machine, now, model);
 }
 
-pub(crate) fn fail_unable(machine: &mut Machine, model: ModelId, out: &mut Vec<AgentEffect>) {
-    let Some(why) = unable(machine, model) else { return };
-    let reason = format!("{UNPRICED}: {why}");
+fn fail_calls(machine: &mut Machine, now: Moment, model: ModelId, reason: &str, out: &mut Vec<AgentEffect>) {
+    if machine.calls.waiting(model).next().is_none() {
+        return;
+    }
     while let Some(call) = machine.calls.pop(model) {
         let number = machine.engines.get(&call.engine).and_then(|seat| seat.number(model)).unwrap_or(0);
-        let told = AgentTold::Unable { call: call.id, model: number, reason: reason.clone() };
+        let told = AgentTold::Unable { call: call.id, model: number, reason: reason.to_owned() };
         out.push(AgentEffect::Tell { engine: call.engine, told });
     }
-    for user in machine.users(model) {
-        let told = AgentTold::Unable { call: 0, model: user.number, reason: reason.clone() };
-        out.push(AgentEffect::Tell { engine: user.engine, told });
-    }
-}
-
-pub(crate) fn settle_unable(machine: &mut Machine, now: Moment, model: ModelId, out: &mut Vec<AgentEffect>) {
-    fail_unable(machine, model, out);
     rebacklog(machine, now, model);
 }
 
-struct FolderPriced {
-    hosting: Hosting,
-    list: Result<ModelPriced, Unpriced>,
-}
-
-fn folder_priced(machine: &Machine, model: ModelId, package: &PackageAt) -> Vec<FolderPriced> {
-    if machine.coming.awaited(package) {
-        return Vec::new();
-    }
-    let on = |(id, device): (&DeviceId, &DeviceRead)| FolderPriced {
-        hosting: Hosting { model, device: *id },
-        list: priced(machine, package, device),
+fn tell_users(machine: &Machine, model: ModelId, reason: &str, out: &mut Vec<AgentEffect>) {
+    let tell = |user: UserOf| {
+        let told = AgentTold::Unable { call: 0, model: user.number, reason: reason.to_owned() };
+        AgentEffect::Tell { engine: user.engine, told }
     };
-    machine.devices.iter().map(on).collect()
+    out.extend(machine.users(model).into_iter().map(tell));
 }
 
-fn stands_elsewhere(machine: &Machine, model: ModelId, package: &PackageAt) -> bool {
-    machine.registry.model(model).is_some_and(|known| {
-        known.package.folder != package.folder && (known.listed() || machine.coming.awaited(&known.package))
-    })
-}
-
-fn serves_as_much(machine: &Machine, model: ModelId, lists: &[FolderPriced]) -> bool {
-    let fits = |one: &FolderPriced| one.list.as_ref().is_ok_and(|list| !list.forms.is_empty());
-    let served = |device| machine.registry.model(model).is_some_and(|known| known.serves(device));
-    lists.iter().any(fits) && lists.iter().all(|one| fits(one) || !served(one.hosting.device))
-}
-
-fn forget_tries(machine: &mut Machine, now: Moment, model: ModelId) {
-    let devices: Vec<DeviceId> = machine.devices.keys().copied().collect();
-    for tried in built_on(&machine.registry, model) {
-        for hosting in devices.iter().map(|device| Hosting { model: tried, device: *device }) {
-            machine.planner.supply(now, Supply::Unpriced { hosting });
-            supply(machine, now, hosting);
+pub(crate) fn settle(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
+    let models: Vec<ModelId> = machine.registry.models().collect();
+    for model in models {
+        let reason = unable(machine, model).map(|why| format!("{UNPRICED}: {why}"));
+        if let Some(reason) = &reason {
+            fail_calls(machine, now, model, reason, out);
+            let told = machine.registry.model(model).and_then(|known| known.told.as_ref());
+            if told != Some(reason) {
+                tell_users(machine, model, reason, out);
+            }
         }
-    }
-}
-
-fn place(machine: &mut Machine, now: Moment, model: ModelId, package: &PackageAt) {
-    let guarded = stands_elsewhere(machine, model, package);
-    let lists = if guarded { folder_priced(machine, model, package) } else { Vec::new() };
-    let loads = serves_as_much(machine, model, &lists);
-    if (loads || !guarded) && machine.registry.place(model, package) == FolderTaken::Anew {
-        forget_tries(machine, now, model);
-    }
-    if loads {
-        for FolderPriced { hosting, list } in lists {
-            machine.registry.list(hosting, list);
-            supply(machine, now, hosting);
-        }
-        return;
-    }
-    let devices: Vec<_> = machine.devices.keys().copied().collect();
-    for device in devices {
-        price(machine, now, Hosting { model, device });
+        tell(&mut machine.registry, model, reason);
     }
 }
 
@@ -206,7 +132,8 @@ fn register(machine: &mut Machine, now: Moment, using: &ModelUsing<'_>, out: &mu
     if let Some(before) = before {
         rebacklog(machine, now, before);
     }
-    settle_unable(machine, now, model, out);
+    rebacklog(machine, now, model);
+    tell(&mut machine.registry, model, None);
     out.extend(
         facts_told(machine, model)
             .into_iter()
@@ -231,49 +158,6 @@ fn owes(machine: &mut Machine, now: Moment, engine: u32, waits: &WorkWaits) {
     } else {
         machine.mark(Stale::Soon);
     }
-}
-
-pub(crate) struct Brought {
-    pub(crate) package: ContentHash,
-    pub(crate) failed: Option<String>,
-}
-
-pub(crate) fn await_files(machine: &mut Machine, package: ContentHash, folder: String) {
-    machine.coming.begin(package, folder);
-}
-
-pub(crate) fn coming(machine: &Machine, model: ModelId) -> bool {
-    let Some(known) = machine.registry.model(model) else { return false };
-    let beside = known.beside.and_then(|beside| machine.registry.model(beside));
-    [Some(known), beside].into_iter().flatten().any(|one| machine.coming.awaited(&one.package))
-}
-
-pub(crate) fn take_files(machine: &mut Machine, now: Moment, brought: Brought, out: &mut Vec<AgentEffect>) {
-    let Brought { package, failed } = brought;
-    let Some(folder) = machine.coming.end(&package, failed) else { return };
-    let models: Vec<ModelId> = machine.registry.models().collect();
-    let devices: Vec<_> = machine.devices.keys().copied().collect();
-    let lies = |known: &ModelKnown| known.package.hash == package && known.package.folder == folder;
-    let held = |model: &ModelId| machine.registry.model(*model).is_some_and(lies);
-    let own: Vec<ModelId> = models.iter().copied().filter(held).collect();
-    for hosting in own.iter().flat_map(|model| devices.iter().map(|device| Hosting { model: *model, device: *device }))
-    {
-        price(machine, now, hosting);
-    }
-    for model in models {
-        for device in &devices {
-            supply(machine, now, Hosting { model, device: *device });
-        }
-        settle_unable(machine, now, model, out);
-    }
-    machine.mark(Stale::Now);
-}
-
-pub(crate) fn unable(machine: &Machine, model: ModelId) -> Option<String> {
-    let known = machine.registry.model(model).filter(|_| !machine.devices.is_empty())?;
-    let beside = known.beside.and_then(|beside| machine.registry.model(beside));
-    let lacking = [Some(known), beside].into_iter().flatten().find(|one| !one.listed())?;
-    hindrance(machine, lacking)
 }
 
 fn withdraw(machine: &mut Machine, now: Moment, engine: u32, id: Option<u64>) {

@@ -1,9 +1,9 @@
 use sift_core::time::Moment;
 use sift_proto::worker::WorkerOrder;
 
-use crate::asks::Brought;
+use crate::folders::Brought;
 use crate::machine::{AgentEffect, AgentEvent, Machine, Stale};
-use crate::{asks, directing, dispatch, news, reading, telling};
+use crate::{asks, directing, dispatch, folders, news, reading, telling};
 
 fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<AgentEffect>) {
     match event {
@@ -13,9 +13,9 @@ fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<Age
         AgentEvent::News { worker, news } => news::hear(machine, now, worker, news, out),
         AgentEvent::Ended { worker, why } => news::end(machine, now, worker, &why, out),
         AgentEvent::Read { devices } => reading::read(machine, now, devices, out),
-        AgentEvent::Fetching { package, folder } => asks::await_files(machine, package, folder),
+        AgentEvent::Fetching { package, folder } => folders::await_files(machine, package, folder),
         AgentEvent::Fetched { package, failed } => {
-            asks::take_files(machine, now, Brought { package, failed }, out);
+            folders::take_files(machine, now, Brought { package, failed });
         }
         AgentEvent::Tick => tick(machine, now, out),
     }
@@ -25,6 +25,7 @@ pub fn take(machine: &mut Machine, now: Moment, event: AgentEvent) -> Vec<AgentE
     let mut out = Vec::new();
     let ticked = matches!(event, AgentEvent::Tick);
     hear(machine, now, event, &mut out);
+    asks::settle(machine, now, &mut out);
     machine.displaced &= !ticked;
     if machine.stale == Stale::Now || (ticked && machine.stale == Stale::Soon) {
         let told = out.len();

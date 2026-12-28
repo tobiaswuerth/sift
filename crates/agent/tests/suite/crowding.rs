@@ -10,7 +10,7 @@ use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 use crate::folders::whys;
 use crate::rig::{
     CARD, CPU, GIB, LOAD, Lane, Rig, Tariff, answer, call, called, crops, device, end, facts_told, joined_with,
-    load_order, loaded, order, package, quoted, signed, start, tell, waits, worker,
+    load_order, loaded, order, package, quoted, rows, signed, start, tell, waits, worker,
 };
 
 pub(crate) const TOTAL: u64 = 24 * GIB;
@@ -153,8 +153,12 @@ fn a_model_on_another_device_does_not_excuse_a_load_that_fails_alone_on_its_own(
     assert_eq!(rig.read(vec![device(CARD, TOTAL, TOTAL), device(CPU, 2 * GIB, GIB)]), []);
     let ordered = rig.ask(1, call(100, 8, Lane::Bulk, crops()));
     assert_eq!(ordered, [start(reader()), load_order(reader(), 2, &reading)]);
-    assert_eq!(rig.news(reader(), out_of_memory()), [end(reader())]);
-    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.to_owned())]);
+    let why = format!(
+        "{NO_ROOM}; the processor is too small for it: it takes at least 10737418240 bytes, and beyond the tenth kept \
+         free the processor has 1932735284"
+    );
+    assert_eq!(rig.news(reader(), out_of_memory()), [end(reader()), unable(100, &why), unable(0, &why)]);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, why)]);
 }
 
 fn ended(why: &str) -> AgentEvent {
@@ -239,7 +243,7 @@ fn a_model_that_is_only_sought_and_was_struck_on_the_card_is_loaded_on_the_proce
 }
 
 #[test]
-fn a_layout_model_whose_lines_model_the_processor_cannot_load_is_not_told_as_lacking_memory_there() {
+fn a_layout_model_struck_on_the_card_is_unable_where_the_processor_cannot_run_its_lines_model() {
     let pages = worker(ModelKind::Layout, CARD);
     let carded = Tariff(Box::new(|package, device| {
         if package.kind == ModelKind::Lines && device.place == CPU {
@@ -251,6 +255,11 @@ fn a_layout_model_whose_lines_model_the_processor_cannot_load_is_not_told_as_lac
     let beside = Some(package(3, ModelKind::Lines));
     rig.ask(1, EngineAsk::Uses { model: 8, package: package(2, ModelKind::Layout), beside });
     rig.ask(1, waits(8, 1_000));
-    assert_eq!(rig.news(pages, out_of_memory()), [end(pages)]);
-    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, NO_ROOM.to_owned())]);
+    let unfit = Unfit::Config("no graph".to_owned());
+    let why = format!("{NO_ROOM}; the processor cannot run its lines model: {unfit}");
+    let struck = [end(pages), unable(100, &why), unable(0, &why)];
+    assert_eq!(rig.ask(1, call(100, 8, Lane::Bulk, rows())), []);
+    assert_eq!(rig.news(pages, out_of_memory()), struck);
+    assert_eq!(rig.ask(1, call(101, 8, Lane::Bulk, rows())), [unable(101, &why)]);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, why)]);
 }

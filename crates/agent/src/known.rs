@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
@@ -87,36 +87,50 @@ impl fmt::Display for Unpriced {
 
 impl std::error::Error for Unpriced {}
 
-pub(crate) struct LoadRefused {
-    pub(crate) device: DeviceId,
-    pub(crate) reason: String,
+pub(crate) enum DeviceQuote {
+    Listed(ModelPriced),
+    Unpriced(Unpriced),
+}
+
+pub(crate) struct DeviceTried {
+    pub(crate) quote: DeviceQuote,
+    pub(crate) struck: Option<String>,
+    pub(crate) crowded: Option<String>,
+    pub(crate) lost: bool,
+}
+
+impl DeviceTried {
+    pub(crate) fn failed(&self) -> Option<&str> {
+        self.struck.as_deref().or(self.crowded.as_deref())
+    }
 }
 
 pub(crate) struct ModelKnown {
     pub(crate) package: PackageAt,
-    pub(crate) unpriced: Option<Unpriced>,
-    pub(crate) refused: Option<LoadRefused>,
-    pub(crate) crowded: BTreeMap<DeviceId, String>,
     pub(crate) beside: Option<ModelId>,
-    pub(crate) lists: BTreeMap<DeviceId, ModelPriced>,
-    pub(crate) lost: BTreeSet<DeviceId>,
+    pub(crate) tried: BTreeMap<DeviceId, DeviceTried>,
+    pub(crate) told: Option<String>,
 }
 
 impl ModelKnown {
+    pub(crate) fn list(&self, device: DeviceId) -> Option<&ModelPriced> {
+        if let DeviceQuote::Listed(list) = &self.tried.get(&device)?.quote { Some(list) } else { None }
+    }
+
     pub(crate) fn form(&self, device: DeviceId, size: u32) -> Option<&FormPriced> {
-        self.lists.get(&device)?.forms.iter().find(|form| form.size == size)
+        self.list(device)?.forms.iter().find(|form| form.size == size)
     }
 
     pub(crate) fn widest(&self, device: DeviceId) -> Option<&FormPriced> {
-        self.lists.get(&device)?.forms.iter().max_by_key(|form| form.size)
+        self.list(device)?.forms.iter().max_by_key(|form| form.size)
     }
 
     pub(crate) fn listed(&self) -> bool {
-        self.lists.values().any(|list| !list.forms.is_empty())
+        self.tried.keys().any(|device| self.serves(*device))
     }
 
     pub(crate) fn serves(&self, device: DeviceId) -> bool {
-        self.lists.get(&device).is_some_and(|list| !list.forms.is_empty())
+        self.list(device).is_some_and(|list| !list.forms.is_empty())
     }
 }
 
@@ -155,6 +169,10 @@ pub(crate) fn folders_of(registry: &Registry, model: ModelId) -> Option<ModelFol
     Some(ModelFolders { own: known.package.folder.clone(), beside: beside.map(|beside| beside.package.folder.clone()) })
 }
 
+pub(crate) fn tell(registry: &mut Registry, model: ModelId, told: Option<String>) {
+    registry.models.entry(model).and_modify(|known| known.told = told);
+}
+
 impl Registry {
     pub(crate) fn know(&mut self, package: &PackageAt, lines: Option<&PackageAt>) -> Option<ModelId> {
         let beside = match lines {
@@ -170,36 +188,18 @@ impl Registry {
         }
         let id = ModelId(u32::try_from(self.models.len()).map_or(u32::MAX, |held| held.saturating_add(1)));
         self.named.insert(paired, id);
-        self.models.insert(
-            id,
-            ModelKnown {
-                package: package.clone(),
-                unpriced: None,
-                refused: None,
-                crowded: BTreeMap::new(),
-                beside,
-                lists: BTreeMap::new(),
-                lost: BTreeSet::new(),
-            },
-        );
+        self.models.insert(id, ModelKnown { package: package.clone(), beside, tried: BTreeMap::new(), told: None });
         Some(id)
     }
 
     pub(crate) fn place(&mut self, model: ModelId, package: &PackageAt) -> FolderTaken {
         let Some(known) = self.models.get_mut(&model) else { return FolderTaken::AsBefore };
-        if package.folder.is_empty() && !known.package.folder.is_empty() {
-            return FolderTaken::AsBefore;
-        }
-        known.unpriced = None;
-        if known.package.folder == package.folder {
+        if package.folder.is_empty() || known.package.folder == package.folder {
             return FolderTaken::AsBefore;
         }
         known.package.folder.clone_from(&package.folder);
-        for tried in built_on(self, model) {
-            self.models.entry(tried).and_modify(|one| {
-                one.refused = None;
-                one.crowded.clear();
-            });
+        for one in built_on(self, model) {
+            self.models.entry(one).and_modify(|built| built.tried.clear());
         }
         FolderTaken::Anew
     }
@@ -213,39 +213,37 @@ impl Registry {
     }
 
     pub(crate) fn list(&mut self, hosting: Hosting, priced: Result<ModelPriced, Unpriced>) {
-        self.models.entry(hosting.model).and_modify(|known| match priced {
-            Ok(list) => {
-                known.lists.insert(hosting.device, list);
-            }
-            Err(unpriced) => {
-                known.lists.remove(&hosting.device);
-                known.unpriced = Some(unpriced);
-            }
-        });
+        let Some(known) = self.models.get_mut(&hosting.model) else { return };
+        let room = known.tried.len() < MOST_DEVICES_KNOWN || known.tried.contains_key(&hosting.device);
+        let before = known.tried.remove(&hosting.device);
+        let tried = match priced {
+            Ok(list) => DeviceTried {
+                quote: DeviceQuote::Listed(list),
+                struck: None,
+                lost: before.as_ref().is_some_and(|before| before.lost),
+                crowded: before.and_then(|before| before.crowded),
+            },
+            Err(why) => DeviceTried { quote: DeviceQuote::Unpriced(why), struck: None, crowded: None, lost: false },
+        };
+        known.tried.extend(room.then_some((hosting.device, tried)));
     }
 
     pub(crate) fn record(&mut self, hosting: Hosting, tried: LoadTried<'_>) {
-        let Some(known) = self.models.get_mut(&hosting.model) else { return };
+        let known = self.models.get_mut(&hosting.model);
+        let Some(there) = known.and_then(|known| known.tried.get_mut(&hosting.device)) else { return };
         match tried {
             LoadTried::Landed => {
-                known.refused.take_if(|refused| refused.device == hosting.device);
-                known.crowded.remove(&hosting.device);
-                known.lost.remove(&hosting.device);
+                there.struck = None;
+                there.crowded = None;
+                there.lost = false;
             }
-            LoadTried::Lost => {
-                let room = known.lost.len() < MOST_DEVICES_KNOWN;
-                known.lost.extend(room.then_some(hosting.device));
-            }
-            LoadTried::Crowded { reason } => {
-                let room = known.crowded.len() < MOST_DEVICES_KNOWN || known.crowded.contains_key(&hosting.device);
-                known.crowded.extend(room.then(|| (hosting.device, reason.to_owned())));
-            }
+            LoadTried::Lost => there.lost = true,
+            LoadTried::Crowded { reason } => there.crowded = Some(reason.to_owned()),
             LoadTried::Refused { size, reason } => {
-                known.refused = Some(LoadRefused { device: hosting.device, reason: reason.to_owned() });
-                let list = known.lists.entry(hosting.device);
-                list.and_modify(|list| list.forms.retain(|form| form.size != size));
-                if !known.serves(hosting.device) {
-                    known.crowded.remove(&hosting.device);
+                there.struck = Some(reason.to_owned());
+                if let DeviceQuote::Listed(list) = &mut there.quote {
+                    list.forms.retain(|form| form.size != size);
+                    there.crowded.take_if(|_| list.forms.is_empty());
                 }
             }
         }
@@ -253,18 +251,15 @@ impl Registry {
 
     pub(crate) fn forget(&mut self, device: DeviceId) {
         for known in self.models.values_mut() {
-            known.lists.remove(&device);
-            known.lost.remove(&device);
-            known.refused.take_if(|refused| refused.device == device);
-            known.crowded.remove(&device);
+            known.tried.remove(&device);
         }
     }
 
     pub(crate) fn prices(&self, hosting: Hosting) -> Option<Prices> {
         let known = self.models.get(&hosting.model)?;
-        let list = known.lists.get(&hosting.device)?;
+        let list = known.list(hosting.device)?;
         let beside = known.beside.and_then(|beside| self.models.get(&beside));
-        let companion = beside.and_then(|beside| beside.widest(hosting.device).zip(beside.lists.get(&hosting.device)));
+        let companion = beside.and_then(|beside| beside.widest(hosting.device).zip(beside.list(hosting.device)));
         if known.beside.is_some() && companion.is_none() {
             return None;
         }
