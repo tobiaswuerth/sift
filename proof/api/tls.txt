@@ -1,17 +1,12 @@
+crate::duplex impl Link for TlsLink
 crate::duplex impl Read for TlsLink
 crate::duplex impl Write for TlsLink
 crate::duplex mod
-crate::duplex::Hurry # [derive (Clone)]
-crate::duplex::Hurry struct
-crate::duplex::Hurry.clock field Arc < dyn Clock >
-crate::duplex::Hurry.deadline field Deadline
 crate::duplex::MOST_ARRIVED const usize
 crate::duplex::TlsLink # [derive (Clone)]
 crate::duplex::TlsLink struct
-crate::duplex::TlsLink::cut fn cut (& self)
 crate::duplex::TlsLink::joined fn joined (stream : TcpStream , trusted : & Trusted , address : & str , hurry : Hurry) -> Result < Self , Mistrust >
 crate::duplex::TlsLink::received fn received (stream : TcpStream , presented : & Presented , hurry : Hurry) -> Result < Self , Mistrust >
-crate::duplex::TlsLink::settle fn settle (& self , idle : Option < Duration > , reply : Option < Duration >) -> io :: Result < () >
 crate::expiry mod
 crate::expiry::CertificateMoment # [derive (Clone , Debug , PartialEq , Eq)]
 crate::expiry::CertificateMoment struct
@@ -33,6 +28,24 @@ crate::identity::Sourced # [derive (Clone , Copy , Debug)]
 crate::identity::Sourced struct < 'a >
 crate::identity::Sourced.bytes field & 'a [u8]
 crate::identity::Sourced.file field & 'a Path
+crate::link impl Link for PlainLink
+crate::link impl Read for PlainLink
+crate::link impl Write for PlainLink
+crate::link mod
+crate::link::Hurry # [derive (Clone)]
+crate::link::Hurry struct
+crate::link::Hurry.clock field Arc < dyn Clock >
+crate::link::Hurry.deadline field Deadline
+crate::link::Link trait : Read + Write + Clone + Send + Sync + 'static
+crate::link::Link::cut default
+crate::link::Link::cut fn cut (& self)
+crate::link::Link::settle default
+crate::link::Link::settle fn settle (& self , idle : Option < Duration > , reply : Option < Duration >) -> io :: Result < () >
+crate::link::Link::socket fn socket (& self) -> & Socket
+crate::link::PlainLink # [derive (Clone)]
+crate::link::PlainLink struct
+crate::link::PlainLink::over fn over (stream : TcpStream) -> Self
+crate::link::Socket struct
 crate::mistrust impl fmt :: Display for Blemish
 crate::mistrust impl fmt :: Display for Lapse
 crate::mistrust impl fmt :: Display for Mistrust

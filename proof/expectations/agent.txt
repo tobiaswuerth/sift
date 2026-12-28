@@ -183,7 +183,7 @@ d6357550bcd2fe1018238805900da908 tests/suite/crowding.rs::status_tells_why_a_mod
 8b3d48afbd756f669d75f491a382f68c tests/suite/deaf.rs::HeldWriter::flush
 6cce5b10c512430ad62a66932bd1da82 tests/suite/deaf.rs::HeldWriter::write
 cb605ca132df766386a786f5cbbbb992 tests/suite/deaf.rs::an_engine_that_reads_nothing_is_parted_and_its_place_is_free_for_another
-5abb03044512ba3611ba96462d806169 tests/suite/deaf.rs::deaf_engine
+80b4975285b5d9d89241b7054ecb1ad9 tests/suite/deaf.rs::deaf_engine
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/deaf.rs::impl Write for HeldWriter
 c84fe0ce75b070ad54007d66577de9ad tests/suite/deaf.rs::seated_late
 e5912b4c2bd9921a4c125945ec6d62a7 tests/suite/deaf.rs::struct DeafEnds
@@ -410,20 +410,29 @@ ab2d1793b64b51a0cbaeac851dbfb025 tests/suite/folders.rs::stands
 1f63b9f0ddac5c2ee3c73a875ae0355a tests/suite/folders.rs::two_engines
 47193e145921adb9fea8f6fabb6c2ee5 tests/suite/folders.rs::unfetched
 00dbbf10fc5063963c6802e60600e88a tests/suite/folders.rs::whys
+68b709871b44ebe388753220021de6a3 tests/suite/greeting.rs::BreakingOff::read
 c70e0469efb1f6eef25e68c97af22689 tests/suite/greeting.rs::a_caller_that_asks_something_before_joining_is_told_it_did_not_greet
 54ab949cf3aa4fece67cb412378fe7f1 tests/suite/greeting.rs::a_caller_that_says_nothing_is_told_it_did_not_greet
 cc9f83fe6e596e9d7297dbf4bb72914d tests/suite/greeting.rs::a_caller_whose_greeting_cannot_be_read_is_told_why
 08fb704917dc2a5a8a52954a4209b4cf tests/suite/greeting.rs::a_door_that_fails_once_rests_and_goes_on_to_the_next_caller
 dc89cb4e2779f8eca93b561ba11dc9d7 tests/suite/greeting.rs::a_greeting_that_fails_ends_only_that_caller
-cdf8536d134227b880ca4fc18fb67f70 tests/suite/greeting.rs::an_engine_that_sends_what_cannot_be_read_is_told_why_and_hung_up_on
+d5aad6631cca585ecb7820166ed43f98 tests/suite/greeting.rs::an_engine_that_ends_in_the_middle_of_a_message_is_told_as_a_lost_connection
+15abf8b51340d574742e743d97c4076b tests/suite/greeting.rs::an_engine_that_sends_what_cannot_be_read_is_told_why_and_hung_up_on
+91316aea891ed4b9329e70c6f32fdd66 tests/suite/greeting.rs::an_engine_whose_connection_breaks_off_is_told_as_a_lost_connection_with_its_cause
 b9137144b43351d25df2910458f59a58 tests/suite/greeting.rs::an_engine_whose_link_cannot_be_settled_after_its_greeting_is_told_why
+da5251e110930f5e66bc7f384c9db8b7 tests/suite/greeting.rs::an_engine_whose_link_could_not_open_what_arrived_is_told_as_unread
 f53f2f5ac84a8c585328d377bd6f3990 tests/suite/greeting.rs::assert_caller_told
+8c9e4c7447faf7a4c4cacea4bdfc87a3 tests/suite/greeting.rs::assert_joined_engine_told
+d09888a10bb3b6da70d2b41e59139ba7 tests/suite/greeting.rs::assert_told_of
 0292db8fc0369338751bb3e38db121db tests/suite/greeting.rs::assert_told_then_hung_up
 1163e3fbc2c4746f7737ea9cba96d7d6 tests/suite/greeting.rs::const ASK_UNREAD
+43fb7030a0b593cb84af151e4b415e02 tests/suite/greeting.rs::const LINK_LOST
 80cf6c0dc90c13dffe260b2530d74a9f tests/suite/greeting.rs::const UNGREETED
 e034e8b8a296aa20d31b897bff334af0 tests/suite/greeting.rs::const UNREADABLE
 3ee333037f6616e71dd273e00702d725 tests/suite/greeting.rs::const UNSETTLED
 b10a1bf5b83c69b54d0f42967accf1da tests/suite/greeting.rs::engines_that_drop_their_links_without_a_bye_free_their_places
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/greeting.rs::impl Read for BreakingOff
+b448f7a101a2687a4015af35a757acfb tests/suite/greeting.rs::struct BreakingOff
 da33c29aa9a8b74ac09cec98b9d92e9e tests/suite/greeting.rs::unreadable_as
 310eeda1625a7255176fc92c1b8e2bfb tests/suite/hostile.rs::after_a_join
 e0b15cfb3850ff4203385b5c62932af1 tests/suite/hostile.rs::assert_refused_and_parted
@@ -474,6 +483,11 @@ e9afcd3d148231da25eb001952c803cf tests/suite/leaving.rs::failed_as
 65b938032f69abb66170e52057490e63 tests/suite/leaving.rs::joined_engine
 21c6804f573be56bdbab90e9fbf7ce70 tests/suite/leaving.rs::loaded_with_a_call
 94fe335fc1b5c9de5bc546f438670a97 tests/suite/leaving.rs::started
+8bc450d49ee0748b9ec0ab23079c57a7 tests/suite/links.rs::FakeLink::greeted
+a375d5be576ce6f1658e263afbc3b8fd tests/suite/links.rs::FakeLink::greeting
+af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/links.rs::impl LinkAtGreeting for FakeLink
+177b121398cfb8320f6e1a4d5ba6741c tests/suite/links.rs::ready
+65c64212ed4b081dff62c1f11cc2582c tests/suite/links.rs::struct FakeLink
 4cb7112a1d4d9a3cc3daf3459e8dc696 tests/suite/locating.rs::a_fetch_that_ends_before_its_model_is_named_is_told_with_why_it_failed
 3fccc0cf36185775fd9a2283cf7d2014 tests/suite/locating.rs::a_package_that_the_agent_has_no_files_of_is_told_with_what_to_do
 b0475a7a14ea9951dbe0f7b40e21deb7 tests/suite/locating.rs::const LONG
@@ -505,6 +519,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod greeting
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod hostile
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod keeping
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod leaving
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod links
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod locating
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod memory
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod nowhere
@@ -521,6 +536,7 @@ e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod rig
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod sampled
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod serving
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod shell
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod silent
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod status
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod strays
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod tallied
@@ -640,7 +656,7 @@ d7ffe48aab44db4d6bae69be137c3bb1 tests/suite/piped.rs::PipedDoor::arrived
 7b1d3e3a026270803ce1bdc70ff32b09 tests/suite/piped.rs::Served::assert_returned
 b704d574aedc2dba64ae08cf306caab3 tests/suite/piped.rs::Served::close
 8bbce08bcc3c59eb0726ccbe15fedddd tests/suite/piped.rs::Served::connect
-d4f0d38bd51911f6fa404cedd4b89317 tests/suite/piped.rs::Served::connect_from
+fea7d724130b0b50357f355621967aca tests/suite/piped.rs::Served::connect_from
 802142836fa12274d6b16fa5b6c250b9 tests/suite/piped.rs::Served::greeted
 e51ec0a25413adfc5839dd942bab8293 tests/suite/piped.rs::Served::join_first
 fee9f39c6e032ff5183294ebbe015159 tests/suite/piped.rs::assert_hello_and_load
@@ -887,8 +903,8 @@ af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/sampled.rs::impl DeviceReader for P
 83143de8f57da70497f419c45a742a6b tests/suite/sampled.rs::state
 1b493810748984c0a643de7ab474136e tests/suite/sampled.rs::struct Paused
 b4e77c6d59460dc252b7bde78d536080 tests/suite/sampled.rs::struct PausedReader
-d2ef29c2fcaadcb75a0f9819e8242255 tests/suite/serving.rs::a_loopback_door_gives_the_wires_of_who_connects_and_hangs_up_on_it
-da19e30d4dc59741857d8c6a784aa4fb tests/suite/serving.rs::a_trusted_door_refuses_a_stranger_in_its_greeting_and_gives_the_wires_of_who_proves_itself
+6b952855e8317fd71bdddfc296d697e5 tests/suite/serving.rs::a_loopback_door_gives_the_wires_of_who_connects_and_hangs_up_on_it
+78e84accbd4434d19053e0bf19ee8035 tests/suite/serving.rs::a_trusted_door_refuses_a_stranger_in_its_greeting_and_gives_the_wires_of_who_proves_itself
 15f52999f54ca896391e081f20f6299f tests/suite/serving.rs::a_worker_that_cannot_be_started_fails_the_calls_that_wait_for_its_model
 04ef13225172611a81d7542928f68e63 tests/suite/serving.rs::an_agent_that_no_engine_joins_ends_after_ten_silent_seconds
 7f504c20fe10ee6e610c8ac12bc98f8a tests/suite/serving.rs::an_engine_of_another_release_is_refused_with_what_to_do
@@ -899,13 +915,13 @@ d29d04fa040a5ab52974b7c47f053b6d tests/suite/serving.rs::an_engine_that_asks_for
 3b7a0949dff697de34cdc4369f4eab34 tests/suite/serving.rs::open_gate
 7cd46acfb85a76fbe8a244aa12e649ea tests/suite/serving.rs::what_an_ended_worker_still_says_does_not_end_the_worker_that_replaced_it
 ed73e94d609cc59e32b5536096c24e8d tests/suite/shell.rs::TrickleReader::read
-b1637501802446834be3bc5729c4d667 tests/suite/shell.rs::a_caller_past_the_greetings_at_once_is_dropped_unanswered
+81cbf0059f7ca0ce6a4e7f8d4a88fdf0 tests/suite/shell.rs::a_caller_past_the_greetings_at_once_is_dropped_unanswered
 0e12eabcd7e3fa3160503d6fb829395c tests/suite/shell.rs::a_close_with_another_token_is_refused_and_the_agent_goes_on
 f41a46fd0e267fb8ee8f159e37a195b1 tests/suite/shell.rs::a_close_with_the_agents_token_ends_the_agent
 f0a412aafd73261653322fa517be0463 tests/suite/shell.rs::a_far_callers_package_that_the_agent_holds_no_copy_of_fails_its_calls
 e47ab4d28e0487d172795bb0d7529877 tests/suite/shell.rs::a_far_callers_package_without_a_copy_under_the_agents_folder_leaves_a_near_engines_model
 02869439104ca6d0df5b1cb22d3ff032 tests/suite/shell.rs::a_greeting_longer_than_its_bound_is_refused
-8f4b8386346e483f07a3c2bd23d93eed tests/suite/shell.rs::a_greeting_that_trickles_is_cut_after_five_seconds_of_the_agents_clock
+67868d8c0af72e1725e040fcb9a2feb3 tests/suite/shell.rs::a_greeting_that_trickles_is_cut_after_five_seconds_of_the_agents_clock
 c849966983811617f3637f4fa5e0d8ee tests/suite/shell.rs::a_package_on_its_way_is_known_as_such_to_the_machine_before_the_model_is_named
 a0eafe7438bab19a5548a199db6e9bed tests/suite/shell.rs::a_worker_that_no_longer_reads_its_orders_is_left_to_its_own_end
 421e7d00af0d64fa01fce382d36dd98b tests/suite/shell.rs::a_worker_that_takes_no_order_for_ten_seconds_is_ended_once
@@ -914,19 +930,28 @@ b6d67a62449a4b280c88431b0649db63 tests/suite/shell.rs::answered_state
 26de53019bb83fa0e4ba7461c90fd4c3 tests/suite/shell.rs::called_of
 977c339e60ca2c9c13edb4596d1e191f tests/suite/shell.rs::const CALLS
 80cf6c0dc90c13dffe260b2530d74a9f tests/suite/shell.rs::const UNGREETED
+d59628112fdc80385a89247a84f309b0 tests/suite/shell.rs::const UNGREETED_IN_TIME
 0a24b84c07ca25746b5ba1ea1b7bec2a tests/suite/shell.rs::const UNTRUSTED
 e02d54f680ef7fae935293291ba77207 tests/suite/shell.rs::const WORKER_DEAF
 2c8f325d9195f45dfaf6748ad6aa3613 tests/suite/shell.rs::each_door_counts_the_greetings_that_are_under_way_by_itself
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/shell.rs::impl Read for TrickleReader
 0dd89ce7ad9bfd75f94c8319c2a935a7 tests/suite/shell.rs::joined_engine
-760cdcc8d211be7bbadf56d4d222824e tests/suite/shell.rs::knocked
+13bc6f6a3815bf1f90b1730430b5b48f tests/suite/shell.rs::knocked
 7def101114a61d3a70b385b6268223fc tests/suite/shell.rs::later
 ceb0e0eec26a3d102de341dc9951b19c tests/suite/shell.rs::many_seats
 198bea478119a7764a5b00badb1ae6fc tests/suite/shell.rs::more_orders_than_are_queued_ahead_are_passed_on_to_a_worker_that_still_takes_them
 4ba1dcbba892bca45096ea9cf5558def tests/suite/shell.rs::reading_with_many_crops
-b4e8d20343ecff4a665d256a220a8b24 tests/suite/shell.rs::silent_caller
+13ca088aba2f79c3d4cb5436286c64cc tests/suite/shell.rs::silent_caller
 0ed97124b595b0b815542418527b583f tests/suite/shell.rs::struct SilentEnds
 404631b7d09fa291e73cf94efbfb884f tests/suite/shell.rs::struct TrickleReader
+9a16723bb521904e24b402797ed5d3ee tests/suite/silent.rs::a_caller_that_does_not_greet_in_time_is_told_so_and_hung_up_on
+d8326d945d7f49d85ac069a30c9bd4d0 tests/suite/silent.rs::an_agent_that_ends_lets_go_of_an_engine_that_is_frozen_with_its_link_open
+a5e10b7ec367cad5094fa148114b8c5a tests/suite/silent.rs::an_engine_that_stays_silent_after_its_greeting_for_longer_than_the_greeting_may_take_is_still_heard
+109948022c6c57b64f6a8d77b409ebc0 tests/suite/silent.rs::caller_that_said
+bca6ac23a23eb0ff25fb75396123cbea tests/suite/silent.rs::const A_WHILE
+1122664b92cc8dad7153eb5d063e44cb tests/suite/silent.rs::const PATIENCE
+c5944fc8d76ab539eb36925e81ce805a tests/suite/silent.rs::const SILENCE
+a494502587848a92df5c5b367167fb6a tests/suite/silent.rs::joining
 81ee4da7428b360d37243dfacbdf474d tests/suite/status.rs::const REFUSED
 c15603b9bb4cca6885dd87d065ea37c6 tests/suite/status.rs::devices
 384be9dc791553266194f66bbdcbed9f tests/suite/status.rs::hosting

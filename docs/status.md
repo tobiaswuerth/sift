@@ -1,6 +1,6 @@
 # Status
 
-The branch v4 on 2026-12-28: 24 issues open, 243 closed; 95,114 lines in twenty crates, 7,419 tests. Decisions:
+The branch v4 on 2026-12-28: 28 issues open, 243 closed; 95,364 lines in twenty crates, 7429 tests. Decisions:
 [AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
 ✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
@@ -11,13 +11,13 @@ owner · 🖥 needs the GPU
 | | Milestone | Closed | Open | Done when | Today |
 |---|---|---|---|---|---|
 | 🟡 | 1 Tests and gate | 64 | 2 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
-| 🟡 | 2 Runtime | 44 | 9 | A sync encodes 344,000 tokens a second | 377,695 tokens a second on a TensorRT engine; one agent a user and machine holds the models and a planner places them by what it measures; a first sync of 100,394 passages takes 57 s, as before the agent; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
+| 🟡 | 2 Runtime | 44 | 10 | A sync encodes 344,000 tokens a second | 377,695 tokens a second on a TensorRT engine; one agent a user and machine holds the models and a planner places them by what it measures; a first sync of 100,394 passages takes 57 s, as before the agent; the packages are public and the setup command fetches them by name; setup brings the libraries of the RTX route from their publisher; TensorRT becomes the one GPU route with the release of ONNX Runtime that holds the correction |
 | ✅ | 3 Ranking | 5 | 0 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is public and fetched by name |
 | 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | At most 48 live segments and 3.4 GiB with the model beside, on an idle GPU |
 | 🟡 | 5 A search that scales | 12 | 3 | The search targets of [storage.md](storage.md) | Median 93 ms, p95 137 ms on 12.4 million passages; the vector step 28 ms against 15, accepted for now; scaling at four sizes owed |
 | 🟡 | 6 Documents | 34 | 5 | Office files cited by page; scans at a measured rate | Word, Excel, PowerPoint, PDF text, mail, archives, notes, pictures as pages; scans and pictures are read by four models on TensorRT, set by one folder: a fast line pipeline, a reader for tables, charts and formulas, a describer for pictures; plain pages at 20 a second, small print at 4.6, maths at 3.6; the packages are not published yet |
 | ❌ | 7 Reference knowledge base |  |  | 135 million passages built and measured | Last of all, by the owner's word; scaling is measured at four sizes first |
-| 🟡 | 8 Hardening | 42 | 4 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; ten crates reviewed before their mutation run and their findings mended or in work; four areas read whole twice before their mutation run; the remote worker's link speaks TLS 1.3 too |
+| 🟡 | 8 Hardening | 42 | 7 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; ten crates reviewed before their mutation run and their findings mended or in work; four areas read whole twice before their mutation run; the remote worker's link speaks TLS 1.3 too |
 
 ## Bars
 
@@ -58,6 +58,7 @@ owner · 🖥 needs the GPU
 | [#501](../../../issues/501) | 👤 | The release avenues: archives, a wheel on PyPI, and what follows | holds the fetch of every package before a release (#522) and the JPEG decoder before ARM (#567) |
 | [#562](../../../issues/562) | 🔧👤 | The setup command offers the GPU routes that fit the machine, a licence accepted by its name | setup asks first where the models run (this machine's GPU, its processor, or an agent on another machine), fetches only what the engine reads where an agent serves, and ends well with an agent that is not started yet or a model that waits for room (2026-12-28); left: the name of the CUDA runtime on Linux, a person's look at the board, TensorRT as the default (#277) |
 | [#732](../../../issues/732) | 🐞 | What the rework of the model side left owed | what the rework of the model side left: first guesses of the planner, what a copy costs, a load that failed, the agent on Linux, signs of life across the doors, tests at their limit, and the measurements on other hardware |
+| [#741](../../../issues/741) |  | A batch that is given up is left out, and the sync goes on |  |
 
 ### 3 Ranking and 4 A build that finishes
 
@@ -91,6 +92,9 @@ owner · 🖥 needs the GPU
 | [#599](../../../issues/599) | 🧪 | Whole crates read before their mutation run: what must be mended first | search, infer and convert read, mended and landed; store, sched, proto, sync, engine, encode and model read whole once more on 2026-12-25: eight majors, six of them in the reading of pages; infer, sync and model are read again before their mutants |
 | [#730](../../../issues/730) | 🔧 | The documentation is overhauled for a release | the pages are kept in line with each change; the overhaul for a release comes when the code has settled, and describes how the planner arrives at its numbers |
 | [#731](../../../issues/731) | 🧪 | The whole project is read once for its structure and its architecture | comes after the rework of the model side has landed: the folders, the roots of the crates and every decision of the architecture are read once more |
+| [#742](../../../issues/742) |  | The seal passes over the app's lock file, and the guard tells the reviewer's edits from a sub-agent's |  |
+| [#743](../../../issues/743) |  | The tests are read for what they prove: fakes held against the real thing, and the seams with the system crossed for real |  |
+| [#744](../../../issues/744) |  | A full run of the gate's tests takes less time, and runs wait less for each other |  |
 
 ### Without a milestone
 

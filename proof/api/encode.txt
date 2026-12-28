@@ -67,6 +67,7 @@ crate::link::Wires struct
 crate::link::Wires.from field Box < dyn Read + Send >
 crate::link::Wires.hang_up field Box < dyn Fn () + Send + Sync >
 crate::link::Wires.to field Box < dyn Write + Send >
+crate::link::Wires::over fn over (link : impl Link , reply : Duration) -> io :: Result < Self >
 crate::linked mod
 crate::linked::FIRST_SHAPE const CallShape
 crate::models impl < Doing : Send + Sync > ModelSeam for LinkedModel < Doing >

@@ -21,11 +21,13 @@ use crate::machine::{AgentEvent, MOST_ENGINES};
 pub const TOLD_AHEAD: usize = 1 << 9;
 pub const MOST_GREETINGS: usize = 64;
 pub const MOST_GREETING: u64 = 64 << 10;
-pub(crate) const ENGINE_GREETING: Duration = Duration::from_secs(5);
+pub const ENGINE_GREETING: Duration = Duration::from_secs(5);
 const UNTRUSTED: &str = "the token is not the agent's: its own lies in the file agent.token of the agent's folder";
 const UNGREETED: &str = "the caller did not begin with an engine's greeting: use the same sift on both ends";
+const UNGREETED_IN_TIME: &str = "the caller did not greet as an engine in time: try again";
 const LINK_UNSETTLED: &str = "the link to the engine could not be made ready";
 const ASK_UNREAD: &str = "what the engine sent could not be read: use the same sift on both ends";
+const LINK_LOST: &str = "the connection to the engine was lost";
 const AGENT_FULL: &str = "the agent serves as many engines as it can: end one of them first";
 const ENGINE_OTHER_RELEASE: &str = "the engine is of another release of sift than the agent: end the agent on its machine with `sift agent \
      --end`; sift's own agent is started anew by the next call, one that listens is started there by hand";
@@ -38,11 +40,16 @@ pub enum Vicinity {
     Far,
 }
 
+pub trait LinkAtGreeting: Send {
+    fn greeting(&mut self) -> &mut dyn Read;
+
+    fn greeted(self: Box<Self>) -> io::Result<Box<dyn Read + Send>>;
+}
+
 pub struct EngineWires {
     pub to: Box<dyn Write + Send>,
-    pub from: Box<dyn Read + Send>,
+    pub from: Box<dyn LinkAtGreeting>,
     pub hang_up: Box<dyn Fn() + Send + Sync>,
-    pub settle: Box<dyn FnOnce() -> io::Result<()> + Send>,
     pub caller: Vicinity,
 }
 
@@ -115,6 +122,11 @@ enum Greeted {
     Refused(String),
 }
 
+fn unheard(error: &io::Error) -> String {
+    let unread = matches!(error.kind(), io::ErrorKind::InvalidData | io::ErrorKind::Other);
+    format!("{}: {error}", if unread { ASK_UNREAD } else { LINK_LOST })
+}
+
 #[derive(Default)]
 pub(crate) struct EnginesJoined {
     pub(crate) next: u32,
@@ -173,6 +185,7 @@ impl Greeter {
             }
             Ok(Some(EngineAsk::Join { .. })) => Greeted::Refused(ENGINE_OTHER_RELEASE.to_owned()),
             Ok(Some(_) | None) => Greeted::Refused(UNGREETED.to_owned()),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => Greeted::Refused(UNGREETED_IN_TIME.to_owned()),
             Err(error) => Greeted::Refused(format!("{UNGREETED}: {error}")),
         }
     }
@@ -201,8 +214,8 @@ impl Greeter {
 
     fn join(&self, arriving: EngineArriving, greeting: &Mutex<usize>) {
         let Some(place) = GreetingPlace::take(greeting) else { return };
-        let Ok(EngineWires { to, mut from, hang_up, settle, caller }) = arriving() else { return };
-        match self.greeted(&mut from) {
+        let Ok(EngineWires { to, mut from, hang_up, caller }) = arriving() else { return };
+        match self.greeted(from.greeting()) {
             Greeted::Engine => {}
             Greeted::Ender => {
                 let (out, waiting) = sync_channel::<CloseAnswer>(1);
@@ -216,10 +229,13 @@ impl Greeter {
                 return hang_up();
             }
         }
-        if let Err(error) = settle() {
-            refuse(to, format!("{LINK_UNSETTLED}: {error}"));
-            return hang_up();
-        }
+        let from = match from.greeted() {
+            Ok(from) => from,
+            Err(error) => {
+                refuse(to, format!("{LINK_UNSETTLED}: {error}"));
+                return hang_up();
+            }
+        };
         drop(place);
         let Some(engine) = self.seat(to, hang_up) else { return };
         if self.events.send(AgentHeard::Event(AgentEvent::Joined { engine })).is_ok() {
@@ -249,7 +265,7 @@ impl Greeter {
                     passing = self.events.send(AgentHeard::Event(event)).is_ok();
                 }
                 Ok(None) => break None,
-                Err(error) => break Some(format!("{ASK_UNREAD}: {error}")),
+                Err(error) => break Some(unheard(&error)),
             }
         };
         drop(self.events.send(AgentHeard::Gone { engine, why }));

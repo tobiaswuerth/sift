@@ -15,6 +15,7 @@ use sift_proto::calls::{AnswerWork, ModelAnswer, ModelCall};
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::VERSION;
 use sift_testkit::vouched::received;
+use sift_tls::link::Link;
 
 use crate::rig::Gate;
 

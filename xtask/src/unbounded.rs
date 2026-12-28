@@ -148,7 +148,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/tls/src/duplex.rs Sealing",
         kind: "arrived",
-        hash: "c9c22fb286921782eac55a7eea438ded",
+        hash: "e9fdbeb3a3990a13e0719632163700c7",
         reason: "one piece of at most MOST_ARRIVED bytes: the next is taken from the connection only when this one is used up",
     },
     Allowed {

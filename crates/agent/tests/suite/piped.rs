@@ -19,6 +19,7 @@ use sift_proto::worker::{ModelKind, VERSION, WorkerNews, WorkerOrder};
 use sift_testkit::latch::Latch;
 use sift_testkit::machine::{FakeDevices, FakePricer};
 
+use crate::links::FakeLink;
 use crate::rig::package;
 
 pub(crate) const TOKEN: &str = "amber-token";
@@ -335,12 +336,8 @@ impl Served {
         let cut = Box::new(move || flag.store(true, Ordering::SeqCst));
         let wires = EngineWires {
             to: Box::new(to),
-            from: Box::new(from),
+            from: Box::new(FakeLink { from: Box::new(from), settled }),
             hang_up: cut,
-            settle: Box::new(move || match settled {
-                Settled::Ready => Ok(()),
-                Settled::Broken => Err(io::Error::other("no such option")),
-            }),
             caller,
         };
         self.doorway

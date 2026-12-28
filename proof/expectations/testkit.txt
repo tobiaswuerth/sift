@@ -1145,8 +1145,8 @@ cbe58957d61f2e1e95ead62a67f1273f src/worker.rs::StoppingClock::now
 b401c5e01d48621265f3f243a539c81b src/worker.rs::StoppingClock::rest
 225a70b17a6f1af1ea0d9ff80986b1f4 src/worker.rs::const KEEPER_NAME
 5ef2b4dfc97eae34630ddf1ad0f711c4 src/worker.rs::const KEEPER_PATIENCE
-d8a0fd522c038ed54b877def75c9aa34 src/worker.rs::cut
-55153d7698c3f38deaafdfc0a975a94a src/worker.rs::door
+100e3a71c9fa426565bf09fa036f22ed src/worker.rs::cut
+06deafe0b07f4fe948b414ab2802ed31 src/worker.rs::door
 c5626ae06cafd1239d8f44d582bc0660 src/worker.rs::enum AgentReach
 9d7bc9a0925eb83ae8e211a22afede62 src/worker.rs::has_ended
 af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Clock for StoppingClock
@@ -1171,7 +1171,7 @@ e2f648c934c75b5fc029a561c7858e21 src/worker.rs::struct ListensAt
 7b1a2b616c39e9265b31db291d201589 src/worker.rs::struct Serving
 5f46df456f2b6f9130100f4e63cf50d2 src/worker.rs::struct StoppingClock
 cbdd722485e6276e641964174120841d src/worker.rs::type Threads
-56bd0c8d1f48d3261c466c76b13a4e71 src/worker.rs::wired
+1c584eff6f8429fc2987cc987fe2a066 src/worker.rs::wired
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
 08bbfb4caa208c13ddaf882521c49f98 tests/suite/clock.rs::a_shared_clock_moves_only_when_all_who_work_by_it_rest
 7a303c5875160b406a3c08428a871889 tests/suite/converter.rs::a_file_without_a_script_is_answered_with_its_bytes_as_text

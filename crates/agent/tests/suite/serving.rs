@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use sift_agent::greeting::EngineDoor;
+use sift_agent::greeting::{ENGINE_GREETING, EngineDoor};
 use sift_agent::listening::{LoopbackDoor, TrustedDoor};
 use sift_agent::machine::MOST_ENGINES;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
@@ -135,9 +135,9 @@ fn a_loopback_door_gives_the_wires_of_who_connects_and_hangs_up_on_it() -> io::R
     let address = listener.local_addr()?;
     let mut client = TcpStream::connect(address)?;
     client.write_all(b"ping")?;
-    let mut wires = LoopbackDoor { listener }.arrived()?()?;
+    let mut wires = LoopbackDoor { listener, greeting_silence: ENGINE_GREETING }.arrived()?()?;
     let mut heard = [0; 4];
-    wires.from.read_exact(&mut heard)?;
+    wires.from.greeting().read_exact(&mut heard)?;
     assert_eq!(&heard, b"ping");
     wires.to.write_all(b"pong")?;
     client.read_exact(&mut heard)?;
@@ -166,7 +166,7 @@ fn a_trusted_door_refuses_a_stranger_in_its_greeting_and_gives_the_wires_of_who_
     assert_eq!(unproven, Err(io::ErrorKind::Other));
     let mut wires = door.arrived()?()?;
     let mut heard = [0; 4];
-    wires.from.read_exact(&mut heard)?;
+    wires.from.greeting().read_exact(&mut heard)?;
     assert_eq!(&heard, b"ping");
     assert_eq!(client.join().ok().and_then(Result::ok).map(|_link| ()), Some(()));
     Ok(())

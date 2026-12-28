@@ -13,6 +13,8 @@ use sift_testkit::vouched::{received, trusted};
 
 use crate::rig::Tested;
 
+const A_WHILE: Duration = Duration::from_secs(8);
+
 struct Refusing(ErrorKind);
 
 impl Network for Refusing {
@@ -167,5 +169,34 @@ fn a_tls_greeting_that_broke_off_is_an_agent_that_was_not_reached() -> Tested {
     closing.join().map_err(|_broke| "the closing agent broke off")??;
     let begins = ungreeted(&address);
     assert!(matches!(&closed, WorkerFault::Unreachable(said) if said.starts_with(&begins)), "{closed:?}");
+    Ok(())
+}
+
+#[test]
+fn an_agent_that_is_silent_for_longer_than_its_greeting_may_take_is_still_heard() -> Tested {
+    for over_tls in [false, true] {
+        let (listener, address) = listened()?;
+        let (go, silent) = std::sync::mpsc::channel::<()>();
+        let agent = std::thread::spawn(move || -> io::Result<()> {
+            let (mut stream, _peer) = listener.accept()?;
+            if over_tls {
+                let mut link = received(stream)?;
+                silent.recv_timeout(A_WHILE).map_err(io::Error::other)?;
+                return link.write_all(b"down");
+            }
+            silent.recv_timeout(A_WHILE).map_err(io::Error::other)?;
+            stream.write_all(b"down")
+        });
+        let trusted = if over_tls { Some(trusted()?) } else { None };
+        let held = Arc::new(Still::default());
+        let clock: Arc<dyn Clock> = Arc::<Still>::clone(&held);
+        let mut wires = dialled(&Dialer::default(), &AgentAt { address, trusted }, &clock)?;
+        held.advance(Duration::from_mins(1));
+        go.send(())?;
+        let mut said = [0; 4];
+        wires.from.read_exact(&mut said)?;
+        assert_eq!(&said, b"down");
+        agent.join().map_err(|_broke| "the agent broke off")??;
+    }
     Ok(())
 }
