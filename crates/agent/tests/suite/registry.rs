@@ -342,6 +342,8 @@ fn a_bulk_call_asked_anew_goes_after_the_searches_that_wait() {
     rig.read(card(10 << 30));
     rig.pass(Duration::from_secs(1));
     gone(&mut rig);
+    rig.read(card(10 << 30));
+    rig.tick();
     let resent = rig.news(rowed(), loaded(1, &text));
     assert!(resent.contains(&called(rowed(), 2, 1, Lane::Search, rows())), "{resent:?}");
 }

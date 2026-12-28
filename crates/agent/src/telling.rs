@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use sift_core::num::wide;
 use sift_core::time::{Moment, millis};
-use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
-use sift_plan::ledger::KEPT_FREE;
-use sift_plan::planner::Reason;
+use sift_model::gpu::gigabytes;
+use sift_plan::hosting::{DevicePlace, Hosting, ModelId};
+use sift_plan::planner::{Reason, held_at};
 use sift_plan::situation::Situation;
 use sift_proto::agent::{
     AgentHeld, AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MOST_HOSTINGS_TOLD, MachineState,
@@ -12,15 +12,12 @@ use sift_proto::agent::{
 };
 use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED};
 
-use crate::able::{AND, coming, failures, unable};
+use crate::able::{AND, Verdict, coming, driver_told, judge, processor_told, remarks, why};
 use crate::calls::unanswered;
-use crate::known::{DeviceRead, DeviceTried, SEATS_AHEAD, decodes};
+use crate::known::{SEATS_AHEAD, decodes};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands};
 
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
-const NO_MEMORY_ELSEWHERE: &str =
-    "where it may still load, it needs more memory than is free beyond the tenth kept free";
-const TURN: &str = "it is loaded as soon as its turn comes";
 const CALLS_AHEAD: u32 = 2;
 
 const fn card(place: DevicePlace) -> Option<u32> {
@@ -100,52 +97,23 @@ pub(crate) fn sign(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect
     }
 }
 
-fn held_on(machine: &Machine, situation: &Situation, device: DeviceId) -> u64 {
-    let there = machine.workers.iter().filter(|(key, _)| key.device == device);
-    let bytes = |(model, hosted): (&ModelId, &HostedAt)| {
-        situation.footing(Hosting { model: *model, device }, hosted.size).map_or(0, |footing| footing.bytes)
-    };
-    there.flat_map(|(_, seat)| seat.hosted.iter().map(bytes)).fold(0, u64::saturating_add)
-}
-
-fn lacks_memory(machine: &Machine, situation: &Situation, model: ModelId) -> bool {
-    let free = |at: &Hosting| {
-        let ours = held_on(machine, situation, at.device);
-        let left = |device: &DeviceRead| device.free.saturating_add(ours).saturating_sub(device.total / KEPT_FREE);
-        machine.devices.get(&at.device).map_or(0, left)
-    };
-    let own = situation.footings.iter().filter(|(at, _)| at.model == model);
-    own.flat_map(|(at, forms)| forms.iter().map(|form| form.bytes <= free(at))).max() == Some(false)
-}
-
-fn awaiting(machine: &Machine, situation: &Situation, model: ModelId) -> String {
-    let crowded = |there: &DeviceTried| there.crowded.is_some();
-    let roomless = machine.registry.model(model).is_some_and(|known| known.tried.values().any(crowded));
-    let mut said = failures(machine, model);
-    if !roomless && lacks_memory(machine, situation, model) {
-        said.push(NO_MEMORY_ELSEWHERE.to_owned());
-    }
-    if said.is_empty() { TURN.to_owned() } else { said.join(AND) }
-}
-
 fn demanded(situation: &Situation) -> BTreeSet<ModelId> {
     let owed = situation.backlogs.iter().filter(|(_, backlog)| backlog.units > 0).map(|(model, _)| *model);
     situation.wanted.iter().copied().chain(owed).collect()
 }
 
 pub(crate) fn awaits_room(machine: &Machine, now: Moment) -> bool {
-    let held = |model: &ModelId| !failures(machine, *model).is_empty();
-    let waiting: Vec<ModelId> = machine.registry.models().filter(held).collect();
-    !waiting.is_empty() && demanded(&machine.planner.situation(now)).iter().any(|model| waiting.contains(model))
+    let held = |model: &ModelId| !remarks(&judge(machine, *model, now)).is_empty();
+    demanded(&machine.planner.situation(now)).iter().any(held)
 }
 
-fn why(reason: &Reason) -> String {
+fn ordered_for(reason: &Reason) -> String {
     match reason {
         Reason::Search => "a search asks for it".to_owned(),
         Reason::Work => "work waits for it".to_owned(),
         Reason::Room => "another model's work is worth more of the memory".to_owned(),
         Reason::Short { bytes } => {
-            format!("another program took memory: {bytes} bytes are missing of the tenth kept free")
+            format!("the device was short of memory: {} were missing of the tenth kept free", gigabytes(*bytes))
         }
         Reason::Rest => "nothing waits for it".to_owned(),
         Reason::Spare => "a card serves it".to_owned(),
@@ -153,13 +121,17 @@ fn why(reason: &Reason) -> String {
     }
 }
 
-fn lodged(machine: &Machine, situation: &Situation) -> Vec<HostingTold> {
+fn lodged(machine: &Machine, now: Moment) -> Vec<HostingTold> {
     let mut told = Vec::new();
     for (key, worker) in &machine.workers {
         for (model, hosted) in &worker.hosted {
             let Some(known) = machine.registry.model(*model) else { continue };
             let at = Hosting { model: *model, device: key.device };
-            let failed = failures(machine, *model);
+            let mut said = remarks(&judge(machine, *model, now));
+            said.extend(match key.device.place {
+                DevicePlace::Card(_) => driver_told(machine),
+                DevicePlace::Processor => processor_told(machine),
+            });
             let stands = match hosted.stands {
                 Stands::Loading { .. } => HostingStands::Loading,
                 Stands::In => HostingStands::In,
@@ -170,32 +142,35 @@ fn lodged(machine: &Machine, situation: &Situation) -> Vec<HostingTold> {
                 card: card(key.device.place),
                 stands,
                 size: hosted.size,
-                bytes: situation.footing(at, hosted.size).map_or(0, |footing| footing.bytes),
-                why: if failed.is_empty() { machine.reasons.get(&at).map_or_default(why) } else { failed.join(AND) },
+                bytes: held_at(&machine.planner, at),
+                why: if said.is_empty() {
+                    machine.reasons.get(&at).map_or_default(ordered_for)
+                } else {
+                    said.join(AND)
+                },
             });
         }
     }
     told
 }
 
-fn unlodged(machine: &Machine, situation: &Situation, model: ModelId) -> Option<HostingTold> {
+fn unlodged(machine: &Machine, now: Moment, wanted: &BTreeSet<ModelId>, model: ModelId) -> Option<HostingTold> {
     let known = machine.registry.model(model)?;
     let package = known.package.hash;
     let told = |stands: HostingStands, why: String| HostingTold { package, card: None, stands, size: 0, bytes: 0, why };
     if coming(machine, model) {
         return Some(told(HostingStands::Fetching, FILES_COMING.to_owned()));
     }
-    if let Some(why) = unable(machine, model) {
-        return Some(told(HostingStands::Out, why));
-    }
-    let wanted = demanded(situation).contains(&model);
-    wanted.then(|| told(HostingStands::Awaited, awaiting(machine, situation, model)))
+    let judged = judge(machine, model, now);
+    let stands = if judged.verdict == Verdict::Unable { HostingStands::Out } else { HostingStands::Awaited };
+    let said = stands == HostingStands::Out || wanted.contains(&model);
+    said.then(|| told(stands, why(&judged)))
 }
 
 pub(crate) fn state(machine: &Machine, now: Moment) -> MachineState {
-    let situation = machine.planner.situation(now);
-    let mut hostings = lodged(machine, &situation);
-    for told in machine.registry.models().filter_map(|model| unlodged(machine, &situation, model)) {
+    let wanted = demanded(&machine.planner.situation(now));
+    let mut hostings = lodged(machine, now);
+    for told in machine.registry.models().filter_map(|model| unlodged(machine, now, &wanted, model)) {
         if !hostings.iter().any(|one| one.package == told.package) {
             hostings.push(told);
         }

@@ -78,12 +78,12 @@ fn processor(total: u64, free: u64) -> DeviceRead {
 #[test]
 fn a_machine_without_a_driver_reads_its_processor_and_memory() {
     let memory = SystemMemory { total: 1_000, free: 400 };
-    assert_eq!(reader(Some(memory)).read(), [processor(1_000, 400)]);
+    assert_eq!(reader(Some(memory)).read().devices, [processor(1_000, 400)]);
 }
 
 #[test]
 fn a_memory_that_cannot_be_read_is_taken_as_half_of_all_numbers() {
-    assert_eq!(reader(None).read(), [processor(u64::MAX >> 1, u64::MAX >> 1)]);
+    assert_eq!(reader(None).read().devices, [processor(u64::MAX >> 1, u64::MAX >> 1)]);
 }
 
 fn pricer(files: Memory) -> PackagePricer {
@@ -161,5 +161,5 @@ fn a_reading_that_fails_after_one_that_did_not_keeps_the_memory_last_read() {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let once = Cell::new(Some(SystemMemory { total: 1_000, free: 400 }));
     let mut reader = DriverReader::new(Vec::new(), Box::new(move || once.take()), clock);
-    assert_eq!([reader.read(), reader.read()], [[processor(1_000, 400)], [processor(1_000, 400)]]);
+    assert_eq!([reader.read().devices, reader.read().devices], [[processor(1_000, 400)], [processor(1_000, 400)]]);
 }

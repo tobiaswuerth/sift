@@ -39,12 +39,13 @@ impl Headrooms {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceLedger {
     total: u64,
-    free: u64,
+    free: Option<u64>,
     ours: u64,
     promised: u64,
     landed: u64,
     freeing: u64,
     rooms: Headrooms,
+    moved: Moment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,36 @@ pub struct Recount {
     pub known: u64,
     pub held: u64,
     pub since: Moment,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomLacking {
+    pub needs: u64,
+    pub free: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormRoom {
+    Enough,
+    Short(RoomLacking),
+    Barred(RoomLacking),
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DeviceRoom {
+    pub(crate) free: u64,
+    pub(crate) total: u64,
+}
+
+impl DeviceRoom {
+    pub(crate) const fn tenth(self) -> u64 {
+        self.total / KEPT_FREE
+    }
+
+    pub(crate) const fn budget(self) -> u64 {
+        self.free.saturating_sub(self.tenth())
+    }
 }
 
 pub fn recount(ledger: &mut DeviceLedger, recount: Recount) {
@@ -68,6 +99,34 @@ pub(crate) fn resize(ledger: &mut DeviceLedger, total: u64) -> bool {
     anew
 }
 
+pub(crate) fn room_within(ledger: &DeviceLedger, now: Moment, span: Duration) -> Option<DeviceRoom> {
+    ledger.rooms.held(now, span).map(|free| DeviceRoom { free, total: ledger.total })
+}
+
+pub(crate) fn unread(ledger: &mut DeviceLedger) {
+    ledger.free = None;
+    ledger.rooms = Headrooms::default();
+}
+
+pub(crate) const fn missing_now(ledger: &DeviceLedger) -> u64 {
+    match ledger.free {
+        Some(free) => ledger.tenth().saturating_sub(free),
+        None => 0,
+    }
+}
+
+pub(crate) fn move_at(ledger: &mut DeviceLedger, now: Moment) {
+    ledger.moved = ledger.moved.max(now);
+}
+
+pub(crate) const fn moved_at(ledger: &DeviceLedger) -> Moment {
+    ledger.moved
+}
+
+pub(crate) fn outdated(ledger: &DeviceLedger, sampled: Moment) -> bool {
+    sampled < ledger.moved
+}
+
 #[must_use]
 pub const fn taken(ledger: &DeviceLedger, free: u64) -> u64 {
     ledger.total.saturating_sub(free)
@@ -76,7 +135,8 @@ pub const fn taken(ledger: &DeviceLedger, free: u64) -> u64 {
 impl DeviceLedger {
     #[must_use]
     pub fn new(total: u64) -> Self {
-        Self { total, free: 0, ours: 0, promised: 0, landed: 0, freeing: 0, rooms: Headrooms::default() }
+        let (rooms, moved) = (Headrooms::default(), Moment::default());
+        Self { total, free: None, ours: 0, promised: 0, landed: 0, freeing: 0, rooms, moved }
     }
 
     #[must_use]
@@ -85,11 +145,12 @@ impl DeviceLedger {
     }
 
     pub fn read(&mut self, free: u64, at: Moment) {
-        self.free = free.min(self.total);
+        let free = free.min(self.total);
+        self.free = Some(free);
         self.freeing = 0;
         self.landed = 0;
         let held = self.ours.saturating_add(self.promised);
-        self.rooms.note(at, self.free.saturating_add(held).min(self.total));
+        self.rooms.note(at, free.saturating_add(held).min(self.total));
     }
 
     pub const fn free_soon(&mut self, bytes: u64) {
@@ -97,10 +158,11 @@ impl DeviceLedger {
     }
 
     pub const fn grant(&mut self, bytes: u64) -> bool {
+        let Some(free) = self.free else { return false };
         let unread = self.promised.saturating_add(self.landed);
         let kept = bytes.saturating_add(self.tenth());
         let known = self.ours.saturating_add(self.promised);
-        let granted = self.free.saturating_sub(unread) >= kept && self.total.saturating_sub(known) >= kept;
+        let granted = free.saturating_sub(unread) >= kept && self.total.saturating_sub(known) >= kept;
         if granted {
             self.promised = self.promised.saturating_add(bytes);
         }
@@ -123,11 +185,11 @@ impl DeviceLedger {
 
     #[must_use]
     pub const fn short(&self) -> u64 {
-        self.tenth().saturating_sub(self.free.saturating_add(self.freeing))
+        missing_now(self).saturating_sub(self.freeing)
     }
 
     #[must_use]
     pub fn budget(&self, now: Moment, span: Duration) -> u64 {
-        self.rooms.held(now, span).map_or(0, |bytes| bytes.saturating_sub(self.tenth()))
+        room_within(self, now, span).map_or(0, DeviceRoom::budget)
     }
 }

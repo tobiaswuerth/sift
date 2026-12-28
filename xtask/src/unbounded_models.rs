@@ -16,7 +16,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/calls.rs CallQueues",
         kind: "waiting",
-        hash: "b79451c44689dd8e54ae98017d12d874",
+        hash: "2aaed332965f6813f371f2de58370c9f",
         reason: "queue() refuses a call once MOST_QUEUED wait, requeue() only puts back calls that pop() took out or in_hand held, at most MOST_IN_HAND, and there is one queue per model, at most MOST_MODELS",
     },
     Allowed {
@@ -26,9 +26,9 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
         reason: "one name per model, inserted by know() beside it, which refuses past MOST_MODELS",
     },
     Allowed {
-        place: "crates/agent/src/machine.rs AgentEvent",
-        kind: "Read.devices",
-        hash: "d530a59fb58f4a1659414b00f2599015",
+        place: "crates/agent/src/known.rs DevicesRead",
+        kind: "devices",
+        hash: "f5e0c8d64cc83475b1f34a6ca679281b",
         reason: "DriverReader reads at most MOST_ANSWERED bytes of the driver's answer, a card a line, and read() truncates to MOST_DEVICES_READ",
     },
     Allowed {
@@ -40,61 +40,61 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "47d1df4193bd7aa42b759b675e980093",
+        hash: "bbbbbf24fa7139d3851bd38249dde243",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "da135eec2a88f475f1770161e6376d3c",
+        hash: "0282ab061f0706d66ea73881712f49e5",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "4d7211d80a9e0eda46f62698481e5ee1",
+        hash: "20b4338976b80f47fffbee332f06faae",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "e965d1839ee42f187f789f0efe9d7740",
+        hash: "916205c0bc69fe6b8cec71490fe427da",
         reason: "join() refuses an engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "0bba35b5539ee77934f997cbcd67d6be",
+        hash: "08b2a1758fdd9b244895c37033cc6ffa",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "hands",
-        hash: "6ae62a1c3418c983dd9b58d4494466e5",
+        hash: "05695e66a056df5686dc9ce9bde53c9c",
         reason: "one hand per device of the machine, at most MOST_DEVICES_READ, taken out with its device",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "gaps",
-        hash: "364f4413e3488e011233c8ea463f2ef9",
+        hash: "4a47a5d24df9c7d6c63db8276aff5909",
         reason: "one history per model of the registry, at most MOST_MODELS",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "reasons",
-        hash: "1b225bc488515f9eaf0bbe127993e48f",
+        hash: "818c66627616bfd66b56b3874f2e00b9",
         reason: "one reason per model and device, at most MOST_MODELS times MOST_DEVICES_READ: vacate() takes one out with its hosting and go() those of a device that left",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "f53d402c2c3a3efcea0f0dd05fda0260",
+        hash: "4d02f3b9c72f012b325d0f76be00b841",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "owed",
-        hash: "69d3f099f0faca4889e31ee6978c576a",
+        hash: "fe4e28d089eb633ef4ecc2f8c9f6e64a",
         reason: "emptied by take() before it returns; beside the event taken it holds only what the failed sends and starts since the last take put there",
     },
     Allowed {
@@ -256,19 +256,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/plan/src/prices.rs Quarters",
         kind: "clocks",
-        hash: "b546806d310d935af5875d6370a316c8",
+        hash: "5ff84eb6b48965941492f5af4cd2f662",
         reason: "one clock per size of the prices, which priced() and reprice() truncate to MOST_PRICES",
     },
     Allowed {
         place: "crates/plan/src/situation.rs Standings",
         kind: "sizes",
-        hash: "d4dbaf716e3169b2511a819e7ea57b6f",
+        hash: "cc91611c7bb0394467e4483e18cc9860",
         reason: "one size per hosting the lodgings hold, at most MOST_HOSTED",
     },
     Allowed {
         place: "crates/plan/src/sizes.rs CallSizes",
         kind: "ladder",
-        hash: "2529e73d9bb44367528f258817440873",
+        hash: "2654d7f6bb8368249f5482b3f969a6fb",
         reason: "new() truncates the sizes to MOST_CALL_SIZES",
     },
 ];

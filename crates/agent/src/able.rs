@@ -1,10 +1,24 @@
-use sift_plan::hosting::{DeviceId, Hosting, ModelId};
-use sift_plan::ledger::KEPT_FREE;
+use sift_core::time::Moment;
+use sift_model::gpu::{gigabytes, gigabytes_had};
+use sift_model::priced::PROCESSOR_GRAPHS;
+use sift_model::unfit::Unfit;
+use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
+use sift_plan::ledger::{FormRoom, KEPT_FREE, RoomLacking};
+use sift_plan::planner::{FormAt, form_room};
+use sift_plan::prices::Price;
 
-use crate::known::{DeviceQuote, DeviceRead, ModelKnown, Unpriced};
+use crate::known::{CardsRead, DeviceQuote, DeviceRead, ModelKnown, SampleTaken, Unpriced, anew};
 use crate::machine::{Machine, Stands};
 
 pub(crate) const AND: &str = "; ";
+const NO_CARD_KNOWN: &str = "no card is known";
+const CARDS_SILENT: &str =
+    "the cards are not read, and no model is loaded there until the graphics driver answers again";
+const PROCESSOR_UNREAD: &str = "the processor's memory could not be read, so nothing is kept free there";
+const CARDS_UNREAD: &str =
+    "no device read so far can run it, and the graphics driver has not yet said which cards there are";
+const CARDS_AWAITED: &str = "the graphics driver has not yet said which cards there are";
+const TURN: &str = "it is loaded as soon as its turn comes";
 
 #[derive(Clone, Copy)]
 enum ModelPart {
@@ -26,11 +40,7 @@ enum Hindrance<'a> {
     Formless { part: ModelPart },
     Struck,
     Large { least: u64, most: u64 },
-}
-
-struct HinderedOn<'a> {
-    device: &'a DeviceRead,
-    hindrance: Hindrance<'a>,
+    Outgrown,
 }
 
 fn unlisted(known: &ModelKnown, device: DeviceId, part: ModelPart) -> Option<Hindrance<'_>> {
@@ -43,25 +53,125 @@ fn unlisted(known: &ModelKnown, device: DeviceId, part: ModelPart) -> Option<Hin
     }
 }
 
-fn hindered(machine: &Machine, model: ModelId, device: DeviceId) -> Option<HinderedOn<'_>> {
-    let known = machine.registry.model(model)?;
-    let read = machine.devices.get(&device)?;
-    let lines = || machine.registry.model(known.beside?);
-    let large = || {
-        let most = read.total.saturating_sub(read.total / KEPT_FREE);
-        let prices = machine.registry.prices(Hosting { model, device })?;
-        let least = prices.sizes.iter().map(|price| price.bytes).min()?;
-        (least > most).then_some(Hindrance::Large { least, most })
-    };
-    let hindrance = unlisted(known, device, ModelPart::Itself)
-        .or_else(|| unlisted(lines()?, device, ModelPart::Lines))
-        .or_else(large)?;
-    Some(HinderedOn { device: read, hindrance })
+enum ModelThere<'a> {
+    Open,
+    Lacks(FormRoom),
+    Unread,
+    Hindered(Hindrance<'a>),
 }
 
-fn told(hindered: &HinderedOn<'_>) -> Option<String> {
-    let name = &hindered.device.name;
-    match hindered.hindrance {
+struct DeviceJudged<'a> {
+    device: &'a DeviceRead,
+    failure: Option<&'a str>,
+    there: ModelThere<'a>,
+}
+
+const fn lacking(found: FormRoom) -> Option<RoomLacking> {
+    match found {
+        FormRoom::Short(lacking) | FormRoom::Barred(lacking) => Some(lacking),
+        FormRoom::Enough | FormRoom::Never => None,
+    }
+}
+
+fn sized(machine: &Machine, at: Hosting, device: &DeviceRead, now: Moment) -> Option<ModelThere<'static>> {
+    let most = device.total.saturating_sub(device.total / KEPT_FREE);
+    let prices = machine.registry.prices(at)?.sizes;
+    let least = prices.iter().map(|price| price.bytes).min()?;
+    if least > most {
+        return Some(ModelThere::Hindered(Hindrance::Large { least, most }));
+    }
+    let form = |price: &Price| form_room(&machine.planner, FormAt { hosting: at, size: price.size }, now);
+    let rooms: Vec<FormRoom> = prices.iter().filter(|price| price.bytes <= most).map(form).collect();
+    if rooms.contains(&FormRoom::Enough) {
+        return Some(ModelThere::Open);
+    }
+    let short = rooms.into_iter().filter_map(|found| Some((lacking(found)?.needs, found)));
+    let soonest = short.min_by_key(|(needs, _)| *needs).map(|(_, found)| found);
+    Some(soonest.map_or(ModelThere::Hindered(Hindrance::Outgrown), ModelThere::Lacks))
+}
+
+fn judge_there<'a>(machine: &'a Machine, model: ModelId, device: &'a DeviceRead, now: Moment) -> DeviceJudged<'a> {
+    let at = Hosting { model, device: device.id() };
+    let known = machine.registry.model(model);
+    let failure = known.and_then(|known| known.tried.get(&at.device)?.failed());
+    let lines = || machine.registry.model(known?.beside?);
+    let own = known.and_then(|known| unlisted(known, at.device, ModelPart::Itself));
+    let hindrance = own.or_else(|| unlisted(lines()?, at.device, ModelPart::Lines));
+    let there = hindrance.map_or_else(|| sized(machine, at, device, now), |one| Some(ModelThere::Hindered(one)));
+    let silent = matches!((device.place, &machine.cards), (DevicePlace::Card(_), CardsRead::Unanswered { .. }));
+    let there = match there {
+        Some(hindered @ ModelThere::Hindered(_)) => hindered,
+        Some(_) | None if silent => ModelThere::Unread,
+        Some(there) => there,
+        None => ModelThere::Open,
+    };
+    DeviceJudged { device, failure, there }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Open,
+    CardsAwaited,
+    NotNow,
+    Unable,
+}
+
+pub(crate) struct ModelJudged<'a> {
+    pub(crate) verdict: Verdict,
+    hopeful: bool,
+    cards_awaited: bool,
+    driver: Option<String>,
+    devices: Vec<DeviceJudged<'a>>,
+}
+
+fn graphless(why: &Unpriced) -> bool {
+    matches!(why, Unpriced::Unfit(Unfit::Part { file, .. }) if file == PROCESSOR_GRAPHS)
+}
+
+fn faulty(one: &DeviceJudged<'_>) -> bool {
+    matches!(one.there, ModelThere::Hindered(Hindrance::Unpriced { why, .. }) if !graphless(why))
+}
+
+pub(crate) fn judge(machine: &Machine, model: ModelId, now: Moment) -> ModelJudged<'_> {
+    let devices: Vec<_> = machine.devices.values().map(|device| judge_there(machine, model, device, now)).collect();
+    let hopeful = !devices.iter().any(faulty);
+    let cards_awaited = machine.cards == CardsRead::Awaited;
+    let verdict = if devices.is_empty() || devices.iter().any(|one| matches!(one.there, ModelThere::Open)) {
+        Verdict::Open
+    } else if cards_awaited && hopeful {
+        Verdict::CardsAwaited
+    } else if devices.iter().any(|one| matches!(one.there, ModelThere::Lacks(_))) {
+        Verdict::NotNow
+    } else {
+        Verdict::Unable
+    };
+    ModelJudged { verdict, hopeful, cards_awaited, driver: driver_told(machine), devices }
+}
+
+pub(crate) fn judge_unserved(machine: &Machine, model: ModelId, now: Moment) -> Option<ModelJudged<'_>> {
+    let served = coming(machine, model) || stays(machine, model);
+    (!served).then(|| judge(machine, model, now))
+}
+
+pub(crate) fn unable(machine: &Machine, model: ModelId, now: Moment) -> Option<String> {
+    let judged = judge_unserved(machine, model, now)?;
+    (judged.verdict == Verdict::Unable).then(|| why(&judged))
+}
+
+fn lacked(one: &DeviceJudged<'_>) -> Option<String> {
+    let ModelThere::Lacks(found) = one.there else { return None };
+    let RoomLacking { needs, free } = lacking(found)?;
+    let (name, needs, free) = (&one.device.name, gigabytes(needs), gigabytes_had(free));
+    Some(format!(
+        "{name} has too little memory free for it: it is loaded once {needs} are free there, with the tenth that \
+         stays free, and {free} are now, counting what sift's own models hold"
+    ))
+}
+
+fn hindered(one: &DeviceJudged<'_>) -> Option<String> {
+    let ModelThere::Hindered(hindrance) = &one.there else { return None };
+    let name = &one.device.name;
+    match hindrance {
         Hindrance::Unpriced { part: ModelPart::Itself, why } => Some(why.to_string()),
         Hindrance::Unpriced { part: ModelPart::Lines, why } => {
             Some(format!("{name} cannot run its lines model: {why}"))
@@ -69,28 +179,79 @@ fn told(hindered: &HinderedOn<'_>) -> Option<String> {
         Hindrance::Formless { part } => Some(format!("there is no form of {} for {name}", part.named())),
         Hindrance::Struck => None,
         Hindrance::Large { least, most } => Some(format!(
-            "{name} is too small for it: it takes at least {least} bytes, and beyond the tenth kept free {name} has {most}"
+            "{name} is too small for it: it takes at least {}, and beyond the tenth kept free {name} has {}",
+            gigabytes(*least),
+            gigabytes_had(*most)
+        )),
+        Hindrance::Outgrown => Some(format!(
+            "{name} is too small for it: loaded there alone twice, it left less than the tenth kept free; {}",
+            anew("it tried")
         )),
     }
 }
 
-fn wrong_with_files(hindered: &[HinderedOn<'_>]) -> Option<String> {
-    let formless = |one: &&HinderedOn<'_>| matches!(one.hindrance, Hindrance::Formless { .. });
-    let mut whys = hindered
-        .iter()
-        .filter(|one| !formless(one))
-        .map(|one| if let Hindrance::Unpriced { why, .. } = one.hindrance { Some(why.to_string()) } else { None });
-    let first = whys.next()??;
-    whys.all(|why| why.as_ref() == Some(&first)).then_some(first)
+fn failed(one: &DeviceJudged<'_>) -> Option<String> {
+    Some(format!("{} could not load it: {}", one.device.name, one.failure?))
 }
 
-pub(crate) fn failures(machine: &Machine, model: ModelId) -> Vec<String> {
-    let Some(known) = machine.registry.model(model) else { return Vec::new() };
-    let failure = |device: &DeviceRead| {
-        let reason = known.tried.get(&device.id())?.failed()?;
-        Some(format!("{} could not load it: {reason}", device.name))
+fn marked(one: &DeviceJudged<'_>) -> Option<String> {
+    match one.there {
+        ModelThere::Lacks(FormRoom::Barred(_)) => lacked(one),
+        ModelThere::Hindered(Hindrance::Outgrown) => hindered(one),
+        ModelThere::Open | ModelThere::Lacks(_) | ModelThere::Unread | ModelThere::Hindered(_) => None,
+    }
+}
+
+fn wrong_with_files(judged: &ModelJudged<'_>) -> Option<String> {
+    let mut whys = judged.devices.iter().filter_map(|one| match &one.there {
+        ModelThere::Hindered(Hindrance::Formless { .. }) => None,
+        ModelThere::Hindered(Hindrance::Unpriced { why, .. }) => Some(Some(why.to_string())),
+        ModelThere::Open | ModelThere::Lacks(_) | ModelThere::Unread | ModelThere::Hindered(_) => Some(None),
+    });
+    let first = whys.next()??;
+    let same = whys.all(|why| why.as_ref() == Some(&first));
+    (same && judged.devices.iter().all(|one| one.failure.is_none())).then_some(first)
+}
+
+pub(crate) fn remarks(judged: &ModelJudged<'_>) -> Vec<String> {
+    let devices = || judged.devices.iter();
+    devices().filter_map(failed).chain(devices().filter_map(marked)).collect()
+}
+
+fn reasons(judged: &ModelJudged<'_>) -> Vec<String> {
+    let devices = || judged.devices.iter();
+    let mut said: Vec<String> = devices().filter_map(failed).collect();
+    for sentence in devices().filter_map(hindered) {
+        if !said.contains(&sentence) {
+            said.push(sentence);
+        }
+    }
+    said.extend(devices().filter_map(lacked));
+    said
+}
+
+fn awaiting(judged: &ModelJudged<'_>) -> Vec<String> {
+    let mut said = remarks(judged);
+    said.extend(judged.cards_awaited.then(|| CARDS_AWAITED.to_owned()));
+    said.extend(judged.driver.clone());
+    if said.is_empty() { vec![TURN.to_owned()] } else { said }
+}
+
+pub(crate) fn why(judged: &ModelJudged<'_>) -> String {
+    let said = match judged.verdict {
+        Verdict::Open => awaiting(judged),
+        Verdict::CardsAwaited => {
+            let devices = || judged.devices.iter();
+            let there = devices().filter_map(|one| marked(one).or_else(|| lacked(one)));
+            devices().filter_map(failed).chain(there).chain(std::iter::once(CARDS_UNREAD.to_owned())).collect()
+        }
+        Verdict::NotNow | Verdict::Unable => {
+            let said = wrong_with_files(judged).map_or_else(|| reasons(judged), |why| vec![why]);
+            let driver = judged.driver.iter().filter(|_| judged.hopeful).cloned();
+            said.into_iter().chain(driver).collect()
+        }
     };
-    machine.devices.values().filter_map(failure).collect()
+    said.join(AND)
 }
 
 pub(crate) fn coming(machine: &Machine, model: ModelId) -> bool {
@@ -104,20 +265,12 @@ fn stays(machine: &Machine, model: ModelId) -> bool {
     hosted.any(|hosted| hosted.stands != Stands::Leaving)
 }
 
-pub(crate) fn unable(machine: &Machine, model: ModelId) -> Option<String> {
-    if machine.devices.is_empty() || coming(machine, model) || stays(machine, model) {
-        return None;
-    }
-    let devices = machine.devices.keys();
-    let hindered = devices.map(|device| hindered(machine, model, *device)).collect::<Option<Vec<_>>>()?;
-    let mut said = failures(machine, model);
-    if let Some(why) = wrong_with_files(&hindered).filter(|_| said.is_empty()) {
-        return Some(why);
-    }
-    for sentence in hindered.iter().filter_map(told) {
-        if !said.contains(&sentence) {
-            said.push(sentence);
-        }
-    }
-    Some(said.join(AND))
+pub(crate) fn driver_told(machine: &Machine) -> Option<String> {
+    let CardsRead::Unanswered { why } = &machine.cards else { return None };
+    let known = machine.devices.keys().any(|device| matches!(device.place, DevicePlace::Card(_)));
+    Some(format!("{}: {why}", if known { CARDS_SILENT } else { NO_CARD_KNOWN }))
+}
+
+pub(crate) fn processor_told(machine: &Machine) -> Option<String> {
+    (machine.processor == SampleTaken::Unread).then(|| PROCESSOR_UNREAD.to_owned())
 }

@@ -12,13 +12,14 @@ use sift_proto::calls::ModelAnswer;
 use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews, WorkerOrder};
 
 use crate::asks::rebacklog;
-use crate::calls::{HeldAt, InHandCall};
+use crate::calls::{HeldAt, InHandCall, QueuedCall};
 use crate::folders::supply;
-use crate::known::{LoadTried, ModelFolders, WorkerKey, folders_of};
-use crate::machine::{AgentEffect, Hand, HostedAt, LoadCompany, Machine, Stale, Stands};
+use crate::known::{LoadTried, WorkerKey, folders_of};
+use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands};
 use crate::telling::facts_told;
 
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
+const LOST_BEFORE_FAILED: u32 = 2;
 const SECOND: f64 = 1_000_000.0;
 const HUNG: &str = "the model worker gave no sign for ten seconds and was ended";
 const CALL_OVERDUE: &str =
@@ -73,14 +74,24 @@ fn land_load(machine: &mut Machine, now: Moment, news: LoadedNews, out: &mut Vec
     }
 }
 
-fn vacate(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEffect>) {
-    let Some(key) = machine.key(at) else { return };
-    let Some(seat) = machine.workers.get_mut(&key) else { return };
-    if seat.hosted.remove(&at.model).is_none() {
-        return;
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FoldersNow {
+    Same,
+    Others,
+}
+
+fn vacate(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEffect>) -> FoldersNow {
+    let Some(key) = machine.key(at) else { return FoldersNow::Others };
+    let Some(seat) = machine.workers.get_mut(&key) else { return FoldersNow::Others };
+    let Some(left) = seat.hosted.remove(&at.model) else { return FoldersNow::Others };
     let empty = seat.hosted.is_empty();
     machine.planner.hear(now, Happening::Unloaded { hosting: at });
+    let folders = if left.folders == folders_of(&machine.registry, at.model) {
+        FoldersNow::Same
+    } else {
+        machine.planner.supply(now, Supply::Unpriced { hosting: at });
+        FoldersNow::Others
+    };
     machine.reasons.remove(&at);
     if machine.hands.get(&at.device).is_some_and(|hand| matches!(hand, Hand::Turn { model, .. } if *model == at.model))
     {
@@ -92,6 +103,7 @@ fn vacate(machine: &mut Machine, now: Moment, at: Hosting, out: &mut Vec<AgentEf
     }
     out.extend(facts_told(machine, at.model));
     machine.mark(Stale::Now);
+    folders
 }
 
 fn give_up(machine: &mut Machine, held: InHandCall, model: u32, reason: &str, out: &mut Vec<AgentEffect>) {
@@ -99,26 +111,32 @@ fn give_up(machine: &mut Machine, held: InHandCall, model: u32, reason: &str, ou
     if withdrawn {
         return;
     }
-    if sound {
+    let lost = call.lost.saturating_add(1);
+    if sound || lost >= LOST_BEFORE_FAILED {
         let told = AgentTold::Failed { call: call.id, model, reason: reason.to_owned() };
         out.push(AgentEffect::Tell { engine: call.engine, told });
     } else {
-        machine.calls.requeue(at.model, call);
+        machine.calls.requeue(at.model, QueuedCall { lost, ..call });
     }
 }
 
-fn lose(machine: &mut Machine, now: Moment, at: Hosting, reason: &str, out: &mut Vec<AgentEffect>) {
+fn lose(machine: &mut Machine, now: Moment, at: Hosting, reason: &str, out: &mut Vec<AgentEffect>) -> FoldersNow {
     let lost = machine.calls.drain(|held| held.hosting == at);
     if machine.hands.get(&at.device).is_some_and(|hand| matches!(hand, Hand::Call { model, .. } if *model == at.model))
     {
         machine.hands.remove(&at.device);
     }
-    for held in lost {
+    let strained = lost.iter().any(|held| !held.sound);
+    if strained {
+        machine.planner.supply(now, Supply::Strained { hosting: at });
+    }
+    for held in lost.into_iter().map(|held| InHandCall { sound: !strained, ..held }) {
         let number = machine.engines.get(&held.call.engine).and_then(|seat| seat.number(at.model)).unwrap_or(0);
         give_up(machine, held, number, reason, out);
     }
-    vacate(machine, now, at, out);
+    let folders = vacate(machine, now, at, out);
     rebacklog(machine, now, at.model);
+    folders
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,15 +151,15 @@ struct LoadLost<'a> {
     blame: LoadBlame,
 }
 
+#[derive(Clone, Copy)]
 struct LoadHeld {
     size: u32,
     company: LoadCompany,
-    folders: Option<ModelFolders>,
 }
 
-fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: &LoadHeld) {
+fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: LoadHeld) {
     let LoadLost { at, reason, blame } = *lost;
-    let LoadHeld { size, company, .. } = *held;
+    let LoadHeld { size, company } = held;
     let lost_before = machine.registry.model(at.model).and_then(|known| known.tried.get(&at.device));
     let lost_before = lost_before.is_some_and(|there| there.lost);
     let tried = if blame == LoadBlame::Worker && !lost_before {
@@ -158,18 +176,10 @@ fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: &LoadHel
 fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec<AgentEffect>) {
     let LoadLost { at, reason, .. } = *lost;
     let loading = machine.hosted(at).filter(|hosted| matches!(hosted.stands, Stands::Loading { .. }));
-    let read = |hosted: &mut HostedAt| LoadHeld {
-        size: hosted.size,
-        company: hosted.company,
-        folders: hosted.folders.clone(),
-    };
-    let loading = loading.map(read);
-    lose(machine, now, at, reason, out);
-    let Some(held) = loading else { return };
-    if held.folders == folders_of(&machine.registry, at.model) {
-        judge(machine, now, lost, &held);
-    } else {
-        machine.planner.supply(now, Supply::Unpriced { hosting: at });
+    let loading = loading.map(|hosted| LoadHeld { size: hosted.size, company: hosted.company });
+    let folders = lose(machine, now, at, reason, out);
+    if let Some(held) = loading.filter(|_| folders == FoldersNow::Same) {
+        judge(machine, now, lost, held);
     }
     supply(machine, now, at);
 }
@@ -308,7 +318,11 @@ pub(crate) fn hear(
     seat.heard = now;
     match news {
         WorkerNews::Loaded { model, facts, .. } => land_load(machine, now, LoadedNews { worker, model, facts }, out),
-        WorkerNews::Unloaded { model } => vacate(machine, now, hosting(worker, model), out),
+        WorkerNews::Unloaded { model } => {
+            let at = hosting(worker, model);
+            vacate(machine, now, at, out);
+            supply(machine, now, at);
+        }
         WorkerNews::Answer(answer) => land_answer(machine, now, answer, out),
         WorkerNews::Failed { call: 0, model: 0, reason } => end(machine, now, worker, &reason, out),
         WorkerNews::Failed { model, reason, .. } => {

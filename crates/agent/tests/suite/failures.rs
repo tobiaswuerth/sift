@@ -156,9 +156,23 @@ fn a_worker_that_ends_while_memory_was_short_leaves_its_call_to_be_asked_anew() 
     rig.pass(Duration::from_secs(1));
     let why = "the model worker ended".to_owned();
     let effects = rig.feed(AgentEvent::Ended { worker: on_card(), why });
-    assert_eq!(effects, [end(on_card()), start(on_card()), load_order(on_card(), 1, &embedding)]);
+    assert_eq!(effects, [end(on_card())]);
+    assert_eq!(rig.read(card(10 * GIB)), []);
+    assert!(rig.tick().contains(&load_order(on_card(), 1, &embedding)));
     let resent = rig.news(on_card(), loaded(1, &embedding));
     assert_eq!(resent, [facts_told(1, 7, &embedding, 2), called(on_card(), 2, 1, Lane::Bulk, rows())]);
+}
+
+#[test]
+fn a_worker_that_ends_on_a_call_sent_while_exactly_the_tenth_was_free_counts_against_that_call() {
+    let sent = |free: u64| {
+        let mut rig = embedding_in(vec![device(CARD, 10 * GIB, 10 * GIB)], CARD);
+        rig.read(vec![device(CARD, 10 * GIB, free)]);
+        rig.ask(1, call(100, 7, Lane::Bulk, rows()));
+        let effects = rig.feed(AgentEvent::Ended { worker: on_card(), why: "it crashed".to_owned() });
+        effects.contains(&failed(1, 100, 7, "it crashed"))
+    };
+    assert_eq!((sent(GIB), sent(GIB - 1)), (true, false));
 }
 
 #[test]

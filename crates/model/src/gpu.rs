@@ -33,6 +33,11 @@ pub fn gigabytes(bytes: u64) -> String {
     shown(bytes.div_ceil(TENTH))
 }
 
+#[must_use]
+pub fn gigabytes_had(bytes: u64) -> String {
+    shown(bytes / TENTH)
+}
+
 fn whole(digits: &str) -> Option<u64> {
     let grown = |value: u64, digit: char| {
         value.checked_mul(u64::from(BASE_TEN))?.checked_add(u64::from(digit.to_digit(BASE_TEN)?))
@@ -86,10 +91,10 @@ impl fmt::Display for Misfit {
                 write!(to, "the GPU's driver is {has}, and it needs {needs} or a newer one")
             }
             Self::Memory { has, needs } => {
-                write!(to, "the GPU has {} of memory, and it needs {}", shown(has / TENTH), gigabytes(*needs))
+                write!(to, "the GPU has {} of memory, and it needs {}", gigabytes_had(*has), gigabytes(*needs))
             }
             Self::Room { free, needs, beside } => {
-                let (needs, beside, free) = (gigabytes(*needs), gigabytes(*beside), shown(free / TENTH));
+                let (needs, beside, free) = (gigabytes(*needs), gigabytes(*beside), gigabytes_had(*free));
                 write!(
                     to,
                     "it needs {needs} of the GPU's memory with {beside} left free beside it, and {free} are free"

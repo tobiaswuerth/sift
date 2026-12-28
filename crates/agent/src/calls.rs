@@ -16,6 +16,7 @@ pub(crate) struct QueuedCall {
     pub(crate) units: u64,
     pub(crate) work: CallWork,
     pub(crate) since: Moment,
+    pub(crate) lost: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +110,10 @@ impl CallQueues {
         }
         gone
     }
+}
+
+pub(crate) fn pop_search(calls: &mut CallQueues, model: ModelId) -> Option<QueuedCall> {
+    calls.waiting.get_mut(&model)?.pop_front_if(|call| call.search)
 }
 
 pub(crate) fn unanswered(calls: &CallQueues) -> usize {

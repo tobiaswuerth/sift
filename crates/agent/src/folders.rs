@@ -26,7 +26,13 @@ pub(crate) fn price(machine: &mut Machine, now: Moment, hosting: Hosting) {
     let due = listed.filter(|(known, _)| !machine.coming.awaited(&known.package));
     let Some((known, device)) = due else { return };
     let list = priced(machine, &known.package, device);
+    list_anew(machine, now, FolderPriced { hosting, list });
+}
+
+fn list_anew(machine: &mut Machine, now: Moment, priced: FolderPriced) {
+    let FolderPriced { hosting, list } = priced;
     machine.registry.list(hosting, list);
+    machine.planner.supply(now, Supply::Anew { hosting });
     supply(machine, now, hosting);
 }
 
@@ -98,9 +104,8 @@ pub(crate) fn place(machine: &mut Machine, now: Moment, model: ModelId, package:
         }
     }
     if loads {
-        for FolderPriced { hosting, list } in lists {
-            machine.registry.list(hosting, list);
-            supply(machine, now, hosting);
+        for one in lists {
+            list_anew(machine, now, one);
         }
     } else {
         for hosting in everywhere(machine, &[model]) {

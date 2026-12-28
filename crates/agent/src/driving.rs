@@ -1,4 +1,5 @@
 use sift_core::time::Moment;
+use sift_plan::lodgings::Supply;
 use sift_proto::worker::WorkerOrder;
 
 use crate::folders::Brought;
@@ -12,7 +13,8 @@ fn hear(machine: &mut Machine, now: Moment, event: AgentEvent, out: &mut Vec<Age
         AgentEvent::Left { engine } => asks::leave(machine, now, engine),
         AgentEvent::News { worker, news } => news::hear(machine, now, worker, news, out),
         AgentEvent::Ended { worker, why } => news::end(machine, now, worker, &why, out),
-        AgentEvent::Read { devices } => reading::read(machine, now, devices, out),
+        AgentEvent::ProcessEnded { worker } => machine.planner.supply(now, Supply::Moved { device: worker.device }),
+        AgentEvent::Read(sampled) => reading::read(machine, now, sampled, out),
         AgentEvent::Fetching { package, folder } => folders::await_files(machine, package, folder),
         AgentEvent::Fetched { package, failed } => {
             folders::take_files(machine, now, Brought { package, failed });

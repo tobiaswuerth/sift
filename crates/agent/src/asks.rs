@@ -7,8 +7,8 @@ use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::ModelCall;
 use sift_proto::worker::VERSION;
 
-use crate::able::{coming, unable};
-use crate::calls::QueuedCall;
+use crate::able::{Verdict, coming, judge_unserved, unable, why};
+use crate::calls::{QueuedCall, pop_search};
 use crate::folders::place;
 use crate::known::{decodes, tell};
 use crate::machine::{AgentEffect, EngineSeat, MOST_ENGINES, Machine, Stale, UserOf};
@@ -21,6 +21,7 @@ const TOO_MANY_MODELS: &str = "the agent knows as many models as it can hold: en
 const UNPRICED: &str = "the model cannot be loaded on any device of this agent";
 const FETCHING: &str =
     "the model's files are being fetched to the agent's machine: its meaning joins the search once they are there";
+const BY_WORDS_TILL_THEN: &str = "until then the search goes by its words alone";
 const FIRST_WORTH: f64 = 1.0;
 
 pub(crate) fn join(machine: &mut Machine, engine: u32, out: &mut Vec<AgentEffect>) {
@@ -61,7 +62,7 @@ fn keep(machine: &mut Machine, now: Moment, model: ModelId) {
 }
 
 fn seek(machine: &mut Machine, now: Moment, model: ModelId) {
-    if unable(machine, model).is_some() {
+    if unable(machine, model, now).is_some() {
         return;
     }
     machine.gaps.entry(model).or_default().mark(now);
@@ -80,6 +81,18 @@ fn fail_calls(machine: &mut Machine, now: Moment, model: ModelId, reason: &str, 
     rebacklog(machine, now, model);
 }
 
+fn refuse_searches(machine: &mut Machine, now: Moment, model: ModelId, why: &str, out: &mut Vec<AgentEffect>) {
+    let mut any = false;
+    while let Some(call) = pop_search(&mut machine.calls, model) {
+        let told = AgentTold::Refused { call: call.id, reason: format!("{why}; {BY_WORDS_TILL_THEN}") };
+        out.push(AgentEffect::Tell { engine: call.engine, told });
+        any = true;
+    }
+    if any {
+        rebacklog(machine, now, model);
+    }
+}
+
 fn tell_users(machine: &Machine, model: ModelId, reason: &str, out: &mut Vec<AgentEffect>) {
     let tell = |user: UserOf| {
         let told = AgentTold::Unable { call: 0, model: user.number, reason: reason.to_owned() };
@@ -91,8 +104,16 @@ fn tell_users(machine: &Machine, model: ModelId, reason: &str, out: &mut Vec<Age
 pub(crate) fn settle(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
     let models: Vec<ModelId> = machine.registry.models().collect();
     for model in models {
-        let reason = unable(machine, model).map(|why| format!("{UNPRICED}: {why}"));
+        let judged = judge_unserved(machine, model, now);
+        let verdict = judged.as_ref().map_or(Verdict::Open, |judged| judged.verdict);
+        let said =
+            judged.filter(|_| matches!(verdict, Verdict::NotNow | Verdict::Unable)).map_or_default(|one| why(&one));
+        if verdict == Verdict::NotNow {
+            refuse_searches(machine, now, model, &said, out);
+        }
+        let reason = (verdict == Verdict::Unable).then(|| format!("{UNPRICED}: {said}"));
         if let Some(reason) = &reason {
+            machine.planner.hear(now, Happening::Unsought { model });
             fail_calls(machine, now, model, reason, out);
             let told = machine.registry.model(model).and_then(|known| known.told.as_ref());
             if told != Some(reason) {
@@ -176,11 +197,11 @@ fn call(machine: &mut Machine, now: Moment, engine: u32, call: ModelCall, out: &
     let used = machine.engines.get(&engine).and_then(|seat| seat.uses.get(&head.model)).copied();
     let Some(model) = used else { return out.push(refuse(UNUSED)) };
     let search = head.search && machine.registry.model(model).is_some_and(|known| !decodes(known.package.kind));
-    let queued = QueuedCall { engine, id: head.id, search, units: work.units(), work, since: now };
+    let queued = QueuedCall { engine, id: head.id, search, units: work.units(), work, since: now, lost: 0 };
     if search && coming(machine, model) {
         return out.push(refuse(FETCHING));
     }
-    if let Some(why) = unable(machine, model) {
+    if let Some(why) = unable(machine, model, now) {
         let told = AgentTold::Unable { call: head.id, model: head.model, reason: format!("{UNPRICED}: {why}") };
         return out.push(AgentEffect::Tell { engine, told });
     }

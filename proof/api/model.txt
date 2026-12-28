@@ -97,6 +97,7 @@ crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
 crate::gpu::Misfit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }, Room { free : u64 , needs : u64 , beside : u64 }}
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
+crate::gpu::gigabytes_had fn gigabytes_had (bytes : u64) -> String
 crate::grafted mod
 crate::grafted::Graft struct < 'a >
 crate::grafted::Graft.kept field & 'a [& 'a str]

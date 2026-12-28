@@ -3,11 +3,10 @@ use std::time::Duration;
 
 use sift_core::time::Moment;
 use sift_plan::hosting::{DeviceId, Hosting};
-use sift_plan::planner::{Happening, Reasoned};
+use sift_plan::planner::Reasoned;
 use sift_plan::reckoning::Directive;
 use sift_proto::worker::WorkerOrder;
 
-use crate::folders::supply;
 use crate::known::folders_of;
 use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat};
 
@@ -21,11 +20,11 @@ fn accompany(machine: &mut Machine, device: DeviceId) -> LoadCompany {
     company
 }
 
-fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Vec<AgentEffect>) -> bool {
-    let Some(worker) = machine.key(at) else { return false };
+fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Vec<AgentEffect>) {
+    let Some(worker) = machine.key(at) else { return };
     let known = machine.workers.contains_key(&worker);
     let room = known || machine.workers.len() < MOST_WORKERS;
-    let Some(order) = machine.registry.load(at, size).filter(|_| room) else { return false };
+    let Some(order) = machine.registry.load(at, size).filter(|_| room) else { return };
     if !known {
         out.push(AgentEffect::Start { worker });
     }
@@ -66,7 +65,6 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
         out.push(AgentEffect::Order { worker, order: WorkerOrder::Load(companion) });
     }
     out.push(AgentEffect::Order { worker, order: WorkerOrder::Load(order) });
-    true
 }
 
 pub(crate) fn direct(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffect>) {
@@ -74,10 +72,7 @@ pub(crate) fn direct(machine: &mut Machine, now: Moment, out: &mut Vec<AgentEffe
         match directive {
             Directive::Load { hosting, size } => {
                 machine.reasons.insert(hosting, reason);
-                if !load(machine, now, hosting, size, out) {
-                    machine.planner.hear(now, Happening::Unloaded { hosting });
-                    supply(machine, now, hosting);
-                }
+                load(machine, now, hosting, size, out);
             }
             Directive::Unload { hosting } => {
                 machine.reasons.insert(hosting, reason);

@@ -409,7 +409,8 @@ a81bd328ce9b067bc7856dc0011d3f9c src/looking.rs::told
 d2b9171da70e797f0b4cfefa4616ecbb src/looking.rs::type FakeDecoder
 9a0ca2a7192328ce4c0d5e60ebb6b6ea src/looking.rs::type FakeOutliner
 79ab13cce6747ede50597cf44987dfb9 src/machine.rs::FakeDevices::default
-6a6f637b21faea6e8013f17fe6fb7dd6 src/machine.rs::FakeDevices::read
+c18aaa29b92e842e7d71391899405693 src/machine.rs::FakeDevices::first
+2a0faeb0c6ade839d35e2a5bedbb03b7 src/machine.rs::FakeDevices::read
 4780241e8ab8cd5f47aa7d31f4340e0f src/machine.rs::FakeDevices::set
 203c320bdc97b80bf9fe016167434408 src/machine.rs::FakePricer::default
 9804a504d805fc7986893e1bdcc41a76 src/machine.rs::FakePricer::priced
@@ -1220,7 +1221,8 @@ a928854052428f0634fd95372fd1a1fe tests/suite/kit.rs::const WORDS
 a64cb9e0da8b6734e0ad42d35f8dde56 tests/suite/kit.rs::documents_synced_in_order_lie_in_the_order_of_their_paths_though_the_first_is_the_slowest_to_read
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/kit.rs::impl Source for FirstReadLast
 9919926bdd9080b9066411bc3c6531f6 tests/suite/kit.rs::struct FirstReadLast
-3b4cf04cf9d92740f249d468749f5992 tests/suite/machine.rs::a_fake_pricer_that_refuses_gives_its_reason_instead_of_a_price
+e12bd993d1139783fc9b8956f6c98d17 tests/suite/machine.rs::a_fake_pricer_that_refuses_gives_its_reason_instead_of_a_price
+073b2645f08a297aa8bc318d8094f4b5 tests/suite/machine.rs::fake_devices_give_the_processor_first_and_their_cards_with_the_reading_after_it
 d6eb465976d3b12043b76371f2bdfe33 tests/suite/machine.rs::type Tested
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod clock
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod converter

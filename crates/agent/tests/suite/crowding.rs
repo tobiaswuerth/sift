@@ -17,8 +17,8 @@ pub(crate) const TOTAL: u64 = 24 * GIB;
 pub(crate) const SMALL: u64 = GIB;
 const LARGE: u64 = 10 * GIB;
 pub(crate) const NO_ROOM: &str = "card 0 could not load it: out of memory";
-const TIGHT: &str = "card 0 could not load it: out of memory; where it may still load, it needs more memory than is \
-     free beyond the tenth kept free";
+const TIGHT: &str = "card 0 could not load it: out of memory; the processor has too little memory free for it: it is loaded once 13.4 GB are free there, with the \
+     tenth that stays free, and 0.0 GB are now, counting what sift's own models hold";
 
 pub(crate) fn sized() -> Tariff {
     Tariff(Box::new(|package, device| {
@@ -154,8 +154,8 @@ fn a_model_on_another_device_does_not_excuse_a_load_that_fails_alone_on_its_own(
     let ordered = rig.ask(1, call(100, 8, Lane::Bulk, crops()));
     assert_eq!(ordered, [start(reader()), load_order(reader(), 2, &reading)]);
     let why = format!(
-        "{NO_ROOM}; the processor is too small for it: it takes at least 10737418240 bytes, and beyond the tenth kept \
-         free the processor has 1932735284"
+        "{NO_ROOM}; the processor is too small for it: it takes at least 10.8 GB, and beyond the tenth kept \
+         free the processor has 1.9 GB"
     );
     assert_eq!(rig.news(reader(), out_of_memory()), [end(reader()), unable(100, &why), unable(0, &why)]);
     assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, why)]);
@@ -188,7 +188,7 @@ fn struck_on_the_card(processor_free: u64) -> Rig {
 #[test]
 fn a_model_struck_on_the_card_is_told_as_awaited_while_the_processor_lacks_the_memory_and_a_call_waits() {
     let mut rig = struck_on_the_card(LARGE + TOTAL / 10 - 1);
-    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.to_owned())]);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.replace("0.0", "13.3"))]);
     rig.ask(1, EngineAsk::Withdraw { id: 100 });
     assert_eq!(nowhere_and_why(&mut rig), []);
 }

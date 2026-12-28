@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use sift_agent::driving::take;
-use sift_agent::known::{DeviceRead, Pricer, WorkerKey, decodes, group_of};
+use sift_agent::known::{
+    CardsRead, DeviceRead, DevicesRead, DevicesSampled, Pricer, SampleTaken, WorkerKey, decodes, group_of,
+};
 use sift_agent::machine::{AgentEffect, AgentEvent, Machine};
 use sift_core::hash::ContentHash;
 use sift_core::page::DecoderTask;
@@ -16,6 +18,7 @@ use sift_proto::page::Picture;
 use sift_proto::worker::{ModelFacts, ModelForm, ModelKind, ModelLoad, WorkerNews, WorkerOrder};
 
 pub(crate) const GIB: u64 = 1 << 30;
+pub(crate) const HUNDREDTH: u64 = 10_000_000;
 pub(crate) const MODEL_BYTES: u64 = 100;
 pub(crate) const ROWS_SIZE: u32 = 32;
 pub(crate) const SEATS: u32 = 4;
@@ -186,7 +189,7 @@ impl Rig {
     }
 
     pub(crate) fn read(&mut self, devices: Vec<DeviceRead>) -> Vec<AgentEffect> {
-        self.feed(AgentEvent::Read { devices })
+        self.feed(sampled(devices, CardsRead::Done, self.now))
     }
 
     pub(crate) fn join(&mut self, engine: u32) -> Vec<AgentEffect> {
@@ -212,6 +215,10 @@ impl Rig {
     pub(crate) fn sought(&mut self, engine: u32, models: &[u32]) -> Vec<AgentEffect> {
         self.ask(engine, EngineAsk::Sought { models: models.to_vec() })
     }
+}
+
+pub(crate) const fn sampled(devices: Vec<DeviceRead>, cards: CardsRead, at: Moment) -> AgentEvent {
+    AgentEvent::Read(DevicesSampled { read: DevicesRead { devices, cards, processor: SampleTaken::Fresh }, at })
 }
 
 pub(crate) fn joined_with(devices: Vec<DeviceRead>, tariff: Tariff) -> Rig {

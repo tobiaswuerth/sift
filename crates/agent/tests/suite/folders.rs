@@ -344,8 +344,7 @@ fn a_size_that_only_the_old_folder_had_is_not_loaded_once_the_model_left() {
     rig.news(rowed(), loaded(1, &text(WHOLE)));
     rig.uses(1, 7, &text(ELSEWHERE));
     rig.ask(1, waits(7, 1_000));
-    let left = WorkerNews::Unloaded { model: 1 };
-    assert_eq!(rig.news(rowed(), left), [end(rowed())]);
-    let sizes: Vec<u32> = loads(rig.tick()).into_iter().map(|load| load.size).collect();
+    let left = rig.news(rowed(), WorkerNews::Unloaded { model: 1 });
+    let sizes: Vec<u32> = loads(left).into_iter().map(|load| load.size).collect();
     assert_eq!(sizes, [8]);
 }

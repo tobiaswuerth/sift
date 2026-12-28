@@ -6,7 +6,8 @@ use sift_core::time::Moment;
 use crate::backlog::Backlog;
 use crate::demand::{SoughtModels, Stay, WorkDemand};
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED, ModelId};
-use crate::lodgings::{Carry, Lodgings, QuartersAt, Supply, offer};
+use crate::ledger::FormRoom;
+use crate::lodgings::{Carry, FormWanted, Lodgings, QuartersAt, Supply, held_on, offer, room_on, strained_on};
 use crate::measure::Measure;
 use crate::prices::{Lodged, Quarters};
 use crate::reckoning::{Directive, due};
@@ -64,6 +65,28 @@ fn stands(lodgings: &Lodgings, model: ModelId) -> bool {
     lodgings.quarters().any(lodged)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormAt {
+    pub hosting: Hosting,
+    pub size: u32,
+}
+
+#[must_use]
+pub fn held_at(planner: &Planner, hosting: Hosting) -> u64 {
+    held_on(&planner.lodgings, hosting)
+}
+
+#[must_use]
+pub fn strained(planner: &Planner, device: DeviceId) -> bool {
+    strained_on(&planner.lodgings, device)
+}
+
+#[must_use]
+pub fn form_room(planner: &Planner, form: FormAt, now: Moment) -> FormRoom {
+    let FormAt { hosting, size } = form;
+    room_on(&planner.lodgings, &FormWanted { hosting, size, now, horizon: planner.horizon })
+}
+
 fn margin(error: &Measure) -> f64 {
     let seen = error.whole();
     seen.mean().filter(|_| seen.count() > 1).map_or(FIRST_MARGIN, |mean| mean.abs() + seen.spread())
@@ -94,7 +117,7 @@ impl Planner {
             Happening::Works { busy } => return self.busy = busy,
             Happening::Unloaded { hosting } => {
                 self.demand.forget(hosting);
-                return self.lodgings.vacate(hosting);
+                return self.lodgings.vacate(hosting, now);
             }
             Happening::Loaded { hosting } => {
                 self.sought.stand(hosting.model, now);

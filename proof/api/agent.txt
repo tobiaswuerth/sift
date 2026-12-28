@@ -8,7 +8,8 @@ crate::devices impl DeviceReader for DriverReader
 crate::devices mod
 crate::devices use sift_start :: SystemMemory
 crate::devices::DeviceReader trait : Send
-crate::devices::DeviceReader::read fn read (& mut self) -> Vec < DeviceRead >
+crate::devices::DeviceReader::first fn first (& mut self) -> DevicesRead
+crate::devices::DeviceReader::read fn read (& mut self) -> DevicesRead
 crate::devices::DriverReader struct
 crate::devices::DriverReader::new fn new (drivers : Vec < Prober > , memory : MemoryRead , clock : Arc < dyn Clock >) -> Self
 crate::devices::MemoryRead type = Box < dyn Fn () -> Option < SystemMemory > + Send >
@@ -52,6 +53,8 @@ crate::greeting::TOLD_AHEAD const usize
 crate::greeting::Vicinity # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::greeting::Vicinity enum {Near, Far}
 crate::known mod
+crate::known::CardsRead # [derive (Clone , Debug , PartialEq , Eq)]
+crate::known::CardsRead enum {Awaited, Done, Missed, Unanswered { why : String }}
 crate::known::DeviceRead # [derive (Clone , Debug , PartialEq , Eq)]
 crate::known::DeviceRead struct
 crate::known::DeviceRead.free field u64
@@ -59,12 +62,23 @@ crate::known::DeviceRead.name field String
 crate::known::DeviceRead.place field DevicePlace
 crate::known::DeviceRead.total field u64
 crate::known::DeviceRead::id const fn id (& self) -> DeviceId
+crate::known::DevicesRead # [derive (Clone , Debug , PartialEq , Eq)]
+crate::known::DevicesRead struct
+crate::known::DevicesRead.cards field CardsRead
+crate::known::DevicesRead.devices field Vec < DeviceRead >
+crate::known::DevicesRead.processor field SampleTaken
+crate::known::DevicesSampled # [derive (Clone , Debug , PartialEq , Eq)]
+crate::known::DevicesSampled struct
+crate::known::DevicesSampled.at field Moment
+crate::known::DevicesSampled.read field DevicesRead
 crate::known::MACHINE const u32
 crate::known::MOST_DEVICES_KNOWN const usize
 crate::known::MOST_MODELS const usize
 crate::known::Pricer trait : Send
 crate::known::Pricer::priced fn priced (& self , package : & PackageAt , device : & DeviceRead) -> Result < ModelPriced , Unfit >
 crate::known::SEATS_AHEAD const u32
+crate::known::SampleTaken # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::known::SampleTaken enum {Fresh, Missed, Unread}
 crate::known::WorkerKey # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
 crate::known::WorkerKey struct
 crate::known::WorkerKey.device field DeviceId
@@ -84,7 +98,7 @@ crate::machine mod
 crate::machine::AgentEffect # [derive (Debug , PartialEq)]
 crate::machine::AgentEffect enum {Start { worker : WorkerKey }, Order { worker : WorkerKey , order : WorkerOrder }, End { worker : WorkerKey }, Tell { engine : u32 , told : AgentTold }, Part { engine : u32 }, Close}
 crate::machine::AgentEvent # [derive (Debug)]
-crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, Read { devices : Vec < DeviceRead > }, Fetching { package : ContentHash , folder : String }, Fetched { package : ContentHash , failed : Option < String > }, Tick}
+crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, ProcessEnded { worker : WorkerKey }, Read (DevicesSampled), Fetching { package : ContentHash , folder : String }, Fetched { package : ContentHash , failed : Option < String > }, Tick}
 crate::machine::MOST_ENGINES const usize
 crate::machine::MOST_WORKERS const usize
 crate::machine::Machine struct

@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_agent::devices::DeviceReader;
-use sift_agent::known::{DeviceRead, Pricer, decodes};
+use sift_agent::known::{CardsRead, DeviceRead, DevicesRead, Pricer, SampleTaken, decodes};
 use sift_core::held::locked;
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
@@ -40,8 +40,14 @@ impl FakeDevices {
 }
 
 impl DeviceReader for FakeDevices {
-    fn read(&mut self) -> Vec<DeviceRead> {
-        locked(&self.0).clone()
+    fn first(&mut self) -> DevicesRead {
+        let mut devices = locked(&self.0).clone();
+        devices.retain(|device| device.place == DevicePlace::Processor);
+        DevicesRead { devices, cards: CardsRead::Awaited, processor: SampleTaken::Missed }
+    }
+
+    fn read(&mut self) -> DevicesRead {
+        DevicesRead { devices: locked(&self.0).clone(), cards: CardsRead::Done, processor: SampleTaken::Fresh }
     }
 }
 

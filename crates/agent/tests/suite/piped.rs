@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use sift_agent::devices::DeviceReader;
 use sift_agent::greeting::{EngineArriving, EngineDoor, EngineWires, FilesNews, PackageLocator, Spawning, Vicinity};
 use sift_agent::known::WorkerKey;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
@@ -248,6 +249,7 @@ pub(crate) struct Setting {
     pub(crate) stays: AgentStay,
     pub(crate) lying: PackageLocator,
     pub(crate) unstarted: Option<&'static str>,
+    pub(crate) reader: Option<Box<dyn DeviceReader>>,
 }
 
 pub(crate) fn usual() -> Setting {
@@ -260,6 +262,7 @@ pub(crate) fn usual() -> Setting {
         stays: AgentStay::WhileNeeded,
         lying: lying(),
         unstarted: None,
+        reader: None,
     }
 }
 
@@ -281,7 +284,7 @@ pub(crate) fn served_gated(pricer: FakePricer) -> (Served, Arc<Latch>) {
 }
 
 pub(crate) fn served_as(setting: Setting) -> Served {
-    let Setting { program, pricer, gate, stays, lying, unstarted } = setting;
+    let Setting { program, pricer, gate, stays, lying, unstarted, reader } = setting;
     let (doorway, knocks) = channel();
     let (other_doorway, other_knocks) = channel();
     let (peers_out, peers) = channel();
@@ -293,7 +296,7 @@ pub(crate) fn served_as(setting: Setting) -> Served {
     let means = AgentMeans {
         clock: Arc::new(clock),
         starter: Box::new(PipedStarter { peers: peers_out, program, departures: Arc::clone(&departures), gate }),
-        reader: Box::new(devices.clone()),
+        reader: reader.unwrap_or_else(|| Box::new(devices.clone())),
         pricer: Box::new(pricer),
         token: TOKEN.to_owned(),
         lying,

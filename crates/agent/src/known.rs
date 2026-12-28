@@ -3,6 +3,7 @@ use std::fmt;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::time::Moment;
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelGroup, ModelId};
@@ -18,7 +19,10 @@ const NO_PACKAGE: &str = "the agent holds no files of that model, and it is none
      into the agent's folder of models' files, then end the agent on its machine with `sift agent --end` and start it \
      again";
 const UNFETCHED: &str = "the model's files could not be fetched to the agent's machine";
-const FETCHED_ANEW: &str = "end the engine with `sift stop`, and its next call has them fetched anew";
+
+pub(crate) fn anew(done: &str) -> String {
+    format!("end the engine with `sift stop`, and its next call has {done} anew")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceRead {
@@ -33,6 +37,34 @@ impl DeviceRead {
     pub const fn id(&self) -> DeviceId {
         DeviceId { machine: MACHINE, place: self.place }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CardsRead {
+    Awaited,
+    Done,
+    Missed,
+    Unanswered { why: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SampleTaken {
+    Fresh,
+    Missed,
+    Unread,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DevicesRead {
+    pub devices: Vec<DeviceRead>,
+    pub cards: CardsRead,
+    pub processor: SampleTaken,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DevicesSampled {
+    pub read: DevicesRead,
+    pub at: Moment,
 }
 
 pub trait Pricer: Send {
@@ -79,7 +111,7 @@ impl fmt::Display for Unpriced {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoPackage => shown.write_str(NO_PACKAGE),
-            Self::Unfetched(reason) => write!(shown, "{UNFETCHED}: {reason}; {FETCHED_ANEW}"),
+            Self::Unfetched(reason) => write!(shown, "{UNFETCHED}: {reason}; {}", anew("them fetched")),
             Self::Unfit(unfit) => write!(shown, "{unfit}"),
         }
     }

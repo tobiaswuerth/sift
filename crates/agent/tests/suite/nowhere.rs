@@ -13,27 +13,28 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, WorkerNews};
 
 use crate::crowding::{
-    NO_ROOM, TOTAL, assert_asked_alone, loading_beside_a_small_one, nowhere_and_why, out_of_memory, reader, sized,
-    unable,
+    NO_ROOM, TOTAL, assert_asked_alone, embedder, loading_beside_a_small_one, nowhere_and_why, out_of_memory, reader,
+    sized, unable,
 };
 use crate::folders::loads;
 use crate::rig::{
-    CARD, CPU, GIB, LOAD, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with, load_order,
-    loaded, package, quoted, signed, start, waits, worker,
+    CARD, CPU, GIB, HUNDREDTH, LOAD, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with,
+    load_order, loaded, package, quoted, rows, signed, start, waits, worker,
 };
 
 const DAMAGED: &str = "the processor could not load it: the file is damaged";
-const TOO_SMALL: &str = "card 0 is too small for it: it takes at least 10737418240 bytes, and beyond the tenth kept \
-     free card 0 has 9663676416";
-const LACKING: &str = "where it may still load, it needs more memory than is free beyond the tenth kept free";
+const TOO_SMALL: &str = "card 0 is too small for it: it takes at least 10.8 GB, and beyond the tenth kept \
+     free card 0 has 9.6 GB";
+const LACKING: &str = "has too little memory free for it: it is loaded once 13.4 GB are free there, with the \
+     tenth that stays free, and 0.0 GB are now, counting what sift's own models hold";
 const TURN: &str = "it is loaded as soon as its turn comes";
-const SECOND_CARD: DevicePlace = DevicePlace::Card(1);
+pub(crate) const SECOND_CARD: DevicePlace = DevicePlace::Card(1);
 
 pub(crate) fn reading() -> PackageAt {
     package(2, ModelKind::Reading)
 }
 
-fn reader_at(place: DevicePlace) -> WorkerKey {
+pub(crate) fn reader_at(place: DevicePlace) -> WorkerKey {
     worker(ModelKind::Reading, place)
 }
 
@@ -41,7 +42,7 @@ fn failed(reason: &str) -> WorkerNews {
     WorkerNews::Failed { call: 0, model: 2, reason: reason.to_owned() }
 }
 
-fn asked(rig: &mut Rig, id: u64) -> Vec<AgentEffect> {
+pub(crate) fn asked(rig: &mut Rig, id: u64) -> Vec<AgentEffect> {
     rig.ask(1, call(id, 8, Lane::Bulk, crops()))
 }
 
@@ -56,7 +57,7 @@ fn out(why: &str) -> [(HostingStands, String); 1] {
     [(HostingStands::Out, why.to_owned())]
 }
 
-fn awaited(why: &str) -> [(HostingStands, String); 1] {
+pub(crate) fn awaited(why: &str) -> [(HostingStands, String); 1] {
     [(HostingStands::Awaited, why.to_owned())]
 }
 
@@ -113,7 +114,7 @@ fn a_model_whose_smallest_form_no_device_can_hold_is_unable_as_soon_as_it_is_nam
     assert_eq!(nowhere_and_why(&mut rig), out(TOO_SMALL));
 }
 
-fn weighing(bytes: u64) -> Tariff {
+pub(crate) fn weighing(bytes: u64) -> Tariff {
     Tariff(Box::new(move |package, device| Ok(quoted(package, device, bytes, LOAD))))
 }
 
@@ -130,8 +131,10 @@ fn layout_with_lines() -> EngineAsk {
 
 #[test]
 fn a_layout_model_that_only_fits_without_its_lines_model_is_unable() {
-    let named = |bytes| joined_with(one_card(1_000), weighing(bytes)).ask(1, layout_with_lines());
-    let why = "card 0 is too small for it: it takes at least 902 bytes, and beyond the tenth kept free card 0 has 900";
+    let named = |hundredths: u64| {
+        joined_with(one_card(1_000 * HUNDREDTH), weighing(hundredths * HUNDREDTH)).ask(1, layout_with_lines())
+    };
+    let why = "card 0 is too small for it: it takes at least 9.1 GB, and beyond the tenth kept free card 0 has 9.0 GB";
     assert_eq!([named(450), named(451)], [vec![], vec![unable(0, why)]]);
 }
 
@@ -144,7 +147,7 @@ fn a_model_that_waits_is_unable_once_a_reading_shows_the_device_too_small_and_ab
     assert_eq!(rig.read(vec![device(CARD, 10 * GIB, 1)]), []);
     rig.read(vec![device(CARD, TOTAL, 0)]);
     assert_eq!(asked(&mut rig, 101), []);
-    assert_eq!(nowhere_and_why(&mut rig), awaited(LACKING));
+    assert_eq!(nowhere_and_why(&mut rig), awaited(&format!("card 0 {LACKING}")));
 }
 
 #[test]
@@ -155,6 +158,24 @@ fn a_model_whose_calls_were_answered_as_unable_is_not_loaded_for_them_once_a_dev
     rig.pass(Duration::from_mins(1));
     assert_eq!(rig.read(one_card(TOTAL)), []);
     assert_eq!(rig.tick(), signed([]));
+}
+
+#[test]
+fn a_search_that_was_answered_as_unable_loads_nothing_once_a_device_can_hold_the_model() {
+    let text = package(1, ModelKind::Embedding);
+    let sought = |rig: &mut Rig| rig.sought(1, &[9]);
+    let called = |rig: &mut Rig| rig.ask(1, call(100, 9, Lane::Search, rows()));
+    let asks: [fn(&mut Rig) -> Vec<AgentEffect>; 2] = [sought, called];
+    for ask in asks {
+        let mut rig = joined_with(vec![device(CARD, TOTAL, 0)], weighing(10 * GIB));
+        rig.uses(1, 9, &text);
+        assert_eq!(loads(ask(&mut rig)), []);
+        rig.read(vec![device(CARD, 10 * GIB, 0)]);
+        assert_eq!(nowhere_and_why(&mut rig), out(TOO_SMALL));
+        assert_eq!(rig.read(one_card(TOTAL)), []);
+        assert_eq!(rig.tick(), signed([]));
+        assert_eq!(rig.sought(1, &[9]), [start(embedder()), load_order(embedder(), 1, &text)]);
+    }
 }
 
 #[test]
@@ -231,7 +252,7 @@ fn a_model_whose_small_form_was_struck_is_unable_where_the_large_one_does_not_fi
     let (mut rig, told) = foldered(100, "ladder");
     assert_eq!((told, loads(asked(&mut rig, 100)).len()), (vec![], 1));
     let why = format!(
-        "{NO_ROOM}; card 0 is too small for it: it takes at least 100 bytes, and beyond the tenth kept free card 0 has 90"
+        "{NO_ROOM}; card 0 is too small for it: it takes at least 0.1 GB, and beyond the tenth kept free card 0 has 0.0 GB"
     );
     assert_eq!(rig.news(reader(), out_of_memory()), [end(reader()), unable(100, &why), unable(0, &why)]);
 }
@@ -312,7 +333,7 @@ fn a_model_that_no_load_failed_is_told_as_awaited_while_too_little_memory_is_fre
     let (mut rig, _) = named_on(vec![device(CARD, TOTAL, 0)], sized());
     assert_eq!(nowhere_and_why(&mut rig), []);
     asked(&mut rig, 100);
-    assert_eq!(nowhere_and_why(&mut rig), awaited(LACKING));
+    assert_eq!(nowhere_and_why(&mut rig), awaited(&format!("card 0 {LACKING}")));
 }
 
 #[test]
@@ -322,7 +343,7 @@ fn a_card_that_first_had_no_room_and_then_struck_the_last_form_does_not_hide_tha
     assert_asked_alone(&mut rig);
     rig.read(vec![device(CARD, TOTAL, TOTAL), device(CPU, TOTAL, 0)]);
     assert_eq!(rig.news(reader(), out_of_memory()), [end(reader())]);
-    assert_eq!(nowhere_and_why(&mut rig), awaited(&format!("{NO_ROOM}; {LACKING}")));
+    assert_eq!(nowhere_and_why(&mut rig), awaited(&format!("{NO_ROOM}; the processor {LACKING}")));
 }
 
 #[test]
@@ -335,5 +356,5 @@ fn memory_that_the_models_of_sift_hold_is_not_told_as_lacking() {
     asked(&mut rig, 100);
     assert_eq!(nowhere_and_why(&mut rig), awaited(TURN));
     rig.read(vec![device(CARD, 1_000, 50)]);
-    assert_eq!(nowhere_and_why(&mut rig), awaited(LACKING));
+    assert_eq!(nowhere_and_why(&mut rig), awaited(&format!("card 0 {}", LACKING.replace("13.4", "0.1"))));
 }
