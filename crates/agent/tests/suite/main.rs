@@ -32,3 +32,4 @@ mod status;
 mod strays;
 mod threads;
 mod parting;
+mod yielding;

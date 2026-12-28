@@ -8,7 +8,7 @@ use sift_plan::reckoning::Directive;
 use sift_proto::worker::WorkerOrder;
 
 use crate::asks::supply;
-use crate::known::LoadTried;
+use crate::known::{LoadTried, folders_of};
 use crate::machine::{AgentEffect, HostedAt, LoadCompany, MOST_WORKERS, Machine, Stands, WorkerSeat};
 
 const LOAD_UNORDERED: &str = "the agent knows no form of it for that device, or runs as many workers as it can";
@@ -36,6 +36,7 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
     let each =
         machine.registry.model(at.model).and_then(|model| model.form(at.device, size)).map_or(0.0, |form| form.each);
     let company = accompany(machine, at.device);
+    let folders = folders_of(&machine.registry, at.model);
     let seat = machine.workers.entry(worker).or_insert_with(|| WorkerSeat {
         heard: now,
         hosted: BTreeMap::new(),
@@ -49,6 +50,7 @@ fn load(machine: &mut Machine, now: Moment, at: Hosting, size: u32, out: &mut Ve
             stands: Stands::Loading { since: now },
             beside: shared.unwrap_or_else(|| beside.is_none()),
             company,
+            folders,
             facts: None,
             sizes: None,
             each,

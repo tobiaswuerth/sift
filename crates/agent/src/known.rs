@@ -143,6 +143,18 @@ pub(crate) fn built_on(registry: &Registry, model: ModelId) -> Vec<ModelId> {
     registry.models.iter().filter_map(own).collect()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ModelFolders {
+    own: String,
+    beside: Option<String>,
+}
+
+pub(crate) fn folders_of(registry: &Registry, model: ModelId) -> Option<ModelFolders> {
+    let known = registry.models.get(&model)?;
+    let beside = known.beside.and_then(|beside| registry.models.get(&beside));
+    Some(ModelFolders { own: known.package.folder.clone(), beside: beside.map(|beside| beside.package.folder.clone()) })
+}
+
 impl Registry {
     pub(crate) fn know(&mut self, package: &PackageAt, lines: Option<&PackageAt>) -> Option<ModelId> {
         let beside = match lines {
@@ -217,7 +229,7 @@ impl Registry {
         match tried {
             LoadTried::Landed => {
                 known.refused.take_if(|refused| refused.device == hosting.device);
-                known.crowded.clear();
+                known.crowded.remove(&hosting.device);
                 known.lost.remove(&hosting.device);
             }
             LoadTried::Lost => {

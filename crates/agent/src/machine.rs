@@ -14,7 +14,7 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{LoadAt, ModelFacts, WorkerNews, WorkerOrder};
 
 use crate::calls::CallQueues;
-use crate::known::{DeviceRead, MOST_MODELS, Pricer, Registry, WorkerKey};
+use crate::known::{DeviceRead, MOST_MODELS, ModelFolders, Pricer, Registry, WorkerKey};
 
 pub const MOST_ENGINES: usize = 64;
 pub const MOST_WORKERS: usize = 1 << 8;
@@ -83,6 +83,7 @@ pub(crate) struct HostedAt {
     pub(crate) stands: Stands,
     pub(crate) beside: bool,
     pub(crate) company: LoadCompany,
+    pub(crate) folders: Option<ModelFolders>,
     pub(crate) facts: Option<ModelFacts>,
     pub(crate) sizes: Option<CallSizes>,
     pub(crate) each: f64,

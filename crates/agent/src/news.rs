@@ -13,8 +13,8 @@ use sift_proto::worker::{ModelFacts, ModelKind, VERSION, WorkerNews, WorkerOrder
 
 use crate::asks::{rebacklog, settle_unable, supply};
 use crate::calls::{HeldAt, InHandCall};
-use crate::known::{LoadTried, WorkerKey};
-use crate::machine::{AgentEffect, Hand, LoadCompany, Machine, Stale, Stands};
+use crate::known::{LoadTried, ModelFolders, WorkerKey, folders_of};
+use crate::machine::{AgentEffect, Hand, HostedAt, LoadCompany, Machine, Stale, Stands};
 use crate::telling::facts_told;
 
 const WORKER_OTHER_RELEASE: &str = "the model worker is of another release of sift than its agent";
@@ -132,12 +132,15 @@ struct LoadLost<'a> {
     blame: LoadBlame,
 }
 
-fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec<AgentEffect>) {
+struct LoadHeld {
+    size: u32,
+    company: LoadCompany,
+    folders: Option<ModelFolders>,
+}
+
+fn judge(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, held: &LoadHeld) {
     let LoadLost { at, reason, blame } = *lost;
-    let loading = machine.hosted(at).filter(|hosted| matches!(hosted.stands, Stands::Loading { .. }));
-    let loading = loading.map(|hosted| (hosted.size, hosted.company));
-    lose(machine, now, at, reason, out);
-    let Some((size, company)) = loading else { return };
+    let LoadHeld { size, company, .. } = *held;
     let lost_before = machine.registry.model(at.model).is_some_and(|known| known.lost.contains(&at.device));
     let tried = if blame == LoadBlame::Worker && !lost_before {
         LoadTried::Lost
@@ -148,6 +151,24 @@ fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec
         LoadTried::Crowded { reason }
     };
     machine.registry.record(at, tried);
+}
+
+fn unload(machine: &mut Machine, now: Moment, lost: &LoadLost<'_>, out: &mut Vec<AgentEffect>) {
+    let LoadLost { at, reason, .. } = *lost;
+    let loading = machine.hosted(at).filter(|hosted| matches!(hosted.stands, Stands::Loading { .. }));
+    let read = |hosted: &mut HostedAt| LoadHeld {
+        size: hosted.size,
+        company: hosted.company,
+        folders: hosted.folders.clone(),
+    };
+    let loading = loading.map(read);
+    lose(machine, now, at, reason, out);
+    let Some(held) = loading else { return };
+    if held.folders == folders_of(&machine.registry, at.model) {
+        judge(machine, now, lost, &held);
+    } else {
+        machine.planner.supply(now, Supply::Unpriced { hosting: at });
+    }
     supply(machine, now, at);
     settle_unable(machine, now, at.model, out);
 }

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use sift_core::num::wide;
 use sift_core::time::{Moment, millis};
 use sift_plan::hosting::{DeviceId, DevicePlace, Hosting, ModelId};
+use sift_plan::ledger::KEPT_FREE;
 use sift_plan::planner::Reason;
 use sift_plan::situation::Situation;
 use sift_proto::agent::{
@@ -16,6 +17,8 @@ use crate::known::{ModelKnown, SEATS_AHEAD, decodes};
 use crate::machine::{AgentEffect, HostedAt, Machine, Stands};
 
 const FILES_COMING: &str = "its files are being fetched to the agent's machine";
+const NO_MEMORY_ELSEWHERE: &str =
+    "where it may still load, it needs more memory than is free beyond the tenth kept free";
 const CALLS_AHEAD: u32 = 2;
 
 const fn card(place: DevicePlace) -> Option<u32> {
@@ -108,14 +111,32 @@ fn refusal(machine: &Machine, known: &ModelKnown) -> Option<String> {
     struck.or_else(|| crowding(machine, known))
 }
 
+fn lacks_memory(machine: &Machine, situation: &Situation, model: ModelId) -> bool {
+    let free = |at: &Hosting| {
+        machine.devices.get(&at.device).map_or(0, |device| device.free.saturating_sub(device.total / KEPT_FREE))
+    };
+    let own = situation.footings.iter().filter(|(at, _)| at.model == model);
+    own.flat_map(|(at, forms)| forms.iter().map(|form| form.bytes <= free(at))).max() == Some(false)
+}
+
+fn awaiting(machine: &Machine, situation: &Situation, model: ModelId) -> Option<String> {
+    let known = machine.registry.model(model)?;
+    crowding(machine, known).or_else(|| {
+        let struck = refusal(machine, known)?;
+        let short = lacks_memory(machine, situation, model);
+        Some(if short { format!("{struck}; {NO_MEMORY_ELSEWHERE}") } else { struck })
+    })
+}
+
 fn demanded(situation: &Situation) -> BTreeSet<ModelId> {
     let owed = situation.backlogs.iter().filter(|(_, backlog)| backlog.units > 0).map(|(model, _)| *model);
     situation.wanted.iter().copied().chain(owed).collect()
 }
 
 pub(crate) fn awaits_room(machine: &Machine, now: Moment) -> bool {
-    let crowded = |model: &ModelId| machine.registry.model(*model).is_some_and(|known| !known.crowded.is_empty());
-    let waiting: Vec<ModelId> = machine.registry.models().filter(crowded).collect();
+    let failed = |known: &ModelKnown| known.refused.is_some() || !known.crowded.is_empty();
+    let held = |model: &ModelId| machine.registry.model(*model).is_some_and(failed);
+    let waiting: Vec<ModelId> = machine.registry.models().filter(held).collect();
     !waiting.is_empty() && demanded(&machine.planner.situation(now)).iter().any(|model| waiting.contains(model))
 }
 
@@ -165,7 +186,7 @@ fn lodged(machine: &Machine, situation: &Situation) -> Vec<HostingTold> {
     told
 }
 
-fn unlodged(machine: &Machine, model: ModelId, demanded: &BTreeSet<ModelId>) -> Option<HostingTold> {
+fn unlodged(machine: &Machine, situation: &Situation, model: ModelId) -> Option<HostingTold> {
     let known = machine.registry.model(model)?;
     let package = known.package.hash;
     let told = |stands: HostingStands, why: String| HostingTold { package, card: None, stands, size: 0, bytes: 0, why };
@@ -173,7 +194,7 @@ fn unlodged(machine: &Machine, model: ModelId, demanded: &BTreeSet<ModelId>) -> 
         return Some(told(HostingStands::Fetching, FILES_COMING.to_owned()));
     }
     if known.listed() {
-        let waits = crowding(machine, known).filter(|_| demanded.contains(&model));
+        let waits = demanded(situation).contains(&model).then(|| awaiting(machine, situation, model)).flatten();
         return waits.map(|why| told(HostingStands::Awaited, why));
     }
     hindrance(machine, known).map(|why| told(HostingStands::Out, why))
@@ -181,9 +202,8 @@ fn unlodged(machine: &Machine, model: ModelId, demanded: &BTreeSet<ModelId>) -> 
 
 pub(crate) fn state(machine: &Machine, now: Moment) -> MachineState {
     let situation = machine.planner.situation(now);
-    let demanded = demanded(&situation);
     let mut hostings = lodged(machine, &situation);
-    for told in machine.registry.models().filter_map(|model| unlodged(machine, model, &demanded)) {
+    for told in machine.registry.models().filter_map(|model| unlodged(machine, &situation, model)) {
         if !hostings.iter().any(|one| one.package == told.package) {
             hostings.push(told);
         }

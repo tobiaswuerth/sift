@@ -2,19 +2,23 @@ use std::time::Duration;
 
 use sift_agent::known::WorkerKey;
 use sift_agent::machine::{AgentEffect, AgentEvent};
+use sift_model::unfit::Unfit;
 use sift_proto::agent::{AgentTold, HostingStands};
 use sift_proto::asks::EngineAsk;
 use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
+use crate::folders::whys;
 use crate::rig::{
-    CARD, CPU, GIB, LOAD, Lane, Rig, Tariff, call, called, crops, device, end, facts_told, joined_with, load_order,
-    loaded, order, package, quoted, signed, start, tell, waits, worker,
+    CARD, CPU, GIB, LOAD, Lane, Rig, Tariff, answer, call, called, crops, device, end, facts_told, joined_with,
+    load_order, loaded, order, package, quoted, signed, start, tell, waits, worker,
 };
 
 pub(crate) const TOTAL: u64 = 24 * GIB;
 pub(crate) const SMALL: u64 = GIB;
 const LARGE: u64 = 10 * GIB;
 pub(crate) const NO_ROOM: &str = "card 0 could not load it: out of memory";
+const TIGHT: &str = "card 0 could not load it: out of memory; where it may still load, it needs more memory than is \
+     free beyond the tenth kept free";
 
 pub(crate) fn sized() -> Tariff {
     Tariff(Box::new(|package, device| {
@@ -111,7 +115,7 @@ fn status_tells_why_a_model_without_room_lies_nowhere_until_it_lands() {
 }
 
 #[test]
-fn a_model_without_room_on_a_card_that_landed_on_the_processor_is_no_longer_told_as_refused() {
+fn a_model_without_room_on_a_card_that_landed_on_the_processor_is_told_nowhere_once_nothing_wants_it() {
     let reading = package(2, ModelKind::Reading);
     let mut rig = loading_beside_a_small_one();
     rig.news(reader(), out_of_memory());
@@ -131,7 +135,7 @@ fn a_model_that_a_device_refused_for_good_is_not_told_as_out_while_another_devic
     rig.uses(1, 8, &reading);
     rig.ask(1, waits(8, 1_000));
     rig.news(reader(), out_of_memory());
-    assert_eq!(nowhere_and_why(&mut rig), []);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.to_owned())]);
 }
 
 #[test]
@@ -150,7 +154,7 @@ fn a_model_on_another_device_does_not_excuse_a_load_that_fails_alone_on_its_own(
     let ordered = rig.ask(1, call(100, 8, Lane::Bulk, crops()));
     assert_eq!(ordered, [start(reader()), load_order(reader(), 2, &reading)]);
     assert_eq!(rig.news(reader(), out_of_memory()), [end(reader())]);
-    assert_eq!(nowhere_and_why(&mut rig), []);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.to_owned())]);
 }
 
 fn ended(why: &str) -> AgentEvent {
@@ -164,4 +168,89 @@ fn a_worker_that_dies_during_a_load_beside_another_model_keeps_the_form_and_one_
     assert_asked_alone(&mut rig);
     let why = "card 0 could not load it: it crashed";
     assert_eq!(rig.feed(ended("it crashed")), [end(reader()), unable(100, why), unable(0, why)]);
+}
+
+fn struck_on_the_card(processor_free: u64) -> Rig {
+    let reading = package(2, ModelKind::Reading);
+    let mut rig = joined_with(vec![device(CARD, TOTAL, TOTAL), device(CPU, TOTAL, processor_free)], sized());
+    rig.uses(1, 9, &package(1, ModelKind::Embedding));
+    rig.uses(1, 8, &reading);
+    let ordered = rig.ask(1, call(100, 8, Lane::Bulk, crops()));
+    assert_eq!(ordered, [start(reader()), load_order(reader(), 2, &reading)]);
+    assert_eq!(rig.news(reader(), out_of_memory()), [end(reader())]);
+    rig
+}
+
+#[test]
+fn a_model_struck_on_the_card_is_told_as_awaited_while_the_processor_lacks_the_memory_and_a_call_waits() {
+    let mut rig = struck_on_the_card(LARGE + TOTAL / 10 - 1);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, TIGHT.to_owned())]);
+    rig.ask(1, EngineAsk::Withdraw { id: 100 });
+    assert_eq!(nowhere_and_why(&mut rig), []);
+}
+
+#[test]
+fn a_model_struck_on_the_card_is_loaded_on_the_processor_once_that_has_the_memory() {
+    let mut rig = struck_on_the_card(0);
+    rig.pass(Duration::from_secs(1));
+    rig.read(vec![device(CARD, TOTAL, TOTAL), device(CPU, TOTAL, LARGE + TOTAL / 10)]);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, NO_ROOM.to_owned())]);
+    let on_processor = worker(ModelKind::Reading, CPU);
+    let moved = [start(on_processor), load_order(on_processor, 2, &package(2, ModelKind::Reading))];
+    assert_eq!(rig.tick(), signed(moved));
+    assert_eq!(nowhere_and_why(&mut rig), []);
+}
+
+#[test]
+fn a_model_that_left_the_processor_is_told_as_awaited_for_the_card_that_had_no_room_for_it() {
+    let reading = package(2, ModelKind::Reading);
+    let on_processor = worker(ModelKind::Reading, CPU);
+    let mut rig = loading_beside_a_small_one();
+    rig.news(reader(), out_of_memory());
+    rig.read(vec![device(CARD, TOTAL, 0), device(CPU, TOTAL, TOTAL)]);
+    rig.news(on_processor, loaded(2, &reading));
+    rig.news(on_processor, answer(1));
+    assert_eq!(whys(&mut rig).last(), Some(&NO_ROOM.to_owned()));
+    rig.read(vec![device(CARD, TOTAL, 0), device(CPU, TOTAL, 0)]);
+    rig.news(on_processor, WorkerNews::Unloaded { model: 2 });
+    assert_eq!(nowhere_and_why(&mut rig), []);
+    assert_eq!(rig.ask(1, call(101, 8, Lane::Bulk, crops())), []);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, NO_ROOM.to_owned())]);
+}
+
+#[test]
+fn a_model_that_is_only_sought_and_was_struck_on_the_card_is_loaded_on_the_processor_after_a_long_plan_ended() {
+    let mut rig = struck_on_the_card(0);
+    rig.ask(1, EngineAsk::Works { busy: true });
+    rig.ask(1, EngineAsk::Withdraw { id: 100 });
+    rig.sought(1, &[8]);
+    rig.ask(1, waits(9, 10_000_000));
+    rig.news(embedder(), loaded(1, &package(1, ModelKind::Embedding)));
+    rig.pass(Duration::from_secs(1));
+    rig.read(vec![device(CARD, TOTAL, TOTAL - SMALL), device(CPU, TOTAL, TOTAL)]);
+    rig.tick();
+    rig.ask(1, waits(9, 0));
+    let ticks = [(); 3].map(|()| {
+        rig.pass(Duration::from_secs(1));
+        rig.tick()
+    });
+    let load = load_order(worker(ModelKind::Reading, CPU), 2, &package(2, ModelKind::Reading));
+    assert!(ticks.iter().any(|told| told.contains(&load)), "{ticks:?}");
+}
+
+#[test]
+fn a_layout_model_whose_lines_model_the_processor_cannot_load_is_not_told_as_lacking_memory_there() {
+    let pages = worker(ModelKind::Layout, CARD);
+    let carded = Tariff(Box::new(|package, device| {
+        if package.kind == ModelKind::Lines && device.place == CPU {
+            return Err(Unfit::Config("no graph".to_owned()));
+        }
+        Ok(quoted(package, device, SMALL, LOAD))
+    }));
+    let mut rig = joined_with(vec![device(CARD, TOTAL, TOTAL), device(CPU, TOTAL, TOTAL)], carded);
+    let beside = Some(package(3, ModelKind::Lines));
+    rig.ask(1, EngineAsk::Uses { model: 8, package: package(2, ModelKind::Layout), beside });
+    rig.ask(1, waits(8, 1_000));
+    assert_eq!(rig.news(pages, out_of_memory()), [end(pages)]);
+    assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Awaited, NO_ROOM.to_owned())]);
 }
