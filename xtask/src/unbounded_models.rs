@@ -22,13 +22,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/known.rs ModelKnown",
         kind: "lists",
-        hash: "1cbfdd43b65094d93a518f8ec18b42a0",
+        hash: "471939bb4c53ce5faebd316e51c9c47d",
         reason: "one list per device of the machine, which read() truncates to MOST_DEVICES_READ; forget() takes out a device that left",
     },
     Allowed {
         place: "crates/agent/src/known.rs Registry",
         kind: "named",
-        hash: "4d2de8f7c52f3ab0c9490662b42f9f9c",
+        hash: "447ed09e0c0f56ed3b5f2a73befd30f8",
         reason: "one name per model, inserted by know() beside it, which refuses past MOST_MODELS",
     },
     Allowed {
@@ -46,19 +46,19 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "hosted",
-        hash: "6e59a40d2080400d54800b9d6e9664dd",
+        hash: "98890a79a5cfc95d7443eb4ab48fec6e",
         reason: "one entry per model of the registry, at most MOST_MODELS; vacate() takes it out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs WorkerSeat",
         kind: "steps",
-        hash: "4b57ee05e52980ba22079186af014334",
+        hash: "c1b3c903eb07b3ba6bba4355e2202f66",
         reason: "replaced by each sign of the worker, whose steps read_sign() refuses past MOST_SIGNED",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "devices",
-        hash: "9d2d8a97622710b1f6869dd9a0b04d36",
+        hash: "9e4dc4590dbb7e1a68cb30758a02cde9",
         reason: "read() truncates a reading to MOST_DEVICES_READ and takes out what it lacks before it adds",
     },
     Allowed {
@@ -70,7 +70,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "de9b27505c22fba07d09abf277962ecf",
+        hash: "271460167e4a53f34dd34f79cce50088",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
@@ -94,7 +94,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "dd5e138297642b9b4a35d06888ae7096",
+        hash: "f53d402c2c3a3efcea0f0dd05fda0260",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
@@ -256,7 +256,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/model/src/priced.rs ModelPriced",
         kind: "forms",
-        hash: "5f31639ee534d6711de36fc73d2c322f",
+        hash: "2978034d27848df2b232d6f8d2d53835",
         reason: "priced() truncates to MOST_FORMS before it answers",
     },
     Allowed {

@@ -5,28 +5,28 @@ use sift_agent::known::{MOST_MODELS, WorkerKey};
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_model::priced::ModelPriced;
 use sift_model::unfit::Unfit;
-use sift_proto::agent::{AgentTold, HostingStands};
+use sift_proto::agent::{AgentTold, HostingStands, HostingTold};
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, ModelLoad, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CARD, CPU, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, device,
-    end, facts_told, joined_with, load_order, loaded, package, quoted, rows, start, tell, waits, worker,
+    CARD, GIB, LOAD, Lane, MODEL_BYTES, Rig, Tariff, answer, answered, call, called, card_and_processor, device, end,
+    facts_told, joined_with, load_order, loaded, package, quoted, rows, start, tell, waits, worker,
 };
 
-const WHOLE: &str = "whole";
+pub(crate) const WHOLE: &str = "whole";
 const WORDS_ONLY: &str = "words-only";
 const FORMLESS: &str = "formless";
 const NARROW: &str = "narrow";
 const SHELF: &str = "shelf";
-const ELSEWHERE: &str = "elsewhere";
+pub(crate) const ELSEWHERE: &str = "elsewhere";
 const FETCHING: &str =
     "the model's files are being fetched to the agent's machine: its meaning joins the search once they are there";
 const UNFETCHED: &str = "the model cannot be loaded on any device of this agent: the model's files could not be \
      fetched to the agent's machine: no thread; end the engine with `sift stop`, and its next call has them \
      fetched anew";
 
-fn by_folder() -> Tariff {
+pub(crate) fn by_folder() -> Tariff {
     Tariff(Box::new(|package, device| match package.folder.as_str() {
         WORDS_ONLY => Err(Unfit::Config("no graph".to_owned())),
         FORMLESS => Ok(ModelPriced { forms: Vec::new(), load: LOAD }),
@@ -48,7 +48,7 @@ fn shelf_filled_later(there: &Arc<AtomicBool>) -> Rig {
     rig
 }
 
-fn text(folder: &str) -> PackageAt {
+pub(crate) fn text(folder: &str) -> PackageAt {
     PackageAt { folder: folder.to_owned(), ..package(1, ModelKind::Embedding) }
 }
 
@@ -70,12 +70,20 @@ fn two_engines() -> Rig {
     rig
 }
 
-fn stands(rig: &mut Rig) -> Vec<HostingStands> {
+fn hostings(rig: &mut Rig) -> Vec<HostingTold> {
     let told = rig.ask(1, EngineAsk::Status);
     let states = told.into_iter().filter_map(|effect| {
         if let AgentEffect::Tell { told: AgentTold::State(state), .. } = effect { Some(state.hostings) } else { None }
     });
-    states.flatten().map(|hosting| hosting.stands).collect()
+    states.flatten().collect()
+}
+
+fn stands(rig: &mut Rig) -> Vec<HostingStands> {
+    hostings(rig).into_iter().map(|hosting| hosting.stands).collect()
+}
+
+pub(crate) fn whys(rig: &mut Rig) -> Vec<String> {
+    hostings(rig).into_iter().map(|hosting| hosting.why).collect()
 }
 
 fn refused_as_fetching(engine: u32, id: u64) -> [AgentEffect; 1] {
@@ -198,13 +206,13 @@ fn the_end_of_a_fetch_that_was_never_begun_changes_nothing() {
     }
 }
 
-fn paged(folder: &str, lines: &str) -> EngineAsk {
+pub(crate) fn paged(folder: &str, lines: &str) -> EngineAsk {
     let beside = Some(PackageAt { folder: lines.to_owned(), ..package(2, ModelKind::Lines) });
     let layout = PackageAt { folder: folder.to_owned(), ..package(1, ModelKind::Layout) };
     EngineAsk::Uses { model: 7, package: layout, beside }
 }
 
-fn loads(effects: Vec<AgentEffect>) -> Vec<ModelLoad> {
+pub(crate) fn loads(effects: Vec<AgentEffect>) -> Vec<ModelLoad> {
     let load = |effect| {
         if let AgentEffect::Order { order: WorkerOrder::Load(load), .. } = effect { Some(load) } else { None }
     };
@@ -317,9 +325,8 @@ fn a_load_refused_after_its_folder_gave_way_to_another_goes_on_from_the_new_fold
     rig.sought(1, &[7]);
     assert_eq!(rig.uses(1, 7, &text(ELSEWHERE)), []);
     let failed = WorkerNews::Failed { call: 0, model: 1, reason: "out of memory".to_owned() };
-    let processor = worker(ModelKind::Embedding, CPU);
-    let moved = [end(rowed()), start(processor), load_order(processor, 1, &text(ELSEWHERE))];
-    assert_eq!(rig.news(rowed(), failed), moved);
+    let again = [end(rowed()), start(rowed()), load_order(rowed(), 1, &text(ELSEWHERE))];
+    assert_eq!(rig.news(rowed(), failed), again);
 }
 
 #[test]
