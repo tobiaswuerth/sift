@@ -12,6 +12,7 @@ use sift_proto::worker::VERSION;
 use sift_testkit::clock::until;
 use sift_testkit::latch::Latch;
 
+use crate::links::ready;
 use crate::piped::{Engine, Knock, Program, Served, TOKEN, served};
 use crate::shell::joined_engine;
 
@@ -22,9 +23,8 @@ fn deaf_engine(served: &Served, gate: &Arc<Latch>) -> io::Result<DeafEnds> {
     let flag = Arc::clone(&hung_up);
     let wires = EngineWires {
         to: Box::new(HeldWriter { gate: Arc::clone(gate), to }),
-        from: Box::new(from),
+        from: ready(from),
         hang_up: Box::new(move || flag.store(true, Ordering::SeqCst)),
-        settle: Box::new(|| Ok(())),
         caller: Vicinity::Near,
     };
     served.doorway.send(Knock::Arrival(Box::new(move || Ok(wires)))).map_err(|_gone| io::Error::other("gone"))?;

@@ -44,27 +44,27 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         reason: "the message fails only where the program has stopped waiting for the work, which the tether decides",
     },
     Allowed {
-        place: "crates/agent/src/listening.rs settled",
+        place: "crates/agent/src/listening.rs accepted",
         kind: "accept",
-        hash: "466029c395f75d03e10c40ba81048c6d",
+        hash: "3a7eb69b77db56c8d1bcd5a3444f0071",
         reason: "the door waits for its next engine for as long as the agent runs: serve() does not wait for this thread, and it ends with the program",
     },
     Allowed {
-        place: "crates/agent/src/listening.rs plain",
+        place: "crates/tls/src/link.rs Socket::shut",
         kind: "drop",
-        hash: "e82815928c04305072cef612b911f64a",
-        reason: "an engine is hung up on: a shutdown fails only where that connection has gone already",
+        hash: "ca0a0ce4880e36ab964f15755c74eb67",
+        reason: "a link is cut, or its writing side is shut after a write that broke off: a shutdown fails only where that connection has gone already",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "let Ok else",
-        hash: "2382af66ebc2078e50264643853416fa",
+        hash: "e0fd9363332d8b09ea25d26876e501a2",
         reason: "a caller whose greeting fails, as one that does not finish the TLS greeting within ENGINE_GREETING, is let go and the door goes on: its own side of the greeting fails and says why to its person",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "drop",
-        hash: "6938d1759f3b28f19f377fc0c6b4eb91",
+        hash: "cd9c33dce3c0bbd9ecbd71fbee39c8c6",
         reason: "the send fails only where the loop of serve() has ended, which is what the caller asked for",
     },
     Allowed {
@@ -76,19 +76,19 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "send",
-        hash: "6938d1759f3b28f19f377fc0c6b4eb91",
+        hash: "cd9c33dce3c0bbd9ecbd71fbee39c8c6",
         reason: "the thread of a caller waits with its arrival, or with its asking to close, while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "send",
-        hash: "1bc3414a818502b82f40fc9ede0ea9be",
+        hash: "d8339d3c2b2a4476a19967a148d6f935",
         reason: "the engine's thread waits with what it heard while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "drop",
-        hash: "1bc3414a818502b82f40fc9ede0ea9be",
+        hash: "d8339d3c2b2a4476a19967a148d6f935",
         reason: "the send fails only where the loop of serve() has ended, which hangs up every engine itself",
     },
     Allowed {
@@ -120,12 +120,6 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
         kind: "drop",
         hash: "45535811e69769509831abefea4589f0",
         reason: "a process that cannot be killed has ended already, and await_end() asks right after whether it did",
-    },
-    Allowed {
-        place: "crates/encode/src/dial.rs plain",
-        kind: "drop",
-        hash: "6231149333a4525263d36f4966486623",
-        reason: "a link is hung up: a shutdown fails only where that connection has gone already",
     },
     Allowed {
         place: "crates/encode/src/link.rs AgentLink::owe",

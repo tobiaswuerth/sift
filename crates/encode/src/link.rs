@@ -1,6 +1,7 @@
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::time::{Clock, millis};
@@ -11,6 +12,7 @@ use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelCall};
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{SIGN_EVERY, VERSION};
 use sift_sched::pool::Spawn;
+use sift_tls::link::Link;
 
 use crate::fault::WorkerFault;
 use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, SILENT, StatesHeard, call_fault};
@@ -34,6 +36,14 @@ pub struct Wires {
     pub to: Box<dyn Write + Send>,
     pub from: Box<dyn Read + Send>,
     pub hang_up: Box<dyn Fn() + Send + Sync>,
+}
+
+impl Wires {
+    pub fn over(link: impl Link, reply: Duration) -> io::Result<Self> {
+        link.settle(None, Some(reply))?;
+        let ending = link.clone();
+        Ok(Self { to: Box::new(link.clone()), from: Box::new(link), hang_up: Box::new(move || ending.cut()) })
+    }
 }
 
 pub(crate) struct Joining<'a> {

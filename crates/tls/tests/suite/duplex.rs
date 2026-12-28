@@ -9,8 +9,9 @@ use sift_core::time::{Clock, Deadline};
 use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::papers::{Subject, issued};
 use sift_testkit::seeded::Seeded;
-use sift_tls::duplex::{Hurry, MOST_ARRIVED, TlsLink};
+use sift_tls::duplex::{MOST_ARRIVED, TlsLink};
 use sift_tls::identity::{Presented, Sourced};
+use sift_tls::link::{Hurry, Link};
 use sift_tls::mistrust::{Lapse, Mistrust};
 use sift_tls::trust::Trusted;
 

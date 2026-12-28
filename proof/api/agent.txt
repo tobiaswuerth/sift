@@ -33,17 +33,20 @@ crate::driving mod
 crate::driving::take fn take (machine : & mut Machine , now : Moment , event : AgentEvent) -> Vec < AgentEffect >
 crate::folders mod
 crate::greeting mod
+crate::greeting::ENGINE_GREETING const Duration
 crate::greeting::EngineArriving type = Box < dyn FnOnce () -> io :: Result < EngineWires > + Send >
 crate::greeting::EngineDoor trait : Send
 crate::greeting::EngineDoor::arrived fn arrived (& mut self) -> io :: Result < EngineArriving >
 crate::greeting::EngineWires struct
 crate::greeting::EngineWires.caller field Vicinity
-crate::greeting::EngineWires.from field Box < dyn Read + Send >
+crate::greeting::EngineWires.from field Box < dyn LinkAtGreeting >
 crate::greeting::EngineWires.hang_up field Box < dyn Fn () + Send + Sync >
-crate::greeting::EngineWires.settle field Box < dyn FnOnce () -> io :: Result < () > + Send >
 crate::greeting::EngineWires.to field Box < dyn Write + Send >
 crate::greeting::FilesNews enum {Coming { package : ContentHash , folder : String }, Brought { package : ContentHash , failed : Option < String > }}
 crate::greeting::FilesTold type = Arc < dyn Fn (FilesNews) + Send + Sync >
+crate::greeting::LinkAtGreeting trait : Send
+crate::greeting::LinkAtGreeting::greeted fn greeted (self : Box < Self >) -> io :: Result < Box < dyn Read + Send > >
+crate::greeting::LinkAtGreeting::greeting fn greeting (& mut self) -> & mut dyn Read
 crate::greeting::MOST_GREETING const u64
 crate::greeting::MOST_GREETINGS const usize
 crate::greeting::PackageLocator type = Arc < dyn Fn (Vicinity , PackageAt , FilesTold) -> Option < PackageAt > + Send + Sync >
@@ -84,10 +87,12 @@ crate::known::WorkerKey.device field DeviceId
 crate::known::WorkerKey.group field ModelGroup
 crate::known::decodes const fn decodes (kind : ModelKind) -> bool
 crate::known::group_of const fn group_of (kind : ModelKind) -> ModelGroup
+crate::listening impl < L : Link > LinkAtGreeting for L
 crate::listening impl EngineDoor for LoopbackDoor
 crate::listening impl EngineDoor for TrustedDoor
 crate::listening mod
 crate::listening::LoopbackDoor struct
+crate::listening::LoopbackDoor.greeting_silence field Duration
 crate::listening::LoopbackDoor.listener field TcpListener
 crate::listening::TrustedDoor struct
 crate::listening::TrustedDoor.clock field Arc < dyn Clock >

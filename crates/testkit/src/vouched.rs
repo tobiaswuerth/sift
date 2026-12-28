@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_tls::duplex::{Hurry, TlsLink};
+use sift_tls::duplex::TlsLink;
 use sift_tls::identity::{Presented, Sourced};
+use sift_tls::link::{Hurry, Link};
 use sift_tls::trust::Trusted;
 
 use crate::clock::Still;

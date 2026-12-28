@@ -14,6 +14,7 @@ use sift_proto::worker::{ModelKind, VERSION, WorkerOrder};
 use sift_testkit::clock::until;
 use sift_testkit::machine::FakePricer;
 
+use crate::links::ready;
 use crate::piped::{
     Departure, Engine, Knock, ON_THE_WAY, Peer, Program, Served, Settled, TOKEN, package_used, served, served_gated,
     served_priced, served_staying,
@@ -21,6 +22,7 @@ use crate::piped::{
 use crate::rig::{Lane, call, crops, loaded, package, rows};
 
 const UNGREETED: &str = "the caller did not begin with an engine's greeting: use the same sift on both ends";
+pub(crate) const UNGREETED_IN_TIME: &str = "the caller did not greet as an engine in time: try again";
 const UNTRUSTED: &str = "the token is not the agent's: its own lies in the file agent.token of the agent's folder";
 const WORKER_DEAF: &str = "the model worker took no order for ten seconds and was ended";
 const CALLS: u64 = 100;
@@ -121,15 +123,14 @@ impl Read for TrickleReader {
     }
 }
 
-fn knocked(served: &Served, from: Box<dyn Read + Send>) -> io::Result<(io::PipeReader, Arc<AtomicBool>)> {
+pub(crate) fn knocked(served: &Served, from: Box<dyn Read + Send>) -> io::Result<(io::PipeReader, Arc<AtomicBool>)> {
     let (told, to) = pipe()?;
     let hung_up = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&hung_up);
     let wires = EngineWires {
         to: Box::new(to),
-        from,
+        from: ready(from),
         hang_up: Box::new(move || flag.store(true, Ordering::SeqCst)),
-        settle: Box::new(|| Ok(())),
         caller: Vicinity::Near,
     };
     let arriving = Knock::Arrival(Box::new(move || Ok(wires)));
@@ -142,8 +143,7 @@ fn a_greeting_that_trickles_is_cut_after_five_seconds_of_the_agents_clock() -> i
     let served = served(Program::There);
     let trickle = TrickleReader { now: Arc::clone(&served.now), left: 30 };
     let (mut told, hung_up) = knocked(&served, Box::new(trickle))?;
-    let timed_out = io::Error::from(io::ErrorKind::TimedOut);
-    let expected = AgentTold::Refused { call: 0, reason: format!("{UNGREETED}: {timed_out}") };
+    let expected = AgentTold::Refused { call: 0, reason: UNGREETED_IN_TIME.to_owned() };
     assert_eq!(receive::<AgentTold>(&mut told).ok().flatten(), Some(expected));
     until(|| hung_up.load(Ordering::SeqCst));
     assert_eq!(Moment::at(served.now.load(Ordering::SeqCst)), Moment::at(0).after(Duration::from_secs(5)));
@@ -172,13 +172,8 @@ fn a_caller_past_the_greetings_at_once_is_dropped_unanswered() -> io::Result<()>
     for _ in 0..MOST_GREETINGS {
         let (from, asks) = pipe()?;
         let (told, to) = pipe()?;
-        let wires = EngineWires {
-            to: Box::new(to),
-            from: Box::new(from),
-            hang_up: Box::new(|| {}),
-            settle: Box::new(|| Ok(())),
-            caller: Vicinity::Near,
-        };
+        let wires =
+            EngineWires { to: Box::new(to), from: ready(from), hang_up: Box::new(|| {}), caller: Vicinity::Near };
         let began = greeting.clone();
         let arriving = Knock::Arrival(Box::new(move || {
             began.send(()).ok();
@@ -274,13 +269,7 @@ fn silent_caller(
 ) -> io::Result<SilentEnds> {
     let (from, asks) = pipe()?;
     let (told, to) = pipe()?;
-    let wires = EngineWires {
-        to: Box::new(to),
-        from: Box::new(from),
-        hang_up: Box::new(|| {}),
-        settle: Box::new(|| Ok(())),
-        caller: Vicinity::Near,
-    };
+    let wires = EngineWires { to: Box::new(to), from: ready(from), hang_up: Box::new(|| {}), caller: Vicinity::Near };
     let arriving = Knock::Arrival(Box::new(move || {
         began.send(()).ok();
         Ok(wires)

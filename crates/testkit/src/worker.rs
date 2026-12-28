@@ -1,12 +1,12 @@
 use std::io::{self, PipeReader, PipeWriter, Write, pipe};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sift_agent::greeting::{EngineArriving, EngineDoor, EngineWires, Spawning};
+use sift_agent::greeting::{ENGINE_GREETING, EngineArriving, EngineDoor, EngineWires, Spawning};
 use sift_agent::known::WorkerKey;
 use sift_agent::listening::{LoopbackDoor, TrustedDoor};
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
@@ -20,6 +20,7 @@ use sift_proto::calls::CallHead;
 use sift_proto::stream::{receive, send};
 use sift_proto::worker::{VERSION, WorkerOrder};
 use sift_store::clock::SystemClock;
+use sift_tls::link::PlainLink;
 
 use crate::encoder::Fake;
 use crate::latch::Latch;
@@ -121,10 +122,10 @@ impl Write for CutAnswers {
 }
 
 fn cut(wires: EngineWires, answers: usize) -> EngineWires {
-    let EngineWires { to, from, hang_up, settle, caller } = wires;
+    let EngineWires { to, from, hang_up, caller } = wires;
     let hang_up: Arc<dyn Fn() + Send + Sync> = Arc::from(hang_up);
     let cutting = CutAnswers { to, held: Vec::new(), left: answers, hang_up: Arc::clone(&hang_up) };
-    EngineWires { to: Box::new(cutting), from, hang_up: Box::new(move || hang_up()), settle, caller }
+    EngineWires { to: Box::new(cutting), from, hang_up: Box::new(move || hang_up()), caller }
 }
 
 struct CutDoor {
@@ -147,16 +148,11 @@ impl EngineDoor for CutDoor {
 
 fn wired(address: &str, over: AgentReach) -> io::Result<Wires> {
     if over == AgentReach::Trusted {
-        let link = joined(address)?;
-        link.settle(None, Some(KEEPER_PATIENCE))?;
-        let ending = link.clone();
-        return Ok(Wires { to: Box::new(link.clone()), from: Box::new(link), hang_up: Box::new(move || ending.cut()) });
+        return Wires::over(joined(address)?, KEEPER_PATIENCE);
     }
     let stream = TcpStream::connect(address)?;
     stream.set_nodelay(true)?;
-    let (to, ending) = (stream.try_clone()?, stream.try_clone()?);
-    let hang_up = move || drop(ending.shutdown(Shutdown::Both));
-    Ok(Wires { to: Box::new(to), from: Box::new(stream), hang_up: Box::new(hang_up) })
+    Wires::over(PlainLink::over(stream), KEEPER_PATIENCE)
 }
 
 fn spawning(threads: &Threads) -> Spawning {
@@ -211,7 +207,7 @@ fn loopback() -> io::Result<TcpListener> {
 
 fn door(listener: TcpListener, over: AgentReach) -> io::Result<Box<dyn EngineDoor>> {
     if over == AgentReach::Plain {
-        return Ok(Box::new(LoopbackDoor { listener }));
+        return Ok(Box::new(LoopbackDoor { listener, greeting_silence: ENGINE_GREETING }));
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     Ok(Box::new(TrustedDoor { listener, presented: presented()?, clock }))

@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_testkit::clock::Still;
-use sift_tls::duplex::{Hurry, TlsLink};
+use sift_tls::duplex::TlsLink;
+use sift_tls::link::{Hurry, Link};
 
 use crate::duplex::{A_WHILE, Pair, Tested, heard, joined_pair, known, received, told};
 

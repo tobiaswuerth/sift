@@ -58,7 +58,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "916205c0bc69fe6b8cec71490fe427da",
+        hash: "c4589e38e0c7d769dac88658c9d0c28c",
         reason: "join() refuses an engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {

@@ -81,9 +81,19 @@ b57c4ee5fe764a29e2fb26a8372e599b tests/suite/identity.rs::const HOST
 b6065ae0b490820a254a09376462c26d tests/suite/identity.rs::trusting
 eb58ba3fa2014b7aa49095471ebdf946 tests/suite/identity.rs::type Tried
 20858786d7491e06e429c01d9c69b0b6 tests/suite/identity.rs::unfit
+aed7b892615055efaf4dc652f3c45fc9 tests/suite/link.rs::a_bound_put_on_a_plain_link_and_lifted_from_it_holds_for_every_copy_of_it
+c4f651d229d326e7241b84a603295e60 tests/suite/link.rs::a_plain_link_that_is_cut_ends_a_reading_that_waits_without_a_bound_for_a_side_that_stays_silent
+6097881aa094bc542ec58afb8c9193b4 tests/suite/link.rs::a_plain_link_whose_other_side_takes_nothing_gives_up_writing_says_no_more_and_hears_on
+0c14075ffec360c1b13cbceb1a65f11a tests/suite/link.rs::const BRIEF
+0b56f160717c4d01064d22f7413f6503 tests/suite/link.rs::const PIECE
+5a28f07b2a1dd8bd33a41c9471c85da0 tests/suite/link.rs::const PIECES
+35678c9a66783270d3eb1ef55a8db224 tests/suite/link.rs::const SOON
+7f495b39d5afc1d5ac514e469163d385 tests/suite/link.rs::plain_pair
+795cfddceb6b2a10f84bc53df9f92acd tests/suite/link.rs::struct PlainPair
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod duplex
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod expiry
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod identity
+e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod link
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod mistrust
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod pem
 e436acb4b40175eb9014c83cdc3e937a tests/suite/main.rs::mod trust

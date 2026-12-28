@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use sift_agent::devices::DriverReader;
 use sift_agent::door::{AgentDoor, announce, withdraw};
-use sift_agent::greeting::{EngineDoor, PackageLocator};
+use sift_agent::greeting::{ENGINE_GREETING, EngineDoor, PackageLocator};
 use sift_agent::listening::{LoopbackDoor, TrustedDoor};
 use sift_agent::pricing::PackagePricer;
 use sift_agent::serving::{AgentMeans, AgentStay, serve};
@@ -212,7 +212,8 @@ pub(crate) fn serve_agent(arguments: &AgentArguments, given: Option<PathBuf>) ->
     let address = own.local_addr().map_err(Fault::failed)?.to_string();
     let token = kept_token(&home, &folder)?;
     let means = agent_means(&AgentMade { home: &home, folder: &folder, arguments, token: &token }, given)?;
-    let mut doors: Vec<Box<dyn EngineDoor>> = vec![Box::new(LoopbackDoor { listener: own })];
+    let mut doors: Vec<Box<dyn EngineDoor>> =
+        vec![Box::new(LoopbackDoor { listener: own, greeting_silence: ENGINE_GREETING })];
     let listened = listening.map(|open| {
         doors.push(Box::new(open.door));
         open.address
