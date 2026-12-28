@@ -46,7 +46,7 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/listening.rs settled",
         kind: "accept",
-        hash: "b5aedf382c6884250227f0bba6695144",
+        hash: "466029c395f75d03e10c40ba81048c6d",
         reason: "the door waits for its next engine for as long as the agent runs: serve() does not wait for this thread, and it ends with the program",
     },
     Allowed {
@@ -64,49 +64,49 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "drop",
-        hash: "16ee4de6be8a77d03dcfe04079fbc1b5",
+        hash: "6938d1759f3b28f19f377fc0c6b4eb91",
         reason: "the send fails only where the loop of serve() has ended, which is what the caller asked for",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell::hear",
         kind: "drop",
-        hash: "30314f1aaa4a2ec0f12cd1d60ac1eff8",
+        hash: "37e737ed3c0dddd9cc1ff2b4aa9471ed",
         reason: "the channel holds one answer and this is the only one sent to it: the send fails only where the thread of the caller that asked for the end is gone, and then nobody is left to hear what the agent held",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::join",
         kind: "send",
-        hash: "16ee4de6be8a77d03dcfe04079fbc1b5",
+        hash: "6938d1759f3b28f19f377fc0c6b4eb91",
         reason: "the thread of a caller waits with its arrival, or with its asking to close, while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "send",
-        hash: "d2f091b9676ccd28e79058c23dcc4cde",
+        hash: "1bc3414a818502b82f40fc9ede0ea9be",
         reason: "the engine's thread waits with what it heard while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::hear",
         kind: "drop",
-        hash: "d2f091b9676ccd28e79058c23dcc4cde",
+        hash: "1bc3414a818502b82f40fc9ede0ea9be",
         reason: "the send fails only where the loop of serve() has ended, which hangs up every engine itself",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs admit",
         kind: "let Ok else",
-        hash: "6a72ecd80faa45e5bc3e45ee2bb8aade",
+        hash: "1b767253be0b31a9e29be01526b4b9d3",
         reason: "an accept that failed is tried again after SIGN_EVERY: the engine that called says on its side that it could not connect",
     },
     Allowed {
         place: "crates/agent/src/serving.rs watch",
         kind: "send",
-        hash: "4623743a8489e51692f3e96d1b4efe1c",
+        hash: "4fad10d82109789597cbd173b1c3c2b0",
         reason: "the thread that reads the devices waits with a reading while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
         place: "crates/agent/src/serving.rs WorkerLife::pass",
         kind: "send",
-        hash: "9894da4478034a15803695b299ab8719",
+        hash: "19a8988363dc7408db8f3008d0c5d59a",
         reason: "a worker's thread waits with its news while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {
@@ -202,13 +202,13 @@ pub const ALLOWED_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::placed",
         kind: "drop",
-        hash: "2638466bb875abe5b66a11334cfa875e",
+        hash: "78f49386789d8f7256706a261e694be1",
         reason: "the send fails only where the loop of serve() has ended, which has no engine left to tell of a model's files",
     },
     Allowed {
         place: "crates/agent/src/greeting.rs Greeter::placed",
         kind: "send",
-        hash: "2638466bb875abe5b66a11334cfa875e",
+        hash: "78f49386789d8f7256706a261e694be1",
         reason: "the thread that brings a model's files waits with its news while EVENTS_AHEAD events lie untaken: the wait ends when the loop of serve() takes one, or when serve() returns and drops the other end",
     },
     Allowed {

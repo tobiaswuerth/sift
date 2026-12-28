@@ -14,7 +14,9 @@ use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{LoadAt, ModelFacts, WorkerNews, WorkerOrder};
 
 use crate::calls::CallQueues;
-use crate::known::{DeviceRead, MOST_MODELS, ModelFolders, Pricer, Registry, WorkerKey};
+use crate::known::{
+    CardsRead, DeviceRead, DevicesSampled, MOST_MODELS, ModelFolders, Pricer, Registry, SampleTaken, WorkerKey,
+};
 
 pub const MOST_ENGINES: usize = 64;
 pub const MOST_WORKERS: usize = 1 << 8;
@@ -26,7 +28,8 @@ pub enum AgentEvent {
     Left { engine: u32 },
     News { worker: WorkerKey, news: WorkerNews },
     Ended { worker: WorkerKey, why: String },
-    Read { devices: Vec<DeviceRead> },
+    ProcessEnded { worker: WorkerKey },
+    Read(DevicesSampled),
     Fetching { package: ContentHash, folder: String },
     Fetched { package: ContentHash, failed: Option<String> },
     Tick,
@@ -189,6 +192,8 @@ pub struct Machine {
     pub(crate) planner: Planner,
     pub(crate) pricer: Box<dyn Pricer>,
     pub(crate) devices: BTreeMap<DeviceId, DeviceRead>,
+    pub(crate) cards: CardsRead,
+    pub(crate) processor: SampleTaken,
     pub(crate) registry: Registry,
     pub(crate) engines: BTreeMap<u32, EngineSeat>,
     pub(crate) workers: BTreeMap<WorkerKey, WorkerSeat>,
@@ -208,6 +213,8 @@ impl Machine {
             planner: Planner::default(),
             pricer,
             devices: BTreeMap::new(),
+            cards: CardsRead::Awaited,
+            processor: SampleTaken::Fresh,
             registry: Registry::default(),
             engines: BTreeMap::new(),
             workers: BTreeMap::new(),

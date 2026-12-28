@@ -122,7 +122,7 @@ fn no_bulk_call_begins_on_a_device_while_the_model_of_a_waiting_search_loads_the
 }
 
 #[test]
-fn a_model_that_takes_more_memory_than_it_was_priced_at_is_not_loaded_again_and_again() {
+fn a_model_that_takes_more_memory_than_it_was_priced_at_is_tried_twice_and_not_again() {
     let card = card(0);
     let mut world = World::new(1).device(card, tenths(40));
     let grades = [truth(8, 38, 1_000.0, 2)];
@@ -137,7 +137,7 @@ fn a_model_that_takes_more_memory_than_it_was_priced_at_is_not_loaded_again_and_
     offer(&mut world, on(TEXT, card), grades.to_vec(), prices);
     world.work(TEXT, 1_000_000, 100.0);
     world.run(Duration::from_secs(300));
-    assert_eq!(loads_of(&world, TEXT), [8], "{} calls ran", world.told.calls.len());
+    assert_eq!(loads_of(&world, TEXT), [8, 8], "{} calls ran", world.told.calls.len());
 }
 
 #[test]

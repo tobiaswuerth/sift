@@ -4,11 +4,17 @@ use std::time::Duration;
 use sift_core::time::Moment;
 
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
-use crate::ledger::{DeviceLedger, recount, resize, taken};
-use crate::prices::{Lodged, Prices, Quarters};
+use crate::ledger::{
+    DeviceLedger, DeviceRoom, FormRoom, Recount, missing_now, move_at, moved_at, outdated, recount, resize,
+    room_within, taken, unread,
+};
+use crate::prices::{Lodged, Prices, Quarters, Strait};
 use crate::reckoning::Directive;
 use crate::scales::{FreeRead, Stillness, temper, weigh};
-use crate::weights::{DeviceOffer, FormWeight};
+use crate::weights::{
+    FormWeight, ShortStay, StayEnd, StayRead, StayShown, end_stay, find_fitting, forget_marks, forget_notes,
+    measured_or_told, read_marks, room_for, shown,
+};
 
 pub const MOST_DEVICES: usize = 64;
 
@@ -20,6 +26,17 @@ pub enum Supply {
     Priced { hosting: Hosting, prices: Prices },
     Unpriced { hosting: Hosting },
     Crowded { hosting: Hosting, size: u32 },
+    Anew { hosting: Hosting },
+    Moved { device: DeviceId },
+    Unread { device: DeviceId },
+    Strained { hosting: Hosting },
+}
+
+pub(crate) struct FormWanted {
+    pub(crate) hosting: Hosting,
+    pub(crate) size: u32,
+    pub(crate) now: Moment,
+    pub(crate) horizon: Duration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,14 +84,16 @@ fn exceed_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, free: u
 }
 
 fn come(lodgings: &mut Lodgings, device: DeviceId, total: u64) {
-    let room = lodgings.ledgers.devices.len() < MOST_DEVICES;
+    let spare = lodgings.ledgers.devices.len() < MOST_DEVICES;
     match lodgings.ledgers.devices.get_mut(&device) {
         Some(ledger) => {
             if resize(ledger, total) {
                 lodgings.scales.remove(&device);
+                let there = lodgings.hosted.iter_mut().filter(|(hosting, _)| hosting.device == device);
+                there.for_each(|(_, quarters)| forget_notes(&mut quarters.weights));
             }
         }
-        None if room => {
+        None if spare => {
             lodgings.ledgers.devices.insert(device, DeviceLedger::new(total));
         }
         None => {}
@@ -83,8 +102,8 @@ fn come(lodgings: &mut Lodgings, device: DeviceId, total: u64) {
 
 fn weigh_on(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
     let Some(ledger) = lodgings.ledgers.devices.get_mut(&device) else { return };
-    let room = lodgings.scales.len() < MOST_DEVICES || lodgings.scales.contains_key(&device);
-    let Some(after) = Stillness::read(&lodgings.hosted, device, reading).filter(|_| room) else { return };
+    let spare = lodgings.scales.len() < MOST_DEVICES || lodgings.scales.contains_key(&device);
+    let Some(after) = Stillness::read(&lodgings.hosted, device, reading).filter(|_| spare) else { return };
     let before = lodgings.scales.get(&device);
     if let Some(before) = before {
         exceed_on(&mut lodgings.hosted, device, before.least_free(&after));
@@ -92,7 +111,34 @@ fn weigh_on(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
     let weighed = before.and_then(|before| weigh(&mut lodgings.hosted, before, &after));
     let tempered = temper(&mut lodgings.hosted, &after, taken(ledger, reading.bytes));
     weighed.into_iter().chain(tempered).for_each(|counted| recount(ledger, counted));
+    read_marks_on(&mut lodgings.hosted, device, &after);
+    if after.leaves(ledger.tenth()) {
+        let counted = fit_on(&mut lodgings.hosted, device, moved_at(ledger));
+        if counted.known != counted.held {
+            recount(ledger, counted);
+        }
+    }
     lodgings.scales.insert(device, after);
+}
+
+fn read_marks_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, still: &Stillness) {
+    let emptied = still.emptied(hosted);
+    for (_, quarters) in hosted.iter_mut().filter(|(hosting, _)| hosting.device == device) {
+        let lodged = quarters.lodged().size();
+        read_marks(&mut quarters.weights, emptied, lodged);
+    }
+}
+
+fn fit_on(hosted: &mut BTreeMap<Hosting, Quarters>, device: DeviceId, since: Moment) -> Recount {
+    let mut counted = Recount { known: 0, held: 0, since };
+    for (_, quarters) in hosted.iter_mut().filter(|(hosting, _)| hosting.device == device) {
+        let Some(size) = quarters.lodged().size() else { continue };
+        counted.known = counted.known.saturating_add(quarters.weights.bytes(size));
+        find_fitting(&mut quarters.weights, size);
+        quarters.reading = StayRead::Fitting;
+        counted.held = counted.held.saturating_add(quarters.weights.bytes(size));
+    }
+    counted
 }
 
 fn leaving_on(hosted: &BTreeMap<Hosting, Quarters>, device: DeviceId) -> u64 {
@@ -104,13 +150,77 @@ fn leaving_on(hosted: &BTreeMap<Hosting, Quarters>, device: DeviceId) -> u64 {
     there.map(|(_, quarters)| leaving(quarters)).fold(0, u64::saturating_add)
 }
 
-fn read_on(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
-    weigh_on(lodgings, device, reading);
+fn shown_of(quarters: &Quarters) -> StayShown {
+    shown(&quarters.weights, quarters.lodged().size().unwrap_or(0), quarters.reading)
+}
+
+fn note_free(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
     let freeing = leaving_on(&lodgings.hosted, device);
-    lodgings.ledgers.devices.entry(device).and_modify(|ledger| {
-        ledger.read(reading.bytes, reading.at);
-        ledger.free_soon(freeing);
-    });
+    let Some(ledger) = lodgings.ledgers.devices.get_mut(&device) else { return };
+    ledger.read(reading.bytes, reading.at);
+    ledger.free_soon(freeing);
+    let missing = missing_now(ledger);
+    let there = lodgings.hosted.iter().filter(|(hosting, _)| hosting.device == device);
+    let beside = there.filter(|(_, quarters)| quarters.lodged() != Lodged::Out).count() > 1;
+    for (_, quarters) in lodgings.hosted.iter_mut().filter(|(hosting, _)| hosting.device == device && missing > 0) {
+        let shown = shown_of(quarters);
+        quarters.strait = Some(Strait { missing, beside, lost_a_call: false, shown });
+    }
+}
+
+fn read_on(lodgings: &mut Lodgings, device: DeviceId, reading: FreeRead) {
+    if lodgings.ledgers.devices.get(&device).is_some_and(|ledger| outdated(ledger, reading.at)) {
+        return;
+    }
+    weigh_on(lodgings, device, reading);
+    note_free(lodgings, device, reading);
+}
+
+fn unread_on(lodgings: &mut Lodgings, device: DeviceId) {
+    lodgings.ledgers.devices.entry(device).and_modify(unread);
+    lodgings.scales.remove(&device);
+}
+
+pub(crate) fn room_on(lodgings: &Lodgings, wanted: &FormWanted) -> FormRoom {
+    let FormWanted { hosting, size, now, horizon } = *wanted;
+    let quarters = lodgings.hosted.get(&hosting).filter(|quarters| quarters.lodged() == Lodged::Out);
+    let ledger = lodgings.ledgers.devices.get(&hosting.device);
+    let room = ledger.and_then(|ledger| room_within(ledger, now, horizon));
+    quarters.zip(room).map_or(FormRoom::Enough, |(quarters, room)| room_for(&quarters.weights, size, room))
+}
+
+pub(crate) fn held_on(lodgings: &Lodgings, hosting: Hosting) -> u64 {
+    let held = |quarters: &Quarters| Some(measured_or_told(&quarters.weights, quarters.lodged().size()?));
+    lodgings.hosted.get(&hosting).and_then(held).unwrap_or(0)
+}
+
+pub(crate) fn strained_on(lodgings: &Lodgings, device: DeviceId) -> bool {
+    lodgings.ledgers.devices.get(&device).is_some_and(|ledger| missing_now(ledger) > 0)
+}
+
+fn accompanied(lodgings: &Lodgings, hosting: Hosting) -> bool {
+    let beside = |(other, quarters): (&Hosting, &Quarters)| {
+        *other != hosting && other.device == hosting.device && quarters.lodged() != Lodged::Out
+    };
+    let read_beside = lodgings.scales.get(&hosting.device).is_some_and(|still| still.accompanied(hosting));
+    read_beside || lodgings.hosted.iter().any(beside)
+}
+
+fn stay_ended(lodgings: &Lodgings, hosting: Hosting) -> Option<StayEnd> {
+    let quarters = lodgings.hosted.get(&hosting)?;
+    let ledger = lodgings.ledgers.devices.get(&hosting.device)?;
+    let ended = |missing: u64, shown: StayShown, beside: bool| {
+        let stay = ShortStay { before: quarters.free_before, missing, shown };
+        if beside { StayEnd::ShortBeside } else { StayEnd::ShortAlone(stay) }
+    };
+    if ledger.short() > 0 {
+        return Some(ended(ledger.short(), shown_of(quarters), accompanied(lodgings, hosting)));
+    }
+    if missing_now(ledger) > 0 {
+        return Some(StayEnd::ShortBeside);
+    }
+    let strait = quarters.strait.filter(|strait| strait.lost_a_call)?;
+    Some(ended(strait.missing, strait.shown, strait.beside))
 }
 
 pub(crate) fn offer(lodgings: &mut Lodgings, now: Moment, horizon: Duration) {
@@ -118,10 +228,37 @@ pub(crate) fn offer(lodgings: &mut Lodgings, now: Moment, horizon: Duration) {
         lodgings.quarters().filter(|at| at.quarters.lodged().moves()).map(|at| at.hosting.device).collect();
     for (hosting, quarters) in lodgings.hosted.iter_mut().filter(|(hosting, _)| !moving.contains(&hosting.device)) {
         let Some(ledger) = lodgings.ledgers.devices.get(&hosting.device) else { continue };
-        let budget = ledger.budget(now, horizon);
+        let nothing = DeviceRoom { free: 0, total: 0 };
         let lodged = quarters.lodged().size();
-        quarters.weights.offer(&DeviceOffer { room: budget.saturating_add(ledger.tenth()), budget }, lodged);
+        quarters.weights.offer(room_within(ledger, now, horizon).unwrap_or(nothing), lodged);
     }
+}
+
+fn price(lodgings: &mut Lodgings, hosting: Hosting, prices: Prices) {
+    let spare = lodgings.hosted.len() < MOST_HOSTED;
+    match lodgings.hosted.get_mut(&hosting) {
+        Some(quarters) if quarters.lodged() == Lodged::Out => quarters.reprice(prices),
+        None if spare => {
+            lodgings.hosted.insert(hosting, Quarters::priced(prices));
+        }
+        Some(_) | None => {}
+    }
+}
+
+fn name_anew(quarters: &mut Quarters) {
+    let lodged = quarters.lodged();
+    quarters.stay_end = lodged.moves().then_some(StayEnd::Forgotten);
+    forget_marks(&mut quarters.weights, lodged.size());
+}
+
+fn unprice(lodgings: &mut Lodgings, hosting: Hosting) {
+    if out(&lodgings.hosted, hosting) {
+        lodgings.hosted.remove(&hosting);
+    }
+}
+
+fn lose_a_call(quarters: &mut Quarters) {
+    quarters.strait = quarters.strait.map(|strait| Strait { lost_a_call: true, ..strait });
 }
 
 impl Lodgings {
@@ -134,26 +271,21 @@ impl Lodgings {
                 self.hosted.retain(|hosting, _| hosting.device != device);
             }
             Supply::Read { device, free } => read_on(self, device, FreeRead { at: now, bytes: free }),
-            Supply::Priced { hosting, prices } => self.price(hosting, prices),
+            Supply::Unread { device } => unread_on(self, device),
+            Supply::Moved { device } => {
+                self.ledgers.devices.entry(device).and_modify(|ledger| move_at(ledger, now));
+            }
+            Supply::Priced { hosting, prices } => price(self, hosting, prices),
+            Supply::Unpriced { hosting } => unprice(self, hosting),
             Supply::Crowded { hosting, size } => {
                 self.hosted.entry(hosting).and_modify(|quarters| quarters.weights.weigh(size, FormWeight::Refused));
             }
-            Supply::Unpriced { hosting } => {
-                if out(&self.hosted, hosting) {
-                    self.hosted.remove(&hosting);
-                }
+            Supply::Strained { hosting } => {
+                self.hosted.entry(hosting).and_modify(lose_a_call);
             }
-        }
-    }
-
-    fn price(&mut self, hosting: Hosting, prices: Prices) {
-        let room = self.hosted.len() < MOST_HOSTED;
-        match self.hosted.get_mut(&hosting) {
-            Some(quarters) if quarters.lodged() == Lodged::Out => quarters.reprice(prices),
-            None if room => {
-                self.hosted.insert(hosting, Quarters::priced(prices));
+            Supply::Anew { hosting } => {
+                self.hosted.entry(hosting).and_modify(name_anew);
             }
-            Some(_) | None => {}
         }
     }
 
@@ -165,28 +297,47 @@ impl Lodgings {
         let quarters = self.hosted.get_mut(&hosting)?;
         let Lodged::Loading { size, .. } = quarters.lodged() else { return None };
         let bytes = quarters.weights.bytes(size);
-        self.ledgers.devices.entry(hosting.device).and_modify(|ledger| ledger.take(bytes));
+        self.ledgers.devices.entry(hosting.device).and_modify(|ledger| {
+            ledger.take(bytes);
+            move_at(ledger, now);
+        });
         quarters.settle(now)
     }
 
-    pub fn vacate(&mut self, hosting: Hosting) {
+    pub fn vacate(&mut self, hosting: Hosting, now: Moment) {
+        let lost = stay_ended(self, hosting);
+        let Some(ledger) = self.ledgers.devices.get_mut(&hosting.device) else { return };
+        move_at(ledger, now);
         let Some(quarters) = self.hosted.get_mut(&hosting) else { return };
-        let bytes = quarters.lodged().size().map_or(0, |size| quarters.weights.bytes(size));
-        let ledger = self.ledgers.devices.get_mut(&hosting.device);
-        match (quarters.lodged(), ledger) {
-            (Lodged::In { .. }, Some(ledger)) => {
+        let size = match quarters.lodged() {
+            Lodged::Out => return,
+            Lodged::Loading { size, .. } => {
+                ledger.withdraw(quarters.weights.bytes(size));
+                size
+            }
+            Lodged::In { size } => {
+                let bytes = quarters.weights.bytes(size);
+                quarters.stay_end = quarters.stay_end.or(lost);
                 ledger.give_back(bytes);
                 ledger.free_soon(bytes);
+                size
             }
-            (Lodged::Leaving { .. }, Some(ledger)) => ledger.give_back(bytes),
-            (Lodged::Loading { .. }, Some(ledger)) => ledger.withdraw(bytes),
-            (Lodged::Out, _) | (_, None) => {}
-        }
+            Lodged::Leaving { size } => {
+                ledger.give_back(quarters.weights.bytes(size));
+                size
+            }
+        };
         quarters.lodge(Lodged::Out);
+        if let Some(stay_end) = quarters.stay_end.take() {
+            end_stay(&mut quarters.weights, size, stay_end);
+        }
     }
 
     pub fn carry(&mut self, directive: Directive, now: Moment) -> Carry {
         let hosting = directive.hosting();
+        let still = self.scales.get(&hosting.device).zip(self.ledgers.devices.get(&hosting.device));
+        let free = still.and_then(|(still, ledger)| still.free_since(moved_at(ledger)));
+        let stay_end = stay_ended(self, hosting);
         let Some(quarters) = self.hosted.get_mut(&hosting) else { return Carry::Moot };
         let ledger = self.ledgers.devices.get_mut(&hosting.device);
         match (directive, quarters.lodged()) {
@@ -195,11 +346,15 @@ impl Lodgings {
                     return Carry::Unfunded;
                 }
                 quarters.lodge(Lodged::Loading { size, since: now });
+                quarters.free_before = free;
+                quarters.reading = StayRead::NotFitting;
+                quarters.strait = None;
                 Carry::Done
             }
             (Directive::Unload { .. }, Lodged::In { size }) => {
                 let bytes = quarters.weights.bytes(size);
                 quarters.lodge(Lodged::Leaving { size });
+                quarters.stay_end = quarters.stay_end.or(stay_end);
                 self.ledgers.devices.entry(hosting.device).and_modify(|held| held.free_soon(bytes));
                 Carry::Done
             }

@@ -1,9 +1,9 @@
 use sift_core::time::Moment;
-use sift_plan::hosting::{DeviceId, Hosting};
+use sift_plan::hosting::{DeviceId, DevicePlace, Hosting};
 use sift_plan::lodgings::Supply;
 
 use crate::folders::{price, supply};
-use crate::known::DeviceRead;
+use crate::known::{CardsRead, DeviceRead, DevicesRead, DevicesSampled, SampleTaken};
 use crate::machine::{AgentEffect, Machine, Stale};
 use crate::news::end;
 
@@ -36,30 +36,61 @@ fn go(machine: &mut Machine, now: Moment, device: DeviceId, out: &mut Vec<AgentE
     machine.mark(Stale::Now);
 }
 
-pub(crate) fn read(machine: &mut Machine, now: Moment, mut devices: Vec<DeviceRead>, out: &mut Vec<AgentEffect>) {
-    devices.truncate(MOST_DEVICES_READ);
-    let gone: Vec<DeviceId> =
-        machine.devices.keys().filter(|known| !devices.iter().any(|read| read.id() == **known)).copied().collect();
+fn sample(machine: &mut Machine, now: Moment, device: &DeviceRead, at: Moment) {
+    let id = device.id();
+    let tenth = device.total / sift_plan::ledger::KEPT_FREE;
+    if device.free < tenth {
+        for held in machine.calls.held().filter(|held| held.hosting.device == id) {
+            held.sound = false;
+        }
+        machine.mark(Stale::Now);
+    }
+    let before = machine.devices.insert(id, device.clone());
+    if before.is_some_and(|read| read.free != device.free) {
+        machine.mark(Stale::Soon);
+    }
+    machine.planner.supply(now, Supply::Came { device: id, total: device.total });
+    machine.planner.supply(at, Supply::Read { device: id, free: device.free });
+}
+
+const fn sampled(read: &DevicesRead, device: &DeviceRead) -> SampleTaken {
+    match (device.place, &read.cards) {
+        (DevicePlace::Processor, _) => read.processor,
+        (DevicePlace::Card(_), CardsRead::Done) => SampleTaken::Fresh,
+        (DevicePlace::Card(_), CardsRead::Awaited | CardsRead::Missed) => SampleTaken::Missed,
+        (DevicePlace::Card(_), CardsRead::Unanswered { .. }) => SampleTaken::Unread,
+    }
+}
+
+fn take_device(machine: &mut Machine, now: Moment, device: &DeviceRead, news: &DevicesSampled) {
+    let id = device.id();
+    if !machine.devices.contains_key(&id) {
+        come(machine, now, device);
+    }
+    match (sampled(&news.read, device), device.place) {
+        (SampleTaken::Missed, _) => {}
+        (SampleTaken::Unread, DevicePlace::Card(_)) => {
+            machine.planner.supply(now, Supply::Unread { device: id });
+        }
+        (SampleTaken::Fresh, _) | (SampleTaken::Unread, DevicePlace::Processor) => {
+            sample(machine, now, device, news.at);
+        }
+    }
+}
+
+pub(crate) fn read(machine: &mut Machine, now: Moment, mut news: DevicesSampled, out: &mut Vec<AgentEffect>) {
+    news.read.devices.truncate(MOST_DEVICES_READ);
+    let there = |known: &DeviceId| news.read.devices.iter().any(|read| read.id() == *known);
+    let gone: Vec<DeviceId> = machine.devices.keys().filter(|known| !there(known)).copied().collect();
     for device in gone {
         go(machine, now, device, out);
     }
-    for device in &devices {
-        let id = device.id();
-        if !machine.devices.contains_key(&id) {
-            come(machine, now, device);
-        }
-        let tenth = device.total / sift_plan::ledger::KEPT_FREE;
-        if device.free < tenth {
-            for held in machine.calls.held().filter(|held| held.hosting.device == id) {
-                held.sound = false;
-            }
-            machine.mark(Stale::Now);
-        }
-        let before = machine.devices.insert(id, device.clone());
-        if before.is_some_and(|read| read.free != device.free) {
-            machine.mark(Stale::Soon);
-        }
-        machine.planner.supply(now, Supply::Came { device: id, total: device.total });
-        machine.planner.supply(now, Supply::Read { device: id, free: device.free });
+    for device in &news.read.devices {
+        take_device(machine, now, device, &news);
     }
+    if machine.cards != news.read.cards || machine.processor != news.read.processor {
+        machine.mark(Stale::Now);
+    }
+    machine.cards = news.read.cards;
+    machine.processor = news.read.processor;
 }

@@ -69,7 +69,7 @@ fn status_tells_how_much_memory_another_program_left_short() {
     let mut rig = embedding_in(card(1_000), CARD);
     rig.read(card(1_000 - MODEL_BYTES));
     rig.read(card(40));
-    let why = "another program took memory: 60 bytes are missing of the tenth kept free".to_owned();
+    let why = "the device was short of memory: 0.1 GB were missing of the tenth kept free".to_owned();
     let told = HostingTold { why, ..hosting(HostingStands::Leaving, "") };
     let devices = vec![DeviceFacts { card: Some(0), name: "card 0".to_owned(), total: 1_000, free: 40 }];
     let expected = tell(1, AgentTold::State(MachineState { devices, hostings: vec![told] }));

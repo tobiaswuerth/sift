@@ -5,7 +5,7 @@ use sift_core::time::Moment;
 use sift_plan::backlog::Backlog;
 use sift_plan::hosting::{DeviceId, Hosting, ModelId};
 use sift_plan::order::{InHand, Waits, next_call};
-use sift_plan::planner::Happening;
+use sift_plan::planner::{Happening, strained};
 use sift_proto::agent::AgentTold;
 use sift_proto::calls::{CallHead, CallWork, ModelCall};
 use sift_proto::worker::WorkerOrder;
@@ -113,7 +113,8 @@ fn send(
     if let CallWork::Outline { lines, .. } = &mut work {
         *lines = machine.registry.model(at.model).and_then(|known| known.beside).map(|beside| beside.0);
     }
-    let handed = InHandCall { call, hosting: at, place, sound: true, withdrawn: false };
+    let sound = !strained(&machine.planner, at.device);
+    let handed = InHandCall { call, hosting: at, place, sound, withdrawn: false };
     let agent = match machine.calls.hand(handed) {
         Ok(agent) => agent,
         Err(unhanded) => {

@@ -12,8 +12,8 @@ use crate::weighing::{
 };
 use crate::world::UNREAD;
 
-const SMALL: u64 = 50;
-const LOAD_FIRST: Directive = Directive::Load { hosting: held(1), size: 1 };
+pub(crate) const SMALL: u64 = 50;
+pub(crate) const LOAD_FIRST: Directive = Directive::Load { hosting: held(1), size: 1 };
 const LOAD_SECOND: Directive = Directive::Load { hosting: held(2), size: 1 };
 
 fn refused_beside_a_small_one() -> Planner {
@@ -29,7 +29,7 @@ fn refused_beside_a_small_one() -> Planner {
     planner
 }
 
-fn offered(planner: &Planner, now: Moment) -> Option<u64> {
+pub(crate) fn offered(planner: &Planner, now: Moment) -> Option<u64> {
     planner.situation(now).budgets.get(&PLACE).copied()
 }
 

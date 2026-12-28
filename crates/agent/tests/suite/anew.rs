@@ -1,14 +1,16 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sift_agent::machine::AgentEvent;
+use sift_agent::known::DeviceRead;
+use sift_agent::machine::{AgentEffect, AgentEvent};
+use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
 use sift_proto::asks::{EngineAsk, PackageAt};
 use sift_proto::worker::{ModelKind, WorkerNews};
 
 use crate::crowding::{NO_ROOM, out_of_memory, reader, unable};
 use crate::folders::{loads, whys};
-use crate::nowhere::{by_folder, foldered, in_folder, one_card, reading};
+use crate::nowhere::{by_folder, foldered, in_folder, named_on, one_card, reading};
 use crate::rig::{
     CARD, LOAD, Lane, Rig, Tariff, call, end, joined_with, load_order, loaded, package, quoted, rows, signed, start,
     waits, worker,
@@ -40,6 +42,28 @@ fn a_layout_model_is_not_loaded_once_another_that_shares_its_lines_model_found_t
     there.store(false, Ordering::SeqCst);
     rig.ask(1, layout_beside(9, "whole"));
     assert_eq!(rig.ask(1, waits(8, 1_000)), []);
+}
+
+fn slow_when_small(package: &PackageAt, device: &DeviceRead) -> ModelPriced {
+    let whole = quoted(package, device, 100, LOAD);
+    let small = whole.forms.iter().map(|form| FormPriced { size: 2, bytes: 50, each: 1.0, ..form.clone() });
+    ModelPriced { forms: small.chain(whole.forms.clone()).collect(), load: LOAD }
+}
+
+#[test]
+fn a_struck_form_that_is_offered_again_while_a_smaller_one_lies_loaded_is_loaded_once_that_one_has_left() {
+    let size = |effects: Vec<AgentEffect>| loads(effects).into_iter().map(|load| load.size).collect::<Vec<_>>();
+    let (mut rig, _) =
+        named_on(one_card(1_000), Tariff(Box::new(|package, device| Ok(slow_when_small(package, device)))));
+    assert_eq!(size(rig.ask(1, waits(8, 1_000))), [4]);
+    assert_eq!(size(rig.news(reader(), out_of_memory())), [2]);
+    rig.news(reader(), loaded(2, &reading()));
+    rig.uses(1, 8, &reading());
+    rig.ask(1, waits(8, 0));
+    rig.tick();
+    assert_eq!(rig.news(reader(), WorkerNews::Unloaded { model: 2 }), [end(reader())]);
+    rig.ask(1, waits(8, 1_000));
+    assert_eq!(size(rig.tick()), [4]);
 }
 
 fn lost_beside_a_call(rig: &mut Rig, id: u64) -> Vec<String> {
@@ -114,7 +138,7 @@ fn a_size_that_only_the_old_folder_had_is_not_told_as_a_load_that_failed() {
     rig.ask(1, waits(8, 1_000));
     rig.news(reader(), loaded(2, &reading()));
     rig.uses(1, 8, &in_folder("small"));
-    assert_eq!(rig.news(reader(), WorkerNews::Unloaded { model: 2 }), [end(reader())]);
-    let sizes: Vec<u32> = loads(rig.tick()).into_iter().map(|load| load.size).collect();
+    let sizes: Vec<u32> =
+        loads(rig.news(reader(), WorkerNews::Unloaded { model: 2 })).into_iter().map(|load| load.size).collect();
     assert_eq!((sizes, whys(&mut rig)), (vec![2], vec!["work waits for it".to_owned()]));
 }

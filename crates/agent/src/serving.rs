@@ -17,7 +17,7 @@ use crate::driving::take;
 use crate::greeting::{
     Admitting, AgentHeard, EngineDoor, EnginesJoined, Greeter, PackageLocator, Spawning, admit, write_on,
 };
-use crate::known::{Pricer, WorkerKey};
+use crate::known::{DevicesSampled, Pricer, WorkerKey};
 use crate::machine::{AgentEffect, AgentEvent, Machine};
 use crate::telling::held;
 use crate::workers::{WorkerLeave, WorkerStarter, WorkerWires};
@@ -93,7 +93,11 @@ impl WorkerHeld {
 }
 
 fn watch(mut reader: Box<dyn DeviceReader>, clock: &dyn Clock, events: &SyncSender<AgentHeard>, stop: &AtomicBool) {
-    let mut told = || events.send(AgentHeard::Event(AgentEvent::Read { devices: reader.read() })).is_ok();
+    let mut told = || {
+        let at = clock.now();
+        let sampled = DevicesSampled { read: reader.read(), at };
+        events.send(AgentHeard::Event(AgentEvent::Read(sampled))).is_ok()
+    };
     while !stop.load(Ordering::SeqCst) && told() {
         clock.rest(SIGN_EVERY);
     }
@@ -242,6 +246,8 @@ impl Shell {
             AgentHeard::Worker { worker, life, event } => {
                 if self.workers.get(&worker).is_some_and(|held| held.life == life) {
                     self.take(event);
+                } else if matches!(event, AgentEvent::Ended { .. }) {
+                    self.take(AgentEvent::ProcessEnded { worker });
                 }
             }
             AgentHeard::Gone { engine, why } => {
@@ -302,7 +308,8 @@ pub fn serve(means: AgentMeans, doors: Vec<Box<dyn EngineDoor>>) -> io::Result<(
         stays,
         stop: Arc::clone(&stop),
     };
-    shell.take(AgentEvent::Read { devices: reader.read() });
+    let at = shell.clock.now();
+    shell.take(AgentEvent::Read(DevicesSampled { read: reader.first(), at }));
     for door in doors {
         let admitting = Admitting {
             greeter: Arc::clone(&greeter),

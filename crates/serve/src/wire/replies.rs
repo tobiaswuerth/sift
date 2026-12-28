@@ -29,7 +29,7 @@ const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
 const SAID_UNANSWERED: &str = "no answer yet: ";
-const SAID_WAITING: &str = "waits for room: ";
+const SAID_WAITING: &str = "waits: ";
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
     let hit = |hit: &Hit| HitBody {

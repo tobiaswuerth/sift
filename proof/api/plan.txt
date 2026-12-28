@@ -86,6 +86,8 @@ crate::ledger::DeviceLedger::short const fn short (& self) -> u64
 crate::ledger::DeviceLedger::take const fn take (& mut self , bytes : u64)
 crate::ledger::DeviceLedger::tenth const fn tenth (& self) -> u64
 crate::ledger::DeviceLedger::withdraw const fn withdraw (& mut self , bytes : u64)
+crate::ledger::FormRoom # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::ledger::FormRoom enum {Enough, Short (RoomLacking), Barred (RoomLacking), Never}
 crate::ledger::KEPT_FREE const u64
 crate::ledger::MOST_READINGS const usize
 crate::ledger::Recount # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -93,6 +95,10 @@ crate::ledger::Recount struct
 crate::ledger::Recount.held field u64
 crate::ledger::Recount.known field u64
 crate::ledger::Recount.since field Moment
+crate::ledger::RoomLacking # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::ledger::RoomLacking struct
+crate::ledger::RoomLacking.free field u64
+crate::ledger::RoomLacking.needs field u64
 crate::ledger::recount fn recount (ledger : & mut DeviceLedger , recount : Recount)
 crate::ledger::taken const fn taken (ledger : & DeviceLedger , free : u64) -> u64
 crate::lodgings mod
@@ -112,14 +118,14 @@ crate::lodgings::Lodgings::quarters fn quarters (& self) -> impl Iterator < Item
 crate::lodgings::Lodgings::settle fn settle (& mut self , hosting : Hosting , now : Moment) -> Option < f64 >
 crate::lodgings::Lodgings::staying fn staying (& self) -> BTreeMap < Hosting , u32 >
 crate::lodgings::Lodgings::supply fn supply (& mut self , now : Moment , supply : Supply)
-crate::lodgings::Lodgings::vacate fn vacate (& mut self , hosting : Hosting)
+crate::lodgings::Lodgings::vacate fn vacate (& mut self , hosting : Hosting , now : Moment)
 crate::lodgings::MOST_DEVICES const usize
 crate::lodgings::QuartersAt # [derive (Clone , Copy)]
 crate::lodgings::QuartersAt struct < 'a >
 crate::lodgings::QuartersAt.hosting field Hosting
 crate::lodgings::QuartersAt.quarters field & 'a Quarters
 crate::lodgings::Supply # [derive (Clone , Debug , PartialEq)]
-crate::lodgings::Supply enum {Came { device : DeviceId , total : u64 }, Went { device : DeviceId }, Read { device : DeviceId , free : u64 }, Priced { hosting : Hosting , prices : Prices }, Unpriced { hosting : Hosting }, Crowded { hosting : Hosting , size : u32 }}
+crate::lodgings::Supply enum {Came { device : DeviceId , total : u64 }, Went { device : DeviceId }, Read { device : DeviceId , free : u64 }, Priced { hosting : Hosting , prices : Prices }, Unpriced { hosting : Hosting }, Crowded { hosting : Hosting , size : u32 }, Anew { hosting : Hosting }, Moved { device : DeviceId }, Unread { device : DeviceId }, Strained { hosting : Hosting }}
 crate::measure mod
 crate::measure::Clocked # [derive (Clone , Copy , Debug , PartialEq)]
 crate::measure::Clocked struct
@@ -157,6 +163,10 @@ crate::order::Waits.search field bool
 crate::order::next_call fn next_call (waits : & [Waits] , in_hand : InHand , now : Moment) -> Option < usize >
 crate::planner mod
 crate::planner::FIRST_MARGIN const f64
+crate::planner::FormAt # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::planner::FormAt struct
+crate::planner::FormAt.hosting field Hosting
+crate::planner::FormAt.size field u32
 crate::planner::Happening # [derive (Clone , Copy , Debug , PartialEq)]
 crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Duration }, Works { busy : bool }}
 crate::planner::Planner # [derive (Clone , Debug , Default , PartialEq)]
@@ -175,6 +185,9 @@ crate::planner::Reasoned # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::planner::Reasoned struct
 crate::planner::Reasoned.directive field Directive
 crate::planner::Reasoned.reason field Reason
+crate::planner::form_room fn form_room (planner : & Planner , form : FormAt , now : Moment) -> FormRoom
+crate::planner::held_at fn held_at (planner : & Planner , hosting : Hosting) -> u64
+crate::planner::strained fn strained (planner : & Planner , device : DeviceId) -> bool
 crate::prices mod
 crate::prices::Lodged # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::prices::Lodged enum {Out, Loading { size : u32 , since : Moment }, In { size : u32 }, Leaving { size : u32 }}

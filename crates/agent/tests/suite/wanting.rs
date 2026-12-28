@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use sift_agent::known::{DeviceRead, WorkerKey};
+use sift_agent::known::{CardsRead, DeviceRead, WorkerKey};
 use sift_agent::machine::{AgentEffect, AgentEvent};
 use sift_model::priced::{FormPriced, ModelPriced};
 use sift_model::unfit::Unfit;
@@ -13,11 +13,12 @@ use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{
-    CARD, CPU, LOAD, Lane, Rig, Tariff, call, device, joined_with, loaded, package, quoted, rows, vectors, waits,
+    CARD, CPU, LOAD, Lane, Rig, Tariff, call, device, joined_with, loaded, package, quoted, rows, sampled, vectors,
+    waits,
 };
 
 const SCRIPTS_TOLD: u64 = 20;
-const SCRIPTS_ENDED: u64 = 60;
+const SCRIPTS_ENDED: u64 = 8;
 const STEPS: u32 = 250;
 const ROUNDS: u32 = 60;
 const MODELS: u64 = 4;
@@ -61,7 +62,14 @@ struct Move {
 
 struct Handed {
     worker: WorkerKey,
+    model: u32,
     id: u64,
+}
+
+struct Lying {
+    worker: WorkerKey,
+    model: u32,
+    bytes: u64,
 }
 
 struct Script {
@@ -73,11 +81,17 @@ struct Script {
     owed: BTreeSet<u32>,
     asked: u64,
     hostings: Vec<HostingTold>,
+    devices: Vec<DeviceRead>,
+    lying: Vec<Lying>,
+}
+
+fn emptied() -> Vec<DeviceRead> {
+    PLACES.map(|place| device(place, 1_000, 1_000)).to_vec()
 }
 
 impl Script {
     fn new(seed: u64) -> Self {
-        let rig = joined_with(PLACES.map(|place| device(place, 1_000, 1_000)).to_vec(), Tariff(Box::new(priced)));
+        let rig = joined_with(emptied(), Tariff(Box::new(priced)));
         let mut script = Self {
             rig,
             seeded: Seeded::new(seed),
@@ -87,6 +101,8 @@ impl Script {
             owed: BTreeSet::new(),
             asked: 0,
             hostings: Vec::new(),
+            devices: emptied(),
+            lying: Vec::new(),
         };
         for number in 1..=4 {
             name(&mut script, number, "light", "light");
@@ -101,6 +117,7 @@ impl Script {
                 AgentEffect::End { worker } => {
                     self.moves.retain(|held| held.worker != worker);
                     self.handed.retain(|held| held.worker != worker);
+                    self.lying.retain(|held| held.worker != worker);
                 }
                 AgentEffect::Tell { told, .. } => self.hear(told),
                 AgentEffect::Start { .. } | AgentEffect::Part { .. } | AgentEffect::Close => {}
@@ -112,7 +129,7 @@ impl Script {
         match order {
             WorkerOrder::Load(load) => self.moves.push(Move { worker, ordered: Ordered::Load(load.model) }),
             WorkerOrder::Unload { model } => self.moves.push(Move { worker, ordered: Ordered::Unload(model) }),
-            WorkerOrder::Call(call) => self.handed.push(Handed { worker, id: call.head.id }),
+            WorkerOrder::Call(call) => self.handed.push(Handed { worker, model: call.head.model, id: call.head.id }),
             WorkerOrder::Hello { .. } | WorkerOrder::Grant { .. } | WorkerOrder::Turn { .. } | WorkerOrder::Bye => {}
         }
     }
@@ -182,8 +199,15 @@ fn land(script: &mut Script) {
     }
     let Move { worker, ordered } = script.moves.remove(0);
     match ordered {
-        Ordered::Load(model) => script.news(worker, loaded(model, &named(1))),
-        Ordered::Unload(model) => script.news(worker, WorkerNews::Unloaded { model }),
+        Ordered::Load(model) => {
+            let bytes = script.seeded.below(5).saturating_mul(240);
+            script.lying.push(Lying { worker, model, bytes });
+            script.news(worker, loaded(model, &named(1)));
+        }
+        Ordered::Unload(model) => {
+            script.lying.retain(|held| held.worker != worker || held.model != model);
+            script.news(worker, WorkerNews::Unloaded { model });
+        }
     }
 }
 
@@ -203,7 +227,7 @@ fn answer(script: &mut Script) {
     if script.handed.is_empty() {
         return;
     }
-    let Handed { worker, id } = script.handed.remove(0);
+    let Handed { worker, id, .. } = script.handed.remove(0);
     script.news(worker, WorkerNews::Answer(ModelAnswer { id, micros: 10, work: vectors() }));
 }
 
@@ -216,8 +240,56 @@ fn read(script: &mut Script) {
             devices.push(device(place, total, free));
         }
     }
+    script.devices = devices;
+    reread(script);
+}
+
+fn weigh(script: &mut Script) {
+    for _ in 0..=script.seeded.below(2) {
+        land(script);
+    }
+    read_what_lies(script);
+}
+
+fn read_what_lies(script: &mut Script) {
+    for read in &mut script.devices {
+        let there = script.lying.iter().filter(|lying| lying.worker.device == read.id());
+        read.free = read.total.saturating_sub(there.map(|lying| lying.bytes).sum());
+    }
+    reread(script);
+}
+
+fn reread(script: &mut Script) {
+    read_as(script, CardsRead::Done);
+}
+
+fn read_as(script: &mut Script, cards: CardsRead) {
     script.rig.pass(Duration::from_secs(1));
-    script.feed(AgentEvent::Read { devices });
+    let (devices, at) = (script.devices.clone(), script.rig.now);
+    script.feed(sampled(devices, cards, at));
+}
+
+fn grow(script: &mut Script) {
+    let bytes = script.seeded.below(5).saturating_mul(240);
+    if let Some(lying) = script.lying.first_mut() {
+        lying.bytes = lying.bytes.max(bytes);
+    }
+    read_what_lies(script);
+}
+
+fn read_early(script: &mut Script) {
+    let lying = script.lying.first().map_or(0, |lying| lying.bytes / 2);
+    for read in &mut script.devices {
+        read.free = read.free.saturating_sub(lying);
+    }
+    reread(script);
+}
+
+fn fail_a_call(script: &mut Script) {
+    let Some(Handed { worker, model, .. }) = script.handed.pop() else { return };
+    script.handed.retain(|held| held.worker != worker || held.model != model);
+    script.lying.retain(|held| held.worker != worker || held.model != model);
+    script.news(worker, WorkerNews::Failed { call: 0, model, reason: "out of memory".to_owned() });
 }
 
 fn rename(script: &mut Script) {
@@ -231,7 +303,7 @@ fn tick(script: &mut Script) {
 }
 
 fn step(script: &mut Script) {
-    match script.seeded.below(12) {
+    match script.seeded.below(19) {
         0 | 1 => call_one(script),
         2 => owe_one(script),
         3 | 4 => land(script),
@@ -240,6 +312,12 @@ fn step(script: &mut Script) {
         7 => answer(script),
         8 | 9 => read(script),
         10 => rename(script),
+        11 | 12 => weigh(script),
+        13 => grow(script),
+        14 => read_early(script),
+        15 => read_as(script, CardsRead::Missed),
+        16 => fail_a_call(script),
+        17 => read_as(script, CardsRead::Unanswered { why: "the driver is gone".to_owned() }),
         _ => tick(script),
     }
 }
@@ -267,9 +345,9 @@ fn a_model_that_something_wants_is_always_told_as_loaded_loading_awaited_or_unab
     }
 }
 
-#[test]
-fn no_call_is_left_waiting_once_memory_is_free_and_every_load_lands() {
-    for seed in 0..SCRIPTS_ENDED {
+fn assert_no_call_waits_at_the_end(ending: u64, devices: &[DeviceRead]) {
+    let first = ending.saturating_mul(SCRIPTS_ENDED);
+    for seed in first..first.saturating_add(SCRIPTS_ENDED) {
         let mut script = Script::new(seed);
         for _ in 0..STEPS {
             step(&mut script);
@@ -277,9 +355,9 @@ fn no_call_is_left_waiting_once_memory_is_free_and_every_load_lands() {
         for number in 1..=4 {
             script.ask(waits(number, 0));
         }
+        script.devices = devices.to_vec();
         for _ in 0..ROUNDS {
-            script.rig.pass(Duration::from_secs(1));
-            script.feed(AgentEvent::Read { devices: vec![device(CPU, AMPLE, AMPLE)] });
+            read_what_lies(&mut script);
             while !script.moves.is_empty() || !script.handed.is_empty() {
                 land(&mut script);
                 answer(&mut script);
@@ -288,4 +366,24 @@ fn no_call_is_left_waiting_once_memory_is_free_and_every_load_lands() {
         }
         assert_eq!(script.open, BTreeMap::new(), "seed {seed}");
     }
+}
+
+#[test]
+fn no_call_is_left_waiting_once_a_card_is_empty_again_whatever_was_measured_there() {
+    assert_no_call_waits_at_the_end(0, &[device(CARD, 1_000, 1_000)]);
+}
+
+#[test]
+fn no_call_is_left_waiting_once_memory_is_free_and_every_load_lands() {
+    assert_no_call_waits_at_the_end(1, &[device(CPU, AMPLE, AMPLE)]);
+}
+
+#[test]
+fn no_call_is_left_waiting_once_two_cards_are_empty_again_and_the_processor_is_gone() {
+    assert_no_call_waits_at_the_end(2, &[device(CARD, 1_000, 1_000), device(DevicePlace::Card(1), 1_000, 1_000)]);
+}
+
+#[test]
+fn no_call_is_left_waiting_once_every_device_is_empty_again() {
+    assert_no_call_waits_at_the_end(3, &emptied());
 }

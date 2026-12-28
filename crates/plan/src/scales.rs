@@ -5,7 +5,7 @@ use sift_core::time::Moment;
 use crate::hosting::{DeviceId, Hosting, MOST_HOSTED};
 use crate::ledger::Recount;
 use crate::prices::{Lodged, Quarters};
-use crate::weights::FormWeight;
+use crate::weights::{FormWeight, asked_alone, measured_or_told};
 
 type HostedQuarters = BTreeMap<Hosting, Quarters>;
 
@@ -42,8 +42,25 @@ impl Stillness {
         Some(still)
     }
 
+    pub(crate) fn free_since(&self, moved: Moment) -> Option<u64> {
+        (self.at >= moved).then_some(self.free)
+    }
+
+    pub(crate) const fn leaves(&self, bytes: u64) -> bool {
+        self.free >= bytes
+    }
+
     pub(crate) fn least_free(&self, other: &Self) -> u64 {
         self.free.min(other.free)
+    }
+
+    pub(crate) fn accompanied(&self, hosting: Hosting) -> bool {
+        self.lodged.iter().any(|form| form.hosting != hosting)
+    }
+
+    pub(crate) fn emptied(&self, hosted: &HostedQuarters) -> u64 {
+        let held = |form: &LodgedForm| Some(measured_or_told(&hosted.get(&form.hosting)?.weights, form.size));
+        self.lodged.iter().filter_map(held).fold(self.free, u64::saturating_add)
     }
 
     fn beyond(&self, other: &Self) -> Vec<LodgedForm> {
@@ -62,14 +79,14 @@ fn share(part: u64, whole: u64, held: u64) -> u64 {
 }
 
 fn attribute(hosted: &mut HostedQuarters, forms: &[LodgedForm], held: u64) {
-    let whole = known(hosted, forms);
+    let (mut whole, mut unshared) = (known(hosted, forms), held);
     for form in forms {
         let Some(quarters) = hosted.get_mut(&form.hosting) else { continue };
-        let weight = if forms.len() == 1 {
-            FormWeight::Weighed(held)
-        } else {
-            FormWeight::Shared(share(quarters.weights.bytes(form.size), whole, held))
-        };
+        let part = quarters.weights.bytes(form.size);
+        let shared = share(part, whole, unshared);
+        whole = whole.saturating_sub(part);
+        unshared = unshared.saturating_sub(shared);
+        let weight = if forms.len() == 1 { FormWeight::Weighed(held) } else { FormWeight::Shared(shared) };
         quarters.weights.weigh(form.size, weight);
     }
 }
@@ -77,7 +94,7 @@ fn attribute(hosted: &mut HostedQuarters, forms: &[LodgedForm], held: u64) {
 fn lighten(hosted: &mut HostedQuarters, left: LodgedForm, returned: u64) {
     let Some(quarters) = hosted.get_mut(&left.hosting) else { return };
     let held = quarters.weights.bytes(left.size);
-    if returned <= held {
+    if returned <= held && held < u64::MAX && !asked_alone(&quarters.weights, left.size) {
         let least = quarters.weights.told(left.size).min(held);
         quarters.weights.weigh(left.size, FormWeight::Weighed(returned.max(least)));
     }

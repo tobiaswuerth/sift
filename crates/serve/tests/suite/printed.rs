@@ -86,7 +86,15 @@ fn what_each_model_runs_on_instead_and_that_a_hit_is_cut_survive_the_trip() -> T
 }
 
 #[test]
-fn that_a_model_waits_for_room_and_why_survives_the_trip() -> Tested {
+fn that_a_model_waits_and_why_survives_the_trip() -> Tested {
     let waiting = Models { model: ModelStatus::Waiting("an invented card is full".to_owned()), ..Models::default() };
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(waiting))
+}
+
+#[test]
+fn a_model_that_waits_is_shown_as_waiting_with_what_it_waits_for() -> Tested {
+    let model = ModelStatus::Waiting("the devices of this machine are not read yet".to_owned());
+    let told: Value = serde_json::from_str(&shown(&Reply::Status(Box::new(Status { model, ..status() }))))?;
+    assert_eq!(told.pointer("/model"), Some(&json!("waits: the devices of this machine are not read yet")));
+    Ok(())
 }

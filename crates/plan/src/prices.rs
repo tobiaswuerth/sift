@@ -7,7 +7,7 @@ use crate::hosting::{MOST_PRICES, ModelGroup};
 use crate::hung::OpaqueStep;
 use crate::measure::Clocked;
 use crate::situation::Footing;
-use crate::weights::FormWeights;
+use crate::weights::{FormWeights, StayEnd, StayRead, StayShown};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Price {
@@ -56,6 +56,14 @@ impl Lodged {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Strait {
+    pub(crate) missing: u64,
+    pub(crate) beside: bool,
+    pub(crate) lost_a_call: bool,
+    pub(crate) shown: StayShown,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quarters {
     prices: Prices,
@@ -64,6 +72,10 @@ pub struct Quarters {
     clocks: BTreeMap<u32, Clocked>,
     unproven: Option<Moment>,
     pub(crate) weights: FormWeights,
+    pub(crate) free_before: Option<u64>,
+    pub(crate) reading: StayRead,
+    pub(crate) strait: Option<Strait>,
+    pub(crate) stay_end: Option<StayEnd>,
 }
 
 fn told(prices: &Prices) -> BTreeMap<u32, u64> {
@@ -82,7 +94,18 @@ impl Quarters {
         weights.list(told(&prices));
         let load = OpaqueStep::guessed(prices.load);
         let clocks = prices.sizes.iter().map(|price| (price.size, Clocked::guessed(price.each))).collect();
-        Self { prices, lodged: Lodged::Out, load, clocks, unproven: None, weights }
+        Self {
+            prices,
+            lodged: Lodged::Out,
+            load,
+            clocks,
+            unproven: None,
+            weights,
+            free_before: None,
+            reading: StayRead::NotFitting,
+            strait: None,
+            stay_end: None,
+        }
     }
 
     pub fn reprice(&mut self, mut prices: Prices) {

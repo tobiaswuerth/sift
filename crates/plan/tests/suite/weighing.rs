@@ -62,7 +62,7 @@ pub(crate) fn landed(planner: &mut Planner, models: &[u32], now: Moment) {
     }
 }
 
-fn gone(planner: &mut Planner, model: u32, now: Moment) {
+pub(crate) fn gone(planner: &mut Planner, model: u32, now: Moment) {
     planner.release(held(model), now);
     planner.hear(now, Happening::Unloaded { hosting: held(model) });
 }

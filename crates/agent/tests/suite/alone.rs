@@ -199,7 +199,9 @@ fn a_model_that_the_processor_struck_is_still_told_as_awaited_for_the_card() {
     assert_eq!(told(&mut rig).get(1), Some(&(HostingStands::Loading, NO_ROOM.to_owned())));
     assert_eq!(rig.news(on_processor, out_of_memory()), [end(on_processor)]);
     let struck = "the processor could not load it: out of memory";
-    assert_eq!(nowhere_and_why(&mut rig), [awaited(&format!("{NO_ROOM}; {struck}"))]);
+    let short = "card 0 has too little memory free for it: it is loaded once 13.4 GB are free there, with the \
+     tenth that stays free, and 1.0 GB are now, counting what sift's own models hold";
+    assert_eq!(nowhere_and_why(&mut rig), [awaited(&format!("{NO_ROOM}; {struck}; {short}"))]);
     let left = [end(embedder()), unable(100, struck), unable(0, struck)];
     assert_eq!(rig.read(vec![device(CPU, TOTAL, TOTAL)]), left);
     assert_eq!(nowhere_and_why(&mut rig), [(HostingStands::Out, struck.to_owned())]);

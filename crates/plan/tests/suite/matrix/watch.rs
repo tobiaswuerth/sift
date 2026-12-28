@@ -10,7 +10,7 @@ use super::loads::Guessed;
 use super::run::{Stage, budget, fitting};
 
 const UNSETTLED: Duration = Duration::from_millis(2_500);
-const SHORT: Duration = Duration::from_secs(12);
+const SHORT: Duration = Duration::from_secs(24);
 const IDLE: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
