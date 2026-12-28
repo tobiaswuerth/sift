@@ -1,9 +1,7 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
-use sift_core::time::Deadline;
 use sift_search::answer::{LinesHeld, Refusal};
 use sift_search::read::{Excerpt, View, read};
 use sift_testkit::converter::{Body, Converter, ConverterFake, Piece, Readout, nest};
@@ -44,8 +42,7 @@ fn kit() -> Result<Kit, Box<dyn std::error::Error>> {
 }
 
 fn said(kit: &Kit, pointer: &str, shape: &View) -> Option<String> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let refused = read(&kit.scopes(), pointer, Excerpt { shape, size: 4_000, fields: &[] }, deadline).err();
+    let refused = read(&kit.scopes(), pointer, Excerpt { shape, size: 4_000, fields: &[] }).err();
     refused.map(|refusal| refusal.to_string())
 }
 

@@ -76,7 +76,7 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "std::time::SystemTime",
         within: "crates/",
-        owners: &["crates/engine/src/calendar.rs", "crates/infer/src/session/scanning.rs", "crates/store/src/clock.rs"],
+        owners: &["crates/engine/src/calendar.rs", "crates/store/src/clock.rs"],
         instead: "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given",
     },
     Ban {
@@ -98,7 +98,6 @@ pub const BANS: &[Ban] = &[
             "crates/cli/src/main.rs",
             "crates/convert/src/main.rs",
             "crates/convert/src/worker.rs",
-            "crates/encode/src/ends.rs",
             "crates/start/src/launch.rs",
             "crates/infer/src/main.rs",
         ],
@@ -192,12 +191,7 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "sift_core::time::Deadline::never",
         within: "crates/",
-        owners: &[
-            "crates/core/",
-            "crates/index/src/collection.rs",
-            "crates/index/src/order.rs",
-            "crates/infer/src/inbox.rs",
-        ],
+        owners: &["crates/core/", "crates/index/src/collection.rs", "crates/index/src/order.rs"],
         instead: WORK,
     },
 ];

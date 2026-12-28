@@ -1,4 +1,4 @@
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::page::DrawnPage;
 use sift_testkit::seeded::Seeded;
 

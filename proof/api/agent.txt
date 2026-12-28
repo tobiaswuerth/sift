@@ -1,0 +1,131 @@
+crate::asks mod
+crate::calls mod
+crate::calls::MOST_AN_ENGINE const usize
+crate::calls::MOST_IN_HAND const usize
+crate::calls::MOST_QUEUED const usize
+crate::devices impl DeviceReader for DriverReader
+crate::devices mod
+crate::devices use sift_start :: SystemMemory
+crate::devices::DeviceReader trait : Send
+crate::devices::DeviceReader::read fn read (& mut self) -> Vec < DeviceRead >
+crate::devices::DriverReader struct
+crate::devices::DriverReader::new fn new (drivers : Vec < Prober > , memory : MemoryRead , clock : Arc < dyn Clock >) -> Self
+crate::devices::MemoryRead type = Box < dyn Fn () -> Option < SystemMemory > + Send >
+crate::devices::card_listed fn card_listed (line : & str) -> Option < DeviceRead >
+crate::directing mod
+crate::dispatch mod
+crate::door mod
+crate::door::AGENT_DOOR const & str
+crate::door::AgentDoor # [derive (Clone , Debug , PartialEq , Eq)]
+crate::door::AgentDoor struct
+crate::door::AgentDoor.address field String
+crate::door::AgentDoor.listens field Option < String >
+crate::door::AgentDoor.token field String
+crate::door::announce fn announce (files : & dyn Files , folder : & Path , door : & AgentDoor) -> Result < () , Failure >
+crate::door::clear fn clear (files : & dyn Files , path : & Path) -> Result < () , Failure >
+crate::door::end fn end (to : & mut dyn Write , from : & mut dyn Read , token : & str) -> io :: Result < Option < String > >
+crate::door::found fn found (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Option < AgentDoor > , Failure >
+crate::door::withdraw fn withdraw (files : & dyn Files , folder : & Path) -> Result < () , Failure >
+crate::driving mod
+crate::driving::take fn take (machine : & mut Machine , now : Moment , event : AgentEvent) -> Vec < AgentEffect >
+crate::greeting mod
+crate::greeting::EngineArriving type = Box < dyn FnOnce () -> io :: Result < EngineWires > + Send >
+crate::greeting::EngineDoor trait : Send
+crate::greeting::EngineDoor::arrived fn arrived (& mut self) -> io :: Result < EngineArriving >
+crate::greeting::EngineWires struct
+crate::greeting::EngineWires.caller field Vicinity
+crate::greeting::EngineWires.from field Box < dyn Read + Send >
+crate::greeting::EngineWires.hang_up field Box < dyn Fn () + Send + Sync >
+crate::greeting::EngineWires.settle field Box < dyn FnOnce () -> io :: Result < () > + Send >
+crate::greeting::EngineWires.to field Box < dyn Write + Send >
+crate::greeting::FilesNews enum {Coming { package : ContentHash , folder : String }, Brought { package : ContentHash , failed : Option < String > }}
+crate::greeting::FilesTold type = Arc < dyn Fn (FilesNews) + Send + Sync >
+crate::greeting::MOST_GREETING const u64
+crate::greeting::MOST_GREETINGS const usize
+crate::greeting::PackageLocator type = Arc < dyn Fn (Vicinity , PackageAt , FilesTold) -> Option < PackageAt > + Send + Sync >
+crate::greeting::Spawning type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
+crate::greeting::TOLD_AHEAD const usize
+crate::greeting::Vicinity # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::greeting::Vicinity enum {Near, Far}
+crate::known mod
+crate::known::DeviceRead # [derive (Clone , Debug , PartialEq , Eq)]
+crate::known::DeviceRead struct
+crate::known::DeviceRead.free field u64
+crate::known::DeviceRead.name field String
+crate::known::DeviceRead.place field DevicePlace
+crate::known::DeviceRead.total field u64
+crate::known::DeviceRead::id const fn id (& self) -> DeviceId
+crate::known::MACHINE const u32
+crate::known::MOST_DEVICES_KNOWN const usize
+crate::known::MOST_MODELS const usize
+crate::known::Pricer trait : Send
+crate::known::Pricer::priced fn priced (& self , package : & PackageAt , device : & DeviceRead) -> Result < ModelPriced , Unfit >
+crate::known::SEATS_AHEAD const u32
+crate::known::WorkerKey # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord)]
+crate::known::WorkerKey struct
+crate::known::WorkerKey.device field DeviceId
+crate::known::WorkerKey.group field ModelGroup
+crate::known::decodes const fn decodes (kind : ModelKind) -> bool
+crate::known::group_of const fn group_of (kind : ModelKind) -> ModelGroup
+crate::listening impl EngineDoor for LoopbackDoor
+crate::listening impl EngineDoor for TrustedDoor
+crate::listening mod
+crate::listening::LoopbackDoor struct
+crate::listening::LoopbackDoor.listener field TcpListener
+crate::listening::TrustedDoor struct
+crate::listening::TrustedDoor.clock field Arc < dyn Clock >
+crate::listening::TrustedDoor.listener field TcpListener
+crate::listening::TrustedDoor.presented field Presented
+crate::machine mod
+crate::machine::AgentEffect # [derive (Debug , PartialEq)]
+crate::machine::AgentEffect enum {Start { worker : WorkerKey }, Order { worker : WorkerKey , order : WorkerOrder }, End { worker : WorkerKey }, Tell { engine : u32 , told : AgentTold }, Part { engine : u32 }, Close}
+crate::machine::AgentEvent # [derive (Debug)]
+crate::machine::AgentEvent enum {Joined { engine : u32 }, Asked { engine : u32 , ask : EngineAsk }, Left { engine : u32 }, News { worker : WorkerKey , news : WorkerNews }, Ended { worker : WorkerKey , why : String }, Read { devices : Vec < DeviceRead > }, Fetching { package : ContentHash , folder : String }, Fetched { package : ContentHash , failed : Option < String > }, Tick}
+crate::machine::MOST_ENGINES const usize
+crate::machine::MOST_WORKERS const usize
+crate::machine::Machine struct
+crate::machine::Machine::idle fn idle (& self) -> bool
+crate::machine::Machine::new fn new (pricer : Box < dyn Pricer >) -> Self
+crate::news mod
+crate::pricing impl Pricer for PackagePricer
+crate::pricing mod
+crate::pricing::PackagePricer struct
+crate::pricing::PackagePricer.clock field Arc < dyn Clock >
+crate::pricing::PackagePricer.files field Arc < dyn Files >
+crate::pricing::PackagePricer.prepared field bool
+crate::pricing::PackagePricer.threads field u32
+crate::reading mod
+crate::reading::MOST_DEVICES_READ const usize
+crate::serving mod
+crate::serving::AgentMeans struct
+crate::serving::AgentMeans.clock field Arc < dyn Clock >
+crate::serving::AgentMeans.lying field PackageLocator
+crate::serving::AgentMeans.pricer field Box < dyn Pricer >
+crate::serving::AgentMeans.reader field Box < dyn DeviceReader >
+crate::serving::AgentMeans.spawn field Spawning
+crate::serving::AgentMeans.starter field Box < dyn WorkerStarter >
+crate::serving::AgentMeans.stays field AgentStay
+crate::serving::AgentMeans.stop field Arc < AtomicBool >
+crate::serving::AgentMeans.token field String
+crate::serving::AgentStay # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::serving::AgentStay enum {WhileNeeded, Always}
+crate::serving::EVENTS_AHEAD const usize
+crate::serving::WORKER_ORDERS_AHEAD const usize
+crate::serving::serve fn serve (means : AgentMeans , doors : Vec < Box < dyn EngineDoor > >) -> io :: Result < () >
+crate::telling mod
+crate::workers impl WorkerStarter for ProgramStarter
+crate::workers mod
+crate::workers::ProgramStarter struct
+crate::workers::ProgramStarter.clock field Arc < dyn Clock >
+crate::workers::ProgramStarter.libraries field Option < PathBuf >
+crate::workers::ProgramStarter.program field PathBuf
+crate::workers::ProgramStarter.runtime field Option < PathBuf >
+crate::workers::ProgramStarter.searched field Option < OsString >
+crate::workers::WorkerLeave # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::workers::WorkerLeave enum {AtOnce, InOrder}
+crate::workers::WorkerStarter trait : Send
+crate::workers::WorkerStarter::start fn start (& self , worker : WorkerKey) -> io :: Result < WorkerWires >
+crate::workers::WorkerWires struct
+crate::workers::WorkerWires.end field Box < dyn FnMut (WorkerLeave) + Send >
+crate::workers::WorkerWires.from field Box < dyn Read + Send >
+crate::workers::WorkerWires.to field Box < dyn Write + Send >

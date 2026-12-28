@@ -100,8 +100,7 @@ fn lapses() -> [Told; 4] {
         told(
             Lapse::Plain,
             "it does not speak TLS",
-            ": its operator gives a sift door a certificate and a key with `sift door`, and starts a model worker of this \
-             version with `--certificate` and `--key`",
+            ": its operator gives a sift door a certificate and a key with `sift door`, and an agent with `sift agent --listen`, `--certificate` and `--key`",
         ),
         told(Lapse::Closed, "it closed the connection during the TLS greeting", AGAIN),
         told(Lapse::Late, "it did not finish the TLS greeting in time", AGAIN),

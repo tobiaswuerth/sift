@@ -1,15 +1,15 @@
 use std::io;
 use std::sync::Arc;
 
-use sift_core::hash::ContentHash;
 use sift_engine::access::Rights;
 use sift_engine::call::Wait;
 use sift_engine::engine::{Engine, call_with};
-use sift_engine::reply::{ModelStatus, Reply, SyncPhase};
+use sift_engine::reply::{Reply, SyncPhase};
 use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::scripted::WorkerScript;
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, answered, listed, searching, settled, status, sync, syncing};
+use crate::rig::{Rig, Tested, answered, listed, searching, served_by, settled, sync, syncing};
 use crate::tokens::scoped;
 
 const NOTES: [(&str, &str); 3] = [
@@ -19,7 +19,6 @@ const NOTES: [(&str, &str); 3] = [
 ];
 const TRIED: &str = "meaning: the model failed on the same batch 3 times, though it was started anew in between: what is \
                      encoded is kept and the next sync goes on from there (";
-const ANEW: &str = "; the model has ended and is started anew by the next call that needs it";
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
 
 struct Faulty {
@@ -29,29 +28,30 @@ struct Faulty {
 }
 
 fn faulty(manner: Manner) -> Result<Faulty, Box<dyn std::error::Error>> {
-    served(|front| Serving::with(front, "tok", Fake::with("m", manner)))
+    served(|| Serving::with("tok", WorkerScript::new(Fake::with("m", manner))))
 }
 
-fn served(serving: impl FnOnce(ContentHash) -> io::Result<Serving>) -> Result<Faulty, Box<dyn std::error::Error>> {
+fn served(serving: impl FnOnce() -> io::Result<Serving>) -> Result<Faulty, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
-    let served = serving(rig.model()?)?;
-    rig.serve(&format!("tok@{}", served.address))?;
+    rig.model()?;
+    let served = serving()?;
+    served_by(&rig, &served)?;
     let engine = Arc::new(rig.engine()?);
     Ok(Faulty { _rig: rig, engine, served })
 }
 
 #[test]
-fn a_worker_that_fails_one_batch_is_started_anew_and_the_sync_ends_done_with_every_passage_encoded() -> Tested {
+fn a_worker_that_refuses_a_batch_is_not_asked_again_and_the_sync_says_why() -> Tested {
     let faulty = faulty(Manner { failing_at: Some(0), ..Manner::default() })?;
     let synced = sync(&faulty.engine, &[], Wait::Meaning)?;
     let report = synced.first().ok_or("a report")?;
-    assert_eq!((report.phase, report.fault.clone(), report.restarts), (SyncPhase::Done, None, 1));
-    assert_eq!(faulty.served.asked().len(), 2);
+    let refused = "meaning: the fake encoder was told to fail, at call 0".to_owned();
+    assert_eq!((report.phase, report.fault.clone(), report.restarts), (SyncPhase::Done, Some(refused), 0));
+    assert_eq!(faulty.served.asked().len(), 1);
     let held: Vec<[u64; 2]> = listed(&faulty.engine)?.iter().map(|each| [each.passages, each.encoded]).collect();
-    assert_eq!(held, [[3, 3]]);
-    assert_eq!(status(&faulty.engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
+    assert_eq!(held, [[3, 0]]);
     Ok(())
 }
 
@@ -69,8 +69,8 @@ fn a_sync_tells_how_many_passages_got_their_vector_only_at_the_second_try() -> T
 }
 
 #[test]
-fn a_worker_that_fails_the_same_batch_every_time_ends_the_sync_after_three_tries_and_shows_as_failed() -> Tested {
-    let faulty = faulty(Manner { failing_from: Some(0), ..Manner::default() })?;
+fn a_worker_that_fails_the_same_batch_every_time_ends_the_sync_after_three_tries_and_says_why() -> Tested {
+    let faulty = faulty(Manner { ending_at: Some(0), ..Manner::default() })?;
     let synced = sync(&faulty.engine, &[], Wait::Meaning)?;
     let report = synced.first().ok_or("a report")?;
     let fault = report.fault.clone().ok_or("a fault")?;
@@ -78,14 +78,12 @@ fn a_worker_that_fails_the_same_batch_every_time_ends_the_sync_after_three_tries
     assert_eq!(faulty.served.asked().len(), 3);
     let held: Vec<[u64; 2]> = listed(&faulty.engine)?.iter().map(|each| [each.passages, each.encoded]).collect();
     assert_eq!(held, [[3, 0]]);
-    let ModelStatus::Failed(said) = status(&faulty.engine)?.model else { return Err("a failed model".into()) };
-    assert_eq!(said.get(said.len().saturating_sub(ANEW.len())..), Some(ANEW));
     Ok(())
 }
 
 #[test]
 fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew_but_not_the_runtimes_sentence() -> Tested {
-    let faulty = faulty(Manner { failing_from: Some(0), ..Manner::default() })?;
+    let faulty = faulty(Manner { ending_at: Some(0), ..Manner::default() })?;
     let reach = scoped(&["notes"], Rights { sync: true });
     let reply = call_with(&faulty.engine, &syncing(&[], Wait::Meaning), &reach)?;
     let Reply::Synced(synced) = reply else { return Err(format!("a sync was answered with {reply:?}").into()) };
@@ -96,7 +94,8 @@ fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew_but_not_th
 
 #[test]
 fn a_worker_that_hangs_up_is_replaced_and_a_search_it_leaves_says_so() -> Tested {
-    let Faulty { _rig, engine, served: _served } = served(|front| Serving::cutting(front, "tok", Fake::new("m"), 1))?;
+    let Faulty { _rig, engine, served: _served } =
+        served(|| Serving::cutting("tok", WorkerScript::new(Fake::new("m")), 2))?;
     let synced = sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
     settled(&engine);

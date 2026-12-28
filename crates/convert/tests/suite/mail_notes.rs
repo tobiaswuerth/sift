@@ -1,6 +1,6 @@
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 
 use crate::mail_build::{
     eml, field, headed, letter, mixed, paragraph, piece, read_mail, standard, standard_fields, standard_head,

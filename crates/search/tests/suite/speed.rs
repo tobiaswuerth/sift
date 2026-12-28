@@ -1,7 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_search::answer::{Learned, Request};
 use sift_search::fields::fields;
 use sift_search::search_counted;
@@ -39,9 +37,7 @@ fn a_first_search_does_not_load_paths_for_results_it_does_not_place() -> Tested 
     let clock = Arc::clone(&kit.clock);
     drop(kit);
     let fresh = Kit::over(files, tree, clock)?;
-    let deadline = Deadline::within(fresh.clock.as_ref(), Duration::from_secs(30));
-    let counted =
-        search_counted(&fresh.pool, &fresh.scopes(), &Request::one("zebra", 120), deadline, &Learned::default())?;
+    let counted = search_counted(&fresh.pool, &fresh.scopes(), &Request::one("zebra", 120), &Learned::default())?;
     let placed = counted.answer.hits.len();
     assert_eq!((placed, counted.counts.pointers), (4, 4));
     Ok(())

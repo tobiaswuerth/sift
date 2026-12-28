@@ -103,9 +103,8 @@ fn a_probe_that_may_read_every_cluster_finds_what_the_codes_rank_best() -> Teste
         (0_u32..).zip(&all).map(|(row, vector)| Near { row, score: alike(&query, &code(vector)) }).collect();
     reference.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
     let nothing = RowSet::empty(3_000);
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 10, barred: &nothing }, &mut || false)?;
-    assert!(found.whole);
-    assert_eq!(found.found, reference.get(..10).unwrap_or_default());
+    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 10, barred: &nothing })?;
+    assert_eq!(found, reference.get(..10).unwrap_or_default());
     Ok(())
 }
 
@@ -123,8 +122,8 @@ fn a_probe_of_9000_rows_finds_the_20_planted_near_the_question() -> Tested {
     }
     let opened = clustered(&rig, "large", &all)?;
     let nothing = RowSet::empty(9_000);
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 20, barred: &nothing }, &mut || false)?;
-    let mut rows: Vec<u32> = found.found.iter().map(|near| near.row).collect();
+    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 20, barred: &nothing })?;
+    let mut rows: Vec<u32> = found.iter().map(|near| near.row).collect();
     rows.sort_unstable();
     assert_eq!(rows, planted);
     Ok(())
@@ -340,7 +339,7 @@ fn starts_and_members_that_point_outside_the_file_are_refused_as_damaged_by_a_pr
     {
         rig.written(name, &replaced(&held, tag, &bytes))?;
         let opened = Vectors::open(rig.io(), Path::new(name), 1)?;
-        let probed = nearest(rig.io(), &opened, &sought, &mut || false).map(|found| found.found);
+        let probed = nearest(rig.io(), &opened, &sought);
         assert_eq!(probed, Err(Failure::Damaged(PathBuf::from(name))), "{name}");
     }
     Ok(())

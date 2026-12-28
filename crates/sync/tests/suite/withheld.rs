@@ -5,8 +5,8 @@ use std::time::Duration;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment};
+use sift_sync::lent::Lent;
 use sift_sync::numberless::{Numberless, PIECES_A_SEGMENT};
-use sift_sync::promise::{Lent, Promised};
 use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 use sift_testkit::clock::until;
@@ -45,19 +45,13 @@ impl Lending {
     }
 }
 
-impl Promised<dyn Encoder> for Lending {
-    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
-        Lent::Ready(Arc::clone(&self.encoder))
-    }
-
-    fn recalled(&self) -> Option<String> {
-        self.recalled.get().cloned()
-    }
+fn lent(lending: &Arc<Lending>) -> Lent<dyn Encoder> {
+    let asked = Arc::clone(lending);
+    Lent { model: Arc::clone(&lending.encoder), recall: Arc::new(move || asked.recalled.get().cloned()) }
 }
 
 pub(crate) fn lent_to(kit: &Kit, lending: &Arc<Lending>, source: Arc<dyn Source>) -> Result<Report, Failure> {
-    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::<Lending>::clone(lending);
-    sync(&kit.pool, &kit.collection, source, Plan { encoder: Some(promised), ..plan(3, EVERY) })
+    sync(&kit.pool, &kit.collection, source, Plan { encoder: Some(lent(lending)), ..plan(3, EVERY) })
 }
 
 pub(crate) fn synced(kit: &Kit) -> Result<Report, Failure> {

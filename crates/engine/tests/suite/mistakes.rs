@@ -1,5 +1,3 @@
-use std::num::NonZeroU32;
-
 use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
@@ -21,11 +19,7 @@ pub(crate) fn assert_refused(cases: &[(&[u8], &str)]) -> Tested {
 fn a_section_or_a_key_that_is_no_setting_is_refused() -> Tested {
     assert_refused(&[
         (b"[colour]\nred = 1\n", "`colour` is no section of the settings: `sift config` lists the settings"),
-        (
-            b"[model]\ncolour = 1\n",
-            "`model.colour` is no setting: `model` holds package, worker, worker_certificate, \
-             idle_minutes",
-        ),
+        (b"[model]\ncolour = 1\n", "`model.colour` is no setting: `model` holds package"),
         (
             b"[reading]\ncolour = 1\n",
             "`reading.colour` is no setting: `reading` holds pdf, word, powerpoint, excel, web, mail, archives, \
@@ -37,20 +31,44 @@ fn a_section_or_a_key_that_is_no_setting_is_refused() -> Tested {
 }
 
 #[test]
+fn a_key_of_an_earlier_release_is_refused_saying_what_its_section_holds_now() -> Tested {
+    let gone = |place: &str, holds: &str| {
+        let section = place.split('.').next().unwrap_or_default();
+        format!("`{place}` is no setting: `{section}` holds {holds}")
+    };
+    let cases: [(&[u8], String); 8] = [
+        (b"[model]\nworker = \"t@h:1\"\n", gone("model.worker", "package")),
+        (b"[model]\nworker_certificate = \"w.pem\"\n", gone("model.worker_certificate", "package")),
+        (b"[model]\nidle_minutes = 5\n", gone("model.idle_minutes", "package")),
+        (b"[ranker]\nworker = \"t@h:1\"\n", gone("ranker.worker", "package")),
+        (b"[ranker]\nworker_certificate = \"w.pem\"\n", gone("ranker.worker_certificate", "package")),
+        (b"[reader]\nworker = \"t@h:1\"\n", gone("reader.worker", "package")),
+        (b"[reader]\nworker_certificate = \"w.pem\"\n", gone("reader.worker_certificate", "package")),
+        (b"[runtime]\nthreads = 2\n", gone("runtime.threads", "library, device")),
+    ];
+    for (written, said) in cases {
+        assert_refused(&[(written, &said)])?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_value_of_the_wrong_sort_is_refused_saying_what_the_key_takes() -> Tested {
-    let minutes = "`model.idle_minutes` must be a whole number from 1 to 1440";
+    let minutes = "`engine.idle_minutes` must be a whole number from 1 to 1440";
     assert_refused(&[
-        (b"[model]\nidle_minutes = \"5\"\n", minutes),
-        (b"[model]\nidle_minutes = true\n", minutes),
-        (b"[model]\nidle_minutes = 1.5\n", minutes),
-        (b"[model]\nidle_minutes = 1979-05-27\n", minutes),
-        (b"[model]\nidle_minutes = [1]\n", minutes),
-        (b"[model]\nidle_minutes = { a = 1 }\n", minutes),
+        (b"[engine]\nidle_minutes = \"5\"\n", minutes),
+        (b"[engine]\nidle_minutes = true\n", minutes),
+        (b"[engine]\nidle_minutes = 1.5\n", minutes),
+        (b"[engine]\nidle_minutes = 1979-05-27\n", minutes),
+        (b"[engine]\nidle_minutes = [1]\n", minutes),
+        (b"[engine]\nidle_minutes = { a = 1 }\n", minutes),
         (b"[reading]\npdf = \"no\"\n", "`reading.pdf` must be true or false"),
         (b"[reading]\npdf = 0\n", "`reading.pdf` must be true or false"),
         (b"[model]\npackage = 5\n", "`model.package` must be text in quotes"),
-        (b"[model]\nworker = false\n", "`model.worker` must be text in quotes"),
+        (b"[agent]\naddress = false\n", "`agent.address` must be text in quotes"),
+        (b"[agent]\ncertificate = 1\n", "`agent.certificate` must be text in quotes"),
         (b"[door]\nlisten = 7000\n", "`door.listen` must be text in quotes"),
+        (b"[runtime]\nlibrary = 1\n", "`runtime.library` must be text in quotes"),
         (b"[runtime]\ndevice = 1\n", "`runtime.device` must be text in quotes"),
     ])
 }
@@ -58,13 +76,11 @@ fn a_value_of_the_wrong_sort_is_refused_saying_what_the_key_takes() -> Tested {
 #[test]
 fn a_number_outside_its_range_is_refused_with_the_range() -> Tested {
     assert_refused(&[
-        (b"[model]\nidle_minutes = 0\n", "`model.idle_minutes` is 0: give a number from 1 to 1440"),
-        (b"[model]\nidle_minutes = 1441\n", "`model.idle_minutes` is 1441: give a number from 1 to 1440"),
+        (b"[engine]\nidle_minutes = 0\n", "`engine.idle_minutes` is 0: give a number from 1 to 1440"),
+        (b"[engine]\nidle_minutes = 1441\n", "`engine.idle_minutes` is 1441: give a number from 1 to 1440"),
         (b"[engine]\nidle_minutes = -1\n", "`engine.idle_minutes` is -1: give a number from 1 to 1440"),
         (b"[reading]\nseconds_a_file = 0\n", "`reading.seconds_a_file` is 0: give a number from 1 to 3600"),
         (b"[reading]\nseconds_a_file = 3601\n", "`reading.seconds_a_file` is 3601: give a number from 1 to 3600"),
-        (b"[runtime]\nthreads = 0\n", "`runtime.threads` is 0: give a number from 1 to 1024"),
-        (b"[runtime]\nthreads = 1025\n", "`runtime.threads` is 1025: give a number from 1 to 1024"),
         (b"[reading]\nmemory_mib = 63\n", "`reading.memory_mib` is 63: give a number from 64 to 65536"),
         (b"[reading]\nmemory_mib = 65537\n", "`reading.memory_mib` is 65537: give a number from 64 to 65536"),
         (b"[reading]\nmemory_mib = -64\n", "`reading.memory_mib` is -64: give a number from 64 to 65536"),
@@ -74,25 +90,26 @@ fn a_number_outside_its_range_is_refused_with_the_range() -> Tested {
 #[test]
 fn a_number_at_an_end_of_its_range_is_taken() -> Tested {
     let rig = Rig::new()?;
-    let least = "[model]\nidle_minutes = 1\n[reading]\nseconds_a_file = 1\nmemory_mib = 64\n[runtime]\nthreads = 1\n";
-    let most = "[model]\nidle_minutes = 1440\n[reading]\nseconds_a_file = 3600\nmemory_mib = 65536\n[runtime]\nthreads = 1024\n";
+    let least = "[engine]\nidle_minutes = 1\n[reading]\nseconds_a_file = 1\nmemory_mib = 64\n";
+    let most = "[engine]\nidle_minutes = 1440\n[reading]\nseconds_a_file = 3600\nmemory_mib = 65536\n";
     let mut held = Vec::new();
     for written in [least, most] {
         rig.home.put(CONFIG, written.as_bytes())?;
-        let Config { tuning, threads, .. } = rig.home.read()?;
-        let threads = threads.map(NonZeroU32::get);
-        held.push((tuning.model_idle.as_secs(), tuning.file_patience.as_secs(), tuning.convert_memory >> 20, threads));
+        let Config { tuning, .. } = rig.home.read()?;
+        let (idle, patience) = (tuning.engine_idle.as_secs(), tuning.file_patience.as_secs());
+        held.push((idle, patience, tuning.convert_memory >> 20));
     }
-    assert_eq!(held, [(60, 1, 64, Some(1)), (86_400, 3600, 65_536, Some(1_024))]);
+    assert_eq!(held, [(60, 1, 64), (86_400, 3600, 65_536)]);
     Ok(())
 }
 
 #[test]
-fn an_empty_text_or_a_worker_that_is_none_is_refused() -> Tested {
+fn an_empty_text_or_an_agent_that_is_none_is_refused() -> Tested {
     assert_refused(&[
         (b"[model]\npackage = \"\"\n", "`model.package` must not be empty"),
-        (b"[ranker]\nworker = \"\"\n", "`ranker.worker` must not be empty"),
-        (b"[model]\nworker = \"nowhere\"\n", "`model.worker` `redacted` names no worker: write it as token@host:port"),
+        (b"[agent]\naddress = \"\"\n", "`agent.address` must not be empty"),
+        (b"[agent]\ncertificate = \"\"\n", "`agent.certificate` must not be empty"),
+        (b"[agent]\naddress = \"nowhere\"\n", "`agent.address` `redacted` names no agent: write it as token@host:port"),
     ])
 }
 
@@ -162,23 +179,14 @@ fn text_that_is_no_toml_or_no_utf8_is_refused_naming_the_place() -> Tested {
             b"[model]\npackage = \n",
             "is not a sift configuration: line 2: string values must be quoted, expected literal string",
         ),
-        (b"[model]\nidle_minutes = 1\nidle_minutes = 2\n", "is not a sift configuration: line 3: duplicate key"),
+        (b"[engine]\nidle_minutes = 1\nidle_minutes = 2\n", "is not a sift configuration: line 3: duplicate key"),
         (b"[model]\n\n[model]\n", "is not a sift configuration: line 3: duplicate key"),
         (b"[model]\n\xff", "is not text in UTF-8: invalid utf-8 sequence of 1 bytes from index 8"),
     ])
 }
 
 #[test]
-fn a_certificate_that_vouches_for_no_worker_is_refused() -> Tested {
-    let alone = |table: &str| {
-        format!(
-            "`{table}.worker_certificate` stands without `{table}.worker`: it vouches for that worker, and there is none"
-        )
-    };
-    assert_refused(&[
-        (b"[model]\nworker_certificate = \"worker.pem\"\n", &alone("model")),
-        (b"[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
-        (b"[reader]\nworker_certificate = \"worker.pem\"\n", &alone("reader")),
-        (b"[model]\nworker = \"t@h:1\"\n[ranker]\nworker_certificate = \"worker.pem\"\n", &alone("ranker")),
-    ])
+fn a_certificate_that_vouches_for_no_agent_is_refused() -> Tested {
+    let alone = "`agent.certificate` stands without `agent.address`: it vouches for that agent, and there is none";
+    assert_refused(&[(b"[agent]\ncertificate = \"agent.pem\"\n", alone)])
 }

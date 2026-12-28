@@ -1,5 +1,5 @@
 use sift_core::hash::ContentHash;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 
 use crate::mail_build::{attached, headed, mixed, read_outlook};

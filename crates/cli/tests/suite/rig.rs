@@ -12,7 +12,6 @@ use tempfile::TempDir;
 
 const PATIENCE: u32 = 8_000;
 const IDLE: &str = "20";
-const PATIENT: &str = "60000";
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -26,7 +25,28 @@ pub(crate) struct Sandbox {
 impl Drop for Sandbox {
     fn drop(&mut self) {
         quiet(&self.home).ok();
+        dismiss(&self.root).ok();
     }
+}
+
+fn dismiss(folder: &Path) -> Result<(), std::io::Error> {
+    if folder.join("door.json").is_file() {
+        quiet(folder)?;
+    }
+    if folder.join("agent.door").is_file() {
+        end_agent(folder)?;
+    }
+    for held in fs::read_dir(folder)? {
+        let path = held?.path();
+        if path.is_dir() {
+            dismiss(&path)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn end_agent(folder: &Path) -> Result<Output, std::io::Error> {
+    command(None, &["agent", "--end", "--folder", &text(folder)]).output()
 }
 
 pub(crate) fn waited(holds: impl Fn() -> bool) {
@@ -114,7 +134,7 @@ pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
     };
     let folder = library.parent().ok_or("the runtime library has a folder")?;
     fs::create_dir_all(home)?;
-    let written = format!("[runtime]\nthreads = 2\nlibrary = '{}'\n", folder.to_string_lossy());
+    let written = format!("[runtime]\nlibrary = '{}'\n", folder.to_string_lossy());
     fs::write(home.join("sift.toml"), written)?;
     Ok(())
 }
@@ -130,6 +150,10 @@ pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
     Ok(Sandbox { home: root.join("home"), notes, root, _folder: folder })
 }
 
+pub(crate) fn agent_of(home: &Path) -> PathBuf {
+    home.with_file_name("agent")
+}
+
 pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
     command_of(&binary(), home, arguments)
 }
@@ -139,9 +163,9 @@ pub(crate) fn command_of(program: &Path, home: Option<&Path>, arguments: &[&str]
     if packaged().is_some() {
         homes::bare(&mut command);
     }
-    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE).env("SIFT4_DEADLINE_MS", PATIENT);
+    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE);
     if let Some(home) = home {
-        command.arg("--home").arg(home);
+        command.env("SIFT4_AGENT", agent_of(home)).arg("--home").arg(home);
     }
     command.args(arguments);
     command

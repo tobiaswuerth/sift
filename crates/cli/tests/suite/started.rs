@@ -23,7 +23,8 @@ fn a_model_that_was_set_is_started_once_and_its_step_says_what_it_runs_on() -> T
     let scene = Scene::begin()?;
     let seen = scene.run(&defaults(), None);
     assert_eq!((seen.ready, seen.loads), (Ok(true), vec![Duration::from_mins(12)]));
-    let told = json!({"step": "start", "package": OFFERED_NAME, "device": "cpu", "state": "done", "elapsed_ms": 0});
+    let told =
+        json!({"step": "start", "package": OFFERED_NAME, "device": "the processor", "state": "done", "elapsed_ms": 0});
     assert_eq!(at_step(&seen.told, "start")?, told);
     Ok(())
 }

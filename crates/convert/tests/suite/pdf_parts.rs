@@ -1,5 +1,5 @@
 use sift_core::page::{PageArea, PageView};
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::page::{DrawnPage, MOST_FIGURES_A_FILE, PagesWanted};
 use sift_testkit::scan::scanned;
 

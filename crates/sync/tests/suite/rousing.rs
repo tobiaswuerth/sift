@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_store::failure::Failure;
-use sift_sync::promise::{Lent, Promised};
+use sift_sync::lent::Lent;
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner, at_hand};
@@ -126,26 +126,17 @@ fn the_loop_looks_again_while_the_files_of_the_last_vectors_are_being_joined() -
     Ok(())
 }
 
-struct TakenBack {
-    fake: Arc<Fake>,
-}
-
-impl Promised<dyn Encoder> for TakenBack {
-    fn lent(&self, _patience: Duration) -> Lent<dyn Encoder> {
-        Lent::Ready(Arc::<Fake>::clone(&self.fake))
-    }
-
-    fn recalled(&self) -> Option<String> {
-        (self.fake.encoded().rows > 0).then(|| TAKEN_BACK.to_owned())
-    }
+fn taken_back(fake: &Arc<Fake>) -> Lent<dyn Encoder> {
+    let (model, asked) = (Arc::<Fake>::clone(fake), Arc::clone(fake));
+    let recall = move || (asked.encoded().rows > 0).then(|| TAKEN_BACK.to_owned());
+    Lent { model, recall: Arc::new(recall) }
 }
 
 #[test]
 fn a_round_that_is_called_back_encodes_no_further_batch() -> Tested {
     let kit = older()?;
     let fake = Arc::new(Fake::with("m", Manner { most_rows: Some(1), ..Manner::default() }));
-    let promised: Arc<dyn Promised<dyn Encoder>> = Arc::new(TakenBack { fake: Arc::clone(&fake) });
-    let report = run(&kit, Plan { encoder: Some(promised), ..plan(1, HOUR) })?;
+    let report = run(&kit, Plan { encoder: Some(taken_back(&fake)), ..plan(1, HOUR) })?;
     assert_eq!((report.encoded, report.meaning.as_deref()), (1, Some(TAKEN_BACK)));
     assert_eq!(fake.encoded().rows, 1);
     Ok(())

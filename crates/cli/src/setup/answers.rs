@@ -1,28 +1,27 @@
 use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing};
-use sift_model::formula::Purpose;
 use sift_model::libraries::ModelRoute;
 use sift_model::offered::Provided;
 use sift_model::package::Trust;
 
 use crate::arguments::{Away, SetupArguments};
 use crate::home::{Abode, home_ready};
-use crate::models::{RemoteRun, vouched, worker_at};
+use crate::models::{RemoteRun, agent_at, vouched};
 use crate::named::Packages;
 use crate::setup::console::Console;
 use crate::setup::directions::{Course, Scout};
 use crate::setup::dwelling::{Dwelling, Housing, Proposal};
 use crate::setup::plan::Findings;
 use crate::setup::questions::siting;
-use crate::setup::siting::{ModelRuns, Siting};
+use crate::setup::siting::Siting;
 
 const ON_THE_GPU: &str = "The GPU runs the models";
 const ON_THE_PROCESSOR: &str = "The processor runs the models";
 const ELSEWHERE: &str = "Another machine runs the models";
 const UNATTENDED: &str = "nobody is here to ask, and nothing was changed: say what runs the models with --device gpu, \
-                          --device cpu or --worker TOKEN@HOST:PORT, or take what fits this machine with --defaults";
-const NO_WORKER: &str = "--certificate vouches for a worker, and none is named: give --worker TOKEN@HOST:PORT too";
+                          --device cpu or --agent TOKEN@HOST:PORT, or take what fits this machine with --defaults";
+const AGENT_UNNAMED: &str = "--certificate vouches for an agent, and none is named: give --agent TOKEN@HOST:PORT too";
 
 #[derive(Clone, Copy)]
 pub struct Premises<'a> {
@@ -38,18 +37,11 @@ pub struct Answers {
 
 impl Away {
     fn siting(&self, home: &Home) -> Result<Option<Siting>, Fault> {
-        let given = [(Purpose::Embedding, &self.worker), (Purpose::Ranking, &self.ranker_worker)];
-        let mut runs = ModelRuns::default();
-        for (kind, written) in given {
-            if let Some(written) = written {
-                runs = runs.with(kind, RemoteRun { worker: worker_at(written)?, certificate: None })?;
-            }
-        }
-        if runs == ModelRuns::default() {
-            return if self.certificate.is_some() { Err(Fault::refused(NO_WORKER)) } else { Ok(None) };
-        }
+        let Some(written) = &self.agent else {
+            return if self.certificate.is_some() { Err(Fault::refused(AGENT_UNNAMED)) } else { Ok(None) };
+        };
         let certificate = vouched(home, self.certificate.clone())?;
-        Ok(Some(Siting::Away(runs.vouched_by(certificate.as_ref()))))
+        Ok(Some(Siting::Away(RemoteRun { agent: agent_at(written)?, certificate })))
     }
 }
 
@@ -74,7 +66,6 @@ fn sited(console: &mut Console<'_>, findings: &Findings<'_>, flags: &SetupArgume
         }
         return if findings.settled() { Ok(as_set()) } else { Err(Fault::refused(UNATTENDED)) };
     };
-    findings.require_workers(&chosen)?;
     mark(console, findings, &chosen)?;
     Ok(chosen)
 }

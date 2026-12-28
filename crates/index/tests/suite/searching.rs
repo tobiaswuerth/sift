@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
-use sift_index::best::{Best, Found, Seeking, Wanted, best_read};
+use sift_index::best::{Found, Seeking, Wanted, best_read};
 use sift_index::lex::Row;
 use sift_index::rows::{Span, Touched};
 use sift_index::words::{Survey, Words};
@@ -14,14 +14,8 @@ use sift_testkit::seeded::Seeded;
 use crate::lexicon::row;
 use crate::rig::{LEX_TAGS, Rig, Tested};
 
-pub(crate) fn best(
-    io: Io<'_>,
-    wanted: &[Wanted],
-    barred: &RowSet,
-    most: usize,
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Best, Failure> {
-    best_read(&Seeking { io, survey: &Survey::default() }, wanted, barred, most, late)
+pub(crate) fn best(io: Io<'_>, wanted: &[Wanted], barred: &RowSet, most: usize) -> Result<Vec<Found>, Failure> {
+    best_read(&Seeking { io, survey: &Survey::default() }, wanted, barred, most)
 }
 
 fn corpus(seeded: &mut Seeded, rows: u32) -> Vec<Row> {
@@ -73,16 +67,15 @@ fn the_best_rows_equal_scoring_every_row() -> Tested {
         for most in [0, 1, 3, 10, 1000] {
             let terms: Vec<&str> = (0..=seeded.below(3)).map(|_| seeded.word()).collect();
             let wanted = wanted(&words, rows, io, &terms)?;
-            let found = best(io, &wanted, &barred, most, &mut || false)?;
-            assert!(found.whole);
-            assert_eq!(pairs(&found.found), pairs(&exhaustive(&wanted, &barred, most)), "round {round}, most {most}");
+            let found = best(io, &wanted, &barred, most)?;
+            assert_eq!(pairs(&found), pairs(&exhaustive(&wanted, &barred, most)), "round {round}, most {most}");
         }
     }
     Ok(())
 }
 
 #[test]
-fn the_best_rows_are_found_without_scoring_every_range_and_a_late_search_says_so() -> Tested {
+fn the_best_rows_are_found_without_scoring_every_range() -> Tested {
     let rig = Rig::new();
     let io = rig.io();
     let rows: Vec<Row> =
@@ -91,22 +84,12 @@ fn the_best_rows_are_found_without_scoring_every_range_and_a_late_search_says_so
     let (_, words) = rig.opened("one.lex")?;
     let wanted = wanted(&words, 1280, io, &["amber", "absent"])?;
     let barred = RowSet::empty(1280);
-    let mut scored = 0;
-    let found = best(io, &wanted, &barred, 3, &mut || {
-        scored += 1;
-        false
-    })?;
-    assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
-    assert_eq!((scored, found.whole), (1, true));
-    let mut calls = 0;
-    let late = best(io, &wanted, &barred, 500, &mut || {
-        calls += 1;
-        calls > 2
-    })?;
-    assert_eq!((late.found.len(), late.whole), (256, false));
-    assert!(pairs(&late.found).iter().all(|pair| pairs(&exhaustive(&wanted, &barred, 2000)).contains(pair)));
-    let tied = best(io, &wanted, &barred, 130, &mut || false)?;
-    assert_eq!(tied.found.iter().map(|held| held.row).collect::<Vec<_>>(), (896..1024).chain(0..2).collect::<Vec<_>>());
+    let survey = Survey::default();
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, 3)?;
+    assert_eq!(found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
+    assert_eq!(survey.surveyed().scored, 128);
+    let tied = best(io, &wanted, &barred, 130)?;
+    assert_eq!(tied.iter().map(|held| held.row).collect::<Vec<_>>(), (896..1024).chain(0..2).collect::<Vec<_>>());
     Ok(())
 }
 
@@ -123,9 +106,8 @@ fn hits_past_the_end_of_a_damaged_index_are_passed_over() -> Tested {
     rig.written("odd.lex", &odd)?;
     let (_, words) = rig.opened("odd.lex")?;
     let wanted = wanted(&words, 2, io, &["a"])?;
-    let found = best(io, &wanted, &RowSet::empty(2), 10, &mut || false)?;
-    assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [0]);
-    assert!(found.whole);
+    let found = best(io, &wanted, &RowSet::empty(2), 10)?;
+    assert_eq!(found.iter().map(|held| held.row).collect::<Vec<_>>(), [0]);
     Ok(())
 }
 
@@ -158,9 +140,8 @@ fn the_best_rows_read_by_range_equal_scoring_every_row() -> Tested {
             let full = wanted(&words, rows, io, &terms)?;
             let survey = Survey::default();
             let ranged = ranged(&words, rows, io, &terms, &survey)?;
-            let found = best_read(&Seeking { io, survey: &survey }, &ranged, &barred, most, &mut || false)?;
-            assert!(found.whole);
-            assert_eq!(pairs(&found.found), pairs(&exhaustive(&full, &barred, most)), "round {round}, most {most}");
+            let found = best_read(&Seeking { io, survey: &survey }, &ranged, &barred, most)?;
+            assert_eq!(pairs(&found), pairs(&exhaustive(&full, &barred, most)), "round {round}, most {most}");
         }
     }
     Ok(())

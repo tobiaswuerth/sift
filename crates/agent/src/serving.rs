@@ -1,0 +1,320 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::{Arc, Mutex};
+
+use sift_core::held::locked;
+use sift_core::time::{Clock, Moment};
+use sift_plan::hung::silent;
+use sift_proto::agent::AgentTold;
+use sift_proto::stream::receive;
+use sift_proto::worker::{SIGN_EVERY, VERSION, WorkerNews, WorkerOrder};
+
+use crate::calls::MOST_IN_HAND;
+use crate::devices::DeviceReader;
+use crate::driving::take;
+use crate::greeting::{
+    Admitting, AgentHeard, EngineDoor, EnginesJoined, Greeter, PackageLocator, Spawning, admit, write_on,
+};
+use crate::known::{Pricer, WorkerKey};
+use crate::machine::{AgentEffect, AgentEvent, Machine};
+use crate::workers::{WorkerLeave, WorkerStarter, WorkerWires};
+
+pub const EVENTS_AHEAD: usize = 1 << 10;
+pub const WORKER_ORDERS_AHEAD: usize = 64;
+const WORKER_DEAF: &str = "the model worker took no order for ten seconds and was ended";
+const ORDERS_UNSTARTED: &str = "no order could be queued for the model worker";
+const WORKER_GONE: &str = "the model worker ended";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentStay {
+    WhileNeeded,
+    Always,
+}
+
+pub struct AgentMeans {
+    pub clock: Arc<dyn Clock>,
+    pub starter: Box<dyn WorkerStarter>,
+    pub reader: Box<dyn DeviceReader>,
+    pub pricer: Box<dyn Pricer>,
+    pub token: String,
+    pub lying: PackageLocator,
+    pub stays: AgentStay,
+    pub spawn: Spawning,
+    pub stop: Arc<AtomicBool>,
+}
+
+struct WorkerHeld {
+    out: SyncSender<WorkerOrder>,
+    end: Box<dyn FnMut(WorkerLeave) + Send>,
+    life: u64,
+    behind: VecDeque<WorkerOrder>,
+    stuck: Option<Moment>,
+}
+
+impl WorkerHeld {
+    fn dismiss(&self) {
+        drop(self.out.try_send(WorkerOrder::Bye));
+    }
+
+    fn queue(&mut self, order: WorkerOrder, now: Moment) -> bool {
+        if !self.behind.is_empty() {
+            let room = self.behind.len() < MOST_IN_HAND;
+            if room {
+                self.behind.push_back(order);
+            }
+            return room;
+        }
+        if let Err(TrySendError::Full(unsent)) = self.out.try_send(order) {
+            self.behind.push_back(unsent);
+            self.stuck = Some(now);
+        }
+        true
+    }
+
+    fn flush(&mut self, now: Moment) -> bool {
+        while let Some(order) = self.behind.pop_front() {
+            match self.out.try_send(order) {
+                Ok(()) => self.stuck = Some(now),
+                Err(TrySendError::Full(unsent)) => {
+                    self.behind.push_front(unsent);
+                    break;
+                }
+                Err(TrySendError::Disconnected(_)) => self.behind.clear(),
+            }
+        }
+        if self.behind.is_empty() {
+            self.stuck = None;
+        }
+        !self.stuck.is_some_and(|since| silent(since, now))
+    }
+}
+
+fn watch(mut reader: Box<dyn DeviceReader>, clock: &dyn Clock, events: &SyncSender<AgentHeard>, stop: &AtomicBool) {
+    let mut told = || events.send(AgentHeard::Event(AgentEvent::Read { devices: reader.read() })).is_ok();
+    while !stop.load(Ordering::SeqCst) && told() {
+        clock.rest(SIGN_EVERY);
+    }
+}
+
+struct WorkerLife {
+    worker: WorkerKey,
+    life: u64,
+    events: SyncSender<AgentHeard>,
+}
+
+impl WorkerLife {
+    fn pass(&self, event: AgentEvent) -> bool {
+        self.events.send(AgentHeard::Worker { worker: self.worker, life: self.life, event }).is_ok()
+    }
+
+    fn relay(&self, mut from: Box<dyn Read + Send>) {
+        let worker = self.worker;
+        let mut passing = true;
+        let why = loop {
+            match receive::<WorkerNews>(&mut from) {
+                Ok(Some(_)) if !passing => return,
+                Ok(Some(news)) => passing = self.pass(AgentEvent::News { worker, news }),
+                Ok(None) => break WORKER_GONE.to_owned(),
+                Err(error) => break format!("{WORKER_GONE}: {error}"),
+            }
+        };
+        self.pass(AgentEvent::Ended { worker, why });
+    }
+}
+
+struct Shell {
+    machine: Machine,
+    clock: Arc<dyn Clock>,
+    starter: Box<dyn WorkerStarter>,
+    spawn: Spawning,
+    engines: Arc<Mutex<EnginesJoined>>,
+    workers: BTreeMap<WorkerKey, WorkerHeld>,
+    lives: u64,
+    events: SyncSender<AgentHeard>,
+    owed: VecDeque<AgentEvent>,
+    stays: AgentStay,
+    stop: Arc<AtomicBool>,
+}
+
+struct WorkerPipes {
+    to: Box<dyn Write + Send>,
+    from: Box<dyn Read + Send>,
+}
+
+fn attach(spawn: &Spawning, living: WorkerLife, pipes: WorkerPipes) -> io::Result<SyncSender<WorkerOrder>> {
+    let WorkerPipes { to, from } = pipes;
+    let (out, waiting) = sync_channel(WORKER_ORDERS_AHEAD);
+    out.try_send(WorkerOrder::Hello { version: VERSION }).map_err(|_full| io::Error::other(ORDERS_UNSTARTED))?;
+    spawn("sift-agent-worker".to_owned(), Box::new(move || living.relay(from)))?;
+    spawn("sift-agent-orders".to_owned(), Box::new(move || write_on(to, &waiting)))?;
+    Ok(out)
+}
+
+impl Shell {
+    fn tell(&mut self, engine: u32, told: AgentTold) {
+        let sent = locked(&self.engines).held.get(&engine).map(|held| held.out.try_send(told));
+        if matches!(sent, Some(Err(_))) {
+            locked(&self.engines).held.remove(&engine);
+            self.owed.push_back(AgentEvent::Left { engine });
+        }
+    }
+
+    fn start(&mut self, worker: WorkerKey) -> io::Result<()> {
+        let WorkerWires { to, from, mut end } = self.starter.start(worker)?;
+        self.lives = self.lives.saturating_add(1);
+        let living = WorkerLife { worker, life: self.lives, events: self.events.clone() };
+        match attach(&self.spawn, living, WorkerPipes { to, from }) {
+            Ok(out) => {
+                let held = WorkerHeld { out, end, life: self.lives, behind: VecDeque::new(), stuck: None };
+                self.workers.insert(worker, held);
+                Ok(())
+            }
+            Err(error) => {
+                end(WorkerLeave::AtOnce);
+                Err(error)
+            }
+        }
+    }
+
+    fn order(&mut self, worker: WorkerKey, order: WorkerOrder) {
+        let now = self.clock.now();
+        if self.workers.get_mut(&worker).is_some_and(|held| !held.queue(order, now)) {
+            self.end(worker);
+            self.owed.push_back(AgentEvent::Ended { worker, why: WORKER_DEAF.to_owned() });
+        }
+    }
+
+    fn flush(&mut self, now: Moment) {
+        let unheard = |(worker, held): (&WorkerKey, &mut WorkerHeld)| (!held.flush(now)).then_some(*worker);
+        let deaf: Vec<WorkerKey> = self.workers.iter_mut().filter_map(unheard).collect();
+        for worker in deaf {
+            self.end(worker);
+            self.take(AgentEvent::Ended { worker, why: WORKER_DEAF.to_owned() });
+        }
+    }
+
+    fn end(&mut self, worker: WorkerKey) {
+        if let Some(mut held) = self.workers.remove(&worker) {
+            (held.end)(WorkerLeave::AtOnce);
+        }
+    }
+
+    fn close(&mut self) {
+        let mut leaving: Vec<WorkerHeld> = std::mem::take(&mut self.workers).into_values().collect();
+        leaving.iter().for_each(WorkerHeld::dismiss);
+        for held in &mut leaving {
+            (held.end)(WorkerLeave::InOrder);
+        }
+    }
+
+    fn carry(&mut self, effect: AgentEffect) {
+        match effect {
+            AgentEffect::Tell { engine, told } => self.tell(engine, told),
+            AgentEffect::Part { engine } => {
+                locked(&self.engines).held.remove(&engine);
+            }
+            AgentEffect::Start { worker } => {
+                if let Err(error) = self.start(worker) {
+                    self.owed.push_back(AgentEvent::Ended { worker, why: error.to_string() });
+                }
+            }
+            AgentEffect::Order { worker, order } => self.order(worker, order),
+            AgentEffect::End { worker } => self.end(worker),
+            AgentEffect::Close => self.stop.store(true, Ordering::SeqCst),
+        }
+    }
+
+    fn take(&mut self, event: AgentEvent) {
+        self.owed.push_back(event);
+        while let Some(next) = self.owed.pop_front() {
+            for effect in take(&mut self.machine, self.clock.now(), next) {
+                self.carry(effect);
+            }
+        }
+    }
+
+    fn hear(&mut self, heard: AgentHeard) {
+        match heard {
+            AgentHeard::Event(event) => self.take(event),
+            AgentHeard::Worker { worker, life, event } => {
+                if self.workers.get(&worker).is_some_and(|held| held.life == life) {
+                    self.take(event);
+                }
+            }
+            AgentHeard::Gone { engine, why } => {
+                if let Some(reason) = why {
+                    self.tell(engine, AgentTold::Refused { call: 0, reason });
+                }
+                locked(&self.engines).held.remove(&engine);
+                self.take(AgentEvent::Left { engine });
+            }
+            AgentHeard::Close => self.stop.store(true, Ordering::SeqCst),
+        }
+    }
+
+    fn run(&mut self, heard: &Receiver<AgentHeard>) {
+        let (mut ticked, mut busy): (Moment, Moment) = (self.clock.now(), self.clock.now());
+        while !self.stop.load(Ordering::SeqCst) {
+            heard.recv_timeout(SIGN_EVERY).into_iter().for_each(|arrived| self.hear(arrived));
+            let now = self.clock.now();
+            self.flush(now);
+            if now.since(ticked) >= SIGN_EVERY {
+                ticked = now;
+                self.take(AgentEvent::Tick);
+            }
+            if !self.machine.idle() {
+                busy = now;
+            }
+            if self.stays == AgentStay::WhileNeeded && silent(busy, now) {
+                break;
+            }
+        }
+        self.close();
+    }
+}
+
+pub fn serve(means: AgentMeans, doors: Vec<Box<dyn EngineDoor>>) -> io::Result<()> {
+    let AgentMeans { clock, starter, mut reader, pricer, token, lying, stays, spawn, stop } = means;
+    let (events, heard) = sync_channel(EVENTS_AHEAD);
+    let engines = Arc::new(Mutex::new(EnginesJoined::default()));
+    let greeter = Arc::new(Greeter {
+        token,
+        lying,
+        engines: Arc::clone(&engines),
+        events: events.clone(),
+        spawn: Arc::clone(&spawn),
+        clock: Arc::clone(&clock),
+    });
+    let mut shell = Shell {
+        machine: Machine::new(pricer),
+        clock: Arc::clone(&clock),
+        starter,
+        spawn: Arc::clone(&spawn),
+        engines,
+        workers: BTreeMap::new(),
+        lives: 0,
+        events: events.clone(),
+        owed: VecDeque::new(),
+        stays,
+        stop: Arc::clone(&stop),
+    };
+    shell.take(AgentEvent::Read { devices: reader.read() });
+    for door in doors {
+        let admitting = Admitting {
+            greeter: Arc::clone(&greeter),
+            places: Arc::new(Mutex::new(0)),
+            spawn: Arc::clone(&spawn),
+            clock: Arc::clone(&clock),
+            stop: Arc::clone(&stop),
+        };
+        spawn("sift-agent-door".to_owned(), Box::new(move || admit(door, &admitting)))?;
+    }
+    let stopped = Arc::clone(&stop);
+    spawn("sift-agent-devices".to_owned(), Box::new(move || watch(reader, clock.as_ref(), &events, &stopped)))?;
+    shell.run(&heard);
+    stop.store(true, Ordering::SeqCst);
+    locked(&shell.engines).held.clear();
+    Ok(())
+}

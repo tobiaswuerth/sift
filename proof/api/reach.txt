@@ -8,6 +8,9 @@ crate::dial::Dialer::places fn places (& self , address : & str , most : Duratio
 crate::dial::Dialer::timed fn timed (clock : Arc < dyn Clock >) -> Self
 crate::exchange impl Read for Responded
 crate::exchange mod
+crate::exchange::Awaiting struct < 'a >
+crate::exchange::Awaiting.patience field Patience
+crate::exchange::Awaiting.pulse field Option < Pulse < 'a > >
 crate::exchange::Header struct < 'a >
 crate::exchange::Header.name field & 'static str
 crate::exchange::Header.value field & 'a str
@@ -17,17 +20,24 @@ crate::exchange::Outgoing.headers field & 'a [Header < 'a >]
 crate::exchange::Outgoing.host field & 'a str
 crate::exchange::Outgoing.path field & 'a str
 crate::exchange::Outgoing.posted field Option < & 'a [u8] >
+crate::exchange::PULSE_EVERY const Duration
+crate::exchange::PULSE_SILENT const Duration
 crate::exchange::Patience # [derive (Clone , Copy)]
 crate::exchange::Patience struct
 crate::exchange::Patience.answer field Duration
 crate::exchange::Patience.greeting field Duration
 crate::exchange::Patience.reach field Duration
+crate::exchange::Pulse struct < 'a >
+crate::exchange::Pulse.alive field & 'a dyn Fn () -> bool
+crate::exchange::Pulse.every field Duration
+crate::exchange::Pulse.silent field Duration
 crate::exchange::Responded struct
 crate::exchange::Responded::header fn header (& self , name : & str) -> Option < String >
 crate::exchange::Responded::promised fn promised (& self) -> u64
 crate::exchange::Responded::status fn status (& self) -> u16
-crate::exchange::Responded::whole fn whole (self , most : usize) -> Result < Vec < u8 > , Unanswered >
+crate::exchange::Responded::whole fn whole (mut self , most : usize) -> Result < Vec < u8 > , Unanswered >
 crate::exchange::Vouching type < 'a > = dyn Fn (IpAddr) -> Result < Option < Trusted > , Mistrust > + 'a
+crate::exchange::awaited fn awaited (dialer : & Dialer , asked : & Outgoing < '_ > , awaiting : & Awaiting < '_ > , vouching : & Vouching < '_ > ,) -> Result < Responded , Unanswered >
 crate::exchange::responded fn responded (dialer : & Dialer , asked : & Outgoing < '_ > , patience : Patience , vouching : & Vouching < '_ > ,) -> Result < Responded , Unanswered >
 crate::network impl Network for SystemNetwork
 crate::network mod
@@ -37,4 +47,4 @@ crate::network::Network::places fn places (& self , address : & str) -> io :: Re
 crate::network::SystemNetwork struct
 crate::unanswered mod
 crate::unanswered::Unanswered # [derive (Debug)]
-crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed, Late, Gone (String), Foreign (String), Overlong (String)}
+crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed, Late, Silent, Gone (String), Foreign (String), Overlong (String)}

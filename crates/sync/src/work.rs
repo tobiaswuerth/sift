@@ -6,7 +6,7 @@ use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_sched::chain::{Chain, Spec};
 use sift_sched::pool::{Pool, Unended};
 use sift_store::catalog::{Entry, Stamp, State};

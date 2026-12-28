@@ -8,9 +8,9 @@ use sift_core::query::Query;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Answer, Form, Hit, LATE, Request, total};
+use crate::answer::{Answer, Form, Hit, Request, total};
 use crate::around::focused;
-use crate::asked::{Asked, Pinned, Tardy};
+use crate::asked::{Asked, Pinned};
 use crate::fields::chosen;
 use crate::spans::{Focus, Matched, Turned};
 
@@ -54,10 +54,7 @@ pub(crate) fn filled(filling: &Assembling<'_>, order: &[Turned<'_>], size: usize
             answer.more = answer.more.saturating_add(wide(order.len().saturating_sub(number)));
             break;
         }
-        let HitPlace { hit, form, late } = placing(filling, turned, budget);
-        if late {
-            answer.partial = Some(LATE.to_owned());
-        }
+        let HitPlace { hit, form } = placing(filling, turned, budget);
         if let Some(hit) = hit {
             answer.place(&mut budget, hit, form);
         }
@@ -68,41 +65,26 @@ pub(crate) fn filled(filling: &Assembling<'_>, order: &[Turned<'_>], size: usize
 struct HitPlace {
     hit: Option<Hit>,
     form: Form,
-    late: bool,
 }
 
 fn placing(filling: &Assembling<'_>, turned: &Turned<'_>, budget: usize) -> HitPlace {
     let Assembling { asked, request, .. } = *filling;
     let form = if request.compact { Form::Bare } else { Form::Whole };
     let scope = turned.span.scope;
-    let place = match asked.readable(scope, pointer(asked, turned)) {
-        Ok(Some(Some(place))) => place,
-        Ok(None | Some(None)) => return HitPlace { hit: None, form, late: false },
-        Err(Tardy) => return HitPlace { hit: None, form, late: true },
+    let Some(place) = asked.readable(scope, pointer(asked, turned)).flatten() else {
+        return HitPlace { hit: None, form };
     };
-    let roomy = budget > place.at.len() && !asked.late();
-    let reading = if roomy { form } else { Form::Bare };
-    let read = asked.readable(scope, glimpse(asked, turned, &place, reading, &request.fields));
-    let timely = read.and_then(|glimpse| if asked.late() { Err(Tardy) } else { Ok(glimpse) });
-    match timely {
-        Ok(Some(glimpse)) => HitPlace { hit: Some(shown(filling, turned, place, glimpse, budget)), form, late: false },
-        unread => {
-            let pointed = shown(filling, turned, place, Glimpse::default(), budget);
-            HitPlace { hit: Some(pointed), form: Form::Whole, late: unread.is_err() }
-        }
+    let reading = if budget > place.at.len() { form } else { Form::Bare };
+    match asked.readable(scope, glimpse(turned, &place, reading, &request.fields)) {
+        Some(glimpse) => HitPlace { hit: Some(shown(filling, turned, place, glimpse, budget)), form },
+        None => HitPlace { hit: Some(shown(filling, turned, place, Glimpse::default(), budget)), form: Form::Whole },
     }
 }
 
-fn glimpse(
-    asked: &Asked<'_>,
-    turned: &Turned<'_>,
-    place: &Pointed<'_>,
-    reading: Form,
-    names: &[String],
-) -> Result<Glimpse, Failure> {
+fn glimpse(turned: &Turned<'_>, place: &Pointed<'_>, reading: Form, names: &[String]) -> Result<Glimpse, Failure> {
     let span = &turned.span;
     let texts = &span.part.opened.texts;
-    let io = place.held.io(asked.deadline);
+    let io = place.held.io();
     let lines = if reading == Form::Whole {
         texts.lines(io, span.content, span.first_line, span.last_line)?
     } else {
@@ -169,7 +151,7 @@ fn pointer<'a>(asked: &'a Asked<'_>, turned: &Turned<'_>) -> Result<Option<Point
     asked.survey.note_pointer();
     let span = &turned.span;
     let Some(held) = asked.held.get(at(span.scope)) else { return Ok(None) };
-    let io = held.io(asked.deadline);
+    let io = held.io();
     let Some(content) = span.part.opened.texts.content(io, span.content)? else { return Ok(None) };
     let paths = held.snapshot.catalog().holders(io, &content.hash, MOST_COPIES.saturating_add(1))?;
     let Some((first, copies)) = paths.split_first() else { return Ok(None) };

@@ -16,6 +16,7 @@ use crate::wire::bodies::{
     UnreadDocumentBody, fielded, unfielded,
 };
 use crate::wire::certificates::{vouched, vouching};
+use crate::wire::devices::{agent, agent_body};
 use crate::wire::paging::{pages, pages_body};
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, skipped_bodies, skipped_entries, stage, staged, synced, tenths};
@@ -28,6 +29,7 @@ const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
 const SAID_UNANSWERED: &str = "no answer yet: ";
+const SAID_WAITING: &str = "waits for room: ";
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
     let hit = |hit: &Hit| HitBody {
@@ -230,6 +232,7 @@ fn loaded(status: &ModelStatus) -> String {
         ModelStatus::Unset => SAID_UNSET.to_owned(),
         ModelStatus::Unloaded => SAID_UNLOADED.to_owned(),
         ModelStatus::Loading => SAID_LOADING.to_owned(),
+        ModelStatus::Waiting(reason) => format!("{SAID_WAITING}{reason}"),
         ModelStatus::Ready { device, .. } => format!("{SAID_READY_ON}{device}"),
         ModelStatus::Unanswered(reason) => format!("{SAID_UNANSWERED}{reason}"),
         ModelStatus::Failed(reason) => reason.clone(),
@@ -244,9 +247,11 @@ fn model(said: &str, note: Option<String>) -> ModelStatus {
         said => {
             let ready = |device: &str| ModelStatus::Ready { device: device.to_owned(), note };
             let unanswered = |reason: &str| ModelStatus::Unanswered(reason.to_owned());
+            let waiting = |reason: &str| ModelStatus::Waiting(reason.to_owned());
             let known = said.strip_prefix(SAID_READY_ON).map(ready);
             known
                 .or_else(|| said.strip_prefix(SAID_UNANSWERED).map(unanswered))
+                .or_else(|| said.strip_prefix(SAID_WAITING).map(waiting))
                 .unwrap_or_else(|| ModelStatus::Failed(said.to_owned()))
         }
     }
@@ -261,6 +266,7 @@ fn stated(status: &Status) -> StatusBody {
         ranker_note: status.ranker.note().map(str::to_owned),
         reader: loaded(&status.reader),
         reader_note: status.reader.note().map(str::to_owned),
+        agents: status.agents.iter().map(agent_body).collect(),
         door: status.door.clone(),
         certificate: status.certificate.as_ref().map(vouching),
         config: status.config.clone(),
@@ -277,6 +283,7 @@ fn status(body: StatusBody) -> Status {
         model: model(&body.model, body.model_note),
         ranker: model(&body.ranker, body.ranker_note),
         reader: model(&body.reader, body.reader_note),
+        agents: body.agents.into_iter().map(agent).collect(),
         home: body.home,
         door: body.door,
         certificate: body.certificate.map(vouched),

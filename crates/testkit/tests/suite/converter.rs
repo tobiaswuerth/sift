@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, TurnEnd, Unfolding};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::{Body, Readout};
 use sift_testkit::converter::{
     ConverterFake, FileCall, FilingConverter, Trouble, allot, change, entered, nest, read_file, read_whole, script,

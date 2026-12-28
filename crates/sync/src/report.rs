@@ -20,7 +20,6 @@ impl std::fmt::Display for Shortfall {
 pub struct PagesHeard {
     pub read: u64,
     pub at_work: u64,
-    pub tokens: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

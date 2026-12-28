@@ -52,7 +52,6 @@ pub enum PagesReading {
     Next,
     Underway {
         at_work: u64,
-        tokens: u64,
     },
     Ended(String),
 }
@@ -207,12 +206,15 @@ pub struct Detail {
     pub without_vector: WithoutVector,
 }
 
+pub const PROCESSOR_WORD: &str = "the processor";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ModelStatus {
     #[default]
     Unset,
     Unloaded,
     Loading,
+    Waiting(String),
     Ready {
         device: String,
         note: Option<String>,
@@ -226,6 +228,46 @@ impl ModelStatus {
     pub fn note(&self) -> Option<&str> {
         if let Self::Ready { note, .. } = self { note.as_deref() } else { None }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostedState {
+    Out,
+    Loading,
+    Loaded,
+    Leaving,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelHosted {
+    pub package: String,
+    pub state: HostedState,
+    pub rows: u32,
+    pub bytes: u64,
+    pub why: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceMemory {
+    pub total: u64,
+    pub free: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceStatus {
+    pub device: String,
+    pub name: String,
+    pub memory: Option<DeviceMemory>,
+    pub models: Vec<ModelHosted>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentStatus {
+    pub agent: String,
+    pub fault: Option<String>,
+    pub refused: bool,
+    pub devices: Vec<DeviceStatus>,
+    pub unplaced: Vec<ModelHosted>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -257,6 +299,7 @@ pub struct Status {
     pub model: ModelStatus,
     pub ranker: ModelStatus,
     pub reader: ModelStatus,
+    pub agents: Vec<AgentStatus>,
     pub door: Option<String>,
     pub certificate: Option<CertificateStatus>,
     pub config: Option<String>,

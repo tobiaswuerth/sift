@@ -5,8 +5,8 @@ use std::path::Path;
 use std::slice::from_ref;
 
 use sift_core::page::PageView;
+use sift_proto::converting::{Message, Sent};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout, sound};
 use sift_proto::stream::{receive, send};
@@ -97,20 +97,13 @@ pub fn serve_by(from: &mut dyn Read, to: &mut dyn Write, readers: &mut dyn Reade
                 draw(to, readers, &DrawCall { id: call.id, name, sent, wanted })?;
             }
             Message::Bye => return Ok(()),
-            Message::Hello { .. }
-            | Message::Ready(_)
-            | Message::Encode { .. }
-            | Message::Vectors { .. }
-            | Message::Rank { .. }
-            | Message::Scores { .. }
-            | Message::Failed { .. }
+            Message::Failed { .. }
             | Message::Refused { .. }
             | Message::Reading { .. }
             | Message::Part { .. }
             | Message::Readouts { .. }
             | Message::Drawn { .. }
-            | Message::Undrawn { .. }
-            | Message::Page(_) => {
+            | Message::Undrawn { .. } => {
                 send(to, &Message::Failed { id: 0, reason: UNREAD.to_owned() })?;
             }
         }

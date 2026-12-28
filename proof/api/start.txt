@@ -1,7 +1,7 @@
 crate use crate :: consulting :: { Consulted , Consulting , consult , consult_beside }
 crate use crate :: drivers :: { Prober , probers }
 crate use crate :: fault :: StartFault
-crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , await_end , spawn , spawn_beside , start }
+crate use crate :: launch :: { AS_THE_DRIVER_LISTS , GPU_ORDER , GPU_SHOWN , OnDevice , SystemMemory , await_end , memory , spawn , spawn_beside , spawn_on , start , }
 crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { attempts , end }
 crate use crate :: searched :: { LibraryPath , SEARCH_PATH }
@@ -29,14 +29,26 @@ crate::fault::StartFault # [derive (Clone , Debug , PartialEq , Eq)]
 crate::fault::StartFault enum {Failed (String), Late, Wordy { most : usize }, Unsought { folder : PathBuf , parting : & 'static str }}
 crate::launch::AS_THE_DRIVER_LISTS const & str
 crate::launch::GPU_ORDER const & str
+crate::launch::GPU_SHOWN const & str
+crate::launch::OnDevice # [derive (Clone , Copy , Debug)]
+crate::launch::OnDevice struct < 'a >
+crate::launch::OnDevice.card field Option < u32 >
+crate::launch::OnDevice.sought field Option < LibraryPath < 'a > >
 crate::launch::RUNTIME_TELEMETRY const & str
+crate::launch::SystemMemory # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::launch::SystemMemory struct
+crate::launch::SystemMemory.free field u64
+crate::launch::SystemMemory.total field u64
 crate::launch::TURNED_OFF const & str
 crate::launch::attempts fn attempts (create : impl Fn (u32) -> io :: Result < () >) -> io :: Result < () >
 crate::launch::await_end fn await_end (clock : & dyn Clock , lives : & mut dyn FnMut () -> bool)
 crate::launch::end fn end (child : Option < & Child > , code : u8) -> io :: Result < () >
 crate::launch::leave fn leave (code : u8) -> io :: Result < () >
+crate::launch::memory const fn memory () -> Option < SystemMemory >
+crate::launch::memory fn memory () -> Option < SystemMemory >
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >
 crate::launch::spawn_beside fn spawn_beside (program : & Path , arguments : & [OsString] , sought : LibraryPath < '_ >) -> Result < Child , StartFault >
+crate::launch::spawn_on fn spawn_on (program : & Path , arguments : & [OsString] , device : & OnDevice < '_ >) -> Result < Child , StartFault >
 crate::launch::start fn start (program : & Path , arguments : & [OsString]) -> Result < () , StartFault >
 crate::searched::LibraryPath # [derive (Clone , Copy , Debug)]
 crate::searched::LibraryPath struct < 'a >

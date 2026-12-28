@@ -16,7 +16,6 @@ pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
 pub const MOST_SHOWN_FIELDS: usize = 64;
 pub const MOST_FIELD_NAMES: usize = 2_000;
-pub const READ_LATE: &str = "the time ran out before it was read: ask again, or for less at once";
 const READ_FAILED: &str = "it could not be read from its store: ask again, and sync its collection if this stays";
 const MOST_POINTER_SAID: usize = 1_000;
 const MARK_COST: usize = ",\"mark\":true".len();
@@ -76,9 +75,6 @@ pub struct Learned {
 }
 
 pub const PHRASE_CHECKS: u32 = 20_000;
-pub const LATE: &str = "the deadline passed before the answer was whole";
-pub const UNMEANT_IN_TIME: &str = "meaning was left out, as the time ran out before the model answered";
-pub const UNRANKED_IN_TIME: &str = "the hits were not ranked by the model, as the time ran out before it answered";
 pub const LACKING: &str = "is searched in part until its next sync, as a file of its store cannot be used";
 
 pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {
@@ -294,15 +290,11 @@ pub fn shown_pointer(pointer: &str) -> String {
     clipped(pointer, MOST_POINTER_SAID)
 }
 
-const fn unread(failure: &Failure) -> &'static str {
-    if matches!(failure, Failure::Late(_)) { READ_LATE } else { READ_FAILED }
-}
-
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Query(refused) => refused.fmt(f),
-            Self::Store(failure) => f.write_str(unread(failure)),
+            Self::Store(_) => f.write_str(READ_FAILED),
             Self::Pointer(pointer) => {
                 write!(
                     f,

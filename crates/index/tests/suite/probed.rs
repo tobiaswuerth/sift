@@ -36,8 +36,8 @@ fn barred_rows_are_never_returned_by_a_probe() -> Tested {
         .map(|(row, vector)| Near { row, score: alike(&query, &code(vector)) })
         .collect();
     reference.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 10, barred: &barred }, &mut || false)?;
-    assert_eq!(found.found, reference.get(..10).ok_or("ten")?);
+    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 10, barred: &barred })?;
+    assert_eq!(found, reference.get(..10).ok_or("ten")?);
     Ok(())
 }
 
@@ -53,8 +53,8 @@ fn a_probe_goes_on_past_its_budget_until_the_few_rows_that_pass_the_bar_are_all_
         barred.insert(row);
     }
     let query = unit(&mut seeded, 8);
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 20, barred: &barred }, &mut || false)?;
-    assert_eq!((found.whole, ordered(&found.found)), (true, passing));
+    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 20, barred: &barred })?;
+    assert_eq!(ordered(&found), passing);
     Ok(())
 }
 
@@ -69,40 +69,9 @@ fn a_probe_that_may_keep_more_than_there_are_returns_every_row_that_is_not_barre
         barred.insert(row);
     }
     let query = unit(&mut seeded, 8);
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 5_000, barred: &barred }, &mut || false)?;
+    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 5_000, barred: &barred })?;
     let unbarred: Vec<u32> = (0..1_000).filter(|row| row % 3 != 0).collect();
-    assert_eq!((found.whole, ordered(&found.found)), (true, unbarred));
-    Ok(())
-}
-
-#[test]
-fn a_probe_that_is_late_at_once_finds_nothing_and_says_it_is_not_whole() -> Tested {
-    let rig = Rig::new();
-    let mut seeded = Seeded::new(17);
-    let all = topical(&mut seeded, 300, 8);
-    let opened = clustered(&rig, "late", &all)?;
-    let nothing = RowSet::empty(300);
-    let query = unit(&mut seeded, 8);
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 5, barred: &nothing }, &mut || true)?;
-    assert_eq!((found.whole, found.found), (false, Vec::new()));
-    Ok(())
-}
-
-#[test]
-fn a_probe_that_turns_late_after_64_clusters_returns_what_it_read_and_says_it_is_not_whole() -> Tested {
-    let rig = Rig::new();
-    let mut seeded = Seeded::new(19);
-    let all: Vec<Vec<f32>> = (0..12_000).map(|_| unit(&mut seeded, 8)).collect();
-    let opened = clustered(&rig, "later", &all)?;
-    let nothing = RowSet::empty(12_000);
-    let query = unit(&mut seeded, 8);
-    let mut asked = 0_u32;
-    let mut late = || {
-        asked += 1;
-        asked > 1
-    };
-    let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 5, barred: &nothing }, &mut late)?;
-    assert_eq!((found.whole, found.found.len(), asked), (false, 5, 2));
+    assert_eq!(ordered(&found), unbarred);
     Ok(())
 }
 
@@ -115,9 +84,9 @@ fn many_identical_vectors_are_all_filed_and_all_found() -> Tested {
         (0..1_500).map(|row| if row % 3 == 1 { twin.clone() } else { unit(&mut seeded, 16) }).collect();
     let opened = clustered(&rig, "twins", &all)?;
     let nothing = RowSet::empty(thin(all.len()));
-    let found = nearest(rig.io(), &opened, &Sought { query: &twin, keep: 500, barred: &nothing }, &mut || false)?;
+    let found = nearest(rig.io(), &opened, &Sought { query: &twin, keep: 500, barred: &nothing })?;
     let twins: Vec<u32> = (0..1_500).filter(|row| row % 3 == 1).collect();
-    assert_eq!((found.whole, ordered(&found.found)), (true, twins));
+    assert_eq!(ordered(&found), twins);
     Ok(())
 }
 
@@ -132,9 +101,9 @@ fn an_opened_file_keeps_its_centres_so_a_second_probe_reads_them_no_more() -> Te
     let uncached = Cache::new(0);
     let io = Io { cache: &uncached, ..rig.io() };
     let before = rig.files.faults.reads();
-    let first = nearest(io, &opened, &sought, &mut || false)?.found;
+    let first = nearest(io, &opened, &sought)?;
     let once = rig.files.faults.reads();
-    let second = nearest(io, &opened, &sought, &mut || false)?.found;
+    let second = nearest(io, &opened, &sought)?;
     let twice = rig.files.faults.reads();
     assert_eq!(first, second);
     let saved = once.saturating_sub(before).saturating_sub(twice.saturating_sub(once));

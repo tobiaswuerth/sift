@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use sift_model::libraries::ModelRoute;
 use sift_model::package::Device as PackageDevice;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{TinyModel, write};
@@ -20,7 +19,7 @@ const HALF_STEPS: f32 = 16_777_216.0;
 #[test]
 fn the_packed_graph_equals_the_recorded_golden_vectors_for_every_embedding_model() -> Tested {
     for kind in EMBEDDERS {
-        let cache = packed(kind)?;
+        let mut cache = packed(kind)?;
         let found = cache.loaded.embed(&[golden::ROW.to_vec()])?;
         let wanted = golden::expected(kind)?;
         let inside = found.get(..wanted.len()).ok_or("the golden length")?;
@@ -32,7 +31,7 @@ fn the_packed_graph_equals_the_recorded_golden_vectors_for_every_embedding_model
 
 #[test]
 fn the_packed_graph_equals_the_recorded_golden_score_for_the_ranking_model() -> Tested {
-    let cache = packed(TinyModel::Ranker)?;
+    let mut cache = packed(TinyModel::Ranker)?;
     let found = cache.loaded.score(&[golden::ROW.to_vec()])?;
     let wanted = golden::expected(TinyModel::Ranker)?;
     assert_eq!(found.len(), wanted.len());
@@ -59,7 +58,7 @@ fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested
 fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> Tested {
     for half in [Half::Bf16, Half::F16] {
         let source = reencoded(TinyModel::ModernBert, half)?;
-        let (published, loaded) = crate::rig::load(source.path())?;
+        let (published, mut loaded) = crate::rig::load(source.path())?;
         let found = loaded.embed(&[golden::ROW.to_vec()])?;
         let wanted = golden::expected(TinyModel::ModernBert)?;
         let inside = found.get(..wanted.len()).ok_or("the golden length")?;
@@ -72,7 +71,7 @@ fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> T
 #[test]
 fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
     let folder = stripped(TinyModel::Ranker, "classifier.bias")?;
-    let (_published, loaded) = crate::rig::load(folder.path())?;
+    let (_published, mut loaded) = crate::rig::load(folder.path())?;
     let found = loaded.score(&[golden::ROW.to_vec()])?;
     let gap = (found.first().copied().unwrap_or_default() - golden::BIASLESS_RANKER).abs();
     assert!(gap < GOLDEN_NEAR, "differing by {gap}");
@@ -219,17 +218,6 @@ fn folders_that_cannot_be_used_are_refused() -> Tested {
 }
 
 #[test]
-fn no_arguments_names_the_package_option_and_the_pack_command() -> Tested {
-    let ran = Command::new(env!("CARGO_BIN_EXE_sift-model")).output()?;
-    assert_eq!(ran.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stderr),
-        "sift-model: give --package FOLDER to run a model or the pack subcommand\n"
-    );
-    Ok(())
-}
-
-#[test]
 fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Tested {
     let runtime = runtime_folder()?;
     let source = tempfile::tempdir()?;
@@ -307,7 +295,7 @@ fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested 
 #[test]
 fn a_session_answers_the_golden_vectors_of_the_packed_models() -> Tested {
     let cache = packed(TinyModel::Qwen3)?;
-    let mut session = cache.runtime.session(&cache.package, ModelRoute::Cpu)?;
+    let mut session = cache.runtime.processor(&cache.package)?;
     let found = session.embed(&[golden::ROW.to_vec()])?;
     let flattened: Vec<f32> = found.into_iter().flatten().collect();
     let wanted = golden::expected(TinyModel::Qwen3)?;

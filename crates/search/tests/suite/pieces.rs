@@ -1,9 +1,7 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_core::time::Deadline;
 use sift_search::answer::{Learned, Lines, Refusal, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
@@ -40,8 +38,7 @@ fn converted(pieces: Vec<Piece>) -> Result<Kit, Box<dyn std::error::Error>> {
 }
 
 fn outlined(kit: &Kit, pointer: &str, size: usize) -> Result<Lines, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    read(&kit.scopes(), pointer, Excerpt { shape: &View::Outline, size, fields: &[] }, deadline)
+    read(&kit.scopes(), pointer, Excerpt { shape: &View::Outline, size, fields: &[] })
 }
 
 #[test]
@@ -76,8 +73,7 @@ fn a_hit_and_a_place_that_a_model_read_in_part_carry_the_mark() -> Tested {
     let asked = |queries: &[&str]| {
         let queries = queries.iter().map(|query| (*query).to_owned()).collect();
         let request = Request { queries, ..Request::one("", 4_000) };
-        let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-        search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+        search(&kit.pool, &kit.scopes(), &request, &Learned::default())
     };
     let shown = |queries: &[&str]| -> Result<Vec<String>, Refusal> {
         Ok(asked(queries)?.hits.iter().map(|hit| format!("{} {}", hit.at, hit.marked)).collect())

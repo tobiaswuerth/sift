@@ -73,12 +73,12 @@ fn noted(usual: &Path) -> Result<Option<PathBuf>, Fault> {
 }
 
 #[cfg(windows)]
-fn data_folder() -> Option<PathBuf> {
+pub(crate) fn data_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
 }
 
 #[cfg(not(windows))]
-fn data_folder() -> Option<PathBuf> {
+pub(crate) fn data_folder() -> Option<PathBuf> {
     let shared = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"));
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|folder| folder.is_absolute()).or(shared)
 }

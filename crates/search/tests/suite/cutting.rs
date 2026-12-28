@@ -8,7 +8,7 @@ use sift_core::help::Alone;
 use sift_core::num::at;
 use sift_core::rows::RowSet;
 use sift_core::time::Deadline;
-use sift_encode::{Encoder, Urgency, vectors};
+use sift_encode::{Encoder, TextRole, Urgency, vectors};
 use sift_index::cluster::{Clusters, Widths, grouped, rowed};
 use sift_index::clustered::short;
 use sift_index::collection::Collection;
@@ -96,8 +96,7 @@ impl Field {
     fn answers(&self, pool: &Pool, collection: &Arc<Collection>) -> Result<Vec<Answer>, Box<dyn std::error::Error>> {
         let scopes = [Scope { name: "kit".to_owned(), collection: Arc::clone(collection) }];
         let answered = TWINS.iter().map(|[asked, _]| {
-            let deadline = Deadline::within(self.kit.clock.as_ref(), Duration::from_secs(30));
-            let answer = search(pool, &scopes, &Request::one(asked, SIZE), deadline, &ready(&self.encoder))?;
+            let answer = search(pool, &scopes, &Request::one(asked, SIZE), &ready(&self.encoder))?;
             Ok(Answer { steps: Vec::new(), ..answer })
         });
         answered.collect()
@@ -111,14 +110,14 @@ fn named(passage: &str) -> Option<&str> {
 }
 
 fn one_job_a_step(field: &Field, asked: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let ids = vec![field.encoder.tokens(asked, true)?];
+    let ids = vec![field.encoder.tokens(asked, TextRole::Query)?];
     let query = vectors(field.encoder.as_ref(), ids, Urgency::Bulk)?.pop().ok_or("the question's vector")?;
     let (snapshot, io) = (field.kit.collection.snapshot(), field.kit.collection.bulk());
     let part = snapshot.parts().first().ok_or("a segment")?;
     let file = part.vectors.first().ok_or("its vectors")?;
     let ranking = ranked(io, file, &query, &(0..at(file.clustering().clusters)), ENTRIES)?;
     let sought = Sought { query: &query, keep: RESCORED, barred: &RowSet::empty(file.rows()) };
-    let guesses = guessed(io, file, &sought, &chosen(&[&ranking], ENTRIES).concat(), &mut || false)?.found;
+    let guesses = guessed(io, file, &sought, &chosen(&[&ranking], ENTRIES).concat())?;
     let best = rescored(io, file, &query, &leading(&[&guesses], RESCORED).concat())?;
     let passages = part.opened.passages(io, &part.opened.rows.spans(io, 0..file.rows())?)?;
     let names = best.iter().take(GATHERED).filter_map(|near| named(passages.get(at(near.row))?));
@@ -236,8 +235,7 @@ fn a_file_that_many_lots_of_one_question_read_wrong_is_proven_once() -> Tested {
     let opened = files.proofs.load(Ordering::SeqCst);
     files.garbled.store(true, Ordering::SeqCst);
     let scopes = [Scope { name: "kit".to_owned(), collection: Arc::clone(&collection) }];
-    let deadline = Deadline::within(field.kit.clock.as_ref(), Duration::from_secs(30));
-    let hurt = search(&field.kit.pool, &scopes, &Request::one("automobile", SIZE), deadline, &ready(&field.encoder))?;
+    let hurt = search(&field.kit.pool, &scopes, &Request::one("automobile", SIZE), &ready(&field.encoder))?;
     assert_eq!(hurt.partial.as_deref(), Some(IN_PART));
     assert_eq!(files.proofs.load(Ordering::SeqCst) - opened, 1);
     assert_eq!(field.answers(&field.kit.pool, &collection)?, whole);

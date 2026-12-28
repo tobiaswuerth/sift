@@ -1,4 +1,4 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -6,19 +6,16 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline, spanned};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, RUNTIMES};
-use sift_engine::routes::{WorkerFolders, worker_folders};
 use sift_model::engines::has_engine;
 use sift_model::gpu::Gpu;
 use sift_model::libraries::ModelRoute;
 use sift_model::reading_folder::{ReadingFolder, ReadingPart};
 use sift_model::supplied::folders;
-use sift_model::trial::untried;
-use sift_start::{Consulted, Consulting, LibraryPath, consult, consult_beside};
+use sift_start::{Consulted, Consulting, consult};
 
 use crate::watching::{Look, watched};
 
 const BUILDING: Duration = Duration::from_mins(35);
-const MEASURING: Duration = Duration::from_mins(10);
 const MOST_BUILT_SAYS: usize = 1 << 20;
 const BUILDER: &str = "trtexec";
 const NO_BUILDER: &str = "a GPU runs a reading model on engines that TensorRT's own builder makes from it, and none \
@@ -30,26 +27,10 @@ pub struct EngineAsked<'a> {
     pub builder: &'a Path,
 }
 
-pub struct TrialAsked<'a> {
-    pub package: &'a Path,
-    pub engine: &'a Path,
-}
-
-pub struct TrialRunner<'a> {
-    pub program: &'a Path,
-    pub home: &'a Home,
-    pub searched: Option<&'a OsStr>,
-}
-
-pub trait TrialRun {
-    fn run(&self, asked: &TrialAsked<'_>) -> Result<(), Fault>;
-}
-
 pub struct EngineMaker<'a> {
     pub probe: &'a dyn Fn() -> Result<Gpu, Fault>,
     pub builder: &'a dyn Fn() -> Result<PathBuf, Fault>,
     pub build: &'a dyn Fn(&EngineAsked<'_>) -> Result<(), Fault>,
-    pub measure: &'a dyn TrialRun,
     pub look: Look<'a>,
 }
 
@@ -73,29 +54,6 @@ impl EngineMaker<'_> {
         let took = clock.now().since(began);
         self.say(&format!("  built in {}", spanned(Duration::from_secs(took.as_secs().max(1)))))
     }
-
-    fn measure_set(&mut self, part: ReadingPart<'_>, engine: &Path, clock: &dyn Clock) -> Result<usize, Fault> {
-        self.say(&format!("Measuring what the engine of the {} package holds of the GPU's memory", part.kind))?;
-        let (act, look) = (self.measure, Look { said: &mut *self.look.said, every: self.look.every });
-        let asked = TrialAsked { package: part.folder, engine };
-        match watched(look, clock, None, || act.run(&asked)).map_err(unshown)? {
-            Ok(()) => self.say("  measured").map(|()| 1),
-            Err(why) => {
-                let unsure = "not measured, and other models on this GPU may then take its room";
-                self.say(&format!("  {unsure}: {why}")).map(|()| 0)
-            }
-        }
-    }
-
-    fn measure_parts(&mut self, home: &Home, parts: &[ReadingPart<'_>], gpu: &Gpu) -> Result<usize, Fault> {
-        let mut measured = 0_usize;
-        for part in parts {
-            for engine in untried(home.files.as_ref(), part.folder, &gpu.name)? {
-                measured = measured.saturating_add(self.measure_set(*part, &engine, home.clock.as_ref())?);
-            }
-        }
-        Ok(measured)
-    }
 }
 
 pub(crate) fn make_ready(home: &Home, model: &ReadingFolder, maker: &mut EngineMaker<'_>) -> Result<String, Fault> {
@@ -114,9 +72,7 @@ pub(crate) fn make_ready(home: &Home, model: &ReadingFolder, maker: &mut EngineM
             maker.build_part(*part, &builder, home.clock.as_ref())?;
         }
     }
-    let built = format!("{} built, {there} there before", lacking.len());
-    let measured = maker.measure_parts(home, &parts, &gpu)?;
-    Ok(if measured == 0 { built } else { format!("{built}, {measured} measured") })
+    Ok(format!("{} built, {there} there before", lacking.len()))
 }
 
 pub fn found_builder(home: &Home, named: Option<&Path>, searched: &[PathBuf]) -> Result<PathBuf, Fault> {
@@ -145,25 +101,4 @@ fn require_good_end(Consulted { code, output }: Consulted) -> Result<(), Fault> 
     let said = String::from_utf8_lossy(&output);
     let last = said.lines().rev().find(|line| !line.trim().is_empty());
     Err(Fault::Failed(last.unwrap_or(NOTHING_SAID).to_owned()))
-}
-
-impl TrialRun for TrialRunner<'_> {
-    fn run(&self, asked: &TrialAsked<'_>) -> Result<(), Fault> {
-        run_trial(self, asked)
-    }
-}
-
-fn run_trial(runner: &TrialRunner<'_>, asked: &TrialAsked<'_>) -> Result<(), Fault> {
-    let clock = runner.home.clock.as_ref();
-    let WorkerFolders { runtime, libraries } = worker_folders(runner.home, ModelRoute::TensorRt)?;
-    let beside = [("--runtime", runtime.as_deref()), ("--libraries", libraries.as_deref())];
-    let given = beside.into_iter().filter_map(|(option, folder)| Some([OsString::from(option), folder?.into()]));
-    let named = [("--package", asked.package), ("--engine", asked.engine)];
-    let tried = named.into_iter().flat_map(|(option, path)| [OsString::from(option), path.as_os_str().to_owned()]);
-    let arguments: Vec<OsString> =
-        given.flatten().chain(std::iter::once(OsString::from("trial"))).chain(tried).collect();
-    let consulting = Consulting { clock, deadline: Deadline::within(clock, MEASURING), most: MOST_BUILT_SAYS };
-    let sought = libraries.as_deref().map(|folder| LibraryPath { folder, inherited: runner.searched });
-    let consulted = consult_beside(runner.program, &arguments, sought, &consulting);
-    require_good_end(consulted.map_err(Fault::failed)?)
 }

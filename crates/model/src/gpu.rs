@@ -40,22 +40,6 @@ fn whole(digits: &str) -> Option<u64> {
     digits.chars().try_fold(0, grown).filter(|_| !digits.is_empty())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FreeListed {
-    pub free: Option<u64>,
-    pub mark: String,
-}
-
-#[must_use]
-pub fn free_listed(said: &str) -> Vec<FreeListed> {
-    let card = |line: &str| {
-        let (free, mark) = line.split_once(',')?;
-        let free = whole(free.trim()).and_then(|units| units.checked_mul(MEMORY_UNIT));
-        Some(FreeListed { free, mark: mark.trim().to_owned() })
-    };
-    said.lines().filter_map(card).collect()
-}
-
 fn generation(capability: &str) -> Option<String> {
     let (major, minor) = capability.split_once('.')?;
     let numbers = [major, minor].into_iter().all(|part| whole(part).is_some());

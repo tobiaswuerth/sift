@@ -1,10 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_core::time::Deadline;
 use sift_search::answer::{Answer, Learned, Refusal, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
@@ -46,19 +44,17 @@ fn marked_kit() -> Result<Kit, Box<dyn std::error::Error>> {
 }
 
 fn filtered(kit: &Kit, query: &str, filter: &str) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec![query.to_owned()],
         filter: Some(filter.to_owned()),
         compact: false,
         ..Request::one(query, 100_000)
     };
-    search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+    search(&kit.pool, &kit.scopes(), &request, &Learned::default())
 }
 
 fn shaped(kit: &Kit, pointer: &str, shape: &View) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let lines = read(&kit.scopes(), pointer, Excerpt { shape, size: 100_000, fields: &[] }, deadline)?;
+    let lines = read(&kit.scopes(), pointer, Excerpt { shape, size: 100_000, fields: &[] })?;
     Ok(lines.text.lines().map(str::to_owned).collect())
 }
 
@@ -86,7 +82,6 @@ fn a_marked_document_says_so_in_search_and_a_filter_keeps_or_excludes_it() -> Te
         &kit.pool,
         &kit.scopes(),
         &Request { compact: true, ..Request::one("alpha", 4_000) },
-        Deadline::within(kit.clock.as_ref(), Duration::from_secs(30)),
         &Learned::default(),
     )?;
     let compact_hit = compact.hits.first().ok_or("compact hit")?;

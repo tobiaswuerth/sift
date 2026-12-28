@@ -62,7 +62,24 @@ pub struct Needed {
     pub library: Library,
 }
 
+pub const RTX_PROVIDER_FILE: &str = if cfg!(windows) {
+    "onnxruntime_providers_nv_tensorrt_rtx.dll"
+} else {
+    "libonnxruntime_providers_nv_tensorrt_rtx.so"
+};
+pub const TENSORRT_PROVIDER_FILE: &str =
+    if cfg!(windows) { "onnxruntime_providers_tensorrt.dll" } else { "libonnxruntime_providers_tensorrt.so" };
+
 impl ModelRoute {
+    #[must_use]
+    pub const fn provider(self) -> Option<&'static str> {
+        match self {
+            Self::TensorRt => Some(TENSORRT_PROVIDER_FILE),
+            Self::Rtx => Some(RTX_PROVIDER_FILE),
+            Self::Cpu => None,
+        }
+    }
+
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {

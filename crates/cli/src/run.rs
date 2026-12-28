@@ -17,12 +17,13 @@ use sift_serve::mcp;
 use sift_serve::wire::printed::shown;
 use sift_store::clock::SystemClock;
 
+use crate::agent::serve_agent;
 use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
 use crate::graphics::{probed, probers};
 use crate::home::{PLAIN, abode, home_folder, home_ready, housed, invoked};
 use crate::named::Offering;
 use crate::outcome::{Outcome, Telling, finish};
-use crate::settle::{DEADLINE, change, serve, settings, tokens};
+use crate::settle::{change, serve, settings, tokens};
 use crate::setup::{Abode, Answers, Console, Premises, Scout, Surroundings, WATCHED_EVERY, setup};
 use crate::start::starter;
 use crate::stop::stop;
@@ -36,6 +37,7 @@ pub fn run(arguments: Arguments) -> bool {
         Command::Change(changing) => at_home(home, |home, invoked| change(&home, invoked, changing)),
         Command::Question(question) => at_home(home, |home, _| ask(home, question)),
         Command::Service(service) => at_home(home, |home, invoked| provide(home, invoked, &service)),
+        Command::Agent(agent) => finish(serve_agent(&agent, home).map_err(Into::into), PLAIN),
         Command::Token(command) => at_home(home, |home, _| tokens(&home, command)),
         Command::Config => at_home(home, |home, _| settings(&home)),
     }
@@ -97,9 +99,7 @@ fn ask(home: Home, question: Question) -> Result<Outcome, Box<dyn Error>> {
 
 fn provide(home: Home, invoked: &str, service: &Service) -> Result<Outcome, Box<dyn Error>> {
     match service {
-        Service::Serve { idle, deadline } => {
-            serve(&home, invoked, idle.map(Duration::from_secs), deadline.map_or(DEADLINE, Duration::from_millis))
-        }
+        Service::Serve { idle } => serve(&home, invoked, idle.map(Duration::from_secs)),
         Service::Stop => stop(&home),
         Service::Mcp => {
             let caller = Arc::new(Caller::new(home, starter()?));

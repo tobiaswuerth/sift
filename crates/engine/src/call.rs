@@ -4,7 +4,6 @@ pub use sift_search::read::View;
 
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
-pub const MOST_DEADLINE: Duration = Duration::from_secs(60);
 pub const MOST_PATIENCE: Duration = Duration::from_hours(24);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,7 +23,6 @@ pub struct Searched {
     pub size: usize,
     pub compact: bool,
     pub fields: Vec<String>,
-    pub deadline: Option<Duration>,
     pub timed: bool,
 }
 
@@ -69,12 +67,11 @@ impl Call {
     }
 
     #[must_use]
-    pub fn patience(&self) -> Duration {
+    pub const fn patience(&self) -> Duration {
         match self {
             Self::Sync(syncing) => syncing.patience,
             Self::Load(patience) => *patience,
-            Self::Search(searched) => searched.deadline.unwrap_or_default(),
-            Self::Read(_) | Self::Collections | Self::Status | Self::Stop => Duration::ZERO,
+            Self::Search(_) | Self::Read(_) | Self::Collections | Self::Status | Self::Stop => Duration::ZERO,
         }
     }
 }

@@ -4,9 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::num::wide;
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
+use sift_encode::{Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkerFault};
 use sift_index::collection::Collection;
-use sift_proto::message::Model;
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, name};
 use sift_sync::merge::merges;
@@ -105,15 +104,19 @@ struct Paced {
     most: AtomicUsize,
 }
 
-impl Running for Paced {
-    fn model(&self) -> &Model {
-        self.inner.model()
+impl ModelSeam for Paced {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        self.inner.standing()
     }
 }
 
 impl Encoder for Paced {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {

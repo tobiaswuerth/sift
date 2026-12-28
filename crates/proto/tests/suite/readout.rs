@@ -5,12 +5,13 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, Piece};
-use sift_proto::message::Message;
+use sift_proto::converting::Message;
 use sift_proto::page::{MOST_FIGURES_A_FILE, MOST_PAGES};
 use sift_proto::readout::{
     Body, MOST_RAW, MOST_READ_FIELDS, MOST_READ_NAME, MOST_READOUTS, Readout, read_readouts, sound, write_readouts,
 };
 use sift_proto::stream::frame;
+use sift_proto::wired::Wired;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

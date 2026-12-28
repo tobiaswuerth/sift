@@ -172,7 +172,6 @@ fn an_error_of_the_engine_comes_back_as_the_same_fault_for_every_caller() -> Tes
         size: 4_000,
         compact: false,
         fields: Vec::new(),
-        deadline: None,
         timed: false,
     });
     let wanted = Err(Fault::Misasked("there is no collection `zeta`: the collections are alpha, beta".to_owned()));

@@ -4,6 +4,7 @@ use sift_core::time::millis;
 use sift_engine::changes;
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, NOTE};
+use sift_engine::runtimes::brought;
 use sift_model::formula::Purpose;
 use sift_model::gpu::gigabytes;
 use sift_model::libraries::ModelRoute;
@@ -122,7 +123,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         };
         let settled = SetupSummary {
             folder: &self.around.home.folder,
-            runs_on: runs_on(&self.startable, config.route.unwrap_or_default()),
+            runs_on: runs_on(&self.startable, brought(self.around.home)?.unwrap_or_default()),
             models: self.startable.iter().map(|one| one.package.as_str()).collect(),
         };
         self.conclusion.conclude(&mut self.around.console, &settled)
@@ -173,11 +174,8 @@ impl<'a, 'b> Walk<'a, 'b> {
         match provision {
             Provision::Kept(None) => self.present(kind, None, SetupState::Kept),
             Provision::Kept(Some(folder)) => {
-                let state = Move { home: self.around.home, was: &self.findings.config, gait: self.gait }.to(
-                    kind,
-                    remote,
-                    &mut self.conclusion,
-                )?;
+                let state = Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
+                    .to(remote, &mut self.conclusion)?;
                 self.present(kind, Some(&folder), state)
             }
             Provision::Unfit { folder, why } => {
@@ -193,16 +191,13 @@ impl<'a, 'b> Walk<'a, 'b> {
     fn furnish(&mut self, kind: Purpose, parcel: Parcel<'a>, remote: Option<&RemoteRun>) -> Result<(), Fault> {
         let Parcel { entry, place, here } = parcel;
         let sent = if remote.is_some() {
-            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }.to(
-                kind,
-                remote,
-                &mut self.conclusion,
-            )?
+            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
+                .to(remote, &mut self.conclusion)?
         } else {
             SetupState::Kept
         };
         if !here && !self.bring(entry, remote)? {
-            if remote.is_none() && run_elsewhere(&self.findings.config, kind).is_some() {
+            if remote.is_none() && run_elsewhere(&self.findings.config).is_some() {
                 self.conclusion.ungiven = self.around.answers.siting().hardware();
             }
             let kept = held(&self.findings.config, kind).map(PathBuf::as_path);
@@ -211,11 +206,8 @@ impl<'a, 'b> Walk<'a, 'b> {
         let state = if remote.is_some() {
             sent
         } else {
-            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }.to(
-                kind,
-                None,
-                &mut self.conclusion,
-            )?
+            Move { home: self.around.home, was: &self.findings.config, gait: self.gait }
+                .to(None, &mut self.conclusion)?
         };
         if self.findings.set(&place, kind) {
             self.present(kind, Some(&place), state)
@@ -242,11 +234,11 @@ impl<'a, 'b> Walk<'a, 'b> {
     fn present(&mut self, kind: Purpose, folder: Option<&Path>, state: SetupState) -> Result<(), Fault> {
         let shown = folder.map(|folder| self.findings.shown(folder));
         let remote = if self.gait.checking() {
-            self.around.answers.siting().remote(kind).cloned()
+            self.around.answers.siting().remote().cloned()
         } else {
-            run_elsewhere(&self.around.home.read()?, kind)
+            run_elsewhere(&self.around.home.read()?)
         };
-        let worker = remote.map(|run| run.worker.address);
+        let worker = remote.map(|run| run.agent.address);
         let why = shown
             .as_ref()
             .zip(worker.as_ref())
@@ -274,7 +266,7 @@ impl<'a, 'b> Walk<'a, 'b> {
         let lacking = &self.conclusion.lacking;
         self.startable.retain(|one| !lacking.contains(&one.package));
         let local = self.startable.iter().any(|one| one.worker.is_none());
-        let route = if local { self.around.home.read()?.route.unwrap_or_default() } else { ModelRoute::Cpu };
+        let route = if local { brought(self.around.home)?.unwrap_or_default() } else { ModelRoute::Cpu };
         let clock = self.around.home.clock.as_ref();
         let fresh = self.fresh || self.findings.config.route != Some(route);
         let trial = ModelTrial { startable: &self.startable, route, fresh, clock };

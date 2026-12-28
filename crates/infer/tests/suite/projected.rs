@@ -48,7 +48,7 @@ fn a_projection_is_applied_in_either_spelling_of_its_width() -> Tested {
     let wanted = golden::expected(TinyModel::Qwen3Wide)?;
     for spelled in ["embedding_dimension", "word_embedding_dimension"] {
         let folder = pooled(TinyModel::Qwen3Wide, &format!(", \"{spelled}\": {WIDE}"))?;
-        let (_package, loaded) = load(folder.path())?;
+        let (_package, mut loaded) = load(folder.path())?;
         let found = loaded.embed(&[golden::ROW.to_vec()])?;
         let gap = apart(found.get(..wanted.len()).ok_or("the golden length")?, &wanted);
         assert!(gap < GOLDEN_NEAR, "{spelled}: differing by {gap}");

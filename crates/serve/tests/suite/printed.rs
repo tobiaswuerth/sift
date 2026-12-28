@@ -36,6 +36,13 @@ fn a_text_without_advice_stays_as_it_is_and_every_advice_in_one_is_led() {
 }
 
 #[test]
+fn a_call_of_the_agent_is_written_as_it_stands_and_a_call_beside_it_gets_the_home() {
+    let told = "start `sift agent --listen HOST:7000`, then `sift sync`";
+    let led_told = "start `sift agent --listen HOST:7000`, then `sift --home D sync`";
+    assert_eq!(led(told, "sift --home D"), led_told);
+}
+
+#[test]
 fn the_settings_are_shown_with_their_file_and_what_each_is_about() -> Tested {
     let held =
         [InForce { key: "door.listen".to_owned(), value: "none".to_owned(), default: true, about: "the network door" }];
@@ -67,8 +74,8 @@ fn a_step_no_sift_knows_or_with_a_time_that_is_none_is_left_out_and_one_too_long
 #[test]
 fn what_each_model_runs_on_instead_and_that_a_hit_is_cut_survive_the_trip() -> Tested {
     let slowed = |kind: &str| ModelStatus::Ready {
-        device: "cpu".to_owned(),
-        note: Some(format!("the {kind} is set to rtx, runs on cpu: no GPU is here")),
+        device: "the processor".to_owned(),
+        note: Some(format!("an invented card could not load it: the {kind} library is damaged")),
     };
     let (ranker, reader) = (slowed("ranker"), slowed("reader"));
     assert_round(&Call::Status, &Reply::Status(Box::new(Status { ranker, reader, ..status() })))?;
@@ -76,4 +83,10 @@ fn what_each_model_runs_on_instead_and_that_a_hit_is_cut_survive_the_trip() -> T
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(loaded))?;
     let cut = Hit { cut: true, ..hit("docs/a.md:1-1", &[0]) };
     assert_round(&searching(), &Reply::Answer(Answer { hits: vec![cut], ..Answer::default() }))
+}
+
+#[test]
+fn that_a_model_waits_for_room_and_why_survives_the_trip() -> Tested {
+    let waiting = Models { model: ModelStatus::Waiting("an invented card is full".to_owned()), ..Models::default() };
+    assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(waiting))
 }

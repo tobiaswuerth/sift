@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline, Moment};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, PACKAGES, RUNTIMES};
-use sift_engine::model::MODEL_LOADING;
+use sift_engine::models::MODEL_LOADING;
 use sift_fetch::abreast::FILES_AT_ONCE;
 use sift_fetch::fetch::{Load, STAGING, WordsLoad, present};
 use sift_fetch::libraries::{RouteLibraries, sweep};

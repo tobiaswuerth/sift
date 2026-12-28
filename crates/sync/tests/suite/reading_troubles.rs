@@ -4,28 +4,32 @@ use sift_convert::ConvertFault;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::page::PageEnd;
-use sift_core::time::Clock;
+use sift_encode::WorkerFault;
 use sift_store::records::{PageKey, PageOutcome, PageRecord};
 use sift_sync::PagesReport;
-use sift_testkit::clock::{Still, until};
+use sift_testkit::clock::until;
 use sift_testkit::drawer::{DrawLot, late};
 use sift_testkit::pages::{PageRows, page_read};
-use sift_testkit::reader::{PageLot, whole};
-use sift_testkit::reader_line::Following;
+use sift_testkit::reader::{PageLot, pictured, whole};
 
 use crate::nested::Tested;
 use crate::paged::{add_layer, row};
-use crate::reading_rig::{PATIENCE, ReadingRig, pages_of, reading_rig, texts_of};
+use crate::reading_ends::{begun, ended};
+use crate::reading_rig::{ReadingRig, pages_of, reading_rig, texts_of};
 
 const DRAW_LATE: &str = "the convert worker did not answer within 5 s: it is ended";
 const HEAP: &str = "the convert worker ended: no memory is left";
 const ENDED: &str = "the model worker ended";
+const UNREACHED: &str = "the agent at host.example:7000 cannot be reached";
+const PAGE_SIDE: u32 = 4;
+const CONTROL_SIDE: u32 = 64;
+const CROWDED_LOOKS: usize = 5;
 
 fn report(read: u64, refused: u64) -> PagesReport {
     PagesReport { read, refused, ..PagesReport::default() }
 }
 
-fn rig(places: u32, pages: u32) -> Tested<ReadingRig> {
+fn rig(places: usize, pages: u32) -> Tested<ReadingRig> {
     let rig = reading_rig(places)?;
     rig.scanned("a.aa", pages)?;
     rig.kit.sync()?;
@@ -125,7 +129,7 @@ fn a_drawer_that_goes_out_of_reach_keeps_what_was_read_before() -> Tested {
 
 #[test]
 fn a_page_the_model_refuses_is_refused_and_tried_again_by_another_model_once_that_reads_anyway() -> Tested {
-    let rig = rig(2, 3)?;
+    let mut rig = rig(2, 3)?;
     rig.lot("a.aa", 2, PageLot::Refused)?;
     rig.drawer.page("a.aa", 3, DrawLot::Undrawn("is damaged".to_owned()));
     assert_eq!(rig.read()?, report(1, 2));
@@ -139,8 +143,7 @@ fn a_page_the_model_refuses_is_refused_and_tried_again_by_another_model_once_tha
     rig.kit.sync()?;
     assert_eq!(rig.read()?, report(1, 0));
     assert_eq!(rig.texts("a.aa")?, expected);
-    rig.line.fake().become_model(ContentHash::of(b"another reading model"));
-    rig.line.leave();
+    rig.model = ContentHash::of(b"another reading model");
     rig.scanned("c.aa", 1)?;
     rig.kit.sync()?;
     assert_eq!(rig.read()?, report(2, 0));
@@ -152,7 +155,7 @@ fn a_page_the_model_refuses_is_refused_and_tried_again_by_another_model_once_tha
 
 #[test]
 fn a_refused_picture_of_a_page_does_not_have_the_page_that_was_read_read_again() -> Tested {
-    let rig = rig(1, 2)?;
+    let mut rig = rig(1, 2)?;
     rig.lot("a.aa", 1, PageLot::Refused)?;
     assert_eq!(rig.read()?, report(1, 1));
     let mut rows = PageRows::default();
@@ -160,8 +163,7 @@ fn a_refused_picture_of_a_page_does_not_have_the_page_that_was_read_read_again()
     let outcome = PageOutcome::Refused { reason: "is a logo".to_owned() };
     rows.keep(PageRecord { key: PageKey { part: 1, ..read.key }, outcome, ..read }, b"");
     add_layer(&rig.kit, &rows)?;
-    rig.line.fake().become_model(ContentHash::of(b"another reading model"));
-    rig.line.leave();
+    rig.model = ContentHash::of(b"another reading model");
     rig.scanned("b.aa", 1)?;
     rig.kit.sync()?;
     assert_eq!(rig.read()?, report(1, 1));
@@ -191,7 +193,7 @@ fn a_model_that_ends_once_reads_the_pages_it_held_again() -> Tested {
     let rig = rig(4, 9)?;
     rig.lot("a.aa", 3, PageLot::EndsOnce(whole("a.aa text 3")))?;
     assert_eq!(rig.read()?, report(9, 0));
-    assert_eq!((rig.texts("a.aa")?, rig.line.started()), (texts_of("a.aa", 1..=9), 2));
+    assert_eq!(rig.texts("a.aa")?, texts_of("a.aa", 1..=9));
     Ok(())
 }
 
@@ -206,7 +208,6 @@ fn a_page_that_ends_the_model_three_times_is_refused_once_a_blank_page_is_answer
     let others = texts.iter().filter(|text| *text != refused).cloned().collect::<Vec<String>>();
     assert_eq!(others, texts_of("a.aa", (1..=9).filter(|number| *number != 3)));
     assert_eq!(rig.asked().iter().filter(|page| **page == "a.aa page 3").count(), 3);
-    assert_eq!(rig.line.started(), 4);
     Ok(())
 }
 
@@ -224,47 +225,6 @@ fn a_model_that_ends_on_a_blank_page_too_stops_the_reading_and_blames_no_page() 
 }
 
 #[test]
-fn a_model_that_gives_no_sign_of_life_is_started_anew_and_its_pages_are_read_again() -> Tested {
-    let still = Arc::new(Still::default());
-    let patience: Arc<dyn Clock> = Arc::<Still>::clone(&still);
-    let rig = ReadingRig::timed(2, Arc::new(Still::default()), patience)?;
-    rig.scanned("a.aa", 2)?;
-    rig.kit.sync()?;
-    rig.lot("a.aa", 1, PageLot::Silent)?;
-    rig.lot("a.aa", 2, PageLot::Silent)?;
-    let told = std::thread::scope(|scope| {
-        let reading = scope.spawn(|| rig.read().map_err(|failure| failure.to_string()));
-        let held = rig.line.fake().asked(2);
-        let readable = rig.readable("a.aa", 2).map_err(|failure| failure.to_string());
-        still.advance(PATIENCE);
-        let told = reading.join().unwrap_or_else(|_broke| Err("the reading broke".to_owned()));
-        assert_eq!((held, readable), (pages_of("a.aa", 1..=2), Ok(())));
-        told
-    })?;
-    assert_eq!((told, rig.texts("a.aa")?), (report(2, 0), texts_of("a.aa", 1..=2)));
-    let mut asked = rig.asked();
-    asked.sort();
-    assert_eq!((asked, rig.line.started()), (pages_of("a.aa", [1, 1, 2, 2]), 2));
-    Ok(())
-}
-
-#[test]
-fn a_model_that_cannot_be_started_ends_the_reading_with_that_reason() -> Tested {
-    let rig = rig(1, 2)?;
-    rig.line.plan(0, Following::Fails("no memory is left".to_owned()));
-    let first = rig.read()?;
-    assert_eq!(first, PagesReport { ended: Some("no memory is left".to_owned()), ..PagesReport::default() });
-    assert_eq!((rig.waiting(), rig.drawer.opened()), (2, 0));
-    rig.line.plan(1, Following::Fails("no memory is left".to_owned()));
-    rig.lot("a.aa", 2, PageLot::Ends)?;
-    let second = rig.read()?;
-    let ended = "the model failed and was not started anew: no memory is left".to_owned();
-    assert_eq!(second, PagesReport { ended: Some(ended), ..report(1, 0) });
-    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 1));
-    Ok(())
-}
-
-#[test]
 fn a_refused_page_names_the_model_and_an_undrawn_one_names_none() -> Tested {
     let rig = rig(1, 2)?;
     rig.lot("a.aa", 1, PageLot::Refused)?;
@@ -276,5 +236,69 @@ fn a_refused_page_names_the_model_and_an_undrawn_one_names_none() -> Tested {
     let models: Vec<ContentHash> = records.iter().map(|record| record.by.model).collect();
     assert_eq!(models, [sift_testkit::reader::reading_model(), ContentHash::default()]);
     assert!(records.iter().all(|record| matches!(record.outcome, PageOutcome::Refused { .. })));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_cannot_be_reached_ends_the_reading_with_that_reason() -> Tested {
+    let rig = rig(1, 2)?;
+    rig.line.outliner.turn_away(unreached(), usize::MAX, |_| true);
+    assert_eq!(rig.read()?, PagesReport { ended: Some(UNREACHED.to_owned()), ..PagesReport::default() });
+    assert_eq!((rig.line.outliner.looked(), rig.waiting()), (vec![PAGE_SIDE], 2));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_cannot_be_reached_for_the_blank_page_blames_no_page() -> Tested {
+    let rig = rig(1, 1)?;
+    rig.lot("a.aa", 1, PageLot::Ends)?;
+    rig.line.outliner.turn_away(unreached(), usize::MAX, |page| page.width() == CONTROL_SIDE);
+    assert_eq!(rig.read()?, PagesReport { ended: Some(UNREACHED.to_owned()), ..PagesReport::default() });
+    let looked = vec![PAGE_SIDE, PAGE_SIDE, PAGE_SIDE, CONTROL_SIDE];
+    assert_eq!((rig.line.outliner.looked(), rig.waiting()), (looked, 1));
+    Ok(())
+}
+
+fn unreached() -> WorkerFault {
+    WorkerFault::Unreachable(UNREACHED.to_owned())
+}
+
+#[test]
+fn pages_turned_away_for_want_of_room_are_looked_at_again_without_a_try() -> Tested {
+    let rig = rig(1, 1)?;
+    rig.line.outliner.turn_away(WorkerFault::Crowded, CROWDED_LOOKS, |_| true);
+    assert_eq!(rig.read()?, report(1, 0));
+    assert_eq!(rig.line.outliner.looked(), [PAGE_SIDE; CROWDED_LOOKS + 1]);
+    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 0));
+    Ok(())
+}
+
+#[test]
+fn a_blank_page_turned_away_for_want_of_room_proves_nothing_and_blames_no_page() -> Tested {
+    let rig = rig(1, 1)?;
+    rig.lot("a.aa", 1, PageLot::Ends)?;
+    rig.line.outliner.turn_away(WorkerFault::Crowded, usize::MAX, |page| page.width() == CONTROL_SIDE);
+    let told = rig.read()?;
+    let ended = told.ended.clone().unwrap_or_default();
+    assert!(ended.starts_with("the reading model ended on every page it had to write for"), "{ended}");
+    assert_eq!((told.read, told.refused, rig.waiting()), (0, 0, 1));
+    assert_eq!(rig.line.outliner.looked(), [PAGE_SIDE, PAGE_SIDE, PAGE_SIDE, CONTROL_SIDE]);
+    Ok(())
+}
+
+#[test]
+fn a_recall_while_the_last_pages_are_waited_for_drops_them_and_ends_with_what_ended_the_reading() -> Tested {
+    let rig = rig(2, 3)?;
+    rig.lot("a.aa", 2, PageLot::Held(whole("a.aa text 2")))?;
+    let third = pictured("a.aa", 3).map_err(|_damaged| "a picture of a page")?;
+    rig.line.outliner.turn_away(unreached(), usize::MAX, move |page| page.pixels() == third.pixels());
+    let told = std::thread::scope(|scope| {
+        let reading = begun(scope, &rig);
+        until(|| rig.waiting() == 2 || reading.is_finished());
+        rig.line.recall().begin("a sync was asked for");
+        ended(reading)
+    })?;
+    assert_eq!(told, PagesReport { read: 1, ended: Some(UNREACHED.to_owned()), ..PagesReport::default() });
+    assert_eq!((rig.texts("a.aa")?, rig.waiting()), (texts_of("a.aa", [1]), 2));
     Ok(())
 }

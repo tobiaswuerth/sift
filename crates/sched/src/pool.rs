@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::{locked, waited};
 use sift_core::help::Helpers;
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::Clock;
 
 use crate::chain::{Chain, Spec, gripped};
 use crate::signal::{Alive, Bulk, Enrolled, Living, Signal, let_go, said};
@@ -15,16 +15,13 @@ use crate::spare::Spare;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lost {
-    Late,
     Broke(String),
 }
 
 impl fmt::Display for Lost {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Late => formatter.write_str("the deadline passed before the work was done"),
-            Self::Broke(why) => write!(formatter, "the work broke off: {why}"),
-        }
+        let Self::Broke(why) = self;
+        write!(formatter, "the work broke off: {why}")
     }
 }
 
@@ -59,16 +56,18 @@ impl std::error::Error for Unended {}
 pub type Task = Box<dyn FnOnce() + Send>;
 pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
 
+const UNDONE: &str = "the pool ended before the work was done";
+
+type UrgentSlot<T> = Arc<Mutex<Result<T, Lost>>>;
+
 struct Gate {
     left: Mutex<usize>,
     changed: Condvar,
-    deadline: Deadline,
-    clock: Arc<dyn Clock>,
 }
 
 impl Gate {
-    fn new(left: usize, deadline: Deadline, clock: Arc<dyn Clock>) -> Self {
-        Self { left: Mutex::new(left), changed: Condvar::new(), deadline, clock }
+    const fn new(left: usize) -> Self {
+        Self { left: Mutex::new(left), changed: Condvar::new() }
     }
 }
 
@@ -159,17 +158,15 @@ impl Pool {
     }
 
     #[must_use]
-    pub fn urgent<T: Send + 'static>(&self, deadline: Deadline, jobs: Vec<Job<T>>) -> Vec<Result<T, Lost>> {
-        if deadline.passed(self.clock.as_ref()) {
-            return jobs.iter().map(|_| Err(Lost::Late)).collect();
-        }
-        let slots: Vec<_> = jobs.iter().map(|_| Arc::new(Mutex::new(Err(Lost::Late)))).collect();
-        let gate = Arc::new(Gate::new(jobs.len(), deadline, Arc::clone(&self.clock)));
+    pub fn urgent<T: Send + 'static>(&self, jobs: Vec<Job<T>>) -> Vec<Result<T, Lost>> {
+        let undone = || Err(Lost::Broke(UNDONE.to_owned()));
+        let slots: Vec<UrgentSlot<T>> = jobs.iter().map(|_| Arc::new(Mutex::new(undone()))).collect();
+        let gate = Arc::new(Gate::new(jobs.len()));
         let living = Living::enter(&self.signal);
         let mut state = locked(&self.signal.state);
         let mut waiting = Vec::new();
         for (job, slot) in jobs.into_iter().zip(&slots) {
-            let priority = state.priority(deadline);
+            let priority = state.priority();
             let run = runner(job, Arc::clone(slot), Arc::clone(&gate));
             state.urgent.insert(priority, run);
             waiting.push(priority);
@@ -178,16 +175,16 @@ impl Pool {
         self.signal.stir();
         for priority in waiting {
             let own = locked(&self.signal.state).urgent.remove(&priority);
-            if let Some(job) = own.filter(|_| !deadline.passed(self.clock.as_ref())) {
+            if let Some(job) = own {
                 job();
             }
         }
         let mut held = locked(&gate.left);
-        while *held > 0 && !deadline.passed(self.clock.as_ref()) {
-            held = waited(&gate.changed, held, deadline.left(self.clock.as_ref()).min(self.signal.naps().idle));
+        while *held > 0 {
+            held = waited(&gate.changed, held, self.signal.naps().idle);
         }
         drop(held);
-        let done = slots.iter().map(|slot| std::mem::replace(&mut *locked(slot), Err(Lost::Late))).collect();
+        let done = slots.iter().map(|slot| std::mem::replace(&mut *locked(slot), undone())).collect();
         drop(living);
         done
     }
@@ -250,15 +247,24 @@ fn named(name: String) -> std::io::Result<thread::Builder> {
     Ok(thread::Builder::new().name(name))
 }
 
-fn runner<T: Send + 'static>(job: Job<T>, slot: Arc<Mutex<Result<T, Lost>>>, gate: Arc<Gate>) -> Job<()> {
+struct Finished {
+    gate: Arc<Gate>,
+}
+
+impl Drop for Finished {
+    fn drop(&mut self) {
+        let mut left = locked(&self.gate.left);
+        *left = left.saturating_sub(1);
+        drop(left);
+        self.gate.changed.notify_all();
+    }
+}
+
+fn runner<T: Send + 'static>(job: Job<T>, slot: UrgentSlot<T>, gate: Arc<Gate>) -> Job<()> {
     Box::new(move || {
-        if !gate.deadline.passed(gate.clock.as_ref()) {
-            *locked(&slot) = unbroken(job);
-            let mut left = locked(&gate.left);
-            *left = left.saturating_sub(1);
-            drop(left);
-            gate.changed.notify_all();
-        }
+        let finished = Finished { gate };
+        *locked(&slot) = unbroken(job);
+        drop(finished);
     })
 }
 

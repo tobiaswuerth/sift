@@ -1,4 +1,4 @@
-use crate::fitting::whole;
+use sift_core::num::whole;
 
 pub(super) struct AxisSpan {
     pub(super) first: usize,

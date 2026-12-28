@@ -19,7 +19,6 @@ pub const RESCORED: usize = 3_200;
 pub const RANKED_LOT: usize = 4_096;
 pub const ESTIMATED_LOT: usize = 128;
 pub const RESCORED_LOT: usize = 64;
-const LATE_LOOK: usize = 64;
 const SIGN_BIT: u32 = 1 << 31;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,10 +117,7 @@ pub struct Guess {
     pub row: u32,
 }
 
-pub struct Guessed {
-    pub found: Vec<Guess>,
-    pub whole: bool,
-}
+const LODGES_A_READ: usize = 64;
 
 struct Tenant {
     row: u32,
@@ -199,29 +195,17 @@ impl Hunt<'_> {
     }
 }
 
-pub fn guessed(
-    io: Io<'_>,
-    vectors: &Vectors,
-    sought: &Sought<'_>,
-    clusters: &[u32],
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Guessed, Failure> {
+pub fn guessed(io: Io<'_>, vectors: &Vectors, sought: &Sought<'_>, clusters: &[u32]) -> Result<Vec<Guess>, Failure> {
     let centred = centred(io, vectors)?;
     let short = vectors.clustering().short;
     let hunt = Hunt { io, vectors, sought, aim: Aim::new(sought.query, at(short)), each: stride(short).max(1) };
     let mut closest = BinaryHeap::new();
-    let mut whole = true;
     let lodges = clusters.iter().filter_map(|cluster| lodge(&centred, at(vectors.width()), *cluster));
     let lodges: Vec<Lodge<'_>> = lodges.collect();
-    for near in lodges.chunks(LATE_LOOK) {
-        if late() {
-            whole = false;
-            break;
-        }
+    for near in lodges.chunks(LODGES_A_READ) {
         hunt.take(&mut closest, near)?;
     }
-    let found = closest.into_iter().map(|near| Guess { nearness: !near.distance, row: near.local });
-    Ok(Guessed { found: found.collect(), whole })
+    Ok(closest.into_iter().map(|near| Guess { nearness: !near.distance, row: near.local }).collect())
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]

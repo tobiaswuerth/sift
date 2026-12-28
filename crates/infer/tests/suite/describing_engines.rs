@@ -10,7 +10,7 @@ use sift_model::rung::Rung;
 
 use crate::Tested;
 use crate::describing_model::describer_bench;
-use crate::reading_rungs::{NO_ENGINES_HERE, UNRECORDED, rung_at};
+use crate::engine_records::{NO_ENGINES_HERE, UNRECORDED, rung_at};
 
 const SIGHT_LEAST: &str = "--minShapes=patches:1x4x12,places:1x4x2,real:1x4\n";
 const SIGHT_MOST: &str = "--maxShapes=patches:1x144x12,places:1x144x2,real:1x144\n";

@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,17 +5,13 @@ use std::time::Duration;
 
 use sift_core::help::Alone;
 use sift_core::passages::Policy;
-use sift_core::time::Deadline;
 use sift_index::collection::Collection;
-use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::{Plan, sync};
-use sift_testkit::clock::Ticking;
 use sift_testkit::kit::{Kit, NAME};
-use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -61,9 +56,8 @@ fn a_phrase_answers_at_most_two_hundred_passages_of_a_segment_without_a_note() -
 }
 
 fn checking(kit: &Kit, query: &str, phrase_checks: u32) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request { phrase_checks, ..Request::one(query, 1_000_000) };
-    search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+    search(&kit.pool, &kit.scopes(), &request, &Learned::default())
 }
 
 #[test]
@@ -92,49 +86,6 @@ fn only_as_many_passages_are_checked_for_a_phrase_as_the_request_allows() -> Tes
     Ok(())
 }
 
-const WHOLE_STEP: u64 = 97;
-
-#[test]
-fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested {
-    let ticking = Arc::new(Ticking::default());
-    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
-    for number in 0..6 {
-        kit.tree.put(&format!("{number}.md"), &format!("# Zebra {number}\n\nstripes of herd {number}"));
-    }
-    kit.sync()?;
-    let request = Request::one("\"zebra stripes\" herd", 4000);
-    let whole = kit.search("\"zebra\" \"stripes\" herd", request.size)?;
-    assert_eq!((whole.hits.len(), whole.partial.clone()), (6, None));
-    kit.pool.close()?;
-    let alone = Pool::start(0, Arc::clone(&kit.clock))?;
-    ticking.tick(Duration::from_micros(1));
-    let (mut seen, mut budget) = (BTreeSet::new(), 0_u64);
-    while budget < 2500 {
-        let cold = Arc::new(Collection::open(
-            Arc::<Memory>::clone(&kit.files),
-            Arc::clone(&kit.clock),
-            &PathBuf::from("store"),
-            Arc::new(Alone),
-        )?);
-        let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
-        let answer = search(
-            &alone,
-            &scopes_of(cold),
-            &Request::one("\"zebra\" \"stripes\" herd", 4000),
-            deadline,
-            &Learned::default(),
-        )?;
-        assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
-        assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
-        seen.insert((answer.hits.len(), answer.partial.is_some()));
-        budget = budget.saturating_add(if answer.partial.is_some() { 1 } else { WHOLE_STEP });
-    }
-    assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
-    assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
-    alone.close()?;
-    Ok(())
-}
-
 #[test]
 fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> Tested {
     let kit = Kit::new()?;
@@ -151,10 +102,9 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
             files.faults.damage(&path, place);
             let opened =
                 Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone)).map(Arc::new);
-            let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
                 .map_err(Refusal::Store)
-                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
+                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, &Learned::default()));
             let lacking = |note: &Option<String>| *note == Some(format!("kit {LACKING}"));
             let whole = path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("MANIFEST-"));
             let sound = match answered {
@@ -244,9 +194,7 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
             else {
                 continue;
             };
-            let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-            let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, &Learned::default())
-            else {
+            let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, &Learned::default()) else {
                 continue;
             };
             let note = answer.partial.unwrap_or_default();

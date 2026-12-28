@@ -8,10 +8,11 @@ use sift_engine::config::Config;
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{Reply, SyncPhase};
+use sift_testkit::encoder::Fake;
 use sift_testkit::kit::{MFA, VPN};
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, listed, settled, status, sync};
+use crate::rig::{Rig, Tested, listed, served_by, settled, status, sync};
 
 fn store_bytes(rig: &Rig) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn std::error::Error>> {
     let mut held = BTreeMap::new();
@@ -146,9 +147,9 @@ fn adding_the_collection_again_under_its_old_name_and_source_reuses_the_store() 
     let rig = Rig::new()?;
     let notes = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
     rig.add("notes", &notes)?;
-    let front = rig.model()?;
-    let served = Serving::start(front, "tok", "m")?;
-    rig.serve(&format!("tok@{}", served.address))?;
+    rig.model()?;
+    let served = Serving::start("tok", Fake::new("m"))?;
+    served_by(&rig, &served)?;
     let settings = rig.home.read()?;
     let engine = rig.engine()?;
     let first = sync(&engine, &[], Wait::Meaning)?;
@@ -162,8 +163,8 @@ fn adding_the_collection_again_under_its_old_name_and_source_reuses_the_store() 
     rig.add("notes", &notes)?;
     rig.configure(|config| {
         config.model = settings.model.clone();
-        config.worker = settings.worker.clone();
-        config.worker_certificate = settings.worker_certificate.clone();
+        config.agent = settings.agent.clone();
+        config.agent_certificate = settings.agent_certificate.clone();
     })?;
     let reopened = rig.engine()?;
     let before = listed(&reopened)?;

@@ -41,8 +41,8 @@ fn drawing_waits_once_a_thousand_blank_pages_wait_for_the_model() -> Tested {
         until(|| rig.drawer.offered() > u64::from(at_the_model + ON_THE_TRAY));
         watched.look_on();
         drawn = drawn_by_now(rig);
-        rig.line.fake().let_go("a.aa", 1);
-        rig.line.fake().let_go("a.aa", 2);
+        rig.line.let_go("a.aa", 1);
+        rig.line.let_go("a.aa", 2);
         ended(reading)
     })?;
     assert_eq!(drawn, one_waits_behind(at_the_model + ON_THE_TRAY));
@@ -64,8 +64,8 @@ fn a_thousand_pages_at_most_gather_on_one_picture_and_all_are_read_when_its_firs
         until(|| rig.drawer.offered() > u64::from(AT_THE_DESK + ON_THE_TRAY));
         watched.look_on();
         drawn = drawn_by_now(rig);
-        rig.lot("a.aa", 1, PageLot::Read(whole("marl"))).map_err(|failure| failure.to_string())?;
-        rig.line.fake().end();
+        let worded = || rig.lot("a.aa", 1, PageLot::Read(whole("marl"))).map_err(|failure| failure.to_string());
+        rig.line.end_after(worded)?;
         ended(reading)
     })?;
     assert_eq!(drawn, one_waits_behind(AT_THE_DESK + ON_THE_TRAY));
@@ -91,15 +91,16 @@ fn pages_that_wait_for_another_try_leave_less_room_for_newly_drawn_ones() -> Tes
         until(|| rig.drawer.offered() > u64::from(alike + 1 + ON_THE_TRAY));
         watched.look_on();
         let before = drawn_by_now(rig);
-        for number in [1, alike + 1] {
-            rig.lot("a.aa", number, PageLot::Read(whole("marl"))).map_err(|failure| failure.to_string())?;
-        }
-        rig.line.fake().end();
+        let worded = || {
+            let marl = |number| rig.lot("a.aa", number, PageLot::Read(whole("marl")));
+            [1, alike + 1].into_iter().try_for_each(marl).map_err(|failure| failure.to_string())
+        };
+        rig.line.end_after(worded)?;
         asked = rig.line.fake().asked(4);
         watched.look_on();
         drawn = [before, drawn_by_now(rig)];
-        rig.line.fake().let_go("a.aa", alike + 2);
-        rig.line.fake().let_go("a.aa", alike + 3);
+        rig.line.let_go("a.aa", alike + 2);
+        rig.line.let_go("a.aa", alike + 3);
         ended(reading)
     })?;
     assert_eq!(asked, pages_of("a.aa", [1, alike + 1, alike + 2, alike + 3]));
@@ -122,16 +123,15 @@ fn a_page_that_is_drawn_for_another_try_gives_its_room_back() -> Tested {
     let told = scope(|scope| {
         let reading = begun(scope, rig);
         assert_eq!(rig.line.fake().asked(1).len(), 1);
-        rig.lot("a.aa", 1, PageLot::Read(whole("marl"))).map_err(|failure| failure.to_string())?;
-        rig.line.fake().end();
-        until(|| rig.line.started() == 2);
+        let worded = || rig.lot("a.aa", 1, PageLot::Read(whole("marl"))).map_err(|failure| failure.to_string());
+        rig.line.end_after(worded)?;
         watched.look_on();
         drawn_on.store(true, Ordering::SeqCst);
         until(|| rig.drawer.offered() > u64::from(ON_THE_TRAY));
         watched.look_on();
         drawn = drawn_by_now(rig);
-        rig.line.fake().let_go("a.aa", 2);
-        rig.line.fake().let_go("a.aa", 3);
+        rig.line.let_go("a.aa", 2);
+        rig.line.let_go("a.aa", 3);
         ended(reading)
     })?;
     assert_eq!(drawn, one_waits_behind(3 + ON_THE_TRAY));

@@ -1,7 +1,8 @@
 use sift_core::wire::{Damaged, Writer};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::MOST_READ_NAME;
+use sift_proto::wired::Wired;
 use sift_testkit::seeded::Seeded;
 
 fn sent(seeded: &mut Seeded) -> Sent {

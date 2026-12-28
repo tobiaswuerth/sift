@@ -3,7 +3,6 @@ use std::cell::RefCell;
 use sift_core::fields::{FieldValue, PAGES_WITHOUT_TEXT, counted};
 use sift_core::num::{at, thin};
 use sift_core::place::Place;
-use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
 use sift_index::collection::retried;
 use sift_index::snapshot::Snapshot;
@@ -76,18 +75,18 @@ pub struct Excerpt<'a> {
     pub fields: &'a [String],
 }
 
-pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
+pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>) -> Result<Lines, Refusal> {
     check_fields(wanted.fields)?;
-    let blamed = Blamed { scopes, deadline };
+    let blamed = Blamed { scopes };
     let attempt = || {
         let held: Vec<Pinned> = scopes.iter().map(Pinned::of).collect();
-        refuse_unknown(&held, pointer, wanted.fields, deadline)?;
-        excerpted(&held, pointer, wanted, deadline)
+        refuse_unknown(&held, pointer, wanted.fields)?;
+        excerpted(&held, pointer, wanted)
     };
     retried(attempt, |lines| blamed.forsaken(&refused(lines)))
 }
 
-fn refuse_unknown(held: &[Pinned], pointer: &str, fields: &[String], deadline: Deadline) -> Result<(), Refusal> {
+fn refuse_unknown(held: &[Pinned], pointer: &str, fields: &[String]) -> Result<(), Refusal> {
     let name = pointed(pointer).map(|wished| wished.name);
     let failed: RefCell<Option<Failure>> = RefCell::new(None);
     let missed = |scope: u32, failure: &Failure| {
@@ -95,7 +94,7 @@ fn refuse_unknown(held: &[Pinned], pointer: &str, fields: &[String], deadline: D
             failed.replace(Some(failure.clone()));
         }
     };
-    let known = Known { held, deadline, alone: true, missed: &missed };
+    let known = Known { held, alone: true, missed: &missed };
     let unknown = known.unknown(fields).filter(|_| known.decisive());
     if let Some(failure) = failed.take() {
         return Err(Refusal::Store(failure));
@@ -103,13 +102,13 @@ fn refuse_unknown(held: &[Pinned], pointer: &str, fields: &[String], deadline: D
     unknown.map_or(Ok(()), |told| Err(Refusal::Request(told)))
 }
 
-fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
+fn excerpted(held: &[Pinned], pointer: &str, wanted: Excerpt<'_>) -> Result<Lines, Refusal> {
     let size = wanted.size;
     let wished = pointed(pointer).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
     let target = if wished.place.is_some() { wished.base } else { wished.path };
     let unknown = || wished.unheld(pointer, target);
     let pinned = held.iter().find(|pinned| pinned.name == wished.name).ok_or_else(unknown)?;
-    let (snapshot, io) = (&pinned.snapshot, pinned.io(deadline));
+    let (snapshot, io) = (&pinned.snapshot, pinned.io());
     let Looked { entry, place } = looked(snapshot, io, &wished)?;
     let lacking_whole = entry.is_none() && snapshot.manifest().catalogs.is_empty();
     if lacking_whole && let Some(reason) = lack(snapshot) {

@@ -1,10 +1,7 @@
-use std::time::Duration;
-
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
 use sift_core::passages::Policy;
-use sift_core::time::Deadline;
 use sift_index::segment::built;
 use sift_search::answer::{Learned, Request};
 use sift_search::fields::{Field, fields, holds};
@@ -22,14 +19,13 @@ const fn note() -> &'static str {
 }
 
 fn asked(kit: &Kit, filter: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 100_000,
         filter: Some(filter.to_owned()),
         ..Request::one("", 0)
     };
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
     let mut names: Vec<String> = answer.hits.iter().map(|hit| hit.at.clone()).collect();
     names.sort_unstable();
     Ok(names)

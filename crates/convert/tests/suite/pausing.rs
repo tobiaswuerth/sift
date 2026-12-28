@@ -1,6 +1,6 @@
 use sift_convert::Unfolding;
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::inside::ReadTerms;
-use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_testkit::converter::readouts_of;
 

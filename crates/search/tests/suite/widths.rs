@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::num::{at, thin};
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::residue::residue;
 use sift_index::vectors::{Clustering, Extent, code, head, stride};
@@ -84,9 +83,8 @@ pub(crate) fn held(kit: Kit, filing: impl Fn(&[u8]) -> Filing) -> Result<Kit, Bo
 fn both(crowded: &Kit, best: &Kit) -> Result<Answer, Box<dyn std::error::Error>> {
     let scopes = [("crowded", crowded), ("best", best)]
         .map(|(name, kit)| Scope { name: name.to_owned(), collection: Arc::clone(&kit.collection) });
-    let deadline = Deadline::within(best.clock.as_ref(), Duration::from_secs(30));
     let learned = Learned { meaning: Offer::Ready(aliasing()), ranking: Offer::Off };
-    Ok(search(&best.pool, &scopes, &Request::one("automobile", 2_000), deadline, &learned)?)
+    Ok(search(&best.pool, &scopes, &Request::one("automobile", 2_000), &learned)?)
 }
 
 fn mostly(codes: &[u8]) -> Vec<u8> {

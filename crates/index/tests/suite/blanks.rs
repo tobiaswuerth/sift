@@ -35,9 +35,8 @@ fn scored(all: &[Vec<f32>], query: &[f32]) -> Vec<Near> {
 
 fn found(rig: &Rig, opened: &Vectors, query: &[f32], keep: usize) -> Result<Vec<Near>, Failure> {
     let nothing = RowSet::empty(opened.rows());
-    let near = nearest(rig.io(), opened, &Sought { query, keep, barred: &nothing }, &mut || false)?;
-    assert!(near.whole);
-    Ok(near.found)
+    let near = nearest(rig.io(), opened, &Sought { query, keep, barred: &nothing })?;
+    Ok(near)
 }
 
 #[test]

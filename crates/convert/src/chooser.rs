@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use sift_core::hash::checksum;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 
 use crate::fault::ConvertFault;
 use crate::role::{Allotment, Converter, ConverterKind, TurnEnd};

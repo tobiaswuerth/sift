@@ -33,12 +33,9 @@ fn ranges_that_hold_none_of_the_words_are_never_looked_at() -> Tested {
     rig.lexed("one.lex", rows)?;
     let (_, words) = rig.opened("one.lex")?;
     let wanted = wanted(&words, 1280, io, &["amber"])?;
-    let mut asked = 0;
-    let found = best(io, &wanted, &RowSet::empty(1280), 500, &mut || {
-        asked += 1;
-        asked > 1
-    })?;
-    assert_eq!((asked, found.whole, found.found.len()), (1, true, 128));
+    let survey = Survey::default();
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 500)?;
+    assert_eq!((survey.surveyed().ranges, found.len()), (1, 128));
     Ok(())
 }
 
@@ -60,9 +57,8 @@ fn a_range_that_can_only_tie_the_worst_found_row_is_still_looked_at_for_a_lower_
     rig.lexed("one.lex", rows)?;
     let (_, words) = rig.opened("one.lex")?;
     let wanted = wanted(&words, 256, io, &["alpha", "beta"])?;
-    let found = best(io, &wanted, &RowSet::empty(256), 1, &mut || false)?;
-    assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [3]);
-    assert!(found.whole);
+    let found = best(io, &wanted, &RowSet::empty(256), 1)?;
+    assert_eq!(found.iter().map(|held| held.row).collect::<Vec<_>>(), [3]);
     Ok(())
 }
 
@@ -86,8 +82,8 @@ fn a_word_list_is_read_by_the_ranges_that_can_enter_the_result() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let survey = Survey::default();
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
-    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 3, &mut || false)?;
-    assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 3)?;
+    assert_eq!(found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
     assert_eq!(
         survey.surveyed(),
         Surveyed { postings: 128, scored: 128, bytes: 286, ranges: 10, pointers: 0, reads: 1 }
@@ -106,8 +102,8 @@ fn bounds_are_kept_only_for_ranges_holding_a_wanted_word() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let survey = Survey::default();
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
-    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 500, &mut || false)?;
-    assert_eq!((found.found.len(), found.whole), (128, true));
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 500)?;
+    assert_eq!(found.len(), 128);
     assert_eq!(
         survey.surveyed(),
         Surveyed { postings: 128, scored: 128, bytes: 259, ranges: 1, pointers: 0, reads: 1 }
@@ -132,7 +128,7 @@ fn a_range_whose_most_impact_is_understated_is_damaged_when_read() -> Tested {
     let io = rig.io();
     let survey = Survey::default();
     let wanted = bounded(&words, 1, io, &["alpha"], &survey)?;
-    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1), 10, &mut || false);
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1), 10);
     assert_eq!(found.err(), Some(Failure::Damaged("low.lex".into())));
     Ok(())
 }
@@ -147,8 +143,8 @@ fn a_range_read_past_the_deadline_is_late_rather_than_damaged() -> Tested {
     let wanted = bounded(&words, 1, io, &["alpha"], &survey)?;
     let deadline = Deadline::within(rig.clock.as_ref(), Duration::ZERO);
     let tight = Io { files: rig.files.as_ref(), cache: &rig.cache, deadline };
-    let found = best_read(&Seeking { io: tight, survey: &survey }, &wanted, &RowSet::empty(1), 10, &mut || false)?;
-    assert_eq!((found.found.len(), found.whole), (0, false));
+    let found = best_read(&Seeking { io: tight, survey: &survey }, &wanted, &RowSet::empty(1), 10);
+    assert!(matches!(found, Err(Failure::Late(_))), "{:?}", found.map(|found| found.len()));
     Ok(())
 }
 
@@ -177,8 +173,8 @@ fn ranges_beyond_the_barred_rows_are_never_scored() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let survey = Survey::default();
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
-    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(128), 500, &mut || false)?;
-    assert_eq!((found.found.len(), found.whole), (0, true));
+    let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(128), 500)?;
+    assert_eq!(found.len(), 0);
     assert_eq!(survey.surveyed(), Surveyed { postings: 0, scored: 0, bytes: 3, ranges: 0, pointers: 0, reads: 0 });
     Ok(())
 }
@@ -212,8 +208,8 @@ fn a_range_just_past_the_barred_rows_is_not_scored() -> Tested {
     rig.lexed("one.lex", rows)?;
     let (_, words) = rig.opened("one.lex")?;
     let amber = wanted(&words, 256, io, &["amber"])?;
-    assert_eq!(best(io, &amber, &RowSet::empty(256), 500, &mut || false)?.found.len(), 128);
-    assert_eq!(best(io, &amber, &RowSet::empty(128), 500, &mut || false)?.found.len(), 0);
+    assert_eq!(best(io, &amber, &RowSet::empty(256), 500)?.len(), 128);
+    assert_eq!(best(io, &amber, &RowSet::empty(128), 500)?.len(), 0);
     Ok(())
 }
 
@@ -225,7 +221,7 @@ fn a_word_that_weighs_nothing_finds_no_row() -> Tested {
     let (_, words) = rig.opened("one.lex")?;
     let list = words.list(io, "alpha")?.ok_or("the list")?;
     let weightless = [Wanted { list, rarity: 0.0 }];
-    let found = best(io, &weightless, &RowSet::empty(2), 500, &mut || false)?;
-    assert_eq!((found.found.len(), found.whole), (0, true));
+    let found = best(io, &weightless, &RowSet::empty(2), 500)?;
+    assert_eq!(found.len(), 0);
     Ok(())
 }

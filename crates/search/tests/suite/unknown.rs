@@ -1,11 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::help::Alone;
-use sift_core::time::Deadline;
 use sift_index::collection::Collection;
-use sift_search::answer::{Answer, LACKING, LATE, Learned, Missing, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Missing, Refusal, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::{search, search_beside};
 use sift_store::files::Files;
@@ -14,15 +12,12 @@ use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 
 use crate::buried::{buried, fielded};
-use crate::hurried::Hurried;
-use crate::models::ferries;
 use crate::unreadable::{Fate, IN_PART, refusing};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 pub(crate) fn within(kit: &Kit, request: &Request, scopes: &[Scope], learned: &Learned) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, scopes, request, deadline, learned)
+    search(&kit.pool, scopes, request, learned)
 }
 
 fn half_lost() -> Result<Kit, Box<dyn std::error::Error>> {
@@ -75,7 +70,7 @@ fn a_filter_on_a_field_whose_first_look_is_late_is_not_refused() -> Tested {
         let filter = filter.map(str::to_owned);
         let request = Request { filter, fields: fields.to_vec(), ..Request::one("common", 4_000) };
         let answer = within(&kit, &request, &[late], &Learned::default())?;
-        assert_eq!((answer.hits.len(), answer.partial.as_deref()), (count, Some(LATE)));
+        assert_eq!((answer.hits.len(), answer.partial.as_deref()), (count, Some(IN_PART)));
     }
     Ok(())
 }
@@ -88,9 +83,8 @@ fn a_read_with_fields_is_not_failed_by_a_file_of_another_collection() -> Tested 
     open.sync()?;
     let mut scopes = open.scopes();
     scopes.push(Scope { name: "shut".to_owned(), collection: refusing(&kit, ".lex", Fate::Shut)? });
-    let deadline = Deadline::within(open.clock.as_ref(), Duration::from_secs(30));
     let fields = ["colour".to_owned(), "kind".to_owned()];
-    let lines = read(&scopes, "kit/a.md:4", Excerpt { shape: &View::Lines, size: 100, fields: &fields }, deadline)?;
+    let lines = read(&scopes, "kit/a.md:4", Excerpt { shape: &View::Lines, size: 100, fields: &fields })?;
     assert_eq!((lines.text.as_str(), lines.fields.len()), ("alpha", 1));
     Ok(())
 }
@@ -120,25 +114,6 @@ fn a_damaged_file_waits_for_the_turn_of_no_collection_but_its_own() -> Tested {
     let answer = within(&open, &Request::one("zebra", 4_000), &scopes, &Learned::default())?;
     drop(turn);
     assert_eq!(open.collection.snapshot().damaged().len(), 1, "{answer:?}");
-    Ok(())
-}
-
-#[test]
-fn a_read_that_ran_out_of_time_does_not_wait_for_a_turn() -> Tested {
-    let kit = ferries()?;
-    let cold = Collection::open(
-        Arc::<Memory>::clone(&kit.files),
-        Arc::clone(&kit.clock),
-        Path::new("store"),
-        Arc::new(Alone),
-    )?;
-    let scopes = [Scope { name: "cold".to_owned(), collection: Arc::new(cold) }];
-    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let turn = scopes.iter().map(|scope| scope.collection.turn()).collect::<Vec<_>>();
-    let late = read(&scopes, "cold/a.md", Excerpt { shape: &View::Lines, size: 100, fields: &[] }, passed);
-    drop(turn);
-    let told = late.err().map(|refusal| refusal.to_string());
-    assert_eq!(told.as_deref(), Some("the time ran out before it was read: ask again, or for less at once"));
     Ok(())
 }
 
@@ -197,10 +172,9 @@ fn five_missing_fields_are_named_shortened_and_the_rest_are_counted() -> Tested 
     let named = |one: &String| format!("kit holds no field `{one}{}\u{2026}`", "x".repeat(98));
     let five = beginnings(5).iter().map(named).collect::<Vec<_>>().join("; ");
     let rest = "2 more fields the filter names are missing in the same way";
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     for (count, told) in [(5, five.clone()), (7, format!("{five}; {rest}"))] {
         let request = Request { filter: filter(count), ..Request::one("gull", 4_000) };
-        let answer = search_beside(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+        let answer = search_beside(&kit.pool, &kit.scopes(), &request, &Learned::default())?;
         assert_eq!(answer.partial, Some(told));
     }
     Ok(())
@@ -263,26 +237,5 @@ fn damage_met_while_a_question_is_refused_is_handed_on_and_the_question_is_asked
         forsaken += usize::from(lost);
     }
     assert!(forsaken > 0, "no byte of the file was met by the refusal");
-    Ok(())
-}
-
-#[test]
-fn the_words_to_leave_out_are_looked_up_only_until_the_deadline() -> Tested {
-    let hurried = Hurried::over(Arc::default(), |kit| {
-        kit.tree.put("a.md", "a zebra herd");
-        kit.sync().map(drop)?;
-        Ok(())
-    })?;
-    let asking = |count: u32| {
-        let unwanted: Vec<String> = beginnings(count).iter().map(|word| format!("-un{word}")).collect();
-        [format!("zebra {}", unwanted.join(" "))]
-    };
-    let least = |count: u32| hurried.least(&asking(count), |counted| counted.answer.partial.is_none());
-    let (one, many) = (least(1)?, least(61)?);
-    assert!(one + 60 <= many, "{one} {many}");
-    for budget in one..many {
-        let told = hurried.within(&asking(61), budget)?.answer.partial;
-        assert_eq!(told.as_deref(), Some(LATE), "{budget} of {many}");
-    }
     Ok(())
 }

@@ -7,7 +7,7 @@ use sift_store::failure::Failure;
 
 use crate::control::Judged;
 use crate::naming::{PassageStart, Vectorless};
-use crate::pass::{Pass, Stopped, directed};
+use crate::pass::{Pass, Stopped, directed, kept_width};
 use crate::work::{Chunk, Work};
 
 pub(crate) struct JudgedRows<'a> {
@@ -17,7 +17,7 @@ pub(crate) struct JudgedRows<'a> {
 }
 
 pub(crate) fn deposit(run: &Pass, encoder: &dyn Encoder, looked: JudgedRows<'_>) -> Vec<usize> {
-    let width = at(run.width(encoder));
+    let width = at(kept_width(run.dimensions, encoder));
     let mut without = Vec::new();
     for (place, vector) in looked.places.iter().zip(looked.judged) {
         let Some(Work::Chunk(chunk)) = looked.units.get(*place).map(|unit| &unit.item) else { continue };
@@ -40,7 +40,7 @@ pub(crate) fn leave_out(run: &Pass, encoder: &dyn Encoder, chunk: &Chunk) -> Res
         }
         locked(&run.naming).note(passage);
     }
-    keep(run, chunk, vec![0; at(run.width(encoder))]);
+    keep(run, chunk, vec![0; at(kept_width(run.dimensions, encoder))]);
     Ok(())
 }
 

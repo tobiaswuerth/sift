@@ -1,19 +1,15 @@
 use std::fs;
-use std::io::Cursor;
 use std::path::Path;
-use std::time::Duration;
 
-use sift_infer::pages::PageServing;
+use sift_infer::outlines::PageOutliner;
 use sift_infer::patches::{PatchBatch, PatchGrid, Patched, Raster};
-use sift_infer::scans::ScanReader;
 use sift_infer::session::Breakdown;
 use sift_infer::session::decoding::{Decoding, DecodingSizes, ReaderRoute, TokensFed, Viewing};
 use sift_infer::session::lining::{Lining, PictureFed};
 use sift_infer::session::reseating::{SeatsFilled, begin, reseat};
+use sift_infer::work::outline::PageOutlines;
 use sift_model::package::Device;
-use sift_proto::message::Message;
-use sift_proto::reading::PageMessage;
-use sift_proto::stream::receive;
+use sift_proto::page::Picture;
 use sift_testkit::runtime::shared;
 use sift_testkit::tiny_layout::{CellScores, PLAN_SIDE};
 use sift_testkit::tiny_lines::TINY_CLASSES;
@@ -22,12 +18,8 @@ use sift_testkit::tiny_reader::{READER_HIDDEN, READER_LAYERS, SIGHT_MERGE, SIGHT
 use crate::Tested;
 use crate::layout_package::layout_bench;
 use crate::line_package::lines_bench;
-use crate::page_scans::{Models, SIZES, page};
-use crate::page_serving::reader;
 use crate::reading_decoder::{bench, processor_files};
-use crate::serve::{TOKEN, encoded, hello};
 
-const SELDOM: Duration = Duration::from_hours(1);
 const SHEET: usize = 64;
 const STRIP: usize = 64;
 const STRIP_WIDE: usize = 12;
@@ -43,7 +35,7 @@ const NO_NUMBER: &str = "the graph answered a value that is not a number";
 #[test]
 fn a_layout_network_that_answers_what_is_no_number_has_failed() -> Tested {
     let bench = layout_bench(PLAN_SIDE, CellScores::Varied)?;
-    let mut outliner = sift_infer::outlines::PageOutliner::of(shared()?, &bench.package, Device::Cpu)?;
+    let mut outliner = PageOutliner::of(shared()?, &bench.package, Device::Cpu)?;
     let mut pixels = vec![9.0; PLAN_SIDE * PLAN_SIDE * 3];
     assert_eq!(told(outliner.outline(&pixels)), None);
     pixels.fill(f32::NAN);
@@ -105,25 +97,14 @@ fn garble(weights: &Path) -> Tested {
 
 #[test]
 fn a_page_whose_layout_is_no_number_is_told_as_failed_and_not_as_empty() -> Tested {
-    let models = Models::new()?;
-    let [_, layout] = models.folders();
-    garble(&layout.join("graphs.cpu").join("weights.safetensors"))?;
-    let labels = ["text", "text", "text"].map(str::to_owned).to_vec();
-    let mut scans = ScanReader::new(models.outliner()?, models.reader()?, labels, SIZES);
-    let described = reader(3);
-    let look = |id| {
-        Ok::<_, Box<dyn std::error::Error>>(Message::Page(PageMessage::Look {
-            id,
-            task: sift_core::page::PageTask::Page,
-            picture: page(id)?,
-        }))
-    };
-    let (said, mut written) = (encoded(&[hello(), look(1)?])?, Vec::new());
-    let serving = PageServing { decoder: &mut scans, described: &described, journal: None, sign_every: SELDOM };
-    serving.serve(TOKEN, Cursor::new(said), &mut written)?;
-    let mut answers = Cursor::new(written.as_slice());
-    assert_eq!(receive(&mut answers)?, Some(Message::Ready(described.clone())));
-    let failed = Message::Failed { id: 1, reason: Breakdown::Number.to_string() };
-    assert_eq!((receive(&mut answers)?, receive(&mut answers)?), (Some(failed), None));
+    let bench = layout_bench(PLAN_SIDE, CellScores::Varied)?;
+    garble(&bench.folder().join("graphs.cpu").join("weights.safetensors"))?;
+    let mut outliner = PageOutliner::of(shared()?, &bench.package, Device::Cpu)?;
+    let labels = bench.package.recipe().labels.clone();
+    let pixels = vec![3; PLAN_SIDE * PLAN_SIDE * 3];
+    let side = u32::try_from(PLAN_SIDE)?;
+    let page = Picture::new(side, side, pixels)?;
+    let told_of_page = PageOutlines { outliner: &mut outliner, lines: None, labels: &labels }.outlined(&[page]);
+    assert_eq!(told(told_of_page).as_deref(), Some(NO_NUMBER));
     Ok(())
 }

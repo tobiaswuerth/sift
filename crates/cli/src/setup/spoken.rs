@@ -1,5 +1,4 @@
 use sift_fetch::libraries::labelled;
-use sift_model::libraries::ModelRoute;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
 fn unbrought(what: &str, state: SetupState, why: Option<&str>) -> Option<String> {
@@ -21,8 +20,7 @@ fn waits(package: &str, why: Option<&str>) -> String {
 }
 
 fn started(package: &str, device: Option<&str>, why: Option<&str>) -> String {
-    let on = |route: &str| if route == ModelRoute::Cpu.word() { "runs on the processor" } else { "runs on the GPU" };
-    let runs = device.map_or("does not run", on);
+    let runs = device.map_or_else(|| "does not run".to_owned(), |device| format!("runs on {device}"));
     let note = why.map_or_default(|why| format!(": {why}"));
     format!("{package} {runs}{note}")
 }

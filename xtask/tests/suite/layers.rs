@@ -21,8 +21,8 @@ fn a_crate_depends_only_on_lower_layers() {
     ];
     assert_eq!(layers::faults(&sound), Vec::<String>::new());
     let order = [
-        "core", "store", "index", "sched", "proto", "start", "tls", "reach", "convert", "model", "fetch", "infer",
-        "encode", "sync", "search", "engine", "serve", "cli",
+        "core", "plan", "store", "index", "sched", "proto", "start", "tls", "reach", "convert", "model", "fetch",
+        "infer", "encode", "agent", "sync", "search", "engine", "serve", "cli",
     ];
     assert_eq!(ORDER, order.map(|name| format!("sift-{name}")));
 }
@@ -143,10 +143,10 @@ fn the_gate_tool_takes_no_crate_of_the_product_and_not_the_test_kit_either() {
 #[test]
 fn a_layer_that_is_no_crate_of_the_workspace_is_named_once_most_of_the_order_is_there() {
     let present = |count: usize| ORDER.iter().take(count).map(|name| package(name, &[])).collect::<Vec<_>>();
-    assert_eq!(ORDER.len(), 18);
-    assert_eq!(layers::faults(&present(18)), Vec::<String>::new());
-    assert_eq!(layers::faults(&present(17)), [format!("sift-cli {}", layers::LAYER_GONE)]);
-    assert_eq!(layers::faults(&present(10)).len(), 8);
-    assert_eq!(layers::faults(&present(9)), Vec::<String>::new());
+    assert_eq!(ORDER.len(), 20);
+    assert_eq!(layers::faults(&present(20)), Vec::<String>::new());
+    assert_eq!(layers::faults(&present(19)), [format!("sift-cli {}", layers::LAYER_GONE)]);
+    assert_eq!(layers::faults(&present(11)).len(), 9);
+    assert_eq!(layers::faults(&present(10)), Vec::<String>::new());
     assert_eq!(layers::faults(&present(2)), Vec::<String>::new());
 }

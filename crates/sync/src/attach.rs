@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment, vector_name};
 
 use crate::numberless::{PieceRange, end};
-use crate::pass::Pass;
+use crate::pass::{Pass, kept_width};
 
 type Unplaced = BTreeMap<u32, Vec<u8>>;
 
@@ -65,13 +65,13 @@ struct Attaching {
 }
 
 pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
-    let Some(encoder) = pass.loan.held() else { return Ok(Vec::new()) };
+    let Some(encoder) = pass.encoder() else { return Ok(Vec::new()) };
     let turn = pass.collection.turn();
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;
     let mut manifest = before.manifest().clone();
     let mut done = locked(&pass.done);
-    let placing = Placing { pass, width: pass.width(encoder.as_ref()) };
+    let placing = Placing { pass, width: kept_width(pass.dimensions, encoder.as_ref()) };
     let (mut pieces, mut complete) = (Vec::new(), Vec::new());
     for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
         let Some(waiting) = done.get_mut(&segment.id) else { continue };
@@ -83,7 +83,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     }
     drop(done);
     if !pieces.is_empty() {
-        manifest.encoder = Some(encoder.model().weights);
+        manifest.encoder = Some(encoder.told().package);
         turn.publish(manifest)?;
         count_vectors(pass, &pieces);
         pass.collection.files().sweep()?;
@@ -92,7 +92,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
 }
 
 pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
-    let Some(encoder) = pass.loan.held().filter(|_| !pass.stopped()) else { return Ok(()) };
+    let Some(encoder) = pass.encoder().filter(|_| !pass.stopped()) else { return Ok(()) };
     let turn = pass.collection.turn();
     let before = turn.snapshot();
     forget_adrift(pass, &before)?;
@@ -106,7 +106,7 @@ pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
     }
     drop(numberless);
     if !named.is_empty() {
-        manifest.encoder = Some(encoder.model().weights);
+        manifest.encoder = Some(encoder.told().package);
         turn.publish(manifest)?;
         count_vectors(pass, &named);
     }

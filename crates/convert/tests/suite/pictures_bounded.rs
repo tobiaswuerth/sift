@@ -2,7 +2,7 @@ use std::iter::repeat_n;
 use std::path::Path;
 
 use sift_convert::MEMORY_CAP;
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::page::DrawnPage;
 use sift_proto::stream::{receive, send};
 use sift_start::spawn;
@@ -197,7 +197,7 @@ fn small_pictures_that_claim_much_never_cost_the_worker() -> Tested<()> {
     assert_eq!(receive(&mut from)?, Some(undrawn(1, LARGER_FRAME)));
     let page = DrawnPage { number: 1, part: 0, width: 2, height: 1, pixels: vec![0, 0, 0, 255, 255, 255] };
     assert_eq!(receive(&mut from)?, Some(Message::Drawn { id: 7, page }));
-    assert_eq!(receive(&mut from)?, None);
+    assert_eq!(receive::<Message>(&mut from)?, None);
     assert!(worker.wait()?.success());
     Ok(())
 }

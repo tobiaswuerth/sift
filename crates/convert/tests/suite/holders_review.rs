@@ -1,5 +1,5 @@
 use sift_proto::block::fits;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 
 use crate::excel::{book, shown};
 use crate::html_text::page;

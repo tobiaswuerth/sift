@@ -1609,6 +1609,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "sift-agent"
+version = "0.0.0"
+dependencies = [
+ "sift-core",
+ "sift-model",
+ "sift-plan",
+ "sift-proto",
+ "sift-sched",
+ "sift-start",
+ "sift-store",
+ "sift-testkit",
+ "sift-tls",
+ "tempfile",
+]
+
+[[package]]
 name = "sift-cli"
 version = "0.0.0"
 dependencies = [
@@ -1616,11 +1632,14 @@ dependencies = [
  "clap",
  "mimalloc",
  "serde_json",
+ "sift-agent",
  "sift-core",
  "sift-encode",
  "sift-engine",
  "sift-fetch",
  "sift-model",
+ "sift-proto",
+ "sift-reach",
  "sift-sched",
  "sift-serve",
  "sift-start",
@@ -1675,10 +1694,10 @@ version = "0.0.0"
 dependencies = [
  "sift-core",
  "sift-model",
+ "sift-plan",
  "sift-proto",
  "sift-reach",
  "sift-sched",
- "sift-start",
  "sift-store",
  "sift-testkit",
  "sift-tls",
@@ -1697,6 +1716,8 @@ dependencies = [
  "sift-encode",
  "sift-index",
  "sift-model",
+ "sift-proto",
+ "sift-reach",
  "sift-sched",
  "sift-search",
  "sift-store",
@@ -1750,7 +1771,6 @@ dependencies = [
  "sift-start",
  "sift-store",
  "sift-testkit",
- "sift-tls",
  "tempfile",
 ]
 
@@ -1760,9 +1780,18 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "sift-core",
+ "sift-proto",
  "sift-store",
  "sift-testkit",
  "tokenizers",
+]
+
+[[package]]
+name = "sift-plan"
+version = "0.0.0"
+dependencies = [
+ "sift-core",
+ "sift-testkit",
 ]
 
 [[package]]
@@ -1781,6 +1810,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "sift-core",
+ "sift-plan",
  "sift-sched",
  "sift-store",
  "sift-testkit",
@@ -1820,12 +1850,18 @@ dependencies = [
  "hyper-util",
  "serde",
  "serde_json",
+ "sift-agent",
  "sift-core",
  "sift-encode",
  "sift-engine",
+ "sift-fetch",
+ "sift-model",
+ "sift-plan",
+ "sift-proto",
  "sift-reach",
  "sift-sched",
  "sift-search",
+ "sift-store",
  "sift-sync",
  "sift-testkit",
  "sift-tls",
@@ -1863,6 +1899,7 @@ dependencies = [
  "sift-core",
  "sift-encode",
  "sift-index",
+ "sift-plan",
  "sift-proto",
  "sift-sched",
  "sift-store",
@@ -1876,6 +1913,7 @@ version = "0.0.0"
 dependencies = [
  "aws-lc-rs",
  "rustls",
+ "sift-agent",
  "sift-convert",
  "sift-core",
  "sift-encode",
@@ -1883,6 +1921,7 @@ dependencies = [
  "sift-index",
  "sift-infer",
  "sift-model",
+ "sift-plan",
  "sift-proto",
  "sift-sched",
  "sift-search",

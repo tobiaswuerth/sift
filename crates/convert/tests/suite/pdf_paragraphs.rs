@@ -1,5 +1,5 @@
 use sift_core::text::Kind;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Body;
 use sift_testkit::seeded::Seeded;
 

@@ -1,5 +1,6 @@
 use xtask::allowed::ALLOWED;
 use xtask::allowed::Allowed;
+use xtask::allowed_models::ALLOWED_OF_MODELS;
 use xtask::hazards::{self, OR_LISTED, SWALLOWED, TEARDOWN, UNBOUND_WAIT, UNNEEDED};
 
 use crate::source;
@@ -77,7 +78,8 @@ fn a_wait_without_a_deadline_and_an_error_turned_into_nothing_are_named_unless_l
         all.iter().filter(|fault| !fault.contains(": join:") && !fault.contains(": ok:")).cloned().collect();
     kept.push(format!("crates/one/src/a.rs elsewhere recv {UNNEEDED}"));
     assert_eq!(hazards::faults(&trees.parsed, &allowed), kept);
-    assert_eq!(ALLOWED.iter().filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+    let listed = ALLOWED.iter().chain(ALLOWED_OF_MODELS);
+    assert_eq!(listed.filter(|entry| entry.reason.trim().is_empty()).count(), 0);
 }
 
 #[test]

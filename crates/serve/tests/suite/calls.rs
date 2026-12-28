@@ -29,7 +29,7 @@ fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused
             refused(
                 "search",
                 "unknown field `nope`, expected one of `query`, `where`, `collections`, `size`, `compact`, `fields`, \
-                 `deadline_ms`, `timed`",
+                 `timed`",
             ),
         ),
         ("search", "{\"query\": 5}", refused("search", &format!("invalid type: integer `5`, {TEXTS}"))),
@@ -49,8 +49,12 @@ fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused
         ("search", "{\"query\": \"x\", \"size\": 1000001}", SIZE_RULE.to_owned()),
         (
             "search",
-            "{\"query\": \"x\", \"deadline_ms\": 60001}",
-            "`deadline_ms` must be a whole number from 0 to 60000".to_owned(),
+            "{\"query\": \"x\", \"deadline_ms\": 5}",
+            refused(
+                "search",
+                "unknown field `deadline_ms`, expected one of `query`, `where`, `collections`, `size`, `compact`, \
+                 `fields`, `timed`",
+            ),
         ),
     ])
 }
@@ -107,8 +111,7 @@ fn the_bounds_themselves_are_accepted() -> Tested {
     for (call, body) in [
         ("search", "{\"query\": \"wireguard\", \"size\": 1000000}"),
         ("search", "{\"query\": \"wireguard\", \"size\": 0}"),
-        ("search", "{\"query\": \"wireguard\", \"deadline_ms\": 60000}"),
-        ("search", "{\"query\": [\"wireguard\"], \"collections\": \"alpha\", \"deadline_ms\": null, \"size\": null}"),
+        ("search", "{\"query\": [\"wireguard\"], \"collections\": \"alpha\", \"size\": null}"),
         ("search", "{\"query\": \"wireguard\", \"where\": \"  \", \"fields\": \"year\", \"compact\": true}"),
         ("search", "{\"query\": \"wireguard\", \"collections\": null, \"fields\": null}"),
         ("search", "{\"query\": \"wireguard\", \"compact\": null, \"timed\": null, \"where\": null}"),

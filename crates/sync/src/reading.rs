@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
 use sift_core::page::PageTask;
-use sift_encode::PageReader;
 use sift_index::collection::{Collection, retried};
 use sift_sched::pool::{Alongside, alongside};
 use sift_store::failure::Failure;
@@ -11,7 +10,6 @@ use sift_store::pages::shortest;
 use sift_store::records::ReadBy;
 
 use crate::plan::ReadingPlan;
-use crate::promise::{Lent, Loan};
 use crate::report::{PagesHeard, PagesReport};
 use crate::source::Source;
 use crate::sync::{forsaken, working};
@@ -25,7 +23,7 @@ mod keeping;
 mod witness;
 mod desk;
 
-use bench::{Closing, PAGE_LOOK, PageBench};
+use bench::{Closing, PageBench};
 use desk::{Doubts, ReadingDesk};
 use drawing::Drawing;
 use halt::ReadingHalt;
@@ -62,12 +60,10 @@ impl PagesErrand<'_> {
         if !self.waits()? {
             return Ok(None);
         }
-        let loan = Loan::of(&self.plan.reader);
-        let reader = match lent(&loan) {
-            ReadingModel::Here(reader) => reader,
-            ReadingModel::Withheld(why) => return Ok(Some(why)),
-        };
-        let by = ReadBy { model: reader.model().weights, longest: reader.places().longest, task: PageTask::Page };
+        if let Some(why) = (self.plan.recall)() {
+            return Ok(Some(why));
+        }
+        let by = ReadBy { model: self.plan.model, longest: self.plan.longest, task: PageTask::Page };
         let (collection, bench) = (self.collection, PageBench::default());
         let drawing = Drawing {
             bench: &bench,
@@ -79,8 +75,8 @@ impl PagesErrand<'_> {
         };
         let desk = ReadingDesk {
             bench: &bench,
-            loan: &loan,
-            reader,
+            recall: self.plan.recall.as_ref(),
+            looker: Arc::clone(&self.plan.looker),
             keeping: Keeping::new(collection, by, self.plan.drawers.version, told),
             hear: self.hear,
             at_reader: Vec::new(),
@@ -109,23 +105,5 @@ impl PagesErrand<'_> {
             told.left = left;
         }
         Ok(ended)
-    }
-}
-
-enum ReadingModel {
-    Here(Arc<dyn PageReader>),
-    Withheld(String),
-}
-
-fn lent(loan: &Loan<dyn PageReader>) -> ReadingModel {
-    loop {
-        if let Some(why) = loan.recalled() {
-            return ReadingModel::Withheld(why);
-        }
-        match loan.asked(PAGE_LOOK) {
-            Lent::Ready(reader) => return ReadingModel::Here(reader),
-            Lent::Loading => {}
-            Lent::Failed(why) => return ReadingModel::Withheld(why),
-        }
     }
 }

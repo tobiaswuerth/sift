@@ -17,8 +17,8 @@ use crate::home::{Home, Standing, stored_source};
 use crate::jobs::{REMOVED, UNSET};
 use crate::lending::Lending;
 use crate::local::{Local, open};
+use crate::models::{ModelsHeld, ModelsMade, Outfit};
 use crate::reply::Described;
-use crate::slots::{Earlier, ModelSlots, Outfit};
 use crate::tuning::Tuning;
 
 const DRAWING_PROCESSES: usize = 1;
@@ -51,7 +51,7 @@ pub(crate) struct Setup {
     pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
     leaving: BTreeMap<String, Weak<Local>>,
-    pub(crate) models: ModelSlots,
+    pub(crate) models: ModelsHeld,
     pub(crate) converters: Arc<Converters>,
     pub(crate) drawers: Drawers,
     pub(crate) tried: Moment,
@@ -78,6 +78,13 @@ fn drawing(home: &Home, program: &Path, tuning: &Tuning) -> Drawers {
     Drawers { open: Arc::new(open), count: DRAWING_PROCESSES, version: DRAWING_VERSION }
 }
 
+fn offered<M: ?Sized>(held: &Result<Arc<M>, Fault>, reach: &Granted) -> Offer<M> {
+    match held {
+        Ok(model) => Offer::Ready(Arc::clone(model)),
+        Err(why) => Offer::Unready(crate::veil::said(reach, why)),
+    }
+}
+
 impl Setup {
     pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, opened: Standing, before: Option<&Self>) -> Self {
         let Standing { config, fault } = opened;
@@ -92,8 +99,7 @@ impl Setup {
             local.insert(name.clone(), allowed.and_then(|()| taken()));
         }
         let leaving = before.map_or_default(|before| leaving(before, &local));
-        let earlier = before.map(|before| Earlier { config: &before.config, models: &before.models });
-        let models = ModelSlots::build(home, outfit, &config, earlier);
+        let models = ModelsHeld::build(&ModelsMade { home, outfit, config: &config }, before.map(|kept| &kept.models));
         let converters = paced(home, converter, &config.tuning, before);
         let drawers = drawing(home, converter, &config.tuning);
         Self { config, fault, local, leaving, models, converters, drawers, tried: home.clock.now() }
@@ -107,9 +113,13 @@ impl Setup {
 
     pub(crate) fn lending(&self, name: &str) -> Lending<dyn Encoder> {
         if !self.config.collections.contains_key(name) {
-            return Lending::Gone(REMOVED);
+            return Lending::Gone(REMOVED.to_owned());
         }
-        self.models.encoders.clone().map_or(Lending::Gone(UNSET), Lending::Slot)
+        match &self.models.encoders {
+            None => Lending::Gone(UNSET.to_owned()),
+            Some(Ok(encoder)) => Lending::Model(Arc::clone(encoder)),
+            Some(Err(why)) => Lending::Gone(why.to_string()),
+        }
     }
 
     pub(crate) fn sound(&self) -> Result<(), Fault> {
@@ -133,10 +143,11 @@ impl Setup {
         let encoded = |scope: &Scope| scope.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty());
         let meaning = match &self.models.encoders {
             None => Offer::Off,
-            Some(slot) if scopes.iter().any(encoded) => slot.offer(reach),
+            Some(held) if scopes.iter().any(encoded) => offered(held, reach),
             Some(_) => Offer::Unencoded,
         };
-        Learned { meaning, ranking: self.models.rankers.as_ref().map_or(Offer::Off, |slot| slot.offer(reach)) }
+        self.models.seek();
+        Learned { meaning, ranking: self.models.rankers.as_ref().map_or(Offer::Off, |held| offered(held, reach)) }
     }
 
     pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {

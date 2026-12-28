@@ -54,14 +54,13 @@ fn an_engine_that_cannot_be_started_says_so_and_exits_with_one() -> Tested {
     Ok(())
 }
 
-fn launched(idle: Option<u64>, deadline: Option<u64>) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
-    launched_over(None, idle, deadline)
+fn launched(idle: Option<u64>) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
+    launched_over(None, idle)
 }
 
 fn launched_over(
     written: Option<(&str, &str)>,
     idle: Option<u64>,
-    deadline: Option<u64>,
 ) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
@@ -78,7 +77,7 @@ fn launched_over(
         locked(&recording).push(std::iter::once(text(program)).chain(shown).collect());
         Ok(())
     });
-    engine_start(PathBuf::from("sift-for-the-test"), idle, deadline, launch)(&home)?;
+    engine_start(PathBuf::from("sift-for-the-test"), idle, launch)(&home)?;
     Ok(locked(&seen).clone())
 }
 
@@ -89,15 +88,15 @@ fn idling(seconds: &str) -> Vec<Vec<String>> {
 #[test]
 fn the_idle_time_of_the_settings_is_given_to_a_started_engine_unless_the_environment_names_one() -> Tested {
     let written = Some(("sift.toml", "[engine]\nidle_minutes = 7\n"));
-    assert_eq!(launched_over(written, None, None)?, idling("420"));
-    assert_eq!(launched_over(written, Some(20), None)?, idling("20"));
-    assert_eq!(launched_over(Some(("sift.toml", "not toml")), None, None)?, idling("300"));
+    assert_eq!(launched_over(written, None)?, idling("420"));
+    assert_eq!(launched_over(written, Some(20))?, idling("20"));
+    assert_eq!(launched_over(Some(("sift.toml", "not toml")), None)?, idling("300"));
     Ok(())
 }
 
 #[test]
 fn a_home_with_an_earlier_configuration_starts_no_engine() -> Tested {
-    let refused = launched_over(Some(("sift.json", "{}")), None, None).err().ok_or("a fault")?.to_string();
+    let refused = launched_over(Some(("sift.json", "{}")), None).err().ok_or("a fault")?.to_string();
     let advice = "`sift.json`, the configuration of an earlier sift 4: delete that file, then add each collection again \
                   under its old name and source with `sift add NAME FOLDER`; no store has been erased";
     assert_eq!(refused.split_once(" holds ").map(|(_, said)| said), Some(advice));
@@ -107,9 +106,9 @@ fn a_home_with_an_earlier_configuration_starts_no_engine() -> Tested {
 #[test]
 fn a_command_starts_its_engine_to_end_after_five_idle_minutes_unless_told_otherwise() -> Tested {
     let plain = ["sift-for-the-test", "--home", "the-home", "serve", "--idle", "300"];
-    assert_eq!(launched(None, None)?, [plain.map(str::to_owned).to_vec()]);
-    let told = ["sift-for-the-test", "--home", "the-home", "serve", "--idle", "20", "--deadline", "100"];
-    assert_eq!(launched(Some(20), Some(100))?, [told.map(str::to_owned).to_vec()]);
+    assert_eq!(launched(None)?, [plain.map(str::to_owned).to_vec()]);
+    let told = ["sift-for-the-test", "--home", "the-home", "serve", "--idle", "20"];
+    assert_eq!(launched(Some(20))?, [told.map(str::to_owned).to_vec()]);
     Ok(())
 }
 
@@ -135,21 +134,14 @@ fn a_sealed_environment_names_no_home_so_the_program_asks_for_one() -> Tested {
 }
 
 #[test]
-fn a_whole_number_of_milliseconds_is_the_deadline_of_a_search_that_names_none() -> Tested {
+fn serve_takes_no_deadline_and_a_search_reads_none_from_the_environment() -> Tested {
     let kit = sandbox()?;
-    let mut soon = command(Some(&kit.home), &["collections"]);
-    let (code, said) = refused(&soon.env("SIFT4_DEADLINE_MS", "soon").output()?);
-    assert_eq!(code, Some(1));
-    assert_eq!(
-        said,
-        "sift: SIFT4_DEADLINE_MS is `soon`: give whole milliseconds, as 100 (invalid digit found in string)"
-    );
+    assert_eq!(refused(&sift(&kit.home, &["serve", "--deadline", "100"])?).0, Some(2));
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let mut hasty = command(Some(&kit.home), &["sync", "--wait", "words"]);
-    json(&hasty.env("SIFT4_DEADLINE_MS", "0").output()?)?;
-    let mut late = command(Some(&kit.home), &["search", "amber"]);
-    let answer = json(&late.env("SIFT4_DEADLINE_MS", "0").output()?)?;
-    assert_eq!(at(&answer, "/partial"), serde_json::json!("the deadline passed before the answer was whole"));
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let mut hurried = command(Some(&kit.home), &["search", "amber"]);
+    let answer = json(&hurried.env("SIFT4_DEADLINE_MS", "soon").output()?)?;
+    assert_eq!(at(&answer, "/partial"), serde_json::Value::Null);
     quiet(&kit.home)?;
     Ok(())
 }

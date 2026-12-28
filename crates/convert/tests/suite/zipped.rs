@@ -4,7 +4,7 @@ use std::io::{Cursor, Write};
 use sift_core::hash::ContentHash;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::{Body, Readout};
 
 use crate::office::{Tested, convert, paragraph, placed, read_sent, word};

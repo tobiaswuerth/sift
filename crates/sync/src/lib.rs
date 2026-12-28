@@ -6,7 +6,7 @@ pub mod folder;
 mod resting;
 mod fold;
 pub mod merge;
-pub mod promise;
+pub mod lent;
 pub mod plan;
 pub mod marks;
 pub mod claims;

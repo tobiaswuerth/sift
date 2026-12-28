@@ -29,11 +29,6 @@ pub struct Found {
     pub score: f64,
 }
 
-pub struct Best {
-    pub found: Vec<Found>,
-    pub whole: bool,
-}
-
 pub struct Seeking<'a> {
     pub io: Io<'a>,
     pub survey: &'a Survey,
@@ -97,7 +92,6 @@ impl Ceilings {
 struct Picking<'a> {
     wanted: &'a [Wanted],
     barred: &'a RowSet,
-    late: &'a mut dyn FnMut() -> bool,
     seeking: &'a Seeking<'a>,
 }
 
@@ -198,27 +192,18 @@ pub fn best_read(
     wanted: &[Wanted],
     barred: &RowSet,
     most: usize,
-    late: &mut dyn FnMut() -> bool,
-) -> Result<Best, Failure> {
-    let mut picking = Picking { wanted, barred, late, seeking };
+) -> Result<Vec<Found>, Failure> {
+    let picking = Picking { wanted, barred, seeking };
     let mut bounds = bounds_of(wanted, barred.rows().div_ceil(RANGE));
     seeking.survey.add_ranges(bounds.reached);
     let mut top = Top { held: BinaryHeap::new(), most };
-    let whole = most == 0 || timely(picked(&mut picking, &mut bounds, &mut top))?;
-    let ranked = top.held.into_sorted_vec().into_iter();
-    Ok(Best { found: ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect(), whole })
-}
-
-fn timely(picked: Result<bool, Failure>) -> Result<bool, Failure> {
-    match picked {
-        Err(Failure::Late(_)) => Ok(false),
-        other => other,
+    if most > 0 {
+        let mut scoring = Scoring { sums: [0.0; SLOTS], seen: [false; SLOTS], touched: Vec::new(), counted: 0 };
+        seed(&picking, &mut bounds, &mut top, &mut scoring)?;
+        sweep(&picking, &bounds, &mut top, &mut scoring)?;
     }
-}
-
-fn picked(picking: &mut Picking<'_>, bounds: &mut Ceilings, top: &mut Top) -> Result<bool, Failure> {
-    let mut scoring = Scoring { sums: [0.0; SLOTS], seen: [false; SLOTS], touched: Vec::new(), counted: 0 };
-    Ok(seed(picking, bounds, top, &mut scoring)? && sweep(picking, bounds, top, &mut scoring)?)
+    let ranked = top.held.into_sorted_vec().into_iter();
+    Ok(ranked.map(|kept| Found { row: kept.row, score: f64::from_bits(kept.score.0) }).collect())
 }
 
 fn bounds_of(wanted: &[Wanted], limit: u32) -> Ceilings {
@@ -248,18 +233,10 @@ fn seeded(bounds: &Ceilings) -> Vec<Reach> {
     order
 }
 
-fn seed(
-    picking: &mut Picking<'_>,
-    bounds: &mut Ceilings,
-    top: &mut Top,
-    scoring: &mut Scoring,
-) -> Result<bool, Failure> {
+fn seed(picking: &Picking<'_>, bounds: &mut Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<(), Failure> {
     for Reach { bound, range } in seeded(bounds) {
         if top.beats(bound) {
-            return Ok(true);
-        }
-        if (picking.late)() {
-            return Ok(false);
+            break;
         }
         for term in picking.wanted {
             let place = term.list.heads.partition_point(|head| head.range < range);
@@ -270,24 +247,21 @@ fn seed(
         scoring.settle(range, picking, top);
         bounds.scored.insert(range);
     }
-    Ok(true)
+    Ok(())
 }
 
-fn sweep(picking: &mut Picking<'_>, bounds: &Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<bool, Failure> {
+fn sweep(picking: &Picking<'_>, bounds: &Ceilings, top: &mut Top, scoring: &mut Scoring) -> Result<(), Failure> {
     let mut followed: Vec<Followed<'_>> = picking.wanted.iter().map(Followed::of).collect();
     for range in 0..thin(bounds.held.len()) {
         if !bounds.wanted(range, top) {
             continue;
-        }
-        if (picking.late)() {
-            return Ok(false);
         }
         for term in &mut followed {
             follow(term, range, picking, &|ahead| bounds.wanted(ahead, top), scoring)?;
         }
         scoring.settle(range, picking, top);
     }
-    Ok(true)
+    Ok(())
 }
 
 fn follow(

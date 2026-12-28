@@ -1,20 +1,17 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::net::TcpListener;
 
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
-use sift_engine::config::{ModelChoice, WorkerAt};
+use sift_engine::config::ModelChoice;
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{Described, ModelStatus, Reply, Synced};
 use sift_search::answer::LACKING;
 use sift_store::lock::Lock;
-use sift_testkit::clock::until;
 use sift_testkit::kit::VPN;
 
-use crate::ranking::ranker_folder;
 use crate::rig::{PATIENCE, Rig, Tested, reading, searching, settled};
 use crate::tokens::granted;
 
@@ -97,7 +94,7 @@ fn a_named_token_reads_and_searches_past_a_broken_collection_without_its_reason(
 }
 
 #[test]
-fn a_named_token_is_not_told_why_a_model_did_not_start_but_that_it_is_still_loading() -> Tested {
+fn a_named_token_is_not_told_why_a_model_did_not_start() -> Tested {
     let served = served()?;
     let ranker = served.rig.dir.path().join("no-ranker");
     served.rig.configure(|config| config.ranker = ModelChoice::Package(ranker.clone()))?;
@@ -111,17 +108,9 @@ fn a_named_token_is_not_told_why_a_model_did_not_start_but_that_it_is_still_load
         let Reply::Answer(answer) = reply else { return Err("no answer".into()) };
         Ok(answer.partial.unwrap_or_default())
     };
-    until(|| partial(&Granted::Everything).is_ok_and(|said| said.contains("did not start")));
-    assert!(partial(&Granted::Everything)?.contains("no-ranker"));
+    let whole = partial(&Granted::Everything)?;
+    assert!(whole.starts_with("ranking was left out: ") && whole.contains("no-ranker"), "{whole}");
     assert_eq!(partial(&served.reach)?, format!("ranking was left out: {UNTOLD}"));
-    let silent = TcpListener::bind("127.0.0.1:0")?;
-    let worker = WorkerAt::parse(&format!("tok@{}", silent.local_addr()?))?;
-    let (folder, _front) = ranker_folder(&served.rig)?;
-    served
-        .rig
-        .configure(|config| (config.ranker, config.ranker_worker) = (ModelChoice::Package(folder), Some(worker)))?;
-    assert_eq!(partial(&served.reach)?, "ranking was left out: the model is still loading");
-    drop(silent);
     Ok(())
 }
 

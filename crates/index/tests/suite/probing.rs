@@ -22,8 +22,8 @@ fn the_probes_are_the_most_alike_by_signs_and_the_last_of_them_still_counts() ->
     let opened = open(&rig, "graded", &vectored(0, 8, &rows))?;
     let barred = RowSet::empty(300);
     let sought = Sought { query: &query, keep: 1, barred: &barred };
-    let found = nearest(rig.io(), &opened, &sought, &mut || false)?;
-    assert_eq!(found.found, [Near { row: thin(PROBES - 1), score: alike(&query, &code(&good)) }]);
+    let found = nearest(rig.io(), &opened, &sought)?;
+    assert_eq!(found, [Near { row: thin(PROBES - 1), score: alike(&query, &code(&good)) }]);
     Ok(())
 }
 
@@ -60,8 +60,8 @@ fn the_nearest_rows_are_the_best_of_the_probes_whatever_the_width_of_the_vectors
         let barred = RowSet::empty(thin(ROWS));
         for keep in [1, 40] {
             let sought = Sought { query: &query, keep, barred: &barred };
-            let found = nearest(rig.io(), &opened, &sought, &mut || false)?;
-            assert_eq!(found.found, expected(&query, &rows, keep), "width {width}, keep {keep}");
+            let found = nearest(rig.io(), &opened, &sought)?;
+            assert_eq!(found, expected(&query, &rows, keep), "width {width}, keep {keep}");
         }
     }
     Ok(())

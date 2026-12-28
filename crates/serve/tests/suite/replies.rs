@@ -76,9 +76,9 @@ pub(crate) fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         dropped: 7,
         dropped_fields: vec![Dropped { path: "a.jsonl".to_owned(), field: "gone".to_owned() }],
         long_files: vec![LongFile { path: "large.zip".to_owned(), turns: 3 }],
-        note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
+        note: Some("an invented card could not load it: the library is damaged".to_owned()),
         fault: fault.map(str::to_owned),
-        pages: waiting(PagesReading::Underway { at_work: 3, tokens: 700 }),
+        pages: waiting(PagesReading::Underway { at_work: 3 }),
         elapsed_ms: 8,
     }
 }
@@ -146,11 +146,12 @@ pub(crate) fn status() -> Status {
     Status {
         home: "home".to_owned(),
         model: ModelStatus::Ready {
-            device: "cpu".to_owned(),
-            note: Some("set to rtx, runs on cpu: no GPU is here".to_owned()),
+            device: "the processor".to_owned(),
+            note: Some("an invented card could not load it: the library is damaged".to_owned()),
         },
         ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
         reader: ModelStatus::Loading,
+        agents: Vec::new(),
         door: Some("127.0.0.1:7461".to_owned()),
         certificate: None,
         config: Some("home/sift.toml: is missing: restore it".to_owned()),

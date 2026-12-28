@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_encode::worker::Program;
 use sift_engine::access::{Grant, Rights};
 use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
@@ -12,7 +11,6 @@ use sift_engine::door::{confide, vacated, withheld};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing};
-use sift_engine::launcher::start_reader;
 use sift_engine::reply::LeftUndone;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
@@ -22,15 +20,15 @@ use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
 use sift_serve::identity::Renewal;
 use sift_serve::wire::printed::Notice;
-use sift_start::SEARCH_PATH;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
 use crate::addresses::{check_address, check_far};
-use crate::arguments::{Adding, Change, Elsewhere, TokenAdding, TokenCommand};
-use crate::engines::{EngineMaker, TrialRunner, found_builder, run_builder};
+use crate::agent::own_agent;
+use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
+use crate::engines::{EngineMaker, found_builder, run_builder};
 use crate::graphics::{probed, probers};
 use crate::home::check_unicode;
 use crate::models::{Chosen, choose, choose_reader};
@@ -39,7 +37,6 @@ use crate::vacancy::Vacancy;
 use crate::watching::{Look, WATCHED_EVERY, screen};
 use crate::words::say;
 
-pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const OPENS_LATER: &str =
     "the engine that runs opens no other door before it ends: stop it, and the next one opens this door";
 const CLOSES_LATER: &str = "the engine that runs keeps its door open until it ends";
@@ -53,12 +50,10 @@ fn beside(name: &str) -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
 }
 
-fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
-    let (program, converter) = (beside("sift-model")?, beside("sift-convert")?);
-    let program = Program { searched: std::env::var_os(SEARCH_PATH), ..Program::new(program) };
-    let (starter, launcher) = (threaded(), Arc::new(start_reader));
+fn options(home: &Home) -> Result<Options, Box<dyn Error>> {
+    let (agent, converter, starter) = (own_agent(home), beside("sift-convert")?, threaded());
     let (threads, calendar, naps) = (cores(), machine_calendar(), Naps::default());
-    Ok(Options { program, converter, deadline, threads, starter, launcher, calendar, naps })
+    Ok(Options { agent, converter, threads, starter, calendar, naps, pulse: Arc::clone(&home.clock) })
 }
 
 pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outcome, Box<dyn Error>> {
@@ -71,15 +66,13 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
             remove(home, &name, &kept)?
         }
         Change::Move { name, folder } => relocate(home, &name, folder, &format!("{invoked} sync {name}"))?,
-        Change::Model { folder, elsewhere, none: _ } => {
-            choose(home, Chosen { kind: Purpose::Embedding, package: folder, elsewhere }, PROVIDED)?
+        Change::Model { folder, none: _ } => {
+            choose(home, Chosen { kind: Purpose::Embedding, package: folder }, PROVIDED)?
         }
-        Change::Ranker { folder, elsewhere, none: _ } => {
-            choose(home, Chosen { kind: Purpose::Ranking, package: folder, elsewhere }, PROVIDED)?
+        Change::Ranker { folder, none: _ } => {
+            choose(home, Chosen { kind: Purpose::Ranking, package: folder }, PROVIDED)?
         }
-        Change::Reader { folder, elsewhere, builder, none: _ } => {
-            set_reader(home, folder, elsewhere, builder.as_deref())?
-        }
+        Change::Reader { folder, builder, none: _ } => set_reader(home, folder, builder.as_deref())?,
         Change::Add(adding) => {
             let next = if adding.remote.is_some() {
                 format!("{invoked} collections")
@@ -96,25 +89,17 @@ pub(crate) fn change(home: &Home, invoked: &str, change: Change) -> Result<Outco
     Ok(Outcome::whole(text))
 }
 
-fn set_reader(
-    home: &Home,
-    folder: Option<PathBuf>,
-    elsewhere: Elsewhere,
-    builder: Option<&Path>,
-) -> Result<String, Box<dyn Error>> {
+fn set_reader(home: &Home, folder: Option<PathBuf>, builder: Option<&Path>) -> Result<String, Box<dyn Error>> {
     let (program, clock, said) = (beside("sift-model")?, home.clock.as_ref(), &mut std::io::stderr());
     let searched: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     let every = screen(said).drawn().then_some(WATCHED_EVERY);
-    let inherited = std::env::var_os(SEARCH_PATH);
-    let runner = TrialRunner { program: &program, home, searched: inherited.as_deref() };
     let mut maker = EngineMaker {
         probe: &|| probed(&probers(), clock),
         builder: &|| found_builder(home, builder, &searched),
         build: &|asked| run_builder(&program, asked, clock),
-        measure: &runner,
         look: Look { said, every },
     };
-    Ok(choose_reader(home, folder, elsewhere, &mut maker)?)
+    Ok(choose_reader(home, folder, &mut maker)?)
 }
 
 pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
@@ -340,17 +325,12 @@ fn unfinished(left: LeftUndone, invoked: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn serve(
-    home: &Home,
-    invoked: &str,
-    idle: Option<Duration>,
-    deadline: Duration,
-) -> Result<Outcome, Box<dyn Error>> {
+pub(crate) fn serve(home: &Home, invoked: &str, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
     let far = Arc::new(HttpFar::new(home));
     if let Some(fault) = &standing(home)?.fault {
         say(fault);
     }
-    let engine = Arc::new(Engine::open(home.clone(), options(deadline)?, far)?);
+    let engine = Arc::new(Engine::open(home.clone(), options(home)?, far)?);
     let mut host = match Host::open(&engine) {
         Ok(host) => host,
         Err(fault) => return Err(unopened(home, engine, idle, fault).into()),

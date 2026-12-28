@@ -1,0 +1,226 @@
+use std::io::{self, PipeReader, PipeWriter};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use sift_core::held::locked;
+use sift_core::time::{Clock, Moment};
+use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
+use sift_infer::work::signs::WorkSigns;
+use sift_proto::calls::CallWork;
+use sift_proto::stream::{receive, send};
+use sift_proto::worker::{CallAt, LoadAt, MOST_SIGNED, ModelKind, WorkerNews, WorkerOrder, WorkerSign};
+use sift_store::disk::Disk;
+use sift_testkit::clock::Still;
+use sift_testkit::latch::Latch;
+use sift_testkit::tiny::TinyModel;
+
+use crate::Tested;
+use crate::rig::{model, model_folder};
+use crate::session::runtime;
+use crate::talk::{HELD, called, graph_form, loading};
+
+pub(crate) const WAIT: Duration = Duration::from_secs(8);
+pub(crate) const WORKER_THREAD: &str = "worker-under-test";
+pub(crate) const LOADER_THREAD: &str = "sift-model-loads";
+
+fn still() -> Arc<dyn Clock> {
+    Arc::new(Still::default())
+}
+
+struct Armed {
+    thread: &'static str,
+    looks: u32,
+}
+
+pub(crate) struct Paced {
+    still: Still,
+    ticks: Mutex<Receiver<()>>,
+    armed: Mutex<Option<Armed>>,
+    reached: Sender<()>,
+    pub(crate) release: Latch,
+}
+
+impl Clock for Paced {
+    fn now(&self) -> Moment {
+        let here = std::thread::current();
+        let mut armed = locked(&self.armed);
+        let held = armed.as_mut().filter(|armed| here.name() == Some(armed.thread)).is_some_and(|armed| {
+            armed.looks = armed.looks.saturating_sub(1);
+            armed.looks == 0
+        });
+        if held {
+            *armed = None;
+            drop(armed);
+            assert_eq!(self.reached.send(()), Ok(()));
+            assert!(!self.release.closed_after(WAIT), "never released");
+        }
+        self.still.now()
+    }
+
+    fn rest(&self, _span: Duration) {
+        if locked(&self.ticks).recv().is_err() {
+            std::thread::yield_now();
+        }
+    }
+}
+
+pub(crate) struct Paced0 {
+    pub(crate) clock: Arc<Paced>,
+    pub(crate) ticks: Sender<()>,
+    pub(crate) reached: Receiver<()>,
+    pub(crate) to: PipeWriter,
+    from: PipeReader,
+    served: JoinHandle<io::Result<()>>,
+}
+
+impl Paced0 {
+    pub(crate) fn begun() -> Result<Self, Box<dyn std::error::Error>> {
+        let (ticks, ticked) = channel();
+        let (reached, told) = channel();
+        let clock = Arc::new(Paced {
+            still: Still::default(),
+            ticks: Mutex::new(ticked),
+            armed: Mutex::new(None),
+            reached,
+            release: Latch::default(),
+        });
+        let (input, to) = io::pipe()?;
+        let (from, output) = io::pipe()?;
+        let shared: Arc<dyn Clock> = Arc::<Paced>::clone(&clock);
+        let means = WorkerMeans {
+            runtime: runtime()?.clone(),
+            providers: PathBuf::from("providers"),
+            files: Arc::new(Disk::from(still())),
+            clock: shared,
+            out: Arc::new(NewsOut::new(Box::new(output))),
+        };
+        let served = std::thread::Builder::new().name(WORKER_THREAD.to_owned()).spawn(move || serve(input, means))?;
+        Ok(Self { clock, ticks, reached: told, to, from, served })
+    }
+
+    pub(crate) fn hold(&self, thread: &'static str, looks: u32) {
+        *locked(&self.clock.armed) = Some(Armed { thread, looks });
+    }
+
+    pub(crate) fn hear(&mut self) -> Result<WorkerNews, Box<dyn std::error::Error>> {
+        Ok(receive(&mut self.from)?.ok_or("no news")?)
+    }
+
+    pub(crate) fn ended(self) -> Tested {
+        let Self { ticks, to, served, mut from, .. } = self;
+        drop(to);
+        served.join().map_err(|_broke| "the worker broke off")??;
+        drop(ticks);
+        let mut rest = Vec::new();
+        io::Read::read_to_end(&mut from, &mut rest)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_load_in_progress_is_signed_with_its_step_of_three() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let mut worker = Paced0::begun()?;
+    worker.hold(LOADER_THREAD, 2);
+    send(&mut worker.to, &loading(4, ModelKind::Embedding, &model_folder(&folder, &package), graph_form(), 0))?;
+    worker.reached.recv_timeout(WAIT)?;
+    worker.ticks.send(())?;
+    let loading_at = vec![LoadAt { model: 4, step: 1, steps: 3 }];
+    assert_eq!(worker.hear()?, WorkerNews::Sign(WorkerSign { loading: loading_at, running: Vec::new() }));
+    worker.clock.release.release();
+    assert!(matches!(worker.hear()?, WorkerNews::Loaded { model: 4, .. }));
+    worker.ended()
+}
+
+#[test]
+fn a_call_that_runs_is_signed_with_what_it_has_done() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let mut worker = Paced0::begun()?;
+    send(&mut worker.to, &loading(HELD, ModelKind::Embedding, &model_folder(&folder, &package), graph_form(), 0))?;
+    assert!(matches!(worker.hear()?, WorkerNews::Loaded { .. }));
+    worker.hold(WORKER_THREAD, 1);
+    send(&mut worker.to, &called(11, HELD, CallWork::Encode { rows: vec![vec![1, 2]] }))?;
+    worker.reached.recv_timeout(WAIT)?;
+    worker.ticks.send(())?;
+    let running = vec![CallAt { id: 11, done: 0 }];
+    assert_eq!(worker.hear()?, WorkerNews::Sign(WorkerSign { loading: Vec::new(), running }));
+    worker.clock.release.release();
+    assert!(matches!(worker.hear()?, WorkerNews::Answer(answer) if answer.id == 11));
+    send(&mut worker.to, &WorkerOrder::Bye)?;
+    worker.ended()
+}
+
+#[test]
+fn news_that_cannot_be_written_ends_the_worker_with_the_error() -> Tested {
+    let (input, mut to) = io::pipe()?;
+    let (from, output) = io::pipe()?;
+    drop(from);
+    let means = WorkerMeans {
+        runtime: runtime()?.clone(),
+        providers: PathBuf::from("providers"),
+        files: Arc::new(Disk::from(still())),
+        clock: Arc::new(Still::default()),
+        out: Arc::new(NewsOut::new(Box::new(output))),
+    };
+    let served = std::thread::spawn(move || serve(input, means));
+    send(&mut to, &crate::talk::hello())?;
+    let ended = served.join().map_err(|_broke| "the worker broke off")?;
+    assert_eq!(ended.map_err(|error| error.kind()), Err(io::ErrorKind::BrokenPipe));
+    Ok(())
+}
+
+#[test]
+fn a_sign_lists_what_loads_and_runs_and_nothing_once_both_are_over() {
+    let signs = WorkSigns::default();
+    assert_eq!(signs.sign(), None);
+    signs.step(LoadAt { model: 2, step: 1, steps: 3 });
+    signs.step(LoadAt { model: 2, step: 2, steps: 3 });
+    signs.advance(7, 4);
+    let loading = vec![LoadAt { model: 2, step: 2, steps: 3 }];
+    let running = vec![CallAt { id: 7, done: 4 }];
+    assert_eq!(signs.sign(), Some(WorkerSign { loading: loading.clone(), running }));
+    signs.end(7);
+    assert_eq!(signs.sign(), Some(WorkerSign { loading, running: Vec::new() }));
+    signs.settle(2);
+    assert_eq!(signs.sign(), None);
+}
+
+#[test]
+fn a_sign_holds_no_more_than_its_bound_of_loads_and_calls_and_moves_the_ones_it_holds() -> Tested {
+    let signs = WorkSigns::default();
+    let most = u32::try_from(MOST_SIGNED)?;
+    for each in 0..=most {
+        signs.step(LoadAt { model: each, step: 1, steps: 3 });
+        signs.advance(u64::from(each), 0);
+    }
+    signs.step(LoadAt { model: 0, step: 3, steps: 3 });
+    signs.advance(0, 9);
+    let sign = signs.sign().ok_or("a sign")?;
+    let length = usize::try_from(most)?;
+    assert_eq!((sign.loading.len(), sign.running.len()), (length, length));
+    assert_eq!(
+        (sign.loading.first().map(|load| load.step), sign.running.first().map(|call| call.done)),
+        (Some(3), Some(9))
+    );
+    assert!(sign.loading.iter().all(|load| load.model != most));
+    Ok(())
+}
+
+#[test]
+fn a_load_that_lands_when_its_news_cannot_be_written_ends_the_worker_with_the_error() -> Tested {
+    let worker = Paced0::begun()?;
+    worker.hold(LOADER_THREAD, 1);
+    let Paced0 { clock, ticks, reached, mut to, from, served } = worker;
+    let nowhere = std::path::Path::new("no such package");
+    send(&mut to, &loading(HELD, ModelKind::Lines, nowhere, graph_form(), 0))?;
+    reached.recv_timeout(WAIT)?;
+    drop(from);
+    clock.release.release();
+    let ended = served.join().map_err(|_broke| "the worker broke off")?;
+    assert_eq!(ended.map_err(|error| error.kind()), Err(io::ErrorKind::BrokenPipe));
+    drop(ticks);
+    Ok(())
+}

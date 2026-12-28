@@ -1,4 +1,4 @@
-use sift_core::page::{PageArea, PageEnd, PageTask, PageView, ReadingCause};
+use sift_core::page::{DecoderTask, PageArea, PageEnd, PageTask, PageView, ReadingCause};
 use sift_core::wire::Damaged;
 
 #[test]
@@ -56,4 +56,14 @@ fn a_whole_page_is_read_as_a_page_and_a_part_of_one_as_a_figure() {
     let whole = PageView::whole(7);
     assert_eq!((whole.page, whole.part, whole.area, whole.task()), (7, 0, PageArea::WHOLE, PageTask::Page));
     assert_eq!(PageView { part: 1, ..whole }.task(), PageTask::Figure);
+}
+
+#[test]
+fn a_task_of_a_decoder_is_read_back_from_its_own_byte_and_every_other_byte_is_refused() {
+    let tasks = [DecoderTask::Text, DecoderTask::Table, DecoderTask::Formula, DecoderTask::Chart, DecoderTask::Picture];
+    assert_eq!(tasks.map(DecoderTask::tag), [0, 1, 2, 3, 4]);
+    assert_eq!([0, 1, 2, 3, 4].map(DecoderTask::of), tasks.map(Ok));
+    for byte in 5..=u8::MAX {
+        assert_eq!(DecoderTask::of(byte), Err(Damaged), "{byte}");
+    }
 }

@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::fields::FieldValue;
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Answer, Form, Learned, Refusal, Request, Scope};
 use sift_search::fields::fields;
@@ -41,14 +40,13 @@ fn asked(
     filter: Option<&str>,
     encoder: Option<&Arc<dyn Encoder>>,
 ) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 100_000,
         filter: filter.map(str::to_owned),
         ..Request::one("", 0)
     };
-    search(&kit.pool, scopes, &request, deadline, &learned::from(encoder))
+    search(&kit.pool, scopes, &request, &learned::from(encoder))
 }
 
 fn names(answer: &Answer) -> Vec<String> {
@@ -160,7 +158,6 @@ fn a_filter_that_cannot_be_read_is_told_in_words() -> Tested {
 }
 
 fn with_fields(kit: &Kit, names: &[&str], form: Form) -> Result<Answer, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["flight".to_owned()],
         size: 100_000,
@@ -168,7 +165,7 @@ fn with_fields(kit: &Kit, names: &[&str], form: Form) -> Result<Answer, Refusal>
         fields: names.iter().map(|name| (*name).to_owned()).collect(),
         ..Request::one("", 0)
     };
-    search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+    search(&kit.pool, &kit.scopes(), &request, &Learned::default())
 }
 
 fn field(name: &str, value: &str) -> FieldValue {
@@ -211,28 +208,11 @@ fn unknown_fields_are_named_once_with_the_fields_the_collections_hold() -> Teste
 }
 
 #[test]
-fn a_search_with_fields_past_its_deadline_still_answers_late() -> Tested {
-    let kit = gulls()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let request = Request {
-        queries: vec!["flight".to_owned()],
-        size: 100_000,
-        fields: vec!["year".to_owned()],
-        ..Request::one("", 0)
-    };
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
-    assert_eq!(answer.hits, []);
-    assert_eq!(answer.partial.as_deref(), Some("the deadline passed before the answer was whole"));
-    Ok(())
-}
-
-#[test]
 fn a_read_refuses_fields_no_collection_holds_naming_them_and_the_held_ones() -> Tested {
     let kit = gulls()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let names = ["year".to_owned(), "absent".to_owned()];
     let excerpt = Excerpt { shape: &View::Lines, size: 1_000, fields: &names };
-    let refused = read(&kit.scopes(), "kit/b.md", excerpt, deadline).err();
+    let refused = read(&kit.scopes(), "kit/b.md", excerpt).err();
     assert_eq!(
         refused,
         Some(Refusal::Request(
@@ -246,10 +226,9 @@ fn a_read_refuses_fields_no_collection_holds_naming_them_and_the_held_ones() -> 
 #[test]
 fn a_read_carries_the_named_fields_of_its_document() -> Tested {
     let kit = gulls()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let names = ["TYPE".to_owned()];
     let excerpt = Excerpt { shape: &View::Lines, size: 1_000, fields: &names };
-    let lines = read(&kit.scopes(), "kit/b.md", excerpt, deadline)?;
+    let lines = read(&kit.scopes(), "kit/b.md", excerpt)?;
     assert_eq!(lines.fields, [field("type", "memo")]);
     Ok(())
 }

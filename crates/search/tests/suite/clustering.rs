@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use sift_core::num::at;
 use sift_core::passages::Policy;
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
@@ -118,10 +117,9 @@ struct Cars {
 }
 
 fn cars(yard: &Yard, filter: Option<&str>, most: usize) -> Result<Cars, Box<dyn std::error::Error>> {
-    let deadline = Deadline::within(yard.kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request { filter: filter.map(str::to_owned), ..Request::one("automobile", 100_000) };
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&yard.encoder)), ranking: Offer::Off };
-    let answer = search(&yard.kit.pool, &yard.kit.scopes(), &request, deadline, &learned)?;
+    let answer = search(&yard.kit.pool, &yard.kit.scopes(), &request, &learned)?;
     let hidden = answer.hits.iter().filter(|hit| hit.at == HIDDEN).count();
     let mut best: Vec<String> = answer.hits.into_iter().take(most).map(|hit| hit.at).collect();
     best.sort_unstable();
@@ -266,9 +264,8 @@ fn a_collection_that_keeps_half_the_dimensions_is_ranked_on_one_scale_with_one_t
         Scope { name: "half".to_owned(), collection: Arc::clone(&half.collection) },
         Scope { name: "whole".to_owned(), collection: Arc::clone(&whole.collection) },
     ];
-    let deadline = Deadline::within(half.clock.as_ref(), Duration::from_secs(30));
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
-    let answer = search(&half.pool, &scopes, &Request::one("automobile", 2_000), deadline, &learned)?;
+    let answer = search(&half.pool, &scopes, &Request::one("automobile", 2_000), &learned)?;
     let found: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
     assert_eq!(
         (found, answer.partial.as_deref()),

@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
-use sift_proto::message::Model;
+use sift_encode::{Encoder, ModelSeam, ModelStanding, ModelTold, Submitted, TextRole, Urgency, WorkOwed, WorkerFault};
 use sift_store::failure::Failure;
+use sift_sync::encode::MOST_FLIGHTS;
 use sift_sync::merge::merges;
 use sift_sync::{Heard, Plan, Report, watched};
 use sift_testkit::clock::until;
@@ -19,7 +19,7 @@ use crate::support::{plan, put, rows, run, segments, sized, vectors};
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_millis(1);
-const FLYING_AT_MOST: usize = 2;
+const ROOM_FOR: usize = 2;
 const ROOMY: u64 = 1 << 40;
 
 fn paused() -> Arc<Fake> {
@@ -102,20 +102,24 @@ struct Settling {
     counts: Arc<Counts>,
 }
 
-impl Running for Settling {
-    fn model(&self) -> &Model {
+impl ModelSeam for Settling {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
         let (submitted, finished) =
             (self.counts.submitted.load(Ordering::SeqCst), self.counts.finished.load(Ordering::SeqCst));
         if submitted > 0 && submitted == finished {
             self.counts.looks_when_all_is_answered.fetch_add(1, Ordering::SeqCst);
         }
-        self.inner.model()
+        self.inner.standing()
     }
 }
 
 impl Encoder for Settling {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
@@ -175,21 +179,36 @@ fn a_sync_whose_encoding_ran_dry_goes_on_while_segments_beyond_its_reach_want_ve
     Ok(())
 }
 
+pub(crate) fn roomed(fake: &Arc<Fake>, room: usize) -> Arc<dyn Encoder> {
+    Arc::new(Flying { inner: Arc::clone(fake), now: Arc::default(), most: Arc::default(), room })
+}
+
 struct Flying {
     inner: Arc<Fake>,
     now: Arc<AtomicUsize>,
     most: Arc<AtomicUsize>,
+    room: usize,
 }
 
-impl Running for Flying {
-    fn model(&self) -> &Model {
-        self.inner.model()
+impl ModelSeam for Flying {
+    fn told(&self) -> ModelTold {
+        self.inner.told()
+    }
+
+    fn standing(&self) -> ModelStanding {
+        let standing = self.inner.standing();
+        let roomy = standing.roomy && self.now.load(Ordering::SeqCst) < self.room;
+        ModelStanding { roomy, ..standing }
+    }
+
+    fn owe(&self, owed: WorkOwed) {
+        self.inner.owe(owed);
     }
 }
 
 impl Encoder for Flying {
-    fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        self.inner.tokens(text, query)
+    fn tokens(&self, text: &str, role: TextRole) -> Result<Vec<u32>, WorkerFault> {
+        self.inner.tokens(text, role)
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
@@ -205,15 +224,37 @@ impl Encoder for Flying {
 }
 
 #[test]
-fn at_most_two_batches_are_with_the_model_at_once_however_many_wait() -> Tested {
+fn no_more_calls_are_sent_than_the_model_has_room_for_however_many_wait() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, 300);
     let fake = paused();
     let most = Arc::new(AtomicUsize::new(0));
-    let flying = Flying { inner: Arc::clone(&fake), now: Arc::default(), most: Arc::clone(&most) };
+    let flying = Flying { inner: Arc::clone(&fake), now: Arc::default(), most: Arc::clone(&most), room: ROOM_FOR };
     let (report, _) = resumed_at_the_words(&kit, &fake, Arc::new(flying))?;
     assert_eq!((report.encoded, vectors(&kit)), (300, 300));
-    assert_eq!(most.load(Ordering::SeqCst), FLYING_AT_MOST);
+    assert_eq!(most.load(Ordering::SeqCst), ROOM_FOR);
+    Ok(())
+}
+
+#[test]
+fn sixty_four_calls_are_with_a_model_that_has_room_before_the_first_is_answered() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 100);
+    sized(&kit, 100)?;
+    let fake = Arc::new(Fake::with("m", Manner { most_rows: Some(1), ..Manner::default() }));
+    fake.seam().crowd();
+    let most = Arc::new(AtomicUsize::new(0));
+    let flying = Flying { inner: Arc::clone(&fake), now: Arc::default(), most: Arc::clone(&most), room: usize::MAX };
+    let encoder: Arc<dyn Encoder> = Arc::new(flying);
+    let asked = Plan { encoder: Some(at_hand(encoder)), ..plan(100, EVERY) };
+    let report = std::thread::scope(|scope| {
+        let running = scope.spawn(|| run(&kit, asked));
+        until(|| fake.seam().owed().last().is_some_and(|owed| owed.units == 300) || running.is_finished());
+        fake.seam().relieve();
+        running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })?;
+    assert_eq!((report.encoded, vectors(&kit)), (100, 100));
+    assert_eq!(most.load(Ordering::SeqCst), MOST_FLIGHTS);
     Ok(())
 }
 

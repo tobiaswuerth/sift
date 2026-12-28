@@ -82,7 +82,7 @@ fn every_row_of_the_clusters_read_is_estimated_by_the_formula_whatever_is_barred
             let mut barred = RowSet::empty(thin(rows));
             (0..thin(rows)).step_by(every).for_each(|row| barred.insert(row));
             let sought = Sought { query: &query, keep: rows, barred: &barred };
-            let guesses = guessed(shown.rig.io(), &shown.opened, &sought, &clusters, &mut || false)?.found;
+            let guesses = guessed(shown.rig.io(), &shown.opened, &sought, &clusters)?;
             assert_eq!(guesses.len(), rows - at(barred.count()));
             for guess in guesses {
                 let expected = shown.estimate(at(guess.row), &asked).ok_or("a row")?;

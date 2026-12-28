@@ -1,21 +1,23 @@
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
-use sift_engine::config::{ModelChoice, Secret, WorkerAt};
+use sift_engine::config::{AgentNamed, ModelChoice, Secret};
 use sift_engine::reply::ModelStatus;
 use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
+use sift_testkit::encoder::Fake;
 use sift_testkit::tiny::{TinyModel, packaged};
+use sift_testkit::vouched::hang_up_on;
 use sift_testkit::vouched::papers_in;
 use sift_testkit::worker::Serving;
 
 use crate::meaning::{fault_of, meant, working};
 use crate::rig::{
-    PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, resting, searching, settled, status, sync,
+    NO_OWN_AGENT, PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, searching, settled, status, sync,
 };
 
 const NOTES: [(&str, &str); 3] = [
@@ -32,32 +34,45 @@ pub(crate) fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::Cont
     Ok((folder, name))
 }
 
+pub(crate) fn ranking_agent(key: &str) -> Result<Serving, Box<dyn std::error::Error>> {
+    Ok(Serving::start("tok", Fake::new(key))?)
+}
+
 pub(crate) fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
-    let worker = WorkerAt { token: Secret::new("tok"), address: served.address.clone() };
+    let agent = AgentNamed { token: Secret::new("tok"), address: served.address.clone() };
     let certificate = papers_in(rig.dir.path())?.certificate;
     rig.configure(|config| {
         config.ranker = ModelChoice::Package(folder.to_path_buf());
-        (config.ranker_worker, config.ranker_certificate) = (Some(worker), Some(certificate));
+        (config.agent, config.agent_certificate) = (Some(agent), Some(certificate));
     })
 }
 
 #[test]
-fn a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_worker_does() -> Tested {
+fn a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_the_agent_does() -> Tested {
     let rig = Rig::new()?;
     let notes = rig.folder("notes", &NOTES)?;
     rig.add("notes", &notes)?;
-    rig.configure(|config| config.ranker = ModelChoice::Package(rig.dir.path().join("no-ranker")))?;
+    let (folder, _name) = ranker_folder(&rig)?;
+    let place = rig.dir.path().join("away").join(folder.file_name().ok_or("a name")?);
+    rig.configure(|config| config.ranker = ModelChoice::Package(place.clone()))?;
     let engine = rig.engine()?;
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
-    engine.call(&searching(&["amber"], &[], 4_000))?;
-    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
     let ModelStatus::Failed(reason) = status(&engine)?.ranker else { return Err("a failure".into()) };
+    assert!(reason.contains("away"), "{reason}");
+    std::fs::create_dir_all(rig.dir.path().join("away"))?;
+    std::fs::rename(folder, &place)?;
     rig.configure(|config| config.listen = Some("127.0.0.1:7000".to_owned()))?;
     assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(reason));
-    let elsewhere = WorkerAt::parse("tok@127.0.0.1:1")?;
-    rig.configure(|config| config.ranker_worker = Some(elsewhere))?;
-    assert_eq!(status(&engine)?.ranker, ModelStatus::Unloaded);
+    let elsewhere = TcpListener::bind("127.0.0.1:0")?;
+    let address = elsewhere.local_addr()?.to_string();
+    let agent = AgentNamed::parse(&format!("tok@{address}"))?;
+    hang_up_on(elsewhere, usize::MAX);
+    rig.configure(|config| config.agent = Some(agent))?;
+    let seen = status(&engine)?;
+    let far = seen.agents.iter().find(|each| each.agent == address).and_then(|each| each.fault.clone());
+    let both = format!("this machine: {NO_OWN_AGENT}; {address}: {}", far.ok_or("the far agent's fault")?);
+    assert_eq!(seen.ranker, ModelStatus::Unanswered(both));
     Ok(())
 }
 
@@ -66,8 +81,8 @@ fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_addres
     let rig = Rig::new()?;
     let notes = rig.folder("notes", &NOTES)?;
     rig.add("notes", &notes)?;
-    let (folder, front) = ranker_folder(&rig)?;
-    let served = Serving::ranking(front, "tok", "r")?;
+    let (folder, _name) = ranker_folder(&rig)?;
+    let served = ranking_agent("r")?;
     let engine = Arc::new(rig.engine()?);
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
@@ -79,14 +94,10 @@ fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_addres
     modelled_ranker(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
     let after = answered(&engine, &query)?;
     assert_eq!(places(&after).first().copied(), Some("notes/middle.md:1-1"));
-    until(|| {
-        rig.clock.advance(Duration::from_secs(300));
-        resting(&engine);
-        status(&engine).is_ok_and(|seen| seen.ranker == ModelStatus::Unloaded)
-    });
-    let elsewhere = Serving::ranking(front, "tok", "r")?;
+    let elsewhere = ranking_agent("r")?;
     joined(&rig, &folder, &elsewhere)?;
-    assert_eq!(status(&engine)?.ranker, ModelStatus::Unloaded);
+    until(|| answered(&engine, &query).is_ok_and(|_| !elsewhere.asked().is_empty()));
+    assert_eq!(places(&answered(&engine, &query)?).first().copied(), Some("notes/middle.md:1-1"));
     abandoned(engine);
     Ok(())
 }
@@ -104,8 +115,7 @@ fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_
     assert!(fault.contains(": this model ranks and does not encode: set it with `sift ranker FOLDER`"), "{fault}");
     engine.call(&searching(&["amber"], &[], 4_000))?;
     until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
-    let encodes = "the model did not start: this model encodes and does not rank: set it with `sift model FOLDER`; sift \
-                   tries again in 30 s, or at once with `sift sync`";
+    let encodes = "this model encodes and does not rank: set it with `sift model FOLDER`";
     assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(encodes.to_owned()));
     Ok(())
 }
@@ -114,15 +124,12 @@ fn a_package_that_stands_for_the_other_kind_of_model_in_the_settings_fails_with_
 fn a_ranking_model_that_cannot_start_shows_as_failed_and_a_search_says_ranking_was_left_out() -> Tested {
     let kit = meant()?;
     let (engine, _served) = working(&kit)?;
-    let (ranker, _name) = ranker_folder(&kit.rig)?;
-    kit.rig.configure(|config| config.ranker = ModelChoice::Package(ranker))?;
+    kit.rig.configure(|config| config.ranker = ModelChoice::Package(kit.rig.dir.path().join("no-ranker")))?;
     sync(&engine, &[], Wait::Meaning)?;
     settled(&engine);
     let found = answered(&engine, &searching(&["amber"], &[], 4_000))?;
-    assert_eq!(found.partial.as_deref(), Some("ranking was left out: the model is still loading"));
-    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
     let ModelStatus::Failed(failed) = status(&engine)?.ranker else { return Err("a failure".into()) };
-    assert!(failed.contains("a-worker-program-that-does-not-exist"), "{failed}");
-    abandoned(engine);
+    assert!(failed.contains("no-ranker"), "{failed}");
+    assert_eq!(found.partial, Some(format!("ranking was left out: {failed}")));
     Ok(())
 }

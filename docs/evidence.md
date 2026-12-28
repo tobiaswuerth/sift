@@ -985,7 +985,7 @@ ten pages a second is measured apart (#221).
   for the layout network takes 4.5 ms instead of 24: each row of the page is read once by a thread, and not once for
   every row that needs it. The strips of a page of 230 lines take 7 to 10 ms instead of 52, the two sheets for its
   detector 5 instead of 13. A thread more is taken for every 16 lines, 128 rows of a sheet and 100 rows of the scaled
-  page, and never more than `runtime.threads` allows. A path of its own for strips that lie level brought no more than
+  page, and never more than the runtime has threads. A path of its own for strips that lie level brought no more than
   a shorter form of the usual one and was left out. Of 109 ms on that page some 45 are left, the largest part the
   numbers for the recogniser. The strips of several pages in one batch of the recogniser would save little: 322 runs
   for the 24 pictures one by one, 300 with four together, since the batches are full already.
@@ -1065,3 +1065,40 @@ ten pages a second is measured apart (#221).
   measures the two large models, so that the embedding model comes up with 4 rows beside them and sixteen
   maths pages are read and embedded in 5.8 seconds. A measurement of the layout and the line model, and sets
   for other cards, are owed (#566).
+
+## 18. A socket connected under a deadline on Windows
+
+Measured on the developer's machine on 2026-12-28, under load.
+
+- On Windows a socket connected under a deadline (`TcpStream::connect_timeout`) does not know at once that it is
+  connected. A copy of it made in that moment refuses to be shut down for good ("not connected"), so a hang-up
+  through the copy does nothing and the other side never sees the end.
+- A test of one dial hung in 8 of 4,000 runs and in 7 of 6,000, each time with that error from the shutdown. A test
+  of 32 diallers with 8 dials each, each connection shut through a copy, failed in 19 of 20 runs.
+- What followed: the dialler asks a socket for its peer before it hands it out (`SystemNetwork::connect`). The first
+  test then hung in 0 of 6,000 runs, and the second passed 20 of 20. It is the stress test in
+  `crates/reach/tests/suite/shutting.rs`.
+
+## 19. A first sync after the models moved to the agent
+
+Measured on the reference machine on 2026-12-28, quiet, with release builds: a first sync of 88,084 abstracts
+(100,394 passages) on the engine of 32 rows, timed from the command to its end, the build before the agent and the
+build with it in turn.
+
+- **Before the mends** the build with the agent took 208.3 s where the build before it took 56.2 s, with the GPU
+  35% busy. Three things came together. The model also lay on the processor: with the first few rows waiting, the
+  planner takes the device that is ready soonest, and the first guess of a card's load was 22 s against 9 s for the
+  processor; a second later it put the model on the card too, and nothing took the copy on the processor away
+  again. An engine sent two calls ahead in all, of which one then lay on the processor for seconds. And a call
+  holds as many rows as the smallest loaded form admits, 8 on the processor against 32 on the card.
+- **What followed.** The processor no longer serves a model that a card holds: its place falls out of every plan
+  in which a card has the model loaded or is loading it, and its copy leaves once the card's lies loaded. An engine sends two calls ahead for
+  each device the model is loaded on, and it is told a model's facts anew when a copy has left. With the calls
+  alone the sync took 92.6 s, with the copy gone but the facts not told anew 103.3 s.
+- A first rule, by which a copy left that did less of its model's work than the planner's margin, was measured at
+  56.6, 57.6 and 57.1 s and then replaced before it landed: read through, it could put out the faster copy of an
+  idle model, and it loaded and unloaded a copy as the margin moved.
+- **After the mends** the sync took 57.2, 57.6 and 56.8 s with the agent and 56.9, 56.8 and 56.7 s before it, the
+  GPU above 90% busy in both and 5.4 GB of it in use. The model is still loaded on the processor once, in the
+  first seconds of an agent's first sync, and leaves when it has landed.
+- Not measured: a machine with two cards, and a card that another program fills.

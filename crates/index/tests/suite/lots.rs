@@ -51,7 +51,7 @@ impl Scene {
 
     fn guesses(&self, clusters: &[u32], barred: &RowSet) -> Result<Vec<Guess>, Failure> {
         let sought = Sought { query: &self.query, keep: RESCORED, barred };
-        guessed(self.io(), &self.opened, &sought, clusters, &mut || false).map(|guessed| guessed.found)
+        guessed(self.io(), &self.opened, &sought, clusters)
     }
 }
 

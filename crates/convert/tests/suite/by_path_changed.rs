@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_convert::serve;
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 use sift_proto::stream::{receive, send};
 
 use crate::office::Tested;

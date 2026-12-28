@@ -94,27 +94,17 @@ fn a_model_of_the_other_kind_is_refused_with_the_command_that_takes_it() -> Test
 }
 
 #[test]
-fn a_model_may_run_on_a_worker_of_another_machine() -> Tested {
-    let (kit, model) = modelled()?;
-    let set = json(&sift(&kit.home, &["model", &model, "--worker", "secret@127.0.0.1:7777"])?)?;
-    assert_eq!(at(&set, "/worker"), json!("127.0.0.1:7777"));
-    Ok(())
-}
-
-#[test]
-fn a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears_the_worker() -> Tested {
-    let (kit, _) = modelled()?;
-    let folder = ranking(&kit)?;
-    let set = json(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@127.0.0.1:7778"])?)?;
-    assert_eq!((at(&set, "/ranker"), at(&set, "/worker")), (json!(folder), json!("127.0.0.1:7778")));
-    let cleared = json(&sift(&kit.home, &["ranker", "--none"])?)?;
-    assert_eq!((at(&cleared, "/ranker"), at(&cleared, "/worker")), (json!(null), json!(null)));
-    let (code, said) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "nowhere"])?);
-    assert_eq!(code, Some(1));
-    assert_eq!(said, "sift: `redacted` names no worker: write it as token@host:port");
-    let (_, unplaced) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@nowhere"])?);
-    assert_eq!(unplaced, "sift: `nowhere` is no address: write HOST:PORT, as 127.0.0.1:7461");
-    let (_, portless) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@localhost:0"])?);
+fn a_word_that_names_no_agent_is_refused_with_how_it_is_written_and_no_token_is_shown() -> Tested {
+    let kit = sandbox()?;
+    let agent = |word: &str| -> Result<String, std::io::Error> {
+        let (code, said) = refused(&sift(&kit.home, &["setup", "--agent", word])?);
+        assert_eq!(code, Some(1), "{said}");
+        Ok(said)
+    };
+    assert_eq!(agent("nowhere")?, "sift: `redacted` names no agent: write it as token@host:port");
+    assert_eq!(agent("secret@nowhere")?, "sift: `nowhere` is no address: write HOST:PORT, as 127.0.0.1:7461");
+    let portless = agent("secret@localhost:0")?;
     assert!(portless.starts_with("sift: `localhost:0` names the port 0, at which nobody answers: "), "{portless}");
+    assert!(!kit.home.exists());
     Ok(())
 }

@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::time::Deadline;
 use sift_search::answer::{Answer, Hit, Learned, MOST_QUERY, Refusal, Request, check};
 use sift_search::search;
 use sift_testkit::kit::Kit;
@@ -9,14 +6,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
     let queries = queries.iter().map(|query| (*query).to_owned()).collect();
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(
-        &kit.pool,
-        &kit.scopes(),
-        &Request { queries, size: 100_000, ..Request::one("", 0) },
-        deadline,
-        &Learned::default(),
-    )
+    search(&kit.pool, &kit.scopes(), &Request { queries, size: 100_000, ..Request::one("", 0) }, &Learned::default())
 }
 
 fn named(hits: &[Hit]) -> Vec<(&str, &[u32])> {

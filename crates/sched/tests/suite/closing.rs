@@ -3,7 +3,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::time::Deadline;
 use sift_sched::chain::{By, Spec, Step};
 use sift_sched::pool::{Job, Naps, Pool, Stuck, Task, Unended, spawned};
 use sift_testkit::clock::{Still, until};
@@ -187,7 +186,7 @@ fn an_urgent_caller_does_its_own_jobs_though_the_pool_is_closed_between_them() -
         job
     };
     let jobs = std::iter::once(first).chain((0..2).map(counted)).collect();
-    assert_eq!(pool.urgent(Deadline::within(clock.as_ref(), Duration::from_secs(30)), jobs), vec![Ok(true); 3]);
+    assert_eq!(pool.urgent(jobs), vec![Ok(true); 3]);
     assert_eq!(ran.load(Ordering::SeqCst), 2);
     Ok(())
 }

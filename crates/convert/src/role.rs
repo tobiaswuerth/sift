@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::page::PagesWanted;
 
 use crate::drawing::GivePage;

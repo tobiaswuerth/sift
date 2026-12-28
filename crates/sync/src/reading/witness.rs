@@ -1,5 +1,4 @@
 use sift_core::hash::ContentHash;
-use sift_core::page::PageTask;
 use sift_proto::page::Picture;
 use sift_proto::reading::PageText;
 
@@ -7,7 +6,6 @@ use super::bench::PAGE_TRIES;
 
 #[derive(Clone)]
 pub(super) struct WrittenPage {
-    pub(super) task: PageTask,
     pub(super) picture: Picture,
     pub(super) hash: ContentHash,
 }

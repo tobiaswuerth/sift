@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Stint;
-use sift_core::time::Deadline;
 use sift_sched::chain::{By, Spec};
 use sift_sched::pool::{Job, Pool};
 use sift_testkit::clock::{Still, until};
@@ -44,7 +43,6 @@ fn astray(jobs: &[Runs], caller: &str) -> Vec<String> {
 }
 
 fn ask(pool: &Pool, number: u64) -> Vec<String> {
-    let clock = Still::default();
     let (caller, helpers, mut seeded) = (runner(), pool.spare(), Seeded::new(number));
     let mut wrong = Vec::new();
     for round in 0..ROUNDS {
@@ -52,7 +50,7 @@ fn ask(pool: &Pool, number: u64) -> Vec<String> {
         let mut work = jobs.iter().map(|runs| told(runs, seeded.below(MOST_SPINS)));
         if round.is_multiple_of(2) {
             let asked: Vec<Job<()>> = work.map(|job| -> Job<()> { Box::new(job) }).collect();
-            let answers = pool.urgent(Deadline::within(&clock, LONG), asked);
+            let answers = pool.urgent(asked);
             assert_eq!(answers, vec![Ok(()); JOBS]);
         } else {
             let stints: Vec<Stint> = work.by_ref().map(|job| -> Stint { Box::new(job) }).collect();

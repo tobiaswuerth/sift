@@ -6,10 +6,10 @@ use serde_json::{Value, json};
 use sift_core::time::Clock;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
+use sift_testkit::clock::until;
 use sift_testkit::reading_models::{describer_stub, lay_stubs, layout_stub, lines_stub, pack_both, reader_stub};
 use sift_testkit::scan::scanned;
 use sift_testkit::tiny::{TinyModel, packaged};
-use sift_testkit::vouched::papers_in;
 
 use crate::rig::{Sandbox, Tested, at, configure_runtime, hinted, json, refused, sandbox, sift, text, worker};
 
@@ -46,12 +46,12 @@ fn a_reading_model_is_set_by_the_folder_of_its_packages_and_cleared_again() -> T
     let kit = sandbox()?;
     let folder = text(&stub(&kit)?);
     let set = json(&sift(&kit.home, &["reader", &folder])?)?;
-    assert_eq!(set, json!({ "reader": folder, "worker": null }));
+    assert_eq!(set, json!({ "reader": folder }));
     assert_eq!(told(&kit.home)?, json!("not loaded"));
     let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
     assert!(settings.contains("[reader]"), "{settings}");
     let cleared = json(&sift(&kit.home, &["reader", "--none"])?)?;
-    assert_eq!(cleared, json!({ "reader": null, "worker": null }));
+    assert_eq!(cleared, json!({ "reader": null }));
     let settled = fs::read_to_string(kit.home.join("sift.toml"))?;
     assert!(settled.contains("[reader]\npackage = \"none\""), "{settled}");
     assert_eq!(told(&kit.home)?, json!("none"));
@@ -134,33 +134,10 @@ fn scans_wait_without_a_reading_model_and_are_read_behind_the_sync_once_one_is_s
     json(&sift(&kit.home, &["reader", &text(&folder)])?)?;
     let synced = json(&sift(&kit.home, &["sync", "--wait", "pages"])?)?;
     assert_eq!((at(&synced, "/synced/0/pages"), at(&synced, "/synced/0/fault")), (Value::Null, Value::Null));
+    until(|| told(&kit.home).is_ok_and(|reader| reader == json!("not loaded")));
     let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(
-        (at(&status, "/reader"), at(&status, "/reader_note")),
-        (json!("ready on cpu (threads: 2)"), Value::Null)
-    );
+    assert_eq!(at(&status, "/reader_note"), Value::Null);
     let pages = at(&status, "/collections/0/pages");
     assert_eq!((at(&pages, "/waiting"), at(&pages, "/read"), at(&pages, "/refused")), (json!(0), json!(2), json!(0)));
-    Ok(())
-}
-
-#[test]
-fn a_reading_model_is_set_to_a_worker_on_another_machine_and_the_worker_leaves_with_it() -> Tested {
-    let kit = sandbox()?;
-    let folder = text(&stub(&kit)?);
-    let certificate = text(&papers_in(&kit.root)?.certificate);
-    let elsewhere = ["--worker", "tok@127.0.0.1:7000", "--certificate", &certificate];
-    let set = json(&sift(&kit.home, &[&["reader", &folder], elsewhere.as_slice()].concat())?)?;
-    assert_eq!(set, json!({ "reader": folder, "worker": "127.0.0.1:7000" }));
-    let settings = fs::read_to_string(kit.home.join("sift.toml"))?;
-    assert!(settings.contains("worker = \"tok@127.0.0.1:7000\"\nworker_certificate = "), "{settings}");
-    for alone in [elsewhere.as_slice(), &["--none", "--worker", "tok@127.0.0.1:7000"]] {
-        assert_eq!(refused(&sift(&kit.home, &[&["reader"], alone].concat())?).0, Some(2));
-    }
-    assert_eq!(json(&sift(&kit.home, &["reader", &folder])?)?, json!({ "reader": folder, "worker": null }));
-    json(&sift(&kit.home, &[&["reader", &folder], elsewhere.as_slice()].concat())?)?;
-    json(&sift(&kit.home, &["reader", "--none"])?)?;
-    let settled = fs::read_to_string(kit.home.join("sift.toml"))?;
-    assert!(!settled.contains("worker"), "{settled}");
     Ok(())
 }

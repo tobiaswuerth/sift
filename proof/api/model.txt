@@ -82,13 +82,10 @@ crate::formula::Purpose enum {Embedding, Ranking}
 crate::formula::Purpose::word const fn word (self) -> & 'static str
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
+crate::formula::RECIPE_FILE const & str
 crate::formula::TOKEN_INPUT const & str
 crate::gpu impl fmt :: Display for Misfit
 crate::gpu mod
-crate::gpu::FreeListed # [derive (Clone , Debug , PartialEq , Eq)]
-crate::gpu::FreeListed struct
-crate::gpu::FreeListed.free field Option < u64 >
-crate::gpu::FreeListed.mark field String
 crate::gpu::Gpu # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::Gpu struct
 crate::gpu::Gpu.driver field String
@@ -99,7 +96,6 @@ crate::gpu::Gpu.name field String
 crate::gpu::Gpu::listed fn listed (line : & str) -> Option < Self >
 crate::gpu::Misfit # [derive (Clone , Debug , PartialEq , Eq)]
 crate::gpu::Misfit enum {Waiting (& 'static str), Hosted, Generation (String), Driver { has : String , needs : & 'static str }, Memory { has : u64 , needs : u64 }, Room { free : u64 , needs : u64 , beside : u64 }}
-crate::gpu::free_listed fn free_listed (said : & str) -> Vec < FreeListed >
 crate::gpu::gigabytes fn gigabytes (bytes : u64) -> String
 crate::grafted mod
 crate::grafted::Graft struct < 'a >
@@ -182,6 +178,7 @@ crate::libraries::Library.packing field Packing
 crate::libraries::ModelRoute # [derive (Clone , Copy , Debug , Default , PartialEq , Eq)]
 crate::libraries::ModelRoute enum {TensorRt, Rtx, # [default] Cpu}
 crate::libraries::ModelRoute::named fn named (word : & str) -> Option < Self >
+crate::libraries::ModelRoute::provider const fn provider (self) -> Option < & 'static str >
 crate::libraries::ModelRoute::sized fn sized (self , rows : usize) -> String
 crate::libraries::ModelRoute::slower fn slower (self) -> impl Iterator < Item = Self >
 crate::libraries::ModelRoute::word const fn word (self) -> & 'static str
@@ -192,8 +189,10 @@ crate::libraries::Needed.library field Library
 crate::libraries::Needed.whole field u64
 crate::libraries::Packing # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Packing enum {Stored, Deflated}
+crate::libraries::RTX_PROVIDER_FILE const & str
 crate::libraries::System # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::System enum {Windows, Linux}
+crate::libraries::TENSORRT_PROVIDER_FILE const & str
 crate::libraries::Wheel # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::libraries::Wheel struct
 crate::libraries::Wheel.address field & 'static str
@@ -238,8 +237,6 @@ crate::lines_recipe::LinesRecipe.strip field u32
 crate::lines_recipe::LinesRecipe::listed fn listed (& self) -> [& str ; 4]
 crate::lines_recipe::LinesRecipe::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::lines_recipe::LinesRecipe::text fn text (& self) -> String
-crate::needs mod
-crate::needs::usual_need fn usual_need (files : & dyn Files , package : & Path , deadline : Deadline) -> Result < u64 , Unfit >
 crate::offered mod
 crate::offered::FilePin # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::offered::FilePin struct
@@ -360,6 +357,31 @@ crate::package::Pieces.graph field PathBuf
 crate::package::Pieces.weights field PathBuf
 crate::package::Trust # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::package::Trust enum {Name, Contents}
+crate::priced mod
+crate::priced::CARD_GRAPHS const & str
+crate::priced::DevicePriced # [derive (Clone , Copy , Debug)]
+crate::priced::DevicePriced struct < 'a >
+crate::priced::DevicePriced.card field Option < & 'a str >
+crate::priced::DevicePriced.prepared field bool
+crate::priced::DevicePriced.threads field u32
+crate::priced::FormPriced # [derive (Clone , Debug , PartialEq)]
+crate::priced::FormPriced struct
+crate::priced::FormPriced.bytes field u64
+crate::priced::FormPriced.each field f64
+crate::priced::FormPriced.form field ModelForm
+crate::priced::FormPriced.size field u32
+crate::priced::MOST_FORMS const usize
+crate::priced::ModelPriced # [derive (Clone , Debug , PartialEq)]
+crate::priced::ModelPriced struct
+crate::priced::ModelPriced.forms field Vec < FormPriced >
+crate::priced::ModelPriced.load field Duration
+crate::priced::PROCESSOR_GRAPHS const & str
+crate::priced::PricedFor struct < 'a >
+crate::priced::PricedFor.kind field ModelKind
+crate::priced::PricedFor.longest field u32
+crate::priced::PricedFor.package field & 'a Path
+crate::priced::PricedFor.rows field u32
+crate::priced::priced fn priced (files : & dyn Files , model : & PricedFor < '_ > , device : DevicePriced < '_ > , deadline : Deadline ,) -> Result < ModelPriced , Unfit >
 crate::protobuf mod
 crate::protobuf::Emitter # [derive (Clone , Debug , Default , PartialEq , Eq)]
 crate::protobuf::Emitter struct
@@ -650,18 +672,6 @@ crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) ->
 crate::tokens::Tokens::plain_ids fn plain_ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::text fn text (& self , ids : & [u32]) -> Result < String , Unfit >
 crate::tokens::Tokens::token_beyond fn token_beyond (& self , rows : u32) -> Option < String >
-crate::trial mod
-crate::trial::EngineTrial # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::trial::EngineTrial struct
-crate::trial::EngineTrial.mebibytes field u32
-crate::trial::EngineTrial.tokens_a_second field u32
-crate::trial::EngineTrial::beside fn beside (files : & dyn Files , context : & Path , deadline : Deadline) -> Result < Option < Self > , Unfit >
-crate::trial::EngineTrial::measured fn measured (held : u64 , tokens_a_second : u32) -> Self
-crate::trial::EngineTrial::needs fn needs (self) -> u64
-crate::trial::EngineTrial::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
-crate::trial::EngineTrial::written fn written (self) -> String
-crate::trial::TRIAL_RECORD const & str
-crate::trial::untried fn untried (files : & dyn Files , package : & Path , device : & str) -> Result < Vec < PathBuf > , Failure >
 crate::unfit impl From < Failure > for Unfit
 crate::unfit impl fmt :: Display for Unfit
 crate::unfit impl std :: error :: Error for Unfit

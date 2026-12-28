@@ -1,7 +1,4 @@
 crate::best mod
-crate::best::Best struct
-crate::best::Best.found field Vec < Found >
-crate::best::Best.whole field bool
 crate::best::Found # [derive (Clone , Copy , Debug)]
 crate::best::Found struct
 crate::best::Found.row field u32
@@ -12,7 +9,7 @@ crate::best::Seeking.survey field & 'a Survey
 crate::best::Wanted struct
 crate::best::Wanted.list field List
 crate::best::Wanted.rarity field f64
-crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool ,) -> Result < Best , Failure >
+crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize ,) -> Result < Vec < Found > , Failure >
 crate::blanks mod
 crate::blanks::blank fn blank (bytes : & [u8]) -> bool
 crate::cluster mod
@@ -168,9 +165,6 @@ crate::probe::Guess # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::probe::Guess struct
 crate::probe::Guess.nearness field u32
 crate::probe::Guess.row field u32
-crate::probe::Guessed struct
-crate::probe::Guessed.found field Vec < Guess >
-crate::probe::Guessed.whole field bool
 crate::probe::Nearby # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::probe::Nearby struct
 crate::probe::Nearby.cluster field u32
@@ -182,7 +176,7 @@ crate::probe::RESCORED const usize
 crate::probe::RESCORED_LOT const usize
 crate::probe::chosen fn chosen (rankings : & [& [Nearby]] , entries : u64) -> Vec < Vec < u32 > >
 crate::probe::even fn even (count : usize , most : usize) -> Vec < Range < usize > >
-crate::probe::guessed fn guessed (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , clusters : & [u32] , late : & mut dyn FnMut () -> bool ,) -> Result < Guessed , Failure >
+crate::probe::guessed fn guessed (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , clusters : & [u32]) -> Result < Vec < Guess > , Failure >
 crate::probe::leading fn leading (guessed : & [& [Guess]] , most : usize) -> Vec < Vec < u32 > >
 crate::probe::ranked fn ranked (io : Io < '_ > , vectors : & Vectors , query : & [f32] , clusters : & Range < usize > , reach : u64 ,) -> Result < Vec < Nearby > , Failure >
 crate::probe::reach fn reach (rows : u64 , passing : u64) -> u64
@@ -231,9 +225,6 @@ crate::scan::Near # [derive (Clone , Copy , Debug , PartialEq)]
 crate::scan::Near struct
 crate::scan::Near.row field u32
 crate::scan::Near.score field f32
-crate::scan::Nearest struct
-crate::scan::Nearest.found field Vec < Near >
-crate::scan::Nearest.whole field bool
 crate::scan::Sought struct < 'a >
 crate::scan::Sought.barred field & 'a RowSet
 crate::scan::Sought.keep field usize
@@ -242,7 +233,7 @@ crate::scan::admitted fn admitted (vectors : & Vectors , barred : & RowSet) -> V
 crate::scan::covered fn covered (parts : & [std :: sync :: Arc < Vectors >]) -> u32
 crate::scan::probes fn probes (keep : usize) -> usize
 crate::scan::rescored fn rescored (io : Io < '_ > , vectors : & Vectors , query : & [f32] , locals : & [u32]) -> Result < Vec < Near > , Failure >
-crate::scan::scanned fn scanned (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
+crate::scan::scanned fn scanned (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ >) -> Result < Vec < Near > , Failure >
 crate::segment mod
 crate::segment::Cut struct
 crate::segment::Cut.key field [u8 ; 16]

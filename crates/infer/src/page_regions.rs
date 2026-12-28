@@ -3,7 +3,7 @@ use sift_model::published_layout::BOX_NUMBERS;
 use crate::reading_order::{OrderScores, ranks};
 
 pub const USUAL_LEAST_SURE: f32 = 0.5;
-pub const CORNER_NUMBERS: usize = 8;
+pub use sift_core::page_bounds::CORNER_NUMBERS;
 const CENTRE_PAIR: usize = 2;
 
 pub struct PageAnswer<'a> {

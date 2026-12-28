@@ -1,4 +1,4 @@
-use sift_core::num::{rounded, unit};
+use sift_core::num::{real, rounded, unit, whole};
 
 fn exact(whole: i32, eighths: i32) -> f32 {
     f32::from(i16::try_from(whole).unwrap_or(0)) + f32::from(i16::try_from(eighths).unwrap_or(0)) / 8.0
@@ -72,5 +72,42 @@ fn a_vector_is_of_unit_length_within_two_hundredths_of_its_square() {
         (vec![f32::NAN], false),
     ] {
         assert_eq!(unit(&vector), whole, "{vector:?}");
+    }
+}
+
+#[test]
+fn a_count_becomes_the_nearest_real_number_across_both_halves_of_its_bits() {
+    let counts = [0, 1, 4_294_967_295, 4_294_967_296, 4_294_967_297, (1 << 53) - 1, (1 << 53) + 1, u64::MAX];
+    let wanted = [
+        0.0,
+        1.0,
+        4_294_967_295.0,
+        4_294_967_296.0,
+        4_294_967_297.0,
+        9_007_199_254_740_991.0,
+        9_007_199_254_740_992.0,
+        18_446_744_073_709_551_616.0,
+    ];
+    assert_eq!(counts.map(real), wanted);
+}
+
+#[test]
+fn a_real_number_loses_its_part_below_one_toward_zero() {
+    let cases = [
+        (0.0, 0),
+        (-0.0, 0),
+        (0.999, 0),
+        (-0.999, 0),
+        (f64::MIN_POSITIVE, 0),
+        (1.0, 1),
+        (1.999, 1),
+        (-1.5, -1),
+        (-7.0, -7),
+        (4_294_967_296.75, 4_294_967_296),
+        (-4_503_599_627_370_495.5, -4_503_599_627_370_495),
+        (9_007_199_254_740_991.0, 9_007_199_254_740_991),
+    ];
+    for (value, wanted) in cases {
+        assert_eq!(whole(value), wanted, "{value}");
     }
 }

@@ -95,7 +95,7 @@ c24fb336abf3a934320f5a6a49958f48 tests/suite/mistrust.rs::blemishes
 8cdef89d403de154ebca6a339cff6290 tests/suite/mistrust.rs::const NAME_IT
 9702695e97bb9dc711ffdf6d762e6836 tests/suite/mistrust.rs::each_fault_of_the_greeting_is_told_apart
 6f55e4ff5667b082fc4145904d6b771e tests/suite/mistrust.rs::every_mistrust_is_one_plain_sentence_and_says_what_to_do
-2ab515440d92c7288a2ab2daab73a712 tests/suite/mistrust.rs::lapses
+03e5e0fcaac17445ea3bca9e02a874e8 tests/suite/mistrust.rs::lapses
 614a5921344d1f5f3e8b0754efe1122a tests/suite/mistrust.rs::others
 961f903fcd80cd06a39a51949a857448 tests/suite/mistrust.rs::struct Told
 7e4d14b41c81a7180db271a8626c9086 tests/suite/pem.rs::a_file_is_read_whole_up_to_a_mebibyte_and_one_byte_more_is_refused

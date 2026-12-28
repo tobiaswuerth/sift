@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_engine::call::Call;
 use sift_engine::certificate::{PemFile, vouching};
 use sift_engine::config::Remote;
-use sift_engine::far::Far;
+use sift_engine::far::{CallWait, Far};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
@@ -46,12 +46,12 @@ impl HttpFar {
 }
 
 impl Far for HttpFar {
-    fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault> {
         let named = self.trusted(remote)?;
         let platform = Assurance::Platform { roots: &self.roots, near: self.near };
         let trust = named.as_ref().map_or(platform, Assurance::Named);
         let request =
             Post { address: &remote.address, token: remote.token.as_str(), call, trust, greeting: self.greeting };
-        Ok(post(&self.dialer, &request, patience)?)
+        Ok(post(&self.dialer, &request, wait)?)
     }
 }

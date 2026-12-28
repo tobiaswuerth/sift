@@ -268,6 +268,8 @@ pub(crate) struct StatusBody {
     pub(crate) reader: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reader_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) agents: Vec<AgentBody>,
     #[serde(default)]
     pub(crate) door: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -284,6 +286,42 @@ pub(crate) struct StatusBody {
     pub(crate) broken: Vec<CollectionBody>,
     #[serde(default)]
     pub(crate) held: Vec<CollectionBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct HostedBody {
+    pub(crate) model: String,
+    pub(crate) state: String,
+    pub(crate) rows: u32,
+    pub(crate) bytes: u64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) why: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct DeviceBody {
+    pub(crate) device: String,
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) memory_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) free_bytes: Option<u64>,
+    pub(crate) models: Vec<HostedBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct AgentBody {
+    pub(crate) agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fault: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) refused: bool,
+    pub(crate) devices: Vec<DeviceBody>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unplaced: Vec<HostedBody>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

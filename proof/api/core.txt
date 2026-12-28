@@ -105,12 +105,18 @@ crate::matter::Unreadable enum {Syntax (String), Anchors, Anchored, Deep}
 crate::num mod
 crate::num::at fn at (value : u32) -> usize
 crate::num::far fn far (value : u64) -> usize
+crate::num::real fn real (value : u64) -> f64
 crate::num::rounded fn rounded (value : f32) -> i8
 crate::num::thin fn thin (value : usize) -> u32
 crate::num::unit fn unit (vector : & [f32]) -> bool
+crate::num::whole fn whole (value : f64) -> i64
 crate::num::wide fn wide (value : usize) -> u64
 crate::page mod
 crate::page::AREA_PARTS const u8
+crate::page::DecoderTask # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::page::DecoderTask enum {Text, Table, Formula, Chart, Picture}
+crate::page::DecoderTask::of const fn of (tag : u8) -> Result < Self , Damaged >
+crate::page::DecoderTask::tag const fn tag (self) -> u8
 crate::page::FOOTER_BEGIN const char
 crate::page::HEADER_END const char
 crate::page::PageArea # [derive (Clone , Copy , Debug , PartialEq , Eq)]
@@ -152,6 +158,32 @@ crate::page::ReadingCause # [non_exhaustive]
 crate::page::ReadingCause enum {Wordless, Unseen, Garbled, Pictured, Figure}
 crate::page::ReadingCause::of fn of (tag : u8) -> Result < Self , Damaged >
 crate::page::ReadingCause::tag const fn tag (self) -> u8
+crate::page_bounds mod
+crate::page_bounds::CORNER_NUMBERS const usize
+crate::page_bounds::PageBounds # [derive (Clone , Copy)]
+crate::page_bounds::PageBounds struct
+crate::page_bounds::PageBounds::apart fn apart (& self , other : & Self) -> f64
+crate::page_bounds::PageBounds::level const fn level (& self) -> f64
+crate::page_bounds::PageBounds::of_corners fn of_corners (corners : & [f32 ; CORNER_NUMBERS]) -> Self
+crate::page_bounds::PageBounds::of_sides const fn of_sides (sides : [f64 ; 4]) -> Self
+crate::page_bounds::PageBounds::reaches fn reaches (& self , level : f64) -> bool
+crate::page_bounds::PageBounds::share_in fn share_in (& self , other : & Self) -> f64
+crate::page_bounds::PageBounds::size fn size (& self) -> f64
+crate::page_described mod
+crate::page_described::described fn described (written : & str) -> Option < String >
+crate::page_described::described_text fn described_text (written : & str) -> String
+crate::page_text mod
+crate::page_text::PageWriting # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::page_text::PageWriting struct
+crate::page_text::PageWriting.pictures field Vec < usize >
+crate::page_text::PageWriting.text field String
+crate::page_text::RegionSaid struct < 'a >
+crate::page_text::RegionSaid.corners field [f32 ; CORNER_NUMBERS]
+crate::page_text::RegionSaid.label field & 'a str
+crate::page_text::RegionSaid.text field & 'a str
+crate::page_text::held fn held (corners : & [f32 ; CORNER_NUMBERS] , against : & [f32 ; CORNER_NUMBERS]) -> bool
+crate::page_text::nested fn nested (own : & str , around : & str) -> bool
+crate::page_text::page_text fn page_text (regions : & [RegionSaid < '_ >]) -> PageWriting
 crate::passages mod
 crate::passages::Passage # [derive (Clone , Debug , PartialEq , Eq)]
 crate::passages::Passage struct

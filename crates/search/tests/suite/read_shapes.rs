@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::time::Deadline;
 use sift_search::answer::{Lines, Refusal};
 use sift_search::read::{Excerpt, View, read};
 use sift_testkit::kit::Kit;
@@ -19,8 +16,7 @@ fn kit() -> Result<Kit, Box<dyn std::error::Error>> {
 }
 
 fn shaped(kit: &Kit, pointer: &str, shape: &View, size: usize) -> Result<Lines, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    read(&kit.scopes(), pointer, Excerpt { shape, size, fields: &[] }, deadline)
+    read(&kit.scopes(), pointer, Excerpt { shape, size, fields: &[] })
 }
 
 fn lines(kit: &Kit, pointer: &str, shape: &View, size: usize) -> Result<Vec<String>, Box<dyn std::error::Error>> {

@@ -372,3 +372,21 @@ fn a_recipe_beside_a_file_that_cannot_be_looked_at_is_refused_with_why() -> Test
     assert_eq!(refused, Some(Unfit::Unreadable(Failure::Refused { path, reason })));
     Ok(())
 }
+
+fn borrowed(held: &impl AsRef<PackageWords>) -> &PackageWords {
+    held.as_ref()
+}
+
+#[test]
+fn a_package_and_its_words_are_each_borrowed_as_the_words_of_the_package() -> Tested {
+    let rig = Rig::new();
+    let folder = installed(&rig, &parts(&formula())?)?;
+    let package = opened(&rig, &folder)?;
+    let words: &PackageWords = package.as_ref();
+    let again = borrowed(words);
+    let named = (folder.to_string_lossy().into_owned(), sift_testkit::tiny::tokenizer().into_bytes());
+    for held in [words, again] {
+        assert_eq!((held.name().to_string(), held.tokenizer().to_vec()), named);
+    }
+    Ok(())
+}

@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_sched::pool::{Alongside, Job, Lost, Naps, Pool, Stuck, alongside, spawned};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
@@ -25,7 +24,6 @@ fn work_alongside_with_no_jobs_runs_only_the_caller() {
 
 #[test]
 fn a_lost_job_says_what_happened() {
-    assert_eq!(Lost::Late.to_string(), "the deadline passed before the work was done");
     assert_eq!(Lost::Broke("x".to_owned()).to_string(), "the work broke off: x");
 }
 
@@ -60,12 +58,8 @@ fn a_pool_staffed_by_hand_answers_urgent_jobs() -> Tested {
         spawned(&name, work).map(|_running| ())
     };
     let pool = Pool::staffed(2, Arc::<Still>::clone(&clock), &staffing)?;
-    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
     let doubled = |number: u64| -> Job<u64> { Box::new(move || number * 2) };
-    assert_eq!(
-        pool.urgent(deadline, (0..10).map(doubled).collect()),
-        (0..10_u64).map(|n| Ok(n * 2)).collect::<Vec<_>>()
-    );
+    assert_eq!(pool.urgent((0..10).map(doubled).collect()), (0..10_u64).map(|n| Ok(n * 2)).collect::<Vec<_>>());
     let mut seen = started.lock().map_err(|_poisoned| Error::other("poisoned"))?.clone();
     seen.sort();
     assert_eq!(seen, ["sift-pool-0", "sift-pool-1"]);

@@ -1,6 +1,6 @@
 use sift_core::fields::FieldValue;
 use sift_core::page::{PageToRead, ReadingCause};
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 
 use crate::office::Tested;

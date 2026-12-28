@@ -1,0 +1,7 @@
+greeted: 3d 0c
+answer: 40 09 46 01 01 00 00 80 3e
+more: 42 01 ac 02
+failed: 43 09 01 02 6e 6f
+refused: 44 09 02 6e 6f
+waits: 45 01
+turned: 46 01 46 01

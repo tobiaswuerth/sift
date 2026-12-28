@@ -105,9 +105,8 @@ fn assert_plainly_best(first: usize) -> Tested {
         for most in [1, 7, 200, 5_000] {
             let survey = Survey::default();
             let wanted = bounded(&words, count, io, terms, &survey)?;
-            let best = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, most, &mut || false)?;
-            assert!(best.whole, "seed {seed} most {most}");
-            assert_eq!(scored(&best.found), lexed.plainly(&wanted, terms, &barred, most), "seed {seed} most {most}");
+            let best = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, most)?;
+            assert_eq!(scored(&best), lexed.plainly(&wanted, terms, &barred, most), "seed {seed} most {most}");
         }
     }
     Ok(())
@@ -123,8 +122,8 @@ fn a_question_of_thirty_words_reads_each_word_list_in_long_stretches() -> Tested
     let survey = Survey::default();
     let wanted = bounded(&words, 64_000, io, &WORDS, &survey)?;
     let barred = RowSet::empty(64_000);
-    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, 200, &mut || false)?;
-    assert_eq!(scored(&best.found), lexed.plainly(&wanted, &WORDS, &barred, 200));
+    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &barred, 200)?;
+    assert_eq!(scored(&best), lexed.plainly(&wanted, &WORDS, &barred, 200));
     let read = survey.surveyed();
     assert_eq!((read.ranges, read.reads), (500, 1_866));
     Ok(())
@@ -150,10 +149,10 @@ fn a_range_read_within_a_stretch_whose_most_impact_is_understated_is_damaged() -
     let survey = Survey::default();
     let count = 128 * 70;
     let sound = bounded(&rig.opened("sound.lex")?.1, count, io, &["alpha"], &survey)?;
-    let whole = best_read(&Seeking { io, survey: &survey }, &sound, &RowSet::empty(count), 10_000, &mut || false)?;
-    assert_eq!((whole.found.len(), whole.whole), (8_960, true));
+    let whole = best_read(&Seeking { io, survey: &survey }, &sound, &RowSet::empty(count), 10_000)?;
+    assert_eq!(whole.len(), 8_960);
     let low = bounded(&rig.opened("low.lex")?.1, count, io, &["alpha"], &survey)?;
-    let found = best_read(&Seeking { io, survey: &survey }, &low, &RowSet::empty(count), 10_000, &mut || false);
+    let found = best_read(&Seeking { io, survey: &survey }, &low, &RowSet::empty(count), 10_000);
     assert_eq!(found.err(), Some(Failure::Damaged("low.lex".into())));
     Ok(())
 }
@@ -168,8 +167,8 @@ fn reads_of(rig: &Rig, path: &str, ranges: u32) -> Result<u64, Failure> {
     let survey = Survey::default();
     let wanted = bounded(&rig.opened(path)?.1, rows, io, &["amber"], &survey)?;
     let most = usize::try_from(rows).unwrap_or(usize::MAX);
-    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(rows), most, &mut || false)?;
-    Ok(if best.found.len() == most && best.whole { survey.surveyed().reads } else { 0 })
+    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(rows), most)?;
+    Ok(if best.len() == most { survey.surveyed().reads } else { 0 })
 }
 
 #[test]
@@ -200,25 +199,8 @@ fn a_range_is_counted_once_though_its_first_word_weighs_nothing() -> Tested {
     if let Some(first) = wanted.first_mut() {
         first.rarity = 0.0;
     }
-    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1), 10, &mut || false)?;
-    assert_eq!((best.found.len(), survey.surveyed().ranges), (1, 1));
-    Ok(())
-}
-
-#[test]
-fn a_search_that_runs_late_among_the_later_ranges_gives_what_it_found_and_says_so() -> Tested {
-    let rig = Rig::new();
-    let io = rig.io();
-    rig.lexed("even.lex", every_row(70, &|_| 9))?;
-    let survey = Survey::default();
-    let wanted = bounded(&rig.opened("even.lex")?.1, 70 * 128, io, &["amber"], &survey)?;
-    let mut asked = 0;
-    let mut late = || {
-        asked += 1;
-        asked > 66
-    };
-    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(70 * 128), 10_000, &mut late)?;
-    assert_eq!((best.found.len(), best.whole), (66 * 128, false));
+    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1), 10)?;
+    assert_eq!((best.len(), survey.surveyed().ranges), (1, 1));
     Ok(())
 }
 
@@ -231,9 +213,9 @@ fn a_list_loaded_whole_is_scored_from_what_it_holds_without_a_read() -> Tested {
     let list = words.list(io, "amber")?.ok_or("the list")?;
     let wanted = [Wanted { list, rarity: 1.0 }];
     let survey = Survey::default();
-    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(70 * 128), 10_000, &mut || false)?;
-    let lowest = best.found.last().map(|found| (found.row, found.score.to_bits()));
-    assert_eq!((best.found.len(), lowest, best.whole), (70 * 128, Some((127, 1.0_f64.to_bits())), true));
+    let best = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(70 * 128), 10_000)?;
+    let lowest = best.last().map(|found| (found.row, found.score.to_bits()));
+    assert_eq!((best.len(), lowest), (70 * 128, Some((127, 1.0_f64.to_bits()))));
     assert_eq!(survey.surveyed().reads, 0);
     Ok(())
 }

@@ -7,6 +7,7 @@ use crate::waits::{ANSWER, answered};
 
 pub const ORDER: &[&str] = &[
     "sift-core",
+    "sift-plan",
     "sift-store",
     "sift-index",
     "sift-sched",
@@ -19,6 +20,7 @@ pub const ORDER: &[&str] = &[
     "sift-fetch",
     "sift-infer",
     "sift-encode",
+    "sift-agent",
     "sift-sync",
     "sift-search",
     "sift-engine",

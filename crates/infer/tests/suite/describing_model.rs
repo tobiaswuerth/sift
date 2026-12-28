@@ -44,13 +44,19 @@ type Publishing = fn(&Path) -> Result<TinyReader, Box<dyn std::error::Error>>;
 pub(crate) struct DescriberBench {
     pub(crate) model: TinyReader,
     pub(crate) package: DescribingPackage,
-    _kept: tempfile::TempDir,
+    kept: tempfile::TempDir,
 }
 
 struct Shown {
     rows: usize,
     columns: usize,
     pixels: Vec<u8>,
+}
+
+impl DescriberBench {
+    pub(crate) fn folder(&self) -> std::path::PathBuf {
+        self.kept.path().join("packed").join(self.package.name().to_string())
+    }
 }
 
 pub(crate) fn describer_bench() -> Result<DescriberBench, Box<dyn std::error::Error>> {
@@ -62,7 +68,7 @@ fn bench_of(published: Publishing) -> Result<DescriberBench, Box<dyn std::error:
     let source = kept.path().join("published");
     let model = published(&source)?;
     let packed = sift_infer::pack::pack(&source, &kept.path().join("packed"), 1, sift_testkit::runtime::shared()?)?;
-    Ok(DescriberBench { model, package: opened_describer(&packed.path)?, _kept: kept })
+    Ok(DescriberBench { model, package: opened_describer(&packed.path)?, kept })
 }
 
 pub(crate) fn opened_describer(folder: &Path) -> Result<DescribingPackage, Box<dyn std::error::Error>> {

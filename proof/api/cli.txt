@@ -13,17 +13,12 @@ crate::arguments::Arguments # [derive (Parser)]
 crate::arguments::Arguments struct
 crate::arguments::Away # [derive (Args , Clone , Debug , Default)]
 crate::arguments::Away struct
+crate::arguments::Away.agent field Option < String >
 crate::arguments::Away.certificate field Option < PathBuf >
-crate::arguments::Away.ranker_worker field Option < String >
-crate::arguments::Away.worker field Option < String >
 crate::arguments::Caution # [derive (Args , Clone , Copy , Debug , Default)]
 crate::arguments::Caution struct
 crate::arguments::Caution.check field bool
 crate::arguments::Caution.verify field bool
-crate::arguments::Elsewhere # [derive (Args , Default)]
-crate::arguments::Elsewhere struct
-crate::arguments::Elsewhere.certificate field Option < PathBuf >
-crate::arguments::Elsewhere.worker field Option < String >
 crate::arguments::Hardware # [derive (Clone , Copy , Debug , PartialEq , Eq , ValueEnum)]
 crate::arguments::Hardware enum {Gpu, Cpu}
 crate::arguments::SetupArguments # [derive (Args , Clone , Debug , Default)]
@@ -33,7 +28,6 @@ crate::arguments::SetupArguments.caution field Caution
 crate::arguments::SetupArguments.data field Option < PathBuf >
 crate::arguments::SetupArguments.defaults field bool
 crate::arguments::SetupArguments.device field Option < Hardware >
-crate::engines impl TrialRun for TrialRunner < '_ >
 crate::engines mod
 crate::engines::EngineAsked struct < 'a >
 crate::engines::EngineAsked.builder field & 'a Path
@@ -42,17 +36,7 @@ crate::engines::EngineMaker struct < 'a >
 crate::engines::EngineMaker.build field & 'a dyn Fn (& EngineAsked < '_ >) -> Result < () , Fault >
 crate::engines::EngineMaker.builder field & 'a dyn Fn () -> Result < PathBuf , Fault >
 crate::engines::EngineMaker.look field Look < 'a >
-crate::engines::EngineMaker.measure field & 'a dyn TrialRun
 crate::engines::EngineMaker.probe field & 'a dyn Fn () -> Result < Gpu , Fault >
-crate::engines::TrialAsked struct < 'a >
-crate::engines::TrialAsked.engine field & 'a Path
-crate::engines::TrialAsked.package field & 'a Path
-crate::engines::TrialRun trait
-crate::engines::TrialRun::run fn run (& self , asked : & TrialAsked < '_ >) -> Result < () , Fault >
-crate::engines::TrialRunner struct < 'a >
-crate::engines::TrialRunner.home field & 'a Home
-crate::engines::TrialRunner.program field & 'a Path
-crate::engines::TrialRunner.searched field Option < & 'a OsStr >
 crate::engines::found_builder fn found_builder (home : & Home , named : Option < & Path > , searched : & [PathBuf]) -> Result < PathBuf , Fault >
 crate::engines::run_builder fn run_builder (program : & Path , asked : & EngineAsked < '_ > , clock : & dyn Clock) -> Result < () , Fault >
 crate::graphics mod
@@ -62,11 +46,10 @@ crate::graphics::probers fn probers () -> Vec < Prober >
 crate::home::Abode enum {Named (PathBuf), Usual { usual : PathBuf , noted : Result < Option < PathBuf > , Fault > }}
 crate::models mod
 crate::models::Chosen struct
-crate::models::Chosen.elsewhere field Elsewhere
 crate::models::Chosen.kind field Purpose
 crate::models::Chosen.package field Option < PathBuf >
 crate::models::choose fn choose (home : & Home , chosen : Chosen , entries : & [Provided]) -> Result < String , Fault >
-crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf > , elsewhere : Elsewhere , maker : & mut EngineMaker < '_ > ,) -> Result < String , Fault >
+crate::models::choose_reader fn choose_reader (home : & Home , folder : Option < PathBuf > , maker : & mut EngineMaker < '_ >) -> Result < String , Fault >
 crate::named mod
 crate::named::Deliveries type = BTreeMap < String , Delivery >
 crate::named::Delivery struct
@@ -146,7 +129,7 @@ crate::setup::surroundings::Surroundings.offering field Offering < 'a >
 crate::setup::surroundings::Surroundings.scout field & 'a Scout < 'a >
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
-crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart
+crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , launch : Launcher) -> EngineStart
 crate::watching mod
 crate::watching::Look struct < 'a >
 crate::watching::Look.every field Option < Duration >

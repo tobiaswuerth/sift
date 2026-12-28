@@ -28,6 +28,8 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
         "crates/tls",
         "crates/fetch",
         "crates/reach",
+        "crates/plan",
+        "crates/agent",
         "xtask",
     ];
     assert_eq!(RATCHET, held);

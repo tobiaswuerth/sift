@@ -48,12 +48,12 @@ fn a_page_that_ended_the_model_twice_waits_until_no_other_page_is_at_the_model()
         let reading = begun(scope, rig);
         watched.assert_asked(&[1, 2]);
         until(|| rig.drawer.given() == 3);
-        rig.lot("a.aa", 1, PageLot::Ends).map_err(|failure| failure.to_string())?;
-        rig.line.fake().end();
+        let ends = || rig.lot("a.aa", 1, PageLot::Ends).map_err(|failure| failure.to_string());
+        rig.line.end_after(ends)?;
         watched.assert_asked(&[1, 2, 3, 1, 2, 3]);
-        rig.line.fake().let_go("a.aa", 2);
+        rig.line.let_go("a.aa", 2);
         watched.look_on();
-        rig.line.fake().let_go("a.aa", 3);
+        rig.line.let_go("a.aa", 3);
         ended(reading)
     })?;
     assert_eq!(told, PagesReport { read: 2, refused: 1, ..PagesReport::default() });
@@ -71,14 +71,13 @@ fn no_page_is_begun_beside_one_that_is_read_alone_so_that_none_is_blamed_for_ano
     let told = scope(|scope| {
         let reading = begun(scope, rig);
         watched.assert_asked(&[1, 2, 3, 4, 5, 6, 7]);
-        rig.line.fake().end();
-        until(|| rig.line.started() == 2);
+        rig.line.end();
         watched.look_on();
         drawn_on.store(true, Ordering::SeqCst);
         watched.assert_asked(&[1, 2, 3, 4, 5, 6, 7, 8, 1, 9, 1]);
         until(|| rig.drawer.given() == 12);
         watched.look_on();
-        rig.line.fake().let_go("a.aa", 1);
+        rig.line.let_go("a.aa", 1);
         ended(reading)
     })?;
     assert_eq!(told, PagesReport { read: 8, refused: 1, ..PagesReport::default() });

@@ -41,7 +41,6 @@ pub(crate) struct Enrolled {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Priority {
-    deadline: Deadline,
     order: u64,
 }
 
@@ -68,8 +67,8 @@ impl PoolState {
         self.order
     }
 
-    pub(crate) const fn priority(&mut self, deadline: Deadline) -> Priority {
-        Priority { deadline, order: self.numbered() }
+    pub(crate) const fn priority(&mut self) -> Priority {
+        Priority { order: self.numbered() }
     }
 
     pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Enrolled> {

@@ -1,5 +1,5 @@
 use sift_convert::{Control, control};
-use sift_proto::message::{Message, Sent};
+use sift_proto::converting::{Message, Sent};
 
 use crate::office::Tested;
 use crate::pdf_kit::{drawn_of, wanted};

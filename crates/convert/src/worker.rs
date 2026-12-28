@@ -15,7 +15,7 @@ use crate::unfolding::{CONVERT_ODD, Unfolding, finish};
 use sift_core::held::{locked, nap};
 use sift_core::text::told;
 use sift_core::time::{Clock, Deadline};
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};

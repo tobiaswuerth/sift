@@ -1,5 +1,5 @@
 use sift_core::num::{far, wide};
-use sift_proto::message::Message;
+use sift_proto::converting::Message;
 use sift_proto::readout::{MOST_READ_NAME, sound};
 use sift_testkit::seeded::Seeded;
 

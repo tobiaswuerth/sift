@@ -12,18 +12,24 @@ hyper = { workspace = true }
 hyper-util = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sift-agent = { workspace = true }
 sift-core = { workspace = true }
+sift-encode = { workspace = true }
 sift-engine = { workspace = true }
+sift-fetch = { workspace = true }
+sift-model = { workspace = true }
+sift-plan = { workspace = true }
+sift-proto = { workspace = true }
 sift-reach = { workspace = true }
 sift-sched = { workspace = true }
 sift-search = { workspace = true }
+sift-store = { workspace = true }
 sift-sync = { workspace = true }
 sift-tls = { workspace = true }
 tokio = { workspace = true }
 tokio-rustls = { workspace = true }
 
 [dev-dependencies]
-sift-encode = { workspace = true }
 sift-testkit = { workspace = true }
 tempfile = { workspace = true }
 

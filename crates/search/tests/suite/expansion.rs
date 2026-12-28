@@ -1,27 +1,12 @@
-use std::ops::Range;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-
-use sift_core::help::Alone;
-use sift_core::time::Deadline;
-use sift_index::collection::Collection;
-use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, LATE, Learned, Request, Scope};
-use sift_search::{Counted, search};
-use sift_testkit::clock::{Still, Ticking};
-use sift_testkit::kit::{Kit, NAME};
-use sift_testkit::memory::Memory;
-
-use crate::buried::buried;
-use crate::hurried::{Hurried, late};
+use sift_search::answer::{Answer, Learned, Request};
+use sift_search::search;
+use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn asked(kit: &Kit, queries: Vec<String>) -> Result<Answer, Box<dyn std::error::Error>> {
     let request = Request { queries, ..Request::one("", 1_000_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    Ok(search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?)
+    Ok(search(&kit.pool, &kit.scopes(), &request, &Learned::default())?)
 }
 
 fn texts(answer: &Answer) -> Vec<&str> {
@@ -102,110 +87,6 @@ fn a_note_is_given_once_for_a_question_however_many_phrasings_it_holds() -> Test
     let answer = asked(&kit, vec!["aq*".to_owned(), "aq* aqaa".to_owned(), "aqab aq*".to_owned()])?;
     let note = "`aq*` matched 70 words: the 64 most common were searched";
     assert_eq!(answer.partial.as_deref(), Some(note));
-    Ok(())
-}
-
-#[test]
-fn a_beginning_that_many_words_share_is_looked_up_no_longer_than_the_deadline_allows() -> Tested {
-    let ticking = Arc::new(Ticking::default());
-    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
-    let words = |file: usize| (0..500).map(|number| format!("aq{file}x{number}")).collect::<Vec<_>>().join(" ");
-    for file in 0..8 {
-        kit.tree.put(&format!("{file}.txt"), &words(file));
-    }
-    kit.sync()?;
-    kit.pool.close()?;
-    let idle = Pool::start(0, Arc::new(Still::default()))?;
-    let collection = Arc::new(Collection::open(
-        Arc::<Memory>::clone(&kit.files),
-        Arc::<Ticking>::clone(&ticking),
-        &PathBuf::from("store"),
-        Arc::new(Alone),
-    )?);
-    let scopes = vec![Scope { name: NAME.to_owned(), collection }];
-    let request = Request::one("aq*", 4_000);
-    let ask = |budget: Duration| {
-        search(&idle, &scopes, &request, Deadline::within(ticking.as_ref(), budget), &Learned::default())
-    };
-    let whole = "`aq*` matched 4001 words: the 64 most common were searched";
-    assert_eq!(ask(Duration::from_secs(10))?.partial.as_deref(), Some(whole));
-    ticking.tick(Duration::from_micros(1));
-    let hurried = ask(Duration::from_micros(3))?;
-    assert_eq!((hurried.hits.len(), hurried.partial.as_deref()), (0, Some(LATE)));
-    idle.close()?;
-    Ok(())
-}
-
-fn parted() -> Result<Hurried, Box<dyn std::error::Error>> {
-    Hurried::over(Arc::default(), |kit| {
-        for (part, endings) in [0..25, 25..50, 50..75].into_iter().enumerate() {
-            for beginning in 0..12 {
-                let words: Vec<String> = endings.clone().map(|ending| word(beginning, ending)).collect();
-                kit.tree.put(&format!("{part}/{beginning}.txt"), &words.join(" "));
-            }
-            kit.sync()?;
-        }
-        assert_eq!(kit.collection.snapshot().parts().len(), 5);
-        Ok(())
-    })
-}
-
-#[test]
-fn many_beginnings_over_several_segments_are_looked_up_only_until_the_deadline() -> Tested {
-    let hurried = parted()?;
-    let begun = |numbers: Range<usize>| numbers.map(|number| format!("{}q*", letter(number))).collect::<Vec<_>>();
-    let noted =
-        |counted: &Counted| counted.answer.partial.as_deref().unwrap_or_default().matches("matched 75 words").count();
-    let mut before = 0;
-    for count in 1..=4 {
-        let asked = [begun(0..count).join(" ")];
-        let least = hurried.least(&asked, |counted| noted(counted) == count)?;
-        assert!(before + 5 <= least, "{count}: {before} {least}");
-        let hurriedly = hurried.within(&asked, least - 1)?.answer;
-        assert_eq!((hurriedly.hits.len(), hurriedly.partial.as_deref()), (0, Some(LATE)), "{count}");
-        before = least;
-    }
-    Ok(())
-}
-
-#[test]
-fn many_words_held_nowhere_are_looked_up_only_until_the_deadline() -> Tested {
-    let hurried = parted()?;
-    let unknown: Vec<String> = (0..20).map(|number| format!("zz{}{}", letter(number), letter(number))).collect();
-    let queries = [unknown.join(" ")];
-    let least = |count: usize| hurried.least(&queries, |counted| counted.answer.absent.len() >= count);
-    for count in [1, 10, 19] {
-        let (before, after) = (least(count)?, least(count + 1)?);
-        assert!(before.saturating_add(10) <= after, "{count}: {before} {after}");
-        assert_eq!(hurried.within(&queries, before)?.answer.absent.len(), count);
-    }
-    Ok(())
-}
-
-#[test]
-fn words_like_one_held_nowhere_are_looked_up_only_until_the_deadline() -> Tested {
-    let hurried = Hurried::over(Arc::default(), |kit| {
-        kit.tree.put("a.txt", "abcdefgh abcdxxgh");
-        kit.sync()?;
-        Ok(())
-    })?;
-    let taken = |query: &str| hurried.least(&[query.to_owned()], |counted| !late(counted));
-    assert_eq!(taken("abcdefgq")?.checked_sub(taken("zzzzzzzz")?), Some(1));
-    Ok(())
-}
-
-#[test]
-fn the_words_of_a_beginning_that_removed_passages_may_hold_alone_are_looked_up_only_until_the_deadline() -> Tested {
-    let hurried = Hurried::over(Arc::default(), |kit| {
-        kit.tree.put("held.txt", &(0..60).map(|ending| word(0, ending)).collect::<Vec<_>>().join(" "));
-        kit.tree.put("gone.txt", "gull");
-        kit.tree.put("other.txt", "tern");
-        buried(kit, &["gone.txt"])?;
-        assert_eq!(kit.collection.snapshot().parts().iter().map(|part| part.dead.count()).sum::<u32>(), 1);
-        Ok(())
-    })?;
-    let taken = |query: &str| hurried.least(&[query.to_owned()], |counted| !late(counted));
-    assert!(taken("aq*")? >= taken("aqaa")?.saturating_add(58));
     Ok(())
 }
 

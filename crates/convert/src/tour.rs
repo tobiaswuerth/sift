@@ -1,5 +1,5 @@
+use sift_proto::converting::Message;
 use sift_proto::inside::{InnerPlace, ReadTerms};
-use sift_proto::message::Message;
 use sift_proto::readout::{Body, Readout};
 
 use crate::fault::{ConvertFault, brief};

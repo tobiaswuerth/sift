@@ -26,7 +26,7 @@ use crate::http::exchange::{
 };
 use crate::http::secured::{GREETING, Welcomed, welcomed};
 use crate::http::taking::Taking;
-use crate::wire::marks::{MARK_PATH, marked};
+use crate::wire::marks::{MARK_PATH, PULSE_PATH, marked};
 
 const MOST_HEAD: usize = 16 << 10;
 const ASKING: Duration = Duration::from_secs(5);
@@ -66,7 +66,7 @@ pub(crate) struct Reception {
     pub(crate) mark: Option<String>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Admittance {
     Open,
     Plain,
@@ -131,8 +131,11 @@ async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Opt
 
 impl Connection {
     fn shown(&self, request: &Request<Incoming>) -> Option<Answered> {
-        let asked = request.method() == Method::GET && request.uri().path() == MARK_PATH;
-        let mark = self.reception.mark.as_ref().filter(|_| asked)?;
+        let got = |path: &str| request.method() == Method::GET && request.uri().path() == path;
+        if got(PULSE_PATH) && self.admittance != Admittance::Plain {
+            return Some(Answered { status: HttpStatus::Ok, body: Vec::new() });
+        }
+        let mark = self.reception.mark.as_ref().filter(|_| got(MARK_PATH))?;
         Some(Answered { status: HttpStatus::Ok, body: marked(mark) })
     }
 

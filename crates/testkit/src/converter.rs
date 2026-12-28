@@ -11,8 +11,8 @@ pub use sift_proto::readout::{Body, Readout};
 use sift_convert::{Allotment, ConvertFault, ConverterKind, TurnEnd, Unfolding, finish};
 use sift_core::held::locked;
 use sift_core::text::Kind;
+use sift_proto::converting::Sent;
 use sift_proto::inside::InnerPlace;
-use sift_proto::message::Sent;
 
 use crate::latch::Latch;
 

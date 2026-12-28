@@ -1,98 +1,72 @@
-use sift_core::hash::ContentHash;
-use sift_core::page::{PageEnd, PageTask};
+use sift_core::page::PageEnd;
 use sift_core::wire::{Damaged, Writer};
-use sift_proto::message::{Message, Model, ModelWork, Timing};
+use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelAnswer, ModelCall};
 use sift_proto::page::{MOST_PIXELS, Picture};
-use sift_proto::reading::{MOST_PAGE_TEXT, MOST_PLACES, PageAtWork, PageMessage, PageText, ReadingPlaces};
+use sift_proto::reading::{MOST_PAGE_TEXT, PageText};
+use sift_proto::wired::Wired;
+use sift_proto::worker::{WorkerNews, WorkerOrder};
 use sift_testkit::seeded::Seeded;
+
+use crate::drawn::{answered, work};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const ROUNDS: u64 = 3000;
-const PAGE: u8 = 17;
-const LOOK: u8 = 0;
-const SEEN: u8 = 1;
+const CALL: u8 = 44;
+const DESCRIBE: u8 = 4;
+const PAGE_WORKS: [u64; 3] = [2, 3, 4];
+const PAGE_ANSWERS: [u64; 2] = [2, 3];
 const ENDS: [PageEnd; 3] = [PageEnd::Whole, PageEnd::AtBound, PageEnd::InLoop];
 
-fn decoded(message: &Message) -> Result<Message, Damaged> {
-    Message::decode(&message.encode())
+const fn asked(work: CallWork) -> WorkerOrder {
+    WorkerOrder::Call(ModelCall { head: CallHead { id: 7, model: 2, search: false }, work })
 }
 
-const fn seen(text: String, end: PageEnd) -> Message {
-    Message::Page(PageMessage::Seen { id: 7, seen: PageText { text, end } })
+const fn told(work: AnswerWork) -> WorkerNews {
+    WorkerNews::Answer(ModelAnswer { id: 7, micros: 3, work })
 }
 
-fn alive(count: u32) -> Message {
-    let pages = (0..count).map(|number| PageAtWork { id: u64::from(number), tokens: number }).collect();
-    Message::Page(PageMessage::Alive { pages })
-}
-
-fn reader(count: u32, longest: u16) -> Message {
-    Message::Ready(Model {
-        front: ContentHash::of(b"front"),
-        weights: ContentHash::of(b"weights"),
-        width: 0,
-        most_tokens: 8192,
-        most_rows: 1,
-        work: ModelWork::Reads(ReadingPlaces { count, longest }),
-        device: "cpu".to_owned(),
-        timing: Timing::default(),
-    })
-}
-
-fn valid(seeded: &mut Seeded) -> Result<Message, Box<dyn std::error::Error>> {
-    let (id, small) = (seeded.draw(), u32::try_from(seeded.below(4))?);
-    Ok(Message::Page(match seeded.below(9) {
-        0 | 1 => {
-            let pixels = seeded.bytes(usize::try_from(small)?.saturating_add(1).saturating_mul(6));
-            PageMessage::Look { id, task: PageTask::Page, picture: Picture::new(small.saturating_add(1), 2, pixels)? }
-        }
-        2 | 3 => {
-            let end = ENDS.get(usize::try_from(seeded.below(3))?).copied().ok_or("an end")?;
-            PageMessage::Seen { id, seen: PageText { text: seeded.words(u64::from(small)), end } }
-        }
-        4 | 5 => {
-            PageMessage::Alive { pages: (0..small).map(|tokens| PageAtWork { id: seeded.draw(), tokens }).collect() }
-        }
-        6 | 7 => PageMessage::TakeBack { id },
-        _ => PageMessage::Heard,
-    }))
+fn seen(text: String, end: PageEnd) -> WorkerNews {
+    told(AnswerWork::Written { texts: vec![PageText { text, end }] })
 }
 
 #[test]
-fn every_message_about_a_page_survives_the_wire() -> Tested {
+fn every_message_about_a_page_survives_the_wire() {
     let mut seeded = Seeded::new(0x7061_6765);
-    for round in 0..200 {
-        let message = valid(&mut seeded)?;
-        assert_eq!(decoded(&message), Ok(message), "{round}");
+    for round in 0..200_u64 {
+        let kind = usize::try_from(round % 3).unwrap_or(0);
+        let order = asked(work(&mut seeded, PAGE_WORKS.get(kind).copied().unwrap_or(2)));
+        assert_eq!(WorkerOrder::decode(&order.encode()), Ok(order), "{round}");
+        let answer = usize::try_from(round % 2).unwrap_or(0);
+        let news = told(answered(&mut seeded, PAGE_ANSWERS.get(answer).copied().unwrap_or(2)));
+        assert_eq!(WorkerNews::decode(&news.encode()), Ok(news), "{round}");
     }
     for end in ENDS {
-        assert_eq!(decoded(&seen("marl".to_owned(), end)), Ok(seen("marl".to_owned(), end)));
+        let news = seen("marl".to_owned(), end);
+        assert_eq!(WorkerNews::decode(&news.encode()), Ok(news));
     }
-    Ok(())
 }
 
-fn looked(sides: [u32; 2], length: usize) -> Result<Message, Damaged> {
+fn looked(sides: [u32; 2], length: usize) -> Result<WorkerOrder, Damaged> {
     let mut writer = Writer::default();
-    writer.byte(PAGE);
-    writer.byte(LOOK);
+    writer.byte(CALL);
     writer.number(7);
+    writer.number(2);
     writer.byte(0);
+    writer.byte(DESCRIBE);
+    writer.number(1);
     for side in sides {
         writer.number(u64::from(side));
     }
     writer.bytes(&vec![9; length]);
-    Message::decode(&writer.finish())
+    WorkerOrder::decode(&writer.finish())
 }
 
 #[test]
 fn a_picture_holds_three_bytes_for_each_pixel_and_is_refused_otherwise_on_both_ends() -> Tested {
     let whole = Picture::new(5, 7, vec![9; 105])?;
     assert_eq!((whole.width(), whole.height(), whole.pixels()), (5, 7, [9; 105].as_slice()));
-    assert_eq!(
-        looked([5, 7], 105),
-        Ok(Message::Page(PageMessage::Look { id: 7, task: PageTask::Page, picture: whole }))
-    );
+    assert_eq!(looked([5, 7], 105), Ok(asked(CallWork::Describe { crops: vec![whole] })));
     for (sides, length) in [([5, 7], 104), ([5, 7], 106), ([7, 7], 105), ([0, 7], 0), ([5, 0], 0)] {
         assert_eq!(Picture::new(sides[0], sides[1], vec![9; length]), Err(Damaged), "{sides:?} {length}");
         assert_eq!(looked(sides, length), Err(Damaged), "{sides:?} {length}");
@@ -104,10 +78,7 @@ fn a_picture_holds_three_bytes_for_each_pixel_and_is_refused_otherwise_on_both_e
 fn a_picture_of_the_most_pixels_is_taken_and_one_pixel_more_is_refused_on_both_ends() -> Tested {
     let bytes = usize::try_from(MOST_PIXELS)?.saturating_mul(3);
     let whole = Picture::new(MOST_PIXELS, 1, vec![9; bytes])?;
-    assert_eq!(
-        looked([MOST_PIXELS, 1], bytes),
-        Ok(Message::Page(PageMessage::Look { id: 7, task: PageTask::Page, picture: whole }))
-    );
+    assert_eq!(looked([MOST_PIXELS, 1], bytes), Ok(asked(CallWork::Describe { crops: vec![whole] })));
     let beyond = [MOST_PIXELS + 1, 1];
     assert_eq!(Picture::new(beyond[0], beyond[1], vec![9; bytes + 3]), Err(Damaged));
     assert_eq!(looked(beyond, bytes + 3), Err(Damaged));
@@ -119,93 +90,72 @@ fn a_picture_of_the_most_pixels_is_taken_and_one_pixel_more_is_refused_on_both_e
 fn a_page_text_of_256_kib_is_read_and_one_byte_more_is_refused() -> Tested {
     let most = usize::try_from(MOST_PAGE_TEXT)?;
     let whole = seen("m".repeat(most), PageEnd::AtBound);
-    assert_eq!((most, decoded(&whole)), (262_144, Ok(whole)));
-    assert_eq!(decoded(&seen("m".repeat(most + 1), PageEnd::AtBound)), Err(Damaged));
+    assert_eq!((most, WorkerNews::decode(&whole.encode())), (262_144, Ok(whole)));
+    let beyond = seen("m".repeat(most + 1), PageEnd::AtBound);
+    assert_eq!(WorkerNews::decode(&beyond.encode()), Err(Damaged));
     Ok(())
 }
 
 #[test]
-fn a_sign_of_life_names_as_many_pages_as_there_can_be_places_and_no_more() {
-    assert_eq!((MOST_PLACES, decoded(&alive(64))), (64, Ok(alive(64))));
-    assert_eq!(decoded(&alive(65)), Err(Damaged));
+fn as_many_crops_and_texts_as_a_call_may_hold_are_read_and_one_more_is_refused() -> Tested {
+    let small = Picture::new(1, 1, vec![0; 3])?;
+    let written = PageText { text: String::new(), end: PageEnd::Whole };
+    for (count, taken) in [(256, true), (257, false)] {
+        let order = asked(CallWork::Describe { crops: vec![small.clone(); count] });
+        let news = told(AnswerWork::Written { texts: vec![written.clone(); count] });
+        assert_eq!(WorkerOrder::decode(&order.encode()).is_ok_and(|read| read == order), taken, "{count} crops");
+        assert_eq!(WorkerNews::decode(&news.encode()).is_ok_and(|read| read == news), taken, "{count} texts");
+    }
+    for (count, taken) in [(64, true), (65, false)] {
+        let order = asked(CallWork::Outline { pages: vec![small.clone(); count], lines: None });
+        assert_eq!(WorkerOrder::decode(&order.encode()).is_ok_and(|read| read == order), taken, "{count} pages");
+    }
+    Ok(())
 }
 
-#[test]
-fn a_reading_model_names_its_places_and_its_longest_side_within_their_bounds() {
-    for (count, longest) in [(1, 1), (64, u16::MAX)] {
-        assert_eq!(decoded(&reader(count, longest)), Ok(reader(count, longest)));
-    }
-    for (count, longest) in [(0, 1540), (65, 1540), (4, 0)] {
-        assert_eq!(decoded(&reader(count, longest)), Err(Damaged), "{count} {longest}");
-    }
-}
-
-#[test]
-fn a_greeting_carries_the_allowance_of_gpu_memory_or_none() {
-    let hello = |allowance| Message::Hello { version: 7, token: "s3cret".to_owned(), allowance };
-    for allowance in [None, Some(0), Some(u64::MAX)] {
-        assert_eq!(decoded(&hello(allowance)), Ok(hello(allowance)));
-    }
-    let mut odd = hello(None).encode();
-    if let Some(flag) = odd.last_mut() {
-        *flag = 2;
-    }
-    assert_eq!(Message::decode(&odd), Err(Damaged));
-}
-
-#[test]
-fn an_unknown_kind_task_or_end_is_refused() {
-    let known = |bytes: &[u8]| Message::decode(bytes).is_ok();
-    let taking = |kind: u8| [PAGE, kind, 7];
-    assert_eq!((known(&taking(3)), known(&taking(4))), (true, false));
-    let ending = |end: u8| [PAGE, SEEN, 7, end, 0];
-    assert_eq!((known(&ending(2)), known(&ending(3))), (true, false));
-    let asking = |task: u8| [PAGE, LOOK, 7, task, 1, 1, 3, 9, 9, 9];
-    assert_eq!([0, 1, 2].map(|task| known(&asking(task))), [true, true, false]);
-}
-
-fn hostile(seeded: &mut Seeded) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+fn hostile(seeded: &mut Seeded) -> Vec<u8> {
     if seeded.below(3) == 0 {
-        let kind = u8::try_from(seeded.below(6))?;
-        let length = usize::try_from(seeded.below(40))?;
-        return Ok([vec![PAGE, kind], seeded.bytes(length)].concat());
+        let tag = if seeded.below(2) == 0 { CALL } else { 64 };
+        let length = usize::try_from(seeded.below(40)).unwrap_or(0);
+        return [vec![tag], seeded.bytes(length)].concat();
     }
-    let mut bytes = valid(seeded)?.encode();
-    let place = usize::try_from(seeded.below(u64::try_from(bytes.len())?))?;
-    let change = u8::try_from(seeded.below(256))?;
+    let kind = usize::try_from(seeded.below(3)).unwrap_or(0);
+    let mut bytes = if seeded.below(2) == 0 {
+        asked(work(seeded, PAGE_WORKS.get(kind).copied().unwrap_or(2))).encode()
+    } else {
+        told(answered(seeded, PAGE_ANSWERS.get(kind % 2).copied().unwrap_or(2))).encode()
+    };
+    let place = usize::try_from(seeded.below(u64::try_from(bytes.len()).unwrap_or(1))).unwrap_or(0);
+    let change = u8::try_from(seeded.below(256)).unwrap_or(0);
     if let Some(byte) = bytes.get_mut(place) {
         *byte ^= change;
     }
-    Ok(bytes)
+    bytes
 }
 
-fn within_bounds(message: &Message) -> bool {
-    let Message::Page(about) = message else { return true };
-    match about {
-        PageMessage::Look { picture, .. } => {
-            let pixels = u64::from(picture.width()).saturating_mul(u64::from(picture.height()));
-            let bytes = u64::try_from(picture.pixels().len());
-            (1..=u64::from(MOST_PIXELS)).contains(&pixels) && bytes == Ok(pixels.saturating_mul(3))
-        }
-        PageMessage::Seen { seen, .. } => u64::try_from(seen.text.len()).is_ok_and(|length| length <= MOST_PAGE_TEXT),
-        PageMessage::Alive { pages } => u32::try_from(pages.len()).is_ok_and(|count| count <= MOST_PLACES),
-        PageMessage::TakeBack { .. } | PageMessage::Heard => true,
-    }
+fn assert_read_or_refused<M: Wired + PartialEq + std::fmt::Debug>(body: &[u8], round: u64) -> bool {
+    let first = M::decode(body);
+    let again = first.as_ref().ok().map(|message| M::decode(&message.encode()));
+    let encoded = |read: &Result<M, Damaged>| read.as_ref().ok().map(Wired::encode);
+    assert_eq!(again.as_ref().map(encoded), first.as_ref().ok().map(|message| Some(message.encode())), "{round}");
+    first.is_ok()
 }
 
 #[test]
-fn hostile_messages_about_pages_are_read_or_refused() -> Tested {
-    let mut seeded = Seeded::new(0x51f8);
-    let mut violations = Vec::new();
+fn hostile_messages_about_pages_are_read_or_refused() {
+    let mut seeded = Seeded::new(0x5157);
     let mut read = 0_u64;
     for round in 0..ROUNDS {
-        let Ok(message) = Message::decode(&hostile(&mut seeded)?) else { continue };
-        read += 1;
-        if !within_bounds(&message) || decoded(&message).as_ref() != Ok(&message) {
-            violations.push(round);
-        }
+        let body = hostile(&mut seeded);
+        let order = assert_read_or_refused::<WorkerOrder>(&body, round);
+        let news = assert_read_or_refused::<WorkerNews>(&body, round);
+        read += u64::from(order || news);
     }
-    assert_eq!(violations, Vec::<u64>::new());
-    assert!(read > ROUNDS / 4 && read < ROUNDS, "{read} of {ROUNDS} were read");
-    Ok(())
+    assert!((ROUNDS / 10..ROUNDS).contains(&read), "{read} were read");
+}
+
+#[test]
+fn a_page_text_is_lettered_when_it_holds_a_letter_or_a_digit() {
+    let lettered = |text: &str| PageText { text: text.to_owned(), end: PageEnd::Whole }.lettered();
+    assert_eq!(["", " \n—|#", "7", "a", "ü"].map(lettered), [false, false, true, true, true]);
 }

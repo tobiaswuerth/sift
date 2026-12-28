@@ -17,8 +17,6 @@ pub(crate) struct PagesWaitingBody {
     pub(crate) state: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) at_work: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) tokens: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -52,9 +50,7 @@ pub(crate) fn waiting_body(pages: &PagesWaiting) -> PagesWaitingBody {
         ..PagesWaitingBody::default()
     };
     match *reading {
-        PagesReading::Underway { at_work, tokens } => {
-            PagesWaitingBody { at_work: Some(at_work), tokens: Some(tokens), ..underway }
-        }
+        PagesReading::Underway { at_work } => PagesWaitingBody { at_work: Some(at_work), ..underway },
         PagesReading::Idle | PagesReading::Unset | PagesReading::Next | PagesReading::Ended(_) => underway,
     }
 }
@@ -64,10 +60,7 @@ pub(crate) fn waiting(body: &PagesWaitingBody) -> PagesWaiting {
         None | Some(SAID_IDLE) => PagesReading::Idle,
         Some(SAID_NO_READER) => PagesReading::Unset,
         Some(SAID_NEXT) => PagesReading::Next,
-        Some(SAID_UNDERWAY) => PagesReading::Underway {
-            at_work: body.at_work.unwrap_or_default(),
-            tokens: body.tokens.unwrap_or_default(),
-        },
+        Some(SAID_UNDERWAY) => PagesReading::Underway { at_work: body.at_work.unwrap_or_default() },
         Some(why) => PagesReading::Ended(why.to_owned()),
     };
     PagesWaiting { documents: body.documents, pages: body.waiting, reading }

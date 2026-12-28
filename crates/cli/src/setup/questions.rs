@@ -1,28 +1,28 @@
 use std::path::PathBuf;
 
-use sift_engine::config::WorkerAt;
 use sift_engine::fault::Fault;
 use sift_model::formula::Purpose;
 use sift_model::gpu::{Gpu, gigabytes};
 use sift_model::supplied::CPU_SPEED;
 
 use crate::arguments::Hardware;
-use crate::models::{RemoteRun, vouched, worker_at};
+use crate::models::{RemoteRun, agent_at, vouched};
 use crate::setup::console::Console;
 use crate::setup::plan::Findings;
-use crate::setup::siting::{ModelRuns, Siting};
+use crate::setup::siting::Siting;
 
 const WHAT_RUNS: &str = "What runs the models?";
 const KEEP: &str = "keep";
 const THE_STORE: &str = "this machine's store";
-const WORKERS: &str = "  On the other machine one sift-model runs each model, at an address with a token of its own.";
+const AGENT: &str = "  On the other machine, once `sift setup` has run there, `sift agent --listen HOST:PORT --certificate FILE --key FILE` \
+     runs the models and fetches their files itself; its token lies in its folder.";
 const ASKED_CERTIFICATE: &str = "  The certificate that vouches for it, a PEM file";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModelHost {
     Gpu,
     Processor,
-    Worker,
+    Agent,
 }
 
 struct HostOffer {
@@ -35,7 +35,7 @@ impl ModelHost {
         match self {
             Self::Gpu => &["gpu"],
             Self::Processor => &["processor", "cpu"],
-            Self::Worker => &["worker"],
+            Self::Agent => &["agent"],
         }
     }
 }
@@ -75,22 +75,18 @@ fn offers(findings: &Findings<'_>) -> Result<Vec<HostOffer>, Fault> {
     let demand = findings.plan(&Siting::Here(Hardware::Cpu))?.demand();
     offers.push(HostOffer { host: ModelHost::Processor, shown: format!("the processor  {demand}{slower}") });
     if [Purpose::Embedding, Purpose::Ranking].into_iter().any(|kind| findings.wants(kind)) {
-        let shown = "a worker       on another machine, which holds the models; this one gets none".to_owned();
-        offers.push(HostOffer { host: ModelHost::Worker, shown });
+        let shown = "an agent       on another machine, which holds the models; this one gets none".to_owned();
+        offers.push(HostOffer { host: ModelHost::Agent, shown });
     }
     Ok(offers)
 }
 
 fn as_it_is(findings: &Findings<'_>) -> Option<String> {
-    let set = Siting::as_set(&findings.config);
-    let sited = |kind| {
-        let place = set.remote(kind).map(|run| format!("on the worker at {}", run.worker.address));
-        format!("{} {}", named(kind), place.unwrap_or_else(|| "on this machine".to_owned()))
-    };
+    let run = Siting::as_set(&findings.config).remote().cloned()?;
     let kinds = [Purpose::Embedding, Purpose::Ranking].into_iter().filter(|kind| findings.wants(*kind));
-    let kinds: Vec<Purpose> = kinds.collect();
-    let remote = kinds.iter().any(|kind| set.remote(*kind).is_some());
-    remote.then(|| format!("  {KEEP}  as it is set: {}", kinds.into_iter().map(sited).collect::<Vec<_>>().join(", ")))
+    let models: Vec<&str> = kinds.map(named).collect();
+    (!models.is_empty())
+        .then(|| format!("  {KEEP}  as it is set: {} on the agent at {}", models.join(", "), run.agent.address))
 }
 
 fn choices(numbers: usize, kept: Option<&str>) -> String {
@@ -115,19 +111,14 @@ fn answered<T>(
     }
 }
 
-fn workers(console: &mut Console<'_>, findings: &Findings<'_>) -> Result<Siting, Fault> {
-    console.say(WORKERS)?;
-    let run = |worker: WorkerAt| RemoteRun { worker, certificate: None };
-    let mut runs = ModelRuns::default();
-    for kind in [Purpose::Embedding, Purpose::Ranking].into_iter().filter(|kind| findings.wants(*kind)) {
-        let question = format!("  The worker of {}, as TOKEN@HOST:PORT", named(kind));
-        runs = answered(console, &question, "", |written| runs.clone().with(kind, run(worker_at(written)?)))?;
-    }
+fn agent(console: &mut Console<'_>, findings: &Findings<'_>) -> Result<Siting, Fault> {
+    console.say(AGENT)?;
+    let agent = answered(console, "  The agent, as TOKEN@HOST:PORT", "", agent_at)?;
     let certificate = answered(console, ASKED_CERTIFICATE, THE_STORE, |written| {
         let file = (written != THE_STORE).then(|| PathBuf::from(written));
         vouched(findings.packages.home, file)
     })?;
-    Ok(Siting::Away(runs.vouched_by(certificate.as_ref())))
+    Ok(Siting::Away(RemoteRun { agent, certificate }))
 }
 
 fn chosen(
@@ -169,6 +160,6 @@ pub(crate) fn siting(console: &mut Console<'_>, findings: &Findings<'_>) -> Resu
         None => Ok(Siting::as_set(&findings.config)),
         Some(ModelHost::Gpu) => Ok(Siting::Here(Hardware::Gpu)),
         Some(ModelHost::Processor) => Ok(Siting::Here(Hardware::Cpu)),
-        Some(ModelHost::Worker) => workers(console, findings),
+        Some(ModelHost::Agent) => agent(console, findings),
     }
 }

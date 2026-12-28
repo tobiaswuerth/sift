@@ -1,183 +1,314 @@
-use std::io;
-use std::net::{TcpListener, TcpStream};
+use std::io::{self, PipeReader, PipeWriter, Write, pipe};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
+use sift_agent::greeting::{EngineArriving, EngineDoor, EngineWires, Spawning};
+use sift_agent::known::WorkerKey;
+use sift_agent::listening::{LoopbackDoor, TrustedDoor};
+use sift_agent::serving::{AgentMeans, AgentStay, serve};
+use sift_agent::workers::{WorkerStarter, WorkerWires};
 use sift_core::held::locked;
-use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::{Message, Model, ModelWork, Ticket, Timing};
+use sift_core::time::{Clock, Moment};
+use sift_encode::{AgentSite, Reached, Wires, WorkerFault};
+use sift_proto::agent::AgentTold;
+use sift_proto::asks::EngineAsk;
+use sift_proto::calls::CallHead;
 use sift_proto::stream::{receive, send};
+use sift_proto::worker::{VERSION, WorkerOrder};
+use sift_store::clock::SystemClock;
 
 use crate::encoder::Fake;
-use crate::listen::Acceptor;
-use crate::ranker::RANKED_ROWS;
-use crate::vouched::received;
+use crate::latch::Latch;
+use crate::machine::{FakeDevices, FakePricer};
+use crate::scripted::{OrdersHeard, WorkerScript, converse};
+use crate::vouched::{joined, presented};
 
-const FAKE_IDLE: Duration = Duration::from_secs(20);
+const KEEPER_PATIENCE: Duration = Duration::from_secs(20);
+const KEEPER_NAME: &str = "the fake agent's own engine";
+
+type Threads = Arc<Mutex<Vec<JoinHandle<()>>>>;
+
+fn join_all(threads: &Threads) {
+    loop {
+        let next = locked(threads).pop();
+        let Some(thread) = next else { return };
+        drop(thread.join());
+    }
+}
+
+#[derive(Clone)]
+pub struct FakeWorkers {
+    script: Arc<WorkerScript>,
+    heard: OrdersHeard,
+    threads: Threads,
+}
+
+impl FakeWorkers {
+    #[must_use]
+    pub fn new(script: Arc<WorkerScript>) -> Self {
+        Self { script, heard: OrdersHeard::default(), threads: Threads::default() }
+    }
+
+    #[must_use]
+    pub fn orders(&self) -> Vec<WorkerOrder> {
+        locked(&self.heard).clone()
+    }
+
+    pub fn join(&self) {
+        join_all(&self.threads);
+    }
+}
+
+fn played(workers: &FakeWorkers, mut heard: PipeReader, mut said: PipeWriter) -> JoinHandle<()> {
+    let (script, orders) = (Arc::clone(&workers.script), Arc::clone(&workers.heard));
+    std::thread::spawn(move || drop(converse(&script, &orders, &mut heard, &mut said)))
+}
+
+impl WorkerStarter for FakeWorkers {
+    fn start(&self, _worker: WorkerKey) -> io::Result<WorkerWires> {
+        let (heard, to) = pipe()?;
+        let (from, said) = pipe()?;
+        let thread = played(self, heard, said);
+        locked(&self.threads).push(thread);
+        Ok(WorkerWires { to: Box::new(to), from: Box::new(from), end: Box::new(|_| {}) })
+    }
+}
+
+struct StoppingClock {
+    system: SystemClock,
+    stopped: Arc<Latch>,
+}
+
+impl Clock for StoppingClock {
+    fn now(&self) -> Moment {
+        self.system.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.stopped.closed_after(span);
+    }
+}
+
+struct CutAnswers {
+    to: Box<dyn Write + Send>,
+    held: Vec<u8>,
+    left: usize,
+    hang_up: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Write for CutAnswers {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.held.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if matches!(receive::<AgentTold>(&mut self.held.as_slice()), Ok(Some(AgentTold::Answer(_)))) {
+            let Some(left) = self.left.checked_sub(1) else {
+                (self.hang_up)();
+                return Err(io::Error::from(io::ErrorKind::ConnectionAborted));
+            };
+            self.left = left;
+        }
+        self.to.write_all(&self.held)?;
+        self.held.clear();
+        self.to.flush()
+    }
+}
+
+fn cut(wires: EngineWires, answers: usize) -> EngineWires {
+    let EngineWires { to, from, hang_up, settle, caller } = wires;
+    let hang_up: Arc<dyn Fn() + Send + Sync> = Arc::from(hang_up);
+    let cutting = CutAnswers { to, held: Vec::new(), left: answers, hang_up: Arc::clone(&hang_up) };
+    EngineWires { to: Box::new(cutting), from, hang_up: Box::new(move || hang_up()), settle, caller }
+}
+
+struct CutDoor {
+    door: Box<dyn EngineDoor>,
+    arrivals: u64,
+    answers: Option<usize>,
+}
+
+impl EngineDoor for CutDoor {
+    fn arrived(&mut self) -> io::Result<EngineArriving> {
+        let arriving = self.door.arrived()?;
+        self.arrivals = self.arrivals.saturating_add(1);
+        let first_caller = self.arrivals == 2;
+        match self.answers.take_if(|_| first_caller) {
+            Some(answers) => Ok(Box::new(move || arriving().map(|wires| cut(wires, answers)))),
+            None => Ok(arriving),
+        }
+    }
+}
+
+fn wired(address: &str, over: AgentReach) -> io::Result<Wires> {
+    if over == AgentReach::Trusted {
+        let link = joined(address)?;
+        link.settle(None, Some(KEEPER_PATIENCE))?;
+        let ending = link.clone();
+        return Ok(Wires { to: Box::new(link.clone()), from: Box::new(link), hang_up: Box::new(move || ending.cut()) });
+    }
+    let stream = TcpStream::connect(address)?;
+    stream.set_nodelay(true)?;
+    let (to, ending) = (stream.try_clone()?, stream.try_clone()?);
+    let hang_up = move || drop(ending.shutdown(Shutdown::Both));
+    Ok(Wires { to: Box::new(to), from: Box::new(stream), hang_up: Box::new(hang_up) })
+}
+
+fn spawning(threads: &Threads) -> Spawning {
+    let threads = Arc::clone(threads);
+    Arc::new(move |name, task| {
+        let thread = std::thread::Builder::new().name(name).spawn(task)?;
+        locked(&threads).push(thread);
+        Ok(())
+    })
+}
+
+fn kept(address: &str, over: AgentReach, token: &str, threads: &Threads) -> io::Result<Box<dyn Fn() + Send + Sync>> {
+    let Wires { mut to, mut from, hang_up } = wired(address, over)?;
+    let join = EngineAsk::Join { version: VERSION, token: token.to_owned(), engine: KEEPER_NAME.to_owned() };
+    send(&mut to, &join)?;
+    receive::<AgentTold>(&mut from)?;
+    let drain = std::thread::spawn(move || while matches!(receive::<AgentTold>(&mut from), Ok(Some(_))) {});
+    locked(threads).push(drain);
+    Ok(hang_up)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AgentReach {
+    Trusted,
+    Plain,
+}
+
+struct AgentRaising {
+    listener: TcpListener,
+    over: AgentReach,
+    answers: Option<usize>,
+}
+
+pub struct ListensAt {
+    pub address: String,
+}
 
 pub struct Serving {
-    acceptor: Acceptor,
-    fake: Option<Arc<Fake>>,
-    asked: Arc<Mutex<Vec<u64>>>,
+    at: ListensAt,
+    over: AgentReach,
+    token: String,
+    workers: FakeWorkers,
+    stop: Arc<AtomicBool>,
+    stopped: Arc<Latch>,
+    threads: Threads,
+    keeper: Box<dyn Fn() + Send + Sync>,
+}
+
+fn loopback() -> io::Result<TcpListener> {
+    TcpListener::bind("127.0.0.1:0")
+}
+
+fn door(listener: TcpListener, over: AgentReach) -> io::Result<Box<dyn EngineDoor>> {
+    if over == AgentReach::Plain {
+        return Ok(Box::new(LoopbackDoor { listener }));
+    }
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    Ok(Box::new(TrustedDoor { listener, presented: presented()?, clock }))
 }
 
 impl Deref for Serving {
-    type Target = Acceptor;
+    type Target = ListensAt;
 
-    fn deref(&self) -> &Acceptor {
-        &self.acceptor
+    fn deref(&self) -> &ListensAt {
+        &self.at
     }
 }
 
 impl Serving {
+    pub fn start(token: &str, fake: Fake) -> io::Result<Self> {
+        Self::with(token, WorkerScript::new(fake))
+    }
+
+    pub fn with(token: &str, script: WorkerScript) -> io::Result<Self> {
+        Self::on(loopback()?, token, script)
+    }
+
+    pub fn on(listener: TcpListener, token: &str, script: WorkerScript) -> io::Result<Self> {
+        raised(AgentRaising { listener, over: AgentReach::Trusted, answers: None }, token, script)
+    }
+
+    pub fn local(token: &str, script: WorkerScript) -> io::Result<Self> {
+        raised(AgentRaising { listener: loopback()?, over: AgentReach::Plain, answers: None }, token, script)
+    }
+
+    pub fn cutting(token: &str, script: WorkerScript, answers: usize) -> io::Result<Self> {
+        raised(AgentRaising { listener: loopback()?, over: AgentReach::Trusted, answers: Some(answers) }, token, script)
+    }
+
     pub fn resume(&self) {
-        self.fake.iter().for_each(|fake| fake.resume());
+        self.workers.script.encoder.resume();
     }
 
     #[must_use]
-    pub fn asked(&self) -> Vec<u64> {
-        locked(&self.asked).clone()
+    pub fn pulse(&self) -> Arc<dyn Clock> {
+        Arc::new(SystemClock::default())
     }
 
-    pub fn start(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
-        Self::with(front, token, Fake::new(key))
+    #[must_use]
+    pub fn asked(&self) -> Vec<CallHead> {
+        let called = |order| if let WorkerOrder::Call(call) = order { Some(call.head) } else { None };
+        self.orders().into_iter().filter_map(called).collect()
     }
 
-    pub fn with(front: ContentHash, token: &str, fake: Fake) -> io::Result<Self> {
-        Self::listening(front, token, fake, None)
+    #[must_use]
+    pub fn orders(&self) -> Vec<WorkerOrder> {
+        self.workers.orders()
     }
 
-    pub fn cutting(front: ContentHash, token: &str, fake: Fake, calls: usize) -> io::Result<Self> {
-        Self::listening(front, token, fake, Some(calls))
-    }
-
-    pub fn on(listener: TcpListener, front: ContentHash, token: &str, fake: Fake) -> io::Result<Self> {
-        Self::answering(listener, front, token, fake, None)
-    }
-
-    fn listening(front: ContentHash, token: &str, fake: Fake, cut: Option<usize>) -> io::Result<Self> {
-        Self::answering(TcpListener::bind("127.0.0.1:0")?, front, token, fake, cut)
-    }
-
-    pub fn ranking(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
-        let model = Model {
-            front,
-            weights: ContentHash::of(key.as_bytes()),
-            width: 0,
-            most_tokens: 4096,
-            most_rows: RANKED_ROWS,
-            work: ModelWork::Ranks,
-            device: "cpu".to_owned(),
-            timing: Timing::default(),
+    #[must_use]
+    pub fn site(&self, name: &str) -> AgentSite {
+        let (address, over, token) = (self.at.address.clone(), self.over, self.token.clone());
+        let join = move || {
+            let wires = wired(&address, over).map_err(|error| WorkerFault::Unreachable(error.to_string()))?;
+            Ok(Reached { wires, token: token.clone() })
         };
-        Self::bound(TcpListener::bind("127.0.0.1:0")?, model, None, token, None)
-    }
-
-    fn answering(
-        listener: TcpListener,
-        front: ContentHash,
-        token: &str,
-        fake: Fake,
-        cut: Option<usize>,
-    ) -> io::Result<Self> {
-        let model = Model { front, device: "cpu".to_owned(), ..fake.model().clone() };
-        Self::bound(listener, model, Some(fake), token, cut)
-    }
-
-    fn bound(
-        listener: TcpListener,
-        model: Model,
-        fake: Option<Fake>,
-        token: &str,
-        cut: Option<usize>,
-    ) -> io::Result<Self> {
-        let (fake, token, cut) = (fake.map(Arc::new), token.to_owned(), Mutex::new(cut));
-        let asked: Arc<Mutex<Vec<u64>>> = Arc::new(Mutex::new(Vec::new()));
-        let kept = fake.clone();
-        let recorded = Arc::clone(&asked);
-        let listening = Acceptor::on(listener, move |stream| {
-            let limit = locked(&cut).take();
-            let worker =
-                Responder { fake: fake.as_deref(), model: &model, token: &token, limit, answered: 0, asked: &recorded };
-            talk(stream, worker).ok();
-        })?;
-        Ok(Self { acceptor: listening, fake: kept, asked })
+        AgentSite { name: name.to_owned(), join: Box::new(join) }
     }
 }
 
-struct Responder<'a> {
-    fake: Option<&'a Fake>,
-    model: &'a Model,
-    token: &'a str,
-    limit: Option<usize>,
-    answered: usize,
-    asked: &'a Mutex<Vec<u64>>,
+fn raised(raising: AgentRaising, token: &str, script: WorkerScript) -> io::Result<Serving> {
+    let AgentRaising { listener, over, answers } = raising;
+    let address = listener.local_addr()?.to_string();
+    let workers = FakeWorkers::new(Arc::new(script));
+    let (stop, stopped, threads) = (Arc::new(AtomicBool::new(false)), Arc::new(Latch::default()), Threads::default());
+    let clock = StoppingClock { system: SystemClock::default(), stopped: Arc::clone(&stopped) };
+    let means = AgentMeans {
+        clock: Arc::new(clock),
+        starter: Box::new(workers.clone()),
+        reader: Box::new(FakeDevices::default()),
+        pricer: Box::new(FakePricer::default()),
+        token: token.to_owned(),
+        lying: Arc::new(|_caller, package, _files| Some(package)),
+        stays: AgentStay::WhileNeeded,
+        spawn: spawning(&threads),
+        stop: Arc::clone(&stop),
+    };
+    let entrance: Box<dyn EngineDoor> = Box::new(CutDoor { door: door(listener, over)?, arrivals: 0, answers });
+    let served = std::thread::spawn(move || drop(serve(means, vec![entrance])));
+    locked(&threads).push(served);
+    let keeper = kept(&address, over, token, &threads)?;
+    Ok(Serving { at: ListensAt { address }, over, token: token.to_owned(), workers, stop, stopped, threads, keeper })
 }
 
-impl Responder<'_> {
-    fn reply(&mut self, message: Message) -> Option<Message> {
-        match message {
-            Message::Hello { token, .. } if token == self.token => Some(Message::Ready(self.model.clone())),
-            Message::Hello { .. } => Some(refusal("the worker token is wrong")),
-            Message::Encode { call, rows } => {
-                locked(self.asked).push(call.id);
-                self.encoded(call, rows)
-            }
-            Message::Rank { call, pairs } => {
-                locked(self.asked).push(call.id);
-                Some(self.ranked(call, &pairs))
-            }
-            Message::Bye => None,
-            Message::Ready(_)
-            | Message::Vectors { .. }
-            | Message::Scores { .. }
-            | Message::Failed { .. }
-            | Message::Refused { .. }
-            | Message::Convert { .. }
-            | Message::Reading { .. }
-            | Message::Part { .. }
-            | Message::Readouts { .. }
-            | Message::Draw { .. }
-            | Message::Drawn { .. }
-            | Message::Undrawn { .. }
-            | Message::Page(_) => Some(refusal("this worker only encodes")),
-        }
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.resume();
+        self.stopped.release();
+        (self.keeper)();
+        drop(wired(&self.at.address, self.over));
+        join_all(&self.threads);
+        self.workers.join();
     }
-
-    fn ranked(&self, call: Ticket, pairs: &[Vec<u32>]) -> Message {
-        if self.fake.is_some() {
-            return refusal("this worker only encodes");
-        }
-        let long = |pair: &Vec<u32>| f32::from(u16::try_from(pair.len()).unwrap_or(u16::MAX));
-        Message::Scores { id: call.id, values: pairs.iter().map(long).collect() }
-    }
-
-    fn encoded(&mut self, call: Ticket, rows: Vec<Vec<u32>>) -> Option<Message> {
-        if self.limit.is_some_and(|limit| self.answered >= limit) {
-            return None;
-        }
-        self.answered = self.answered.saturating_add(1);
-        let urgency = if call.urgent { Urgency::Within(FAKE_IDLE) } else { Urgency::Bulk };
-        let Some(fake) = self.fake else { return Some(refusal("this worker only ranks")) };
-        Some(match fake.encode(rows, urgency) {
-            Ok(vectors) => Message::Vectors { id: call.id, width: self.model.width, values: vectors.concat() },
-            Err(fault) => Message::Failed { id: call.id, reason: fault.to_string() },
-        })
-    }
-}
-
-fn refusal(reason: &str) -> Message {
-    Message::Failed { id: 0, reason: reason.to_owned() }
-}
-
-fn talk(stream: TcpStream, mut worker: Responder<'_>) -> io::Result<()> {
-    let mut link = received(stream)?;
-    link.settle(Some(FAKE_IDLE), None)?;
-    while let Some(message) = receive(&mut link)? {
-        let Some(answer) = worker.reply(message) else { return Ok(()) };
-        send(&mut link, &answer)?;
-    }
-    Ok(())
 }

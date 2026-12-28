@@ -2,11 +2,10 @@ use std::collections::HashMap;
 
 use sift_core::num::at;
 use sift_core::place::Place;
-use sift_core::time::Deadline;
 use sift_index::rows::Keyed;
 use sift_index::snapshot::Part;
 
-use crate::asked::{Asked, Tardy};
+use crate::asked::Asked;
 use crate::gather::Candidate;
 
 pub(crate) struct Matched<'a> {
@@ -32,11 +31,6 @@ pub(crate) struct Focus {
     pub(crate) to: u32,
 }
 
-pub(crate) struct Spanned<'a> {
-    pub(crate) matched: Vec<Matched<'a>>,
-    pub(crate) whole: bool,
-}
-
 struct ReadRow<'a> {
     candidate: Candidate,
     part: &'a Part,
@@ -56,22 +50,17 @@ impl Matched<'_> {
     }
 }
 
-fn entered<'a>(asked: &'a Asked<'_>, until: Deadline, candidate: &Candidate) -> Result<Option<ReadRow<'a>>, Tardy> {
-    let spot = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
-    let Some((part, owner)) = spot else { return Ok(None) };
-    let entry = part.opened.rows.entry(owner.io(until), candidate.row);
-    let keyed = asked.readable(candidate.scope, entry)?.flatten();
-    Ok(keyed.map(|keyed| ReadRow { candidate: *candidate, part, keyed }))
+fn entered<'a>(asked: &'a Asked<'_>, candidate: &Candidate) -> Option<ReadRow<'a>> {
+    let (part, owner) = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)))?;
+    let entry = part.opened.rows.entry(owner.io(), candidate.row);
+    let keyed = asked.readable(candidate.scope, entry).flatten()?;
+    Some(ReadRow { candidate: *candidate, part, keyed })
 }
 
-pub(crate) fn spans<'a>(asked: &'a Asked<'_>, until: Deadline, candidates: &[Candidate]) -> Spanned<'a> {
-    let mut read = Vec::with_capacity(candidates.len());
-    let mut whole = true;
-    for candidate in candidates {
-        whole = whole && entered(asked, until, candidate).map(|found| read.extend(found)).is_ok();
-    }
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Vec<Matched<'a>> {
+    let mut read: Vec<ReadRow<'a>> = candidates.iter().filter_map(|candidate| entered(asked, candidate)).collect();
     read.sort_by_key(|each| each.candidate.at());
-    Spanned { matched: ranked(joined(read)), whole }
+    ranked(joined(read))
 }
 
 fn joined(read: Vec<ReadRow<'_>>) -> Vec<Matched<'_>> {

@@ -1,0 +1,232 @@
+use std::ffi::OsString;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use sift_agent::devices::DriverReader;
+use sift_agent::door::{AgentDoor, announce, withdraw};
+use sift_agent::greeting::{EngineDoor, PackageLocator};
+use sift_agent::listening::{LoopbackDoor, TrustedDoor};
+use sift_agent::pricing::PackagePricer;
+use sift_agent::serving::{AgentMeans, AgentStay, serve};
+use sift_agent::workers::ProgramStarter;
+use sift_encode::WorkerFault;
+use sift_engine::fault::Fault;
+use sift_engine::home::Home;
+use sift_engine::models::OwnAgent;
+use sift_engine::runtimes::{WorkerFolders, worker_folders};
+use sift_engine::starter::threaded;
+use sift_fetch::https::secure;
+use sift_model::libraries::RTX_PROVIDER_FILE;
+use sift_model::provided::PROVIDED;
+use sift_sched::pool::cores;
+use sift_serve::agent::holding::{AGENT_TOKEN, FolderClaim, agent_listens, claimed, ended, kept_token};
+use sift_serve::agent::joining::reached_or_started;
+use sift_serve::agent::shelf::{ShelfMade, package_places};
+use sift_start::SEARCH_PATH;
+use sift_store::lock::Lock;
+use sift_tls::identity::{Presented, Sourced};
+use sift_tls::pem::pem;
+
+use crate::arguments::AgentArguments;
+use crate::graphics::probers;
+use crate::home::{data_folder, home_folder, housed, quoted};
+use crate::outcome::Outcome;
+use crate::words::say;
+
+const AGENT_LOOPBACK: &str = "127.0.0.1:0";
+const MODELS_FOLDER: &str = "packages";
+const PARTIAL_AGENT_FOLDER: &str = "name the agent's folder by its whole path, from the root";
+const NO_AGENT_FOLDER: &str = "no folder for sift's agent is known: set SIFT4_AGENT";
+const NO_AGENT_RUNS: &str = "no agent runs for this folder";
+const FOLDERS_UNKNOWN: &str = "where this machine's home keeps the runtime could not be read, so the model workers look beside the \
+     program: name the folders with --runtime and --libraries";
+const NO_RUNTIME: &str = "no folder of ONNX Runtime is known on this machine: the model workers look for it beside the program, and \
+     where it is not there no model loads; `sift setup` on this machine fetches it: end this agent with `sift agent --end` after it and \
+     start it again, or name the folder with --runtime";
+const AGENT_REPLACED: &str = "the agent that ran for this folder did not listen for other machines: it was ended with every model it held, \
+     and this one takes its place";
+const AGENT_ENDED: &str = "the agent ended, and with it every model it held";
+
+pub(crate) fn agent_folder() -> Result<PathBuf, Fault> {
+    let named = std::env::var_os("SIFT4_AGENT").filter(|value| !value.is_empty()).map(PathBuf::from);
+    if let Some(folder) = named {
+        let partial = || Fault::refused(format!("SIFT4_AGENT is `{}`: {PARTIAL_AGENT_FOLDER}", folder.display()));
+        return if folder.is_absolute() { Ok(folder) } else { Err(partial()) };
+    }
+    let usual = data_folder().filter(|data| data.is_absolute()).map(|data| data.join("sift4-agent"));
+    usual.ok_or_else(|| Fault::refused(NO_AGENT_FOLDER))
+}
+
+fn start(home: &Home, folder: &Path) -> Result<(), WorkerFault> {
+    let unstarted = |why: String| WorkerFault::Unreachable(format!("sift's agent could not be started: {why}"));
+    let program = std::env::current_exe().map_err(|error| unstarted(error.to_string()))?;
+    let WorkerFolders { runtime, libraries } = worker_folders(home).map_err(|fault| unstarted(fault.to_string()))?;
+    let mut arguments: Vec<OsString> =
+        ["--home".into(), home.folder.clone().into(), "agent".into(), "--folder".into()].into();
+    arguments.push(folder.as_os_str().to_owned());
+    for (flag, given) in [("--runtime", runtime), ("--libraries", libraries)] {
+        if let Some(given) = given {
+            arguments.extend([OsString::from(flag), given.into_os_string()]);
+        }
+    }
+    sift_start::start(&program, &arguments).map_err(|fault| unstarted(fault.to_string()))
+}
+
+pub(crate) fn own_agent(home: &Home) -> OwnAgent {
+    let home = home.clone();
+    Arc::new(move || {
+        let folder = agent_folder().map_err(|fault| WorkerFault::Unreachable(fault.to_string()))?;
+        reached_or_started(&home, &folder, &|| start(&home, &folder))
+    })
+}
+
+struct ListeningDoor {
+    door: TrustedDoor,
+    address: String,
+}
+
+fn listening_door(arguments: &AgentArguments, home: &Home, folder: &Path) -> Result<Option<ListeningDoor>, Fault> {
+    let AgentArguments { listen: Some(address), certificate: Some(certificate), key: Some(key), .. } = arguments else {
+        return Ok(None);
+    };
+    let (files, clock) = (home.files.as_ref(), home.clock.as_ref());
+    let (shown, proof) =
+        (pem(files, clock, certificate).map_err(Fault::refused)?, pem(files, clock, key).map_err(Fault::refused)?);
+    let presented =
+        Presented::read(&Sourced { file: certificate, bytes: &shown }, &Sourced { file: key, bytes: &proof })
+            .map_err(Fault::refused)?;
+    let listener = match TcpListener::bind(address) {
+        Ok(listener) => listener,
+        Err(error) => {
+            let unbound = Fault::failed(format!("the agent cannot listen at {address}: {error}"));
+            return Err(if agent_listens(home, folder)? { runs(arguments) } else { unbound });
+        }
+    };
+    let bound = listener.local_addr().map_err(Fault::failed)?.to_string();
+    let door = TrustedDoor { listener, presented, clock: Arc::clone(&home.clock) };
+    Ok(Some(ListeningDoor { door, address: bound }))
+}
+
+fn end_agent(home: &Home, folder: &Path) -> Result<Outcome, Fault> {
+    let said = if ended(home, folder)? { AGENT_ENDED } else { NO_AGENT_RUNS };
+    Ok(Outcome::whole(said.to_owned()))
+}
+
+fn runs(arguments: &AgentArguments) -> Fault {
+    let named = arguments.folder.as_ref().map_or_else(String::new, |folder| format!(" --folder {}", quoted(folder)));
+    Fault::refused(format!(
+        "an agent already runs for this folder: end it with `sift agent{named} --end`, then start this one"
+    ))
+}
+
+fn folder_lock(arguments: &AgentArguments, home: &Home, folder: &Path) -> Result<Lock, Fault> {
+    let replaced = || say(AGENT_REPLACED);
+    let claim =
+        if arguments.listen.is_some() { FolderClaim::Listening { replaced: &replaced } } else { FolderClaim::Quiet };
+    claimed(home, folder, &claim)?.ok_or_else(|| runs(arguments))
+}
+
+fn shelf(home: &Home, folder: PathBuf) -> PackageLocator {
+    package_places(ShelfMade {
+        home: home.clone(),
+        folder,
+        entries: PROVIDED,
+        dial: Arc::new(secure),
+        spawn: threaded(),
+        told: Arc::new(|news| say(&news.to_string())),
+    })
+}
+
+fn worker_places(arguments: &AgentArguments, given: Option<PathBuf>) -> WorkerFolders {
+    let (runtime, libraries) = (arguments.runtime.clone(), arguments.libraries.clone());
+    if runtime.is_some() && libraries.is_some() {
+        return WorkerFolders { runtime, libraries };
+    }
+    let known = home_folder(given).and_then(|folder| worker_folders(&housed(&folder)));
+    let kept = known.unwrap_or_else(|fault| {
+        say(&format!("{FOLDERS_UNKNOWN}: {fault}"));
+        WorkerFolders { runtime: None, libraries: None }
+    });
+    let places = WorkerFolders { runtime: runtime.or(kept.runtime), libraries: libraries.or(kept.libraries) };
+    if places.runtime.is_none() {
+        say(NO_RUNTIME);
+    }
+    places
+}
+
+struct AgentMade<'a> {
+    home: &'a Home,
+    folder: &'a Path,
+    arguments: &'a AgentArguments,
+    token: &'a str,
+}
+
+fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMeans, Fault> {
+    let AgentMade { home, folder, arguments, token } = *made;
+    let program = std::env::current_exe().map_err(Fault::failed)?;
+    let WorkerFolders { runtime, libraries } = worker_places(arguments, given);
+    let lying = libraries.as_deref().map(|kept| home.files.list(kept)).transpose()?.unwrap_or_default();
+    let prepared = lying.iter().any(|name| name == RTX_PROVIDER_FILE);
+    Ok(AgentMeans {
+        clock: Arc::clone(&home.clock),
+        starter: Box::new(ProgramStarter {
+            program: program.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX)),
+            runtime,
+            libraries,
+            searched: std::env::var_os(SEARCH_PATH),
+            clock: Arc::clone(&home.clock),
+        }),
+        reader: Box::new(DriverReader::new(probers(), Box::new(sift_start::memory), Arc::clone(&home.clock))),
+        pricer: Box::new(PackagePricer {
+            files: Arc::clone(&home.files),
+            clock: Arc::clone(&home.clock),
+            threads: u32::try_from(cores()).unwrap_or(1),
+            prepared,
+        }),
+        token: token.to_owned(),
+        lying: shelf(home, arguments.packages.clone().unwrap_or_else(|| folder.join(MODELS_FOLDER))),
+        stays: if arguments.listen.is_some() { AgentStay::Always } else { AgentStay::WhileNeeded },
+        spawn: threaded(),
+        stop: Arc::new(AtomicBool::new(false)),
+    })
+}
+
+fn listens(listened: &str, folder: &Path) -> String {
+    let token = folder.join(AGENT_TOKEN);
+    let port = listened.rsplit(':').next().unwrap_or_default();
+    format!(
+        "the agent listens at {listened}: on another machine `sift setup --agent TOKEN@HOST:{port} --certificate FILE` \
+         names it, with this machine's name as HOST, its certificate as FILE and the token that lies in {}",
+        token.display()
+    )
+}
+
+pub(crate) fn serve_agent(arguments: &AgentArguments, given: Option<PathBuf>) -> Result<Outcome, Fault> {
+    let folder = arguments.folder.clone().map_or_else(agent_folder, Ok)?;
+    let home = housed(&folder);
+    if arguments.end {
+        return end_agent(&home, &folder);
+    }
+    let listening = listening_door(arguments, &home, &folder)?;
+    let _lock = folder_lock(arguments, &home, &folder)?;
+    withdraw(home.files.as_ref(), &folder)?;
+    let own = TcpListener::bind(AGENT_LOOPBACK).map_err(Fault::failed)?;
+    let address = own.local_addr().map_err(Fault::failed)?.to_string();
+    let token = kept_token(&home, &folder)?;
+    let means = agent_means(&AgentMade { home: &home, folder: &folder, arguments, token: &token }, given)?;
+    let mut doors: Vec<Box<dyn EngineDoor>> = vec![Box::new(LoopbackDoor { listener: own })];
+    let listened = listening.map(|open| {
+        doors.push(Box::new(open.door));
+        open.address
+    });
+    if let Some(shown) = &listened {
+        say(&listens(shown, &folder));
+    }
+    announce(home.files.as_ref(), &folder, &AgentDoor { address, token, listens: listened })?;
+    let served = serve(means, doors);
+    withdraw(home.files.as_ref(), &folder)?;
+    served.map_err(Fault::failed)?;
+    Ok(Outcome::whole(String::new()))
+}

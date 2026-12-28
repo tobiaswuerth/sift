@@ -44,7 +44,7 @@ crate::pool::Alongside.jobs field Vec < Result < T , Lost > >
 crate::pool::Alongside.main field R
 crate::pool::Joined type = JoinHandle < () >
 crate::pool::Lost # [derive (Clone , Debug , PartialEq , Eq)]
-crate::pool::Lost enum {Late, Broke (String)}
+crate::pool::Lost enum {Broke (String)}
 crate::pool::Pool struct
 crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec < Spec < T > >) -> Arc < Chain < T > >
 crate::pool::Pool::close fn close (& self) -> Result < () , Stuck >
@@ -54,7 +54,7 @@ crate::pool::Pool::release fn release < T : Send + 'static > (& self , chain : &
 crate::pool::Pool::spare fn spare (& self) -> Arc < dyn Helpers >
 crate::pool::Pool::staffed fn staffed (threads : usize , clock : Arc < dyn Clock > , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
-crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
+crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
 crate::pool::Spawn type < 'a > = & 'a dyn Fn (String , Task) -> std :: io :: Result < () >
 crate::pool::Stuck # [derive (Clone , Debug , PartialEq , Eq)]
 crate::pool::Stuck struct

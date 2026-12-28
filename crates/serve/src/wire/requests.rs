@@ -4,8 +4,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
-use sift_core::time::millis;
-use sift_engine::call::{Call, DEFAULT_SIZE, MOST_DEADLINE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
 
@@ -29,7 +28,6 @@ pub(crate) struct SearchBody {
     compact: bool,
     #[serde(deserialize_with = "texts", serialize_with = "listed")]
     fields: Vec<String>,
-    deadline_ms: Option<u64>,
     #[serde(deserialize_with = "switch", skip_serializing_if = "std::ops::Not::not")]
     timed: bool,
 }
@@ -88,7 +86,6 @@ impl TryFrom<SearchBody> for Call {
     type Error = Fault;
 
     fn try_from(body: SearchBody) -> Result<Self, Fault> {
-        let deadline = bounded(body.deadline_ms, "deadline_ms", millis(MOST_DEADLINE))?.map(Duration::from_millis);
         Ok(Self::Search(Searched {
             queries: body.query,
             filter: body.filter.filter(|filter| !filter.trim().is_empty()),
@@ -96,7 +93,6 @@ impl TryFrom<SearchBody> for Call {
             size: sized(body.size)?,
             compact: body.compact,
             fields: body.fields,
-            deadline,
             timed: body.timed,
         }))
     }
@@ -198,7 +194,6 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             size: Some(wide(searched.size)),
             compact: searched.compact,
             fields: searched.fields.clone(),
-            deadline_ms: searched.deadline.map(millis),
             timed: searched.timed,
         }),
         Call::Read(reading) => json!(ReadBody {

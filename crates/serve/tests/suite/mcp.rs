@@ -251,7 +251,7 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
         (
             4,
             "the search request is refused: unknown field `nope`, expected one of `query`, `where`, `collections`, \
-             `size`, `compact`, `fields`, `deadline_ms`, `timed`",
+             `size`, `compact`, `fields`, `timed`",
         ),
         (5, "`size` must be a whole number from 0 to 1000000"),
         (
@@ -270,10 +270,11 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
 }
 
 #[test]
-fn the_deadline_of_a_search_cannot_be_set_through_mcp() -> Tested {
+fn a_search_that_names_a_deadline_is_refused_through_mcp_as_any_unknown_key() -> Tested {
     let messages = session(&[called(1, "search", &json!({ "query": "wireguard", "deadline_ms": 99_999_999 }))])?;
-    let (error, said) = tool_text(&messages, 1)?;
-    assert!(!error, "{said}");
+    let said = "the search request is refused: unknown field `deadline_ms`, expected one of `query`, `where`, \
+                `collections`, `size`, `compact`, `fields`, `timed`";
+    assert_eq!(tool_text(&messages, 1)?, (true, said.to_owned()));
     Ok(())
 }
 

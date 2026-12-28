@@ -1,394 +1,299 @@
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{self, Read, Write};
+use std::collections::HashMap;
+use std::io::{Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
-use sift_core::num::at;
-use sift_core::text::told;
-use sift_core::time::{Clock, Moment};
-use sift_proto::message::{Message, Model, ModelWork};
-use sift_proto::reading::{PageAtWork, PageMessage};
-use sift_proto::stream::{frame, receive};
+use sift_core::time::{Clock, millis};
+use sift_plan::hung::silent;
+use sift_proto::agent::{AgentTold, MachineState};
+use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
+use sift_proto::calls::{AnswerWork, CallHead, CallWork, ModelCall};
+use sift_proto::stream::{receive, send};
+use sift_proto::worker::{SIGN_EVERY, VERSION};
+use sift_sched::pool::Spawn;
 
-use crate::WorkerFault;
-use crate::underway::{Lane, Rooms, Underway};
+use crate::fault::WorkerFault;
+use crate::linked::{CallSlot, FIRST_SHAPE, GONE, LinkHeld, ModelHeard, SILENT, StatesHeard, call_fault};
+use crate::role::{CallShape, Urgency, WorkOwed};
+use crate::sharing::{LinkOffer, Uptake};
 
-pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
-const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
-const FELL_SILENT: &str = "it fell silent";
-const LAST_WORDS: Duration = Duration::from_secs(1);
-const LINK_IDLE: Duration = Duration::from_secs(60);
-const LANES: [Lane; 2] = [Lane::Urgent, Lane::Bulk];
-const ROUNDS_HELD: usize = 2;
-pub const MOST_PENDING: usize = 64;
+pub const MOST_PENDING: usize = 128;
+pub const MOST_USED: usize = 16;
+const UNJOINED: &str = "the agent that runs the models did not greet: run `sift agent` by hand to see why";
+const AGENT_OTHER_RELEASE: &str = "the agent that runs the models is of another release of sift: end it on its machine with `sift agent --end`; \
+     sift's own agent is started anew by the next call, one that listens is started there by hand";
+const ANSWERS_UNSTARTED: &str = "no thread could be started for the agent's answers";
 
-#[derive(Clone)]
-pub struct WorkerPatience {
-    pub clock: Arc<dyn Clock>,
-    pub most: Duration,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelUsed {
+    pub package: PackageAt,
+    pub beside: Option<PackageAt>,
 }
 
-pub(crate) struct Link {
-    held: Mutex<Waiting>,
+pub struct Wires {
+    pub to: Box<dyn Write + Send>,
+    pub from: Box<dyn Read + Send>,
+    pub hang_up: Box<dyn Fn() + Send + Sync>,
+}
+
+pub(crate) struct Joining<'a> {
+    pub(crate) token: &'a str,
+    pub(crate) engine: &'a str,
+    pub(crate) uses: &'a [ModelUsed],
+    pub(crate) clock: &'a Arc<dyn Clock>,
+    pub(crate) spawn: Spawn<'a>,
+}
+
+pub(crate) struct UnableHeard {
+    pub(crate) reason: String,
+    pub(crate) stale: bool,
+}
+
+pub(crate) struct CallAsked {
+    pub(crate) model: u32,
+    pub(crate) urgency: Urgency,
+    pub(crate) units: u64,
+    pub(crate) work: CallWork,
+}
+
+pub(crate) struct LinkShared {
+    to: Mutex<Box<dyn Write + Send>>,
+    held: Mutex<LinkHeld>,
     changed: Condvar,
-    patience: WorkerPatience,
+    clock: Arc<dyn Clock>,
 }
 
-struct Queued {
-    message: Message,
-    id: Option<u64>,
-}
-
-#[derive(Default)]
-struct Waiting {
-    urgent: VecDeque<Queued>,
-    bulk: VecDeque<Queued>,
-    asked: HashMap<u64, Option<Message>>,
-    batches: HashSet<u64>,
-    underway: Underway,
-    rooms: Rooms,
-    broken: Option<String>,
-    leaving: bool,
-    signed: bool,
-}
-
-enum Next {
-    Send(Message),
-    Flush,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Flushing {
-    Clean,
-    Owed,
-}
-
-impl Waiting {
-    fn enqueue(&mut self, message: Message, id: Option<u64>) {
-        let queue = if lane(&message) == Lane::Bulk { &mut self.bulk } else { &mut self.urgent };
-        queue.push_back(Queued { message, id });
+impl LinkShared {
+    fn tell(&self, ask: &EngineAsk) -> Result<(), WorkerFault> {
+        let sent = send(&mut *locked(&self.to), ask);
+        sent.map_err(|error| {
+            let fault = WorkerFault::Ended(format!("{GONE} ({error})"));
+            locked(&self.held).broken.get_or_insert_with(|| fault.clone());
+            self.changed.notify_all();
+            fault
+        })
     }
 
-    fn admit(&mut self, id: u64, message: Message) -> bool {
-        let batch = lane(&message) == Lane::Bulk;
-        let batches = self.batches.len();
-        let held = if batch { batches } else { self.asked.len().saturating_sub(batches) };
-        let most = match self.rooms {
-            Rooms::Calls => MOST_PENDING,
-            Rooms::Pages { places, .. } => places.saturating_mul(ROUNDS_HELD).min(MOST_PENDING),
+    fn hear(&self, mut from: Box<dyn Read + Send>) {
+        let ended = loop {
+            match receive::<AgentTold>(&mut from) {
+                Ok(Some(told)) => locked(&self.held).file(told, self.clock.now()),
+                Ok(None) => break GONE.to_owned(),
+                Err(error) => break format!("{GONE} ({error})"),
+            }
+            self.changed.notify_all();
         };
-        if held >= most {
-            return false;
-        }
-        self.asked.insert(id, None);
-        if batch {
-            self.batches.insert(id);
-        }
-        self.enqueue(message, Some(id));
-        true
+        locked(&self.held).broken.get_or_insert(WorkerFault::Ended(ended));
+        self.changed.notify_all();
     }
 
-    fn forget(&mut self, id: u64) {
-        self.batches.remove(&id);
-        self.asked.remove(&id);
-    }
-
-    fn outlasted(&mut self, patience: &WorkerPatience) -> bool {
-        if self.underway.silent_for(patience.clock.now()) >= patience.most {
-            self.broken.get_or_insert_with(|| overdue(patience.most));
-        }
-        self.broken.is_some()
-    }
-
-    fn due_in(&self, lane: Lane) -> bool {
-        let queue = if lane == Lane::Urgent { &self.urgent } else { &self.bulk };
-        !queue.is_empty() && self.underway.roomy(self.rooms, lane)
-    }
-
-    fn due(&self) -> bool {
-        self.signed || self.underway.unwanted().is_some() || LANES.into_iter().any(|lane| self.due_in(lane))
-    }
-
-    fn pop(&mut self, now: Moment) -> Option<Message> {
-        if std::mem::take(&mut self.signed) {
-            return Some(Message::Page(PageMessage::Heard));
-        }
-        if let Some(id) = self.underway.next_unwanted() {
-            return Some(Message::Page(PageMessage::TakeBack { id }));
-        }
-        let lane = LANES.into_iter().find(|lane| self.due_in(*lane))?;
-        let queue = if lane == Lane::Urgent { &mut self.urgent } else { &mut self.bulk };
-        let Queued { message, id } = queue.pop_front()?;
-        if let Some(id) = id {
-            self.underway.send(id, lane, now);
-        }
-        Some(message)
-    }
-
-    fn withdraw(&mut self, id: u64) {
-        self.urgent.retain(|queued| queued.id != Some(id));
-        self.bulk.retain(|queued| queued.id != Some(id));
-    }
-
-    fn sign(&mut self, pages: &[PageAtWork], now: Moment) -> Option<String> {
-        let known = self.underway.sign(pages, self.rooms, now);
-        self.signed |= known;
-        (!known).then(|| UNASKED.to_owned())
-    }
-
-    fn file(&mut self, answer: Message, now: Moment) -> Option<String> {
-        if let Message::Page(PageMessage::Alive { pages }) = &answer {
-            return self.sign(pages, now);
-        }
-        if let Message::Ready(Model { work: ModelWork::Reads(places), most_tokens, .. }) = &answer {
-            self.rooms = Rooms::Pages { places: at(places.count), most_tokens: *most_tokens };
-        }
-        let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
-        match called(&answer) {
-            Some(id) if self.asked.get(&id).is_some_and(Option::is_none) => {
-                self.underway.land(id, now);
-                self.asked.insert(id, Some(answer));
-                spent
+    fn await_greeting(&self) -> Result<(), WorkerFault> {
+        let began = self.clock.now();
+        loop {
+            let pending = |held: &mut LinkHeld| held.joined.is_none() && held.broken.is_none();
+            let held = awaited(&self.changed, locked(&self.held), SIGN_EVERY, pending);
+            match (held.joined, &held.broken) {
+                (_, Some(fault)) => return Err(fault.clone()),
+                (Some(VERSION), None) => return Ok(()),
+                (Some(_), None) => return Err(WorkerFault::Refused(AGENT_OTHER_RELEASE.to_owned())),
+                (None, None) if silent(began, self.clock.now()) => return Err(WorkerFault::Ended(UNJOINED.to_owned())),
+                (None, None) => {}
             }
-            Some(id) if self.underway.holds(id) => {
-                self.underway.land(id, now);
-                spent
-            }
-            Some(0) if spent.is_some() => spent,
-            _ => Some(UNASKED.to_owned()),
         }
     }
 }
 
-const fn lane(message: &Message) -> Lane {
-    let batch = matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if !call.urgent);
-    if batch || matches!(message, Message::Page(_)) { Lane::Bulk } else { Lane::Urgent }
+pub(crate) struct AgentLink {
+    shared: Arc<LinkShared>,
+    hang_up: Box<dyn Fn() + Send + Sync>,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Limit {
-    pub(crate) most: Duration,
-    pub(crate) giving_up: bool,
+impl AgentLink {
+    pub(crate) fn joined(wires: Wires, joining: &Joining<'_>) -> Result<Self, WorkerFault> {
+        let Wires { mut to, from, hang_up } = wires;
+        let join =
+            EngineAsk::Join { version: VERSION, token: joining.token.to_owned(), engine: joining.engine.to_owned() };
+        let unjoined = |error: std::io::Error| WorkerFault::Ended(format!("{UNJOINED} ({error})"));
+        send(&mut to, &join).map_err(unjoined)?;
+        let now = joining.clock.now();
+        let used = || (1_u32..).zip(joining.uses.iter().take(MOST_USED));
+        let models = used().map(|(model, _)| (model, ModelHeard::new(now))).collect();
+        let held = LinkHeld {
+            next: 1,
+            asked: HashMap::new(),
+            models,
+            heard: now,
+            joined: None,
+            broken: None,
+            states: StatesHeard::default(),
+        };
+        let shared = Arc::new(LinkShared {
+            to: Mutex::new(to),
+            held: Mutex::new(held),
+            changed: Condvar::new(),
+            clock: Arc::clone(joining.clock),
+        });
+        let hearing = Arc::clone(&shared);
+        let started = (joining.spawn)("sift-agent-answers".to_owned(), Box::new(move || hearing.hear(from)));
+        let link = Self { shared, hang_up };
+        started.map_err(|error| WorkerFault::Ended(format!("{ANSWERS_UNSTARTED}: {error}")))?;
+        link.shared.await_greeting()?;
+        for (model, ModelUsed { package, beside }) in used() {
+            link.shared.tell(&EngineAsk::Uses { model, package: package.clone(), beside: beside.clone() })?;
+        }
+        Ok(link)
+    }
+
+    pub(crate) fn broken(&self) -> Option<WorkerFault> {
+        locked(&self.shared.held).broken.clone()
+    }
+
+    pub(crate) fn offer(&self, model: u32, fitting: Option<CallShape>) -> LinkOffer {
+        let held = locked(&self.shared.held);
+        let Some(heard) = held.models.get(&model) else {
+            return LinkOffer { taking: Uptake::Unable, stands: false, outstanding: 0, each: None };
+        };
+        let fits = |call: CallShape| call.rows <= heard.shape.rows && (call.size <= heard.shape.size || call.rows == 1);
+        let room = heard.sent < heard.ahead && fitting.is_none_or(fits);
+        LinkOffer {
+            taking: if room { Uptake::Room } else { Uptake::Full },
+            stands: heard.stands,
+            outstanding: heard.outstanding,
+            each: (heard.pace.calls() > 0).then(|| heard.pace.unit_time().each),
+        }
+    }
+
+    pub(crate) fn unable(&self, model: u32) -> Option<UnableHeard> {
+        let held = locked(&self.shared.held);
+        let unable = held.models.get(&model)?.unable.as_ref()?;
+        Some(UnableHeard { reason: unable.reason.clone(), stale: silent(unable.at, self.shared.clock.now()) })
+    }
+
+    pub(crate) fn shape(&self, model: u32) -> CallShape {
+        locked(&self.shared.held).models.get(&model).map_or(FIRST_SHAPE, |heard| heard.shape)
+    }
+
+    pub(crate) fn ask(self: &Arc<Self>, asked: CallAsked) -> Result<Receipt, WorkerFault> {
+        let CallAsked { model, urgency, units, work } = asked;
+        let now = self.shared.clock.now();
+        let id = {
+            let mut held = locked(&self.shared.held);
+            if let Some(fault) = &held.broken {
+                return Err(call_fault(fault));
+            }
+            if held.asked.len() >= MOST_PENDING {
+                return Err(WorkerFault::Crowded);
+            }
+            if !held.owing() {
+                held.heard = now;
+            }
+            let id = held.next;
+            held.next = id.saturating_add(1);
+            held.models.entry(model).and_modify(|heard| heard.send(urgency, units, now));
+            held.asked.insert(id, CallSlot { model, bulk: urgency == Urgency::Bulk, units, answer: None });
+            id
+        };
+        let receipt = Receipt { link: Arc::clone(self), id };
+        self.shared.tell(&EngineAsk::Call(ModelCall {
+            head: CallHead { id, model, search: urgency == Urgency::Search },
+            work,
+        }))?;
+        Ok(receipt)
+    }
+
+    pub(crate) fn owe(&self, model: u32, owed: WorkOwed) {
+        let fresh = {
+            let mut held = locked(&self.shared.held);
+            let Some(heard) = held.models.get_mut(&model) else { return };
+            let same =
+                heard.owed.is_some_and(|told| told.units == owed.units && told.worth.to_bits() == owed.worth.to_bits());
+            heard.owed = Some(owed);
+            !same
+        };
+        if fresh {
+            let WorkOwed { units, worth, head, waited, .. } = owed;
+            let waits = WorkWaits { model, units, worth, head, waited_ms: millis(waited) };
+            drop(self.shared.tell(&EngineAsk::Waits(waits)));
+        }
+    }
+
+    pub(crate) fn say(&self, ask: &EngineAsk) {
+        drop(self.shared.tell(ask));
+    }
+
+    pub(crate) fn state(&self) -> Result<MachineState, WorkerFault> {
+        let mine = locked(&self.shared.held).states.ask();
+        self.shared.tell(&EngineAsk::Status)?;
+        let asked = self.shared.clock.now();
+        loop {
+            let pending = |held: &mut LinkHeld| held.states.since(mine).is_none() && held.broken.is_none();
+            let mut held = awaited(&self.shared.changed, locked(&self.shared.held), SIGN_EVERY, pending);
+            if let Some(state) = held.states.since(mine) {
+                return Ok(state);
+            }
+            if silent(asked.max(held.heard), self.shared.clock.now()) {
+                held.broken.get_or_insert_with(|| WorkerFault::Ended(SILENT.to_owned()));
+            }
+            if let Some(fault) = &held.broken {
+                return Err(fault.clone());
+            }
+        }
+    }
+}
+
+impl Drop for AgentLink {
+    fn drop(&mut self) {
+        if locked(&self.shared.held).broken.is_none() {
+            drop(self.shared.tell(&EngineAsk::Bye));
+        }
+        (self.hang_up)();
+    }
 }
 
 pub(crate) struct Receipt {
-    link: Arc<Link>,
+    link: Arc<AgentLink>,
     id: u64,
 }
 
 impl Receipt {
-    pub(crate) fn answer(self, wait: Limit) -> Result<Message, WorkerFault> {
-        let (link, id) = (&self.link, self.id);
-        let Limit { most, giving_up } = wait;
-        let mut waiting = awaited(&link.changed, locked(&link.held), most, unanswered(id));
-        if let Some(answer) = waiting.asked.get_mut(&id).and_then(Option::take) {
-            waiting.forget(id);
-            return Ok(answer);
-        }
-        if giving_up && waiting.broken.is_none() {
-            return Err(WorkerFault::Late(most));
-        }
-        let reason = waiting.broken.get_or_insert_with(|| overdue(most)).clone();
-        drop(waiting);
-        link.changed.notify_all();
-        Err(WorkerFault::Ended(reason))
+    pub(crate) fn asked(&self) -> Arc<AgentLink> {
+        Arc::clone(&self.link)
     }
 
-    pub(crate) fn arrived(&self, patience: Duration) -> bool {
-        let link = &self.link;
-        let mut waiting = awaited(&link.changed, locked(&link.held), patience, unanswered(self.id));
-        if answered(&waiting, self.id) {
-            return true;
-        }
-        let ended = waiting.outlasted(&link.patience);
-        drop(waiting);
-        if ended {
-            link.changed.notify_all();
-        }
-        ended
+    pub(crate) fn arrived(&self, patience: std::time::Duration) -> bool {
+        let shared = &self.link.shared;
+        let mut held = awaited(&shared.changed, locked(&shared.held), patience, |held| held.waits(self.id));
+        held.outlast(shared.clock.now());
+        !held.waits(self.id)
     }
-}
 
-fn answered(held: &Waiting, id: u64) -> bool {
-    held.asked.get(&id).is_some_and(Option::is_some)
-}
-
-fn unanswered(id: u64) -> impl Fn(&mut Waiting) -> bool {
-    move |held| !answered(held, id) && held.broken.is_none()
+    pub(crate) fn answer(self) -> Result<AnswerWork, WorkerFault> {
+        let shared = &self.link.shared;
+        loop {
+            let mut held = awaited(&shared.changed, locked(&shared.held), SIGN_EVERY, |held| held.waits(self.id));
+            held.outlast(shared.clock.now());
+            if let Some(answer) = held.taken(self.id) {
+                return answer;
+            }
+        }
+    }
 }
 
 impl Drop for Receipt {
     fn drop(&mut self) {
-        let mut waiting = locked(&self.link.held);
-        waiting.forget(self.id);
-        waiting.withdraw(self.id);
-        if waiting.rooms != Rooms::Calls {
-            waiting.underway.take_back(self.id);
-            drop(waiting);
-            self.link.changed.notify_all();
-        }
-    }
-}
-
-impl Link {
-    pub(crate) fn new(patience: WorkerPatience) -> Self {
-        Self { held: Mutex::default(), changed: Condvar::new(), patience }
-    }
-
-    pub(crate) const fn patience(&self) -> Duration {
-        self.patience.most
-    }
-
-    pub(crate) fn at_work(&self) -> Vec<PageAtWork> {
-        locked(&self.held).underway.at_work()
-    }
-
-    pub(crate) fn ask(self: &Arc<Self>, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
-        let mut waiting = locked(&self.held);
-        waiting.outlasted(&self.patience);
-        if let Some(reason) = waiting.broken.clone() {
-            drop(waiting);
-            self.changed.notify_all();
-            return Err(WorkerFault::Ended(reason));
-        }
-        if !waiting.admit(id, message) {
-            return Err(WorkerFault::Crowded);
-        }
-        drop(waiting);
-        self.changed.notify_all();
-        Ok(Receipt { link: Arc::clone(self), id })
-    }
-
-    pub(crate) fn close(&self) {
-        let mut waiting = locked(&self.held);
-        waiting.leaving = true;
-        waiting.enqueue(Message::Bye, None);
-        drop(waiting);
-        self.changed.notify_all();
-    }
-
-    pub(crate) fn end(&self, reason: String) {
-        let mut waiting = locked(&self.held);
-        if waiting.broken.is_none() {
-            waiting.broken = Some(reason);
-        }
-        drop(waiting);
-        self.changed.notify_all();
-    }
-
-    pub(crate) fn await_end(&self, most: Duration) {
-        let waiting = awaited(&self.changed, locked(&self.held), most, |waiting| waiting.broken.is_none());
-        drop(waiting);
-    }
-
-    pub(crate) fn broken(&self) -> Option<WorkerFault> {
-        locked(&self.held).broken.clone().map(WorkerFault::Ended)
-    }
-
-    pub(crate) fn write(&self, to: &mut dyn Write) {
-        let mut dispatch = Dispatch { link: self, flushing: Flushing::Clean };
-        while let Some(next) = dispatch.next() {
-            let outcome = match next {
-                Next::Send(message) => frame(to, &message).map(|()| Flushing::Owed),
-                Next::Flush => to.flush().map(|()| Flushing::Clean),
-            };
-            match outcome {
-                Ok(now) => dispatch.flushing = now,
-                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
-                    self.await_end(LAST_WORDS);
-                    return self.end(SILENT.to_owned());
-                }
-                Err(error) => return self.end(untold(error)),
+        let shared = &self.link.shared;
+        let unanswered = {
+            let mut held = locked(&shared.held);
+            let owed = held.waits(self.id);
+            if owed {
+                let now = shared.clock.now();
+                held.settle(self.id, Err(WorkerFault::Ended(GONE.to_owned())), now);
             }
+            held.asked.remove(&self.id);
+            owed
+        };
+        if unanswered {
+            drop(shared.tell(&EngineAsk::Withdraw { id: self.id }));
         }
     }
-
-    pub(crate) fn read(&self, from: &mut dyn Read, parting: &dyn Fn() -> Option<String>) {
-        loop {
-            let heard = receive(from);
-            let left = if matches!(heard, Ok(None)) { parting() } else { None };
-            let mut waiting = locked(&self.held);
-            let fault = match heard {
-                Ok(None | Some(Message::Bye)) => Some(left.unwrap_or_else(|| SILENT.to_owned())),
-                Ok(Some(answer)) => waiting.file(answer, self.patience.clock.now()),
-                Err(error) => Some(unheard(error)),
-            };
-            let ended = fault.is_some();
-            if let Some(reason) = fault {
-                waiting.broken.get_or_insert(reason);
-            }
-            drop(waiting);
-            self.changed.notify_all();
-            if ended {
-                return;
-            }
-        }
-    }
-}
-
-struct Dispatch<'a> {
-    link: &'a Link,
-    flushing: Flushing,
-}
-
-impl Dispatch<'_> {
-    fn next(&self) -> Option<Next> {
-        let Link { held, changed, patience } = self.link;
-        let mut waiting = locked(held);
-        loop {
-            if self.flushing == Flushing::Owed && (waiting.broken.is_some() || !waiting.due()) {
-                return Some(Next::Flush);
-            }
-            if waiting.broken.is_some() || (waiting.leaving && !waiting.due()) {
-                return None;
-            }
-            if let Some(message) = waiting.pop(patience.clock.now()) {
-                drop(waiting);
-                changed.notify_all();
-                return Some(Next::Send(message));
-            }
-            waiting = awaited(changed, waiting, LINK_IDLE, |state| !state.due() && state.broken.is_none());
-        }
-    }
-}
-
-const fn called(answer: &Message) -> Option<u64> {
-    match answer {
-        Message::Ready(_) => Some(0),
-        Message::Vectors { id, .. }
-        | Message::Scores { id, .. }
-        | Message::Failed { id, .. }
-        | Message::Refused { id, .. }
-        | Message::Reading { id, .. }
-        | Message::Part { id, .. }
-        | Message::Readouts { id, .. }
-        | Message::Drawn { id, .. }
-        | Message::Undrawn { id, .. }
-        | Message::Page(PageMessage::Seen { id, .. }) => Some(*id),
-        Message::Hello { .. }
-        | Message::Encode { .. }
-        | Message::Rank { .. }
-        | Message::Convert { .. }
-        | Message::Draw { .. }
-        | Message::Page(
-            PageMessage::Look { .. } | PageMessage::Alive { .. } | PageMessage::TakeBack { .. } | PageMessage::Heard,
-        )
-        | Message::Bye => None,
-    }
-}
-
-fn overdue(most: Duration) -> String {
-    format!("{}: it is ended", WorkerFault::Late(most))
-}
-
-fn unheard(error: io::Error) -> String {
-    let cause = if error.kind() == io::ErrorKind::TimedOut { FELL_SILENT.to_owned() } else { told(error) };
-    format!(
-        "the link to the model worker broke off ({cause}): ask again, and run the worker by hand if it breaks off again"
-    )
-}
-
-fn untold(error: io::Error) -> String {
-    format!("the model worker could not be told: {}", told(error))
 }

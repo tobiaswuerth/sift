@@ -1,8 +1,8 @@
-use crate::fitting::whole;
 use crate::hands::{by_hands, hands_for};
 use crate::lines::spans::{AxisSpan, floored, measure, spans};
 use crate::patches::{RASTER_COLOURS, Raster};
 use crate::session::Breakdown;
+use sift_core::num::whole;
 
 const RED_SHARE: u32 = 9_798;
 const GREEN_SHARE: u32 = 19_235;

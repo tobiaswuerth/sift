@@ -1,25 +1,34 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::page::PageTask;
-use sift_encode::{PageReader, Running, WorkerPatience};
-use sift_proto::reading::ReadingPlaces;
-use sift_sync::promise::{Lent, Promised};
-use sift_testkit::clock::Still;
+use sift_core::page::PageEnd;
+use sift_encode::{ModelSeam, ModelTold, Outliner, WorkerFault};
+use sift_proto::calls::OutlinedRegion;
+use sift_proto::reading::PageText;
+use sift_testkit::looking::{decoder, looker, outliner};
 use sift_testkit::reader::{
-    FIGURE_AS_A_PAGE, PageLot, ReaderFake, describe_figure, figure_name, page_name, pictured, shown_as, whole,
+    PageLot, READER_GONE, REFUSED_PAGE, ReaderFake, describe_figure, figure_name, page_name, pictured, reading_model,
+    shown_as, whole,
 };
-use sift_testkit::reader_line::ReaderLine;
+use sift_testkit::recall::{LineRecall, lent_on};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const PLACES: ReadingPlaces = ReadingPlaces { count: 1, longest: 1540 };
-const PATIENCE: Duration = Duration::from_secs(20);
+const NOW: Duration = Duration::ZERO;
+
+fn read(
+    fake: &Arc<ReaderFake>,
+    number: u32,
+    lot: PageLot,
+) -> Result<Result<PageText, WorkerFault>, Box<dyn std::error::Error>> {
+    let picture = fake.page("quay.pdf", number, lot)?;
+    Ok(looker(fake).look(picture)?.finish())
+}
 
 #[test]
 fn the_picture_of_a_fake_page_tells_its_file_and_its_number() -> Tested {
     let picture = pictured("quay.pdf", 7)?;
-    assert_eq!((picture.width(), picture.height(), picture.pixels().len()), (3, 3, 27));
+    assert_eq!((picture.width(), picture.height(), picture.pixels().len()), (4, 4, 48));
     assert_eq!(pictured("quay.pdf", 7)?, picture);
     for other in [pictured("quay.pdf", 8)?, pictured("pier.pdf", 7)?] {
         assert_ne!(other, picture);
@@ -28,99 +37,88 @@ fn the_picture_of_a_fake_page_tells_its_file_and_its_number() -> Tested {
 }
 
 #[test]
-fn a_silent_page_gives_its_place_to_nobody_until_the_worker_is_ended() -> Tested {
-    let clock = Arc::new(Still::default());
-    let patience = WorkerPatience { clock: Arc::<Still>::clone(&clock), most: PATIENCE };
-    let fake = ReaderFake::with(PLACES);
-    let worker = fake.worker(&patience)?;
-    let silent = worker.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Silent)?)?;
-    assert_eq!(fake.asked(1), [page_name("quay.pdf", 1)]);
-    fake.let_go("quay.pdf", 1);
-    drop(silent);
-    let next = worker.look(PageTask::Page, fake.page("quay.pdf", 2, PageLot::Read(whole("marl")))?)?;
-    assert!(!next.arrived(Duration::from_millis(1)));
-    clock.advance(PATIENCE);
-    assert!(next.arrived(Duration::ZERO));
-    let ended = "the model worker did not answer within 20 s: it is ended";
-    assert_eq!(next.finish().map_err(|fault| fault.to_string()), Err(ended.to_owned()));
-    assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(ended));
-    assert_eq!((fake.asked(0).len(), fake.most_side_by_side()), (1, 1));
+fn a_fake_page_model_names_the_reading_model() {
+    let fake = Arc::new(ReaderFake::with(1));
+    let named = ModelTold { package: reading_model(), width: 0, longest: 8192 };
+    assert_eq!([outliner(&fake).told(), decoder(&fake).told()], [named, named]);
+}
+
+#[test]
+fn a_looked_at_page_is_answered_as_its_lot_says() -> Tested {
+    let fake = Arc::new(ReaderFake::with(1));
+    assert_eq!(read(&fake, 1, PageLot::Read(whole("marl")))?, Ok(whole("marl")));
+    let bounded = PageText { text: "chalk".to_owned(), end: PageEnd::AtBound };
+    assert_eq!(read(&fake, 2, PageLot::Read(bounded.clone()))?, Ok(bounded));
+    assert_eq!(read(&fake, 3, PageLot::Refused)?, Err(WorkerFault::Refused(REFUSED_PAGE.to_owned())));
+    assert_eq!(read(&fake, 4, PageLot::Ends)?, Err(WorkerFault::Ended(READER_GONE.to_owned())));
+    assert_eq!(read(&fake, 5, PageLot::EndsOnce(whole("flint")))?, Err(WorkerFault::Ended(READER_GONE.to_owned())));
+    assert_eq!(looker(&fake).look(pictured("quay.pdf", 5)?)?.finish(), Ok(whole("flint")));
+    assert_eq!(fake.asked(0).len(), 6);
     Ok(())
 }
 
 #[test]
-fn a_page_let_go_after_its_reader_has_ended_is_answered_to_nobody() -> Tested {
-    let fake = ReaderFake::with(ReadingPlaces { count: 2, ..PLACES });
-    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
-    let first = fake.worker(&patience)?;
-    let held = first.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?)?;
-    let deadly = first.look(PageTask::Page, fake.page("quay.pdf", 2, PageLot::Ends)?)?;
-    let ended = "the model worker ended without an answer: run it by hand to see why";
-    for page in [held, deadly] {
-        assert_eq!(page.finish().map_err(|fault| fault.to_string()), Err(ended.to_owned()));
-    }
+fn a_held_page_gives_its_place_to_nobody_until_it_is_let_go() -> Tested {
+    let fake = Arc::new(ReaderFake::with(1));
+    let held = looker(&fake).look(fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?)?;
+    assert!(!held.arrived(NOW));
+    assert_eq!((outliner(&fake).standing().roomy, fake.asked(1)), (false, vec![page_name("quay.pdf", 1)]));
     fake.let_go("quay.pdf", 1);
-    let second = fake.worker(&patience)?;
-    let again = second.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Read(whole("marl")))?)?;
-    assert_eq!(again.finish()?, whole("marl"));
-    assert_eq!(fake.asked(3), [1, 2, 1].map(|number| page_name("quay.pdf", number)));
-    Ok(())
-}
-
-#[test]
-fn a_sign_of_life_given_after_the_worker_has_ended_is_said_to_nobody() -> Tested {
-    let fake = ReaderFake::with(PLACES);
-    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
-    let worker = fake.worker(&patience)?;
-    let deadly = worker.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Ends)?)?;
-    let ended = "the model worker ended without an answer: run it by hand to see why";
-    assert_eq!(deadly.finish().map_err(|fault| fault.to_string()), Err(ended.to_owned()));
-    fake.sign(7);
-    assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(ended));
-    assert_eq!(fake.asked(1), [page_name("quay.pdf", 1)]);
-    Ok(())
-}
-
-#[test]
-fn a_worker_asked_after_a_newer_one_was_started_answers_its_own_caller_and_not_the_newer_ones() -> Tested {
-    let fake = ReaderFake::with(ReadingPlaces { count: 2, ..PLACES });
-    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
-    let (first, second) = (fake.worker(&patience)?, fake.worker(&patience)?);
-    let held = second.look(PageTask::Page, fake.page("quay.pdf", 1, PageLot::Held(whole("marl")))?)?;
-    assert_eq!(fake.asked(1).len(), 1);
-    let late = first.look(PageTask::Page, fake.page("quay.pdf", 2, PageLot::Read(whole("chalk")))?)?;
-    assert_eq!(late.finish()?, whole("chalk"));
-    fake.let_go("quay.pdf", 1);
+    assert!(held.arrived(NOW));
     assert_eq!(held.finish()?, whole("marl"));
-    assert_eq!((first.broken(), second.broken(), fake.most_side_by_side()), (None, None, 1));
+    assert_eq!((outliner(&fake).standing().roomy, fake.most_side_by_side()), (true, 1));
     Ok(())
 }
 
 #[test]
-fn a_line_whose_reader_greets_with_no_place_lends_none() {
-    let patience = WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE };
-    let line = ReaderLine::of(ReaderFake::with(ReadingPlaces { count: 0, ..PLACES }), patience);
-    let lent = match line.lent(Duration::ZERO) {
-        Lent::Failed(why) => why,
-        Lent::Ready(_) | Lent::Loading => String::new(),
-    };
-    let damaged = "the link to the model worker broke off (a message arrived damaged: the bytes end early or hold a value \
-                   out of range): ask again, and run the worker by hand if it breaks off again";
-    assert_eq!((lent.as_str(), line.started()), (damaged, 0));
+fn a_silent_page_is_answered_only_when_its_reader_is_ended() -> Tested {
+    let fake = Arc::new(ReaderFake::with(1));
+    let silent = looker(&fake).look(fake.page("quay.pdf", 1, PageLot::Silent)?)?;
+    fake.let_go("quay.pdf", 1);
+    assert!(!silent.arrived(NOW));
+    fake.end();
+    assert!(silent.arrived(NOW));
+    assert_eq!(silent.finish(), Err(WorkerFault::Ended(READER_GONE.to_owned())));
+    assert!(outliner(&fake).standing().roomy);
+    Ok(())
 }
 
 #[test]
-fn a_figure_asked_for_as_a_page_is_refused_and_as_a_figure_is_read() -> Tested {
-    let fake = ReaderFake::with(PLACES);
-    let worker = fake.worker(&WorkerPatience { clock: Arc::new(Still::default()), most: PATIENCE })?;
+fn a_page_of_no_file_is_refused_unless_strangers_are_read_and_a_figure_is_read_as_told() -> Tested {
+    let fake = Arc::new(ReaderFake::with(2));
+    let unknown = looker(&fake).look(pictured("pier.pdf", 1)?)?.finish();
+    assert_eq!(unknown, Err(WorkerFault::Refused("the fake reader knows no such page".to_owned())));
+    fake.stranger(PageLot::Read(whole("anyone")));
+    assert_eq!(looker(&fake).look(pictured("pier.pdf", 1)?)?.finish()?, whole("anyone"));
     let name = figure_name("quay.pdf", 3, 1);
     describe_figure(&fake, name.clone(), PageLot::Read(whole("a chart")));
-    let asked = |task| -> Result<Result<String, String>, Box<dyn std::error::Error>> {
-        let seen = worker.look(task, shown_as(&name)?)?.finish();
-        Ok(seen.map(|page| page.text).map_err(|fault| fault.to_string()))
-    };
-    assert_eq!(asked(PageTask::Page)?, Err(FIGURE_AS_A_PAGE.to_owned()));
-    assert_eq!(asked(PageTask::Figure)?, Ok("a chart".to_owned()));
-    assert_eq!(fake.asked(1), [name]);
+    assert_eq!(looker(&fake).look(shown_as(&name)?)?.finish()?, whole("a chart"));
     Ok(())
+}
+
+#[test]
+fn the_regions_a_test_gives_are_outlined_and_their_crops_read() -> Tested {
+    let fake = Arc::new(ReaderFake::with(1));
+    let region = OutlinedRegion {
+        label: "text".to_owned(),
+        corners: [0.0, 0.0, 4.0, 0.0, 4.0, 4.0, 0.0, 4.0],
+        text: "by the layout".to_owned(),
+        owed: None,
+    };
+    fake.regions("quay.pdf page 1", vec![region.clone()]);
+    let outlined = outliner(&fake).outline(vec![pictured("quay.pdf", 1)?])?.finish()?;
+    assert_eq!(outlined, [vec![region]]);
+    assert_eq!(looker(&fake).look(pictured("quay.pdf", 1)?)?.finish()?, whole("by the layout"));
+    Ok(())
+}
+
+#[test]
+fn a_recall_begun_is_told_to_the_model_lent_on_it_until_it_ends() {
+    let line = Arc::new(LineRecall::default());
+    let lent = lent_on(&line, Arc::new(7_u8));
+    assert_eq!((lent.recalled(), line.heeded()), (None, false));
+    line.begin("a sync was asked for");
+    assert_eq!(lent.recalled().as_deref(), Some("a sync was asked for"));
+    line.end();
+    assert_eq!((lent.recalled(), line.heeded()), (None, true));
 }

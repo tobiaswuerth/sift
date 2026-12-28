@@ -2,8 +2,9 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, Piece, fits};
-use sift_proto::message::Message;
+use sift_proto::converting::Message;
 use sift_proto::readout::Readout;
+use sift_proto::wired::Wired;
 
 const fn piece(text: String, place: Option<Place>) -> Piece {
     Piece { kind: Kind::Paragraph, text, place, marked: false }

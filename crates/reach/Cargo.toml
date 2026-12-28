@@ -11,6 +11,7 @@ http-body-util = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }
 sift-core = { workspace = true }
+sift-plan = { workspace = true }
 sift-sched = { workspace = true }
 sift-store = { workspace = true }
 sift-tls = { workspace = true }

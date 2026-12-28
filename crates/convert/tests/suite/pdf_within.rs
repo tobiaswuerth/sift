@@ -1,7 +1,7 @@
 use std::fs;
 
 use sift_convert::PdfLibrary;
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::converting::{Message, Sent, Ticket};
 use sift_proto::readout::{Body, Readout};
 
 use crate::mail_build::{attached, headed, mixed};

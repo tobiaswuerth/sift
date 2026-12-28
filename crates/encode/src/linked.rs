@@ -1,0 +1,209 @@
+use std::collections::{BTreeMap, HashMap};
+
+use sift_core::time::Moment;
+use sift_plan::hung::silent;
+use sift_plan::measure::Clocked;
+use sift_proto::agent::{AgentTold, MachineState};
+use sift_proto::calls::AnswerWork;
+use sift_proto::worker::ModelFacts;
+
+use crate::fault::WorkerFault;
+use crate::role::{CallShape, Urgency, WorkOwed};
+
+pub const FIRST_SHAPE: CallShape = CallShape { size: 1, rows: 1 };
+const FIRST_AHEAD: u32 = 1;
+pub(crate) const SILENT: &str = "the agent that runs the models gave no sign for ten seconds: the call is asked anew";
+pub(crate) const GONE: &str = "the agent that runs the models ended the connection: the call is asked anew";
+
+pub(crate) struct CallSlot {
+    pub(crate) model: u32,
+    pub(crate) bulk: bool,
+    pub(crate) units: u64,
+    pub(crate) answer: Option<Result<AnswerWork, WorkerFault>>,
+}
+
+pub(crate) struct ModelHeard {
+    pub(crate) shape: CallShape,
+    pub(crate) ahead: u32,
+    pub(crate) sent: u32,
+    pub(crate) outstanding: u64,
+    pub(crate) stands: bool,
+    pub(crate) pace: Clocked,
+    pub(crate) since: Moment,
+    pub(crate) owed: Option<WorkOwed>,
+    pub(crate) unable: Option<UnableSince>,
+}
+
+pub(crate) struct UnableSince {
+    pub(crate) reason: String,
+    pub(crate) at: Moment,
+}
+
+impl ModelHeard {
+    pub(crate) fn new(now: Moment) -> Self {
+        Self {
+            shape: FIRST_SHAPE,
+            ahead: FIRST_AHEAD,
+            sent: 0,
+            outstanding: 0,
+            stands: false,
+            pace: Clocked::guessed(0.0),
+            since: now,
+            owed: None,
+            unable: None,
+        }
+    }
+
+    pub(crate) const fn send(&mut self, urgency: Urgency, units: u64, now: Moment) {
+        if self.sent == 0 {
+            self.since = now;
+        }
+        if matches!(urgency, Urgency::Bulk) {
+            self.sent = self.sent.saturating_add(1);
+            self.outstanding = self.outstanding.saturating_add(units);
+        }
+    }
+
+    pub(crate) fn land(&mut self, slot: &CallSlot, now: Moment) {
+        if slot.bulk {
+            self.sent = self.sent.saturating_sub(1);
+            self.outstanding = self.outstanding.saturating_sub(slot.units);
+        }
+        if slot.units > 0 && matches!(slot.answer, Some(Ok(_))) {
+            self.pace.take(slot.units, now.since(self.since).as_secs_f64());
+        }
+        self.since = now;
+    }
+}
+
+pub(crate) struct LinkHeld {
+    pub(crate) next: u64,
+    pub(crate) asked: HashMap<u64, CallSlot>,
+    pub(crate) models: BTreeMap<u32, ModelHeard>,
+    pub(crate) heard: Moment,
+    pub(crate) joined: Option<u32>,
+    pub(crate) broken: Option<WorkerFault>,
+    pub(crate) states: StatesHeard,
+}
+
+#[derive(Default)]
+pub(crate) struct StatesHeard {
+    asked: u64,
+    told: u64,
+    last: Option<MachineState>,
+}
+
+impl StatesHeard {
+    pub(crate) const fn ask(&mut self) -> u64 {
+        self.asked = self.asked.saturating_add(1);
+        self.asked
+    }
+
+    fn take(&mut self, state: MachineState) {
+        self.told = self.told.saturating_add(1);
+        self.last = Some(state);
+    }
+
+    pub(crate) fn since(&self, asked: u64) -> Option<MachineState> {
+        self.last.clone().filter(|_| self.told >= asked)
+    }
+}
+
+pub(crate) fn call_fault(broken: &WorkerFault) -> WorkerFault {
+    match broken {
+        WorkerFault::Refused(reason) => WorkerFault::Unreachable(reason.clone()),
+        WorkerFault::Unreachable(_) | WorkerFault::Ended(_) | WorkerFault::Crowded => broken.clone(),
+    }
+}
+
+impl LinkHeld {
+    pub(crate) fn waits(&self, id: u64) -> bool {
+        self.broken.is_none() && self.asked.get(&id).is_some_and(|slot| slot.answer.is_none())
+    }
+
+    pub(crate) fn owing(&self) -> bool {
+        self.asked.values().any(|slot| slot.answer.is_none())
+    }
+
+    pub(crate) fn outlast(&mut self, now: Moment) {
+        if self.owing() && silent(self.heard, now) {
+            self.broken.get_or_insert_with(|| WorkerFault::Ended(SILENT.to_owned()));
+        }
+    }
+
+    pub(crate) fn taken(&mut self, id: u64) -> Option<Result<AnswerWork, WorkerFault>> {
+        let answered = self.asked.get(&id).is_none_or(|slot| slot.answer.is_some());
+        if !answered && self.broken.is_none() {
+            return None;
+        }
+        let slot = self.asked.remove(&id);
+        let ended = || self.broken.as_ref().map_or_else(|| WorkerFault::Ended(GONE.to_owned()), call_fault);
+        Some(slot.and_then(|slot| slot.answer).unwrap_or_else(|| Err(ended())))
+    }
+
+    pub(crate) fn settle(&mut self, id: u64, answer: Result<AnswerWork, WorkerFault>, now: Moment) {
+        let Some(slot) = self.asked.get_mut(&id).filter(|slot| slot.answer.is_none()) else { return };
+        slot.answer = Some(answer);
+        self.models.entry(slot.model).and_modify(|model| model.land(slot, now));
+    }
+
+    pub(crate) fn fail(&mut self, model: u32, reason: &str, now: Moment) {
+        let owed: Vec<u64> = self
+            .asked
+            .iter()
+            .filter(|(_, slot)| slot.model == model && slot.answer.is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in owed {
+            self.settle(id, Err(WorkerFault::Ended(reason.to_owned())), now);
+        }
+        if let Some(heard) = self.models.get_mut(&model) {
+            heard.stands = false;
+        }
+    }
+
+    pub(crate) fn file(&mut self, told: AgentTold, now: Moment) {
+        self.heard = now;
+        match told {
+            AgentTold::Facts { model, facts, size, ahead } => self.stand(model, &facts, size, ahead),
+            AgentTold::Answer(answer) => self.settle(answer.id, Ok(answer.work), now),
+            AgentTold::Refused { call: 0, reason } => self.broken = Some(WorkerFault::Refused(reason)),
+            AgentTold::Refused { call, reason } => self.settle(call, Err(WorkerFault::Refused(reason)), now),
+            AgentTold::Failed { call: 0, model: 0, reason } => self.broken = Some(WorkerFault::Ended(reason)),
+            AgentTold::Failed { call: 0, model, reason } => self.fail(model, &reason, now),
+            AgentTold::Failed { call, reason, .. } => self.settle(call, Err(WorkerFault::Ended(reason)), now),
+            aside @ (AgentTold::State(_)
+            | AgentTold::Joined { .. }
+            | AgentTold::Sign(_)
+            | AgentTold::Crowded { .. }
+            | AgentTold::Unable { .. }) => self.file_aside(aside, now),
+        }
+    }
+
+    fn file_aside(&mut self, told: AgentTold, now: Moment) {
+        match told {
+            AgentTold::State(state) => self.states.take(state),
+            AgentTold::Joined { version, .. } => self.joined = Some(version),
+            AgentTold::Crowded { call } => self.settle(call, Err(WorkerFault::Crowded), now),
+            AgentTold::Unable { call, model, reason } => {
+                if let Some(heard) = self.models.get_mut(&model) {
+                    heard.unable = Some(UnableSince { reason: reason.clone(), at: now });
+                }
+                self.settle(call, Err(WorkerFault::Unreachable(reason)), now);
+            }
+            AgentTold::Sign(_)
+            | AgentTold::Facts { .. }
+            | AgentTold::Answer(_)
+            | AgentTold::Refused { .. }
+            | AgentTold::Failed { .. } => {}
+        }
+    }
+
+    pub(crate) fn stand(&mut self, model: u32, facts: &ModelFacts, size: u64, ahead: u32) {
+        let Some(heard) = self.models.get_mut(&model) else { return };
+        heard.shape = CallShape { size: size.max(1), rows: facts.most_rows.max(1) };
+        heard.ahead = ahead.max(1);
+        heard.stands = true;
+        heard.unable = None;
+    }
+}

@@ -11,7 +11,7 @@ use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
 use sift_index::segment::Derived;
 use sift_proto::block::Piece;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::page::write_to_read;
 use sift_proto::readout::{Body, Readout, write_content};
 use sift_sched::chain::Emit;

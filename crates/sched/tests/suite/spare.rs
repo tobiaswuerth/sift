@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::{Stint, Unfinished};
-use sift_core::time::{Clock, Deadline};
+use sift_core::time::Clock;
 use sift_sched::chain::{By, Spec, Step, Unit};
 use sift_sched::pool::{Job, Naps, Pool, Task, spawned};
 use sift_sched::spare::MOST_SPARE;
@@ -158,7 +158,7 @@ fn while_a_search_runs_no_worker_takes_shared_work() -> Tested {
             search.closed_after(LONG);
             7
         });
-        asking.urgent(Deadline::never(), vec![job])
+        asking.urgent(vec![job])
     });
     until(|| locked(&told).len() == 1);
     let helpers = held.pool.spare();
@@ -229,8 +229,7 @@ fn a_thread_that_looked_for_work_as_a_request_began_takes_no_shared_work_before_
     });
     looking.closed_after(LONG);
     let told = Told::default();
-    let (asking, telling_too, deadline) =
-        (Arc::clone(&held), Arc::clone(&told), Deadline::within(clock.as_ref(), LONG));
+    let (asking, telling_too) = (Arc::clone(&held), Arc::clone(&told));
     let first: Stint = Box::new(move || {
         let started = start(&asking).is_ok();
         Latch::default().closed_after(SHORT);
@@ -239,7 +238,7 @@ fn a_thread_that_looked_for_work_as_a_request_began_takes_no_shared_work_before_
             Latch::default().closed_after(SHORT);
             locked(&telling_too).push(format!("request ended, {started}"));
         });
-        asking.pool.urgent(deadline, vec![request]).clear();
+        asking.pool.urgent(vec![request]).clear();
     });
     held.pool.spare().share(vec![first, telling(&told, "shared")])?;
     assert_eq!(*locked(&told), ["request ended, true", "shared"]);

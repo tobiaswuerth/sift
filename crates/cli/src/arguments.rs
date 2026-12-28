@@ -47,6 +47,10 @@ pub(crate) enum Command {
     Question(Question),
     #[command(flatten)]
     Service(Service),
+    #[command(
+        about = "Run the agent of this machine, which loads the models and orders their calls for every engine of this user"
+    )]
+    Agent(AgentArguments),
     #[command(subcommand, about = "Name tokens, show their collections and rights, and withdraw them")]
     Token(TokenCommand),
     #[command(about = "Show every setting of the home's sift.toml: its value in force and whether that is the default")]
@@ -66,7 +70,7 @@ pub struct SetupArguments {
     #[arg(
         long,
         value_enum,
-        conflicts_with_all = ["worker", "ranker_worker"],
+        conflicts_with = "agent",
         help = "What runs the models: an NVIDIA GPU of this machine, or its processor"
     )]
     pub device: Option<Hardware>,
@@ -83,19 +87,13 @@ pub struct Away {
     #[arg(
         long,
         value_name = "TOKEN@HOST:PORT",
-        help = "Run the embedding model on another machine's sift-model, over TLS; this machine gets no model"
+        help = "Run the models on another machine's `sift agent --listen`, over TLS; this machine gets no model"
     )]
-    pub worker: Option<String>,
-    #[arg(
-        long,
-        value_name = "TOKEN@HOST:PORT",
-        help = "Run the ranking model on another machine's sift-model, one of its own"
-    )]
-    pub ranker_worker: Option<String>,
+    pub agent: Option<String>,
     #[arg(
         long,
         value_name = "FILE",
-        help = "The certificate that vouches for those workers, in place of this machine's store"
+        help = "The certificate that vouches for that agent, in place of this machine's store"
     )]
     pub certificate: Option<PathBuf>,
 }
@@ -116,19 +114,6 @@ pub(crate) enum TokenCommand {
     List,
     #[command(about = "Withdraw a token so that its next call is refused", alias = "remove")]
     Withdraw { name: String },
-}
-
-#[derive(Args, Default)]
-pub struct Elsewhere {
-    #[arg(long, help = "Run it on another machine's sift-model, over TLS, as token@host:port")]
-    pub worker: Option<String>,
-    #[arg(
-        long,
-        value_name = "FILE",
-        requires = "worker",
-        help = "The certificate that vouches for that worker, in place of this machine's store: its authority's, or its own"
-    )]
-    pub certificate: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -196,9 +181,7 @@ pub(crate) enum Change {
             help = "The model package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
-        #[command(flatten)]
-        elsewhere: Elsewhere,
-        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Search by words only")]
+        #[arg(long, conflicts_with = "folder", help = "Search by words only")]
         none: bool,
     },
     #[command(about = "Set the model that ranks what a search found, or none")]
@@ -209,9 +192,7 @@ pub(crate) enum Change {
             help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
-        #[command(flatten)]
-        elsewhere: Elsewhere,
-        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Leave ranking out")]
+        #[arg(long, conflicts_with = "folder", help = "Leave ranking out")]
         none: bool,
     },
     #[command(about = "Set the model that reads scans, pictures and figures, or none")]
@@ -221,17 +202,14 @@ pub(crate) enum Change {
             help = "The folder in which the reading model's packages lie side by side: one of the kind reading and one of the kind layout"
         )]
         folder: Option<PathBuf>,
-        #[command(flatten)]
-        elsewhere: Elsewhere,
         #[arg(
             long,
             value_name = "FILE",
             requires = "folder",
-            conflicts_with = "worker",
             help = "TensorRT's own engine builder, the program trtexec, with which a GPU's engines are built where they are missing (default: the one beside the route's libraries or on the search path)"
         )]
         builder: Option<PathBuf>,
-        #[arg(long, conflicts_with_all = ["folder", "worker"], help = "Read no scan or picture: such pages wait and are counted")]
+        #[arg(long, conflicts_with = "folder", help = "Read no scan or picture: such pages wait and are counted")]
         none: bool,
     },
     #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
@@ -307,14 +285,49 @@ pub(crate) enum Question {
     Status,
 }
 
+#[derive(Args)]
+pub(crate) struct AgentArguments {
+    #[arg(
+        long,
+        value_name = "FOLDER",
+        help = "The folder of the agent's door and lock (default: a folder of the user)"
+    )]
+    pub(crate) folder: Option<PathBuf>,
+    #[arg(long, value_name = "FOLDER", help = "The folder holding ONNX Runtime for the model workers")]
+    pub(crate) runtime: Option<PathBuf>,
+    #[arg(long, value_name = "FOLDER", help = "The folder of the libraries the models run on")]
+    pub(crate) libraries: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "FOLDER",
+        help = "The folder for the models' files, each model under its hash; without it `packages` in the agent's own folder. The agent fetches into it what it lacks"
+    )]
+    pub(crate) packages: Option<PathBuf>,
+    #[arg(
+        long,
+        conflicts_with_all = ["runtime", "libraries", "packages", "listen"],
+        help = "End the agent that runs for this folder, with every model it holds"
+    )]
+    pub(crate) end: bool,
+    #[arg(long, value_name = "ADDRESS", requires_all = ["certificate", "key"], help = "Answer the engines of other machines on this address (host:port), over TLS")]
+    pub(crate) listen: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "listen",
+        help = "The certificate the agent shows, with its chain, in PEM"
+    )]
+    pub(crate) certificate: Option<PathBuf>,
+    #[arg(long, value_name = "FILE", requires = "listen", help = "That certificate's private key, in PEM")]
+    pub(crate) key: Option<PathBuf>,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum Service {
     #[command(about = "Run the engine of this home in the foreground")]
     Serve {
         #[arg(long, hide = true, help = "End after this many seconds without a call")]
         idle: Option<u64>,
-        #[arg(long, hide = true, help = "Give a search that names no deadline this many milliseconds")]
-        deadline: Option<u64>,
     },
     #[command(about = "Stop the engine that runs for this home")]
     Stop,
@@ -332,7 +345,7 @@ impl From<Question> for Call {
             }
             Question::Search { query, also, collections, filter, size, compact, fields, timed } => {
                 let queries = std::iter::once(query.join(" ")).chain(also).collect();
-                Self::Search(Searched { queries, filter, collections, size, compact, fields, deadline: None, timed })
+                Self::Search(Searched { queries, filter, collections, size, compact, fields, timed })
             }
             Question::Read { pointers, outline, find, size, fields } => {
                 let shape = find.map(View::Find).or_else(|| outline.then_some(View::Outline)).unwrap_or(View::Lines);

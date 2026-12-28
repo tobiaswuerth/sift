@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::Ranker;
 use sift_search::answer::{Learned, Offer, Request};
 use sift_search::search;
@@ -24,9 +22,8 @@ fn a_question_ranks_at_most_a_hundred_pairs_shared_by_its_phrasings_and_twenty_o
         let fake = Arc::new(FakeRanker::new("rank"));
         let ranker: Arc<dyn Ranker> = Arc::<FakeRanker>::clone(&fake);
         let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
-        let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
         let request = Request { queries: queries.clone(), ..Request::one("", 100_000) };
-        let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned)?;
+        let answer = search(&kit.pool, &kit.scopes(), &request, &learned)?;
         assert_eq!((answer.hits.len(), answer.partial), (30, None), "{phrasings} phrasings");
         let mut paired: BTreeMap<String, u64> = BTreeMap::new();
         for pairing in fake.asked() {

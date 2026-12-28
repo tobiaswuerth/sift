@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
 use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 use sift_sync::source::{Extract, Listing, Source};
@@ -53,7 +52,7 @@ fn await_the_free_thread(kit: &Kit) {
         waiting.closed_after(LIMIT);
     };
     let jobs: Vec<Job<()>> = vec![Box::new(wait), Box::new(move || releasing.release())];
-    let done = kit.pool.urgent(Deadline::within(kit.clock.as_ref(), LIMIT), jobs);
+    let done = kit.pool.urgent(jobs);
     drop(done);
 }
 

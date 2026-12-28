@@ -4,7 +4,6 @@ use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::time::Deadline;
 use sift_model::formula::{Formula, MASK_INPUT, Names, Pair, Purpose, TOKEN_INPUT};
-use sift_model::libraries::ModelRoute;
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_model::published::{Family, Published};
 use sift_model::reference::{Case, Reference};
@@ -118,7 +117,7 @@ impl Making<'_> {
             let halved =
                 bare(runtime, &package, PackageDevice::Gpu).and_then(|mut session| verify(&mut session, &package));
             halved.map_err(unlike)?;
-            runtime.session(&package, ModelRoute::Cpu)?;
+            runtime.processor(&package)?;
             Ok(())
         };
         let held = |folder: &Path| Package::identity(self.files, folder, self.deadline);

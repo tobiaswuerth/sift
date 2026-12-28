@@ -10,7 +10,7 @@ Two things to settle, then sift gets this machine ready.
 1 of 5  What runs the models?
   No GPU of this machine runs the models: no NVIDIA GPU answers here: nvidia-smi lists none.
   1  the processor  0.1 GB to download, 0.1 GB on the disk
-  2  a worker       on another machine, which holds the models; this one gets none
+  2  an agent       on another machine, which holds the models; this one gets none
   Your choice [1]: 
 2 of 5  Where should sift keep its data?
   Its settings, its models and what it builds from your files. 500.0 GB are free at the folder proposed.

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::scan::covered;
 use sift_search::answer::{Answer, LACKING, Missing, Reasons, Request};
@@ -24,7 +23,6 @@ const UNMEANT: &str = "meaning was left out, as the model did not answer: the wo
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
-const LATE: &str = "the deadline passed before the answer was whole";
 
 fn pair(fake: Fake) -> Arc<dyn Encoder> {
     Arc::new(fake)
@@ -120,9 +118,8 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
     encode(&kit, &pair(boats()), EVERY)?;
     let words = kit.search("ferry", 100_000)?;
     assert_eq!(words.partial, None, "with no model set, meaning is off and nothing is missing");
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request::one("ferry", 100_000);
-    let missing = search(&kit.pool, &kit.scopes(), &request, deadline, &learned::unready(NO_MODEL))?;
+    let missing = search(&kit.pool, &kit.scopes(), &request, &learned::unready(NO_MODEL))?;
     let other = meant(&kit, "ferry", 100_000, Some(&pair(Fake::new("other"))))?;
     let expected = [(missing, NO_MODEL), (other, "the vectors come from another model than the one running")];
     for (answer, reason) in expected {
@@ -227,22 +224,8 @@ fn the_reason_of_a_model_that_refuses_is_cut_when_it_is_long_and_kept_back_when_
     let told = meant(&kit, &word, 100_000, Some(&long))?.partial.ok_or("a note")?;
     assert!(told.starts_with(REFUSED) && told.len() < REFUSED.len() + 220, "{told}");
     let request = Request { reasons: Reasons::Withheld, ..Request::one(&word, 100_000) };
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned::ready(&long))?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &learned::ready(&long))?;
     assert_eq!(answer.partial.as_deref(), Some(REFUSED));
-    Ok(())
-}
-
-#[test]
-fn a_passed_deadline_gives_the_late_note_with_meaning_too() -> Tested {
-    let kit = store(&NOTES)?;
-    let encoder = pair(boats());
-    encode(&kit, &encoder, EVERY)?;
-    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let request = Request::one("ferry", 4000);
-    let answer = search(&kit.pool, &kit.scopes(), &request, passed, &learned::ready(&encoder))?;
-    assert_eq!(places(&answer), Vec::<&str>::new());
-    assert!(answer.partial.as_deref().is_some_and(|note| note.contains(LATE)), "{:?}", answer.partial);
     Ok(())
 }
 
@@ -273,19 +256,6 @@ fn a_query_whose_words_are_all_absent_returns_only_what_meaning_finds() -> Teste
     assert!(found.contains(&"kit/ferry.txt:1-1"), "{found:?}");
     assert!(!found.contains(&"kit/vpn.txt:1-1"), "{found:?}");
     assert_eq!(answer.absent, [Missing { word: "openvp".to_owned(), nearest: Some("opener".to_owned()) }]);
-    Ok(())
-}
-
-#[test]
-fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() -> Tested {
-    let kit = store(&NOTES)?;
-    encode(&kit, &pair(boats()), EVERY)?;
-    let slow = pair(Fake::with("model", Manner { pausing_at: Some(0), ..sailors() }));
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_millis(400));
-    let answer = search(&kit.pool, &kit.scopes(), &Request::one("ferry", 4_000), deadline, &learned::ready(&slow))?;
-    assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"), "{answer:?}");
-    let told = "meaning was left out, as the time ran out before the model answered";
-    assert_eq!(answer.partial.as_deref(), Some(told));
     Ok(())
 }
 
@@ -346,14 +316,13 @@ fn a_filter_that_leaves_few_passages_open_makes_a_lone_word_count_for_less() -> 
     kit.sync()?;
     let encoder = pair(boats());
     encode(&kit, &encoder, EVERY)?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request {
         queries: vec!["boat zebra".to_owned()],
         size: 100_000,
         filter: Some("year = 2024".to_owned()),
         ..Request::one("", 0)
     };
-    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned::ready(&encoder))?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, &learned::ready(&encoder))?;
     assert!(places(&answer).first().is_some_and(|at| at.starts_with("kit/near")), "{:?}", places(&answer));
     Ok(())
 }

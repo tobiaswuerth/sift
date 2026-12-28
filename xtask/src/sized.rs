@@ -10,7 +10,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/rows.rs Rows",
         kind: "firsts",
-        hash: "30d1edf16d809a088a182c2584db7482",
+        hash: "a674cf14858574eb552d5fafefd02cce",
         reason: "the content of the first of every RANGE rows, read whole when the segment is opened and bounded by its rows: input size",
     },
     Allowed {
@@ -28,7 +28,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/snapshot.rs Part",
         kind: "vectors",
-        hash: "55e7118c74818a2f8282d9604b7c1079",
+        hash: "58e9cca72001d097ff5f1ba5bdc6bf5c",
         reason: "one entry per vector file attached to a segment part in the manifest: input size",
     },
     Allowed {
@@ -76,7 +76,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "130fa4b513ee04de10f41e766b1e4694",
+        hash: "75f96200b0edbda4631e38c50511b2b8",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
@@ -118,7 +118,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/records.rs PagedDocument",
         kind: "waiting",
-        hash: "fa0ed3dbaa5beee5b7e459a069ecfcbe",
+        hash: "55df190d0e7ba67de34547e2f45aaf88",
         reason: "one span for each run of pages of one document that wait for one cause, at most the MOST_PAGES the convert worker takes of a file: input size",
     },
     Allowed {
@@ -130,7 +130,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/manifest.rs Segment",
         kind: "parts",
-        hash: "9292cbddbc9a9ecee615d0d748619755",
+        hash: "a0a352c8ccdec0c24e6f17e59b503f20",
         reason: "one attached vector part per vector file of the segment in the manifest: input size",
     },
     Allowed {
@@ -208,19 +208,19 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "c7cce1e06bf55d2b8a63a3acc6094e5b",
+        hash: "666d32b1e8dae59832e5d06004544bb0",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "fa0dbd3fc282c804da1da7e6fbd8e8b6",
+        hash: "9ee40f5e30c1637e52be6281233cf327",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "989b1a7fb623d59b2b9da423d967f13b",
+        hash: "ff2647f3be33a9717addcf822c4333cb",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {
@@ -250,7 +250,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Answered",
         kind: "body",
-        hash: "df31c592771be7b4525fce9f5e470f78",
+        hash: "0fdfeac4f4cdbe16ee349fe57bf3f755",
         reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
     },
     Allowed {
@@ -274,7 +274,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/reading/picking.rs Picker",
         kind: "taken",
-        hash: "ef7d5596d3ab3f99e0631d2fce95d634",
+        hash: "cf0d16e6a638d5a98d93f79a577ef228",
         reason: "one hash of 32 bytes for each document picked during one errand, so that none is picked twice: input size",
     },
     Allowed {

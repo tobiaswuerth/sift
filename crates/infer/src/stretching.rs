@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::fitting::whole;
 use crate::hands::{by_hands, hands_for};
 use crate::patches::{RASTER_COLOURS, Raster};
 use crate::session::Breakdown;
+use sift_core::num::whole;
 
 const STRETCH_BEND: f32 = -0.75;
 const STRETCH_TAPS: usize = 4;

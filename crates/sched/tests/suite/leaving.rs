@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Stint;
-use sift_core::time::Deadline;
 use sift_sched::pool::{Job, Pool};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
@@ -63,11 +62,8 @@ impl Two {
 #[test]
 fn a_request_whose_jobs_are_done_leaves_the_jobs_of_others_to_them() -> Tested {
     let two = Two::new()?;
-    let clock = Still::default();
-    let (soon, later) = (Deadline::within(&clock, LONG), Deadline::within(&clock, LONG * 2));
-    let asked =
-        |deadline: Deadline, jobs: Vec<Job<()>>| assert!(two.pool.urgent(deadline, jobs).iter().all(Result::is_ok));
-    let told = two.told_after(|| asked(soon, vec![two.mine()]), || asked(later, two.theirs().into()));
+    let assert_asked = |jobs: Vec<Job<()>>| assert_eq!(two.pool.urgent(jobs).into_iter().find_map(Result::err), None);
+    let told = two.told_after(|| assert_asked(vec![two.mine()]), || assert_asked(two.theirs().into()));
     assert_eq!(told, ["mine", "their first"]);
     assert_eq!(*locked(&two.told), ["mine", "their first", "their second"]);
     Ok(())

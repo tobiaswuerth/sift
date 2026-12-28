@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 serde_json = { workspace = true }
 sift-core = { workspace = true }
+sift-proto = { workspace = true }
 sift-store = { workspace = true }
 tokenizers = { workspace = true }
 

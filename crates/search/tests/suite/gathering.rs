@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use sift_core::time::Deadline;
 use sift_index::words::Surveyed;
 use sift_search::answer::{Learned, Refusal, Request};
 use sift_search::search_counted;
@@ -8,17 +5,14 @@ use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const EVERY: Duration = Duration::from_secs(30);
-
 fn surveyed(kit: &Kit, queries: &[&str], filter: Option<&str>) -> Result<Surveyed, Refusal> {
-    let deadline = Deadline::within(kit.clock.as_ref(), EVERY);
     let request = Request {
         queries: queries.iter().map(|query| (*query).to_owned()).collect(),
         size: 100_000,
         filter: filter.map(str::to_owned),
         ..Request::one("", 0)
     };
-    Ok(search_counted(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?.counts)
+    Ok(search_counted(&kit.pool, &kit.scopes(), &request, &Learned::default())?.counts)
 }
 
 fn noted() -> Result<Kit, Box<dyn std::error::Error>> {

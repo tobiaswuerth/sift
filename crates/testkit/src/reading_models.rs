@@ -159,7 +159,11 @@ pub fn pack_both(folder: &Path) -> Result<(), Box<dyn Error>> {
     let [reader, layout] = ["published-reader", "published-layout"].map(|name| folder.join(name));
     drop(published(&reader)?);
     drop(published_layout(&layout, PLAN_SIDE, CellScores::Varied)?);
-    sift_infer::pack::pack(&reader, folder, WORDS_OF_REFERENCE, runtime)?;
-    sift_infer::pack::pack(&layout, folder, 0, runtime)?;
-    Ok(())
+    std::thread::scope(|threads| {
+        let beside = threads.spawn(|| sift_infer::pack::pack(&layout, folder, 0, runtime));
+        let read = sift_infer::pack::pack(&reader, folder, WORDS_OF_REFERENCE, runtime);
+        let laid = beside.join().map_err(|lost| sift_sched::pool::broke(lost.as_ref()).to_string())?;
+        drop([read?, laid?]);
+        Ok(())
+    })
 }

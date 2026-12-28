@@ -22,8 +22,8 @@ const NEW_CERTIFICATE: &str = ": its operator gives it a new one";
 const SERVERS_CERTIFICATE: &str = ": its operator gives it one that is made to identify a server";
 const RIGHT_CLOCK: &str = ": set the clock of this machine right, or wait until the certificate begins";
 const BY_ITS_NAME: &str = ": call it by a name its certificate holds, or have it given a certificate for this name";
-const GIVE_IT_ONE: &str = ": its operator gives a sift door a certificate and a key with `sift door`, and starts a model \
-                           worker of this version with `--certificate` and `--key`";
+const GIVE_IT_ONE: &str = ": its operator gives a sift door a certificate and a key with `sift door`, and an agent \
+                           with `sift agent --listen`, `--certificate` and `--key`";
 const UP_TO_DATE: &str = ": its operator brings it up to date";
 const AGAIN: &str = ": try again";
 

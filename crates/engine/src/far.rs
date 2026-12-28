@@ -16,8 +16,14 @@ use crate::fault::Fault;
 use crate::reply::{Described, Reply, SYNCED_THERE, SyncPhase, Synced};
 use crate::veil::{noted_afar, said_afar};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallWait {
+    Within(Duration),
+    WhileAlive,
+}
+
 pub trait Far: Send + Sync {
-    fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault>;
+    fn call(&self, remote: &Remote, call: &Call, wait: CallWait) -> Result<Reply, Fault>;
 }
 
 pub(crate) type Called = Result<Result<Reply, Fault>, Lost>;
@@ -76,20 +82,15 @@ impl Distant {
         answer
     }
 
-    pub(crate) fn read(
-        &self,
-        far: &dyn Far,
-        within: &str,
-        wanted: Excerpt<'_>,
-        patience: Duration,
-    ) -> Result<Lines, Fault> {
+    pub(crate) fn read(&self, far: &dyn Far, within: &str, wanted: Excerpt<'_>) -> Result<Lines, Fault> {
         let asked = format!("{}/{within}", self.remote.collection);
         let longer = self.name.len().saturating_sub(self.remote.collection.len()).saturating_mul(ADDRESSES);
         let size = wanted.size.saturating_sub(longer).max(1);
         let (shape, fields) = (wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
-        let reply =
-            far.call(&self.remote, &call, patience).map_err(|fault| Fault::Unreachable(clipped(&fault.to_string())))?;
+        let reply = far
+            .call(&self.remote, &call, CallWait::WhileAlive)
+            .map_err(|fault| Fault::Unreachable(clipped(&fault.to_string())))?;
         let Reply::Documents(documents) = reply else { return Err(other()) };
         if let Some(missed) = documents.failed.into_iter().next() {
             return Err(Fault::Unreachable(clipped(&missed.reason)));
@@ -163,9 +164,9 @@ fn left_out(name: &str, why: &str) -> Answer {
     Answer { partial: Some(format!("{name} was left out: {}", clipped(why))), ..Answer::default() }
 }
 
-pub(crate) fn described(far: &dyn Far, distant: &[Distant], patience: Duration) -> Vec<Described> {
+pub(crate) fn described(far: &dyn Far, distant: &[Distant], wait: CallWait) -> Vec<Described> {
     let calls: Vec<_> =
-        distant.iter().map(|distant| move || far.call(&distant.remote, &Call::Collections, patience)).collect();
+        distant.iter().map(|distant| move || far.call(&distant.remote, &Call::Collections, wait)).collect();
     let called = alongside(CALLER, calls, |_refused| ()).jobs;
     distant.iter().zip(called).map(|(distant, called)| distant.described(called)).collect()
 }

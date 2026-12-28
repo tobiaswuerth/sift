@@ -1,13 +1,11 @@
 use crate::patches::{RASTER_COLOURS, Raster};
+use sift_core::num::whole;
 
 const MOST_SLANT: u128 = 200;
 const FILTER_REACH: f64 = 2.0;
 const BEND: f64 = -0.5;
 const SHARE_UNIT: i64 = 1 << 22;
 const HALF_UNIT: i64 = SHARE_UNIT / 2;
-const WIDE_MANTISSA: u32 = 52;
-const WIDE_EXPONENT_BIAS: u64 = 1023;
-const WIDE_EXPONENT_MASK: u64 = 0x7ff;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelBounds {
@@ -78,16 +76,6 @@ pub fn edged(height: usize, width: usize, block: usize, longest: usize) -> Optio
 
 fn real(value: usize) -> f64 {
     f64::from(u32::try_from(value).unwrap_or(u32::MAX))
-}
-
-pub(crate) fn whole(value: f64) -> i64 {
-    let bits = value.abs().to_bits();
-    let exponent = (bits >> WIDE_MANTISSA) & WIDE_EXPONENT_MASK;
-    let Some(above) = exponent.checked_sub(WIDE_EXPONENT_BIAS) else { return 0 };
-    let significand = (bits & ((1 << WIDE_MANTISSA) - 1)) | (1 << WIDE_MANTISSA);
-    let shift = u32::try_from(u64::from(WIDE_MANTISSA).saturating_sub(above)).unwrap_or(0);
-    let size = i64::try_from(significand.checked_shr(shift).unwrap_or(0)).unwrap_or(i64::MAX);
-    if value.is_sign_negative() { size.saturating_neg() } else { size }
 }
 
 fn bicubic(distance: f64) -> f64 {

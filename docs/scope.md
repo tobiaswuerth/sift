@@ -27,7 +27,7 @@ left out. Marks as in [README.md](README.md).
 | Bulk speed bounded only by the model | TensorRT; the feed keeps the GPU busy | Required, partly | 1,140 passages/s possible, 270-735 today; without a model 33,000-58,000 [M 6, 7] |
 | No change takes the store out of service or repeats valid work | A store derived under older rules serves until its successor is whole; a passage that did not change keeps its encoding, found again by its key | Required, built | A change of rules is derived beside the serving state and encodings are kept by key. Another model is not derived beside the serving one (the owner, 2026-12-22): it means adding the collection anew. Encoding takes 33 hours [M 9]. Across models nothing is saved: reuse only defers re-encoding [2611.20702] |
 | Moving and copying | A collection's source can be pointed elsewhere; a store copied while no engine runs is a backup | Built (`sift move`) | A moved source keeps its store (#229) |
-| A shared machine keeps its GPU | After five idle minutes the model leaves the GPU and is loaded again on the next call | Required, built; not yet exercised with a model | Decided by the owner on 2026-12-18 |
+| A shared machine keeps its GPU | While no engine works, a model that nothing waits for leaves the GPU, a model of search after a span learned from the searches, five minutes at first; the next call loads it again | Required, built; not yet exercised with a model | Decided by the owner on 2026-12-18 |
 | Knowing the state | `status`: fresh, backlog and its time, every failed or skipped file with its reason; a damaged file costs its segment, says so in `partial`, and is derived again | Required, partly | Failures and skipped files are named up to 100 with their reasons; repair is not built |
 
 **The knowledge worker:** the person whose question the agent works on.
@@ -48,8 +48,8 @@ left out. Marks as in [README.md](README.md).
 | Need | sift's answer | Standing, state | Evidence |
 |---|---|---|---|
 | Knowledge stays on its team's machine and is searched from others | Remote collections: an engine's collections join another home's searches, merged by turns; an engine that does not answer is named in `partial` | Required, built | Scores of separate collections cannot be compared [W2023624732] |
-| A GPU for machines without one | Remote model worker | Required, built for one engine and one worker | Several workers, and a worker for several engines: O4 |
-| A door that is safe on a network | TLS; a token that names the collections it reaches and can be withdrawn | Required before a second party connects; built for the HTTP door, for the model worker and for whoever calls them | |
+| A GPU for machines without one | Remote agent | Required, built: one agent serves several engines and uses every GPU of its machine | Speed over several GPUs or machines is not measured: O4 |
+| A door that is safe on a network | TLS; a token that names the collections it reaches and can be withdrawn | Required before a second party connects; built for the HTTP door, for the agent and for whoever calls them | |
 | Seeing only what one may, and proving it | Permissions per document as a filter before retrieval; a log of who asked what; erasure on demand (O6) | Optional, not built | Filtering after retrieval exposed unauthorized text in 86.1% of queries [ACL 2026.trustnlp-main.15]; only deterministic enforcement holds [2509.14608] |
 | Growth | 10^5 to 10^9 passages a collection; beyond one machine, more engines | Required, partly | [storage.md](storage.md) |
 
@@ -63,12 +63,12 @@ left out. Marks as in [README.md](README.md).
 | R4 | A sync as fast as the model | Tokens/s within 5% of the model alone [P] |
 | R5 | A store that scales and cannot be lost | Reads by range under a deadline; immutable files under a manifest; a kill at any instant leaves the last published state; a first build of 10^8 passages finishes |
 | R6 | One engine per home, started by the first call | Later calls reuse it; it ends when idle |
-| R7 | Remote workers and remote collections | As local ones in every call |
-| R8 | Runs without a GPU, and shares one | Words at once; meaning from a remote worker or a small model; the GPU is free again after five idle minutes |
+| R7 | Remote agents and remote collections | As local ones in every call |
+| R8 | Runs without a GPU, and shares one | A sync makes words searchable without a model; meaning from a remote agent or a small model; the GPU is free again once nothing waits for the models |
 | R9 | No change takes a store out of service or repeats valid work | A new version of the rules is derived beside the state that serves; an unchanged passage is not encoded again |
 | R10 | A door on a network is safe | TLS; tokens that name their collections and can be withdrawn |
 | R11 | Reads the documents of professional work: office files, PDF, mail, scans | Their text, tables, formulas and figures are found and cited by page; a model's reading is marked |
-| R12 | Ranks with a model, within the deadline | A ranking model after fusion on every search that a GPU can serve in time |
+| R12 | Ranks with a model | A ranking model after fusion on every search; the search waits for it |
 
 What always holds, each with its test:
 
@@ -80,7 +80,7 @@ What always holds, each with its test:
 | I4 | Word search equals scoring every passage unless `partial` says otherwise | In the gate |
 | I5 | An answer never exceeds its size and names what it left out | In the gate |
 | I6 | Every line of a text lies in exactly one passage | In the gate |
-| I7 | Every wait has a deadline; every queue and cache has a bound | By review only |
+| I7 | Every wait has a deadline or ends where no sign of life comes; every queue and cache has a bound | By review only |
 
 R1 and R3 to R8 spell out the owner's five musts; R11, R12 and the idle GPU of R8 were decided by the owner on
 2026-12-18. Three were added because the four views above need them: R2 (trust in an answer), R9 (a knowledge base
@@ -95,7 +95,7 @@ Each is built only after its test shows the gain.
 | O1 | The agent test: an agent answers questions over a public corpus through the calls, variants compared in pairs | It is the only proof of the first must. Decides: a sentence or a mark for weak answers, a list cut where scores fall, spans named as seen returned as addresses, plain lines against JSON |
 | O2 | `like`: search by a document's stored codes, no model run | Used in the agent test more often than it misleads |
 | O3 | `all` with an exact total, `order`, OR | On questions that ask for every match in a legal collection, an agent with `compact` and a larger `size` misses matches |
-| O4 | Several model workers on one queue; one worker for several engines | Tokens/s add up within 10% |
+| O4 | Several GPUs or machines on one queue, one agent for several engines: built with the agent | Tokens/s add up within 10%: not measured |
 | O5 | Inflections and compounds of German words at query time | Fused nDCG@10 on the German sets rises by .005 [W79758414] |
 | O6 | Permissions per document, an access log, erasure on demand | A collection whose documents differ in who may read them |
 | O7 | Further file types through a converter command of the owner's, run outside the engine | A collection with a format [documents.md](documents.md) does not read |

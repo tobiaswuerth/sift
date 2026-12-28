@@ -11,15 +11,13 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/core/src/text.rs present",
         kind: "ok",
         hash: "cc6450e7b85b571b258ccb91f802eb3c",
-        reason: "the bytes are asked whether they are text in the encoding their mark names: which byte is not, is \
-                 told to nobody",
+        reason: "the bytes are asked whether they are text in the encoding their mark names: which byte is not, is told to nobody",
     },
     Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
         hash: "1f2d4c6e57023680e9cdfb0918b5aa19",
-        reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop \
-                 without close still asks the threads to end",
+        reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop without close still asks the threads to end",
     },
     Allowed {
         place: "crates/sched/src/pool.rs alongside",
@@ -31,52 +29,43 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/engine/src/door.rs found",
         kind: "ok",
         hash: "89d75633460e1fef6c28aa48baedac0a",
-        reason: "a door file that cannot be read or understood is no door: the caller starts an engine, whose own \
-                 door replaces it",
+        reason: "a door file that cannot be read or understood is no door: the caller starts an engine, whose own door replaces it",
     },
     Allowed {
         place: "crates/serve/src/host.rs Host::drop",
         kind: "ok",
         hash: "cf3e43c10e09078b038ffca5931a5597",
-        reason: "a drop cannot pass an error on: close withdraws the door, ends the listener and passes their errors \
-                 on, and a door left behind is found stale by the next caller",
+        reason: "a drop cannot pass an error on: close withdraws the door, ends the listener and passes their errors on, and a door left behind is found stale by the next caller",
     },
     Allowed {
         place: "crates/serve/src/http/connection.rs aside",
         kind: "await",
         hash: "e5d8a64928e3ec4cf79d41b951e46fc5",
-        reason: "awaits work on a blocking thread, which ends with the work itself: the check of a token reads one \
-                 file of the home, as any read of a file does, and the handler's call is awaited by called() under \
-                 unless(), which leaves it when the door leaves",
+        reason: "awaits work on a blocking thread, which ends with the work itself: the check of a token reads one file of the home, as any read of a file does, and the handler's call is awaited by called() under unless(), which leaves it when the door leaves",
     },
     Allowed {
         place: "crates/search/src/placed.rs range",
         kind: "_ =>",
         hash: "53f7b5c403cea30a7958823d22d3bfd1",
-        reason: "a token that is no range of lines is no place: place_token() then reads it as a sheet without \
-                 rows or refuses it, pointed() takes it for the rest of a path, and why a number did not parse \
-                 would tell the caller nothing more",
+        reason: "a token that is no range of lines is no place: place_token() then reads it as a sheet without rows or refuses it, pointed() takes it for the rest of a path, and why a number did not parse would tell the caller nothing more",
     },
     Allowed {
         place: "crates/serve/src/http/connection.rs Connection::serve",
         kind: "ok",
         hash: "ec920081255f062de033bc684b1cd8ff",
-        reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody \
-                 is left to tell",
+        reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody is left to tell",
     },
     Allowed {
         place: "crates/start/src/launch.rs reap",
         kind: "wait",
         hash: "e5cbf790aa8d2b8b7fcc884d7eb30f79",
-        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that \
-                 program or with its own, nobody waits for it, and whether the start worked was told before",
+        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that program or with its own, nobody waits for it, and whether the start worked was told before",
     },
     Allowed {
         place: "crates/start/src/launch.rs reap",
         kind: "drop",
         hash: "e5cbf790aa8d2b8b7fcc884d7eb30f79",
-        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that \
-                 program or with its own, nobody waits for it, and whether the start worked was told before",
+        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that program or with its own, nobody waits for it, and whether the start worked was told before",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Tcp::arrive",
@@ -88,15 +77,13 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/serve/src/http/door.rs next_stream",
         kind: "Err(_)",
         hash: "4015ca961627c3ab404d20558308378d",
-        reason: "an accept that fails, as when the machine is out of handles, is tried again after a pause: the \
-                 door must outlast it",
+        reason: "an accept that fails, as when the machine is out of handles, is tried again after a pause: the door must outlast it",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening::drain",
         kind: "ok",
         hash: "8c637719197170a85c9b0b2c9745441d",
-        reason: "the drain has a deadline of its own, and connections still open when it passes are closed with \
-                 the runtime",
+        reason: "the drain has a deadline of its own, and connections still open when it passes are closed with the runtime",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening::drain",
@@ -108,8 +95,7 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/serve/src/http/door.rs Listening::stop",
         kind: "await",
         hash: "a8610f5109eac1790dd5eab67311d6fd",
-        reason: "every task was aborted before it is awaited, and an aborted task ends at its next await, which \
-                 the accept it waits in is",
+        reason: "every task was aborted before it is awaited, and an aborted task ends at its next await, which the accept it waits in is",
     },
     Allowed {
         place: "crates/cli/src/words.rs say",
@@ -121,63 +107,25 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/store/src/spool.rs Spool::drop",
         kind: "ok",
         hash: "badaa95a5b634c9120552a093e93e2e5",
-        reason: "a drop cannot pass an error on: pour removes the file and passes its error on, and what a failed \
-                 write leaves is swept when the store is opened",
-    },
-    Allowed {
-        place: "crates/infer/src/listening.rs ModelDoor::serve",
-        kind: "incoming",
-        hash: "084faa4fe9ca16bf3453f17d62642254",
-        reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
-    },
-    Allowed {
-        place: "crates/infer/src/pack/place.rs PackingPlace::run",
-        kind: "ok",
-        hash: "682e717da8f3e1850aff630c986c3bf9",
-        reason: "a staging place that cannot be erased after its run does not undo what the run made: the next run \
-                 that takes the place erases it first, or passes it over",
-    },
-    Allowed {
-        place: "crates/infer/src/seats.rs CallerSeats::make_room",
-        kind: "ok",
-        hash: "e149eeb172bba53aa9ace1159818807d",
-        reason: "the caller that waited longest without a greeting is hung up on to make room; a shutdown fails \
-                 only where that connection has gone already",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs Tethered::piece",
-        kind: "recv",
-        hash: "dfc333416c89c79ba2218395ff883787",
-        reason: "a worker waits for what its caller says next for as long as the caller is there: the end of the \
-                 input ends the wait, and the tether ends the program once the caller is gone",
+        reason: "a drop cannot pass an error on: pour removes the file and passes its error on, and what a failed write leaves is swept when the store is opened",
     },
     Allowed {
         place: "crates/convert/src/main.rs main",
         kind: "drop",
         hash: "f00088d03ca24bec1e329834804d0953",
-        reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody \
-                 reads it changes nothing, and the exit code says that it failed",
-    },
-    Allowed {
-        place: "crates/infer/src/main.rs main",
-        kind: "drop",
-        hash: "b7f570b6975a4dba1c7ed8f75c6589ed",
-        reason: "the line goes to standard error and the report to the engine, the last places this program has \
-                 to tell anyone: that nobody reads them changes nothing, and the exit code says that it failed",
+        reason: "the line goes to standard error, the last place this program has to tell anyone: that nobody reads it changes nothing, and the exit code says that it failed",
     },
     Allowed {
         place: "crates/convert/src/notebook.rs parse",
         kind: "or_else",
         hash: "50fef5d70fd1916de01c696e7fffd6a1",
-        reason: "the same bytes are read once more without the numbers that no float holds: the error of that \
-                 reading is passed on, and the first one is told by nothing else",
+        reason: "the same bytes are read once more without the numbers that no float holds: the error of that reading is passed on, and the first one is told by nothing else",
     },
     Allowed {
         place: "crates/convert/src/pdf.rs printed",
         kind: "map_or",
         hash: "c13ca8c7a7617d649e83b7111545222d",
-        reason: "a letter whose place PDFium cannot tell lies nowhere on the page: it is left out like a \
-                 blank",
+        reason: "a letter whose place PDFium cannot tell lies nowhere on the page: it is left out like a blank",
     },
     Allowed {
         place: "crates/convert/src/pdf/filled.rs visible",
@@ -189,8 +137,7 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/convert/src/pdf/objects.rs place",
         kind: "map_or",
         hash: "eba08ca46cb0048479cae6dc50714881",
-        reason: "an object whose bounds PDFium cannot tell counts as large as what is seen around it, so \
-                 that it is not lost",
+        reason: "an object whose bounds PDFium cannot tell counts as large as what is seen around it, so that it is not lost",
     },
     Allowed {
         place: "crates/convert/src/pdf/objects.rs visit_stamp",
@@ -208,15 +155,13 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/convert/src/worker.rs leave",
         kind: "drop",
         hash: "a2d8af3a254e1503ab647928a8cf79be",
-        reason: "a goodbye to a worker that is stopped right after: one that does not hear it is ended all the \
-                 same",
+        reason: "a goodbye to a worker that is stopped right after: one that does not hear it is ended all the same",
     },
     Allowed {
         place: "crates/convert/src/worker.rs read_answers",
         kind: "send",
         hash: "83da726e1c13834d68169739050b55e6",
-        reason: "the thread of the worker's answers waits while ANSWER_QUEUE of them lie untaken: the wait ends \
-                 when one is taken, or when the other end is dropped with the worker",
+        reason: "the thread of the worker's answers waits while ANSWER_QUEUE of them lie untaken: the wait ends when one is taken, or when the other end is dropped with the worker",
     },
     Allowed {
         place: "crates/convert/src/worker.rs stop",
@@ -231,95 +176,28 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "a text that is no such number is no error: the two are compared as days or as words then",
     },
     Allowed {
-        place: "crates/encode/src/ends.rs kill",
-        kind: "unwrap_or_default",
-        hash: "b83747b3e95cdc3319a9edcbff8da02b",
-        reason: "a process that cannot be killed has ended already, and `await_death` asks whether it did",
-    },
-    Allowed {
-        place: "crates/engine/src/account.rs needed",
-        kind: "unwrap_or",
-        hash: "a5791ca59fea40004079ecfcd13e75d5",
-        reason: "the account is advice to the models that start first: a package whose need cannot be read, or not \
-                 within the deadline, has nothing kept free for it, and its own load says why it cannot be read or \
-                 that it found no room",
-    },
-    Allowed {
-        place: "crates/engine/src/reading.rs Readings::pages_at",
-        kind: "let Ok else",
-        hash: "d43ed07bba1b125fcda032c5966d1ea7",
-        reason: "a collection whose store cannot be opened has no pages to read: `status` and its sync say why it \
-                 cannot",
-    },
-    Allowed {
         place: "crates/engine/src/setup.rs kept",
         kind: "if let Ok",
         hash: "4486a40f9c4e4a9420cfb9ae635add43",
-        reason: "asked is whether the collection was open: one whose store cannot be opened keeps its fault in the \
-                 setup, where the listing names it",
-    },
-    Allowed {
-        place: "crates/infer/src/program.rs room",
-        kind: "drop",
-        hash: "b19c5e078ed6cfea596cb4774611e916",
-        reason: "the line goes to standard error, the last place this program has to tell anyone: the model runs \
-                 on all the same",
-    },
-    Allowed {
-        place: "crates/infer/src/scanning.rs ScanPreparing::after_describer",
-        kind: "unwrap_or",
-        hash: "139af336b35c30ec3e895adb07d7a49e",
-        reason: "the account is advice to the models that start first: a package whose need cannot be read, or not \
-                 within the deadline, has nothing kept free for it, and its own load says why it cannot be read or \
-                 that it found no room",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs hand_on",
-        kind: "send",
-        hash: "8585c97e1932dc77abc5a43e0e26c624",
-        reason: "the thread of the input waits while PIECES_AHEAD pieces lie untaken: the wait ends when one is \
-                 taken, or when the other end is dropped with the work",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs CutOff::say",
-        kind: "drop",
-        hash: "c78ad83e73ca8b7f3a49f552b6b7ebe2",
-        reason: "the line goes to the log of a program that is about to end: there is nobody left to tell that it \
-                 could not be written",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs tethered",
-        kind: "send",
-        hash: "b32303f249e4fbf962d81f8dab97af06",
-        reason: "the thread's one message: the channel holds one and nothing was sent before, so it never waits",
-    },
-    Allowed {
-        place: "crates/infer/src/tether.rs tethered",
-        kind: "drop",
-        hash: "b32303f249e4fbf962d81f8dab97af06",
-        reason: "the message fails only where the program has stopped waiting for the work, which the tether \
-                 decides",
+        reason: "asked is whether the collection was open: one whose store cannot be opened keeps its fault in the setup, where the listing names it",
     },
     Allowed {
         place: "crates/search/src/lookup.rs tried",
         kind: "if let Ok",
-        hash: "e2913d66f30db87071a21d93e96d71c0",
-        reason: "a try that failed goes back with its error: beside it only an answer is kept, for a later try \
-                 that finds less",
+        hash: "99c4258381ce0467560c19fdc81ebb54",
+        reason: "nothing is taken from a try that failed: only a copy of an answer is kept, for a later try that finds less or is refused, and the refusal of a try with no such answer goes back as it is",
     },
     Allowed {
         place: "crates/serve/src/http/connection.rs discard",
         kind: "while let Ok",
         hash: "d60459b83f91a3c6f3fb2cc19d99994f",
-        reason: "the rest of a refused body is thrown away so that the caller reads the refusal: a body that \
-                 breaks off is at its end",
+        reason: "the rest of a refused body is thrown away so that the caller reads the refusal: a body that breaks off is at its end",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Entrance::admitted",
         kind: "or_else",
         hash: "e0d5caf5a49bdfe0ad751934be73a2df",
-        reason: "a caller that finds no place gets one among those that are told to come back, and an error there \
-                 is passed on",
+        reason: "a caller that finds no place gets one among those that are told to come back, and an error there is passed on",
     },
     Allowed {
         place: "crates/start/src/launch.rs cut",
@@ -331,8 +209,25 @@ pub const ALLOWED: &[Allowed] = &[
         place: "crates/start/src/launch.rs spawn",
         kind: "unwrap_or_default",
         hash: "cd6c5b5eb1d9ca0fbb2bd7e9f5a409f2",
-        reason: "the error passed on is why the cap could not be set: a process that cannot be killed has ended \
-                 already",
+        reason: "the error passed on is why the cap could not be set: a process that cannot be killed has ended already",
+    },
+    Allowed {
+        place: "crates/engine/src/models.rs uses",
+        kind: "ok",
+        hash: "2f36fd5df4bb7a1ebadbd4da86ee0c04",
+        reason: "only a package that opened is told to the agents: the fault stays in its Result, which becomes encoders or rankers and is named by status",
+    },
+    Allowed {
+        place: "crates/engine/src/models.rs uses",
+        kind: "if let Ok",
+        hash: "2f36fd5df4bb7a1ebadbd4da86ee0c04",
+        reason: "a reading folder that did not open is told to no agent: its fault stays in the Result, which becomes readers and is named by status",
+    },
+    Allowed {
+        place: "crates/engine/src/models.rs ModelsHeld::build",
+        kind: "ok",
+        hash: "b3f212e5ef3f4a9cda0ade09bfd6da8d",
+        reason: "only a package that opened has a hash: the fault stays in its Result, which becomes encoders, rankers or readers and is named by status",
     },
 ];
 

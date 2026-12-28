@@ -1,58 +1,118 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sift_convert::Converter;
+use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_core::page::PageEnd;
 use sift_core::time::Clock;
 use sift_core::wire::Reader;
-use sift_encode::{PageReader, WorkerPatience};
+use sift_encode::paging::PageLooker;
 use sift_index::frames::restored;
-use sift_proto::reading::{ReadingPlaces, SCAN_LONGEST};
+use sift_proto::calls::OutlinedRegion;
+use sift_proto::reading::SCAN_LONGEST;
 use sift_store::clock::SystemClock;
 use sift_store::records::{PageOutcome, PageRecord};
-use sift_sync::promise::Promised;
 use sift_sync::source::Source;
 use sift_sync::{PagesErrand, PagesHeard, PagesReport, ReadingPlan};
-use sift_testkit::clock::Still;
 use sift_testkit::converter::{ConverterFake, nest};
 use sift_testkit::drawer::{DrawerFake, drawers};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::pages::unopened;
-use sift_testkit::reader::{PageLot, ReaderFake, page_name, whole};
-use sift_testkit::reader_line::ReaderLine;
+use sift_testkit::reader::{PageLot, ReaderFake, page_name, reading_model, whole};
+use sift_testkit::recall::{LineRecall, recall_of};
 
+use crate::losing::{LosingDecoder, LosingOutliner, WorkerCalls};
 use crate::nested::{Tested, outer};
 use crate::paged::scan;
 
-pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) struct Titling<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) title: &'a str,
+    pub(crate) body: &'a str,
+}
+
+pub(crate) struct ModelHandles {
+    fake: Arc<ReaderFake>,
+    recall: Arc<LineRecall>,
+    pub(crate) outliner: Arc<LosingOutliner>,
+    looker: Arc<PageLooker>,
+    calls: Arc<WorkerCalls>,
+}
+
+impl ModelHandles {
+    fn of(places: usize) -> Self {
+        let fake = Arc::new(ReaderFake::with(places));
+        let calls = WorkerCalls::of(&fake);
+        let outliner = Arc::new(LosingOutliner::over(&calls));
+        let seen = Arc::<LosingOutliner>::clone(&outliner);
+        let written = Arc::new(LosingDecoder::over(&calls));
+        let looker = Arc::new(PageLooker { outliner: seen, reader: written, describer: None, lined: true });
+        Self { fake, recall: Arc::default(), outliner, looker, calls }
+    }
+
+    pub(crate) const fn fake(&self) -> &Arc<ReaderFake> {
+        &self.fake
+    }
+
+    fn forget(&self) {
+        self.calls.forget();
+    }
+
+    pub(crate) fn let_go(&self, file: &str, number: u32) {
+        self.calls.let_go(file, number);
+    }
+
+    pub(crate) fn end_after<T>(&self, lay: impl FnOnce() -> T) -> T {
+        self.calls.end_after(lay)
+    }
+
+    pub(crate) fn headed(&self, name: &str, heading: &Titling<'_>) {
+        let region = |label: &str, corners, text: &str| OutlinedRegion {
+            label: label.to_owned(),
+            corners,
+            text: text.to_owned(),
+            owed: None,
+        };
+        let title = region(heading.label, [0.0, 0.0, 4.0, 0.0, 4.0, 2.0, 0.0, 2.0], heading.title);
+        let body = region("text", [0.0, 2.0, 4.0, 2.0, 4.0, 4.0, 0.0, 4.0], heading.body);
+        self.fake.regions(name, vec![title, body]);
+    }
+
+    pub(crate) fn end(&self) {
+        self.end_after(|| {});
+    }
+
+    pub(crate) const fn recall(&self) -> &Arc<LineRecall> {
+        &self.recall
+    }
+}
 
 pub(crate) struct ReadingRig {
     pub(crate) kit: Kit,
     pub(crate) converter: Arc<ConverterFake>,
     pub(crate) drawer: Arc<DrawerFake>,
-    pub(crate) line: Arc<ReaderLine>,
+    pub(crate) line: Arc<ModelHandles>,
+    pub(crate) model: ContentHash,
     pub(crate) heard: Mutex<Vec<PagesHeard>>,
     pub(crate) side_by_side: usize,
 }
 
-pub(crate) fn reading_rig(places: u32) -> Tested<ReadingRig> {
-    ReadingRig::timed(places, Arc::new(SystemClock::default()), Arc::new(Still::default()))
+pub(crate) fn reading_rig(places: usize) -> Tested<ReadingRig> {
+    ReadingRig::timed(places, Arc::new(SystemClock::default()))
 }
 
 impl ReadingRig {
-    pub(crate) fn timed(places: u32, clock: Arc<dyn Clock>, patience: Arc<dyn Clock>) -> Tested<Self> {
+    pub(crate) fn timed(places: usize, clock: Arc<dyn Clock>) -> Tested<Self> {
         let converter = Arc::new(ConverterFake::new());
         converter.supporting("aa", "alpha", 1);
         let mut kit = Kit::timed(clock)?;
         let held: Arc<dyn Converter> = Arc::<ConverterFake>::clone(&converter);
         kit.converter = Some(held);
-        let fake = ReaderFake::with(ReadingPlaces { count: places, longest: SCAN_LONGEST });
-        let line = Arc::new(ReaderLine::of(fake, WorkerPatience { clock: patience, most: PATIENCE }));
+        let line = Arc::new(ModelHandles::of(places));
         let (drawer, heard) = (Arc::new(DrawerFake::default()), Mutex::default());
-        Ok(Self { kit, converter, drawer, line, heard, side_by_side: 1 })
+        Ok(Self { kit, converter, drawer, line, model: reading_model(), heard, side_by_side: 1 })
     }
 
     pub(crate) fn scanned(&self, name: &str, pages: u32) -> Tested {
@@ -79,8 +139,10 @@ impl ReadingRig {
     }
 
     pub(crate) fn read_from(&self, source: &dyn Source) -> Tested<PagesReport> {
-        let reader: Arc<dyn Promised<dyn PageReader>> = Arc::<ReaderLine>::clone(&self.line);
-        let plan = ReadingPlan { reader, drawers: drawers(&self.drawer, self.side_by_side, self.converter.drawing()) };
+        self.line.forget();
+        let drawers = drawers(&self.drawer, self.side_by_side, self.converter.drawing());
+        let (looker, recall) = (Arc::clone(&self.line.looker), recall_of(self.line.recall()));
+        let plan = ReadingPlan { looker, model: self.model, longest: SCAN_LONGEST, recall, drawers };
         let hear = |heard| locked(&self.heard).push(heard);
         Ok(PagesErrand { collection: &self.kit.collection, source, plan: &plan, hear: &hear }.read()?)
     }

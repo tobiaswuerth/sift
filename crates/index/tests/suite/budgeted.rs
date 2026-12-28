@@ -129,10 +129,10 @@ fn only_the_rows_of_the_named_clusters_are_estimated_and_none_that_is_barred() -
     let mut barred = RowSet::empty(600);
     barred.insert(barred_row);
     let sought = Sought { query, keep: 1_000, barred: &barred };
-    let guessed = guessed(rig.io(), &opened, &sought, &best, &mut || false)?;
-    let found: BTreeSet<u32> = guessed.found.iter().map(|guess| guess.row).collect();
+    let guessed = guessed(rig.io(), &opened, &sought, &best)?;
+    let found: BTreeSet<u32> = guessed.iter().map(|guess| guess.row).collect();
     let expected: BTreeSet<u32> = lodged.iter().copied().filter(|row| *row != barred_row).collect();
-    assert_eq!((found, guessed.whole, guessed.found.len()), (expected.clone(), true, expected.len()));
+    assert_eq!((found, guessed.len()), (expected.clone(), expected.len()));
     Ok(())
 }
 
@@ -143,9 +143,9 @@ fn of_all_the_rows_read_the_nearest_estimates_are_the_ones_kept() -> Tested {
     let every: Vec<u32> =
         ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?.iter().map(|one| one.cluster).collect();
     let nothing = RowSet::empty(600);
-    let wide = guessed(rig.io(), &opened, &Sought { query, keep: 600, barred: &nothing }, &every, &mut || false)?;
-    let narrow = guessed(rig.io(), &opened, &Sought { query, keep: 5, barred: &nothing }, &every, &mut || false)?;
-    let (mut every_guess, mut kept) = (wide.found, narrow.found);
+    let wide = guessed(rig.io(), &opened, &Sought { query, keep: 600, barred: &nothing }, &every)?;
+    let narrow = guessed(rig.io(), &opened, &Sought { query, keep: 5, barred: &nothing }, &every)?;
+    let (mut every_guess, mut kept) = (wide, narrow);
     every_guess.sort_by_key(|guess| (std::cmp::Reverse(guess.nearness), guess.row));
     kept.sort_by_key(|guess| (std::cmp::Reverse(guess.nearness), guess.row));
     let nearest: Vec<u32> = every_guess.iter().take(5).map(|guess| guess.nearness).collect();
@@ -170,7 +170,7 @@ fn a_cluster_whose_rows_are_all_barred_has_its_sign_bits_not_read() -> Tested {
     let mut reads = Vec::new();
     for bar in [&nothing, &barred] {
         let before = rig.files.faults.reads();
-        let found = guessed(io, &opened, &Sought { query, keep: 100, barred: bar }, &best, &mut || false)?.found;
+        let found = guessed(io, &opened, &Sought { query, keep: 100, barred: bar }, &best)?;
         reads.push((rig.files.faults.reads().saturating_sub(before), found.is_empty()));
     }
     assert_eq!(reads, [(2, false), (1, true)]);
@@ -233,7 +233,7 @@ fn a_cluster_and_a_code_of_a_large_file_are_read_in_blocks_of_4_kibibytes() -> T
     let io = Io { cache: &uncached, ..rig.io() };
     let nothing = RowSet::empty(8_000);
     let before = bytes_read(&rig.files.faults);
-    let found = guessed(io, &opened, &Sought { query, keep: 100, barred: &nothing }, &best, &mut || false)?.found;
+    let found = guessed(io, &opened, &Sought { query, keep: 100, barred: &nothing }, &best)?;
     let probed = bytes_read(&rig.files.faults).saturating_sub(before);
     let row = found.first().map(|guess| guess.row).ok_or("a row")?;
     rescored(io, &opened, query, &[row])?;

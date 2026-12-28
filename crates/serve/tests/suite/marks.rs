@@ -13,15 +13,19 @@ use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
+use sift_reach::dial::Dialer;
+use sift_reach::exchange::{Outgoing, Patience, responded};
 use sift_serve::client::{Caller, MARK_ANSWER};
 use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
 use sift_testkit::clock::{Eventful, until};
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::{Canned, Fixed, Route, Seen};
+use sift_tls::trust::Trusted;
 
 use crate::raw::{answer, talked};
 use crate::rig::{Engines, Hosted, MARK, Rig, Tested, at, caller, door_of, door_text, json, options};
+use crate::secure::{HOST, TLS_ONLY, papers, secured};
 use crate::successor::still_held;
 
 const HELD_OPEN: Duration = Duration::from_secs(30);
@@ -253,5 +257,37 @@ fn a_start_that_fails_is_told_to_the_calls_that_came_meanwhile_and_not_tried_aga
     let second = locked(&asked).take().ok_or("a second call")?.recv_timeout(PATIENCE)?;
     assert_eq!((second, starts.load(Ordering::SeqCst)), (Some(failed.clone()), 1));
     assert_eq!((first.call(&Call::Status), starts.load(Ordering::SeqCst)), (failed, 2));
+    Ok(())
+}
+
+const PULSING: &[u8] = b"GET /v1/pulse HTTP/1.1\r\nHost: x\r\n\r\n";
+const UNTRUSTED_PULSING: &[u8] = b"GET /v1/pulse HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer wrong\r\n\r\n";
+const POSTED_PULSE: &[u8] = b"POST /v1/pulse HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
+
+#[test]
+fn every_door_answers_its_pulse_at_once_and_before_any_token_is_looked_at() -> Tested {
+    let hosted = Hosted::doored()?;
+    for address in [hosted.address.clone(), hosted.network()?] {
+        for asked in [PULSING, UNTRUSTED_PULSING] {
+            let shown = answer(&talked(&address, asked)?);
+            assert_eq!((shown.status, shown.body), (200, Vec::new()), "{address}");
+        }
+        assert_eq!(answer(&talked(&address, POSTED_PULSE)?).status, 401, "{address}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_door_that_speaks_tls_answers_its_pulse_over_it() -> Tested {
+    let door = secured(&papers(1, HOST))?;
+    let trusted = Trusted::read(papers(1, HOST).certificate.as_bytes(), &door.certificate)?;
+    let asked = Outgoing { address: &door.listen, host: &door.listen, path: "/v1/pulse", headers: &[], posted: None };
+    let patience = Patience { reach: REACH, greeting: REACH, answer: REACH };
+    let answered = responded(&Dialer::default(), &asked, patience, &|_peer| Ok(Some(trusted.clone())))
+        .map_err(|unanswered| format!("{unanswered:?}"))?;
+    assert_eq!(answered.status(), 200);
+    assert_eq!(answered.whole(0).map_err(|unanswered| format!("{unanswered:?}"))?, Vec::<u8>::new());
+    let plain = answer(&talked(&door.listen, PULSING)?);
+    assert_eq!((plain.status, at(&json(&plain.body)?, "/error").as_str()), (400, TLS_ONLY));
     Ok(())
 }

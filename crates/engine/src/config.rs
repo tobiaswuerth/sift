@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use sift_model::libraries::ModelRoute;
@@ -64,12 +63,12 @@ impl Origin {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WorkerAt {
+pub struct AgentNamed {
     pub token: Secret,
     pub address: String,
 }
 
-impl WorkerAt {
+impl AgentNamed {
     pub fn parse(written: &str) -> Result<Self, Fault> {
         match written.rsplit_once('@') {
             Some((token, address)) if !token.is_empty() && !address.is_empty() => {
@@ -79,7 +78,7 @@ impl WorkerAt {
                 let masked = |(_, address): (&str, &str)| format!("{MASKED}@{address}");
                 let bare = || if plain_address(written) { written.to_owned() } else { MASKED.to_owned() };
                 let shown = written.rsplit_once('@').map_or_else(bare, masked);
-                Err(Fault::Refused(format!("`{shown}` names no worker: write it as token@host:port")))
+                Err(Fault::Refused(format!("`{shown}` names no agent: write it as token@host:port")))
             }
         }
     }
@@ -125,20 +124,15 @@ impl ModelChoice {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
     pub model: ModelChoice,
-    pub worker: Option<WorkerAt>,
-    pub worker_certificate: Option<PathBuf>,
     pub ranker: ModelChoice,
-    pub ranker_worker: Option<WorkerAt>,
-    pub ranker_certificate: Option<PathBuf>,
     pub reader: ModelChoice,
-    pub reader_worker: Option<WorkerAt>,
-    pub reader_certificate: Option<PathBuf>,
+    pub agent: Option<AgentNamed>,
+    pub agent_certificate: Option<PathBuf>,
     pub listen: Option<String>,
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,
     pub runtime: Option<PathBuf>,
     pub route: Option<ModelRoute>,
-    pub threads: Option<NonZeroU32>,
     pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
     pub dimensions: BTreeMap<String, u32>,

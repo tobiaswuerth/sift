@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_engine::call::{Call, Reading, Wait};
 use sift_engine::config::{Origin, Remote, Secret};
+use sift_engine::far::CallWait;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Documents, Reply};
 use sift_search::answer::{Lines, Refusal};
@@ -109,7 +110,7 @@ fn the_pointers_of_one_read_share_a_budget_that_counts_addresses_rests_notes_and
 }
 
 #[test]
-fn the_pointers_of_one_read_share_one_deadline_and_none_is_asked_for_once_it_has_passed() -> Tested {
+fn each_pointer_of_a_read_afar_is_asked_for_with_its_own_bound_on_silence() -> Tested {
     let rig = Rig::new()?;
     rig.configure(|config| {
         let remote = Remote {
@@ -127,10 +128,10 @@ fn the_pointers_of_one_read_share_one_deadline_and_none_is_asked_for_once_it_has
     });
     let engine = rig.engine_with(Arc::<Scripted>::clone(&far))?;
     let answered = read(&engine, &["team/a.md", "team/b.md", "team/c.md"], 1_000)?;
-    let patience: Vec<Duration> = far.seen().iter().map(|asked| asked.patience).collect();
-    assert_eq!(patience, [Duration::from_secs(32), Duration::from_secs(12)]);
+    let waits: Vec<CallWait> = far.seen().iter().map(|asked| asked.wait).collect();
+    assert_eq!(waits, [CallWait::WhileAlive; 3]);
     let reasons: Vec<&str> = answered.failed.iter().map(|missed| missed.reason.as_str()).collect();
-    assert_eq!(reasons, ["down", "down", "the time ran out before it was read: ask again, or for less at once"]);
+    assert_eq!(reasons, ["down"; 3]);
     Ok(())
 }
 
@@ -141,8 +142,7 @@ fn a_read_that_fails_on_the_store_says_so_in_one_sentence_without_the_place() {
     let refused = Failure::Refused { path: "home/seg/1.text".into(), reason: "no permission".to_owned() };
     assert_eq!(told(refused), Fault::Refused(sentence.to_owned()));
     assert_eq!(told(Failure::Missing("home/seg/1.text".into())), Fault::Failed(sentence.to_owned()));
-    let late = "the time ran out before it was read: ask again, or for less at once";
-    assert_eq!(told(Failure::Late("home/seg/1.text".into())), Fault::Failed(late.to_owned()));
+    assert_eq!(told(Failure::Late("home/seg/1.text".into())), Fault::Failed(sentence.to_owned()));
 }
 
 #[test]

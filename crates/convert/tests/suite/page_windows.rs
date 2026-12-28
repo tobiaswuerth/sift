@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use sift_convert::{ConvertFault, Converter, MEMORY_CAP, PageDrawer, Process, TURN_PATIENCES};
 use sift_core::page::PageView;
+use sift_proto::converting::{Message, Sent};
 use sift_proto::inside::InnerPlace;
-use sift_proto::message::{Message, Sent};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::stream::receive;
 use sift_testkit::clock::Ticking;

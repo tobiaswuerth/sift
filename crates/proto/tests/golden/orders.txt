@@ -1,0 +1,7 @@
+hello: 29 0c
+load: 2a 01 04 0e 6d 61 64 65 2d 75 70 2f 72 65 61 64 65 72 02 04 08
+unload: 2b 01
+call: 2c 09 01 01 00 02 02 01 ac 02 00
+grant: 2d 01 ac 02
+turn: 2f 01
+bye: 2e

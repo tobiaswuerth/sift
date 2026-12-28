@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::passages::Policy;
-use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Learned, Missing, Refusal, Request};
 use sift_search::fields::fields;
@@ -133,10 +132,9 @@ pub(crate) fn fielded() -> Result<Kit, Box<dyn std::error::Error>> {
 #[test]
 fn a_filter_on_a_field_that_only_removed_documents_held_is_refused() -> Tested {
     let kit = fielded()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let asked = |filter: &str| {
         let request = Request { filter: Some(filter.to_owned()), ..Request::one("common", 4_000) };
-        search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())
+        search(&kit.pool, &kit.scopes(), &request, &Learned::default())
     };
     let told = "no searched collection holds the field `colour` the filter names; they hold: author, year";
     assert_eq!(asked("colour = red").err(), Some(Refusal::Request(told.to_owned())));

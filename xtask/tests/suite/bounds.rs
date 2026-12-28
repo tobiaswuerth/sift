@@ -3,6 +3,8 @@ use xtask::bounds::{self, UNBOUNDED_CHANNEL, UNBOUNDED_FIELD, UNNEEDED_BOUND};
 use xtask::sized::SIZED;
 use xtask::unbounded::BOUNDS;
 use xtask::unbounded_above::BOUNDS_ABOVE;
+use xtask::unbounded_models::BOUNDS_OF_MODELS;
+use xtask::unbounded_talks::BOUNDS_OF_TALKS;
 
 use crate::{parsed_faults, source};
 
@@ -176,19 +178,33 @@ fn a_slice_a_long_lived_type_may_own_is_a_collection_in_every_form() {
     assert_eq!(faults("&'a [Vec<u8>]", "2"), [field(path, 3, "Worker", "held")]);
 }
 
+fn below() -> impl Iterator<Item = &'static Allowed> {
+    BOUNDS.iter().chain(BOUNDS_OF_TALKS).chain(BOUNDS_OF_MODELS)
+}
+
+#[test]
+fn the_lists_of_bounds_below_the_sync_are_kept_by_what_they_hold() {
+    let crates_of = |list: &'static [Allowed]| -> Vec<&'static str> {
+        let mut named: Vec<&str> = list.iter().filter_map(|entry| entry.place.split('/').nth(1)).collect();
+        named.sort_unstable();
+        named.dedup();
+        named
+    };
+    assert_eq!(crates_of(BOUNDS_OF_TALKS), ["proto"]);
+    assert_eq!(crates_of(BOUNDS_OF_MODELS), ["agent", "encode", "infer", "model", "plan"]);
+    assert_eq!(crates_of(BOUNDS), ["core", "index", "reach", "sched", "store", "tls"]);
+}
+
 #[test]
 fn every_bound_exception_names_its_reason() {
-    assert_eq!(
-        BOUNDS.iter().chain(BOUNDS_ABOVE).chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(),
-        0
-    );
+    assert_eq!(below().chain(BOUNDS_ABOVE).chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(), 0);
 }
 
 #[test]
 fn a_field_that_grows_with_the_input_is_listed_apart_from_one_bounded_elsewhere() {
     let grows = |reason: &str| reason.contains("input size");
     assert_eq!(SIZED.iter().filter(|entry| !grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
-    let elsewhere = BOUNDS.iter().chain(BOUNDS_ABOVE);
+    let elsewhere = below().chain(BOUNDS_ABOVE);
     assert_eq!(elsewhere.filter(|entry| grows(entry.reason)).map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
 }
 
@@ -199,7 +215,7 @@ fn a_bound_held_elsewhere_is_listed_by_the_side_of_the_sync_its_crate_stands_on(
             .iter()
             .any(|name| entry.place.starts_with(&format!("crates/{name}/")))
     };
-    let misplaced = BOUNDS.iter().filter(above).chain(BOUNDS_ABOVE.iter().filter(|entry| !above(entry)));
+    let misplaced = below().filter(above).chain(BOUNDS_ABOVE.iter().filter(|entry| !above(entry)));
     assert_eq!(misplaced.map(|entry| entry.place).collect::<Vec<_>>(), [""; 0]);
 }
 

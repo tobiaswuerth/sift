@@ -1,4 +1,4 @@
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Body;
 
 use crate::mail_build::eml;

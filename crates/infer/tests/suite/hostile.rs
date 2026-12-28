@@ -24,7 +24,7 @@ fn hostile_row(seeded: &mut Seeded, known: u32, most: u32) -> Result<Vec<u32>, s
 
 #[test]
 fn hostile_token_batches_are_refused() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let (_folder, package, mut loaded) = model(TinyModel::Qwen3)?;
     let (known, most) = (package.formula().vocabulary, package.formula().most_tokens);
     let mut seeded = Seeded::new(17);
     let mut met = [0_u32; 4];

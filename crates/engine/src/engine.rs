@@ -4,8 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::help::Helpers;
-use sift_core::time::Moment;
-use sift_encode::worker::Program;
+use sift_core::time::{Clock, Moment};
 use sift_index::collection::note_doubts;
 use sift_sched::pool::{Naps, Pool};
 use sift_store::lock::Lock;
@@ -20,12 +19,11 @@ use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, Standing, standing, stood};
 use crate::jobs::Jobs;
-use crate::launcher::ReaderLauncher;
+use crate::models::{Outfit, OwnAgent};
 use crate::orders::Orders;
 use crate::reading::{Readings, given_up};
 use crate::reply::{LeftUndone, Reply};
 use crate::setup::Setup;
-use crate::slots::{Outfit, Tending};
 use crate::starter::Starter;
 use crate::veil::told;
 
@@ -35,14 +33,13 @@ const ONLY_AGENT: &str = "this token reaches search, read, collections and sync 
 
 #[derive(Clone)]
 pub struct Options {
-    pub program: Program,
+    pub agent: OwnAgent,
     pub converter: PathBuf,
-    pub deadline: Duration,
     pub threads: usize,
     pub starter: Starter,
-    pub launcher: Arc<dyn ReaderLauncher>,
     pub calendar: Calendar,
     pub naps: Naps,
+    pub pulse: Arc<dyn Clock>,
 }
 
 struct Usage {
@@ -100,9 +97,10 @@ impl Engine {
 
     pub fn rest(&self) {
         let setup = Arc::clone(&locked(&self.orders.live));
-        let idle = setup.config.tuning.model_idle;
-        setup.models.tend(Tending::Resting(idle));
         setup.converters.rest();
+        if let Some(agents) = setup.models.agents.as_ref() {
+            agents.rest(|| self.jobs.quiet(Duration::ZERO) && !self.readings.attended());
+        }
     }
 
     pub fn close(&self) -> Result<LeftUndone, Fault> {
@@ -132,7 +130,6 @@ impl Engine {
     fn handling(&self) -> Handling<'_> {
         Handling {
             home: &self.home,
-            deadline: self.options.deadline,
             orders: &self.orders,
             jobs: &self.jobs,
             readings: &self.readings,
@@ -173,8 +170,8 @@ fn stale(setup: &Setup, loaded: &Standing, now: Moment) -> bool {
 }
 
 fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a> {
-    let Options { program, converter, starter, launcher, .. } = options;
-    Outfit { program, converter, starter, launcher, helpers }
+    let Options { agent, converter, starter, pulse, .. } = options;
+    Outfit { own: agent, converter, starter, helpers, pulse }
 }
 
 impl Drop for Engine {

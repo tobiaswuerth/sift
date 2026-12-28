@@ -1,0 +1,283 @@
+crate::backlog mod
+crate::backlog::Backlog # [derive (Clone , Copy , Debug , PartialEq)]
+crate::backlog::Backlog struct
+crate::backlog::Backlog.head field f64
+crate::backlog::Backlog.searches field u64
+crate::backlog::Backlog.since field Moment
+crate::backlog::Backlog.units field u64
+crate::backlog::Backlog.worth field f64
+crate::backlog::Backlog::owed fn owed (& self , left : f64 , now : Moment) -> Owed
+crate::backlog::Owed # [derive (Clone , Copy , Debug , PartialEq)]
+crate::backlog::Owed struct
+crate::backlog::Owed.head field f64
+crate::backlog::Owed.units field f64
+crate::backlog::Owed.waited field f64
+crate::backlog::Owed.worth field f64
+crate::backlog::Owed::index fn index (& self , each : f64 , load : f64) -> f64
+crate::demand mod
+crate::demand::SoughtModels # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::demand::SoughtModels struct
+crate::demand::SoughtModels::lapse fn lapse (& mut self , now : Moment) -> bool
+crate::demand::SoughtModels::models fn models (& self , now : Moment) -> BTreeSet < ModelId >
+crate::demand::SoughtModels::seek fn seek (& mut self , model : ModelId , now : Moment , stay : Stay)
+crate::demand::SoughtModels::serve fn serve (& mut self , model : ModelId , served : Option < Moment >)
+crate::demand::SoughtModels::stand fn stand (& mut self , model : ModelId , now : Moment)
+crate::demand::SoughtModels::unanswered fn unanswered (& self , now : Moment) -> BTreeSet < ModelId >
+crate::demand::SoughtModels::unseek fn unseek (& mut self , model : ModelId)
+crate::demand::Stay # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::demand::Stay struct
+crate::demand::Stay.span field Duration
+crate::demand::Stay.stands field bool
+crate::demand::WorkDemand # [derive (Clone , Debug , Default , PartialEq)]
+crate::demand::WorkDemand struct
+crate::demand::WorkDemand::backlogs fn backlogs (& self) -> BTreeMap < ModelId , Backlog >
+crate::demand::WorkDemand::begin fn begin (& mut self , hosting : Hosting)
+crate::demand::WorkDemand::called fn called (& self) -> impl Iterator < Item = ModelId > + '_
+crate::demand::WorkDemand::calls const fn calls (& self) -> & BTreeMap < ModelId , u64 >
+crate::demand::WorkDemand::end fn end (& mut self , hosting : Hosting)
+crate::demand::WorkDemand::engaged fn engaged (& self) -> BTreeSet < Hosting >
+crate::demand::WorkDemand::forget fn forget (& mut self , hosting : Hosting)
+crate::demand::WorkDemand::owe fn owe (& mut self , model : ModelId , backlog : Backlog)
+crate::demand::WorkDemand::record fn record (& mut self , model : ModelId , units : u64)
+crate::hosting mod
+crate::hosting::DeviceId # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::hosting::DeviceId struct
+crate::hosting::DeviceId.machine field u32
+crate::hosting::DeviceId.place field DevicePlace
+crate::hosting::DevicePlace # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::hosting::DevicePlace enum {Card (u32), Processor}
+crate::hosting::Hosting # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::hosting::Hosting struct
+crate::hosting::Hosting.device field DeviceId
+crate::hosting::Hosting.model field ModelId
+crate::hosting::MOST_HOSTED const usize
+crate::hosting::MOST_PRICES const usize
+crate::hosting::ModelGroup # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::hosting::ModelGroup struct
+crate::hosting::ModelGroup.0 field u32
+crate::hosting::ModelId # [derive (Clone , Copy , Debug , PartialEq , Eq , PartialOrd , Ord , Hash)]
+crate::hosting::ModelId struct
+crate::hosting::ModelId.0 field u32
+crate::hung mod
+crate::hung::OPAQUE_TIMES const u32
+crate::hung::OpaqueStep # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hung::OpaqueStep struct
+crate::hung::OpaqueStep::guess const fn guess (& mut self , guess : Duration)
+crate::hung::OpaqueStep::guessed const fn guessed (guess : Duration) -> Self
+crate::hung::OpaqueStep::overdue fn overdue (& self , began : Moment , now : Moment) -> bool
+crate::hung::OpaqueStep::take fn take (& mut self , span : Duration)
+crate::hung::OpaqueStep::usual fn usual (& self) -> Duration
+crate::hung::PIECE_RUNS const u32
+crate::hung::Retrial # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::hung::Retrial enum {Alone, Refused}
+crate::hung::WORKER_SILENT const Duration
+crate::hung::judged const fn judged (runs : u32) -> Retrial
+crate::hung::silent fn silent (heard : Moment , now : Moment) -> bool
+crate::ledger mod
+crate::ledger::DeviceLedger # [derive (Clone , Debug , PartialEq , Eq)]
+crate::ledger::DeviceLedger struct
+crate::ledger::DeviceLedger::budget fn budget (& self , now : Moment , span : Duration) -> u64
+crate::ledger::DeviceLedger::free_soon const fn free_soon (& mut self , bytes : u64)
+crate::ledger::DeviceLedger::give_back const fn give_back (& mut self , bytes : u64)
+crate::ledger::DeviceLedger::grant const fn grant (& mut self , bytes : u64) -> bool
+crate::ledger::DeviceLedger::new fn new (total : u64) -> Self
+crate::ledger::DeviceLedger::read fn read (& mut self , free : u64 , at : Moment)
+crate::ledger::DeviceLedger::short const fn short (& self) -> u64
+crate::ledger::DeviceLedger::take const fn take (& mut self , bytes : u64)
+crate::ledger::DeviceLedger::tenth const fn tenth (& self) -> u64
+crate::ledger::DeviceLedger::withdraw const fn withdraw (& mut self , bytes : u64)
+crate::ledger::KEPT_FREE const u64
+crate::ledger::MOST_READINGS const usize
+crate::ledger::Recount # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::ledger::Recount struct
+crate::ledger::Recount.held field u64
+crate::ledger::Recount.known field u64
+crate::ledger::Recount.since field Moment
+crate::ledger::recount fn recount (ledger : & mut DeviceLedger , recount : Recount)
+crate::ledger::taken const fn taken (ledger : & DeviceLedger , free : u64) -> u64
+crate::lodgings mod
+crate::lodgings::Carry # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::lodgings::Carry enum {Done, Unfunded, Moot}
+crate::lodgings::Ledgers # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::lodgings::Ledgers struct
+crate::lodgings::Ledgers::budgets fn budgets (& self , now : Moment , horizon : Duration) -> BTreeMap < DeviceId , u64 >
+crate::lodgings::Ledgers::short fn short (& self) -> BTreeMap < DeviceId , u64 >
+crate::lodgings::Lodgings # [derive (Clone , Debug , Default , PartialEq)]
+crate::lodgings::Lodgings struct
+crate::lodgings::Lodgings::bytes fn bytes (& self , hosting : Hosting) -> u64
+crate::lodgings::Lodgings::carry fn carry (& mut self , directive : Directive , now : Moment) -> Carry
+crate::lodgings::Lodgings::clock fn clock (& mut self , hosting : Hosting , units : u64 , took : Duration) -> Option < f64 >
+crate::lodgings::Lodgings::ledgers const fn ledgers (& self) -> & Ledgers
+crate::lodgings::Lodgings::quarters fn quarters (& self) -> impl Iterator < Item = QuartersAt < '_ > >
+crate::lodgings::Lodgings::settle fn settle (& mut self , hosting : Hosting , now : Moment) -> Option < f64 >
+crate::lodgings::Lodgings::staying fn staying (& self) -> BTreeMap < Hosting , u32 >
+crate::lodgings::Lodgings::supply fn supply (& mut self , now : Moment , supply : Supply)
+crate::lodgings::Lodgings::vacate fn vacate (& mut self , hosting : Hosting)
+crate::lodgings::MOST_DEVICES const usize
+crate::lodgings::QuartersAt # [derive (Clone , Copy)]
+crate::lodgings::QuartersAt struct < 'a >
+crate::lodgings::QuartersAt.hosting field Hosting
+crate::lodgings::QuartersAt.quarters field & 'a Quarters
+crate::lodgings::Supply # [derive (Clone , Debug , PartialEq)]
+crate::lodgings::Supply enum {Came { device : DeviceId , total : u64 }, Went { device : DeviceId }, Read { device : DeviceId , free : u64 }, Priced { hosting : Hosting , prices : Prices }, Unpriced { hosting : Hosting }, Crowded { hosting : Hosting , size : u32 }}
+crate::measure mod
+crate::measure::Clocked # [derive (Clone , Copy , Debug , PartialEq)]
+crate::measure::Clocked struct
+crate::measure::Clocked::calls fn calls (& self) -> u64
+crate::measure::Clocked::guessed fn guessed (each : f64) -> Self
+crate::measure::Clocked::take fn take (& mut self , units : u64 , seconds : f64)
+crate::measure::Clocked::unit_time fn unit_time (& self) -> UnitTime
+crate::measure::Measure # [derive (Clone , Copy , Debug , Default , PartialEq)]
+crate::measure::Measure struct
+crate::measure::Measure::take fn take (& mut self , value : f64)
+crate::measure::Measure::whole fn whole (& self) -> Observed
+crate::measure::Observed # [derive (Clone , Copy , Debug , Default , PartialEq)]
+crate::measure::Observed struct
+crate::measure::Observed::count const fn count (& self) -> u64
+crate::measure::Observed::doubt fn doubt (& self) -> f64
+crate::measure::Observed::joined fn joined (self , other : Self) -> Self
+crate::measure::Observed::mean fn mean (& self) -> Option < f64 >
+crate::measure::Observed::spread fn spread (& self) -> f64
+crate::measure::Observed::take fn take (& mut self , value : f64)
+crate::measure::UnitTime # [derive (Clone , Copy , Debug , PartialEq)]
+crate::measure::UnitTime struct
+crate::measure::UnitTime.doubt field f64
+crate::measure::UnitTime.each field f64
+crate::order mod
+crate::order::InHand # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::order::InHand struct
+crate::order::InHand.bulk field u32
+crate::order::InHand.searches field u32
+crate::order::Waits # [derive (Clone , Copy , Debug , PartialEq)]
+crate::order::Waits struct
+crate::order::Waits.backlog field Backlog
+crate::order::Waits.each field f64
+crate::order::Waits.model field ModelId
+crate::order::Waits.search field bool
+crate::order::next_call fn next_call (waits : & [Waits] , in_hand : InHand , now : Moment) -> Option < usize >
+crate::planner mod
+crate::planner::FIRST_MARGIN const f64
+crate::planner::Happening # [derive (Clone , Copy , Debug , PartialEq)]
+crate::planner::Happening enum {Waits { model : ModelId , backlog : Backlog }, Sought { model : ModelId , stay : Duration }, Unsought { model : ModelId }, Loaded { hosting : Hosting }, Unloaded { hosting : Hosting }, Began { hosting : Hosting }, Over { hosting : Hosting }, Ran { hosting : Hosting , units : u64 , took : Duration }, Works { busy : bool }}
+crate::planner::Planner # [derive (Clone , Debug , Default , PartialEq)]
+crate::planner::Planner struct
+crate::planner::Planner::direct fn direct (& mut self , now : Moment) -> Vec < Reasoned >
+crate::planner::Planner::draining const fn draining (& self) -> & BTreeSet < Hosting >
+crate::planner::Planner::hear fn hear (& mut self , now : Moment , happening : Happening)
+crate::planner::Planner::lapse fn lapse (& mut self , now : Moment) -> bool
+crate::planner::Planner::overdue fn overdue (& self , now : Moment) -> Vec < Hosting >
+crate::planner::Planner::release fn release (& mut self , hosting : Hosting , now : Moment) -> bool
+crate::planner::Planner::situation fn situation (& self , now : Moment) -> Situation
+crate::planner::Planner::supply fn supply (& mut self , now : Moment , supply : Supply)
+crate::planner::Reason # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::planner::Reason enum {Search, Work, Room, Short { bytes : u64 }, Rest, Spare, Unsound}
+crate::planner::Reasoned # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::planner::Reasoned struct
+crate::planner::Reasoned.directive field Directive
+crate::planner::Reasoned.reason field Reason
+crate::prices mod
+crate::prices::Lodged # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::prices::Lodged enum {Out, Loading { size : u32 , since : Moment }, In { size : u32 }, Leaving { size : u32 }}
+crate::prices::Lodged::size const fn size (self) -> Option < u32 >
+crate::prices::Lodged::staying const fn staying (self) -> Option < u32 >
+crate::prices::Price # [derive (Clone , Copy , Debug , PartialEq)]
+crate::prices::Price struct
+crate::prices::Price.built field bool
+crate::prices::Price.bytes field u64
+crate::prices::Price.each field f64
+crate::prices::Price.size field u32
+crate::prices::Prices # [derive (Clone , Debug , PartialEq)]
+crate::prices::Prices struct
+crate::prices::Prices.build field Duration
+crate::prices::Prices.group field ModelGroup
+crate::prices::Prices.load field Duration
+crate::prices::Prices.searched field bool
+crate::prices::Prices.sizes field Vec < Price >
+crate::prices::Quarters # [derive (Clone , Debug , PartialEq)]
+crate::prices::Quarters struct
+crate::prices::Quarters::clock fn clock (& mut self , units : u64 , took : Duration) -> Option < f64 >
+crate::prices::Quarters::footings fn footings (& self , now : Moment) -> Vec < Footing >
+crate::prices::Quarters::lodge const fn lodge (& mut self , lodged : Lodged)
+crate::prices::Quarters::lodged const fn lodged (& self) -> Lodged
+crate::prices::Quarters::overdue fn overdue (& self , now : Moment) -> bool
+crate::prices::Quarters::priced fn priced (mut prices : Prices) -> Self
+crate::prices::Quarters::reprice fn reprice (& mut self , mut prices : Prices)
+crate::prices::Quarters::settle fn settle (& mut self , now : Moment) -> Option < f64 >
+crate::prices::Quarters::untried fn untried (& self , now : Moment) -> bool
+crate::reckoning mod
+crate::reckoning::Directive # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::reckoning::Directive enum {Load { hosting : Hosting , size : u32 }, Unload { hosting : Hosting }}
+crate::reckoning::Directive::hosting const fn hosting (self) -> Hosting
+crate::reckoning::MOST_RECKONED_STEPS const usize
+crate::reckoning::Reckoned # [derive (Clone , Debug , PartialEq)]
+crate::reckoning::Reckoned struct
+crate::reckoning::Reckoned.answered field f64
+crate::reckoning::Reckoned.displaced field u32
+crate::reckoning::Reckoned.end field f64
+crate::reckoning::Reckoned.loads field u32
+crate::reckoning::Reckoned.stranded field f64
+crate::reckoning::Reckoned.unplaced field u32
+crate::reckoning::Reckoned.unserved field BTreeSet < ModelId >
+crate::reckoning::due fn due (situation : & Situation , standings : & Standings) -> Vec < Directive >
+crate::reckoning::reckoned fn reckoned (situation : & Situation , standings : & Standings) -> Reckoned
+crate::shifts mod
+crate::shifts::MOST_SHIFTS const usize
+crate::shifts::Replanned # [derive (Clone , Debug , PartialEq)]
+crate::shifts::Replanned struct
+crate::shifts::Replanned.reckoned field Reckoned
+crate::shifts::Replanned.shifts field Vec < Shift >
+crate::shifts::Replanned.standings field Standings
+crate::shifts::Shift # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::shifts::Shift enum {Stand (Stood), Leave (Hosting), Carry { from : Hosting , to : Stood }, Squeeze { stand : Stood , beside : Stood }}
+crate::shifts::Stood # [derive (Clone , Copy , Debug , PartialEq , Eq)]
+crate::shifts::Stood struct
+crate::shifts::Stood.hosting field Hosting
+crate::shifts::Stood.size field u32
+crate::shifts::replanned fn replanned (situation : & Situation , standings : & Standings , margin : f64) -> Replanned
+crate::situation mod
+crate::situation::Footing # [derive (Clone , Copy , Debug , PartialEq)]
+crate::situation::Footing struct
+crate::situation::Footing.bytes field u64
+crate::situation::Footing.each field f64
+crate::situation::Footing.load field Duration
+crate::situation::Footing.ready field Duration
+crate::situation::Footing.size field u32
+crate::situation::MOST_FOOTINGS const usize
+crate::situation::Situation # [derive (Clone , Debug , PartialEq)]
+crate::situation::Situation struct
+crate::situation::Situation.backlogs field BTreeMap < ModelId , Backlog >
+crate::situation::Situation.budgets field BTreeMap < DeviceId , u64 >
+crate::situation::Situation.calls field BTreeMap < ModelId , u64 >
+crate::situation::Situation.engaged field BTreeSet < Hosting >
+crate::situation::Situation.footings field BTreeMap < Hosting , Vec < Footing > >
+crate::situation::Situation.loaded field BTreeMap < Hosting , u32 >
+crate::situation::Situation.now field Moment
+crate::situation::Situation.pressing field BTreeSet < ModelId >
+crate::situation::Situation.untried field BTreeSet < Hosting >
+crate::situation::Situation.wanted field BTreeSet < ModelId >
+crate::situation::Situation::budget fn budget (& self , device : DeviceId) -> u64
+crate::situation::Situation::footing fn footing (& self , hosting : Hosting , size : u32) -> Option < Footing >
+crate::situation::Standings # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::situation::Standings struct
+crate::situation::Standings::hostings fn hostings (& self) -> impl Iterator < Item = Hosting > + '_
+crate::situation::Standings::of fn of (loaded : & BTreeMap < Hosting , u32 >) -> Self
+crate::situation::Standings::sized fn sized (& self , hosting : Hosting) -> Option < u32 >
+crate::situation::Standings::stands fn stands (& self , hosting : Hosting) -> bool
+crate::situation::Standings::with fn with (& self , hosting : Hosting , size : u32) -> Self
+crate::situation::Standings::without fn without (& self , hosting : Hosting) -> Self
+crate::sizes mod
+crate::sizes::CallSizes # [derive (Clone , Debug , PartialEq)]
+crate::sizes::CallSizes struct
+crate::sizes::CallSizes::asked const fn asked (& self) -> u64
+crate::sizes::CallSizes::choose fn choose (& mut self) -> u64
+crate::sizes::CallSizes::new fn new (mut ladder : Vec < u64 >) -> Self
+crate::sizes::CallSizes::present fn present (& self) -> u64
+crate::sizes::CallSizes::take fn take (& mut self , units : u64 , each : f64)
+crate::sizes::MOST_CALL_SIZES const usize
+crate::stay mod
+crate::stay::FIRST_STAY const Duration
+crate::stay::MOST_GAPS const usize
+crate::stay::SearchGaps # [derive (Clone , Debug , Default , PartialEq , Eq)]
+crate::stay::SearchGaps struct
+crate::stay::SearchGaps::mark fn mark (& mut self , at : Moment)
+crate::stay::SearchGaps::stay fn stay (& self) -> Duration

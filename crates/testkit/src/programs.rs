@@ -1,7 +1,16 @@
 use std::error::Error;
 use std::fmt;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use sift_agent::known::{MACHINE, WorkerKey, group_of};
+use sift_agent::workers::{ProgramStarter, WorkerLeave, WorkerStarter, WorkerWires};
+use sift_plan::hosting::{DeviceId, DevicePlace};
+use sift_proto::stream::{receive, send};
+use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
+use sift_store::clock::SystemClock;
 
 const SCRIPT_ENDING: &str = if cfg!(windows) { ".cmd" } else { "" };
 const REACH: usize = 6;
@@ -89,4 +98,46 @@ fn allow(place: &Path) -> std::io::Result<()> {
 #[cfg(not(unix))]
 fn allow(place: &Path) -> std::io::Result<()> {
     fs::metadata(place).map(drop)
+}
+
+pub struct WorkerTalk {
+    wires: WorkerWires,
+}
+
+impl WorkerTalk {
+    #[must_use]
+    pub const fn over(wires: WorkerWires) -> Self {
+        Self { wires }
+    }
+
+    pub fn started(program: &Path, runtime: Option<&Path>) -> io::Result<Self> {
+        let starter = ProgramStarter {
+            program: program.to_path_buf(),
+            runtime: runtime.map(Path::to_path_buf),
+            libraries: None,
+            searched: None,
+            clock: Arc::new(SystemClock::default()),
+        };
+        let device = DeviceId { machine: MACHINE, place: DevicePlace::Processor };
+        starter.start(WorkerKey { group: group_of(ModelKind::Embedding), device }).map(Self::over)
+    }
+
+    pub fn tell(&mut self, order: &WorkerOrder) -> io::Result<()> {
+        send(&mut self.wires.to, order)
+    }
+
+    pub fn hear(&mut self) -> io::Result<Option<WorkerNews>> {
+        loop {
+            let news = receive::<WorkerNews>(&mut self.wires.from)?;
+            if !matches!(news, Some(WorkerNews::Sign(_))) {
+                return Ok(news);
+            }
+        }
+    }
+}
+
+impl Drop for WorkerTalk {
+    fn drop(&mut self) {
+        (self.wires.end)(WorkerLeave::AtOnce);
+    }
 }

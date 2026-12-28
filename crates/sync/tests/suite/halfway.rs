@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, ConvertFault, Converter, ConverterKind, TurnEnd, Unfolding};
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
-use sift_proto::message::Sent;
+use sift_proto::converting::Sent;
 use sift_proto::readout::Readout;
 use sift_sched::pool::Pool;
 use sift_store::catalog::Entry;
