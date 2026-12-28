@@ -5,9 +5,11 @@ use sift_proto::asks::EngineAsk;
 use sift_proto::worker::{ModelKind, WorkerNews, WorkerOrder};
 
 use crate::rig::{
-    CARD, LOAD, Lane, Rig, Tariff, answer, call, called, device, joined_with, load_order, loaded, order, package,
-    quoted, rows, signed, start, waits, worker,
+    CARD, CPU, GIB, LOAD, Lane, Rig, Tariff, answer, call, called, device, joined_with, load_order, loaded, order,
+    package, quoted, rows, signed, start, waits, worker,
 };
+
+const UNREAD: u64 = u64::MAX >> 1;
 
 fn large_tariff(bytes: u64) -> Tariff {
     Tariff(Box::new(move |package, device| Ok(quoted(package, device, bytes, LOAD))))
@@ -133,4 +135,34 @@ fn a_search_for_a_model_that_leaves_a_device_does_not_hold_the_bulk_calls_back_t
     assert_eq!(rig.ask(1, EngineAsk::Renew { model: 8 }), [order(at, WorkerOrder::Unload { model: 2 })]);
     assert_eq!(rig.ask(1, call(200, 8, Lane::Search, rows())), []);
     assert_eq!(rig.ask(1, call(101, 7, Lane::Bulk, rows())), [called(at, 2, 1, Lane::Bulk, rows())]);
+}
+
+#[test]
+fn a_processor_whose_memory_is_first_read_after_a_reading_that_failed_takes_a_model() {
+    let mut rig = joined_with(vec![device(CPU, UNREAD, UNREAD)], large_tariff(GIB));
+    rig.uses(1, 7, &package(1, ModelKind::Embedding));
+    rig.read(vec![device(CPU, 16 * GIB, 12 * GIB)]);
+    assert_eq!(loading(&rig.ask(1, waits(7, 1_000))), 1);
+}
+
+#[test]
+fn a_model_loaded_on_a_processor_whose_memory_was_not_read_stays_once_it_is() {
+    let text = package(1, ModelKind::Embedding);
+    let at = worker(ModelKind::Embedding, CPU);
+    let mut rig = joined_with(vec![device(CPU, UNREAD, UNREAD)], large_tariff(GIB));
+    rig.uses(1, 7, &text);
+    assert_eq!(rig.ask(1, waits(7, 1_000)), [start(at), load_order(at, 1, &text)]);
+    rig.news(at, loaded(1, &text));
+    rig.ask(1, call(100, 7, Lane::Bulk, rows()));
+    rig.news(at, answer(1));
+    assert_eq!(rig.read(vec![device(CPU, 16 * GIB, 12 * GIB)]), []);
+    assert_eq!(rig.tick(), signed([]));
+}
+
+#[test]
+fn a_total_that_is_read_anew_is_planned_with_though_as_much_is_free_as_before() {
+    let (mut rig, effects) = waiting_on_card(450, 500);
+    assert_eq!(effects, []);
+    rig.read(vec![device(CARD, 500, 500)]);
+    assert_eq!(loading(&rig.tick()), 1);
 }

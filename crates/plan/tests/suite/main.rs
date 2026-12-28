@@ -7,6 +7,7 @@ mod plans;
 mod properties;
 mod refusals;
 mod renewal;
+mod resizing;
 mod review;
 mod rules;
 mod turns;

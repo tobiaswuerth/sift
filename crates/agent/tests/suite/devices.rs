@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -153,4 +154,12 @@ fn a_paged_package_is_priced_without_reading_a_recipe() -> Result<(), Failure> {
     let priced = pricer(files).priced(&at, &processor(1_000, 1_000));
     assert_eq!(forms_of(priced), Some(vec![ModelForm::Graph { threads: 2 }]));
     Ok(())
+}
+
+#[test]
+fn a_reading_that_fails_after_one_that_did_not_keeps_the_memory_last_read() {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let once = Cell::new(Some(SystemMemory { total: 1_000, free: 400 }));
+    let mut reader = DriverReader::new(Vec::new(), Box::new(move || once.take()), clock);
+    assert_eq!([reader.read(), reader.read()], [[processor(1_000, 400)], [processor(1_000, 400)]]);
 }

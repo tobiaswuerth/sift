@@ -59,6 +59,15 @@ pub fn recount(ledger: &mut DeviceLedger, recount: Recount) {
     ledger.rooms.forget_since(recount.since);
 }
 
+pub(crate) fn resize(ledger: &mut DeviceLedger, total: u64) -> bool {
+    let anew = ledger.total != total;
+    if anew {
+        ledger.total = total;
+        ledger.rooms = Headrooms::default();
+    }
+    anew
+}
+
 #[must_use]
 pub const fn taken(ledger: &DeviceLedger, free: u64) -> u64 {
     ledger.total.saturating_sub(free)
