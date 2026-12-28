@@ -32,7 +32,7 @@ impl LinesShelf {
         Self { memory: Memory::from(clock), deadline }
     }
 
-    fn opened(&self, folder: &Path, trust: Trust) -> Result<LinesPackage, Unfit> {
+    fn opened(&self, folder: &Path, trust: Trust<'_>) -> Result<LinesPackage, Unfit> {
         LinesPackage::open(&self.memory, folder, trust, self.deadline)
     }
 

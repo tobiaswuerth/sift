@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
@@ -10,7 +10,7 @@ use sift_store::catalog::{Entry, State};
 use sift_store::clock::SystemClock;
 use sift_store::disk::{Disk, checked, checked_read, whole};
 use sift_store::failure::Failure;
-use sift_store::files::{Files, Io, Space};
+use sift_store::files::{Files, Io, Space, clear, replace};
 use sift_store::layer::{LAYER_SPOOLS, LayerWriter};
 use sift_store::lock::Lock;
 use sift_store::manifest::catalog_name;
@@ -32,6 +32,40 @@ fn a_volume_reports_room() -> Tested {
     let folder = tempfile::tempdir()?;
     let (disk, _) = disk();
     assert!(disk.free(folder.path())? > MEBIBYTE);
+    Ok(())
+}
+
+#[test]
+fn the_time_of_a_files_last_change_is_told_in_nanoseconds_and_one_before_1970_as_the_first() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let path = folder.path().join("one.bin");
+    assert_eq!(disk.changed(&path), Err(Failure::Missing(path.clone())));
+    disk.write(&path, b"0123456789")?;
+    let day = Duration::from_hours(24);
+    let before = UNIX_EPOCH.checked_sub(day).ok_or("a day before")?;
+    for (at, wanted) in [(UNIX_EPOCH + Duration::from_millis(1_500), 1_500_000_000), (before, 0), (UNIX_EPOCH, 0)] {
+        std::fs::File::options().write(true).open(&path)?.set_modified(at)?;
+        assert_eq!(disk.changed(&path)?, wanted);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_is_replaced_whole_though_a_kill_left_a_draft_beside_it() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, clock) = disk();
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let path = folder.path().join("kept.txt");
+    disk.write(&folder.path().join("kept.txt.new"), b"half")?;
+    for text in [b"first", b"later"] {
+        replace(&disk, &path, text)?;
+        assert_eq!(disk.read(&path, 0, 5, soon)?, text);
+        assert_eq!(disk.list(folder.path())?, ["kept.txt"]);
+    }
+    clear(&disk, &path)?;
+    clear(&disk, &path)?;
+    assert_eq!(disk.list(folder.path())?, Vec::<String>::new());
     Ok(())
 }
 

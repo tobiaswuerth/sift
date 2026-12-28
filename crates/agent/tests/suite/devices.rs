@@ -110,6 +110,7 @@ fn a_worker_program_that_is_not_there_cannot_be_started() {
         program: PathBuf::from("no-such-folder").join("sift-model"),
         runtime: None,
         libraries: None,
+        checks: None,
         searched: None,
         clock: Arc::new(Still::default()),
     };

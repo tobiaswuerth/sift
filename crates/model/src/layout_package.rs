@@ -4,13 +4,11 @@ use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
+use crate::checks::{named_by_contents, require_trust};
 use crate::formula::{NumbersAsked, ScoredAsked, ScoredLists, fault, fitting_numbers, object, scored};
 use crate::json;
 use crate::layout_recipe::{LAYOUT_KIND, LayoutParts, LayoutRecipe};
-use crate::package::{
-    Device, Pieces, Trust, bounded, named_as, named_by_contents, of_file, of_kind, refuse_empty_files,
-    require_same_name, stated,
-};
+use crate::package::{Device, Pieces, Trust, bounded, named_as, of_file, of_kind, refuse_empty_files, stated};
 use crate::unfit::Unfit;
 
 pub const LAYOUT_SURE_SLACK: f64 = 0.05;
@@ -110,15 +108,13 @@ pub struct LayoutPackage {
 }
 
 impl LayoutPackage {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let name = named_as(files, folder)?;
         let recipe = LayoutRecipe::read(&stated(files, folder, deadline)?)?;
         refuse_empty_files(files, folder, &recipe.listed())?;
         let held = bounded(files, folder, &recipe.files.reference, MOST_LAYOUT_REFERENCE, deadline)?;
         let reference = LayoutReference::read(&held).map_err(|unfit| of_file(&recipe.files.reference, unfit))?;
-        if trust == Trust::Contents {
-            require_same_name(name, Self::identity(files, folder, deadline)?)?;
-        }
+        require_trust(trust, files, folder, &recipe.listed(), deadline)?;
         Ok(Self { folder: folder.to_owned(), name, recipe, reference })
     }
 

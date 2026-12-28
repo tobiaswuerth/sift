@@ -118,7 +118,7 @@ pub(crate) fn model_folder(root: &TempDir, package: &Package) -> PathBuf {
     root.path().join("packed").join(package.name().to_string())
 }
 
-fn opened_with(folder: &Path, trust: Trust) -> Result<Package, Box<dyn Error>> {
+fn opened_with(folder: &Path, trust: Trust<'_>) -> Result<Package, Box<dyn Error>> {
     let clock: Arc<Still> = Arc::new(Still::default());
     let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);

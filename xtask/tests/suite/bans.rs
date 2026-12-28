@@ -140,7 +140,7 @@ fn the_core_does_no_io_and_a_contained_library_is_used_by_its_owner_alone() {
     ];
     let found = banned(&sources, bans::BANS, Scope::Product);
     let contained = "this library is used only in crates/core/src/hash.rs, so call what is offered there";
-    let wall = "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given";
+    let wall = "time comes from a sift_core::time::Clock, and the time of day from a sift_store::clock::Calendar";
     assert_eq!(
         found,
         [
@@ -313,7 +313,7 @@ fn h() { std::os::unix::fs::symlink(one, two); std::time::UNIX_EPOCH.elapsed(); 
     ];
     let core =
         asked.iter().flat_map(|place| [no_io, files].map(|said| format!("crates/core/src/a.rs:{place}: {said}")));
-    let wall = "time comes from a sift_core::time::Clock, and the time of day from the calendar the engine is given";
+    let wall = "time comes from a sift_core::time::Clock, and the time of day from a sift_store::clock::Calendar";
     let clock = [no_io, wall].map(|said| format!("crates/core/src/a.rs:6: std::time::SystemTime::elapsed: {said}"));
     let other = asked.iter().map(|place| format!("crates/one/src/a.rs:{place}: {files}"));
     let asking = std::iter::once(format!("crates/one/src/a.rs:6: std::time::SystemTime::elapsed: {wall}"));

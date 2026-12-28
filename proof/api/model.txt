@@ -1,3 +1,14 @@
+crate::checks mod
+crate::checks::CLEARLY_OLDER const Duration
+crate::checks::CheckRecords struct
+crate::checks::CheckRecords.calendar field Calendar
+crate::checks::CheckRecords.folder field PathBuf
+crate::checks::CheckRecords.told field CheckTold
+crate::checks::CheckRecords::forget fn forget (& self , files : & dyn Files , package : & Path) -> Result < () , Failure >
+crate::checks::CheckTold type = Box < dyn Fn (& Path , & Failure) + Send + Sync >
+crate::checks::MOST_CHECK_RECORDS const usize
+crate::checks::Trust # [derive (Clone , Copy)]
+crate::checks::Trust enum < 'a > {Name, Contents, Recorded (& 'a CheckRecords)}
 crate::context mod
 crate::context::ContextModel # [derive (Clone , Debug , PartialEq , Eq)]
 crate::context::ContextModel struct
@@ -15,7 +26,7 @@ crate::describing_package::DescribingPackage::files fn files (& self , device : 
 crate::describing_package::DescribingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::describing_package::DescribingPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::describing_package::DescribingPackage::name const fn name (& self) -> ContentHash
-crate::describing_package::DescribingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::describing_package::DescribingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::describing_package::DescribingPackage::picture fn picture () -> ReferencePage
 crate::describing_package::DescribingPackage::recipe const fn recipe (& self) -> & DescribingRecipe
 crate::describing_package::DescribingPackage::reference const fn reference (& self) -> & ReadingReference
@@ -122,7 +133,7 @@ crate::layout_package::LayoutPackage::files fn files (& self , device : Device) 
 crate::layout_package::LayoutPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::layout_package::LayoutPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::layout_package::LayoutPackage::name const fn name (& self) -> ContentHash
-crate::layout_package::LayoutPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::layout_package::LayoutPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::layout_package::LayoutPackage::recipe const fn recipe (& self) -> & LayoutRecipe
 crate::layout_package::LayoutPackage::reference const fn reference (& self) -> & LayoutReference
 crate::layout_package::LayoutReference # [derive (Clone , Debug , PartialEq)]
@@ -208,7 +219,7 @@ crate::lines_package::LinesPackage::identity fn identity (files : & dyn Files , 
 crate::lines_package::LinesPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::lines_package::LinesPackage::letters fn letters (& self) -> & [String]
 crate::lines_package::LinesPackage::name const fn name (& self) -> ContentHash
-crate::lines_package::LinesPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::lines_package::LinesPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::lines_package::LinesPackage::pieces fn pieces (& self) -> LinesPieces
 crate::lines_package::LinesPackage::recipe const fn recipe (& self) -> & LinesRecipe
 crate::lines_package::LinesPackage::reference const fn reference (& self) -> & LinesReference
@@ -334,6 +345,7 @@ crate::onnx::ValueInfo.shape field Vec < Dimension >
 crate::package impl AsRef < PackageWords > for Package
 crate::package impl AsRef < Self > for PackageWords
 crate::package mod
+crate::package use crate :: checks :: Trust
 crate::package::Device # [derive (Clone , Copy , Debug , PartialEq , Eq)]
 crate::package::Device enum {Gpu, Cpu}
 crate::package::Package # [derive (Clone)]
@@ -343,21 +355,19 @@ crate::package::Package::formula const fn formula (& self) -> & Formula
 crate::package::Package::header const fn header (& self , device : Device) -> & Layout
 crate::package::Package::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::package::Package::name const fn name (& self) -> ContentHash
-crate::package::Package::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::package::Package::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::package::Package::reference const fn reference (& self) -> & Reference
 crate::package::Package::tokenizer fn tokenizer (& self) -> & [u8]
 crate::package::PackageWords # [derive (Clone)]
 crate::package::PackageWords struct
 crate::package::PackageWords::formula const fn formula (& self) -> & Formula
 crate::package::PackageWords::name const fn name (& self) -> ContentHash
-crate::package::PackageWords::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::package::PackageWords::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::package::PackageWords::tokenizer fn tokenizer (& self) -> & [u8]
 crate::package::Pieces # [derive (Clone , Debug , PartialEq , Eq)]
 crate::package::Pieces struct
 crate::package::Pieces.graph field PathBuf
 crate::package::Pieces.weights field PathBuf
-crate::package::Trust # [derive (Clone , Copy , Debug , PartialEq , Eq)]
-crate::package::Trust enum {Name, Contents}
 crate::priced mod
 crate::priced::CARD_GRAPHS const & str
 crate::priced::DevicePriced # [derive (Clone , Copy , Debug)]
@@ -550,7 +560,7 @@ crate::reading_folder::ReadingFolder::describer fn describer (& self) -> Option 
 crate::reading_folder::ReadingFolder::layout fn layout (& self) -> & Path
 crate::reading_folder::ReadingFolder::lines fn lines (& self) -> Option < & Path >
 crate::reading_folder::ReadingFolder::name const fn name (& self) -> ContentHash
-crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::reading_folder::ReadingFolder::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_folder::ReadingFolder::parts fn parts (& self) -> Vec < ReadingPart < '_ > >
 crate::reading_folder::ReadingFolder::reader fn reader (& self) -> & Path
 crate::reading_folder::ReadingFolder::weights const fn weights (& self) -> ContentHash
@@ -574,7 +584,7 @@ crate::reading_package::ReadingPackage::files fn files (& self , device : Device
 crate::reading_package::ReadingPackage::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::reading_package::ReadingPackage::is_one fn is_one (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < bool , Unfit >
 crate::reading_package::ReadingPackage::name const fn name (& self) -> ContentHash
-crate::reading_package::ReadingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::reading_package::ReadingPackage::open fn open (files : & dyn Files , folder : & Path , trust : Trust < '_ > , deadline : Deadline) -> Result < Self , Unfit >
 crate::reading_package::ReadingPackage::recipe const fn recipe (& self) -> & ReadingRecipe
 crate::reading_package::ReadingPackage::reference const fn reference (& self) -> & ReadingReference
 crate::reading_package::ReadingPackage::tokenizer fn tokenizer (& self) -> & [u8]

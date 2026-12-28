@@ -32,7 +32,7 @@ pub(crate) struct LinesBench {
     pub(crate) kept: tempfile::TempDir,
 }
 
-fn opened_lines(folder: &Path, trust: Trust) -> Result<LinesPackage, Box<dyn std::error::Error>> {
+fn opened_lines(folder: &Path, trust: Trust<'_>) -> Result<LinesPackage, Box<dyn std::error::Error>> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(60));
     Ok(LinesPackage::open(&Disk::from(Arc::clone(&clock)), folder, trust, deadline)?)

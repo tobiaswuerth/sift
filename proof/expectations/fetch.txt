@@ -222,8 +222,8 @@ e6b177d1a9bd525926faab8f4a918f92 tests/suite/libraries_kept.rs::a_sweep_erases_t
 4898b3bc6e73d5c440a939efa0845003 tests/suite/libraries_kept.rs::const TENSORRT_OLD
 af1349b9f5f9a1a6a0404dea36dcc949 tests/suite/libraries_kept.rs::impl Transport for Line
 46623eca38aa3e29792a51a98c4ad56f tests/suite/libraries_kept.rs::lay
-42cf2fb85bee5306bdedc990a0ef50b4 tests/suite/libraries_kept.rs::lies
-e4394d794dae8babacb575566bb6930d tests/suite/libraries_kept.rs::lies_in
+9fee9ec5bcba2d90e3a7cc82e858c5d8 tests/suite/libraries_kept.rs::lies
+44c17ba1e62c4f27b5fbfab915da04fc tests/suite/libraries_kept.rs::lies_in
 02a564af195d8a12ec1956c82a90db95 tests/suite/libraries_kept.rs::struct Line
 a40cb8cb69a37cd439f2eba63b41db95 tests/suite/libraries_kept.rs::through
 e3c8ce67372885b2dbc978ff8f20e5f1 tests/suite/libraries_struck.rs::a_fetch_of_libraries_killed_at_any_write_ships_none_that_is_not_whole_and_places_them_next_time

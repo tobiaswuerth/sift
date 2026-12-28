@@ -38,6 +38,7 @@ use crate::words::say;
 
 const AGENT_LOOPBACK: &str = "127.0.0.1:0";
 const MODELS_FOLDER: &str = "packages";
+const CHECKS_FOLDER: &str = "checks";
 const PARTIAL_AGENT_FOLDER: &str = "name the agent's folder by its whole path, from the root";
 const NO_AGENT_FOLDER: &str = "no folder for sift's agent is known: set SIFT4_AGENT";
 const FOLDERS_UNKNOWN: &str = "where this machine's home keeps the runtime could not be read, so the model workers look beside the \
@@ -169,6 +170,7 @@ fn agent_means(made: &AgentMade<'_>, given: Option<PathBuf>) -> Result<AgentMean
             program: program.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX)),
             runtime,
             libraries,
+            checks: Some(folder.join(CHECKS_FOLDER)),
             searched: std::env::var_os(SEARCH_PATH),
             clock: Arc::clone(&home.clock),
         }),

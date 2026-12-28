@@ -11,7 +11,8 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::{Plan, Report, sync};
 use sift_testkit::kit::Kit;
-use sift_testkit::memory::{Memory, Spaced, set_free};
+use sift_testkit::memory::{Memory, set_free};
+use sift_testkit::spaced::Spaced;
 use sift_testkit::tree::Tree;
 
 pub(crate) const ROOMS: [u64; 6] = [2, 1, 1, 1, 1, 1];

@@ -51,7 +51,7 @@ pub struct Scout<'a> {
 pub(crate) struct Directions<'a> {
     pub(crate) home: &'a Home,
     pub(crate) scout: &'a Scout<'a>,
-    pub(crate) trust: Trust,
+    pub(crate) trust: Trust<'a>,
     pub(crate) set: Option<ModelRoute>,
     pub(crate) found: OnceCell<Routes<'a>>,
 }

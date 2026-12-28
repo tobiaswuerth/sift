@@ -18,6 +18,7 @@ pub mod published_layout;
 pub mod published_describer;
 pub mod weights;
 pub mod reference;
+pub mod checks;
 pub mod package;
 pub mod reading_recipe;
 pub mod reading_package;

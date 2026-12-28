@@ -36,6 +36,10 @@ impl OpenFiles for Guarded {
     fn remove_now(&self, path: &Path) -> Result<(), Failure> {
         self.delete(path, 1)
     }
+
+    fn changed(&self, path: &Path) -> Result<u64, Failure> {
+        self.memory.changed(path)
+    }
 }
 
 struct Occupied {

@@ -95,6 +95,7 @@ impl Paced0 {
             providers: PathBuf::from("providers"),
             files: Arc::new(Disk::from(still())),
             clock: shared,
+            checks: None,
             out: Arc::new(NewsOut::new(Box::new(output))),
         };
         let served = std::thread::Builder::new().name(WORKER_THREAD.to_owned()).spawn(move || serve(input, means))?;
@@ -163,6 +164,7 @@ fn news_that_cannot_be_written_ends_the_worker_with_the_error() -> Tested {
         providers: PathBuf::from("providers"),
         files: Arc::new(Disk::from(still())),
         clock: Arc::new(Still::default()),
+        checks: None,
         out: Arc::new(NewsOut::new(Box::new(output))),
     };
     let served = std::thread::spawn(move || serve(input, means));

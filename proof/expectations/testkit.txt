@@ -84,6 +84,7 @@ ec2457026ce4a32e69900b671ea57922 src/converter.rs::spoken
 65d548b1b4491818c6b03362f28809d3 src/converter.rs::tell
 c4b462ccc1f0f917841b5528e1a7764d src/converter.rs::tell_last
 c63f66879880bbccaa3c7d108b8287c3 src/converter.rs::turn_after
+bfbd0a37cdfd017cdd41504752f43e9d src/dated.rs::age
 1b13aa197b9400e10ce08a0bdd3c2654 src/depot.rs::Depot::ask
 d468c79e25850d6b76b6fa8b88d3c7ff src/depot.rs::Depot::asked
 c51eeb07a72534827f6aa9c191d7c98f src/depot.rs::Depot::bytes
@@ -337,6 +338,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/latch.rs::impl Latch
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod catalogs
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod clock
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod converter
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod dated
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod depot
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod drawer
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod encoder
@@ -369,6 +371,7 @@ e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod seam
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod secure
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod seeded
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod sighted
+e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod spaced
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod stall
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod stuck
 e436acb4b40175eb9014c83cdc3e937a src/lib.rs::mod tiny
@@ -430,7 +433,7 @@ af1349b9f5f9a1a6a0404dea36dcc949 src/machine.rs::impl Pricer for FakePricer
 a4a7543dd6df58981bb161041497c55d src/machine.rs::struct FakePricer
 c7fa98f6e2cfa20a6ea555efb63d7d2a src/meaning.rs::meant
 532ae73aa5c53c50ec35006c288e9662 src/meaning.rs::ranked
-0cb7bac282b693576ed16878e125e605 src/memory.rs::Appended::append
+549f4f7024774e897fb7994e612db0fc src/memory.rs::Appended::append
 a32a119196c4554e8a405082940aba17 src/memory.rs::Appended::seal
 3c71ef2f7715075105073287dc7358a5 src/memory.rs::Faults::changes
 c4fbae4dc36838b677c55a0e9f86e830 src/memory.rs::Faults::crash_at
@@ -440,48 +443,39 @@ b38902c46e504daa445d98a00b057360 src/memory.rs::Faults::crashed
 739bb6c4c4773a13ca72186b31ca25c8 src/memory.rs::Faults::paths
 dd27d09f80847187bda123c76252b890 src/memory.rs::Faults::reads
 0c999fc57ab02baf6c2b8879b847858c src/memory.rs::Faults::refuse_at
-6eac7d660da34894a473c4164fa25b07 src/memory.rs::Faults::restarted
+e637c67cf3cc56424b9f9fb03bbe3602 src/memory.rs::Faults::restarted
 9adacdb1d06cc40e4d403376481647ae src/memory.rs::Faults::unwind_on_read
-3bc36d9fc4b87f2266836538476cffc4 src/memory.rs::Memory::create
-c26416859e0140ddff15b5ad9492d55a src/memory.rs::Memory::erase
+1d4c41dbf0fcc26d5dd6c16af40361db src/memory.rs::Memory::changed
+6ef0cc0734974f48479fb370d085e136 src/memory.rs::Memory::create
 7c869d3106ec3d0226d65370aada42c0 src/memory.rs::Memory::from
 b84b95861a86d4aa6275dd1c9fd330a7 src/memory.rs::Memory::length
-f0861a9efa456b294ae00c9624973bde src/memory.rs::Memory::link
+7ee1785dfc87ca582961d7552c962992 src/memory.rs::Memory::link
 9bda6f4d5a8ac5b49657d46c7a8d5bbd src/memory.rs::Memory::list
 969910514114295be290229f7872ead7 src/memory.rs::Memory::read
-580c0e24350c4ab54044e2cc091efa6a src/memory.rs::Memory::remove
-bb721f6677ccb56224cb9717ccffb654 src/memory.rs::Memory::rename
+6df7053835f76859ec4bed5500513f65 src/memory.rs::Memory::remove
+b2a3c007b2b3ce466233ac4cd61d1b1b src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
-8145a88882f69b3acc810e3acedefb49 src/memory.rs::Memory::write
+8e7e2a19d739033ad09dc0a5142916b9 src/memory.rs::Memory::write
+4cf8377608a28825a54b1c0452a11896 src/memory.rs::MemoryState::place
 7f1f9cc5673f9eff9e8f6202d380008d src/memory.rs::MemoryState::settle
 6eb8a5679900409a5a5625e34a344ed1 src/memory.rs::MemoryState::spoils
 8d7226556499d13385206f1aba2f47bb src/memory.rs::MemoryState::tripped
-43292e797391de0391477e6dd4ec6e14 src/memory.rs::Spaced::create
-7f7ac335ca769499266f7d33951b09ba src/memory.rs::Spaced::erase
-20f4845fb646bf9210c2cb14fefe2e21 src/memory.rs::Spaced::free
-80eb7bad6d58bff954e1dfdb6116fd5b src/memory.rs::Spaced::length
-1ea4ccb0716ba8146a129a7e95a73df0 src/memory.rs::Spaced::link
-2c8cc8d285828a6cabd8e2a52c1083ec src/memory.rs::Spaced::list
-263f6632ee254c161cab85b68da72a5d src/memory.rs::Spaced::read
-79733d529f67e86138345b7afa5812fa src/memory.rs::Spaced::remove
-ab6270d530de2721df60e23fd89def36 src/memory.rs::Spaced::rename
-5ae4ab70d7b9e90c8c4dc683055ee3c5 src/memory.rs::Spaced::settle
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
 c25316a76229d7eb5002450c7e2cd0cb src/memory.rs::change
 e1d15b0eb211138dc0c820bc138bcdea src/memory.rs::crashed
+83e4f5db1534ee9f004cda9f7a2a0be0 src/memory.rs::date
 840c954da895ac1baae4289396f96f38 src/memory.rs::fail_a_read
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Draft for Appended
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Faults
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Files for Memory
-af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Files for Spaced
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl From < Arc < dyn Clock > > for Memory
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl MemoryState
 af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Space for Memory
-af1349b9f5f9a1a6a0404dea36dcc949 src/memory.rs::impl Space for Spaced
 3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
 df2aa27887529d9939e47d6f9c862a45 src/memory.rs::refuse_a_read
 bf92d1582db99b68e60175ea24ef5858 src/memory.rs::refuse_a_removal
+ab76cad787dcbf7f32cef9676b179ecc src/memory.rs::room
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 ab6d9eb2ce9cdc83e98a13cefff804e5 src/memory.rs::settle_move
 87f4d3aa92ac9f444787c80bbefe6ef4 src/memory.rs::spoil_openings
@@ -490,9 +484,8 @@ c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
 10a75c36adc9746b85d6bf9a1e4da2b0 src/memory.rs::struct Appended
 f7581428f4fe1eb2c717ed28f318adcd src/memory.rs::struct Faults
 aa88ed179715d877673e806924831f06 src/memory.rs::struct Memory
-f291c8ab7e2bfd4fab411de7a159af57 src/memory.rs::struct MemoryState
+76b2b5a82715ec24fb5edbc6ab5e7bca src/memory.rs::struct MemoryState
 264ad8024e89e73d695effde9a5bae0d src/memory.rs::struct Refusing
-147618020fbe82f3b5293e797b68b7da src/memory.rs::struct Spaced
 06d8408d47ca0bbd1cc1cf5027ccdb18 src/memory.rs::struct Stalling
 d3b8e4f6df921e33922bb318c9c3e0bb src/memory.rs::struct Trip
 05990d1a428e369f6e2f4368297143af src/memory.rs::struct Withholding
@@ -552,7 +545,7 @@ cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 cc0a10ef09f7d59e28ee4445ccdaf828 src/programs.rs::WorkerTalk::drop
 bcf6e85b328b64cd51af96da0f94deb8 src/programs.rs::WorkerTalk::hear
 e33823b394f34aee24c8c57bf24847cc src/programs.rs::WorkerTalk::over
-cbacdc150180a8c1c561b7d0bcdaab9c src/programs.rs::WorkerTalk::started
+ca6188a85e9062c2b6264f17bcf81ec6 src/programs.rs::WorkerTalk::started
 2bba3c0ec92e2d702aebf2ee48ca762a src/programs.rs::WorkerTalk::tell
 70d872ca216cb5c7f28fa358e53ddbaf src/programs.rs::allow
 8e43f135c82d0b39221f79fd2b7559e8 src/programs.rs::allow#2
@@ -801,6 +794,19 @@ d392df55af071086f974b614dd853957 src/sighted.rs::const ERF_SHARES
 2852c6291eecc5d22d794ce039b553c4 src/sighted.rs::struct PatchAsking
 dfb6f69904b608c4f79193a1595005a1 src/sighted.rs::struct PictureGiven
 87ddef6ed6bf76b2b60846326c15920e src/sighted.rs::turning
+cbbdc3a998e52b69a46f0d8aa0a748b9 src/spaced.rs::Spaced::changed
+43292e797391de0391477e6dd4ec6e14 src/spaced.rs::Spaced::create
+045eba03c7e7fc516e3d6610ff6ae556 src/spaced.rs::Spaced::free
+80eb7bad6d58bff954e1dfdb6116fd5b src/spaced.rs::Spaced::length
+1ea4ccb0716ba8146a129a7e95a73df0 src/spaced.rs::Spaced::link
+2c8cc8d285828a6cabd8e2a52c1083ec src/spaced.rs::Spaced::list
+263f6632ee254c161cab85b68da72a5d src/spaced.rs::Spaced::read
+79733d529f67e86138345b7afa5812fa src/spaced.rs::Spaced::remove
+ab6270d530de2721df60e23fd89def36 src/spaced.rs::Spaced::rename
+5ae4ab70d7b9e90c8c4dc683055ee3c5 src/spaced.rs::Spaced::settle
+af1349b9f5f9a1a6a0404dea36dcc949 src/spaced.rs::impl Files for Spaced
+af1349b9f5f9a1a6a0404dea36dcc949 src/spaced.rs::impl Space for Spaced
+147618020fbe82f3b5293e797b68b7da src/spaced.rs::struct Spaced
 1c461a7a11a1a3f8aaff19ee82c4336b src/stall.rs::Stall::end
 75245d3f84c420c8218533c4121855d7 src/stall.rs::Stall::hold
 2137e13fdad22a2474d3f6afb7b1b29e src/stall.rs::Stall::met
@@ -1102,6 +1108,7 @@ ddda534568098d9a3df026b6f273e26b src/wire.rs::struct Fixed
 40b16c3043018faf6148198906d08c6a src/wire.rs::struct Route
 2294b2ebd913e343a1fb7853a2b41605 src/wire.rs::struct Seen
 6261e5546ef87fef7442e133abd172b7 src/wire.rs::struct Shared
+cbbdc3a998e52b69a46f0d8aa0a748b9 src/withheld.rs::Withheld::changed
 43292e797391de0391477e6dd4ec6e14 src/withheld.rs::Withheld::create
 7f7ac335ca769499266f7d33951b09ba src/withheld.rs::Withheld::erase
 41666eefea77bb02eaaaa5e2e78075e5 src/withheld.rs::Withheld::length
@@ -1197,12 +1204,14 @@ d6eb465976d3b12043b76371f2bdfe33 tests/suite/encoder.rs::type Tested
 965cd68e0adedba98a9988cf8b6fc383 tests/suite/encoder.rs::words_are_ids_without_case_or_punctuation_and_an_alias_shares_the_id_of_its_word
 d6571156c1b7976f4a6b072bb35fed05 tests/suite/fakes.rs::a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was
 1588fac31a42072d298a5c09ce4a5134 tests/suite/fakes.rs::a_fault_set_for_a_change_that_is_past_by_then_comes_with_the_next
+837fd618b9df7b585945df80f4b34dfa tests/suite/fakes.rs::a_file_has_the_time_it_was_written_at_until_it_is_given_another_and_keeps_it_when_moved
 b049f8fbc2eaee07497f20ff729b8a0a tests/suite/fakes.rs::a_file_settled_by_its_own_name_outlives_a_restart_that_loses_the_one_beside_it
 01c6417de678d59d26cd1ebddc76d8da tests/suite/fakes.rs::a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled
 65c5b42cb674f356e760f935079bdb64 tests/suite/fakes.rs::a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes
 81a14e9b17eb98bc50fcb3cb75054b7f tests/suite/fakes.rs::a_settled_removal_is_lost_only_until_its_folder_is_settled
 c528295eae9da52eef5801a68cc37113 tests/suite/fakes.rs::a_tree_lists_and_reads_what_was_put_in
 5330cbb35a68c3d19384d65a32451d9f tests/suite/fakes.rs::behaves
+4ed0adad0d7087757d0ad1a2d444112d tests/suite/fakes.rs::dated
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
 be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
 c429d20131d3e681d4e599f05fe5d1f5 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk

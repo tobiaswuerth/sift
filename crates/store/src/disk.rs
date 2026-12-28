@@ -1,7 +1,8 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline};
@@ -59,6 +60,10 @@ impl OpenFiles for OpenHandles {
         let removed = self.handles.closed(&[path], || delete(path));
         let barred = removed.as_ref().is_err_and(held_elsewhere);
         if barred { Err(Failure::Barred { path: path.to_owned(), tries: 1 }) } else { checked(removed, path) }
+    }
+
+    fn changed(&self, path: &Path) -> Result<u64, Failure> {
+        last_changed(&whole(fs::metadata(path), path)?, path)
     }
 }
 
@@ -151,6 +156,11 @@ pub fn whole<T>(read: io::Result<T>, path: &Path) -> Result<T, Failure> {
         Err(error) if spoiled(&error, path) => Err(Failure::Damaged(path.to_owned())),
         read => checked_read(read, path),
     }
+}
+
+pub fn last_changed(found: &Metadata, path: &Path) -> Result<u64, Failure> {
+    let time = checked_read(found.modified(), path)?;
+    Ok(time.duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)))
 }
 
 struct Written {

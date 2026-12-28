@@ -4,9 +4,10 @@ use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
+use crate::checks::require_trust;
 use crate::describing_recipe::{DESCRIBING_KIND, DescribingRecipe};
 use crate::drawn_line::{ReferencePage, WordsPlace};
-use crate::package::{Device, Trust, named_as, named_by_recipe, of_kind, require_same_name, stated};
+use crate::package::{Device, Trust, named_as, named_by_recipe, of_kind, stated};
 use crate::reading_package::{ReaderPieces, ReaderSpeech, ReadingReference, WordsKnown};
 use crate::unfit::Unfit;
 
@@ -28,14 +29,12 @@ pub struct DescribingPackage {
 }
 
 impl DescribingPackage {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let name = named_as(files, folder)?;
         let recipe = DescribingRecipe::read(&stated(files, folder, deadline)?)?;
         let known = WordsKnown { most: recipe.most_words, vocabulary: recipe.vocabulary };
         let speech = ReaderSpeech::open(files, folder, &recipe.files, &known, deadline)?;
-        if trust == Trust::Contents {
-            require_same_name(name, Self::identity(files, folder, deadline)?)?;
-        }
+        require_trust(trust, files, folder, &recipe.listed(), deadline)?;
         Ok(Self { folder: folder.to_owned(), name, recipe, speech })
     }
 

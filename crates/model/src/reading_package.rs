@@ -4,12 +4,10 @@ use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_store::files::Files;
 
+use crate::checks::{named_by_contents, require_trust};
 use crate::formula::{ScoredAsked, ScoredLists, bounded as counted, fault, object, scored};
 use crate::json;
-use crate::package::{
-    Device, Trust, bounded, named_as, named_by_contents, of_file, of_kind, refuse_empty_files, require_same_name,
-    stated,
-};
+use crate::package::{Device, Trust, bounded, named_as, of_file, of_kind, refuse_empty_files, stated};
 use crate::reading_recipe::{READING_KIND, ReaderNames, ReaderParts, ReadingRecipe};
 use crate::tokens::{MOST_TOKENIZER, Tokens};
 use crate::unfit::Unfit;
@@ -157,14 +155,12 @@ fn recipe(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Readin
 }
 
 impl ReadingPackage {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let name = named_as(files, folder)?;
         let recipe = recipe(files, folder, deadline)?;
         let known = WordsKnown { most: recipe.most_words, vocabulary: recipe.vocabulary };
         let ReaderSpeech { tokenizer, reference } = ReaderSpeech::open(files, folder, &recipe.files, &known, deadline)?;
-        if trust == Trust::Contents {
-            require_same_name(name, Self::identity(files, folder, deadline)?)?;
-        }
+        require_trust(trust, files, folder, &recipe.listed(), deadline)?;
         Ok(Self { folder: folder.to_owned(), name, recipe, tokenizer, reference })
     }
 

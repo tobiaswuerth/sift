@@ -19,7 +19,11 @@ pub struct Withheld {
     pub given: Latch,
 }
 
-impl Space for Withheld {}
+impl Space for Withheld {
+    fn changed(&self, file: &Path) -> Result<u64, Failure> {
+        self.inner.changed(file)
+    }
+}
 
 impl Files for Withheld {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

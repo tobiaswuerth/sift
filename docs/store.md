@@ -42,6 +42,19 @@ or `sift agent --folder` names ([engine.md](engine.md) 5):
 | `packages/<hash>/` | A model's files: what an engine of another machine uses, read for an engine of this one too while it is here. `sift agent --packages` names another folder in place of `packages/`, with the same contents | `sift agent`, through `sift_fetch::named::brought`, every file checked as for a home's package before the folder is put in place; or a person by hand, for a model that sift does not provide | Never by sift |
 | `packages/.staging/<hash>/` | Those files as they arrive, each in parts until it is whole and matches its hash | The same | Moved to `packages/<hash>/` in one step, as in a home; what a cut fetch left stays, and the next fetch goes on from it |
 | `packages/.staging/<hash>.lock` | Nothing; locked while one fetch of that package runs | `sift_store::lock::Lock` | Never |
+| `checks/<hash>.check` | The record of a check: that the package in one folder was read whole and its contents hash to its name. It holds the folder's path, the package's name, and for `package.json` and each file it lists the length and the time of its last change; its own name is the hash of that path. A load that finds every length and time as recorded does not read the package whole | The model worker that checked the package, through `sift_model::checks`, in the folder that the agent hands every worker as `--checks`: whole, through a draft of its own, `<hash>.check.<time>.new` with the time its check began, renamed over the record | By a worker: when a load that opened the package fails, for whatever reason, so that the next one reads it whole and says whether it was altered; and when a worker writes a record, those whose package's folder is gone or that name none (a draft still empty may be one that another worker is about to write, and is counted), and beyond 64 the ones written longest ago. A draft that a kill left counts and goes like a record |
+
+A check is recorded only where each file was last changed three seconds or more before the check began, since a file
+system may keep times no finer than two seconds and its clock may lag a little behind, and only where lengths and times
+are still the same after the reading. A file without a time (one that reads as 1970 or earlier) and a package named by a
+part of a path, which means another folder from another place, are never recorded. The 64 records are as many as the
+models an agent knows. A record sees lengths and times alone: a file replaced by one of the same length and time is not
+noticed until the record goes, and on a drive whose clock lags more than those three seconds behind the machine's, a
+file that changes in the moment of the check may keep the time it had. A load during which the worker itself ends, by a
+crash or a hang, leaves the record: a file damaged with the same length and time that ends the worker is told as altered
+only by `sift setup --verify`. The record of a package folder whose path is no text goes as soon as another is written,
+since the path it holds names no folder. Any record may be deleted by hand. A fetch,
+`sift setup --verify`, `sift model` with a folder and the commands of `sift-model` neither use nor write one.
 
 Files written on Unix are readable by their owner only (the stores hold derived copies of private documents, the
 configuration and the doors their tokens).

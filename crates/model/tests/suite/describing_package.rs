@@ -31,7 +31,7 @@ impl DescriberShelf {
         Self { memory: Memory::from(clock), deadline }
     }
 
-    fn opened(&self, folder: &Path, trust: Trust) -> Result<DescribingPackage, Unfit> {
+    fn opened(&self, folder: &Path, trust: Trust<'_>) -> Result<DescribingPackage, Unfit> {
         DescribingPackage::open(&self.memory, folder, trust, self.deadline)
     }
 

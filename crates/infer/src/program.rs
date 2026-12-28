@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,13 +14,15 @@ use sift_fetch::screen::Screen;
 use sift_infer::session::Runtime;
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_infer::work::serving::{NewsOut, WorkerMeans, serve};
+use sift_model::checks::CheckRecords;
 use sift_model::offered;
 use sift_model::provided::PROVIDED;
 use sift_proto::stream::send;
 use sift_proto::worker::WorkerNews;
 use sift_sched::pool::spawned;
-use sift_store::clock::SystemClock;
+use sift_store::clock::{SystemClock, machine_calendar};
 use sift_store::disk::Disk;
+use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 use crate::engines::{EngineArguments, run_engine};
@@ -45,6 +47,11 @@ pub(crate) struct WorkerArguments {
     pub(crate) libraries: Option<PathBuf>,
     #[arg(long, global = true, help = "The folder holding ONNX Runtime (default: the program's own folder)")]
     pub(crate) runtime: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "The folder for the records of the packages checked by their contents, which spare a later load the reading (default: every load reads its package whole)"
+    )]
+    pub(crate) checks: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -91,11 +98,18 @@ pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: W
         Some(PackCommand::Pack(pack)) => pack_model(pack, located, ending),
         Some(PackCommand::Engine(engine)) => run_engine(engine, &mut io::stdout().lock()),
         Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
-        None => worker(located, ending),
+        None => worker(located, arguments.checks.clone(), ending),
     }
 }
 
-fn worker(located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
+fn warn(package: &Path, failure: &Failure) {
+    let package = package.display();
+    let said =
+        format!("the check of the package in {package} could not be recorded, so its next load reads it whole again");
+    drop(writeln!(io::stderr(), "sift-model: {said}: {failure}"));
+}
+
+fn worker(located: &RuntimePlace, checks: Option<PathBuf>, ending: WayOut) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
     let means = WorkerMeans {
@@ -103,6 +117,8 @@ fn worker(located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> 
         providers: located.providers.clone(),
         files,
         clock: Arc::clone(&clock),
+        checks: checks
+            .map(|folder| Arc::new(CheckRecords { folder, calendar: machine_calendar(), told: Box::new(warn) })),
         out: Arc::new(NewsOut::new(Box::new(io::stdout()))),
     };
     let cutting = CutOff { log: &mut io::stderr(), ending };

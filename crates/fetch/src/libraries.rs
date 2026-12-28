@@ -41,11 +41,11 @@ impl<'a> RouteLibraries<'a> {
         &self,
         files: &dyn Files,
         runtimes: &Path,
-        trust: Trust,
+        trust: Trust<'_>,
         deadline: Deadline,
     ) -> Result<bool, Unfetched> {
         let place = runtimes.join(&self.folder);
-        if trust == Trust::Contents {
+        if matches!(trust, Trust::Contents) {
             return self.whole(files, &place, deadline);
         }
         for Needed { library, .. } in self.needed {

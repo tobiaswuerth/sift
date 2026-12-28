@@ -63,6 +63,8 @@ crate::converter::script fn script (fake : & ConverterFake , name : & str , bloc
 crate::converter::stop_on fn stop_on (fake : & ConverterFake , path : & str , fault : ConvertFault)
 crate::converter::tell_last fn tell_last (fake : & ConverterFake)
 crate::converter::turn_after fn turn_after (fake : & ConverterFake , files : usize)
+crate::dated mod
+crate::dated::age fn age (folder : & Path , by : Duration) -> io :: Result < () >
 crate::depot impl Transport for Depot
 crate::depot mod
 crate::depot::Depot struct
@@ -238,10 +240,8 @@ crate::meaning use crate :: kit :: encoded_sync as encode
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory impl Files for Memory
-crate::memory impl Files for Spaced
 crate::memory impl From < Arc < dyn Clock > > for Memory
 crate::memory impl Space for Memory
-crate::memory impl Space for Spaced
 crate::memory mod
 crate::memory::Faults struct
 crate::memory::Faults::changes fn changes (& self) -> u64
@@ -256,13 +256,13 @@ crate::memory::Faults::restarted fn restarted (& self) -> Memory
 crate::memory::Faults::unwind_on_read fn unwind_on_read (& self , name : & str , after : u64)
 crate::memory::Memory struct
 crate::memory::Memory.faults field Faults
-crate::memory::Spaced struct
-crate::memory::Spaced.inner field Arc < Memory >
 crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
+crate::memory::date fn date (faults : & Faults , file : & Path , at : Duration)
 crate::memory::fail_a_read fn fail_a_read (faults : & Faults , name : & str , why : Failure)
 crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
 crate::memory::refuse_a_read fn refuse_a_read (faults : & Faults , name : & str)
 crate::memory::refuse_a_removal fn refuse_a_removal (faults : & Faults , name : & str , why : Failure)
+crate::memory::room fn room (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::settle_move fn settle_move (faults : & Faults , from : & Path , to : & Path)
 crate::memory::spoil_openings fn spoil_openings (faults : & Faults , name : & str , times : u64)
@@ -441,6 +441,11 @@ crate::sighted::PictureGiven.columns field usize
 crate::sighted::PictureGiven.pixels field & 'a [u8]
 crate::sighted::PictureGiven.rows field usize
 crate::sighted::sighted fn sighted (reader : & TinyReader , picture : & PictureGiven < '_ >) -> Vec < Vec < f32 > >
+crate::spaced impl Files for Spaced
+crate::spaced impl Space for Spaced
+crate::spaced mod
+crate::spaced::Spaced struct
+crate::spaced::Spaced.inner field Arc < Memory >
 crate::stall mod
 crate::stall::Stall # [derive (Default)]
 crate::stall::Stall struct

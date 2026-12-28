@@ -50,11 +50,11 @@ fn through<T>(supplied: &Supplied, act: impl FnOnce(&Bringing<'_>) -> T) -> T {
     })
 }
 
-fn lies(supplied: &Supplied, trust: Trust) -> Result<bool, Unfetched> {
+fn lies(supplied: &Supplied, trust: Trust<'_>) -> Result<bool, Unfetched> {
     lies_in(&supplied.files, supplied, trust)
 }
 
-fn lies_in(files: &dyn Files, supplied: &Supplied, trust: Trust) -> Result<bool, Unfetched> {
+fn lies_in(files: &dyn Files, supplied: &Supplied, trust: Trust<'_>) -> Result<bool, Unfetched> {
     let libraries = RouteLibraries::new(ModelRoute::Rtx, &supplied.needed);
     let deadline = Deadline::within(supplied.clock.as_ref(), CHECKING);
     libraries.lies(files, &supplied.runtimes(), trust, deadline)

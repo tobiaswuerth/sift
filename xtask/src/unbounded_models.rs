@@ -232,7 +232,7 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/infer/src/work/held.rs HeldModel",
         kind: "Layout.labels",
-        hash: "e8d5c90e023fcc8f39e8f29d27873052",
+        hash: "5dcc8dc219646fde059462cd30adf8fc",
         reason: "the recipe's labels, refused past MOST_PAGE_KINDS by labels()",
     },
     Allowed {

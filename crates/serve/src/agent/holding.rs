@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use sift_agent::door::{AgentDoor, EndTold, clear, end};
+use sift_agent::door::{AgentDoor, EndTold, end};
 use sift_core::time::Deadline;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -9,13 +9,13 @@ use sift_engine::secret::fresh;
 use sift_plan::hung::{WORKER_SILENT, silent};
 use sift_reach::dial::Dialer;
 use sift_store::failure::Failure;
+use sift_store::files::replace;
 use sift_store::lock::Lock;
 
 use crate::agent::door::{DOOR_LOOK, DOOR_READ, announced, tended};
 use crate::agent::parting::Parting;
 
 pub const AGENT_TOKEN: &str = "agent.token";
-const TOKEN_DRAFT: &str = "agent.token.new";
 const MOST_TOKEN_FILE: u64 = 1 << 10;
 const AGENT_STAYS: &str = "the agent did not end within ten seconds: it may still be closing its model workers; \
      look again, and end its process by hand if it stays";
@@ -47,11 +47,7 @@ pub fn kept_token(home: &Home, folder: &Path) -> Result<String, Fault> {
         return Ok(kept);
     }
     let token = fresh()?;
-    let draft = folder.join(TOKEN_DRAFT);
-    clear(files, &draft)?;
-    files.write(&draft, token.as_bytes())?;
-    files.rename(&draft, &path)?;
-    files.settle(folder)?;
+    replace(files, &path, token.as_bytes())?;
     Ok(token)
 }
 

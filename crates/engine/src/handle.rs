@@ -11,12 +11,12 @@ use sift_search::answer::{Answer, Form, LACKING, Lines, PHRASE_CHECKS, Reasons, 
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
 use sift_search::{search, search_beside, vet};
+use sift_store::clock::Calendar;
 use sift_store::failure::Failure;
 use sift_store::totals::PageTotals;
 use sift_sync::report::MOST_NAMED;
 
 use crate::access::{Granted, NO_SYNC};
-use crate::calendar::Calendar;
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::certificate::door_certificate;
 use crate::door;

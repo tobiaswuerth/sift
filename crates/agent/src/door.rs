@@ -6,10 +6,9 @@ use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer};
 use sift_proto::asks::EngineAsk;
 use sift_proto::stream::{receive_within, send};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, clear, replace};
 
 pub const AGENT_DOOR: &str = "agent.door";
-const DOOR_DRAFT: &str = "agent.door.new";
 const MOST_DOOR: u64 = 4 << 10;
 const MOST_END_REPLY: u64 = 2 << 20;
 
@@ -28,11 +27,7 @@ pub enum EndTold {
 
 pub fn announce(files: &dyn Files, folder: &Path, door: &AgentDoor) -> Result<(), Failure> {
     let written = format!("{}\n{}\n{}\n", door.address, door.token, door.listens.as_deref().unwrap_or_default());
-    let (draft, path) = (folder.join(DOOR_DRAFT), folder.join(AGENT_DOOR));
-    clear(files, &draft)?;
-    files.write(&draft, written.as_bytes())?;
-    files.rename(&draft, &path)?;
-    files.settle(folder)
+    replace(files, &folder.join(AGENT_DOOR), written.as_bytes())
 }
 
 pub fn found(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Option<AgentDoor>, Failure> {
@@ -52,13 +47,6 @@ pub fn found(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Opt
     let Some((address, token)) = lines.next().zip(lines.next()) else { return Ok(None) };
     let listens = lines.next().map(str::to_owned);
     Ok(Some(AgentDoor { address: address.to_owned(), token: token.to_owned(), listens }))
-}
-
-pub fn clear(files: &dyn Files, path: &Path) -> Result<(), Failure> {
-    match files.remove(path) {
-        Ok(()) | Err(Failure::Missing(_)) => Ok(()),
-        Err(failure) => Err(failure),
-    }
 }
 
 pub fn withdraw(files: &dyn Files, folder: &Path) -> Result<(), Failure> {

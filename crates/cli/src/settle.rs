@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::access::{Grant, Rights};
-use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
 use sift_engine::door::{confide, vacated, withheld};
@@ -19,6 +18,7 @@ use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
 use sift_serve::identity::Renewal;
 use sift_serve::wire::printed::Notice;
+use sift_store::clock::machine_calendar;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;

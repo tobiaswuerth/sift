@@ -108,7 +108,7 @@ fn placed<T>(name: &str, read: Result<T, Unfit>) -> Result<T, Unfit> {
 }
 
 impl ReadingFolder {
-    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust<'_>, deadline: Deadline) -> Result<Self, Unfit> {
         let unwhole = |what: String| Unfit::Unwhole { folder: folder.to_owned(), what };
         let lying = lying(files, folder, deadline)?;
         if files.list(folder)?.is_empty() {
