@@ -64,13 +64,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "engines",
-        hash: "d255c405acc00a3f40ebaccd1f349dc4",
+        hash: "b7679819eee1a5ce4d01ffa8b9716e66",
         reason: "join() refuses an engine once MOST_ENGINES sit, and leave() takes one out",
     },
     Allowed {
         place: "crates/agent/src/machine.rs Machine",
         kind: "workers",
-        hash: "5cf44e66afaff7ca05c6ab2cb6646fdc",
+        hash: "de9b27505c22fba07d09abf277962ecf",
         reason: "load() starts no worker past MOST_WORKERS",
     },
     Allowed {
@@ -94,13 +94,13 @@ pub const BOUNDS_OF_MODELS: &[Allowed] = &[
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "workers",
-        hash: "5c9d1669538ce30e21f8292d51d4e9bd",
+        hash: "dd5e138297642b9b4a35d06888ae7096",
         reason: "one per seat of the machine's workers, which load() holds to MOST_WORKERS; End takes it out",
     },
     Allowed {
         place: "crates/agent/src/serving.rs Shell",
         kind: "owed",
-        hash: "09294121e37c1f364154d3cd6538204d",
+        hash: "89e43a851b0864dfd97e2c1db97c2aff",
         reason: "emptied by take() before it returns; beside the event taken it holds only what the failed sends and starts since the last take put there",
     },
     Allowed {

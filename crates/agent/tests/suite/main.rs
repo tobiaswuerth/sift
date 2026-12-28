@@ -31,3 +31,4 @@ mod shell;
 mod status;
 mod strays;
 mod threads;
+mod parting;

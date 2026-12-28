@@ -20,6 +20,7 @@ const TOLD_SIGN: u8 = 26;
 const TOLD_STATE: u8 = 27;
 const TOLD_CROWDED: u8 = 28;
 const TOLD_UNABLE: u8 = 29;
+const TOLD_HELD: u8 = 30;
 
 const STANDINGS: [HostingStands; 6] = [
     HostingStands::Out,
@@ -91,6 +92,19 @@ pub enum AgentTold {
     Unable { call: u64, model: u32, reason: String },
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AgentHeld {
+    pub state: MachineState,
+    pub engines: u64,
+    pub calls: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum CloseAnswer {
+    Held(AgentHeld),
+    Told(AgentTold),
+}
+
 fn write_card(writer: &mut Writer, card: Option<u32>) {
     writer.byte(u8::from(card.is_some()));
     writer.number(u64::from(card.unwrap_or_default()));
@@ -153,6 +167,16 @@ fn read_agent_sign(reader: &mut Reader<'_>) -> Result<AgentSign, Damaged> {
     Ok(AgentSign { calls, loading: read_listed(reader, MOST_SIGNED, load)? })
 }
 
+fn write_state(writer: &mut Writer, state: &MachineState) {
+    write_devices(writer, &state.devices);
+    write_hostings(writer, &state.hostings);
+}
+
+fn read_state(reader: &mut Reader<'_>) -> Result<MachineState, Damaged> {
+    let devices = read_listed(reader, MOST_DEVICES_TOLD, read_device)?;
+    Ok(MachineState { devices, hostings: read_listed(reader, MOST_HOSTINGS_TOLD, read_hosting)? })
+}
+
 fn write_saying(writer: &mut Writer, told: &AgentTold) {
     match told {
         AgentTold::Joined { version, devices } => {
@@ -198,14 +222,13 @@ fn write_saying(writer: &mut Writer, told: &AgentTold) {
         }
         AgentTold::State(state) => {
             writer.byte(TOLD_STATE);
-            write_devices(writer, &state.devices);
-            write_hostings(writer, &state.hostings);
+            write_state(writer, state);
         }
     }
 }
 
-fn read_told(reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
-    Ok(match reader.byte()? {
+fn read_told(tag: u8, reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
+    Ok(match tag {
         TOLD_JOINED => AgentTold::Joined {
             version: reader.small()?,
             devices: read_listed(reader, MOST_DEVICES_TOLD, read_device)?,
@@ -222,10 +245,7 @@ fn read_told(reader: &mut Reader<'_>) -> Result<AgentTold, Damaged> {
         TOLD_UNABLE => AgentTold::Unable { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
         TOLD_FAILED => AgentTold::Failed { call: reader.number()?, model: reader.small()?, reason: short(reader)? },
         TOLD_SIGN => AgentTold::Sign(read_agent_sign(reader)?),
-        TOLD_STATE => {
-            let devices = read_listed(reader, MOST_DEVICES_TOLD, read_device)?;
-            AgentTold::State(MachineState { devices, hostings: read_listed(reader, MOST_HOSTINGS_TOLD, read_hosting)? })
-        }
+        TOLD_STATE => AgentTold::State(read_state(reader)?),
         _ => return Err(Damaged),
     })
 }
@@ -236,6 +256,30 @@ impl TalkMessage for AgentTold {
     }
 
     fn read(reader: &mut Reader<'_>) -> Result<Self, Damaged> {
-        read_told(reader)
+        read_told(reader.byte()?, reader)
+    }
+}
+
+impl TalkMessage for CloseAnswer {
+    fn write(&self, writer: &mut Writer) {
+        match self {
+            Self::Held(held) => {
+                writer.byte(TOLD_HELD);
+                write_state(writer, &held.state);
+                writer.number(held.engines);
+                writer.number(held.calls);
+            }
+            Self::Told(told) => write_saying(writer, told),
+        }
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Damaged> {
+        match reader.byte()? {
+            TOLD_HELD => {
+                let state = read_state(reader)?;
+                Ok(Self::Held(AgentHeld { state, engines: reader.number()?, calls: reader.number()? }))
+            }
+            tag => read_told(tag, reader).map(Self::Told),
+        }
     }
 }

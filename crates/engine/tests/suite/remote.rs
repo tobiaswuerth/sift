@@ -116,7 +116,10 @@ fn a_search_of_the_remote_alone_returns_its_answer_under_the_local_name() -> Tes
 fn a_remote_that_fails_answers_something_else_or_breaks_is_left_out_with_why() -> Tested {
     let cases: [(Arc<Scripted>, &str); 3] = [
         (Scripted::new(|_, _| Err(Fault::Unreachable("no engine listens".to_owned()))), "no engine listens"),
-        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (
+            Scripted::new(|_, _| Ok(Reply::Stopping { note: None })),
+            "the remote engine answered another call than the one asked",
+        ),
         (
             Scripted::new(|_, _| std::panic::resume_unwind(Box::new("the line broke"))),
             "the call to the remote engine was lost: the work broke off: the line broke",
@@ -187,7 +190,10 @@ fn a_remote_that_holds_no_such_collection_is_unreachable_or_confused_is_listed_w
     let cases: [(Arc<Scripted>, &str); 3] = [
         (Scripted::new(|_, _| Ok(Reply::Collections(Vec::new()))), "it holds no such collection"),
         (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
-        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (
+            Scripted::new(|_, _| Ok(Reply::Stopping { note: None })),
+            "the remote engine answered another call than the one asked",
+        ),
     ];
     for (far, why) in cases {
         let (_rig, engine) = teamed(far)?;
@@ -224,7 +230,10 @@ fn a_remote_sync_that_reports_nothing_fails_or_is_confused_is_reported_as_failed
     let cases: [(Arc<Scripted>, &str); 3] = [
         (Scripted::new(|_, _| Ok(Reply::Synced(Vec::new()))), "the remote engine did not report it"),
         (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
-        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (
+            Scripted::new(|_, _| Ok(Reply::Stopping { note: None })),
+            "the remote engine answered another call than the one asked",
+        ),
     ];
     for (far, why) in cases {
         let (_rig, engine) = teamed(far)?;
@@ -274,7 +283,10 @@ fn a_remote_read_that_fails_reads_nothing_or_answers_wrongly_is_missed_with_the_
         (reading_reply(missed), "no such document"),
         (reading_reply(Documents::default()), "the remote engine read nothing"),
         (reading_reply(elsewhere), "the remote engine answered another call than the one asked"),
-        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (
+            Scripted::new(|_, _| Ok(Reply::Stopping { note: None })),
+            "the remote engine answered another call than the one asked",
+        ),
         (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
     ];
     for (far, why) in cases {

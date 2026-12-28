@@ -647,3 +647,4 @@ crate::worker::Serving::resume fn resume (& self)
 crate::worker::Serving::site fn site (& self , name : & str) -> AgentSite
 crate::worker::Serving::start fn start (token : & str , fake : Fake) -> io :: Result < Self >
 crate::worker::Serving::with fn with (token : & str , script : WorkerScript) -> io :: Result < Self >
+crate::worker::has_ended fn has_ended (agent : & Serving) -> bool

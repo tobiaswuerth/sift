@@ -1,13 +1,18 @@
 crate::agent mod
 crate::agent::holding mod
 crate::agent::holding::AGENT_TOKEN const & str
-crate::agent::holding::FolderClaim enum < 'a > {Quiet, Listening { replaced : & 'a dyn Fn () }}
+crate::agent::holding::FolderClaim enum < 'a > {Quiet, Listening { replaced : & 'a dyn Fn (& Parting) }}
 crate::agent::holding::agent_listens fn agent_listens (home : & Home , folder : & Path) -> Result < bool , Fault >
 crate::agent::holding::claimed fn claimed (home : & Home , folder : & Path , claim : & FolderClaim < '_ >) -> Result < Option < Lock > , Fault >
-crate::agent::holding::ended fn ended (home : & Home , folder : & Path) -> Result < bool , Fault >
+crate::agent::holding::ended fn ended (home : & Home , folder : & Path) -> Result < Parting , Fault >
 crate::agent::holding::kept_token fn kept_token (home : & Home , folder : & Path) -> Result < String , Fault >
 crate::agent::joining mod
 crate::agent::joining::reached_or_started fn reached_or_started (home : & Home , folder : & Path , start : & dyn Fn () -> Result < () , WorkerFault > ,) -> Result < Reached , WorkerFault >
+crate::agent::parting mod
+crate::agent::parting::Parting # [derive (Clone , Debug , PartialEq , Eq)]
+crate::agent::parting::Parting enum {Unneeded, Untold, Held (AgentHeld)}
+crate::agent::parting::Parting::said fn said (& self) -> String
+crate::agent::parting::Parting::told_after fn told_after (& self , ended : & str) -> String
 crate::agent::shelf impl fmt :: Display for ShelfNews < '_ >
 crate::agent::shelf mod
 crate::agent::shelf::MOST_FETCHES const usize

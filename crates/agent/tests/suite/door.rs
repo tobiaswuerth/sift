@@ -1,10 +1,12 @@
+use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_agent::door::{AGENT_DOOR, AgentDoor, announce, clear, end, found, withdraw};
+use sift_agent::door::{AGENT_DOOR, AgentDoor, EndTold, announce, clear, end, found, withdraw};
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_proto::agent::AgentTold;
+use sift_proto::agent::{AgentHeld, AgentTold, CloseAnswer, DeviceFacts, HostingStands, HostingTold, MachineState};
 use sift_proto::asks::EngineAsk;
 use sift_proto::stream::{receive, send};
 use sift_store::failure::Failure;
@@ -101,7 +103,7 @@ fn asking_an_agent_to_end_sends_its_token_and_tells_why_it_refused() {
     let mut answer = Vec::new();
     assert_eq!(send(&mut answer, &refusal).map_err(|error| error.kind()), Ok(()));
     let told = end(&mut said, &mut answer.as_slice(), "amber-token");
-    assert_eq!(told.ok(), Some(Some("not yours".to_owned())));
+    assert_eq!(told.ok(), Some(EndTold::Refused("not yours".to_owned())));
     let asked = receive::<EngineAsk>(&mut said.as_slice()).ok().flatten();
     assert_eq!(asked, Some(EngineAsk::Close { token: "amber-token".to_owned() }));
 }
@@ -109,7 +111,44 @@ fn asking_an_agent_to_end_sends_its_token_and_tells_why_it_refused() {
 #[test]
 fn an_agent_that_closes_the_link_without_a_word_refused_nothing() {
     let told = end(&mut Vec::new(), &mut [].as_slice(), "amber-token");
-    assert_eq!(told.ok(), Some(None));
+    assert_eq!(told.ok(), Some(EndTold::Ended(None)));
+}
+
+struct Silent;
+
+impl Read for Silent {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::from(io::ErrorKind::TimedOut))
+    }
+}
+
+#[test]
+fn an_agent_that_says_nothing_in_time_or_something_else_refused_nothing_and_its_holdings_are_unknown() {
+    let told = end(&mut Vec::new(), &mut Silent, "amber-token");
+    assert_eq!(told.ok(), Some(EndTold::Ended(None)));
+    let mut aside = Vec::new();
+    assert_eq!(send(&mut aside, &AgentTold::Crowded { call: 1 }).map_err(|error| error.kind()), Ok(()));
+    assert_eq!(end(&mut Vec::new(), &mut aside.as_slice(), "amber-token").ok(), Some(EndTold::Ended(None)));
+}
+
+#[test]
+fn an_agent_that_holds_as_much_as_a_state_can_tell_is_heard_whole() {
+    let device = DeviceFacts { card: Some(u32::MAX), name: "n".repeat(1_024), total: u64::MAX, free: u64::MAX };
+    let hosting = HostingTold {
+        package: ContentHash::of(b"model"),
+        card: Some(u32::MAX),
+        stands: HostingStands::In,
+        size: u32::MAX,
+        bytes: u64::MAX,
+        why: "w".repeat(1_024),
+    };
+    let state = MachineState { devices: vec![device; 64], hostings: vec![hosting; 1_024] };
+    let held = AgentHeld { state, engines: u64::MAX, calls: u64::MAX };
+    let mut answer = Vec::new();
+    let sent = send(&mut answer, &CloseAnswer::Held(held.clone()));
+    assert_eq!(sent.map_err(|error| error.kind()), Ok(()));
+    let told = end(&mut Vec::new(), &mut answer.as_slice(), "amber-token");
+    assert_eq!(told.ok(), Some(EndTold::Ended(Some(held))));
 }
 
 #[test]

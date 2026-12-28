@@ -221,7 +221,7 @@ fn a_configuration_that_cannot_be_read_is_named_in_status_and_fails_every_call_b
     let wanted = Fault::Failed(fault);
     assert_eq!(engine.config(), Config::default());
     assert_eq!(engine.call(&Call::Collections), Err(wanted));
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: None });
     Ok(())
 }
 

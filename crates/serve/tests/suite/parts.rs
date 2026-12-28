@@ -39,5 +39,7 @@ fn a_notice_prints_its_pairs_in_order_with_null_for_a_missing_value() {
 
 #[test]
 fn a_reply_is_shown_over_several_lines() {
-    assert_eq!(shown(&Reply::Stopping), "{\n  \"stopping\": true\n}");
+    assert_eq!(shown(&Reply::Stopping { note: None }), "{\n  \"stopping\": true\n}");
+    let noted = Reply::Stopping { note: Some("a sync was cut off".to_owned()) };
+    assert_eq!(shown(&noted), "{\n  \"stopping\": true,\n  \"note\": \"a sync was cut off\"\n}");
 }

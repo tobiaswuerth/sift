@@ -18,13 +18,14 @@ use crate::rig::{Gate, Rig, Tested, Unplugged, gated, options, settled, sync, sy
 
 const SOON_GIVEN_UP: Duration = Duration::from_millis(20);
 const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
+const CUT_OFF: &str = "a sync of `notes` was still running: `sift sync` finishes it";
 
 #[test]
 fn a_stop_call_is_answered_and_asks_the_engine_to_halt() -> Tested {
     let rig = Rig::new()?;
     let engine = rig.engine()?;
     assert!(!engine.halt().asked(Duration::ZERO));
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: None });
     assert!(engine.halt().asked(Duration::ZERO));
     Ok(())
 }
@@ -73,13 +74,17 @@ fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
     Ok(Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?)
 }
 
+fn cut_off() -> LeftUndone {
+    LeftUndone::Sync { collections: vec!["notes".to_owned()] }
+}
+
 #[test]
 fn an_engine_closed_during_a_sync_says_that_the_sync_was_left_undone() -> Tested {
     let rig = Rig::new()?;
     let engine = stalled(&rig)?;
     sync(&engine, &[], Wait::Nothing)?;
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
-    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(CUT_OFF.to_owned()) });
+    assert_eq!(engine.close(), Ok(cut_off()));
     Ok(())
 }
 
@@ -92,7 +97,7 @@ fn a_fault_of_the_shutdown_is_told_before_the_sync_it_cut_off() -> Tested {
     files.faults.refuse_at(files.faults.changes());
     let told = engine.close().err().ok_or("the notes could not be written")?;
     assert!(told.to_string().contains("DOUBTED"), "{told}");
-    assert_eq!(engine.close(), Ok(LeftUndone::Sync));
+    assert_eq!(engine.close(), Ok(cut_off()));
     Ok(())
 }
 
@@ -105,10 +110,10 @@ fn an_engine_closed_while_a_step_of_a_sync_holds_on_says_that_the_sync_was_left_
     let step = stalled_write(&files.faults, ".lex");
     sync(&engine, &[], Wait::Nothing)?;
     until(|| step.met());
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(CUT_OFF.to_owned()) });
     let closed = engine.close();
     step.end();
-    assert_eq!(closed, Ok(LeftUndone::Sync));
+    assert_eq!(closed, Ok(cut_off()));
     settled(&engine);
     Ok(())
 }
@@ -139,7 +144,7 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
         let named = Granted::Scoped { collections: ["notes".to_owned()].into(), sync: true };
         [Granted::Everything, named].map(|reach| call_with(&waiting, &syncing(&["notes"], Wait::Words), &reach))
     });
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert!(matches!(engine.call(&Call::Stop)?, Reply::Stopping { .. }));
     for told in waiter.join().map_err(|_error| "the waiting caller panicked")? {
         let Reply::Synced(told) = told? else { return Err("a sync is answered with its report".into()) };
         let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
@@ -156,9 +161,49 @@ fn a_sync_asked_for_after_the_stop_is_told_as_stopped_also_to_who_waits_for_noth
     let engine = stalled(&rig)?;
     let begun = sync(&engine, &[], Wait::Nothing)?;
     assert_eq!(begun.first().map(|synced| (synced.fault.as_deref(), synced.stopped())), Some((None, false)));
-    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: Some(CUT_OFF.to_owned()) });
     let told = sync(&engine, &[], Wait::Nothing)?;
     let told: Vec<_> = told.iter().map(|one| (one.name.as_str(), one.fault.as_deref(), one.stopped())).collect();
     assert_eq!(told, [("notes", Some(STOPPED), true)]);
+    Ok(())
+}
+
+#[test]
+fn a_stop_names_three_of_the_collections_whose_syncs_it_cuts_off_and_counts_the_others() -> Tested {
+    let rig = Rig::new()?;
+    let engine = stalled(&rig)?;
+    let told = |named: &str| format!("a sync of {named} was still running: `sift sync` finishes it");
+    let mut cut = vec!["notes".to_owned()];
+    for (name, named) in [
+        ("amber", "`amber` and `notes`"),
+        ("birch", "`amber`, `birch` and `notes`"),
+        ("cedar", "`amber`, `birch`, `cedar` and 1 more"),
+        ("delta", "`amber`, `birch`, `cedar` and 2 more"),
+    ] {
+        cut.push(name.to_owned());
+        cut.sort();
+        assert_eq!(LeftUndone::Sync { collections: cut.clone() }.told("sift"), Some(told(named)));
+        rig.add(name, &rig.folder(name, &[("vpn.md", VPN)])?)?;
+    }
+    let both = LeftUndone::SyncAndPages { collections: vec!["amber".to_owned(), "notes".to_owned()] };
+    let said = "a sync of `amber` and `notes` was still running and pages were still to be read: `sift sync` goes on with both";
+    assert_eq!(both.told("sift").as_deref(), Some(said));
+    sync(&engine, &[], Wait::Nothing)?;
+    let named = Some(told("`amber`, `birch`, `cedar` and 2 more"));
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: named.clone() });
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: named });
+    assert_eq!(engine.close(), Ok(LeftUndone::Sync { collections: cut }));
+    Ok(())
+}
+
+#[test]
+fn a_stop_after_a_sync_that_ended_names_nothing() -> Tested {
+    let rig = Rig::new()?;
+    rig.add("notes", &rig.folder("notes", &[("vpn.md", VPN)])?)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping { note: None });
+    assert_eq!(engine.close(), Ok(LeftUndone::Nothing));
     Ok(())
 }

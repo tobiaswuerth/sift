@@ -1140,6 +1140,7 @@ b401c5e01d48621265f3f243a539c81b src/worker.rs::StoppingClock::rest
 d8a0fd522c038ed54b877def75c9aa34 src/worker.rs::cut
 55153d7698c3f38deaafdfc0a975a94a src/worker.rs::door
 c5626ae06cafd1239d8f44d582bc0660 src/worker.rs::enum AgentReach
+9d7bc9a0925eb83ae8e211a22afede62 src/worker.rs::has_ended
 af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Clock for StoppingClock
 7a63822739cae61b2cfe2bd65832122c src/worker.rs::impl Deref for Serving
 af1349b9f5f9a1a6a0404dea36dcc949 src/worker.rs::impl Drop for Serving

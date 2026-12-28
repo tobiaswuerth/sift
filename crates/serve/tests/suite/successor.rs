@@ -177,7 +177,7 @@ fn a_stop_that_meets_a_starting_engine_ends_it_once_its_door_is_open() -> Tested
     let told = Arc::clone(&opened);
     let home = waited_through(&rig.home, move || *locked(&told) = Some(Host::open(&engine)));
     let engines = Engines::new();
-    assert_eq!(caller(&home, &engines).reach(&Call::Stop), Ok(Some(Reply::Stopping)));
+    assert_eq!(caller(&home, &engines).reach(&Call::Stop), Ok(Some(Reply::Stopping { note: None })));
     assert_eq!(engines.started(), 0);
     Ok(())
 }

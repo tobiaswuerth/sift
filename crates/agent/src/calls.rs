@@ -110,3 +110,8 @@ impl CallQueues {
         gone
     }
 }
+
+pub(crate) fn unanswered(calls: &CallQueues) -> usize {
+    let wanted = calls.in_hand.values().filter(|held| !held.withdrawn).count();
+    calls.queued().count().saturating_add(wanted)
+}

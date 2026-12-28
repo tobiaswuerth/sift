@@ -19,7 +19,7 @@ use crate::orders::Orders;
 use crate::reply::STOPPED_READING;
 use crate::setup::Setup;
 use crate::starter::Starter;
-use crate::turns::{PagesTurn, TurnBook, ended_by};
+use crate::turns::{PagesTurn, TurnAsked, TurnBook, cut_off};
 
 const TURN_SPAN: Duration = Duration::from_mins(5);
 const QUIET_LOOK: Duration = Duration::from_secs(1);
@@ -128,9 +128,9 @@ impl Readings {
         Self { book: Mutex::default(), changed: Condvar::new(), still: Arc::default(), jobs, orders, clock, starter }
     }
 
-    pub(crate) fn begin(self: &Arc<Self>, names: impl Iterator<Item = String>) {
+    pub(crate) fn begin(self: &Arc<Self>, asked: impl Iterator<Item = TurnAsked>) {
         let idle = self.update(|book| {
-            book.ask(names);
+            book.ask(asked);
             book.attend()
         });
         if !idle {
@@ -248,13 +248,12 @@ impl Readings {
 }
 
 pub(crate) fn given_up(readings: &Readings) -> bool {
-    let names = ended_by(&locked(&readings.book), STOPPED_READING);
-    let setup = Arc::clone(&locked(&readings.orders.live));
+    let stores = cut_off(&locked(&readings.book), STOPPED_READING);
     let left = |local: &Arc<Local>| {
         let totals = local.collection.snapshot().manifest().totals;
         totals.waiting.pages > 0 || totals.to_place.pages > 0
     };
-    names.iter().filter_map(|name| setup.local.get(name)).flatten().any(left)
+    stores.iter().any(left)
 }
 
 fn keep_quiet(jobs: &Jobs) {

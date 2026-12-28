@@ -1,6 +1,8 @@
 use sift_core::hash::ContentHash;
 use sift_core::page::{DecoderTask, PageEnd};
-use sift_proto::agent::{AgentSign, AgentTold, DeviceFacts, HostingStands, HostingTold, MachineState, ModelLoading};
+use sift_proto::agent::{
+    AgentHeld, AgentSign, AgentTold, CloseAnswer, DeviceFacts, HostingStands, HostingTold, MachineState, ModelLoading,
+};
 use sift_proto::asks::{EngineAsk, PackageAt, WorkWaits};
 use sift_proto::calls::{AnswerWork, CallHead, CallWork, CropAsked, ModelAnswer, ModelCall, OutlinedRegion};
 use sift_proto::page::Picture;
@@ -14,6 +16,7 @@ pub(crate) const ORDERS: u64 = 7;
 pub(crate) const NEWS: u64 = 10;
 pub(crate) const ASKS: u64 = 12;
 pub(crate) const TELLINGS: u64 = 9;
+pub(crate) const CLOSINGS: u64 = 10;
 pub(crate) const WORKS: u64 = 5;
 pub(crate) const ANSWERS: u64 = 4;
 
@@ -267,6 +270,10 @@ fn agent_sign(seeded: &mut Seeded) -> AgentSign {
     AgentSign { calls: calls_at(seeded), loading }
 }
 
+fn machine_state(seeded: &mut Seeded) -> MachineState {
+    MachineState { devices: devices(seeded), hostings: (0..few(seeded)).map(|_| hosting(seeded)).collect() }
+}
+
 pub(crate) fn telling(seeded: &mut Seeded, kind: u64) -> AgentTold {
     match kind {
         0 => AgentTold::Joined { version: small(seeded), devices: devices(seeded) },
@@ -277,9 +284,13 @@ pub(crate) fn telling(seeded: &mut Seeded, kind: u64) -> AgentTold {
         5 => AgentTold::Sign(agent_sign(seeded)),
         6 => AgentTold::Crowded { call: seeded.draw() },
         7 => AgentTold::Unable { call: seeded.draw(), model: small(seeded), reason: text(seeded) },
-        _ => AgentTold::State(MachineState {
-            devices: devices(seeded),
-            hostings: (0..few(seeded)).map(|_| hosting(seeded)).collect(),
-        }),
+        _ => AgentTold::State(machine_state(seeded)),
     }
+}
+
+pub(crate) fn close_answer(seeded: &mut Seeded, kind: u64) -> CloseAnswer {
+    if kind < TELLINGS {
+        return CloseAnswer::Told(telling(seeded, kind));
+    }
+    CloseAnswer::Held(AgentHeld { state: machine_state(seeded), engines: seeded.draw(), calls: seeded.draw() })
 }

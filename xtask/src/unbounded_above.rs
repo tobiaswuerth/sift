@@ -4,7 +4,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        hash: "88f3e7ecc3ee652652a4a1f4611233c0",
+        hash: "05d4297ee3f8f6984cdb2d2eae924481",
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
@@ -22,7 +22,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        hash: "100acc0d5456c8dae1f04e4e1f385a76",
+        hash: "e7b3f9a9fe1d8ca0247d16775b12a437",
         reason: "one job per collection a sync named since the engine began, at most the names sift.toml held, reused across syncs",
     },
     Allowed {
@@ -40,7 +40,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "bd75489a24adbc471f1f94003175a4be",
+        hash: "ba6fabc0b6a4e1598d17ec9dfcb91491",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it, or the list in a remote engine's answer, which is read within MOST_ANSWER",
     },
     Allowed {
@@ -70,13 +70,13 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/turns.rs TurnBook",
         kind: "turns",
-        hash: "0a49db50b543389c44b62f04847828f9",
+        hash: "afc4e7fb099ee4c9da247ec445332465",
         reason: "one turn per collection a sync named since the engine began, at most the names sift.toml held, as the jobs beside it",
     },
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "141d05138d3dd0b9dae5edbfa217c247",
+        hash: "0ccc5ecd903dd5e0b3788ae2ba0e3de0",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
@@ -142,7 +142,7 @@ pub const BOUNDS_ABOVE: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Inbound",
         kind: "body",
-        hash: "ea12266b03830a8d7f31c13efaa899d4",
+        hash: "810ec8d10e149010860c9af8a7553c57",
         reason: "read through a limit of MOST_BODY, one MiB, in connection.rs, and dropped with its call",
     },
     Allowed {

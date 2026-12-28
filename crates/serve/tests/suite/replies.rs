@@ -217,7 +217,7 @@ fn every_kind_of_reply_survives_the_trip_through_its_json() -> Tested {
     let awaited = Models { model: ModelStatus::Unanswered("nobody listens".to_owned()), ..Models::default() };
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(awaited))?;
     assert_round(&Call::Load(Duration::ZERO), &Reply::Loaded(Models::default()))?;
-    assert_round(&Call::Stop, &Reply::Stopping)
+    assert_round(&Call::Stop, &Reply::Stopping { note: None })
 }
 
 #[test]

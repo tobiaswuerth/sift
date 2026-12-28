@@ -130,7 +130,7 @@ impl Caller {
         match post(&self.dialer, &request, CallWait::WhileAlive) {
             Ok(reply) => Ok(Tried::Answered(reply)),
             Err(Posted::Settled(fault)) => Err(fault),
-            Err(Posted::Gone(_)) if matches!(call, Call::Stop) => Ok(Tried::Answered(Reply::Stopping)),
+            Err(Posted::Gone(_)) if matches!(call, Call::Stop) => Ok(Tried::Answered(Reply::Stopping { note: None })),
             Err(Posted::Gone(said)) if !repeatable(call) => Err(Fault::Unreachable(format!("{said}: {MAYBE_TAKEN}"))),
             Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => Ok(Tried::Silent(door)),
         }

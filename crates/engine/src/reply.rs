@@ -3,6 +3,8 @@ use sift_search::answer::{Answer, Lines};
 
 use sift_sync::report::{Dropped, LongFile, Loss, Skipped};
 
+use crate::wording::first_few;
+
 pub use sift_search::fields::Field;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,11 +88,33 @@ pub struct PagesKnown {
     pub by_model: PagesByModel,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LeftUndone {
     Nothing,
     Pages,
-    Sync,
+    Sync { collections: Vec<String> },
+    SyncAndPages { collections: Vec<String> },
+}
+
+impl LeftUndone {
+    #[must_use]
+    pub fn told(&self, invoked: &str) -> Option<String> {
+        match self {
+            Self::Nothing => None,
+            Self::Pages => Some(format!("pages were still being read: `{invoked} sync` goes on with them")),
+            Self::Sync { collections } => {
+                Some(format!("a sync of {} was still running: `{invoked} sync` finishes it", quoted(collections)))
+            }
+            Self::SyncAndPages { collections } => Some(format!(
+                "a sync of {} was still running and pages were still to be read: `{invoked} sync` goes on with both",
+                quoted(collections)
+            )),
+        }
+    }
+}
+
+fn quoted(collections: &[String]) -> String {
+    first_few(&collections.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>())
 }
 
 pub(crate) const STOPPED_READING: &str = "the engine was stopped while pages were read: `sift sync` goes on with them";
@@ -208,6 +232,11 @@ pub struct Detail {
 
 pub const PROCESSOR_WORD: &str = "the processor";
 
+#[must_use]
+pub fn device_word(card: Option<u32>) -> String {
+    card.map_or_else(|| PROCESSOR_WORD.to_owned(), |card| format!("GPU {card}"))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ModelStatus {
     #[default]
@@ -318,7 +347,7 @@ pub enum Reply {
     Synced(Vec<Synced>),
     Loaded(Models),
     Status(Box<Status>),
-    Stopping,
+    Stopping { note: Option<String> },
 }
 
 impl Reply {
@@ -327,7 +356,7 @@ impl Reply {
         match self {
             Self::Documents(documents) => !documents.failed.is_empty(),
             Self::Synced(synced) => synced.iter().any(Synced::faulted),
-            Self::Answer(_) | Self::Collections(_) | Self::Loaded(_) | Self::Status(_) | Self::Stopping => false,
+            Self::Answer(_) | Self::Collections(_) | Self::Loaded(_) | Self::Status(_) | Self::Stopping { .. } => false,
         }
     }
 }

@@ -250,7 +250,7 @@ pub const SIZED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/exchange.rs Answered",
         kind: "body",
-        hash: "0fdfeac4f4cdbe16ee349fe57bf3f755",
+        hash: "897246dfdfe55ab6e11a9a5ce06a9537",
         reason: "the text of one answer, as long as what its caller asked to be shown and dropped once it is sent: input size",
     },
     Allowed {

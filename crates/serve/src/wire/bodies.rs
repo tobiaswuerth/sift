@@ -348,6 +348,8 @@ pub(crate) struct LoadedBody {
 #[serde(default)]
 pub(crate) struct StoppingBody {
     pub(crate) stopping: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

@@ -236,7 +236,7 @@ fn only_a_failed_read_or_a_failed_sync_counts_as_faulted() {
     let quiet = [
         Reply::Answer(Answer::default()),
         Reply::Collections(vec![Described::default()]),
-        Reply::Stopping,
+        Reply::Stopping { note: None },
         Reply::Documents(Documents::default()),
         Reply::Synced(vec![Synced::default()]),
     ];

@@ -123,7 +123,11 @@ fn a_search_a_read_a_listing_and_a_status_that_broke_off_are_made_again_and_a_st
         let again = answered.map(|reply| {
             matches!(
                 reply,
-                Reply::Answer(_) | Reply::Documents(_) | Reply::Collections(_) | Reply::Status(_) | Reply::Stopping
+                Reply::Answer(_)
+                    | Reply::Documents(_)
+                    | Reply::Collections(_)
+                    | Reply::Status(_)
+                    | Reply::Stopping { .. }
             )
         });
         assert_eq!((again, started), (Ok(true), fresh), "{}", call.name());

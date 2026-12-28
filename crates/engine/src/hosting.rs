@@ -2,13 +2,9 @@ use sift_core::hash::ContentHash;
 use sift_encode::{AgentState, WorkerFault};
 use sift_proto::agent::{HostingStands, HostingTold};
 
-use crate::reply::{AgentStatus, DeviceMemory, DeviceStatus, HostedState, ModelHosted, ModelStatus, PROCESSOR_WORD};
+use crate::reply::{AgentStatus, DeviceMemory, DeviceStatus, HostedState, ModelHosted, ModelStatus, device_word};
 
 pub(crate) const OWN_AGENT: &str = "this machine";
-
-fn device_word(card: Option<u32>) -> String {
-    card.map_or_else(|| PROCESSOR_WORD.to_owned(), |card| format!("GPU {card}"))
-}
 
 fn hosted(told: &HostingTold) -> ModelHosted {
     let state = match told.stands {

@@ -50,7 +50,7 @@ fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Teste
         }
     }
     assert!(!engine.halt().asked(Duration::ZERO));
-    assert_eq!(call_with(&engine, &Call::Stop, &Granted::Everything), Ok(Reply::Stopping));
+    assert_eq!(call_with(&engine, &Call::Stop, &Granted::Everything), Ok(Reply::Stopping { note: None }));
     assert!(engine.halt().asked(Duration::ZERO));
     Ok(())
 }

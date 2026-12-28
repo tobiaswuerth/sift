@@ -34,6 +34,7 @@ use crate::reply::{
 };
 use crate::setup::{Scoped, Setup};
 use crate::tokens;
+use crate::turns::TurnAsked;
 use crate::vectorless::without_vector;
 use crate::veil::{said, unopened};
 use crate::waiting::SyncWait;
@@ -188,7 +189,8 @@ impl Handling<'_> {
             .collect();
         let waiting = waiting(self);
         if waiting.reader == ReaderChosen::One {
-            self.readings.begin(scopes.iter().map(|scope| scope.name.clone()));
+            let named = scopes.iter().map(|scope| scope.name.clone()).zip(&held);
+            self.readings.begin(named.map(|(name, local)| TurnAsked { name, local: Arc::downgrade(local) }));
         }
         let Alongside { jobs: called, main: mut synced } =
             alongside(CALLER, calls, |_refused| waiting.synced(&scopes, &started, syncing));
